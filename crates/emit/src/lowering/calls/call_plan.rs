@@ -338,21 +338,6 @@ impl<'a> PlannerQueries<'_, 'a> {
         Some(self.resolve_callee(expression, origin, id, receiver_offset, MethodUse::Value))
     }
 
-    pub(in crate::lowering) fn resolve_callee_definition(
-        &self,
-        function: &Expression,
-    ) -> (Option<CalleeName>, Option<CallableDeclaration<'a>>) {
-        let id = matches!(
-            function,
-            Expression::Identifier { .. } | Expression::DotAccess { .. }
-        )
-        .then(|| self.facts.checked(function).callee().name.clone())
-        .flatten();
-
-        let declaration = id.as_ref().map(|id| self.facts.callable(id));
-        (id, declaration)
-    }
-
     pub(in crate::lowering) fn is_go_callable(&self, expression: &Expression) -> bool {
         resolved_callee(expression).is_some_and(|name| name.is_go())
             || self.go_bound_requirement(expression).is_some()

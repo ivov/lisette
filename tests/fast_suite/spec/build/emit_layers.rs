@@ -362,37 +362,24 @@ fn emit_types_get_callable_methods_only_from_their_own_module() {
         let Some(module) = module_of(&file_segments(path)) else {
             continue;
         };
-        let lines: Vec<&str> = text.lines().collect();
-        for (index, line) in lines.iter().enumerate() {
-            if !line.trim_start().starts_with("impl") {
-                continue;
-            }
-            let indent = &line[..line.len() - line.trim_start().len()];
-            let header_end = (index..lines.len())
-                .find(|&end| lines[end].trim_end().ends_with('{'))
-                .unwrap_or(index);
-            let header = lines[index..=header_end].join(" ");
-            let (is_trait, target) = impl_target(&header);
-            let Some(homes) = types.get(&target) else {
+        for block in impl_blocks(text) {
+            let Some(homes) = types.get(&block.target) else {
                 continue;
             };
             if homes.contains(&module) {
                 continue;
             }
-            let closing = format!("{indent}}}");
-            let body = lines[header_end + 1..]
-                .iter()
-                .take_while(|body_line| **body_line != closing);
-            let exposed = is_trait
-                || body.into_iter().any(|body_line| {
+            let exposed = block.is_trait
+                || block.body.iter().any(|body_line| {
                     let (item, restriction) = strip_visibility(body_line.trim_start());
                     item.starts_with("fn ")
                         && restriction.is_some_and(|scope| visible_outside(path, &module, scope))
                 });
             if exposed {
                 failures.push(format!(
-                    "{path}:{}: `{module}` adds callable methods to `{target}` from `{}`",
-                    index + 1,
+                    "{path}:{}: `{module}` adds callable methods to `{}` from `{}`",
+                    block.line,
+                    block.target,
                     homes.join("`, `")
                 ));
             }
@@ -401,6 +388,115 @@ fn emit_types_get_callable_methods_only_from_their_own_module() {
     assert!(
         failures.is_empty(),
         "add a method to a type in the module that defines the type, or keep it private to its own module:\n{}",
+        failures.join("\n")
+    );
+}
+
+struct ImplBlock<'t> {
+    line: usize,
+    body_start: usize,
+    is_trait: bool,
+    target: String,
+    body: Vec<&'t str>,
+}
+
+fn impl_blocks(text: &str) -> Vec<ImplBlock<'_>> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut blocks = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        if !line.trim_start().starts_with("impl") {
+            continue;
+        }
+        let indent = &line[..line.len() - line.trim_start().len()];
+        let header_end = (index..lines.len())
+            .find(|&end| lines[end].trim_end().ends_with('{'))
+            .unwrap_or(index);
+        let header = lines[index..=header_end].join(" ");
+        let (is_trait, target) = impl_target(&header);
+        let closing = format!("{indent}}}");
+        let body = lines[header_end + 1..]
+            .iter()
+            .take_while(|body_line| **body_line != closing)
+            .copied()
+            .collect();
+        blocks.push(ImplBlock {
+            line: index + 1,
+            body_start: header_end + 2,
+            is_trait,
+            target,
+            body,
+        });
+    }
+    blocks
+}
+
+fn self_calls(line: &str) -> Vec<&str> {
+    line.match_indices("self.")
+        .filter(|(index, _)| {
+            !line[..*index].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.')
+        })
+        .filter_map(|(index, _)| {
+            let (name, rest) = identifier(&line[index + "self.".len()..]);
+            (!name.is_empty() && (rest.starts_with('(') || rest.starts_with("::<"))).then_some(name)
+        })
+        .collect()
+}
+
+#[test]
+fn emit_methods_call_only_methods_from_lower_layers() {
+    let files = source_files("crates/emit/src");
+    let mut homes: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    for (path, text) in &files {
+        let Some(own_rank) = layer_of(&file_segments(path)).and_then(|layer| rank(&layer)) else {
+            continue;
+        };
+        for block in impl_blocks(text) {
+            if block.is_trait {
+                continue;
+            }
+            for body_line in &block.body {
+                let (item, _) = strip_visibility(body_line.trim_start());
+                if let Some(rest) = item.strip_prefix("fn ") {
+                    let (name, _) = identifier(rest);
+                    homes
+                        .entry((block.target.clone(), name.to_string()))
+                        .or_default()
+                        .push(own_rank);
+                }
+            }
+        }
+    }
+    let mut failures = Vec::new();
+    for (path, text) in &files {
+        let Some(layer) = layer_of(&file_segments(path)) else {
+            continue;
+        };
+        let Some(own_rank) = rank(&layer) else {
+            continue;
+        };
+        for block in impl_blocks(text) {
+            for (offset, body_line) in block.body.iter().enumerate() {
+                for name in self_calls(body_line) {
+                    let key = (block.target.clone(), name.to_string());
+                    let Some(ranks) = homes.get(&key) else {
+                        continue;
+                    };
+                    if ranks.iter().all(|home_rank| *home_rank > own_rank) {
+                        failures.push(format!(
+                            "{path}:{}: `{layer}` calls `{}::{name}` from a higher layer",
+                            block.body_start + offset,
+                            block.target
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    failures.sort();
+    failures.dedup();
+    assert!(
+        failures.is_empty(),
+        "a method may call only methods that its own layer or a lower layer defines:\n{}",
         failures.join("\n")
     );
 }
