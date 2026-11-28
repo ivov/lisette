@@ -8,7 +8,6 @@ pub(in crate::lowering) mod coercion_plan;
 pub(in crate::lowering) mod fallible_producer;
 pub(in crate::lowering) mod go_result_wrapping;
 pub(in crate::lowering) mod go_returns;
-pub(in crate::lowering) mod go_types;
 pub(in crate::lowering) mod layout_change;
 pub(in crate::lowering) mod slot_conversion;
 

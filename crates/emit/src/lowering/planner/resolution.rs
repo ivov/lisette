@@ -1,4 +1,5 @@
 use crate::Planner;
+use crate::lookup::facts::callables::CallableDeclaration;
 use crate::lookup::state::imports::rendered_qualifier;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::go_expression::{CompositeLayout, GoExpressionNode};
@@ -134,6 +135,21 @@ impl<'a> PlannerQueries<'_, 'a> {
         let (enum_id, make_function) = self.facts.variant_make_function(symbol)?;
         let package = self.facts.package_for_qualified_name(enum_id)?;
         Some(self.package_member_reference(package, make_function))
+    }
+
+    pub(in crate::lowering) fn resolve_callee_definition(
+        &self,
+        function: &Expression,
+    ) -> (Option<CalleeName>, Option<CallableDeclaration<'a>>) {
+        let id = matches!(
+            function,
+            Expression::Identifier { .. } | Expression::DotAccess { .. }
+        )
+        .then(|| self.facts.checked(function).callee().name.clone())
+        .flatten();
+
+        let declaration = id.as_ref().map(|id| self.facts.callable(id));
+        (id, declaration)
     }
 
     pub(in crate::lowering) fn variant_literal(

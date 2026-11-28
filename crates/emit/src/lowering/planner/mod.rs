@@ -1,6 +1,7 @@
 mod collectors;
 pub(in crate::lowering) mod collisions;
 mod generics;
+mod go_types;
 pub(in crate::lowering) mod package;
 pub(in crate::lowering) mod queries;
 mod resolution;
