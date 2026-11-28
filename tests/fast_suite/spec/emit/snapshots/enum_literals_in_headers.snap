@@ -1,0 +1,78 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: |
+  
+  import "go:fmt"
+  
+  enum Action { Create, Delete, Other(string) }
+  
+  fn run(a: Action, n: int) {
+    if a == Action.Create {
+      fmt.Println("create")
+    } else if a == Action.Other("x") {
+      fmt.Println("other")
+    }
+    let mut i = n
+    while a != Action.Delete && i > 0 {
+      i -= 1
+    }
+    match Action.Other("y") {
+      Action.Other(s) => fmt.Println(s),
+      _ => fmt.Println("none"),
+    }
+  }
+  
+  fn main() {
+    run(Action.Create, 2)
+  }
+---
+package main
+
+import "fmt"
+
+func MakeActionCreate() Action {
+	return Action{Tag: ActionCreate}
+}
+
+func MakeActionDelete() Action {
+	return Action{Tag: ActionDelete}
+}
+
+func MakeActionOther(arg0 string) Action {
+	return Action{Tag: ActionOther, Other: arg0}
+}
+
+type ActionTag uint8
+
+const (
+	ActionCreate ActionTag = iota
+	ActionDelete
+	ActionOther
+)
+
+type Action struct {
+	Tag   ActionTag
+	Other string
+}
+
+func run(a Action, n int) {
+	if a == (Action{Tag: ActionCreate}) {
+		fmt.Println("create")
+	} else if a == (Action{Tag: ActionOther, Other: "x"}) {
+		fmt.Println("other")
+	}
+	i := n
+	for a != (Action{Tag: ActionDelete}) && i > 0 {
+		i--
+	}
+	subject := Action{Tag: ActionOther, Other: "y"}
+	if subject.Tag == ActionOther {
+		fmt.Println(subject.Other)
+	} else {
+		fmt.Println("none")
+	}
+}
+
+func main() {
+	run(Action{Tag: ActionCreate}, 2)
+}

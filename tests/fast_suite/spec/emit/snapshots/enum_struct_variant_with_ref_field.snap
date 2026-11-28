@@ -39,12 +39,7 @@ type Tree struct {
 }
 
 func test() Tree {
-	l := MakeTreeLeaf(1)
-	r := MakeTreeLeaf(2)
-	return Tree{
-		Tag:   TreeNode,
-		Value: 0,
-		Left:  &l,
-		Right: &r,
-	}
+	l := Tree{Tag: TreeLeaf, Leaf: 1}
+	r := Tree{Tag: TreeLeaf, Leaf: 2}
+	return Tree{Tag: TreeNode, Value: 0, Left: &l, Right: &r}
 }

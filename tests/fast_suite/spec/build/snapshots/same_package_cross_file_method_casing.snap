@@ -20,10 +20,7 @@ type Point struct {
 }
 
 func NewPoint(x, y float64) Point {
-	return Point{
-		X: x,
-		Y: y,
-	}
+	return Point{X: x, Y: y}
 }
 
 type Builder struct {
@@ -32,17 +29,11 @@ type Builder struct {
 }
 
 func NewBuilder() Builder {
-	return Builder{
-		X: 0.0,
-		Y: 0.0,
-	}
+	return Builder{X: 0.0, Y: 0.0}
 }
 
 func (b Builder) WithX(x float64) Builder {
-	return Builder{
-		X: x,
-		Y: b.Y,
-	}
+	return Builder{X: x, Y: b.Y}
 }
 
 

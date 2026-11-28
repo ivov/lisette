@@ -7,14 +7,8 @@ package main
 import "github.com/user/myproject/shapes"
 
 func main() {
-	p1 := shapes.Point{
-		X: 3,
-		Y: 4,
-	}
-	p2 := shapes.Point{
-		X: 0,
-		Y: 0,
-	}
+	p1 := shapes.Point{X: 3, Y: 4}
+	p2 := shapes.Point{X: 0, Y: 0}
 	p1.ManhattanDistance(p2)
 }
 

@@ -52,7 +52,7 @@ type Color struct {
 
 func main() {
 	i := iota_{v: 1}
-	c := MakeColorRed()
+	c := Color{Tag: ColorRed}
 	if c.Tag == ColorRed {
 		fmt.Println("red")
 	} else {

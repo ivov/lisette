@@ -18,10 +18,7 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func main() {
-	x := lisette.Range[int]{
-		Start: 0,
-		End:   3,
-	}
+	x := lisette.Range[int]{Start: 0, End: 3}
 	r := &x
 	n := 0
 	range2 := *r

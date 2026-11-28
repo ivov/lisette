@@ -13,7 +13,7 @@ func MakeAA() A {
 }
 
 func main() {
-	_ = MakeAA()
+	_ = A{Tag: AA}
 }
 
 type ATag uint8

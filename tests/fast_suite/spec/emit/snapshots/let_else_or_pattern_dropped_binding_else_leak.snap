@@ -47,7 +47,7 @@ type E struct {
 
 func test() {
 	x := 5
-	e := MakeEC()
+	e := E{Tag: EC}
 	if e.Tag == EA {
 	} else if e.Tag == EB {
 	} else {

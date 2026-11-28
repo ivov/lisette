@@ -2,10 +2,26 @@
 source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
-  fn use_f(f:fn(int)->()){f(3)}
-  struct H<T>{fs:Array<fn(int)->T,2>}
-  fn make<T>(f:fn(int)->T)->H<T>{H{fs:[f,f]}}
-  fn main(){let mut n=0;let h=make<()>(|x|{n+=x});let H{fs:[f,g]}=h;use_f(f);use_f(g);if n!=6{panic("count")}}
+  fn use_f(f: fn(int) -> ()) {
+    f(3)
+  }
+  
+  struct H<T> { fs: Array<fn(int) -> T, 2> }
+  
+  fn make<T>(f: fn(int) -> T) -> H<T> {
+    H { fs: [f, f] }
+  }
+  
+  fn main() {
+    let mut n = 0
+    let h = make<()>(|x| {
+      n += x
+    })
+    let H { fs: [f, g] } = h
+    use_f(f)
+    use_f(g)
+    if n != 6 { panic("count") }
+  }
 ---
 package main
 

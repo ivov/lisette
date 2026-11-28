@@ -57,6 +57,6 @@ func (t *Task) icon() string {
 }
 
 func main() {
-	t := Task{status: MakeStatusPending()}
+	t := Task{status: Status{Tag: StatusPending}}
 	fmt.Println(t.icon())
 }

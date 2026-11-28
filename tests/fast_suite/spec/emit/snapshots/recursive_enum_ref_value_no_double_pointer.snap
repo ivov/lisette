@@ -42,11 +42,11 @@ type Tree struct {
 }
 
 func leaf(n int) *Tree {
-	t := MakeTreeLeaf(n)
+	t := Tree{Tag: TreeLeaf, Leaf: n}
 	return &t
 }
 
 func node(l, r *Tree) *Tree {
-	t := MakeTreeNode(l, r)
+	t := Tree{Tag: TreeNode, Node0: l, Node1: r}
 	return &t
 }

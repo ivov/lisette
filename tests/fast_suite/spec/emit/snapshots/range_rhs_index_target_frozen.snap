@@ -21,22 +21,13 @@ func lo() int {
 }
 
 func run() int {
-	rs := []lisette.Range[int]{{
-		Start: 0,
-		End:   0,
-	}, {
-		Start: 0,
-		End:   0,
-	}}
+	rs := []lisette.Range[int]{{Start: 0, End: 0}, {Start: 0, End: 0}}
 	i := 0
 	bump := func() int {
 		i = 1
 		return 5
 	}
 	idx := i
-	rs[idx] = lisette.Range[int]{
-		Start: lo(),
-		End:   bump(),
-	}
+	rs[idx] = lisette.Range[int]{Start: lo(), End: bump()}
 	return rs[0].End
 }

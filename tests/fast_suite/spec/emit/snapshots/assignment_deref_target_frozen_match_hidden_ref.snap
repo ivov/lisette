@@ -42,10 +42,7 @@ func main() {
 	a := 1
 	b := 2
 	h := Holder{p: &a}
-	c := Carrier{
-		h:  &h,
-		np: &b,
-	}
+	c := Carrier{h: &h, np: &b}
 	ref := h.p
 	var tmp int
 	if 0 == 0 {

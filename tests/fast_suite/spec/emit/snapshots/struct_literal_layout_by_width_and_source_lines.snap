@@ -1,0 +1,52 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  import "go:fmt"
+  
+  struct P { a: string, b: int }
+  
+  fn main() {
+    let at_limit = P { a: "xxxxxxxxxxxxxxxxxxxxxxxxx", b: 1 }
+    let over_limit = P { a: "xxxxxxxxxxxxxxxxxxxxxxxxxx", b: 1 }
+    let written_on_lines = P {
+      a: "x",
+      b: 1,
+    }
+    let with_closure = [|| 1, || {
+      let n = 2
+      n
+    }]
+    fmt.Println(at_limit, over_limit, written_on_lines, with_closure.length())
+  }
+---
+package main
+
+import "fmt"
+
+type P struct {
+	a string
+	b int
+}
+
+func main() {
+	atLimit := P{a: "xxxxxxxxxxxxxxxxxxxxxxxxx", b: 1}
+	overLimit := P{
+		a: "xxxxxxxxxxxxxxxxxxxxxxxxxx",
+		b: 1,
+	}
+	writtenOnLines := P{
+		a: "x",
+		b: 1,
+	}
+	withClosure := []func() int{
+		func() int {
+			return 1
+		},
+		func() int {
+			n := 2
+			return n
+		},
+	}
+	fmt.Println(atLimit, overLimit, writtenOnLines, len(withClosure))
+}

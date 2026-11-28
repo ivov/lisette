@@ -2,9 +2,19 @@
 source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
-  fn check(ok:bool){if !ok {panic("assertion failed")}}
-  fn make<T>(value:T)->fn()->T { || value }
-  fn main(){let f=make(Some(5));let v=f();check(v.unwrap_or(0)==5)}
+  fn check(ok: bool) {
+    if !ok { panic("assertion failed") }
+  }
+  
+  fn make<T>(value: T) -> fn() -> T {
+    || value
+  }
+  
+  fn main() {
+    let f = make(Some(5))
+    let v = f()
+    check(v.unwrap_or(0) == 5)
+  }
 ---
 package main
 

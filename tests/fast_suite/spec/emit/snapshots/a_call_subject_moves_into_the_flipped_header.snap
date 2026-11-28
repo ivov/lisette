@@ -47,9 +47,9 @@ type Choice struct {
 
 func choice(first bool) Choice {
 	if first {
-		return MakeChoiceA()
+		return Choice{Tag: ChoiceA}
 	}
-	return MakeChoiceB()
+	return Choice{Tag: ChoiceB}
 }
 
 func choose(first bool) int {

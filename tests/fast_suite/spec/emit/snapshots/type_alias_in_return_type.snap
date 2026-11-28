@@ -20,8 +20,5 @@ type Point struct {
 type Location = Point
 
 func origin() Location {
-	return Point{
-		X: 0,
-		Y: 0,
-	}
+	return Point{X: 0, Y: 0}
 }

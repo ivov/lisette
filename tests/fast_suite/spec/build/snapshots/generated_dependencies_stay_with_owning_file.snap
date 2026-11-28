@@ -15,7 +15,7 @@ package main
 import "github.com/user/myproject/types"
 
 func main() {
-	_ = types.MakeMyEnumEmpty()
+	_ = types.MyEnum{Tag: types.MyEnumEmpty}
 }
 
 

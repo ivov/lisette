@@ -19,10 +19,7 @@ func render(value Display) string {
 }
 
 func main() {
-	p := util.Point{
-		X: 1,
-		Y: 2,
-	}
+	p := util.Point{X: 1, Y: 2}
 	fmt.Print(render(p))
 }
 

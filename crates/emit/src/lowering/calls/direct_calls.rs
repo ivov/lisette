@@ -18,7 +18,7 @@ use crate::lowering::value_plans::value_plan::{SequencedValues, ValuePlan};
 use crate::target::ir::bodies::Statement;
 use crate::target::ir::evaluation::Effects;
 use crate::target::ir::go_expression::{GoExpressionNode, Operand};
-use crate::target::ir::values::{ConstantKind, GoExpression};
+use crate::target::ir::values::{ConstantKind, GoExpression, Stability};
 use crate::target::names::go_name::GeneratedPackage;
 use crate::target::types::go_type::GoType;
 use syntax::ast::{Expression, Literal};
@@ -94,6 +94,7 @@ struct RegularCallParts {
     callee: GoExpression,
     type_args: Option<GoType>,
     arguments: Vec<GoExpression>,
+    arguments_stability: Stability,
     builtin_conversion: Option<GoType>,
     constant_result: Option<ConstantKind>,
 }
@@ -184,7 +185,7 @@ impl<'a> Planner<'a> {
         let SequencedValues {
             setup: args_setup,
             values: arguments,
-            ..
+            stability: arguments_stability,
         } = sequenced_args;
 
         if type_args_string.is_none()
@@ -205,6 +206,7 @@ impl<'a> Planner<'a> {
             callee,
             type_args: type_args_string,
             arguments,
+            arguments_stability,
             builtin_conversion,
             constant_result,
         }
@@ -394,9 +396,20 @@ impl<'a> PlannerQueries<'_, 'a> {
             callee,
             type_args,
             arguments,
+            arguments_stability,
             builtin_conversion,
             constant_result,
         } = parts;
+        let arguments = match self.variant_callee(function) {
+            Some((symbol, enum_ty)) => match self.variant_literal(&symbol, &enum_ty, arguments) {
+                Ok(literal) => {
+                    let stability = self.path_read_stability(&literal).max(arguments_stability);
+                    return ValuePlan::new(setup, literal, stability);
+                }
+                Err(arguments) => arguments,
+            },
+            None => arguments,
+        };
         let call = match self.collapse_fmt_print(&callee, args, &arguments) {
             Some(collapsed) => collapsed,
             None => self.call_of(

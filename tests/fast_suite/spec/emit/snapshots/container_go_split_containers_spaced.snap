@@ -3,8 +3,25 @@ source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
   import "go:bufio"
-  struct Pair(bufio.SplitFunc,int)
-  fn main(){let s:Slice<bufio.SplitFunc> =[bufio.ScanWords];let a:Array<bufio.SplitFunc,1> =[bufio.ScanWords];let m:Map<string,bufio.SplitFunc> =Map.from([("f",bufio.ScanWords)]);let t:(bufio.SplitFunc,int)=(bufio.ScanWords,1);let p=Pair(bufio.ScanWords,1);let Some(mf)=m.get("f") else {panic("map")};for f in [s[0],a[0],mf,t.0,p.0]{let Ok((n,token))=f([65,32],true) else {panic("split")};if n!=2||token.length()!=1||token[0]!=65{panic("split result")}}}
+  
+  struct Pair(bufio.SplitFunc, int)
+  
+  fn main() {
+    let s: Slice<bufio.SplitFunc> = [bufio.ScanWords]
+    let a: Array<bufio.SplitFunc, 1> = [bufio.ScanWords]
+    let m: Map<string, bufio.SplitFunc> = Map.from([("f", bufio.ScanWords)])
+    let t: (bufio.SplitFunc, int) = (bufio.ScanWords, 1)
+    let p = Pair(bufio.ScanWords, 1)
+    let Some(mf) = m.get("f") else {
+      panic("map")
+    }
+    for f in [s[0], a[0], mf, t.0, p.0] {
+      let Ok((n, token)) = f([65, 32], true) else {
+        panic("split")
+      }
+      if n != 2 || token.length() != 1 || token[0] != 65 { panic("split result") }
+    }
+  }
 ---
 package main
 
@@ -44,10 +61,7 @@ func main() {
 		}
 	}
 	t := lisette.MakeTuple2[bufio.SplitFunc, int](adapted, tup2.Second)
-	p := Pair{
-		F0: bufio.ScanWords,
-		F1: 1,
-	}
+	p := Pair{F0: bufio.ScanWords, F1: 1}
 	mf, ok := m["f"]
 	if !ok {
 		panic("map")

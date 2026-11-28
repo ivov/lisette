@@ -81,16 +81,8 @@ func page(usage string) string {
 
 func commands() []Command {
 	return []Command{
-		{
-			name: "a",
-			spec: withTeam([]int{}),
-			run:  runA,
-		},
-		{
-			name: "b",
-			spec: withTeam([]int{1}),
-			run:  runA,
-		},
+		{name: "a", spec: withTeam([]int{}), run: runA},
+		{name: "b", spec: withTeam([]int{1}), run: runA},
 	}
 }
 

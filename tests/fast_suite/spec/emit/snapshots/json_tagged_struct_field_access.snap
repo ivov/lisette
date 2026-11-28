@@ -21,9 +21,6 @@ type User struct {
 }
 
 func test() string {
-	u := User{
-		Name: "Alice",
-		Age:  30,
-	}
+	u := User{Name: "Alice", Age: 30}
 	return u.Name
 }

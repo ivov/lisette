@@ -39,12 +39,7 @@ func main() {
 			unwrapped[i] = v.SomeVal
 		}
 	}
-	attr := os.ProcAttr{
-		Dir:   "",
-		Env:   []string{},
-		Files: unwrapped,
-		Sys:   nil,
-	}
+	attr := os.ProcAttr{Dir: "", Env: []string{}, Files: unwrapped, Sys: nil}
 	if len(attr.Files) >= 1 {
 		src2 := attr.Files[1:]
 		wrapped := make([]lisette.Option[*os.File], len(src2))

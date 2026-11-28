@@ -27,5 +27,5 @@ type Marker struct {
 }
 
 func test() Marker {
-	return MakeMarkerValue()
+	return Marker{Tag: MarkerValue}
 }

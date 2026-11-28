@@ -55,10 +55,7 @@ func first(a, _ int) int {
 func main() {
 	i := 0
 	m := [][]int{{10}, {20}}
-	c := Carrier{
-		Tag: CarrierC,
-		P:   &i,
-	}
+	c := Carrier{Tag: CarrierC, P: &i}
 	arg := m[i][0]
 	x := first(arg, []int{bump(c)}[0])
 	_ = x

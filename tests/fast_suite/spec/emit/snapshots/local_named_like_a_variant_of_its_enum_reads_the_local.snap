@@ -40,5 +40,5 @@ func test() Color {
 	f := func(red Color) Color {
 		return red
 	}
-	return f(pick(MakeColorblue()))
+	return f(pick(Color{Tag: Colorblue}))
 }

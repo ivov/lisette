@@ -180,7 +180,10 @@ impl<'a> EmitFacts<'a> {
         base: &Expression,
         base_ty: &Type,
     ) -> bool {
-        resolution.is_field_read() && base.deref_inner().is_none() && !self.is_reference(base_ty)
+        resolution.is_field_read()
+            && resolution.declaring_type().is_none()
+            && base.deref_inner().is_none()
+            && !self.is_reference(base_ty)
     }
 
     pub(crate) fn is_clone_container(&self, ty: &Type) -> bool {

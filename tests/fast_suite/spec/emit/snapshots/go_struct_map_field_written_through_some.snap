@@ -21,10 +21,7 @@ import "encoding/pem"
 func test() string {
 	headers := make(map[string]string)
 	headers["key"] = "value"
-	b := pem.Block{
-		Type:    "X",
-		Headers: headers,
-	}
+	b := pem.Block{Type: "X", Headers: headers}
 	if h := b.Headers; h != nil {
 		return h["key"]
 	}

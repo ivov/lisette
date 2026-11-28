@@ -33,10 +33,7 @@ func main() {
 	generic.StoreMany(option, option)
 	loaded := generic.Load(option)
 	loadedAll := generic.LoadAll(options)
-	bag := generic.Bag[lisette.Option[int]]{
-		Value:  option,
-		Values: options,
-	}
+	bag := generic.Bag[lisette.Option[int]]{Value: option, Values: options}
 	generic.Store(bag.Value)
 	generic.Store(loaded)
 	generic.StoreAll(loadedAll)

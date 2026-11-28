@@ -23,8 +23,5 @@ type P = geometry.Point
 
 func main() {
 	area := geometry.Point.Area
-	area(geometry.Point{
-		X: 2.0,
-		Y: 3.0,
-	})
+	area(geometry.Point{X: 2.0, Y: 3.0})
 }

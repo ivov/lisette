@@ -64,17 +64,16 @@ func next() int {
 }
 
 func isClean(ctx *Ctx) bool {
-	return ctx.config.mode == MakeModeClean()
+	return ctx.config.mode == Mode{Tag: ModeClean}
 }
 
 func isFirstRun(ctx *Ctx) bool {
-	left := ctx.config.mode
-	return left == MakeModeRun(1)
+	return ctx.config.mode == Mode{Tag: ModeRun, Run: 1}
 }
 
 func isNextRun(ctx *Ctx) bool {
 	left := ctx.config.mode
-	return left == MakeModeRun(next())
+	return left == Mode{Tag: ModeRun, Run: next()}
 }
 
 func isNext(ctx *Ctx) bool {

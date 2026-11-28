@@ -64,8 +64,5 @@ func pass[T any](p Pair[T, T]) {
 }
 
 func main() {
-	pass(Pair[int, int]{
-		a: 1,
-		b: 2,
-	})
+	pass(Pair[int, int]{a: 1, b: 2})
 }

@@ -40,7 +40,7 @@ type E struct {
 }
 
 func test() {
-	e := MakeEC()
+	e := E{Tag: EC}
 	switch {
 	case e.Tag == EA && false:
 	case e.Tag == EB && false:

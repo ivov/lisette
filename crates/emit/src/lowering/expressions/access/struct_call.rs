@@ -34,6 +34,7 @@ struct StructCallContext<'a> {
     checked: CheckedExpression<'a, 'a>,
     go_type: GoType,
     enum_ctx: Option<EnumCallContext>,
+    layout: CompositeLayout,
 }
 
 struct EnumCallContext {
@@ -78,7 +79,7 @@ impl Planner<'_> {
         ty: &Type,
     ) -> ValuePlan {
         let checked = self.facts.checked(expression);
-        let ctx = self.analyze_struct_call(name, ty, checked);
+        let ctx = self.analyze_struct_call(name, ty, checked, field_assignments);
 
         let is_go_struct = self.facts.is_go_abi_type(ty);
         let PlannedStructFields {
@@ -91,19 +92,15 @@ impl Planner<'_> {
         let built_from_fields = !matches!(spread, StructSpread::From(_));
         let value = match spread {
             StructSpread::From(base) => self.plan_struct_spread(&mut setup, base, fields, &ctx),
-            StructSpread::Autofill { .. } => match self.go_imported_newtype_zero(ty) {
-                Some(zero) => zero,
-                None => {
-                    let mut field_pairs =
-                        fields.into_iter().map(StructCallField::into_pair).collect();
+            StructSpread::Autofill { .. } if let Some(zero) = self.go_imported_newtype_zero(ty) => {
+                zero
+            }
+            StructSpread::Autofill { .. } | StructSpread::None => {
+                let mut field_pairs = fields.into_iter().map(StructCallField::into_pair).collect();
+                if !spread.is_none() {
                     self.append_autofills(&mut field_pairs, &ctx, is_go_struct);
-                    plan_struct_literal(&ctx.go_type, field_pairs)
                 }
-            },
-            StructSpread::None => {
-                let field_pairs: Vec<_> =
-                    fields.into_iter().map(StructCallField::into_pair).collect();
-                plan_struct_literal(&ctx.go_type, field_pairs)
+                GoExpression::struct_literal(ctx.go_type.clone(), field_pairs, ctx.layout)
             }
         };
 
@@ -326,6 +323,7 @@ impl Planner<'_> {
         name: &'t str,
         ty: &'t Type,
         checked: CheckedExpression<'t, 't>,
+        field_assignments: &[StructFieldAssignment],
     ) -> StructCallContext<'t> {
         let enum_id = self.facts.as_enum(ty);
 
@@ -338,11 +336,25 @@ impl Planner<'_> {
 
         let enum_ctx = enum_id.map(|id| self.queries().compute_enum_call_context(name, &id));
 
+        let fields_on_several_lines = field_assignments
+            .first()
+            .zip(field_assignments.last())
+            .is_some_and(|(first, last)| {
+                self.facts
+                    .line_break_between(&first.name_span, &last.name_span)
+            });
+        let layout = if fields_on_several_lines {
+            CompositeLayout::MultiLine { indented: false }
+        } else {
+            CompositeLayout::ByWidth
+        };
+
         StructCallContext {
             ty,
             checked,
             go_type,
             enum_ctx,
+            layout,
         }
     }
 
@@ -453,7 +465,10 @@ impl Planner<'_> {
 
         if carried.is_empty() {
             statements.push(discard(base_value));
-            return (statements, plan_struct_literal(&ctx.go_type, field_pairs));
+            return (
+                statements,
+                GoExpression::struct_literal(ctx.go_type.clone(), field_pairs, ctx.layout),
+            );
         }
 
         let source = if is_order_sensitive(base) {
@@ -467,20 +482,11 @@ impl Planner<'_> {
                 .resolve_struct_call_field_name(field_name, ctx);
             field_pairs.push((slot.clone(), GoExpression::selector(source.clone(), slot)));
         }
-        (statements, plan_struct_literal(&ctx.go_type, field_pairs))
+        (
+            statements,
+            GoExpression::struct_literal(ctx.go_type.clone(), field_pairs, ctx.layout),
+        )
     }
-}
-
-pub(in crate::lowering) fn plan_struct_literal(
-    ty: &GoType,
-    fields: Vec<(String, GoExpression)>,
-) -> GoExpression {
-    let layout = if fields.len() > 1 {
-        CompositeLayout::MultiLine { indented: false }
-    } else {
-        CompositeLayout::Inline { padded: true }
-    };
-    GoExpression::struct_literal(ty.clone(), fields, layout)
 }
 
 fn omits_none_field(

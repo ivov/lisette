@@ -17,10 +17,7 @@ type Point struct {
 }
 
 func test() Point {
-	p := Point{
-		X: 1,
-		Y: 2,
-	}
+	p := Point{X: 1, Y: 2}
 	p.X = 10
 	return p
 }

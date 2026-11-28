@@ -29,8 +29,5 @@ func rename(s *Suite) string {
 
 func pair(s, other *Suite) Pair {
 	field := s.name
-	return Pair{
-		a: field,
-		b: rename(other),
-	}
+	return Pair{a: field, b: rename(other)}
 }

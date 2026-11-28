@@ -16,8 +16,5 @@ type Pair[A any, B any] struct {
 }
 
 func test() Pair[int, string] {
-	return Pair[int, string]{
-		F0: 42,
-		F1: "hello",
-	}
+	return Pair[int, string]{F0: 42, F1: "hello"}
 }

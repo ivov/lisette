@@ -7159,3 +7159,471 @@ fn test() -> int {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn enum_literal_payload_read_before_later_mutation() {
+    let input = r#"
+enum E { V(int) }
+struct S { n: int }
+
+fn bump(s: mut Ref<S>) -> int {
+  s.n = 2
+  0
+}
+
+fn take(e: E, _x: int) -> int {
+  match e { E.V(n) => n }
+}
+
+fn main() {
+  let mut s = S { n: 1 }
+  let result = take(E.V(s.n), bump(&s))
+  if result != 1 { panic("wrong order") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn nested_enum_literal_payload_read_before_later_mutation() {
+    let input = r#"
+enum E { V(int) }
+struct S { n: int }
+struct Pair { e: E, x: int }
+
+fn bump(s: mut Ref<S>) -> int {
+  s.n = 2
+  0
+}
+
+fn main() {
+  let mut s = S { n: 1 }
+  let pair = Pair { e: E.V(s.n), x: bump(&s) }
+  match pair.e {
+    E.V(n) => if n != 1 { panic("wrong order") },
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn struct_literal_layout_by_width_and_source_lines() {
+    let input = r#"
+import "go:fmt"
+
+struct P { a: string, b: int }
+
+fn main() {
+  let at_limit = P { a: "xxxxxxxxxxxxxxxxxxxxxxxxx", b: 1 }
+  let over_limit = P { a: "xxxxxxxxxxxxxxxxxxxxxxxxxx", b: 1 }
+  let written_on_lines = P {
+    a: "x",
+    b: 1,
+  }
+  let with_closure = [|| 1, || {
+    let n = 2
+    n
+  }]
+  fmt.Println(at_limit, over_limit, written_on_lines, with_closure.length())
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn enum_literal_receiver_read_before_later_mutation() {
+    let input = r#"
+enum E { V(int) }
+struct S { n: int }
+
+impl E {
+  fn take(self, _x: int) -> int {
+    match self {
+      E.V(n) => n,
+    }
+  }
+}
+
+fn bump(s: mut Ref<S>) -> int {
+  s.n = 2
+  0
+}
+
+fn main() {
+  let mut s = S { n: 1 }
+  let method = E.V(s.n).take(bump(&s))
+  let mut t = S { n: 1 }
+  let qualified = E.take(E.V(t.n), bump(&t))
+  if method != 1 || qualified != 1 {
+    panic("wrong order")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn struct_variant_receiver_read_before_later_mutation() {
+    let input = r#"
+enum E { V { n: int } }
+struct S { n: int }
+
+impl E {
+  fn take(self, _x: int) -> int {
+    match self {
+      E.V { n } => n,
+    }
+  }
+}
+
+fn bump(s: mut Ref<S>) -> int {
+  s.n = 2
+  0
+}
+
+fn main() {
+  let mut s = S { n: 1 }
+  let result = E.V { n: s.n }.take(bump(&s))
+  if result != 1 {
+    panic("wrong order")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn inline_payload_expression_receiver_read_before_later_mutation() {
+    let input = r#"
+enum E { V(int) }
+enum L { V(Slice<int>) }
+enum F { V(float64) }
+struct S { n: int }
+struct Pair(E, int)
+
+impl E {
+  fn take(self, _x: int) -> int {
+    match self {
+      E.V(n) => n,
+    }
+  }
+}
+
+impl F {
+  fn take(self, _x: int) -> float64 {
+    match self {
+      F.V(n) => n,
+    }
+  }
+}
+
+impl L {
+  fn first(self, _x: int) -> int {
+    match self {
+      L.V(xs) => xs[0],
+    }
+  }
+}
+
+fn bump(s: mut Ref<S>) -> int {
+  s.n = 2
+  0
+}
+
+fn main() {
+  let mut a = S { n: 1 }
+  let sum = E.V(a.n + 0).take(bump(&a))
+  let mut b = S { n: 1 }
+  let negated = E.V(-b.n).take(bump(&b))
+  let mut c = S { n: 1 }
+  let cast = F.V(c.n as float64).take(bump(&c))
+  let mut d = S { n: 1 }
+  let slice = L.V([d.n]).first(bump(&d))
+  let mut e = S { n: 1 }
+  let pair = Pair(E.V(e.n), 0).0.take(bump(&e))
+  if sum != 1 || negated != -1 || cast != 1 || slice != 1 || pair != 1 {
+    panic("wrong order")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn format_string_and_reference_payload_receiver_read_before_later_mutation() {
+    let input = r#"
+enum Text { V(string) }
+enum Cell { V(Ref<int>) }
+struct S { text: string, n: int }
+
+impl Text {
+  fn take(self, _x: int) -> string {
+    match self {
+      Text.V(text) => text,
+    }
+  }
+}
+
+impl Cell {
+  fn take(self, _x: int) -> int {
+    match self {
+      Cell.V(n) => n.*,
+    }
+  }
+}
+
+fn bump(s: mut Ref<S>) -> int {
+  s.text = "after"
+  s.n = 2
+  0
+}
+
+fn main() {
+  let mut s = S { text: "before", n: 1 }
+  let text = Text.V(f"{s.text}!").take(bump(&s))
+  let xs = [1, 2]
+  let mut i = 0
+  let change = || {
+    i = 1
+    0
+  }
+  let cell = Cell.V(&xs[i]).take(change())
+  let mut t = S { text: "", n: 1 }
+  let boxed = Cell.V(&t.n).take(bump(&t))
+  if text != "before!" || cell != 1 || boxed != 2 {
+    panic("wrong order")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn promoted_field_reference_payload_receiver_read_before_later_mutation() {
+    let input = r#"
+enum E { V(Ref<int>) }
+struct S { n: int }
+struct Outer { embed mut Ref<S> }
+
+impl E {
+  fn take(self, _x: int) -> int {
+    match self {
+      E.V(n) => n.*,
+    }
+  }
+}
+
+fn main() {
+  let mut a = S { n: 1 }
+  let mut b = S { n: 2 }
+  let mut o = Outer { S: &a }
+  let change = || {
+    o.S = &b
+    0
+  }
+  let result = E.V(&o.n).take(change())
+  if result != 1 {
+    panic("wrong order")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn promoted_field_payload_receiver_read_before_later_mutation() {
+    let input = r#"
+enum E { V(int) }
+struct S { n: int }
+struct Outer { embed mut Ref<S> }
+
+impl E {
+  fn take(self, _x: int) -> int {
+    match self {
+      E.V(n) => n,
+    }
+  }
+}
+
+fn bump(s: mut Ref<S>) -> int {
+  s.n = 2
+  0
+}
+
+fn main() {
+  let mut s = S { n: 1 }
+  let o = Outer { S: &s }
+  let result = E.V(o.n).take(bump(&s))
+  if result != 1 {
+    panic("wrong order")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn native_call_payload_receiver_read_before_later_mutation() {
+    let input = r#"
+enum E { V(bool) }
+
+impl E {
+  fn take(self, _x: int) -> bool {
+    match self {
+      E.V(b) => b,
+    }
+  }
+}
+
+fn main() {
+  let mut text = ""
+  let change = || {
+    text = "filled"
+    0
+  }
+  let result = E.V(text.is_empty()).take(change())
+  if !result {
+    panic("wrong order")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn propagated_payload_receiver_read_before_later_mutation() {
+    let input = r#"
+enum E { V(int) }
+
+impl E {
+  fn take(self, _x: int) -> int {
+    match self {
+      E.V(n) => n,
+    }
+  }
+}
+
+fn test() -> Option<int> {
+  let mut x: Option<int> = Some(1)
+  let change = || {
+    x = Some(2)
+    0
+  }
+  Some(E.V(x?).take(change()))
+}
+
+fn main() {
+  if test().unwrap_or(0) != 1 {
+    panic("wrong order")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn panicking_payload_receiver_panics_before_later_argument() {
+    let input = r#"
+enum E { V(int) }
+
+impl E {
+  fn take(self, _x: int) -> int {
+    match self {
+      E.V(n) => n,
+    }
+  }
+}
+
+fn later(count: mut Ref<int>) -> int {
+  count.* += 1
+  0
+}
+
+fn test(d: int, count: mut Ref<int>) -> int {
+  E.V(1 / d).take(later(count))
+}
+
+fn main() {
+  let mut count = 0
+  let _ = recover { test(0, &count) }
+  if count != 0 {
+    panic("argument ran before receiver panicked")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn cast_enum_literal_receiver_read_before_later_mutation() {
+    let input = r#"
+enum E { V(int) }
+type Alias = E
+struct S { n: int }
+
+impl E {
+  fn take(self, _x: int) -> int {
+    match self {
+      E.V(n) => n,
+    }
+  }
+}
+
+fn bump(s: mut Ref<S>) -> int {
+  s.n = 2
+  0
+}
+
+fn main() {
+  let mut s = S { n: 1 }
+  let result = (E.V(s.n) as Alias).take(bump(&s))
+  if result != 1 {
+    panic("wrong order")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn promoted_field_of_call_result_in_payload_read_before_later_mutation() {
+    let input = r#"
+enum E { V(int) }
+struct S { n: int }
+struct Outer { embed mut Ref<S> }
+
+fn outer(s: mut Ref<S>) -> Outer {
+  Outer { S: s }
+}
+
+fn first(e: E, _other: int) -> int {
+  match e {
+    E.V(v) => v,
+  }
+}
+
+fn second(n: int, _other: int) -> int {
+  n
+}
+
+fn bump(s: mut Ref<S>) -> int {
+  s.n = 2
+  0
+}
+
+fn main() {
+  let mut s = S { n: 1 }
+  let v = first(E.V(outer(&s).n), bump(&s))
+  let mut t = S { n: 1 }
+  let w = second(outer(&t).n, bump(&t))
+  let mut u = S { n: 1 }
+  let o = Outer { S: &u }
+  let x = first(E.V(o.n), bump(&u))
+  if v != 1 || w != 1 || x != 1 {
+    panic(f"got {v} {w} {x}")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}

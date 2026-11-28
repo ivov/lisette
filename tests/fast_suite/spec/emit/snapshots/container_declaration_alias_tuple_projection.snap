@@ -2,10 +2,25 @@
 source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
-  fn use_f(f:fn(int)->()){f(3)}
-  type P<T> = (fn(int)->T,int)
-  fn make<T>(f:fn(int)->T)->P<T>{(f,7)}
-  fn main(){let mut n=0;let p=make(|x|{n+=x});let f=p.0;use_f(f);if n!=3||p.1!=7{panic("count")}}
+  fn use_f(f: fn(int) -> ()) {
+    f(3)
+  }
+  
+  type P<T> = (fn(int) -> T, int)
+  
+  fn make<T>(f: fn(int) -> T) -> P<T> {
+    (f, 7)
+  }
+  
+  fn main() {
+    let mut n = 0
+    let p = make(|x| {
+      n += x
+    })
+    let f = p.0
+    use_f(f)
+    if n != 3 || p.1 != 7 { panic("count") }
+  }
 ---
 package main
 

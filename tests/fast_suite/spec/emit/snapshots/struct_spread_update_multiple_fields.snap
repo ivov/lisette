@@ -18,11 +18,7 @@ type Config struct {
 }
 
 func test() Config {
-	defaultConfig := Config{
-		host:    "localhost",
-		port:    8080,
-		timeout: 30,
-	}
+	defaultConfig := Config{host: "localhost", port: 8080, timeout: 30}
 	defaultConfig.port = 9000
 	defaultConfig.timeout = 60
 	return defaultConfig

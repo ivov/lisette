@@ -42,7 +42,7 @@ type E struct {
 
 func test() {
 	x := 5
-	e := MakeEC()
+	e := E{Tag: EC}
 	for {
 		if e.Tag == EA {
 			panic("unexpected")

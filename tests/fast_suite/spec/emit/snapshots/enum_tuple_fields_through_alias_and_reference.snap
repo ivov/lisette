@@ -66,6 +66,6 @@ func first(t *T) int {
 }
 
 func main() {
-	t := MakeTreeNode(1, 2)
+	t := Tree{Tag: TreeNode, Node0: 1, Node1: 2}
 	fmt.Println(sum(t), first(&t))
 }

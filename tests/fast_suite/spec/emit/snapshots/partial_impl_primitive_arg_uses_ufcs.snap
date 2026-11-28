@@ -30,9 +30,6 @@ func pairLeft[B any](self Pair[int, B]) int {
 }
 
 func test() int {
-	p := Pair[int, string]{
-		a: 1,
-		b: "x",
-	}
+	p := Pair[int, string]{a: 1, b: "x"}
 	return pairLeft(p)
 }

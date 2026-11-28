@@ -43,5 +43,5 @@ func apply(f func(int, IntList) IntList, x int, xs IntList) IntList {
 }
 
 func build() IntList {
-	return apply(MakeIntListCons, 1, apply(MakeIntListCons, 2, MakeIntListEmpty()))
+	return apply(MakeIntListCons, 1, apply(MakeIntListCons, 2, IntList{Tag: IntListEmpty}))
 }

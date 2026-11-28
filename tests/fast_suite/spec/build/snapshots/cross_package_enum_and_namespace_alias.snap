@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	fmt.Println("rgb direct", utils.MakeColorRGB())
+	fmt.Println("rgb direct", utils.Color{Tag: utils.ColorRGB})
 }
 
 

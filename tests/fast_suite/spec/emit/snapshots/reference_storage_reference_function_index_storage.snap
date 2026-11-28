@@ -2,7 +2,20 @@
 source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
-  fn main(){let mut n=0;let mut fs:mut Slice<fn(int)> = [|x|{n+=x}];let mut r=&fs[0];r.* = |x|{n+=10*x};fs[0](3);if n!=30{panic("index storage")}}
+  fn main() {
+    let mut n = 0
+    let mut fs: mut Slice<fn(int)> = [
+      |x| {
+        n += x
+      },
+    ]
+    let mut r = &fs[0]
+    r.* = |x| {
+      n += 10 * x
+    }
+    fs[0](3)
+    if n != 30 { panic("index storage") }
+  }
 ---
 package main
 

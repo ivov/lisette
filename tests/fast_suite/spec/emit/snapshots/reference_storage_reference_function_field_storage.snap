@@ -2,8 +2,22 @@
 source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
-  struct H{f:fn(int)}
-  fn main(){let mut n=0;let mut h=H{f:|x|{n+=x}};let mut r=&h.f;r.* = |x|{n+=10*x};h.f(3);if n!=30{panic("field storage")}}
+  struct H { f: fn(int) }
+  
+  fn main() {
+    let mut n = 0
+    let mut h = H {
+      f: |x| {
+        n += x
+      },
+    }
+    let mut r = &h.f
+    r.* = |x| {
+      n += 10 * x
+    }
+    h.f(3)
+    if n != 30 { panic("field storage") }
+  }
 ---
 package main
 

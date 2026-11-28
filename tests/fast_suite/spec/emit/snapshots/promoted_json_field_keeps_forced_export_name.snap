@@ -32,10 +32,7 @@ type Outer struct {
 }
 
 func main() {
-	o := Outer{Base: Base{
-		Value:     1,
-		OtherName: "a",
-	}}
+	o := Outer{Base: Base{Value: 1, OtherName: "a"}}
 	o.Value = 2
 	o.OtherName = "b"
 	_ = o.Value

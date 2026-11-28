@@ -17,10 +17,7 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func getRange() lisette.Range[int] {
-	return lisette.Range[int]{
-		Start: 0,
-		End:   5,
-	}
+	return lisette.Range[int]{Start: 0, End: 5}
 }
 
 func test() int {

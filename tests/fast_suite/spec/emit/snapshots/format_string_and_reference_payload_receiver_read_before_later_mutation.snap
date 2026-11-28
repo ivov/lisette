@@ -1,0 +1,117 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  enum Text { V(string) }
+  enum Cell { V(Ref<int>) }
+  struct S { text: string, n: int }
+  
+  impl Text {
+    fn take(self, _x: int) -> string {
+      match self {
+        Text.V(text) => text,
+      }
+    }
+  }
+  
+  impl Cell {
+    fn take(self, _x: int) -> int {
+      match self {
+        Cell.V(n) => n.*,
+      }
+    }
+  }
+  
+  fn bump(s: mut Ref<S>) -> int {
+    s.text = "after"
+    s.n = 2
+    0
+  }
+  
+  fn main() {
+    let mut s = S { text: "before", n: 1 }
+    let text = Text.V(f"{s.text}!").take(bump(&s))
+    let xs = [1, 2]
+    let mut i = 0
+    let change = || {
+      i = 1
+      0
+    }
+    let cell = Cell.V(&xs[i]).take(change())
+    let mut t = S { text: "", n: 1 }
+    let boxed = Cell.V(&t.n).take(bump(&t))
+    if text != "before!" || cell != 1 || boxed != 2 {
+      panic("wrong order")
+    }
+  }
+---
+package main
+
+func MakeTextV(arg0 string) Text {
+	return Text{Tag: TextV, V: arg0}
+}
+
+func MakeCellV(arg0 *int) Cell {
+	return Cell{Tag: CellV, V: arg0}
+}
+
+type TextTag uint8
+
+const (
+	TextV TextTag = iota
+)
+
+type Text struct {
+	Tag TextTag
+	V   string
+}
+
+type CellTag uint8
+
+const (
+	CellV CellTag = iota
+)
+
+type Cell struct {
+	Tag CellTag
+	V   *int
+}
+
+type S struct {
+	text string
+	n    int
+}
+
+func (t Text) take(_ int) string {
+	return t.V
+}
+
+func (c Cell) take(_ int) int {
+	return *c.V
+}
+
+func bump(s *S) int {
+	s.text = "after"
+	s.n = 2
+	return 0
+}
+
+func main() {
+	s := S{text: "before", n: 1}
+	callee := Text{Tag: TextV, V: s.text + "!"}.take
+	text := callee(bump(&s))
+	xs := []int{1, 2}
+	i := 0
+	change := func() int {
+		i = 1
+		return 0
+	}
+	callee2 := Cell{Tag: CellV, V: &xs[i]}.take
+	cell := callee2(change())
+	t := S{text: "", n: 1}
+	callee3 := Cell{Tag: CellV, V: &t.n}.take
+	boxed := callee3(bump(&t))
+	if text != "before!" || cell != 1 || boxed != 2 {
+		panic("wrong order")
+	}
+}

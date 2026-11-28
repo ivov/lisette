@@ -58,27 +58,15 @@ func bump(b *Box) string {
 }
 
 func readThenBump(b *Box) Card {
-	return Card{
-		a: fmt.Sprintf("%d-x", b.n),
-		b: "",
-		c: bump(b),
-	}
+	return Card{a: fmt.Sprintf("%d-x", b.n), b: "", c: bump(b)}
 }
 
 func soloThenBump(b *Box) Card {
-	return Card{
-		a: fmt.Sprint(b.n),
-		b: "",
-		c: bump(b),
-	}
+	return Card{a: fmt.Sprint(b.n), b: "", c: bump(b)}
 }
 
 func durationThenBump(d time.Duration, b *Box) Card {
-	return Card{
-		a: fmt.Sprint(d),
-		b: "",
-		c: bump(b),
-	}
+	return Card{a: fmt.Sprint(d), b: "", c: bump(b)}
 }
 
 func test() {

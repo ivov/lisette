@@ -34,6 +34,6 @@ import (
 )
 
 func main() {
-	c := L.MakeColorRed()
+	c := L.Color{Tag: L.ColorRed}
 	fmt.Println(c)
 }

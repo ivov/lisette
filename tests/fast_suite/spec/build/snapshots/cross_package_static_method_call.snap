@@ -10,17 +10,11 @@ type Point struct {
 }
 
 func NewPoint(x, y float64) Point {
-	return Point{
-		X: x,
-		Y: y,
-	}
+	return Point{X: x, Y: y}
 }
 
 func (p Point) Translate(dx, dy float64) Point {
-	return Point{
-		X: p.X + dx,
-		Y: p.Y + dy,
-	}
+	return Point{X: p.X + dx, Y: p.Y + dy}
 }
 
 

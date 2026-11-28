@@ -51,8 +51,11 @@ fn resolve_subtree(node: &mut GoExpressionNode) {
         ..
     } = node
     {
-        *layout = if elements.len() > 1 && elements.iter().any(|element| element.text().len() > 30)
-        {
+        *layout = if elements.len() > 1
+            && elements.iter().any(|element| {
+                let text = element.text();
+                text.len() > 30 || text.contains('\n')
+            }) {
             CompositeLayout::MultiLine { indented: true }
         } else {
             CompositeLayout::Inline { padded: true }

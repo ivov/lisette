@@ -43,18 +43,10 @@ type Cursor struct {
 
 func makeBase() Cursor {
 	fmt.Println("base")
-	return Cursor{
-		Tag: CursorPoint,
-		Id:  1,
-		X:   2,
-	}
+	return Cursor{Tag: CursorPoint, Id: 1, X: 2}
 }
 
 func test() Cursor {
 	spread := makeBase()
-	return Cursor{
-		Tag: CursorArea,
-		W:   3,
-		Id:  spread.Id,
-	}
+	return Cursor{Tag: CursorArea, W: 3, Id: spread.Id}
 }

@@ -81,10 +81,7 @@ func (p Pair[T]) local() T {
 }
 
 func run() {
-	p := Pair[int]{
-		first:  1,
-		second: 2,
-	}
+	p := Pair[int]{first: 1, second: 2}
 	p.swap()
 	p.head()
 	p.peek()

@@ -64,8 +64,8 @@ func label() string {
 
 func main() {
 	c := Command{
-		access: lib.MakeAccessRead(),
-		level:  MakeLevelLow(),
+		access: lib.Access{Tag: lib.AccessRead},
+		level:  Level{Tag: LevelLow},
 		name:   label(),
 	}
 	fmt.Println(c)

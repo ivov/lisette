@@ -1,13 +1,19 @@
 use crate::Planner;
 use crate::lookup::state::imports::rendered_qualifier;
 use crate::lowering::planner::queries::PlannerQueries;
-use crate::target::ir::go_expression::GoExpressionNode;
+use crate::target::ir::go_expression::{CompositeLayout, GoExpressionNode};
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
 use crate::target::names::go_name::{self, GoExport};
 use crate::target::names::packages::{PackageOrigin, PackageUse};
-use syntax::program::{self, MethodName, PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
-use syntax::types::{Symbol, unqualified_name};
+use crate::target::types::enum_layout::VariantLayout;
+use syntax::ast::Expression;
+use syntax::go_names::ENUM_TAG_FIELD;
+use syntax::program::{
+    self, CallOperation, CalleeName, MethodName, PRELUDE_PACKAGE_ID, is_go_import,
+    is_prelude_symbol,
+};
+use syntax::types::{Symbol, Type, unqualified_name};
 
 impl Planner<'_> {
     pub(in crate::lowering) fn canonical_package(&self, package: &str) -> String {
@@ -18,7 +24,7 @@ impl Planner<'_> {
     }
 }
 
-impl PlannerQueries<'_, '_> {
+impl<'a> PlannerQueries<'_, 'a> {
     pub(in crate::lowering) fn definition_reference(&self, symbol: &Symbol) -> GoExpression {
         let package = self
             .facts
@@ -128,6 +134,94 @@ impl PlannerQueries<'_, '_> {
         let (enum_id, make_function) = self.facts.variant_make_function(symbol)?;
         let package = self.facts.package_for_qualified_name(enum_id)?;
         Some(self.package_member_reference(package, make_function))
+    }
+
+    pub(in crate::lowering) fn variant_literal(
+        &self,
+        symbol: &str,
+        enum_ty: &Type,
+        arguments: Vec<GoExpression>,
+    ) -> Result<GoExpression, Vec<GoExpression>> {
+        let Some((enum_id, variant)) = self.literal_variant(symbol, enum_ty, arguments.len())
+        else {
+            return Err(arguments);
+        };
+        let mut fields = vec![(
+            ENUM_TAG_FIELD.to_string(),
+            self.resolve_variant(symbol, enum_id),
+        )];
+        fields.extend(
+            variant
+                .fields
+                .iter()
+                .map(|field| field.go_name.clone())
+                .zip(arguments),
+        );
+        Ok(GoExpression::struct_literal(
+            self.go_type(enum_ty),
+            fields,
+            CompositeLayout::ByWidth,
+        ))
+    }
+
+    pub(in crate::lowering) fn builds_value_inline(&self, call: &Expression) -> bool {
+        if let Some(CallOperation::TupleStructConstructor { .. }) = self.facts.call_operation(call)
+        {
+            return true;
+        }
+        let Expression::Call {
+            expression: callee,
+            args,
+            ..
+        } = call
+        else {
+            return false;
+        };
+        self.variant_callee(callee)
+            .is_some_and(|(symbol, enum_ty)| {
+                self.literal_variant(&symbol, &enum_ty, args.len())
+                    .is_some()
+            })
+    }
+
+    pub(in crate::lowering) fn variant_callee(
+        &self,
+        callee: &Expression,
+    ) -> Option<(Symbol, Type)> {
+        let Some(CalleeName::Definition(symbol)) = self.resolve_callee_definition(callee).0 else {
+            return None;
+        };
+        let callee_ty = callee.get_type();
+        let enum_ty = callee_ty.as_function_type()?.return_type.as_ref().clone();
+        Some((symbol, enum_ty))
+    }
+
+    fn literal_variant<'t>(
+        &self,
+        symbol: &str,
+        enum_ty: &'t Type,
+        arity: usize,
+    ) -> Option<(&'t Symbol, &'a VariantLayout)> {
+        let Type::Nominal {
+            id: enum_id,
+            params,
+            ..
+        } = enum_ty
+        else {
+            return None;
+        };
+        if is_prelude_symbol(symbol)
+            || !params.is_empty()
+            || self.facts.variant_enum_id(symbol) != Some(enum_id.as_str())
+        {
+            return None;
+        }
+        let variant = self
+            .facts
+            .enum_layout(enum_id)
+            .variant(unqualified_name(symbol));
+        (variant.fields.len() == arity && !variant.fields.iter().any(|field| field.is_recursive()))
+            .then_some((enum_id, variant))
     }
 
     pub(in crate::lowering) fn qualify_method_call(

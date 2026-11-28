@@ -61,7 +61,7 @@ func sum(t Tree) int {
 
 func test() Tree {
 	return MakeTreeNode(Pair{
-		l: MakeTreeLeaf(1),
-		r: MakeTreeLeaf(2),
+		l: Tree{Tag: TreeLeaf, Leaf: 1},
+		r: Tree{Tag: TreeLeaf, Leaf: 2},
 	})
 }

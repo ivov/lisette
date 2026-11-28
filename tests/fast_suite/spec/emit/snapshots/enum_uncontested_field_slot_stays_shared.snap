@@ -38,15 +38,8 @@ type Shape struct {
 }
 
 func main() {
-	a := Shape{
-		Tag: ShapeRect,
-		W:   1.0,
-		H:   2.0,
-	}
-	b := Shape{
-		Tag: ShapeSquare,
-		W:   3.0,
-	}
+	a := Shape{Tag: ShapeRect, W: 1.0, H: 2.0}
+	b := Shape{Tag: ShapeSquare, W: 3.0}
 	_ = a
 	_ = b
 }

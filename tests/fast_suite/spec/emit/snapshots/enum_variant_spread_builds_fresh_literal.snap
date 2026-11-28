@@ -37,14 +37,6 @@ type Cursor struct {
 }
 
 func test() Cursor {
-	base := Cursor{
-		Tag: CursorPoint,
-		Id:  7,
-		X:   10,
-	}
-	return Cursor{
-		Tag: CursorArea,
-		W:   3,
-		Id:  base.Id,
-	}
+	base := Cursor{Tag: CursorPoint, Id: 7, X: 10}
+	return Cursor{Tag: CursorArea, W: 3, Id: base.Id}
 }

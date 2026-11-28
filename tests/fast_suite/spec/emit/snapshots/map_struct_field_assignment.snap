@@ -24,10 +24,7 @@ type Player struct {
 
 func test() {
 	players := make(map[string]Player)
-	players["alice"] = Player{
-		name:  "Alice",
-		score: 0,
-	}
+	players["alice"] = Player{name: "Alice", score: 0}
 	entry := players["alice"]
 	entry.score = 100
 	players["alice"] = entry

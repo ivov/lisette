@@ -20,10 +20,7 @@ package main
 import "github.com/user/myproject/lib"
 
 func main() {
-	p := lib.Point{
-		X: 1,
-		Y: 2,
-	}
+	p := lib.Point{X: 1, Y: 2}
 	g := lib.Point.Sum
 	val := g(p)
 	_ = val

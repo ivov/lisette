@@ -11,10 +11,7 @@ import (
 )
 
 func main() {
-	p := util.Point{
-		X: 1,
-		Y: 2,
-	}
+	p := util.Point{X: 1, Y: 2}
 	fmt.Print(p.ToString())
 }
 

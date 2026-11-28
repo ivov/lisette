@@ -1,0 +1,74 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  enum E { V(int) }
+  
+  impl E {
+    fn take(self, _x: int) -> int {
+      match self {
+        E.V(n) => n,
+      }
+    }
+  }
+  
+  fn later(count: mut Ref<int>) -> int {
+    count.* += 1
+    0
+  }
+  
+  fn test(d: int, count: mut Ref<int>) -> int {
+    E.V(1 / d).take(later(count))
+  }
+  
+  fn main() {
+    let mut count = 0
+    let _ = recover { test(0, &count) }
+    if count != 0 {
+      panic("argument ran before receiver panicked")
+    }
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+func MakeEV(arg0 int) E {
+	return E{Tag: EV, V: arg0}
+}
+
+type ETag uint8
+
+const (
+	EV ETag = iota
+)
+
+type E struct {
+	Tag ETag
+	V   int
+}
+
+func (e E) take(_ int) int {
+	return e.V
+}
+
+func later(count *int) int {
+	*count++
+	return 0
+}
+
+func test(d int, count *int) int {
+	callee := E{Tag: EV, V: 1 / d}.take
+	return callee(later(count))
+}
+
+func main() {
+	count := 0
+	recoverResult := lisette.RecoverBlock(func() int {
+		return test(0, &count)
+	})
+	_ = recoverResult
+	if count != 0 {
+		panic("argument ran before receiver panicked")
+	}
+}

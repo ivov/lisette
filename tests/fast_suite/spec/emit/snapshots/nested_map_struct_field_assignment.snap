@@ -33,10 +33,7 @@ type Outer struct {
 
 func test() {
 	m := make(map[string]Outer)
-	m["test"] = Outer{
-		inner: Inner{value: 0},
-		name:  "test",
-	}
+	m["test"] = Outer{inner: Inner{value: 0}, name: "test"}
 	entry := m["test"]
 	entry.name = "updated"
 	entry.inner.value = 42

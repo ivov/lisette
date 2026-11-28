@@ -20,10 +20,7 @@ import (
 
 func main() {
 	none := lisette.MakeOptionNone[string]()
-	obj := dyn.Bag{
-		Decl: "",
-		Data: none,
-	}
+	obj := dyn.Bag{Decl: "", Data: none}
 	obj.Decl = none
 	_ = obj
 }

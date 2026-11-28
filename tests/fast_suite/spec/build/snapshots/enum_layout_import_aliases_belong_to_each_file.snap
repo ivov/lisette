@@ -20,7 +20,7 @@ func second(event Event) (timer.Time, bool) {
 }
 
 func main() {
-	event := MakeEventAt(timer.Now())
+	event := Event{Tag: EventAt, At: timer.Now()}
 	fmt.Println(lisette.OptionFromCommaOk[timer.Time](first(event)), lisette.OptionFromCommaOk[timer.Time](second(event)))
 }
 

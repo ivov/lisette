@@ -1,0 +1,59 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  enum E { V(bool) }
+  
+  impl E {
+    fn take(self, _x: int) -> bool {
+      match self {
+        E.V(b) => b,
+      }
+    }
+  }
+  
+  fn main() {
+    let mut text = ""
+    let change = || {
+      text = "filled"
+      0
+    }
+    let result = E.V(text.is_empty()).take(change())
+    if !result {
+      panic("wrong order")
+    }
+  }
+---
+package main
+
+func MakeEV(arg0 bool) E {
+	return E{Tag: EV, V: arg0}
+}
+
+type ETag uint8
+
+const (
+	EV ETag = iota
+)
+
+type E struct {
+	Tag ETag
+	V   bool
+}
+
+func (e E) take(_ int) bool {
+	return e.V
+}
+
+func main() {
+	text := ""
+	change := func() int {
+		text = "filled"
+		return 0
+	}
+	callee := E{Tag: EV, V: text == ""}.take
+	result := callee(change())
+	if !result {
+		panic("wrong order")
+	}
+}

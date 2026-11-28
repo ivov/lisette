@@ -3,7 +3,18 @@ source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
   import "go:runtime/debug"
-  fn main(){let outer=debug.Module{Path:"outer",Version:"",Sum:"",Replace:None};let debug.Module{Replace:None,..}=outer else{panic("some")}}
+  
+  fn main() {
+    let outer = debug.Module {
+      Path: "outer",
+      Version: "",
+      Sum: "",
+      Replace: None,
+    }
+    let debug.Module { Replace: None, .. } = outer else {
+      panic("some")
+    }
+  }
 ---
 package main
 

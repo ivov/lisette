@@ -32,7 +32,7 @@ type Shade struct {
 }
 
 func Light() Shade {
-	return MakeShadeDark()
+	return Shade{Tag: ShadeDark}
 }
 
 func test() Shade {

@@ -39,10 +39,7 @@ func main() {
 	a := 1
 	b := 2
 	h := Holder{p: &a}
-	c := Carrier{
-		h:  &h,
-		np: &b,
-	}
+	c := Carrier{h: &h, np: &b}
 	ref := h.p
 	*ref = retarget(c)
 	_ = a

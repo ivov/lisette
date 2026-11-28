@@ -33,10 +33,7 @@ func makeS() string {
 
 func makeRange() lisette.Range[int] {
 	fmt.Println("range")
-	return lisette.Range[int]{
-		Start: 1,
-		End:   4,
-	}
+	return lisette.Range[int]{Start: 1, End: 4}
 }
 
 func main() {

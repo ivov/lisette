@@ -37,10 +37,7 @@ func outerId(_ Outer[int]) int {
 }
 
 func main() {
-	o := Outer[int]{
-		Base:  Base{Id: 1},
-		Value: 5,
-	}
+	o := Outer[int]{Base: Base{Id: 1}, Value: 5}
 	o.Id = 2
 	_ = o.Id
 }

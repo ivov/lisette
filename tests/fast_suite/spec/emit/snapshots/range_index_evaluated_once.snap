@@ -25,10 +25,7 @@ import (
 
 func makeRange() lisette.Range[int] {
 	fmt.Println("range")
-	return lisette.Range[int]{
-		Start: 1,
-		End:   3,
-	}
+	return lisette.Range[int]{Start: 1, End: 3}
 }
 
 func main() {

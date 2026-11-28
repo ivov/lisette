@@ -23,15 +23,9 @@ type Point struct {
 }
 
 func (p Point) scaled() Point {
-	return Point{
-		x: p.x * 2,
-		y: p.y * 2,
-	}
+	return Point{x: p.x * 2, y: p.y * 2}
 }
 
 func test() map[string]Point {
-	return map[string]Point{"a": Point{
-		x: 1,
-		y: 2,
-	}.scaled()}
+	return map[string]Point{"a": Point{x: 1, y: 2}.scaled()}
 }

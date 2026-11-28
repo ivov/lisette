@@ -4534,9 +4534,19 @@ fn main() {
 #[test]
 fn signature_generic_factory_capture_option() {
     let input = r#"
-fn check(ok:bool){if !ok {panic("assertion failed")}}
-fn make<T>(value:T)->fn()->T { || value }
-fn main(){let f=make(Some(5));let v=f();check(v.unwrap_or(0)==5)}
+fn check(ok: bool) {
+  if !ok { panic("assertion failed") }
+}
+
+fn make<T>(value: T) -> fn() -> T {
+  || value
+}
+
+fn main() {
+  let f = make(Some(5))
+  let v = f()
+  check(v.unwrap_or(0) == 5)
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4603,8 +4613,25 @@ fn main() {
 fn higher_callback_go_params_callback_named_error() {
     let input = r#"
 import "go:path/filepath"
-fn give<T>(f:fn(string,filepath.WalkFunc)->T)->fn(string,filepath.WalkFunc)->T{f}
-fn main(){let mut calls=0;let f=give(filepath.Walk);let cb:filepath.WalkFunc=|_,_,_|{calls+=1;Ok(())};if f("/__lisette_nonexistent_callback_review__",cb).is_err(){panic("walk")};if calls!=1{panic("calls")}}
+
+fn give<T>(
+  f: fn(string, filepath.WalkFunc) -> T,
+) -> fn(string, filepath.WalkFunc) -> T {
+  f
+}
+
+fn main() {
+  let mut calls = 0
+  let f = give(filepath.Walk)
+  let cb: filepath.WalkFunc = |_, _, _| {
+    calls += 1
+    Ok(())
+  }
+  if f("/__lisette_nonexistent_callback_review__", cb).is_err() {
+    panic("walk")
+  }
+  if calls != 1 { panic("calls") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4635,8 +4662,19 @@ fn main() {
 fn higher_callback_go_params_nullable_cookiejar() {
     let input = r#"
 import "go:net/http/cookiejar"
-fn give<T>(f:fn(Option<Ref<cookiejar.Options>>)->T)->fn(Option<Ref<cookiejar.Options>>)->T{f}
-fn main(){let f=give(cookiejar.New);if f(None).is_err(){panic("none")};let opts=cookiejar.Options{PublicSuffixList:None};if f(Some(&opts)).is_err(){panic("some")}}
+
+fn give<T>(
+  f: fn(Option<Ref<cookiejar.Options>>) -> T,
+) -> fn(Option<Ref<cookiejar.Options>>) -> T {
+  f
+}
+
+fn main() {
+  let f = give(cookiejar.New)
+  if f(None).is_err() { panic("none") }
+  let opts = cookiejar.Options { PublicSuffixList: None }
+  if f(Some(&opts)).is_err() { panic("some") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4645,8 +4683,20 @@ fn main(){let f=give(cookiejar.New);if f(None).is_err(){panic("none")};let opts=
 fn higher_callback_go_params_optional_fn_result() {
     let input = r#"
 import "go:reflect"
-fn give<T>(f:fn(Unknown)->T)->fn(Unknown)->T{f}
-fn main(){let mut xs=[1,2];let f=give(reflect.Swapper);let Some(swap)=f(xs) else {panic("none")};swap(0,1);if xs[0]!=2 || xs[1]!=1{panic("swap")}}
+
+fn give<T>(f: fn(Unknown) -> T) -> fn(Unknown) -> T {
+  f
+}
+
+fn main() {
+  let mut xs = [1, 2]
+  let f = give(reflect.Swapper)
+  let Some(swap) = f(xs) else {
+    panic("none")
+  }
+  swap(0, 1)
+  if xs[0] != 2 || xs[1] != 1 { panic("swap") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4655,8 +4705,25 @@ fn main(){let mut xs=[1,2];let f=give(reflect.Swapper);let Some(swap)=f(xs) else
 fn container_go_split_containers_spaced() {
     let input = r#"
 import "go:bufio"
-struct Pair(bufio.SplitFunc,int)
-fn main(){let s:Slice<bufio.SplitFunc> =[bufio.ScanWords];let a:Array<bufio.SplitFunc,1> =[bufio.ScanWords];let m:Map<string,bufio.SplitFunc> =Map.from([("f",bufio.ScanWords)]);let t:(bufio.SplitFunc,int)=(bufio.ScanWords,1);let p=Pair(bufio.ScanWords,1);let Some(mf)=m.get("f") else {panic("map")};for f in [s[0],a[0],mf,t.0,p.0]{let Ok((n,token))=f([65,32],true) else {panic("split")};if n!=2||token.length()!=1||token[0]!=65{panic("split result")}}}
+
+struct Pair(bufio.SplitFunc, int)
+
+fn main() {
+  let s: Slice<bufio.SplitFunc> = [bufio.ScanWords]
+  let a: Array<bufio.SplitFunc, 1> = [bufio.ScanWords]
+  let m: Map<string, bufio.SplitFunc> = Map.from([("f", bufio.ScanWords)])
+  let t: (bufio.SplitFunc, int) = (bufio.ScanWords, 1)
+  let p = Pair(bufio.ScanWords, 1)
+  let Some(mf) = m.get("f") else {
+    panic("map")
+  }
+  for f in [s[0], a[0], mf, t.0, p.0] {
+    let Ok((n, token)) = f([65, 32], true) else {
+      panic("split")
+    }
+    if n != 2 || token.length() != 1 || token[0] != 65 { panic("split result") }
+  }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4664,9 +4731,36 @@ fn main(){let s:Slice<bufio.SplitFunc> =[bufio.ScanWords];let a:Array<bufio.Spli
 #[test]
 fn pattern_callback_or() {
     let input = r#"
-enum E<T>{A(fn()->T),B(fn()->T)}
-fn make<T>(f:fn()->T,first:bool)->E<T>{if first{E.A(f)}else{E.B(f)}}
-fn main(){let n=7;let mut calls=0;for first in [true,false]{let e=make(||{calls+=1;Some(&n)},first);let E.A(f)|E.B(f)=e else{panic("variant")};let Some(p)=f() else{panic("none")};if p.*!=7{panic("value")}};if calls!=2{panic("calls")}}
+enum E<T> {
+  A(fn() -> T),
+  B(fn() -> T),
+}
+
+fn make<T>(f: fn() -> T, first: bool) -> E<T> {
+  if first { E.A(f) } else { E.B(f) }
+}
+
+fn main() {
+  let n = 7
+  let mut calls = 0
+  for first in [true, false] {
+    let e = make(
+      || {
+        calls += 1
+        Some(&n)
+      },
+      first,
+    )
+    let E.A(f) | E.B(f) = e else {
+      panic("variant")
+    }
+    let Some(p) = f() else {
+      panic("none")
+    }
+    if p.* != 7 { panic("value") }
+  }
+  if calls != 2 { panic("calls") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4685,7 +4779,18 @@ fn main() { let n=5; let H(f) = make(Some(&n)); let Some(p)=f() else { panic("in
 fn pattern_go_nullable_none() {
     let input = r#"
 import "go:runtime/debug"
-fn main(){let outer=debug.Module{Path:"outer",Version:"",Sum:"",Replace:None};let debug.Module{Replace:None,..}=outer else{panic("some")}}
+
+fn main() {
+  let outer = debug.Module {
+    Path: "outer",
+    Version: "",
+    Sum: "",
+    Replace: None,
+  }
+  let debug.Module { Replace: None, .. } = outer else {
+    panic("some")
+  }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4695,7 +4800,28 @@ fn pattern_go_nullable_callback_as_guard() {
     let input = r#"
 import "go:crypto/tls"
 import "go:time"
-fn main(){let mut calls=0;let h=tls.Config{Time:Some(||{calls+=1;time.Unix(7,0)}),..};match h{tls.Config{Time:Some(f) as opt,..} if opt.is_some()=>{if f().Unix()!=7{panic("time")};let Some(g)=opt else{panic("none")};let _=g()},_=>panic("missing")};if calls!=2{panic("callback")}}
+
+fn main() {
+  let mut calls = 0
+  let h = tls.Config {
+    Time: Some(|| {
+      calls += 1
+      time.Unix(7, 0)
+    }),
+    ..,
+  }
+  match h {
+    tls.Config { Time: Some(f) as opt, .. } if opt.is_some() => {
+      if f().Unix() != 7 { panic("time") }
+      let Some(g) = opt else {
+        panic("none")
+      }
+      let _ = g()
+    },
+    _ => panic("missing"),
+  }
+  if calls != 2 { panic("callback") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4704,7 +4830,17 @@ fn main(){let mut calls=0;let h=tls.Config{Time:Some(||{calls+=1;time.Unix(7,0)}
 fn pattern_go_nullable_nested_or() {
     let input = r#"
 import "go:runtime/debug"
-fn main(){let mut child=debug.Module{Path:"child",..};let h=debug.Module{Replace:Some(&child),..};let out=match (h,7){(debug.Module{Replace:Some(r),..},0)|(debug.Module{Replace:Some(r),..},7)=>r.Path,_=>"none"};if out!="child"{panic("or")}}
+
+fn main() {
+  let mut child = debug.Module { Path: "child", .. }
+  let h = debug.Module { Replace: Some(&child), .. }
+  let out = match (h, 7) {
+    (debug.Module { Replace: Some(r), .. }, 0) |
+    (debug.Module { Replace: Some(r), .. }, 7) => r.Path,
+    _ => "none",
+  }
+  if out != "child" { panic("or") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4712,10 +4848,25 @@ fn main(){let mut child=debug.Module{Path:"child",..};let h=debug.Module{Replace
 #[test]
 fn container_declaration_alias_tuple_projection() {
     let input = r#"
-fn use_f(f:fn(int)->()){f(3)}
-type P<T> = (fn(int)->T,int)
-fn make<T>(f:fn(int)->T)->P<T>{(f,7)}
-fn main(){let mut n=0;let p=make(|x|{n+=x});let f=p.0;use_f(f);if n!=3||p.1!=7{panic("count")}}
+fn use_f(f: fn(int) -> ()) {
+  f(3)
+}
+
+type P<T> = (fn(int) -> T, int)
+
+fn make<T>(f: fn(int) -> T) -> P<T> {
+  (f, 7)
+}
+
+fn main() {
+  let mut n = 0
+  let p = make(|x| {
+    n += x
+  })
+  let f = p.0
+  use_f(f)
+  if n != 3 || p.1 != 7 { panic("count") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4823,9 +4974,21 @@ fn main() { let mut n = 0
 #[test]
 fn reference_storage_generic_ref_identity() {
     let input = r#"
-fn check(ok:bool){if !ok {panic("assertion failed")}}
-fn id<T>(f:T)->T { f }
-fn main(){let mut f=|x:int| (x,x+1); let mut r=id(&f); r.* = |x:int| (x+2,x+3); let p=f(4); check(p.0==6 && p.1==7)}
+fn check(ok: bool) {
+  if !ok { panic("assertion failed") }
+}
+
+fn id<T>(f: T) -> T {
+  f
+}
+
+fn main() {
+  let mut f = |x: int| (x, x + 1)
+  let mut r = id(&f)
+  r.* = |x: int| (x + 2, x + 3)
+  let p = f(4)
+  check(p.0 == 6 && p.1 == 7)
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4854,8 +5017,22 @@ fn main() {
 #[test]
 fn reference_storage_reference_function_field_storage() {
     let input = r#"
-struct H{f:fn(int)}
-fn main(){let mut n=0;let mut h=H{f:|x|{n+=x}};let mut r=&h.f;r.* = |x|{n+=10*x};h.f(3);if n!=30{panic("field storage")}}
+struct H { f: fn(int) }
+
+fn main() {
+  let mut n = 0
+  let mut h = H {
+    f: |x| {
+      n += x
+    },
+  }
+  let mut r = &h.f
+  r.* = |x| {
+    n += 10 * x
+  }
+  h.f(3)
+  if n != 30 { panic("field storage") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4863,7 +5040,20 @@ fn main(){let mut n=0;let mut h=H{f:|x|{n+=x}};let mut r=&h.f;r.* = |x|{n+=10*x}
 #[test]
 fn reference_storage_reference_function_index_storage() {
     let input = r#"
-fn main(){let mut n=0;let mut fs:mut Slice<fn(int)> = [|x|{n+=x}];let mut r=&fs[0];r.* = |x|{n+=10*x};fs[0](3);if n!=30{panic("index storage")}}
+fn main() {
+  let mut n = 0
+  let mut fs: mut Slice<fn(int)> = [
+    |x| {
+      n += x
+    },
+  ]
+  let mut r = &fs[0]
+  r.* = |x| {
+    n += 10 * x
+  }
+  fs[0](3)
+  if n != 30 { panic("index storage") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4871,7 +5061,18 @@ fn main(){let mut n=0;let mut fs:mut Slice<fn(int)> = [|x|{n+=x}];let mut r=&fs[
 #[test]
 fn reference_storage_reference_function_local_storage() {
     let input = r#"
-fn main(){let mut n=0;let mut f:fn(int)=|x|{n+=x};let mut r=&f;r.* = |x|{n+=10*x};f(3);if n!=30{panic("local storage")}}
+fn main() {
+  let mut n = 0
+  let mut f: fn(int) = |x| {
+    n += x
+  }
+  let mut r = &f
+  r.* = |x| {
+    n += 10 * x
+  }
+  f(3)
+  if n != 30 { panic("local storage") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4879,7 +5080,18 @@ fn main(){let mut n=0;let mut f:fn(int)=|x|{n+=x};let mut r=&f;r.* = |x|{n+=10*x
 #[test]
 fn reference_storage_reference_function_observes_replacement() {
     let input = r#"
-fn main(){let mut n=0;let mut f:fn(int)=|x|{n+=x};let r=&f;f=|x|{n+=10*x};r.*(3);if n!=30{panic("read storage")}}
+fn main() {
+  let mut n = 0
+  let mut f: fn(int) = |x| {
+    n += x
+  }
+  let r = &f
+  f = |x| {
+    n += 10 * x
+  }
+  r.*(3)
+  if n != 30 { panic("read storage") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -4887,9 +5099,26 @@ fn main(){let mut n=0;let mut f:fn(int)=|x|{n+=x};let r=&f;f=|x|{n+=10*x};r.*(3)
 #[test]
 fn reference_storage_reference_generic_field_storage() {
     let input = r#"
-struct H<T>{f:fn(int)->T}
-fn replace<T>(f:mut Ref<fn(int)->T>,g:fn(int)->T){f.* = g}
-fn main(){let mut n=0;let mut h:H<()> = H{f:|x|{n+=x}};let mut r=&h.f;replace<()>(r,|x|{n+=10*x});h.f(3);if n!=30{panic("generic field storage")}}
+struct H<T> { f: fn(int) -> T }
+
+fn replace<T>(f: mut Ref<fn(int) -> T>, g: fn(int) -> T) {
+  f.* = g
+}
+
+fn main() {
+  let mut n = 0
+  let mut h: H<()> = H {
+    f: |x| {
+      n += x
+    },
+  }
+  let mut r = &h.f
+  replace<()>(r, |x| {
+    n += 10 * x
+  })
+  h.f(3)
+  if n != 30 { panic("generic field storage") }
+}
 "#;
     assert_emit_snapshot!(input);
 }
@@ -5129,10 +5358,26 @@ fn main() {
 #[test]
 fn shared_callback_record_array_callback_storage() {
     let input = r#"
-fn use_f(f:fn(int)->()){f(3)}
-struct H<T>{fs:Array<fn(int)->T,2>}
-fn make<T>(f:fn(int)->T)->H<T>{H{fs:[f,f]}}
-fn main(){let mut n=0;let h=make<()>(|x|{n+=x});let H{fs:[f,g]}=h;use_f(f);use_f(g);if n!=6{panic("count")}}
+fn use_f(f: fn(int) -> ()) {
+  f(3)
+}
+
+struct H<T> { fs: Array<fn(int) -> T, 2> }
+
+fn make<T>(f: fn(int) -> T) -> H<T> {
+  H { fs: [f, f] }
+}
+
+fn main() {
+  let mut n = 0
+  let h = make<()>(|x| {
+    n += x
+  })
+  let H { fs: [f, g] } = h
+  use_f(f)
+  use_f(g)
+  if n != 6 { panic("count") }
+}
 "#;
     assert_emit_snapshot!(input);
 }

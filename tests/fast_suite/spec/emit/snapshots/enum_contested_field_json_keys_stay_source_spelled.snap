@@ -92,9 +92,6 @@ func (s *Shape) UnmarshalJSON(data []byte) error {
 }
 
 func main() {
-	a := Shape{
-		Tag:     ShapeSquare,
-		SquareW: 3,
-	}
+	a := Shape{Tag: ShapeSquare, SquareW: 3}
 	_ = a
 }

@@ -25,10 +25,7 @@ type User struct {
 }
 
 func getBase() lisette.Result[User, string] {
-	return lisette.MakeResultOk[User, string](User{
-		id:   1,
-		name: "a",
-	})
+	return lisette.MakeResultOk[User, string](User{id: 1, name: "a"})
 }
 
 func overrideId() lisette.Result[User, string] {

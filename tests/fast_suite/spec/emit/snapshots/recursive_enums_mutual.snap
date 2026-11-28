@@ -53,5 +53,5 @@ type B struct {
 }
 
 func test() A {
-	return MakeAX(MakeBY(MakeAEnd()))
+	return MakeAX(MakeBY(A{Tag: AEnd}))
 }

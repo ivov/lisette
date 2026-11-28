@@ -3,8 +3,19 @@ source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
   import "go:net/http/cookiejar"
-  fn give<T>(f:fn(Option<Ref<cookiejar.Options>>)->T)->fn(Option<Ref<cookiejar.Options>>)->T{f}
-  fn main(){let f=give(cookiejar.New);if f(None).is_err(){panic("none")};let opts=cookiejar.Options{PublicSuffixList:None};if f(Some(&opts)).is_err(){panic("some")}}
+  
+  fn give<T>(
+    f: fn(Option<Ref<cookiejar.Options>>) -> T,
+  ) -> fn(Option<Ref<cookiejar.Options>>) -> T {
+    f
+  }
+  
+  fn main() {
+    let f = give(cookiejar.New)
+    if f(None).is_err() { panic("none") }
+    let opts = cookiejar.Options { PublicSuffixList: None }
+    if f(Some(&opts)).is_err() { panic("some") }
+  }
 ---
 package main
 

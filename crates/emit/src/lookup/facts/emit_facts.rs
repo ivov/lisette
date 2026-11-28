@@ -679,28 +679,7 @@ impl<'a> EmitFacts<'a> {
             .unwrap_or_else(|| panic!("internal error: `{enum_id}` has no enum layout"))
     }
 
-    fn make_function_name<'e>(
-        &self,
-        enum_id: &'e str,
-        variant_name: &str,
-    ) -> Option<(&'e str, String)> {
-        let definition = self.find_definition(enum_id)?;
-        let DefinitionBody::Enum { variants, .. } = &definition.body else {
-            return None;
-        };
-        variants
-            .iter()
-            .any(|variant| variant.name == variant_name)
-            .then(|| {
-                let enum_name = types::unqualified_name(enum_id);
-                (
-                    enum_id,
-                    go_name::enum_make_function(enum_name, variant_name),
-                )
-            })
-    }
-
-    pub(crate) fn variant_make_function<'e>(&self, symbol: &'e str) -> Option<(&'e str, String)>
+    pub(crate) fn variant_enum_id<'e>(&self, symbol: &'e str) -> Option<&'e str>
     where
         'a: 'e,
     {
@@ -708,25 +687,44 @@ impl<'a> EmitFacts<'a> {
             .package_for_qualified_name(symbol)
             .unwrap_or_else(|| panic!("internal error: `{symbol}` names no package"));
         let member = &symbol[package.len() + 1..];
-        if let Some((owner, variant)) = member.rsplit_once('.') {
-            let enum_id = &symbol[..symbol.len() - variant.len() - 1];
-            debug_assert!(!owner.is_empty());
-            return self.make_function_name(enum_id, variant);
-        }
-        if package != PRELUDE_PACKAGE_ID {
-            return None;
-        }
-        let variant = member;
-        let constructor_ty = &self.find_definition(symbol)?.ty;
-        let enum_ty = constructor_ty
-            .as_function_type()
-            .map_or(constructor_ty.unwrap_forall(), |function| {
-                function.return_type.as_ref()
-            });
-        let Type::Nominal { id: enum_id, .. } = enum_ty else {
+        let (enum_id, variant) = match member.rsplit_once('.') {
+            Some((owner, variant)) => {
+                debug_assert!(!owner.is_empty());
+                (&symbol[..symbol.len() - variant.len() - 1], variant)
+            }
+            None if package == PRELUDE_PACKAGE_ID => {
+                let constructor_ty = &self.find_definition(symbol)?.ty;
+                let enum_ty = constructor_ty
+                    .as_function_type()
+                    .map_or(constructor_ty.unwrap_forall(), |function| {
+                        function.return_type.as_ref()
+                    });
+                let Type::Nominal { id, .. } = enum_ty else {
+                    return None;
+                };
+                (id.as_str(), member)
+            }
+            None => return None,
+        };
+        let DefinitionBody::Enum { variants, .. } = &self.find_definition(enum_id)?.body else {
             return None;
         };
-        self.make_function_name(enum_id.as_str(), variant)
+        variants
+            .iter()
+            .any(|candidate| candidate.name == variant)
+            .then_some(enum_id)
+    }
+
+    pub(crate) fn variant_make_function<'e>(&self, symbol: &'e str) -> Option<(&'e str, String)>
+    where
+        'a: 'e,
+    {
+        let enum_id = self.variant_enum_id(symbol)?;
+        let make_function = go_name::enum_make_function(
+            types::unqualified_name(enum_id),
+            types::unqualified_name(symbol),
+        );
+        Some((enum_id, make_function))
     }
 
     pub(crate) fn go_abi_catalog(&self) -> &'a GoAbiCatalog {
@@ -774,6 +772,17 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn tests_enabled(&self) -> bool {
         self.shared.emit_tests
+    }
+
+    pub(crate) fn line_break_between(&self, from: &Span, to: &Span) -> bool {
+        self.input
+            .files
+            .get(&from.file_id)
+            .and_then(|file| {
+                file.source
+                    .get(from.byte_offset as usize..to.byte_offset as usize)
+            })
+            .is_some_and(|text| text.contains('\n'))
     }
 
     pub(crate) fn sourcemap(&self) -> bool {

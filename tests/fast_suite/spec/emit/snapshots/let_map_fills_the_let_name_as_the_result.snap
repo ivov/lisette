@@ -24,13 +24,7 @@ type Task struct {
 }
 
 func main() {
-	tasks := []Task{{
-		id:   1,
-		done: false,
-	}, {
-		id:   2,
-		done: true,
-	}}
+	tasks := []Task{{id: 1, done: false}, {id: 2, done: true}}
 	ids := make([]int, len(tasks))
 	for i, t := range tasks {
 		ids[i] = t.id

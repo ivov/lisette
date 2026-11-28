@@ -40,7 +40,7 @@ type E struct {
 }
 
 func test() int {
-	current := lisette.MakeOptionSome(MakeEA(5))
+	current := lisette.MakeOptionSome(E{Tag: EA, A: 5})
 	sum := 0
 	for {
 		if current.Tag == lisette.OptionSome && current.SomeVal.Tag == EA {

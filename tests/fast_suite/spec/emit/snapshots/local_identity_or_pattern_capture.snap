@@ -61,7 +61,7 @@ func choose(item Choice) int {
 		return read() + 2
 	}
 	f := func() int {
-		subject := MakeChoiceB(value2 + 1)
+		subject := Choice{Tag: ChoiceB, B: value2 + 1}
 		var value int
 		if subject.Tag == ChoiceA {
 			value = subject.A
@@ -76,7 +76,7 @@ func choose(item Choice) int {
 }
 
 func main() {
-	if choose(MakeChoiceB(7)) != 48 || choose(MakeChoiceMissing()) != 42 {
+	if choose(Choice{Tag: ChoiceB, B: 7}) != 48 || choose(Choice{Tag: ChoiceMissing}) != 42 {
 		panic("or-pattern identity")
 	}
 }

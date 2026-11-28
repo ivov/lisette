@@ -21,11 +21,6 @@ type Big struct {
 }
 
 func test() int {
-	b := Big{
-		a: 1,
-		b: 2,
-		c: 3,
-		d: 4,
-	}
+	b := Big{a: 1, b: 2, c: 3, d: 4}
 	return b.a + b.b
 }

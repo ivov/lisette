@@ -19,9 +19,6 @@ func (n Name) full() string {
 }
 
 func main() {
-	n := Name{
-		first: "A",
-		last:  "B",
-	}
+	n := Name{first: "A", last: "B"}
 	fmt.Println(n.first)
 }

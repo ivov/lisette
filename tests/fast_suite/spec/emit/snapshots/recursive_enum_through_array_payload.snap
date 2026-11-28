@@ -50,5 +50,5 @@ func sum(t Tree) int {
 }
 
 func test() Tree {
-	return MakeTreeNode([2]Tree{MakeTreeLeaf(1), MakeTreeLeaf(2)})
+	return MakeTreeNode([2]Tree{{Tag: TreeLeaf, Leaf: 1}, {Tag: TreeLeaf, Leaf: 2}})
 }

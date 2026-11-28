@@ -29,10 +29,7 @@ func makeX() int {
 
 func makeBase() Point {
 	fmt.Println("base")
-	return Point{
-		x: 0,
-		y: 0,
-	}
+	return Point{x: 0, y: 0}
 }
 
 func main() {

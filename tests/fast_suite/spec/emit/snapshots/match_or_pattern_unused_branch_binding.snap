@@ -44,7 +44,7 @@ type E struct {
 
 func test() {
 	x := 5
-	e := MakeEC()
+	e := E{Tag: EC}
 	switch e.Tag {
 	case EA:
 		panic("unexpected")

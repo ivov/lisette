@@ -5,7 +5,7 @@ use syntax::program::{EmitInput, File};
 use super::pipeline::TestPipeline;
 
 pub fn emit_with_sourcemap(raw_source: &str) -> EmitResult {
-    emit_inner(raw_source, Some(raw_source), &[])
+    emit_inner(raw_source, true, &[])
 }
 
 pub fn assert_sourcemap_only_adds_directives(input: &str, plain: &str) {
@@ -81,28 +81,24 @@ fn code_lines(go_code: &str) -> Vec<String> {
 }
 
 pub fn emit(raw_source: &str) -> EmitResult {
-    emit_inner(raw_source, None, &[])
+    emit_inner(raw_source, false, &[])
 }
 
 pub fn emit_with_go_typedefs(raw_source: &str, typedefs: &[(&str, &str)]) -> EmitResult {
-    emit_inner(raw_source, None, typedefs)
+    emit_inner(raw_source, false, typedefs)
 }
 
 pub fn emit_diagnostics_with_go_typedefs(
     raw_source: &str,
     typedefs: &[(&str, &str)],
 ) -> Vec<LisetteDiagnostic> {
-    plan_inner(raw_source, None, typedefs)
+    plan_inner(raw_source, false, typedefs)
         .err()
         .unwrap_or_default()
 }
 
-fn emit_inner(
-    raw_source: &str,
-    source_for_sourcemap: Option<&str>,
-    extra_go_typedefs: &[(&str, &str)],
-) -> EmitResult {
-    let emitted_files = plan_inner(raw_source, source_for_sourcemap, extra_go_typedefs)
+fn emit_inner(raw_source: &str, sourcemap: bool, extra_go_typedefs: &[(&str, &str)]) -> EmitResult {
+    let emitted_files = plan_inner(raw_source, sourcemap, extra_go_typedefs)
         .unwrap_or_else(|diagnostics| panic!("Emission failed: {diagnostics:?}"));
 
     EmitResult {
@@ -112,7 +108,7 @@ fn emit_inner(
 
 fn plan_inner(
     raw_source: &str,
-    source_for_sourcemap: Option<&str>,
+    sourcemap: bool,
     extra_go_typedefs: &[(&str, &str)],
 ) -> Result<Vec<OutputFile>, Vec<LisetteDiagnostic>> {
     let mut pipeline = TestPipeline::new(raw_source).wrapped();
@@ -134,7 +130,7 @@ fn plan_inner(
         name: "test.lis".to_string(),
         display_path: "src/test.lis".to_string(),
         source_path: None,
-        source: source_for_sourcemap.unwrap_or("").to_string(),
+        source: raw_source.to_string(),
         items: result.ast,
         file_comment: None,
     };
@@ -158,7 +154,7 @@ fn plan_inner(
         ..Default::default()
     };
     let options = EmitOptions {
-        sourcemap: source_for_sourcemap.is_some(),
+        sourcemap,
         sourcemap_base: None,
         emit_tests: false,
     };

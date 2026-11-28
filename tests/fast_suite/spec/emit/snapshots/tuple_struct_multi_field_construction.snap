@@ -16,8 +16,5 @@ type Point struct {
 }
 
 func test() Point {
-	return Point{
-		F0: 10,
-		F1: 20,
-	}
+	return Point{F0: 10, F1: 20}
 }

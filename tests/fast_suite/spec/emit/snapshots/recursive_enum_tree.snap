@@ -36,5 +36,5 @@ type Tree struct {
 }
 
 func test() Tree {
-	return MakeTreeNode(MakeTreeLeaf(1), MakeTreeLeaf(2))
+	return MakeTreeNode(Tree{Tag: TreeLeaf, Leaf: 1}, Tree{Tag: TreeLeaf, Leaf: 2})
 }

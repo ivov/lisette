@@ -49,11 +49,7 @@ import (
 )
 
 func main() {
-	e := api.UIEvent{
-		Tag: events.EventClick,
-		X:   10,
-		Y:   20,
-	}
+	e := api.UIEvent{Tag: events.EventClick, X: 10, Y: 20}
 	switch e.Tag {
 	case events.EventClick:
 		_ = e.X + e.Y

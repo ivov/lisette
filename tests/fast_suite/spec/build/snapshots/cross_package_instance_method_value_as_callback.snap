@@ -24,10 +24,7 @@ func apply(p lib.Point, f func(lib.Point) int) int {
 }
 
 func main() {
-	p := lib.Point{
-		X: 3,
-		Y: 4,
-	}
+	p := lib.Point{X: 3, Y: 4}
 	result := apply(p, lib.Point.Sum)
 	_ = result
 }

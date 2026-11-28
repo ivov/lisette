@@ -49,7 +49,7 @@ func (s *Status) UnmarshalJSON(data []byte) error {
 }
 
 func main() {
-	s := MakeStatusReady()
+	s := Status{Tag: StatusReady}
 	js.Valid([]byte{})
 	_ = s
 }

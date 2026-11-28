@@ -24,10 +24,7 @@ type Inner struct {
 }
 
 func Make(p string, n int) Inner {
-	return Inner{
-		Logger: Logger{Prefix: p},
-		String: n,
-	}
+	return Inner{Logger: Logger{Prefix: p}, String: n}
 }
 
 
@@ -46,9 +43,6 @@ type Outer struct {
 }
 
 func main() {
-	o := Outer{
-		Inner: dep.Make("srv:", 5),
-		Name:  "n",
-	}
+	o := Outer{Inner: dep.Make("srv:", 5), Name: "n"}
 	fmt.Println(o)
 }

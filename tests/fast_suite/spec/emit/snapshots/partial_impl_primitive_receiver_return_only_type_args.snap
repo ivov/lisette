@@ -26,10 +26,7 @@ func pairMake[B any, U any](_ Pair[int, B]) U {
 }
 
 func test() {
-	p := Pair[int, bool]{
-		a: 1,
-		b: true,
-	}
+	p := Pair[int, bool]{a: 1, b: true}
 	x := pairMake[bool, string](p)
 	_ = x
 }
