@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795885036299,
+  "lastUpdate": 1795902138714,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -60878,6 +60878,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "emit",
             "value": 49627,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34630,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20454,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 19999,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14502,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9663,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7691,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2971,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 1929,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9f4f17ca3a799ff49cb4bbdd508b8ce569c415ab",
+          "message": "feat: idiomatic Go for enum variant constructors (#1743)",
+          "timestamp": "2026-11-28T22:41:58+01:00",
+          "tree_id": "0fa234c392f04ff9b7bec24cccde257834bc5a0b",
+          "url": "https://github.com/ivov/lisette/commit/9f4f17ca3a799ff49cb4bbdd508b8ce569c415ab"
+        },
+        "date": 1795902137077,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 174366,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49822,
             "unit": "lines"
           },
           {
