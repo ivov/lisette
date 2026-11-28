@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795880651539,
+  "lastUpdate": 1795885036299,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -60789,6 +60789,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "emit",
             "value": 49596,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34630,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20454,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 19999,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14502,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9663,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7691,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2971,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 1929,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "89ef4f7d276cb6be827ad4f6a7cfeee86f381487",
+          "message": "refactor: move layout of slice and map literals out of lowering (#1742)",
+          "timestamp": "2026-11-28T17:56:49+01:00",
+          "tree_id": "0151337de8e5c3f5be975b9ce851bec105bb43fd",
+          "url": "https://github.com/ivov/lisette/commit/89ef4f7d276cb6be827ad4f6a7cfeee86f381487"
+        },
+        "date": 1795885034370,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 174171,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49627,
             "unit": "lines"
           },
           {
