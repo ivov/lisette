@@ -69,5 +69,5 @@ func show(p Pair) {
 }
 
 func main() {
-	show(lisette.MakeTuple2[E, int](MakeEB(4), 7))
+	show(lisette.MakeTuple2[E, int](E{Tag: EB, B: 4}, 7))
 }

@@ -2,9 +2,36 @@
 source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
-  enum E<T>{A(fn()->T),B(fn()->T)}
-  fn make<T>(f:fn()->T,first:bool)->E<T>{if first{E.A(f)}else{E.B(f)}}
-  fn main(){let n=7;let mut calls=0;for first in [true,false]{let e=make(||{calls+=1;Some(&n)},first);let E.A(f)|E.B(f)=e else{panic("variant")};let Some(p)=f() else{panic("none")};if p.*!=7{panic("value")}};if calls!=2{panic("calls")}}
+  enum E<T> {
+    A(fn() -> T),
+    B(fn() -> T),
+  }
+  
+  fn make<T>(f: fn() -> T, first: bool) -> E<T> {
+    if first { E.A(f) } else { E.B(f) }
+  }
+  
+  fn main() {
+    let n = 7
+    let mut calls = 0
+    for first in [true, false] {
+      let e = make(
+        || {
+          calls += 1
+          Some(&n)
+        },
+        first,
+      )
+      let E.A(f) | E.B(f) = e else {
+        panic("variant")
+      }
+      let Some(p) = f() else {
+        panic("none")
+      }
+      if p.* != 7 { panic("value") }
+    }
+    if calls != 2 { panic("calls") }
+  }
 ---
 package main
 

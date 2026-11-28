@@ -6,7 +6,6 @@ use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::split_native_receiver;
 use crate::lowering::control_flow::branches::Branching;
 use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
-use crate::lowering::expressions::access::struct_call::plan_struct_literal;
 use crate::lowering::expressions::tuple_literal::TupleLiteral;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::asserts::test_log_call;
@@ -30,7 +29,7 @@ use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::target::ir::bodies::{
     LoweredBlock, Statement, async_statement, discard, effect_statement,
 };
-use crate::target::ir::go_expression::FunctionLiteralLayout;
+use crate::target::ir::go_expression::{CompositeLayout, FunctionLiteralLayout};
 use crate::target::ir::values::{CaptureBoundary, GoExpression, OperandForm};
 use crate::target::names::go_name::GeneratedPackage;
 use crate::target::types::return_abi::CallableReturnAbi;
@@ -460,11 +459,12 @@ impl Planner<'_> {
             .map(|((field, _), value)| (field.to_string(), value))
             .collect();
 
-        let value = plan_struct_literal(&type_string, fields).position_elements(|index, _| {
-            bounds
-                .get(index)
-                .and_then(|(_, bound)| self.facts.source_position(&bound.get_span()))
-        });
+        let value = GoExpression::struct_literal(type_string, fields, CompositeLayout::ByWidth)
+            .position_elements(|index, _| {
+                bounds
+                    .get(index)
+                    .and_then(|(_, bound)| self.facts.source_position(&bound.get_span()))
+            });
         ValuePlan::computed(sequenced.setup, value)
     }
 

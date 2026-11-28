@@ -28,10 +28,7 @@ type Outer struct {
 }
 
 func main() {
-	o := Outer{Base: Base{
-		Id:  1,
-		tag: "a",
-	}}
+	o := Outer{Base: Base{Id: 1, tag: "a"}}
 	o.Id = 2
 	o.tag = "b"
 	_ = o.Id

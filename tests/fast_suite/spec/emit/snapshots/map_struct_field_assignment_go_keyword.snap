@@ -24,10 +24,7 @@ type Config struct {
 
 func test() {
 	m := make(map[string]Config)
-	m["a"] = Config{
-		range_: 10,
-		name:   "first",
-	}
+	m["a"] = Config{range_: 10, name: "first"}
 	entry := m["a"]
 	entry.range_ = 20
 	m["a"] = entry

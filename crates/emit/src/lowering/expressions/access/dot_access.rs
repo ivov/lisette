@@ -563,12 +563,8 @@ impl PlannerQueries<'_, '_> {
                 );
                 Some(GoExpression::instantiation(make_fn, type_args))
             }
-            Type::Nominal { params, .. } => {
-                let type_args = self.variant_value_type_args(params, ctx);
-                Some(GoExpression::pure_call(
-                    GoExpression::instantiation(make_fn, type_args),
-                    Vec::new(),
-                ))
+            Type::Nominal { .. } => {
+                Some(self.unit_variant_value(definition, make_fn, result_ty, ctx))
             }
             Type::Simple(_)
             | Type::Compound { .. }

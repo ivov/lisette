@@ -102,7 +102,7 @@ func main() {
 		fmt.Println(topItem)
 		stackItems = []int{}
 	}
-	subject := MakeWrapInner(9)
+	subject := Wrap{Tag: WrapInner, Inner: 9}
 	if subject.Tag == WrapInner {
 		fmt.Println(subject.Inner, subject)
 	} else {

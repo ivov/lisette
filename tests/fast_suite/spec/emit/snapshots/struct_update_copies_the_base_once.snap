@@ -62,11 +62,7 @@ func withTags(c Config) Config {
 func rebound(start Config) Config {
 	c := start
 	reset := func() int {
-		c = Config{
-			debug: false,
-			port:  0,
-			tags:  []string{},
-		}
+		c = Config{debug: false, port: 0, tags: []string{}}
 		return 1
 	}
 	field := reset()

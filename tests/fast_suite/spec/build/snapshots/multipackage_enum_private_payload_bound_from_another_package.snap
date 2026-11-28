@@ -48,8 +48,5 @@ type E struct {
 }
 
 func Make() E {
-	return E{
-		Tag: EFoo,
-		X:   Inner{v: 3},
-	}
+	return E{Tag: EFoo, X: Inner{v: 3}}
 }

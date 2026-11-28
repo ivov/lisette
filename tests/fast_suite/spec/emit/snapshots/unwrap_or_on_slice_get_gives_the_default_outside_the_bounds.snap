@@ -54,10 +54,7 @@ func main() {
 		panic("in bounds")
 	}
 	points := []Point{}
-	ret4 := Point{
-		x: 4,
-		y: 5,
-	}
+	ret4 := Point{x: 4, y: 5}
 	if len(points) > 0 {
 		ret4 = points[0]
 	}

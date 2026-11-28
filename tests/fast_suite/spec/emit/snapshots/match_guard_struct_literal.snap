@@ -20,16 +20,10 @@ type Point struct {
 }
 
 func main() {
-	p := Point{
-		x: 1,
-		y: 2,
-	}
+	p := Point{x: 1, y: 2}
 match:
 	for {
-		if p == (Point{
-			x: 1,
-			y: 2,
-		}) {
+		if p == (Point{x: 1, y: 2}) {
 			break match
 		}
 		break match

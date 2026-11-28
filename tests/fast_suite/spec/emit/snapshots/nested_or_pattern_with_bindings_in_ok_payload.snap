@@ -53,7 +53,7 @@ type Event struct {
 }
 
 func read() (Event, error) {
-	return MakeEventClick(), nil
+	return Event{Tag: EventClick}, nil
 }
 
 func key() int {

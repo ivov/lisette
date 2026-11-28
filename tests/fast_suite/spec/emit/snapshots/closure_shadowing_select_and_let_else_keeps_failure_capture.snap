@@ -78,7 +78,7 @@ func main() {
 			}
 			break
 		}
-		subject := MakeChoiceEmpty()
+		subject := Choice{Tag: ChoiceEmpty}
 		var x2 int
 		if subject.Tag == ChoiceA {
 			x2 = subject.A

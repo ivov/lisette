@@ -19,8 +19,5 @@ type Point struct {
 }
 
 func newPoint(x, y float64) Point {
-	return Point{
-		x: x,
-		y: y,
-	}
+	return Point{x: x, y: y}
 }

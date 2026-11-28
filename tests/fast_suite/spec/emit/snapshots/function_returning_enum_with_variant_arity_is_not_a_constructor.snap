@@ -43,5 +43,5 @@ func prepend(value int, list IntList) IntList {
 }
 
 func small() IntList {
-	return prepend(1, prepend(2, MakeIntListEmpty()))
+	return prepend(1, prepend(2, IntList{Tag: IntListEmpty}))
 }

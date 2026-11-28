@@ -18,10 +18,7 @@ type Point struct {
 }
 
 func test() {
-	for (Point{
-		x: 1,
-		y: 2,
-	}).x > 0 {
+	for (Point{x: 1, y: 2}).x > 0 {
 		break
 	}
 }

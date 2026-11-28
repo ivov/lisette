@@ -43,7 +43,7 @@ type ma struct {
 }
 
 func main() {
-	m := Makemake()
+	m := ma{Tag: make_}
 	counts := make(map[string]int)
 	counts["a"] = 1
 	if m.Tag == make_ {

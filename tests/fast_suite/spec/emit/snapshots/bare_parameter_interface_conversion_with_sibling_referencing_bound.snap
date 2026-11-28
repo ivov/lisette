@@ -90,8 +90,5 @@ func useWrap[A any, B Holder[A]](w Wrap[A, B]) {
 }
 
 func main() {
-	useWrap(Wrap[int, IntHolder]{
-		a: 3,
-		b: IntHolder{},
-	})
+	useWrap(Wrap[int, IntHolder]{a: 3, b: IntHolder{}})
 }

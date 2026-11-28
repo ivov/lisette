@@ -5453,3 +5453,68 @@ fn test() {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn enum_literals_in_headers() {
+    let input = r#"
+import "go:fmt"
+
+enum Action { Create, Delete, Other(string) }
+
+fn run(a: Action, n: int) {
+  if a == Action.Create {
+    fmt.Println("create")
+  } else if a == Action.Other("x") {
+    fmt.Println("other")
+  }
+  let mut i = n
+  while a != Action.Delete && i > 0 {
+    i -= 1
+  }
+  match Action.Other("y") {
+    Action.Other(s) => fmt.Println(s),
+    _ => fmt.Println("none"),
+  }
+}
+
+fn main() {
+  run(Action.Create, 2)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn match_on_unit_variant_of_payload_enum_as_subject() {
+    let input = r#"
+enum Action { Create, Delete, Other(string) }
+
+fn test() -> string {
+  match Action.Create {
+    Action.Create => "create",
+    Action.Delete => "delete",
+    _ => "other",
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn for_over_bytes_of_cast_slice_captures_the_string() {
+    let input = r#"
+fn main() {
+  let xs: mut Slice<byte> = [97, 98]
+  let ys = xs
+  let mut total = 0
+  for b in (ys as string).bytes() {
+    xs[1] = 99
+    total += b as int
+  }
+  if total != 195 {
+    panic(f"got {total}")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}

@@ -37,10 +37,7 @@ type Event[T any] struct {
 }
 
 func wrap[T any](f Callback[T]) Event[T] {
-	return Event[T]{
-		Tag:  EventValue,
-		Call: f,
-	}
+	return Event[T]{Tag: EventValue, Call: f}
 }
 
 func main() {

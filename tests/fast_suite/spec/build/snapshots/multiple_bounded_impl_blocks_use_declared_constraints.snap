@@ -49,10 +49,7 @@ func (i Item) SumVal() int {
 
 func main() {
 	c := Container[Item]{
-		value: Item{
-			name:  "widget",
-			count: 5,
-		},
+		value: Item{name: "widget", count: 5},
 		label: "box",
 	}
 	fmt.Println(c.display())

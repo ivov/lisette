@@ -21,10 +21,7 @@ type Config struct {
 }
 
 func main() {
-	c := Config{
-		range_:   10,
-		default_: "hello",
-	}
+	c := Config{range_: 10, default_: "hello"}
 	c.range_ = 20
 	c.default_ = "world"
 }

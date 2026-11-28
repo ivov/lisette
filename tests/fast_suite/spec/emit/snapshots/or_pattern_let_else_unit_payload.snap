@@ -55,5 +55,5 @@ func show(e E) {
 }
 
 func main() {
-	show(MakeEA(struct{}{}))
+	show(E{Tag: EA, A: struct{}{}})
 }

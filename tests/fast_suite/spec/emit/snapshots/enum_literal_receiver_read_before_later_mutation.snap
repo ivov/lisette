@@ -1,0 +1,71 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  enum E { V(int) }
+  struct S { n: int }
+  
+  impl E {
+    fn take(self, _x: int) -> int {
+      match self {
+        E.V(n) => n,
+      }
+    }
+  }
+  
+  fn bump(s: mut Ref<S>) -> int {
+    s.n = 2
+    0
+  }
+  
+  fn main() {
+    let mut s = S { n: 1 }
+    let method = E.V(s.n).take(bump(&s))
+    let mut t = S { n: 1 }
+    let qualified = E.take(E.V(t.n), bump(&t))
+    if method != 1 || qualified != 1 {
+      panic("wrong order")
+    }
+  }
+---
+package main
+
+func MakeEV(arg0 int) E {
+	return E{Tag: EV, V: arg0}
+}
+
+type ETag uint8
+
+const (
+	EV ETag = iota
+)
+
+type E struct {
+	Tag ETag
+	V   int
+}
+
+type S struct {
+	n int
+}
+
+func (e E) take(_ int) int {
+	return e.V
+}
+
+func bump(s *S) int {
+	s.n = 2
+	return 0
+}
+
+func main() {
+	s := S{n: 1}
+	callee := E{Tag: EV, V: s.n}.take
+	method := callee(bump(&s))
+	t := S{n: 1}
+	callee2 := E{Tag: EV, V: t.n}.take
+	qualified := callee2(bump(&t))
+	if method != 1 || qualified != 1 {
+		panic("wrong order")
+	}
+}

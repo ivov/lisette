@@ -1,4 +1,5 @@
 use crate::Planner;
+use crate::lookup::facts::queries::is_scalar_literal;
 use crate::lowering::abi::callable::CallableAbi;
 use crate::lowering::abi::slot_conversion::SlotTarget;
 use crate::lowering::calls::call_plan::{CallableOrigin, FunctionLayoutChange};
@@ -448,6 +449,68 @@ impl PlannerQueries<'_, '_> {
         stability
     }
 
+    fn is_constant_value(&self, expression: &Expression) -> bool {
+        match expression {
+            Expression::Literal { .. } => is_scalar_literal(expression),
+            Expression::Unit { .. } => true,
+            Expression::Paren { expression, .. } => self.is_constant_value(expression),
+            Expression::Call { .. } if self.builds_value_inline(expression) => {
+                self.has_constant_parts(expression)
+            }
+            Expression::StructCall { .. } => self.has_constant_parts(expression),
+            Expression::Lambda { .. }
+            | Expression::Block { .. }
+            | Expression::Let { .. }
+            | Expression::Identifier { .. }
+            | Expression::Call { .. }
+            | Expression::If { .. }
+            | Expression::IfLet { .. }
+            | Expression::Match { .. }
+            | Expression::Tuple { .. }
+            | Expression::DotAccess { .. }
+            | Expression::Assignment { .. }
+            | Expression::Return { .. }
+            | Expression::Propagate { .. }
+            | Expression::TryBlock { .. }
+            | Expression::RecoverBlock { .. }
+            | Expression::Binary { .. }
+            | Expression::Unary { .. }
+            | Expression::RawGo { .. }
+            | Expression::Loop { .. }
+            | Expression::While { .. }
+            | Expression::WhileLet { .. }
+            | Expression::For { .. }
+            | Expression::Break { .. }
+            | Expression::Continue { .. }
+            | Expression::Reference { .. }
+            | Expression::IndexedAccess { .. }
+            | Expression::Task { .. }
+            | Expression::Defer { .. }
+            | Expression::Assert { .. }
+            | Expression::Select { .. }
+            | Expression::Range { .. }
+            | Expression::Cast { .. }
+            | declaration_expression!() => false,
+        }
+    }
+
+    fn has_constant_parts(&self, composite: &Expression) -> bool {
+        if let Expression::Call { args, .. } = composite {
+            return args.iter().all(|argument| self.is_constant_value(argument));
+        }
+        let mut constant = true;
+        composite.for_each_child(|part| constant &= self.is_constant_value(part));
+        constant
+    }
+
+    fn composite_stability(&self, composite: &Expression) -> Stability {
+        if self.has_constant_parts(composite) {
+            Stability::StableAcrossCalls
+        } else {
+            Stability::Observable
+        }
+    }
+
     pub(in crate::lowering) fn place_read_stability(&self, place: &Expression) -> Stability {
         match place {
             Expression::Identifier {
@@ -468,12 +531,21 @@ impl PlannerQueries<'_, '_> {
             {
                 Stability::Observable
             }
-            Expression::DotAccess { expression, .. } => self.place_read_stability(expression),
+            Expression::DotAccess { expression, .. } | Expression::Paren { expression, .. } => {
+                self.place_read_stability(expression)
+            }
             Expression::IndexedAccess { .. }
             | Expression::Unary {
                 operator: UnaryOperator::Deref,
                 ..
             } => Stability::Observable,
+            Expression::Call { .. } if self.builds_value_inline(place) => {
+                self.composite_stability(place)
+            }
+            Expression::StructCall { .. } => self.composite_stability(place),
+            Expression::Cast { expression, .. } => self
+                .place_read_stability(expression)
+                .max(Stability::StableAcrossCalls),
             Expression::Literal { .. }
             | Expression::Lambda { .. }
             | Expression::Block { .. }
@@ -483,7 +555,6 @@ impl PlannerQueries<'_, '_> {
             | Expression::IfLet { .. }
             | Expression::Match { .. }
             | Expression::Tuple { .. }
-            | Expression::StructCall { .. }
             | Expression::Assignment { .. }
             | Expression::Return { .. }
             | Expression::Propagate { .. }
@@ -491,7 +562,6 @@ impl PlannerQueries<'_, '_> {
             | Expression::RecoverBlock { .. }
             | Expression::Binary { .. }
             | Expression::Unary { .. }
-            | Expression::Paren { .. }
             | Expression::RawGo { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
@@ -506,7 +576,6 @@ impl PlannerQueries<'_, '_> {
             | Expression::Select { .. }
             | Expression::Unit { .. }
             | Expression::Range { .. }
-            | Expression::Cast { .. }
             | declaration_expression!() => Stability::StableAcrossCalls,
         }
     }

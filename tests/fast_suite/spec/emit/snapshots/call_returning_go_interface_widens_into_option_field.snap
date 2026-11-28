@@ -21,8 +21,5 @@ func setupHandler() srv.Handler {
 }
 
 func main() {
-	_ = &srv.Server{
-		Addr:    ":8000",
-		Handler: setupHandler(),
-	}
+	_ = &srv.Server{Addr: ":8000", Handler: setupHandler()}
 }

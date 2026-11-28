@@ -40,5 +40,5 @@ type Color struct {
 }
 
 func ColorDefault() Color {
-	return MakeColorRed()
+	return Color{Tag: ColorRed}
 }

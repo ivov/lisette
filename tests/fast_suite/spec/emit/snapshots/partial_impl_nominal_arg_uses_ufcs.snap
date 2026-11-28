@@ -38,9 +38,6 @@ func pairLeft[B any](self Pair[User, B]) User {
 }
 
 func test() string {
-	p := Pair[User, int]{
-		a: User{name: "x"},
-		b: 1,
-	}
+	p := Pair[User, int]{a: User{name: "x"}, b: 1}
 	return pairLeft(p).name
 }

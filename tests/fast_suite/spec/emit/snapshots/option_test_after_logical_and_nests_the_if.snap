@@ -69,18 +69,9 @@ func label(values map[string]string, strict bool) string {
 
 func test() {
 	fields := []Field{
-		{
-			name:     "host",
-			required: true,
-		},
-		{
-			name:     "port",
-			required: true,
-		},
-		{
-			name:     "tag",
-			required: false,
-		},
+		{name: "host", required: true},
+		{name: "port", required: true},
+		{name: "tag", required: false},
 	}
 	values := map[string]string{"host": "localhost"}
 	names := missing(fields, values)

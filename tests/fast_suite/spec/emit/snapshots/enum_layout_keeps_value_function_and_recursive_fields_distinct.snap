@@ -62,12 +62,15 @@ func read(node Node) int {
 }
 
 func main() {
-	if read(MakeNodeChild(MakeNodeCallback(func() int {
-		return 7
-	}))) != 7 {
+	if read(MakeNodeChild(Node{
+		Tag: NodeCallback,
+		Callback: func() int {
+			return 7
+		},
+	})) != 7 {
 		panic("wrong field layout")
 	}
-	if read(MakeNodeValue(3)) != 3 {
+	if read(Node{Tag: NodeValue, Value: 3}) != 3 {
 		panic("wrong value field")
 	}
 }

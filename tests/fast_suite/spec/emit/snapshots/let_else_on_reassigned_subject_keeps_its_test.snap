@@ -47,7 +47,7 @@ func test(start Event) int {
 	if e.Tag == EventClick {
 		x := e.X
 		y := e.Y
-		e = MakeEventClose()
+		e = Event{Tag: EventClose}
 		if e.Tag != EventClick {
 			return 7
 		}

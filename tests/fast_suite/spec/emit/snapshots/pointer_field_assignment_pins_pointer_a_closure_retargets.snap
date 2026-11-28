@@ -21,14 +21,8 @@ type Clock struct {
 }
 
 func run() int {
-	a := Clock{
-		now:  0,
-		step: 1,
-	}
-	b := Clock{
-		now:  10,
-		step: 1,
-	}
+	a := Clock{now: 0, step: 1}
+	b := Clock{now: 10, step: 1}
 	c := &a
 	swap := func() int {
 		c = &b

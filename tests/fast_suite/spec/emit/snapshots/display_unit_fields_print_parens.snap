@@ -140,21 +140,11 @@ func (e Event) toString() string {
 }
 
 func test() {
-	got := fmt.Sprint(Mixed{
-		u: struct{}{},
-		n: 1,
-	}, "|", OnlyUnit{u: struct{}{}}, "|", Pair{
-		F0: struct{}{},
-		F1: 2,
-	}, "|", Done(struct{}{}))
+	got := fmt.Sprint(Mixed{u: struct{}{}, n: 1}, "|", OnlyUnit{u: struct{}{}}, "|", Pair{F0: struct{}{}, F1: 2}, "|", Done(struct{}{}))
 	if got != "Mixed { u: (), n: 1 }|OnlyUnit { u: () }|Pair((), 2)|Done(())" {
 		panic(got)
 	}
-	events := fmt.Sprint(MakeEventFired(struct{}{}), "|", Event{
-		Tag: EventMoved,
-		U:   struct{}{},
-		N:   3,
-	}, "|", MakeEventIdle())
+	events := fmt.Sprint(Event{Tag: EventFired, Fired: struct{}{}}, "|", Event{Tag: EventMoved, U: struct{}{}, N: 3}, "|", Event{Tag: EventIdle})
 	if events != "Fired(())|Moved { u: (), n: 3 }|Idle" {
 		panic(events)
 	}

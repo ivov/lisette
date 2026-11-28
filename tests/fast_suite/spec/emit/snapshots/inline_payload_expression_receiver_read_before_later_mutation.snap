@@ -1,0 +1,148 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  enum E { V(int) }
+  enum L { V(Slice<int>) }
+  enum F { V(float64) }
+  struct S { n: int }
+  struct Pair(E, int)
+  
+  impl E {
+    fn take(self, _x: int) -> int {
+      match self {
+        E.V(n) => n,
+      }
+    }
+  }
+  
+  impl F {
+    fn take(self, _x: int) -> float64 {
+      match self {
+        F.V(n) => n,
+      }
+    }
+  }
+  
+  impl L {
+    fn first(self, _x: int) -> int {
+      match self {
+        L.V(xs) => xs[0],
+      }
+    }
+  }
+  
+  fn bump(s: mut Ref<S>) -> int {
+    s.n = 2
+    0
+  }
+  
+  fn main() {
+    let mut a = S { n: 1 }
+    let sum = E.V(a.n + 0).take(bump(&a))
+    let mut b = S { n: 1 }
+    let negated = E.V(-b.n).take(bump(&b))
+    let mut c = S { n: 1 }
+    let cast = F.V(c.n as float64).take(bump(&c))
+    let mut d = S { n: 1 }
+    let slice = L.V([d.n]).first(bump(&d))
+    let mut e = S { n: 1 }
+    let pair = Pair(E.V(e.n), 0).0.take(bump(&e))
+    if sum != 1 || negated != -1 || cast != 1 || slice != 1 || pair != 1 {
+      panic("wrong order")
+    }
+  }
+---
+package main
+
+func MakeEV(arg0 int) E {
+	return E{Tag: EV, V: arg0}
+}
+
+func MakeLV(arg0 []int) L {
+	return L{Tag: LV, V: arg0}
+}
+
+func MakeFV(arg0 float64) F {
+	return F{Tag: FV, V: arg0}
+}
+
+type ETag uint8
+
+const (
+	EV ETag = iota
+)
+
+type E struct {
+	Tag ETag
+	V   int
+}
+
+type LTag uint8
+
+const (
+	LV LTag = iota
+)
+
+type L struct {
+	Tag LTag
+	V   []int
+}
+
+type FTag uint8
+
+const (
+	FV FTag = iota
+)
+
+type F struct {
+	Tag FTag
+	V   float64
+}
+
+type S struct {
+	n int
+}
+
+type Pair struct {
+	F0 E
+	F1 int
+}
+
+func (e E) take(_ int) int {
+	return e.V
+}
+
+func (f F) take(_ int) float64 {
+	return f.V
+}
+
+func (l L) first(_ int) int {
+	return l.V[0]
+}
+
+func bump(s *S) int {
+	s.n = 2
+	return 0
+}
+
+func main() {
+	a := S{n: 1}
+	callee := E{Tag: EV, V: a.n + 0}.take
+	sum := callee(bump(&a))
+	b := S{n: 1}
+	callee2 := E{Tag: EV, V: -b.n}.take
+	negated := callee2(bump(&b))
+	c := S{n: 1}
+	callee3 := F{Tag: FV, V: float64(c.n)}.take
+	cast := callee3(bump(&c))
+	d := S{n: 1}
+	callee4 := L{Tag: LV, V: []int{d.n}}.first
+	slice := callee4(bump(&d))
+	e := S{n: 1}
+	callee5 := Pair{F0: E{Tag: EV, V: e.n}, F1: 0}.F0.take
+	pair := callee5(bump(&e))
+	if sum != 1 || negated != -1 || cast != 1 || slice != 1 || pair != 1 {
+		panic("wrong order")
+	}
+}

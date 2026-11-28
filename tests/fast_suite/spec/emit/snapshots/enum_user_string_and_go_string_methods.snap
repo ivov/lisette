@@ -52,6 +52,6 @@ func (c Color) GoString() string {
 }
 
 func main() {
-	c := MakeColorRed()
+	c := Color{Tag: ColorRed}
 	_ = c
 }

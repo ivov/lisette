@@ -1,0 +1,73 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  enum E { V(Ref<int>) }
+  struct S { n: int }
+  struct Outer { embed mut Ref<S> }
+  
+  impl E {
+    fn take(self, _x: int) -> int {
+      match self {
+        E.V(n) => n.*,
+      }
+    }
+  }
+  
+  fn main() {
+    let mut a = S { n: 1 }
+    let mut b = S { n: 2 }
+    let mut o = Outer { S: &a }
+    let change = || {
+      o.S = &b
+      0
+    }
+    let result = E.V(&o.n).take(change())
+    if result != 1 {
+      panic("wrong order")
+    }
+  }
+---
+package main
+
+func MakeEV(arg0 *int) E {
+	return E{Tag: EV, V: arg0}
+}
+
+type ETag uint8
+
+const (
+	EV ETag = iota
+)
+
+type E struct {
+	Tag ETag
+	V   *int
+}
+
+type S struct {
+	n int
+}
+
+type Outer struct {
+	*S
+}
+
+func (e E) take(_ int) int {
+	return *e.V
+}
+
+func main() {
+	a := S{n: 1}
+	b := S{n: 2}
+	o := Outer{S: &a}
+	change := func() int {
+		o.S = &b
+		return 0
+	}
+	callee := E{Tag: EV, V: &o.n}.take
+	result := callee(change())
+	if result != 1 {
+		panic("wrong order")
+	}
+}

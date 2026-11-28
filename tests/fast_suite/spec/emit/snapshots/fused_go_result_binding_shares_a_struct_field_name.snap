@@ -44,8 +44,5 @@ func compile(name string) (Target, error) {
 	if error_ != nil {
 		return Target{}, error_
 	}
-	return Target{
-		name:  name,
-		value: value,
-	}, nil
+	return Target{name: name, value: value}, nil
 }

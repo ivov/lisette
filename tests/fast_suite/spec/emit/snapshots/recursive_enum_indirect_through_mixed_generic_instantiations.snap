@@ -54,6 +54,6 @@ type Box[T any] struct {
 func test() Tree {
 	return MakeTreeNode(Outer{
 		a: Box[int]{value: 1},
-		b: Box[Tree]{value: MakeTreeLeaf()},
+		b: Box[Tree]{value: Tree{Tag: TreeLeaf}},
 	})
 }

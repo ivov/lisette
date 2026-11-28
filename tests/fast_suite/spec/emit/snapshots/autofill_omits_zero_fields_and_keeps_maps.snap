@@ -33,8 +33,5 @@ type Counter struct {
 }
 
 func make_() Counter {
-	return Counter{
-		label: "x",
-		hits:  map[string]int{},
-	}
+	return Counter{label: "x", hits: map[string]int{}}
 }

@@ -35,9 +35,6 @@ func (p Point) sum() int {
 }
 
 func test() int {
-	p := Point{
-		F0: 10,
-		F1: 20,
-	}
+	p := Point{F0: 10, F1: 20}
 	return p.sum()
 }

@@ -63,7 +63,7 @@ func describe(e Event) string {
 }
 
 func test() {
-	s := describe(MakeEventTick(struct{}{}))
+	s := describe(Event{Tag: EventTick, Tick: struct{}{}})
 	if s != "{}" {
 		panic("the unit payload printed " + s)
 	}

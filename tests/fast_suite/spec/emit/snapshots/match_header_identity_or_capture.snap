@@ -52,7 +52,7 @@ type Item struct {
 
 func value(ch chan int, x int) Item {
 	lisette.ChannelSend(ch, x)
-	return MakeItemA(x)
+	return Item{Tag: ItemA, A: x}
 }
 
 func main() {

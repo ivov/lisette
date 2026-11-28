@@ -22,10 +22,7 @@ type Point struct {
 }
 
 func newPoint(x, y int) Point {
-	return Point{
-		x: x,
-		y: y,
-	}
+	return Point{x: x, y: y}
 }
 
 func (p Point) getX() int {

@@ -78,10 +78,7 @@ func throughIndex(xs [1]Cell) int {
 }
 
 func test() {
-	get, p := saved(P{
-		cell: Cell{a: 1},
-		b:    0,
-	})
+	get, p := saved(P{cell: Cell{a: 1}, b: 0})
 	if get() != 1 || p.cell.a != 9 {
 		panic("the saved method value should read the old cell")
 	}

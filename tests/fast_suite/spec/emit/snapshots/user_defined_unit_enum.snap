@@ -37,7 +37,7 @@ type Tag struct {
 }
 
 func test() bool {
-	u1 := MakeTagA()
-	u2 := MakeTagB()
+	u1 := Tag{Tag: TagA}
+	u2 := Tag{Tag: TagB}
 	return u1 == u2
 }

@@ -12,9 +12,6 @@ type User struct {
 }
 
 func main() {
-	u := User{
-		FirstName:  "Alice",
-		MiddleName: "",
-	}
+	u := User{FirstName: "Alice", MiddleName: ""}
 	json.Marshal(u)
 }

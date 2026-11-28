@@ -20,8 +20,5 @@ type User struct {
 }
 
 func NewUser(name, email string) User {
-	return User{
-		Name:  name,
-		Email: email,
-	}
+	return User{Name: name, Email: email}
 }

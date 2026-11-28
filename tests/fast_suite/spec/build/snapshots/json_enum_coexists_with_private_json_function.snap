@@ -52,6 +52,6 @@ func json_() int {
 }
 
 func main() {
-	_ = MakeStatusReady()
+	_ = Status{Tag: StatusReady}
 	json_()
 }

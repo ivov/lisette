@@ -38,11 +38,8 @@ type Shape struct {
 }
 
 func main() {
-	a := MakeShapeCircle("x")
-	b := Shape{
-		Tag:         ShapeOther,
-		OtherCircle: 1,
-	}
+	a := Shape{Tag: ShapeCircle, Circle: "x"}
+	b := Shape{Tag: ShapeOther, OtherCircle: 1}
 	_ = a
 	_ = b
 }

@@ -12,9 +12,6 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func test() int {
-	r := lisette.Range[int]{
-		Start: 0,
-		End:   10,
-	}
+	r := lisette.Range[int]{Start: 0, End: 10}
 	return r.Start + r.End
 }

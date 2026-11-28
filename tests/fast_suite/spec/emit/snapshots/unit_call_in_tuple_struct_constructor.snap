@@ -20,8 +20,5 @@ type P struct {
 
 func test() P {
 	noop()
-	return P{
-		F0: struct{}{},
-		F1: 1,
-	}
+	return P{F0: struct{}{}, F1: 1}
 }

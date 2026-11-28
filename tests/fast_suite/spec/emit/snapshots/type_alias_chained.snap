@@ -23,8 +23,5 @@ type Location = Point
 type GeoPoint = Location
 
 func origin() GeoPoint {
-	return Point{
-		X: 0,
-		Y: 0,
-	}
+	return Point{X: 0, Y: 0}
 }

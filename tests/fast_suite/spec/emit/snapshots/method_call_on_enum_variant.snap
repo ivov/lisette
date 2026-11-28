@@ -56,5 +56,5 @@ func (c Color) name() string {
 }
 
 func test() string {
-	return MakeColorRed().name()
+	return Color{Tag: ColorRed}.name()
 }

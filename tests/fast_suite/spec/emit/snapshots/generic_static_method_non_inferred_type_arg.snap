@@ -26,10 +26,7 @@ type Container[T any] struct {
 }
 
 func newContainer[T any](label string) Container[T] {
-	return Container[T]{
-		items: []T{},
-		label: label,
-	}
+	return Container[T]{items: []T{}, label: label}
 }
 
 func test() string {

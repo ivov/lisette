@@ -52,10 +52,7 @@ func swap(p P) P {
 }
 
 func test() {
-	o := P{
-		a: 1,
-		b: 2,
-	}
+	o := P{a: 1, b: 2}
 	bumped := bump(2, o)
 	if bumped.a != 2 || o.a != 1 {
 		panic("the copy should change, not the original")

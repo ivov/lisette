@@ -25,9 +25,6 @@ func pairPick[X any, T any](_ Pair[T, T], x X) X {
 }
 
 func test() bool {
-	p := Pair[int, int]{
-		a: 1,
-		b: 2,
-	}
+	p := Pair[int, int]{a: 1, b: 2}
 	return pairPick[bool, int](p, true)
 }

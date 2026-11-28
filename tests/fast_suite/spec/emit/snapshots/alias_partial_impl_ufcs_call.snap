@@ -29,9 +29,6 @@ func pairFirst[T any](self Pair[T, T]) T {
 type IntPair = Pair[int, int]
 
 func test() int {
-	p := Pair[int, int]{
-		a: 1,
-		b: 2,
-	}
+	p := Pair[int, int]{a: 1, b: 2}
 	return pairFirst(p)
 }

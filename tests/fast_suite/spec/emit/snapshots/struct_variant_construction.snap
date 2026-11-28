@@ -29,9 +29,5 @@ type Message struct {
 }
 
 func makeMove() Message {
-	return Message{
-		Tag: MessageMove,
-		X:   10,
-		Y:   20,
-	}
+	return Message{Tag: MessageMove, X: 10, Y: 20}
 }

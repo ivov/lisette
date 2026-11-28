@@ -30,11 +30,7 @@ import (
 )
 
 func file(n int) *multipart.FileHeader {
-	header := multipart.FileHeader{
-		Filename: "file",
-		Header:   nil,
-		Size:     int64(n),
-	}
+	header := multipart.FileHeader{Filename: "file", Header: nil, Size: int64(n)}
 	return &header
 }
 
@@ -58,10 +54,7 @@ func main() {
 		}
 		unwrapped[i] = unwrapped2
 	}
-	form := multipart.Form{
-		Value: nil,
-		File:  unwrapped,
-	}
+	form := multipart.Form{Value: nil, File: unwrapped}
 	raw2 := form.File
 	var option lisette.Option[map[string][]lisette.Option[*multipart.FileHeader]]
 	if raw2 != nil {

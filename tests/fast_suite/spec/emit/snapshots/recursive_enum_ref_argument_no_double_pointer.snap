@@ -36,6 +36,6 @@ type List struct {
 }
 
 func test() List {
-	nil_ := MakeListNil()
-	return MakeListCons(3, &nil_)
+	nil_ := List{Tag: ListNil}
+	return List{Tag: ListCons, Cons0: 3, Cons1: &nil_}
 }

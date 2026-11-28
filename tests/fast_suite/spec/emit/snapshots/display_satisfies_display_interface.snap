@@ -43,8 +43,5 @@ func render(d Display) string {
 }
 
 func useIt() string {
-	return render(Point{
-		x: 1,
-		y: 2,
-	})
+	return render(Point{x: 1, y: 2})
 }

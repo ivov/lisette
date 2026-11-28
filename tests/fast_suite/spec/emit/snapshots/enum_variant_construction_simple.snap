@@ -35,5 +35,5 @@ type Color struct {
 }
 
 func test() Color {
-	return MakeColorRed()
+	return Color{Tag: ColorRed}
 }

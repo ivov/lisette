@@ -22,9 +22,6 @@ func getX(c geo.Coordinate) int {
 }
 
 func main() {
-	c := geo.Point{
-		X: 10,
-		Y: 20,
-	}
+	c := geo.Point{X: 10, Y: 20}
 	getX(c)
 }

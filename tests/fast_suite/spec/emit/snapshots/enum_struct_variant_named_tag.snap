@@ -35,9 +35,6 @@ type E struct {
 }
 
 func main() {
-	e := E{
-		Tag: ETag_,
-		X:   1,
-	}
+	e := E{Tag: ETag_, X: 1}
 	_ = e
 }

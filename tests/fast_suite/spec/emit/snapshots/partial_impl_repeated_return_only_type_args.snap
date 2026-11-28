@@ -26,10 +26,7 @@ func pairMake[T any, U any](_ Pair[T, T]) U {
 }
 
 func test() {
-	p := Pair[int, int]{
-		a: 1,
-		b: 2,
-	}
+	p := Pair[int, int]{a: 1, b: 2}
 	x := pairMake[int, string](p)
 	_ = x
 }

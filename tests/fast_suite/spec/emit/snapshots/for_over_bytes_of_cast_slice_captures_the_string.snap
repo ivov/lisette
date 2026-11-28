@@ -1,0 +1,35 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: |
+  
+  fn main() {
+    let xs: mut Slice<byte> = [97, 98]
+    let ys = xs
+    let mut total = 0
+    for b in (ys as string).bytes() {
+      xs[1] = 99
+      total += b as int
+    }
+    if total != 195 {
+      panic(f"got {total}")
+    }
+  }
+---
+package main
+
+import "fmt"
+
+func main() {
+	xs := []byte{97, 98}
+	ys := xs
+	total := 0
+	s := string(ys)
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		xs[1] = 99
+		total += int(b)
+	}
+	if total != 195 {
+		panic(fmt.Sprintf("got %d", total))
+	}
+}

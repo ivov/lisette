@@ -30,9 +30,6 @@ func bump(i *int) int {
 func main() {
 	i := 0
 	field := i
-	p := Pair{
-		a: field,
-		b: bump(&i),
-	}
+	p := Pair{a: field, b: bump(&i)}
 	_ = p
 }

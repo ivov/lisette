@@ -40,16 +40,8 @@ type Event struct {
 }
 
 func main() {
-	a := Event{
-		Tag:         EventClick,
-		ClickFooBar: 1,
-		ClickX:      2,
-	}
-	b := Event{
-		Tag:         EventHover,
-		HoverFooBar: "y",
-		HoverX:      "z",
-	}
+	a := Event{Tag: EventClick, ClickFooBar: 1, ClickX: 2}
+	b := Event{Tag: EventHover, HoverFooBar: "y", HoverX: "z"}
 	_ = a
 	_ = b
 }

@@ -3,14 +3,13 @@ use crate::lookup::facts::emit_facts::NominalZero;
 use crate::lookup::facts::member_slot::MemberSlot;
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lowering::control_flow::propagation::plain_return;
-use crate::lowering::expressions::access::struct_call::plan_struct_literal;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::output::finish::function_literals::immediate_call;
 use crate::target::ir::bodies::{
     LoopHeader, LoopKind, LoopPlan, LoweredBlock, LoweredStatement, assign, declare, define,
 };
 use crate::target::ir::go_expression::FunctionLiteralLayout;
-use crate::target::ir::go_expression::GoLiteral;
+use crate::target::ir::go_expression::{CompositeLayout, GoLiteral};
 use crate::target::ir::prelude::option_variant;
 use crate::target::ir::values::{ConstantKind, GoExpression};
 use crate::target::names::go_name;
@@ -226,7 +225,7 @@ impl Planner<'_> {
             })
             .collect();
 
-        plan_struct_literal(&self.queries().go_type(ty), pairs)
+        GoExpression::struct_literal(self.queries().go_type(ty), pairs, CompositeLayout::ByWidth)
     }
 
     fn array_zero(&mut self, len: u64, element: &Type) -> GoExpression {
@@ -410,7 +409,7 @@ impl PlannerQueries<'_, '_> {
                     zero,
                 ));
             }
-            return plan_struct_literal(&go_ty, pairs);
+            return GoExpression::struct_literal(go_ty, pairs, CompositeLayout::ByWidth);
         }
         GoExpression::empty_composite(go_ty)
     }

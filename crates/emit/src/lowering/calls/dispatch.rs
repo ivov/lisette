@@ -2,10 +2,9 @@ use crate::lookup::facts::member_slot::MemberSlot;
 use crate::lowering::calls::predicates::Polarity;
 use crate::lowering::definitions::interface_adapter::MethodUse;
 use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
-use crate::lowering::expressions::access::struct_call::plan_struct_literal;
 use crate::lowering::expressions::values::with_source_positions;
 use crate::lowering::planner::queries::PlannerQueries;
-use crate::target::ir::go_expression::GoLiteral;
+use crate::target::ir::go_expression::{CompositeLayout, GoLiteral};
 
 use super::{NativeCallContext, NativeCallForm};
 use crate::Planner;
@@ -268,10 +267,11 @@ impl<'a> Planner<'a> {
             .collect();
 
         let value =
-            plan_struct_literal(&target.go_ty, field_pairs).position_elements(|index, _| {
-                args.get(index)
-                    .and_then(|argument| self.facts.source_position(&argument.get_span()))
-            });
+            GoExpression::struct_literal(target.go_ty, field_pairs, CompositeLayout::ByWidth)
+                .position_elements(|index, _| {
+                    args.get(index)
+                        .and_then(|argument| self.facts.source_position(&argument.get_span()))
+                });
         Some(ValuePlan::computed(setup, value))
     }
 

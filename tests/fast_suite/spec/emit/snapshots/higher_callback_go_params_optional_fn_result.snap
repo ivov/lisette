@@ -3,8 +3,20 @@ source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
   import "go:reflect"
-  fn give<T>(f:fn(Unknown)->T)->fn(Unknown)->T{f}
-  fn main(){let mut xs=[1,2];let f=give(reflect.Swapper);let Some(swap)=f(xs) else {panic("none")};swap(0,1);if xs[0]!=2 || xs[1]!=1{panic("swap")}}
+  
+  fn give<T>(f: fn(Unknown) -> T) -> fn(Unknown) -> T {
+    f
+  }
+  
+  fn main() {
+    let mut xs = [1, 2]
+    let f = give(reflect.Swapper)
+    let Some(swap) = f(xs) else {
+      panic("none")
+    }
+    swap(0, 1)
+    if xs[0] != 2 || xs[1] != 1 { panic("swap") }
+  }
 ---
 package main
 

@@ -51,10 +51,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	ref := &Cell{
-		a: ret,
-		b: i,
-	}
+	ref := &Cell{a: ret, b: i}
 	ret2, err2 := bump(&i)
 	if err2 != nil {
 		return err2

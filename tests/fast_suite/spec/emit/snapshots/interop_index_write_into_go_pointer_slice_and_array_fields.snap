@@ -40,12 +40,7 @@ func main() {
 			unwrapped[i] = v.SomeVal
 		}
 	}
-	attr := os.ProcAttr{
-		Dir:   "",
-		Env:   []string{},
-		Files: unwrapped,
-		Sys:   nil,
-	}
+	attr := os.ProcAttr{Dir: "", Env: []string{}, Files: unwrapped, Sys: nil}
 	attr.Files[0] = nil
 	attr.Files[1] = os.Stderr
 	re, err := syntax.Parse("a", syntax.Perl)

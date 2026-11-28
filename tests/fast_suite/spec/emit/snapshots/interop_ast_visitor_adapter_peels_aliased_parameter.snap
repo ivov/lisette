@@ -49,10 +49,7 @@ func (c *Counter) Visit(node MaybeNode) ast.Visitor {
 }
 
 func main() {
-	counter := Counter{
-		nodes: 0,
-		ends:  0,
-	}
+	counter := Counter{nodes: 0, ends: 0}
 	arg := _lisAdapter_Counter_Visitor_0{inner: &counter}
 	ast.Walk(arg, ast.NewIdent("x"))
 	if counter.nodes != 1 || counter.ends != 1 {

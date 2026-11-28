@@ -61,9 +61,6 @@ func total(c Cycle[int]) int {
 func test() int {
 	return total(MakeCycleNext(Link[int]{
 		Value: 5,
-		Next: MakeCycleNext(Link[int]{
-			Value: 6,
-			Next:  MakeCycleEnd[int](),
-		}),
+		Next:  MakeCycleNext(Link[int]{Value: 6, Next: MakeCycleEnd[int]()}),
 	}))
 }

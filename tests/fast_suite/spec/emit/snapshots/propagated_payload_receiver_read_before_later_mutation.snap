@@ -1,0 +1,74 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  enum E { V(int) }
+  
+  impl E {
+    fn take(self, _x: int) -> int {
+      match self {
+        E.V(n) => n,
+      }
+    }
+  }
+  
+  fn test() -> Option<int> {
+    let mut x: Option<int> = Some(1)
+    let change = || {
+      x = Some(2)
+      0
+    }
+    Some(E.V(x?).take(change()))
+  }
+  
+  fn main() {
+    if test().unwrap_or(0) != 1 {
+      panic("wrong order")
+    }
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+func MakeEV(arg0 int) E {
+	return E{Tag: EV, V: arg0}
+}
+
+type ETag uint8
+
+const (
+	EV ETag = iota
+)
+
+type E struct {
+	Tag ETag
+	V   int
+}
+
+func (e E) take(_ int) int {
+	return e.V
+}
+
+func test() (int, bool) {
+	x := lisette.MakeOptionSome(1)
+	change := func() int {
+		x = lisette.MakeOptionSome(2)
+		return 0
+	}
+	if x.Tag != lisette.OptionSome {
+		return 0, false
+	}
+	callee := E{Tag: EV, V: x.SomeVal}.take
+	return callee(change()), true
+}
+
+func main() {
+	ret, ok := test()
+	if !ok {
+		ret = 0
+	}
+	if ret != 1 {
+		panic("wrong order")
+	}
+}

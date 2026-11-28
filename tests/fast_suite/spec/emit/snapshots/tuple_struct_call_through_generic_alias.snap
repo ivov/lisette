@@ -20,8 +20,5 @@ type Pair[T any] struct {
 type Same[A any] = Pair[A]
 
 func make_() Same[int] {
-	return Pair[int]{
-		F0: 3,
-		F1: 4,
-	}
+	return Pair[int]{F0: 3, F1: 4}
 }

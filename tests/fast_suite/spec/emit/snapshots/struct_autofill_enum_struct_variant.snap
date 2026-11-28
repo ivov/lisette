@@ -36,8 +36,5 @@ type Action struct {
 }
 
 func test() Action {
-	return Action{
-		Tag: ActionMove,
-		X:   5,
-	}
+	return Action{Tag: ActionMove, X: 5}
 }

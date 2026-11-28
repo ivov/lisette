@@ -25,10 +25,7 @@ type Item struct {
 }
 
 func main() {
-	base := Item{
-		value:  7,
-		marker: 3,
-	}
+	base := Item{value: 7, marker: 3}
 	out := base
 	read := func() int {
 		return out.value

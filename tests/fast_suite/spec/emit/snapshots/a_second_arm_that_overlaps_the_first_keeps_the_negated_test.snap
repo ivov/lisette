@@ -84,7 +84,7 @@ func test() {
 	if choose(lisette.MakeOptionSome(true)) != 2 || choose(lisette.MakeOptionSome(false)) != 0 || choose(lisette.MakeOptionNone[bool]()) != 0 {
 		panic("choose")
 	}
-	if roundOrZero(MakeShapeCircle(3)) != 2 || roundOrZero(MakeShapeSquare(2)) != 2 || roundOrZero(MakeShapeDot()) != 0 {
+	if roundOrZero(Shape{Tag: ShapeCircle, Circle: 3}) != 2 || roundOrZero(Shape{Tag: ShapeSquare, Square: 2}) != 2 || roundOrZero(Shape{Tag: ShapeDot}) != 0 {
 		panic("round_or_zero")
 	}
 }

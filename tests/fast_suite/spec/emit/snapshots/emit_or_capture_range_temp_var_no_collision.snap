@@ -17,10 +17,7 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func makeRange() lisette.Range[int] {
-	return lisette.Range[int]{
-		Start: 0,
-		End:   2,
-	}
+	return lisette.Range[int]{Start: 0, End: 2}
 }
 
 func main() {

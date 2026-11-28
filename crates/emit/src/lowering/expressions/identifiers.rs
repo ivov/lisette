@@ -32,6 +32,24 @@ impl PlannerQueries<'_, '_> {
             .or_else(|| self.format_type_args(params))
     }
 
+    pub(super) fn unit_variant_value(
+        &self,
+        symbol: &str,
+        make_function: GoExpression,
+        enum_ty: &Type,
+        ctx: ExpressionContext<'_>,
+    ) -> GoExpression {
+        self.variant_literal(symbol, enum_ty, Vec::new())
+            .unwrap_or_else(|_| {
+                let params = enum_ty.get_type_params().unwrap_or_default();
+                let type_args = self.variant_value_type_args(params, ctx);
+                GoExpression::pure_call(
+                    GoExpression::instantiation(make_function, type_args),
+                    Vec::new(),
+                )
+            })
+    }
+
     fn try_plan_method_expression(
         &self,
         identifier: &Expression,
@@ -135,12 +153,8 @@ impl PlannerQueries<'_, '_> {
             && let Some(make_function) = self.variant_make_reference(symbol)
         {
             match ty {
-                Type::Nominal { params, .. } => {
-                    let type_args = self.variant_value_type_args(params, ctx);
-                    return GoExpression::pure_call(
-                        GoExpression::instantiation(make_function, type_args),
-                        Vec::new(),
-                    );
+                Type::Nominal { .. } => {
+                    return self.unit_variant_value(symbol, make_function, ty, ctx);
                 }
                 Type::Function(f) => {
                     if let Type::Nominal {

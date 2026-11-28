@@ -20,9 +20,6 @@ type Point struct {
 }
 
 func test() int {
-	pts := []Point{{
-		x: 5,
-		y: 6,
-	}}
+	pts := []Point{{x: 5, y: 6}}
 	return pts[0].x
 }

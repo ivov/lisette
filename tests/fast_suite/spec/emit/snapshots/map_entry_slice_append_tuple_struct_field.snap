@@ -23,14 +23,8 @@ type Wrap struct {
 
 func main() {
 	m := make(map[string]Wrap)
-	m["a"] = Wrap{
-		F0: []int{},
-		F1: 0,
-	}
-	entry := Wrap{
-		F0: slices.Clone(m["a"].F0),
-		F1: m["a"].F1,
-	}
+	m["a"] = Wrap{F0: []int{}, F1: 0}
+	entry := Wrap{F0: slices.Clone(m["a"].F0), F1: m["a"].F1}
 	entry.F0 = append(entry.F0, 2)
 	m["a"] = entry
 }

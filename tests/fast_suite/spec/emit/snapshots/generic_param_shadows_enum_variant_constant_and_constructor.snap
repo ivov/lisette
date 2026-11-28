@@ -67,7 +67,7 @@ func describe[WrapFull2 any](w Wrap, _ WrapFull2) int {
 }
 
 func build[MakeWrapFull2 any](_ MakeWrapFull2) int {
-	subject := MakeWrapFull(7)
+	subject := Wrap{Tag: WrapFull, Full: 7}
 	if subject.Tag == WrapFull {
 		return subject.Full
 	}
@@ -75,5 +75,5 @@ func build[MakeWrapFull2 any](_ MakeWrapFull2) int {
 }
 
 func test() int {
-	return describe(MakeWrapFull(42), "x") + build(true)
+	return describe(Wrap{Tag: WrapFull, Full: 42}, "x") + build(true)
 }

@@ -78,15 +78,9 @@ func get(v Marker, count *int) int {
 
 func main() {
 	count := 0
-	first := get(Event{
-		Tag:  EventValue,
-		Item: 3,
-	}, &count)
-	empty := get(MakeEventEmpty(), &count)
-	last := get(Event{
-		Tag:  EventValue,
-		Item: 8,
-	}, &count)
+	first := get(Event{Tag: EventValue, Item: 3}, &count)
+	empty := get(Event{Tag: EventEmpty}, &count)
+	last := get(Event{Tag: EventValue, Item: 8}, &count)
 	if first != 13 || empty != -1 || last != 8 || count != 2 {
 		panic("guard and variant checks")
 	}

@@ -34,10 +34,7 @@ type Span struct {
 }
 
 func newSpan(start, end int) Span {
-	return Span{
-		start: start,
-		end:   end,
-	}
+	return Span{start: start, end: end}
 }
 
 func (s Span) contains(val int) bool {

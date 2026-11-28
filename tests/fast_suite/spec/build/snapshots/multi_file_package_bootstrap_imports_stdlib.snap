@@ -26,7 +26,10 @@ import (
 
 func main() {
 	f := foo.NewFoo(42)
-	types.MakeMyEnumMaybe(lisette.MakeOptionSome(f))
+	_ = types.MyEnum{
+		Tag:   types.MyEnumMaybe,
+		Maybe: lisette.MakeOptionSome(f),
+	}
 	fmt.Println("OK")
 }
 

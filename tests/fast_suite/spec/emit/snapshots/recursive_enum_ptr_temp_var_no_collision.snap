@@ -43,19 +43,9 @@ type Node struct {
 }
 
 func main() {
-	ptr := Node{
-		Tag:   NodeLeaf,
-		Value: 1,
-	}
-	ptr2 := Node{
-		Tag:   NodeLeaf,
-		Value: 2,
-	}
-	n := Node{
-		Tag:   NodeBranch,
-		Left:  &ptr,
-		Right: &ptr2,
-	}
+	ptr := Node{Tag: NodeLeaf, Value: 1}
+	ptr2 := Node{Tag: NodeLeaf, Value: 2}
+	n := Node{Tag: NodeBranch, Left: &ptr, Right: &ptr2}
 	ptr1 := 3
 	fmt.Println(n)
 	fmt.Println(ptr1)

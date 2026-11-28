@@ -30,10 +30,7 @@ type Point struct {
 }
 
 func main() {
-	points := []Point{{
-		x: 1,
-		y: 2,
-	}}
+	points := []Point{{x: 1, y: 2}}
 	for item := range slices.Values(points) {
 		x := item.x
 		y := item.y

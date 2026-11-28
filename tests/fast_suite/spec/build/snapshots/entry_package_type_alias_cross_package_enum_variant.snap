@@ -9,8 +9,8 @@ import "github.com/user/myproject/palette"
 type LocalColor = palette.Color
 
 func main() {
-	_ = palette.MakeColorRGB()
-	palette.MakeColorNamed("teal")
+	_ = palette.Color{Tag: palette.ColorRGB}
+	_ = palette.Color{Tag: palette.ColorNamed, Named: "teal"}
 }
 
 

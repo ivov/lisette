@@ -54,10 +54,7 @@ func (c *Counter) read() int {
 }
 
 func main() {
-	c := Counter{
-		mu: sync.Mutex{},
-		n:  0,
-	}
+	c := Counter{mu: sync.Mutex{}, n: 0}
 	c.bump()
 	n := c.read()
 	if n != 1 {

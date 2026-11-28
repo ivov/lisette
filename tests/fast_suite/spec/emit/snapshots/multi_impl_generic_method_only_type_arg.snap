@@ -25,9 +25,6 @@ func pairSnd[A any, B any, U any](_ Pair[A, B], u U) U {
 }
 
 func test() bool {
-	p := Pair[int, string]{
-		a: 1,
-		b: "x",
-	}
+	p := Pair[int, string]{a: 1, b: "x"}
 	return pairSnd[int, string, bool](p, true)
 }

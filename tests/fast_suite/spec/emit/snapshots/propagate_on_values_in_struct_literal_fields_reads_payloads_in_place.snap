@@ -36,10 +36,7 @@ func fromParams(x, y lisette.Result[int, string]) lisette.Result[Pair, string] {
 	if y.Tag != lisette.ResultOk {
 		return lisette.MakeResultErr[Pair, string](y.ErrVal)
 	}
-	return lisette.MakeResultOk[Pair, string](Pair{
-		a: x.OkVal,
-		b: y.OkVal,
-	})
+	return lisette.MakeResultOk[Pair, string](Pair{a: x.OkVal, b: y.OkVal})
 }
 
 func fromReboundLocal() lisette.Result[Pair, string] {
@@ -56,8 +53,5 @@ func fromReboundLocal() lisette.Result[Pair, string] {
 	if check.Tag != lisette.ResultOk {
 		return lisette.MakeResultErr[Pair, string](check.ErrVal)
 	}
-	return lisette.MakeResultOk[Pair, string](Pair{
-		a: field,
-		b: check.OkVal,
-	})
+	return lisette.MakeResultOk[Pair, string](Pair{a: field, b: check.OkVal})
 }

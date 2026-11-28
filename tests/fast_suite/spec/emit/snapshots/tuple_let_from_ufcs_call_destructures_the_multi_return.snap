@@ -32,10 +32,7 @@ func (i Interval) bounds() (int, int) {
 }
 
 func main() {
-	r := Interval{
-		lo: 1,
-		hi: 9,
-	}
+	r := Interval{lo: 1, hi: 9}
 	low, high := r.bounds()
 	fmt.Println(low, high)
 }

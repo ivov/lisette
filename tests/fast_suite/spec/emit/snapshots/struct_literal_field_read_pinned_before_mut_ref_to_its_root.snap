@@ -32,9 +32,6 @@ func rename(s *Suite) string {
 func run() string {
 	s := Suite{name: "a"}
 	field := s.name
-	p := Pair{
-		a: field,
-		b: rename(&s),
-	}
+	p := Pair{a: field, b: rename(&s)}
 	return p.a + p.b
 }

@@ -61,10 +61,10 @@ func read(e E) int {
 }
 
 func main() {
-	if read(MakeEC()) != 42 {
+	if read(E{Tag: EC}) != 42 {
 		panic("failure must see the outer value")
 	}
-	if read(MakeEB(7)) != 7 {
+	if read(E{Tag: EB, B: 7}) != 7 {
 		panic("success must see the new value")
 	}
 }

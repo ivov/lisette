@@ -26,9 +26,6 @@ func main() {
 	p := struct {
 		X int
 		Y int
-	}{
-		X: 1,
-		Y: 2,
-	}
+	}{X: 1, Y: 2}
 	fmt.Println(p.X + p.Y)
 }
