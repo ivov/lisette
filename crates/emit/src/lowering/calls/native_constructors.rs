@@ -9,7 +9,6 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::output::finish::function_literals::function_literal;
-use crate::output::render::expressions::rendered;
 use crate::target::ir::bodies::{ElseArm, IfPlan, LoweredBlock, LoweredStatement, Statement};
 use crate::target::ir::go_expression::{
     CompositeLayout, FunctionLiteralLayout, GoBinaryOperator, GoParameter,
@@ -222,19 +221,16 @@ impl Planner<'_> {
         let mut values = sequenced.values.into_iter().zip(conversions);
 
         let mut lowered = Vec::with_capacity(pairs.len());
-        let mut widest = 0;
         for _ in &pairs {
             let operands = (
                 values.next().expect("each pair has a key"),
                 values.next().expect("each pair has a value"),
             );
-            let lowered_entry = self.lower_map_entry(&mut setup, operands, &value_go_ty);
-            widest = widest.max(lowered_entry.width);
-            lowered.push((Some(lowered_entry.key), lowered_entry.value));
+            let (key, value) = self.lower_map_entry(&mut setup, operands, &value_go_ty);
+            lowered.push((Some(key), value));
         }
 
-        let layout = CompositeLayout::for_elements(lowered.len(), widest);
-        let value = GoExpression::composite(Some(map_ty), lowered, layout)
+        let value = GoExpression::composite(Some(map_ty), lowered, CompositeLayout::ByWidth)
             .position_elements(|index, _| self.facts.source_position(&entries[index].get_span()));
         Some(ValuePlan::computed(setup, value))
     }
@@ -247,29 +243,18 @@ impl Planner<'_> {
             (GoExpression, SlotConversion),
         ),
         value_go_ty: &GoType,
-    ) -> LoweredMapEntry {
+    ) -> (GoExpression, GoExpression) {
         let coerced_key = key_conversion.apply(self, setup, key_operand);
         let is_whole_literal =
             value_conversion.is_identity() && value_operand.is_composite_literal();
         let coerced_value = value_conversion.apply(self, setup, value_operand);
-        let width = rendered(&coerced_key).len() + rendered(&coerced_value).len() + ": ".len();
         let coerced_value = if is_whole_literal {
             coerced_value.elide_composite_type(value_go_ty)
         } else {
             coerced_value
         };
-        LoweredMapEntry {
-            key: coerced_key,
-            value: coerced_value,
-            width,
-        }
+        (coerced_key, coerced_value)
     }
-}
-
-struct LoweredMapEntry {
-    key: GoExpression,
-    value: GoExpression,
-    width: usize,
 }
 
 fn map_from_literal_entries<'e>(ctx: &NativeCallContext<'e>) -> Option<&'e [Expression]> {

@@ -224,7 +224,7 @@ fn visit_switch(plan: &mut SwitchStatementPlan, visitor: &mut impl VisitorMut) {
     visitor.exit_scope();
 }
 
-fn visit_statement(statement: &mut LoweredStatement, visitor: &mut impl VisitorMut) {
+pub(crate) fn visit_statement(statement: &mut LoweredStatement, visitor: &mut impl VisitorMut) {
     match statement {
         LoweredStatement::If(plan) => visit_if(plan, visitor),
         LoweredStatement::Loop(plan) => visit_loop(plan, visitor),

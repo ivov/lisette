@@ -12,6 +12,7 @@ use crate::lowering::abi::slot_conversion::check_applied_conversions;
 use crate::lowering::planner::Planner;
 use crate::lowering::planner::package::{FilePlan, PackagePlan, build_package_plan};
 use crate::output::render::declarations::render_declaration;
+use crate::output::render::layouts::resolve_composite_layouts;
 use crate::output::render::output_file::OutputCollector;
 use crate::target::types::go_type::is_prelude_type;
 use diagnostics::LisetteDiagnostic;
@@ -162,7 +163,8 @@ impl<'a> Planner<'a> {
             self.collect_declaration_imports(declaration);
         }
         let mut source = OutputCollector::new();
-        for declaration in &declarations {
+        for declaration in &mut declarations {
+            resolve_composite_layouts(&mut declaration.kind);
             source.collect_with_blank(render_declaration(declaration));
         }
         source

@@ -372,16 +372,7 @@ impl AsMut<GoExpressionNode> for Operand {
 pub(crate) enum CompositeLayout {
     Inline { padded: bool },
     MultiLine { indented: bool },
-}
-
-impl CompositeLayout {
-    pub(crate) fn for_elements(count: usize, widest: usize) -> Self {
-        if count > 1 && widest > 30 {
-            Self::MultiLine { indented: true }
-        } else {
-            Self::Inline { padded: true }
-        }
-    }
+    ByWidth,
 }
 
 pub(crate) trait TreeVisitor {
@@ -497,7 +488,7 @@ impl GoExpressionNode {
             Self::FunctionLiteral { end: slot, .. }
             | Self::CompositeLiteral {
                 end: slot,
-                layout: CompositeLayout::MultiLine { .. },
+                layout: CompositeLayout::MultiLine { .. } | CompositeLayout::ByWidth,
                 ..
             } => slot.fill(Some(end.clone())),
             Self::Identifier(_)

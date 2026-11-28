@@ -1,0 +1,30 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  fn die() -> Never {
+    panic("boom")
+  }
+  
+  fn test() {
+    let r = recover { let m = Map.from([("a", 1), ("b", die())]); m.length() }
+    if r.is_ok() { panic("die did not panic") }
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+func die() {
+	panic("boom")
+}
+
+func test() {
+	r := lisette.RecoverBlock(func() int {
+		die()
+		panic("unreachable")
+	})
+	if r.IsOk() {
+		panic("die did not panic")
+	}
+}

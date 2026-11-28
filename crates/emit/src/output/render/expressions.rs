@@ -32,17 +32,7 @@ impl GoExpression {
     }
 }
 
-pub(crate) fn rendered(expression: &GoExpression) -> String {
-    expression.node().print()
-}
-
 impl GoExpressionNode {
-    pub(in crate::output::render) fn print(&self) -> String {
-        let mut output = GoWriter::default();
-        self.write_into(&mut output);
-        output.into_text()
-    }
-
     pub(in crate::output::render) fn write_into(&self, output: &mut GoWriter) {
         self.write(output, Slot::FREE);
     }
@@ -320,7 +310,7 @@ impl GoExpressionNode {
                     if index > 0 {
                         output.push_str(", ");
                     }
-                    element.write(output);
+                    element.write_content(output);
                 }
                 output.push_str(padding);
                 output.push('}');
@@ -332,11 +322,15 @@ impl GoExpressionNode {
                     if *indented {
                         output.push('\t');
                     }
-                    element.write(output);
+                    output.push_position(&element.position);
+                    element.write_content(output);
                     output.push_str(",\n");
                 }
                 output.push('}');
                 output.close_literal(end, start);
+            }
+            CompositeLayout::ByWidth => {
+                panic!("internal error: a composite layout reaches the Go output unresolved")
             }
         }
     }
@@ -391,8 +385,13 @@ impl Operand {
 }
 
 impl CompositeElement {
-    fn write(&self, output: &mut GoWriter) {
-        output.push_position(&self.position);
+    pub(in crate::output::render) fn text(&self) -> String {
+        let mut output = GoWriter::default();
+        self.write_content(&mut output);
+        output.into_text()
+    }
+
+    fn write_content(&self, output: &mut GoWriter) {
         if let Some(key) = &self.key {
             match key {
                 CompositeKey::Field(name) => output.push_str(name),
