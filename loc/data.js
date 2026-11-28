@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795902138714,
+  "lastUpdate": 1795904037608,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -60967,6 +60967,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "emit",
             "value": 49822,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34630,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20454,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 19999,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14502,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9663,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7691,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2971,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 1929,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cb652a52bad8bdedf9d3b84bba4bd002a0d1a59e",
+          "message": "refactor: close gap in emit crate layer checks (#1744)",
+          "timestamp": "2026-11-28T23:13:34+01:00",
+          "tree_id": "0a8c8f212f4f7130c90622a6ae93a4d21edeaad6",
+          "url": "https://github.com/ivov/lisette/commit/cb652a52bad8bdedf9d3b84bba4bd002a0d1a59e"
+        },
+        "date": 1795904035998,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 174367,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49823,
             "unit": "lines"
           },
           {
