@@ -472,7 +472,7 @@ impl GoExpression {
     ) -> Self {
         if let GoExpressionNode::CompositeLiteral {
             elements,
-            layout: CompositeLayout::MultiLine { .. },
+            layout: CompositeLayout::MultiLine { .. } | CompositeLayout::ByWidth,
             ..
         } = &mut self.node
         {

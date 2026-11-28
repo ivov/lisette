@@ -6845,6 +6845,36 @@ fn test() {
 }
 
 #[test]
+fn a_diverging_slice_element_panics_at_run_time() {
+    let input = r#"
+fn die() -> Never {
+  panic("boom")
+}
+
+fn test() {
+  let r = recover { let xs = [1, die()]; xs.length() }
+  if r.is_ok() { panic("die did not panic") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn a_diverging_map_entry_panics_at_run_time() {
+    let input = r#"
+fn die() -> Never {
+  panic("boom")
+}
+
+fn test() {
+  let r = recover { let m = Map.from([("a", 1), ("b", die())]); m.length() }
+  if r.is_ok() { panic("die did not panic") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn typed_go_constant_cast_to_int_keeps_the_conversion() {
     let input = r#"
 import "go:crypto/tls"

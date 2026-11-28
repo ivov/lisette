@@ -4,7 +4,6 @@ use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
-use crate::output::render::expressions::rendered;
 use crate::target::ir::bodies::Statement;
 use crate::target::ir::go_expression::GoLiteral;
 use crate::target::ir::go_expression::{CompositeLayout, GoBinaryOperator};
@@ -101,11 +100,9 @@ impl Planner<'_> {
         let mut setup = sequenced.setup;
 
         let mut wrapped = Vec::with_capacity(sequenced.values.len());
-        let mut widest = 0;
         for (conversion, value) in conversions.into_iter().zip(sequenced.values) {
             let is_whole_literal = conversion.is_identity() && value.is_composite_literal();
             let coerced = conversion.apply(self, &mut setup, value);
-            widest = widest.max(rendered(&coerced).len());
             wrapped.push((
                 None,
                 if is_whole_literal {
@@ -116,8 +113,7 @@ impl Planner<'_> {
             ));
         }
 
-        let layout = CompositeLayout::for_elements(wrapped.len(), widest);
-        let value = GoExpression::composite(Some(go_type), wrapped, layout)
+        let value = GoExpression::composite(Some(go_type), wrapped, CompositeLayout::ByWidth)
             .position_elements(|index, _| self.facts.source_position(&elements[index].get_span()));
         ValuePlan::new(setup, value, stability)
     }
