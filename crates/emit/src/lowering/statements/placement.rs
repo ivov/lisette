@@ -905,7 +905,7 @@ fn slice_growth_method<'e>(
     Some((growth, expression))
 }
 
-#[allow(clippy::wildcard_enum_match_arm)]
+#[expect(clippy::wildcard_enum_match_arm)]
 fn is_side_effect_free_discard<'a>(facts: &EmitFacts<'a>, expression: &Expression) -> bool {
     match expression {
         Expression::Unit { .. } => true,

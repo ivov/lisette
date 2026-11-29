@@ -57,7 +57,7 @@ impl Walker {
         target.root_binding_id() == Some(self.binding_id)
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     fn walk(&mut self, expression: &Expression) -> Option<()> {
         match expression {
             Expression::Identifier { .. } if self.names_the_local(expression) => {

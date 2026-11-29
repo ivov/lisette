@@ -1,5 +1,6 @@
 //! Splice fuzzer: a mutant that `lis check` accepts must emit without a panic and pass `go build` (`just test-fuzz`).
 
+#[expect(clippy::allow_attributes)]
 #[allow(dead_code, unused_imports)]
 mod _harness;
 

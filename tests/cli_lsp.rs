@@ -1,6 +1,7 @@
 //! Exercise the real CLI setup, which the in-process LSP harness omits.
 #![cfg(unix)]
 
+#[expect(clippy::allow_attributes)]
 #[allow(dead_code, unused_imports)]
 mod _harness;
 

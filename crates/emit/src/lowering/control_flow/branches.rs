@@ -41,7 +41,7 @@ pub(in crate::lowering) enum Branching<'e> {
 }
 
 impl<'e> Branching<'e> {
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     pub(in crate::lowering) fn of(expression: &'e Expression) -> Option<Self> {
         match expression {
             Expression::If {

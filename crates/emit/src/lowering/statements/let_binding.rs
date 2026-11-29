@@ -518,7 +518,7 @@ struct LetPlanner<'a, 'e> {
 }
 
 impl<'a, 'e> LetPlanner<'a, 'e> {
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     fn build(mut self) -> LoweredBlock {
         if let Some(block) = self.try_lower_let_mode() {
             return block;

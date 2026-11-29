@@ -49,7 +49,7 @@ impl<'a> Walker<'a> {
         };
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     fn walk(&mut self, expression: &Expression, role: AccessRole) {
         match expression {
             Expression::Identifier { resolution, .. } => {

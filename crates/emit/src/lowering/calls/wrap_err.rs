@@ -106,7 +106,7 @@ impl Planner<'_> {
         wrap_error(&messages, error)
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     fn prepare_wrap_messages(
         &mut self,
         messages: &[&Expression],
