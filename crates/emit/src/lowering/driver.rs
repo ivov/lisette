@@ -19,6 +19,7 @@ use diagnostics::LisetteDiagnostic;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::mem;
 use std::path::PathBuf;
+use std::slice;
 use syntax::ast::Expression;
 use syntax::program::{EmitInput, File};
 
@@ -172,10 +173,11 @@ impl<'a> Planner<'a> {
 }
 
 fn strip_emitted_wrappers(analysis: &mut EmitInput, lowering: &Lowering) {
+    use rayon::prelude::*;
     let cached_packages = &analysis.cached_packages;
-    for file in analysis.files.values_mut() {
+    analysis.files.par_iter_mut().for_each(|(_, file)| {
         if !is_emitted(file, cached_packages) || !lowering.lowers_file(file.id) {
-            continue;
+            return;
         }
         for item in &mut file.items {
             item.strip_wrappers();
@@ -184,7 +186,7 @@ fn strip_emitted_wrappers(analysis: &mut EmitInput, lowering: &Lowering) {
             !file.items.iter().any(Expression::contains_wrapper),
             "internal error: a parenthesized expression, a single-expression block or a reference read once reached emit"
         );
-    }
+    });
 }
 
 fn source_line_indexes(
@@ -246,11 +248,22 @@ fn merge_package_outputs(
     }
 }
 
+#[derive(Default)]
 struct LoweredFiles {
     output_files: Vec<OutputFile>,
     diagnostics: Vec<LisetteDiagnostic>,
     conversions: ConversionRecord,
     generated_collisions: Vec<FxHashSet<String>>,
+}
+
+impl LoweredFiles {
+    fn append(&mut self, mut other: LoweredFiles) {
+        self.output_files.append(&mut other.output_files);
+        self.diagnostics.append(&mut other.diagnostics);
+        self.conversions.absorb(other.conversions);
+        self.generated_collisions
+            .append(&mut other.generated_collisions);
+    }
 }
 
 fn lower_files<'a>(
@@ -260,13 +273,71 @@ fn lower_files<'a>(
     file_plans: &[FilePlan<'_>],
     generated_collisions: &[FxHashSet<String>],
 ) -> LoweredFiles {
-    let mut adapters = AdapterRegistry::default();
-    let mut lowered = LoweredFiles {
-        output_files: Vec::new(),
-        diagnostics: Vec::new(),
-        conversions: ConversionRecord::default(),
-        generated_collisions: Vec::new(),
-    };
+    if file_plans.len() < 2 {
+        let mut adapters = AdapterRegistry::default();
+        return lower_files_in_order(
+            facts,
+            names,
+            package_name,
+            file_plans,
+            generated_collisions,
+            &mut adapters,
+        );
+    }
+
+    use rayon::prelude::*;
+    let mut parts: Vec<(LoweredFiles, AdapterRegistry)> = file_plans
+        .par_iter()
+        .zip(generated_collisions)
+        .map(|(plan, collisions)| {
+            let mut adapters = AdapterRegistry::default();
+            let lowered = lower_files_in_order(
+                facts,
+                names,
+                package_name,
+                slice::from_ref(plan),
+                slice::from_ref(collisions),
+                &mut adapters,
+            );
+            (lowered, adapters)
+        })
+        .collect();
+
+    let kept = parts
+        .iter()
+        .position(|(_, adapters)| !adapters.is_empty())
+        .map_or(parts.len(), |index| index + 1);
+    parts.truncate(kept);
+    let mut adapters = parts
+        .last_mut()
+        .map(|(_, adapters)| mem::take(adapters))
+        .unwrap_or_default();
+    let mut lowered = LoweredFiles::default();
+    for (part, _) in parts {
+        lowered.append(part);
+    }
+    if kept < file_plans.len() {
+        lowered.append(lower_files_in_order(
+            facts,
+            names,
+            package_name,
+            &file_plans[kept..],
+            &generated_collisions[kept..],
+            &mut adapters,
+        ));
+    }
+    lowered
+}
+
+fn lower_files_in_order<'a>(
+    facts: &EmitFacts<'a>,
+    names: &PackageNames,
+    package_name: &str,
+    file_plans: &[FilePlan<'_>],
+    generated_collisions: &[FxHashSet<String>],
+    adapters: &mut AdapterRegistry,
+) -> LoweredFiles {
+    let mut lowered = LoweredFiles::default();
     for (plan, collisions) in file_plans.iter().zip(generated_collisions) {
         let file = plan.file;
         let mut imports = plan.imports.clone();
@@ -276,7 +347,7 @@ fn lower_files<'a>(
             facts.clone(),
             names,
             &mut lowered.conversions,
-            &mut adapters,
+            adapters,
             &mut namespace,
         )
         .render_file_source(file);

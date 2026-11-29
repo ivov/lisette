@@ -288,10 +288,20 @@ impl ScopeState {
             .flat_map(|frame| frame.bindings.iter().rev())
     }
 
-    fn visible_bindings(&self) -> impl Iterator<Item = &Binding> {
-        let mut seen = FxHashSet::default();
+    fn visible_bindings_mentioning<'s>(
+        &'s self,
+        go_name: &'s str,
+    ) -> impl Iterator<Item = &'s Binding> {
         self.bindings()
-            .filter(move |binding| seen.insert(binding.name.as_str()))
+            .enumerate()
+            .filter(move |(_, binding)| binding.value.mentions(go_name))
+            .filter(move |(newer, binding)| {
+                !self
+                    .bindings()
+                    .take(*newer)
+                    .any(|shadowing| shadowing.name == binding.name)
+            })
+            .map(|(_, binding)| binding)
     }
 
     pub(crate) fn bound_go_identifier(&self, lisette_name: &str) -> Option<&GoIdentifier> {
@@ -398,9 +408,7 @@ impl ScopeState {
 
     pub(crate) fn has_binding_for_go_name(&self, go_name: &str) -> bool {
         self.is_active_assign_target(go_name)
-            || self
-                .visible_bindings()
-                .any(|binding| binding.value.mentions(go_name))
+            || self.visible_bindings_mentioning(go_name).next().is_some()
     }
 
     #[allow(clippy::wildcard_enum_match_arm)]
@@ -423,15 +431,13 @@ impl ScopeState {
         go_name: &str,
         lisette_name: &str,
     ) -> bool {
-        self.visible_bindings()
-            .any(|binding| binding.name != lisette_name && binding.value.mentions(go_name))
+        self.visible_bindings_mentioning(go_name)
+            .any(|binding| binding.name != lisette_name)
     }
 
     pub(crate) fn go_name_bound_outside_ids(&self, go_name: &str, ids: &[BindingId]) -> bool {
-        self.visible_bindings().any(|binding| {
-            binding.value.mentions(go_name)
-                && !ids.iter().any(|id| self.id_resolves_to(*id, binding))
-        })
+        self.visible_bindings_mentioning(go_name)
+            .any(|binding| !ids.iter().any(|id| self.id_resolves_to(*id, binding)))
     }
 
     pub(crate) fn push_binding_frame(&mut self) {

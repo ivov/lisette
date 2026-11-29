@@ -521,7 +521,8 @@ pub fn apply_emit_stamps(
     updates: &[(EmitStamp, Option<u64>)],
     target: Target,
 ) -> io::Result<()> {
-    for (stamp, value) in updates {
+    use rayon::prelude::*;
+    updates.par_iter().try_for_each(|(stamp, value)| {
         let path = cache_path(project_root, &stamp.package_id, target);
         let mut interface: PackageInterface = match disk::read(&path) {
             Ok(interface) => interface,
@@ -531,14 +532,13 @@ pub fn apply_emit_stamps(
                     io::ErrorKind::NotFound | io::ErrorKind::InvalidData
                 ) =>
             {
-                continue;
+                return Ok(());
             }
             Err(error) => return Err(error),
         };
         interface.emit_stamp = *value;
-        disk::write(&path, &interface)?;
-    }
-    Ok(())
+        disk::write(&path, &interface)
+    })
 }
 
 pub fn discard_package_cache(

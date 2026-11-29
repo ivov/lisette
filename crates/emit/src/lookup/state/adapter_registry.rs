@@ -12,6 +12,10 @@ struct Adapter {
 }
 
 impl AdapterRegistry {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.adapters.is_empty()
+    }
+
     pub(crate) fn lookup(&self, key: &(Type, Type)) -> Option<&str> {
         let key = (key.0.without_permissions(), key.1.without_permissions());
         self.adapters
