@@ -516,7 +516,7 @@ macro_rules! error {
             let formatted_msg = $crate::output::format_backticks(&msg, true);
             let formatted_reason = $crate::output::format_backticks(&reason, true);
             eprintln!();
-            eprintln!("{} {}", " ERROR ".black().on_red().bold(), formatted_msg);
+            eprintln!(" {} {}", " ERROR ".black().on_red().bold(), formatted_msg);
             eprintln!(" · reason: {}", formatted_reason);
         } else {
             eprintln!();
@@ -536,7 +536,7 @@ macro_rules! cli_error {
             let formatted_reason = $crate::output::format_backticks($reason, true);
             let formatted_hint = $crate::output::format_backticks($hint, true);
             eprintln!();
-            eprintln!("{} {}", " ERROR ".black().on_red().bold(), formatted_msg);
+            eprintln!(" {} {}", " ERROR ".black().on_red().bold(), formatted_msg);
             eprintln!(" · reason: {}", formatted_reason);
             eprintln!(" · help: {}", formatted_hint);
         } else {
@@ -555,7 +555,7 @@ macro_rules! cli_error {
             let formatted_reason = $crate::output::format_backticks(&reason, true);
             let formatted_hint = $crate::output::format_backticks($hint, true);
             eprintln!();
-            eprintln!("{} {}", " ERROR ".black().on_red().bold(), formatted_msg);
+            eprintln!(" {} {}", " ERROR ".black().on_red().bold(), formatted_msg);
             eprintln!(" · reason: {}", formatted_reason);
             eprintln!(" · help: {}", formatted_hint);
         } else {
@@ -575,7 +575,7 @@ macro_rules! cli_error {
             let formatted_reason = $crate::output::format_backticks(&reason, true);
             let formatted_hint = $crate::output::format_backticks(&hint, true);
             eprintln!();
-            eprintln!("{} {}", " ERROR ".black().on_red().bold(), formatted_msg);
+            eprintln!(" {} {}", " ERROR ".black().on_red().bold(), formatted_msg);
             eprintln!(" · reason: {}", formatted_reason);
             eprintln!(" · help: {}", formatted_hint);
         } else {

@@ -278,6 +278,24 @@ const MODULES: &[(&str, &[(&str, &str)])] = &[
             ),
         ],
     ),
+    (
+        "lisette.test/buildtag",
+        &[
+            ("go.mod", "module lisette.test/buildtag\n\ngo 1.21\n"),
+            (
+                "buildtag.go",
+                "package buildtag\n\ntype Outer struct{ Inner }\n\nfunc Make() Outer { return Outer{} }\n",
+            ),
+            (
+                "inner_default.go",
+                "//go:build !special\n\npackage buildtag\n\ntype Inner struct{ Normal int }\n",
+            ),
+            (
+                "inner_special.go",
+                "//go:build special\n\npackage buildtag\n\ntype Inner struct{ Special int }\n",
+            ),
+        ],
+    ),
 ];
 
 /// `lisette.test/shared` v1.1.0 imports `lisette.test/child`, which v1.0.0 does not.
@@ -438,6 +456,10 @@ fn crc32(data: &[u8]) -> u32 {
 }
 
 fn lis(project: &Path, args: &[&str]) -> Output {
+    lis_with_env(project, args, &[])
+}
+
+fn lis_with_env(project: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
     let (proxy, modcache, go_env_file) = go_env();
     let manifest = repo().join("Cargo.toml");
     let output = Command::new("cargo")
@@ -445,6 +467,7 @@ fn lis(project: &Path, args: &[&str]) -> Output {
         .arg(&manifest)
         .args(["-p", "lisette", "--"])
         .args(args)
+        .envs(envs.iter().copied())
         .current_dir(project)
         .env("NO_COLOR", "1")
         // Bindgen comes from the default proxy.
@@ -828,4 +851,159 @@ fn add_reports_a_missing_standard_package_that_only_another_target_imports() {
             "{module}: {output}"
         );
     }
+}
+
+const TAGGED_MODULE: &[(&str, &str)] = &[
+    ("plat/go.mod", "module lisette.test/plat\n\ngo 1.21\n"),
+    (
+        "plat/plat.go",
+        "package plat\n\ntype Outer struct{ Inner }\n\nfunc Make() Outer { return Outer{} }\n",
+    ),
+    (
+        "plat/inner_default.go",
+        "//go:build !special\n\npackage plat\n\ntype Inner struct{ Normal int }\n",
+    ),
+    (
+        "plat/inner_special.go",
+        "//go:build special\n\npackage plat\n\ntype Inner struct{ Special int }\n",
+    ),
+];
+
+const CGO_MODULE: &[(&str, &str)] = &[
+    ("plat/go.mod", "module lisette.test/plat\n\ngo 1.21\n"),
+    (
+        "plat/plat.go",
+        "package plat\n\ntype Outer struct{ Inner }\n\nfunc Make() Outer { return Outer{} }\n",
+    ),
+    (
+        "plat/inner_cgo.go",
+        "//go:build cgo\n\npackage plat\n\ntype Inner struct{ Normal int }\n",
+    ),
+    (
+        "plat/inner_nocgo.go",
+        "//go:build !cgo\n\npackage plat\n\ntype Inner struct{ NoCgo int }\n",
+    ),
+];
+
+const READS_NORMAL: &str = "import \"go:fmt\"\nimport \"go:lisette.test/plat\"\n\nfn main() {\n  fmt.Println(plat.Make().Normal)\n}\n";
+
+const REVIEW_HELP: &str = "help: Review the Go compiler output above";
+
+fn scaffold_with_local_module(main: &str, module: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
+    let (dir, project) = scaffold("", main);
+    for (name, content) in module {
+        let path = dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let added = lis(&project, &["add", "--path", "../plat"]);
+    assert!(added.status.success(), "{}", combined(&added));
+    (dir, project)
+}
+
+#[test]
+fn build_that_passes_without_a_tag_names_the_tag() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold_with_local_module(READS_NORMAL, TAGGED_MODULE);
+
+    let built = lis(
+        &project,
+        &["build", "--go-flags", "-trimpath -tags special"],
+    );
+    let output = combined(&built);
+    assert!(!built.status.success(), "{output}");
+    assert!(
+        output.contains(
+            "help: The build passes without `-tags special`, and Lisette checks Go packages without it."
+        ),
+        "{output}"
+    );
+}
+
+#[test]
+fn library_build_that_passes_without_a_tag_names_the_tag() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(ROOT_ONLY, MAIN);
+    fs::remove_file(project.join("src/main.lis")).unwrap();
+    fs::write(
+        project.join("src/app.lis"),
+        "import \"go:lisette.test/buildtag\"\n\npub fn normal() -> int {\n  buildtag.Make().Normal\n}\n",
+    )
+    .unwrap();
+    let added = lis(&project, &["add", "lisette.test/buildtag"]);
+    assert!(added.status.success(), "{}", combined(&added));
+
+    let built = lis(&project, &["build", "--go-flags", "-tags=special"]);
+    let output = combined(&built);
+    assert!(!built.status.success(), "{output}");
+    assert!(
+        output.contains("help: The build passes without `-tags=special`"),
+        "{output}"
+    );
+}
+
+#[test]
+fn build_that_fails_only_at_its_output_path_keeps_the_review_help() {
+    if !go_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/plat\"\n\nfn main() {\n  fmt.Println(plat.Make())\n}\n";
+    let (dir, project) = scaffold_with_local_module(main, TAGGED_MODULE);
+    let blocker = dir.path().join("blocker");
+    fs::write(&blocker, "").unwrap();
+    let output_path = blocker.join("app");
+
+    let built = lis(
+        &project,
+        &[
+            "build",
+            "--go-flags",
+            &format!(
+                "-tags=special -o '{}'",
+                output_path.display().to_string().replace('\'', "'\\''")
+            ),
+        ],
+    );
+    let output = combined(&built);
+    assert!(!built.status.success(), "{output}");
+    assert!(output.contains(REVIEW_HELP), "{output}");
+}
+
+#[test]
+fn build_that_passes_with_cgo_on_names_cgo() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold_with_local_module(READS_NORMAL, CGO_MODULE);
+
+    let built = lis_with_env(&project, &["build"], &[("CGO_ENABLED", "0")]);
+    let output = combined(&built);
+    assert!(!built.status.success(), "{output}");
+    assert!(
+        output.contains(
+            "help: The build passes with `CGO_ENABLED=1`, and Lisette checks Go packages with cgo on."
+        ),
+        "{output}"
+    );
+}
+
+#[test]
+fn build_that_fails_without_a_tag_keeps_the_review_help() {
+    if !go_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/plat\"\n\nfn main() {\n  fmt.Println(plat.Make())\n}\n";
+    let (_dir, project) = scaffold_with_local_module(main, TAGGED_MODULE);
+
+    let built = lis(
+        &project,
+        &["build", "--go-flags", "-tags=special -ldflags=-unknownflag"],
+    );
+    let output = combined(&built);
+    assert!(!built.status.success(), "{output}");
+    assert!(output.contains(REVIEW_HELP), "{output}");
 }

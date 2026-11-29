@@ -1,8 +1,9 @@
+use std::env;
 use std::fs;
 use std::io;
 use std::io::{BufRead, BufReader};
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::{self, Path, PathBuf};
+use std::process::{self, Command, Stdio};
 
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -35,11 +36,11 @@ pub fn toolchain_failure() -> Option<GoCliError> {
         GoStatus::Ready => None,
         GoStatus::Absent => Some(GoCliError {
             message: "Go is not installed: `go` is not in PATH".to_string(),
-            hint: "Install Go from https://go.dev/dl/",
+            hint: "Install Go from https://go.dev/dl/".to_string(),
         }),
         GoStatus::Outdated { found, required } => Some(GoCliError {
             message: format!("Found Go {}, but {} or later is required", found, required),
-            hint: "Upgrade Go at https://go.dev/dl/",
+            hint: "Upgrade Go at https://go.dev/dl/".to_string(),
         }),
     }
 }
@@ -328,7 +329,7 @@ fn go_mod_quote(path: &str) -> String {
 
 pub struct GoCliError {
     pub message: String,
-    pub hint: &'static str,
+    pub hint: String,
 }
 
 pub struct ManifestEntry {
@@ -381,14 +382,14 @@ pub fn write_go_outputs(dir: &Path, files: &[OutputFile]) -> Result<EmitWriteRes
         {
             return Err(GoCliError {
                 message: format!("Failed to create directory `{}`: {}", parent.display(), e),
-                hint: "Check directory permissions",
+                hint: "Check directory permissions".to_string(),
             });
         }
 
         if let Err(e) = fs::write(&go_file_path, &go_code) {
             return Err(GoCliError {
                 message: format!("Failed to write `{}`: {}", go_file_path.display(), e),
-                hint: "Check file permissions",
+                hint: "Check file permissions".to_string(),
             });
         }
 
@@ -522,14 +523,14 @@ pub fn finalize_go_dir(
     if let Err(e) = go_fmt_paths(changed_paths) {
         return Err(toolchain_failure_for(&e).unwrap_or_else(|| GoCliError {
             message: format!("Go format failed: {}", e),
-            hint: "Check Go installation with `go version`",
+            hint: "Check Go installation with `go version`".to_string(),
         }));
     }
 
     if let Err(e) = ensure_go_sum(dir, target, import_set_hash) {
         return Err(toolchain_failure_for(&e).unwrap_or_else(|| GoCliError {
             message: format!("Failed to resolve Go dependencies: {}", e),
-            hint: "Check Go installation and network connectivity",
+            hint: "Check Go installation and network connectivity".to_string(),
         }));
     }
 
@@ -708,6 +709,176 @@ pub fn is_go_selection_flag(token: &str) -> bool {
     matches!(base, "run" | "skip" | "list")
 }
 
+const REVIEW_GO_OUTPUT: &str = "Review the Go compiler output above";
+
+const UNCHECKED_VALUE_FLAGS: &[&str] = &["tags", "modfile", "overlay", "compiler"];
+
+const UNCHECKED_SWITCH_FLAGS: &[&str] = &["race", "msan", "asan"];
+
+struct UncheckedSettings {
+    removed_flags: Vec<String>,
+    kept_flags: Vec<String>,
+    checked_cgo_enabled: Option<&'static str>,
+}
+
+impl UncheckedSettings {
+    fn from(go_flags: &[String], target: Target, cgo_enabled: Option<&str>) -> Option<Self> {
+        let mut removed_flags = Vec::new();
+        let mut kept_flags = Vec::new();
+        let mut tokens = go_flags.iter();
+        while let Some(token) = tokens.next() {
+            let name = token
+                .strip_prefix("--")
+                .or_else(|| token.strip_prefix('-'))
+                .map(|rest| rest.split('=').next().unwrap_or(rest));
+            match name {
+                Some(name) if UNCHECKED_VALUE_FLAGS.contains(&name) => {
+                    let mut flag = token.clone();
+                    if !token.contains('=')
+                        && let Some(value) = tokens.next()
+                    {
+                        flag.push(' ');
+                        flag.push_str(value);
+                    }
+                    removed_flags.push(flag);
+                }
+                Some(name) if UNCHECKED_SWITCH_FLAGS.contains(&name) => {
+                    removed_flags.push(token.clone());
+                }
+                _ => kept_flags.push(token.clone()),
+            }
+        }
+
+        let checked = if target.is_host() { "1" } else { "0" };
+        let checked_cgo_enabled = cgo_enabled
+            .is_some_and(|value| !value.is_empty() && value != checked)
+            .then_some(checked);
+
+        if removed_flags.is_empty() && checked_cgo_enabled.is_none() {
+            return None;
+        }
+        Some(Self {
+            removed_flags,
+            kept_flags,
+            checked_cgo_enabled,
+        })
+    }
+
+    fn hint(&self) -> String {
+        let flags = code_list(&self.removed_flags);
+        let fix = "change the code to match the Go error above";
+        match (self.removed_flags.len(), self.checked_cgo_enabled) {
+            (0, Some(value)) => {
+                let state = if value == "1" { "on" } else { "off" };
+                format!(
+                    "The build passes with `CGO_ENABLED={value}`, and Lisette checks Go packages with cgo {state}. Build with cgo {state}, or {fix}"
+                )
+            }
+            (1, None) => format!(
+                "The build passes without {flags}, and Lisette checks Go packages without it. Remove the flag, or {fix}"
+            ),
+            (_, None) => format!(
+                "The build passes without {flags}, and Lisette checks Go packages without them. Remove the flags, or {fix}"
+            ),
+            (_, Some(value)) => format!(
+                "The build passes without {flags} and with `CGO_ENABLED={value}`, and Lisette checks Go packages with these settings. Change the settings, or {fix}"
+            ),
+        }
+    }
+
+    fn explain_failure(
+        &self,
+        build_dir: &Path,
+        target: Target,
+        go_flags: &[String],
+        build: FailedBuild,
+    ) -> bool {
+        let Ok(temp_dir) = path::absolute(env::temp_dir()) else {
+            return false;
+        };
+        let output_dir = temp_dir.join(format!("lisette-settings-check-{}", process::id()));
+        if fs::create_dir(&output_dir).is_err() {
+            return false;
+        }
+        let user_settings_fail =
+            !build.writes_output() || !build.passes(build_dir, target, go_flags, None, &output_dir);
+        let explained = user_settings_fail
+            && build.passes(
+                build_dir,
+                target,
+                &self.kept_flags,
+                self.checked_cgo_enabled,
+                &output_dir,
+            );
+        let _ = fs::remove_dir_all(&output_dir);
+        explained
+    }
+}
+
+fn code_list(items: &[String]) -> String {
+    let quoted: Vec<String> = items.iter().map(|item| format!("`{item}`")).collect();
+    match quoted.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => quoted.join(""),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum FailedBuild {
+    Binary,
+    Packages,
+}
+
+impl FailedBuild {
+    fn passes(
+        self,
+        build_dir: &Path,
+        target: Target,
+        flags: &[String],
+        cgo_enabled: Option<&str>,
+        output_dir: &Path,
+    ) -> bool {
+        let mut cmd = go_command(target);
+        if let Some(value) = cgo_enabled {
+            cmd.env("CGO_ENABLED", value);
+        }
+        match self {
+            FailedBuild::Binary => {
+                cmd.arg("build")
+                    .args(flags)
+                    .arg("-o")
+                    .arg(output_dir)
+                    .arg(".");
+            }
+            FailedBuild::Packages => {
+                cmd.arg("build").args(flags).arg("./...");
+            }
+        }
+        cmd.current_dir(build_dir)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    fn writes_output(self) -> bool {
+        matches!(self, FailedBuild::Binary)
+    }
+}
+
+fn failed_build_hint(
+    build_dir: &Path,
+    target: Target,
+    go_flags: &[String],
+    build: FailedBuild,
+) -> String {
+    let cgo_enabled = env::var("CGO_ENABLED").ok();
+    UncheckedSettings::from(go_flags, target, cgo_enabled.as_deref())
+        .filter(|settings| settings.explain_failure(build_dir, target, go_flags, build))
+        .map(|settings| settings.hint())
+        .unwrap_or_else(|| REVIEW_GO_OUTPUT.to_string())
+}
+
 /// `go_flags` follow the default `-o` so a caller `-o` wins. `output_path` must
 /// be absolute, since `go build` runs with `build_dir` as cwd.
 pub fn build_binary(
@@ -719,7 +890,7 @@ pub fn build_binary(
     if let Some(parent) = output_path.parent() {
         fs::create_dir_all(parent).map_err(|e| GoCliError {
             message: format!("Failed to create `{}`: {}", parent.display(), e),
-            hint: "Check directory permissions",
+            hint: "Check directory permissions".to_string(),
         })?;
     }
 
@@ -734,11 +905,11 @@ pub fn build_binary(
         Ok(status) if status.success() => Ok(()),
         Ok(_) => Err(GoCliError {
             message: "`go build` failed".to_string(),
-            hint: "Review the Go compiler output above",
+            hint: failed_build_hint(build_dir, target, go_flags, FailedBuild::Binary),
         }),
         Err(e) => Err(toolchain_failure().unwrap_or_else(|| GoCliError {
             message: format!("Failed to execute `go build`: {}", e),
-            hint: "Check Go installation with `go version`",
+            hint: "Check Go installation with `go version`".to_string(),
         })),
     }
 }
@@ -759,11 +930,11 @@ pub fn verify_go_packages(
         Ok(status) if status.success() => Ok(()),
         Ok(_) => Err(GoCliError {
             message: "`go build ./...` failed".to_string(),
-            hint: "Review the Go compiler output above",
+            hint: failed_build_hint(build_dir, target, go_flags, FailedBuild::Packages),
         }),
         Err(e) => Err(toolchain_failure().unwrap_or_else(|| GoCliError {
             message: format!("Failed to execute `go build`: {}", e),
-            hint: "Check Go installation with `go version`",
+            hint: "Check Go installation with `go version`".to_string(),
         })),
     }
 }
@@ -849,7 +1020,7 @@ fn run_go_test(
     let spawn_error = |error: io::Error| {
         toolchain_failure().unwrap_or_else(|| GoCliError {
             message: format!("Failed to execute `go test`: {}", error),
-            hint: "Check Go installation with `go version`",
+            hint: "Check Go installation with `go version`".to_string(),
         })
     };
 
@@ -1062,6 +1233,90 @@ mod tests {
             go_mod_quote("C:\\Users\\dev\\foo"),
             "\"C:\\\\Users\\\\dev\\\\foo\""
         );
+    }
+
+    fn flags(tokens: &[&str]) -> Vec<String> {
+        tokens.iter().map(|token| token.to_string()).collect()
+    }
+
+    #[test]
+    fn unchecked_settings_split_the_flags_that_change_go_files() {
+        let settings = UncheckedSettings::from(
+            &flags(&[
+                "-trimpath",
+                "-tags",
+                "special",
+                "--race",
+                "-modfile=alt.mod",
+                "-ldflags=-X main.tags=x",
+            ]),
+            Target::host(),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(
+            settings.removed_flags,
+            flags(&["-tags special", "--race", "-modfile=alt.mod"])
+        );
+        assert_eq!(
+            settings.kept_flags,
+            flags(&["-trimpath", "-ldflags=-X main.tags=x"])
+        );
+        assert_eq!(settings.checked_cgo_enabled, None);
+    }
+
+    #[test]
+    fn unchecked_settings_are_absent_without_a_changed_setting() {
+        let go_flags = flags(&["-trimpath", "-v"]);
+
+        assert!(UncheckedSettings::from(&go_flags, Target::host(), None).is_none());
+        assert!(UncheckedSettings::from(&go_flags, Target::host(), Some("1")).is_none());
+        assert!(UncheckedSettings::from(&go_flags, Target::host(), Some("")).is_none());
+        assert!(UncheckedSettings::from(&go_flags, cross_target(), Some("0")).is_none());
+    }
+
+    #[test]
+    fn unchecked_settings_use_the_cgo_value_of_the_typedefs() {
+        let host = UncheckedSettings::from(&[], Target::host(), Some("0")).unwrap();
+        let cross = UncheckedSettings::from(&[], cross_target(), Some("1")).unwrap();
+
+        assert_eq!(host.checked_cgo_enabled, Some("1"));
+        assert_eq!(cross.checked_cgo_enabled, Some("0"));
+    }
+
+    #[test]
+    fn unchecked_settings_hint_names_each_setting() {
+        let hint = |tokens: &[&str], cgo_enabled| {
+            UncheckedSettings::from(&flags(tokens), Target::host(), cgo_enabled)
+                .unwrap()
+                .hint()
+        };
+
+        assert_eq!(
+            hint(&["-tags=special"], None),
+            "The build passes without `-tags=special`, and Lisette checks Go packages without it. Remove the flag, or change the code to match the Go error above"
+        );
+        assert_eq!(
+            hint(&["-tags=special", "-race", "-asan"], None),
+            "The build passes without `-tags=special`, `-race` and `-asan`, and Lisette checks Go packages without them. Remove the flags, or change the code to match the Go error above"
+        );
+        assert_eq!(
+            hint(&[], Some("0")),
+            "The build passes with `CGO_ENABLED=1`, and Lisette checks Go packages with cgo on. Build with cgo on, or change the code to match the Go error above"
+        );
+        assert_eq!(
+            hint(&["-race"], Some("0")),
+            "The build passes without `-race` and with `CGO_ENABLED=1`, and Lisette checks Go packages with these settings. Change the settings, or change the code to match the Go error above"
+        );
+    }
+
+    fn cross_target() -> Target {
+        if Target::host() == linux() {
+            windows()
+        } else {
+            linux()
+        }
     }
 
     #[test]

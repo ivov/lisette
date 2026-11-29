@@ -61,7 +61,7 @@ fn bindgen_pkg(target_pkg: &str, output: Option<String>, verbose: bool) -> i32 {
         Err(msg) => {
             let (detail, hint) = match go_cli::toolchain_failure_for(&msg) {
                 Some(failure) => (failure.message, failure.hint),
-                None => (msg, "Check Go installation with `go version`"),
+                None => (msg, "Check Go installation with `go version`".to_string()),
             };
             cli_error!("Failed to generate bindings", detail, hint);
             1
@@ -132,7 +132,7 @@ fn bindgen_std(source_dir: &Path, version: Option<String>, verbose: bool) -> i32
                 Some(failure) => (failure.message, failure.hint),
                 None => (
                     format!("Failed to run bindgen: {}", e),
-                    "Check Go installation with `go version`",
+                    "Check Go installation with `go version`".to_string(),
                 ),
             };
             cli_error!("Failed to generate std bindings", detail, hint);
