@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795963730413,
+  "lastUpdate": 1795968467744,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -61412,6 +61412,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "emit",
             "value": 48675,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34618,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20463,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20025,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14734,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9760,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7691,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 1929,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "df26bec7fe3c192cfe6b6fb3d6035b673f851169",
+          "message": "perf: parallelize emit within a package (#1749)",
+          "timestamp": "2026-11-29T17:07:17+01:00",
+          "tree_id": "a7cb427e9685503e3bb1040f6cbfb38e741bde76",
+          "url": "https://github.com/ivov/lisette/commit/df26bec7fe3c192cfe6b6fb3d6035b673f851169"
+        },
+        "date": 1795968465800,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 173653,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48763,
             "unit": "lines"
           },
           {
