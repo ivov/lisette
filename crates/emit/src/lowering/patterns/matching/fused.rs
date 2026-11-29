@@ -8,7 +8,6 @@ use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::comma_ok::PairPlacement;
 use crate::lowering::calls::predicates::Polarity;
 use crate::lowering::planner::queries::PlannerQueries;
-use crate::target::ir::bodies::ElseLayout;
 use crate::target::ir::bodies::effect_statement;
 use crate::target::names::source_name::SourceName;
 
@@ -190,7 +189,7 @@ impl<'p> Planner<'p> {
         let (mut statements, call) = self
             .plan_call_expression(site, None, ExpressionContext::value())
             .into_parts();
-        statements.push(effect_statement(call));
+        statements.extend(effect_statement(call));
         Some(statements)
     }
 
@@ -220,10 +219,7 @@ impl<'p> Planner<'p> {
         let else_body = self.lower_fused_err_arm(&bound, err_name, &err_arm.expression, place);
 
         Some(bound.into_value().branch(
-            Arms::SuccessFirst {
-                success: then_body,
-                failure_layout: ElseLayout::Block,
-            },
+            Arms::SuccessFirst { success: then_body },
             else_body,
             IfOrigin::Match { else_label: None },
         ))
@@ -427,13 +423,13 @@ impl<'p> Planner<'p> {
         let ok_binding = ArmBinding::alias_at(arms.value_binding, names.value.as_ref());
         let ok_body = self.lower_fused_arm(&[ok_binding], &arms.ok.expression, place);
         let failure_body = self.lower_partial_failure_arm(arms, &names.error, place);
-        if ok_body.renders_empty() && failure_body.renders_empty() {
-            statements.push(effect_statement(call));
+        if ok_body.statements.is_empty() && failure_body.statements.is_empty() {
+            statements.extend(effect_statement(call));
             return Some(statements);
         }
 
         let err = GoExpression::identifier(names.error.clone());
-        let failure_first = ok_body.renders_empty()
+        let failure_first = ok_body.statements.is_empty()
             || (failure_body.ends_with_diverge() && ok_body.ends_with_diverge());
         let (condition, then_body, else_body) = if failure_first {
             (non_nil_condition(err), failure_body, ok_body)
@@ -494,8 +490,8 @@ impl<'p> Planner<'p> {
 
         let fallback = self.lower_fused_arm(&[], &arms.fallback.expression, place);
 
-        if selected.renders_empty() && fallback.renders_empty() {
-            statements.push(effect_statement(call));
+        if selected.statements.is_empty() && fallback.statements.is_empty() {
+            statements.extend(effect_statement(call));
             return Some(statements);
         }
 
@@ -507,7 +503,15 @@ impl<'p> Planner<'p> {
             None => error,
         };
         let test = names.pair_condition(call, names.value.clone(), condition);
-        statements.push(LoweredStatement::If(selective_if(test, selected, fallback)).into());
+        let origin = IfOrigin::Match { else_label: None };
+        if selected.ends_with_diverge() {
+            let plan = IfPlan::pair_if(test, selected, ElseArm::None, origin);
+            statements.push(LoweredStatement::If(plan).into());
+            statements.extend(fallback.statements);
+        } else {
+            let plan = IfPlan::pair_if(test, selected, ElseArm::block(fallback), origin);
+            statements.push(LoweredStatement::If(plan).into());
+        }
         Some(statements)
     }
 
@@ -520,7 +524,7 @@ impl<'p> Planner<'p> {
         self.conversions
             .record_dropped_code(arms.selected.expression.get_span());
         let fallback = self.lower_fused_arm(&[], &arms.fallback.expression, place);
-        let mut statements = vec![effect_statement(call)];
+        let mut statements: Vec<Statement> = effect_statement(call).into_iter().collect();
         statements.extend(fallback.statements);
         statements
     }
@@ -579,13 +583,10 @@ impl<'p> Planner<'p> {
         let then_body = self.lower_fused_arm(&[some_binding], arms.some_body, place);
         let else_body = bound.failure_body(|| self.lower_fused_arm(&[], arms.none_body, place));
 
-        let arms = if then_body.renders_empty() && !else_body.renders_empty() {
+        let arms = if then_body.statements.is_empty() && !else_body.is_empty() {
             Arms::FailureOnly
         } else {
-            Arms::SuccessFirst {
-                success: then_body,
-                failure_layout: ElseLayout::Block,
-            }
+            Arms::SuccessFirst { success: then_body }
         };
         bound.branch(arms, else_body, IfOrigin::Match { else_label: None })
     }
@@ -995,20 +996,6 @@ fn fused_result_names<'a>(
     Some((ok_name, err_name))
 }
 
-fn selective_if(test: PairCondition, selected: LoweredBlock, fallback: LoweredBlock) -> IfPlan {
-    let else_arm = if selected.ends_with_diverge() {
-        ElseArm::inline(fallback)
-    } else {
-        ElseArm::block(fallback)
-    };
-    IfPlan::pair_if(
-        test,
-        selected,
-        else_arm,
-        IfOrigin::Match { else_label: None },
-    )
-}
-
 fn fused_result_statements(
     bound: BoundValue,
     then_body: Option<LoweredBlock>,
@@ -1016,16 +1003,13 @@ fn fused_result_statements(
 ) -> Vec<Statement> {
     let arms = match then_body {
         None => Arms::FailureOnly,
-        Some(then_body) if then_body.renders_empty() && !else_body.renders_empty() => {
+        Some(then_body) if then_body.statements.is_empty() && !else_body.is_empty() => {
             Arms::FailureOnly
         }
         Some(then_body) if else_body.ends_with_diverge() && then_body.ends_with_diverge() => {
             Arms::FailureFirst { success: then_body }
         }
-        Some(then_body) => Arms::SuccessFirst {
-            success: then_body,
-            failure_layout: ElseLayout::Block,
-        },
+        Some(then_body) => Arms::SuccessFirst { success: then_body },
     };
     bound.branch(arms, else_body, IfOrigin::Match { else_label: None })
 }

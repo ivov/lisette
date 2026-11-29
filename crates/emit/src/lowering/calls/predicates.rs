@@ -1,6 +1,6 @@
 use crate::Planner;
 use crate::lowering::abi::fallible_producer::FallibleProducer;
-use crate::lowering::calls::bound_value::{InExpression, InIfHeader};
+use crate::lowering::calls::comma_ok::CommaOkValueSlot;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::bodies::PairCondition;
 
@@ -59,7 +59,12 @@ impl<'p> Planner<'p> {
         let (target, polarity) = strip_negations(condition);
         let predicate = self.queries().fused_predicate(target)?;
         let polarity = predicate.polarity.relative_to(polarity);
-        Some(predicate.producer.bind_test::<InIfHeader>(self, polarity))
+        Some(
+            predicate
+                .producer
+                .bind_slot(self, CommaOkValueSlot::Unused)
+                .into_test(polarity),
+        )
     }
 
     pub(in crate::lowering) fn try_plan_fused_predicate_value(
@@ -69,7 +74,13 @@ impl<'p> Planner<'p> {
     ) -> Option<ValuePlan> {
         let predicate = self.queries().fused_predicate(expression)?;
         let polarity = predicate.polarity.relative_to(polarity);
-        let (setup, condition) = predicate.producer.bind_test::<InExpression>(self, polarity);
+        let (setup, condition) = predicate
+            .producer
+            .bind_slot(self, CommaOkValueSlot::Discarded)
+            .into_test(polarity);
+        let condition = condition
+            .into_plain()
+            .unwrap_or_else(|_| unreachable!("a discarded slot opens no `if` header"));
         Some(ValuePlan::plain_call(setup, condition))
     }
 }

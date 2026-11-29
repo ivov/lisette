@@ -18,6 +18,5 @@ func double(x int) int {
 }
 
 func describe() string {
-	f := double
-	return fmt.Sprintf("fn=%p %p", f, double)
+	return fmt.Sprintf("fn=%p %p", double, double)
 }

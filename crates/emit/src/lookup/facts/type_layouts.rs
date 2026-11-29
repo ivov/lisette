@@ -93,7 +93,11 @@ impl EmitFacts<'_> {
             inner = underlying;
         }
         match inner {
-            ValueLayout::TaggedOption { payload, .. } if declared.is_option() => {
+            ValueLayout::Option {
+                representation: GoOptionRepresentation::Tagged,
+                payload,
+                ..
+            } if declared.is_option() => {
                 **payload = self.layout_with_receiver_slots(
                     &actual.ok_type(),
                     &declared.ok_type(),
@@ -125,9 +129,7 @@ impl EmitFacts<'_> {
             }
             ValueLayout::Plain(_)
             | ValueLayout::Fallible { .. }
-            | ValueLayout::TaggedOption { .. }
-            | ValueLayout::NullableOption { .. }
-            | ValueLayout::PointerOption { .. }
+            | ValueLayout::Option { .. }
             | ValueLayout::Reference { .. }
             | ValueLayout::Slice { .. }
             | ValueLayout::Map { .. }
@@ -320,17 +322,10 @@ impl EmitFacts<'_> {
         declaration: &Type,
     ) {
         match layout {
-            ValueLayout::TaggedOption {
+            ValueLayout::Option {
                 option_type: ty,
                 payload,
-            }
-            | ValueLayout::NullableOption {
-                option_type: ty,
-                payload,
-            }
-            | ValueLayout::PointerOption {
-                option_type: ty,
-                payload,
+                ..
             } if is_prelude_container_type(declaration) => {
                 **payload = self.value_layout_with_declaration(
                     &ty.ok_type(),
@@ -368,9 +363,7 @@ impl EmitFacts<'_> {
             }
             ValueLayout::Plain(_)
             | ValueLayout::Fallible { .. }
-            | ValueLayout::TaggedOption { .. }
-            | ValueLayout::NullableOption { .. }
-            | ValueLayout::PointerOption { .. }
+            | ValueLayout::Option { .. }
             | ValueLayout::Reference { .. }
             | ValueLayout::Slice { .. }
             | ValueLayout::Map { .. }
@@ -525,8 +518,9 @@ impl EmitFacts<'_> {
             .iter()
             .enumerate()
             .map(|(index, element)| match element {
-                ValueLayout::TaggedOption {
+                ValueLayout::Option {
                     option_type,
+                    representation: GoOptionRepresentation::Tagged,
                     payload,
                 } if self.is_nullable_option(
                     declared
@@ -534,16 +528,15 @@ impl EmitFacts<'_> {
                         .map_or(option_type, |declared| &declared[index]),
                 ) =>
                 {
-                    ValueLayout::NullableOption {
+                    ValueLayout::Option {
                         option_type: option_type.clone(),
+                        representation: GoOptionRepresentation::Nullable,
                         payload: payload.clone(),
                     }
                 }
                 element @ ValueLayout::Plain(_)
                 | element @ ValueLayout::Fallible { .. }
-                | element @ ValueLayout::TaggedOption { .. }
-                | element @ ValueLayout::NullableOption { .. }
-                | element @ ValueLayout::PointerOption { .. }
+                | element @ ValueLayout::Option { .. }
                 | element @ ValueLayout::Reference { .. }
                 | element @ ValueLayout::Slice { .. }
                 | element @ ValueLayout::Map { .. }
@@ -803,19 +796,10 @@ impl EmitFacts<'_> {
             };
         }
 
-        match go_option_representation(&ty, origin, self.type_query_lookup()) {
-            GoOptionRepresentation::Tagged => ValueLayout::TaggedOption {
-                option_type: ty,
-                payload,
-            },
-            GoOptionRepresentation::Nullable => ValueLayout::NullableOption {
-                option_type: ty,
-                payload,
-            },
-            GoOptionRepresentation::Pointer => ValueLayout::PointerOption {
-                option_type: ty,
-                payload,
-            },
+        ValueLayout::Option {
+            representation: go_option_representation(&ty, origin, self.type_query_lookup()),
+            option_type: ty,
+            payload,
         }
     }
 
@@ -899,11 +883,14 @@ fn receiver_slot_bindings<'a>(
     receiver: &'a ValueLayout,
 ) -> Option<Vec<(&'a Type, &'a ValueLayout)>> {
     let slots = match receiver.underlying() {
-        ValueLayout::TaggedOption { payload, .. } => vec![payload.as_ref()],
+        ValueLayout::Option {
+            representation: GoOptionRepresentation::Tagged,
+            payload,
+            ..
+        } => vec![payload.as_ref()],
         ValueLayout::Fallible { payload, error, .. } => vec![payload.as_ref(), error.as_ref()],
         ValueLayout::Plain(_)
-        | ValueLayout::NullableOption { .. }
-        | ValueLayout::PointerOption { .. }
+        | ValueLayout::Option { .. }
         | ValueLayout::Reference { .. }
         | ValueLayout::Slice { .. }
         | ValueLayout::Map { .. }

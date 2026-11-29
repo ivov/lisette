@@ -5,8 +5,8 @@ use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::target::ir::bodies::PairCondition;
 use crate::target::ir::bodies::{
-    ElseArm, ElseLayout, IfOrigin, IfPlan, LoweredBlock, LoweredStatement, Statement,
-    directed_first, with_setup,
+    ElseArm, IfOrigin, IfPlan, LoweredBlock, LoweredStatement, Statement, directed_first,
+    with_setup,
 };
 use crate::target::ir::go_expression::Position;
 use crate::target::ir::values::GoExpression;
@@ -124,7 +124,7 @@ impl Guard {
         )
     }
 
-    pub(in crate::lowering) fn into_statement(self) -> LoweredStatement {
+    pub(in crate::lowering) fn into_statements(self) -> Vec<Statement> {
         let Guard {
             setup,
             condition,
@@ -276,7 +276,7 @@ impl Planner<'_> {
                 then_body,
             };
             then_body = LoweredBlock {
-                statements: vec![guard.into_statement().into()],
+                statements: guard.into_statements(),
             };
         }
         self.scope.exit_block();
@@ -298,12 +298,9 @@ impl Planner<'_> {
                 condition,
                 consequence,
                 alternative,
-            } => {
-                let statement = self.lower_if(condition, consequence, alternative, place);
-                LoweredBlock {
-                    statements: vec![statement.into()],
-                }
-            }
+            } => LoweredBlock {
+                statements: self.lower_if(condition, consequence, alternative, place),
+            },
             Branching::IfLet {
                 expression,
                 pattern,
@@ -323,7 +320,7 @@ impl Planner<'_> {
             }
             Branching::Match { subject, arms } => self.lower_match_to_block(subject, arms, place),
             Branching::Select { arms, span } => LoweredBlock {
-                statements: vec![self.lower_select(arms, span, place).into()],
+                statements: self.lower_select(arms, span, place),
             },
         }
     }
@@ -334,7 +331,7 @@ impl Planner<'_> {
         consequence: &Expression,
         alternative: Option<&Expression>,
         place: &PlacePlan,
-    ) -> LoweredStatement {
+    ) -> Vec<Statement> {
         let then_place = if alternative.is_none() {
             &PlacePlan::Statement
         } else {
@@ -345,16 +342,16 @@ impl Planner<'_> {
                 .lower_conjunction_guard(condition, |this| {
                     this.with_scope(|this| this.lower_block_to_place(consequence, then_place))
                 })
-                .into_statement();
+                .into_statements();
         }
 
         let (condition_setup, condition) = self.lower_if_condition(condition);
         let then_body = self.with_scope(|this| this.lower_block_to_place(consequence, then_place));
 
         let preceding = Divergence::of(&then_body);
-        let else_arm = self.lower_else_chain(alternative, preceding, place);
+        let (else_arm, following) = self.lower_else_chain(alternative, preceding, place);
 
-        with_setup(
+        let mut statements = with_setup(
             condition_setup,
             LoweredStatement::If(IfPlan::pair_if(
                 condition,
@@ -362,7 +359,9 @@ impl Planner<'_> {
                 else_arm,
                 IfOrigin::User,
             )),
-        )
+        );
+        statements.extend(following);
+        statements
     }
 
     fn lower_else_chain(
@@ -370,9 +369,9 @@ impl Planner<'_> {
         alternative: Option<&Expression>,
         preceding: Divergence,
         place: &PlacePlan,
-    ) -> ElseArm {
+    ) -> (ElseArm, Vec<Statement>) {
         let Some(alternative) = alternative else {
-            return ElseArm::None;
+            return (ElseArm::None, Vec::new());
         };
         let Expression::If {
             condition,
@@ -385,12 +384,12 @@ impl Planner<'_> {
                 Divergence::Diverges => {
                     let body = self
                         .with_binding_frame(|this| this.lower_block_to_place(alternative, place));
-                    ElseArm::inline(body)
+                    (ElseArm::None, body.statements)
                 }
                 Divergence::FallsThrough => {
                     let body =
                         self.with_scope(|this| this.lower_block_to_place(alternative, place));
-                    ElseArm::block(body)
+                    (ElseArm::block(body), Vec::new())
                 }
             };
         };
@@ -402,13 +401,14 @@ impl Planner<'_> {
             line: self.facts.source_position(&alternative.get_span()),
         };
         if branch.alternative.is_none() && is_conjunction(condition) {
-            return self.lower_else_if_conjunction(branch, place);
+            return (self.lower_else_if_conjunction(branch, place), Vec::new());
         }
         let (condition_setup, condition) = self.lower_if_condition(condition);
         if condition_setup.is_empty() {
             self.lower_chained_else_if(branch, condition, preceding, place)
         } else {
-            self.lower_else_if_with_setup(branch, condition_setup, condition, place)
+            let arm = self.lower_else_if_with_setup(branch, condition_setup, condition, place);
+            (arm, Vec::new())
         }
     }
 
@@ -426,15 +426,9 @@ impl Planner<'_> {
                 plan.else_if_line = branch.line;
                 ElseArm::ElseIf(Box::new(plan))
             } else {
-                ElseArm::Else {
-                    body: LoweredBlock {
-                        statements: directed_first(
-                            branch.line,
-                            vec![guard.into_statement().into()],
-                        ),
-                    },
-                    layout: ElseLayout::Block,
-                }
+                ElseArm::Else(LoweredBlock {
+                    statements: directed_first(branch.line, guard.into_statements()),
+                })
             }
         })
     }
@@ -449,22 +443,20 @@ impl Planner<'_> {
         let body = self.with_scope(|this| {
             let then_body =
                 this.with_scope(|this| this.lower_block_to_place(branch.consequence, place));
-            let inner =
+            let (inner, following) =
                 this.lower_else_chain(branch.alternative, Divergence::of(&then_body), place);
             let mut statements = condition_setup;
             statements.push(
                 LoweredStatement::If(IfPlan::pair_if(condition, then_body, inner, IfOrigin::User))
                     .into(),
             );
+            statements.extend(following);
             LoweredBlock {
                 statements: directed_first(branch.line, statements),
             }
         });
 
-        ElseArm::Else {
-            body,
-            layout: ElseLayout::Block,
-        }
+        ElseArm::Else(body)
     }
 
     fn lower_chained_else_if(
@@ -473,16 +465,16 @@ impl Planner<'_> {
         condition: PairCondition,
         preceding: Divergence,
         place: &PlacePlan,
-    ) -> ElseArm {
+    ) -> (ElseArm, Vec<Statement>) {
         let then_body =
             self.with_scope(|this| this.lower_block_to_place(branch.consequence, place));
         let chained = match preceding {
             Divergence::Diverges => Divergence::of(&then_body),
             Divergence::FallsThrough => Divergence::FallsThrough,
         };
-        let inner = self.lower_else_chain(branch.alternative, chained, place);
+        let (inner, following) = self.lower_else_chain(branch.alternative, chained, place);
         let mut plan = IfPlan::pair_if(condition, then_body, inner, IfOrigin::User);
         plan.else_if_line = branch.line;
-        ElseArm::ElseIf(Box::new(plan))
+        (ElseArm::ElseIf(Box::new(plan)), following)
     }
 }

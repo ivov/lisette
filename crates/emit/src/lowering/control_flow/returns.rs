@@ -14,8 +14,6 @@ use crate::lowering::expressions::tuple_literal::TupleLiteral;
 use crate::lowering::expressions::values::TuplePosition;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::blocks::{BlockTail, TailKind, TailTarget};
-use crate::lowering::statements::placement::ElidableTail;
-use crate::lowering::statements::placement::try_elide_tail_let;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::target::ir::bodies::{LoweredBlock, LoweredStatement, Statement};
@@ -416,9 +414,7 @@ impl Planner<'_> {
             slice::from_ref(expression)
         };
 
-        let Some((last, rest)) = try_elide_tail_let(&self.facts, items, ElidableTail::Branching)
-            .or_else(|| items.split_last())
-        else {
+        let Some((last, rest)) = items.split_last() else {
             return LoweredBlock {
                 statements: Vec::new(),
             };

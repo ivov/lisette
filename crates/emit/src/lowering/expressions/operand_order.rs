@@ -152,7 +152,6 @@ fn setup_effects(setup: &[Statement]) -> Effects {
                 LoweredStatement::If(_)
                 | LoweredStatement::Loop(_)
                 | LoweredStatement::Block(_)
-                | LoweredStatement::Body(_)
                 | LoweredStatement::Break(_)
                 | LoweredStatement::Continue(_)
                 | LoweredStatement::Const(_)
@@ -316,24 +315,18 @@ impl Planner<'_> {
         boundary: CaptureBoundary,
         prefix: &'static str,
     ) -> SequencedArray<N> {
-        let mut marked = operands.map(|plan| {
-            let operand = OrderedOperand {
-                plan,
-                prefix,
-                capture: false,
-                line: None,
-            };
-            (operand, OperandPin::Inline)
-        });
-        mark_pins(marked.iter_mut(), boundary);
-        let mut placement = OperandPlacement::new(boundary);
-        let values =
-            marked.map(|(operand, pin)| self.sequence_operand(&mut placement, operand, pin));
-        check_operand_order(&values);
-        SequencedArray {
-            setup: placement.setup,
+        let SequencedValues {
+            setup,
             values,
-            stability: placement.stability,
+            stability,
+        } = self.sequence_values(Vec::from(operands), boundary, prefix);
+        let values = values
+            .try_into()
+            .unwrap_or_else(|_| unreachable!("sequencing keeps one value per operand"));
+        SequencedArray {
+            setup,
+            values,
+            stability,
         }
     }
 
@@ -475,7 +468,6 @@ impl PlannerQueries<'_, '_> {
             | Expression::RecoverBlock { .. }
             | Expression::Binary { .. }
             | Expression::Unary { .. }
-            | Expression::RawGo { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
@@ -562,7 +554,6 @@ impl PlannerQueries<'_, '_> {
             | Expression::RecoverBlock { .. }
             | Expression::Binary { .. }
             | Expression::Unary { .. }
-            | Expression::RawGo { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }

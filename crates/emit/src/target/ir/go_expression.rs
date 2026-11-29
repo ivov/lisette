@@ -232,7 +232,6 @@ pub(crate) enum GoExpressionNode {
         layout: FunctionLiteralLayout,
         end: SourcePosition,
     },
-    Verbatim(String),
     Unreachable,
 }
 
@@ -389,49 +388,7 @@ impl<F: FnMut(&GoExpressionNode)> TreeVisitor for Expressions<'_, F> {
     }
 }
 
-pub(crate) fn verbatim_identifiers(source: &str) -> impl Iterator<Item = &str> {
-    source
-        .split(|character: char| !(character.is_alphanumeric() || character == '_'))
-        .filter(|token| {
-            token
-                .chars()
-                .next()
-                .is_some_and(|first| first.is_alphabetic() || first == '_')
-        })
-}
-
-pub(crate) enum NameRead<'n> {
-    Local(&'n GoIdentifier),
-    Verbatim(&'n str),
-    NoName,
-}
-
 impl GoExpressionNode {
-    pub(crate) fn name_read(&self) -> NameRead<'_> {
-        match self {
-            Self::Identifier(name) => NameRead::Local(name),
-            Self::Verbatim(text) => NameRead::Verbatim(text),
-            Self::Qualified { .. }
-            | Self::Literal(_)
-            | Self::Type(_)
-            | Self::CompositeLiteral { .. }
-            | Self::Call { .. }
-            | Self::Instantiation { .. }
-            | Self::Selector { .. }
-            | Self::Index { .. }
-            | Self::Slice { .. }
-            | Self::TypeAssertion { .. }
-            | Self::Unary { .. }
-            | Self::AddressOf(_)
-            | Self::Dereference(_)
-            | Self::Binary { .. }
-            | Self::Conversion { .. }
-            | Self::Spread(_)
-            | Self::FunctionLiteral { .. }
-            | Self::Unreachable => NameRead::NoName,
-        }
-    }
-
     pub(super) fn is_unit_struct_literal(&self) -> bool {
         let Self::CompositeLiteral {
             go_type: Some(go_type),
@@ -460,10 +417,7 @@ impl GoExpressionNode {
     pub(crate) fn has_call(&self) -> bool {
         let mut found = false;
         self.visit(&mut |inner| {
-            if matches!(
-                inner,
-                Self::Call { .. } | Self::FunctionLiteral { .. } | Self::Verbatim(_)
-            ) {
+            if matches!(inner, Self::Call { .. } | Self::FunctionLiteral { .. }) {
                 found = true;
             }
         });
@@ -507,7 +461,6 @@ impl GoExpressionNode {
             | Self::Binary { .. }
             | Self::Conversion { .. }
             | Self::Spread(_)
-            | Self::Verbatim(_)
             | Self::Unreachable => {}
         }
     }
@@ -559,7 +512,6 @@ impl GoExpressionNode {
             | Self::Dereference(_)
             | Self::Binary { .. }
             | Self::Spread(_)
-            | Self::Verbatim(_)
             | Self::Unreachable => {}
         }
     }
@@ -587,7 +539,6 @@ impl GoExpressionNode {
             | Self::Qualified { .. }
             | Self::Literal(_)
             | Self::Type(_)
-            | Self::Verbatim(_)
             | Self::Unreachable
             | Self::FunctionLiteral { .. } => {}
             Self::CompositeLiteral { elements, .. } => {
@@ -643,7 +594,6 @@ impl GoExpressionNode {
             | Self::Qualified { .. }
             | Self::Literal(_)
             | Self::Type(_)
-            | Self::Verbatim(_)
             | Self::Unreachable
             | Self::FunctionLiteral { .. } => {}
             Self::CompositeLiteral { elements, .. } => {

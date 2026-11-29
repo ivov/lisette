@@ -64,6 +64,5 @@ func main() {
 			return lisette.ResultFromPair[int](cb())
 		}
 	}
-	f := adapted
-	f()
+	adapted()
 }

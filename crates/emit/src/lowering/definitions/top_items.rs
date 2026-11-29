@@ -202,7 +202,7 @@ impl Planner<'_> {
         ) {
             statements.push(self.test_error_check(handle_value, location, call));
         } else {
-            statements.push(effect_statement(call));
+            statements.extend(effect_statement(call));
         }
         GoDeclaration::function(
             None,
@@ -239,7 +239,9 @@ impl Planner<'_> {
         let mut check = IfPlan::plain(
             GoExpression::binary(error, GoBinaryOperator::NotEqual, GoExpression::nil()),
             LoweredBlock {
-                statements: vec![effect_statement(testkit_call("Fail", arguments))],
+                statements: effect_statement(testkit_call("Fail", arguments))
+                    .into_iter()
+                    .collect(),
             },
             ElseArm::None,
         );

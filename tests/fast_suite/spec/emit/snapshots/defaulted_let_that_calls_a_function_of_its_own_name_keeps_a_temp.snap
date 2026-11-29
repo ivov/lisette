@@ -25,6 +25,5 @@ func seven() int {
 	if err != nil {
 		ret = default2
 	}
-	n2 := ret
-	return n2
+	return ret
 }

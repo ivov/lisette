@@ -1,9 +1,9 @@
 use crate::output::render::types::go_type_text;
 use crate::output::render::writer::GoWriter;
 use crate::target::ir::bodies::{
-    AssignForm, CompoundKind, ConstPlan, Definition, ElseArm, ElseLayout, IfPlan, LoopHeader,
-    LoopPlan, LoopTransfer, LoweredBlock, LoweredStatement, SelectArmKind, SelectStatementPlan,
-    Statement, SwitchKind, SwitchStatementPlan,
+    AssignForm, CompoundKind, ConstPlan, Definition, ElseArm, IfPlan, LoopHeader, LoopPlan,
+    LoopTransfer, LoweredBlock, LoweredStatement, SelectArmKind, SelectStatementPlan, Statement,
+    SwitchKind, SwitchStatementPlan,
 };
 use crate::target::ir::go_expression::GoLiteral;
 use crate::target::ir::go_expression::Position;
@@ -76,7 +76,7 @@ fn render_switch(output: &mut GoWriter, plan: &SwitchStatementPlan) {
         render_lowered_block(output, &case.body);
     }
     if let Some(default_body) = &plan.default
-        && !default_body.renders_empty()
+        && !default_body.statements.is_empty()
     {
         write_header_line(output, plan.default_line.as_ref());
         output.push_str("default:\n");
@@ -128,11 +128,7 @@ fn render_definition(output: &mut GoWriter, definition: &Definition) {
 }
 
 fn write_statement_line(output: &mut GoWriter, statement: &Statement) {
-    if let Some(line) = &statement.line
-        && statement.kind.emits_output()
-        && !matches!(&statement.kind, LoweredStatement::Body(body)
-            if body.statements.first().is_some_and(|first| first.line.is_some()))
-    {
+    if let Some(line) = &statement.line {
         output.push_line_directive(line);
     }
 }
@@ -147,7 +143,6 @@ fn render_statement(output: &mut GoWriter, statement: &Statement) {
             render_lowered_block(output, body);
             output.push_str("}\n");
         }
-        LoweredStatement::Body(body) => render_lowered_block(output, body),
         LoweredStatement::Break(target) => render_transfer(output, "break", target),
         LoweredStatement::Continue(target) => render_transfer(output, "continue", target),
         LoweredStatement::Const(plan) => {
@@ -332,19 +327,11 @@ fn render_else_arm(output: &mut GoWriter, arm: &ElseArm) {
             render_lowered_block(output, &plan.then_body);
             render_else_arm(output, &plan.else_arm);
         }
-        ElseArm::Else { body, layout } => {
-            debug_assert!(!body.renders_empty(), "else body must render output");
-            match layout {
-                ElseLayout::Inline => {
-                    output.push_str("}\n");
-                    render_lowered_block(output, body);
-                }
-                ElseLayout::Block => {
-                    output.push_str("} else {\n");
-                    render_lowered_block(output, body);
-                    output.push_str("}\n");
-                }
-            }
+        ElseArm::Else(body) => {
+            debug_assert!(!body.statements.is_empty(), "else body must render output");
+            output.push_str("} else {\n");
+            render_lowered_block(output, body);
+            output.push_str("}\n");
         }
     }
 }
@@ -362,9 +349,7 @@ pub(crate) fn can_inline_block(block: &LoweredBlock) -> bool {
                 | LoweredStatement::Block(_)
                 | LoweredStatement::Select(_)
                 | LoweredStatement::Switch(_) => self.inline = false,
-                LoweredStatement::Body(body) if body.statements.len() > 1 => self.inline = false,
-                LoweredStatement::Body(_)
-                | LoweredStatement::Break(_)
+                LoweredStatement::Break(_)
                 | LoweredStatement::Continue(_)
                 | LoweredStatement::Const(_)
                 | LoweredStatement::Return(_)
@@ -388,10 +373,7 @@ pub(crate) fn can_inline_block(block: &LoweredBlock) -> bool {
                     layout: FunctionLiteralLayout::MultiLine,
                     ..
                 } => self.inline = false,
-                GoExpressionNode::Literal(GoLiteral::Token(text))
-                | GoExpressionNode::Verbatim(text)
-                    if text.contains('\n') =>
-                {
+                GoExpressionNode::Literal(GoLiteral::Token(text)) if text.contains('\n') => {
                     self.inline = false
                 }
                 GoExpressionNode::Identifier(_)
@@ -412,7 +394,6 @@ pub(crate) fn can_inline_block(block: &LoweredBlock) -> bool {
                 | GoExpressionNode::Conversion { .. }
                 | GoExpressionNode::Spread(_)
                 | GoExpressionNode::FunctionLiteral { .. }
-                | GoExpressionNode::Verbatim(_)
                 | GoExpressionNode::Unreachable => {}
             }
         }

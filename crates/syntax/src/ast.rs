@@ -1722,10 +1722,6 @@ pub enum Expression {
         span: Span,
         id: ExpressionId,
     },
-    RawGo {
-        text: String,
-        id: ExpressionId,
-    },
     Loop {
         body: Box<Expression>,
         ty: Type,
@@ -1912,7 +1908,6 @@ impl Expression {
             | Self::Paren { id, .. }
             | Self::Const { id, .. }
             | Self::VariableDeclaration { id, .. }
-            | Self::RawGo { id, .. }
             | Self::Loop { id, .. }
             | Self::While { id, .. }
             | Self::WhileLet { id, .. }
@@ -2051,7 +2046,6 @@ impl Expression {
             | Self::TypeAlias { .. }
             | Self::PackageImport { .. }
             | Self::Interface { .. }
-            | Self::RawGo { .. }
             | Self::While { .. }
             | Self::WhileLet { .. }
             | Self::For { .. } => None,
@@ -2105,7 +2099,6 @@ impl Expression {
             | Self::Continue { span, .. }
             | Self::Range { span, .. }
             | Self::Cast { span, .. } => *span,
-            Self::RawGo { .. } => Span::dummy(),
         }
     }
 
@@ -2155,7 +2148,6 @@ impl Expression {
             | Self::Continue { span, .. }
             | Self::Range { span, .. }
             | Self::Cast { span, .. } => *span = new_span,
-            Self::RawGo { .. } => {}
         }
     }
 
@@ -2528,8 +2520,7 @@ impl Expression {
             | Expression::Struct { .. }
             | Expression::TypeAlias { .. }
             | Expression::VariableDeclaration { .. }
-            | Expression::PackageImport { .. }
-            | Expression::RawGo { .. } => {}
+            | Expression::PackageImport { .. } => {}
         }
     }
 
@@ -2706,8 +2697,7 @@ impl Expression {
             | Expression::Struct { .. }
             | Expression::TypeAlias { .. }
             | Expression::VariableDeclaration { .. }
-            | Expression::PackageImport { .. }
-            | Expression::RawGo { .. } => Vec::new(),
+            | Expression::PackageImport { .. } => Vec::new(),
         }
     }
 

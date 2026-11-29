@@ -65,14 +65,13 @@ fn names_function(node: &GoExpressionNode) -> bool {
         | GoExpressionNode::Conversion { .. }
         | GoExpressionNode::Spread(_)
         | GoExpressionNode::FunctionLiteral { .. }
-        | GoExpressionNode::Verbatim(_)
         | GoExpressionNode::Unreachable => false,
     }
 }
 
 fn run_unread_error(setup: &mut Vec<Statement>, error: &GoExpression) {
     if !error.effects().can_erase() {
-        setup.push(effect_statement(error.clone()));
+        setup.extend(effect_statement(error.clone()));
     }
 }
 
@@ -143,9 +142,6 @@ impl Planner<'_> {
             && let Some(head) = self.try_lower_error_constructor(expression, &fallible)
         {
             statements.extend(head);
-            if let Some(name) = target.bound_name() {
-                self.declare_zero_for_dead_path(&mut statements, name, &fallible);
-            }
             return (statements, None);
         }
 
@@ -165,7 +161,7 @@ impl Planner<'_> {
         let (check_setup, check) = self.hoist_propagate_check_var(expression);
         statements.extend(check_setup);
         statements.push(
-            self.build_propagate_failure_check(&check, &fallible, expression)
+            self.build_propagate_failure_check(&check, &fallible, expression, &source, None)
                 .into(),
         );
 
@@ -192,30 +188,6 @@ impl Planner<'_> {
         ok_access
     }
 
-    fn declare_zero_for_dead_path(
-        &mut self,
-        statements: &mut Vec<Statement>,
-        var_name: &GoIdentifier,
-        fallible: &Fallible,
-    ) {
-        let inner_ty = fallible.ok_ty();
-        let zero = self.go_zero(inner_ty);
-        if self.scope.is_go_name_declared(var_name.spelling()) {
-            statements.push(assign(GoExpression::identifier(var_name.clone()), zero));
-        } else {
-            let go_ty = self.queries().go_type(inner_ty);
-            statements.push(
-                LoweredStatement::VarDeclaration {
-                    name: var_name.clone(),
-                    go_type: go_ty,
-                    value: Some(zero),
-                }
-                .into(),
-            );
-            self.scope.declare_go_name(var_name.spelling());
-        }
-    }
-
     fn hoist_propagate_check_var(
         &mut self,
         expression: &Expression,
@@ -237,14 +209,15 @@ impl Planner<'_> {
         check: &GoExpression,
         fallible: &Fallible,
         expression: &Expression,
+        source_layout: &ValueLayout,
+        mapping: Option<(&[ErrorMapper<'_>], Stability)>,
     ) -> LoweredStatement {
-        let expression_ty = &expression.get_type();
         let return_layout = self.facts.value_layout(
             &self.scope.current_return_ctx().expect_ty(),
             SlotOrigin::Lisette,
         );
-        let source_layout = self.facts.value_layout(expression_ty, SlotOrigin::Lisette);
-        let (setup, values) = if self.queries().returns_tagged_type(expression)
+        let (setup, values) = if mapping.is_none()
+            && self.queries().returns_tagged_type(expression)
             && source_layout
                 .underlying()
                 .same_representation(return_layout.underlying())
@@ -265,7 +238,12 @@ impl Planner<'_> {
                 let (error_setup, error) =
                     CoercionPlan::change(&self.queries(), source, &target).lower(self, error);
                 setup.extend(error_setup);
-                error
+                match mapping {
+                    Some((mappers, stability)) => {
+                        self.apply_error_mappers(&mut setup, mappers, error, Some(stability))
+                    }
+                    None => error,
+                }
             } else {
                 check.clone()
             };
@@ -574,36 +552,19 @@ impl Planner<'_> {
             .value_layout(&receiver.get_type(), SlotOrigin::Lisette);
         let ValueLayout::Fallible {
             payload: payload_layout,
-            error: error_layout,
             ..
         } = source_layout.underlying()
         else {
             return None;
         };
 
-        let mut failure_setup = Vec::new();
-        let error_target = self
-            .facts
-            .value_layout(error_layout.logical_type(), SlotOrigin::Lisette);
-        let (error_setup, error) =
-            CoercionPlan::change(&self.queries(), error_layout, &error_target).lower(
-                self,
-                GoExpression::value_field(
-                    check.clone(),
-                    tags::result_variant("Err").fields[0].to_string(),
-                ),
-            );
-
-        failure_setup.extend(error_setup);
-        let error = self.apply_error_mappers(&mut failure_setup, &mappers, error, Some(stability));
-        let (values_setup, failure_values) =
-            self.propagate_failure_values(expression, fallible, error);
-        failure_setup.extend(values_setup);
         statements.push(
-            go_returns::tag_check(
-                fallible.failure_condition(&check),
-                failure_setup,
-                failure_values,
+            self.build_propagate_failure_check(
+                &check,
+                fallible,
+                expression,
+                &source_layout,
+                Some((&mappers, stability)),
             )
             .into(),
         );

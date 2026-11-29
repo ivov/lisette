@@ -1,6 +1,6 @@
-use crate::passes::lints::ast_walk::casing::to_snake_case;
 use crate::passes::walk::NodeCtx;
 use syntax::ast::{Annotation, Expression};
+use syntax::casing::to_snake_case;
 
 use super::helpers::first_param_is_self;
 

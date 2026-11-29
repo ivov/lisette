@@ -1,7 +1,7 @@
 use syntax::ast::Expression;
 
-use crate::passes::lints::ast_walk::casing::{is_screaming_snake_case, to_screaming_snake_case};
 use crate::passes::walk::NodeCtx;
+use syntax::casing::{is_screaming_snake_case, to_screaming_snake_case};
 
 pub(crate) fn check(expression: &Expression, ctx: &NodeCtx) {
     if ctx.is_d_lis() {

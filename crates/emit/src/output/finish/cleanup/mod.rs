@@ -40,7 +40,7 @@ pub(crate) fn clean_up(
     fold_compound_assignments(statements);
     return_found_elements_directly(statements);
     unwrap_terminal_else(statements);
-    unwrap_scoped_terminal_else(statements, parameters, scope);
+    unwrap_scoped_terminal_else(statements, parameters);
 }
 
 pub(crate) fn drop_unreachable_statements(statements: &mut Vec<Statement>) {
@@ -89,7 +89,6 @@ pub(crate) fn declare_zero_values(
                 LoweredStatement::If(plan) => if_initializer_values(plan),
                 LoweredStatement::Loop(_)
                 | LoweredStatement::Block(_)
-                | LoweredStatement::Body(_)
                 | LoweredStatement::Break(_)
                 | LoweredStatement::Continue(_)
                 | LoweredStatement::Const(_)
@@ -136,7 +135,7 @@ fn if_initializer_values(plan: &mut IfPlan) -> Vec<&mut GoExpression> {
         }
         link = match else_arm {
             ElseArm::ElseIf(next) => Some(next.as_mut()),
-            ElseArm::None | ElseArm::Else { .. } => None,
+            ElseArm::None | ElseArm::Else(_) => None,
         };
     }
     values

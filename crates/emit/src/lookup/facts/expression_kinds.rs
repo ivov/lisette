@@ -20,7 +20,6 @@ macro_rules! body_expression {
             | Expression::Binary { .. }
             | Expression::Unary { .. }
             | Expression::Paren { .. }
-            | Expression::RawGo { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }

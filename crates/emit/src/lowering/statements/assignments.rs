@@ -11,9 +11,7 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::target::ir::bodies::with_setup;
-use crate::target::ir::bodies::{
-    AssignForm, CompoundKind, LoweredBlock, LoweredStatement, Statement, define,
-};
+use crate::target::ir::bodies::{AssignForm, CompoundKind, LoweredStatement, Statement, define};
 use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::values::GoExpression;
 use crate::target::names::go_name::MemberSpelling;
@@ -69,13 +67,11 @@ impl Planner<'_> {
         target: &Expression,
         value: &Expression,
         compound_operator: Option<&BinaryOperator>,
-    ) -> LoweredStatement {
-        let raw_body = |statements: Vec<Statement>| LoweredBlock { statements };
-
+    ) -> Vec<Statement> {
         if self.facts.is_never(&value.get_type()) {
             let mut statements = self.lower_target_operands(target);
             statements.extend(self.lower_never_value(value));
-            return LoweredStatement::Body(raw_body(statements));
+            return statements;
         }
 
         if let Some((operator, rhs)) = detect_compound_assignment(target, value, compound_operator)
@@ -84,7 +80,7 @@ impl Planner<'_> {
         }
 
         if self.queries().target_binds_to_discard(target) {
-            return LoweredStatement::Body(raw_body(self.lower_discard_value(value)));
+            return self.lower_discard_value(value);
         }
 
         self.build_simple_assignment(target, value)
@@ -94,7 +90,7 @@ impl Planner<'_> {
         &mut self,
         target: &Expression,
         value: &Expression,
-    ) -> LoweredStatement {
+    ) -> Vec<Statement> {
         let go_field_slot = self
             .queries()
             .go_place_layout(target)
@@ -158,7 +154,7 @@ impl Planner<'_> {
         target: &Expression,
         source_operator: &BinaryOperator,
         rhs: &Expression,
-    ) -> LoweredStatement {
+    ) -> Vec<Statement> {
         let is_inc_dec = is_literal_one(rhs)
             && matches!(
                 source_operator,

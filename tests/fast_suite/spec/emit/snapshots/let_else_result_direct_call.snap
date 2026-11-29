@@ -27,6 +27,5 @@ func test() int {
 	if subject.Tag != lisette.ResultOk {
 		return -1
 	}
-	x := subject.OkVal
-	return x
+	return subject.OkVal
 }

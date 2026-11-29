@@ -182,10 +182,6 @@ impl GoExpression {
         Self::new(GoExpressionNode::Unreachable)
     }
 
-    pub(crate) fn verbatim(source: String) -> Self {
-        Self::new(GoExpressionNode::Verbatim(source))
-    }
-
     pub(crate) fn literal(literal: GoLiteral) -> Self {
         Self::new(GoExpressionNode::Literal(literal))
     }
@@ -541,7 +537,6 @@ impl GoExpression {
 
     pub(crate) fn stands_as_a_statement(&self) -> bool {
         match &self.node {
-            GoExpressionNode::Verbatim(_) => true,
             GoExpressionNode::Call { callee, purity, .. } => {
                 *purity != CallPurity::Conversion && !is_value_only_callee(callee)
             }
@@ -591,7 +586,6 @@ fn syntax_form(node: &GoExpressionNode) -> OperandForm {
         | GoExpressionNode::Conversion { .. }
         | GoExpressionNode::Spread(_)
         | GoExpressionNode::FunctionLiteral { .. }
-        | GoExpressionNode::Verbatim(_)
         | GoExpressionNode::Unreachable => OperandForm::Other,
     }
 }
@@ -655,7 +649,6 @@ fn is_value_only_callee(callee: &GoExpressionNode) -> bool {
         | GoExpressionNode::Conversion { .. }
         | GoExpressionNode::Spread(_)
         | GoExpressionNode::FunctionLiteral { .. }
-        | GoExpressionNode::Verbatim(_)
         | GoExpressionNode::Unreachable => false,
     }
 }

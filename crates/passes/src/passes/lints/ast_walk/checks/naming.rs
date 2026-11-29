@@ -1,8 +1,8 @@
 use diagnostics::LocalSink;
 use syntax::ast::{Binding, Expression, Generic, Pattern, RestPattern, Span, Visibility};
 
-use crate::passes::lints::ast_walk::casing::{is_snake_case, to_pascal_case, to_snake_case};
 use crate::passes::walk::{FunctionRole, NodeCtx, PatternRole};
+use syntax::casing::{is_snake_case, to_pascal_case, to_snake_case};
 
 use super::helpers::first_param_is_self;
 

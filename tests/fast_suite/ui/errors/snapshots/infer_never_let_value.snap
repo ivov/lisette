@@ -1,0 +1,92 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ No value to bind
+   ╭─[test.lis:6:5]
+ 5 │   let x = {
+ 6 │     return 1
+   ·     ────┬───
+   ·         ╰── exits the function, not the block
+ 7 │   }
+   ╰────
+  help: Bind the value directly, without the block · code: [infer.never_let_value]
+
+  ✕ No value to bind
+    ╭─[test.lis:14:5]
+ 13 │     let doubled = n * 2
+ 14 │     return doubled + 1
+    ·     ─────────┬────────
+    ·              ╰── exits the function, not the block
+ 15 │   }
+    ╰────
+  help: End the block with the value, without `return` · code: [infer.never_let_value]
+
+  ✕ No value to bind
+    ╭─[test.lis:21:5]
+ 20 │   let x = {
+ 21 │     return
+    ·     ───┬──
+    ·        ╰── exits the function, not the block
+ 22 │   }
+    ╰────
+  help: Use `return` as a statement, outside the `let` · code: [infer.never_let_value]
+
+  ✕ No value to bind
+    ╭─[test.lis:29:7]
+ 28 │     let y = {
+ 29 │       break
+    ·       ──┬──
+    ·         ╰── exits the loop, not the block
+ 30 │     }
+    ╰────
+  help: Use `break` as a statement, outside the `let` · code: [infer.never_let_value]
+
+  ✕ No value to bind
+    ╭─[test.lis:38:7]
+ 37 │     let y = {
+ 38 │       continue
+    ·       ────┬───
+    ·           ╰── starts the next loop iteration
+ 39 │     }
+    ╰────
+  help: Use `continue` as a statement, outside the `let` · code: [infer.never_let_value]
+
+  ✕ No value to bind
+    ╭─[test.lis:46:11]
+ 45 │   let mut i = 0
+ 46 │   let z = loop {
+    ·           ──┬─
+    ·             ╰── this loop has no `break`
+ 47 │     i += n
+    ╰────
+  help: End the loop with `break` and the value · code: [infer.never_let_value]
+
+  ✕ No value to bind
+    ╭─[test.lis:53:16]
+ 52 │ fn never_call() -> int {
+ 53 │   let w: int = fail("boom")
+    ·                ──────┬─────
+    ·                      ╰── `fail` never returns
+ 54 │   w
+    ╰────
+  help: Call `fail` as a statement, without the `let` · code: [infer.never_let_value]
+
+  ✕ No value to bind
+    ╭─[test.lis:58:11]
+ 57 │ fn every_arm(n: int) -> int {
+ 58 │   let v = match n {
+    ·           ──┬──
+    ·             ╰── every arm exits
+ 59 │     0 => return 1,
+    ╰────
+  help: End at least one arm with a value · code: [infer.never_let_value]
+
+  ✕ Empty infinite loop
+    ╭─[test.lis:66:11]
+ 65 │ fn empty_loop() -> int {
+ 66 │   let e = loop {}
+    ·           ───┬───
+    ·              ╰── busy-spins
+ 67 │   e
+    ╰────
+  help: Block on a channel, call `time.Sleep`, or add a `break`. An empty `loop` spins forever at 100% CPU · code: [infer.empty_infinite_loop]

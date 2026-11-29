@@ -17,6 +17,5 @@ func test(res lisette.Result[int, string]) int {
 	if res.Tag != lisette.ResultOk {
 		return -1
 	}
-	x := res.OkVal
-	return x
+	return res.OkVal
 }

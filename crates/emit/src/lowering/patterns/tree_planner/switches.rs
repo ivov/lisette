@@ -98,7 +98,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
             .and_then(|case| self.arm_line(case.body.arm_index()));
         let default = default_case
             .map(|case| self.lower_flat_case_body(&case, place))
-            .filter(|body| !body.renders_empty());
+            .filter(|body| !body.statements.is_empty());
 
         if cases.is_empty() {
             if let Some(body) = default {

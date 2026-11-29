@@ -62,8 +62,7 @@ func main() {
 			wrapped[i2] = lisette.MakeOptionNone[*url.URL]()
 		}
 	}
-	urls := wrapped
-	first := urls[0]
+	first := wrapped[0]
 	if first.Tag == lisette.OptionSome {
 		_ = first.SomeVal
 	}

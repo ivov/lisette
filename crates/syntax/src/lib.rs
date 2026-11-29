@@ -1,5 +1,6 @@
 pub mod ast;
 pub mod attributes;
+pub mod casing;
 pub mod collections;
 pub mod constant;
 pub mod containment;

@@ -145,10 +145,6 @@ impl ValuePlan {
         Self::new(setup, expression, Stability::StableAcrossCalls)
     }
 
-    pub(in crate::lowering) fn verbatim(source: String) -> Self {
-        Self::computed(Vec::new(), GoExpression::verbatim(source))
-    }
-
     pub(in crate::lowering) fn map_expression(
         self,
         transform: impl FnOnce(&mut Vec<Statement>, GoExpression) -> GoExpression,

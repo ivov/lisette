@@ -1360,21 +1360,6 @@ fn main() {
 }
 
 #[test]
-fn never_typed_let_shadowing_same_block_binding_takes_fresh_name() {
-    let input = r#"
-fn fail(msg: string) -> Never { panic(msg) }
-
-fn test(n: int) {
-  let x = n + 1
-  let _ = x
-  let x: int = fail("boom")
-  let _ = x
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn never_bodied_lambda_into_unknown_emits_unit_return() {
     let input = r#"
 fn take_any(x: Unknown) {}
@@ -1432,46 +1417,6 @@ fn run<T>(f: fn() -> T) -> int {
 
 fn test() -> int {
   run(die)
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn never_returning_function_value_into_concrete_generic_result_gets_slot_return() {
-    let input = r#"
-fn die() -> Never { panic("x") }
-
-fn apply<T>(f: fn() -> T) -> T {
-  f()
-}
-
-struct Box { n: int }
-
-impl Box {
-  fn run<T>(self, f: fn() -> T) -> T {
-    f()
-  }
-}
-
-struct Holder<T> {
-  f: fn() -> T,
-}
-
-fn free() -> int {
-  apply(die)
-}
-
-fn ufcs(b: Box) -> int {
-  b.run(die)
-}
-
-fn enclosing<U>() -> U {
-  apply(die)
-}
-
-fn field() -> Holder<int> {
-  Holder { f: die }
 }
 "#;
     assert_emit_snapshot!(input);
@@ -5685,19 +5630,6 @@ fn main() {
 }
 
 #[test]
-fn annotated_never_lambda_fills_concrete_generic_result() {
-    let input = r#"
-fn take(o: Option<string>) -> string { o.unwrap_or("none") }
-
-fn test() -> string {
-  let b: Option<string> = None.map(|_x: int| -> Never { panic("no") })
-  take(b)
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn bound_method_returning_option_uses_interface_method_result() {
     let input = r#"
 interface Base {
@@ -5756,28 +5688,6 @@ fn main() {
 }
 
 #[test]
-fn never_returning_function_value_fills_function_slots_outside_calls() {
-    let input = r#"
-import "go:fmt"
-
-fn die() -> Never { panic("x") }
-
-fn pick() -> fn() -> int { die }
-
-fn main() {
-  let f: fn() -> int = die
-  let mut g: fn() -> int = || 1
-  g = die
-  let fs: Slice<fn() -> int> = [die]
-  let h = pick()
-  let _ = (f, g, h)
-  fmt.Println(fs.length())
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn local_read_only_after_panic_is_dropped() {
     let input = r#"
 import "go:net/url"
@@ -5822,19 +5732,6 @@ fn f() -> Unknown {
 }
 
 fn main() {}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn diverging_function_in_some_into_go_function_field() {
-    let input = r#"
-import "go:crypto/tls"
-fn die() -> Never { panic("x") }
-fn main() {
-  let c = tls.Config { Time: Some(die), .. }
-  let _ = c.Time
-}
 "#;
     assert_emit_snapshot!(input);
 }

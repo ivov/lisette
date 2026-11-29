@@ -194,7 +194,6 @@ impl GoExpressionNode {
             Self::Identifier(_) => Effects::local_read(),
             Self::Qualified { .. } => reference_read(false),
             Self::Call { purity, .. } => call_effects(*purity),
-            Self::Verbatim(_) => call_effects(CallPurity::Effectful),
             Self::Index { in_bounds, .. } | Self::Slice { in_bounds, .. } => {
                 reference_read(!in_bounds)
             }

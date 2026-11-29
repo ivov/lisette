@@ -6,7 +6,6 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::target::ir::bodies::{
     Definition, LoweredStatement, Statement, direct_first, for_each_statements_mut,
-    scope_statements,
 };
 use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::local::{GoIdentifier, LocalId};
@@ -87,9 +86,10 @@ fn remove_temp(statements: &mut Vec<Statement>, name: &GoIdentifier) {
             match statement.kind {
                 LoweredStatement::Block(mut body)
                     if body.statements.iter().any(defines)
-                        && scope_statements(&body.statements)
-                            .into_iter()
-                            .filter(|statement| declares(statement))
+                        && body
+                            .statements
+                            .iter()
+                            .filter(|statement| declares(&statement.kind))
                             .count()
                             == 1 =>
                 {
@@ -100,7 +100,6 @@ fn remove_temp(statements: &mut Vec<Statement>, name: &GoIdentifier) {
                 kind @ LoweredStatement::If(_)
                 | kind @ LoweredStatement::Loop(_)
                 | kind @ LoweredStatement::Block(_)
-                | kind @ LoweredStatement::Body(_)
                 | kind @ LoweredStatement::Break(_)
                 | kind @ LoweredStatement::Continue(_)
                 | kind @ LoweredStatement::Const(_)

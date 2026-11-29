@@ -1,11 +1,9 @@
-use std::mem;
-
 use crate::lookup::state::scope::ScopeState;
 use crate::target::ir::bodies::{
-    AssignForm, ElseArm, ElseLayout, IfPlan, LoopHeader, LoopPlan, LoweredBlock, LoweredStatement,
-    SelectArmKind, Statement, SwitchKind,
+    AssignForm, ElseArm, IfPlan, LoopHeader, LoopPlan, LoweredStatement, SelectArmKind, Statement,
+    SwitchKind,
 };
-use crate::target::ir::go_expression::{GoExpressionNode, TreeVisitor, verbatim_identifiers};
+use crate::target::ir::go_expression::{GoExpressionNode, TreeVisitor};
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::visit::{VisitorMut, visit_statements_mut};
 
@@ -18,19 +16,10 @@ pub(crate) fn reuse_dead_copy_sources(
 }
 
 fn reuse_in_list(list: &mut Vec<Statement>, parameters: &[GoIdentifier], scope: &ScopeState) {
-    if has_copy_candidate(list) {
-        let mut flat = flattened(list.clone());
-        let mut changed = false;
-        let mut index = 0;
-        while index < flat.len() {
-            if reuse_copy_source(&mut flat, index, parameters, scope) {
-                changed = true;
-            } else {
-                index += 1;
-            }
-        }
-        if changed {
-            *list = flat;
+    let mut index = 0;
+    while index < list.len() {
+        if !reuse_copy_source(list, index, parameters, scope) {
+            index += 1;
         }
     }
     for statement in list.iter_mut() {
@@ -42,11 +31,6 @@ fn reuse_in_statement(statement: &mut LoweredStatement, scope: &ScopeState) {
     match statement {
         LoweredStatement::If(plan) => reuse_in_if(plan, &[], scope),
         LoweredStatement::Loop(plan) => reuse_in_loop(plan, scope),
-        LoweredStatement::Body(body) => {
-            for statement in &mut body.statements {
-                reuse_in_statement(&mut statement.kind, scope);
-            }
-        }
         statement @ LoweredStatement::Block(_)
         | statement @ LoweredStatement::Break(_)
         | statement @ LoweredStatement::Continue(_)
@@ -105,18 +89,7 @@ fn reuse_in_if(plan: &mut IfPlan, declared: &[GoIdentifier], scope: &ScopeState)
     match &mut plan.else_arm {
         ElseArm::None => {}
         ElseArm::ElseIf(plan) => reuse_in_if(plan, &declared, scope),
-        ElseArm::Else {
-            body,
-            layout: ElseLayout::Block,
-        } => reuse_in_list(&mut body.statements, &declared, scope),
-        ElseArm::Else {
-            body,
-            layout: ElseLayout::Inline,
-        } => {
-            for statement in &mut body.statements {
-                reuse_in_statement(&mut statement.kind, scope);
-            }
-        }
+        ElseArm::Else(body) => reuse_in_list(&mut body.statements, &declared, scope),
     }
 }
 
@@ -133,109 +106,6 @@ fn reuse_in_expression(node: &mut GoExpressionNode, scope: &ScopeState) {
     } else {
         node.visit_children_mut(&mut |child| reuse_in_expression(child, scope));
     }
-}
-
-fn has_copy_candidate(list: &[Statement]) -> bool {
-    list.iter().any(|statement| match &statement.kind {
-        LoweredStatement::Define(_) => copy_define(&statement.kind).is_some(),
-        LoweredStatement::Body(body) => has_copy_candidate(&body.statements),
-        LoweredStatement::If(plan) => {
-            inline_else(plan).is_some_and(|body| has_copy_candidate(&body.statements))
-        }
-        LoweredStatement::Loop(_)
-        | LoweredStatement::Block(_)
-        | LoweredStatement::Break(_)
-        | LoweredStatement::Continue(_)
-        | LoweredStatement::Const(_)
-        | LoweredStatement::Return(_)
-        | LoweredStatement::Assign(_)
-        | LoweredStatement::Async { .. }
-        | LoweredStatement::Select(_)
-        | LoweredStatement::Switch(_)
-        | LoweredStatement::VarDeclaration { .. }
-        | LoweredStatement::Discard { .. }
-        | LoweredStatement::ExpressionStatement { .. }
-        | LoweredStatement::UnreachablePanic => false,
-    })
-}
-
-fn inline_else(plan: &IfPlan) -> Option<&LoweredBlock> {
-    match &plan.else_arm {
-        ElseArm::ElseIf(inner) => inline_else(inner),
-        ElseArm::Else {
-            body,
-            layout: ElseLayout::Inline,
-        } => Some(body),
-        ElseArm::Else {
-            layout: ElseLayout::Block,
-            ..
-        }
-        | ElseArm::None => None,
-    }
-}
-
-fn take_inline_else(plan: &mut IfPlan) -> Option<LoweredBlock> {
-    match &mut plan.else_arm {
-        ElseArm::ElseIf(inner) => take_inline_else(inner),
-        ElseArm::Else {
-            layout: ElseLayout::Inline,
-            body,
-        } => {
-            let body = mem::take(body);
-            plan.else_arm = ElseArm::None;
-            Some(body)
-        }
-        ElseArm::Else {
-            layout: ElseLayout::Block,
-            ..
-        }
-        | ElseArm::None => None,
-    }
-}
-
-fn flattened(list: Vec<Statement>) -> Vec<Statement> {
-    let mut flat = Vec::with_capacity(list.len());
-    for statement in list {
-        match statement.kind {
-            LoweredStatement::Body(body) if !body.statements.is_empty() => {
-                let mut inner = flattened(body.statements);
-                if inner[0].line.is_none() {
-                    inner[0].line = statement.line;
-                }
-                flat.extend(inner);
-            }
-            LoweredStatement::If(mut plan) => {
-                let after = take_inline_else(&mut plan);
-                flat.push(Statement {
-                    line: statement.line,
-                    kind: LoweredStatement::If(plan),
-                });
-                if let Some(body) = after {
-                    flat.extend(flattened(body.statements));
-                }
-            }
-            kind @ LoweredStatement::Loop(_)
-            | kind @ LoweredStatement::Block(_)
-            | kind @ LoweredStatement::Body(_)
-            | kind @ LoweredStatement::Break(_)
-            | kind @ LoweredStatement::Continue(_)
-            | kind @ LoweredStatement::Const(_)
-            | kind @ LoweredStatement::Return(_)
-            | kind @ LoweredStatement::Assign(_)
-            | kind @ LoweredStatement::Async { .. }
-            | kind @ LoweredStatement::Select(_)
-            | kind @ LoweredStatement::Switch(_)
-            | kind @ LoweredStatement::Define(_)
-            | kind @ LoweredStatement::VarDeclaration { .. }
-            | kind @ LoweredStatement::Discard { .. }
-            | kind @ LoweredStatement::ExpressionStatement { .. }
-            | kind @ LoweredStatement::UnreachablePanic => flat.push(Statement {
-                line: statement.line,
-                kind,
-            }),
-        }
-    }
-    flat
 }
 
 fn copy_define(statement: &LoweredStatement) -> Option<(GoIdentifier, GoIdentifier)> {
@@ -289,33 +159,33 @@ fn copy_field_write<'s>(
 }
 
 fn reuse_copy_source(
-    flat: &mut Vec<Statement>,
+    statements: &mut Vec<Statement>,
     index: usize,
     parameters: &[GoIdentifier],
     scope: &ScopeState,
 ) -> bool {
-    let Some((copy, source)) = copy_define(&flat[index].kind) else {
+    let Some((copy, source)) = copy_define(&statements[index].kind) else {
         return false;
     };
     if !copy_keeps_no_name_of_its_own(&copy, &source, scope) {
         return false;
     }
     let declared_here = parameters.iter().any(|name| name.refers_to_same(&source))
-        || flat[..index]
+        || statements[..index]
             .iter()
             .any(|statement| statement.kind.binds_local(&source));
     if !declared_here {
         return false;
     }
 
-    let writes: Vec<(&str, &GoExpressionNode)> = flat[index + 1..]
+    let writes: Vec<(&str, &GoExpressionNode)> = statements[index + 1..]
         .iter()
         .map_while(|statement| copy_field_write(&statement.kind, &copy))
         .collect();
     let fields: Vec<&str> = writes.iter().map(|(field, _)| *field).collect();
     let after = index + 1 + writes.len();
 
-    if !flat[..index].iter().all(|statement| {
+    if !statements[..index].iter().all(|statement| {
         SourceReads::of_statement(&statement.kind, &source, &fields).reads_only_by_value()
     }) {
         return false;
@@ -327,29 +197,25 @@ fn reuse_copy_source(
             return false;
         }
     }
-    if flat[after..]
+    if statements[after..]
         .iter()
         .any(|statement| SourceReads::of_statement(&statement.kind, &source, &[]).mentions_source())
-        || flat.iter().any(|statement| {
-            names_in_verbatim(&statement.kind, copy.spelling())
-                || names_in_verbatim(&statement.kind, source.spelling())
-        })
     {
         return false;
     }
 
-    replace_copy_with_source(flat, index, &copy, &source);
+    replace_copy_with_source(statements, index, &copy, &source);
     true
 }
 
 fn replace_copy_with_source(
-    flat: &mut Vec<Statement>,
+    statements: &mut Vec<Statement>,
     index: usize,
     copy: &GoIdentifier,
     source: &GoIdentifier,
 ) {
-    let mut rest = flat.split_off(index + 1);
-    flat.pop();
+    let mut rest = statements.split_off(index + 1);
+    statements.pop();
     visit_statements_mut(
         &mut rest,
         &mut Rename {
@@ -357,7 +223,7 @@ fn replace_copy_with_source(
             to: source,
         },
     );
-    flat.append(&mut rest);
+    statements.append(&mut rest);
 }
 
 struct SourceReads<'a> {
@@ -483,7 +349,6 @@ impl TreeVisitor for SourceReads<'_> {
             | GoExpressionNode::Binary { .. }
             | GoExpressionNode::Conversion { .. }
             | GoExpressionNode::Spread(_)
-            | GoExpressionNode::Verbatim(_)
             | GoExpressionNode::Unreachable => {}
         }
     }
@@ -518,7 +383,6 @@ fn binds_spelling(statement: &LoweredStatement, spelling: &str) -> bool {
             matches!(&plan.kind, SwitchKind::Type { binding: Some(name), .. } if named(name))
         }
         LoweredStatement::Block(_)
-        | LoweredStatement::Body(_)
         | LoweredStatement::Break(_)
         | LoweredStatement::Continue(_)
         | LoweredStatement::Return(_)
@@ -528,28 +392,6 @@ fn binds_spelling(statement: &LoweredStatement, spelling: &str) -> bool {
         | LoweredStatement::ExpressionStatement { .. }
         | LoweredStatement::UnreachablePanic => false,
     }
-}
-
-fn names_in_verbatim(statement: &LoweredStatement, spelling: &str) -> bool {
-    struct Verbatim<'s> {
-        spelling: &'s str,
-        found: bool,
-    }
-
-    impl TreeVisitor for Verbatim<'_> {
-        fn expression(&mut self, node: &GoExpressionNode) {
-            if let GoExpressionNode::Verbatim(text) = node {
-                self.found |= verbatim_identifiers(text).any(|token| token == self.spelling);
-            }
-        }
-    }
-
-    let mut verbatim = Verbatim {
-        spelling,
-        found: false,
-    };
-    statement.walk(&mut verbatim);
-    verbatim.found
 }
 
 struct Rename<'n> {

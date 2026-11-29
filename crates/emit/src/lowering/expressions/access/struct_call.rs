@@ -9,12 +9,11 @@ use syntax::ast::{Expression, StructFieldAssignment, StructSpread};
 use syntax::types::{Symbol, Type, unqualified_name};
 
 use crate::Planner;
-use crate::lookup::facts::queries::is_order_sensitive;
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
-use crate::target::ir::bodies::{Statement, assign, discard};
+use crate::target::ir::bodies::{Statement, assign};
 use crate::target::ir::go_expression::Position;
 use crate::target::ir::go_expression::{CompositeKey, CompositeLayout};
 use crate::target::ir::prelude::{PreludeVariant, prelude_constructor};
@@ -22,12 +21,6 @@ use crate::target::ir::values::{CaptureBoundary, GoExpression, Stability};
 use crate::target::types::go_type::GoType;
 use syntax::go_names::ENUM_TAG_FIELD;
 use syntax::program::{CheckedExpression, CheckedStructLiteral};
-
-struct SpreadInput<'a> {
-    base: &'a Expression,
-    base_operand: ValuePlan,
-    field_pairs: Vec<(String, GoExpression)>,
-}
 
 struct StructCallContext<'a> {
     ty: &'a Type,
@@ -91,9 +84,9 @@ impl Planner<'_> {
 
         let built_from_fields = !matches!(spread, StructSpread::From(_));
         let value = match spread {
-            StructSpread::From(base) => self.plan_struct_spread(&mut setup, base, fields, &ctx),
-            StructSpread::Autofill { .. } if let Some(zero) = self.go_imported_newtype_zero(ty) => {
-                zero
+            StructSpread::From(base) => self.plan_struct_spread(&mut setup, base, fields),
+            StructSpread::Autofill { .. } if self.facts.is_newtype_struct(ty) => {
+                self.lisette_zero(ty)
             }
             StructSpread::Autofill { .. } | StructSpread::None => {
                 let mut field_pairs = fields.into_iter().map(StructCallField::into_pair).collect();
@@ -243,27 +236,14 @@ impl Planner<'_> {
         setup: &mut Vec<Statement>,
         base: &Expression,
         fields: Vec<StructCallField>,
-        ctx: &StructCallContext<'_>,
     ) -> GoExpression {
         let base_operand = self.plan_operand(base, ExpressionContext::value());
-        let (spread_setup, value) = if ctx.enum_ctx.is_some() {
-            let field_pairs = self.hoist_observable_fields(setup, fields);
-            self.plan_enum_variant_spread(
-                SpreadInput {
-                    base,
-                    base_operand,
-                    field_pairs,
-                },
-                ctx,
-            )
+        let field_pairs = if base_operand.setup().is_empty() && base_operand.can_delay() {
+            fields.into_iter().map(StructCallField::into_pair).collect()
         } else {
-            let field_pairs = if base_operand.setup().is_empty() && base_operand.can_delay() {
-                fields.into_iter().map(StructCallField::into_pair).collect()
-            } else {
-                self.hoist_observable_fields(setup, fields)
-            };
-            self.plan_struct_update(base_operand, &field_pairs)
+            self.hoist_observable_fields(setup, fields)
         };
+        let (spread_setup, value) = self.plan_struct_update(base_operand, &field_pairs);
 
         setup.extend(spread_setup);
         value
@@ -447,45 +427,6 @@ impl Planner<'_> {
         }
 
         (statements, GoExpression::identifier(temp))
-    }
-
-    fn plan_enum_variant_spread(
-        &mut self,
-        input: SpreadInput<'_>,
-        ctx: &StructCallContext<'_>,
-    ) -> (Vec<Statement>, GoExpression) {
-        let SpreadInput {
-            base,
-            base_operand,
-            mut field_pairs,
-        } = input;
-        let carried = &ctx.checked.struct_literal().unset_fields;
-
-        let (mut statements, base_value) = base_operand.into_parts();
-
-        if carried.is_empty() {
-            statements.push(discard(base_value));
-            return (
-                statements,
-                GoExpression::struct_literal(ctx.go_type.clone(), field_pairs, ctx.layout),
-            );
-        }
-
-        let source = if is_order_sensitive(base) {
-            GoExpression::identifier(self.hoist_temp(&mut statements, "spread", base_value))
-        } else {
-            base_value
-        };
-        for (field_name, _) in carried {
-            let slot = self
-                .queries()
-                .resolve_struct_call_field_name(field_name, ctx);
-            field_pairs.push((slot.clone(), GoExpression::selector(source.clone(), slot)));
-        }
-        (
-            statements,
-            GoExpression::struct_literal(ctx.go_type.clone(), field_pairs, ctx.layout),
-        )
     }
 }
 

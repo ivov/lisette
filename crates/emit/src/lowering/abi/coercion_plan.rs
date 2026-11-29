@@ -1,5 +1,6 @@
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::names::go_name;
+use syntax::program::GoOptionRepresentation;
 use syntax::program::{Adaptation, SlotOrigin};
 use syntax::types::Type;
 
@@ -51,20 +52,13 @@ pub(in crate::lowering) enum LayoutChange {
     Conversion {
         target: Box<ValueLayout>,
     },
-    UnwrapNullableOption {
+    UnwrapNilOption {
+        slot: OptionSlot,
         target_payload: Box<ValueLayout>,
         payload: Box<LayoutChange>,
     },
-    UnwrapPointerOption {
-        target_payload: Box<ValueLayout>,
-        payload: Box<LayoutChange>,
-    },
-    WrapNullableOption {
-        target: Box<ValueLayout>,
-        target_payload: Box<ValueLayout>,
-        payload: Box<LayoutChange>,
-    },
-    WrapPointerOption {
+    WrapNilOption {
+        slot: OptionSlot,
         target: Box<ValueLayout>,
         target_payload: Box<ValueLayout>,
         payload: Box<LayoutChange>,
@@ -126,12 +120,8 @@ impl LayoutChange {
 
     pub(in crate::lowering) fn direction(&self) -> Option<LayoutChangeDirection> {
         match self {
-            Self::UnwrapNullableOption { .. } | Self::UnwrapPointerOption { .. } => {
-                Some(LayoutChangeDirection::ToGo)
-            }
-            Self::WrapNullableOption { .. } | Self::WrapPointerOption { .. } => {
-                Some(LayoutChangeDirection::FromGo)
-            }
+            Self::UnwrapNilOption { .. } => Some(LayoutChangeDirection::ToGo),
+            Self::WrapNilOption { .. } => Some(LayoutChangeDirection::FromGo),
             Self::Reference { pointee } => pointee.direction(),
             Self::NilablePayload { payload, .. } => payload.direction(),
             Self::Identity | Self::Conversion { .. } | Self::Function { .. } => None,
@@ -168,7 +158,13 @@ impl CoercionPlan {
                 let layout = slot
                     .cloned()
                     .unwrap_or_else(|| planner.facts.value_layout(to, SlotOrigin::Lisette));
-                if matches!(layout.underlying(), ValueLayout::TaggedOption { .. }) {
+                if matches!(
+                    layout.underlying(),
+                    ValueLayout::Option {
+                        representation: GoOptionRepresentation::Tagged,
+                        ..
+                    }
+                ) {
                     Self::WrapSome {
                         payload_type,
                         payload: Box::new(payload),
@@ -185,9 +181,6 @@ impl CoercionPlan {
                 },
                 _ => panic!("internal error: an array adaptation does not fit `{from}` to `{to}`"),
             },
-            Adaptation::DivergingFunction => {
-                Self::adapted_diverging_function(planner, from, to, slot)
-            }
             Adaptation::Identity | Adaptation::Delegated { .. } | Adaptation::Receiver(_) => {
                 Self::internal(planner, from, to)
             }
@@ -240,30 +233,6 @@ impl CoercionPlan {
         }
     }
 
-    fn adapted_diverging_function(
-        planner: &PlannerQueries<'_, '_>,
-        from: &Type,
-        to: &Type,
-        slot: Option<&ValueLayout>,
-    ) -> Self {
-        let source = planner.facts.value_layout(from, SlotOrigin::Lisette);
-        let target = slot
-            .cloned()
-            .unwrap_or_else(|| planner.facts.value_layout(to, SlotOrigin::Lisette));
-        match (source.underlying(), target.underlying()) {
-            (
-                ValueLayout::Function { layout: source, .. },
-                ValueLayout::Function { layout: target, .. },
-            ) => Self::Layout(LayoutChange::Function {
-                source: Box::new(source.clone()),
-                target: Box::new(target.clone()),
-            }),
-            _ => panic!(
-                "internal error: a diverging function adaptation does not fit `{from}` to `{to}`"
-            ),
-        }
-    }
-
     fn adapted_element(
         planner: &PlannerQueries<'_, '_>,
         adaptation: &Adaptation,
@@ -280,7 +249,6 @@ impl CoercionPlan {
             | Adaptation::Newtype
             | Adaptation::Tuple(_)
             | Adaptation::Array(_)
-            | Adaptation::DivergingFunction
             | Adaptation::Receiver(_) => Self::adapted(planner, adaptation, from, to, None),
         }
     }
@@ -456,7 +424,7 @@ impl PlannerQueries<'_, '_> {
             return LayoutChange::Identity;
         }
 
-        use ValueLayout::{Function, Named, NullableOption, Plain, PointerOption, TaggedOption};
+        use ValueLayout::{Function, Named, Plain};
 
         if let (
             Function {
@@ -479,10 +447,9 @@ impl PlannerQueries<'_, '_> {
         }
 
         match (source, target) {
-            (
-                TaggedOption { .. } | NullableOption { .. } | PointerOption { .. },
-                TaggedOption { .. } | NullableOption { .. } | PointerOption { .. },
-            ) => self.option_layout_change(source, target),
+            (ValueLayout::Option { .. }, ValueLayout::Option { .. }) => {
+                self.option_layout_change(source, target)
+            }
             (
                 Named {
                     underlying: source_underlying,
@@ -631,103 +598,49 @@ impl PlannerQueries<'_, '_> {
     }
 
     fn option_layout_change(&self, source: &ValueLayout, target: &ValueLayout) -> LayoutChange {
-        use ValueLayout::{NullableOption, PointerOption, TaggedOption};
-        match (source, target) {
-            (
-                TaggedOption {
-                    payload: source_payload,
-                    ..
-                },
-                NullableOption {
-                    payload: target_payload,
-                    ..
-                },
-            ) => LayoutChange::UnwrapNullableOption {
-                target_payload: target_payload.clone(),
-                payload: Box::new(self.resolve_layout_change(source_payload, target_payload)),
+        use GoOptionRepresentation::{Nullable, Pointer, Tagged};
+        let (
+            ValueLayout::Option {
+                representation: source_representation,
+                payload: source_payload,
+                ..
             },
-            (
-                TaggedOption {
-                    payload: source_payload,
-                    ..
-                },
-                PointerOption {
-                    payload: target_payload,
-                    ..
-                },
-            ) => LayoutChange::UnwrapPointerOption {
-                target_payload: target_payload.clone(),
-                payload: Box::new(self.resolve_layout_change(source_payload, target_payload)),
+            ValueLayout::Option {
+                representation: target_representation,
+                payload: target_payload,
+                ..
             },
-            (
-                NullableOption {
-                    payload: source_payload,
-                    ..
-                },
-                TaggedOption {
-                    payload: target_payload,
-                    ..
-                },
-            ) => LayoutChange::WrapNullableOption {
-                target: Box::new(target.clone()),
-                target_payload: target_payload.clone(),
-                payload: Box::new(self.resolve_layout_change(source_payload, target_payload)),
-            },
-            (
-                PointerOption {
-                    payload: source_payload,
-                    ..
-                },
-                TaggedOption {
-                    payload: target_payload,
-                    ..
-                },
-            ) => LayoutChange::WrapPointerOption {
-                target: Box::new(target.clone()),
-                target_payload: target_payload.clone(),
-                payload: Box::new(self.resolve_layout_change(source_payload, target_payload)),
-            },
-            (
-                TaggedOption {
-                    payload: source_payload,
-                    ..
-                },
-                TaggedOption {
-                    payload: target_payload,
-                    ..
-                },
-            ) => LayoutChange::Immutable {
+        ) = (source, target)
+        else {
+            panic!("internal error: no option layout rule changes {source:?} into {target:?}");
+        };
+        let payload = Box::new(self.resolve_layout_change(source_payload, target_payload));
+        let slot = |representation| match representation {
+            Nullable => OptionSlot::Value,
+            Pointer => OptionSlot::Pointer,
+            Tagged => unreachable!("a tagged Option has no nil slot"),
+        };
+        match (*source_representation, *target_representation) {
+            (Tagged, Tagged) => LayoutChange::Immutable {
                 target: Box::new(target.clone()),
                 container: ImmutableContainer::Option,
-                elements: vec![self.resolve_layout_change(source_payload, target_payload)],
+                elements: vec![*payload],
             },
-            (
-                NullableOption {
-                    payload: source_payload,
-                    ..
-                },
-                NullableOption {
-                    payload: target_payload,
-                    ..
-                },
-            ) => LayoutChange::NilablePayload {
-                target: Box::new(target.clone()),
-                slot: OptionSlot::Value,
-                payload: Box::new(self.resolve_layout_change(source_payload, target_payload)),
+            (Tagged, nil) => LayoutChange::UnwrapNilOption {
+                slot: slot(nil),
+                target_payload: target_payload.clone(),
+                payload,
             },
-            (
-                PointerOption {
-                    payload: source_payload,
-                    ..
-                },
-                PointerOption {
-                    payload: target_payload,
-                    ..
-                },
-            ) => LayoutChange::NilablePayload {
+            (nil, Tagged) => LayoutChange::WrapNilOption {
+                slot: slot(nil),
                 target: Box::new(target.clone()),
-                slot: OptionSlot::Pointer,
-                payload: Box::new(self.resolve_layout_change(source_payload, target_payload)),
+                target_payload: target_payload.clone(),
+                payload,
+            },
+            (source_nil, target_nil) if source_nil == target_nil => LayoutChange::NilablePayload {
+                target: Box::new(target.clone()),
+                slot: slot(target_nil),
+                payload,
             },
             _ => panic!("internal error: no option layout rule changes {source:?} into {target:?}"),
         }

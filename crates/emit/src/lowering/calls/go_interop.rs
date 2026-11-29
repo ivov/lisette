@@ -4,6 +4,7 @@ use crate::lowering::abi::layout_change::GoResultLayoutChange;
 use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::wrap_err::{FusedCall, WrapChain};
 use crate::lowering::planner::queries::PlannerQueries;
+use syntax::program::GoOptionRepresentation;
 
 use crate::Planner;
 use crate::lookup::facts::value_layout::{ResultProducer, ValueLayout};
@@ -166,7 +167,10 @@ impl Planner<'_> {
                 match slot_tys.get(index).filter(|_| {
                     matches!(
                         slot_layouts.get(index),
-                        Some(ValueLayout::NullableOption { .. })
+                        Some(ValueLayout::Option {
+                            representation: GoOptionRepresentation::Nullable,
+                            ..
+                        })
                     )
                 }) {
                     Some(slot_ty) => {
@@ -429,8 +433,9 @@ impl PlannerQueries<'_, '_> {
                 {
                     return None;
                 }
-                let source = ValueLayout::NullableOption {
+                let source = ValueLayout::Option {
                     option_type: result_ty.clone(),
+                    representation: GoOptionRepresentation::Nullable,
                     payload: Box::new(source_payload.clone()),
                 };
                 let change = CoercionPlan::change(self, &source, &target);

@@ -19,6 +19,5 @@ type Pair struct {
 }
 
 func area(p Pair) float64 {
-	a := p.F0 * p.F1
-	return a
+	return p.F0 * p.F1
 }

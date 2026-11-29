@@ -29,7 +29,6 @@ func sizes() int {
 			return struct{}{}
 		}
 	}
-	reset := adapted
-	reset()
+	adapted()
 	return f(*m) + g() + m.XXX_Size()
 }

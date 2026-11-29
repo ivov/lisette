@@ -22,7 +22,7 @@ use crate::target::ir::bodies::{
 };
 use crate::target::ir::go_expression::GoUnaryOperator;
 use crate::target::ir::prelude::{option_variant, prelude_call};
-use crate::target::ir::values::{CaptureBoundary, GoExpression, OperandForm, Stability};
+use crate::target::ir::values::{GoExpression, OperandForm, Stability};
 use crate::target::types::go_type::GoType;
 use syntax::program::SlotOrigin;
 
@@ -199,17 +199,6 @@ struct LoopOperands<'a> {
     callback: LoopCallback<'a, GoExpression>,
 }
 
-enum LoopKindOperand<'e, V> {
-    Plain(SliceLoop<(GoExpression, Option<GoType>)>),
-    Fold(&'e Expression, SlotConversion, V),
-}
-
-struct PlannedLoopOperands<'a, 'e> {
-    source: ValuePlan,
-    kind: LoopKindOperand<'e, ValuePlan>,
-    callback: LoopCallback<'a, ValuePlan>,
-}
-
 fn local(identifier: &GoIdentifier) -> GoExpression {
     GoExpression::identifier(identifier.clone())
 }
@@ -358,85 +347,48 @@ impl Planner<'_> {
         if matches!(kind, SliceLoop::Map { .. }) && source_operand.effects().must_evaluate_once() {
             self.pin_to_temp(&mut source_operand, "src");
         }
-        let kind = match kind.split_fold() {
-            Ok(kind) => LoopKindOperand::Plain(kind),
+        let fold = kind.split_fold().map_err(|init| {
+            let origin = self
+                .facts
+                .function_type_origin(result_ty, SlotOrigin::Lisette);
+            let (plan, conversion) = self.plan_into_slot_deferred(
+                init,
+                ExpressionContext::value().with_function_slot_origin(origin),
+                SlotTarget::Layout(result_ty),
+            );
+            if !plan.effects().can_move_across(source_operand.effects()) {
+                self.pin_to_temp(&mut source_operand, "src");
+            }
+            (init, conversion, plan)
+        });
+        let mut plans = vec![source_operand];
+        let fold = fold.map_err(|(init, conversion, plan)| {
+            plans.push(plan);
+            (init, conversion)
+        });
+        let callback = match callback {
+            LoopCallback::Lambda(lambda) => LoopCallback::Lambda(lambda),
+            LoopCallback::Value(callee) => {
+                plans.push(self.plan_loop_callee(ctx, callee));
+                LoopCallback::Value(())
+            }
+        };
+
+        let sequenced = self.sequence_values(plans, ctx.capture_boundary, "arg");
+        let mut setup = sequenced.setup;
+        let mut values = sequenced.values.into_iter();
+        let mut next = || values.next().expect("one sequenced value per operand");
+        let source = next();
+        let kind = match fold {
+            Ok(kind) => kind,
             Err(init) => {
-                let origin = self
-                    .facts
-                    .function_type_origin(result_ty, SlotOrigin::Lisette);
-                let (plan, conversion) = self.plan_into_slot_deferred(
-                    init,
-                    ExpressionContext::value().with_function_slot_origin(origin),
-                    SlotTarget::Layout(result_ty),
-                );
-                if !plan.effects().can_move_across(source_operand.effects()) {
-                    self.pin_to_temp(&mut source_operand, "src");
-                }
-                LoopKindOperand::Fold(init, conversion, plan)
+                let value = next();
+                SliceLoop::Fold(self.accumulator_init(&mut setup, init, value, result_ty))
             }
         };
         let callback = match callback {
             LoopCallback::Lambda(lambda) => LoopCallback::Lambda(lambda),
-            LoopCallback::Value(callee) => LoopCallback::Value(self.plan_loop_callee(ctx, callee)),
-        };
-        let operands = PlannedLoopOperands {
-            source: source_operand,
-            kind,
-            callback,
-        };
-        self.sequence_loop_operands(operands, ctx.capture_boundary, result_ty)
-    }
-
-    fn sequence_loop_operands<'s>(
-        &mut self,
-        operands: PlannedLoopOperands<'s, '_>,
-        boundary: CaptureBoundary,
-        result_ty: &Type,
-    ) -> LoopOperands<'s> {
-        let PlannedLoopOperands {
-            source,
-            kind,
-            callback,
-        } = operands;
-        let (mut setup, source, kind, callback) = match (kind, callback) {
-            (LoopKindOperand::Fold(init, conversion, plan), LoopCallback::Value(callee)) => {
-                let sequenced = self.sequence_value_array([source, plan, callee], boundary, "arg");
-                let [source, value, callee] = sequenced.values;
-                let kind = LoopKindOperand::Fold(init, conversion, value);
-                (sequenced.setup, source, kind, LoopCallback::Value(callee))
-            }
-            (LoopKindOperand::Fold(init, conversion, plan), LoopCallback::Lambda(lambda)) => {
-                let sequenced = self.sequence_value_array([source, plan], boundary, "arg");
-                let [source, value] = sequenced.values;
-                let kind = LoopKindOperand::Fold(init, conversion, value);
-                (sequenced.setup, source, kind, LoopCallback::Lambda(lambda))
-            }
-            (LoopKindOperand::Plain(kind), LoopCallback::Value(callee)) => {
-                let sequenced = self.sequence_value_array([source, callee], boundary, "arg");
-                let [source, callee] = sequenced.values;
-                (
-                    sequenced.setup,
-                    source,
-                    LoopKindOperand::Plain(kind),
-                    LoopCallback::Value(callee),
-                )
-            }
-            (LoopKindOperand::Plain(kind), LoopCallback::Lambda(lambda)) => {
-                let sequenced = self.sequence_value_array([source], boundary, "arg");
-                let [source] = sequenced.values;
-                (
-                    sequenced.setup,
-                    source,
-                    LoopKindOperand::Plain(kind),
-                    LoopCallback::Lambda(lambda),
-                )
-            }
-        };
-        let kind = match kind {
-            LoopKindOperand::Plain(kind) => kind,
-            LoopKindOperand::Fold(init, conversion, value) => SliceLoop::Fold(
-                self.accumulator_init(&mut setup, (init, conversion), value, result_ty),
-            ),
+            LoopCallback::Value(()) => LoopCallback::Value(next()),
         };
         LoopOperands {
             setup,
@@ -672,7 +624,7 @@ impl Planner<'_> {
             LoweredCallback::Body(body) => {
                 if is_conjunction(body) {
                     let guard = self.lower_conjunction_guard(body, |_| then_body);
-                    return vec![guard.into_statement().into()];
+                    return guard.into_statements();
                 }
                 self.plan_value(body, ExpressionContext::value())
             }

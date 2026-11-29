@@ -1,4 +1,5 @@
 use crate::checker::EnvResolve;
+use diagnostics::infer::NeverLetExit;
 use syntax::EcoString;
 use syntax::ast::BindingKind;
 use syntax::ast::{Binding, Expression, IdentifierResolution, Literal, Span};
@@ -177,9 +178,17 @@ impl InferCtx<'_> {
             self.new_type_var()
         };
 
+        let checkpoint = self.sink.checkpoint();
         let new_value = self.with_let_binding_rhs(|state| {
             state.with_value_context(|state| state.infer_expression(*value, &ty))
         });
+        if new_value.get_type().resolve_in(&self.env).is_never()
+            && !self.sink.has_errors_since(&checkpoint)
+            && let Some((exit, exit_span)) = never_let_exit(&new_value)
+        {
+            self.sink
+                .push(diagnostics::infer::never_let_value(exit, exit_span));
+        }
 
         let new_mode = mode.map_else(|else_expression, else_span| {
             let else_ty = self.new_type_var();
@@ -312,4 +321,54 @@ impl InferCtx<'_> {
             span,
         }
     }
+}
+
+fn never_let_exit(value: &Expression) -> Option<(NeverLetExit, Span)> {
+    match value {
+        Expression::Return {
+            expression, span, ..
+        } => {
+            let exit = if matches!(expression.as_ref(), Expression::Unit { .. }) {
+                NeverLetExit::BareReturn
+            } else {
+                NeverLetExit::ReturnOnly
+            };
+            Some((exit, *span))
+        }
+        Expression::Break { span, .. } => Some((NeverLetExit::Break, *span)),
+        Expression::Continue { span, .. } => Some((NeverLetExit::Continue, *span)),
+        Expression::Paren { expression, .. } => never_let_exit(expression),
+        Expression::Block { items, .. } => {
+            let index = items.iter().position(|item| item.diverges().is_some())?;
+            let (exit, span) = never_let_exit(&items[index])?;
+            let exit = match exit {
+                NeverLetExit::ReturnOnly if index > 0 => NeverLetExit::ReturnAfterWork,
+                other => other,
+            };
+            Some((exit, span))
+        }
+        Expression::Loop { body, span, .. } => match body.as_ref() {
+            Expression::Block { items, .. } if items.is_empty() => None,
+            _ => Some((NeverLetExit::LoopWithoutBreak, keyword_span(span, "loop"))),
+        },
+        Expression::Call {
+            expression: callee,
+            span,
+            ..
+        } => {
+            let name = match callee.as_ref() {
+                Expression::Identifier { value, .. } => Some(value.to_string()),
+                _ => None,
+            };
+            Some((NeverLetExit::NeverCall(name), *span))
+        }
+        Expression::Match { span, .. } => {
+            Some((NeverLetExit::EveryArm, keyword_span(span, "match")))
+        }
+        _ => Some((NeverLetExit::Other, value.get_span())),
+    }
+}
+
+fn keyword_span(span: &Span, keyword: &str) -> Span {
+    Span::new(span.file_id, span.byte_offset, keyword.len() as u32)
 }

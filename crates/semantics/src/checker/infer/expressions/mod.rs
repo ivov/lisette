@@ -347,10 +347,6 @@ impl InferCtx<'_> {
                 self.infer_break(value, span, is_subexpression)
             }
             Expression::Continue { span, .. } => self.infer_continue(span, is_subexpression),
-            Expression::RawGo { text, .. } => Expression::RawGo {
-                id: self.fresh_expression_id(),
-                text,
-            },
         }
     }
 

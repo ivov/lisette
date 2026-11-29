@@ -1,6 +1,5 @@
 use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
-use crate::lookup::facts::inline_uses::region_blocks_inline;
 use crate::lookup::facts::queries::is_scalar_literal;
 use crate::lookup::state::enclosing::LoopSlot;
 use crate::lowering::abi::slot_conversion::SlotTarget;
@@ -30,7 +29,6 @@ use crate::target::ir::values::{CaptureBoundary, GoExpression};
 use crate::target::types::go_type::GoType;
 use std::slice;
 use syntax::ast::Expression;
-use syntax::ast::Pattern;
 use syntax::program::CallOperation;
 use syntax::program::SlotOrigin;
 use syntax::types::Type;
@@ -74,7 +72,7 @@ fn fallible_constructor<'e>(
     }
 }
 
-fn simple_assign(target: &GoExpression, value: ValuePlan) -> LoweredStatement {
+fn simple_assign(target: &GoExpression, value: ValuePlan) -> Vec<Statement> {
     let (setup, value) = value.into_parts();
     with_setup(
         setup,
@@ -170,10 +168,7 @@ pub(in crate::lowering) fn collapse_declared_temp(
             if !go_type.is_named("bool") || plan.initializer.is_some() {
                 return;
             }
-            let ElseArm::Else {
-                body: else_body, ..
-            } = &plan.else_arm
-            else {
+            let ElseArm::Else(else_body) = &plan.else_arm else {
                 return;
             };
 
@@ -191,7 +186,6 @@ pub(in crate::lowering) fn collapse_declared_temp(
         }
         LoweredStatement::Loop(_)
         | LoweredStatement::Block(_)
-        | LoweredStatement::Body(_)
         | LoweredStatement::Break(_)
         | LoweredStatement::Continue(_)
         | LoweredStatement::Const(_)
@@ -225,8 +219,7 @@ fn infers_declared_type(
             ..
         } => literal_type.as_ref() == go_type,
         GoExpressionNode::CompositeLiteral { go_type: None, .. }
-        | GoExpressionNode::FunctionLiteral { .. }
-        | GoExpressionNode::Verbatim(_) => false,
+        | GoExpressionNode::FunctionLiteral { .. } => false,
         GoExpressionNode::Binary { operator, .. } => match operator {
             GoBinaryOperator::Equal
             | GoBinaryOperator::NotEqual
@@ -336,7 +329,6 @@ pub(in crate::lowering) fn requires_temp_var(expression: &Expression) -> bool {
         | Expression::Binary { .. }
         | Expression::Unary { .. }
         | Expression::Paren { .. }
-        | Expression::RawGo { .. }
         | Expression::While { .. }
         | Expression::WhileLet { .. }
         | Expression::For { .. }
@@ -351,22 +343,6 @@ pub(in crate::lowering) fn requires_temp_var(expression: &Expression) -> bool {
         | Expression::Range { .. }
         | Expression::Cast { .. }
         | declaration_expression!() => false,
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::lowering) enum ElidableTail {
-    Branching,
-    FallibleBlock,
-}
-
-impl ElidableTail {
-    fn accepts(self, value: &Expression) -> bool {
-        match self {
-            Self::Branching => Branching::of(value)
-                .is_some_and(|branching| !matches!(branching, Branching::Select { .. })),
-            Self::FallibleBlock => matches!(value, Expression::TryBlock { .. }),
-        }
     }
 }
 
@@ -431,7 +407,6 @@ pub(in crate::lowering) fn expression_contains_binding(
         | Expression::Binary { .. }
         | Expression::Unary { .. }
         | Expression::Paren { .. }
-        | Expression::RawGo { .. }
         | Expression::While { .. }
         | Expression::WhileLet { .. }
         | Expression::For { .. }
@@ -476,7 +451,7 @@ impl<'p> Planner<'p> {
         if let Expression::Call { .. } = value {
             let mut statements: Vec<Statement> = Vec::new();
             if let Some(call) = self.try_plan_go_call_discarded(&mut statements, value) {
-                statements.push(effect_statement(call));
+                statements.extend(effect_statement(call));
                 return statements;
             }
         }
@@ -491,7 +466,7 @@ impl<'p> Planner<'p> {
             && matches!(value, Expression::Call { .. })
             && value_operand.stands_as_a_statement()
         {
-            statements.push(effect_statement(value_operand));
+            statements.extend(effect_statement(value_operand));
         } else {
             let value_operand = match self
                 .queries()
@@ -515,7 +490,7 @@ impl<'p> Planner<'p> {
         let reads_or_acts = !effects.can_erase() || effects.reads() != Stability::Fixed;
         if reads_or_acts {
             if matches!(value, Expression::Call { .. }) && value_operand.stands_as_a_statement() {
-                statements.push(effect_statement(value_operand));
+                statements.extend(effect_statement(value_operand));
             } else {
                 statements.push(discard(value_operand));
             }
@@ -558,7 +533,7 @@ impl<'p> Planner<'p> {
             ExpressionContext::value(),
             SlotTarget::Layout(target_ty),
         );
-        vec![simple_assign(target, value).into()]
+        simple_assign(target, value)
     }
 
     pub(in crate::lowering) fn lower_option_result_assignment(
@@ -590,7 +565,7 @@ impl<'p> Planner<'p> {
             };
             let value =
                 self.plan_fallible_constructor(&fallible, constructor_name, constructor_arg);
-            vec![simple_assign(target, value).into()]
+            simple_assign(target, value)
         } else if matches!(
             actual_expression,
             Expression::Call { .. } | Expression::Identifier { .. }
@@ -691,10 +666,13 @@ impl<'p> Planner<'p> {
         target_ty: &Type,
     ) -> Vec<Statement> {
         let mut statements = Vec::new();
-        if let Some(effect) = effect.map(|effect| self.lower_statement(effect))
-            && !renders_nothing(&effect)
-        {
-            statements.push(effect);
+        if let Some(effect) = effect {
+            let effects = self.lower_statement(effect);
+            statements.extend(
+                effects
+                    .into_iter()
+                    .filter(|effect| !renders_nothing(effect)),
+            );
         }
         statements.push(assign(
             target.clone(),
@@ -760,7 +738,7 @@ impl<'p> Planner<'p> {
             ExpressionContext::value().with_function_slot_origin(origin),
             SlotTarget::Layout(target_ty),
         );
-        vec![simple_assign(target, value).into()]
+        simple_assign(target, value)
     }
 
     fn try_lower_slice_growth_to_var(
@@ -780,7 +758,10 @@ impl<'p> Planner<'p> {
             (value, setup)
         };
 
-        statements.push(simple_assign(target, ValuePlan::computed(Vec::new(), value)).into());
+        statements.extend(simple_assign(
+            target,
+            ValuePlan::computed(Vec::new(), value),
+        ));
         Some(statements)
     }
 
@@ -935,59 +916,9 @@ pub(in crate::lowering) fn is_zero_call<'a>(
     matches!(facts.call_operation(expression), Some(CallOperation::Zero))
 }
 
-pub(in crate::lowering) fn try_elide_tail_let<'a, 'i>(
-    facts: &EmitFacts<'a>,
-    items: &'i [Expression],
-    elidable: ElidableTail,
-) -> Option<(&'i Expression, &'i [Expression])> {
-    if items.len() < 2 {
-        return None;
-    }
-    let last = items.last()?;
-    let Expression::Identifier {
-        value: tail_name,
-        resolution,
-        ..
-    } = last
-    else {
-        return None;
-    };
-
-    let penultimate = &items[items.len() - 2];
-    let Expression::Let {
-        binding,
-        value,
-        mode,
-        ..
-    } = penultimate
-    else {
-        return None;
-    };
-
-    if mode.else_block().is_some() || binding.is_mutable() {
-        return None;
-    }
-    let Pattern::Identifier { identifier, .. } = &binding.pattern else {
-        return None;
-    };
-    if identifier != tail_name || facts.converts(last) {
-        return None;
-    }
-    if !elidable.accepts(value.as_ref()) {
-        return None;
-    }
-    let rest = &items[..items.len() - 2];
-    if region_blocks_inline(rest.iter(), resolution.binding_id()) {
-        return None;
-    }
-    Some((value.as_ref(), rest))
-}
-
 fn renders_nothing(statement: &Statement) -> bool {
     match &statement.kind {
-        LoweredStatement::Block(block) | LoweredStatement::Body(block) => {
-            block.statements.iter().all(renders_nothing)
-        }
+        LoweredStatement::Block(block) => block.statements.iter().all(renders_nothing),
         LoweredStatement::If(_)
         | LoweredStatement::Loop(_)
         | LoweredStatement::Break(_)

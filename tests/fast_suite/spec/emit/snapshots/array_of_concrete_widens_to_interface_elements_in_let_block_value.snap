@@ -40,8 +40,7 @@ func test() {
 	for i := range concrete {
 		boxed[i] = concrete[i]
 	}
-	widened := boxed
-	if first(widened) != "boom" {
+	if first(boxed) != "boom" {
 		panic("annotated array binding lost its interface elements")
 	}
 }

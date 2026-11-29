@@ -8,6 +8,7 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::names::go_name::GoExport;
 use syntax::ast::Span;
 use syntax::program::FieldSelection;
+use syntax::program::GoOptionRepresentation;
 use syntax::types::CompoundKind;
 use syntax::types::Symbol;
 
@@ -522,15 +523,23 @@ impl Planner<'_> {
         layout: &'l ValueLayout,
     ) -> Option<(NilGuard, &'l ValueLayout, bool)> {
         match layout {
-            ValueLayout::PointerOption { payload, .. } => Some((NilGuard::Pointer, payload, true)),
-            ValueLayout::NullableOption {
+            ValueLayout::Option {
+                representation: GoOptionRepresentation::Pointer,
+                payload,
+                ..
+            } => Some((NilGuard::Pointer, payload, true)),
+            ValueLayout::Option {
+                representation: GoOptionRepresentation::Nullable,
                 option_type,
                 payload,
                 ..
             } => Some((option_nil_guard(&self.facts, option_type), payload, false)),
             ValueLayout::Plain(_)
             | ValueLayout::Fallible { .. }
-            | ValueLayout::TaggedOption { .. }
+            | ValueLayout::Option {
+                representation: GoOptionRepresentation::Tagged,
+                ..
+            }
             | ValueLayout::Reference { .. }
             | ValueLayout::Slice { .. }
             | ValueLayout::Map { .. }

@@ -395,8 +395,7 @@ impl<'a> FreezeFolder<'a> {
             | Expression::PackageImport { .. }
             | Expression::Break { value: None, .. }
             | Expression::Continue { .. }
-            | Expression::Unit { .. }
-            | Expression::RawGo { .. } => {}
+            | Expression::Unit { .. } => {}
         }
     }
 
@@ -662,8 +661,7 @@ impl<'a> FreezeFolder<'a> {
             | Expression::While { .. }
             | Expression::Break { .. }
             | Expression::Continue { .. }
-            | Expression::PackageImport { .. }
-            | Expression::RawGo { .. } => {}
+            | Expression::PackageImport { .. } => {}
         }
     }
 }

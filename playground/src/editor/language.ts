@@ -123,9 +123,6 @@ export function registerLanguage(monaco: typeof Monaco): void {
         // Attributes
         [/#\[/, "attribute", "@attribute"],
 
-        // @rawgo directive ([@] avoids Monarch treating @ as an attribute reference)
-        [/[@]rawgo\b/, "keyword.other"],
-
         // Keywords and identifiers
         [
           /[a-z_][a-z0-9_]*/,

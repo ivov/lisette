@@ -125,8 +125,8 @@ fn type_check_programs(label: &str, programs: &[AcceptedProgram], failing: &Fail
     failing.assert_matches(&ran, &failures, true);
 }
 
-/// Functions that only the infer harness declares, and `@rawgo`, whose Go text the harness does not import for.
-const HARNESS_ONLY_NAMES: &[&str] = &["get_unknown", "takes_unknown", "@rawgo"];
+/// Functions that only the infer harness declares.
+const HARNESS_ONLY_NAMES: &[&str] = &["get_unknown", "takes_unknown"];
 
 /// Each `infer(r#"..."#).assert_no_errors()` call in `tests/fast_suite/spec/infer`, except harness-only inputs.
 fn harvest_accepted_infer_inputs(spec_dir: &Path) -> Vec<AcceptedProgram> {

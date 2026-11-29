@@ -70,7 +70,6 @@ impl GoExpressionNode {
             Self::AddressOf(_) => Binding::Prefix('&'),
             Self::Dereference(_) => Binding::Prefix('*'),
             Self::Binary { operator, .. } => Binding::Binary(operator.level()),
-            Self::Verbatim(_) => Binding::Unknown,
         }
     }
 
@@ -96,7 +95,7 @@ impl GoExpressionNode {
             }
             (Binding::Binary(level), SlotKind::Left(parent)) => level < parent,
             (Binding::Binary(level), SlotKind::Right(parent)) => level <= parent,
-            (Binding::Unknown | Binding::Binary(_), SlotKind::Free)
+            (Binding::Binary(_), SlotKind::Free)
             | (
                 Binding::Primary,
                 SlotKind::Free
@@ -108,15 +107,7 @@ impl GoExpressionNode {
             | (Binding::Prefix(_), SlotKind::Free | SlotKind::Left(_) | SlotKind::Right(_)) => {
                 false
             }
-            (
-                Binding::Unknown,
-                SlotKind::Left(_)
-                | SlotKind::Right(_)
-                | SlotKind::Prefix(_)
-                | SlotKind::Callee
-                | SlotKind::Postfix,
-            )
-            | (Binding::Prefix(_), SlotKind::Callee | SlotKind::Postfix)
+            (Binding::Prefix(_), SlotKind::Callee | SlotKind::Postfix)
             | (Binding::Binary(_), SlotKind::Prefix(_) | SlotKind::Callee | SlotKind::Postfix) => {
                 true
             }
@@ -142,7 +133,6 @@ impl GoExpressionNode {
             }
             Self::Literal(GoLiteral::Int(value)) => output.push_str(&value.to_string()),
             Self::Literal(GoLiteral::Token(text)) => output.push_str(text),
-            Self::Verbatim(text) => output.push_foreign(text),
             Self::Unreachable => {
                 panic!("internal error: an unreachable value reaches the Go output")
             }
@@ -355,7 +345,7 @@ impl GoExpressionNode {
         let single_line = can_inline_block(body);
         let start = output.line();
         if matches!(layout, FunctionLiteralLayout::Inline) && single_line {
-            if !body.renders_empty() {
+            if !body.statements.is_empty() {
                 output.push(' ');
                 output.render_inline(|output| render_lowered_block(output, body));
                 output.push(' ');
@@ -441,5 +431,4 @@ enum Binding {
     Primary,
     Prefix(char),
     Binary(u8),
-    Unknown,
 }

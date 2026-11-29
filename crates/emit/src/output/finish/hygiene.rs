@@ -9,7 +9,7 @@ use crate::output::finish::verify::BodyResult;
 use crate::target::ir::bodies::{
     AssignForm, Definition, ElseArm, IfPlan, LoopHeader, LoopPlan, LoweredBlock, LoweredStatement,
     SelectArmKind, Statement, SwitchKind, SwitchStatementPlan, direct_first, effect_statement,
-    for_each_statements_mut, scope_statements,
+    for_each_statements_mut,
 };
 use crate::target::ir::go_expression::{CallPurity, GoExpressionNode, Position};
 use crate::target::ir::local::{GoIdentifier, LocalId};
@@ -102,9 +102,7 @@ fn keep_effects(value: GoExpression, line: Option<Position>) -> Option<Statement
             _ => {}
         }
     }
-    let mut statement = effect_statement(value);
-    statement.line = line;
-    Some(statement)
+    effect_statement(value).map(|statement| Statement { line, ..statement })
 }
 
 struct Liveness {
@@ -184,7 +182,6 @@ fn unscoped(statement: Statement, liveness: &Liveness) -> Vec<Statement> {
         kind @ LoweredStatement::If(_)
         | kind @ LoweredStatement::Loop(_)
         | kind @ LoweredStatement::Block(_)
-        | kind @ LoweredStatement::Body(_)
         | kind @ LoweredStatement::Break(_)
         | kind @ LoweredStatement::Continue(_)
         | kind @ LoweredStatement::Const(_)
@@ -206,15 +203,14 @@ fn unscoped(statement: Statement, liveness: &Liveness) -> Vec<Statement> {
 
 fn unused_declarations(statements: &[Statement], liveness: &Liveness) -> Option<usize> {
     let mut count = 0;
-    for statement in scope_statements(statements) {
-        let names: &[GoIdentifier] = match statement {
+    for statement in statements {
+        let names: &[GoIdentifier] = match &statement.kind {
             LoweredStatement::Define(Definition { names, .. }) => names,
             LoweredStatement::VarDeclaration { name, .. } => slice::from_ref(name),
             LoweredStatement::Const(_) => return None,
             LoweredStatement::If(_)
             | LoweredStatement::Loop(_)
             | LoweredStatement::Block(_)
-            | LoweredStatement::Body(_)
             | LoweredStatement::Break(_)
             | LoweredStatement::Continue(_)
             | LoweredStatement::Return(_)
@@ -243,7 +239,10 @@ fn discard_values(arity: usize, value: GoExpression, line: Option<Position>) -> 
         return None;
     }
     let kind = if value.stands_as_a_statement() {
-        effect_statement(value).kind
+        LoweredStatement::ExpressionStatement {
+            expression: value,
+            diverges: false,
+        }
     } else {
         LoweredStatement::Discard { arity, value }
     };
@@ -265,7 +264,7 @@ fn hoist_blank_initializers(plan: &mut IfPlan, line: Option<Position>) -> Vec<St
                 ElseArm::block(LoweredBlock { statements })
             }
         }
-        other @ ElseArm::None | other @ ElseArm::Else { .. } => other,
+        other @ ElseArm::None | other @ ElseArm::Else(_) => other,
     };
     match plan
         .initializer
@@ -300,7 +299,6 @@ fn settle_blank_bindings(statements: &mut Vec<Statement>) {
                 }
                 kind @ LoweredStatement::Loop(_)
                 | kind @ LoweredStatement::Block(_)
-                | kind @ LoweredStatement::Body(_)
                 | kind @ LoweredStatement::Break(_)
                 | kind @ LoweredStatement::Continue(_)
                 | kind @ LoweredStatement::Const(_)
@@ -351,7 +349,6 @@ fn settle_blank_header(statement: &mut LoweredStatement) {
         LoweredStatement::If(_)
         | LoweredStatement::Loop(_)
         | LoweredStatement::Block(_)
-        | LoweredStatement::Body(_)
         | LoweredStatement::Break(_)
         | LoweredStatement::Continue(_)
         | LoweredStatement::Const(_)
@@ -399,7 +396,6 @@ fn drop_writes_to(statements: &mut Vec<Statement>, names: &[GoIdentifier]) {
                 kind @ LoweredStatement::If(_)
                 | kind @ LoweredStatement::Loop(_)
                 | kind @ LoweredStatement::Block(_)
-                | kind @ LoweredStatement::Body(_)
                 | kind @ LoweredStatement::Break(_)
                 | kind @ LoweredStatement::Continue(_)
                 | kind @ LoweredStatement::Const(_)
@@ -426,7 +422,9 @@ fn drop_empty_ifs(statements: &mut Vec<Statement>) -> bool {
             match statement.kind {
                 LoweredStatement::If(mut plan) if plan.condition.effects().can_erase() => {
                     drop_empty_else(&mut plan);
-                    if plan.then_body.renders_empty() && matches!(plan.else_arm, ElseArm::None) {
+                    if plan.then_body.statements.is_empty()
+                        && matches!(plan.else_arm, ElseArm::None)
+                    {
                         changed = true;
                         if let Some(Definition { names, value }) = plan.initializer {
                             list.extend(discard_values(names.len(), value, line));
@@ -441,7 +439,6 @@ fn drop_empty_ifs(statements: &mut Vec<Statement>) -> bool {
                 kind @ LoweredStatement::If(_)
                 | kind @ LoweredStatement::Loop(_)
                 | kind @ LoweredStatement::Block(_)
-                | kind @ LoweredStatement::Body(_)
                 | kind @ LoweredStatement::Break(_)
                 | kind @ LoweredStatement::Continue(_)
                 | kind @ LoweredStatement::Const(_)
@@ -471,8 +468,8 @@ fn drop_empty_else_arms(statements: &mut Vec<Statement>) {
             if let LoweredStatement::If(plan) = &mut statement.kind {
                 drop_empty_else(plan);
                 if tests_a_flag(plan)
-                    && plan.then_body.renders_empty()
-                    && matches!(plan.else_arm, ElseArm::Else { .. })
+                    && plan.then_body.statements.is_empty()
+                    && matches!(plan.else_arm, ElseArm::Else(_))
                 {
                     flip_branches(plan);
                     plan.else_arm = ElseArm::None;

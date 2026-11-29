@@ -4,6 +4,7 @@ use crate::lookup::facts::value_layout::{FunctionLayout, ValueLayout};
 use crate::lookup::state::bindings::BindingValue;
 use crate::lowering::abi::coercion_plan::{CoercionPlan, LayoutChange};
 use crate::lowering::abi::go_result_wrapping::NilGuard;
+use crate::lowering::abi::layout_change::OptionSlot;
 use crate::lowering::definitions::interface_adapter::MethodUse;
 use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
 use crate::lowering::planner::queries::PlannerQueries;
@@ -445,8 +446,11 @@ impl PlannerQueries<'_, '_> {
         )?;
 
         let target_layout = self.facts.value_layout(result_ty, SlotOrigin::Lisette);
-        let CoercionPlan::Layout(LayoutChange::WrapNullableOption { payload, .. }) =
-            CoercionPlan::change(self, &source_layout, &target_layout)
+        let CoercionPlan::Layout(LayoutChange::WrapNilOption {
+            slot: OptionSlot::Value,
+            payload,
+            ..
+        }) = CoercionPlan::change(self, &source_layout, &target_layout)
         else {
             return None;
         };

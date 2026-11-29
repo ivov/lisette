@@ -8,4 +8,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·             ────┬───
    ·                 ╰── no such directive
    ╰────
-  help: `@rawgo` is the only directive · code: [parse.unknown_directive]
+  help: Lisette has no directives · code: [parse.unknown_directive]

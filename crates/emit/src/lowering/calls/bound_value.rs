@@ -10,146 +10,53 @@ use crate::lowering::calls::predicates::Polarity;
 use crate::lowering::calls::wrap_err::{WrapMessage, wrap_error};
 use crate::output::finish::cleanup::name_uses::NameUses;
 use crate::target::ir::bodies::{
-    Definition, ElseArm, ElseLayout, IfOrigin, IfPlan, LoweredBlock, LoweredStatement,
-    PairCondition, Statement, assign, define, define_many,
+    Definition, ElseArm, IfOrigin, IfPlan, LoweredBlock, LoweredStatement, PairCondition,
+    Statement, assign, define, define_many,
 };
 use crate::target::ir::go_expression::{GoBinaryOperator, GoUnaryOperator};
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
 
-pub(in crate::lowering) trait SlotPlacement {
-    type Initializer: Default;
-    type Condition;
-
-    fn opens_if(slot: &CommaOkValueSlot) -> bool;
-
-    fn binds_index_target() -> bool;
-
-    fn place(
-        opens_if: bool,
-        call: GoExpression,
-        define: impl FnOnce(GoExpression),
-    ) -> Self::Initializer;
-
-    fn condition(
-        initializer: &Self::Initializer,
-        names: impl FnOnce() -> Vec<GoIdentifier>,
-        test: GoExpression,
-    ) -> Self::Condition;
+pub(in crate::lowering) fn opens_if(slot: &CommaOkValueSlot) -> bool {
+    matches!(slot, CommaOkValueSlot::Arm(_) | CommaOkValueSlot::Unused)
 }
 
-pub(in crate::lowering) trait HeaderPlacement {
-    const BINDS_INDEX_TARGET: bool;
-}
-
-pub(in crate::lowering) trait PredicatePlacement: SlotPlacement {
-    fn test_slot() -> CommaOkValueSlot;
-}
-
-pub(in crate::lowering) struct InBranch;
-
-pub(in crate::lowering) struct InIfHeader;
-
-pub(in crate::lowering) struct InExpression;
-
-#[derive(Default)]
-pub(in crate::lowering) struct Placed;
-
-impl HeaderPlacement for InBranch {
-    const BINDS_INDEX_TARGET: bool = true;
-}
-
-impl HeaderPlacement for InIfHeader {
-    const BINDS_INDEX_TARGET: bool = false;
-}
-
-impl PredicatePlacement for InIfHeader {
-    fn test_slot() -> CommaOkValueSlot {
-        CommaOkValueSlot::Unused
-    }
-}
-
-impl PredicatePlacement for InExpression {
-    fn test_slot() -> CommaOkValueSlot {
-        CommaOkValueSlot::Discarded
-    }
-}
-
-impl<H: HeaderPlacement> SlotPlacement for H {
-    type Initializer = Option<GoExpression>;
-    type Condition = PairCondition;
-
-    fn opens_if(slot: &CommaOkValueSlot) -> bool {
-        matches!(slot, CommaOkValueSlot::Arm(_) | CommaOkValueSlot::Unused)
-    }
-
-    fn binds_index_target() -> bool {
-        H::BINDS_INDEX_TARGET
-    }
-
-    fn place(
-        opens_if: bool,
-        call: GoExpression,
-        define: impl FnOnce(GoExpression),
-    ) -> Self::Initializer {
-        if opens_if {
-            Some(call)
-        } else {
-            define(call);
-            None
-        }
-    }
-
-    fn condition(
-        initializer: &Self::Initializer,
-        names: impl FnOnce() -> Vec<GoIdentifier>,
-        test: GoExpression,
-    ) -> Self::Condition {
-        let initializer = initializer.as_ref().map(|call| Definition {
-            names: names(),
-            value: call.clone(),
-        });
-        PairCondition::initialized(initializer, test)
-    }
-}
-
-impl SlotPlacement for InExpression {
-    type Initializer = Placed;
-    type Condition = GoExpression;
-
-    fn opens_if(_: &CommaOkValueSlot) -> bool {
-        false
-    }
-
-    fn binds_index_target() -> bool {
-        false
-    }
-
-    fn place(_: bool, call: GoExpression, define: impl FnOnce(GoExpression)) -> Self::Initializer {
+fn place_call(
+    opens_if: bool,
+    call: GoExpression,
+    define: impl FnOnce(GoExpression),
+) -> Option<GoExpression> {
+    if opens_if {
+        Some(call)
+    } else {
         define(call);
-        Placed
-    }
-
-    fn condition(
-        _: &Self::Initializer,
-        _: impl FnOnce() -> Vec<GoIdentifier>,
-        test: GoExpression,
-    ) -> Self::Condition {
-        test
+        None
     }
 }
 
-pub(in crate::lowering) struct BoundValue<P: SlotPlacement = InBranch> {
+fn pair_condition(
+    initializer: &Option<GoExpression>,
+    names: impl FnOnce() -> Vec<GoIdentifier>,
+    test: GoExpression,
+) -> PairCondition {
+    let initializer = initializer.as_ref().map(|call| Definition {
+        names: names(),
+        value: call.clone(),
+    });
+    PairCondition::initialized(initializer, test)
+}
+
+pub(in crate::lowering) struct BoundValue {
     statements: Vec<Statement>,
-    source: BoundSource<P>,
+    source: BoundSource,
 }
 
-enum BoundSource<P: SlotPlacement> {
-    Pair(LoweredPair<P>),
+enum BoundSource {
+    Pair(LoweredPair),
     Nullable {
         value: GoIdentifier,
         nil_guard: NilGuard,
-        initializer_call: P::Initializer,
+        initializer_call: Option<GoExpression>,
     },
     Index {
         index: BoundsCheckedIndex,
@@ -161,16 +68,16 @@ enum BoundSource<P: SlotPlacement> {
     },
 }
 
-pub(in crate::lowering) struct BoundPair<P: SlotPlacement = InBranch> {
+pub(in crate::lowering) struct BoundPair {
     statements: Vec<Statement>,
-    pair: LoweredPair<P>,
+    pair: LoweredPair,
 }
 
-struct LoweredPair<P: SlotPlacement> {
+struct LoweredPair {
     value: PairValue,
     status: GoIdentifier,
     status_kind: PairStatusKind,
-    initializer_call: P::Initializer,
+    initializer_call: Option<GoExpression>,
     borrowed: bool,
     wraps: Vec<WrapMessage>,
 }
@@ -205,8 +112,8 @@ impl PairValue {
 pub(in crate::lowering) struct FailureBody(LoweredBlock);
 
 impl FailureBody {
-    pub(in crate::lowering) fn renders_empty(&self) -> bool {
-        self.0.renders_empty()
+    pub(in crate::lowering) fn is_empty(&self) -> bool {
+        self.0.statements.is_empty()
     }
 
     pub(in crate::lowering) fn ends_with_diverge(&self) -> bool {
@@ -215,13 +122,9 @@ impl FailureBody {
 }
 
 pub(in crate::lowering) enum Arms {
-    SuccessFirst {
-        success: LoweredBlock,
-        failure_layout: ElseLayout,
-    },
-    FailureFirst {
-        success: LoweredBlock,
-    },
+    SuccessFirst { success: LoweredBlock },
+    DivergingSuccess { success: LoweredBlock },
+    FailureFirst { success: LoweredBlock },
     FailureOnly,
 }
 
@@ -250,7 +153,7 @@ fn guarded_value(
     }
 }
 
-impl<P: SlotPlacement> LoweredPair<P> {
+impl LoweredPair {
     fn test(&self, polarity: Polarity) -> GoExpression {
         let status = status_test(&self.status, self.status_kind, polarity);
 
@@ -270,8 +173,8 @@ impl<P: SlotPlacement> LoweredPair<P> {
         }
     }
 
-    fn condition(&self, polarity: Polarity) -> P::Condition {
-        P::condition(
+    fn condition(&self, polarity: Polarity) -> PairCondition {
+        pair_condition(
             &self.initializer_call,
             || self.value.binding(&self.status),
             self.test(polarity),
@@ -316,7 +219,7 @@ impl<P: SlotPlacement> LoweredPair<P> {
     }
 }
 
-impl<P: SlotPlacement> BoundPair<P> {
+impl BoundPair {
     pub(super) fn place(
         mut statements: Vec<Statement>,
         value: PairValue,
@@ -325,7 +228,7 @@ impl<P: SlotPlacement> BoundPair<P> {
         call: GoExpression,
         opens_if: bool,
     ) -> Self {
-        let initializer_call = P::place(opens_if, call, |call| {
+        let initializer_call = place_call(opens_if, call, |call| {
             statements.push(define_many(value.binding(&status), call));
         });
         Self {
@@ -357,7 +260,7 @@ impl<P: SlotPlacement> BoundPair<P> {
                 },
                 status,
                 status_kind,
-                initializer_call: P::Initializer::default(),
+                initializer_call: None,
                 borrowed,
                 wraps: Vec::new(),
             },
@@ -381,15 +284,12 @@ impl<P: SlotPlacement> BoundPair<P> {
         self.pair.error_body(build)
     }
 
-    pub(in crate::lowering) fn into_value(self) -> BoundValue<P> {
+    pub(in crate::lowering) fn into_value(self) -> BoundValue {
         BoundValue {
             statements: self.statements,
             source: BoundSource::Pair(self.pair),
         }
     }
-}
-
-impl BoundPair {
     pub(in crate::lowering) fn propagate(
         self,
         mut exit: impl FnMut(GoExpression) -> (Vec<Statement>, Vec<GoExpression>),
@@ -424,7 +324,7 @@ impl BoundPair {
     }
 }
 
-impl<P: SlotPlacement> BoundValue<P> {
+impl BoundValue {
     pub(in crate::lowering) fn nullable(
         mut statements: Vec<Statement>,
         value: GoIdentifier,
@@ -432,7 +332,7 @@ impl<P: SlotPlacement> BoundValue<P> {
         call: GoExpression,
         opens_if: bool,
     ) -> Self {
-        let initializer_call = P::place(opens_if, call, |call| {
+        let initializer_call = place_call(opens_if, call, |call| {
             statements.push(define(value.clone(), call));
         });
         Self {
@@ -450,7 +350,6 @@ impl<P: SlotPlacement> BoundValue<P> {
         index: BoundsCheckedIndex,
         target: Option<GoIdentifier>,
     ) -> Self {
-        let target = target.filter(|_| P::binds_index_target());
         Self {
             statements,
             source: BoundSource::Index { index, target },
@@ -518,6 +417,14 @@ impl<P: SlotPlacement> BoundValue<P> {
         !matches!(self.source, BoundSource::Index { .. })
     }
 
+    pub(in crate::lowering) fn into_test(
+        self,
+        polarity: Polarity,
+    ) -> (Vec<Statement>, PairCondition) {
+        let condition = self.condition(polarity);
+        (self.statements, condition)
+    }
+
     fn late_binding(&self) -> Option<Statement> {
         let BoundSource::Index {
             index,
@@ -530,8 +437,8 @@ impl<P: SlotPlacement> BoundValue<P> {
         Some(define(target.clone(), index.element()))
     }
 
-    fn condition(&self, polarity: Polarity) -> P::Condition {
-        let plain = |test: GoExpression| P::condition(&P::Initializer::default(), Vec::new, test);
+    fn condition(&self, polarity: Polarity) -> PairCondition {
+        let plain = |test: GoExpression| PairCondition::initialized(None, test);
         match &self.source {
             BoundSource::Pair(pair) => pair.condition(polarity),
             BoundSource::Nullable {
@@ -544,7 +451,7 @@ impl<P: SlotPlacement> BoundValue<P> {
                     Polarity::Positive => nil_guard.non_nil_condition(tested),
                     Polarity::Negated => nil_guard.nil_condition(tested),
                 };
-                P::condition(initializer_call, || vec![value.clone()], test)
+                pair_condition(initializer_call, || vec![value.clone()], test)
             }
             BoundSource::Index { index, .. } => plain(index.condition(polarity)),
             BoundSource::Found { flag, .. } if polarity == Polarity::Positive => {
@@ -556,9 +463,6 @@ impl<P: SlotPlacement> BoundValue<P> {
             )),
         }
     }
-}
-
-impl BoundValue {
     pub(in crate::lowering) fn failure_body(
         &self,
         build: impl FnOnce() -> LoweredBlock,
@@ -588,26 +492,27 @@ impl BoundValue {
         let late = self.late_binding();
         let FailureBody(failure) = failure;
         let (plan, after) = match arms {
-            Arms::SuccessFirst {
-                success,
-                failure_layout,
-            } => {
-                let else_arm = match failure_layout {
-                    ElseLayout::Block => ElseArm::block(failure),
-                    ElseLayout::Inline => ElseArm::inline(failure),
-                };
+            Arms::SuccessFirst { success } => {
                 let test = self.condition(Polarity::Positive);
                 let success = after_late_binding(late, success);
-                (IfPlan::pair_if(test, success, else_arm, origin), None)
+                let else_arm = ElseArm::block(failure);
+                (IfPlan::pair_if(test, success, else_arm, origin), Vec::new())
+            }
+            Arms::DivergingSuccess { success } => {
+                let test = self.condition(Polarity::Positive);
+                let success = after_late_binding(late, success);
+                let plan = IfPlan::pair_if(test, success, ElseArm::None, origin);
+                (plan, failure.statements)
             }
             Arms::FailureFirst { success } => {
                 let test = self.condition(Polarity::Negated);
                 let else_arm = ElseArm::block(after_late_binding(late, success));
-                (IfPlan::pair_if(test, failure, else_arm, origin), None)
+                (IfPlan::pair_if(test, failure, else_arm, origin), Vec::new())
             }
             Arms::FailureOnly => {
                 let test = self.condition(Polarity::Negated);
-                (IfPlan::pair_if(test, failure, ElseArm::None, origin), late)
+                let plan = IfPlan::pair_if(test, failure, ElseArm::None, origin);
+                (plan, late.into_iter().collect())
             }
         };
         let Self {
@@ -627,14 +532,4 @@ fn after_late_binding(late: Option<Statement>, success: LoweredBlock) -> Lowered
     let mut statements = vec![late];
     statements.extend(success.statements);
     LoweredBlock { statements }
-}
-
-impl<P: PredicatePlacement> BoundValue<P> {
-    pub(in crate::lowering) fn into_test(
-        self,
-        polarity: Polarity,
-    ) -> (Vec<Statement>, P::Condition) {
-        let condition = self.condition(polarity);
-        (self.statements, condition)
-    }
 }

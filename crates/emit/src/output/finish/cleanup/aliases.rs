@@ -142,7 +142,6 @@ fn replace_only_read(
         LoweredStatement::If(_)
         | LoweredStatement::Loop(_)
         | LoweredStatement::Block(_)
-        | LoweredStatement::Body(_)
         | LoweredStatement::Break(_)
         | LoweredStatement::Continue(_)
         | LoweredStatement::Const(_)
@@ -239,13 +238,6 @@ fn analyze(node: &GoExpressionNode, temp: &GoIdentifier) -> Analysis {
             ordered: reads == 0,
         };
     }
-    if let GoExpressionNode::Verbatim(_) = node {
-        return Analysis {
-            reads: 0,
-            works: true,
-            ordered: true,
-        };
-    }
     let temp_id = temp.id().expect("a resolved local has an ID");
     let identity_read = match node {
         GoExpressionNode::AddressOf(operand) | GoExpressionNode::Slice { base: operand, .. } => {
@@ -273,7 +265,6 @@ fn analyze(node: &GoExpressionNode, temp: &GoIdentifier) -> Analysis {
         | GoExpressionNode::Conversion { .. }
         | GoExpressionNode::Spread(_)
         | GoExpressionNode::FunctionLiteral { .. }
-        | GoExpressionNode::Verbatim(_)
         | GoExpressionNode::Unreachable => false,
     };
 

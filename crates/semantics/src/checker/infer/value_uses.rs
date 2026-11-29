@@ -285,11 +285,16 @@ impl InferCtx<'_> {
             });
         }
         for mismatch in mismatches {
-            self.sink.push(diagnostics::infer::no_go_conversion(
-                &mismatch.slot.to_string(),
-                &mismatch.source.to_string(),
-                mismatch.span,
-            ));
+            let expected = mismatch.slot.to_string();
+            let found = mismatch.source.to_string();
+            self.sink.push(match (&mismatch.source, &mismatch.slot) {
+                (Type::Function(source), Type::Function(slot))
+                    if source.return_type.is_never() && !slot.return_type.is_never() =>
+                {
+                    diagnostics::infer::never_function_value(&expected, &found, mismatch.span)
+                }
+                _ => diagnostics::infer::no_go_conversion(&expected, &found, mismatch.span),
+            });
         }
         for (span, reason) in failures {
             self.sink
@@ -1089,8 +1094,7 @@ impl Finalizer<'_> {
             | Expression::Struct { .. }
             | Expression::TypeAlias { .. }
             | Expression::VariableDeclaration { .. }
-            | Expression::PackageImport { .. }
-            | Expression::RawGo { .. } => {}
+            | Expression::PackageImport { .. } => {}
         }
     }
 
@@ -1217,13 +1221,6 @@ impl Finalizer<'_> {
                     target_interface: store.is_interface(&slot).then(|| slot.clone()),
                     witness,
                 }))
-            }
-            (Type::Function(source_function), Type::Function(slot_function))
-                if source_function.return_type.is_never()
-                    && !slot_function.return_type.is_never()
-                    && same_parameters(store, source_function, slot_function) =>
-            {
-                Adaptation::DivergingFunction
             }
             // The cast operation converts its operand to the cast type.
             _ if is_cast => Adaptation::Identity,

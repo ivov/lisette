@@ -5,6 +5,7 @@ use crate::target::names::packages::PackageUse;
 use crate::target::types::go_type::{ChannelDirection, GoType, is_prelude_type};
 use crate::target::types::return_abi::CallableReturnAbi;
 use syntax::program::DefinitionBody;
+use syntax::program::GoOptionRepresentation;
 use syntax::program::SlotOrigin;
 use syntax::program::{GO_IMPORT_PREFIX, NativeTypeKind, strip_go_prefix, strip_prelude_prefix};
 use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
@@ -12,8 +13,17 @@ use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
 impl ValueLayout {
     pub(in crate::lowering) fn go_type(&self, planner: &PlannerQueries<'_, '_>) -> GoType {
         match self {
-            Self::NullableOption { payload, .. } => payload.go_type(planner),
-            Self::PointerOption { payload, .. } => GoType::pointer_to(&payload.go_type(planner)),
+            Self::Option {
+                representation,
+                payload,
+                ..
+            } => match representation {
+                GoOptionRepresentation::Tagged => {
+                    GoType::prelude("Option", &[payload.go_type(planner)])
+                }
+                GoOptionRepresentation::Nullable => payload.go_type(planner),
+                GoOptionRepresentation::Pointer => GoType::pointer_to(&payload.go_type(planner)),
+            },
             Self::Reference { pointee, .. } => GoType::pointer_to(&pointee.go_type(planner)),
             Self::Slice { element, .. } => GoType::slice_of(&element.go_type(planner)),
             Self::Map { key, value, .. } => {
@@ -39,9 +49,6 @@ impl ValueLayout {
                 } else {
                     layout.go_type(planner)
                 }
-            }
-            Self::TaggedOption { payload, .. } => {
-                GoType::prelude("Option", &[payload.go_type(planner)])
             }
             Self::Fallible {
                 kind,

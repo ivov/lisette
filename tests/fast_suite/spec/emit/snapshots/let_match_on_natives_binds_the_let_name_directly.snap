@@ -36,17 +36,10 @@ func lookup(m map[string]int, k string) int {
 }
 
 func firstEven(nums []int) int {
-	var n int
-	found := false
-	for _, n2 := range nums {
-		if n2%2 == 0 {
-			n = n2
-			found = true
-			break
+	for _, n := range nums {
+		if n%2 == 0 {
+			return n + 1
 		}
 	}
-	if !found {
-		return -1
-	}
-	return n + 1
+	return -1
 }

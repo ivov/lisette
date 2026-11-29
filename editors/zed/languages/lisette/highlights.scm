@@ -257,10 +257,6 @@
 ; Mutability
 (mutable_specifier) @keyword.modifier
 
-; Directives
-(rawgo_directive
-  "@rawgo" @keyword)
-
 ; Identifiers that look like constructors (uppercase first letter)
 ((identifier) @constructor
   (#match? @constructor "^[A-Z]"))

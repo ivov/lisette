@@ -36,7 +36,7 @@ impl Planner<'_> {
         expression: &Expression,
     ) -> Vec<Statement> {
         let mut block = LoweredBlock {
-            statements: vec![self.lower_never_effects(expression)],
+            statements: self.lower_never_effects(expression),
         };
         if !block.ends_with_diverge() {
             block
@@ -46,7 +46,7 @@ impl Planner<'_> {
         block.statements
     }
 
-    fn lower_never_effects(&mut self, expression: &Expression) -> Statement {
+    fn lower_never_effects(&mut self, expression: &Expression) -> Vec<Statement> {
         let Some(site) = CallSite::of(expression) else {
             if runs_as_never_statement(expression) {
                 return self.lower_statement(expression);
@@ -54,7 +54,7 @@ impl Planner<'_> {
             let (statements, _) = self
                 .plan_operand_shape(expression, ExpressionContext::value())
                 .into_parts();
-            return LoweredStatement::Body(LoweredBlock { statements }).into();
+            return statements;
         };
 
         let plan = self.plan_call_value(site, site.ty, ExpressionContext::value());
@@ -62,13 +62,9 @@ impl Planner<'_> {
             with_source_positions(&self.facts, &written_span(expression), plan)
                 .into_setup_and_value();
         if let Some(call) = call {
-            statements.push(diverging_statement(call));
+            statements.extend(diverging_statement(call));
         }
-        directed_at(
-            &self.facts,
-            expression,
-            LoweredStatement::Body(LoweredBlock { statements }),
-        )
+        directed_at(&self.facts, expression, statements)
     }
 }
 

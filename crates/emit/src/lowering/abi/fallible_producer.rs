@@ -3,15 +3,12 @@ use crate::lookup::facts::component_uses::ValueDemand;
 use crate::lookup::state::bindings::{ComponentBinding, ComponentKind};
 use crate::lowering::abi::go_result_wrapping::NilGuard;
 use crate::lowering::abi::go_returns::multi_value_return;
-use crate::lowering::calls::bound_value::{
-    BoundPair, BoundValue, PredicatePlacement, SlotPlacement,
-};
+use crate::lowering::calls::bound_value::{BoundPair, BoundValue, opens_if};
 use crate::lowering::calls::bounds_checks::IndexSite;
 use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::comma_ok::{
     CommaOkSource, CommaOkValueSlot, PlainCommaOk, PlainPairKind, StatementSlot,
 };
-use crate::lowering::calls::predicates::Polarity;
 use crate::lowering::calls::slice_loop::{FindLoop, FoundSink};
 use crate::lowering::calls::wrap_err::FusedCall;
 use crate::lowering::control_flow::try_recover_blocks::TryBlockPairPlan;
@@ -76,15 +73,13 @@ pub(in crate::lowering) enum OptionFusePlan<'a> {
 }
 
 impl OptionFusePlan<'_> {
-    pub(in crate::lowering) fn bind<P: SlotPlacement>(
+    pub(in crate::lowering) fn bind(
         self,
         planner: &mut Planner<'_>,
         slot: CommaOkValueSlot,
-    ) -> BoundValue<P> {
+    ) -> BoundValue {
         match self {
-            Self::Bound(components) => planner
-                .bind_component_pair::<P>(components, slot)
-                .into_value(),
+            Self::Bound(components) => planner.bind_component_pair(components, slot).into_value(),
             Self::CommaOk { subject, source } => planner.bind_comma_ok_pair(subject, source, slot),
             Self::Nullable { subject, nil_guard } => {
                 planner.bind_nullable_pair(subject, nil_guard, slot)
@@ -122,12 +117,12 @@ impl<'a> ResultFusePlan<'a> {
         matches!(self.shape, LoweredReturnAbi::Result { .. })
     }
 
-    pub(in crate::lowering) fn bind<P: SlotPlacement>(
+    pub(in crate::lowering) fn bind(
         self,
         planner: &mut Planner<'_>,
         slot: CommaOkValueSlot,
         error_name: Option<&SourceName>,
-    ) -> BoundPair<P> {
+    ) -> BoundPair {
         let carries_value = self.carries_payload();
         match self.source {
             ResultFuseSource::Bound(components) => planner.bind_component_pair(components, slot),
@@ -161,25 +156,16 @@ pub(in crate::lowering) struct GuardedPayload {
 }
 
 impl<'a> FallibleProducer<'a> {
-    pub(in crate::lowering) fn bind_slot<P: SlotPlacement>(
+    pub(in crate::lowering) fn bind_slot(
         self,
         planner: &mut Planner<'_>,
         slot: CommaOkValueSlot,
-    ) -> BoundValue<P> {
+    ) -> BoundValue {
         match self {
             Self::Result(producer) => producer.bind(planner, slot, None).into_value(),
             Self::Option(producer) => producer.bind(planner, slot),
             Self::TryBlock(producer) => producer.bind(planner, slot),
         }
-    }
-
-    pub(in crate::lowering) fn bind_test<P: PredicatePlacement>(
-        self,
-        planner: &mut Planner<'_>,
-        polarity: Polarity,
-    ) -> (Vec<Statement>, P::Condition) {
-        self.bind_slot::<P>(planner, P::test_slot())
-            .into_test(polarity)
     }
 
     pub(in crate::lowering) fn payload(
@@ -257,12 +243,12 @@ impl ComponentSource<'_> {
 }
 
 impl<'p> Planner<'p> {
-    fn bind_nullable_pair<P: SlotPlacement>(
+    fn bind_nullable_pair(
         &mut self,
         subject: NullableSource<'_>,
         nil_guard: NilGuard,
         slot: CommaOkValueSlot,
-    ) -> BoundValue<P> {
+    ) -> BoundValue {
         let value = match subject {
             NullableSource::Field(field) => self.plan_raw_nullable_field(field),
             NullableSource::Call(site) => {
@@ -270,7 +256,7 @@ impl<'p> Planner<'p> {
             }
         };
         let (statements, call) = value.into_parts();
-        let opens_if = P::opens_if(&slot);
+        let opens_if = opens_if(&slot);
         let value = match slot {
             CommaOkValueSlot::Named(name) | CommaOkValueSlot::Arm(name) => name,
             CommaOkValueSlot::Temp | CommaOkValueSlot::Discarded | CommaOkValueSlot::Unused => {
@@ -281,11 +267,7 @@ impl<'p> Planner<'p> {
         BoundValue::nullable(statements, value, nil_guard, call, opens_if)
     }
 
-    fn bind_found_pair<P: SlotPlacement>(
-        &mut self,
-        search: FindLoop<'_>,
-        slot: CommaOkValueSlot,
-    ) -> BoundValue<P> {
+    fn bind_found_pair(&mut self, search: FindLoop<'_>, slot: CommaOkValueSlot) -> BoundValue {
         let value = match slot {
             CommaOkValueSlot::Named(name) => Some(name),
             CommaOkValueSlot::Arm(name) => {

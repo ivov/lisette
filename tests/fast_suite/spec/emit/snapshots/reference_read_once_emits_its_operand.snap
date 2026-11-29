@@ -32,6 +32,5 @@ func test(r *Point) int {
 	p := Point{x: 1}
 	p.bump()
 	copy := p
-	same := r
-	return copy.x + p.x + same.x
+	return copy.x + p.x + r.x
 }

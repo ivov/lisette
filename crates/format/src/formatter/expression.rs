@@ -138,7 +138,6 @@ impl<'a> Formatter<'a> {
             Expression::Select { arms, span, .. } => self.select(arms, span),
             Expression::Propagate { expression, .. } => self.propagate_(expression),
             Expression::Reference { expression, .. } => self.ref_(expression),
-            Expression::RawGo { text, .. } => Self::raw_go(text),
 
             Expression::TryBlock { items, span, .. } => self.try_block(items, span),
             Expression::RecoverBlock { items, span, .. } => self.recover_block(items, span),
@@ -1097,12 +1096,6 @@ impl<'a> Formatter<'a> {
 
     fn ref_(&mut self, expression: &'a Expression) -> Document<'a> {
         Document::str("&").append(self.expression(expression))
-    }
-
-    fn raw_go(text: &'a str) -> Document<'a> {
-        Document::str("@rawgo(\"")
-            .append(Document::str(text))
-            .append("\")")
     }
 }
 

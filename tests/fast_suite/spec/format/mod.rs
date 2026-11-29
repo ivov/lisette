@@ -1085,11 +1085,6 @@ fn return_unit() {
 }
 
 #[test]
-fn rawgo_simple() {
-    assert_format_snapshot!("fn test() { @rawgo(\"fmt.Println()\") }");
-}
-
-#[test]
 fn select_simple() {
     assert_format_snapshot!(
         "fn test() {\n    select {\n        let x = rx.Receive() => handle(x),\n        _ => default(),\n    }\n}"

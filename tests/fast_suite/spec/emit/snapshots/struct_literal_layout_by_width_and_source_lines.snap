@@ -44,8 +44,7 @@ func main() {
 			return 1
 		},
 		func() int {
-			n := 2
-			return n
+			return 2
 		},
 	}
 	fmt.Println(atLimit, overLimit, writtenOnLines, len(withClosure))

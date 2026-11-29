@@ -99,11 +99,6 @@ struct RegularCallParts {
     constant_result: Option<ConstantKind>,
 }
 
-enum FmtArgument {
-    Sprintf,
-    Sprint,
-}
-
 enum FmtPrint {
     Print,
     Println,
@@ -467,33 +462,12 @@ impl<'a> PlannerQueries<'_, 'a> {
             .can_change(self.place_read_stability(function))
     }
 
-    fn classify_fmt_argument(&self, expression: &Expression) -> Option<FmtArgument> {
-        if let Expression::Literal {
-            literal: Literal::FormatString(parts),
-            ..
-        } = expression
-        {
-            return format_string_lowers_to_sprintf(self.facts, parts)
-                .then_some(FmtArgument::Sprintf);
-        }
-        let Expression::Call {
-            expression: callee,
-            args: arguments,
-            spread,
-            ..
-        } = expression
-        else {
-            return None;
-        };
-        match (
-            self.facts.checked(callee).callee().definition(),
-            arguments.as_slice(),
-            spread,
-        ) {
-            (Some("go:fmt.Sprintf"), _, _) => Some(FmtArgument::Sprintf),
-            (Some("go:fmt.Sprint"), [_], None) => Some(FmtArgument::Sprint),
-            _ => None,
-        }
+    fn is_sprintf_format_string(&self, expression: &Expression) -> bool {
+        matches!(
+            expression,
+            Expression::Literal { literal: Literal::FormatString(parts), .. }
+                if format_string_lowers_to_sprintf(self.facts, parts)
+        )
     }
 
     fn collapse_fmt_print(
@@ -507,34 +481,22 @@ impl<'a> PlannerQueries<'_, 'a> {
             return None;
         };
 
-        match self.classify_fmt_argument(arg_expression)? {
-            FmtArgument::Sprintf => {
-                let mut inner = call_arguments_of(argument.node(), "Sprintf")?.to_vec();
-                if let FmtPrint::Println = print {
-                    let Some(GoExpressionNode::Literal(GoLiteral::Token(format))) =
-                        inner.first_mut().map(AsMut::as_mut)
-                    else {
-                        return None;
-                    };
-                    let close_quote = find_go_string_literal_close(format)?;
-                    format.insert_str(close_quote, "\\n");
-                }
-                Some(GoExpression::call(
-                    GoExpression::generated(GeneratedPackage::Fmt, "Printf"),
-                    inner.into_iter().map(GoExpression::from_operand).collect(),
-                ))
-            }
-            FmtArgument::Sprint => {
-                let inner = call_arguments_of(argument.node(), "Sprint")?;
-                Some(GoExpression::call(
-                    callee.clone(),
-                    inner
-                        .iter()
-                        .cloned()
-                        .map(GoExpression::from_operand)
-                        .collect(),
-                ))
-            }
+        if !self.is_sprintf_format_string(arg_expression) {
+            return None;
         }
+        let mut inner = call_arguments_of(argument.node(), "Sprintf")?.to_vec();
+        if let FmtPrint::Println = print {
+            let Some(GoExpressionNode::Literal(GoLiteral::Token(format))) =
+                inner.first_mut().map(AsMut::as_mut)
+            else {
+                return None;
+            };
+            let close_quote = find_go_string_literal_close(format)?;
+            format.insert_str(close_quote, "\\n");
+        }
+        Some(GoExpression::call(
+            GoExpression::generated(GeneratedPackage::Fmt, "Printf"),
+            inner.into_iter().map(GoExpression::from_operand).collect(),
+        ))
     }
 }

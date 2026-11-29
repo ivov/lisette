@@ -11,6 +11,5 @@ package main
 
 func f() *struct{} {
 	ref := struct{}{}
-	p := &ref
-	return p
+	return &ref
 }

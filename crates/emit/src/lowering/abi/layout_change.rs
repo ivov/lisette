@@ -92,16 +92,19 @@ impl Planner<'_> {
             return None;
         };
         let (payload, pointee) = match &change {
-            LayoutChange::UnwrapNullableOption { payload, .. } => (payload, None),
-            LayoutChange::UnwrapPointerOption {
+            LayoutChange::UnwrapNilOption {
+                slot: OptionSlot::Value,
+                payload,
+                ..
+            } => (payload, None),
+            LayoutChange::UnwrapNilOption {
+                slot: OptionSlot::Pointer,
                 payload,
                 target_payload,
-                ..
             } => (payload, Some(target_payload)),
             LayoutChange::Identity
             | LayoutChange::Conversion { .. }
-            | LayoutChange::WrapNullableOption { .. }
-            | LayoutChange::WrapPointerOption { .. }
+            | LayoutChange::WrapNilOption { .. }
             | LayoutChange::Reference { .. }
             | LayoutChange::Function { .. }
             | LayoutChange::NilablePayload { .. }
@@ -113,7 +116,11 @@ impl Planner<'_> {
             return Some(ValuePlan::nil());
         }
         let inner = some_literal_argument(expression)?;
-        if let LayoutChange::UnwrapNullableOption { target_payload, .. } = &change
+        if let LayoutChange::UnwrapNilOption {
+            slot: OptionSlot::Value,
+            target_payload,
+            ..
+        } = &change
             && let Some(plan) = self.try_plan_go_slot_payload(inner, target_payload)
         {
             return Some(plan);
@@ -279,49 +286,20 @@ impl Planner<'_> {
                 let target = target.go_type(&self.queries());
                 GoExpression::conversion(target, value)
             }
-            LayoutChange::UnwrapNullableOption {
+            LayoutChange::UnwrapNilOption {
+                slot,
                 target_payload,
                 payload,
-                ..
             } => {
                 let slot_type = target_payload.go_type(&self.queries());
-                self.plan_option_payload_wrap(
-                    statements,
-                    value,
-                    &slot_type,
-                    payload,
-                    OptionSlot::Value,
-                )
-            }
-            LayoutChange::UnwrapPointerOption {
-                target_payload,
-                payload,
-                ..
-            } => {
-                let slot_type = target_payload.go_type(&self.queries());
-                let slot_type = GoType::pointer_to(&slot_type);
-                self.plan_option_payload_wrap(
-                    statements,
-                    value,
-                    &slot_type,
-                    payload,
-                    OptionSlot::Pointer,
-                )
-            }
-            LayoutChange::WrapNullableOption {
-                target,
-                target_payload,
-                payload,
-            } => {
-                let wrap = NilableOptionWrap {
-                    target,
-                    target_payload,
-                    payload,
-                    slot: OptionSlot::Value,
+                let slot_type = match slot {
+                    OptionSlot::Value => slot_type,
+                    OptionSlot::Pointer => GoType::pointer_to(&slot_type),
                 };
-                self.plan_nilable_option_wrap(statements, value, wrap)
+                self.plan_option_payload_wrap(statements, value, &slot_type, payload, *slot)
             }
-            LayoutChange::WrapPointerOption {
+            LayoutChange::WrapNilOption {
+                slot,
                 target,
                 target_payload,
                 payload,
@@ -330,7 +308,7 @@ impl Planner<'_> {
                     target,
                     target_payload,
                     payload,
-                    slot: OptionSlot::Pointer,
+                    slot: *slot,
                 };
                 self.plan_nilable_option_wrap(statements, value, wrap)
             }
@@ -584,36 +562,15 @@ impl Planner<'_> {
         source_layout: &ValueLayout,
     ) -> LoweredBlock {
         match change {
-            LayoutChange::UnwrapNullableOption { payload, .. } => self.unwrap_option_element_body(
-                slot,
-                element,
+            LayoutChange::UnwrapNilOption {
+                slot: option_slot,
                 payload,
-                OptionSlot::Value,
-                source_layout,
-            ),
-            LayoutChange::UnwrapPointerOption { payload, .. } => self.unwrap_option_element_body(
-                slot,
-                element,
-                payload,
-                OptionSlot::Pointer,
-                source_layout,
-            ),
-            LayoutChange::WrapNullableOption {
-                target,
-                target_payload,
-                payload,
+                ..
             } => {
-                let wrap = NilableOptionWrap {
-                    target,
-                    target_payload,
-                    payload,
-                    slot: OptionSlot::Value,
-                };
-                LoweredBlock {
-                    statements: vec![self.wrap_nilable_into(slot, element, wrap).into()],
-                }
+                self.unwrap_option_element_body(slot, element, payload, *option_slot, source_layout)
             }
-            LayoutChange::WrapPointerOption {
+            LayoutChange::WrapNilOption {
+                slot: option_slot,
                 target,
                 target_payload,
                 payload,
@@ -622,7 +579,7 @@ impl Planner<'_> {
                     target,
                     target_payload,
                     payload,
-                    slot: OptionSlot::Pointer,
+                    slot: *option_slot,
                 };
                 LoweredBlock {
                     statements: vec![self.wrap_nilable_into(slot, element, wrap).into()],
@@ -742,7 +699,6 @@ impl Planner<'_> {
             | GoExpressionNode::Conversion { .. }
             | GoExpressionNode::Spread(_)
             | GoExpressionNode::FunctionLiteral { .. }
-            | GoExpressionNode::Verbatim(_)
             | GoExpressionNode::Unreachable => false,
         };
         if let GoExpressionNode::Instantiation { base, .. } = value.node() {
@@ -830,14 +786,14 @@ impl Planner<'_> {
         if source.result_layout.logical_type().is_never()
             && target.return_abi() != CallableReturnAbi::Void
         {
-            statements.push(effect_statement(call));
+            statements.extend(effect_statement(call));
             statements.push(LoweredStatement::UnreachablePanic.into());
             return;
         }
         if source.return_abi() == CallableReturnAbi::Void
             && target.return_abi() != CallableReturnAbi::Void
         {
-            statements.push(effect_statement(call));
+            statements.extend(effect_statement(call));
             statements.push(plain_return(GoExpression::unit()));
             return;
         }
@@ -901,7 +857,8 @@ impl Planner<'_> {
         let raw = self.hoist_temp(statements, "raw", call);
         let raw = GoExpression::identifier(raw);
         let value = match &change {
-            LayoutChange::WrapNullableOption {
+            LayoutChange::WrapNilOption {
+                slot: OptionSlot::Value,
                 target,
                 target_payload,
                 payload,
@@ -911,10 +868,8 @@ impl Planner<'_> {
             }
             LayoutChange::Identity
             | LayoutChange::Conversion { .. }
-            | LayoutChange::UnwrapNullableOption { .. }
-            | LayoutChange::UnwrapPointerOption { .. }
-            | LayoutChange::WrapNullableOption { .. }
-            | LayoutChange::WrapPointerOption { .. }
+            | LayoutChange::UnwrapNilOption { .. }
+            | LayoutChange::WrapNilOption { .. }
             | LayoutChange::Reference { .. }
             | LayoutChange::Function { .. }
             | LayoutChange::NilablePayload { .. }
@@ -1030,9 +985,9 @@ impl Planner<'_> {
                 let value = self.plan_layout_change(statements, call, &change);
                 statements.push(plain_return(value));
             }
-            (ReturnLayout::Value(_), _) => statements.push(effect_statement(call)),
+            (ReturnLayout::Value(_), _) => statements.extend(effect_statement(call)),
             (_, target_returns) => {
-                statements.push(effect_statement(call));
+                statements.extend(effect_statement(call));
                 if matches!(target_returns, ReturnLayout::Value(_)) {
                     statements.push(if source.result_layout.logical_type().is_never() {
                         LoweredStatement::UnreachablePanic.into()
@@ -1301,14 +1256,7 @@ impl PlannerQueries<'_, '_> {
                 ValueLayout::Fallible { error: source, .. },
                 ValueLayout::Fallible { error: target, .. },
             ) => self.resolve_layout_change(source, target),
-            (
-                ValueLayout::TaggedOption { .. }
-                | ValueLayout::NullableOption { .. }
-                | ValueLayout::PointerOption { .. },
-                ValueLayout::TaggedOption { .. }
-                | ValueLayout::NullableOption { .. }
-                | ValueLayout::PointerOption { .. },
-            ) => LayoutChange::Identity,
+            (ValueLayout::Option { .. }, ValueLayout::Option { .. }) => LayoutChange::Identity,
             (source, target) => {
                 panic!("internal error: no error layout rule changes {source:?} into {target:?}")
             }

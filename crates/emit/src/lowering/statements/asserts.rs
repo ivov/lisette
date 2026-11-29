@@ -87,7 +87,7 @@ impl Planner<'_> {
         let test = LoweredStatement::If(IfPlan::plain(
             failure_condition,
             LoweredBlock {
-                statements: vec![effect_statement(fail)],
+                statements: effect_statement(fail).into_iter().collect(),
             },
             ElseArm::None,
         ));
@@ -129,7 +129,7 @@ impl Planner<'_> {
         call: TestLogCall<'_>,
     ) -> LoweredStatement {
         let (mut statements, call) = self.plan_test_log_call(call);
-        statements.push(effect_statement(call));
+        statements.extend(effect_statement(call));
         LoweredStatement::Block(LoweredBlock { statements })
     }
 

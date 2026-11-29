@@ -15,6 +15,5 @@ func test(opt lisette.Option[int]) int {
 	if opt.Tag != lisette.OptionSome {
 		return 0
 	}
-	x := opt.SomeVal
-	return x
+	return opt.SomeVal
 }

@@ -522,12 +522,7 @@ fn read_seeds() -> Vec<Seed> {
             sources.push(as_script(&wrap(&source)));
         }
     }
-    // Go receives `@rawgo` text as written, so its mutants test nothing in emit.
-    sources
-        .into_iter()
-        .filter(|source| !source.contains("@rawgo"))
-        .filter_map(make_seed)
-        .collect()
+    sources.into_iter().filter_map(make_seed).collect()
 }
 
 fn environment_number(name: &str, default: u64) -> u64 {

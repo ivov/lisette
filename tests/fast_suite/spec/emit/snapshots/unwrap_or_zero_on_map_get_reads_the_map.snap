@@ -46,8 +46,7 @@ func label(names map[int]string, id int) string {
 }
 
 func enabled(flags map[string]bool, key string) bool {
-	on := flags[key]
-	return on
+	return flags[key]
 }
 
 func weight(weights map[string]float64, key string) float64 {

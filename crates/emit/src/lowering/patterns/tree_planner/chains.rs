@@ -54,7 +54,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
         } else {
             Divergence::FallsThrough
         };
-        let trailing = match tail {
+        let (trailing, following) = match tail {
             ChainTail::LastTest => match &tests[regular_len].arm {
                 ChainArm::Leaf(leaf) => {
                     self.lower_leaf_else_or_flat(leaf, &chain_ctx, all_divergence)
@@ -68,18 +68,20 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
             ChainTail::Catchall(catchall) => {
                 self.lower_leaf_else_or_flat(catchall, &chain_ctx, all_divergence)
             }
-            ChainTail::Open => ElseArm::None,
+            ChainTail::Open => (ElseArm::None, Vec::new()),
         };
 
         if branches.is_empty() {
             match trailing {
-                ElseArm::Else { body, .. } => statements.extend(body.statements),
+                ElseArm::Else(body) => statements.extend(body.statements),
                 ElseArm::ElseIf(plan) => statements.push(LoweredStatement::If(*plan).into()),
                 ElseArm::None => {}
             }
+            statements.extend(following);
             return;
         }
         statements.push(LoweredStatement::If(build_chain_plan(branches, trailing)).into());
+        statements.extend(following);
     }
 
     fn lower_chain_branches(

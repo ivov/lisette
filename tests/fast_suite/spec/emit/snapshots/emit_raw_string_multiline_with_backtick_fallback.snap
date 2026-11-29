@@ -11,6 +11,5 @@ description: |
 package main
 
 func test() string {
-	s := "first `tick\nsecond"
-	return s
+	return "first `tick\nsecond"
 }

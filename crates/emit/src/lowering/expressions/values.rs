@@ -123,7 +123,7 @@ impl Planner<'_> {
             .plan_unconverted_value(expression, context)
             .settle_observable_value(|setup, call| {
                 if let Some(call) = call {
-                    setup.push(effect_statement(call));
+                    setup.extend(effect_statement(call));
                 }
                 self.unit_value(Some(expression), context.expected_slot_type())
             });
@@ -199,10 +199,6 @@ impl Planner<'_> {
                     CallSite::of(expression).expect("internal error: a call has a call site");
                 self.plan_call_value(site, ty, ctx)
             }
-            Expression::RawGo { text, .. } if text.is_empty() => {
-                ValuePlan::without_value(Vec::new())
-            }
-            Expression::RawGo { text, .. } => ValuePlan::verbatim(text.clone()),
             Expression::Unit { .. } => {
                 ValuePlan::computed(Vec::new(), self.unit_value(Some(expression), None))
             }
@@ -228,10 +224,7 @@ impl Planner<'_> {
                 compound_operator,
                 ..
             } => {
-                let setup = vec![
-                    self.build_assignment_plan(target, value, compound_operator.as_ref())
-                        .into(),
-                ];
+                let setup = self.build_assignment_plan(target, value, compound_operator.as_ref());
                 ValuePlan::computed(setup, self.unit_value(Some(expression), None))
             }
             Expression::Assert {
@@ -390,7 +383,7 @@ impl Planner<'_> {
             let operand = self.plan_operand(inner, ExpressionContext::value());
             return operand.settle_observable_value(|setup, value_operand| {
                 if let Some(value_operand) = value_operand {
-                    setup.push(effect_statement(value_operand));
+                    setup.extend(effect_statement(value_operand));
                 }
                 let unit = self.unit_value(Some(inner), None);
                 let temp = self.hoist_temp(setup, "ref", unit);
@@ -522,10 +515,10 @@ impl Planner<'_> {
 
         let mut statements = Vec::new();
         if let Some(inner) = inner {
-            statements.push(if self.facts.resolves_to_unit(&expression.get_type()) {
+            statements.extend(if self.facts.resolves_to_unit(&expression.get_type()) {
                 effect_statement(inner)
             } else {
-                discard(inner)
+                Some(discard(inner))
             });
         }
         (setup, LoweredBlock { statements })
@@ -925,7 +918,6 @@ impl PlannerQueries<'_, '_> {
             | Expression::Binary { .. }
             | Expression::Unary { .. }
             | Expression::Paren { .. }
-            | Expression::RawGo { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
@@ -979,7 +971,6 @@ impl PlannerQueries<'_, '_> {
             | Expression::Binary { .. }
             | Expression::Unary { .. }
             | Expression::Paren { .. }
-            | Expression::RawGo { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }

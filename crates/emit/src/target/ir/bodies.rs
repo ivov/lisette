@@ -33,29 +33,33 @@ pub(crate) fn discard(value: GoExpression) -> Statement {
     LoweredStatement::Discard { arity: 1, value }.into()
 }
 
-pub(crate) fn effect_statement(value: GoExpression) -> Statement {
+pub(crate) fn effect_statement(value: GoExpression) -> Option<Statement> {
     if value.stands_as_a_statement() {
-        LoweredStatement::ExpressionStatement {
-            expression: value,
-            diverges: false,
-        }
-        .into()
+        Some(
+            LoweredStatement::ExpressionStatement {
+                expression: value,
+                diverges: false,
+            }
+            .into(),
+        )
     } else if value.constant_kind().is_some()
         || (value.effects().can_erase() && value.effects().reads().is_fixed())
     {
-        LoweredStatement::Body(LoweredBlock::default()).into()
+        None
     } else {
-        discard(value)
+        Some(discard(value))
     }
 }
 
-pub(crate) fn diverging_statement(call: GoExpression) -> Statement {
+pub(crate) fn diverging_statement(call: GoExpression) -> Option<Statement> {
     if call.stands_as_a_statement() {
-        LoweredStatement::ExpressionStatement {
-            expression: call,
-            diverges: true,
-        }
-        .into()
+        Some(
+            LoweredStatement::ExpressionStatement {
+                expression: call,
+                diverges: true,
+            }
+            .into(),
+        )
     } else {
         effect_statement(call)
     }
@@ -70,7 +74,7 @@ pub(crate) fn async_statement(kind: AsyncKind, call: GoExpression) -> Statement 
                 Vec::new(),
                 None,
                 LoweredBlock {
-                    statements: vec![effect_statement(call)],
+                    statements: effect_statement(call).into_iter().collect(),
                 },
                 FunctionLiteralLayout::MultiLine,
             ),
@@ -196,7 +200,6 @@ pub(crate) fn inherit_line_directives(statements: &mut [Statement], enclosing: O
             LoweredStatement::Switch(plan) => inherit_into_switch(plan, line),
             kind @ LoweredStatement::Loop(_)
             | kind @ LoweredStatement::Block(_)
-            | kind @ LoweredStatement::Body(_)
             | kind @ LoweredStatement::Break(_)
             | kind @ LoweredStatement::Continue(_)
             | kind @ LoweredStatement::Const(_)
@@ -269,7 +272,7 @@ fn inherit_into_if(plan: &mut IfPlan, line: Option<&Position>) {
             inherit_into_if(plan, else_if_line.as_ref());
             inherit_header(&mut plan.else_if_line, &plan.then_body, line);
         }
-        ElseArm::Else { body, .. } => inherit_line_directives(&mut body.statements, line),
+        ElseArm::Else(body) => inherit_line_directives(&mut body.statements, line),
     }
 }
 
@@ -331,7 +334,6 @@ pub(crate) enum LoweredStatement {
     If(IfPlan),
     Loop(LoopPlan),
     Block(LoweredBlock),
-    Body(LoweredBlock),
     Break(LoopTransfer),
     Continue(LoopTransfer),
     Const(ConstPlan),
@@ -749,7 +751,7 @@ impl IfPlan {
             visit(&mut plan.condition);
             link = match &mut plan.else_arm {
                 ElseArm::ElseIf(next) => Some(next),
-                ElseArm::None | ElseArm::Else { .. } => None,
+                ElseArm::None | ElseArm::Else(_) => None,
             };
         }
     }
@@ -809,7 +811,7 @@ impl IfPlan {
         match &self.else_arm {
             ElseArm::None => {}
             ElseArm::ElseIf(plan) => plan.walk(visit),
-            ElseArm::Else { body, .. } => body.walk(visit),
+            ElseArm::Else(body) => body.walk(visit),
         }
     }
 
@@ -818,56 +820,31 @@ impl IfPlan {
         let else_flow = match &self.else_arm {
             ElseArm::None => FlowSummary::next(),
             ElseArm::ElseIf(inner) => inner.flow(),
-            ElseArm::Else { body, .. } => FlowSummary::statements(&body.statements),
+            ElseArm::Else(body) => FlowSummary::statements(&body.statements),
         };
         then_flow.branch(else_flow)
     }
 }
 
-pub(crate) fn with_setup(setup: Vec<Statement>, statement: LoweredStatement) -> LoweredStatement {
-    if setup.is_empty() {
-        return statement;
-    }
+pub(crate) fn with_setup(setup: Vec<Statement>, statement: LoweredStatement) -> Vec<Statement> {
     let mut statements = setup;
     statements.push(statement.into());
-    LoweredStatement::Body(LoweredBlock { statements })
+    statements
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ElseArm {
     None,
     ElseIf(Box<IfPlan>),
-    Else {
-        body: LoweredBlock,
-        layout: ElseLayout,
-    },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ElseLayout {
-    Block,
-    Inline,
+    Else(LoweredBlock),
 }
 
 impl ElseArm {
     pub(crate) fn block(body: LoweredBlock) -> Self {
-        if body.renders_empty() {
+        if body.statements.is_empty() {
             return ElseArm::None;
         }
-        ElseArm::Else {
-            body,
-            layout: ElseLayout::Block,
-        }
-    }
-
-    pub(crate) fn inline(body: LoweredBlock) -> Self {
-        if body.renders_empty() {
-            return ElseArm::None;
-        }
-        ElseArm::Else {
-            body,
-            layout: ElseLayout::Inline,
-        }
+        ElseArm::Else(body)
     }
 }
 
@@ -900,32 +877,6 @@ pub(crate) fn rename_generated_locals(
     }
 
     super::visit::visit_statements_mut(statements, &mut Rename(by_id));
-}
-
-pub(crate) fn scope_statements(statements: &[Statement]) -> Vec<&LoweredStatement> {
-    let mut flat = Vec::new();
-    for statement in statements {
-        match &statement.kind {
-            LoweredStatement::Body(body) => flat.extend(scope_statements(&body.statements)),
-            kind @ LoweredStatement::If(_)
-            | kind @ LoweredStatement::Loop(_)
-            | kind @ LoweredStatement::Block(_)
-            | kind @ LoweredStatement::Break(_)
-            | kind @ LoweredStatement::Continue(_)
-            | kind @ LoweredStatement::Const(_)
-            | kind @ LoweredStatement::Return(_)
-            | kind @ LoweredStatement::Assign(_)
-            | kind @ LoweredStatement::Async { .. }
-            | kind @ LoweredStatement::Select(_)
-            | kind @ LoweredStatement::Switch(_)
-            | kind @ LoweredStatement::Define(_)
-            | kind @ LoweredStatement::VarDeclaration { .. }
-            | kind @ LoweredStatement::Discard { .. }
-            | kind @ LoweredStatement::ExpressionStatement { .. }
-            | kind @ LoweredStatement::UnreachablePanic => flat.push(kind),
-        }
-    }
-    flat
 }
 
 pub(crate) fn for_each_statements_mut(
@@ -994,12 +945,6 @@ impl LoweredBlock {
     pub(crate) fn ends_with_diverge(&self) -> bool {
         !FlowSummary::statements(&self.statements).falls_through
     }
-
-    pub(crate) fn renders_empty(&self) -> bool {
-        self.statements
-            .iter()
-            .all(|statement| !statement.kind.emits_output())
-    }
 }
 
 impl LoweredStatement {
@@ -1013,7 +958,6 @@ impl LoweredStatement {
             LoweredStatement::If(_)
             | LoweredStatement::Loop(_)
             | LoweredStatement::Block(_)
-            | LoweredStatement::Body(_)
             | LoweredStatement::Break(_)
             | LoweredStatement::Continue(_)
             | LoweredStatement::Const(_)
@@ -1034,7 +978,7 @@ impl LoweredStatement {
         match self {
             LoweredStatement::If(plan) => plan.walk(visit),
             LoweredStatement::Loop(plan) => plan.walk(visit),
-            LoweredStatement::Block(body) | LoweredStatement::Body(body) => body.walk(visit),
+            LoweredStatement::Block(body) => body.walk(visit),
             LoweredStatement::Break(_)
             | LoweredStatement::Continue(_)
             | LoweredStatement::UnreachablePanic => {}
@@ -1079,7 +1023,6 @@ impl LoweredStatement {
             LoweredStatement::If(plan) => plan.for_each_head_expression_mut(visit),
             LoweredStatement::Loop(plan) => plan.header.for_each_expression_mut(visit),
             LoweredStatement::Block(_)
-            | LoweredStatement::Body(_)
             | LoweredStatement::Break(_)
             | LoweredStatement::Continue(_)
             | LoweredStatement::VarDeclaration { value: None, .. }
@@ -1128,7 +1071,7 @@ impl LoweredStatement {
                     visit(&mut plan.then_body);
                     link = match &mut plan.else_arm {
                         ElseArm::ElseIf(next) => Some(next),
-                        ElseArm::Else { body, .. } => {
+                        ElseArm::Else(body) => {
                             visit(body);
                             None
                         }
@@ -1137,7 +1080,7 @@ impl LoweredStatement {
                 }
             }
             LoweredStatement::Loop(plan) => visit(&mut plan.body),
-            LoweredStatement::Block(body) | LoweredStatement::Body(body) => visit(body),
+            LoweredStatement::Block(body) => visit(body),
             LoweredStatement::Select(plan) => {
                 for arm in &mut plan.arms {
                     visit(arm.body_mut());
@@ -1174,7 +1117,6 @@ impl LoweredStatement {
             LoweredStatement::If(_)
             | LoweredStatement::Loop(_)
             | LoweredStatement::Block(_)
-            | LoweredStatement::Body(_)
             | LoweredStatement::Break(_)
             | LoweredStatement::Continue(_)
             | LoweredStatement::Const(_)
@@ -1203,7 +1145,6 @@ impl LoweredStatement {
             LoweredStatement::If(_)
             | LoweredStatement::Loop(_)
             | LoweredStatement::Block(_)
-            | LoweredStatement::Body(_)
             | LoweredStatement::Break(_)
             | LoweredStatement::Continue(_)
             | LoweredStatement::Const(_)
@@ -1222,37 +1163,11 @@ impl LoweredStatement {
         true
     }
 
-    pub(crate) fn emits_output(&self) -> bool {
-        match self {
-            LoweredStatement::Body(body) => !body.renders_empty(),
-            LoweredStatement::If(_)
-            | LoweredStatement::Loop(_)
-            | LoweredStatement::Block(_)
-            | LoweredStatement::Break(_)
-            | LoweredStatement::Continue(_)
-            | LoweredStatement::Const(_)
-            | LoweredStatement::Select(_)
-            | LoweredStatement::Switch(_)
-            | LoweredStatement::Async { .. }
-            | LoweredStatement::Define(_)
-            | LoweredStatement::VarDeclaration { .. }
-            | LoweredStatement::Discard { .. }
-            | LoweredStatement::UnreachablePanic
-            | LoweredStatement::Return(_)
-            | LoweredStatement::ExpressionStatement { .. } => true,
-            LoweredStatement::Assign(plan) => match plan {
-                AssignForm::Compound { .. } | AssignForm::Simple { .. } => true,
-            },
-        }
-    }
-
     pub(super) fn flow(&self) -> FlowSummary {
         match self {
             LoweredStatement::If(plan) => plan.flow(),
             LoweredStatement::Loop(plan) => plan.flow(),
-            LoweredStatement::Block(body) | LoweredStatement::Body(body) => {
-                FlowSummary::statements(&body.statements)
-            }
+            LoweredStatement::Block(body) => FlowSummary::statements(&body.statements),
             LoweredStatement::Break(target) => FlowSummary::exit(FlowExit::Break(target.clone())),
             LoweredStatement::Continue(target) => {
                 FlowSummary::exit(FlowExit::Continue(target.clone()))
