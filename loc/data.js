@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795904037608,
+  "lastUpdate": 1795955615046,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -61091,6 +61091,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "format",
             "value": 2971,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 1929,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "52c7f88ebe7c00b42b2d0884e8ae289f9c87474c",
+          "message": "refactor: reject rare constructs to simplify emit crate (#1745)",
+          "timestamp": "2026-11-29T13:33:12+01:00",
+          "tree_id": "5fb107ecb4da0dad5c7cc892e3109cd51655a353",
+          "url": "https://github.com/ivov/lisette/commit/52c7f88ebe7c00b42b2d0884e8ae289f9c87474c"
+        },
+        "date": 1795955613166,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 173141,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48661,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34595,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20386,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20025,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14502,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9682,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7691,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
             "unit": "lines"
           },
           {
