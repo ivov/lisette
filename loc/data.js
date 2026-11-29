@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795972281954,
+  "lastUpdate": 1795974311069,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -61709,6 +61709,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "lsp",
             "value": 7691,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 1929,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d1ef36469c64e157ffe0e5b54d52cdb09611e46b",
+          "message": "perf: speed up checks of large enums (#1752)",
+          "timestamp": "2026-11-29T18:44:47+01:00",
+          "tree_id": "92b488062716627a123314e036fbec2a83e67d78",
+          "url": "https://github.com/ivov/lisette/commit/d1ef36469c64e157ffe0e5b54d52cdb09611e46b"
+        },
+        "date": 1795974308963,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 173809,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48760,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34592,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20562,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20117,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14734,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9760,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7685,
             "unit": "lines"
           },
           {
