@@ -3,7 +3,7 @@ use std::fmt::Display;
 use std::mem;
 use syntax::ast::{Annotation, BinaryOperator, BindingKind, Span};
 use syntax::program::strip_go_prefix;
-use syntax::types::{FunctionParameter, SELF_TYPE_NAME, Type};
+use syntax::types::{FunctionParameter, SELF_TYPE_NAME, SimpleKind, Type};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MismatchedTailKind {
@@ -131,6 +131,17 @@ fn alias_segment(segment: &str) -> String {
 }
 
 pub fn statement_as_tail(span: Span, expected: &Type) -> LisetteDiagnostic {
+    let diagnostic = LisetteDiagnostic::error("Missing value at end of block")
+        .with_infer_code("statement_as_tail")
+        .with_span_label(&span, "produces `()`");
+
+    if matches!(expected, Type::Function(_)) {
+        return diagnostic.with_help(
+            "The block must produce a function, but it ends in a statement. \
+             End the block with a function, or write a closure, e.g. `|| { ... }`",
+        );
+    }
+
     let fix = if expected.is_result() {
         let success = match expected.get_type_params() {
             Some([ok, ..]) if ok.is_unit() => "Ok(())",
@@ -146,12 +157,7 @@ pub fn statement_as_tail(span: Span, expected: &Type) -> LisetteDiagnostic {
         )
     };
 
-    let help = format!("{} The block must produce `{}`.", fix, expected);
-
-    LisetteDiagnostic::error("Missing value at end of block")
-        .with_infer_code("statement_as_tail")
-        .with_span_label(&span, "produces `()`")
-        .with_help(help)
+    diagnostic.with_help(format!("{} The block must produce `{}`.", fix, expected))
 }
 
 pub fn invalid_map_initialization(key: &Type, value: &Type, span: Span) -> LisetteDiagnostic {
@@ -1831,20 +1837,8 @@ pub fn member_not_found(
         return diagnostic;
     }
 
-    if ty.is_slice() && matches!(field, "push" | "push_back") {
-        diagnostic = diagnostic.with_help(
-            "Use `append`, which returns the extended slice, e.g. `items = items.append(x)`",
-        );
-        return diagnostic;
-    }
-
-    if ty.is_map() && matches!(field, "keys" | "values") {
-        let go_fn = if field == "keys" { "Keys" } else { "Values" };
-        diagnostic = diagnostic.with_help(format!(
-            "Use `maps.{go_fn}(m)` from `import \"go:maps\"`, which returns an iterator. \
-             Wrap it in `slices.Collect(...)` or `slices.Sorted(...)` for a `Slice`"
-        ));
-        return diagnostic;
+    if let Some(help) = common_method_help(ty, field) {
+        return diagnostic.with_help(help);
     }
 
     let suggestion = available_fields.and_then(|fields| find_similar_name(field, fields));
@@ -1861,6 +1855,73 @@ pub fn member_not_found(
     }
 
     diagnostic
+}
+
+fn common_method_help(ty: &Type, field: &str) -> Option<String> {
+    let help = if ty.is_map() {
+        match field {
+            "keys" | "values" => {
+                let go_fn = if field == "keys" { "Keys" } else { "Values" };
+                format!(
+                    "Use `maps.{go_fn}(m)` from `import \"go:maps\"`, which returns an iterator. \
+                     Wrap it in `slices.Collect(...)` or `slices.Sorted(...)` for a `Slice`"
+                )
+            }
+            "insert" | "set" | "put" => {
+                "Assign through an index, e.g. `m[key] = value`".to_string()
+            }
+            "remove" => {
+                "Use `delete`, e.g. `m.delete(key)`. To read the value first, use `m.get(key)`"
+                    .to_string()
+            }
+            "contains_key" | "contains" | "has" | "has_key" => {
+                "Use `get`, which returns an `Option`, e.g. `m.get(key).is_some()`".to_string()
+            }
+            _ => return None,
+        }
+    } else if ty.is_slice() {
+        match field {
+            "push" | "push_back" => {
+                "Use `append`, which returns the extended slice, e.g. `items = items.append(x)`"
+                    .to_string()
+            }
+            "sort" | "sort_unstable" if has_ordered_elements(ty) => {
+                "Use `slices.Sort(items)` from `import \"go:slices\"`, which sorts the slice in place"
+                    .to_string()
+            }
+            "sort" | "sort_unstable" | "sort_by" | "sort_unstable_by" => {
+                "Use `slices.SortFunc(items, |a, b| ...)` from `import \"go:slices\"`, which sorts \
+                 the slice in place"
+                    .to_string()
+            }
+            "iter" | "into_iter" | "iter_mut" => format!(
+                "`Slice` methods such as `map`, `filter` and `fold` work on the slice directly. \
+                 Remove `.{field}()`, or loop with `for x in items`"
+            ),
+            "first" => "Use `get`, which returns an `Option`, e.g. `items.get(0)`".to_string(),
+            "last" => "Use `get`, which returns an `Option`, e.g. `items.get(items.length() - 1)`"
+                .to_string(),
+            _ => return None,
+        }
+    } else if ty.is_string() {
+        match field {
+            "trim" => "Use `strings.TrimSpace(s)` from `import \"go:strings\"`".to_string(),
+            "to_string" => "The value is already a `string`. Remove `.to_string()`".to_string(),
+            "chars" => "Use `runes()`, which returns a `Slice<rune>`".to_string(),
+            _ => return None,
+        }
+    } else {
+        return None;
+    };
+    Some(help)
+}
+
+fn has_ordered_elements(slice: &Type) -> bool {
+    slice
+        .get_type_params()
+        .and_then(|params| params.first())
+        .and_then(Type::as_simple)
+        .is_some_and(|kind| kind.is_ordered() || kind == SimpleKind::String)
 }
 
 pub fn ambiguous_selector(
@@ -4987,6 +5048,7 @@ pub enum NeverLetExit {
     LoopWithoutBreak,
     NeverCall(Option<String>),
     EveryArm,
+    EveryBranch,
     Other,
 }
 
@@ -5027,6 +5089,10 @@ pub fn never_let_value(exit: NeverLetExit, span: Span) -> LisetteDiagnostic {
         NeverLetExit::EveryArm => (
             "every arm exits".to_string(),
             "End at least one arm with a value".to_string(),
+        ),
+        NeverLetExit::EveryBranch => (
+            "every branch exits".to_string(),
+            "End at least one branch with a value".to_string(),
         ),
         NeverLetExit::Other => (
             "never produces a value".to_string(),

@@ -557,15 +557,93 @@ fn check_refutability(
     if let Err(witnesses) = check_exhaustiveness(&[row], &unions) {
         let witness = witnesses.first().expect("witnesses not empty");
         let witness_string = format_witness(witness);
+        let interface = scrutinee_type.to_string();
+        let type_pattern = type_pattern_on_interface(pattern, &witness_string);
+
+        let refutable = match &type_pattern {
+            Some((type_name, type_pattern)) => {
+                diagnostics::pattern::RefutablePattern::InterfaceType {
+                    interface: &interface,
+                    type_name,
+                    pattern: type_pattern,
+                }
+            }
+            None => refutable_pattern(pattern, &witness_string),
+        };
 
         ctx.sink.push(diagnostics::pattern::refutable_pattern(
             pattern.get_span(),
-            refutable_pattern(pattern, &witness_string),
+            refutable,
         ));
         return false;
     }
 
     true
+}
+
+fn type_pattern_on_interface(pattern: &Pattern, witness: &str) -> Option<(String, String)> {
+    if witness != "_" {
+        return None;
+    }
+    let (pattern, alias) = match pattern {
+        Pattern::AsBinding { pattern, name, .. } => (pattern.as_ref(), Some(name)),
+        pattern => (pattern, None),
+    };
+    let (type_name, type_pattern) = match pattern {
+        Pattern::Struct {
+            identifier,
+            fields,
+            rest,
+            ..
+        } => {
+            let mut parts: Vec<String> = fields
+                .iter()
+                .map(|field| match &field.value {
+                    _ if field.is_shorthand() => field.name.to_string(),
+                    Pattern::Identifier { identifier, .. } => {
+                        format!("{}: {}", field.name, identifier)
+                    }
+                    _ => format!("{}: _", field.name),
+                })
+                .collect();
+            if *rest {
+                parts.push("..".to_string());
+            }
+            let body = if parts.is_empty() {
+                "{}".to_string()
+            } else {
+                format!("{{ {} }}", parts.join(", "))
+            };
+            (identifier.to_string(), format!("{} {}", identifier, body))
+        }
+        Pattern::EnumVariant {
+            identifier,
+            fields,
+            rest,
+            ..
+        } => {
+            let mut parts: Vec<String> = fields
+                .iter()
+                .map(|field| match field {
+                    Pattern::Identifier { identifier, .. } => identifier.to_string(),
+                    _ => "_".to_string(),
+                })
+                .collect();
+            if *rest {
+                parts.push("..".to_string());
+            }
+            (
+                identifier.to_string(),
+                format!("{}({})", identifier, parts.join(", ")),
+            )
+        }
+        _ => return None,
+    };
+    let type_pattern = match alias {
+        Some(alias) => format!("{} as {}", type_pattern, alias),
+        None => type_pattern,
+    };
+    Some((type_name, type_pattern))
 }
 
 fn refutable_pattern<'a>(

@@ -481,6 +481,12 @@ impl<'p> Planner<'p> {
     }
 
     fn lower_valueless_discard(&mut self, value: &Expression) -> Vec<Statement> {
+        if matches!(
+            value,
+            Expression::If { .. } | Expression::IfLet { .. } | Expression::Match { .. }
+        ) {
+            return self.lower_statement(value);
+        }
         let operand = self.plan_operand(value, ExpressionContext::value());
         let (mut statements, value_operand) = operand.into_setup_and_value();
         let Some(value_operand) = value_operand else {

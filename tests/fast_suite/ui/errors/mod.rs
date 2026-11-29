@@ -3083,6 +3083,29 @@ fn test(m: Map<string, int>) {
 }
 
 #[test]
+fn infer_member_not_found_common_method_names_get_targeted_help() {
+    let input = r#"
+struct Point { x: int }
+
+fn test(m: Map<string, int>, items: Slice<int>, points: Slice<Point>, s: string) {
+  points.sort()
+  m.insert("a", 1)
+  m.remove("a")
+  let _ = m.contains_key("a")
+  items.sort()
+  items.sort_by(|a, b| a - b)
+  let _ = items.iter()
+  let _ = items.first()
+  let _ = items.last()
+  let _ = s.trim()
+  let _ = s.to_string()
+  let _ = s.chars()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_member_not_found_unwrap_option_no_inner_match() {
     let input = r#"
 fn test(opt: Option<string>) {
@@ -18135,6 +18158,52 @@ fn test() {
   let bump = { n = 1 }
   bump()
   let _ = n
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_refutable_pattern_on_interface_names_the_pattern_type() {
+    let input = r#"
+interface Shape { fn area() -> int }
+
+struct Square { side: int }
+struct Dot(int)
+
+impl Square { fn area(self) -> int { self.side * self.side } }
+impl Dot { fn area(self) -> int { 0 } }
+
+fn test(shape: Shape, shapes: Slice<Shape>) {
+  let Square { side } = shape
+  let Dot(d) = shape
+  for Square { side: s } in shapes {
+    let _ = s
+  }
+  let Square { side: n } as square = shape
+  let _ = (side, d, n, square)
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_never_let_value_if_every_branch_exits() {
+    let input = r#"
+fn every_branch(c: bool) -> int {
+  let v = if c { return 1 } else { return 2 }
+  let _ = v
+  0
+}
+
+fn every_if_let_branch(o: Option<int>) -> int {
+  let v = if let Some(x) = o { return x } else { return 2 }
+  v
+}
+
+fn in_slice_literal(c: bool) -> int {
+  let xs = [if c { return 1 } else { return 2 }, 5]
+  xs[0]
 }
 "#;
     assert_infer_error_snapshot!(input);

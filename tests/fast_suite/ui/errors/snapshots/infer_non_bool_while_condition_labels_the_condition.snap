@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·         ╰── expected `bool`, found `int`
  5 │     break
    ╰────
-  help: Change the type annotation to `int` or convert the value to `bool` · code: [infer.type_mismatch]
+  help: A condition must be a `bool`. Compare the value with an operator such as `==` or `<` · code: [infer.type_mismatch]

@@ -87,6 +87,10 @@ impl Declarations {
         self.names.insert(go_name.to_string())
     }
 
+    fn remove(&mut self, go_name: &str) {
+        self.names.remove(go_name);
+    }
+
     fn is_empty(&self) -> bool {
         self.names.is_empty()
     }
@@ -447,6 +451,10 @@ impl ScopeState {
 
     pub(crate) fn declare_go_name(&mut self, go_name: &str) {
         self.current_declarations_mut().insert(go_name);
+    }
+
+    pub(crate) fn undeclare_go_name(&mut self, go_name: &str) {
+        self.current_declarations_mut().remove(go_name);
     }
 
     pub(crate) fn try_declare_go_name(&mut self, go_name: &str) -> bool {

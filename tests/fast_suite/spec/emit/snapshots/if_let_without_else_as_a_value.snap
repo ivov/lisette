@@ -21,9 +21,7 @@ func g() (int, bool) {
 }
 
 func main() {
-	var tmp struct{}
 	if _, ok := g(); !ok {
 		fmt.Print("x")
 	}
-	_ = tmp
 }

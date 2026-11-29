@@ -171,9 +171,9 @@ func main() {
 	}
 	check(passed22)
 	var passed23 bool
-	subject3 := partialForward(2)
-	if subject3.Tag == lisette.PartialBoth {
-		passed23 = subject3.OkVal == 2
+	subject2 := partialForward(2)
+	if subject2.Tag == lisette.PartialBoth {
+		passed23 = subject2.OkVal == 2
 	} else {
 		passed23 = false
 	}

@@ -365,6 +365,10 @@ fn never_let_exit(value: &Expression) -> Option<(NeverLetExit, Span)> {
         Expression::Match { span, .. } => {
             Some((NeverLetExit::EveryArm, keyword_span(span, "match")))
         }
+        Expression::If { span, .. } | Expression::IfLet { span, .. } => {
+            Some((NeverLetExit::EveryBranch, keyword_span(span, "if")))
+        }
+        Expression::Identifier { .. } => None,
         _ => Some((NeverLetExit::Other, value.get_span())),
     }
 }

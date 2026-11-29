@@ -64,6 +64,11 @@ pub enum RefutablePattern<'a> {
     SlicePrefix(usize),
     Some,
     Ok,
+    InterfaceType {
+        interface: &'a str,
+        type_name: &'a str,
+        pattern: &'a str,
+    },
     Other(&'a str),
 }
 
@@ -88,6 +93,9 @@ fn describe_pattern_expectation(pattern: RefutablePattern<'_>) -> String {
         }
         RefutablePattern::Some => "only matches `Some`".to_string(),
         RefutablePattern::Ok => "only matches `Ok`".to_string(),
+        RefutablePattern::InterfaceType { type_name, .. } => {
+            format!("only matches `{}`", type_name)
+        }
         RefutablePattern::Other(witness) => format!("does not match `{}`", witness),
     }
 }
@@ -103,6 +111,12 @@ fn build_refutability_help(pattern: RefutablePattern<'_>) -> String {
         RefutablePattern::Ok => {
             "Use `if let Ok(x) = result { ... }` to handle only `Ok`, or `match result { Ok(x) => ..., Err(e) => ... }` to also handle `Err`".to_string()
         }
+        RefutablePattern::InterfaceType {
+            interface, pattern, ..
+        } => format!(
+            "`{}` can also hold other types. Handle them with `match value {{ {} => ..., _ => ... }}`",
+            interface, pattern
+        ),
         RefutablePattern::Other(witness) => format!(
             "Handle all cases with `match value {{ {} => ..., _ => ... }}`",
             witness

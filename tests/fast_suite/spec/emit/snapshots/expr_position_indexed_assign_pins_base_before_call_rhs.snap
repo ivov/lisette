@@ -19,12 +19,9 @@ func main() {
 		i++
 		return i
 	}
-	var tmp struct{}
 	if true {
 		base := xss[i]
 		base[0] = bump()
-		tmp = struct{}{}
 	}
-	_ = tmp
 	_ = xss
 }

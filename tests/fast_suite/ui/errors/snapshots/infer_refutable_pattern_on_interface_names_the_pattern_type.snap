@@ -1,0 +1,52 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Invalid `as` binding
+    ╭─[test.lis:16:7]
+ 15 │   }
+ 16 │   let Square { side: n } as square = shape
+    ·       ──────────────┬─────────────
+    ·                     ╰── `as` is disallowed here
+ 17 │   let _ = (side, d, n, square)
+    ╰────
+  help: Use `as` only in `match`, `if let`, and `while let` · code: [infer.as_binding_in_irrefutable_context]
+
+  ✕ Pattern might not match
+    ╭─[test.lis:11:7]
+ 10 │ fn test(shape: Shape, shapes: Slice<Shape>) {
+ 11 │   let Square { side } = shape
+    ·       ───────┬───────
+    ·              ╰── only matches `Square`
+ 12 │   let Dot(d) = shape
+    ╰────
+  help: `Shape` can also hold other types. Handle them with `match value { Square { side } => ..., _ => ... }` · code: [infer.refutable_pattern]
+
+  ✕ Pattern might not match
+    ╭─[test.lis:12:7]
+ 11 │   let Square { side } = shape
+ 12 │   let Dot(d) = shape
+    ·       ───┬──
+    ·          ╰── only matches `Dot`
+ 13 │   for Square { side: s } in shapes {
+    ╰────
+  help: `Shape` can also hold other types. Handle them with `match value { Dot(d) => ..., _ => ... }` · code: [infer.refutable_pattern]
+
+  ✕ Pattern might not match
+    ╭─[test.lis:13:7]
+ 12 │   let Dot(d) = shape
+ 13 │   for Square { side: s } in shapes {
+    ·       ─────────┬────────
+    ·                ╰── only matches `Square`
+ 14 │     let _ = s
+    ╰────
+  help: `Shape` can also hold other types. Handle them with `match value { Square { side: s } => ..., _ => ... }` · code: [infer.refutable_pattern]
+
+  ✕ Pattern might not match
+    ╭─[test.lis:16:7]
+ 15 │   }
+ 16 │   let Square { side: n } as square = shape
+    ·       ──────────────┬─────────────
+    ·                     ╰── only matches `Square`
+ 17 │   let _ = (side, d, n, square)
+    ╰────
+  help: `Shape` can also hold other types. Handle them with `match value { Square { side: n } as square => ..., _ => ... }` · code: [infer.refutable_pattern]
