@@ -1,4 +1,3 @@
-use super::aliases::replace_identifier;
 use super::name_uses::NameUses;
 use crate::target::ir::go_expression::GoLiteral;
 
@@ -9,6 +8,7 @@ use crate::target::ir::bodies::{
 use crate::target::ir::go_expression::{GoExpressionNode, GoUnaryOperator};
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
+use crate::target::ir::visit::rename_local;
 
 pub(super) fn return_found_elements_directly(statements: &mut Vec<Statement>) {
     for_each_statements_mut(statements, &mut |block| {
@@ -37,7 +37,7 @@ pub(super) fn return_found_elements_directly(statements: &mut Vec<Statement>) {
         } = found;
         if let (Some(value), Some(element)) = (&value, &element) {
             for returned in &mut success {
-                replace_identifier(returned.node_mut(), value, element);
+                rename_local(returned.node_mut(), value, element);
             }
         }
         *hit_body = LoweredBlock {

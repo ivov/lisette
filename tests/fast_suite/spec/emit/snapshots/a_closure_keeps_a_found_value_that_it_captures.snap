@@ -1,0 +1,116 @@
+---
+source: tests/fast_suite/spec/emit/result_option_patterns.rs
+description: |
+  
+  fn propagated(xs: Slice<int>) -> Option<fn() -> int> {
+    let x = xs.find(|x| x > 0)?
+    Some(|| x)
+  }
+  
+  fn let_else(xs: Slice<int>) -> Option<fn() -> int> {
+    let Some(x) = xs.find(|x| x > 0) else { return None }
+    Some(|| x + 1)
+  }
+  
+  fn let_match(xs: Slice<int>) -> fn() -> int {
+    let x = match xs.find(|x| x > 0) { Some(x) => x, None => return || -1 }
+    || x * 10
+  }
+  
+  fn ok_or(xs: Slice<int>) -> Result<fn() -> int, string> {
+    let x = xs.find(|x| x > 0).ok_or("none")?
+    Ok(|| x + 100)
+  }
+  
+  fn test() {
+    match propagated([0, 3]) {
+      Some(g) => { if g() != 3 { panic("propagated") } },
+      None => panic("propagated found nothing"),
+    }
+    match let_else([0, 3]) {
+      Some(g) => { if g() != 4 { panic("let_else") } },
+      None => panic("let_else found nothing"),
+    }
+    if let_match([0, 4])() != 40 { panic("let_match") }
+    match ok_or([0, 5]) {
+      Ok(g) => { if g() != 105 { panic("ok_or") } },
+      Err(_) => panic("ok_or found nothing"),
+    }
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+func propagated(xs []int) func() int {
+	for _, x := range xs {
+		if x > 0 {
+			return func() int {
+				return x
+			}
+		}
+	}
+	return nil
+}
+
+func letElse(xs []int) func() int {
+	for _, x := range xs {
+		if x > 0 {
+			return func() int {
+				return x + 1
+			}
+		}
+	}
+	return nil
+}
+
+func letMatch(xs []int) func() int {
+	for _, x := range xs {
+		if x > 0 {
+			return func() int {
+				return x * 10
+			}
+		}
+	}
+	return func() int {
+		return -1
+	}
+}
+
+func okOr(xs []int) lisette.Result[func() int, string] {
+	for _, x := range xs {
+		if x > 0 {
+			return lisette.MakeResultOk[func() int, string](func() int {
+				return x + 100
+			})
+		}
+	}
+	return lisette.MakeResultErr[func() int, string]("none")
+}
+
+func test() {
+	g := propagated([]int{0, 3})
+	if g == nil {
+		panic("propagated found nothing")
+	}
+	if g() != 3 {
+		panic("propagated")
+	}
+	if g := letElse([]int{0, 3}); g != nil {
+		if g() != 4 {
+			panic("let_else")
+		}
+	} else {
+		panic("let_else found nothing")
+	}
+	if letMatch([]int{0, 4})() != 40 {
+		panic("let_match")
+	}
+	subject := okOr([]int{0, 5})
+	if subject.Tag == lisette.ResultErr {
+		panic("ok_or found nothing")
+	}
+	if subject.OkVal() != 105 {
+		panic("ok_or")
+	}
+}

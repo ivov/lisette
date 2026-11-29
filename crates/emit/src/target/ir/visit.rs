@@ -50,6 +50,33 @@ pub(crate) trait VisitorMut {
     }
 }
 
+pub(crate) fn rename_local(node: &mut GoExpressionNode, from: &GoIdentifier, to: &GoIdentifier) {
+    visit_expression(node, &mut RenameLocal { from, to });
+}
+
+pub(crate) fn rename_local_in(
+    statements: &mut Vec<Statement>,
+    from: &GoIdentifier,
+    to: &GoIdentifier,
+) {
+    visit_statements_mut(statements, &mut RenameLocal { from, to });
+}
+
+struct RenameLocal<'n> {
+    from: &'n GoIdentifier,
+    to: &'n GoIdentifier,
+}
+
+impl VisitorMut for RenameLocal<'_> {
+    fn expression(&mut self, node: &mut GoExpressionNode) {
+        if let GoExpressionNode::Identifier(name) = node
+            && name.refers_to_same(self.from)
+        {
+            *name = self.to.clone();
+        }
+    }
+}
+
 pub(crate) fn visit_statements_mut(statements: &mut Vec<Statement>, visitor: &mut impl VisitorMut) {
     visitor.statements(statements);
     for statement in statements {

@@ -4499,6 +4499,48 @@ fn main() {
 }
 
 #[test]
+fn a_closure_keeps_a_found_value_that_it_captures() {
+    let input = r#"
+fn propagated(xs: Slice<int>) -> Option<fn() -> int> {
+  let x = xs.find(|x| x > 0)?
+  Some(|| x)
+}
+
+fn let_else(xs: Slice<int>) -> Option<fn() -> int> {
+  let Some(x) = xs.find(|x| x > 0) else { return None }
+  Some(|| x + 1)
+}
+
+fn let_match(xs: Slice<int>) -> fn() -> int {
+  let x = match xs.find(|x| x > 0) { Some(x) => x, None => return || -1 }
+  || x * 10
+}
+
+fn ok_or(xs: Slice<int>) -> Result<fn() -> int, string> {
+  let x = xs.find(|x| x > 0).ok_or("none")?
+  Ok(|| x + 100)
+}
+
+fn test() {
+  match propagated([0, 3]) {
+    Some(g) => { if g() != 3 { panic("propagated") } },
+    None => panic("propagated found nothing"),
+  }
+  match let_else([0, 3]) {
+    Some(g) => { if g() != 4 { panic("let_else") } },
+    None => panic("let_else found nothing"),
+  }
+  if let_match([0, 4])() != 40 { panic("let_match") }
+  match ok_or([0, 5]) {
+    Ok(g) => { if g() != 105 { panic("ok_or") } },
+    Err(_) => panic("ok_or found nothing"),
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn propagate_on_get_with_a_call_receiver_pins_it() {
     let input = r#"
 fn make_list() -> Slice<int> {

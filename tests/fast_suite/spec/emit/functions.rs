@@ -5766,3 +5766,56 @@ fn main() {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn a_closure_keeps_the_value_it_captures_through_cleanup() {
+    let input = r#"
+import "go:strconv"
+
+fn alias(a: int) -> fn() -> int {
+  let b = a
+  || b + 1
+}
+
+fn copy_then_source_changes() -> int {
+  let mut a = 1
+  let b = a
+  let g = || b
+  a = 5
+  g() + a
+}
+
+fn temp(a: int) -> int {
+  let t = a + 1
+  let g = || t
+  g()
+}
+
+fn early_exit(opt: Option<int>) -> int {
+  let n = match opt {
+    Some(v) => v,
+    None => return 0,
+  }
+  let g = || n + 1
+  g()
+}
+
+fn parsed(text: string) -> Result<int, error> {
+  let n = strconv.Atoi(text)?
+  let g = || n * 3
+  Ok(g())
+}
+
+fn test() {
+  if alias(1)() != 2 { panic("alias") }
+  if copy_then_source_changes() != 6 { panic("copy") }
+  if temp(3) != 4 { panic("temp") }
+  if early_exit(Some(4)) != 5 || early_exit(None) != 0 { panic("early_exit") }
+  match parsed("2") {
+    Ok(n) => { if n != 6 { panic("parsed") } },
+    Err(_) => panic("parsed failed"),
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
