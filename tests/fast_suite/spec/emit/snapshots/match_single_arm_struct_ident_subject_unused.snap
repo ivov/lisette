@@ -16,8 +16,4 @@ type P struct {
 	v int
 }
 
-func test() {
-	var tmp struct{}
-	tmp = struct{}{}
-	_ = tmp
-}
+func test() {}

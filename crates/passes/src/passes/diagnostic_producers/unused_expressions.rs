@@ -545,7 +545,7 @@ fn emit_unused_at_leaf(leaf: &Expression, file: &FileContext, facts: &mut Vec<Li
         return;
     }
     let is_literal = is_literal_or_negated_literal(leaf);
-    let ty = leaf.get_type();
+    let ty = file.store.peel_alias(&leaf.get_type());
     let mut allowed_lints = callee_allowed_lints(leaf, file.package_id, file.store);
     if is_channel_send(leaf, file.store) {
         allowed_lints.push("unused_value".to_string());
@@ -602,18 +602,19 @@ fn check_discarded_tail(
 ) {
     let unwrapped = item.unwrap_parens();
     let reported_ty = get_call_return_type(unwrapped).unwrap_or_else(|| unwrapped.get_type());
+    let peeled_ty = file.store.peel_alias(&reported_ty);
 
-    let kind = if reported_ty.is_result() {
+    let kind = if peeled_ty.is_result() {
         MismatchedTailKind::Result
-    } else if reported_ty.is_option() {
+    } else if peeled_ty.is_option() {
         MismatchedTailKind::Option
-    } else if reported_ty.is_partial() {
+    } else if peeled_ty.is_partial() {
         MismatchedTailKind::Partial
-    } else if reported_ty.is_unit()
-        || reported_ty.is_ignored()
-        || reported_ty.is_never()
-        || reported_ty.is_variable()
-        || reported_ty.is_error()
+    } else if peeled_ty.is_unit()
+        || peeled_ty.is_ignored()
+        || peeled_ty.is_never()
+        || peeled_ty.is_variable()
+        || peeled_ty.is_error()
     {
         return;
     } else {

@@ -269,6 +269,9 @@ impl<'a> GoWorkspace<'a> {
         } else {
             let bindgen_at_version = format!("{}@v{}", BINDGEN_GO_MODULE, BINDGEN_VERSION);
             let mut c = go_cli::go_command(stdlib::Target::host());
+            if let Some(proxy) = module_cache_first_proxy() {
+                c.env("GOPROXY", proxy);
+            }
             c.args(["run", &bindgen_at_version, sub]);
             c
         };
@@ -1410,6 +1413,54 @@ fn dev_bindgen_path() -> Option<PathBuf> {
     None
 }
 
+fn module_cache_first_proxy() -> Option<&'static str> {
+    static PROXY: OnceLock<Option<String>> = OnceLock::new();
+    PROXY
+        .get_or_init(|| {
+            let output = go_cli::go_command(stdlib::Target::host())
+                .args(["env", "GOMODCACHE", "GOPROXY"])
+                .output()
+                .ok()?;
+            if !output.status.success() {
+                return None;
+            }
+            let stdout = String::from_utf8(output.stdout).ok()?;
+            let mut lines = stdout.lines();
+            let module_cache = lines.next()?.trim();
+            let user_proxy = lines.next()?.trim();
+            module_cache_proxy(module_cache, user_proxy)
+        })
+        .as_deref()
+}
+
+fn module_cache_proxy(module_cache: &str, user_proxy: &str) -> Option<String> {
+    if module_cache.is_empty() {
+        return None;
+    }
+    let download = Path::new(module_cache).join("cache").join("download");
+    let entry = file_uri(&download.to_string_lossy());
+    Some(format!("{entry}|{user_proxy}"))
+}
+
+fn file_uri(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    let mut uri = String::from(if path.starts_with("//") {
+        "file:"
+    } else if path.starts_with('/') {
+        "file://"
+    } else {
+        "file:///"
+    });
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/:".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    uri
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1426,6 +1477,35 @@ mod tests {
             version: MODULE_VERSION,
             replacement: None,
         }
+    }
+
+    #[test]
+    fn module_cache_proxy_puts_the_download_cache_before_the_user_proxy() {
+        assert_eq!(
+            module_cache_proxy("/home/me/go/pkg/mod", "off").as_deref(),
+            Some("file:///home/me/go/pkg/mod/cache/download|off")
+        );
+        assert_eq!(
+            module_cache_proxy("/home/me/go/pkg/mod", "https://proxy.golang.org,direct").as_deref(),
+            Some("file:///home/me/go/pkg/mod/cache/download|https://proxy.golang.org,direct")
+        );
+        assert_eq!(module_cache_proxy("", "off"), None);
+    }
+
+    #[test]
+    fn file_uri_escapes_the_module_cache_path() {
+        assert_eq!(
+            file_uri("/Users/a b/go%/mod,x"),
+            "file:///Users/a%20b/go%25/mod%2Cx"
+        );
+        assert_eq!(
+            file_uri("C:\\Users\\me\\go\\pkg\\mod"),
+            "file:///C:/Users/me/go/pkg/mod"
+        );
+        assert_eq!(
+            file_uri("\\\\server\\share\\go\\pkg\\mod"),
+            "file://server/share/go/pkg/mod"
+        );
     }
 
     #[test]

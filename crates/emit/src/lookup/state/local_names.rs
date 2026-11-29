@@ -27,6 +27,14 @@ impl ScopeState {
         GoIdentifier::local(candidate, id)
     }
 
+    pub(crate) fn release_declared_go_name(&mut self, name: &GoIdentifier) {
+        self.names.issued.remove(name.spelling());
+        if let Some(id) = name.id() {
+            self.names.generated.remove(&id);
+        }
+        self.undeclare_go_name(name.spelling());
+    }
+
     pub(crate) fn generated_base(&self, id: LocalId) -> Option<&str> {
         self.names.generated.get(&id).map(String::as_str)
     }

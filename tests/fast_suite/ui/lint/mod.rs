@@ -29888,3 +29888,24 @@ fn main() {
 "#
     );
 }
+
+#[test]
+fn call_returning_unit_alias_is_not_a_value() {
+    assert_no_lint_warnings!(
+        r#"
+type Completion = ()
+
+fn done() -> Completion {}
+
+fn twice() {
+  done()
+  done()
+}
+
+fn main() {
+  twice()
+  done()
+}
+"#
+    );
+}

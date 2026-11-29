@@ -1,3 +1,4 @@
+use super::super::context::{Expectation, ExpectationRole};
 use super::call_effects::CallKind;
 use crate::checker::EnvResolve;
 use syntax::ast::{Expression, Span};
@@ -15,7 +16,14 @@ impl InferCtx<'_> {
             != Some(SimpleKind::Bool)
         {
             let bool_ty = Type::bool();
-            self.unify(&bool_ty, &cond_ty, &inferred.get_span());
+            let span = inferred.get_span();
+            let expectation = Expectation {
+                role: ExpectationRole::Condition,
+                span,
+                expected_ty: bool_ty.clone(),
+                value_context: None,
+            };
+            self.with_expectation(expectation, |s| s.unify(&bool_ty, &cond_ty, &span));
         }
         inferred
     }

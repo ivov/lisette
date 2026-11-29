@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·                  ╰── produces `()`
  5 │   bump()
    ╰────
-  help: End the block with an expression that produces `fn () -> A`. The block must produce `fn () -> A` · code: [infer.statement_as_tail]
+  help: The block must produce a function, but it ends in a statement. End the block with a function, or write a closure, e.g. `|| { ... }` · code: [infer.statement_as_tail]

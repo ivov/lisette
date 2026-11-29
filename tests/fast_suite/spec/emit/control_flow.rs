@@ -3984,6 +3984,34 @@ fn test() {
 }
 
 #[test]
+fn match_inlined_subject_leaves_no_gap_in_subject_names() {
+    let input = r#"
+fn f(x: int) -> int { x + 1 }
+
+fn test(x: int) -> int {
+  let a = match f(x) {
+    1 => 10,
+    2 => 20,
+    k => k + 1,
+  }
+  let b = match f(x + 1) {
+    1 => 10,
+    2 => 20,
+    3 => 30,
+    _ => 0,
+  }
+  let c = match f(x + 2) {
+    1 => 10,
+    2 => 20,
+    k => k + 3,
+  }
+  a + b + c
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn if_let_irrefutable_ident_subject_unused() {
     let input = r#"
 struct P { v: int }

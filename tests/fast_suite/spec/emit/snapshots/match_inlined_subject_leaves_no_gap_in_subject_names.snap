@@ -1,0 +1,66 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: |
+  
+  fn f(x: int) -> int { x + 1 }
+  
+  fn test(x: int) -> int {
+    let a = match f(x) {
+      1 => 10,
+      2 => 20,
+      k => k + 1,
+    }
+    let b = match f(x + 1) {
+      1 => 10,
+      2 => 20,
+      3 => 30,
+      _ => 0,
+    }
+    let c = match f(x + 2) {
+      1 => 10,
+      2 => 20,
+      k => k + 3,
+    }
+    a + b + c
+  }
+---
+package main
+
+func f(x int) int {
+	return x + 1
+}
+
+func test(x int) int {
+	var a int
+	subject := f(x)
+	switch subject {
+	case 1:
+		a = 10
+	case 2:
+		a = 20
+	default:
+		a = subject + 1
+	}
+	var b int
+	switch f(x + 1) {
+	case 1:
+		b = 10
+	case 2:
+		b = 20
+	case 3:
+		b = 30
+	default:
+		b = 0
+	}
+	var c int
+	subject2 := f(x + 2)
+	switch subject2 {
+	case 1:
+		c = 10
+	case 2:
+		c = 20
+	default:
+		c = subject2 + 3
+	}
+	return a + b + c
+}

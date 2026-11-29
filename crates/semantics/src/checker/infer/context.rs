@@ -215,6 +215,7 @@ pub(super) enum ExpectationRole {
         keyword: &'static str,
     },
     Receiver,
+    Condition,
 }
 
 impl Expectation {
@@ -255,6 +256,10 @@ impl Expectation {
                 keyword,
             ),
             ExpectationRole::Receiver => return None,
+            ExpectationRole::Condition => {
+                "A condition must be a `bool`. Compare the value with an operator such as `==` or `<`"
+                    .to_string()
+            }
         };
         Some(help)
     }

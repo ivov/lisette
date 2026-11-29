@@ -227,6 +227,11 @@ impl InferCtx<'_> {
         let new_alternative = alternative
             .map(|alternative| self.infer_root_expression(*alternative, &alternative_ty));
 
+        let every_branch_exits = new_consequence.diverges().is_some()
+            && new_alternative
+                .as_ref()
+                .is_some_and(|alternative| alternative.diverges().is_some());
+
         if has_no_else {
             // An `if` without `else` always has type () (unit), like Rust.
             // The consequence body can produce any type, it's discarded.
@@ -260,6 +265,8 @@ impl InferCtx<'_> {
 
         let result_ty = if has_no_else {
             Type::unit()
+        } else if every_branch_exits {
+            Type::Never
         } else if is_expression && !expected_is_concrete {
             expected_ty.resolve_in(&self.env)
         } else {

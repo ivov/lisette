@@ -161,7 +161,9 @@ impl Planner<'_> {
             ResolvedSubject::Deferred {
                 ref name,
                 ref expression,
-            } if inline_subject_into_header(&mut block.statements, name, expression) => {}
+            } if inline_subject_into_header(&mut block.statements, name, expression) => {
+                self.scope.release_declared_go_name(name);
+            }
             resolved @ ResolvedSubject::Existing(_)
             | resolved @ ResolvedSubject::Deferred { .. } => {
                 resolved.push_declaration(&mut statements)

@@ -1,0 +1,32 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ No value to bind
+   ╭─[test.lis:3:11]
+ 2 │ fn every_branch(c: bool) -> int {
+ 3 │   let v = if c { return 1 } else { return 2 }
+   ·           ─┬
+   ·            ╰── every branch exits
+ 4 │   let _ = v
+   ╰────
+  help: End at least one branch with a value · code: [infer.never_let_value]
+
+  ✕ No value to bind
+    ╭─[test.lis:9:11]
+  8 │ fn every_if_let_branch(o: Option<int>) -> int {
+  9 │   let v = if let Some(x) = o { return x } else { return 2 }
+    ·           ─┬
+    ·            ╰── every branch exits
+ 10 │   v
+    ╰────
+  help: End at least one branch with a value · code: [infer.never_let_value]
+
+  ✕ Complex expression used as sub-expression
+    ╭─[test.lis:14:13]
+ 13 │ fn in_slice_literal(c: bool) -> int {
+ 14 │   let xs = [if c { return 1 } else { return 2 }, 5]
+    ·             ─────────────────┬─────────────────
+    ·                              ╰── expected simple expression
+ 15 │   xs[0]
+    ╰────
+  help: Hoist to a `let` binding · code: [infer.complex_sub_expression]
