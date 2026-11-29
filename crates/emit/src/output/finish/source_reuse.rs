@@ -5,7 +5,7 @@ use crate::target::ir::bodies::{
 };
 use crate::target::ir::go_expression::{GoExpressionNode, TreeVisitor};
 use crate::target::ir::local::GoIdentifier;
-use crate::target::ir::visit::{VisitorMut, visit_statements_mut};
+use crate::target::ir::visit::rename_local_in;
 
 pub(crate) fn reuse_dead_copy_sources(
     statements: &mut Vec<Statement>,
@@ -216,13 +216,7 @@ fn replace_copy_with_source(
 ) {
     let mut rest = statements.split_off(index + 1);
     statements.pop();
-    visit_statements_mut(
-        &mut rest,
-        &mut Rename {
-            from: copy,
-            to: source,
-        },
-    );
+    rename_local_in(&mut rest, copy, source);
     statements.append(&mut rest);
 }
 
@@ -391,20 +385,5 @@ fn binds_spelling(statement: &LoweredStatement, spelling: &str) -> bool {
         | LoweredStatement::Discard { .. }
         | LoweredStatement::ExpressionStatement { .. }
         | LoweredStatement::UnreachablePanic => false,
-    }
-}
-
-struct Rename<'n> {
-    from: &'n GoIdentifier,
-    to: &'n GoIdentifier,
-}
-
-impl VisitorMut for Rename<'_> {
-    fn expression(&mut self, node: &mut GoExpressionNode) {
-        if let GoExpressionNode::Identifier(name) = node
-            && name.refers_to_same(self.from)
-        {
-            *name = self.to.clone();
-        }
     }
 }

@@ -9,6 +9,7 @@ use crate::target::ir::evaluation::Effects;
 use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
+use crate::target::ir::visit::rename_local;
 use crate::target::names::go_name;
 
 pub(super) fn inline_return_aliases(statements: &mut Vec<Statement>) {
@@ -191,22 +192,8 @@ fn rename_in(
         return false;
     }
     let mut siblings = siblings;
-    replace_identifier(siblings[reader], temp, source);
+    rename_local(siblings[reader], temp, source);
     true
-}
-
-pub(super) fn replace_identifier(
-    node: &mut GoExpressionNode,
-    from: &GoIdentifier,
-    to: &GoIdentifier,
-) {
-    if let GoExpressionNode::Identifier(name) = node
-        && name.refers_to_same(from)
-    {
-        *name = to.clone()
-    } else {
-        node.visit_children_mut(&mut |child| replace_identifier(child, from, to))
-    }
 }
 
 struct Analysis {
