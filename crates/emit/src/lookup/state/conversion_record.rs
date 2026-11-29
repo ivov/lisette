@@ -22,6 +22,15 @@ impl ConversionRecord {
         }
     }
 
+    pub(crate) fn absorb(&mut self, other: ConversionRecord) {
+        self.applied_conversions
+            .get_mut()
+            .extend(other.applied_conversions.into_inner());
+        self.dropped_code
+            .get_mut()
+            .extend(other.dropped_code.into_inner());
+    }
+
     pub(crate) fn recorded(&mut self) -> (&FxHashSet<ValueUseKey>, &[Span]) {
         (
             self.applied_conversions.get_mut(),

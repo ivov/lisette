@@ -185,6 +185,7 @@ impl Planner<'_> {
         } = &binding.pattern
             && mode.else_block().is_none()
             && !binding.is_mutable()
+            && self.has_components(&value.get_type())
         {
             component_demand(region, *id)
         } else {

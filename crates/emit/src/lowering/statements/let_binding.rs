@@ -192,6 +192,10 @@ impl<'a> Planner<'a> {
         statements
     }
 
+    pub(super) fn has_components(&self, ty: &Type) -> bool {
+        self.facts.is_tuple(ty) || self.facts.fallible(ty).is_some()
+    }
+
     fn try_lower_let_as_components(
         &mut self,
         let_spec: LetSpec,
