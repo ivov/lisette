@@ -6,6 +6,7 @@ pub mod constant;
 pub mod containment;
 pub mod dependency_block;
 pub mod display;
+pub mod display_form;
 pub mod doc;
 pub mod go_names;
 pub mod go_platform;

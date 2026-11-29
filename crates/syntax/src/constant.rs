@@ -5,7 +5,10 @@ use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
-use crate::ast::{BinaryOperator, BindingId, Expression, Literal, Span, UnaryOperator};
+use crate::ast::{
+    BinaryOperator, BindingId, Expression, FormatStringPart, Literal, Span, UnaryOperator,
+};
+use crate::display_form::DisplayForm;
 use crate::lex::{rune_codepoint, string_bytes};
 use crate::program::{
     Definition, DotAccessResolution, is_go_import, resolved_definition_name, strip_prelude_prefix,
@@ -124,6 +127,10 @@ pub fn evaluate(expression: &Expression, source: &dyn ConstantSource) -> Evaluat
     let span = expression.get_span();
     match expression {
         Expression::Paren { expression, .. } => evaluate(expression, source),
+        Expression::Literal {
+            literal: Literal::FormatString(parts),
+            ..
+        } => format_string(parts, source),
         Expression::Literal { literal, span, .. } => match literal_value(literal) {
             Some(value) => fits(value, *span).map(|value| Some(untyped(value))),
             None => Ok(None),
@@ -174,6 +181,33 @@ pub fn evaluate(expression: &Expression, source: &dyn ConstantSource) -> Evaluat
         Expression::Call { .. } => evaluate_call(expression, source),
         _ => Ok(None),
     }
+}
+
+fn format_string(parts: &[FormatStringPart], source: &dyn ConstantSource) -> Evaluation {
+    let mut bytes = Vec::new();
+    for part in parts {
+        match part {
+            FormatStringPart::Text(text) => {
+                let text = text.replace("{{", "{").replace("}}", "}");
+                let Some(decoded) = string_bytes(&text, false) else {
+                    return Ok(None);
+                };
+                bytes.extend_from_slice(&decoded);
+            }
+            FormatStringPart::Expression(part) => {
+                if DisplayForm::of(&part.get_type(), |id| source.definition(id))
+                    != DisplayForm::String
+                {
+                    return Ok(None);
+                }
+                let Value::String(value) = constant!(evaluate(part, source)).value else {
+                    return Ok(None);
+                };
+                bytes.extend(value);
+            }
+        }
+    }
+    Ok(Some(untyped(Value::String(bytes))))
 }
 
 fn convert_to(

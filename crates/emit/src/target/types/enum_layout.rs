@@ -1,7 +1,7 @@
 use crate::target::names::go_name;
-use crate::target::types::display_form::DisplayForm;
 use syntax::ast::{EnumVariant, Generic, VariantFields};
 use syntax::containment::enum_payload_pointer_wrapped;
+use syntax::display_form::DisplayForm;
 use syntax::go_names;
 use syntax::program::Definition;
 use syntax::types::Type;
