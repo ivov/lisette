@@ -12,6 +12,7 @@ mod typedef_scan;
 mod workspace;
 
 use command::Command;
+use diagnostics::render::OutputFormat;
 use std::env;
 use std::path::Path;
 use std::process;
@@ -74,6 +75,15 @@ fn main() {
         }
     };
 
+    let ends_with_blank_line = !matches!(
+        command,
+        Command::Lsp
+            | Command::Completions { .. }
+            | Command::Check {
+                format: OutputFormat::Unix,
+                ..
+            }
+    );
     let exit_code = match command {
         Command::New { name } => handlers::new_project(&name),
         Command::Build {
@@ -144,5 +154,8 @@ fn main() {
         Command::Upgrade => handlers::upgrade(),
     };
 
+    if ends_with_blank_line {
+        eprintln!();
+    }
     process::exit(exit_code);
 }
