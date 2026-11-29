@@ -16,10 +16,10 @@ use crate::target::names::generics::generic_bounds;
 use crate::target::names::go_name::{self, GeneratedPackage};
 use crate::target::names::receiver::ReceiverGenerics;
 use crate::target::names::receiver::{synthesized_local_name, synthesized_receiver_name};
-use crate::target::types::display_form::DisplayForm;
 use crate::target::types::go_type::GoType;
 use crate::target::types::go_type::receiver_type;
 use syntax::ast::{Attribute, Generic, StructFieldDefinition, StructFields};
+use syntax::display_form::DisplayForm;
 use syntax::go_names::ENUM_STRINGER_METHOD;
 use syntax::types::Symbol;
 

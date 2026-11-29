@@ -9723,6 +9723,22 @@ fn assert_relation_declares_an_imported_constant_operand() {
 }
 
 #[test]
+fn assert_relation_declares_a_constant_format_string_operand() {
+    let go = compile_test_source(
+        "const PREFIX = \"count\"\n\n#[test]\nfn labels() {\n  let text = \"count: 1\"\n  assert f\"{PREFIX}: 1\" == text\n  let n = 1\n  assert f\"{PREFIX}: {n}\" == text\n}",
+    );
+
+    assert!(
+        go.contains("var assertLeft string = Prefix + \": 1\""),
+        "an f-string that joins constant strings is a Go constant, got:\n{go}"
+    );
+    assert!(
+        go.contains("assertLeft2 := fmt.Sprintf(\"%s: %d\", Prefix, n)"),
+        "an f-string with an `int` part lowers to `fmt.Sprintf`, which is not a Go constant, got:\n{go}"
+    );
+}
+
+#[test]
 fn assert_relation_binds_a_local_beside_a_called_operand() {
     let go = compile_test_source("#[test]\nfn totals() {\n  let n = 3\n  assert n == add(1, 2)\n}");
 

@@ -9,13 +9,13 @@ use crate::target::ir::go_expression::GoLiteral;
 use crate::target::ir::go_expression::{CompositeLayout, GoBinaryOperator};
 use crate::target::ir::values::{CaptureBoundary, ConstantKind, GoExpression, Stability};
 use crate::target::names::go_name::GeneratedPackage;
-use crate::target::types::display_form::{DisplayForm, UNIT_DISPLAY};
 use crate::target::types::go_type::GoType;
 use std::fmt::Write;
 use std::iter::Peekable;
 use std::mem::take;
 use std::str::Chars;
 use syntax::ast::{Expression, FormatStringPart, Literal};
+use syntax::display_form::{DisplayForm, UNIT_DISPLAY};
 use syntax::program::SlotOrigin;
 use syntax::types::Type;
 

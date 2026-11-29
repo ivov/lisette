@@ -1,10 +1,10 @@
-use syntax::program::Definition;
-use syntax::types::{self, SimpleKind, Type};
+use crate::program::Definition;
+use crate::types::{self, SimpleKind, Type};
 
-pub(crate) const UNIT_DISPLAY: &str = "()";
+pub const UNIT_DISPLAY: &str = "()";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DisplayForm {
+pub enum DisplayForm {
     Unit,
     Function,
     Char,
@@ -16,7 +16,7 @@ pub(crate) enum DisplayForm {
 }
 
 impl DisplayForm {
-    pub(crate) fn of<'d>(ty: &Type, definition: impl Fn(&str) -> Option<&'d Definition>) -> Self {
+    pub fn of<'d>(ty: &Type, definition: impl Fn(&str) -> Option<&'d Definition>) -> Self {
         if is_raw_function_type(ty) {
             return DisplayForm::Function;
         }
@@ -33,7 +33,7 @@ impl DisplayForm {
         }
     }
 
-    pub(crate) fn interpolation_verb(self) -> &'static str {
+    pub fn interpolation_verb(self) -> &'static str {
         match self {
             DisplayForm::Unit => UNIT_DISPLAY,
             DisplayForm::Char => "%c",
@@ -47,7 +47,7 @@ impl DisplayForm {
     }
 }
 
-pub(crate) fn is_raw_function_type(ty: &Type) -> bool {
+fn is_raw_function_type(ty: &Type) -> bool {
     match ty {
         Type::Function(_) => true,
         Type::Forall { body, .. } => is_raw_function_type(body),
