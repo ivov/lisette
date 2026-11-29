@@ -1,12 +1,12 @@
 ---
 source: tests/fast_suite/ui/lint/mod.rs
 ---
-  ▲ Missing format arguments
+  ▲ Format argument count mismatch
    ╭─[test.lis:5:3]
  4 │ fn main() {
  5 │   fmt.Printf("[%*d]\n")
    ·   ──────────┬──────────
-   ·             ╰── 2 operands, 0 arguments
+   ·             ╰── 2 operands (`*`, `d`), no argument
  6 │ }
    ╰────
-  help: Add the missing width argument or write a fixed width. `fmt.Printf` has 2 operands but 0 arguments, so the `*` width prints as `%!(BADWIDTH)` · code: [lint.printf_verb_mismatch]
+  help: Add the width argument, or write a fixed width. `fmt.Printf` finds no argument for the `*` width, so it will print `%!(BADWIDTH)` · code: [lint.printf_verb_mismatch]

@@ -1,0 +1,22 @@
+---
+source: tests/fast_suite/ui/lint/fixes.rs
+---
+import "go:fmt"
+
+fn show(message: string) {
+  fmt.Printf(message)
+}
+
+fn main() {
+  show("ok")
+}
+=== fixed ===
+import "go:fmt"
+
+fn show(message: string) {
+  fmt.Printf("%s", message)
+}
+
+fn main() {
+  show("ok")
+}

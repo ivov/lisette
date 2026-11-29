@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Non-constant format string
+   ╭─[test.lis:5:14]
+ 4 │ fn show(letter: byte) {
+ 5 │   fmt.Printf([letter] as string)
+   ·              ─────────┬────────
+   ·                       ╰── not constant
+ 6 │ }
+   ╰────
+  help: Write `fmt.Printf("%s", [letter] as string)` to print `[letter] as string` as plain text. `fmt.Printf` reads a `%` in `[letter] as string` as a verb · code: [lint.printf_verb_mismatch]

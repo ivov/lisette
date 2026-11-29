@@ -166,6 +166,40 @@ fn main() {
 }
 
 #[test]
+fn fix_printf_non_constant_format() {
+    assert_fix_snapshot!(
+        r#"
+import "go:fmt"
+
+fn show(message: string) {
+  fmt.Printf(message)
+}
+
+fn main() {
+  show("ok")
+}
+"#
+    );
+}
+
+#[test]
+fn fix_printf_non_constant_format_skips_piped_call() {
+    assert_no_fix!(
+        r#"
+import "go:fmt"
+
+fn show(message: string) {
+  message |> fmt.Printf
+}
+
+fn main() {
+  show("ok")
+}
+"#
+    );
+}
+
+#[test]
 fn fix_map_identity_option() {
     assert_fix_snapshot!(
         r#"

@@ -17789,7 +17789,7 @@ fn printf_verb_mismatch_fires_in_test_file() {
         result
             .lints()
             .iter()
-            .any(|d| d.plain_message() == "Missing format arguments"),
+            .any(|d| d.plain_message() == "Format argument count mismatch"),
         "the lint must fire in a test file: {:?}",
         result.lints()
     );
@@ -17824,9 +17824,219 @@ fn main() {
         result
             .lints()
             .iter()
-            .any(|d| d.plain_message() == "Missing format arguments"),
+            .any(|d| d.plain_message() == "Format argument count mismatch"),
         "the lint must not depend on a clean check: {:?}",
         result.lints()
+    );
+}
+
+#[test]
+fn printf_verb_mismatch_constant_format() {
+    assert_lint_snapshot!(
+        r#"
+import "go:fmt"
+
+const TEXT = "it thinks % should have been escaped\n"
+
+fn main() {
+  fmt.Printf(TEXT)
+}
+"#
+    );
+}
+
+#[test]
+fn printf_verb_mismatch_local_constant_format() {
+    assert_lint_snapshot!(
+        r#"
+import "go:fmt"
+
+fn main() {
+  const TEXT = "50% off\n"
+  fmt.Printf(TEXT)
+}
+"#
+    );
+}
+
+#[test]
+fn printf_verb_mismatch_constant_interpolated_format() {
+    assert_lint_snapshot!(
+        r#"
+import "go:fmt"
+
+const PREFIX = "count"
+
+fn main() {
+  fmt.Printf(f"{PREFIX}: %d\n")
+}
+"#
+    );
+}
+
+#[test]
+fn printf_non_constant_format_integer_interpolation() {
+    assert_lint_snapshot!(
+        r#"
+import "go:fmt"
+
+const COUNT = 5
+
+fn main() {
+  fmt.Printf(f"{COUNT}: done\n")
+}
+"#
+    );
+}
+
+#[test]
+fn printf_non_constant_format() {
+    assert_lint_snapshot!(
+        r#"
+import "go:fmt"
+
+fn show(message: string) {
+  fmt.Printf(message)
+}
+
+fn main() {
+  show("ok")
+}
+"#
+    );
+}
+
+#[test]
+fn printf_non_constant_format_string_alias() {
+    assert_lint_snapshot!(
+        r#"
+import "go:fmt"
+
+type Message = string
+
+fn show(message: Message) {
+  fmt.Printf(message)
+}
+
+fn main() {
+  show("ok")
+}
+"#
+    );
+}
+
+#[test]
+fn printf_non_constant_format_from_sprintf() {
+    assert_lint_snapshot!(
+        r#"
+import "go:fmt"
+
+fn show(name: string) {
+  fmt.Printf(fmt.Sprintf("%s\n", name))
+}
+
+fn main() {
+  show("ok")
+}
+"#
+    );
+}
+
+#[test]
+fn printf_non_constant_format_interpolated_string() {
+    assert_lint_snapshot!(
+        r#"
+import "go:fmt"
+
+fn show(name: string) {
+  fmt.Printf(f"hello {name}\n")
+}
+
+fn main() {
+  show("ok")
+}
+"#
+    );
+}
+
+#[test]
+fn printf_non_constant_format_constant_interpolation_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+import "go:fmt"
+
+type Alias = string
+struct Wrapped(string)
+
+const NAME = "world"
+const ALIASED: Alias = "alias"
+const WRAPPED: Wrapped = "wrapped"
+
+fn main() {
+  fmt.Printf(f"hello {NAME}\n")
+  fmt.Printf(f"hello {ALIASED}\n")
+  fmt.Printf(f"hello {WRAPPED.0}\n")
+  fmt.Printf(f"{NAME}: %d\n", 1)
+  fmt.Printf(f"{ALIASED} {{100%%}}\n")
+}
+"#
+    );
+}
+
+#[test]
+fn printf_non_constant_format_newtype_interpolation() {
+    assert_lint_snapshot!(
+        r#"
+import "go:fmt"
+
+struct Discount(string)
+
+impl Discount {
+  fn String(self) -> string {
+    f"{self.0}% off"
+  }
+}
+
+const SALE: Discount = "50"
+
+fn main() {
+  fmt.Printf(f"today {SALE}\n")
+}
+"#
+    );
+}
+
+#[test]
+fn printf_non_constant_format_slice_conversion() {
+    assert_lint_snapshot!(
+        r#"
+import "go:fmt"
+
+fn show(letter: byte) {
+  fmt.Printf([letter] as string)
+}
+
+fn main() {
+  show(65)
+}
+"#
+    );
+}
+
+#[test]
+fn printf_non_constant_format_with_arguments_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+import "go:fmt"
+
+fn show(format: string) {
+  fmt.Printf(format, 1)
+}
+
+fn main() {
+  show("%d\n")
+}
+"#
     );
 }
 
