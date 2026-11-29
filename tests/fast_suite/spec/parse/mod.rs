@@ -2849,22 +2849,6 @@ fn test() { let result = &1 + 2; }
 }
 
 #[test]
-fn directive_rawgo_valid() {
-    let input = r#"
-fn test() { @rawgo("fmt.Println(\"Hello\")"); }
-"#;
-    assert_parse_snapshot!(input);
-}
-
-#[test]
-fn directive_rawgo_invalid_arg() {
-    let input = r#"
-fn test() { @rawgo(123); }
-"#;
-    assert_parse_snapshot!(input);
-}
-
-#[test]
 fn directive_unknown() {
     let input = r#"
 fn test() { @unknown; }
@@ -3696,14 +3680,6 @@ fn test() {
     _ => 0,
   }
 }
-"#;
-    assert_parse_snapshot!(input);
-}
-
-#[test]
-fn raw_string_in_rawgo_directive() {
-    let input = r#"
-fn test() { @rawgo(r"if x > 0 {\n}") }
 "#;
     assert_parse_snapshot!(input);
 }

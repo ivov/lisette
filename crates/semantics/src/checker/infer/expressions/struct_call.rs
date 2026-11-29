@@ -14,7 +14,6 @@ use crate::checker::infer::InferCtx;
 use crate::store::Store;
 use crate::zero;
 use syntax::ast::EnumFieldDefinition;
-use syntax::go_names;
 use syntax::program::AliasKind;
 
 /// Inputs to `infer_structish_fields` shared between struct and enum-variant literals.
@@ -614,13 +613,9 @@ impl InferCtx<'_> {
         }
 
         if let StructSpread::From(spread_expression) = &new_spread {
-            self.check_enum_spread_fields(
-                &resolved_enum,
-                &variant_name,
-                &variant_fields,
-                &matched_fields,
+            self.sink.push(diagnostics::infer::enum_variant_spread(
                 spread_expression.get_span(),
-            );
+            ));
         }
 
         self.record_construction_context(&enum_ty, &declared_ty, span);
@@ -710,84 +705,6 @@ impl InferCtx<'_> {
             }
             StructSpread::Autofill { span } => StructSpread::Autofill { span },
         }
-    }
-
-    fn check_enum_spread_fields(
-        &mut self,
-        resolved_enum: &Type,
-        written_name: &str,
-        variant_fields: &[EnumFieldDefinition],
-        matched_fields: &FxHashSet<EcoString>,
-        spread_span: Span,
-    ) {
-        let store = self.store;
-        let Type::Nominal { id, .. } = resolved_enum else {
-            return;
-        };
-        let Some(variants) = store.variants_of(id) else {
-            return;
-        };
-        let enum_name = unqualified_name(id);
-        let target_variant = unqualified_name(written_name);
-        let written_enum = written_name
-            .rsplit_once('.')
-            .map_or(enum_name, |(prefix, _)| prefix);
-        let Some(target_index) = variants.iter().position(|v| v.name == target_variant) else {
-            return;
-        };
-        let slots = go_names::enum_field_slots(enum_name, variants);
-        let missing: Vec<String> = variant_fields
-            .iter()
-            .enumerate()
-            .filter(|(_, field)| !matched_fields.contains(&field.name))
-            .filter(|(field_index, field)| {
-                let Some(target_slot) = slots[target_index].get(*field_index) else {
-                    return false;
-                };
-                !variants.iter().enumerate().all(|(other_variant, variant)| {
-                    variant
-                        .fields
-                        .iter()
-                        .enumerate()
-                        .any(|(other_index, other)| {
-                            other.name == field.name
-                                && slots[other_variant].get(other_index) == Some(target_slot)
-                        })
-                })
-            })
-            .map(|(_, field)| field.name.to_string())
-            .collect();
-        if missing.is_empty() {
-            return;
-        }
-        let counterexample = missing.iter().find_map(|field_name| {
-            variants
-                .iter()
-                .find(|variant| !variant.fields.iter().any(|f| f.name == field_name.as_str()))
-                .map(|variant| (variant.name.as_str(), field_name.as_str()))
-        });
-        let builtin_collisions = missing
-            .iter()
-            .filter(|field_name| {
-                go_names::is_builtin_enum_member(&go_names::snake_to_camel(field_name))
-            })
-            .count();
-        let reason = if builtin_collisions == missing.len() {
-            diagnostics::infer::SeparateSlotReason::BuiltinMember
-        } else if builtin_collisions == 0 {
-            diagnostics::infer::SeparateSlotReason::ConflictingTypes
-        } else {
-            diagnostics::infer::SeparateSlotReason::Mixed
-        };
-        self.sink
-            .push(diagnostics::infer::enum_spread_missing_fields(
-                written_enum,
-                target_variant,
-                &missing,
-                counterexample,
-                reason,
-                spread_span,
-            ));
     }
 
     fn infer_structish_fields<'a, FindDef>(

@@ -1,15 +1,13 @@
-use crate::target::ir::go_expression::NameRead;
 use rustc_hash::FxHashMap;
 
 use crate::target::ir::bodies::Statement;
-use crate::target::ir::go_expression::{GoExpressionNode, verbatim_identifiers};
+use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::local::{GoIdentifier, LocalId};
 use crate::target::ir::visit::{BindingSite, VisitorMut, visit_statements_mut};
 
 #[derive(Default)]
 pub(crate) struct NameUses {
     reads: LocalCounts,
-    opaque_reads: FxHashMap<String, usize>,
     assigned: LocalCounts,
     writes: LocalCounts,
     bindings: LocalCounts,
@@ -53,11 +51,6 @@ impl NameUses {
 
     pub(super) fn reads(&self, name: &GoIdentifier) -> usize {
         self.reads.get(name)
-            + self
-                .opaque_reads
-                .get(name.spelling())
-                .copied()
-                .unwrap_or_default()
     }
 
     pub(crate) fn references(&self, name: &GoIdentifier) -> usize {
@@ -79,14 +72,8 @@ impl NameUses {
 
 impl VisitorMut for NameUses {
     fn expression(&mut self, node: &mut GoExpressionNode) {
-        match node.name_read() {
-            NameRead::Local(name) => self.reads.add(name),
-            NameRead::Verbatim(text) => {
-                for token in verbatim_identifiers(text) {
-                    *self.opaque_reads.entry(token.to_string()).or_default() += 1;
-                }
-            }
-            NameRead::NoName => {}
+        if let GoExpressionNode::Identifier(name) = node {
+            self.reads.add(name);
         }
     }
 

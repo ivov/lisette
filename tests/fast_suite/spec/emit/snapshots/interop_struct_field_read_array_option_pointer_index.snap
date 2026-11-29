@@ -31,8 +31,7 @@ func main() {
 			wrapped[i] = lisette.MakeOptionNone[*aws.Node]()
 		}
 	}
-	slots := wrapped
-	subject := slots[0]
+	subject := wrapped[0]
 	if subject.Tag == lisette.OptionSome {
 		_ = subject.SomeVal
 	}

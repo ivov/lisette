@@ -10,6 +10,5 @@ description: |
 package main
 
 func make_() [3]int {
-	xs := [3]int{}
-	return xs
+	return [3]int{}
 }

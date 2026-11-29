@@ -19,6 +19,5 @@ type Point struct {
 
 func test() int {
 	p := Point{x: 10, y: 20}
-	x := p.x
-	return x
+	return p.x
 }

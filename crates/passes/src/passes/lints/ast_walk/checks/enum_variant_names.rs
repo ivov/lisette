@@ -1,6 +1,6 @@
-use crate::passes::lints::ast_walk::casing::to_snake_case;
 use crate::passes::walk::NodeCtx;
 use syntax::ast::Expression;
+use syntax::casing::to_snake_case;
 
 pub fn check_enum_variant_names(expression: &Expression, ctx: &NodeCtx) {
     if ctx.is_d_lis() {

@@ -4,7 +4,7 @@ use crate::target::types::return_abi::{
     CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi, PayloadLayout,
 };
 use std::slice;
-use syntax::program::SlotOrigin;
+use syntax::program::{GoOptionRepresentation, SlotOrigin};
 use syntax::types::Type;
 
 #[derive(Debug, Clone)]
@@ -107,8 +107,9 @@ impl FunctionLayout {
 
     pub(crate) fn single_result_layout(&self) -> Option<ValueLayout> {
         match &*self.returns {
-            ReturnLayout::Nullable(payload) => Some(ValueLayout::NullableOption {
+            ReturnLayout::Nullable(payload) => Some(ValueLayout::Option {
                 option_type: self.result_layout.logical_type().clone(),
+                representation: GoOptionRepresentation::Nullable,
                 payload: Box::new(payload.clone()),
             }),
             ReturnLayout::Void
@@ -189,16 +190,9 @@ pub(crate) enum ValueLayout {
         payload: Box<ValueLayout>,
         error: Box<ValueLayout>,
     },
-    TaggedOption {
+    Option {
         option_type: Type,
-        payload: Box<ValueLayout>,
-    },
-    NullableOption {
-        option_type: Type,
-        payload: Box<ValueLayout>,
-    },
-    PointerOption {
-        option_type: Type,
+        representation: GoOptionRepresentation,
         payload: Box<ValueLayout>,
     },
     Reference {
@@ -264,17 +258,10 @@ impl ValueLayout {
                 error,
                 ..
             } => Some(FallibleLayout::Partial { payload, error }),
-            Self::TaggedOption {
+            Self::Option {
                 option_type,
                 payload,
-            }
-            | Self::NullableOption {
-                option_type,
-                payload,
-            }
-            | Self::PointerOption {
-                option_type,
-                payload,
+                ..
             } => Some(FallibleLayout::Option {
                 fallible: Fallible::Option {
                     ok_ty: option_type.ok_type(),
@@ -294,10 +281,7 @@ impl ValueLayout {
 
     pub(crate) fn payload(&self) -> Option<&Self> {
         match self.underlying() {
-            Self::Fallible { payload, .. }
-            | Self::TaggedOption { payload, .. }
-            | Self::NullableOption { payload, .. }
-            | Self::PointerOption { payload, .. } => Some(payload),
+            Self::Fallible { payload, .. } | Self::Option { payload, .. } => Some(payload),
             Self::Plain(_)
             | Self::Reference { .. }
             | Self::Slice { .. }
@@ -314,9 +298,7 @@ impl ValueLayout {
             Self::Slice { element, .. } | Self::Array { element, .. } => Some(element),
             Self::Plain(_)
             | Self::Fallible { .. }
-            | Self::TaggedOption { .. }
-            | Self::NullableOption { .. }
-            | Self::PointerOption { .. }
+            | Self::Option { .. }
             | Self::Reference { .. }
             | Self::Map { .. }
             | Self::Function { .. }
@@ -327,9 +309,7 @@ impl ValueLayout {
 
     pub(crate) fn variant_field(&self, variant: &str, index: usize) -> Option<&Self> {
         match self {
-            Self::TaggedOption { payload, .. }
-            | Self::NullableOption { payload, .. }
-            | Self::PointerOption { payload, .. } => Some(payload),
+            Self::Option { payload, .. } => Some(payload),
             Self::Fallible { payload, error, .. } => Some(if variant == "Err" || index == 1 {
                 error
             } else {
@@ -351,9 +331,7 @@ impl ValueLayout {
             Self::Map { value, .. } => Some(value),
             Self::Plain(_)
             | Self::Fallible { .. }
-            | Self::TaggedOption { .. }
-            | Self::NullableOption { .. }
-            | Self::PointerOption { .. }
+            | Self::Option { .. }
             | Self::Reference { .. }
             | Self::Slice { .. }
             | Self::Array { .. }
@@ -373,9 +351,7 @@ impl ValueLayout {
             } => underlying.tuple_elements(),
             Self::Plain(_)
             | Self::Fallible { .. }
-            | Self::TaggedOption { .. }
-            | Self::NullableOption { .. }
-            | Self::PointerOption { .. }
+            | Self::Option { .. }
             | Self::Reference { .. }
             | Self::Slice { .. }
             | Self::Map { .. }
@@ -420,18 +396,18 @@ impl ValueLayout {
                 },
             ) => left.same_representation(right) && left_error.same_representation(right_error),
             (
-                Self::TaggedOption { payload: left, .. },
-                Self::TaggedOption { payload: right, .. },
-            )
-            | (
-                Self::NullableOption { payload: left, .. },
-                Self::NullableOption { payload: right, .. },
-            )
-            | (
-                Self::PointerOption { payload: left, .. },
-                Self::PointerOption { payload: right, .. },
-            )
-            | (Self::Reference { pointee: left, .. }, Self::Reference { pointee: right, .. })
+                Self::Option {
+                    representation: left_representation,
+                    payload: left,
+                    ..
+                },
+                Self::Option {
+                    representation: right_representation,
+                    payload: right,
+                    ..
+                },
+            ) => left_representation == right_representation && left.same_representation(right),
+            (Self::Reference { pointee: left, .. }, Self::Reference { pointee: right, .. })
             | (Self::Slice { element: left, .. }, Self::Slice { element: right, .. })
             | (
                 Self::Named {
@@ -500,9 +476,7 @@ impl ValueLayout {
             }
             Self::Plain(_)
             | Self::Fallible { .. }
-            | Self::TaggedOption { .. }
-            | Self::NullableOption { .. }
-            | Self::PointerOption { .. }
+            | Self::Option { .. }
             | Self::Reference { .. }
             | Self::Slice { .. }
             | Self::Map { .. }
@@ -519,13 +493,7 @@ impl ValueLayout {
             | Self::Fallible {
                 fallible_type: ty, ..
             }
-            | Self::TaggedOption {
-                option_type: ty, ..
-            }
-            | Self::NullableOption {
-                option_type: ty, ..
-            }
-            | Self::PointerOption {
+            | Self::Option {
                 option_type: ty, ..
             }
             | Self::Reference {

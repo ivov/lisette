@@ -419,3 +419,23 @@ pub struct Wrapper(Settings)
 "#;
     assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/lib", typedef)]);
 }
+
+#[test]
+fn autofill_of_lisette_newtype_is_its_zero_value() {
+    let input = r#"
+struct Count(int)
+
+struct Label(string)
+
+struct Names(Slice<string>)
+
+struct Point { x: int, y: int }
+
+struct Spot(Point)
+
+fn main() {
+  let _ = (Count { .. }, Label { .. }, Names { .. }, Spot { .. })
+}
+"#;
+    assert_emit_snapshot!(input);
+}

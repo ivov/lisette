@@ -5306,30 +5306,6 @@ fn test() {
 }
 
 #[test]
-fn fmt_println_still_collapses_single_arg_sprint() {
-    let input = r#"
-import "go:fmt"
-
-fn test(x: int) {
-  fmt.Println(fmt.Sprint(x))
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn fmt_println_still_collapses_explicit_sprintf() {
-    let input = r#"
-import "go:fmt"
-
-fn test(x: int) {
-  fmt.Println(fmt.Sprintf("%d", x))
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn fmt_println_does_not_collapse_concatenated_format_strings() {
     let input = r#"
 import "go:fmt"
@@ -7060,42 +7036,11 @@ fn main() { let t = ({ panic("a one should match") }, 1); }
 }
 
 #[test]
-fn code_after_diverging_let_is_dropped() {
-    let input = r#"
-fn identity(value: int) -> int {
-  value
-}
-
-fn describe(value: Unknown) -> string {
-  match assert_type<string>(value) {
-    Some(text) => text,
-    None => "",
-  }
-}
-
-fn shadow() {
-  let value = {
-    panic("shadowing Unknown binding was declared at the concrete type")
-  }
-  let mut value: Unknown = identity(value)
-  value = "two"
-  if describe(value) != "two" {
-    panic("shadowing Unknown binding was declared at the concrete type")
-  }
-}
-
-fn main() { }
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn code_after_infinite_loop_is_dropped() {
+fn unit_break_values_fill_unknown_slots() {
     let input = r#"
 fn unit() {}
 
-fn test(c: bool) -> (Unknown, Unknown, Unknown, Unknown, Unknown) {
-  let bare: Unknown = loop { () }
+fn test(c: bool) -> (Unknown, Unknown, Unknown, Unknown) {
   let empty: Unknown = loop {
     break {}
   }
@@ -7108,7 +7053,7 @@ fn test(c: bool) -> (Unknown, Unknown, Unknown, Unknown, Unknown) {
   let arms: Unknown = loop {
     break if c {} else { () }
   }
-  (bare, empty, paren, no_else, arms)
+  (empty, paren, no_else, arms)
 }
 
 fn main() { }

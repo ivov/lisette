@@ -11,6 +11,5 @@ description: |
 package main
 
 func test() string {
-	x := "hello"
-	return x
+	return "hello"
 }

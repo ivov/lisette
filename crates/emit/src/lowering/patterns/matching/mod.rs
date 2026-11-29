@@ -17,7 +17,6 @@ use crate::lowering::patterns::tree_planner::{MatchSubject, TreePlanner};
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::lowering::value_plans::value_plan::ValuePlan;
-use crate::target::ir::bodies::ElseLayout;
 use crate::target::ir::bodies::GoUses;
 use crate::target::ir::bodies::{
     Definition, ElseArm, IfOrigin, IfPlan, LoweredBlock, LoweredStatement, PairCondition,
@@ -229,19 +228,12 @@ impl Planner<'_> {
 
         let then_body = finish_nested_pair_arm(then_body);
         let else_body = bound.failure_body(|| self.lower_block_to_place(none_body, place));
-        let failure_layout = if then_body.ends_with_diverge() {
-            ElseLayout::Inline
+        let arms = if then_body.ends_with_diverge() {
+            Arms::DivergingSuccess { success: then_body }
         } else {
-            ElseLayout::Block
+            Arms::SuccessFirst { success: then_body }
         };
-        Some(bound.branch(
-            Arms::SuccessFirst {
-                success: then_body,
-                failure_layout,
-            },
-            else_body,
-            IfOrigin::Match { else_label: None },
-        ))
+        Some(bound.branch(arms, else_body, IfOrigin::Match { else_label: None }))
     }
 
     fn try_lower_tuple_subject_match(
@@ -352,7 +344,6 @@ fn header_mut(statement: &mut Statement) -> Option<&mut GoExpression> {
         LoweredStatement::If(_)
         | LoweredStatement::Loop(_)
         | LoweredStatement::Block(_)
-        | LoweredStatement::Body(_)
         | LoweredStatement::Break(_)
         | LoweredStatement::Continue(_)
         | LoweredStatement::Const(_)

@@ -1,0 +1,38 @@
+---
+source: tests/fast_suite/spec/emit/zero.rs
+description: |
+  
+  struct Count(int)
+  
+  struct Label(string)
+  
+  struct Names(Slice<string>)
+  
+  struct Point { x: int, y: int }
+  
+  struct Spot(Point)
+  
+  fn main() {
+    let _ = (Count { .. }, Label { .. }, Names { .. }, Spot { .. })
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+type Count int
+
+type Label string
+
+type Names []string
+
+type Point struct {
+	x int
+	y int
+}
+
+type Spot Point
+
+func main() {
+	_ = lisette.MakeTuple4[Count, Label, Names, Spot](Count(0), Label(""), Names([]string(nil)), Spot(Point{}))
+}

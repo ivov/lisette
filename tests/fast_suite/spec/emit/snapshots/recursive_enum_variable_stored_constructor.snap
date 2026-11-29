@@ -37,7 +37,6 @@ type List struct {
 }
 
 func main() {
-	make := MakeListCons
-	xs := make(1, List{Tag: ListNil})
+	xs := MakeListCons(1, List{Tag: ListNil})
 	_ = xs
 }

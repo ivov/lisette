@@ -28,8 +28,7 @@ import lisette "github.com/ivov/lisette/prelude"
 func main() {
 	value := 7
 	f := func() int {
-		value2 := value + 1
-		return value2
+		return value + 1
 	}
 	next := lisette.MakeOptionSome(3)
 	total := 0

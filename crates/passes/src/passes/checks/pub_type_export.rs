@@ -7,7 +7,7 @@
 use crate::passes::walk::NodeCtx;
 use syntax::ast::{Expression, Span, Visibility};
 
-use crate::passes::lints::ast_walk::casing::to_pascal_case;
+use syntax::casing::to_pascal_case;
 
 pub(crate) fn check(expression: &Expression, ctx: &NodeCtx) {
     if let Some((name, name_span, visibility)) = type_declaration(expression)

@@ -1,5 +1,6 @@
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Span};
+use syntax::program::GoOptionRepresentation;
 use syntax::program::{Adaptation, File, SlotOrigin, ValueUseKey};
 use syntax::types::Type;
 
@@ -174,16 +175,8 @@ impl<'a> Planner<'a> {
         source: &ValueLayout,
         target: &ValueLayout,
     ) -> CoercionPlan {
-        let adaptation_reaches_go_layout = matches!(
-            self.facts.checked(expression).value_use().adaptation,
-            Adaptation::DivergingFunction
-        );
-        let layout_change = if adaptation_reaches_go_layout {
-            CoercionPlan::Identity
-        } else {
-            self.value_layout_change(expression, source, target)
-        };
-        layout_change.then(self.go_slot_adaptation(expression, target))
+        self.value_layout_change(expression, source, target)
+            .then(self.go_slot_adaptation(expression, target))
     }
 
     pub(in crate::lowering) fn cast_operand_coercion(
@@ -296,7 +289,6 @@ impl<'a> Planner<'a> {
             | adaptation @ Adaptation::Newtype
             | adaptation @ Adaptation::Tuple(_)
             | adaptation @ Adaptation::Array(_)
-            | adaptation @ Adaptation::DivergingFunction
             | adaptation @ Adaptation::Receiver(_) => CoercionPlan::adapted(
                 &self.queries(),
                 adaptation,
@@ -339,8 +331,10 @@ impl<'a> Planner<'a> {
         let target = self.facts.value_layout(layout, SlotOrigin::Lisette);
         if matches!(
             target.underlying(),
-            ValueLayout::TaggedOption { .. }
-                | ValueLayout::Fallible { .. }
+            ValueLayout::Option {
+                representation: GoOptionRepresentation::Tagged,
+                ..
+            } | ValueLayout::Fallible { .. }
                 | ValueLayout::Tuple { .. }
                 | ValueLayout::Reference { .. }
         ) {
@@ -374,7 +368,6 @@ impl<'a> Planner<'a> {
             | Adaptation::Newtype
             | Adaptation::Tuple(_)
             | Adaptation::Array(_)
-            | Adaptation::DivergingFunction
             | Adaptation::Receiver(_) => CoercionPlan::change(&self.queries(), source, target),
         }
     }
@@ -440,7 +433,6 @@ fn adaptation_kind(adaptation: &Adaptation) -> &'static str {
         Adaptation::Newtype => "newtype",
         Adaptation::Tuple(_) => "tuple",
         Adaptation::Array(_) => "array",
-        Adaptation::DivergingFunction => "diverging function",
         Adaptation::Receiver(_) => "receiver",
     }
 }

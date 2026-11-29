@@ -11,7 +11,7 @@ use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::target::ir::bodies::{
-    ElseLayout, IfOrigin, LoweredBlock, LoweredStatement, Statement, assign, declare, define,
+    IfOrigin, LoweredBlock, LoweredStatement, Statement, assign, declare, define,
 };
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
@@ -229,14 +229,7 @@ impl<'p> Planner<'p> {
             statements: vec![assign(GoExpression::identifier(value.clone()), element)],
         };
         let failure = bound.failure_body(LoweredBlock::default);
-        let statements = bound.branch(
-            Arms::SuccessFirst {
-                success,
-                failure_layout: ElseLayout::Block,
-            },
-            failure,
-            IfOrigin::User,
-        );
+        let statements = bound.branch(Arms::SuccessFirst { success }, failure, IfOrigin::User);
         (statements, value)
     }
 

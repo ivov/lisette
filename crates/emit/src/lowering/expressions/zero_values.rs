@@ -16,6 +16,7 @@ use crate::target::names::go_name;
 use crate::target::names::go_name::GeneratedPackage;
 use crate::target::names::go_name::GoExport;
 use crate::target::types::go_type::GoType;
+use syntax::program::GoOptionRepresentation;
 use syntax::program::{AliasKind, DefinitionBody, FieldSelection};
 use syntax::program::{SlotOrigin, is_go_import};
 use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
@@ -27,21 +28,6 @@ pub(in crate::lowering) enum ZeroSpelling {
 }
 
 impl Planner<'_> {
-    pub(in crate::lowering) fn go_imported_newtype_zero(
-        &mut self,
-        ty: &Type,
-    ) -> Option<GoExpression> {
-        let Type::Nominal { id, .. } = ty else {
-            return None;
-        };
-        if !is_go_import(id.as_str()) {
-            return None;
-        }
-        let underlying = self.facts.newtype_underlying(ty)?;
-        let go_ty = self.queries().go_type(ty);
-        self.go_newtype_zero(go_ty, &underlying)
-    }
-
     fn go_newtype_zero(&mut self, go_ty: GoType, underlying: &Type) -> Option<GoExpression> {
         let layout = self.facts.value_layout(underlying, SlotOrigin::Lisette);
         match layout.underlying() {
@@ -65,9 +51,7 @@ impl Planner<'_> {
             }
             ValueLayout::Plain(_)
             | ValueLayout::Fallible { .. }
-            | ValueLayout::TaggedOption { .. }
-            | ValueLayout::NullableOption { .. }
-            | ValueLayout::PointerOption { .. }
+            | ValueLayout::Option { .. }
             | ValueLayout::Reference { .. }
             | ValueLayout::Function { .. }
             | ValueLayout::Tuple { .. }
@@ -330,14 +314,16 @@ impl Planner<'_> {
             ValueLayout::Plain(Type::Simple(kind)) => self.go_simple_zero(*kind, go_ty),
             ValueLayout::Array { .. }
             | ValueLayout::Tuple { .. }
-            | ValueLayout::TaggedOption { .. }
+            | ValueLayout::Option {
+                representation: GoOptionRepresentation::Tagged,
+                ..
+            }
             | ValueLayout::Fallible { .. } => GoExpression::empty_composite(go_ty),
             ValueLayout::Slice { .. }
             | ValueLayout::Map { .. }
             | ValueLayout::Function { .. }
             | ValueLayout::Reference { .. }
-            | ValueLayout::NullableOption { .. }
-            | ValueLayout::PointerOption { .. }
+            | ValueLayout::Option { .. }
             | ValueLayout::Plain(Type::Compound {
                 kind:
                     CompoundKind::Ref

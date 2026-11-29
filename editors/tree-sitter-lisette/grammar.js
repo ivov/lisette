@@ -472,7 +472,6 @@ module.exports = grammar({
       $.parenthesized_expression,
       $.struct_expression,
       $.deref_expression,
-      $.rawgo_directive,
       $._expression_ending_with_block,
     ),
 
@@ -878,15 +877,6 @@ module.exports = grammar({
         field('alternative', $.block),
       )),
       $._semicolon,
-    ),
-
-    // Directives
-
-    rawgo_directive: $ => seq(
-      '@rawgo',
-      '(',
-      $.string_literal,
-      ')',
     ),
 
     // Patterns

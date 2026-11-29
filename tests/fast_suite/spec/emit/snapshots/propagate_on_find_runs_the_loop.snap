@@ -14,19 +14,12 @@ description: |
 package main
 
 func firstBig(xs []int) (int, bool) {
-	var x int
-	found := false
-	for _, x2 := range xs {
-		if x2 > 2 {
-			x = x2
-			found = true
-			break
+	for _, x := range xs {
+		if x > 2 {
+			return x, true
 		}
 	}
-	if !found {
-		return 0, false
-	}
-	return x, true
+	return 0, false
 }
 
 func main() {

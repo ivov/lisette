@@ -14,9 +14,8 @@ package main
 
 func first[T any](items []T) T {
 	if len(items) > 0 {
-		zero := items[0]
-		return zero
+		return items[0]
 	}
-	var zero2 T
-	return zero2
+	var zero T
+	return zero
 }

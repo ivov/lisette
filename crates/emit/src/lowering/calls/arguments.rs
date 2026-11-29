@@ -10,6 +10,7 @@ use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
 use crate::lowering::planner::queries::PlannerQueries;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::EcoString;
+use syntax::program::GoOptionRepresentation;
 
 use crate::Planner;
 use crate::lookup::facts::value_layout::ValueLayout;
@@ -479,7 +480,12 @@ impl PlannerQueries<'_, '_> {
             ty,
         )?;
 
-        let ValueLayout::NullableOption { payload, .. } = raw.underlying() else {
+        let ValueLayout::Option {
+            representation: GoOptionRepresentation::Nullable,
+            payload,
+            ..
+        } = raw.underlying()
+        else {
             return None;
         };
         let passes_unchanged = !matches!(self.layout_nil_guard(&raw), Some(NilGuard::Interface))

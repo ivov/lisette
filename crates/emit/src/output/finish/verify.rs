@@ -2,8 +2,7 @@ use crate::lookup::state::scope_stack::ScopeStack;
 use crate::target::ir::bodies::{
     LoopTransfer, LoweredBlock, LoweredStatement, Statement, for_each_statements_mut,
 };
-use crate::target::ir::go_expression::NameRead;
-use crate::target::ir::go_expression::{GoExpressionNode, verbatim_identifiers};
+use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::local::{GoIdentifier, LocalId};
 use crate::target::ir::values::GoExpression;
 use crate::target::ir::visit::{BindingSite, VisitorMut, visit_statements_mut};
@@ -69,7 +68,6 @@ fn verify_control_structure(statements: &mut Vec<Statement>) -> Result<(), BodyE
                 LoweredStatement::If(_)
                 | LoweredStatement::Loop(_)
                 | LoweredStatement::Block(_)
-                | LoweredStatement::Body(_)
                 | LoweredStatement::Break(_)
                 | LoweredStatement::Continue(_)
                 | LoweredStatement::Const(_)
@@ -248,17 +246,6 @@ struct GoNameCheck {
 }
 
 impl GoNameCheck {
-    fn read_spelling(&mut self, spelling: &str) {
-        if let Some(id) = self
-            .frames
-            .iter()
-            .rev()
-            .find_map(|frame| frame.get(spelling))
-        {
-            self.read.insert(*id);
-        }
-    }
-
     fn finish(self) -> Result<(), BodyError> {
         let unused_local = self.declared.iter().any(|id| !self.read.contains(id));
         let unused_label = self.labels.iter().any(|label| !self.jumps.contains(label));
@@ -272,21 +259,13 @@ impl GoNameCheck {
 
 impl VisitorMut for GoNameCheck {
     fn expression(&mut self, node: &mut GoExpressionNode) {
-        match node.name_read() {
-            NameRead::Local(name) if name.is_blank() => {
-                self.error.get_or_insert(BodyErrorKind::BlankValueRead);
-            }
-            NameRead::Local(name) => {
-                if let Some(id) = name.id() {
-                    self.read.insert(id);
-                }
-            }
-            NameRead::Verbatim(source) => {
-                for spelling in verbatim_identifiers(source) {
-                    self.read_spelling(spelling);
-                }
-            }
-            NameRead::NoName => {}
+        let GoExpressionNode::Identifier(name) = node else {
+            return;
+        };
+        if name.is_blank() {
+            self.error.get_or_insert(BodyErrorKind::BlankValueRead);
+        } else if let Some(id) = name.id() {
+            self.read.insert(id);
         }
     }
 
@@ -304,7 +283,6 @@ impl VisitorMut for GoNameCheck {
                 }
                 LoweredStatement::If(_)
                 | LoweredStatement::Block(_)
-                | LoweredStatement::Body(_)
                 | LoweredStatement::Break(_)
                 | LoweredStatement::Continue(_)
                 | LoweredStatement::Const(_)

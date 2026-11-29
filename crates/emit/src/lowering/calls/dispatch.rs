@@ -5,6 +5,7 @@ use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
 use crate::lowering::expressions::values::with_source_positions;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::go_expression::{CompositeLayout, GoLiteral};
+use syntax::program::GoOptionRepresentation;
 
 use super::{NativeCallContext, NativeCallForm};
 use crate::Planner;
@@ -311,8 +312,9 @@ impl<'a> Planner<'a> {
             return (setup, call);
         };
         let option_type = site.ty.clone();
-        let option_layout = |payload| ValueLayout::TaggedOption {
+        let option_layout = |payload| ValueLayout::Option {
             option_type: option_type.clone(),
+            representation: GoOptionRepresentation::Tagged,
             payload: Box::new(payload),
         };
         let change = CoercionPlan::change(

@@ -31,8 +31,7 @@ func parentOf(item *Task) int {
 	if item.parent.Tag != lisette.OptionSome {
 		return -1
 	}
-	id := item.parent.SomeVal
-	return id
+	return item.parent.SomeVal
 }
 
 func main() {

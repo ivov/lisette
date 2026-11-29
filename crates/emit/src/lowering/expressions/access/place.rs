@@ -75,7 +75,6 @@ impl<'e> Place<'e> {
             | Expression::RecoverBlock { .. }
             | Expression::Binary { .. }
             | Expression::Paren { .. }
-            | Expression::RawGo { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }

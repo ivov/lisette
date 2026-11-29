@@ -3908,7 +3908,94 @@ fn test() {
 }
 
 #[test]
-fn infer_enum_spread_missing_field() {
+fn infer_never_function_value_in_function_slot() {
+    let input = r#"
+fn die() -> Never { panic("x") }
+
+fn test() {
+  let f: fn() -> int = die
+  let _ = f
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_never_let_value() {
+    let input = r#"
+fn fail(message: string) -> Never { panic(message) }
+
+fn return_only() -> int {
+  let x = {
+    return 1
+  }
+  x
+}
+
+fn return_after_work(n: int) -> int {
+  let x = {
+    let doubled = n * 2
+    return doubled + 1
+  }
+  x
+}
+
+fn bare_return() {
+  let x = {
+    return
+  }
+  let _ = x
+}
+
+fn break_in_loop(items: Slice<int>) {
+  for item in items {
+    let y = {
+      break
+    }
+    let _ = (y, item)
+  }
+}
+
+fn continue_in_loop(items: Slice<int>) {
+  for item in items {
+    let y = {
+      continue
+    }
+    let _ = (y, item)
+  }
+}
+
+fn loop_without_break(n: int) -> int {
+  let mut i = 0
+  let z = loop {
+    i += n
+  }
+  z
+}
+
+fn never_call() -> int {
+  let w: int = fail("boom")
+  w
+}
+
+fn every_arm(n: int) -> int {
+  let v = match n {
+    0 => return 1,
+    _ => return 2,
+  }
+  v
+}
+
+fn empty_loop() -> int {
+  let e = loop {}
+  e
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_enum_variant_spread() {
     let input = r#"
 enum E {
   A { x: int, z: int },
@@ -3918,70 +4005,6 @@ enum E {
 fn test() {
   let e = E.A { x: 1, z: 2 }
   let _f = E.B { x: 9, ..e }
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn infer_enum_spread_missing_fields_plural() {
-    let input = r#"
-enum E {
-  A { x: int },
-  B { x: int, y: int, z: int },
-}
-
-fn test() {
-  let a = E.A { x: 1 }
-  let _b = E.B { ..a }
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn infer_enum_spread_shared_field_slot_mismatch() {
-    let input = r#"
-enum E {
-  A { tag: int, x: int },
-  B { tag: int, y: int },
-}
-
-fn test() {
-  let a = E.A { tag: 1, x: 2 }
-  let _b = E.B { y: 3, ..a }
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn infer_enum_spread_contested_field_slot_mismatch() {
-    let input = r#"
-enum E {
-  A { w: int, keep: string },
-  B { w: string, keep: string },
-}
-
-fn test() {
-  let a = E.A { w: 1, keep: "k" }
-  let _b = E.B { ..a }
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn infer_enum_spread_mixed_field_slot_mismatch() {
-    let input = r#"
-enum E {
-  A { tag: int, w: int, keep: string },
-  B { tag: int, w: string, keep: string },
-}
-
-fn test() {
-  let a = E.A { tag: 1, w: 2, keep: "k" }
-  let _b = E.B { ..a }
 }
 "#;
     assert_infer_error_snapshot!(input);

@@ -24,6 +24,5 @@ func newBox(x int) Box {
 }
 
 func main() {
-	f := newBox
-	f(1)
+	newBox(1)
 }

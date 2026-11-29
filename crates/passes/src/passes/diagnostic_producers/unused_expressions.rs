@@ -687,7 +687,6 @@ fn is_statement_only(expression: &Expression) -> bool {
             | Expression::Const { .. }
             | Expression::VariableDeclaration { .. }
             | Expression::PackageImport { .. }
-            | Expression::RawGo { .. }
     )
 }
 

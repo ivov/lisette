@@ -2308,10 +2308,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "rawgo_directive"
-        },
-        {
-          "type": "SYMBOL",
           "name": "_expression_ending_with_block"
         }
       ]
@@ -4782,27 +4778,6 @@
         {
           "type": "SYMBOL",
           "name": "_semicolon"
-        }
-      ]
-    },
-    "rawgo_directive": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "@rawgo"
-        },
-        {
-          "type": "STRING",
-          "value": "("
-        },
-        {
-          "type": "SYMBOL",
-          "name": "string_literal"
-        },
-        {
-          "type": "STRING",
-          "value": ")"
         }
       ]
     },

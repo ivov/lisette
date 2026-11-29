@@ -1,6 +1,6 @@
 use crate::Planner;
 use crate::lowering::abi::go_result_wrapping::NilGuard;
-use crate::lowering::calls::bound_value::{BoundPair, SlotPlacement};
+use crate::lowering::calls::bound_value::BoundPair;
 use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::comma_ok::{CommaOkValueSlot, PairKind};
 use crate::lowering::expressions::literals::convert_escape_sequences;
@@ -45,13 +45,13 @@ impl<'a> FusedCall<'a> {
 }
 
 impl Planner<'_> {
-    pub(in crate::lowering) fn bind_fused_call<P: SlotPlacement>(
+    pub(in crate::lowering) fn bind_fused_call(
         &mut self,
         call: FusedCall<'_>,
         slot: CommaOkValueSlot,
         carries_value: bool,
         error_name: Option<&SourceName>,
-    ) -> BoundPair<P> {
+    ) -> BoundPair {
         let FusedCall {
             site,
             nil_guard,

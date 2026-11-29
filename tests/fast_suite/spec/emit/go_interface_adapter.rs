@@ -2001,3 +2001,32 @@ fn main() {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn generic_type_behind_comma_ok_interface_gets_generic_adapter() {
+    let input = r#"
+struct Entry { name: string }
+
+pub interface Cache {
+  #[go(comma_ok)]
+  fn Get(key: string) -> Option<Ref<Entry>>
+}
+
+struct MyCache<T> { item: T }
+
+impl<T> MyCache<T> {
+  fn Get(self, _key: string) -> Option<Ref<Entry>> {
+    None
+  }
+}
+
+fn wrap<T>(c: MyCache<T>) -> Cache {
+  c
+}
+
+fn main() {
+  let _ = wrap(MyCache { item: 1 })
+}
+"#;
+    assert_emit_snapshot!(input);
+}

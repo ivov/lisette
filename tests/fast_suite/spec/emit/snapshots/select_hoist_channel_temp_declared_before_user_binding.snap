@@ -38,6 +38,5 @@ func test() int {
 		}
 		break
 	}
-	ch1 := result + 1
-	return ch1
+	return result + 1
 }

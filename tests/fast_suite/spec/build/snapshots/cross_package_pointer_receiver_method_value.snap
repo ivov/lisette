@@ -28,7 +28,6 @@ func main() {
 			return struct{}{}
 		}
 	}
-	f := adapted
-	f(&c)
+	adapted(&c)
 	_ = c.Count
 }

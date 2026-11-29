@@ -1,0 +1,60 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  fn unit() {}
+  
+  fn test(c: bool) -> (Unknown, Unknown, Unknown, Unknown) {
+    let empty: Unknown = loop {
+      break {}
+    }
+    let paren: Unknown = loop {
+      break ({ () })
+    }
+    let no_else: Unknown = loop {
+      break if c { unit() }
+    }
+    let arms: Unknown = loop {
+      break if c {} else { () }
+    }
+    (empty, paren, no_else, arms)
+  }
+  
+  fn main() { }
+---
+package main
+
+func unit() {}
+
+func test(c bool) (any, any, any, any) {
+	var empty any
+	for {
+		empty = struct{}{}
+		break
+	}
+	var paren any
+	for {
+		paren = struct{}{}
+		break
+	}
+	var noElse any
+	for {
+		if c {
+			unit()
+		}
+		noElse = struct{}{}
+		break
+	}
+	var arms any
+	for {
+		if c {
+			arms = struct{}{}
+		} else {
+			arms = struct{}{}
+		}
+		break
+	}
+	return empty, paren, noElse, arms
+}
+
+func main() {}

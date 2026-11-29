@@ -22,10 +22,9 @@ import (
 )
 
 func read(s string) (int, error) {
-	body := s
-	body2, e := io.ReadAll(strings.NewReader(body))
+	body, e := io.ReadAll(strings.NewReader(s))
 	if e != nil {
 		return 0, e
 	}
-	return len(body2), nil
+	return len(body), nil
 }

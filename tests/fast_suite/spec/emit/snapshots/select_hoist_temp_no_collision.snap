@@ -38,6 +38,5 @@ func main() int {
 		}
 		break
 	}
-	tmp2 := result + 1
-	return tmp2
+	return result + 1
 }

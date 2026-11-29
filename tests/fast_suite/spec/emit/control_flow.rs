@@ -3707,23 +3707,6 @@ fn test() -> int {
 }
 
 #[test]
-fn let_binding_block_with_return_diverges() {
-    let input = r#"
-fn f() -> int {
-  let x = {
-    return 1
-  }
-  x
-}
-
-fn test() -> int {
-  f()
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn loop_break_unit_call_value() {
     let input = r#"
 fn noop() {}
@@ -3857,19 +3840,6 @@ fn test() {
   }
   let _ = unit
   if value != 7 { panic("wrong") }
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn nested_block_continue_in_let() {
-    let input = r#"
-fn test() {
-  loop {
-    let _ = { { continue } }
-    break
-  }
 }
 "#;
     assert_emit_snapshot!(input);
@@ -4960,26 +4930,6 @@ fn test() {
 }
 
 #[test]
-fn an_initializer_stays_when_moving_it_would_redeclare_a_raw_go_name() {
-    let input = r#"
-import "go:strconv"
-
-fn parse(text: string) -> int {
-  @rawgo("0; var n int; var err error; _ = n; _ = err")
-  match strconv.Atoi(text) {
-    Ok(n) => n,
-    Err(_) => 0,
-  }
-}
-
-fn test() {
-  if parse("4") != 4 || parse("x") != 0 { panic("the header should stay in place") }
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn a_none_arm_that_returns_comes_first_and_the_some_arm_dedents() {
     let input = r#"
 fn first_or_zero(opt: Option<int>) -> int {
@@ -5206,23 +5156,6 @@ fn serve(n: int) -> int {
 }
 
 #[test]
-fn parenthesized_returning_block_in_let_keeps_the_later_code() {
-    let input = r#"
-fn f() -> int {
-  let x = ({
-    return 1
-  })
-  x
-}
-
-fn test() -> int {
-  f()
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn single_expression_block_tail_returns_the_value_directly() {
     let input = r#"
 import "go:net/http"
@@ -5248,34 +5181,12 @@ fn f() {
 }
 
 #[test]
-fn never_let_initializer_declares_no_local() {
-    let input = r#"
-fn f() -> int {
-  let x = { panic("stop") }
-  x
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn never_value_as_index_runs_before_the_store() {
     let input = r#"
 fn f() {
   let next = || { panic("stop") }
   let mut a = Array.new<int, 4>()
   a[next()] = 7
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn never_let_initializer_before_compound_assignment() {
-    let input = r#"
-fn f() {
-  let mut n = { panic("stop") }
-  n += 1
 }
 "#;
     assert_emit_snapshot!(input);
@@ -5334,23 +5245,6 @@ fn f(flag: bool) -> Result<int, string> {
 
 fn test() {
   if f(false) != Ok(42) { panic("wrong value") }
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn let_else_with_diverging_initializer() {
-    let input = r#"
-struct P { x: Option<int> }
-
-fn f(p: P) -> int {
-  let P { x: Some(a) } = { return 0 } else { return 1 }
-  a
-}
-
-fn test() {
-  if f(P { x: None }) != 0 { panic("wrong value") }
 }
 "#;
     assert_emit_snapshot!(input);

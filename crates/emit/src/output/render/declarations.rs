@@ -154,7 +154,7 @@ fn write_function(
     if let Some(result) = &signature.result {
         write!(output, " {}", go_type_text(result)).unwrap();
     }
-    if body.renders_empty() {
+    if body.statements.is_empty() {
         output.push_str(" {}");
     } else {
         output.push_str(" {\n");

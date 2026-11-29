@@ -88,9 +88,7 @@ impl Legalizer {
                     self.walk_block(&mut plan.body, Interception::All);
                 }
             }
-            LoweredStatement::Block(body) | LoweredStatement::Body(body) => {
-                self.walk_block(body, interception)
-            }
+            LoweredStatement::Block(body) => self.walk_block(body, interception),
             LoweredStatement::Break(target) => {
                 self.resolve_transfer(target, interception.intercepts_break())
             }
@@ -127,7 +125,7 @@ impl Legalizer {
         match arm {
             ElseArm::None => {}
             ElseArm::ElseIf(plan) => self.walk_if(plan, interception),
-            ElseArm::Else { body, .. } => self.walk_block(body, interception),
+            ElseArm::Else(body) => self.walk_block(body, interception),
         }
     }
 

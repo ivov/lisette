@@ -474,7 +474,7 @@ impl Planner<'_> {
                 );
 
                 LoweredBlock {
-                    statements: vec![effect_statement(call)],
+                    statements: effect_statement(call).into_iter().collect(),
                 }
             }
         }
@@ -731,7 +731,6 @@ impl PlannerQueries<'_, '_> {
             | GoExpressionNode::Conversion { .. }
             | GoExpressionNode::Spread(_)
             | GoExpressionNode::FunctionLiteral { .. }
-            | GoExpressionNode::Verbatim(_)
             | GoExpressionNode::Unreachable => {
                 guards == SubjectGuards::Absent
                     && field_path_go_root(expression).is_some_and(|root| root.id().is_some())

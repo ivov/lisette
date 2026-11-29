@@ -1588,18 +1588,6 @@ fn select_receive_from_non_channel_should_fail() {
 }
 
 #[test]
-fn rawgo_directive() {
-    infer(
-        r#"
-    fn test() {
-      @rawgo("fmt.Println(1)");
-    }
-        "#,
-    )
-    .assert_no_errors();
-}
-
-#[test]
 fn match_slice_pattern_empty() {
     infer(
         r#"{

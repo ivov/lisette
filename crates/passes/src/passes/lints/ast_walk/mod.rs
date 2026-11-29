@@ -1,5 +1,4 @@
 pub(crate) mod attributes;
-pub(crate) mod casing;
 mod checks;
 mod deprecation;
 mod superseded;

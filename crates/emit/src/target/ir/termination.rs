@@ -1,72 +1,21 @@
 use crate::target::ir::bodies::{
-    ElseArm, ElseLayout, FlowSummary, IfPlan, LoopTransfer, LoweredBlock, LoweredStatement,
-    Statement, SwitchStatementPlan,
+    ElseArm, FlowSummary, IfPlan, LoopTransfer, LoweredBlock, LoweredStatement, Statement,
+    SwitchStatementPlan,
 };
 use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::values::GoExpression;
 
 pub(crate) fn list_terminates(statements: &[Statement]) -> bool {
-    match last_rendered(statements) {
-        Some(Last::Statement(statement)) => statement_terminates(statement),
-        Some(Last::InlineElse(body)) => list_terminates(&body.statements),
-        None => false,
-    }
-}
-
-enum Last<'a> {
-    Statement(&'a LoweredStatement),
-    InlineElse(&'a LoweredBlock),
-}
-
-fn last_rendered(statements: &[Statement]) -> Option<Last<'_>> {
-    for statement in statements.iter().rev() {
-        if !statement.kind.emits_output() {
-            continue;
-        }
-        return match &statement.kind {
-            LoweredStatement::Body(body) => last_rendered(&body.statements),
-            LoweredStatement::If(plan) => match inline_else(plan) {
-                Some(body) if !body.renders_empty() => Some(Last::InlineElse(body)),
-                _ => Some(Last::Statement(&statement.kind)),
-            },
-            kind @ LoweredStatement::Loop(_)
-            | kind @ LoweredStatement::Block(_)
-            | kind @ LoweredStatement::Break(_)
-            | kind @ LoweredStatement::Continue(_)
-            | kind @ LoweredStatement::Const(_)
-            | kind @ LoweredStatement::Return(_)
-            | kind @ LoweredStatement::Assign(_)
-            | kind @ LoweredStatement::Async { .. }
-            | kind @ LoweredStatement::Select(_)
-            | kind @ LoweredStatement::Switch(_)
-            | kind @ LoweredStatement::Define(_)
-            | kind @ LoweredStatement::VarDeclaration { .. }
-            | kind @ LoweredStatement::Discard { .. }
-            | kind @ LoweredStatement::ExpressionStatement { .. }
-            | kind @ LoweredStatement::UnreachablePanic => Some(Last::Statement(kind)),
-        };
-    }
-    None
-}
-
-fn inline_else(plan: &IfPlan) -> Option<&LoweredBlock> {
-    match &plan.else_arm {
-        ElseArm::Else {
-            body,
-            layout: ElseLayout::Inline,
-        } => Some(body),
-        ElseArm::ElseIf(next) => inline_else(next),
-        ElseArm::None | ElseArm::Else { .. } => None,
-    }
+    statements
+        .last()
+        .is_some_and(|statement| statement_terminates(&statement.kind))
 }
 
 fn statement_terminates(statement: &LoweredStatement) -> bool {
     match statement {
         LoweredStatement::Return(_) | LoweredStatement::UnreachablePanic => true,
         LoweredStatement::ExpressionStatement { expression, .. } => is_panic_call(expression),
-        LoweredStatement::Block(body) | LoweredStatement::Body(body) => {
-            list_terminates(&body.statements)
-        }
+        LoweredStatement::Block(body) => list_terminates(&body.statements),
         LoweredStatement::If(plan) => if_terminates(plan),
         LoweredStatement::Loop(plan) => {
             !plan.header.has_condition()
@@ -96,13 +45,9 @@ fn statement_terminates(statement: &LoweredStatement) -> bool {
 fn if_terminates(plan: &IfPlan) -> bool {
     list_terminates(&plan.then_body.statements)
         && match &plan.else_arm {
-            ElseArm::None
-            | ElseArm::Else {
-                layout: ElseLayout::Inline,
-                ..
-            } => false,
+            ElseArm::None => false,
             ElseArm::ElseIf(next) => if_terminates(next),
-            ElseArm::Else { body, .. } => list_terminates(&body.statements),
+            ElseArm::Else(body) => list_terminates(&body.statements),
         }
 }
 
@@ -148,9 +93,7 @@ fn statement_breaks_out(
     match statement {
         LoweredStatement::Break(LoopTransfer::Unlabeled) => unlabeled == UnlabeledBreak::Exits,
         LoweredStatement::Break(LoopTransfer::Labeled(target)) => label == Some(target.as_str()),
-        LoweredStatement::Block(body) | LoweredStatement::Body(body) => {
-            breaks_out(&body.statements, label, unlabeled)
-        }
+        LoweredStatement::Block(body) => breaks_out(&body.statements, label, unlabeled),
         LoweredStatement::If(plan) => if_breaks_out(plan, label, unlabeled),
         LoweredStatement::Loop(plan) => nested(&plan.body),
         LoweredStatement::Switch(plan) => {
@@ -177,7 +120,7 @@ fn if_breaks_out(plan: &IfPlan, label: Option<&str>, unlabeled: UnlabeledBreak) 
         || match &plan.else_arm {
             ElseArm::None => false,
             ElseArm::ElseIf(next) => if_breaks_out(next, label, unlabeled),
-            ElseArm::Else { body, .. } => breaks_out(&body.statements, label, unlabeled),
+            ElseArm::Else(body) => breaks_out(&body.statements, label, unlabeled),
         }
 }
 
@@ -195,7 +138,6 @@ impl LoweredStatement {
     fn terminate_go_tail(&mut self) {
         match self {
             Self::If(plan) => plan.terminate_go_tail(),
-            Self::Body(body) => terminate_go_path(&mut body.statements),
             Self::Loop(_)
             | Self::Block(_)
             | Self::Break(_)
@@ -221,7 +163,7 @@ impl IfPlan {
         match &mut self.else_arm {
             ElseArm::None => {}
             ElseArm::ElseIf(inner) => inner.terminate_go_tail(),
-            ElseArm::Else { body, .. } => terminate_go_path(&mut body.statements),
+            ElseArm::Else(body) => terminate_go_path(&mut body.statements),
         }
     }
 }

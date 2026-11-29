@@ -16,6 +16,5 @@ type Wrapper int
 
 func test() int {
 	w := Wrapper(42)
-	val := int(w)
-	return val
+	return int(w)
 }

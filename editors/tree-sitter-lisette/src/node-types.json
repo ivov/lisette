@@ -158,10 +158,6 @@
         "named": true
       },
       {
-        "type": "rawgo_directive",
-        "named": true
-      },
-      {
         "type": "recover_block",
         "named": true
       },
@@ -800,10 +796,6 @@
           },
           {
             "type": "parenthesized_expression",
-            "named": true
-          },
-          {
-            "type": "rawgo_directive",
             "named": true
           },
           {
@@ -2344,21 +2336,6 @@
     }
   },
   {
-    "type": "rawgo_directive",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": true,
-      "types": [
-        {
-          "type": "string_literal",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "recover_block",
     "named": true,
     "fields": {},
@@ -3434,10 +3411,6 @@
   },
   {
     "type": "?",
-    "named": false
-  },
-  {
-    "type": "@rawgo",
     "named": false
   },
   {

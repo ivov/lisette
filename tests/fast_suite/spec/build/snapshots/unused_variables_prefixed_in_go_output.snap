@@ -5,8 +5,7 @@ source: tests/fast_suite/spec/build/mod.rs
 package main
 
 func process(_, usedParam int) int {
-	usedVar := usedParam * 2
-	return usedVar
+	return usedParam * 2
 }
 
 func main() {

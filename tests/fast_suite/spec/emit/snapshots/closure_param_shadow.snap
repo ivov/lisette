@@ -14,8 +14,7 @@ package main
 
 func test() int {
 	f := func(x int) int {
-		x2 := x + 10
-		return x2
+		return x + 10
 	}
 	return f(1)
 }

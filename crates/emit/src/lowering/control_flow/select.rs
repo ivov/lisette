@@ -127,7 +127,7 @@ impl Planner<'_> {
         arms: &[SelectArm],
         span: &Span,
         place: &PlacePlan,
-    ) -> LoweredStatement {
+    ) -> Vec<Statement> {
         let line = self.facts.source_position(span);
         let needs_retry_loop = arms.iter().any(
             |arm| matches!(arm, SelectArm::Receive { binding, .. } if is_some_pattern(binding)),
@@ -167,12 +167,12 @@ impl Planner<'_> {
                 kind: LoweredStatement::Loop(loop_plan),
             });
             statements.extend(postlude);
-            LoweredStatement::Body(LoweredBlock { statements })
+            statements
         } else {
             let mut statements = setup;
             statements.push(Statement { line, kind: select });
             statements.extend(postlude);
-            LoweredStatement::Body(LoweredBlock { statements })
+            statements
         }
     }
 
@@ -347,7 +347,7 @@ impl Planner<'_> {
         ctx: &SelectReceiveContext,
     ) -> Vec<Statement> {
         let body_block = self.lower_block_to_place(ctx.body, ctx.place);
-        let body_empty = body_block.renders_empty();
+        let body_empty = body_block.statements.is_empty();
         let else_block = retry_closed_channel(ctx.channel);
 
         let ok = GoExpression::identifier(ok_var.clone());

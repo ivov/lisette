@@ -4,6 +4,7 @@ use crate::lowering::expressions::tuple_literal::TupleLiteral;
 use crate::target::ir::prelude as tags;
 use crate::target::names::go_name;
 use syntax::go_names::ENUM_TAG_FIELD;
+use syntax::program::GoOptionRepresentation;
 use syntax::types::Type;
 
 use crate::Planner;
@@ -327,7 +328,6 @@ impl Planner<'_> {
             | other @ Adaptation::ImplicitSome { .. }
             | other @ Adaptation::Newtype
             | other @ Adaptation::Array(_)
-            | other @ Adaptation::DivergingFunction
             | other @ Adaptation::Receiver(_) => {
                 panic!("internal error: a tuple literal has the adaptation {other:?}")
             }
@@ -340,7 +340,10 @@ impl Planner<'_> {
                 Some(slot_ty)
                     if matches!(
                         slot_layouts.get(i),
-                        Some(ValueLayout::NullableOption { .. })
+                        Some(ValueLayout::Option {
+                            representation: GoOptionRepresentation::Nullable,
+                            ..
+                        })
                     ) =>
                 {
                     let value = self.plan_nullable_slot_value(e, &element_adaptation(i), slot_ty);

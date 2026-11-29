@@ -47,8 +47,7 @@ func (d Doubler) Read(arg0 []uint8) (int, error) {
 }
 
 func make_() io.Reader {
-	d := Doubler{}
-	return d
+	return Doubler{}
 }
 
 func main() {

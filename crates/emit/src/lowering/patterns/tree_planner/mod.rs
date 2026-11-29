@@ -429,7 +429,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
             statements: then_statements,
         };
         let then_divergence = Divergence::of(&then_body);
-        let else_arm = self.lower_else_or_flat(else_branch, &inner, then_divergence);
+        let (else_arm, following) = self.lower_else_or_flat(else_branch, &inner, then_divergence);
         let plan = IfPlan {
             initializer: None,
             condition: test.condition,
@@ -441,7 +441,9 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
             },
         };
 
-        let divergence = capture_diverge(vec![LoweredStatement::If(plan).into()], statements);
+        let mut branch = vec![LoweredStatement::If(plan).into()];
+        branch.extend(following);
+        let divergence = capture_diverge(branch, statements);
         apply_leaf_terminator(statements, ctx, divergence);
     }
 
@@ -509,15 +511,16 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
 
         if let Some((condition_setup, condition, then_body)) = guarded {
             let success_divergence = Divergence::of(&then_body);
-            let else_arm = if ctx.role == WalkRole::SwitchCase {
+            let (else_arm, following) = if ctx.role == WalkRole::SwitchCase {
                 self.lower_else_or_flat(failure, ctx, success_divergence)
             } else {
-                ElseArm::None
+                (ElseArm::None, Vec::new())
             };
             let mut guarded = condition_setup;
             guarded.push(
                 LoweredStatement::If(IfPlan::for_match(condition, then_body, else_arm)).into(),
             );
+            guarded.extend(following);
             guard_statements.extend(directed_first(self.arm_line(arm_index), guarded));
         }
         guard_statements
@@ -528,7 +531,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
         decision: &Decision,
         ctx: &WalkContext,
         preceding: Divergence,
-    ) -> ElseArm {
+    ) -> (ElseArm, Vec<Statement>) {
         match decision {
             Decision::Success(leaf) => self.lower_leaf_else_or_flat(leaf, ctx, preceding),
             Decision::Guard(_)
@@ -548,7 +551,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
         leaf: &ArmLeaf,
         ctx: &WalkContext,
         preceding: Divergence,
-    ) -> ElseArm {
+    ) -> (ElseArm, Vec<Statement>) {
         self.lower_else_body(preceding, Some(leaf.arm_index), |this, body| {
             this.walk_leaf(body, leaf, ctx)
         })
@@ -559,13 +562,12 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
         preceding: Divergence,
         arm_index: Option<usize>,
         lower: impl FnOnce(&mut Self, &mut Vec<Statement>),
-    ) -> ElseArm {
+    ) -> (ElseArm, Vec<Statement>) {
         let line = arm_index.and_then(|arm_index| self.arm_line(arm_index));
         if preceding == Divergence::Diverges {
             let mut body: Vec<Statement> = Vec::new();
             lower(self, &mut body);
-            let statements = directed_first(line, body);
-            return ElseArm::inline(LoweredBlock { statements });
+            return (ElseArm::None, directed_first(line, body));
         }
         let body = self.with_scope(|this| {
             let mut body: Vec<Statement> = Vec::new();
@@ -573,7 +575,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
             body
         });
         let statements = directed_first(line, body);
-        ElseArm::block(LoweredBlock { statements })
+        (ElseArm::block(LoweredBlock { statements }), Vec::new())
     }
 
     fn with_bindings<R>(

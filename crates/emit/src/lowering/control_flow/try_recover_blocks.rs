@@ -3,7 +3,7 @@ use crate::Planner;
 use crate::lookup::state::enclosing::ReturnContext;
 use crate::lowering::abi::coercion_plan::CoercionPlan;
 use crate::lowering::abi::slot_conversion::SlotTarget;
-use crate::lowering::calls::bound_value::{BoundValue, SlotPlacement};
+use crate::lowering::calls::bound_value::BoundValue;
 use crate::lowering::calls::comma_ok::{CommaOkValueSlot, PlainPair, PlainPairKind, StatementSlot};
 use crate::lowering::statements::blocks::{BlockTail, TailTarget};
 use crate::lowering::value_plans::context::ExpressionContext;
@@ -45,11 +45,11 @@ impl TryBlockPairPlan<'_> {
         (call, self.kind)
     }
 
-    pub(in crate::lowering) fn bind<P: SlotPlacement>(
+    pub(in crate::lowering) fn bind(
         self,
         planner: &mut Planner<'_>,
         slot: CommaOkValueSlot,
-    ) -> BoundValue<P> {
+    ) -> BoundValue {
         let (call, kind) = self.call(planner);
         planner
             .bind_pair(Vec::new(), call, slot, kind.into(), None)

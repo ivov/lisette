@@ -26,9 +26,7 @@ use crate::target::ir::bodies::{
     LoweredBlock, LoweredStatement, Statement, inherit_line_directives, rename_generated_locals,
 };
 use crate::target::ir::declarations::{DeclarationKind, FunctionSignature, GoDeclaration};
-use crate::target::ir::go_expression::{
-    FunctionLiteralLayout, GoExpressionNode, GoParameter, verbatim_identifiers,
-};
+use crate::target::ir::go_expression::{FunctionLiteralLayout, GoExpressionNode, GoParameter};
 use crate::target::ir::local::{GoIdentifier, LocalId};
 use crate::target::ir::values::GoExpression;
 use crate::target::ir::visit::{BindingSite, VisitorMut, visit_statements_mut};
@@ -535,7 +533,6 @@ fn collect_binder_names(expression: &Expression, out: &mut Vec<SourceName>) {
         | Expression::Binary { .. }
         | Expression::Unary { .. }
         | Expression::Paren { .. }
-        | Expression::RawGo { .. }
         | Expression::Loop { .. }
         | Expression::While { .. }
         | Expression::Break { .. }
@@ -580,9 +577,6 @@ impl VisitorMut for BodyNames {
             }
         } else if let GoExpressionNode::Qualified { package, .. } = node {
             self.qualifiers.insert(package.qualifier().to_string());
-        } else if let GoExpressionNode::Verbatim(source) = node {
-            self.pinned
-                .extend(verbatim_identifiers(source).map(str::to_string));
         }
     }
 

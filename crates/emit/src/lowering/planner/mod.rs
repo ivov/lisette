@@ -200,7 +200,7 @@ impl<'a> Planner<'a> {
         F: FnOnce(&mut Self) -> LoweredBlock,
     {
         let block = self.with_scope(f);
-        (!block.renders_empty()).then_some(block)
+        (!block.statements.is_empty()).then_some(block)
     }
 
     pub(in crate::lowering) fn with_scope<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {

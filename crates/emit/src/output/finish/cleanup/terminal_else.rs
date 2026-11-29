@@ -1,73 +1,65 @@
 use crate::lookup::state::scope_stack::ScopeStack;
-use crate::target::ir::go_expression::NameRead;
 use std::mem;
 
 use rustc_hash::FxHashMap;
 
-use crate::lookup::state::scope::{ScopeState, ScopedTypeParameter};
 use crate::target::ir::bodies::{
-    ElseArm, ElseLayout, IfOrigin, IfPlan, LoweredBlock, LoweredStatement, Statement,
-    for_each_statements_mut, scope_statements,
+    ElseArm, IfOrigin, IfPlan, LoweredBlock, LoweredStatement, Statement, for_each_statements_mut,
 };
 use crate::target::ir::go_expression::{
-    GoBinaryOperator, GoExpressionNode, GoUnaryOperator, Operand, verbatim_identifiers,
+    GoBinaryOperator, GoExpressionNode, GoUnaryOperator, Operand,
 };
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::visit::{BindingSite, VisitorMut, visit_statements_mut};
 
 pub(super) fn unwrap_terminal_else(statements: &mut Vec<Statement>) {
     for_each_statements_mut(statements, &mut |block| {
-        for statement in block.iter_mut() {
-            unwrap_terminal_else_of(&mut statement.kind);
+        let mut index = 0;
+        while index < block.len() {
+            if let LoweredStatement::If(plan) = &mut block[index].kind
+                && unwraps_terminal_else(plan)
+            {
+                let body = take_terminal_else(plan);
+                block.splice(index + 1..index + 1, body.statements);
+            }
+            index += 1;
         }
     });
 }
 
-fn unwrap_terminal_else_of(statement: &mut LoweredStatement) {
-    let mut plan = if let LoweredStatement::If(plan) = statement {
-        plan
-    } else {
-        return;
-    };
+fn unwraps_terminal_else(plan: &IfPlan) -> bool {
+    let mut plan = plan;
     let mut then_diverges = true;
     let mut keeps_scope = true;
     loop {
         then_diverges &= plan.then_body.ends_with_diverge();
         keeps_scope &= plan.initializer.is_none();
-        match &mut plan.else_arm {
+        match &plan.else_arm {
             ElseArm::ElseIf(inner) => plan = inner,
-            ElseArm::Else { body, layout } => {
-                if then_diverges && keeps_scope && declares_no_names(body) {
-                    *layout = ElseLayout::Inline;
-                }
-                return;
-            }
-            ElseArm::None => return,
+            ElseArm::Else(body) => return then_diverges && keeps_scope && declares_no_names(body),
+            ElseArm::None => return false,
         }
     }
 }
 
 fn declares_no_names(body: &LoweredBlock) -> bool {
-    scope_statements(&body.statements)
-        .into_iter()
-        .all(|statement| {
-            !matches!(
-                statement,
-                LoweredStatement::Define(_)
-                    | LoweredStatement::VarDeclaration { .. }
-                    | LoweredStatement::Const(_)
-                    | LoweredStatement::Select(_)
-                    | LoweredStatement::Switch(_)
-                    | LoweredStatement::Loop(_)
-                    | LoweredStatement::If(_)
-            )
-        })
+    body.statements.iter().all(|statement| {
+        !matches!(
+            &statement.kind,
+            LoweredStatement::Define(_)
+                | LoweredStatement::VarDeclaration { .. }
+                | LoweredStatement::Const(_)
+                | LoweredStatement::Select(_)
+                | LoweredStatement::Switch(_)
+                | LoweredStatement::Loop(_)
+                | LoweredStatement::If(_)
+        )
+    })
 }
 
 pub(super) fn unwrap_scoped_terminal_else(
     statements: &mut Vec<Statement>,
     parameters: &[GoIdentifier],
-    scope: &ScopeState,
 ) {
     let mut skipped = 0;
     let mut candidates = count_scoped_terminal_else(statements);
@@ -77,12 +69,8 @@ pub(super) fn unwrap_scoped_terminal_else(
             return;
         }
         let mut flipped = statements.clone();
-        let Some(flips) = rewrite_nth_scoped_terminal_else(
-            &mut flipped,
-            skipped,
-            Rewrite::Flip,
-            scope.type_params(),
-        ) else {
+        let Some(flips) = rewrite_nth_scoped_terminal_else(&mut flipped, skipped, Rewrite::Flip)
+        else {
             return;
         };
 
@@ -96,12 +84,7 @@ pub(super) fn unwrap_scoped_terminal_else(
 
         for hoist in [false, true] {
             let mut rewritten = statements.clone();
-            rewrite_nth_scoped_terminal_else(
-                &mut rewritten,
-                skipped,
-                Rewrite::Inline { hoist },
-                scope.type_params(),
-            );
+            rewrite_nth_scoped_terminal_else(&mut rewritten, skipped, Rewrite::Inline { hoist });
             if Resolution::of(&mut rewritten, parameters) == baseline {
                 *statements = rewritten;
                 candidates = count_scoped_terminal_else(statements);
@@ -134,7 +117,6 @@ fn rewrite_nth_scoped_terminal_else(
     statements: &mut Vec<Statement>,
     target: usize,
     rewrite: Rewrite,
-    type_params: &[ScopedTypeParameter],
 ) -> Option<bool> {
     let mut seen = 0;
     let mut found = None;
@@ -161,19 +143,10 @@ fn rewrite_nth_scoped_terminal_else(
             let Rewrite::Inline { hoist } = rewrite else {
                 return;
             };
-            inline_terminal_else(plan);
-            let shadows_a_type_param = plan.initializer.as_ref().is_some_and(|definition| {
-                definition.names.iter().any(|name| {
-                    type_params
-                        .iter()
-                        .any(|param| param.go_name == name.spelling())
-                })
-            });
-
-            if hoist
-                && !shadows_a_type_param
-                && let Some(definition) = plan.initializer.take()
-            {
+            let body = take_terminal_else(plan);
+            let initializer = plan.initializer.take_if(|_| hoist);
+            block.splice(index + 1..index + 1, body.statements);
+            if let Some(definition) = initializer {
                 let line = block[index].line.clone();
                 block.insert(
                     index,
@@ -204,31 +177,20 @@ fn has_scoped_terminal_else(plan: &IfPlan) -> bool {
         first = false;
         match &plan.else_arm {
             ElseArm::ElseIf(inner) => plan = inner,
-            ElseArm::Else {
-                body,
-                layout: ElseLayout::Block,
-            } => return outer_initializer || !declares_no_names(body),
-            ElseArm::Else {
-                layout: ElseLayout::Inline,
-                ..
-            }
-            | ElseArm::None => return false,
+            ElseArm::Else(body) => return outer_initializer || !declares_no_names(body),
+            ElseArm::None => return false,
         }
     }
 }
 
 fn flips_to_early_exit(plan: &IfPlan) -> bool {
-    let ElseArm::Else {
-        body,
-        layout: ElseLayout::Block,
-    } = &plan.else_arm
-    else {
+    let ElseArm::Else(body) = &plan.else_arm else {
         return false;
     };
 
     (plan.initializer.is_some() || matches!(plan.origin, IfOrigin::Match { .. }))
         && !plan.then_body.ends_with_diverge()
-        && !plan.then_body.renders_empty()
+        && !plan.then_body.statements.is_empty()
         && body.ends_with_diverge()
         && negated(plan.condition.node()).is_some()
 }
@@ -255,7 +217,7 @@ pub(crate) fn flip_branches(plan: &mut IfPlan) {
             .condition
             .peeled(&negated(plan.condition.node()).expect("a flipped condition negates")),
     };
-    let ElseArm::Else { body, .. } = &mut plan.else_arm else {
+    let ElseArm::Else(body) = &mut plan.else_arm else {
         unreachable!("a flipped if has an else");
     };
     mem::swap(&mut plan.then_body, body);
@@ -333,7 +295,6 @@ fn negated(node: &GoExpressionNode) -> Option<Operand> {
         | GoExpressionNode::Conversion { .. }
         | GoExpressionNode::Spread(_)
         | GoExpressionNode::FunctionLiteral { .. }
-        | GoExpressionNode::Verbatim(_)
         | GoExpressionNode::Unreachable => return None,
     };
 
@@ -348,17 +309,14 @@ fn negated_in_place(operand: &Operand) -> Option<Operand> {
     Some(negation)
 }
 
-fn inline_terminal_else(plan: &mut IfPlan) {
+fn take_terminal_else(plan: &mut IfPlan) -> LoweredBlock {
     let mut arm = &mut plan.else_arm;
-    loop {
-        match arm {
-            ElseArm::ElseIf(inner) => arm = &mut inner.else_arm,
-            ElseArm::Else { layout, .. } => {
-                *layout = ElseLayout::Inline;
-                return;
-            }
-            ElseArm::None => unreachable!("scoped terminal else ends in an else"),
-        }
+    while let ElseArm::ElseIf(inner) = arm {
+        arm = &mut inner.else_arm;
+    }
+    match mem::replace(arm, ElseArm::None) {
+        ElseArm::Else(body) => body,
+        ElseArm::None | ElseArm::ElseIf(_) => unreachable!("a terminal else ends the chain"),
     }
 }
 
@@ -419,15 +377,8 @@ impl Resolve {
 
 impl VisitorMut for Resolve {
     fn expression(&mut self, node: &mut GoExpressionNode) {
-        match node.name_read() {
-            NameRead::Local(name) => self.read(name.spelling()),
-            NameRead::Verbatim(source) => {
-                for spelling in verbatim_identifiers(source) {
-                    self.read(spelling);
-                    self.bind(spelling);
-                }
-            }
-            NameRead::NoName => {}
+        if let GoExpressionNode::Identifier(name) = node {
+            self.read(name.spelling());
         }
     }
 
@@ -446,8 +397,8 @@ impl VisitorMut for Resolve {
 
 pub(crate) fn drop_empty_else(plan: &mut IfPlan) {
     match &mut plan.else_arm {
-        ElseArm::Else { body, .. } if body.renders_empty() => plan.else_arm = ElseArm::None,
+        ElseArm::Else(body) if body.statements.is_empty() => plan.else_arm = ElseArm::None,
         ElseArm::ElseIf(next) => drop_empty_else(next),
-        ElseArm::None | ElseArm::Else { .. } => {}
+        ElseArm::None | ElseArm::Else(_) => {}
     }
 }

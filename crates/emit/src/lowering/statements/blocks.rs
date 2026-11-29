@@ -6,8 +6,6 @@ use crate::lowering::control_flow::propagation::{ForwardedTail, plain_return};
 use crate::lowering::definitions::top_level::ConstPlacement;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::asserts::test_log_call;
-use crate::lowering::statements::placement::ElidableTail;
-use crate::lowering::statements::placement::try_elide_tail_let;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::output::finish::verify::BodyResult;
@@ -48,9 +46,11 @@ impl Planner<'_> {
         let lowered = forwarded.map_or(rest, |(_, rest, _)| rest);
         for (index, item) in lowered.iter().enumerate() {
             let region = rest[index + 1..].iter().chain(iter::once(last));
-            let statement = self.lower_block_item(item, region.clone());
-            let diverged = statement.kind.blocks_fallthrough();
-            statements.push(statement);
+            let lowered = self.lower_block_item(item, region.clone());
+            let diverged = lowered
+                .iter()
+                .any(|statement| statement.kind.blocks_fallthrough());
+            statements.extend(lowered);
             if diverged {
                 for dropped in region {
                     self.conversions.record_dropped_code(dropped.get_span());
@@ -59,17 +59,21 @@ impl Planner<'_> {
             }
         }
         if let Some((check, _, forwarded)) = forwarded {
-            statements.push(self.lower_forwarded_tail(check, forwarded));
+            statements.extend(self.lower_forwarded_tail(check, forwarded));
             return statements;
         }
         match tail {
-            BlockTail::Statement => statements.push(self.lower_block_item(last, iter::empty())),
+            BlockTail::Statement => statements.extend(self.lower_block_item(last, iter::empty())),
             BlockTail::Value(target) => statements.extend(self.lower_block_tail(last, &target)),
         }
         statements
     }
 
-    fn lower_forwarded_tail(&mut self, check: &Expression, tail: ForwardedTail<'_>) -> Statement {
+    fn lower_forwarded_tail(
+        &mut self,
+        check: &Expression,
+        tail: ForwardedTail<'_>,
+    ) -> Vec<Statement> {
         let (mut body, value) = match tail {
             ForwardedTail::ErrorCall(call) => {
                 self.plan_call_expression(call, None, ExpressionContext::value())
@@ -80,11 +84,7 @@ impl Planner<'_> {
         }
         .into_parts();
         body.push(plain_return(value));
-        directed_at(
-            &self.facts,
-            check,
-            LoweredStatement::Body(LoweredBlock { statements: body }),
-        )
+        directed_at(&self.facts, check, body)
     }
 
     fn lower_block_tail(&mut self, last: &Expression, target: &TailTarget<'_>) -> Vec<Statement> {
@@ -114,7 +114,7 @@ impl Planner<'_> {
         if let Expression::Unit { .. } = tail {
             return Vec::new();
         }
-        vec![self.lower_statement(tail)]
+        self.lower_statement(tail)
     }
 
     pub(in crate::lowering) fn lower_function_body(
@@ -144,10 +144,7 @@ impl Planner<'_> {
             slice::from_ref(body)
         };
 
-        let Some((last, rest)) =
-            try_elide_tail_let(&self.facts, items, ElidableTail::FallibleBlock)
-                .or_else(|| items.split_last())
-        else {
+        let Some((last, rest)) = items.split_last() else {
             return LoweredBlock {
                 statements: Vec::new(),
             };
@@ -162,7 +159,7 @@ impl Planner<'_> {
         &mut self,
         item: &Expression,
         region: impl IntoIterator<Item = &'r Expression>,
-    ) -> Statement {
+    ) -> Vec<Statement> {
         self.with_rejection_span(item.get_span(), |this| {
             this.lower_block_item_within_span(item, region)
         })
@@ -172,7 +169,7 @@ impl Planner<'_> {
         &mut self,
         item: &Expression,
         region: impl IntoIterator<Item = &'r Expression>,
-    ) -> Statement {
+    ) -> Vec<Statement> {
         let Expression::Let {
             binding,
             value,
@@ -195,28 +192,28 @@ impl Planner<'_> {
         };
 
         let plan = self.build_let_plan(binding, value, mode, demand);
-        directed_at(&self.facts, item, LoweredStatement::Body(plan))
+        directed_at(&self.facts, item, plan.statements)
     }
 
-    pub(in crate::lowering) fn lower_statement(&mut self, expression: &Expression) -> Statement {
+    pub(in crate::lowering) fn lower_statement(
+        &mut self,
+        expression: &Expression,
+    ) -> Vec<Statement> {
         self.with_rejection_span(expression.get_span(), |this| {
             this.lower_statement_within_span(expression)
         })
     }
 
     #[allow(clippy::wildcard_enum_match_arm)]
-    fn lower_statement_within_span(&mut self, expression: &Expression) -> Statement {
+    fn lower_statement_within_span(&mut self, expression: &Expression) -> Vec<Statement> {
         match expression {
-            Expression::Block { items, .. } if items.is_empty() => {
-                LoweredStatement::Body(LoweredBlock {
-                    statements: Vec::new(),
-                })
-                .into()
-            }
-            Expression::Block { .. } => LoweredStatement::Block(
-                self.with_scope(|this| this.lower_block_as_body(expression)),
-            )
-            .into(),
+            Expression::Block { items, .. } if items.is_empty() => Vec::new(),
+            Expression::Block { .. } => vec![
+                LoweredStatement::Block(
+                    self.with_scope(|this| this.lower_block_as_body(expression)),
+                )
+                .into(),
+            ],
             Expression::For {
                 binding,
                 iterable,
@@ -237,7 +234,9 @@ impl Planner<'_> {
                 ..
             } => {
                 let Some(value) = value.value() else {
-                    return LoweredStatement::Block(LoweredBlock { statements: vec![] }).into();
+                    return vec![
+                        LoweredStatement::Block(LoweredBlock { statements: vec![] }).into(),
+                    ];
                 };
                 let statement = LoweredStatement::Const(self.lower_const(
                     identifier,
@@ -246,7 +245,7 @@ impl Planner<'_> {
                     ty,
                     ConstPlacement::Local,
                 ));
-                directed_at(&self.facts, expression, statement)
+                directed_at(&self.facts, expression, vec![statement.into()])
             }
             Expression::Struct { .. }
             | Expression::Enum { .. }
@@ -256,18 +255,15 @@ impl Planner<'_> {
                 unreachable!("the parser rejects item definitions inside function bodies")
             }
             _ => match self.try_lower_directed_statement(expression) {
-                Some(statement) => directed_at(&self.facts, expression, statement),
+                Some(statements) => directed_at(&self.facts, expression, statements),
                 None => self.lower_expression_statement(expression),
             },
         }
     }
 
     #[allow(clippy::wildcard_enum_match_arm)]
-    fn try_lower_directed_statement(
-        &mut self,
-        expression: &Expression,
-    ) -> Option<LoweredStatement> {
-        let statement = match expression {
+    fn try_lower_directed_statement(&mut self, expression: &Expression) -> Option<Vec<Statement>> {
+        let statements = match expression {
             Expression::If {
                 condition,
                 consequence,
@@ -279,28 +275,28 @@ impl Planner<'_> {
                 alternative.as_deref(),
                 &PlacePlan::Statement,
             ),
-            Expression::Loop { body, .. } => LoweredStatement::Loop(self.lower_infinite_loop(body)),
+            Expression::Loop { body, .. } => {
+                vec![LoweredStatement::Loop(self.lower_infinite_loop(body)).into()]
+            }
             Expression::While {
                 condition, body, ..
-            } => LoweredStatement::Loop(self.lower_while(condition, body)),
+            } => vec![LoweredStatement::Loop(self.lower_while(condition, body)).into()],
             Expression::Continue { .. } => {
-                LoweredStatement::Continue(self.queries().current_loop_transfer())
+                vec![LoweredStatement::Continue(self.queries().current_loop_transfer()).into()]
             }
             Expression::Break { value: None, .. } => self.lower_bare_break(expression),
             Expression::Break {
                 value: Some(value), ..
-            } => LoweredStatement::Body(self.build_break_value_plan(value)),
+            } => self.build_break_value_plan(value).statements,
             Expression::Return {
                 expression: value, ..
-            } => LoweredStatement::Body(LoweredBlock {
-                statements: self.lower_return(value),
-            }),
+            } => self.lower_return(value),
             Expression::Let {
                 binding,
                 value,
                 mode,
                 ..
-            } => LoweredStatement::Body(self.build_let_plan(binding, value, mode, None)),
+            } => self.build_let_plan(binding, value, mode, None).statements,
             Expression::Assignment {
                 target,
                 value,
@@ -318,33 +314,31 @@ impl Planner<'_> {
                 let implicit_unit = self.facts.checked(expression).implicit_unit();
                 let arms =
                     if_let_match_arms(pattern, consequence, alternative, *span, implicit_unit);
-                LoweredStatement::Body(self.lower_match_to_block(
-                    scrutinee,
-                    &arms,
-                    &PlacePlan::Statement,
-                ))
+                self.lower_match_to_block(scrutinee, &arms, &PlacePlan::Statement)
+                    .statements
             }
-            Expression::Match { subject, arms, .. } => LoweredStatement::Body(
-                self.lower_match_to_block(subject, arms, &PlacePlan::Statement),
-            ),
+            Expression::Match { subject, arms, .. } => {
+                self.lower_match_to_block(subject, arms, &PlacePlan::Statement)
+                    .statements
+            }
             Expression::Select { arms, span, .. } => {
                 self.lower_select(arms, span, &PlacePlan::Statement)
             }
             Expression::Assert {
                 expression: operand,
                 ..
-            } => self.lower_assert_statement(expression, operand),
+            } => vec![self.lower_assert_statement(expression, operand).into()],
             Expression::Call { .. } => {
                 let call = test_log_call(&self.facts, expression)?;
-                self.lower_test_log_statement(call)
+                vec![self.lower_test_log_statement(call).into()]
             }
             _ => return None,
         };
 
-        Some(statement)
+        Some(statements)
     }
 
-    fn lower_bare_break(&mut self, expression: &Expression) -> LoweredStatement {
+    fn lower_bare_break(&mut self, expression: &Expression) -> Vec<Statement> {
         let transfer = LoweredStatement::Break(self.queries().current_loop_transfer());
         let wide_result = self
             .scope
@@ -356,35 +350,29 @@ impl Planner<'_> {
             Some(slot) => {
                 let mut statements = self.lower_unit_into(expression, None, &slot.target, &slot.ty);
                 statements.push(transfer.into());
-                LoweredStatement::Body(LoweredBlock { statements })
+                statements
             }
-            None => transfer,
+            None => vec![transfer.into()],
         }
     }
 
-    fn lower_expression_statement(&mut self, expression: &Expression) -> Statement {
-        let statement = if matches!(
+    fn lower_expression_statement(&mut self, expression: &Expression) -> Vec<Statement> {
+        let statements = if matches!(
             expression,
             Expression::Task { .. } | Expression::Defer { .. }
         ) {
             let value = self.plan_operand(expression, ExpressionContext::value());
-            LoweredStatement::Body(LoweredBlock {
-                statements: value.into_statements(),
-            })
+            value.into_statements()
         } else if let Expression::Propagate {
             expression: inner, ..
         } = expression
         {
-            LoweredStatement::Body(LoweredBlock {
-                statements: self.lower_propagate_statement(inner),
-            })
+            self.lower_propagate_statement(inner)
         } else {
-            LoweredStatement::Body(LoweredBlock {
-                statements: self.lower_discard_value(expression),
-            })
+            self.lower_discard_value(expression)
         };
 
-        directed_at(&self.facts, expression, statement)
+        directed_at(&self.facts, expression, statements)
     }
 
     pub(in crate::lowering) fn lower_block_as_body(
@@ -470,10 +458,7 @@ impl PlannerQueries<'_, '_> {
 pub(in crate::lowering) fn directed_at(
     facts: &EmitFacts<'_>,
     expression: &Expression,
-    kind: LoweredStatement,
-) -> Statement {
-    Statement {
-        line: facts.source_position(&expression.get_span()),
-        kind,
-    }
+    statements: Vec<Statement>,
+) -> Vec<Statement> {
+    directed_first(facts.source_position(&expression.get_span()), statements)
 }

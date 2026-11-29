@@ -45,12 +45,11 @@ func diverging(c bool) int {
 
 func elseBlock(after lisette.Option[int]) string {
 	if after.Tag != lisette.OptionSome {
-		holder := "early"
-		return holder
+		return "early"
 	}
 	h := after.SomeVal
-	holder2 := fmt.Sprintf("late %d", h)
-	return holder2
+	holder := fmt.Sprintf("late %d", h)
+	return holder
 }
 
 func main() {

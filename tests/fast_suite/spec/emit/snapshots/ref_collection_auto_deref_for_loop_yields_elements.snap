@@ -34,8 +34,7 @@ func main() {
 	rm := &m
 	total := 0
 	for _, v := range *rs {
-		w := v
-		total += w
+		total += v
 	}
 	for _, v := range *ra {
 		total += v

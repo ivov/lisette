@@ -42,8 +42,7 @@ func main() {
 		n += x
 		return struct{}{}
 	})
-	f := p0
-	useF(f)
+	useF(p0)
 	if n != 3 || p1 != 7 {
 		panic("count")
 	}

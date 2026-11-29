@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Enum variant spread
+    ╭─[test.lis:9:26]
+  8 │   let e = E.A { x: 1, z: 2 }
+  9 │   let _f = E.B { x: 9, ..e }
+    ·                          ┬
+    ·                          ╰── a spread works only in struct literals
+ 10 │ }
+    ╰────
+  help: Assign every field of the variant explicitly · code: [infer.enum_variant_spread]

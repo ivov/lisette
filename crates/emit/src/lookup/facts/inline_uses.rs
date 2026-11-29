@@ -1,5 +1,3 @@
-use std::slice;
-
 use syntax::ast::{BindingId, Expression, FormatStringPart, Literal, SelectArm};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,20 +16,6 @@ pub(crate) fn is_inline_candidate(binding_ids: &[BindingId], consumers: &[&Expre
         walker.walk(consumer, AccessRole::Read);
     }
     walker.decision == InlineDecision::Inline
-}
-
-pub(crate) fn region_blocks_inline<'a, I>(trees: I, binding_id: Option<BindingId>) -> bool
-where
-    I: IntoIterator<Item = &'a Expression>,
-{
-    let Some(binding_id) = binding_id else {
-        return true;
-    };
-    let mut walker = Walker::new(slice::from_ref(&binding_id));
-    for tree in trees {
-        walker.walk(tree, AccessRole::Read);
-    }
-    walker.decision != InlineDecision::Unused
 }
 
 struct Walker<'a> {
@@ -156,11 +140,6 @@ impl<'a> Walker<'a> {
                 self.walk_block(items, role);
                 self.crossed_barrier = true;
             }
-            Expression::RawGo { .. } => {
-                self.decision = InlineDecision::Keep;
-                self.crossed_barrier = true;
-            }
-
             Expression::Interface { .. } => {}
             _ => {
                 for child in expression.children() {

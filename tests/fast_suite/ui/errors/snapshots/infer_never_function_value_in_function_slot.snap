@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Type mismatch
+   ╭─[test.lis:5:24]
+ 4 │ fn test() {
+ 5 │   let f: fn() -> int = die
+   ·                        ─┬─
+   ·                         ╰── expected `fn () -> int`, found `fn () -> Never`
+ 6 │   let _ = f
+   ╰────
+  help: A function that returns `Never` fits only where a function that returns `Never` is expected. Wrap the call in a closure, for example `|| fail()` · code: [infer.type_mismatch]

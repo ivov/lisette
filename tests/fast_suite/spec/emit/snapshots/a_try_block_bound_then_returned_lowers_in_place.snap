@@ -29,14 +29,24 @@ description: |
 ---
 package main
 
-import "strconv"
+import (
+	"strconv"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
 
 func parse(text string) (int, error) {
-	ret, err := strconv.Atoi(text)
-	if err != nil {
-		return 0, err
+	parsed := func() lisette.Result[int, error] {
+		ret, err := strconv.Atoi(text)
+		if err != nil {
+			return lisette.MakeResultErr[int, error](err)
+		}
+		return lisette.MakeResultOk[int, error](ret + 1)
+	}()
+	if parsed.Tag == lisette.ResultOk {
+		return parsed.OkVal, nil
 	}
-	return ret + 1, nil
+	return 0, parsed.ErrVal
 }
 
 func parseThenDefault(text string) int {

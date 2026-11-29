@@ -312,10 +312,10 @@ impl Planner<'_> {
         inner_call: GoExpression,
     ) {
         if method.target.return_abi() == CallableReturnAbi::Void {
-            statements.push(effect_statement(inner_call));
+            statements.extend(effect_statement(inner_call));
         } else if method.source.return_abi() == CallableReturnAbi::Void {
             let zero = self.go_zero(method.source.result_layout.logical_type());
-            statements.push(effect_statement(inner_call));
+            statements.extend(effect_statement(inner_call));
             statements.push(plain_return(zero));
         } else if method.source.same_result_representation(&method.target) {
             statements.push(plain_return(inner_call));

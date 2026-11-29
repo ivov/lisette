@@ -4,6 +4,7 @@ use crate::lookup::facts::value_layout::{FallibleLayout, ResultProducer, ValueLa
 use crate::lowering::abi::coercion_plan::LayoutChange;
 use crate::lowering::abi::layout_change::PayloadLayoutChanges;
 use crate::lowering::calls::go_interop::build_tuple_literal;
+use syntax::program::GoOptionRepresentation;
 
 use crate::lowering::control_flow::propagation::plain_return;
 use crate::lowering::planner::queries::PlannerQueries;
@@ -797,13 +798,21 @@ impl PlannerQueries<'_, '_> {
 
     pub(in crate::lowering) fn layout_nil_guard(&self, layout: &ValueLayout) -> Option<NilGuard> {
         match layout.underlying() {
-            ValueLayout::PointerOption { .. } => Some(NilGuard::Pointer),
-            ValueLayout::NullableOption { option_type, .. } => {
-                Some(option_nil_guard(self.facts, option_type))
-            }
+            ValueLayout::Option {
+                representation: GoOptionRepresentation::Pointer,
+                ..
+            } => Some(NilGuard::Pointer),
+            ValueLayout::Option {
+                representation: GoOptionRepresentation::Nullable,
+                option_type,
+                ..
+            } => Some(option_nil_guard(self.facts, option_type)),
             ValueLayout::Plain(_)
             | ValueLayout::Fallible { .. }
-            | ValueLayout::TaggedOption { .. }
+            | ValueLayout::Option {
+                representation: GoOptionRepresentation::Tagged,
+                ..
+            }
             | ValueLayout::Reference { .. }
             | ValueLayout::Slice { .. }
             | ValueLayout::Map { .. }
@@ -895,7 +904,10 @@ impl PlannerQueries<'_, '_> {
         if payload_changes.is_some()
             || matches!(
                 self.facts.value_layout(option_ty, SlotOrigin::GoReturn),
-                ValueLayout::NullableOption { .. }
+                ValueLayout::Option {
+                    representation: GoOptionRepresentation::Nullable,
+                    ..
+                }
             )
             || (layout.is_flattened() && payload.logical_type().tuple_arity().is_some())
         {

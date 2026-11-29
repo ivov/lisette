@@ -44,12 +44,11 @@ impl Planner<'_> {
         binding: &Binding,
         iterable: &Expression,
         body: &Expression,
-    ) -> Statement {
+    ) -> Vec<Statement> {
         let kind = self.facts.checked(full_expression).iterable_kind();
         let shape = classify_for(&self.facts, binding, iterable, kind);
 
-        let line = self.facts.source_position(&full_expression.get_span());
-        let plan = self.with_loop(None, |this| {
+        let statements = self.with_loop(None, |this| {
             let (prologue, header, lowered_body) = match shape {
                 ForShape::Range(range) => this.lower_range_for(binding, range, body),
                 ForShape::StoredRange(range_end) => {
@@ -76,7 +75,7 @@ impl Planner<'_> {
             )
         });
 
-        Statement { line, kind: plan }
+        directed_at(&self.facts, full_expression, statements)
     }
 
     fn capture_operand_into(
@@ -523,9 +522,9 @@ impl Planner<'_> {
         pattern: &Pattern,
         scrutinee: &Expression,
         body: &Expression,
-    ) -> Statement {
+    ) -> Vec<Statement> {
         let body = self.with_loop(None, |this| this.lower_while_let(pattern, scrutinee, body));
-        directed_at(&self.facts, expression, LoweredStatement::Body(body))
+        directed_at(&self.facts, expression, body.statements)
     }
 
     pub(in crate::lowering) fn lower_infinite_loop(&mut self, body: &Expression) -> LoopPlan {

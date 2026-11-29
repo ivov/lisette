@@ -28,6 +28,5 @@ func main() {
 			return struct{}{}
 		}
 	}
-	setMode := adapted
-	setMode(&header, fs.FileMode(0o644))
+	adapted(&header, fs.FileMode(0o644))
 }

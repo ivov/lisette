@@ -1,7 +1,6 @@
 use super::bodies::{
-    AssignForm, CompoundKind, Definition, ElseArm, ElseLayout, IfPlan, LoopHeader, LoopPlan,
-    LoweredStatement, SelectArmKind, SelectStatementPlan, Statement, SwitchCasePlan, SwitchKind,
-    SwitchStatementPlan,
+    AssignForm, CompoundKind, Definition, ElseArm, IfPlan, LoopHeader, LoopPlan, LoweredStatement,
+    SelectArmKind, SelectStatementPlan, Statement, SwitchCasePlan, SwitchKind, SwitchStatementPlan,
 };
 use super::go_expression::GoExpressionNode;
 use super::local::GoIdentifier;
@@ -84,10 +83,6 @@ fn visit_definition(definition: &mut Definition, visitor: &mut impl VisitorMut) 
 }
 
 fn visit_if(plan: &mut IfPlan, visitor: &mut impl VisitorMut) {
-    visit_if_link(plan, visitor, 1);
-}
-
-fn visit_if_link(plan: &mut IfPlan, visitor: &mut impl VisitorMut, open: usize) {
     visitor.enter_scope();
     if let Some(initializer) = &mut plan.initializer {
         visit_definition(initializer, visitor);
@@ -98,29 +93,14 @@ fn visit_if_link(plan: &mut IfPlan, visitor: &mut impl VisitorMut, open: usize) 
     visitor.exit_scope();
     match &mut plan.else_arm {
         ElseArm::None => {}
-        ElseArm::ElseIf(plan) => return visit_if_link(plan, visitor, open + 1),
-        ElseArm::Else {
-            body,
-            layout: ElseLayout::Block,
-        } => {
+        ElseArm::ElseIf(plan) => visit_if(plan, visitor),
+        ElseArm::Else(body) => {
             visitor.enter_scope();
             visit_statements_mut(&mut body.statements, visitor);
             visitor.exit_scope();
         }
-        ElseArm::Else {
-            body,
-            layout: ElseLayout::Inline,
-        } => {
-            for _ in 0..open {
-                visitor.exit_scope();
-            }
-            visit_statements_mut(&mut body.statements, visitor);
-            return;
-        }
     }
-    for _ in 0..open {
-        visitor.exit_scope();
-    }
+    visitor.exit_scope();
 }
 
 fn visit_case(case: &mut SwitchCasePlan, visitor: &mut impl VisitorMut) {
@@ -233,7 +213,6 @@ pub(crate) fn visit_statement(statement: &mut LoweredStatement, visitor: &mut im
             visit_statements_mut(&mut body.statements, visitor);
             visitor.exit_scope();
         }
-        LoweredStatement::Body(body) => visit_statements_mut(&mut body.statements, visitor),
         LoweredStatement::Break(_)
         | LoweredStatement::Continue(_)
         | LoweredStatement::UnreachablePanic => {}

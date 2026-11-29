@@ -22,6 +22,5 @@ func three() int {
 			result = append(result, x)
 		}
 	}
-	items2 := result
-	return len(items2)
+	return len(result)
 }

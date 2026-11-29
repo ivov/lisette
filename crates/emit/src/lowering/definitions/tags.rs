@@ -1,6 +1,7 @@
 use crate::lowering::expressions::literals::raw_string_literal;
 use syntax::ast::{Attribute, AttributeArg, StructFieldDefinition};
 use syntax::attributes::{is_serialization_key, struct_attribute_forces_field_export};
+use syntax::casing::to_snake_case;
 
 pub(super) struct TagConfig {
     key: String,
@@ -352,41 +353,6 @@ fn apply_case_transform(name: &str, transform: Option<CaseTransform>) -> String 
         Some(CaseTransform::CamelCase) => to_camel_case(name),
         None => name.to_string(),
     }
-}
-
-fn to_snake_case(s: &str) -> String {
-    if s.is_empty() {
-        return String::new();
-    }
-
-    let mut result = String::new();
-    let chars: Vec<char> = s.chars().collect();
-    let len = chars.len();
-
-    for i in 0..len {
-        let c = chars[i];
-
-        if c == '_' {
-            result.push('_');
-            continue;
-        }
-
-        if c.is_uppercase() {
-            let previous_is_upper = i > 0 && chars[i - 1].is_uppercase();
-            let next_is_lower = i + 1 < len && chars[i + 1].is_lowercase();
-            let follows_lowercase = i > 0 && !previous_is_upper;
-            let ends_acronym = i > 1 && previous_is_upper && next_is_lower;
-            if follows_lowercase || ends_acronym {
-                result.push('_');
-            }
-
-            result.push(c.to_ascii_lowercase());
-        } else {
-            result.push(c);
-        }
-    }
-
-    result
 }
 
 fn to_camel_case(s: &str) -> String {

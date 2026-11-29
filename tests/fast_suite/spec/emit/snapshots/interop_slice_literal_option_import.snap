@@ -12,6 +12,5 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func empty() []lisette.Option[int] {
-	xs := []lisette.Option[int]{}
-	return xs
+	return []lisette.Option[int]{}
 }

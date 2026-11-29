@@ -26,6 +26,5 @@ func run() int {
 	if idx2 < 0 || idx2 >= len(recv) {
 		return 0
 	}
-	v := recv[idx2]
-	return v
+	return recv[idx2]
 }

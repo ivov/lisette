@@ -377,7 +377,6 @@ fn fold_read(
         | GoExpressionNode::Conversion { .. }
         | GoExpressionNode::Spread(_)
         | GoExpressionNode::FunctionLiteral { .. }
-        | GoExpressionNode::Verbatim(_)
         | GoExpressionNode::Unreachable => false,
     }
 }

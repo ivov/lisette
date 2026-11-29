@@ -11,7 +11,5 @@ description: |
 package main
 
 func test(n uint) uint {
-	v := uint(1) << n
-	w := v
-	return w
+	return uint(1) << n
 }

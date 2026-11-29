@@ -74,7 +74,6 @@ pub enum Adaptation {
     Newtype,
     Tuple(Vec<Adaptation>),
     Array(Box<Adaptation>),
-    DivergingFunction,
     /// A method receiver that takes its address or reads through its reference.
     Receiver(ReceiverCoercion),
 }
@@ -90,7 +89,6 @@ impl Adaptation {
             | Self::ImplicitSome { .. }
             | Self::Tuple(_)
             | Self::Array(_)
-            | Self::DivergingFunction
             | Self::Receiver(_) => true,
         }
     }

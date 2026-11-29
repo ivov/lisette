@@ -54,8 +54,7 @@ func read(e E) int {
 	} else if e.Tag == EB {
 		value2 = e.B
 	} else {
-		fallback := value + 2
-		return fallback
+		return value + 2
 	}
 	return value2
 }

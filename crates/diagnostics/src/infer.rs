@@ -1,5 +1,4 @@
 use crate::LisetteDiagnostic;
-use crate::pattern;
 use std::fmt::Display;
 use std::mem;
 use syntax::ast::{Annotation, BinaryOperator, BindingKind, Span};
@@ -3931,60 +3930,11 @@ pub fn enum_field_type_conflict(
         ))
 }
 
-/// Why a field every variant declares still gets a per-variant Go slot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SeparateSlotReason {
-    BuiltinMember,
-    ConflictingTypes,
-    Mixed,
-}
-
-pub fn enum_spread_missing_fields(
-    enum_name: &str,
-    target_variant: &str,
-    missing: &[String],
-    counterexample: Option<(&str, &str)>,
-    reason: SeparateSlotReason,
-    span: Span,
-) -> LisetteDiagnostic {
-    let (noun, pronoun, fields_fmt) = if missing.len() == 1 {
-        ("field", "it", format!("`{}`", missing[0]))
-    } else {
-        let formatted: Vec<String> = missing.iter().map(|f| format!("`{}`", f)).collect();
-        ("fields", "them", pattern::join_and(&formatted))
-    };
-
-    let (label, help) = match counterexample {
-        Some((lacking_variant, lacked_field)) => (
-            format!("may be `{enum_name}.{lacking_variant}`, which has no field `{lacked_field}`"),
-            format!(
-                "Assign {noun} {fields_fmt} explicitly, or bind {pronoun} first when the source is known to be `{enum_name}.{target_variant}`: `let {enum_name}.{target_variant} {{ {pattern}, .. }} = source else {{ ... }}`. A spread can only fill fields that exist in every `{enum_name}` variant",
-                pattern = missing.join(", "),
-            ),
-        ),
-        None => (
-            format!("may hold any `{enum_name}` variant"),
-            format!(
-                "Assign {noun} {fields_fmt} explicitly. Every `{enum_name}` variant has {fields_fmt}, but {cause}, so each variant stores {pronoun} separately and a spread cannot fill {pronoun}",
-                cause = match (reason, missing.len()) {
-                    (SeparateSlotReason::BuiltinMember, 1) =>
-                        "the name collides with a built-in enum member",
-                    (SeparateSlotReason::BuiltinMember, _) =>
-                        "the names collide with built-in enum members",
-                    (SeparateSlotReason::ConflictingTypes, 1) =>
-                        "the variants give it conflicting types",
-                    (SeparateSlotReason::ConflictingTypes, _) =>
-                        "the variants give them conflicting types",
-                    (SeparateSlotReason::Mixed, _) => "they cannot share one slot across variants",
-                },
-            ),
-        ),
-    };
-
-    LisetteDiagnostic::error("Enum spread cannot fill variant-specific fields")
-        .with_infer_code("enum_spread_missing_fields")
-        .with_span_label(&span, label)
-        .with_help(help)
+pub fn enum_variant_spread(span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Enum variant spread")
+        .with_infer_code("enum_variant_spread")
+        .with_span_label(&span, "a spread works only in struct literals")
+        .with_help("Assign every field of the variant explicitly")
 }
 
 pub fn cannot_auto_address_receiver(
@@ -5028,6 +4978,67 @@ pub fn never_call_in_expression(span: Span) -> LisetteDiagnostic {
         .with_help("Use `panic(...)` as a statement instead")
 }
 
+pub enum NeverLetExit {
+    ReturnOnly,
+    ReturnAfterWork,
+    BareReturn,
+    Break,
+    Continue,
+    LoopWithoutBreak,
+    NeverCall(Option<String>),
+    EveryArm,
+    Other,
+}
+
+pub fn never_let_value(exit: NeverLetExit, span: Span) -> LisetteDiagnostic {
+    let (label, help) = match exit {
+        NeverLetExit::ReturnOnly => (
+            "exits the function, not the block".to_string(),
+            "Bind the value directly, without the block".to_string(),
+        ),
+        NeverLetExit::ReturnAfterWork => (
+            "exits the function, not the block".to_string(),
+            "End the block with the value, without `return`".to_string(),
+        ),
+        NeverLetExit::BareReturn => (
+            "exits the function, not the block".to_string(),
+            "Use `return` as a statement, outside the `let`".to_string(),
+        ),
+        NeverLetExit::Break => (
+            "exits the loop, not the block".to_string(),
+            "Use `break` as a statement, outside the `let`".to_string(),
+        ),
+        NeverLetExit::Continue => (
+            "starts the next loop iteration".to_string(),
+            "Use `continue` as a statement, outside the `let`".to_string(),
+        ),
+        NeverLetExit::LoopWithoutBreak => (
+            "this loop has no `break`".to_string(),
+            "End the loop with `break` and the value".to_string(),
+        ),
+        NeverLetExit::NeverCall(Some(name)) => (
+            format!("`{name}` never returns"),
+            format!("Call `{name}` as a statement, without the `let`"),
+        ),
+        NeverLetExit::NeverCall(None) => (
+            "this call never returns".to_string(),
+            "Make the call a statement, without the `let`".to_string(),
+        ),
+        NeverLetExit::EveryArm => (
+            "every arm exits".to_string(),
+            "End at least one arm with a value".to_string(),
+        ),
+        NeverLetExit::Other => (
+            "never produces a value".to_string(),
+            "Remove the `let` and keep the code as a statement".to_string(),
+        ),
+    };
+    LisetteDiagnostic::error("No value to bind")
+        .with_infer_code("never_let_value")
+        .with_span_label(&span, label)
+        .with_help(help)
+}
+
 pub fn invalid_main_signature(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Invalid main signature")
         .with_infer_code("invalid_main_signature")
@@ -5476,6 +5487,13 @@ pub fn reference_aliases_sibling(
              operand to a variable first",
             reference_name, read_name
         ))
+}
+
+pub fn never_function_value(expected: &str, found: &str, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Type mismatch")
+        .with_infer_code("type_mismatch")
+        .with_expected_found_label(&span, expected, found)
+        .with_help("A function that returns `Never` fits only where a function that returns `Never` is expected. Wrap the call in a closure, for example `|| fail()`")
 }
 
 pub fn no_go_conversion(expected: &str, found: &str, span: Span) -> LisetteDiagnostic {

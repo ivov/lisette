@@ -21,7 +21,6 @@ use crate::lowering::statements::placement::{
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::target::ir::bodies::{
     LoweredBlock, LoweredStatement, Statement, assign, declare, define, define_many,
-    effect_statement,
 };
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::prelude::Fallible;
@@ -32,6 +31,7 @@ use crate::target::types::go_type::GoType;
 use crate::target::types::return_abi::LoweredReturnAbi;
 use syntax::EcoString;
 use syntax::ast::{Binding, BindingId, Expression, LetMode, Pattern};
+use syntax::program::GoOptionRepresentation;
 use syntax::program::NativeTypeKind;
 use syntax::program::ReceiverCoercion;
 use syntax::program::SlotOrigin;
@@ -85,9 +85,6 @@ impl<'a> Planner<'a> {
         } = let_spec;
 
         let ids = binding_id.as_slice();
-        if self.queries().is_unit_call(value) {
-            return self.lower_let_unit_call(let_spec, raw_go_name);
-        }
         let needs_temp = requires_temp_var(value);
         let Some(raw_go_name) = raw_go_name else {
             self.scope.bind_new_local(identifier, ids, "_");
@@ -333,56 +330,6 @@ impl<'a> Planner<'a> {
         statements
     }
 
-    fn lower_let_unit_call(
-        &mut self,
-        let_spec: LetSpec,
-        raw_go_name: Option<&GoIdentifier>,
-    ) -> Vec<Statement> {
-        let LetSpec {
-            identifier,
-            binding_id,
-            value,
-            binding_ty,
-            ..
-        } = let_spec;
-
-        let ids = binding_id.as_slice();
-        let (mut statements, value_expression) = self
-            .plan_into_slot(value, ExpressionContext::value(), SlotTarget::Unconverted)
-            .into_parts();
-        statements.push(effect_statement(value_expression));
-        let unit = self.unit_value(Some(value), Some(binding_ty));
-        let Some(raw_go_name) = raw_go_name else {
-            self.scope.bind_new_local(identifier, ids, "_");
-            return statements;
-        };
-        let escaped = escape_local(raw_go_name);
-        let go_identifier = if self.queries().shadows_declaration(&escaped) {
-            let fresh = self.fresh_declared(&SourceName::new(identifier));
-            self.scope.bind_new_local(identifier, ids, &fresh);
-            fresh
-        } else {
-            let go_identifier = self.scope.bind_new_local(identifier, ids, raw_go_name);
-            self.scope.try_declare_go_name(&go_identifier);
-            go_identifier
-        };
-
-        if needs_explicit_type_declaration(&self.facts, value, binding_ty) {
-            let go_type = self.queries().go_type(binding_ty);
-            statements.push(
-                LoweredStatement::VarDeclaration {
-                    name: go_identifier,
-                    go_type,
-                    value: Some(unit),
-                }
-                .into(),
-            );
-        } else {
-            statements.push(define(go_identifier, unit));
-        }
-        statements
-    }
-
     fn lower_let_direct(
         &mut self,
         let_spec: LetSpec,
@@ -569,12 +516,6 @@ struct LetPlanner<'a, 'e> {
 impl<'a, 'e> LetPlanner<'a, 'e> {
     #[allow(clippy::wildcard_enum_match_arm)]
     fn build(mut self) -> LoweredBlock {
-        if self.planner.facts.is_never(&self.value.get_type()) {
-            return LoweredBlock {
-                statements: self.planner.lower_never_value(self.value),
-            };
-        }
-
         if let Some(block) = self.try_lower_let_mode() {
             return block;
         }
@@ -779,7 +720,15 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
             .facts
             .lowered_tuple_slot_layouts(&value_ty)
             .iter()
-            .all(|layout| !matches!(layout, ValueLayout::NullableOption { .. }));
+            .all(|layout| {
+                !matches!(
+                    layout,
+                    ValueLayout::Option {
+                        representation: GoOptionRepresentation::Nullable,
+                        ..
+                    }
+                )
+            });
         if !slots_read_in_place {
             return None;
         }

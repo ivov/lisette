@@ -154,7 +154,6 @@ pub(in crate::lowering) fn is_clip_safe_path(value: &GoExpression) -> bool {
             | GoExpressionNode::Conversion { .. }
             | GoExpressionNode::Spread(_)
             | GoExpressionNode::FunctionLiteral { .. }
-            | GoExpressionNode::Verbatim(_)
             | GoExpressionNode::Unreachable => false,
         }
     }
@@ -782,29 +781,14 @@ impl Planner<'_> {
         let receiver = self.plan_operand(receiver_expression, ExpressionContext::value());
         let start = start.map(|start| self.plan_operand(start, ExpressionContext::value()));
         let end = end.map(|end| self.plan_operand(end, ExpressionContext::value()));
-        let boundary = capture_boundary;
-        match (start, end) {
-            (Some(start), Some(end)) => {
-                let sequenced = self.sequence_value_array([receiver, start, end], boundary, "arg");
-                let [receiver, start, end] = sequenced.values;
-                SubstringOperands::new(sequenced.setup, receiver, Some(start), Some(end))
-            }
-            (Some(start), None) => {
-                let sequenced = self.sequence_value_array([receiver, start], boundary, "arg");
-                let [receiver, start] = sequenced.values;
-                SubstringOperands::new(sequenced.setup, receiver, Some(start), None)
-            }
-            (None, Some(end)) => {
-                let sequenced = self.sequence_value_array([receiver, end], boundary, "arg");
-                let [receiver, end] = sequenced.values;
-                SubstringOperands::new(sequenced.setup, receiver, None, Some(end))
-            }
-            (None, None) => {
-                let sequenced = self.sequence_value_array([receiver], boundary, "arg");
-                let [receiver] = sequenced.values;
-                SubstringOperands::new(sequenced.setup, receiver, None, None)
-            }
-        }
+        let (has_start, has_end) = (start.is_some(), end.is_some());
+        let operands = [Some(receiver), start, end].into_iter().flatten().collect();
+        let sequenced = self.sequence_values(operands, capture_boundary, "arg");
+        let mut values = sequenced.values.into_iter();
+        let receiver = values.next().expect("the receiver is always sequenced");
+        let start = has_start.then(|| values.next()).flatten();
+        let end = has_end.then(|| values.next()).flatten();
+        SubstringOperands::new(sequenced.setup, receiver, start, end)
     }
 
     fn sequence_range_value_substring(

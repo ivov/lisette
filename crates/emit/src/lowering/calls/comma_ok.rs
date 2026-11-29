@@ -2,7 +2,7 @@ use crate::Planner;
 use crate::lookup::state::bindings::{BindingValue, ComponentBinding, ComponentKind};
 use crate::lookup::state::scope::PairStatusKind;
 use crate::lowering::abi::go_result_wrapping::NilGuard;
-use crate::lowering::calls::bound_value::{BoundPair, BoundValue, PairValue, SlotPlacement};
+use crate::lowering::calls::bound_value::{BoundPair, BoundValue, PairValue, opens_if};
 use crate::lowering::calls::call_plan::CallableOrigin;
 use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::wrap_err::WrapChain;
@@ -130,11 +130,11 @@ impl Planner<'_> {
         }
     }
 
-    pub(in crate::lowering) fn bind_component_pair<P: SlotPlacement>(
+    pub(in crate::lowering) fn bind_component_pair(
         &mut self,
         components: ComponentBinding,
         slot: CommaOkValueSlot,
-    ) -> BoundPair<P> {
+    ) -> BoundPair {
         let (statements, value, borrowed) = self.component_value(&components, slot);
         let status_kind = match components.kind {
             ComponentKind::Option => PairStatusKind::Ok,
@@ -156,12 +156,12 @@ impl Planner<'_> {
         }
     }
 
-    pub(in crate::lowering) fn bind_comma_ok_pair<P: SlotPlacement>(
+    pub(in crate::lowering) fn bind_comma_ok_pair(
         &mut self,
         site: CallSite<'_>,
         source: CommaOkSource<'_>,
         slot: CommaOkValueSlot,
-    ) -> BoundValue<P> {
+    ) -> BoundValue {
         let (statements, pair) = self.plan_comma_ok_pair(site, &source);
         self.bind_pair(
             statements,
@@ -224,15 +224,15 @@ impl Planner<'_> {
         (value, status, status_kind)
     }
 
-    pub(in crate::lowering) fn bind_pair<P: SlotPlacement>(
+    pub(in crate::lowering) fn bind_pair(
         &mut self,
         statements: Vec<Statement>,
         expression: GoExpression,
         slot: CommaOkValueSlot,
         kind: PairKind,
         status_hint: Option<&SourceName>,
-    ) -> BoundPair<P> {
-        let opens_if = P::opens_if(&slot);
+    ) -> BoundPair {
+        let opens_if = opens_if(&slot);
         let placement = if opens_if {
             PairPlacement::IfInitializer
         } else {
