@@ -1,4 +1,5 @@
 use ecow::EcoString;
+use rustc_hash::FxHashMap;
 
 use super::{ParamMode, Parser};
 use crate::ast::{
@@ -207,7 +208,7 @@ impl<'source> Parser<'source> {
 
     fn parse_regular_enum_body(&mut self, header: DefinitionHeader<'source>) -> Expression {
         let mut variants = vec![];
-        let mut seen_variants: Vec<(EcoString, Span)> = vec![];
+        let mut seen_variants: FxHashMap<EcoString, Span> = FxHashMap::default();
 
         while self.is_not(RightCurlyBrace) {
             let start_position = self.stream.position;
@@ -216,16 +217,14 @@ impl<'source> Parser<'source> {
             let variant_attributes = self.parse_attributes();
             if let Some(variant) = self.parse_enum_variant_with_doc(variant_doc, variant_attributes)
             {
-                if let Some((_, first_span)) =
-                    seen_variants.iter().find(|(n, _)| n == &variant.name)
-                {
+                if let Some(first_span) = seen_variants.get(&variant.name) {
                     self.error_duplicate_enum_variant(
                         &variant.name,
                         *first_span,
                         variant.name_span,
                     );
                 } else {
-                    seen_variants.push((variant.name.clone(), variant.name_span));
+                    seen_variants.insert(variant.name.clone(), variant.name_span);
                 }
                 variants.push(variant);
             }

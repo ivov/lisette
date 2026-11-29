@@ -29,8 +29,13 @@ pub fn check_match_same_arms(expression: &Expression, ctx: &NodeCtx) {
         return;
     }
 
+    let mergeable: Vec<bool> = arms
+        .iter()
+        .map(|arm| is_mergeable(arm, ctx.store))
+        .collect();
+
     for (index, later) in arms.iter().enumerate().skip(1) {
-        if !is_mergeable(later, ctx.store) {
+        if !mergeable[index] {
             continue;
         }
         let later_pattern = &later.pattern;
@@ -41,7 +46,7 @@ pub fn check_match_same_arms(expression: &Expression, ctx: &NodeCtx) {
             .iter()
             .enumerate()
             .find_map(|(earlier_index, earlier)| {
-                let safe = is_mergeable(earlier, ctx.store)
+                let safe = mergeable[earlier_index]
                     && expressions_equivalent(&earlier.expression, &later.expression)
                     && disjoint_from_later(earlier, later_pattern)
                     && arms[earlier_index + 1..index]
@@ -136,8 +141,7 @@ fn constructor_arity(resolution: &ConstructorPatternResolution, store: &Store) -
     match &store.get_definition(enum_name)?.body {
         DefinitionBody::Struct { fields, .. } => Some(fields.len()),
         DefinitionBody::Enum { variants, .. } => variants
-            .iter()
-            .find(|variant| variant.name == unqualified_name(variant_name))
+            .by_name(unqualified_name(variant_name))
             .map(|variant| variant.fields.len()),
         _ => None,
     }
@@ -156,8 +160,7 @@ fn record_arity(resolution: &RecordPatternResolution, store: &Store) -> Option<u
             variant_name,
         } => match &store.get_definition(enum_name)?.body {
             DefinitionBody::Enum { variants, .. } => variants
-                .iter()
-                .find(|variant| variant.name == unqualified_name(variant_name))
+                .by_name(unqualified_name(variant_name))
                 .map(|variant| variant.fields.len()),
             _ => None,
         },

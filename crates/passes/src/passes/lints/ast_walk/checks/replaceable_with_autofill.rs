@@ -206,8 +206,7 @@ fn fields_filtered(
         DefinitionBody::Enum {
             variants, generics, ..
         } => {
-            let variant_name = unqualified_name(name);
-            let variant = variants.iter().find(|v| v.name == variant_name)?;
+            let variant = variants.by_name(unqualified_name(name))?;
             let mut map = SubstitutionMap::default();
             if generics.len() == params.len() {
                 for (g, p) in generics.iter().zip(params.iter()) {

@@ -38,6 +38,25 @@ fn dense_removal_preserves_sparse_id_lookup_and_allows_reinsertion() {
 }
 
 #[test]
+fn flat_lookup_finds_every_name_past_the_index_threshold() {
+    let mut map = FlatMap::default();
+    for value in 0..40 {
+        map.insert(format!("name{value}"), value);
+    }
+    assert_eq!(map.insert("name3".to_string(), 100), Some(3));
+    map.insert_if_absent("name30".to_string(), 200);
+    *map.get_mut("name39").unwrap() = 300;
+
+    assert_eq!(map.get("name3"), Some(&100));
+    assert_eq!(map.get("name30"), Some(&30));
+    assert_eq!(map.get("name39"), Some(&300));
+    assert_eq!(map.get("name40"), None);
+    let keys: Vec<_> = map.keys().cloned().collect();
+    let expected: Vec<_> = (0..40).map(|value| format!("name{value}")).collect();
+    assert_eq!(keys, expected);
+}
+
+#[test]
 fn flat_replacement_keeps_one_value_per_name() {
     let mut map = FlatMap::default();
     map.insert("value".to_string(), 1);

@@ -371,8 +371,7 @@ pub(crate) fn record_pattern_field_span(
                 return None;
             };
             variants
-                .iter()
-                .find(|variant| variant.name == unqualified_name(variant_name))?
+                .by_name(unqualified_name(variant_name))?
                 .fields
                 .iter()
                 .find(|field| field.name == field_name)

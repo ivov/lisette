@@ -824,7 +824,7 @@ impl TaskState {
         else {
             return None;
         };
-        let variant = variants.iter().find(|v| v.name == variant_name)?;
+        let variant = variants.by_name(variant_name)?;
         let enum_name = unqualified_name(&qualified);
         let help = if variant.fields.is_empty() {
             format!("Use `{}` for the enum type", enum_name)
@@ -857,9 +857,7 @@ impl TaskState {
         let variant_name = unqualified_name(qualified_name);
         let parent_enum = enum_id.filter(|id| {
             store.get_definition(id).is_some_and(|d| match &d.body {
-                DefinitionBody::Enum { variants, .. } => {
-                    variants.iter().any(|v| v.name == variant_name)
-                }
+                DefinitionBody::Enum { variants, .. } => variants.contains_name(variant_name),
                 _ => false,
             })
         });

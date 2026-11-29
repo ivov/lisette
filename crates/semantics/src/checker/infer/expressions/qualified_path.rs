@@ -191,9 +191,7 @@ impl InferCtx<'_> {
         store
             .get_definition(type_id)
             .is_some_and(|definition| match &definition.body {
-                DefinitionBody::Enum { variants, .. } => {
-                    variants.iter().any(|variant| variant.name == member)
-                }
+                DefinitionBody::Enum { variants, .. } => variants.contains_name(member),
                 _ => false,
             })
     }

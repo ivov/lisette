@@ -1,38 +1,83 @@
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use syntax::ast::Literal;
 
 use super::escape::{equals_target, runtime_bytes};
 use super::types::*;
 
-pub enum ScrutineeSignature {
+pub enum ScrutineeSignature<'u> {
     Constructors {
         type_name: TypeName,
-        union: Union,
+        union: &'u Union,
         seen_tags: FxHashSet<TagId>,
     },
     WildcardsOrLiterals,
 }
 
+#[derive(Default)]
+pub struct HeadIndex {
+    rows_by_tag: FxHashMap<TagId, Vec<usize>>,
+    wildcard_rows: Vec<usize>,
+}
+
+impl HeadIndex {
+    pub fn new(rows: &[Row]) -> Self {
+        let mut index = Self::default();
+        for (row_index, row) in rows.iter().enumerate() {
+            index.push(row_index, row);
+        }
+        index
+    }
+
+    pub fn push(&mut self, row_index: usize, row: &Row) {
+        match row.first() {
+            Some(NormalizedPattern::Constructor { tag, .. }) => self
+                .rows_by_tag
+                .entry(tag.clone())
+                .or_default()
+                .push(row_index),
+            Some(NormalizedPattern::Wildcard) => self.wildcard_rows.push(row_index),
+            _ => {}
+        }
+    }
+
+    pub fn specialize_by_constructor(
+        &self,
+        rows: &[Row],
+        tag_id: &TagId,
+        arity: usize,
+    ) -> Vec<Row> {
+        let tagged = self.rows_by_tag.get(tag_id).map_or(&[][..], Vec::as_slice);
+        let mut row_indices: Vec<usize> =
+            tagged.iter().chain(&self.wildcard_rows).copied().collect();
+        row_indices.sort_unstable();
+        row_indices
+            .into_iter()
+            .filter_map(|row_index| specialize_row(&rows[row_index], tag_id, arity))
+            .collect()
+    }
+}
+
 pub fn specialize_by_constructor(rows: &[Row], tag_id: &TagId, arity: usize) -> Vec<Row> {
     rows.iter()
-        .filter_map(|row| {
-            let first = row.first()?;
-            match first {
-                NormalizedPattern::Constructor { tag, args, .. } if tag == tag_id => {
-                    let mut new_row = args.clone();
-                    new_row.extend_from_slice(&row[1..]);
-                    Some(new_row)
-                }
-                NormalizedPattern::Wildcard => {
-                    let mut new_row = vec![NormalizedPattern::Wildcard; arity];
-                    new_row.extend_from_slice(&row[1..]);
-                    Some(new_row)
-                }
-                _ => None,
-            }
-        })
+        .filter_map(|row| specialize_row(row, tag_id, arity))
         .collect()
+}
+
+fn specialize_row(row: &Row, tag_id: &TagId, arity: usize) -> Option<Row> {
+    match row.first()? {
+        NormalizedPattern::Constructor { tag, args, .. } if tag == tag_id => {
+            let mut new_row = args.clone();
+            new_row.extend_from_slice(&row[1..]);
+            Some(new_row)
+        }
+        NormalizedPattern::Wildcard => {
+            let mut new_row = vec![NormalizedPattern::Wildcard; arity];
+            new_row.extend_from_slice(&row[1..]);
+            Some(new_row)
+        }
+        _ => None,
+    }
 }
 
 pub fn specialize_by_wildcard(rows: &[Row]) -> Vec<Row> {
@@ -79,13 +124,16 @@ pub fn specialize_by_opaque_const(rows: &[Row], key: &str) -> Vec<Row> {
         .collect()
 }
 
-pub fn get_scrutinee_signature(rows: &[Row], unions: &UnionTable) -> Option<ScrutineeSignature> {
+pub fn get_scrutinee_signature<'u>(
+    rows: &[Row],
+    unions: &'u UnionTable,
+) -> Option<ScrutineeSignature<'u>> {
     if rows.is_empty() || rows[0].is_empty() {
         return None;
     }
 
     let mut type_name: Option<TypeName> = None;
-    let mut union: Option<Union> = None;
+    let mut union: Option<&Union> = None;
     let mut seen_tags = FxHashSet::default();
 
     for row in rows {
@@ -95,7 +143,7 @@ pub fn get_scrutinee_signature(rows: &[Row], unions: &UnionTable) -> Option<Scru
         {
             if type_name.is_none() {
                 type_name = Some(tn.clone());
-                union = unions.get(tn).cloned();
+                union = unions.get(tn);
             }
             seen_tags.insert(tag.clone());
         }

@@ -709,10 +709,7 @@ impl<'a> EmitFacts<'a> {
         let DefinitionBody::Enum { variants, .. } = &self.find_definition(enum_id)?.body else {
             return None;
         };
-        variants
-            .iter()
-            .any(|candidate| candidate.name == variant)
-            .then_some(enum_id)
+        variants.contains_name(variant).then_some(enum_id)
     }
 
     pub(crate) fn variant_make_function<'e>(&self, symbol: &'e str) -> Option<(&'e str, String)>

@@ -96,8 +96,9 @@ fn normalize_on_interface(
             tag_id: INTERFACE_UNKNOWN_TAG.into(),
             arity: 0,
         }]
+        .into()
     });
-    if !union.iter().any(|c| c.tag_id == tag) {
+    if !union.contains_tag(&tag) {
         let unknown_position = union
             .iter()
             .position(|c| c.tag_id.as_str() == INTERFACE_UNKNOWN_TAG)
@@ -445,10 +446,10 @@ fn field_pattern_or_wildcard(
 fn register_union(
     unions: &mut UnionTable,
     type_name: &TypeName,
-    alternatives: impl FnOnce() -> Union,
+    alternatives: impl FnOnce() -> Vec<Constructor>,
 ) {
     if unions.get(type_name).is_none() {
-        unions.insert(type_name.clone(), alternatives());
+        unions.insert(type_name.clone(), alternatives().into());
     }
 }
 

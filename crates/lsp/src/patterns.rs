@@ -167,10 +167,7 @@ fn constructor_field_types(
         DefinitionBody::Enum {
             variants, generics, ..
         } => {
-            let Some(variant) = variants
-                .iter()
-                .find(|variant| variant.name == unqualified_name(variant_name))
-            else {
+            let Some(variant) = variants.by_name(unqualified_name(variant_name)) else {
                 return vec![];
             };
             let substitution = build_substitution_map(generics, &params);
@@ -215,9 +212,7 @@ fn record_field_type(
             else {
                 return None;
             };
-            let variant = variants
-                .iter()
-                .find(|variant| variant.name == unqualified_name(variant_name))?;
+            let variant = variants.by_name(unqualified_name(variant_name))?;
             let field = variant
                 .fields
                 .iter()

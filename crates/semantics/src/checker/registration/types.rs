@@ -82,7 +82,7 @@ impl TaskState {
                 doc: doc.clone(),
                 body: DefinitionBody::Enum {
                     generics,
-                    variants: new_variants,
+                    variants: new_variants.into(),
                     methods: Methods::default(),
                     attributes,
                     default_variant,
