@@ -31,6 +31,7 @@ use syntax::types::{Type, unqualified_name};
 
 use maranget::is_useful;
 use normalize::normalize_arm;
+use pattern_matrix::HeadIndex;
 
 pub struct PatternAnalysisContext<'a, 'sink> {
     pub store: &'a Store,
@@ -327,6 +328,7 @@ fn check_redundancy_with_guards(
     sink: &LocalSink,
 ) -> bool {
     let mut matrix: Vec<Row> = vec![];
+    let mut head_index = HeadIndex::default();
     let mut matrix_arm_indices: Vec<usize> = vec![];
     let mut found_redundant = false;
 
@@ -359,8 +361,9 @@ fn check_redundancy_with_guards(
                 norm_ctx,
                 cache,
             )];
-            let useful = is_useful(&matrix, &row, unions);
+            let useful = is_useful(&matrix, Some(&head_index), &row, unions);
             if !arm.has_guard() {
+                head_index.push(matrix.len(), &row);
                 matrix.push(row.clone());
                 matrix_arm_indices.push(index);
             }
@@ -395,7 +398,7 @@ fn check_redundancy_with_guards(
                     })
                     .and_then(|row| row.row.as_ref())
                     .expect("a useless row is tested");
-                let help = if is_useful(earlier_rows, first_row, unions) {
+                let help = if is_useful(earlier_rows, None, first_row, unions) {
                     "This alternative is unreachable because it is already covered by an earlier alternative in the same arm"
                         .to_string()
                 } else {
@@ -462,7 +465,7 @@ fn covered_by_earlier_arm_help(
     let covering = earlier_rows
         .iter()
         .zip(earlier_indices)
-        .find(|(earlier, _)| !is_useful(slice::from_ref(*earlier), row, unions));
+        .find(|(earlier, _)| !is_useful(slice::from_ref(*earlier), None, row, unions));
 
     if let Some((covering_row, covering_index)) = covering {
         let covering_pattern = covering_row

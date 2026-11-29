@@ -344,7 +344,7 @@ fn enum_variant_field_completions(
         return;
     };
     let variant_name = call_name.rsplit_once('.').map_or(call_name, |(_, v)| v);
-    let Some(variant) = variants.iter().find(|v| v.name == variant_name) else {
+    let Some(variant) = variants.by_name(variant_name) else {
         return;
     };
     for field in variant.fields.iter() {

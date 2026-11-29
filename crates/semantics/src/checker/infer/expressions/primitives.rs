@@ -497,10 +497,8 @@ impl InferCtx<'_> {
         let (type_part, variant_name) = value.rsplit_once('.')?;
         let qualified = self.lookup_qualified_name(store, type_part)?;
         store
-            .variants_of(qualified.as_str())?
-            .iter()
-            .any(|variant| variant.name == variant_name)
-            .then_some(qualified)
+            .variant_of(qualified.as_str(), variant_name)
+            .map(|_| qualified)
     }
 
     fn writes_through_reference(&self, target: &Expression) -> bool {

@@ -279,8 +279,7 @@ impl InferCtx<'_> {
         let Type::Nominal { id: enum_id, .. } = &underlying else {
             return None;
         };
-        let variants = store.variants_of(enum_id)?;
-        let variant = variants.iter().find(|v| v.name == variant_name)?;
+        let variant = store.variant_of(enum_id, variant_name)?;
         if !variant.fields.is_struct() {
             return None;
         }
@@ -325,8 +324,7 @@ impl InferCtx<'_> {
         let Type::Nominal { id, .. } = &resolved_ty else {
             return None;
         };
-        let variants = store.variants_of(id)?;
-        let variant = variants.iter().find(|v| v.name == variant_name)?;
+        let variant = store.variant_of(id, variant_name)?;
         if !variant.fields.is_struct() {
             return None;
         }

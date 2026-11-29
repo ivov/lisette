@@ -690,10 +690,7 @@ impl InferCtx<'_> {
         // A qualified name is a variant when it is an enum's own nested member.
         let qualified = self.lookup_qualified_name(store, identifier)?;
         let (parent, variant_name) = qualified.rsplit_once('.')?;
-        let variant = store
-            .variants_of(parent)?
-            .iter()
-            .find(|v| v.name == variant_name)?;
+        let variant = store.variant_of(parent, variant_name)?;
         if let Some(ty) = store.get_type(&qualified) {
             return Some(ty.clone());
         }
@@ -798,9 +795,7 @@ impl InferCtx<'_> {
         let member_name = unqualified_name(&qualified);
         if !definition.is_const()
             && let Type::Nominal { id, .. } = unwrapped_ty
-            && store
-                .variants_of(id.as_str())
-                .is_some_and(|variants| variants.iter().any(|v| v.name == member_name))
+            && store.variant_of(id.as_str(), member_name).is_some()
         {
             return None;
         }
@@ -902,11 +897,7 @@ impl InferCtx<'_> {
             return None;
         };
         let variant_name = unqualified_name(identifier);
-        let variant = self
-            .store
-            .variants_of(id.as_str())?
-            .iter()
-            .find(|variant| variant.name == variant_name)?;
+        let variant = self.store.variant_of(id.as_str(), variant_name)?;
         let name_span = Span::new(span.file_id, span.byte_offset, identifier.len() as u32);
         if variant.fields.is_struct() {
             let enum_info = self.get_enum_variant_info(expected_ty);
@@ -951,7 +942,7 @@ impl InferCtx<'_> {
                 matches!(
                     &definition.body,
                     DefinitionBody::Enum { variants, .. }
-                        if variants.iter().any(|variant| variant.name == name)
+                        if variants.contains_name(name)
                 )
             })
         })
@@ -1337,8 +1328,7 @@ impl InferCtx<'_> {
         let underlying = store.peel_alias(&def.ty);
 
         if let Type::Nominal { id: enum_id, .. } = &underlying
-            && let Some(variants) = store.variants_of(enum_id.as_str())
-            && let Some(variant) = variants.iter().find(|v| v.name == variant_name)
+            && let Some(variant) = store.variant_of(enum_id.as_str(), variant_name)
         {
             let variant_qualified_name = enum_id.with_segment(variant_name);
             if let Some(variant_ty) = store.get_type(&variant_qualified_name) {
@@ -1370,10 +1360,7 @@ impl InferCtx<'_> {
         let Type::Nominal { id, .. } = &resolved else {
             return None;
         };
-        let variant = store
-            .variants_of(id.as_str())?
-            .iter()
-            .find(|v| v.name == identifier)?;
+        let variant = store.variant_of(id.as_str(), identifier)?;
         let variant_qualified = id.with_segment(identifier);
         if let Some(ty) = store.get_type(&variant_qualified) {
             return Some(ty.clone());
@@ -1435,8 +1422,7 @@ impl InferCtx<'_> {
         let Type::Nominal { id, .. } = &resolved_ty else {
             return None;
         };
-        let variants = store.variants_of(id)?;
-        let variant = variants.iter().find(|v| v.name == variant_name)?;
+        let variant = store.variant_of(id, &variant_name)?;
         if !variant.fields.is_struct() {
             return None;
         }

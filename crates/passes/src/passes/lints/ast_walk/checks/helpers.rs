@@ -35,8 +35,7 @@ pub(super) fn struct_field_names(
             Some(fields.iter().map(|f| f.name.clone()).collect())
         }
         DefinitionBody::Enum { variants, .. } => {
-            let variant_name = unqualified_name(name);
-            let variant = variants.iter().find(|v| v.name == variant_name)?;
+            let variant = variants.by_name(unqualified_name(name))?;
             Some(variant.fields.iter().map(|f| f.name.clone()).collect())
         }
         _ => None,

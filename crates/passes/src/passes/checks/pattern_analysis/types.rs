@@ -1,5 +1,6 @@
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::ops::Deref;
+use std::slice;
 
 use syntax::ast::Literal;
 
@@ -69,7 +70,48 @@ pub struct Constructor {
     pub arity: usize,
 }
 
-pub type Union = Vec<Constructor>;
+pub struct Union {
+    constructors: Vec<Constructor>,
+    tags: FxHashSet<TagId>,
+}
+
+impl Union {
+    pub fn contains_tag(&self, tag: &TagId) -> bool {
+        self.tags.contains(tag)
+    }
+
+    pub fn insert(&mut self, index: usize, constructor: Constructor) {
+        self.tags.insert(constructor.tag_id.clone());
+        self.constructors.insert(index, constructor);
+    }
+}
+
+impl From<Vec<Constructor>> for Union {
+    fn from(constructors: Vec<Constructor>) -> Self {
+        let tags = constructors
+            .iter()
+            .map(|constructor| constructor.tag_id.clone())
+            .collect();
+        Self { constructors, tags }
+    }
+}
+
+impl Deref for Union {
+    type Target = [Constructor];
+
+    fn deref(&self) -> &Self::Target {
+        &self.constructors
+    }
+}
+
+impl<'a> IntoIterator for &'a Union {
+    type Item = &'a Constructor;
+    type IntoIter = slice::Iter<'a, Constructor>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.constructors.iter()
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NormalizedPattern {

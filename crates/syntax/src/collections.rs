@@ -168,57 +168,89 @@ impl<'a, K, V> Iterator for Entries<'a, K, V> {
 impl<K, V> ExactSizeIterator for Entries<'_, K, V> {}
 
 /// A compact lexical-frame dictionary. Replacement retains one entry per key;
-/// reverse lookup favors recently introduced locals without a hash allocation.
+/// reverse lookup favors recently introduced locals without a hash allocation
+/// until the frame grows past `FLAT_MAP_INDEX_THRESHOLD` entries.
 #[derive(Debug, Clone)]
-pub struct FlatMap<K, V>(Vec<(K, V)>);
+pub struct FlatMap<K, V> {
+    entries: Vec<(K, V)>,
+    index: Option<FxHashMap<K, Slot>>,
+}
+
+const FLAT_MAP_INDEX_THRESHOLD: usize = 16;
 
 impl<K, V> Default for FlatMap<K, V> {
     fn default() -> Self {
-        Self(Vec::new())
+        Self {
+            entries: Vec::new(),
+            index: None,
+        }
     }
 }
 
-impl<K: Eq, V> FlatMap<K, V> {
+impl<K: Eq + Hash + Clone, V> FlatMap<K, V> {
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         if let Some(existing) = self.get_mut(&key) {
             return Some(mem::replace(existing, value));
         }
-        self.0.push((key, value));
+        self.push(key, value);
         None
     }
     pub fn insert_if_absent(&mut self, key: K, value: V) {
         if self.get(&key).is_none() {
-            self.0.push((key, value));
+            self.push(key, value);
         }
     }
-    pub fn get<Q: Eq + ?Sized>(&self, key: &Q) -> Option<&V>
+    pub fn get<Q: Eq + Hash + ?Sized>(&self, key: &Q) -> Option<&V>
     where
         K: Borrow<Q>,
     {
-        self.0
-            .iter()
-            .rev()
-            .find(|(candidate, _)| candidate.borrow() == key)
-            .map(|(_, value)| value)
+        self.position(key).map(|position| &self.entries[position].1)
     }
-    pub fn get_mut<Q: Eq + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
+    pub fn get_mut<Q: Eq + Hash + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
     where
         K: Borrow<Q>,
     {
-        self.0
-            .iter_mut()
-            .rev()
-            .find(|(candidate, _)| <K as Borrow<Q>>::borrow(candidate) == key)
-            .map(|(_, value)| value)
+        self.position(key)
+            .map(|position| &mut self.entries[position].1)
     }
     pub fn iter(&self) -> Entries<'_, K, V> {
-        Entries(self.0.iter())
+        Entries(self.entries.iter())
     }
     pub fn keys(&self) -> impl Iterator<Item = &K> {
-        self.0.iter().map(|(key, _)| key)
+        self.entries.iter().map(|(key, _)| key)
     }
     pub fn values(&self) -> impl Iterator<Item = &V> {
-        self.0.iter().map(|(_, value)| value)
+        self.entries.iter().map(|(_, value)| value)
+    }
+
+    fn position<Q: Eq + Hash + ?Sized>(&self, key: &Q) -> Option<usize>
+    where
+        K: Borrow<Q>,
+    {
+        match &self.index {
+            Some(index) => index.get(key).map(|slot| slot.0 as usize),
+            None => self
+                .entries
+                .iter()
+                .rposition(|(candidate, _)| candidate.borrow() == key),
+        }
+    }
+
+    fn push(&mut self, key: K, value: V) {
+        let slot = Slot(u32::try_from(self.entries.len()).expect("too many flat map entries"));
+        if let Some(index) = &mut self.index {
+            index.insert(key.clone(), slot);
+        } else if self.entries.len() == FLAT_MAP_INDEX_THRESHOLD {
+            let mut index: FxHashMap<K, Slot> = self
+                .entries
+                .iter()
+                .enumerate()
+                .map(|(position, (candidate, _))| (candidate.clone(), Slot(position as u32)))
+                .collect();
+            index.insert(key.clone(), slot);
+            self.index = Some(index);
+        }
+        self.entries.push((key, value));
     }
 }
 

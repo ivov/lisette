@@ -2,6 +2,9 @@ use crate::collections::SharedMap;
 use crate::constant;
 use crate::program::PRELUDE_PACKAGE_ID;
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::fmt;
+use std::ops::Deref;
+use std::slice;
 
 use ecow::EcoString;
 
@@ -154,7 +157,7 @@ pub enum DefinitionBody {
     },
     Enum {
         generics: Vec<Generic>,
-        variants: Vec<EnumVariant>,
+        variants: EnumVariants,
         methods: Methods,
         attributes: Attributes,
         /// Index into `variants`, if the enum marks one.
@@ -643,6 +646,84 @@ impl Method {
 
 pub type Methods = SharedMap<EcoString, Method>;
 
+#[derive(Clone)]
+pub struct EnumVariants {
+    variants: Vec<EnumVariant>,
+    indices: FxHashMap<EcoString, usize>,
+}
+
+impl EnumVariants {
+    pub fn by_name(&self, name: &str) -> Option<&EnumVariant> {
+        self.indices.get(name).map(|&index| &self.variants[index])
+    }
+
+    pub fn contains_name(&self, name: &str) -> bool {
+        self.indices.contains_key(name)
+    }
+}
+
+impl From<Vec<EnumVariant>> for EnumVariants {
+    fn from(variants: Vec<EnumVariant>) -> Self {
+        let mut indices = FxHashMap::default();
+        for (index, variant) in variants.iter().enumerate() {
+            indices.entry(variant.name.clone()).or_insert(index);
+        }
+        Self { variants, indices }
+    }
+}
+
+impl Deref for EnumVariants {
+    type Target = [EnumVariant];
+
+    fn deref(&self) -> &Self::Target {
+        &self.variants
+    }
+}
+
+impl<'a> IntoIterator for &'a EnumVariants {
+    type Item = &'a EnumVariant;
+    type IntoIter = slice::Iter<'a, EnumVariant>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.variants.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut EnumVariants {
+    type Item = &'a mut EnumVariant;
+    type IntoIter = slice::IterMut<'a, EnumVariant>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.variants.iter_mut()
+    }
+}
+
+impl PartialEq for EnumVariants {
+    fn eq(&self, other: &Self) -> bool {
+        self.variants == other.variants
+    }
+}
+
+impl fmt::Debug for EnumVariants {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.variants.fmt(f)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for EnumVariants {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.variants.serialize(serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for EnumVariants {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Vec::<EnumVariant>::deserialize(deserializer).map(Self::from)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct InterfaceInstance {
     pub ty: Type,
@@ -758,9 +839,7 @@ where
                 },
                 Some(variant),
             ) => {
-                let variant = variants
-                    .iter()
-                    .find(|candidate| candidate.name == unqualified_name(variant))?;
+                let variant = variants.by_name(unqualified_name(variant))?;
                 (
                     generics,
                     variant

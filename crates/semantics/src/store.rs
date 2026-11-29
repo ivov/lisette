@@ -9,9 +9,9 @@ use syntax::EcoString;
 use syntax::ast::{EnumVariant, StructFieldDefinition};
 use syntax::ast::{Expression, StructKind};
 use syntax::program::{
-    Definition, DefinitionBody, EqualityIndex, File, GoMethodPolicy, Interface, Method, Methods,
-    PRELUDE_PACKAGE_ID, Package, TestIndex, UninferredExports, is_go_import, method_for_type,
-    methods_for_type, type_has_any_method,
+    Definition, DefinitionBody, EnumVariants, EqualityIndex, File, GoMethodPolicy, Interface,
+    Method, Methods, PRELUDE_PACKAGE_ID, Package, TestIndex, UninferredExports, is_go_import,
+    method_for_type, methods_for_type, type_has_any_method,
 };
 use syntax::types;
 use syntax::types::{AliasPeeled, CompoundKind, SimpleKind, Symbol, Type};
@@ -281,7 +281,7 @@ impl Store {
             .is_some_and(Definition::is_const)
     }
 
-    pub fn variants_of(&self, qualified_name: &str) -> Option<&[EnumVariant]> {
+    pub fn variants_of(&self, qualified_name: &str) -> Option<&EnumVariants> {
         match &self.get_definition(qualified_name)?.body {
             DefinitionBody::Enum { variants, .. } => Some(variants),
             _ => None,
@@ -289,9 +289,7 @@ impl Store {
     }
 
     pub fn variant_of(&self, enum_qualified: &str, variant_name: &str) -> Option<&EnumVariant> {
-        self.variants_of(enum_qualified)?
-            .iter()
-            .find(|v| v.name == variant_name)
+        self.variants_of(enum_qualified)?.by_name(variant_name)
     }
 
     pub(crate) fn is_nominal_defined_type(&self, qualified_name: &str) -> bool {

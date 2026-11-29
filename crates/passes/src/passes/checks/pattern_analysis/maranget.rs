@@ -2,12 +2,12 @@ use rustc_hash::FxHashSet;
 
 use super::NormalizedPattern::{Literal, OpaqueConst, Wildcard};
 use super::pattern_matrix::{
-    ScrutineeSignature, get_scrutinee_signature, is_complete, specialize_by_constructor,
+    HeadIndex, ScrutineeSignature, get_scrutinee_signature, is_complete, specialize_by_constructor,
     specialize_by_literal, specialize_by_opaque_const, specialize_by_wildcard,
 };
 use super::types::*;
 
-enum AlgorithmCase {
+enum AlgorithmCase<'u> {
     NoColumnsLeft {
         has_rows: bool,
     },
@@ -17,12 +17,12 @@ enum AlgorithmCase {
     OnlyWildcardsOrLiterals,
     IncompleteConstructors {
         type_name: TypeName,
-        union: Union,
+        union: &'u Union,
         seen_tags: FxHashSet<TagId>,
     },
     AllConstructors {
         type_name: TypeName,
-        union: Union,
+        union: &'u Union,
     },
 }
 
@@ -55,7 +55,7 @@ fn pad_columns(mut witness: Row, width: usize) -> Row {
     witness
 }
 
-fn classify_case(rows: &[Row], unions: &UnionTable) -> AlgorithmCase {
+fn classify_case<'u>(rows: &[Row], unions: &'u UnionTable) -> AlgorithmCase<'u> {
     let columns = column_count(rows);
 
     if columns == 0 {
@@ -159,7 +159,7 @@ fn find_witnesses(rows: &[Row], unions: &UnionTable) -> Vec<Row> {
         }
 
         AlgorithmCase::AllConstructors { type_name, union } => {
-            witnesses_under_constructors(rows, unions, &type_name, &union)
+            witnesses_under_constructors(rows, unions, &type_name, union)
         }
     }
 }
@@ -170,10 +170,11 @@ fn witnesses_under_constructors<'a>(
     type_name: &TypeName,
     constructors: impl IntoIterator<Item = &'a Constructor>,
 ) -> Vec<Row> {
+    let index = HeadIndex::new(rows);
     constructors
         .into_iter()
         .flat_map(|Constructor { arity, tag_id }| {
-            let specialized = specialize_by_constructor(rows, tag_id, *arity);
+            let specialized = index.specialize_by_constructor(rows, tag_id, *arity);
             find_witnesses(&specialized, unions)
                 .into_iter()
                 .map(|witness| {
@@ -192,7 +193,12 @@ fn witnesses_under_constructors<'a>(
         .collect()
 }
 
-pub fn is_useful(rows: &[Row], pattern: &Row, unions: &UnionTable) -> bool {
+pub fn is_useful(
+    rows: &[Row],
+    index: Option<&HeadIndex>,
+    pattern: &Row,
+    unions: &UnionTable,
+) -> bool {
     if pattern.is_empty() {
         return rows.is_empty();
     }
@@ -208,22 +214,25 @@ pub fn is_useful(rows: &[Row], pattern: &Row, unions: &UnionTable) -> bool {
             args,
         } => {
             if let Some(union) = unions.get(type_name)
-                && !union.iter().any(|c| c.tag_id == *tag)
+                && !union.contains_tag(tag)
             {
                 return false;
             }
 
-            let specialized_rows = specialize_by_constructor(rows, tag, args.len());
+            let specialized_rows = match index {
+                Some(index) => index.specialize_by_constructor(rows, tag, args.len()),
+                None => specialize_by_constructor(rows, tag, args.len()),
+            };
             let mut specialized_pattern = args.clone();
             specialized_pattern.extend_from_slice(&pattern[1..]);
-            is_useful(&specialized_rows, &specialized_pattern, unions)
+            is_useful(&specialized_rows, None, &specialized_pattern, unions)
         }
 
         Wildcard => {
             if !is_complete(rows, unions) {
                 let specialized_rows = specialize_by_wildcard(rows);
                 let specialized_pattern = pattern[1..].to_vec();
-                is_useful(&specialized_rows, &specialized_pattern, unions)
+                is_useful(&specialized_rows, None, &specialized_pattern, unions)
             } else {
                 let Some(ScrutineeSignature::Constructors { union, .. }) =
                     get_scrutinee_signature(rows, unions)
@@ -231,12 +240,20 @@ pub fn is_useful(rows: &[Row], pattern: &Row, unions: &UnionTable) -> bool {
                     return false;
                 };
 
-                for Constructor { arity, tag_id, .. } in &union {
-                    let specialized_rows = specialize_by_constructor(rows, tag_id, *arity);
+                let built_index;
+                let index = match index {
+                    Some(index) => index,
+                    None => {
+                        built_index = HeadIndex::new(rows);
+                        &built_index
+                    }
+                };
+                for Constructor { arity, tag_id, .. } in union {
+                    let specialized_rows = index.specialize_by_constructor(rows, tag_id, *arity);
                     let mut specialized_pattern = vec![Wildcard; *arity];
                     specialized_pattern.extend_from_slice(&pattern[1..]);
 
-                    if is_useful(&specialized_rows, &specialized_pattern, unions) {
+                    if is_useful(&specialized_rows, None, &specialized_pattern, unions) {
                         return true;
                     }
                 }
@@ -247,13 +264,13 @@ pub fn is_useful(rows: &[Row], pattern: &Row, unions: &UnionTable) -> bool {
         Literal(literal) => {
             let specialized_rows = specialize_by_literal(rows, literal);
             let specialized_pattern = pattern[1..].to_vec();
-            is_useful(&specialized_rows, &specialized_pattern, unions)
+            is_useful(&specialized_rows, None, &specialized_pattern, unions)
         }
 
         OpaqueConst(key) => {
             let specialized_rows = specialize_by_opaque_const(rows, key);
             let specialized_pattern = pattern[1..].to_vec();
-            is_useful(&specialized_rows, &specialized_pattern, unions)
+            is_useful(&specialized_rows, None, &specialized_pattern, unions)
         }
     }
 }

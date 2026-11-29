@@ -280,8 +280,8 @@ impl InferCtx<'_> {
             return false;
         };
         self.store
-            .variants_of(id.as_str())
-            .is_some_and(|variants| variants.iter().any(|v| v.name == args.member_name))
+            .variant_of(id.as_str(), args.member_name)
+            .is_some()
     }
 
     fn normalize_receiver(&self, expression: Expression) -> Expression {
@@ -826,9 +826,7 @@ impl InferCtx<'_> {
         let definition = store.get_definition(&id)?;
 
         let is_enum_variant = match &definition.body {
-            DefinitionBody::Enum { variants, .. } => {
-                variants.iter().any(|v| v.name == args.member_name)
-            }
+            DefinitionBody::Enum { variants, .. } => variants.contains_name(args.member_name),
             _ => return None,
         };
 
