@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795988018218,
+  "lastUpdate": 1795988805588,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -61882,6 +61882,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "diagnostics",
             "value": 9760,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7685,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 1929,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8a84eb03543238a73e1e6b0b5f92a07d6bf574c6",
+          "message": "feat: extend printf diagnostics beyond string literals (#1758)",
+          "timestamp": "2026-11-29T22:46:17+01:00",
+          "tree_id": "d8468ed8396c77e05c4db162bc15431b77de0755",
+          "url": "https://github.com/ivov/lisette/commit/8a84eb03543238a73e1e6b0b5f92a07d6bf574c6"
+        },
+        "date": 1795988803537,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 173930,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48696,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34592,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20622,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20213,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14734,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9789,
             "unit": "lines"
           },
           {
