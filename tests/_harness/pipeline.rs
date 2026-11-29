@@ -116,6 +116,7 @@ impl TestPipeline {
     }
 
     /// Keep the `__test__` wrapper in the typed AST so it is emitted as a callable Go fn.
+    #[expect(clippy::allow_attributes)]
     #[allow(dead_code)]
     pub fn go_test_mode(mut self) -> Self {
         self.go_test_mode = true;

@@ -66,7 +66,7 @@ struct Collector<'f, 'a> {
 }
 
 impl Collector<'_, '_> {
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     fn collect(&mut self, expression: &Expression, params: &[Binding], context: CaptureContext) {
         let context = match expression {
             Expression::Block { items, .. } => {

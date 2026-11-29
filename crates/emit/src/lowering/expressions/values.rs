@@ -548,7 +548,7 @@ impl Planner<'_> {
         self.plan_operand_shape(expression, ctx)
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     pub(in crate::lowering) fn plan_operand_shape(
         &mut self,
         expression: &Expression,

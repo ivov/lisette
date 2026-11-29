@@ -264,7 +264,7 @@ impl Planner<'_> {
         Some(coerced)
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     fn plan_coerced_expression(
         &mut self,
         expression: &Expression,

@@ -205,7 +205,7 @@ impl Planner<'_> {
         })
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     fn lower_statement_within_span(&mut self, expression: &Expression) -> Vec<Statement> {
         match expression {
             Expression::Block { items, .. } if items.is_empty() => Vec::new(),
@@ -262,7 +262,7 @@ impl Planner<'_> {
         }
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     fn try_lower_directed_statement(&mut self, expression: &Expression) -> Option<Vec<Statement>> {
         let statements = match expression {
             Expression::If {

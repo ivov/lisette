@@ -275,7 +275,7 @@ impl ValuePlan {
             && self.stability().is_fixed()
     }
 
-    #[allow(clippy::disallowed_methods)]
+    #[expect(clippy::disallowed_methods)]
     pub(in crate::lowering) fn into_parts(self) -> (Vec<Statement>, GoExpression) {
         match self.value {
             PlannedValue::Go { expression, .. } => (self.setup, expression),

@@ -24,7 +24,7 @@ use crate::target::ir::go_expression::GoBinaryOperator;
 use crate::target::ir::values::GoExpression;
 use crate::target::types::go_type::GoType;
 
-#[allow(clippy::wildcard_enum_match_arm)]
+#[expect(clippy::wildcard_enum_match_arm)]
 fn guard_renders_inline(facts: &EmitFacts<'_>, guard: &Expression) -> bool {
     match guard {
         Expression::Literal { ty, .. } => {
@@ -66,7 +66,7 @@ fn guard_renders_inline(facts: &EmitFacts<'_>, guard: &Expression) -> bool {
     }
 }
 
-#[allow(clippy::wildcard_enum_match_arm)]
+#[expect(clippy::wildcard_enum_match_arm)]
 fn callee_renders_inline(facts: &EmitFacts<'_>, callee: &Expression) -> bool {
     match callee {
         Expression::Identifier { .. } => true,

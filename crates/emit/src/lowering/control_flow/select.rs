@@ -663,7 +663,7 @@ impl Planner<'_> {
         statements
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     fn classify_receive_var_pattern(&mut self, pattern: &Pattern) -> (GoIdentifier, bool) {
         match pattern {
             Pattern::WildCard { .. } => (GoIdentifier::blank(), false),

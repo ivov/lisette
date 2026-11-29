@@ -425,7 +425,7 @@ impl Planner<'_> {
         }
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     pub(in crate::lowering) fn lower_return_value_tail(
         &mut self,
         last: &Expression,

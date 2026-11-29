@@ -3,15 +3,19 @@ pub mod builders;
 pub mod emit;
 pub mod filesystem;
 pub mod formatting;
+#[expect(clippy::allow_attributes)]
 #[allow(dead_code)]
 pub mod go;
+#[expect(clippy::allow_attributes)]
 #[allow(dead_code)]
 pub mod go_types;
 pub mod infer;
 pub mod lint;
+#[expect(clippy::allow_attributes)]
 #[allow(dead_code)]
 pub mod lists;
 pub mod macros;
+#[expect(clippy::allow_attributes)]
 #[allow(dead_code)]
 pub mod markdown;
 pub mod pipeline;
@@ -145,6 +149,7 @@ pub fn assert_completes_within(timeout: Duration, check: impl FnOnce()) {
 }
 
 /// The `lis` binary that `cargo build -p lisette` writes.
+#[expect(clippy::allow_attributes)]
 #[allow(dead_code)]
 pub fn lis_binary() -> PathBuf {
     let target = env::var_os("CARGO_TARGET_DIR")

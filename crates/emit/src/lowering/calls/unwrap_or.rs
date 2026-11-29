@@ -37,7 +37,7 @@ pub(in crate::lowering) struct MapLambda<'a> {
     pub(in crate::lowering) body: &'a Expression,
 }
 
-#[allow(clippy::wildcard_enum_match_arm)]
+#[expect(clippy::wildcard_enum_match_arm)]
 fn escapes_lambda(expression: &Expression) -> bool {
     match expression {
         Expression::Return { .. }
@@ -64,7 +64,7 @@ fn is_literal_default(default: &Expression) -> bool {
     }
 }
 
-#[allow(clippy::wildcard_enum_match_arm)]
+#[expect(clippy::wildcard_enum_match_arm)]
 fn runs_no_code(expression: &Expression) -> bool {
     match expression {
         Expression::Literal {

@@ -411,7 +411,7 @@ impl ScopeState {
             || self.visible_bindings_mentioning(go_name).next().is_some()
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     pub(crate) fn expression_reads_go_name(&self, expression: &Expression, go_name: &str) -> bool {
         match expression {
             Expression::Identifier {

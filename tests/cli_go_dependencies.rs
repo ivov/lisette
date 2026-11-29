@@ -1,3 +1,4 @@
+#[expect(clippy::allow_attributes)]
 #[allow(dead_code, unused_imports)]
 mod _harness;
 
@@ -356,7 +357,7 @@ fn make_writable(path: &Path) {
         return;
     };
     let mut permissions = metadata.permissions();
-    #[allow(clippy::permissions_set_readonly_false)]
+    #[expect(clippy::permissions_set_readonly_false)]
     permissions.set_readonly(false);
     let _ = fs::set_permissions(path, permissions);
     if metadata.is_dir()

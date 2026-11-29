@@ -1,5 +1,6 @@
 //! Compares `lis check` with Go's type checker, one family of Go rules per test.
 
+#[expect(clippy::allow_attributes)]
 #[allow(dead_code, unused_imports)]
 mod _harness;
 

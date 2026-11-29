@@ -415,7 +415,7 @@ impl Planner<'_> {
         GoParameter::new(receiver, go_type)
     }
 
-    #[allow(clippy::wildcard_enum_match_arm)]
+    #[expect(clippy::wildcard_enum_match_arm)]
     fn lower_parameters<'a>(&mut self, params: &'a [Binding]) -> LoweredParams<'a> {
         let mut lowered = LoweredParams {
             pairs: Vec::with_capacity(params.len()),
