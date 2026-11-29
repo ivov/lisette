@@ -1,8 +1,10 @@
+use super::helpers::span_text;
 use crate::passes::walk::NodeCtx;
 use diagnostics::lint::{PrintfClass, PrintfOperand};
-use std::str;
-use syntax::ast::{Expression, Literal};
-use syntax::lex::string_bytes;
+use diagnostics::{Edit, Fix};
+use std::{iter, str};
+use syntax::ast::Expression;
+use syntax::constant::{self, Value};
 use syntax::types::{SimpleKind, Type};
 
 /// (package_id, function_name, index of the format-string argument)
@@ -54,22 +56,21 @@ pub fn check_printf_verb_mismatch(expression: &Expression, ctx: &NodeCtx) {
         return;
     };
 
-    let Some(Expression::Literal {
-        literal: Literal::String { value: format, raw },
-        ..
-    }) = args.get(*format_index).map(Expression::unwrap_parens)
-    else {
+    let Some(format_argument) = args.get(*format_index) else {
         return;
     };
+    let supplied = args.len() - format_index - 1;
 
-    let Some(runtime_format) = string_bytes(format, *raw) else {
+    let Some(Value::String(runtime_format)) = constant::value_of(format_argument, ctx) else {
+        if supplied == 0 {
+            check_non_constant_format(expression, callee, args, package_id, function, ctx);
+        }
         return;
     };
     let Some(operands) = format_operands(&runtime_format) else {
         return;
     };
 
-    let supplied = args.len() - format_index - 1;
     if operands.len() == supplied {
         check_operand_types(
             &operands,
@@ -84,6 +85,61 @@ pub fn check_printf_verb_mismatch(expression: &Expression, ctx: &NodeCtx) {
     ctx.sink.push(diagnostics::lint::printf_verb_mismatch(
         span, package_id, function, &operands, supplied,
     ));
+}
+
+fn check_non_constant_format(
+    call: &Expression,
+    callee: &Expression,
+    args: &[Expression],
+    package_id: &str,
+    function: &str,
+    ctx: &NodeCtx,
+) {
+    let Some(format_argument) = args.last() else {
+        return;
+    };
+    if !ctx
+        .store
+        .peel_alias(&format_argument.get_type())
+        .is_string()
+    {
+        return;
+    }
+    let Some(texts) = iter::once(callee)
+        .chain(args)
+        .map(|expression| span_text(ctx.source(), expression))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return;
+    };
+    let [callee_text, leading_texts @ .., argument_text] = texts.as_slice() else {
+        return;
+    };
+    let replacement = format!("\"%s\", {argument_text}");
+    let arguments = leading_texts
+        .iter()
+        .copied()
+        .chain([replacement.as_str()])
+        .collect::<Vec<_>>()
+        .join(", ");
+    let suggestion = format!("{callee_text}({arguments})");
+    let format_span = format_argument.get_span();
+    let diagnostic = diagnostics::lint::printf_non_constant_format(
+        &format_span,
+        package_id,
+        function,
+        argument_text,
+        &suggestion,
+    );
+    let diagnostic = if call.is_piped_call() {
+        diagnostic
+    } else {
+        diagnostic.with_fix(Fix::new(
+            format!("Replace with `{suggestion}`"),
+            Edit::replacement(format_span, replacement),
+        ))
+    };
+    ctx.sink.push(diagnostic);
 }
 
 const VERB_CLASSES: &[(char, &[PrintfClass])] = {
@@ -120,7 +176,7 @@ fn check_operand_types(
 ) {
     for (operand, argument) in operands.iter().zip(arguments) {
         match operand {
-            PrintfOperand::Verb(verb) => {
+            PrintfOperand::Verb { verb, .. } => {
                 let Some((_, accepted)) = VERB_CLASSES.iter().find(|(known, _)| known == verb)
                 else {
                     continue;
@@ -178,6 +234,7 @@ fn format_operands(format: &[u8]) -> Option<Vec<PrintfOperand>> {
             continue;
         }
         cursor += 1;
+        let modifiers_start = cursor;
 
         while matches!(format.get(cursor), Some(b'+' | b'-' | b'#' | b' ' | b'0')) {
             cursor += 1;
@@ -214,11 +271,15 @@ fn format_operands(format: &[u8]) -> Option<Vec<PrintfOperand>> {
             return None;
         }
 
+        let modifiers = &format[modifiers_start..cursor];
         // A `%` verb consumes nothing, but a `*` before it still takes one.
         let (verb, width) = read_verb(format.get(cursor..)?)?;
         cursor += width;
         if verb != '%' {
-            operands.push(PrintfOperand::Verb(verb));
+            operands.push(PrintfOperand::Verb {
+                modifiers: String::from_utf8_lossy(modifiers).into_owned(),
+                verb,
+            });
         }
     }
 

@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Non-constant format string
+   ╭─[test.lis:5:14]
+ 4 │ fn show(message: string) {
+ 5 │   fmt.Printf(message)
+   ·              ───┬───
+   ·                 ╰── not constant
+ 6 │ }
+   ╰────
+  help: Write `fmt.Printf("%s", message)` to print `message` as plain text. `fmt.Printf` reads a `%` in `message` as a verb · code: [lint.printf_verb_mismatch]

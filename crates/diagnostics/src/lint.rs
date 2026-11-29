@@ -1472,9 +1472,9 @@ pub fn redundant_sprintf(span: &Span, namespace: &str, value: &str) -> LisetteDi
         ))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PrintfOperand {
-    Verb(char),
+    Verb { modifiers: String, verb: char },
     StarWidth,
     StarPrecision,
 }
@@ -1584,6 +1584,31 @@ pub fn printf_star_type_mismatch(
         ))
 }
 
+pub fn printf_non_constant_format(
+    span: &Span,
+    package: &str,
+    function: &str,
+    argument: &str,
+    suggestion: &str,
+) -> LisetteDiagnostic {
+    let display_package = strip_go_prefix(package).unwrap_or(package);
+
+    LisetteDiagnostic::warn("Non-constant format string")
+        .with_lint_code("printf_verb_mismatch")
+        .with_span_label(span, "not constant")
+        .with_help(format!(
+            "Write `{suggestion}` to print `{argument}` as plain text. `{display_package}.{function}` reads a `%` in `{argument}` as a verb"
+        ))
+}
+
+fn printf_verb_text(verb: char) -> String {
+    if verb.is_control() {
+        verb.escape_default().to_string()
+    } else {
+        verb.to_string()
+    }
+}
+
 pub fn printf_verb_mismatch(
     span: &Span,
     package: &str,
@@ -1594,75 +1619,81 @@ pub fn printf_verb_mismatch(
     let display_package = strip_go_prefix(package).unwrap_or(package);
     let only_verbs = operands
         .iter()
-        .all(|operand| matches!(operand, PrintfOperand::Verb(_)));
+        .all(|operand| matches!(operand, PrintfOperand::Verb { .. }));
     let operand_word = match (only_verbs, operands.len()) {
         (true, 1) => "verb",
         (true, _) => "verbs",
         (false, 1) => "operand",
         (false, _) => "operands",
     };
-    let argument_word = if supplied == 1 {
-        "argument"
-    } else {
-        "arguments"
+    let arguments = match supplied {
+        0 => "no argument".to_string(),
+        1 => "1 argument".to_string(),
+        count => format!("{count} arguments"),
     };
-    let counts = format!(
-        "{} {operand_word} but {supplied} {argument_word}",
-        operands.len()
-    );
-    let label = format!(
-        "{} {operand_word}, {supplied} {argument_word}",
-        operands.len()
-    );
+    let listed: Vec<String> = operands
+        .iter()
+        .map(|operand| match operand {
+            PrintfOperand::Verb { verb, .. } => format!("`{}`", printf_verb_text(*verb)),
+            PrintfOperand::StarWidth | PrintfOperand::StarPrecision => "`*`".to_string(),
+        })
+        .collect();
+    let listed = match listed.as_slice() {
+        [] => String::new(),
+        [only] => format!(" {only}"),
+        _ => format!(" ({})", listed.join(", ")),
+    };
+    let label = format!("{} {operand_word}{listed}, {arguments}", operands.len());
 
+    let display_function = format!("`{display_package}.{function}`");
     match operands.get(supplied) {
         Some(unmatched) => {
-            let (corruption, repair) = match unmatched {
-                // A raw control character would break the help across lines.
-                PrintfOperand::Verb(verb) if verb.is_control() => {
-                    let escaped = verb.escape_default();
+            let (cause, repair) = match unmatched {
+                PrintfOperand::Verb { modifiers, verb } => {
+                    let verb = printf_verb_text(*verb);
                     (
-                        format!("`%{escaped}` prints as `%!{escaped}(MISSING)`"),
-                        "Add the missing argument, remove the verb, or write `%%` for a literal percent sign",
+                        format!(
+                            "{display_function} reads `%{modifiers}{verb}` as the verb `{verb}` and finds no argument, so it will print `%!{verb}(MISSING)`"
+                        ),
+                        "Add an argument, or write `%%` to print a percent sign".to_string(),
                     )
                 }
-                PrintfOperand::Verb(verb) => (
-                    format!("`%{verb}` prints as `%!{verb}(MISSING)`"),
-                    "Add the missing argument, remove the verb, or write `%%` for a literal percent sign",
-                ),
-                PrintfOperand::StarWidth => (
-                    "the `*` width prints as `%!(BADWIDTH)`".to_string(),
-                    "Add the missing width argument or write a fixed width",
-                ),
-                PrintfOperand::StarPrecision => (
-                    "the `*` precision prints as `%!(BADPREC)`".to_string(),
-                    "Add the missing precision argument or write a fixed precision",
-                ),
+                PrintfOperand::StarWidth | PrintfOperand::StarPrecision => {
+                    let (part, marker) = if matches!(unmatched, PrintfOperand::StarWidth) {
+                        ("width", "BADWIDTH")
+                    } else {
+                        ("precision", "BADPREC")
+                    };
+                    (
+                        format!(
+                            "{display_function} finds no argument for the `*` {part}, so it will print `%!({marker})`"
+                        ),
+                        format!("Add the {part} argument, or write a fixed {part}"),
+                    )
+                }
             };
-            LisetteDiagnostic::warn("Missing format arguments")
+            LisetteDiagnostic::warn("Format argument count mismatch")
                 .with_lint_code("printf_verb_mismatch")
                 .with_span_label(span, label)
-                .with_help(format!(
-                    "{repair}. `{display_package}.{function}` has {counts}, so {corruption}"
-                ))
+                .with_help(format!("{repair}. {cause}"))
         }
         None => {
             let (extras, repair) = if supplied == operands.len() + 1 {
                 (
-                    "the extra argument prints",
-                    "Add a verb for it or remove it",
+                    "the extra argument, so it will print",
+                    "Add a verb, or remove the extra argument",
                 )
             } else {
                 (
-                    "the extra arguments print",
-                    "Add verbs for them or remove them",
+                    "the extra arguments, so they will print",
+                    "Add verbs, or remove the extra arguments",
                 )
             };
-            LisetteDiagnostic::warn("Extra format arguments")
+            LisetteDiagnostic::warn("Format argument count mismatch")
                 .with_lint_code("printf_verb_mismatch")
                 .with_span_label(span, label)
                 .with_help(format!(
-                    "{repair}. `{display_package}.{function}` has {counts}, so {extras} as `%!(EXTRA ...)` at the end of the output"
+                    "{repair}. {display_function} finds no verb for {extras} as `%!(EXTRA ...)` at the end of the output"
                 ))
         }
     }

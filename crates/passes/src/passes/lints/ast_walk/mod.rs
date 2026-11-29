@@ -63,6 +63,7 @@ use checks::{
 };
 
 fn run_expression_checks(expression: &Expression, ctx: &mut NodeCtx<'_>, role: FunctionRole<'_>) {
+    ctx.record_local_constant(expression);
     apply_expression_checks!(
         expression,
         ctx,
