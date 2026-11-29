@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795959775384,
+  "lastUpdate": 1795961074733,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -61254,6 +61254,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "cli",
             "value": 14502,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9682,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7691,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 1929,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "503fde2be7ccef8848788f70727fa15b7fc94a09",
+          "message": "chore: add helptext for unchecked Go build settings (#1747)",
+          "timestamp": "2026-11-29T15:04:11+01:00",
+          "tree_id": "508c1ea2904df62d7c975c7192eec4f3b25529bb",
+          "url": "https://github.com/ivov/lisette/commit/503fde2be7ccef8848788f70727fa15b7fc94a09"
+        },
+        "date": 1795961072735,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 173378,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48654,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34595,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20386,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20025,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14746,
             "unit": "lines"
           },
           {
