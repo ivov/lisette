@@ -5,6 +5,16 @@ use syntax::ast::{Annotation, BinaryOperator, BindingKind, Span};
 use syntax::program::strip_go_prefix;
 use syntax::types::{FunctionParameter, SELF_TYPE_NAME, SimpleKind, Type};
 
+pub fn internal_error(detail: &str, span: Option<&Span>) -> LisetteDiagnostic {
+    let diagnostic = LisetteDiagnostic::error("Internal compiler error")
+        .with_infer_code("internal_error")
+        .with_help(format!("Lisette has a bug: {detail}. Please report it"));
+    match span {
+        Some(span) => diagnostic.with_span_primary_label(span, "the compiler failed here"),
+        None => diagnostic,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MismatchedTailKind {
     Result,

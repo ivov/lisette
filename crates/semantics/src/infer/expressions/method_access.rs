@@ -13,6 +13,7 @@ use syntax::types::{
 use crate::infer::core::addressability::check_is_non_addressable;
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::{Expectation, ExpectationRole};
+use crate::input::diagnostics::report_internal_error;
 use crate::types::promotion::{self, Resolution};
 
 use crate::infer::expressions::dot_access::DotAccessResolutionArgs;
@@ -116,15 +117,20 @@ impl InferCtx<'_> {
             },
         );
         let operation = match selected.bound {
-            Some(bound) => {
-                let requirement = self
-                    .interface_requirement(&bound, arguments.member_name)
-                    .expect("internal error: a bound method has a requirement in its bound");
-                CallOperation::BoundMethod {
+            Some(bound) => match self.interface_requirement(&bound, arguments.member_name) {
+                Some(requirement) => CallOperation::BoundMethod {
                     bound,
                     requirement: Box::new(requirement),
+                },
+                None => {
+                    report_internal_error(
+                        &self.sink,
+                        Some(arguments.span),
+                        "a bound method has no requirement in its bound",
+                    );
+                    CallOperation::Function
                 }
-            }
+            },
             None => CallOperation::Function,
         };
         let mut type_arguments = selected.owner_arguments;

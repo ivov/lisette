@@ -13,6 +13,7 @@ use syntax::types::{CompoundKind, FunctionType, Type, TypeVarId};
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::equality;
 use crate::infer::core::unify::{are_go_type_aliases, simple_kinds_are_go_aliases};
+use crate::input::diagnostics::report_internal_error;
 use crate::model::facts::{GenericBoundOrigin, ValueUseObligation};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
@@ -47,11 +48,13 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
     };
     for obligation in obligations {
         let key = obligation.key;
-        let previous = finalizer.obligations.insert(key, obligation);
-        assert!(
-            previous.is_none(),
-            "internal error: two obligations share the key {key:?}"
-        );
+        if finalizer.obligations.insert(key, obligation).is_some() {
+            report_internal_error(
+                &ctx.sink,
+                None,
+                &format!("two obligations share the key {key:?}"),
+            );
+        }
     }
     for item in items {
         finalizer.discarded_use(item);
