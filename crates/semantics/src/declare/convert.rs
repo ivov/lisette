@@ -1,3 +1,4 @@
+use crate::declare::Declarer;
 use crate::task::EnvResolve;
 use crate::types::comparability::{
     BuiltinBound, check_never_comparable, check_never_comparable_with_bounds,
@@ -16,7 +17,6 @@ use syntax::types::{
 };
 
 use crate::model::store::Store;
-use crate::task::TaskState;
 use crate::task::scopes::DeferredMapKeyCheck;
 use crate::task::state::PendingArraySizeCheck;
 use crate::types::bounds::apply_bounds;
@@ -149,7 +149,7 @@ fn read_only_wrapper_name(qualified_name: &str) -> Option<&'static str> {
     }
 }
 
-impl TaskState {
+impl Declarer<'_> {
     /// Resolves a generic-bound annotation. Bound-only markers like
     /// `Comparable` are admitted here; the same names in value position
     /// are flagged inside `convert_to_type`.

@@ -1,7 +1,7 @@
 use crate::declare::*;
-use crate::driver::GoPackageSources;
 use crate::input::GoTypedef;
 use crate::input::diagnostics::ReplaceImporter;
+use deps::TypedefLocator;
 use diagnostics::LocalSink;
 use ecow::EcoString;
 use rustc_hash::FxHashMap;
@@ -11,7 +11,13 @@ use syntax::ast::Span;
 use syntax::attributes::unsupported_go_symbol;
 use syntax::program::{GO_IMPORT_PREFIX, strip_go_prefix};
 
-impl TaskState {
+pub trait GoPackageLoader<'a> {
+    fn locator(&self) -> &'a TypedefLocator;
+
+    fn load_cached(&mut self, store: &mut Store, package_id: &str) -> bool;
+}
+
+impl Declarer<'_> {
     /// Register a Go package (stdlib or third-party). Unlike regular packages,
     /// Go packages export everything as public and do not put their own package
     /// in scope (no self-references like `MyPackage.Type`).
@@ -21,10 +27,10 @@ impl TaskState {
         package_id: &str,
         typedef: GoTypedef,
         user_import: Option<Span>,
-        sources: &mut GoPackageSources,
+        sources: &mut dyn GoPackageLoader<'_>,
     ) {
         let GoTypedef { source, cache_path } = typedef;
-        let locator = sources.locator;
+        let locator = sources.locator();
         if store.has(package_id) {
             return;
         }

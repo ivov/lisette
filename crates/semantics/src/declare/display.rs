@@ -2,16 +2,14 @@ use syntax::ast::Span;
 use syntax::program::{Definition, DefinitionBody};
 use syntax::types::{FunctionParameter, Symbol, Type};
 
-use crate::declare::derived_attributes::{
-    DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget,
-};
-use crate::declare::{TaskState, wrap_with_impl_generics};
+use crate::declare::{Declarer, wrap_with_impl_generics};
 use crate::model::store::Store;
+use crate::task::state::{DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget};
 use syntax::ast::Generic;
 use syntax::program::Method;
 use syntax::program::MethodOrigin;
 
-impl TaskState {
+impl Declarer<'_> {
     pub(super) fn process_display_candidate(
         &mut self,
         store: &mut Store,

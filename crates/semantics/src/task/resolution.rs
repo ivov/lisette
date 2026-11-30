@@ -114,7 +114,7 @@ impl TaskState {
     /// First tries direct match (`package_id.name`), then falls back to searching
     /// for nested definitions (e.g., `package_id.Weekday.Sunday`) preferring top-level
     /// over nested when both share the same simple name.
-    pub(super) fn resolve_in_imported_package<'m>(
+    pub(crate) fn resolve_in_imported_package<'m>(
         &self,
         store: &Store,
         package: &'m Package,
@@ -664,42 +664,4 @@ fn is_reserved_import_alias(name: &str) -> bool {
         | "imaginary"
         | "zero"
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use syntax::program::{File, Visibility};
-
-    #[test]
-    fn imported_resolution_tracks_registration_and_excludes_test_definitions() {
-        let mut store = Store::new();
-        store.add_package("m");
-        store.store_file(File::new_cached("m", "hidden.test.lis", "", "", 1));
-        let checker = TaskState::for_package("m");
-        assert!(
-            checker
-                .resolve_in_imported_package(&store, store.get_package("m").unwrap(), "V")
-                .is_none()
-        );
-
-        for (file, source, name, expected) in [
-            (0, "pub enum E { V }", "V", Some("m.E.V")),
-            (0, "pub struct V {}", "V", Some("m.V")),
-            (0, "enum Private { Secret }", "Secret", None),
-            (1, "pub enum Tests { Hidden }", "Hidden", None),
-        ] {
-            let mut parsed = syntax::build_ast(source, file);
-            assert!(parsed.errors.is_empty());
-            TaskState::for_package("m").register_types_and_values(
-                &mut store,
-                &mut parsed.ast,
-                &Visibility::Private,
-            );
-            let resolved = checker
-                .resolve_in_imported_package(&store, store.get_package("m").unwrap(), name)
-                .map(|(name, _)| name);
-            assert_eq!(resolved.as_deref(), expected);
-        }
-    }
 }

@@ -1,12 +1,12 @@
+use crate::declare::Declarer;
 use syntax::ast::Generic;
 use syntax::program::DefinitionBody;
 use syntax::types::{Bound, Symbol, Type, unqualified_name};
 
-use crate::declare::TaskState;
 use crate::model::store::Store;
 use crate::types::bounds::{apply_bounds, bound_implied};
 
-impl TaskState {
+impl Declarer<'_> {
     /// Make receiver-declaration bounds available inside a regular impl. The impl may state
     /// weaker bounds, but every valid receiver instantiation still satisfies these bounds.
     pub(crate) fn register_receiver_type_bounds(

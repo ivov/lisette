@@ -1,5 +1,5 @@
 mod casts;
-mod const_cycles;
+pub(crate) mod const_cycles;
 mod control_flow;
 mod map_reads;
 mod numeric;

@@ -1,7 +1,9 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use lisette_semantics::TaskState;
+use lisette_semantics::{
+    Declarer, TaskState, check_post_inference_bounds, finalize_registration, infer_package,
+};
 use lisette_semantics::store::Store;
 use lisette_syntax::program::File;
 use std::sync::OnceLock;
@@ -44,8 +46,8 @@ fuzz_target!(|data: &[u8]| {
     store.store_file(file);
 
     let mut checker = TaskState::for_package(PACKAGE_ID);
-    let package = checker.register_package(&mut store, PACKAGE_ID);
-    checker.finalize_registration(&mut store);
-    checker.infer_package(&mut store, package);
-    checker.check_post_inference_bounds(&store);
+    let package = Declarer::new(&mut checker).register_package(&mut store, PACKAGE_ID);
+    finalize_registration(&mut checker, &mut store);
+    infer_package(&mut checker, &mut store, package);
+    check_post_inference_bounds(&mut checker, &store);
 });

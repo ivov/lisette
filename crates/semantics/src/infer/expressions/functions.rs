@@ -58,7 +58,9 @@ impl InferCtx<'_> {
 
         let (generics, new_params, return_ty, base_fn_ty, new_body) = self.with_scope(|this| {
             this.put_in_scope(&generics);
-            let generics = this.ensure_generic_bounds(store, generics, &span);
+            let generics = this
+                .declarer()
+                .ensure_generic_bounds(store, generics, &span);
             let bounds = resolved_generic_bounds(&generics);
 
             let resolved_expected = expected_ty.resolve_in(&this.env);
@@ -115,7 +117,7 @@ impl InferCtx<'_> {
                 )
             });
 
-            this.check_deferred_map_key_bounds(store);
+            this.declarer().check_deferred_map_key_bounds(store);
             (generics, new_params, return_ty, base_fn_ty, new_body)
         });
 
@@ -216,7 +218,7 @@ impl InferCtx<'_> {
                 })
             });
 
-            this.check_deferred_map_key_bounds(store);
+            this.declarer().check_deferred_map_key_bounds(store);
             (new_params, base_fn_ty, new_body)
         });
 
@@ -320,7 +322,7 @@ impl InferCtx<'_> {
                         .annotation
                         .as_ref()
                         .map(|a| {
-                            self.convert_parameter_to_type(
+                            self.declarer().convert_parameter_to_type(
                                 store,
                                 a,
                                 pattern_span,
@@ -373,7 +375,7 @@ impl InferCtx<'_> {
                     default_for_unknown
                 }
             }
-            _ => self.convert_to_type(store, annotation, span),
+            _ => self.declarer().convert_to_type(store, annotation, span),
         }
     }
 }

@@ -85,7 +85,7 @@ impl InferCtx<'_> {
         };
         let store = self.store;
         let ty = if let Some(annotation) = &annotation {
-            let ty = self.convert_to_type(store, annotation, &span);
+            let ty = self.declarer().convert_to_type(store, annotation, &span);
             if self.is_lis(store) && store.contains_unknown(&ty) {
                 self.sink
                     .push(diagnostics::infer::unknown_in_const_annotation(
@@ -174,7 +174,7 @@ impl InferCtx<'_> {
         }
 
         let ty = if let Some(annotation) = &binding.annotation {
-            self.convert_to_type(store, annotation, &span)
+            self.declarer().convert_to_type(store, annotation, &span)
         } else {
             self.new_type_var()
         };

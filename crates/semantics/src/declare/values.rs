@@ -54,7 +54,7 @@ fn literal_const_value(expression: &Expression) -> Option<ConstantValue> {
     }
 }
 
-impl TaskState {
+impl Declarer<'_> {
     fn compute_item_visibility(
         &self,
         store: &Store,

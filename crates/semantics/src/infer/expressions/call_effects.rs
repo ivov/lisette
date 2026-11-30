@@ -586,7 +586,7 @@ impl InferCtx<'_> {
                 self.unify(&int_ty, inner, &arg_span);
             }
         } else {
-            let expected = self.type_range(store, int_ty);
+            let expected = self.declarer().type_range(store, int_ty);
             self.unify(&expected, &arg_ty, &arg_span);
         }
         let resolved = arg.get_type().resolve_in(&self.env);

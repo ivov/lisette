@@ -1,4 +1,6 @@
+use rustc_hash::FxHashMap;
 use syntax::ast::{BindingKind, Expression, Span};
+use syntax::program::FileImport;
 use syntax::program::PRELUDE_PACKAGE_ID;
 
 use crate::infer::core::context::InferCtx;
@@ -65,7 +67,7 @@ impl InferCtx<'_> {
 
         let const_ty = self.without_diagnostics(|this| {
             if let Some(annotation) = annotation {
-                this.convert_to_type(store, annotation, span)
+                this.declarer().convert_to_type(store, annotation, span)
             } else {
                 expression
                     .value()
@@ -106,10 +108,65 @@ impl InferCtx<'_> {
         let store = self.store;
         let fn_ty = self.without_diagnostics(|this| {
             let mut generics = generics.clone();
-            this.extract_signature_parts(store, &mut generics, params, return_annotation, span)
+            this.declarer().extract_signature_parts(
+                store,
+                &mut generics,
+                params,
+                return_annotation,
+                span,
+            )
         });
 
         let scope = self.scopes.current_mut();
         scope.insert_value(name.to_string(), fn_ty);
+    }
+
+    pub(crate) fn check_definition_package_collisions(
+        &mut self,
+        items: &[Expression],
+        imports: &[FileImport],
+    ) {
+        let store = self.store;
+        let alias_to_path: FxHashMap<String, String> = imports
+            .iter()
+            .filter_map(|imp| {
+                imp.effective_alias(&store.go_package_names)
+                    .map(|alias| (alias, imp.name.to_string()))
+            })
+            .collect();
+
+        for item in items {
+            let (definition_name, name_span) = match item {
+                Expression::Function {
+                    name, name_span, ..
+                } => (name.as_str(), *name_span),
+                Expression::Struct {
+                    name, name_span, ..
+                } => (name.as_str(), *name_span),
+                Expression::Enum {
+                    name, name_span, ..
+                } => (name.as_str(), *name_span),
+                Expression::TypeAlias {
+                    name, name_span, ..
+                } => (name.as_str(), *name_span),
+                Expression::Const {
+                    identifier,
+                    identifier_span,
+                    ..
+                } => (identifier.as_str(), *identifier_span),
+                Expression::Interface {
+                    name, name_span, ..
+                } => (name.as_str(), *name_span),
+                _ => continue,
+            };
+
+            if let Some(import_path) = alias_to_path.get(definition_name) {
+                self.sink.push(diagnostics::infer::name_shadows_import(
+                    definition_name,
+                    loader::import_display_name(import_path),
+                    name_span,
+                ));
+            }
+        }
     }
 }

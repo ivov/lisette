@@ -1,14 +1,12 @@
-use syntax::ast::{Generic, Span};
+use crate::declare::Declarer;
+use syntax::ast::{Annotation, Generic, Span};
 use syntax::types::{CompoundKind, Type, unqualified_name};
 
-use crate::infer::core::context::InferCtx;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
-use crate::task::TaskState;
 use crate::types::bounds::interface_requires_methods;
 use crate::types::bounds::{apply_bounds, bound_implied, type_argument_children};
 use crate::types::comparability::BuiltinBound;
-use std::mem;
 
 #[derive(Clone, Copy)]
 enum BoundCheckContext {
@@ -23,7 +21,60 @@ struct BoundsCheckSite<'a> {
     declaration_span: Span,
 }
 
-impl TaskState {
+impl Declarer<'_> {
+    pub(crate) fn resolve_generic_bounds(
+        &mut self,
+        store: &Store,
+        generics: &mut [Generic],
+        span: &Span,
+    ) {
+        for generic in &mut *generics {
+            if !generic.bounds_are_resolved() {
+                generic.resolve_bounds_with(|bound| {
+                    self.register_bound_annotation(store, bound, span)
+                });
+            }
+        }
+        self.record_resolved_generic_bounds(generics);
+    }
+
+    pub(crate) fn record_resolved_generic_bounds(&mut self, generics: &[Generic]) {
+        for generic in generics {
+            for bound in generic
+                .resolved_bounds()
+                .expect("generic bounds were resolved before recording")
+            {
+                self.record_generic_bound(&generic.name, bound.clone());
+            }
+        }
+    }
+
+    pub(crate) fn ensure_generic_bounds(
+        &mut self,
+        store: &Store,
+        mut generics: Vec<Generic>,
+        span: &Span,
+    ) -> Vec<Generic> {
+        self.resolve_generic_bounds(store, &mut generics, span);
+        generics
+    }
+
+    fn register_bound_annotation(
+        &mut self,
+        store: &Store,
+        bound: &Annotation,
+        span: &Span,
+    ) -> Type {
+        let resolved = store.peel_alias(&self.convert_bound_to_type(store, bound, span));
+        if self.is_lis(store) && store.contains_unknown(&resolved) {
+            self.sink
+                .push(diagnostics::infer::unknown_in_bound_position(
+                    bound.get_span(),
+                ));
+        }
+        resolved
+    }
+
     pub(crate) fn check_transitive_generic_bounds(
         &mut self,
         store: &Store,
@@ -173,25 +224,6 @@ impl TaskState {
                         declaration_span,
                     )),
                 }
-            }
-        }
-    }
-
-    pub(super) fn check_pending_generic_bounds(&mut self, store: &Store) {
-        let pending = mem::take(&mut self.pending.pre_inference_bound_checks);
-        let mut ctx = InferCtx::new(self, store);
-        for (argument, required, span) in pending {
-            ctx.check_concrete_bound(&argument, &required, &span);
-        }
-    }
-
-    pub(crate) fn check_pending_interface_bounds(&mut self, store: &Store) {
-        let pending = mem::take(&mut self.pending.post_inference_bound_checks);
-        let mut seen = rustc_hash::FxHashSet::default();
-        let mut ctx = InferCtx::new(self, store);
-        for (argument, required, span) in pending {
-            if seen.insert((span, argument.clone(), required.clone())) {
-                ctx.check_concrete_bound(&argument, &required, &span);
             }
         }
     }

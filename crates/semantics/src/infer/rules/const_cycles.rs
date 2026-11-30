@@ -16,67 +16,65 @@ struct ConstNode<'a> {
     span: Span,
 }
 
-impl TaskState {
-    pub fn check_const_cycles(&mut self, items_per_file: &[&[Expression]]) {
-        let mut consts: Vec<ConstEntry<'_>> = Vec::new();
-        for items in items_per_file {
-            for item in *items {
-                if let Expression::Const {
-                    identifier,
-                    identifier_span,
-                    expression,
-                    ..
-                } = item
-                    && let Some(expression) = expression.value()
-                {
-                    consts.push(ConstEntry {
-                        name: identifier,
-                        name_span: *identifier_span,
-                        body: expression,
-                    });
-                }
+pub(crate) fn check_const_cycles(state: &mut TaskState, items_per_file: &[&[Expression]]) {
+    let mut consts: Vec<ConstEntry<'_>> = Vec::new();
+    for items in items_per_file {
+        for item in *items {
+            if let Expression::Const {
+                identifier,
+                identifier_span,
+                expression,
+                ..
+            } = item
+                && let Some(expression) = expression.value()
+            {
+                consts.push(ConstEntry {
+                    name: identifier,
+                    name_span: *identifier_span,
+                    body: expression,
+                });
             }
         }
+    }
 
-        if consts.is_empty() {
-            return;
-        }
+    if consts.is_empty() {
+        return;
+    }
 
-        let const_names: FxHashSet<&EcoString> = consts.iter().map(|c| c.name).collect();
+    let const_names: FxHashSet<&EcoString> = consts.iter().map(|c| c.name).collect();
 
-        let mut nodes: FxHashMap<&EcoString, ConstNode<'_>> = FxHashMap::default();
-        for entry in &consts {
-            let mut refs: Vec<&EcoString> = Vec::new();
-            collect_const_refs(entry.body, &const_names, &mut refs);
-            refs.sort();
-            refs.dedup();
-            nodes.insert(
+    let mut nodes: FxHashMap<&EcoString, ConstNode<'_>> = FxHashMap::default();
+    for entry in &consts {
+        let mut refs: Vec<&EcoString> = Vec::new();
+        collect_const_refs(entry.body, &const_names, &mut refs);
+        refs.sort();
+        refs.dedup();
+        nodes.insert(
+            entry.name,
+            ConstNode {
+                dependencies: refs,
+                span: entry.name_span,
+            },
+        );
+    }
+
+    let mut color: FxHashMap<&EcoString, Color> = FxHashMap::default();
+    for entry in &consts {
+        color.insert(entry.name, Color::White);
+    }
+
+    let mut reported: FxHashSet<&EcoString> = FxHashSet::default();
+    for entry in &consts {
+        if color[&entry.name] == Color::White {
+            let mut path: Vec<&EcoString> = Vec::new();
+            dfs(
                 entry.name,
-                ConstNode {
-                    dependencies: refs,
-                    span: entry.name_span,
-                },
+                &nodes,
+                &mut color,
+                &mut path,
+                &mut reported,
+                &state.sink,
             );
-        }
-
-        let mut color: FxHashMap<&EcoString, Color> = FxHashMap::default();
-        for entry in &consts {
-            color.insert(entry.name, Color::White);
-        }
-
-        let mut reported: FxHashSet<&EcoString> = FxHashSet::default();
-        for entry in &consts {
-            if color[&entry.name] == Color::White {
-                let mut path: Vec<&EcoString> = Vec::new();
-                dfs(
-                    entry.name,
-                    &nodes,
-                    &mut color,
-                    &mut path,
-                    &mut reported,
-                    &self.sink,
-                );
-            }
         }
     }
 }

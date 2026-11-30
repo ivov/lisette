@@ -54,9 +54,10 @@ impl InferCtx<'_> {
                 self.with_scope(|this| {
                     this.put_generic_bounds_in_scope(generics);
                     if let Type::Nominal { id, .. } = ty
-                        && this.impl_has_simple_type_params(ty, generics)
+                        && this.declarer().impl_has_simple_type_params(ty, generics)
                     {
-                        this.register_receiver_type_bounds(store, id, generics);
+                        this.declarer()
+                            .register_receiver_type_bounds(store, id, generics);
                     }
                     this.visit_children(expression);
                 });

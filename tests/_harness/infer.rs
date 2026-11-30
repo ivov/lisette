@@ -3,7 +3,8 @@ use rustc_hash::FxHashMap;
 use semantics::loader::Loader;
 use semantics::loader::ParseMode;
 use semantics::{
-    GoPackageSources, GoTypedef, TaskState,
+    Declarer, GoPackageSources, GoTypedef, TaskState, check_post_inference_bounds,
+    finalize_registration,
     package_graph::Roots,
     package_graph::{PackageGraphOptions, build_package_graph},
 };
@@ -111,7 +112,7 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
         for package_id in order {
             if let Some(go_pkg) = strip_go_prefix(&package_id) {
                 if let Some(typedef) = get_go_stdlib_typedef(go_pkg, Target::host()) {
-                    checker.parse_and_register_go_package(
+                    Declarer::new(&mut checker).parse_and_register_go_package(
                         &mut store,
                         &package_id,
                         GoTypedef {
@@ -128,18 +129,18 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
             let files = parsed.remove(package_id.as_str()).unwrap_or_default();
 
             store.store_package(&package_id, files);
-            let package = checker.register_package(&mut store, &package_id);
+            let package = Declarer::new(&mut checker).register_package(&mut store, &package_id);
 
             to_infer.push(package);
         }
 
-        checker.finalize_registration(&mut store);
+        finalize_registration(&mut checker, &mut store);
 
         for package in to_infer {
-            checker.infer_package(&mut store, package);
+            semantics::infer_package(&mut checker, &mut store, package);
         }
 
-        checker.check_post_inference_bounds(&store);
+        check_post_inference_bounds(&mut checker, &store);
 
         let package = store.get_package(package_name).unwrap();
         let ast: Vec<_> = package

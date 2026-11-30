@@ -6,7 +6,7 @@ mod entry_function;
 pub mod package_graph;
 mod packages;
 pub mod prelude;
-mod run;
+pub(crate) mod run;
 
 use rustc_hash::FxHashSet;
 
@@ -28,7 +28,7 @@ use crate::input::{
     ScriptUnit,
 };
 
-use crate::declare::{PredeclaredPackage, RegisteredPackage};
+use crate::declare::{GoPackageLoader, PredeclaredPackage, RegisteredPackage};
 use crate::driver::cache::{
     CompiledPackage, PackageInterface, build_cached_package, compute_package_hash,
     get_dependency_package_hashes,
@@ -99,8 +99,14 @@ impl<'a> GoPackageSources<'a> {
             stdlib_cache: None,
         }
     }
+}
 
-    pub(crate) fn load_cached(&mut self, store: &mut Store, package_id: &str) -> bool {
+impl<'a> GoPackageLoader<'a> for GoPackageSources<'a> {
+    fn locator(&self) -> &'a TypedefLocator {
+        self.locator
+    }
+
+    fn load_cached(&mut self, store: &mut Store, package_id: &str) -> bool {
         let go_pkg = strip_go_prefix(package_id).unwrap_or(package_id);
         if !deps::is_stdlib(go_pkg) {
             return false;

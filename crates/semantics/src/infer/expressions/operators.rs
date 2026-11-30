@@ -205,7 +205,7 @@ impl InferCtx<'_> {
             }
             Deref => {
                 let inner_ty = self.new_type_var();
-                let ref_ty = self.type_reference(inner_ty.clone());
+                let ref_ty = self.declarer().type_reference(inner_ty.clone());
                 self.unify(&ref_ty, &operand_expected_ty, &span);
                 inner_ty
             }
@@ -1066,16 +1066,20 @@ impl InferCtx<'_> {
         });
 
         let range_ty = match (&new_start, &new_end, inclusive) {
-            (Some(_), Some(_), false) => self.type_range(store, element_ty.clone()),
-            (Some(_), Some(_), true) => self.type_range_inclusive(store, element_ty.clone()),
-            (Some(_), None, _) => self.type_range_from(store, element_ty.clone()),
-            (None, Some(_), false) => self.type_range_to(store, element_ty.clone()),
-            (None, Some(_), true) => self.type_range_to_inclusive(store, element_ty.clone()),
+            (Some(_), Some(_), false) => self.declarer().type_range(store, element_ty.clone()),
+            (Some(_), Some(_), true) => self
+                .declarer()
+                .type_range_inclusive(store, element_ty.clone()),
+            (Some(_), None, _) => self.declarer().type_range_from(store, element_ty.clone()),
+            (None, Some(_), false) => self.declarer().type_range_to(store, element_ty.clone()),
+            (None, Some(_), true) => self
+                .declarer()
+                .type_range_to_inclusive(store, element_ty.clone()),
             (None, None, _) => {
                 self.sink
                     .push(diagnostics::infer::range_full_not_valid_expression(span));
                 let error_ty = self.new_type_var();
-                self.type_range(store, error_ty)
+                self.declarer().type_range(store, error_ty)
             }
         };
 
@@ -1099,7 +1103,7 @@ impl InferCtx<'_> {
         expected_ty: &Type,
     ) -> Expression {
         let store = self.store;
-        let target_ty = self.convert_to_type(store, &target_type, &span);
+        let target_ty = self.declarer().convert_to_type(store, &target_type, &span);
 
         let shift_takes_target = shifts_integer_literal(&expression)
             && is_integer_adaptation_target(&target_ty.resolve_in(&self.env), self.store);

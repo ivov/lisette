@@ -3,6 +3,8 @@ use crate::input::ScriptUnit;
 use crate::model::store;
 use crate::task::resolution::ImportState;
 use crate::task::*;
+use syntax::EcoString;
+use syntax::ast::Span;
 use syntax::program::TestFunction;
 use syntax::types::SimpleKind;
 
@@ -73,6 +75,41 @@ pub(crate) struct PendingWork {
     pub(crate) test_functions: Vec<TestFunction>,
     pub(crate) array_size_checks: Vec<PendingArraySizeCheck>,
     pub(crate) interface_conflict_checks: Vec<PendingInterfaceConflictCheck>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum DerivedAttributeTarget {
+    Struct {
+        name: EcoString,
+    },
+    Enum {
+        name: EcoString,
+        name_span: Span,
+        is_generic: bool,
+        payload_variant_span: Option<Span>,
+    },
+    Misplaced,
+}
+
+/// One source occurrence of an attribute that synthesizes a type capability.
+///
+/// Placement is classified once for all three attributes. This keeps additions to
+/// the AST from being accepted or rejected differently by parallel scanners.
+#[derive(Debug, Clone)]
+pub(crate) struct DerivedAttribute {
+    pub(crate) span: Span,
+    pub(crate) has_args: bool,
+    pub(crate) target: DerivedAttributeTarget,
+}
+
+pub(crate) struct DerivedAttributeContext {
+    pub(crate) package_id: String,
+    pub(crate) is_d_lis: bool,
+}
+
+pub(crate) struct EqualityAttributes {
+    pub(crate) context: DerivedAttributeContext,
+    pub(crate) candidates: Vec<DerivedAttribute>,
 }
 
 /// An array size whose constant was typed by a name that had not resolved yet.
@@ -211,13 +248,6 @@ impl TaskState {
             script,
             keeps_all_checked_bodies,
         )
-    }
-
-    pub(crate) fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.scopes.push();
-        let result = f(self);
-        self.scopes.pop();
-        result
     }
 
     pub(crate) fn worker_seed(&self) -> TaskSeed {

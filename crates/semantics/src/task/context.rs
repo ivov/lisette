@@ -113,11 +113,4 @@ impl TaskState {
         self.scopes = saved.scopes;
         self.imports = saved.imports;
     }
-
-    pub(crate) fn without_diagnostics<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let diagnostics_before = self.sink.checkpoint();
-        let result = f(self);
-        self.sink.rollback(diagnostics_before);
-        result
-    }
 }

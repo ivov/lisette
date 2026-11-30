@@ -4,7 +4,10 @@ use syntax::program::{CheckedBodies, GoMethodPolicy, is_go_import, strip_go_pref
 use diagnostics::LisetteDiagnostic;
 use semantics::TaskState;
 use semantics::store::Store;
-use semantics::{GoPackageSources, GoTypedef};
+use semantics::{
+    Declarer, GoPackageSources, GoTypedef, check_post_inference_bounds, finalize_registration,
+    infer_package,
+};
 use std::mem;
 use stdlib::{Target, get_go_stdlib_typedef};
 use syntax::{
@@ -40,7 +43,7 @@ pub(super) fn infer_test_file(
     let locator = deps::TypedefLocator::default();
 
     for (name, typedef) in extra_go_typedefs {
-        checker.parse_and_register_go_package(
+        Declarer::new(&mut checker).parse_and_register_go_package(
             &mut store,
             name,
             GoTypedef {
@@ -57,7 +60,7 @@ pub(super) fn infer_test_file(
             && let Some(go_pkg) = strip_go_prefix(name)
             && let Some(typedef) = get_go_stdlib_typedef(go_pkg, Target::host())
         {
-            checker.parse_and_register_go_package(
+            Declarer::new(&mut checker).parse_and_register_go_package(
                 &mut store,
                 name,
                 GoTypedef {
@@ -82,10 +85,10 @@ pub(super) fn infer_test_file(
         file_comment: None,
     });
 
-    let package = checker.register_package(&mut store, TEST_PACKAGE_ID);
-    checker.finalize_registration(&mut store);
-    checker.infer_package(&mut store, package);
-    checker.check_post_inference_bounds(&store);
+    let package = Declarer::new(&mut checker).register_package(&mut store, TEST_PACKAGE_ID);
+    finalize_registration(&mut checker, &mut store);
+    infer_package(&mut checker, &mut store, package);
+    check_post_inference_bounds(&mut checker, &store);
 
     InferredTestFile { store, checker }
 }

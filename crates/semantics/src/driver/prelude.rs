@@ -2,6 +2,8 @@ use diagnostics::LocalSink;
 use stdlib::{LIS_PRELUDE_SOURCE, LIS_TEST_PRELUDE_SOURCE};
 use syntax::program::{File, PRELUDE_PACKAGE_ID, Visibility};
 
+use crate::declare::Declarer;
+use crate::driver::run::finalize_registration;
 use crate::model::store::{PRELUDE_FILE_ID, Store, TEST_PRELUDE_PACKAGE_ID};
 use crate::task::{FileContext, TaskState};
 
@@ -24,8 +26,8 @@ pub fn parse_and_register_prelude(store: &mut Store, sink: &LocalSink) {
 
     let mut checker = TaskState::for_package(PRELUDE_PACKAGE_ID);
     checker.with_file_context_mut(store, FileContext::Prelude, |checker, store| {
-        checker.register_types_and_values(store, &mut items, &Visibility::Public);
-        checker.finalize_registration(store);
+        Declarer::new(checker).register_types_and_values(store, &mut items, &Visibility::Public);
+        finalize_registration(checker, store);
     });
     sink.extend(checker.sink.into_diagnostics());
 }
@@ -55,8 +57,12 @@ pub fn parse_and_register_test_prelude(store: &mut Store, sink: &LocalSink) {
         store,
         FileContext::TestPrelude { file_id },
         |checker, store| {
-            checker.register_types_and_values(store, &mut items, &Visibility::Public);
-            checker.finalize_registration(store);
+            Declarer::new(checker).register_types_and_values(
+                store,
+                &mut items,
+                &Visibility::Public,
+            );
+            finalize_registration(checker, store);
         },
     );
     sink.extend(checker.sink.into_diagnostics());

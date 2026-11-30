@@ -8,6 +8,7 @@ mod display;
 mod equality;
 mod generic_bounds;
 mod go;
+pub use go::GoPackageLoader;
 mod impl_bounds;
 mod iterate;
 mod metadata;
@@ -23,6 +24,7 @@ use metadata::{
 };
 use rustc_hash::FxHashMap;
 use std::mem;
+use std::ops::{Deref, DerefMut};
 
 use crate::input::diagnostics::{GoImportSite, emit_for_locator_result};
 use syntax::ast::{
@@ -58,26 +60,78 @@ enum RegistrationTarget<'a> {
     Package(&'a mut PredeclaredPackage),
 }
 
+pub struct Declarer<'a> {
+    state: &'a mut TaskState,
+}
+
+impl<'a> Declarer<'a> {
+    pub fn new(state: &'a mut TaskState) -> Self {
+        Self { state }
+    }
+
+    pub(crate) fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.scopes.push();
+        let result = f(self);
+        self.scopes.pop();
+        result
+    }
+
+    pub(crate) fn with_file_context_mut<T>(
+        &mut self,
+        store: &mut Store,
+        context: FileContext<'_>,
+        f: impl FnOnce(&mut Self, &mut Store) -> T,
+    ) -> T {
+        let saved = self.enter_file_context(&*store, context);
+        let result = f(self, store);
+        self.exit_file_context(saved);
+        result
+    }
+
+    pub(crate) fn without_diagnostics<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let diagnostics_before = self.sink.checkpoint();
+        let result = f(self);
+        self.sink.rollback(diagnostics_before);
+        result
+    }
+}
+
+impl Deref for Declarer<'_> {
+    type Target = TaskState;
+
+    fn deref(&self) -> &Self::Target {
+        self.state
+    }
+}
+
+impl DerefMut for Declarer<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.state
+    }
+}
+
 impl RegistrationTarget<'_> {
     /// Complete a phase across every file before starting the next phase.
     fn for_each(
         &mut self,
-        state: &mut TaskState,
+        declarer: &mut Declarer<'_>,
         store: &mut Store,
-        mut phase: impl FnMut(&mut TaskState, &mut Store, &mut [Expression], &Visibility),
+        mut phase: impl FnMut(&mut Declarer<'_>, &mut Store, &mut [Expression], &Visibility),
     ) {
         match self {
-            Self::Current { items, visibility } => phase(state, store, items, visibility),
+            Self::Current { items, visibility } => phase(declarer, store, items, visibility),
             Self::Package(package) => {
                 for file in &mut package.files {
-                    state.with_file_context_mut(
+                    declarer.with_file_context_mut(
                         store,
                         FileContext::Standard {
                             package_id: &package.id,
                             file_id: file.id,
                             imports: &file.imports,
                         },
-                        |state, store| phase(state, store, &mut file.items, &Visibility::Private),
+                        |declarer, store| {
+                            phase(declarer, store, &mut file.items, &Visibility::Private)
+                        },
                     );
                 }
             }
@@ -136,7 +190,7 @@ pub struct RegisteredPackage {
     pub(crate) files: Vec<RegistrationFile>,
 }
 
-impl TaskState {
+impl Declarer<'_> {
     /// Register declarations in dependency order, after all type names are available.
     fn register_declarations(&mut self, store: &mut Store, mut target: RegistrationTarget<'_>) {
         let package_id = match &target {
@@ -164,10 +218,9 @@ impl TaskState {
     }
 
     /// Completes work that must wait until every package has been registered.
-    pub fn finalize_registration(&mut self, store: &mut Store) {
+    pub fn finalize_declarations(&mut self, store: &mut Store) {
         self.finalize_equality(store);
         store.compute_go_method_policy();
-        self.check_pending_generic_bounds(store);
         self.check_pending_array_size_checks(store);
         self.check_pending_interface_conflicts(store);
         self.finalize_tests(store);
@@ -330,5 +383,43 @@ fn any_component_type(body: &DefinitionBody, mut predicate: impl FnMut(&Type) ->
             .values()
             .any(|method| predicate(&method.ty)),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syntax::program::{File, Visibility};
+
+    #[test]
+    fn imported_resolution_tracks_registration_and_excludes_test_definitions() {
+        let mut store = Store::new();
+        store.add_package("m");
+        store.store_file(File::new_cached("m", "hidden.test.lis", "", "", 1));
+        let checker = TaskState::for_package("m");
+        assert!(
+            checker
+                .resolve_in_imported_package(&store, store.get_package("m").unwrap(), "V")
+                .is_none()
+        );
+
+        for (file, source, name, expected) in [
+            (0, "pub enum E { V }", "V", Some("m.E.V")),
+            (0, "pub struct V {}", "V", Some("m.V")),
+            (0, "enum Private { Secret }", "Secret", None),
+            (1, "pub enum Tests { Hidden }", "Hidden", None),
+        ] {
+            let mut parsed = syntax::build_ast(source, file);
+            assert!(parsed.errors.is_empty());
+            Declarer::new(&mut TaskState::for_package("m")).register_types_and_values(
+                &mut store,
+                &mut parsed.ast,
+                &Visibility::Private,
+            );
+            let resolved = checker
+                .resolve_in_imported_package(&store, store.get_package("m").unwrap(), name)
+                .map(|(name, _)| name);
+            assert_eq!(resolved.as_deref(), expected);
+        }
     }
 }

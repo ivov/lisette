@@ -3,24 +3,23 @@ use super::use_paths::{file_segments, referenced_paths, root_reexports};
 
 const SEMANTICS_SOURCE: &str = "crates/semantics/src/";
 
-const RANKS: [(&str, usize); 9] = [
+const RANKS: [(&str, usize); 10] = [
     ("model", 0),
     ("input", 1),
     ("types", 2),
     ("task", 3),
     ("declare", 4),
     ("infer/core", 5),
-    ("infer/expressions", 6),
-    ("finish", 7),
-    ("driver", 8),
+    ("infer/rules", 6),
+    ("infer/expressions", 7),
+    ("settle", 8),
+    ("driver", 9),
 ];
 
-const UPWARD_ALLOWED: [(&str, &str); 5] = [
-    ("declare/generic_bounds.rs", "infer/core"),
-    ("declare/go.rs", "driver"),
-    ("infer/expressions/loops.rs", "finish"),
-    ("infer/expressions/propagate.rs", "finish"),
-    ("task/mod.rs", "declare"),
+const CONTEXT_HOMES: [(&str, &str); 3] = [
+    ("TaskState", "task"),
+    ("Declarer", "declare"),
+    ("InferCtx", "infer"),
 ];
 
 fn layer(segments: &[String]) -> Option<String> {
@@ -49,7 +48,6 @@ fn semantics_layers_use_only_lower_layers() {
         .expect("semantics has a lib.rs");
     let roots = root_reexports(lib);
     let mut failures = Vec::new();
-    let mut allowed_seen = Vec::new();
     for (path, text) in &files {
         let segments = file_segments(SEMANTICS_SOURCE, path);
         let Some(module) = layer(&segments) else {
@@ -68,11 +66,6 @@ fn semantics_layers_use_only_lower_layers() {
             if matches!(rank(&target_module), Some(target_rank) if target_rank < own_rank) {
                 continue;
             }
-            let relative = path.strip_prefix(SEMANTICS_SOURCE).unwrap_or(path);
-            if UPWARD_ALLOWED.contains(&(relative, target_module.as_str())) {
-                allowed_seen.push((relative, target_module));
-                continue;
-            }
             failures.push(format!(
                 "{path}: `{module}` uses `{target_module}` ({})",
                 target.join("::")
@@ -86,16 +79,54 @@ fn semantics_layers_use_only_lower_layers() {
         "each semantics layer may use only lower layers:\n{}",
         failures.join("\n")
     );
-    let stale: Vec<_> = UPWARD_ALLOWED
-        .iter()
-        .filter(|(file, target)| {
-            !allowed_seen
-                .iter()
-                .any(|(seen_file, seen_target)| seen_file == file && seen_target == target)
-        })
-        .collect();
+}
+
+fn implemented_type(line: &str) -> Option<&str> {
+    let mut rest = line.strip_prefix("impl")?;
+    if let Some(generics) = rest.strip_prefix('<') {
+        let mut depth = 1;
+        let end = generics.find(|c: char| {
+            match c {
+                '<' => depth += 1,
+                '>' => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        })?;
+        rest = &generics[end + 1..];
+    }
+    let rest = rest.strip_prefix(' ')?;
+    let header = rest.split('{').next()?;
+    let target = header.rsplit(" for ").next()?.trim();
+    let path_end = target
+        .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == ':'))
+        .unwrap_or(target.len());
+    target[..path_end].rsplit("::").next()
+}
+
+#[test]
+fn semantics_context_types_are_implemented_in_their_own_layer() {
+    let mut failures = Vec::new();
+    for (path, text) in source_files("crates/semantics/src") {
+        let segments = file_segments(SEMANTICS_SOURCE, &path);
+        let Some(module) = segments.first() else {
+            continue;
+        };
+        for line in text.lines() {
+            let Some(name) = implemented_type(line) else {
+                continue;
+            };
+            let Some((_, home)) = CONTEXT_HOMES.iter().find(|(owner, _)| *owner == name) else {
+                continue;
+            };
+            if module != home {
+                failures.push(format!("{path}: `impl {name}` belongs in `{home}`"));
+            }
+        }
+    }
     assert!(
-        stale.is_empty(),
-        "remove these entries from UPWARD_ALLOWED: {stale:?}"
+        failures.is_empty(),
+        "each context type may have impl blocks only in its own layer:\n{}",
+        failures.join("\n")
     );
 }

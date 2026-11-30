@@ -1,14 +1,17 @@
 use std::sync::Arc;
 
+use crate::declare::Declarer;
 use crate::driver::cache::all_go_outputs_exist;
 use crate::driver::cache::{
     CacheKey, CacheKeyInputs, DiagnosticMode, chain_go_method_contexts, compute_emit_artifact_hash,
     global_emit_context, go_method_check_context,
 };
+use crate::driver::run::{finalize_registration, infer_registered_package, install_inferred_files};
 use crate::driver::*;
-use crate::finish::constant_values;
 use crate::input::loader;
 use crate::input::path::DisplayPathBase;
+use crate::settle::constant_values;
+use crate::settle::post_inference_bounds::check_post_inference_bounds;
 use crate::task::InferredFile;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
@@ -324,7 +327,7 @@ pub(super) fn infer_all_packages(
         .into_iter()
         .map(|pending| {
             let package_id = pending.package_id().to_string();
-            let package = checker.predeclare_package(store, &package_id);
+            let package = Declarer::new(&mut checker).predeclare_package(store, &package_id);
             match pending {
                 PendingPackage::Entry { .. } => {}
                 PendingPackage::Compiled(pending) => compiled_packages.push(pending.package),
@@ -334,7 +337,7 @@ pub(super) fn infer_all_packages(
         .collect();
     let mut registered = register_packages(&mut checker, store, predeclared, dependencies);
 
-    checker.finalize_registration(store);
+    finalize_registration(&mut checker, store);
     let keyed_packages: Vec<&str> = compiled_packages
         .iter()
         .map(|package| package.package_id.as_str())
@@ -366,7 +369,8 @@ pub(super) fn infer_all_packages(
                 || (artifact.outputs_exist
                     && artifact.stamp == Some(artifact.pending.package.artifact_hash)))
         {
-            checker.collect_cached_package_tests(store, &artifact.pending.package.package_id);
+            Declarer::new(&mut checker)
+                .collect_cached_package_tests(store, &artifact.pending.package.package_id);
             continue;
         }
         let package_id = &artifact.pending.package.package_id;
@@ -396,17 +400,18 @@ pub(super) fn infer_all_packages(
         for file in files {
             store.store_file(file);
         }
-        let predeclared = checker.predeclare_package(store, package_id);
-        registered.push(checker.register_predeclared_package(store, predeclared));
+        let predeclared = Declarer::new(&mut checker).predeclare_package(store, package_id);
+        registered
+            .push(Declarer::new(&mut checker).register_predeclared_package(store, predeclared));
         rebuilt_artifacts = true;
         cached_packages.remove(package_id);
         compiled_packages.push(artifact.pending.package);
     }
     if rebuilt_artifacts {
-        checker.finalize_registration(store);
+        finalize_registration(&mut checker, store);
     }
 
-    checker.finalize_tests(store);
+    Declarer::new(&mut checker).finalize_tests(store);
     let inferred_package_ids: Vec<String> = registered
         .iter()
         .map(|package| package.id.clone())
@@ -546,7 +551,7 @@ fn register_go_package(
     let locator = sources.locator;
     match locator.find_typedef_content(go_pkg) {
         deps::TypedefLocatorResult::Found { content, origin } => {
-            checker.parse_and_register_go_package(
+            Declarer::new(checker).parse_and_register_go_package(
                 store,
                 package_id,
                 GoTypedef {
@@ -676,7 +681,7 @@ fn register_packages(
     if packages.len() < PARALLEL_THRESHOLD {
         return packages
             .into_iter()
-            .map(|package| checker.register_predeclared_package(store, package))
+            .map(|package| Declarer::new(checker).register_predeclared_package(store, package))
             .collect();
     }
 
@@ -694,7 +699,7 @@ fn register_packages(
             let input = inputs
                 .remove(&wave[0])
                 .expect("registration input must match its package");
-            all_registered.push(checker.register_predeclared_package(store, input));
+            all_registered.push(Declarer::new(checker).register_predeclared_package(store, input));
             continue;
         }
 
@@ -726,7 +731,9 @@ fn register_packages(
                 for (package, input) in chunk {
                     let package_id = package.id.clone();
                     view.insert_shared_package(package);
-                    registered_inputs.push(worker.register_predeclared_package(&mut view, input));
+                    registered_inputs.push(
+                        Declarer::new(&mut worker).register_predeclared_package(&mut view, input),
+                    );
                     let package = view
                         .take_package(&package_id)
                         .expect("registered package must remain in view");
@@ -791,7 +798,7 @@ fn infer_packages(checker: &mut TaskState, store: &mut Store, packages: Vec<Regi
     let inferred_files = if packages.len() < PARALLEL_THRESHOLD {
         let mut inferred_files = Vec::new();
         for package in packages {
-            inferred_files.extend(checker.infer_registered_package(store, package));
+            inferred_files.extend(infer_registered_package(checker, store, package));
         }
         inferred_files
     } else {
@@ -802,7 +809,7 @@ fn infer_packages(checker: &mut TaskState, store: &mut Store, packages: Vec<Regi
             .into_par_iter()
             .map(|package| {
                 let mut worker = seed.spawn();
-                let inferred_files = worker.infer_registered_package(store_ref, package);
+                let inferred_files = infer_registered_package(&mut worker, store_ref, package);
                 (worker.into_output(), inferred_files)
             })
             .collect();
@@ -812,9 +819,9 @@ fn infer_packages(checker: &mut TaskState, store: &mut Store, packages: Vec<Regi
         inferred_files.into_iter().flatten().collect()
     };
 
-    TaskState::install_inferred_files(store, inferred_files);
+    install_inferred_files(store, inferred_files);
 
-    checker.check_post_inference_bounds(store);
+    check_post_inference_bounds(checker, store);
 }
 
 fn go_method_contexts(

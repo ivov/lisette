@@ -4,10 +4,10 @@ use syntax::ast::{Expression, ExpressionId, Span};
 use syntax::program::ValueUseKey;
 use syntax::types::Type;
 
-use crate::finish::validation::always_fails;
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::{Expectation, ExpectationRole};
 use crate::infer::core::unify::UnifyError;
+use crate::infer::rules::always_fails;
 
 struct TryBlockTypes {
     ok: Type,
@@ -172,7 +172,7 @@ impl InferCtx<'_> {
 
             if resolved_fn_return.is_option() {
                 let new_some = self.new_type_var();
-                let expected_return = self.type_option(store, new_some);
+                let expected_return = self.declarer().type_option(store, new_some);
                 self.unify(&expected_return, &resolved_fn_return, &span);
             } else {
                 self.sink.push(diagnostics::infer::try_return_type_mismatch(
@@ -244,7 +244,7 @@ impl InferCtx<'_> {
                 .push(diagnostics::infer::try_block_empty(try_keyword_span));
             let unit_ty = Type::unit();
             let err_ty = self.new_type_var();
-            let block_ty = self.type_result(store, unit_ty, err_ty);
+            let block_ty = self.declarer().type_result(store, unit_ty, err_ty);
             self.unify(expected_ty, &block_ty, &span);
             return Expression::TryBlock {
                 id: self.fresh_expression_id(),
@@ -306,11 +306,13 @@ impl InferCtx<'_> {
         self.fill_statement_tail(last_item, &ok_ty, &span);
 
         let block_ty = match usage {
-            TryUsage::Carrier(TryCarrier::Result) => self.type_result(store, ok_ty, err_ty),
-            TryUsage::Carrier(TryCarrier::Option) => self.type_option(store, ok_ty),
+            TryUsage::Carrier(TryCarrier::Result) => {
+                self.declarer().type_result(store, ok_ty, err_ty)
+            }
+            TryUsage::Carrier(TryCarrier::Option) => self.declarer().type_option(store, ok_ty),
             TryUsage::Unused | TryUsage::Unknown => {
                 let new_err_ty = self.new_type_var();
-                self.type_result(store, ok_ty, new_err_ty)
+                self.declarer().type_result(store, ok_ty, new_err_ty)
             }
         };
 
@@ -339,8 +341,8 @@ impl InferCtx<'_> {
                 recover_keyword_span,
             ));
             let unit_ty = Type::unit();
-            let panic_value_ty = self.type_panic_value(store);
-            let block_ty = self.type_result(store, unit_ty, panic_value_ty);
+            let panic_value_ty = self.declarer().type_panic_value(store);
+            let block_ty = self.declarer().type_result(store, unit_ty, panic_value_ty);
             self.unify(expected_ty, &block_ty, &span);
             return Expression::RecoverBlock {
                 id: self.fresh_expression_id(),
@@ -371,8 +373,8 @@ impl InferCtx<'_> {
         let last_item = new_items.last().expect("block must have at least one item");
         self.fill_statement_tail(last_item, &inner_ty, &span);
 
-        let panic_value_ty = self.type_panic_value(store);
-        let block_ty = self.type_result(store, inner_ty, panic_value_ty);
+        let panic_value_ty = self.declarer().type_panic_value(store);
+        let block_ty = self.declarer().type_result(store, inner_ty, panic_value_ty);
 
         self.unify(expected_ty, &block_ty, &recover_keyword_span);
 

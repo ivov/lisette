@@ -4,7 +4,7 @@ use syntax::attributes::test_attribute;
 use syntax::program::TestFunction;
 use syntax::types::Type;
 
-use crate::declare::{RegistrationFile, TaskState};
+use crate::declare::{Declarer, RegistrationFile};
 use crate::model::store::Store;
 use std::mem;
 
@@ -18,7 +18,7 @@ pub(crate) fn normalize_test_params(mut params: Vec<Binding>, is_test: bool) -> 
     params
 }
 
-impl TaskState {
+impl Declarer<'_> {
     /// Collect and validate a package's `#[test]` functions for finalization.
     /// The pending records are merge-safe across parallel registration tasks.
     pub(super) fn register_package_tests(

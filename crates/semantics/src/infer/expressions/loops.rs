@@ -7,8 +7,8 @@ use syntax::ast::BindingKind;
 use syntax::ast::{Binding, BindingId, Expression, Pattern, Span};
 use syntax::types::{self, IterSeqKind, IterableKind, SimpleKind, Type};
 
-use crate::finish::validation::LoopExit;
 use crate::infer::core::context::InferCtx;
+use crate::infer::rules::LoopExit;
 
 fn collect_nested_loop_and_lambda_spans(
     expression: &Expression,
@@ -139,7 +139,7 @@ impl InferCtx<'_> {
         let requires_tuple_destructuring = iterable_kind.yields_key_value();
 
         if let Some(annotation) = &binding.annotation {
-            let annotated_ty = self.convert_to_type(store, annotation, &span);
+            let annotated_ty = self.declarer().convert_to_type(store, annotation, &span);
             self.unify(&element_ty, &annotated_ty, &span);
         }
 

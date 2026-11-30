@@ -1,38 +1,10 @@
-use syntax::EcoString;
-use syntax::ast::{Attribute, Expression, Span, VariantFields};
+use syntax::ast::{Attribute, Expression, VariantFields};
 
-use crate::declare::{RegistrationFile, TaskState};
+use crate::declare::{Declarer, RegistrationFile};
 use crate::model::store::Store;
-
-#[derive(Debug, Clone)]
-pub(crate) enum DerivedAttributeTarget {
-    Struct {
-        name: EcoString,
-    },
-    Enum {
-        name: EcoString,
-        name_span: Span,
-        is_generic: bool,
-        payload_variant_span: Option<Span>,
-    },
-    Misplaced,
-}
-
-/// One source occurrence of an attribute that synthesizes a type capability.
-///
-/// Placement is classified once for all three attributes. This keeps additions to
-/// the AST from being accepted or rejected differently by parallel scanners.
-#[derive(Debug, Clone)]
-pub(crate) struct DerivedAttribute {
-    pub(crate) span: Span,
-    pub(crate) has_args: bool,
-    pub(crate) target: DerivedAttributeTarget,
-}
-
-pub(crate) struct DerivedAttributeContext {
-    pub(crate) package_id: String,
-    pub(crate) is_d_lis: bool,
-}
+use crate::task::state::{
+    DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget, EqualityAttributes,
+};
 
 struct DerivedAttributes {
     context: DerivedAttributeContext,
@@ -41,12 +13,7 @@ struct DerivedAttributes {
     iterate: Vec<DerivedAttribute>,
 }
 
-pub(crate) struct EqualityAttributes {
-    pub(crate) context: DerivedAttributeContext,
-    pub(crate) candidates: Vec<DerivedAttribute>,
-}
-
-impl TaskState {
+impl Declarer<'_> {
     pub(super) fn register_item_derived_attributes(
         &mut self,
         store: &mut Store,

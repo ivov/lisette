@@ -199,7 +199,7 @@ impl InferCtx<'_> {
                 this.scopes.mark_lambda_scope();
                 this.scopes.set_fn_return_type(task_unit);
                 let new_expression = this.infer_expression(*expression, &task_ty);
-                this.check_deferred_map_key_bounds(store);
+                this.declarer().check_deferred_map_key_bounds(store);
                 new_expression
             })
         });

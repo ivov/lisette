@@ -18,16 +18,27 @@ impl InferCtx<'_> {
         let store = self.store;
         let (generics, impl_ty, new_methods) = self.with_scope(|this| {
             this.put_in_scope(&generics);
-            let generics = this.ensure_generic_bounds(store, generics, &span);
+            let generics = this
+                .declarer()
+                .ensure_generic_bounds(store, generics, &span);
 
-            this.check_undeclared_impl_type_params(&annotation);
-            let impl_ty = this.convert_receiver_to_type(store, &annotation, &span);
+            this.declarer()
+                .check_undeclared_impl_type_params(&annotation);
+            let impl_ty = this
+                .declarer()
+                .convert_receiver_to_type(store, &annotation, &span);
 
             if let Type::Nominal { id, .. } = &impl_ty
-                && this.impl_has_simple_type_params(&impl_ty, &generics)
+                && this
+                    .declarer()
+                    .impl_has_simple_type_params(&impl_ty, &generics)
             {
                 let receiver_qualified = id.clone();
-                this.register_receiver_type_bounds(store, &receiver_qualified, &generics);
+                this.declarer().register_receiver_type_bounds(
+                    store,
+                    &receiver_qualified,
+                    &generics,
+                );
             }
 
             let receiver_ty = if let Type::Nominal { id, .. } = &impl_ty
@@ -96,7 +107,9 @@ impl InferCtx<'_> {
 
         let (generics, new_method_signatures, new_parents) = self.with_scope(|this| {
             this.put_in_scope(&generics);
-            let generics = this.ensure_generic_bounds(store, generics, &span);
+            let generics = this
+                .declarer()
+                .ensure_generic_bounds(store, generics, &span);
 
             let mut new_method_signatures: Vec<Expression> = this.with_temporary_bindings(|this| {
                 method_signatures
@@ -119,7 +132,8 @@ impl InferCtx<'_> {
                 .into_iter()
                 .map(|parent| {
                     let parent_ty = this.without_diagnostics(|this| {
-                        this.convert_to_type(store, &parent.annotation, &parent.span)
+                        this.declarer()
+                            .convert_to_type(store, &parent.annotation, &parent.span)
                     });
                     this.check_interface_parent(&parent_ty, parent.span);
                     ParentInterface {

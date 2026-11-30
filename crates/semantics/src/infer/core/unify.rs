@@ -661,7 +661,8 @@ impl InferCtx<'_> {
             .and_then(BuiltinBound::from_qualified_id)
         {
             let store = self.store;
-            self.check_builtin_bound_argument(store, &resolved_ty, builtin, *span, None);
+            self.declarer()
+                .check_builtin_bound_argument(store, &resolved_ty, builtin, *span, None);
         } else {
             self.check_concrete_bound_with_hint(&resolved_ty, &required, span, parameter_hint);
         }

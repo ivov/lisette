@@ -1,14 +1,12 @@
+use crate::declare::Declarer;
 use syntax::program::{Definition, DefinitionBody, Visibility};
 use syntax::types::{CompoundKind, Symbol, Type};
 
-use crate::declare::TaskState;
-use crate::declare::derived_attributes::{
-    DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget,
-};
 use crate::model::store::Store;
+use crate::task::state::{DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget};
 use syntax::program::ValueKind;
 
-impl TaskState {
+impl Declarer<'_> {
     pub(super) fn process_iterate_candidate(
         &mut self,
         store: &mut Store,

@@ -399,7 +399,7 @@ impl InferCtx<'_> {
             let rest_ty = if element_ty.shallow_resolve_in(&self.env).is_error() {
                 Type::Error
             } else {
-                self.type_array(remaining, element_ty.clone())
+                self.declarer().type_array(remaining, element_ty.clone())
             };
             let is_typedef = self.is_d_lis(store);
             let binding = self.bind_name_in_scope(
@@ -450,7 +450,7 @@ impl InferCtx<'_> {
             Some((CompoundKind::Slice, args)) if args.len() == 1 => args[0].clone(),
             _ => {
                 let element_ty = self.new_type_var();
-                let slice_ty = self.type_slice(element_ty.clone());
+                let slice_ty = self.declarer().type_slice(element_ty.clone());
                 self.unify(&expected_ty, &slice_ty, &span);
                 element_ty
             }
@@ -465,7 +465,7 @@ impl InferCtx<'_> {
             let rest_ty = if element_ty.shallow_resolve_in(&self.env).is_error() {
                 Type::Error
             } else {
-                self.type_slice(element_ty.clone())
+                self.declarer().type_slice(element_ty.clone())
             };
             let is_typedef = self.is_d_lis(store);
             let binding = self.bind_name_in_scope(

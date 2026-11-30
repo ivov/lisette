@@ -14,11 +14,12 @@ use syntax::program::{GoHint, PRELUDE_PACKAGE_ID};
 use syntax::types::{Bound, Symbol, Type, type_args_match_params, unqualified_name};
 
 use crate::declare::{
-    extract_attribute_flags, extract_go_hints, extract_go_superseded_by, wrap_with_impl_generics,
+    Declarer, extract_attribute_flags, extract_go_hints, extract_go_superseded_by,
+    wrap_with_impl_generics,
 };
 use crate::model::store::Store;
+use crate::task::resolved_generic_bounds;
 use crate::task::state::PendingInterfaceConflictCheck;
-use crate::task::{TaskState, resolved_generic_bounds};
 use std::mem;
 
 struct ImplReceiver<'a> {
@@ -42,7 +43,7 @@ struct ResolvedImplReceiver {
     impl_bounds: Vec<Bound>,
 }
 
-impl TaskState {
+impl Declarer<'_> {
     /// Register an instance method on the receiver type's definition.
     /// Returns `false` if the receiver was not found (caller should skip).
     fn try_register_instance_method(

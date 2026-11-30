@@ -6,6 +6,7 @@ use syntax::ast::{BindingId, ExpressionId, Span};
 use syntax::program::ValueUseKey;
 use syntax::types::Type;
 
+use crate::declare::Declarer;
 use crate::model::facts::{Facts, StatementTailCheck};
 use crate::model::store::Store;
 use crate::task::type_env::SpeculationOutcome;
@@ -515,6 +516,10 @@ impl<'a> InferCtx<'a> {
 
     pub(super) fn is_inside_invariant_position(&self) -> bool {
         self.traversal.in_invariant_position
+    }
+
+    pub(crate) fn declarer(&mut self) -> Declarer<'_> {
+        Declarer::new(self.state)
     }
 
     pub(crate) fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {

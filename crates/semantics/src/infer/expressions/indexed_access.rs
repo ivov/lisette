@@ -176,10 +176,13 @@ impl InferCtx<'_> {
         let element_ty = self.new_type_var();
 
         let (expected_index_ty, expected_collection_ty) = match index_kind {
-            IndexKind::Slice => (Type::int(), self.type_slice(element_ty.clone())),
+            IndexKind::Slice => (Type::int(), self.declarer().type_slice(element_ty.clone())),
             IndexKind::Array => {
                 let len = resolved_collection_ty.array_len().unwrap_or(0);
-                (Type::int(), self.type_array(len, element_ty.clone()))
+                (
+                    Type::int(),
+                    self.declarer().type_array(len, element_ty.clone()),
+                )
             }
             IndexKind::Map => {
                 let Some(type_params) = resolved_collection_ty.get_type_params() else {
@@ -196,7 +199,7 @@ impl InferCtx<'_> {
                 let key_ty = &type_params[0];
                 (
                     key_ty.clone(),
-                    self.type_map(key_ty.clone(), element_ty.clone()),
+                    self.declarer().type_map(key_ty.clone(), element_ty.clone()),
                 )
             }
             IndexKind::String => {
@@ -373,11 +376,15 @@ impl InferCtx<'_> {
                 });
 
                 let range_ty = match (&new_start, &new_end) {
-                    (Some(_), Some(_)) if inclusive => self.type_range_inclusive(store, int_ty),
-                    (Some(_), Some(_)) => self.type_range(store, int_ty),
-                    (Some(_), None) => self.type_range_from(store, int_ty),
-                    (None, Some(_)) if inclusive => self.type_range_to_inclusive(store, int_ty),
-                    (None, Some(_)) => self.type_range_to(store, int_ty),
+                    (Some(_), Some(_)) if inclusive => {
+                        self.declarer().type_range_inclusive(store, int_ty)
+                    }
+                    (Some(_), Some(_)) => self.declarer().type_range(store, int_ty),
+                    (Some(_), None) => self.declarer().type_range_from(store, int_ty),
+                    (None, Some(_)) if inclusive => {
+                        self.declarer().type_range_to_inclusive(store, int_ty)
+                    }
+                    (None, Some(_)) => self.declarer().type_range_to(store, int_ty),
                     (None, None) => self.new_type_var(),
                 };
 

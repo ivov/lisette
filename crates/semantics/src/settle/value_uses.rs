@@ -21,170 +21,168 @@ use crate::infer::core::obligations::{
     is_instance_method_access, supplying_interface_method, unaliased_callee,
 };
 
-impl InferCtx<'_> {
-    /// Turn the frozen obligations of one file into published adaptations, once every value use passes the check.
-    pub(crate) fn finalize_value_uses(&mut self, items: &[Expression], file_id: u32) {
-        let obligations = mem::take(&mut self.facts.value_uses.uses);
-        let callees = mem::take(&mut self.facts.value_uses.callees);
-        let receivers = mem::take(&mut self.facts.value_uses.receivers);
-        self.facts.value_uses.selected_witnesses.clear();
-        let mut finalizer = Finalizer {
-            store: self.store,
-            obligations: FxHashMap::with_capacity_and_hasher(obligations.len(), Default::default()),
-            callees: callees.into_iter().collect(),
-            receivers: receivers.into_iter().collect(),
-            bodies: CheckedBodiesBuilder::default(),
-            failures: Vec::new(),
-            mismatches: Vec::new(),
-            uninferred: Vec::new(),
-            loop_slots: Vec::new(),
-            failure_slots: Vec::new(),
-            delegated_witnesses: Vec::new(),
-            delegations: Vec::new(),
-            discards_next: false,
-            lambdas_in_go_function_slots: Vec::new(),
-            keeps_uses: self.state.keeps_all_checked_bodies
-                || self.facts.files_with_unspellable_types.contains(&file_id),
-        };
-        for obligation in obligations {
-            let key = obligation.key;
-            let previous = finalizer.obligations.insert(key, obligation);
-            assert!(
-                previous.is_none(),
-                "internal error: two obligations share the key {key:?}"
-            );
-        }
-        for item in items {
-            finalizer.discarded_use(item);
-        }
-        let Finalizer {
-            mut bodies,
-            failures,
-            mismatches,
-            uninferred,
-            lambdas_in_go_function_slots,
-            keeps_uses,
-            ..
-        } = finalizer;
-        for (if_let, unit) in mem::take(&mut self.facts.value_uses.implicit_units) {
-            bodies.insert_implicit_unit(if_let, unit);
-        }
-        for (binary, conversion) in mem::take(&mut self.facts.value_uses.operand_conversions) {
-            bodies.insert_operand_conversion(binary, conversion);
-        }
-        for (literal, record) in mem::take(&mut self.facts.value_uses.struct_literals) {
-            bodies.insert_struct_literal(literal, record);
-        }
-        for (key, selection) in mem::take(&mut self.facts.value_uses.field_selections) {
-            bodies.insert_field_selection(key, selection);
-        }
-        let mut equalities = Vec::new();
-        for item in items {
-            equality::select_equalities(
-                self.store,
-                self.cursor.package_id(),
-                bodies.records(),
-                item,
-                &mut equalities,
-            );
-        }
-        for (expression, recipe) in equalities {
-            self.facts
-                .selections
-                .equalities
-                .insert(expression, recipe.clone());
-            bodies.insert_equality(expression, recipe);
-        }
-        for (key, callee) in bodies.records().callees() {
-            self.facts
-                .selections
-                .operations
-                .insert(key.expression(), callee.operation.clone());
-        }
-        let has_errors = self
-            .sink
-            .any(|diagnostic| diagnostic.is_error() && diagnostic.file_id() == Some(file_id));
-        if has_errors {
-            return;
-        }
-        if failures.is_empty() && mismatches.is_empty() && uninferred.is_empty() {
-            self.facts
-                .lambdas_in_go_function_slots
-                .extend(lambdas_in_go_function_slots);
-            if keeps_uses {
-                self.facts.checked_bodies.merge(bodies);
-            }
-        }
-        let mut reported_variables = if uninferred.is_empty() {
-            FxHashSet::default()
-        } else {
-            self.deferred_variables()
-        };
-        for value in uninferred {
-            let is_new = value.variables.iter().fold(false, |is_new, variable| {
-                reported_variables.insert(*variable) | is_new
-            });
-            if !is_new {
-                continue;
-            }
-            self.sink.push(match value.kind {
-                UninferredKind::Closure => diagnostics::infer::closure_not_inferred(value.span),
-                UninferredKind::Value => diagnostics::infer::type_must_be_known(value.span),
-            });
-        }
-        for mismatch in mismatches {
-            let expected = mismatch.slot.to_string();
-            let found = mismatch.source.to_string();
-            self.sink.push(match (&mismatch.source, &mismatch.slot) {
-                (Type::Function(source), Type::Function(slot))
-                    if source.return_type.is_never() && !slot.return_type.is_never() =>
-                {
-                    diagnostics::infer::never_function_value(&expected, &found, mismatch.span)
-                }
-                _ => diagnostics::infer::no_go_conversion(&expected, &found, mismatch.span),
-            });
-        }
-        for (span, reason) in failures {
-            self.sink
-                .push(diagnostics::infer::unchecked_value_use(reason, span));
+/// Turn the frozen obligations of one file into published adaptations, once every value use passes the check.
+pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], file_id: u32) {
+    let obligations = mem::take(&mut ctx.facts.value_uses.uses);
+    let callees = mem::take(&mut ctx.facts.value_uses.callees);
+    let receivers = mem::take(&mut ctx.facts.value_uses.receivers);
+    ctx.facts.value_uses.selected_witnesses.clear();
+    let mut finalizer = Finalizer {
+        store: ctx.store,
+        obligations: FxHashMap::with_capacity_and_hasher(obligations.len(), Default::default()),
+        callees: callees.into_iter().collect(),
+        receivers: receivers.into_iter().collect(),
+        bodies: CheckedBodiesBuilder::default(),
+        failures: Vec::new(),
+        mismatches: Vec::new(),
+        uninferred: Vec::new(),
+        loop_slots: Vec::new(),
+        failure_slots: Vec::new(),
+        delegated_witnesses: Vec::new(),
+        delegations: Vec::new(),
+        discards_next: false,
+        lambdas_in_go_function_slots: Vec::new(),
+        keeps_uses: ctx.state.keeps_all_checked_bodies
+            || ctx.facts.files_with_unspellable_types.contains(&file_id),
+    };
+    for obligation in obligations {
+        let key = obligation.key;
+        let previous = finalizer.obligations.insert(key, obligation);
+        assert!(
+            previous.is_none(),
+            "internal error: two obligations share the key {key:?}"
+        );
+    }
+    for item in items {
+        finalizer.discarded_use(item);
+    }
+    let Finalizer {
+        mut bodies,
+        failures,
+        mismatches,
+        uninferred,
+        lambdas_in_go_function_slots,
+        keeps_uses,
+        ..
+    } = finalizer;
+    for (if_let, unit) in mem::take(&mut ctx.facts.value_uses.implicit_units) {
+        bodies.insert_implicit_unit(if_let, unit);
+    }
+    for (binary, conversion) in mem::take(&mut ctx.facts.value_uses.operand_conversions) {
+        bodies.insert_operand_conversion(binary, conversion);
+    }
+    for (literal, record) in mem::take(&mut ctx.facts.value_uses.struct_literals) {
+        bodies.insert_struct_literal(literal, record);
+    }
+    for (key, selection) in mem::take(&mut ctx.facts.value_uses.field_selections) {
+        bodies.insert_field_selection(key, selection);
+    }
+    let mut equalities = Vec::new();
+    for item in items {
+        equality::select_equalities(
+            ctx.store,
+            ctx.cursor.package_id(),
+            bodies.records(),
+            item,
+            &mut equalities,
+        );
+    }
+    for (expression, recipe) in equalities {
+        ctx.facts
+            .selections
+            .equalities
+            .insert(expression, recipe.clone());
+        bodies.insert_equality(expression, recipe);
+    }
+    for (key, callee) in bodies.records().callees() {
+        ctx.facts
+            .selections
+            .operations
+            .insert(key.expression(), callee.operation.clone());
+    }
+    let has_errors = ctx
+        .sink
+        .any(|diagnostic| diagnostic.is_error() && diagnostic.file_id() == Some(file_id));
+    if has_errors {
+        return;
+    }
+    if failures.is_empty() && mismatches.is_empty() && uninferred.is_empty() {
+        ctx.facts
+            .lambdas_in_go_function_slots
+            .extend(lambdas_in_go_function_slots);
+        if keeps_uses {
+            ctx.facts.checked_bodies.merge(bodies);
         }
     }
+    let mut reported_variables = if uninferred.is_empty() {
+        FxHashSet::default()
+    } else {
+        deferred_variables(ctx)
+    };
+    for value in uninferred {
+        let is_new = value.variables.iter().fold(false, |is_new, variable| {
+            reported_variables.insert(*variable) | is_new
+        });
+        if !is_new {
+            continue;
+        }
+        ctx.sink.push(match value.kind {
+            UninferredKind::Closure => diagnostics::infer::closure_not_inferred(value.span),
+            UninferredKind::Value => diagnostics::infer::type_must_be_known(value.span),
+        });
+    }
+    for mismatch in mismatches {
+        let expected = mismatch.slot.to_string();
+        let found = mismatch.source.to_string();
+        ctx.sink.push(match (&mismatch.source, &mismatch.slot) {
+            (Type::Function(source), Type::Function(slot))
+                if source.return_type.is_never() && !slot.return_type.is_never() =>
+            {
+                diagnostics::infer::never_function_value(&expected, &found, mismatch.span)
+            }
+            _ => diagnostics::infer::no_go_conversion(&expected, &found, mismatch.span),
+        });
+    }
+    for (span, reason) in failures {
+        ctx.sink
+            .push(diagnostics::infer::unchecked_value_use(reason, span));
+    }
+}
 
-    fn deferred_variables(&self) -> FxHashSet<TypeVarId> {
-        let package_id = self.cursor.package_id();
-        let deferred = &self.facts.deferred;
-        let bounds = deferred
-            .generic_bounds
-            .iter()
-            .filter(|obligation| {
-                obligation.package_id == package_id
-                    && !matches!(
-                        obligation.origin,
-                        GenericBoundOrigin::FunctionReference { is_call: true, .. }
-                    )
-            })
-            .map(|obligation| &obligation.argument);
-        let calls = deferred
-            .generic_calls
-            .iter()
-            .filter(|check| check.package_id == package_id)
-            .map(|check| &check.ty);
-        let collections = deferred
-            .empty_collections
-            .iter()
-            .filter(|check| check.package_id == package_id)
-            .map(|check| &check.ty);
-        let literals = deferred
-            .empty_literals
-            .iter()
-            .filter(|check| check.package_id == package_id)
-            .map(|check| &check.ty);
-        let mut variables = Vec::new();
-        for ty in bounds.chain(calls).chain(collections).chain(literals) {
-            collect_variables(&ty.resolve_in(&self.env), &mut variables);
-        }
-        variables.into_iter().collect()
+fn deferred_variables(ctx: &InferCtx<'_>) -> FxHashSet<TypeVarId> {
+    let package_id = ctx.cursor.package_id();
+    let deferred = &ctx.facts.deferred;
+    let bounds = deferred
+        .generic_bounds
+        .iter()
+        .filter(|obligation| {
+            obligation.package_id == package_id
+                && !matches!(
+                    obligation.origin,
+                    GenericBoundOrigin::FunctionReference { is_call: true, .. }
+                )
+        })
+        .map(|obligation| &obligation.argument);
+    let calls = deferred
+        .generic_calls
+        .iter()
+        .filter(|check| check.package_id == package_id)
+        .map(|check| &check.ty);
+    let collections = deferred
+        .empty_collections
+        .iter()
+        .filter(|check| check.package_id == package_id)
+        .map(|check| &check.ty);
+    let literals = deferred
+        .empty_literals
+        .iter()
+        .filter(|check| check.package_id == package_id)
+        .map(|check| &check.ty);
+    let mut variables = Vec::new();
+    for ty in bounds.chain(calls).chain(collections).chain(literals) {
+        collect_variables(&ty.resolve_in(&ctx.env), &mut variables);
     }
+    variables.into_iter().collect()
 }
 
 /// The operation that a function value naming the declaration `definition` runs when it is called.

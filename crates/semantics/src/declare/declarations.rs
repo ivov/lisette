@@ -4,7 +4,7 @@ use syntax::types::CompoundKind;
 use syntax::types::SELF_TYPE_NAME;
 use syntax::types::SimpleKind;
 
-impl TaskState {
+impl Declarer<'_> {
     pub(super) fn collect_package_type_name_entries(
         &self,
         store: &Store,

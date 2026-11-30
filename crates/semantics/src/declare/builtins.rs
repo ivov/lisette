@@ -1,11 +1,11 @@
+use crate::declare::Declarer;
 use crate::task::EnvResolve;
 use syntax::program::is_go_import;
 use syntax::types::{CompoundKind, Symbol, Type};
 
 use crate::model::store::Store;
-use crate::task::TaskState;
 
-impl TaskState {
+impl Declarer<'_> {
     fn builtin_qualified_name(&mut self, store: &Store, type_name: &str) -> Symbol {
         self.lookup_qualified_name(store, type_name)
             .map(Symbol::from_raw)

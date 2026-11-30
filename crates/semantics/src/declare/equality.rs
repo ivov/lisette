@@ -3,12 +3,10 @@ use syntax::ast::{Generic, Span, StructFields, VariantFields};
 use syntax::program::{Definition, DefinitionBody, EqualityRecipe};
 use syntax::types::{FunctionParameter, Symbol, Type};
 
-use crate::declare::derived_attributes::{
-    DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget,
-};
-use crate::declare::{TaskState, resolved_generic_bounds, wrap_with_impl_generics};
+use crate::declare::{Declarer, resolved_generic_bounds, wrap_with_impl_generics};
 use crate::model::store::Store;
 use crate::task::scopes::{param_is_comparable, param_is_equatable};
+use crate::task::state::{DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget};
 use crate::types::comparability::{check_not_equatable, select_equality};
 use std::mem;
 use syntax::program::Method;
@@ -46,7 +44,7 @@ enum UserEquals {
     Conflict,
 }
 
-impl TaskState {
+impl Declarer<'_> {
     fn process_equality_candidate(
         &mut self,
         store: &mut Store,

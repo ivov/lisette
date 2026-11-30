@@ -1,3 +1,4 @@
+use crate::declare::Declarer;
 use crate::task::EnvResolve;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{
@@ -15,7 +16,6 @@ use syntax::types::Type;
 
 use crate::declare::enum_variant_constructor_type;
 use crate::model::store::Store;
-use crate::task::TaskState;
 
 struct EnumFieldSlot<'a> {
     variant_name: &'a str,
@@ -24,7 +24,7 @@ struct EnumFieldSlot<'a> {
     field_type: &'a Type,
 }
 
-impl TaskState {
+impl Declarer<'_> {
     pub(super) fn populate_enum(&mut self, store: &mut Store, expression: &mut Expression) {
         let Expression::Enum {
             name,

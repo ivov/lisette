@@ -144,7 +144,7 @@ impl InferCtx<'_> {
                     })
                     .collect();
                 let ty = if let Type::Array { length, .. } = &resolved {
-                    self.type_array(*length, element_expected_ty)
+                    self.declarer().type_array(*length, element_expected_ty)
                 } else {
                     // A slice literal is fresh storage and grants write permission.
                     Type::qualified_compound(CompoundKind::Slice, vec![element_expected_ty], true)

@@ -434,7 +434,9 @@ impl InferCtx<'_> {
         // Widen to the expected interface container for codegen, only when the return is the same container.
         let call_ty = if !expected_ty.is_variable()
             && same_nominal(&resolved_expected, &resolved_return)
-            && self.is_generic_container_with_interface(store, expected_ty)
+            && self
+                .declarer()
+                .is_generic_container_with_interface(store, expected_ty)
         {
             expected_ty.clone()
         } else {
@@ -800,8 +802,9 @@ impl InferCtx<'_> {
                 }
             }
         } else if type_args.len() == 2 {
-            let elem = self.convert_to_type(store, &type_args[0], &span);
-            self.resolve_array_size(store, &type_args[1])
+            let elem = self.declarer().convert_to_type(store, &type_args[0], &span);
+            self.declarer()
+                .resolve_array_size(store, &type_args[1])
                 .map(|length| (elem, length))
         } else {
             self.sink
@@ -827,7 +830,7 @@ impl InferCtx<'_> {
 
         let array_ty = match resolved {
             Some((elem, len)) => {
-                let array_ty = self.type_array(len, elem);
+                let array_ty = self.declarer().type_array(len, elem);
                 let from_package = self.cursor.package_id().to_string();
                 if let Err(no_zero) = self.has_zero(&array_ty, &from_package, MapZero::Built) {
                     self.sink.push(diagnostics::infer::array_new_no_zero(
@@ -897,8 +900,9 @@ impl InferCtx<'_> {
                 }
             }
         } else if type_args.len() == 2 {
-            let elem = self.convert_to_type(store, &type_args[0], &span);
-            self.resolve_array_size(store, &type_args[1])
+            let elem = self.declarer().convert_to_type(store, &type_args[0], &span);
+            self.declarer()
+                .resolve_array_size(store, &type_args[1])
                 .map(|length| (elem, length))
         } else {
             self.sink
@@ -925,7 +929,7 @@ impl InferCtx<'_> {
             .enumerate()
             .map(|(index, arg)| {
                 let want = match (index, &element_ty) {
-                    (0, Some(elem)) => self.type_slice(elem.clone()),
+                    (0, Some(elem)) => self.declarer().type_slice(elem.clone()),
                     _ => self.new_type_var(),
                 };
                 self.with_value_context(|s| s.infer_expression(arg, &want))
@@ -934,8 +938,8 @@ impl InferCtx<'_> {
 
         let call_ty = match resolved {
             Some((elem, len)) => {
-                let array_ty = self.type_array(len, elem);
-                self.type_option(store, array_ty)
+                let array_ty = self.declarer().type_array(len, elem);
+                self.declarer().type_option(store, array_ty)
             }
             None => Type::Error,
         };
@@ -1097,14 +1101,15 @@ impl InferCtx<'_> {
                 map.insert(var.clone(), self.new_type_var());
             }
             for (var, ann) in vars[receiver_generics_count..].iter().zip(type_args.iter()) {
-                let arg_ty = self.convert_to_type(store, ann, span);
+                let arg_ty = self.declarer().convert_to_type(store, ann, span);
                 resolved_args.push((ann.clone(), arg_ty.clone()));
                 map.insert(var.clone(), arg_ty);
             }
             substitute(body, &map)
         } else {
-            let (instantiated, args) =
-                self.instantiate_from_annotations(store, vars, body, type_args, span);
+            let (instantiated, args) = self
+                .declarer()
+                .instantiate_from_annotations(store, vars, body, type_args, span);
             resolved_args = args;
             instantiated
         };

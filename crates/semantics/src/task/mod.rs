@@ -8,14 +8,13 @@ use crate::model::store::PackageMetadataMut;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 
-use crate::declare::derived_attributes::EqualityAttributes;
 use crate::model::facts::{BindingIdAllocator, Facts};
 use crate::model::store::Store;
 use crate::types::comparability::BuiltinBound;
 use diagnostics::LocalSink;
 use ecow::EcoString;
 use scopes::Scopes;
-use syntax::ast::{Annotation, Expression, Generic, ImportAlias, Span};
+use syntax::ast::{Expression, Generic, ImportAlias, Span};
 use syntax::program::{
     Definition, DefinitionBody, FileImport, Methods, NativeTypeKind, Package,
     go_import_default_name,
@@ -73,43 +72,6 @@ impl TaskState {
         }
     }
 
-    pub(crate) fn resolve_generic_bounds(
-        &mut self,
-        store: &Store,
-        generics: &mut [Generic],
-        span: &Span,
-    ) {
-        for generic in &mut *generics {
-            if !generic.bounds_are_resolved() {
-                generic.resolve_bounds_with(|bound| {
-                    self.register_bound_annotation(store, bound, span)
-                });
-            }
-        }
-        self.record_resolved_generic_bounds(generics);
-    }
-
-    pub(crate) fn record_resolved_generic_bounds(&mut self, generics: &[Generic]) {
-        for generic in generics {
-            for bound in generic
-                .resolved_bounds()
-                .expect("generic bounds were resolved before recording")
-            {
-                self.record_generic_bound(&generic.name, bound.clone());
-            }
-        }
-    }
-
-    pub(crate) fn ensure_generic_bounds(
-        &mut self,
-        store: &Store,
-        mut generics: Vec<Generic>,
-        span: &Span,
-    ) -> Vec<Generic> {
-        self.resolve_generic_bounds(store, &mut generics, span);
-        generics
-    }
-
     pub(crate) fn record_generic_bound(&mut self, parameter: &str, bound: Type) {
         self.scopes.insert_trait_bound(parameter, bound);
     }
@@ -125,22 +87,6 @@ impl TaskState {
                     .and_then(BuiltinBound::from_qualified_id)
                     .is_some_and(|declared| declared.satisfies(target))
             })
-    }
-
-    fn register_bound_annotation(
-        &mut self,
-        store: &Store,
-        bound: &Annotation,
-        span: &Span,
-    ) -> Type {
-        let resolved = store.peel_alias(&self.convert_bound_to_type(store, bound, span));
-        if self.is_lis(store) && store.contains_unknown(&resolved) {
-            self.sink
-                .push(diagnostics::infer::unknown_in_bound_position(
-                    bound.get_span(),
-                ));
-        }
-        resolved
     }
 }
 

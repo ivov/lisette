@@ -1,12 +1,14 @@
 mod declare;
 mod driver;
-mod finish;
 mod infer;
 mod input;
 mod model;
+mod settle;
 mod task;
 mod types;
 
+pub use declare::Declarer;
+pub use driver::run::{finalize_registration, infer_package};
 pub use driver::{
     GoPackageSources, InferenceOutput, PARALLEL_THRESHOLD, cache, package_graph, prelude,
     run_inference,
@@ -16,5 +18,6 @@ pub use input::{
     loader, path,
 };
 pub use model::{facts, store};
+pub use settle::post_inference_bounds::check_post_inference_bounds;
 pub use task::{TaskState, TypeEnv};
 pub use types::{bounds, comparability, promotion, zero};
