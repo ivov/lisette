@@ -1,6 +1,7 @@
 use super::*;
-use crate::analysis::{GoPackageSources, GoTypedef};
+use crate::analysis::GoPackageSources;
 use crate::diagnostics::ReplaceImporter;
+use crate::input::GoTypedef;
 use diagnostics::LocalSink;
 use ecow::EcoString;
 use rustc_hash::FxHashMap;

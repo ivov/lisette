@@ -3,8 +3,8 @@ pub mod go_stdlib;
 pub mod prelude;
 pub mod types;
 
-use crate::path::DisplayPathBase;
-use crate::{CompilePhase, ProjectKind};
+use crate::input::path::DisplayPathBase;
+use crate::input::{CompilePhase, ProjectKind};
 use diagnostics::LisetteDiagnostic;
 use rustc_hash::FxHashMap;
 use std::fs;
@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use stdlib::Target;
 use syntax::program::{File, Package, SourceFileKind, is_test_file};
 
-use crate::loader::is_external_test_package;
-use crate::store::{ENTRY_PACKAGE_ID, Store};
+use crate::input::loader::is_external_test_package;
+use crate::model::store::{ENTRY_PACKAGE_ID, Store};
 use std::env;
 use syntax::types::Symbol;
 use types::CachedDefinition;

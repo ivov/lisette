@@ -1,7 +1,7 @@
 use super::call_effects::CallKind;
 use crate::checker::EnvResolve;
-use crate::facts::GenericCallCheck;
-use crate::facts::SliceMakeCheck;
+use crate::model::facts::GenericCallCheck;
+use crate::model::facts::SliceMakeCheck;
 use ecow::EcoString;
 use std::sync::Arc;
 use syntax::ast::CallTypeArguments;
@@ -21,7 +21,7 @@ use super::struct_call::same_nominal;
 use crate::checker::infer::InferCtx;
 use crate::checker::infer::unify::BoundSite;
 use crate::checker::scopes::DeferredMapKeyCheck;
-use crate::zero::MapZero;
+use crate::types::zero::MapZero;
 
 struct TypeConversionCall {
     callee: Expression,

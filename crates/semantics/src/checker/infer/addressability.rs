@@ -4,7 +4,7 @@ use syntax::types::{CompoundKind, peel_to_range_type};
 
 use crate::checker::EnvResolve;
 use crate::checker::TypeEnv;
-use crate::store::Store;
+use crate::model::store::Store;
 
 pub(crate) fn check_is_non_addressable(
     expression: &Expression,

@@ -14,7 +14,7 @@ use crate::checker::EnvResolve;
 
 use crate::checker::infer::InferCtx;
 use crate::checker::infer::unify::contains_type_variable;
-use crate::facts::BindingOrigin;
+use crate::model::facts::BindingOrigin;
 
 impl InferCtx<'_> {
     pub(super) fn infer_pattern(

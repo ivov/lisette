@@ -4,8 +4,8 @@ use std::slice;
 use crate::checker::EnvResolve;
 use crate::checker::promotion;
 use crate::checker::resolution::MethodSelection;
-use crate::checker::sealing::is_unexported_key;
-use crate::store::Store;
+use crate::model::store::Store;
+use crate::types::sealing::is_unexported_key;
 use diagnostics::infer::{
     InterfaceMethodViolation, InterfaceUse, InterfaceViolation, MissingMethod,
 };

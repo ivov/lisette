@@ -1,18 +1,18 @@
 mod analysis;
 pub mod cache;
 pub mod checker;
-mod closed_domain;
 pub(crate) mod diagnostics;
-pub mod facts;
 pub mod generics;
-pub mod loader;
+mod input;
+mod model;
 pub mod package_graph;
-pub mod path;
 pub mod prelude;
-pub mod store;
-pub mod zero;
+mod types;
 
-pub use analysis::{
-    AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, GoPackageSources, GoTypedef,
-    InferenceOutput, PARALLEL_THRESHOLD, ProjectKind, RecoverTarget, run_inference,
+pub use analysis::{GoPackageSources, InferenceOutput, PARALLEL_THRESHOLD, run_inference};
+pub use input::{
+    AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, GoTypedef, ProjectKind, RecoverTarget,
+    loader, path,
 };
+pub use model::{facts, store};
+pub use types::zero;

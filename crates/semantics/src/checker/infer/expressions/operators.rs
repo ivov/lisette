@@ -1,5 +1,5 @@
 use crate::checker::EnvResolve;
-use crate::store::Store;
+use crate::model::store::Store;
 use syntax::ast::{BinaryOperator, Expression, Literal, Span, UnaryOperator};
 use syntax::constant::{self, Literals, Value};
 use syntax::program::{OperandConversion, ValueUseKey};
@@ -11,7 +11,7 @@ use UnaryOperator::*;
 use super::primitives::{ReferenceKind, into_reference_operand};
 use crate::checker::TypeEnv;
 use crate::checker::infer::InferCtx;
-use crate::checker::infer::unify::BuiltinBound;
+use crate::types::comparability::BuiltinBound;
 use syntax::ast::Annotation;
 
 pub(super) struct InferredOperand {

@@ -15,8 +15,8 @@ use super::calls::phantom_type_params;
 use super::primitives::{ReferenceKind, into_reference_operand};
 use crate::checker::infer::InferCtx;
 use crate::checker::promotion::{self, MemberKind, Resolution};
-use crate::loader;
-use crate::store::Store;
+use crate::input::loader;
+use crate::model::store::Store;
 
 enum DotAccessBase {
     Module,

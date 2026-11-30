@@ -4,7 +4,7 @@ use syntax::ast::{Expression, Span};
 use syntax::types::{SimpleKind, Type};
 
 use crate::checker::infer::InferCtx;
-use crate::store::Store;
+use crate::model::store::Store;
 use syntax::ast::Literal;
 use syntax::ast::UnaryOperator;
 

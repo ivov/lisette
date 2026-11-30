@@ -8,8 +8,8 @@ use syntax::types::{Symbol, Type};
 
 use crate::checker::infer::InferCtx;
 use crate::checker::infer::context::{BindingInference, LetInference, LetMutability};
-use crate::facts::EmptyCollectionCheck;
-use crate::loader;
+use crate::input::loader;
+use crate::model::facts::EmptyCollectionCheck;
 
 enum ConstInitReject {
     NotSimple,

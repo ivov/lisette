@@ -8,7 +8,7 @@ use stdlib::{Target, get_go_stdlib_typedef};
 use super::disk;
 use super::types::CachedDefinition;
 use super::{CACHE_FORMAT_VERSION, COMPILER_BUILD_HASH, GO_STDLIB_HASH};
-use crate::store::Store;
+use crate::model::store::Store;
 use std::fs;
 use syntax::program::{File, GO_IMPORT_PREFIX, strip_go_prefix};
 use syntax::types::Symbol;

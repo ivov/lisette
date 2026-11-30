@@ -8,8 +8,8 @@ use syntax::types::Type;
 
 use crate::checker::type_env::SpeculationOutcome;
 use crate::checker::{EnvResolve, FileContext, TaskState};
-use crate::facts::{Facts, StatementTailCheck};
-use crate::store::Store;
+use crate::model::facts::{Facts, StatementTailCheck};
+use crate::model::store::Store;
 use std::mem;
 
 pub(crate) struct UnificationAttempt<'context, 'state> {
@@ -835,7 +835,7 @@ mod tests {
     use super::*;
     use crate::checker::EnvResolve;
     use crate::checker::infer::unify::UnifyError;
-    use crate::store;
+    use crate::model::store;
 
     #[test]
     #[should_panic(expected = "cannot enqueue work after the file inference phase")]
@@ -853,7 +853,7 @@ mod tests {
 
     #[test]
     fn abandoned_attempt_preserves_facts_usages_and_diagnostics() {
-        use crate::facts::BindingOrigin;
+        use crate::model::facts::BindingOrigin;
         use syntax::ast::BindingKind;
 
         let mut task = TaskState::for_package(store::ENTRY_PACKAGE_ID);

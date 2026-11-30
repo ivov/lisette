@@ -1,5 +1,7 @@
 mod emit_layers;
 mod package_namespace;
+mod semantics_layers;
+mod use_paths;
 
 use crate::_harness::build::{
     compile_check, compile_check_project, compile_check_script, compile_check_with_locator,

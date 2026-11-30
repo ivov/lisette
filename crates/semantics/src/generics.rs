@@ -3,12 +3,11 @@ use syntax::ast::Generic;
 use syntax::types::{Symbol, Type, build_substitution_map, substitute, unqualified_name};
 
 use crate::checker::TaskState;
-use crate::checker::infer::BuiltinBound;
 use crate::checker::infer::InferCtx;
-use crate::checker::infer::expressions::comparison;
 use crate::checker::infer::interface::interface_requires_methods;
-use crate::facts::GenericBoundOrigin;
-use crate::store::Store;
+use crate::model::facts::GenericBoundOrigin;
+use crate::model::store::Store;
+use crate::types::comparability::{self, BuiltinBound};
 use std::mem;
 
 #[derive(Debug, Clone)]
@@ -110,7 +109,7 @@ pub(crate) fn type_argument_children(ty: &Type) -> Vec<&Type> {
 }
 
 pub fn bound_implied(store: &Store, available: &[Type], required: &Type) -> bool {
-    comparison::bound_implied(store, available, required)
+    comparability::bound_implied(store, available, required)
 }
 
 pub fn bound_requires_evidence(store: &Store, bound: &Type) -> bool {
@@ -252,7 +251,7 @@ fn return_type_declares_obligation(
 mod tests {
     use super::*;
     use crate::checker::freeze::FreezeFolder;
-    use crate::facts::GenericBoundObligation;
+    use crate::model::facts::GenericBoundObligation;
     use syntax::ast::{Annotation, Span};
     use syntax::program::{AliasKind, Definition, DefinitionBody, Visibility};
 

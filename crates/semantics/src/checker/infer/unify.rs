@@ -9,37 +9,7 @@ use crate::checker::infer::InferCtx;
 use crate::checker::infer::context::{Expectation, ExpectationRole};
 use syntax::types::SimpleKind;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BuiltinBound {
-    Ordered,
-    Comparable,
-    Zeroable,
-}
-
-impl BuiltinBound {
-    pub(crate) fn from_qualified_id(qualified: &str) -> Option<Self> {
-        match qualified {
-            "go:cmp.Ordered" | "prelude.Ordered" => Some(Self::Ordered),
-            "prelude.Comparable" => Some(Self::Comparable),
-            "prelude.Zeroable" => Some(Self::Zeroable),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::Ordered => "cmp.Ordered",
-            Self::Comparable => "Comparable",
-            Self::Zeroable => "Zeroable",
-        }
-    }
-
-    /// True when a parameter declared `T: self` satisfies a callee that
-    /// requires `T: target`. Encodes Go's `cmp.Ordered ⊂ Comparable`.
-    pub(crate) fn satisfies(self, target: Self) -> bool {
-        self == target || (self == Self::Ordered && target == Self::Comparable)
-    }
-}
+use crate::types::comparability::BuiltinBound;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum UnifyError {

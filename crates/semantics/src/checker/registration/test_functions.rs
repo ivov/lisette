@@ -5,7 +5,7 @@ use syntax::program::TestFunction;
 use syntax::types::Type;
 
 use super::{RegistrationFile, TaskState};
-use crate::store::Store;
+use crate::model::store::Store;
 use std::mem;
 
 pub(crate) fn normalize_test_params(mut params: Vec<Binding>, is_test: bool) -> Vec<Binding> {

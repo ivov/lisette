@@ -1,11 +1,11 @@
 use crate::checker::EnvResolve;
-use crate::store::Store;
+use crate::model::store::Store;
 use syntax::ast::{Expression, FormatStringPart, Literal, Span};
 use syntax::lex::interpolation_holes;
 use syntax::types::{CompoundKind, SimpleKind, Type};
 
 use crate::checker::infer::InferCtx;
-use crate::facts::EmptyLiteralCheck;
+use crate::model::facts::EmptyLiteralCheck;
 
 impl InferCtx<'_> {
     pub(super) fn infer_literal(

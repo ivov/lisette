@@ -1,5 +1,5 @@
 use super::*;
-use crate::checker::sealing::unexported_key;
+use crate::types::sealing::unexported_key;
 use std::slice::from_ref;
 use syntax::program::GoHint;
 use syntax::program::GoTypeRecipe;

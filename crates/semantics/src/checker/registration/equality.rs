@@ -4,13 +4,12 @@ use syntax::program::{Definition, DefinitionBody, EqualityRecipe};
 use syntax::types::{FunctionParameter, Symbol, Type};
 
 use super::{TaskState, resolved_generic_bounds, wrap_with_impl_generics};
-use crate::checker::infer::expressions::comparison::{
-    check_not_equatable, param_is_comparable, param_is_equatable, select_equality,
-};
+use crate::checker::infer::expressions::comparison::{param_is_comparable, param_is_equatable};
 use crate::checker::registration::derived_attributes::{
     DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget,
 };
-use crate::store::Store;
+use crate::model::store::Store;
+use crate::types::comparability::{check_not_equatable, select_equality};
 use std::mem;
 use syntax::program::Method;
 use syntax::program::MethodOrigin;

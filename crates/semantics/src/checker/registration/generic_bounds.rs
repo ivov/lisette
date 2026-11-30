@@ -3,10 +3,11 @@ use syntax::types::{CompoundKind, Type, unqualified_name};
 
 use crate::checker::EnvResolve;
 use crate::checker::TaskState;
+use crate::checker::infer::InferCtx;
 use crate::checker::infer::interface::interface_requires_methods;
-use crate::checker::infer::{BuiltinBound, InferCtx};
 use crate::generics::{apply_bounds, bound_implied, type_argument_children};
-use crate::store::Store;
+use crate::model::store::Store;
+use crate::types::comparability::BuiltinBound;
 use std::mem;
 
 #[derive(Clone, Copy)]

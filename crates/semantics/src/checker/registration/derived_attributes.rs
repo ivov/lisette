@@ -2,7 +2,7 @@ use syntax::EcoString;
 use syntax::ast::{Attribute, Expression, Span, VariantFields};
 
 use super::{RegistrationFile, TaskState};
-use crate::store::Store;
+use crate::model::store::Store;
 
 #[derive(Debug, Clone)]
 pub(crate) enum DerivedAttributeTarget {

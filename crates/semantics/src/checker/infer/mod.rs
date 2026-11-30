@@ -10,9 +10,8 @@ mod validation;
 mod value_uses;
 
 pub use context::InferCtx;
-pub(crate) use unify::BuiltinBound;
 
-use crate::facts::BindingOrigin;
+use crate::model::facts::BindingOrigin;
 use rustc_hash::FxHashMap;
 use syntax::ast::BindingKind;
 
@@ -20,8 +19,8 @@ use super::freeze::FreezeFolder;
 use super::registration::{RegisteredPackage, RegistrationFile};
 use super::state::InferredFile;
 use super::{EnvResolve, FileContext, TaskState};
-use crate::loader;
-use crate::store::Store;
+use crate::input::loader;
+use crate::model::store::Store;
 use syntax::ast::{Expression, Span};
 use syntax::program::{FileImport, PRELUDE_PACKAGE_ID};
 use syntax::types::Type;

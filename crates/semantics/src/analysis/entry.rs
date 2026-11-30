@@ -1,5 +1,5 @@
 use super::*;
-use crate::loader::{PackageFileAction, package_file_action};
+use crate::input::loader::{PackageFileAction, package_file_action};
 use syntax::ParseError;
 use syntax::program::SourceFileKind;
 

@@ -14,8 +14,8 @@ use syntax::types::{
 };
 
 use crate::checker::resolution::MethodSelection;
-use crate::checker::sealing::is_unexported_key;
-use crate::store::Store;
+use crate::model::store::Store;
+use crate::types::sealing::is_unexported_key;
 
 #[derive(Clone, Debug)]
 pub enum MemberKind {

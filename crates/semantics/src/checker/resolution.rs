@@ -1,5 +1,5 @@
 use super::*;
-use crate::loader;
+use crate::input::loader;
 use std::iter;
 use syntax::program::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, go_import_default_name, is_go_import};
 

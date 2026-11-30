@@ -16,7 +16,7 @@ use syntax::program::{
 use syntax::types;
 use syntax::types::{AliasPeeled, CompoundKind, SimpleKind, Symbol, Type};
 
-pub use crate::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
+pub use crate::model::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
 pub use syntax::ENTRY_PACKAGE_ID;
 pub const ENTRY_FILE_ID: u32 = 0;
 

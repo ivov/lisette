@@ -1,4 +1,4 @@
-use crate::store;
+use crate::model::store;
 use rustc_hash::FxHashMap;
 use syntax::parse::ParseResult;
 use syntax::program::{SourceFileKind, is_test_file};

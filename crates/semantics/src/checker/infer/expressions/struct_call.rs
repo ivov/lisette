@@ -1,7 +1,7 @@
 use rustc_hash::FxHashSet;
 
 use crate::checker::EnvResolve;
-use crate::zero::{MapZero, NoZero, NoZeroReason};
+use crate::types::zero::{MapZero, NoZero, NoZeroReason};
 use ecow::EcoString;
 use syntax::ast::{
     Expression, ExpressionId, Span, StructFieldAssignment, StructFields, StructSpread,
@@ -11,8 +11,8 @@ use syntax::types::{SubstitutionMap, Type, substitute, unqualified_name};
 
 use super::permission::{ConstructionGrant, MissingSupply};
 use crate::checker::infer::InferCtx;
-use crate::store::Store;
-use crate::zero;
+use crate::model::store::Store;
+use crate::types::zero;
 use syntax::ast::EnumFieldDefinition;
 use syntax::program::AliasKind;
 

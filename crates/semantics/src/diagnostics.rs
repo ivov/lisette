@@ -1,4 +1,4 @@
-use crate::analysis::ScriptUnit;
+use crate::input::ScriptUnit;
 use deps::{BindgenFailure, DeclarationStatus, TypedefLocatorResult};
 use diagnostics::LocalSink;
 use stdlib::Target;

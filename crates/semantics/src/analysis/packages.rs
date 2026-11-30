@@ -8,8 +8,8 @@ use crate::cache::{
 };
 use crate::checker::InferredFile;
 use crate::checker::infer::constant_values;
-use crate::loader;
-use crate::path::DisplayPathBase;
+use crate::input::loader;
+use crate::input::path::DisplayPathBase;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use syntax::ParseError;

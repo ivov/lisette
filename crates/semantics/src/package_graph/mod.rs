@@ -6,11 +6,12 @@ use deps::TypedefLocator;
 use syntax::ast::{ImportAlias, Span};
 use syntax::program::{File, PRELUDE_PACKAGE_ID, is_go_import, strip_go_prefix};
 
-use crate::analysis::{AnalysisScope, PARALLEL_THRESHOLD, ProjectKind};
+use crate::analysis::PARALLEL_THRESHOLD;
 use crate::diagnostics::{GoImportSite, emit_for_declaration_status, emit_for_locator_result};
-use crate::loader as semantics_loader;
-use crate::loader::{Loader, ParseMode};
-use crate::store::{ENTRY_PACKAGE_ID, Store};
+use crate::input::loader as semantics_loader;
+use crate::input::loader::{Loader, ParseMode};
+use crate::input::{AnalysisScope, ProjectKind};
+use crate::model::store::{ENTRY_PACKAGE_ID, Store};
 use diagnostics::LocalSink;
 use std::hash::Hash;
 use std::mem;

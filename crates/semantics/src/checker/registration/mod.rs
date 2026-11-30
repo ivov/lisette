@@ -36,7 +36,7 @@ use syntax::program::{
 use syntax::types::{Bound, FunctionParameter, Symbol, Type};
 
 use super::{FileContext, TaskState, resolved_generic_bounds};
-use crate::store::Store;
+use crate::model::store::Store;
 
 pub(crate) struct RegistrationFile {
     pub(crate) id: u32,

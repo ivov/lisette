@@ -2,7 +2,7 @@ use diagnostics::LocalSink;
 use syntax::FileParseStatus;
 use syntax::ast::{Annotation, Expression, Visibility};
 
-use crate::store::{ENTRY_FILE_ID, ENTRY_PACKAGE_ID, Store};
+use crate::model::store::{ENTRY_FILE_ID, ENTRY_PACKAGE_ID, Store};
 
 pub(super) fn check_entry_function(store: &Store, requires_main: bool, sink: &LocalSink) {
     let Some(package) = store.get_package(ENTRY_PACKAGE_ID) else {

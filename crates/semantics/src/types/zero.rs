@@ -13,7 +13,7 @@ use syntax::types::{
     substitute,
 };
 
-use crate::store::Store;
+use crate::model::store::Store;
 
 /// Chain of field accesses leading to a non-zero-constructible field.
 /// Used to render diagnostics like "outer.inner.b is private to package other".

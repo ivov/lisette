@@ -10,6 +10,8 @@
 //! truncating the bound-type pool.
 
 use std::num::NonZeroU32;
+
+use crate::types::comparability::Resolve;
 use syntax::types::FunctionParameter;
 use syntax::types::{Bound, Type, TypeVarId};
 
@@ -270,6 +272,12 @@ fn map_changed<T: Clone>(items: &[T], mut f: impl FnMut(&T) -> Option<T>) -> Opt
 pub trait EnvResolve {
     fn resolve_in(&self, env: &TypeEnv) -> Type;
     fn shallow_resolve_in(&self, env: &TypeEnv) -> Type;
+}
+
+impl Resolve for TypeEnv {
+    fn resolve(&self, ty: &Type) -> Type {
+        TypeEnv::resolve(self, ty)
+    }
 }
 
 impl EnvResolve for Type {

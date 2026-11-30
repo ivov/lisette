@@ -6,7 +6,7 @@
 //! therefore do not need access to the checker's `TypeEnv`: the emitter maps
 //! any remaining unbound `Type::Var` to Go's `any`.
 
-use crate::facts::Facts;
+use crate::model::facts::Facts;
 use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
 use syntax::ast::{
@@ -18,7 +18,7 @@ use syntax::program::{DotAccessResolution, PRELUDE_PACKAGE_ID, strip_go_prefix};
 use syntax::types::{SubstitutionMap, Symbol, Type};
 
 use crate::checker::type_env::TypeEnv;
-use crate::store::Store;
+use crate::model::store::Store;
 
 pub struct FreezeFolder<'a> {
     env: &'a TypeEnv,

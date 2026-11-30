@@ -1,4 +1,4 @@
-use crate::loader;
+use crate::input::loader;
 use ecow::EcoString;
 use rustc_hash::FxHashMap;
 use syntax::ast::{
@@ -18,7 +18,7 @@ use super::{
 };
 use crate::checker::state::PendingInterfaceConflictCheck;
 use crate::checker::{TaskState, resolved_generic_bounds};
-use crate::store::Store;
+use crate::model::store::Store;
 use std::mem;
 
 struct ImplReceiver<'a> {

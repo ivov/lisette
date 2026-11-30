@@ -1,7 +1,7 @@
 use crate::checker::EnvResolve;
-use crate::checker::infer::BuiltinBound;
-use crate::checker::infer::expressions::comparison::{
-    check_never_comparable, check_never_comparable_with_bounds, check_not_comparable_with_bounds,
+use crate::types::comparability::{
+    BuiltinBound, check_never_comparable, check_never_comparable_with_bounds,
+    check_not_comparable_with_bounds,
 };
 use rustc_hash::FxHashMap;
 use std::iter;
@@ -19,8 +19,8 @@ use crate::checker::TaskState;
 use crate::checker::scopes::DeferredMapKeyCheck;
 use crate::checker::state::PendingArraySizeCheck;
 use crate::generics::apply_bounds;
-use crate::store::Store;
-use crate::zero::{self, MapZero, NoZeroReason};
+use crate::model::store::Store;
+use crate::types::zero::{self, MapZero, NoZeroReason};
 use syntax::program::PRELUDE_PACKAGE_ID;
 
 enum ArraySizeError {

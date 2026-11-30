@@ -3,7 +3,7 @@ use syntax::program::is_go_import;
 use syntax::types::{CompoundKind, Symbol, Type};
 
 use crate::checker::TaskState;
-use crate::store::Store;
+use crate::model::store::Store;
 
 impl TaskState {
     fn builtin_qualified_name(&mut self, store: &Store, type_name: &str) -> Symbol {

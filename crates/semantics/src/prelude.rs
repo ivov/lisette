@@ -3,7 +3,7 @@ use stdlib::{LIS_PRELUDE_SOURCE, LIS_TEST_PRELUDE_SOURCE};
 use syntax::program::{File, PRELUDE_PACKAGE_ID, Visibility};
 
 use crate::checker::{FileContext, TaskState};
-use crate::store::Store;
+use crate::model::store::Store;
 
 pub(crate) const PRELUDE_FILE_ID: u32 = 1;
 

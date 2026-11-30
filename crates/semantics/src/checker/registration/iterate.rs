@@ -5,7 +5,7 @@ use super::TaskState;
 use crate::checker::registration::derived_attributes::{
     DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget,
 };
-use crate::store::Store;
+use crate::model::store::Store;
 use syntax::program::ValueKind;
 
 impl TaskState {

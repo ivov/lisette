@@ -19,8 +19,8 @@ use crate::checker::infer::InferCtx;
 use crate::checker::infer::equality;
 use crate::checker::infer::unify::{are_go_type_aliases, simple_kinds_are_go_aliases};
 use crate::checker::promotion;
-use crate::facts::{GenericBoundOrigin, ValueUseObligation};
-use crate::store::Store;
+use crate::model::facts::{GenericBoundOrigin, ValueUseObligation};
+use crate::model::store::Store;
 
 impl InferCtx<'_> {
     pub(crate) fn record_field_selection(

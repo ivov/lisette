@@ -5,16 +5,16 @@ pub mod promotion;
 pub(crate) mod registration;
 mod resolution;
 pub(crate) mod scopes;
-mod sealing;
 mod state;
 mod type_env;
 
-use crate::store::PackageMetadataMut;
+use crate::model::store::PackageMetadataMut;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 
-use crate::facts::{BindingIdAllocator, Facts};
-use crate::store::Store;
+use crate::model::facts::{BindingIdAllocator, Facts};
+use crate::model::store::Store;
+use crate::types::comparability::BuiltinBound;
 use diagnostics::LocalSink;
 use ecow::EcoString;
 use registration::derived_attributes::EqualityAttributes;
@@ -26,8 +26,8 @@ use syntax::program::{
 };
 use syntax::types::{Bound, SubstitutionMap, Symbol, Type, substitute};
 
+pub use crate::types::comparability::{check_never_comparable, check_not_comparable};
 pub(crate) use context::FileContext;
-pub use infer::expressions::comparison::{check_never_comparable, check_not_comparable};
 pub(crate) use registration::PredeclaredPackage;
 pub use registration::RegisteredPackage;
 pub use state::{Cursor, TaskState};
@@ -114,7 +114,7 @@ impl TaskState {
         self.scopes.insert_trait_bound(parameter, bound);
     }
 
-    fn parameter_satisfies_bound(&self, parameter: &str, target: infer::BuiltinBound) -> bool {
+    fn parameter_satisfies_bound(&self, parameter: &str, target: BuiltinBound) -> bool {
         self.scopes
             .bounds_on_param(parameter)
             .iter()
@@ -122,7 +122,7 @@ impl TaskState {
                 bound_ty
                     .resolve_in(&self.env)
                     .get_qualified_id()
-                    .and_then(infer::BuiltinBound::from_qualified_id)
+                    .and_then(BuiltinBound::from_qualified_id)
                     .is_some_and(|declared| declared.satisfies(target))
             })
     }

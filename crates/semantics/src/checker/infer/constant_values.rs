@@ -3,7 +3,7 @@ use syntax::constant;
 use syntax::program::{ConstantValue, Definition, DefinitionBody, ValueKind};
 use syntax::types::Symbol;
 
-use crate::store::Store;
+use crate::model::store::Store;
 
 pub(crate) fn evaluate_package_constants(store: &mut Store, package_id: &str) {
     let Some(package) = store.get_package(package_id) else {

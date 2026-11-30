@@ -4,7 +4,7 @@ use syntax::lex::rune_codepoint;
 use syntax::program::strip_go_prefix;
 use syntax::types::{SimpleKind, Type};
 
-use crate::store::Store;
+use crate::model::store::Store;
 
 #[derive(Debug, Clone)]
 pub struct ClosedMember {

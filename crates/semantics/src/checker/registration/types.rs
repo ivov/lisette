@@ -15,7 +15,7 @@ use syntax::types::Type;
 
 use super::enum_variant_constructor_type;
 use crate::checker::TaskState;
-use crate::store::Store;
+use crate::model::store::Store;
 
 struct EnumFieldSlot<'a> {
     variant_name: &'a str,

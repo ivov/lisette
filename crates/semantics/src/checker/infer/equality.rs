@@ -1,8 +1,8 @@
 use syntax::ast::{Expression, ExpressionId};
 use syntax::program::{CallOperation, CheckedBodies, EqualityRecipe, NativeTypeKind, ValueUseKey};
 
-use crate::checker::infer::expressions::comparison::select_equality;
-use crate::store::Store;
+use crate::model::store::Store;
+use crate::types::comparability::select_equality;
 
 /// The equality of each built-in comparison and each asserted `equals` call under `expression`, keyed by the comparison.
 pub(super) fn select_equalities(

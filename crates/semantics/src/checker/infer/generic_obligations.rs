@@ -2,8 +2,8 @@ use syntax::ast::Span;
 use syntax::types::{Bound, Type, unqualified_name};
 
 use crate::checker::infer::InferCtx;
-use crate::facts::{GenericBoundObligation, GenericBoundOrigin};
 use crate::generics::{AppliedGenericBound, bound_requires_evidence, type_obligations};
+use crate::model::facts::{GenericBoundObligation, GenericBoundOrigin};
 
 impl InferCtx<'_> {
     pub(super) fn defer_function_bound(

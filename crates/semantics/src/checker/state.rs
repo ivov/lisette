@@ -1,8 +1,8 @@
 use super::resolution::ImportState;
 use super::*;
-use crate::analysis::ProjectKind;
-use crate::analysis::ScriptUnit;
-use crate::store;
+use crate::input::ProjectKind;
+use crate::input::ScriptUnit;
+use crate::model::store;
 use syntax::program::TestFunction;
 use syntax::types::SimpleKind;
 

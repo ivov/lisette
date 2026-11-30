@@ -4,7 +4,7 @@ use syntax::types::{Bound, Symbol, Type, unqualified_name};
 
 use super::TaskState;
 use crate::generics::{apply_bounds, bound_implied};
-use crate::store::Store;
+use crate::model::store::Store;
 
 impl TaskState {
     /// Make receiver-declaration bounds available inside a regular impl. The impl may state

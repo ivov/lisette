@@ -5,7 +5,7 @@ use syntax::program::DefinitionBody;
 use syntax::types::{CompoundKind, Type};
 
 use crate::checker::infer::InferCtx;
-use crate::zero::{self, MapZero, NoZeroReason};
+use crate::types::zero::{self, MapZero, NoZeroReason};
 
 impl InferCtx<'_> {
     /// Reject map bracket reads whose value type has no usable zero value. A

@@ -1,6 +1,6 @@
 use crate::checker::EnvResolve;
-use crate::facts::StatementTailCheck;
-use crate::store::Store;
+use crate::model::facts::StatementTailCheck;
+use crate::model::store::Store;
 use syntax::EcoString;
 use syntax::ast::DeadCodeCause;
 use syntax::ast::{

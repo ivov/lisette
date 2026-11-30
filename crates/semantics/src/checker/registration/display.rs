@@ -6,7 +6,7 @@ use super::{TaskState, wrap_with_impl_generics};
 use crate::checker::registration::derived_attributes::{
     DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget,
 };
-use crate::store::Store;
+use crate::model::store::Store;
 use syntax::ast::Generic;
 use syntax::program::Method;
 use syntax::program::MethodOrigin;
