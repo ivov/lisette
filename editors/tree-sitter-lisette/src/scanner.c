@@ -48,8 +48,7 @@ static inline bool scan_string_content(TSLexer *lexer) {
 
 // Scan format string text content: everything up to {, }, ", or backslash
 // Handles {{ and }} as escaped braces (they become part of the text content)
-static inline bool scan_format_string_content(TSLexer *lexer) {
-    bool has_content = false;
+static inline bool scan_format_string_content(TSLexer *lexer, bool has_content) {
     for (;;) {
         if (lexer->eof(lexer)) {
             break;
@@ -327,21 +326,21 @@ static bool peek_through_interpolation(TSLexer *lexer, int depth);
 
 // Skips a quoted span. allow_escapes is false for backticks (Go raw-string semantics).
 static bool skip_past_quoted(TSLexer *lexer, int32_t delim, bool allow_escapes) {
-    skip(lexer); // opening delim
+    advance(lexer); // opening delim
     while (!lexer->eof(lexer)) {
         int32_t c = lexer->lookahead;
         if (c == '\n') return false;
         if (allow_escapes && c == '\\') {
-            skip(lexer);
+            advance(lexer);
             if (lexer->eof(lexer)) return false;
-            skip(lexer);
+            advance(lexer);
             continue;
         }
         if (c == delim) {
-            skip(lexer);
+            advance(lexer);
             return true;
         }
-        skip(lexer);
+        advance(lexer);
     }
     return false;
 }
@@ -352,30 +351,30 @@ static bool skip_past_fstring_body(TSLexer *lexer, int depth) {
         int32_t c = lexer->lookahead;
         if (c == '\n') return false;
         if (c == '\\') {
-            skip(lexer);
+            advance(lexer);
             if (lexer->eof(lexer)) return false;
-            skip(lexer);
+            advance(lexer);
             continue;
         }
         if (c == '{') {
-            skip(lexer);
+            advance(lexer);
             if (lexer->lookahead == '{') {
-                skip(lexer);
+                advance(lexer);
                 continue;
             }
             if (!peek_through_interpolation(lexer, depth + 1)) return false;
             continue;
         }
         if (c == '}') {
-            skip(lexer);
-            if (lexer->lookahead == '}') skip(lexer);
+            advance(lexer);
+            if (lexer->lookahead == '}') advance(lexer);
             continue;
         }
         if (c == '"') {
-            skip(lexer);
+            advance(lexer);
             return true;
         }
-        skip(lexer);
+        advance(lexer);
     }
     return false;
 }
@@ -389,8 +388,8 @@ static bool peek_through_interpolation(TSLexer *lexer, int depth) {
         int32_t c = lexer->lookahead;
 
         if (c == '\n') return false;
-        if (c == '{') { brace_depth++; skip(lexer); continue; }
-        if (c == '}') { brace_depth--; skip(lexer); continue; }
+        if (c == '{') { brace_depth++; advance(lexer); continue; }
+        if (c == '}') { brace_depth--; advance(lexer); continue; }
         if (c == '"' || c == '\'') {
             if (!skip_past_quoted(lexer, c, true)) return false;
             continue;
@@ -400,35 +399,38 @@ static bool peek_through_interpolation(TSLexer *lexer, int depth) {
             continue;
         }
         if (c == 'f') {
-            skip(lexer);
+            advance(lexer);
             if (lexer->lookahead == '"') {
-                skip(lexer); // opening "
+                advance(lexer); // opening "
                 if (!skip_past_fstring_body(lexer, depth)) return false;
             }
             continue;
         }
         if (c == '\\') {
-            skip(lexer);
+            advance(lexer);
             if (lexer->eof(lexer)) return false;
-            skip(lexer);
+            advance(lexer);
             continue;
         }
         if (c == '/') {
-            skip(lexer);
+            advance(lexer);
             if (lexer->lookahead == '/') return false;
             continue;
         }
-        skip(lexer);
+        advance(lexer);
     }
     return true;
 }
 
-// Refuses `{` when the body would span newlines, mirroring the Lisette compiler's
-// `lex.format_string_multiline_interpolation` rejection.
-static inline bool scan_interpolation_open(TSLexer *lexer) {
-    if (lexer->lookahead != '{') return false;
+// Scans `{{` as format string content. Refuses `{` when the body would span newlines,
+// mirroring the Lisette compiler's `lex.format_string_multiline_interpolation` rejection.
+static inline bool scan_format_string_open_brace(TSLexer *lexer, bool content_valid) {
     advance(lexer);
-    if (lexer->lookahead == '{') return false; // {{ is an escaped brace, not interpolation
+    if (lexer->lookahead == '{') {
+        if (!content_valid) return false;
+        advance(lexer);
+        return scan_format_string_content(lexer, true);
+    }
     lexer->mark_end(lexer);
     if (!peek_through_interpolation(lexer, 1)) return false;
     lexer->result_symbol = INTERPOLATION_OPEN;
@@ -460,13 +462,15 @@ bool tree_sitter_lisette_external_scanner_scan(
 
     // Try INTERPOLATION_OPEN before FORMAT_STRING_CONTENT — at a bare `{` the
     // latter would return false and starve the dispatch of a chance to emit `{`.
+    bool format_string_content_valid =
+        valid_symbols[FORMAT_STRING_CONTENT] && !valid_symbols[FLOAT_LITERAL];
+
     if (valid_symbols[INTERPOLATION_OPEN] && lexer->lookahead == '{') {
-        if (scan_interpolation_open(lexer)) return true;
-        // Fall through for the `{{` case so format_string_content can consume the escape.
+        return scan_format_string_open_brace(lexer, format_string_content_valid);
     }
 
-    if (valid_symbols[FORMAT_STRING_CONTENT] && !valid_symbols[FLOAT_LITERAL]) {
-        return scan_format_string_content(lexer);
+    if (format_string_content_valid) {
+        return scan_format_string_content(lexer, false);
     }
 
     // ASI must run before whitespace is consumed (it needs to detect newlines).
