@@ -1,7 +1,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use semantics::checker::promotion::{self, MemberKind, Resolution};
 use semantics::facts::Selections;
+use semantics::promotion::{self, MemberKind, Resolution};
 use semantics::store::Store;
 use syntax::ast::{
     Annotation, Attribute, ConstructorPatternResolution, Expression, Pattern, SelectArm, Span,

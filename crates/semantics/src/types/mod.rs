@@ -1,4 +1,5 @@
 pub mod bounds;
-pub(crate) mod comparability;
+pub mod comparability;
+pub mod promotion;
 pub(crate) mod sealing;
 pub mod zero;

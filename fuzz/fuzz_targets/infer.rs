@@ -1,7 +1,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use lisette_semantics::checker::TaskState;
+use lisette_semantics::TaskState;
 use lisette_semantics::store::Store;
 use lisette_syntax::program::File;
 use std::sync::OnceLock;

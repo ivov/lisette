@@ -19,6 +19,11 @@ use syntax::types::{AliasPeeled, CompoundKind, SimpleKind, Symbol, Type};
 pub use crate::model::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
 pub use syntax::ENTRY_PACKAGE_ID;
 pub const ENTRY_FILE_ID: u32 = 0;
+pub(crate) const PRELUDE_FILE_ID: u32 = 1;
+
+/// Synthetic, internal package id. The `**` prefix is reserved: imports beginning with
+/// it are rejected during package-graph processing, so no user package can collide here.
+pub(crate) const TEST_PRELUDE_PACKAGE_ID: &str = "**test_prelude";
 
 pub struct PackageMetadataMut<'a> {
     pub definitions: &'a mut DenseMap<Symbol, Definition>,

@@ -1,17 +1,20 @@
-mod analysis;
-pub mod cache;
-pub mod checker;
-pub(crate) mod diagnostics;
+mod declare;
+mod driver;
+mod finish;
+mod infer;
 mod input;
 mod model;
-pub mod package_graph;
-pub mod prelude;
+mod task;
 mod types;
 
-pub use analysis::{GoPackageSources, InferenceOutput, PARALLEL_THRESHOLD, run_inference};
+pub use driver::{
+    GoPackageSources, InferenceOutput, PARALLEL_THRESHOLD, cache, package_graph, prelude,
+    run_inference,
+};
 pub use input::{
     AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, GoTypedef, ProjectKind, RecoverTarget,
     loader, path,
 };
 pub use model::{facts, store};
-pub use types::{bounds, zero};
+pub use task::{TaskState, TypeEnv};
+pub use types::{bounds, comparability, promotion, zero};

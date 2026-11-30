@@ -3,8 +3,7 @@ use rustc_hash::FxHashMap;
 use semantics::loader::Loader;
 use semantics::loader::ParseMode;
 use semantics::{
-    GoPackageSources, GoTypedef,
-    checker::TaskState,
+    GoPackageSources, GoTypedef, TaskState,
     package_graph::Roots,
     package_graph::{PackageGraphOptions, build_package_graph},
 };

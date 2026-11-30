@@ -1,0 +1,115 @@
+use syntax::ast::{BindingKind, Expression, Span};
+use syntax::program::PRELUDE_PACKAGE_ID;
+
+use crate::infer::core::context::InferCtx;
+use crate::input::loader;
+use crate::model::facts::BindingOrigin;
+
+impl InferCtx<'_> {
+    pub(crate) fn check_binding_shadows_import(
+        &mut self,
+        name: &str,
+        span: Span,
+        is_typedef: bool,
+    ) {
+        if !is_typedef
+            && name != PRELUDE_PACKAGE_ID
+            && let Some(import_path) = self.imports.package_id(name)
+        {
+            self.sink.push(diagnostics::infer::name_shadows_import(
+                name,
+                loader::import_display_name(import_path),
+                span,
+            ));
+        }
+    }
+
+    pub(crate) fn register_block_local_items(&mut self, items: &mut [Expression]) {
+        for item in items {
+            match item {
+                Expression::Const { .. } => self.register_block_local_const(item),
+                Expression::Function { .. } => self.register_block_local_fn(item),
+                _ => {}
+            }
+        }
+    }
+
+    fn register_block_local_const(&mut self, item: &mut Expression) {
+        let store = self.store;
+        let Expression::Const {
+            binding,
+            identifier,
+            identifier_span,
+            annotation,
+            expression,
+            span,
+            ..
+        } = item
+        else {
+            return;
+        };
+
+        self.check_binding_shadows_import(identifier, *identifier_span, self.is_d_lis(store));
+
+        let qualified_name = self.qualify_name(identifier);
+        let is_duplicate = self.scopes.lookup_const(identifier)
+            || self.is_const_name(store, qualified_name.as_str());
+        if is_duplicate && self.is_lis(store) {
+            self.sink.push(diagnostics::infer::duplicate_definition(
+                "constant",
+                identifier,
+                *identifier_span,
+            ));
+            return;
+        }
+
+        let const_ty = self.without_diagnostics(|this| {
+            if let Some(annotation) = annotation {
+                this.convert_to_type(store, annotation, span)
+            } else {
+                expression
+                    .value()
+                    .and_then(|value| this.type_from_literal_expression(value))
+                    .unwrap_or_else(|| this.new_type_var())
+            }
+        });
+
+        let id = self.facts.add_binding(
+            identifier.to_string(),
+            *identifier_span,
+            BindingKind::Const,
+            BindingOrigin::Name {
+                in_typedef: false,
+                shorthand_field: false,
+            },
+            None,
+        );
+        *binding = Some(id);
+        self.scopes
+            .current_mut()
+            .insert_const(identifier.to_string(), const_ty, id);
+    }
+
+    fn register_block_local_fn(&mut self, item: &Expression) {
+        let Expression::Function {
+            name,
+            generics,
+            params,
+            return_annotation,
+            span,
+            ..
+        } = item
+        else {
+            return;
+        };
+
+        let store = self.store;
+        let fn_ty = self.without_diagnostics(|this| {
+            let mut generics = generics.clone();
+            this.extract_signature_parts(store, &mut generics, params, return_annotation, span)
+        });
+
+        let scope = self.scopes.current_mut();
+        scope.insert_value(name.to_string(), fn_ty);
+    }
+}

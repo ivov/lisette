@@ -192,11 +192,11 @@ fn non_test_code(text: &str) -> &str {
 #[test]
 fn package_definitions_are_inserted_by_one_owner() {
     let allowed = [
-        ("crates/semantics/src/checker/registration/mod.rs", 2),
-        ("crates/semantics/src/checker/registration/methods.rs", 1),
-        ("crates/semantics/src/checker/registration/types.rs", 1),
-        ("crates/semantics/src/checker/registration/iterate.rs", 1),
-        ("crates/semantics/src/cache/types.rs", 1),
+        ("crates/semantics/src/declare/mod.rs", 2),
+        ("crates/semantics/src/declare/methods.rs", 1),
+        ("crates/semantics/src/declare/types.rs", 1),
+        ("crates/semantics/src/declare/iterate.rs", 1),
+        ("crates/semantics/src/driver/cache/types.rs", 1),
     ];
     let mut found = Vec::new();
     for (path, text) in source_files("crates/semantics/src") {

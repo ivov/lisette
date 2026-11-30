@@ -1,5 +1,5 @@
 use crate::protocol::*;
-use semantics::checker::promotion::{self, MemberKind};
+use semantics::promotion::{self, MemberKind};
 use syntax::ast::{Expression, IdentifierResolution};
 use syntax::attributes::{AttributeInfo, AttributeTarget, attributes_for};
 use syntax::lex::{Lexer, Token, TokenKind as Tk};

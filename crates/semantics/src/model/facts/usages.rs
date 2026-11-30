@@ -2,7 +2,7 @@ use std::{collections::hash_map, iter::Flatten, mem};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::Usage;
+use crate::model::facts::Usage;
 
 /// Task-owned usage production. Each set contains only usages from its file.
 /// Merging a previously unseen file transfers its allocation intact.

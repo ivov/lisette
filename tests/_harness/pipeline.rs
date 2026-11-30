@@ -2,7 +2,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::program::{CheckedBodies, GoMethodPolicy, is_go_import, strip_go_prefix};
 
 use diagnostics::LisetteDiagnostic;
-use semantics::checker::TaskState;
+use semantics::TaskState;
 use semantics::store::Store;
 use semantics::{GoPackageSources, GoTypedef};
 use std::mem;

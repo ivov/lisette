@@ -1,3 +1,4 @@
+pub(crate) mod diagnostics;
 pub mod loader;
 pub mod path;
 
