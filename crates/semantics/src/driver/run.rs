@@ -95,7 +95,7 @@ fn infer_file(mut ctx: InferCtx<'_>, package_id: &str, file: RegistrationFile) -
                 folder.freeze_facts(&mut state.facts);
                 let items = folder.freeze_items(inferred_items);
                 if folder.mentions_unspellable_type() {
-                    state.facts.files_with_unspellable_types.insert(file_id);
+                    state.facts.mark_unspellable_types(file_id);
                 }
                 items
             };

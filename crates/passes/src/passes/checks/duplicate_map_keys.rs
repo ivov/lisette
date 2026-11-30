@@ -8,7 +8,7 @@ use syntax::program::{CallOperation, NativeTypeKind};
 use crate::passes::walk::NodeCtx;
 
 pub(crate) fn check(expression: &Expression, ctx: &NodeCtx) {
-    let Some(entries) = map_from_entries(expression, &ctx.facts.selections) else {
+    let Some(entries) = map_from_entries(expression, ctx.facts.selections()) else {
         return;
     };
 

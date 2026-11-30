@@ -62,7 +62,7 @@ pub fn check_out_of_domain_value(expression: &Expression, ctx: &mut NodeCtx) {
 
         Expression::Call { args, ty, .. }
             if matches!(
-                ctx.facts.selections.call_operation(expression),
+                ctx.facts.selections().call_operation(expression),
                 Some(CallOperation::TupleStructConstructor { .. })
             ) =>
         {

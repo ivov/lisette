@@ -170,10 +170,8 @@ impl CompiledTest {
             go_test_mode,
             extra_go_typedefs,
         } = self;
-        let InferredTestFile {
-            mut store,
-            mut checker,
-        } = infer_test_file(&source, ast, &extra_go_typedefs);
+        let InferredTestFile { mut store, checker } =
+            infer_test_file(&source, ast, &extra_go_typedefs);
 
         let (
             typed_ast,
@@ -230,9 +228,9 @@ impl CompiledTest {
                 .collect();
 
             let bindings = passes::emit_bindings(&checker.facts);
-            let files_with_unspellable_types =
-                mem::take(&mut checker.facts.files_with_unspellable_types);
-            let checked_bodies = checker.facts.checked_bodies.publish();
+            let retained = checker.facts.into_retained();
+            let files_with_unspellable_types = retained.files_with_unspellable_types;
+            let checked_bodies = retained.checked_bodies;
 
             let equality_index = mem::take(&mut store.equality_index);
             let go_package_names = store.go_package_names.clone();

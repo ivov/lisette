@@ -215,9 +215,7 @@ impl InferCtx<'_> {
         });
 
         let id = self.fresh_expression_id();
-        self.facts
-            .checked_bodies
-            .insert_iterable_kind(id, iterable_kind);
+        self.facts.add_iterable_kind(id, iterable_kind);
         Expression::For {
             id,
             binding: Box::new(new_binding),
@@ -267,9 +265,11 @@ impl InferCtx<'_> {
         let dead_write = writes
             .iter()
             .find(|write| !reads.iter().any(|read| observes(read, write)));
-        if let Some(write) = dead_write {
+        if let Some(write) = dead_write
+            && let Some(binding) = self.state.facts.binding(binding_id)
+        {
             let diagnostic = diagnostics::infer::loop_copy_write(
-                &self.state.facts.bindings[&binding_id].name,
+                &binding.name,
                 inference.collection.as_deref(),
                 *write,
             );

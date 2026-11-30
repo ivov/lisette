@@ -101,7 +101,7 @@ fn plain_assignment(item: &Expression) -> Option<(&Expression, &Expression)> {
 
 fn is_mutable(id: BindingId, ctx: &NodeCtx) -> bool {
     ctx.facts
-        .bindings
+        .bindings()
         .get(&id)
         .is_some_and(|binding| binding.kind.is_mutable())
 }

@@ -52,7 +52,7 @@ fn flag_calls(expression: &Expression, ctx: &NodeCtx) {
         span,
         ..
     } = expression
-        && let Some(operation) = ctx.facts.selections.call_operation(expression)
+        && let Some(operation) = ctx.facts.selections().call_operation(expression)
         && *operation != CallOperation::Unavailable
         && !constructs_value(callee, operation, ctx.store)
     {

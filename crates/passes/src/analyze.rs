@@ -10,7 +10,7 @@ use syntax::program::{EmitInput, UnusedImports, is_go_import, is_internal_packag
 
 use semantics::AnalyzeInput;
 use semantics::cache::{EmitStamp, save_package_cache};
-use semantics::facts::{BindingFact, UsageIndex};
+use semantics::facts::{BindingFact, RetainedFacts, UsageIndex};
 use semantics::package_graph::DependencyGraph;
 use semantics::store::{ENTRY_FILE_ID, ENTRY_PACKAGE_ID};
 use semantics::{InferenceOutput, PARALLEL_THRESHOLD, run_inference};
@@ -138,8 +138,12 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
         passes::run(&store, &facts, &sink, lint_mode, unused_item_reporting)
     };
     let emit_bindings = passes::emit_bindings(&facts);
-    let bindings = facts.bindings;
-    let usages = facts.usages.freeze();
+    let RetainedFacts {
+        bindings,
+        usages,
+        checked_bodies,
+        files_with_unspellable_types,
+    } = facts.into_retained();
 
     // Canonicalize diagnostic order so the output is stable regardless of
     // phase ordering, FxHashMap iteration, or parallel inference scheduling.
@@ -260,7 +264,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
     Analysis {
         dependencies,
         emit_input: EmitInput {
-            checked_bodies: facts.checked_bodies.publish(),
+            checked_bodies,
             files,
             definitions,
             entry_package_id: ENTRY_PACKAGE_ID.to_string(),
@@ -271,7 +275,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
             test_index: store.test_index,
             go_package_names: store.go_package_names,
             go_package_ids,
-            files_with_unspellable_types: facts.files_with_unspellable_types,
+            files_with_unspellable_types,
             go_method_policy,
         },
         emit_stamps,

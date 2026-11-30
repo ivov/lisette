@@ -85,18 +85,15 @@ impl InferCtx<'_> {
         }
         let package_id = self.cursor.package_id().to_string();
         let available_bounds = self.visible_parameter_bounds();
-        self.facts
-            .deferred
-            .generic_bounds
-            .push(GenericBoundObligation {
-                argument: bound.argument,
-                required: bound.required,
-                span,
-                package_id,
-                param_name: bound.parameter_name,
-                available_bounds,
-                origin: origin.clone(),
-            });
+        self.facts.defer_generic_bound(GenericBoundObligation {
+            argument: bound.argument,
+            required: bound.required,
+            span,
+            package_id,
+            param_name: bound.parameter_name,
+            available_bounds,
+            origin: origin.clone(),
+        });
     }
 }
 

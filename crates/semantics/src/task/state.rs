@@ -261,7 +261,7 @@ impl TaskState {
 
     pub(crate) fn into_output(mut self) -> TaskOutput {
         self.pending.freeze(&self.env);
-        self.facts.deferred.visit_types_mut(|ty| {
+        self.facts.visit_deferred_types_mut(|ty| {
             self.env.resolve_in_place(ty);
         });
         let Self {

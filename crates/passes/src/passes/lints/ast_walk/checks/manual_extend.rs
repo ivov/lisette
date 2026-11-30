@@ -24,12 +24,12 @@ pub fn check_manual_extend(expression: &Expression, ctx: &NodeCtx) {
     }
 
     for (index, item) in items.iter().enumerate() {
-        let Some(accumulator) = fresh_slice_declaration(item, &ctx.facts.selections) else {
+        let Some(accumulator) = fresh_slice_declaration(item, ctx.facts.selections()) else {
             continue;
         };
         for later in &items[index + 1..] {
             if let Some((span, iterable)) =
-                extending_loop(later, &accumulator, &ctx.facts.selections)
+                extending_loop(later, &accumulator, ctx.facts.selections())
             {
                 report(span, accumulator.name, iterable, ctx);
                 break;

@@ -932,7 +932,7 @@ impl InferCtx<'_> {
     }
 
     fn rejected_pattern(&mut self, span: Span) -> Pattern {
-        self.facts.pattern_error_spans.insert(span);
+        self.facts.add_pattern_error_span(span);
         Pattern::WildCard { span }
     }
 
@@ -1207,7 +1207,7 @@ impl InferCtx<'_> {
                                 &missing_in_alt,
                                 &missing_in_first,
                             ));
-                        this.facts.pattern_error_spans.insert(span);
+                        this.facts.add_pattern_error_span(span);
                         only_in_later_alternatives.extend(
                             alt_bindings
                                 .iter()

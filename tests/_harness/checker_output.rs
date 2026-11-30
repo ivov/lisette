@@ -38,16 +38,16 @@ pub fn checker_output(source: &str) -> String {
     }
     printer.section(&mut out, "types", types);
 
-    let checked = facts.checked_bodies.clone().publish().debug_lines();
+    let checked = facts.checked_bodies().clone().publish().debug_lines();
     printer.section(&mut out, "checked", checked);
 
     let bindings = facts
-        .bindings
+        .bindings()
         .values()
         .map(|binding| {
             let hides = binding
                 .hides
-                .and_then(|id| facts.bindings.get(&id))
+                .and_then(|id| facts.bindings().get(&id))
                 .map(|hidden| printer.span(&hidden.span));
             format!(
                 "{} {} kind={:?} used={} mutation={:?} origin={:?} shadows={:?} hides={hides:?}",
@@ -63,30 +63,30 @@ pub fn checker_output(source: &str) -> String {
         .collect();
     printer.section(&mut out, "bindings", bindings);
 
-    printer.debug_section(&mut out, "usages", facts.usages.in_file(TEST_FILE_ID));
-    printer.debug_section(&mut out, "dead_code", &facts.dead_code);
-    printer.debug_section(&mut out, "overused_references", &facts.overused_references);
+    printer.debug_section(&mut out, "usages", facts.usages().in_file(TEST_FILE_ID));
+    printer.debug_section(&mut out, "dead_code", facts.dead_code());
+    printer.debug_section(&mut out, "overused_references", facts.overused_references());
     printer.debug_section(
         &mut out,
         "always_failing_try_blocks",
-        &facts.always_failing_try_blocks,
+        facts.always_failing_try_blocks(),
     );
     printer.debug_section(
         &mut out,
         "expression_only_fstrings",
-        &facts.expression_only_fstrings,
+        facts.expression_only_fstrings(),
     );
     printer.debug_section(
         &mut out,
         "redundant_pipeline_placeholders",
-        &facts.redundant_pipeline_placeholders,
+        facts.redundant_pipeline_placeholders(),
     );
-    printer.debug_section(&mut out, "unprefixed_fstrings", &facts.unprefixed_fstrings);
+    printer.debug_section(&mut out, "unprefixed_fstrings", facts.unprefixed_fstrings());
     printer.debug_section(
         &mut out,
         "interface_satisfied_methods",
         facts
-            .interface_satisfied_methods
+            .interface_satisfied_methods()
             .iter()
             .flat_map(|(package, methods)| {
                 methods.iter().flat_map(move |(method, satisfactions)| {
@@ -100,22 +100,22 @@ pub fn checker_output(source: &str) -> String {
         &mut out,
         "suggested_names",
         facts
-            .suggested_names
+            .suggested_names()
             .iter()
             .flat_map(|(scope, names)| names.iter().map(move |name| (scope, name))),
     );
-    printer.debug_section(&mut out, "pattern_error_spans", &facts.pattern_error_spans);
-    printer.debug_section(&mut out, "type_error_spans", &facts.type_error_spans);
-    printer.debug_section(&mut out, "function_spans", &facts.function_spans);
+    printer.debug_section(&mut out, "pattern_error_spans", facts.pattern_error_spans());
+    printer.debug_section(&mut out, "type_error_spans", facts.type_error_spans());
+    printer.debug_section(&mut out, "function_spans", facts.function_spans());
     printer.debug_section(
         &mut out,
         "files_with_unspellable_types",
-        &facts.files_with_unspellable_types,
+        facts.files_with_unspellable_types(),
     );
     printer.debug_section(
         &mut out,
         "lambdas_in_go_function_slots",
-        &facts.lambdas_in_go_function_slots,
+        facts.lambdas_in_go_function_slots(),
     );
 
     let diagnostics = checker

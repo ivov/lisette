@@ -14,7 +14,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::core::equality;
 use crate::infer::core::unify::{are_go_type_aliases, simple_kinds_are_go_aliases};
 use crate::input::diagnostics::report_internal_error;
-use crate::model::facts::{GenericBoundOrigin, ValueUseObligation};
+use crate::model::facts::{GenericBoundOrigin, ValueUseObligation, ValueUseObligations};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 
@@ -24,10 +24,16 @@ use crate::infer::core::obligations::{
 
 /// Turn the frozen obligations of one file into published adaptations, once every value use passes the check.
 pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], file_id: u32) {
-    let obligations = mem::take(&mut ctx.facts.value_uses.uses);
-    let callees = mem::take(&mut ctx.facts.value_uses.callees);
-    let receivers = mem::take(&mut ctx.facts.value_uses.receivers);
-    ctx.facts.value_uses.selected_witnesses.clear();
+    let ValueUseObligations {
+        uses: obligations,
+        callees,
+        receivers,
+        selected_witnesses: _,
+        implicit_units,
+        operand_conversions,
+        struct_literals,
+        field_selections,
+    } = ctx.facts.take_value_uses();
     let mut finalizer = Finalizer {
         store: ctx.store,
         obligations: FxHashMap::with_capacity_and_hasher(obligations.len(), Default::default()),
@@ -44,7 +50,7 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
         discards_next: false,
         lambdas_in_go_function_slots: Vec::new(),
         keeps_uses: ctx.state.keeps_all_checked_bodies
-            || ctx.facts.files_with_unspellable_types.contains(&file_id),
+            || ctx.facts.files_with_unspellable_types().contains(&file_id),
     };
     for obligation in obligations {
         let key = obligation.key;
@@ -68,16 +74,16 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
         keeps_uses,
         ..
     } = finalizer;
-    for (if_let, unit) in mem::take(&mut ctx.facts.value_uses.implicit_units) {
+    for (if_let, unit) in implicit_units {
         bodies.insert_implicit_unit(if_let, unit);
     }
-    for (binary, conversion) in mem::take(&mut ctx.facts.value_uses.operand_conversions) {
+    for (binary, conversion) in operand_conversions {
         bodies.insert_operand_conversion(binary, conversion);
     }
-    for (literal, record) in mem::take(&mut ctx.facts.value_uses.struct_literals) {
+    for (literal, record) in struct_literals {
         bodies.insert_struct_literal(literal, record);
     }
-    for (key, selection) in mem::take(&mut ctx.facts.value_uses.field_selections) {
+    for (key, selection) in field_selections {
         bodies.insert_field_selection(key, selection);
     }
     let mut equalities = Vec::new();
@@ -91,17 +97,12 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
         );
     }
     for (expression, recipe) in equalities {
-        ctx.facts
-            .selections
-            .equalities
-            .insert(expression, recipe.clone());
+        ctx.facts.add_selected_equality(expression, recipe.clone());
         bodies.insert_equality(expression, recipe);
     }
     for (key, callee) in bodies.records().callees() {
         ctx.facts
-            .selections
-            .operations
-            .insert(key.expression(), callee.operation.clone());
+            .add_selected_operation(key.expression(), callee.operation.clone());
     }
     let has_errors = ctx
         .sink
@@ -111,10 +112,9 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
     }
     if failures.is_empty() && mismatches.is_empty() && uninferred.is_empty() {
         ctx.facts
-            .lambdas_in_go_function_slots
-            .extend(lambdas_in_go_function_slots);
+            .add_lambdas_in_go_function_slots(lambdas_in_go_function_slots);
         if keeps_uses {
-            ctx.facts.checked_bodies.merge(bodies);
+            ctx.facts.merge_checked_bodies(bodies);
         }
     }
     let mut reported_variables = if uninferred.is_empty() {
@@ -154,7 +154,7 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
 
 fn deferred_variables(ctx: &InferCtx<'_>) -> FxHashSet<TypeVarId> {
     let package_id = ctx.cursor.package_id();
-    let deferred = &ctx.facts.deferred;
+    let deferred = ctx.facts.deferred_checks();
     let bounds = deferred
         .generic_bounds
         .iter()

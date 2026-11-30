@@ -293,7 +293,7 @@ pub(crate) fn run(store: &Store, facts: &Facts) -> Vec<LisetteDiagnostic> {
     let older = OlderApis {
         deprecated,
         superseded,
-        usages: &facts.usages,
+        usages: facts.usages(),
     };
 
     let mut packages: Vec<&Package> = store

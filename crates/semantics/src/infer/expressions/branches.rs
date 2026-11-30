@@ -374,9 +374,7 @@ impl InferCtx<'_> {
         let id = self.fresh_expression_id();
         if else_span.is_none() {
             self.facts
-                .value_uses
-                .implicit_units
-                .push((id, wildcard_arm.expression.id()));
+                .add_implicit_unit(id, wildcard_arm.expression.id());
         }
         Expression::IfLet {
             id,

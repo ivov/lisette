@@ -699,11 +699,7 @@ impl<'a> InferCtx<'a> {
         } = &mut **state;
 
         let mut delta = Facts::new(facts.allocator());
-        delta.bindings.extend(
-            scopes
-                .binding_ids()
-                .filter_map(|id| facts.bindings.get(&id).map(|fact| (id, fact.clone()))),
-        );
+        delta.copy_bindings(facts, scopes.binding_ids());
         let mut saved_task = TaskState {
             env: Default::default(),
             scopes: scopes.clone(),
@@ -920,13 +916,13 @@ mod tests {
             .push(diagnostics::LisetteDiagnostic::error("before"));
         let before = format!("{:?}", context.facts);
         context.probe(|context| {
-            assert_eq!(context.facts.bindings[&binding].name, "value");
-            assert!(!context.facts.bindings[&binding].used);
+            assert_eq!(context.facts.binding(binding).unwrap().name, "value");
+            assert!(!context.facts.binding(binding).unwrap().used);
             context.facts.mark_used(binding);
-            assert!(context.facts.bindings[&binding].used);
+            assert!(context.facts.binding(binding).unwrap().used);
             context.facts.mark_mutated(binding);
             context.facts.add_usage(Span::dummy(), Span::dummy());
-            context.facts.function_spans.push(Span::dummy());
+            context.facts.add_function_span(Span::dummy());
             context.with_speculation(|context| {
                 context.facts.mark_method_used_for_interface(
                     "pkg".into(),

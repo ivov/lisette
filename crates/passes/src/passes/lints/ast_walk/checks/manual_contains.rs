@@ -49,7 +49,7 @@ pub fn check_manual_contains(expression: &Expression, ctx: &NodeCtx) {
     }
 
     // A checker-rejected `==` is no membership test and could not become `contains`.
-    if ctx.facts.type_error_spans.contains(comparison_span) {
+    if ctx.facts.type_error_spans().contains(comparison_span) {
         return;
     }
 

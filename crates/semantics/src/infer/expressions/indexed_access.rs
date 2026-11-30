@@ -141,9 +141,7 @@ impl InferCtx<'_> {
             }
             (Some(peeled), IndexKind::Slice) => {
                 if let Some(kind) = RangeKind::of(&peeled) {
-                    self.facts
-                        .checked_bodies
-                        .insert_range_kind(index_expression.id(), kind);
+                    self.facts.add_range_kind(index_expression.id(), kind);
                 }
                 if let Some(bound_ty) = peeled.get_type_params().and_then(|p| p.first()) {
                     let int_ty = Type::int();

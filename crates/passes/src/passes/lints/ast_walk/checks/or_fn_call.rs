@@ -52,7 +52,7 @@ pub fn check_or_fn_call(expression: &Expression, ctx: &NodeCtx) {
         return;
     }
 
-    if !does_real_work(eager_argument, &ctx.facts.selections) {
+    if !does_real_work(eager_argument, ctx.facts.selections()) {
         return;
     }
 

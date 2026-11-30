@@ -1,19 +1,21 @@
 use syntax::collections::DenseMap;
 use syntax::program::{
-    CallOperation, CheckedBodiesBuilder, CheckedCallee, CheckedStructLiteral, ConformanceIndex,
-    ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection, ReceiverCoercion, ValueUseKey,
+    CallOperation, CheckedBodies, CheckedBodiesBuilder, CheckedCallee, CheckedStructLiteral,
+    ConformanceIndex, ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection,
+    ReceiverCoercion, ValueUseKey,
 };
 mod usages;
 pub use usages::{UsageFacts, UsageIndex};
 
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::mem;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use syntax::EcoString;
 use syntax::ast::{BindingId, BindingKind, DeadCodeCause, Expression, ExpressionId, Span};
-use syntax::program::{BindingMutation, OperandConversion};
-use syntax::types::Type;
+use syntax::program::{BindingMutation, Definition, OperandConversion};
+use syntax::types::{IterableKind, RangeKind, Type};
 
 #[derive(Debug, Default)]
 pub struct BindingIdAllocator {
@@ -34,45 +36,52 @@ impl BindingIdAllocator {
     }
 }
 
+pub struct RetainedFacts {
+    pub bindings: DenseMap<BindingId, BindingFact>,
+    pub usages: UsageIndex,
+    pub checked_bodies: CheckedBodies,
+    pub files_with_unspellable_types: FxHashSet<u32>,
+}
+
 #[derive(Debug)]
 pub struct Facts {
     allocator: Arc<BindingIdAllocator>,
 
     // Retained after analysis for editor tooling.
-    pub bindings: DenseMap<BindingId, BindingFact>,
-    pub usages: UsageFacts,
-    pub conformances: ConformanceIndex,
-    pub checked_bodies: CheckedBodiesBuilder,
-    pub selections: Selections,
+    bindings: DenseMap<BindingId, BindingFact>,
+    usages: UsageFacts,
+    conformances: ConformanceIndex,
+    checked_bodies: CheckedBodiesBuilder,
+    selections: Selections,
 
     /// Value uses of the file under inference, finalized when it is frozen.
-    pub(crate) value_uses: ValueUseObligations,
+    value_uses: ValueUseObligations,
 
-    pub dead_code: Vec<DeadCodeFact>,
-    pub overused_references: Vec<OverusedReferenceFact>,
-    pub always_failing_try_blocks: Vec<Span>,
-    pub expression_only_fstrings: Vec<ExpressionOnlyFstringFact>,
-    pub redundant_pipeline_placeholders: Vec<Span>,
-    pub unprefixed_fstrings: Vec<UnprefixedFstringFact>,
-    pub interface_satisfied_methods: FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>>,
+    dead_code: Vec<DeadCodeFact>,
+    overused_references: Vec<OverusedReferenceFact>,
+    always_failing_try_blocks: Vec<Span>,
+    expression_only_fstrings: Vec<ExpressionOnlyFstringFact>,
+    redundant_pipeline_placeholders: Vec<Span>,
+    unprefixed_fstrings: Vec<UnprefixedFstringFact>,
+    interface_satisfied_methods: FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>>,
 
-    pub suggested_names: FxHashMap<String, FxHashSet<String>>,
+    suggested_names: FxHashMap<String, FxHashSet<String>>,
 
-    pub(crate) deferred: DeferredChecks,
+    deferred: DeferredChecks,
 
     /// Patterns the checker rejected. Pattern checks skip them.
-    pub pattern_error_spans: FxHashSet<Span>,
+    pattern_error_spans: FxHashSet<Span>,
 
     /// Spans of binary expressions the checker rejected, so lints can skip them.
-    pub type_error_spans: FxHashSet<Span>,
+    type_error_spans: FxHashSet<Span>,
 
     /// Span of every inferred function, so lints can attribute errors to
     /// the containing function.
-    pub function_spans: Vec<Span>,
+    function_spans: Vec<Span>,
 
-    pub files_with_unspellable_types: FxHashSet<u32>,
+    files_with_unspellable_types: FxHashSet<u32>,
 
-    pub lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
+    lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
 }
 
 #[derive(Debug, Default)]
@@ -489,6 +498,273 @@ impl Facts {
             .entry(package_id)
             .or_default()
             .insert(name);
+    }
+
+    pub(crate) fn copy_bindings(&mut self, from: &Facts, ids: impl IntoIterator<Item = BindingId>) {
+        self.bindings.extend(
+            ids.into_iter()
+                .filter_map(|id| from.bindings.get(&id).map(|fact| (id, fact.clone()))),
+        );
+    }
+
+    pub fn binding(&self, id: BindingId) -> Option<&BindingFact> {
+        self.bindings.get(&id)
+    }
+
+    pub fn bindings(&self) -> &DenseMap<BindingId, BindingFact> {
+        &self.bindings
+    }
+
+    pub fn usages(&self) -> &UsageFacts {
+        &self.usages
+    }
+
+    pub fn selections(&self) -> &Selections {
+        &self.selections
+    }
+
+    pub fn dead_code(&self) -> &[DeadCodeFact] {
+        &self.dead_code
+    }
+
+    pub fn overused_references(&self) -> &[OverusedReferenceFact] {
+        &self.overused_references
+    }
+
+    pub fn always_failing_try_blocks(&self) -> &[Span] {
+        &self.always_failing_try_blocks
+    }
+
+    pub fn expression_only_fstrings(&self) -> &[ExpressionOnlyFstringFact] {
+        &self.expression_only_fstrings
+    }
+
+    pub fn redundant_pipeline_placeholders(&self) -> &[Span] {
+        &self.redundant_pipeline_placeholders
+    }
+
+    pub fn unprefixed_fstrings(&self) -> &[UnprefixedFstringFact] {
+        &self.unprefixed_fstrings
+    }
+
+    pub fn interface_satisfied_methods(
+        &self,
+    ) -> &FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>> {
+        &self.interface_satisfied_methods
+    }
+
+    pub fn suggested_names(&self) -> &FxHashMap<String, FxHashSet<String>> {
+        &self.suggested_names
+    }
+
+    pub fn checked_bodies(&self) -> &CheckedBodiesBuilder {
+        &self.checked_bodies
+    }
+
+    pub fn pattern_error_spans(&self) -> &FxHashSet<Span> {
+        &self.pattern_error_spans
+    }
+
+    pub fn type_error_spans(&self) -> &FxHashSet<Span> {
+        &self.type_error_spans
+    }
+
+    pub fn function_spans(&self) -> &[Span] {
+        &self.function_spans
+    }
+
+    pub fn lambdas_in_go_function_slots(&self) -> &FxHashSet<ExpressionId> {
+        &self.lambdas_in_go_function_slots
+    }
+
+    pub fn into_retained(self) -> RetainedFacts {
+        RetainedFacts {
+            bindings: self.bindings,
+            usages: self.usages.freeze(),
+            checked_bodies: self.checked_bodies.publish(),
+            files_with_unspellable_types: self.files_with_unspellable_types,
+        }
+    }
+
+    pub(crate) fn mark_unspellable_types(&mut self, file_id: u32) {
+        self.files_with_unspellable_types.insert(file_id);
+    }
+
+    pub fn files_with_unspellable_types(&self) -> &FxHashSet<u32> {
+        &self.files_with_unspellable_types
+    }
+
+    pub(crate) fn add_type_error_span(&mut self, span: Span) {
+        self.type_error_spans.insert(span);
+    }
+
+    pub(crate) fn add_pattern_error_span(&mut self, span: Span) {
+        self.pattern_error_spans.insert(span);
+    }
+
+    pub(crate) fn defer_generic_call(&mut self, check: GenericCallCheck) {
+        self.deferred.generic_calls.push(check);
+    }
+
+    pub(crate) fn defer_generic_bound(&mut self, obligation: GenericBoundObligation) {
+        self.deferred.generic_bounds.push(obligation);
+    }
+
+    pub(crate) fn take_generic_bounds(&mut self) -> Vec<GenericBoundObligation> {
+        mem::take(&mut self.deferred.generic_bounds)
+    }
+
+    pub(crate) fn defer_empty_collection(&mut self, check: EmptyCollectionCheck) {
+        self.deferred.empty_collections.push(check);
+    }
+
+    pub(crate) fn defer_empty_literal(&mut self, check: EmptyLiteralCheck) {
+        self.deferred.empty_literals.push(check);
+    }
+
+    pub(crate) fn defer_slice_make(&mut self, check: SliceMakeCheck) {
+        self.deferred.slice_makes.push(check);
+    }
+
+    pub(crate) fn visit_deferred_types_mut(&mut self, visit: impl FnMut(&mut Type)) {
+        self.deferred.visit_types_mut(visit);
+    }
+
+    pub(crate) fn add_conformance<'d>(
+        &mut self,
+        witness: ConformanceWitness,
+        lookup: impl Fn(&str) -> Option<&'d Definition>,
+    ) {
+        self.conformances.insert(witness, lookup);
+    }
+
+    pub fn conformances(&self) -> &ConformanceIndex {
+        &self.conformances
+    }
+
+    pub(crate) fn visit_conformance_types_mut<'d>(
+        &mut self,
+        visit: impl FnMut(&mut Type),
+        lookup: impl Fn(&str) -> Option<&'d Definition>,
+    ) {
+        self.conformances.visit_types_mut(visit, lookup);
+    }
+
+    pub(crate) fn add_range_kind(&mut self, range: ExpressionId, kind: RangeKind) {
+        self.checked_bodies.insert_range_kind(range, kind);
+    }
+
+    pub(crate) fn add_iterable_kind(&mut self, for_loop: ExpressionId, kind: IterableKind) {
+        self.checked_bodies.insert_iterable_kind(for_loop, kind);
+    }
+
+    pub(crate) fn add_receiver_generics(
+        &mut self,
+        impl_block: ExpressionId,
+        generics: Vec<(EcoString, Vec<Type>)>,
+    ) {
+        self.checked_bodies
+            .insert_receiver_generics(impl_block, generics);
+    }
+
+    pub(crate) fn merge_checked_bodies(&mut self, bodies: CheckedBodiesBuilder) {
+        self.checked_bodies.merge(bodies);
+    }
+
+    pub(crate) fn add_selected_equality(
+        &mut self,
+        expression: ExpressionId,
+        recipe: EqualityRecipe,
+    ) {
+        self.selections.equalities.insert(expression, recipe);
+    }
+
+    pub(crate) fn add_selected_operation(
+        &mut self,
+        callee: ExpressionId,
+        operation: CallOperation,
+    ) {
+        self.selections.operations.insert(callee, operation);
+    }
+
+    pub(crate) fn add_lambdas_in_go_function_slots(
+        &mut self,
+        lambdas: impl IntoIterator<Item = ExpressionId>,
+    ) {
+        self.lambdas_in_go_function_slots.extend(lambdas);
+    }
+
+    pub(crate) fn add_value_use(&mut self, obligation: ValueUseObligation) {
+        self.value_uses.uses.push(obligation);
+    }
+
+    pub(crate) fn add_callee(&mut self, key: ValueUseKey, callee: CheckedCallee) {
+        self.value_uses.callees.push((key, callee));
+    }
+
+    pub(crate) fn add_receiver_change(&mut self, key: ValueUseKey, change: ReceiverCoercion) {
+        self.value_uses.receivers.push((key, change));
+    }
+
+    pub(crate) fn add_field_selection(&mut self, key: FieldKey, selection: FieldSelection) {
+        self.value_uses.field_selections.push((key, selection));
+    }
+
+    pub(crate) fn add_implicit_unit(&mut self, if_let: ExpressionId, unit: ExpressionId) {
+        self.value_uses.implicit_units.push((if_let, unit));
+    }
+
+    pub(crate) fn add_operand_conversion(
+        &mut self,
+        binary: ExpressionId,
+        conversion: OperandConversion,
+    ) {
+        self.value_uses
+            .operand_conversions
+            .push((binary, conversion));
+    }
+
+    pub(crate) fn add_struct_literal(
+        &mut self,
+        literal: ExpressionId,
+        record: CheckedStructLiteral,
+    ) {
+        self.value_uses.struct_literals.push((literal, record));
+    }
+
+    pub(crate) fn add_selected_witnesses(
+        &mut self,
+        witnesses: impl IntoIterator<Item = ConformanceWitness>,
+    ) {
+        self.value_uses.selected_witnesses.extend(witnesses);
+    }
+
+    pub(crate) fn selected_witness_count(&self) -> usize {
+        self.value_uses.selected_witnesses.len()
+    }
+
+    pub(crate) fn take_selected_witnesses_from(&mut self, start: usize) -> Vec<ConformanceWitness> {
+        self.value_uses.selected_witnesses.split_off(start)
+    }
+
+    pub(crate) fn attach_witnesses(
+        &mut self,
+        values: &[ValueUseKey],
+        witnesses: &[ConformanceWitness],
+    ) {
+        for obligation in &mut self.value_uses.uses {
+            if values.contains(&obligation.key) {
+                obligation.witnesses.extend_from_slice(witnesses);
+            }
+        }
+    }
+
+    pub(crate) fn take_value_uses(&mut self) -> ValueUseObligations {
+        mem::take(&mut self.value_uses)
+    }
+
+    pub(crate) fn visit_value_use_types_mut(&mut self, visit: impl FnMut(&mut Type)) {
+        self.value_uses.visit_types_mut(visit);
     }
 
     pub(crate) fn mark_method_used_for_interface(

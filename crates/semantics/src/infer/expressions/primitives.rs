@@ -287,7 +287,7 @@ impl InferCtx<'_> {
         } = checked;
         let ty = match kind {
             ReferenceKind::Collapsed => {
-                self.facts.value_uses.selected_witnesses.extend(witnesses);
+                self.facts.add_selected_witnesses(witnesses);
                 self.unify(expected_ty, &operand_ty, &span);
                 return operand;
             }
@@ -327,10 +327,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn finish_reference_value(&mut self, checked: CheckedReference) -> Expression {
-        self.facts
-            .value_uses
-            .selected_witnesses
-            .extend(checked.witnesses);
+        self.facts.add_selected_witnesses(checked.witnesses);
         checked.operand
     }
 
@@ -371,7 +368,7 @@ impl InferCtx<'_> {
                 }
             }
 
-            if let Some(binding_fact) = self.facts.bindings.get(&id) {
+            if let Some(binding_fact) = self.facts.binding(id) {
                 let definition_span = binding_fact.span;
                 self.facts.add_usage(span, definition_span);
             }
@@ -739,7 +736,7 @@ impl InferCtx<'_> {
             None
         };
         let binding_kind = binding_id
-            .and_then(|id| self.facts.bindings.get(&id))
+            .and_then(|id| self.facts.binding(id))
             .map(|b| b.kind);
         let is_const = self.is_const_var(store, var_name);
         let pointer_type = (!rhs_is_ref && var_name != "self" && !is_const)
@@ -767,7 +764,7 @@ impl InferCtx<'_> {
                 .get(&id)
                 .and_then(|binding| binding.as_let())
                 .is_some_and(|inference| inference.mutability.can_add_mut())
-            && let Some(declaration) = self.facts.bindings.get(&id).map(|b| b.span)
+            && let Some(declaration) = self.facts.binding(id).map(|b| b.span)
         {
             diagnostic = diagnostic.with_fix(diagnostics::Fix::new(
                 format!("Declare `{var_name}` mutable"),

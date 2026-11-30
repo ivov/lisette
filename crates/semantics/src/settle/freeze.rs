@@ -437,19 +437,17 @@ impl<'a> FreezeFolder<'a> {
     }
 
     pub fn freeze_facts(&self, facts: &mut Facts) {
-        facts.conformances.visit_types_mut(
+        facts.visit_conformance_types_mut(
             |ty| {
                 self.env.resolve_in_place(ty);
                 self.normalize_ref_aliases_in_place(ty);
             },
             |id| self.store.get_definition(id),
         );
-        facts.deferred.visit_types_mut(|ty| {
+        facts.visit_deferred_types_mut(|ty| {
             self.env.resolve_in_place(ty);
         });
-        facts
-            .value_uses
-            .visit_types_mut(|ty| self.freeze_expr_ty(ty));
+        facts.visit_value_use_types_mut(|ty| self.freeze_expr_ty(ty));
     }
 
     fn freeze_ty(&self, ty: &mut Type) {

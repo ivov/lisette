@@ -152,7 +152,7 @@ impl InferCtx<'_> {
                 let unified = self.unify(expected_ty, &ty, &span);
                 if !matches!(resolved, Type::Array { .. }) && new_elements.is_empty() && unified {
                     let package_id = self.cursor.package_id().to_string();
-                    self.facts.deferred.empty_literals.push(EmptyLiteralCheck {
+                    self.facts.defer_empty_literal(EmptyLiteralCheck {
                         ty: ty.clone(),
                         span,
                         package_id,

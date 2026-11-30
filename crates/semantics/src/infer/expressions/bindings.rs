@@ -269,15 +269,12 @@ impl InferCtx<'_> {
             && let Some(ref name) = binding_name
         {
             let package_id = self.cursor.package_id().to_string();
-            self.facts
-                .deferred
-                .empty_collections
-                .push(EmptyCollectionCheck {
-                    name: name.to_string(),
-                    ty: new_binding.ty.clone(),
-                    span,
-                    package_id,
-                });
+            self.facts.defer_empty_collection(EmptyCollectionCheck {
+                name: name.to_string(),
+                ty: new_binding.ty.clone(),
+                span,
+                package_id,
+            });
         }
 
         if mutable && !new_binding.pattern.is_identifier() {

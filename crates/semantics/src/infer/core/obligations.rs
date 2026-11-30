@@ -29,14 +29,14 @@ impl InferCtx<'_> {
             .and_then(|definition| definition.body.generics())
             .unwrap_or_default();
         let substitutions = build_substitution_map(generics, &params);
-        self.facts.value_uses.field_selections.push((
+        self.facts.add_field_selection(
             key,
             FieldSelection {
                 owner: id,
                 declared_ty: declared_ty.clone(),
                 substitutions,
             },
-        ));
+        );
     }
 
     pub(crate) fn record_positional_fields(&mut self, call: ExpressionId, instance: &Type) {
@@ -65,7 +65,7 @@ impl InferCtx<'_> {
         slot: &Type,
         witnesses: Vec<ConformanceWitness>,
     ) {
-        self.facts.value_uses.uses.push(ValueUseObligation {
+        self.facts.add_value_use(ValueUseObligation {
             key: ValueUseKey::value(expression),
             source: None,
             slot: slot.clone(),
@@ -80,7 +80,7 @@ impl InferCtx<'_> {
         slot: Type,
         witnesses: Vec<ConformanceWitness>,
     ) {
-        self.facts.value_uses.uses.push(ValueUseObligation {
+        self.facts.add_value_use(ValueUseObligation {
             key,
             source: Some(source),
             slot,
@@ -110,7 +110,7 @@ impl InferCtx<'_> {
                 .as_ref()
                 .and_then(CalleeName::method)
                 .is_some_and(|method| declares_receiver(self.store, method));
-        self.facts.value_uses.callees.push((
+        self.facts.add_callee(
             ValueUseKey::value(callee),
             CheckedCallee {
                 operation,
@@ -121,7 +121,7 @@ impl InferCtx<'_> {
                 interface_method,
                 span: callee.get_span(),
             },
-        ));
+        );
     }
 
     /// Record that the receiver of a method call changes its reference.
@@ -132,9 +132,7 @@ impl InferCtx<'_> {
     ) {
         if let Some(change) = change {
             self.facts
-                .value_uses
-                .receivers
-                .push((ValueUseKey::value(receiver), change));
+                .add_receiver_change(ValueUseKey::value(receiver), change);
         }
     }
 
@@ -143,9 +141,9 @@ impl InferCtx<'_> {
         &mut self,
         f: impl FnOnce(&mut Self) -> T,
     ) -> (T, Vec<ConformanceWitness>) {
-        let start = self.facts.value_uses.selected_witnesses.len();
+        let start = self.facts.selected_witness_count();
         let result = f(self);
-        let witnesses = self.facts.value_uses.selected_witnesses.split_off(start);
+        let witnesses = self.facts.take_selected_witnesses_from(start);
         (result, witnesses)
     }
 
@@ -158,11 +156,7 @@ impl InferCtx<'_> {
         if witnesses.is_empty() {
             return;
         }
-        for obligation in &mut self.facts.value_uses.uses {
-            if values.contains(&obligation.key) {
-                obligation.witnesses.extend_from_slice(witnesses);
-            }
-        }
+        self.facts.attach_witnesses(values, witnesses);
     }
 }
 

@@ -129,13 +129,13 @@ impl InferCtx<'_> {
                 ));
             }
             let id = self.fresh_expression_id();
-            self.facts.value_uses.struct_literals.push((
+            self.facts.add_struct_literal(
                 id,
                 CheckedStructLiteral {
                     unset_fields: Vec::new(),
                     via_alias,
                 },
-            ));
+            );
             return literal.with_type(instantiated_ty, id);
         }
 
@@ -684,13 +684,13 @@ impl InferCtx<'_> {
                 unset_fields.push((name.clone(), substitute(ty, map)));
             }
         }
-        self.facts.value_uses.struct_literals.push((
+        self.facts.add_struct_literal(
             id,
             CheckedStructLiteral {
                 unset_fields,
                 via_alias,
             },
-        ));
+        );
     }
 
     fn infer_struct_spread(&mut self, spread: StructSpread, target_ty: &Type) -> StructSpread {

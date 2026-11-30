@@ -489,7 +489,7 @@ impl InferCtx<'_> {
             )
         });
         let expression_ty = if reported {
-            self.facts.type_error_spans.insert(span);
+            self.facts.add_type_error_span(span);
             Type::Error
         } else {
             expression_ty
@@ -499,10 +499,7 @@ impl InferCtx<'_> {
 
         let id = self.fresh_expression_id();
         if !reported && let Some(conversion) = conversion {
-            self.facts
-                .value_uses
-                .operand_conversions
-                .push((id, conversion));
+            self.facts.add_operand_conversion(id, conversion);
         }
         let expression = Expression::Binary {
             id,

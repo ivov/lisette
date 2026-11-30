@@ -32,7 +32,7 @@ pub fn check_float_equality_without_abs(expression: &Expression, ctx: &NodeCtx) 
     else {
         return;
     };
-    if ctx.facts.type_error_spans.contains(difference_span) {
+    if ctx.facts.type_error_spans().contains(difference_span) {
         return;
     }
     if !is_float_operand(ctx.store, minuend) || !is_float_operand(ctx.store, subtrahend) {

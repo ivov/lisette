@@ -134,7 +134,7 @@ fn run_ref_lints(
     let files_with_aliases: Vec<_> = files
         .values()
         .filter(|file| !file.is_d_lis())
-        .map(|file| (file, AliasMap::build(file, store, &facts.selections)))
+        .map(|file| (file, AliasMap::build(file, store, facts.selections())))
         .collect();
     collect_items(&files_with_aliases, &package.id, equality_index, &mut graph);
 
@@ -144,7 +144,7 @@ fn run_ref_lints(
         }
     }
 
-    if let Some(methods) = facts.interface_satisfied_methods.get(&package.id) {
+    if let Some(methods) = facts.interface_satisfied_methods().get(&package.id) {
         for (method_name, satisfactions) in methods {
             if method_name == "equals" {
                 for impl_type_name in satisfactions.impl_type_names() {
@@ -156,7 +156,7 @@ fn run_ref_lints(
         }
     }
 
-    if let Some(names) = facts.suggested_names.get(&package.id) {
+    if let Some(names) = facts.suggested_names().get(&package.id) {
         for name in names {
             graph.mark_as_used(PackageItemId::new(name));
         }

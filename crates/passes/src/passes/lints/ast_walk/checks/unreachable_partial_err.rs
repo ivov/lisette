@@ -33,7 +33,7 @@ pub fn check_unreachable_partial_err(expression: &Expression, ctx: &NodeCtx<'_>)
         return;
     };
     if !matches!(
-        ctx.facts.selections.call_operation(scrutinee),
+        ctx.facts.selections().call_operation(scrutinee),
         Some(CallOperation::Function | CallOperation::BoundMethod { .. })
     ) {
         return;

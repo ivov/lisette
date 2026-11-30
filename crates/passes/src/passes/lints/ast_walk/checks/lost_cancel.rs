@@ -42,7 +42,7 @@ fn check_slot(pattern: &Pattern, ty: &Type, ctx: &NodeCtx) {
             if contains_cancel_func(ty, ctx)
                 && ctx
                     .facts
-                    .bindings
+                    .bindings()
                     .values()
                     .any(|binding| binding.span == *span && !binding.used) =>
         {

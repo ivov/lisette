@@ -8,7 +8,7 @@ pub(crate) fn check(expression: &Expression, ctx: &NodeCtx) {
     if let Expression::While {
         condition, body, ..
     } = expression
-        && condition_is_unchanging(condition, &ctx.facts.bindings)
+        && condition_is_unchanging(condition, ctx.facts.bindings())
         && !body_has_exit(body)
     {
         ctx.sink.push(diagnostics::infer::unchanging_loop_condition(

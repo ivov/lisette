@@ -23,7 +23,7 @@ pub fn check_float_cmp(expression: &Expression, ctx: &NodeCtx) {
         _ => return,
     };
 
-    if ctx.facts.type_error_spans.contains(span) {
+    if ctx.facts.type_error_spans().contains(span) {
         return;
     }
 

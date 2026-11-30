@@ -35,7 +35,7 @@ pub fn check_nested_fstring(expression: &Expression, ctx: &NodeCtx) {
         if !has_interpolation
             || ctx
                 .facts
-                .expression_only_fstrings
+                .expression_only_fstrings()
                 .iter()
                 .any(|fact| fact.span == *inner_span)
         {

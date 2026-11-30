@@ -25,7 +25,7 @@ pub fn check_unit_go_callback_result(expression: &Expression, ctx: &NodeCtx) {
 
 fn slot_is_go_function_type(expression: &Expression, ctx: &NodeCtx) -> bool {
     ctx.facts
-        .lambdas_in_go_function_slots
+        .lambdas_in_go_function_slots()
         .contains(&ValueUseKey::value(expression).expression())
 }
 

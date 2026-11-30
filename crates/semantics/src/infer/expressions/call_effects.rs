@@ -595,9 +595,7 @@ impl InferCtx<'_> {
                 .as_ref()
                 .and_then(RangeKind::of)
         {
-            self.facts
-                .checked_bodies
-                .insert_range_kind(arg.unwrap_parens().id(), kind);
+            self.facts.add_range_kind(arg.unwrap_parens().id(), kind);
         }
     }
 

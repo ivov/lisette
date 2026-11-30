@@ -35,7 +35,7 @@ pub fn check_manual_min_max(expression: &Expression, ctx: &NodeCtx) {
         BinaryOperator::GreaterThan | BinaryOperator::GreaterThanOrEqual => false,
         _ => return,
     };
-    if ctx.facts.type_error_spans.contains(condition_span) {
+    if ctx.facts.type_error_spans().contains(condition_span) {
         return;
     }
 

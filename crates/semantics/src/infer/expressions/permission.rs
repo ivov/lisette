@@ -389,8 +389,7 @@ impl InferCtx<'_> {
         {
             if self
                 .facts
-                .bindings
-                .get(&binding_id)
+                .binding(binding_id)
                 .is_some_and(|binding| binding.kind.is_param())
             {
                 return Some(WriteContext::Parameter(name.to_string()));
@@ -565,7 +564,7 @@ impl InferCtx<'_> {
 
     fn writable_parameter_context(&self, target: &Expression) -> Option<WriteContext> {
         let (binding_id, root) = self.binding_for_place(target)?;
-        let kind = self.facts.bindings.get(&binding_id)?.kind;
+        let kind = self.facts.binding(binding_id)?.kind;
         kind.is_param()
             .then_some(WriteContext::Parameter(root.to_string()))
     }
@@ -620,7 +619,7 @@ impl InferCtx<'_> {
 
     fn binding_context(&self, place: &Expression) -> Option<WriteContext> {
         let (binding_id, _) = self.binding_for_place(place)?;
-        let name = &self.facts.bindings.get(&binding_id)?.name;
+        let name = &self.facts.binding(binding_id)?.name;
         if let Some(inference) = self
             .binding_inference
             .get(&binding_id)
@@ -631,11 +630,7 @@ impl InferCtx<'_> {
                 collection: inference.collection.clone(),
             });
         }
-        let kind = self
-            .facts
-            .bindings
-            .get(&binding_id)
-            .map(|binding| binding.kind)?;
+        let kind = self.facts.binding(binding_id).map(|binding| binding.kind)?;
         let declared = self.scopes.binding_type(binding_id)?;
         if kind.is_param() && !self.store.peel_alias(declared).is_writable() {
             return Some(WriteContext::Parameter(name.to_string()));

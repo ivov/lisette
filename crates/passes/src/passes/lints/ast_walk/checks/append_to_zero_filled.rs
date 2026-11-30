@@ -5,7 +5,7 @@ use syntax::ast::{BindingId, Expression, IdentifierResolution, Literal, Pattern,
 use syntax::program::{CallOperation, NativeTypeKind};
 
 pub fn check_append_to_zero_filled(expression: &Expression, ctx: &NodeCtx) {
-    let selections = &ctx.facts.selections;
+    let selections = ctx.facts.selections();
     if let Some(receiver) = growing_append_receiver(expression, selections)
         && let Some(make) = zero_filled_make_call(receiver.unwrap_parens(), selections)
     {
@@ -26,7 +26,7 @@ pub fn check_append_to_zero_filled(expression: &Expression, ctx: &NodeCtx) {
         };
         if let Some(FirstUse::AppendReceiver(append_span)) = items[index + 1..]
             .iter()
-            .find_map(|later| first_use(later, binding_id, &ctx.facts.selections))
+            .find_map(|later| first_use(later, binding_id, ctx.facts.selections()))
         {
             ctx.sink.push(diagnostics::lint::append_to_zero_filled(
                 &make.span,
@@ -102,10 +102,10 @@ fn zero_filled_make_binding(item: &Expression, ctx: &NodeCtx) -> Option<(Binding
     else {
         return None;
     };
-    let make = zero_filled_make_call(value.unwrap_parens(), &ctx.facts.selections)?;
+    let make = zero_filled_make_call(value.unwrap_parens(), ctx.facts.selections())?;
     let (id, _) = ctx
         .facts
-        .bindings
+        .bindings()
         .iter()
         .find(|(_, fact)| fact.span == *span && fact.name == identifier.as_str())?;
     Some((*id, make))

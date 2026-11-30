@@ -27,8 +27,8 @@ pub fn check_non_negative_comparison(expression: &Expression, ctx: &NodeCtx) {
     }
 
     let operator = match (
-        is_native_length_call(left.unwrap_parens(), &ctx.facts.selections),
-        is_native_length_call(right.unwrap_parens(), &ctx.facts.selections),
+        is_native_length_call(left.unwrap_parens(), ctx.facts.selections()),
+        is_native_length_call(right.unwrap_parens(), ctx.facts.selections()),
     ) {
         (true, false) if is_zero_literal(right.unwrap_parens()) => *operator,
         (false, true) if is_zero_literal(left.unwrap_parens()) => flip_comparison(*operator),

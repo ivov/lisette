@@ -58,7 +58,7 @@ pub fn check_redundant_rebinding(expression: &Expression, ctx: &NodeCtx) {
     // `unused_variable`.
     let outer_is_stable = ctx
         .facts
-        .bindings
+        .bindings()
         .get(outer_id)
         .is_some_and(|b| !b.kind.is_mutable() && b.mutation.is_none());
     if !outer_is_stable {
@@ -67,7 +67,7 @@ pub fn check_redundant_rebinding(expression: &Expression, ctx: &NodeCtx) {
 
     let new_is_plain_use = ctx
         .facts
-        .bindings
+        .bindings()
         .values()
         .any(|b| b.span == *new_span && b.used && b.mutation.is_none());
     if !new_is_plain_use {

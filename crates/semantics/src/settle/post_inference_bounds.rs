@@ -16,7 +16,7 @@ pub fn check_post_inference_bounds(state: &mut TaskState, store: &Store) {
 }
 
 fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
-    let obligations = mem::take(&mut state.facts.deferred.generic_bounds);
+    let obligations = state.facts.take_generic_bounds();
     let mut unresolved = Vec::new();
     let mut seen = rustc_hash::FxHashSet::default();
 
@@ -105,7 +105,9 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
         }
     }
 
-    state.facts.deferred.generic_bounds = unresolved;
+    for obligation in unresolved {
+        state.facts.defer_generic_bound(obligation);
+    }
 }
 
 fn check_pending_interface_bounds(state: &mut TaskState, store: &Store) {
@@ -160,22 +162,18 @@ mod tests {
             id,
             hint: Some("T".into()),
         };
-        worker
-            .facts
-            .deferred
-            .generic_bounds
-            .push(GenericBoundObligation {
-                argument: argument.clone(),
-                required: nominal("prelude.Comparable", vec![]),
-                span: Span::dummy(),
-                package_id: "worker".into(),
-                param_name: "T".into(),
-                available_bounds: vec![],
-                origin: GenericBoundOrigin::FunctionReference {
-                    name: "identity".into(),
-                    is_call: false,
-                },
-            });
+        worker.facts.defer_generic_bound(GenericBoundObligation {
+            argument: argument.clone(),
+            required: nominal("prelude.Comparable", vec![]),
+            span: Span::dummy(),
+            package_id: "worker".into(),
+            param_name: "T".into(),
+            available_bounds: vec![],
+            origin: GenericBoundOrigin::FunctionReference {
+                name: "identity".into(),
+                is_call: false,
+            },
+        });
         FreezeFolder::new(&worker.env, &store).freeze_facts(&mut worker.facts);
 
         let Type::Var { id, .. } = coordinator.new_type_var() else {
@@ -186,7 +184,7 @@ mod tests {
 
         check_post_inference_bounds(&mut coordinator, &store);
 
-        let obligations = &coordinator.facts.deferred.generic_bounds;
+        let obligations = &coordinator.facts.deferred_checks().generic_bounds;
         assert_eq!(obligations.len(), 1);
         assert_eq!(obligations[0].argument, argument);
     }

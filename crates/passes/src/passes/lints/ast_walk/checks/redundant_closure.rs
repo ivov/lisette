@@ -38,7 +38,7 @@ pub fn check_redundant_closure(expression: &Expression, ctx: &NodeCtx) {
     };
 
     if !matches!(
-        ctx.facts.selections.call_operation(call),
+        ctx.facts.selections().call_operation(call),
         Some(CallOperation::Function | CallOperation::BoundMethod { .. })
     ) || spread.is_some()
         || !type_arguments.is_empty()
@@ -130,7 +130,7 @@ fn hoistable_callee(
             // A reassignable capture is read lazily by the closure but bound
             // eagerly as a bare reference, so hoisting it would change behavior.
             if let IdentifierResolution::Binding(id) = resolution {
-                match facts.bindings.get(id) {
+                match facts.bindings().get(id) {
                     Some(binding) if !binding.kind.is_mutable() => {}
                     _ => return None,
                 }

@@ -10,7 +10,7 @@ use crate::passes::walk::{ClaimKind, NodeCtx};
 pub(crate) fn check(expression: &Expression, ctx: &mut NodeCtx) {
     let constructs_map = |expression: &Expression| {
         matches!(
-            ctx.facts.selections.call_operation(expression),
+            ctx.facts.selections().call_operation(expression),
             Some(CallOperation::NativeConstructor {
                 kind: NativeTypeKind::Map,
                 ..

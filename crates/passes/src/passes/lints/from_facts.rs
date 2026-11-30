@@ -112,7 +112,7 @@ fn collect_redundant_pipeline_placeholders(
     out: &mut Vec<LisetteDiagnostic>,
 ) {
     let produced: Vec<LisetteDiagnostic> = facts
-        .redundant_pipeline_placeholders
+        .redundant_pipeline_placeholders()
         .iter()
         .map(|placeholder| {
             let diagnostic = diagnostics::lint::redundant_pipeline_placeholder(placeholder);
@@ -147,7 +147,7 @@ fn placeholder_removal(store: &Store, placeholder: Span) -> Option<Span> {
 
 fn collect_unprefixed_fstrings(store: &Store, facts: &Facts, out: &mut Vec<LisetteDiagnostic>) {
     let produced: Vec<LisetteDiagnostic> = facts
-        .unprefixed_fstrings
+        .unprefixed_fstrings()
         .iter()
         .map(|fact| diagnostics::lint::unprefixed_fstring(&fact.span, &fact.name))
         .collect();
@@ -160,7 +160,7 @@ fn erroring_function_spans(facts: &Facts, sink: &LocalSink) -> Vec<Span> {
         return Vec::new();
     }
     facts
-        .function_spans
+        .function_spans()
         .iter()
         .filter(|function_span| {
             error_points.iter().any(|(file_id, offset)| {
@@ -187,7 +187,7 @@ fn collect_bindings(
     erroring_functions: &[Span],
     out: &mut Vec<LisetteDiagnostic>,
 ) {
-    for b in facts.bindings.values() {
+    for b in facts.bindings().values() {
         if matches!(b.kind, BindingKind::Const) {
             continue;
         }
@@ -228,7 +228,7 @@ fn collect_bindings(
 
 fn collect_shadowed_captures(store: &Store, facts: &Facts, out: &mut Vec<LisetteDiagnostic>) {
     let produced: Vec<LisetteDiagnostic> = facts
-        .bindings
+        .bindings()
         .values()
         .filter_map(|b| {
             let outer = b.shadows?;
@@ -267,13 +267,13 @@ fn push_suppressible(
 }
 
 fn collect_dead_code(facts: &Facts, out: &mut Vec<LisetteDiagnostic>) {
-    for dc in &facts.dead_code {
+    for dc in facts.dead_code() {
         out.push(diagnostics::lint::dead_code(&dc.span, dc.cause));
     }
 }
 
 fn collect_overused_references(facts: &Facts, out: &mut Vec<LisetteDiagnostic>) {
-    for fact in &facts.overused_references {
+    for fact in facts.overused_references() {
         out.push(
             diagnostics::lint::unnecessary_reference(&fact.span, fact.name.as_deref()).with_fix(
                 Fix::new(
@@ -286,7 +286,7 @@ fn collect_overused_references(facts: &Facts, out: &mut Vec<LisetteDiagnostic>) 
 }
 
 fn collect_always_failing_try_blocks(facts: &Facts, out: &mut Vec<LisetteDiagnostic>) {
-    for span in &facts.always_failing_try_blocks {
+    for span in facts.always_failing_try_blocks() {
         out.push(diagnostics::lint::ineffective_try_block(span));
     }
 }
@@ -296,7 +296,7 @@ fn collect_expression_only_fstrings(
     facts: &Facts,
     out: &mut Vec<LisetteDiagnostic>,
 ) {
-    for fact in &facts.expression_only_fstrings {
+    for fact in facts.expression_only_fstrings() {
         let mut diagnostic = diagnostics::lint::expression_only_fstring(&fact.span);
         if let Some(inner) = fstring_inner(store, fact.span) {
             let replacement = if fact.needs_parens {

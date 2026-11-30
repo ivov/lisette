@@ -347,16 +347,12 @@ impl InferCtx<'_> {
                     interface: interface_ty.clone(),
                     methods: checked_methods,
                 };
-                self.facts
-                    .value_uses
-                    .selected_witnesses
-                    .push(witness.clone());
+                self.facts.add_selected_witnesses([witness.clone()]);
                 // A type parameter names no one type, so its conformance holds only in this scope.
                 if !matches!(self.conformance_receiver(ty), Type::Parameter(_)) {
                     let store = self.store;
                     self.facts
-                        .conformances
-                        .insert(witness.clone(), |id| store.get_definition(id));
+                        .add_conformance(witness.clone(), |id| store.get_definition(id));
                 }
                 return Ok(Some(witness));
             }
@@ -548,7 +544,7 @@ impl InferCtx<'_> {
         let receiver = ty.resolve_in(&self.env);
         if let Some(witness) = self
             .facts
-            .conformances
+            .conformances()
             .get(&receiver, interface_ty, |id| store.get_definition(id))
         {
             return witness

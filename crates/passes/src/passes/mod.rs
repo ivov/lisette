@@ -70,7 +70,7 @@ pub fn run(
             LintMode::Skip => None,
             LintMode::Run => {
                 let (produced_facts, (ast_walk_diagnostics, ref_graph_output)) = rayon::join(
-                    || diagnostic_producers::run_all(store, &facts.selections),
+                    || diagnostic_producers::run_all(store, facts.selections()),
                     || {
                         rayon::join(
                             || lints::ast_walk::run(store, facts),
@@ -99,7 +99,7 @@ pub fn run(
 /// Builds the binding table emit reads, independent of lint mode.
 pub fn emit_bindings(facts: &Facts) -> EmitBindings {
     let mut bindings = EmitBindings::default();
-    for (&id, b) in &facts.bindings {
+    for (&id, b) in facts.bindings() {
         bindings.record(id, b.mutation, b.hides);
     }
     bindings

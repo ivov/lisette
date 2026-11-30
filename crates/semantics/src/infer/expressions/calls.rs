@@ -718,7 +718,7 @@ impl InferCtx<'_> {
         let package_id = self.cursor.package_id().to_string();
         match target {
             DeferredCallCheckTarget::GenericCall => {
-                self.facts.deferred.generic_calls.push(GenericCallCheck {
+                self.facts.defer_generic_call(GenericCallCheck {
                     ty,
                     span,
                     package_id,
@@ -726,7 +726,7 @@ impl InferCtx<'_> {
             }
             DeferredCallCheckTarget::SliceMake => {
                 let param_bounds = self.visible_parameter_bounds();
-                self.facts.deferred.slice_makes.push(SliceMakeCheck {
+                self.facts.defer_slice_make(SliceMakeCheck {
                     ty,
                     span,
                     package_id,

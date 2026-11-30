@@ -12,7 +12,7 @@ use syntax::program::{CallOperation, NativeTypeKind};
 
 pub fn check_manual_find(expression: &Expression, ctx: &NodeCtx) {
     let Some((span, filter_call, index)) =
-        native_slice_method(expression, "get", &ctx.facts.selections)
+        native_slice_method(expression, "get", ctx.facts.selections())
     else {
         return;
     };
@@ -21,9 +21,11 @@ pub fn check_manual_find(expression: &Expression, ctx: &NodeCtx) {
         return;
     }
 
-    let Some((_, receiver, predicate)) =
-        native_slice_method(filter_call.unwrap_parens(), "filter", &ctx.facts.selections)
-    else {
+    let Some((_, receiver, predicate)) = native_slice_method(
+        filter_call.unwrap_parens(),
+        "filter",
+        ctx.facts.selections(),
+    ) else {
         return;
     };
 

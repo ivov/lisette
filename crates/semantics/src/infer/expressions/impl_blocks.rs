@@ -73,9 +73,7 @@ impl InferCtx<'_> {
 
         let id = self.fresh_expression_id();
         let receiver_generics = self.store.receiver_generic_context(&impl_ty);
-        self.facts
-            .checked_bodies
-            .insert_receiver_generics(id, receiver_generics);
+        self.facts.add_receiver_generics(id, receiver_generics);
         Expression::ImplBlock {
             id,
             annotation,
