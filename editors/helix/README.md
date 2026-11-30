@@ -46,7 +46,7 @@
 
     [grammar.source]
     git = "https://github.com/ivov/lisette"
-    rev = "121e5eaddac4a0c7818ed4777cfdbdde2df0a786"
+    rev = "5d0ed986855549f8f0f47fce2f6db598106c2abf"
     subpath = "editors/tree-sitter-lisette"
     ```
 

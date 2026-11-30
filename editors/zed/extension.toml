@@ -1,14 +1,14 @@
 id = "lisette"
 name = "Lisette"
 description = "Language support for Lisette"
-version = "0.1.3"
+version = "0.1.4"
 schema_version = 1
 authors = ["Iván Ovejero <ivov.src@gmail.com>"]
 repository = "https://github.com/ivov/lisette"
 
 [grammars.lisette]
 repository = "https://github.com/ivov/lisette"
-rev = "1a0b3900188babaaf99a918b94a3df1e5066adf0"
+rev = "5d0ed986855549f8f0f47fce2f6db598106c2abf"
 path = "editors/tree-sitter-lisette"
 
 [language_servers.lisette-lsp]
