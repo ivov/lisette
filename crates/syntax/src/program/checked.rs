@@ -369,6 +369,40 @@ impl CheckedBodies {
             bodies: self,
         }
     }
+
+    pub fn debug_lines(&self) -> Vec<String> {
+        fn push<K: Debug, V: Debug>(
+            lines: &mut Vec<String>,
+            label: &str,
+            entries: impl IntoIterator<Item = (K, V)>,
+        ) {
+            lines.extend(
+                entries
+                    .into_iter()
+                    .map(|(key, value)| format!("{label} {key:?} {value:?}")),
+            );
+        }
+
+        let mut lines = Vec::new();
+        for file in self.files.values() {
+            push(&mut lines, "use", &file.uses);
+            push(&mut lines, "callee", &file.callees);
+            push(&mut lines, "equality", &file.equalities);
+            push(&mut lines, "implicit_unit", &file.implicit_units);
+            push(&mut lines, "operand_conversion", &file.operand_conversions);
+            push(&mut lines, "struct_literal", &file.struct_literals);
+            push(&mut lines, "field_selection", &file.field_selections);
+            push(&mut lines, "iterable_kind", &file.iterable_kinds);
+            push(&mut lines, "range_kind", &file.range_kinds);
+            push(
+                &mut lines,
+                "forwarded_failure",
+                file.forwarded_failures.iter().map(|id| (id, ())),
+            );
+            push(&mut lines, "receiver_generics", &file.receiver_generics);
+        }
+        lines
+    }
 }
 
 /// The records that the checker collects while it checks bodies, which only it changes before it publishes them.

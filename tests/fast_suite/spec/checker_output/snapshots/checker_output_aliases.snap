@@ -1,0 +1,140 @@
+---
+source: tests/fast_suite/spec/checker_output/mod.rs
+---
+== types
+@1:1+29 `struct Pair<T> { a: T, b: T }` : ?ignored
+@3:1+21 `type Ints = Pair<int>` : ?ignored
+@4:1+26 `type Names = Slice<string>` : ?ignored
+@5:1+16 `type Score = int` : ?ignored
+@7:1+43 `fn make() -> Ints {...` : fn () -> Ints
+@7:19+25 `{...` : Pair<int>
+@8:3+19 `Ints { a: 1, b: 2 }` : Pair<int>
+@8:13+1 `1` : int
+@8:19+1 `2` : int
+@11:1+51 `fn total(pair: Ints) -> Score {...` : fn (Ints) -> Score
+@11:31+21 `{...` : int
+@12:3+4 `pair` : Ints
+@12:3+6 `pair.a` : int
+@12:3+15 `pair.a + pair.b` : int
+@12:12+4 `pair` : Ints
+@12:12+6 `pair.b` : int
+@15:1+59 `fn first(names: Names) -> Option<string>...` : fn (Names) -> Option<string>
+@15:42+18 `{...` : Option<string>
+@16:3+5 `names` : Names
+@16:3+9 `names.get` : fn (int) -> Option<string>
+@16:3+12 `names.get(0)` : Option<string>
+@16:13+1 `0` : int
+@19:1+148 `fn main() {...` : fn () -> ()
+@19:11+138 `{...` : ()
+@20:3+17 `let pair = make()` : ()
+@20:14+4 `make` : fn () -> Ints
+@20:14+6 `make()` : Ints
+@21:3+30 `let score: Score = total(pair)` : ()
+@21:22+5 `total` : fn (Ints) -> Score
+@21:22+11 `total(pair)` : Score
+@21:28+4 `pair` : Ints
+@22:3+29 `let names: Names = ["a", "b"]` : ()
+@22:22+10 `["a", "b"]` : mut Slice<string>
+@22:23+3 `"a"` : string
+@22:28+3 `"b"` : string
+@23:3+23 `let head = first(names)` : ()
+@23:14+5 `first` : fn (Names) -> Option<string>
+@23:14+12 `first(names)` : Option<string>
+@23:20+5 `names` : Names
+@24:3+21 `let _ = (score, head)` : ()
+@24:11+13 `(score, head)` : (Score, Option<string>)
+@24:12+5 `score` : Score
+@24:19+4 `head` : Option<string>
+== checked
+callee ValueUseKey { expression: @16:3+9, role: Value } CheckedCallee { operation: Native { kind: Slice, method: "get" }, name: Some(Method(MethodName { owner: Symbol("prelude.Slice"), name: "get" })), type_arguments: SubstitutionMap([("T", Simple(String))]), copies_storage: false, binds_receiver: true, interface_method: None, span: @16:3+9 }
+callee ValueUseKey { expression: @20:14+4, role: Value } CheckedCallee { operation: Function, name: Some(Definition(Symbol("test.make"))), type_arguments: SubstitutionMap([]), copies_storage: false, binds_receiver: false, interface_method: None, span: @20:14+4 }
+callee ValueUseKey { expression: @21:22+5, role: Value } CheckedCallee { operation: Function, name: Some(Definition(Symbol("test.total"))), type_arguments: SubstitutionMap([]), copies_storage: false, binds_receiver: false, interface_method: None, span: @21:22+5 }
+callee ValueUseKey { expression: @23:14+5, role: Value } CheckedCallee { operation: Function, name: Some(Definition(Symbol("test.first"))), type_arguments: SubstitutionMap([]), copies_storage: false, binds_receiver: false, interface_method: None, span: @23:14+5 }
+field_selection Access(@12:3+6) FieldSelection { owner: Symbol("test.Pair"), declared_ty: Parameter("T"), substitutions: SubstitutionMap([("T", Simple(Int))]) }
+field_selection Access(@12:12+6) FieldSelection { owner: Symbol("test.Pair"), declared_ty: Parameter("T"), substitutions: SubstitutionMap([("T", Simple(Int))]) }
+field_selection Literal(@8:3+19, "a") FieldSelection { owner: Symbol("test.Pair"), declared_ty: Parameter("T"), substitutions: SubstitutionMap([("T", Simple(Int))]) }
+field_selection Literal(@8:3+19, "b") FieldSelection { owner: Symbol("test.Pair"), declared_ty: Parameter("T"), substitutions: SubstitutionMap([("T", Simple(Int))]) }
+struct_literal @8:3+19 CheckedStructLiteral { unset_fields: [], via_alias: true }
+use ValueUseKey { expression: @1:1+29, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @1:1+29 }
+use ValueUseKey { expression: @3:1+21, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @3:1+21 }
+use ValueUseKey { expression: @4:1+26, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @4:1+26 }
+use ValueUseKey { expression: @5:1+16, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @5:1+16 }
+use ValueUseKey { expression: @7:1+43, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Nominal { id: Symbol("test.Ints"), params: [] } }, adaptation: Identity, span: @7:1+43 }
+use ValueUseKey { expression: @7:19+25, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Ints"), params: [] }, adaptation: Delegated { converts: false }, span: @7:19+25 }
+use ValueUseKey { expression: @8:3+19, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Ints"), params: [] }, adaptation: Identity, span: @8:3+19 }
+use ValueUseKey { expression: @8:13+1, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @8:13+1 }
+use ValueUseKey { expression: @8:19+1, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @8:19+1 }
+use ValueUseKey { expression: @11:1+51, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Nominal { id: Symbol("test.Ints"), params: [] }, name: Some("pair") }], bounds: [], return_type: Nominal { id: Symbol("test.Score"), params: [] } }, adaptation: Identity, span: @11:1+51 }
+use ValueUseKey { expression: @11:31+21, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Score"), params: [] }, adaptation: Delegated { converts: false }, span: @11:31+21 }
+use ValueUseKey { expression: @12:3+4, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Ints"), params: [] }, adaptation: Identity, span: @12:3+4 }
+use ValueUseKey { expression: @12:3+6, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @12:3+6 }
+use ValueUseKey { expression: @12:3+15, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Score"), params: [] }, adaptation: Identity, span: @12:3+15 }
+use ValueUseKey { expression: @12:12+4, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Ints"), params: [] }, adaptation: Identity, span: @12:12+4 }
+use ValueUseKey { expression: @12:12+6, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @12:12+6 }
+use ValueUseKey { expression: @15:1+59, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Nominal { id: Symbol("test.Names"), params: [] }, name: Some("names") }], bounds: [], return_type: Nominal { id: Symbol("prelude.Option"), params: [Simple(String)] } }, adaptation: Identity, span: @15:1+59 }
+use ValueUseKey { expression: @15:42+18, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Option"), params: [Simple(String)] }, adaptation: Delegated { converts: false }, span: @15:42+18 }
+use ValueUseKey { expression: @16:3+5, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Names"), params: [] }, adaptation: Identity, span: @16:3+5 }
+use ValueUseKey { expression: @16:3+9, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Simple(Int), name: Some("index") }], bounds: [], return_type: Nominal { id: Symbol("prelude.Option"), params: [Simple(String)] } }, adaptation: Identity, span: @16:3+9 }
+use ValueUseKey { expression: @16:3+12, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Option"), params: [Simple(String)] }, adaptation: Identity, span: @16:3+12 }
+use ValueUseKey { expression: @16:13+1, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @16:13+1 }
+use ValueUseKey { expression: @19:1+148, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Simple(Unit) }, adaptation: Identity, span: @19:1+148 }
+use ValueUseKey { expression: @19:11+138, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Delegated { converts: false }, span: @19:11+138 }
+use ValueUseKey { expression: @20:3+17, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @20:3+17 }
+use ValueUseKey { expression: @20:14+4, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Nominal { id: Symbol("test.Ints"), params: [] } }, adaptation: Identity, span: @20:14+4 }
+use ValueUseKey { expression: @20:14+6, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Ints"), params: [] }, adaptation: Identity, span: @20:14+6 }
+use ValueUseKey { expression: @21:3+30, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @21:3+30 }
+use ValueUseKey { expression: @21:22+5, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Nominal { id: Symbol("test.Ints"), params: [] }, name: Some("pair") }], bounds: [], return_type: Nominal { id: Symbol("test.Score"), params: [] } }, adaptation: Identity, span: @21:22+5 }
+use ValueUseKey { expression: @21:22+11, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Score"), params: [] }, adaptation: Identity, span: @21:22+11 }
+use ValueUseKey { expression: @21:28+4, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Ints"), params: [] }, adaptation: Identity, span: @21:28+4 }
+use ValueUseKey { expression: @22:3+29, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @22:3+29 }
+use ValueUseKey { expression: @22:22+10, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Names"), params: [] }, adaptation: Identity, span: @22:22+10 }
+use ValueUseKey { expression: @22:23+3, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @22:23+3 }
+use ValueUseKey { expression: @22:28+3, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @22:28+3 }
+use ValueUseKey { expression: @23:3+23, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @23:3+23 }
+use ValueUseKey { expression: @23:14+5, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Nominal { id: Symbol("test.Names"), params: [] }, name: Some("names") }], bounds: [], return_type: Nominal { id: Symbol("prelude.Option"), params: [Simple(String)] } }, adaptation: Identity, span: @23:14+5 }
+use ValueUseKey { expression: @23:14+12, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Option"), params: [Simple(String)] }, adaptation: Identity, span: @23:14+12 }
+use ValueUseKey { expression: @23:20+5, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Names"), params: [] }, adaptation: Identity, span: @23:20+5 }
+use ValueUseKey { expression: @24:3+21, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @24:3+21 }
+use ValueUseKey { expression: @24:11+13, role: Value } CheckedValueUse { slot: Tuple([Nominal { id: Symbol("test.Score"), params: [] }, Nominal { id: Symbol("prelude.Option"), params: [Simple(String)] }]), adaptation: Identity, span: @24:11+13 }
+use ValueUseKey { expression: @24:12+5, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Score"), params: [] }, adaptation: Identity, span: @24:12+5 }
+use ValueUseKey { expression: @24:19+4, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Option"), params: [Simple(String)] }, adaptation: Identity, span: @24:19+4 }
+== bindings
+@11:10+4 pair kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+@15:10+5 names kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+@20:7+4 pair kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+@21:7+5 score kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+@22:7+5 names kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+@23:7+4 head kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+== usages
+Usage { usage_span: @3:18+3, definition_span: @prelude.d.lis }
+Usage { usage_span: @4:14+5, definition_span: @prelude.d.lis }
+Usage { usage_span: @4:20+6, definition_span: @prelude.d.lis }
+Usage { usage_span: @5:14+3, definition_span: @prelude.d.lis }
+Usage { usage_span: @7:14+4, definition_span: @3:6+4 }
+Usage { usage_span: @8:10+1, definition_span: @1:18+1 }
+Usage { usage_span: @8:16+1, definition_span: @1:24+1 }
+Usage { usage_span: @11:16+4, definition_span: @3:6+4 }
+Usage { usage_span: @11:25+5, definition_span: @5:6+5 }
+Usage { usage_span: @12:3+4, definition_span: @11:10+4 }
+Usage { usage_span: @12:3+6, definition_span: @1:18+1 }
+Usage { usage_span: @12:12+4, definition_span: @11:10+4 }
+Usage { usage_span: @12:12+6, definition_span: @1:24+1 }
+Usage { usage_span: @15:17+5, definition_span: @4:6+5 }
+Usage { usage_span: @15:27+6, definition_span: @prelude.d.lis }
+Usage { usage_span: @15:34+6, definition_span: @prelude.d.lis }
+Usage { usage_span: @16:3+5, definition_span: @15:10+5 }
+Usage { usage_span: @16:3+9, definition_span: @prelude.d.lis }
+Usage { usage_span: @20:14+4, definition_span: @7:4+4 }
+Usage { usage_span: @21:14+5, definition_span: @5:6+5 }
+Usage { usage_span: @21:22+5, definition_span: @11:4+5 }
+Usage { usage_span: @21:28+4, definition_span: @20:7+4 }
+Usage { usage_span: @22:14+5, definition_span: @4:6+5 }
+Usage { usage_span: @23:14+5, definition_span: @15:4+5 }
+Usage { usage_span: @23:20+5, definition_span: @22:7+5 }
+Usage { usage_span: @24:12+5, definition_span: @21:7+5 }
+Usage { usage_span: @24:19+4, definition_span: @23:7+4 }
+== function_spans
+@7:1+43
+@11:1+51
+@15:1+59
+@19:1+148

@@ -1,5 +1,6 @@
 mod build;
 mod checked_records;
+mod checker_output;
 mod emit;
 mod format;
 mod graph;

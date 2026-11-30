@@ -1,0 +1,20 @@
+import "go:strings"
+import "go:strconv"
+import "go:fmt"
+import "go:bytes"
+
+fn parse(text: string) -> Result<int, error> {
+  let value = strconv.Atoi(text)?
+  Ok(value)
+}
+
+fn main() {
+  let upper = strings.ToUpper("a")
+  let parts = strings.Split("a,b", ",")
+  let parsed = parse("12")
+  let mut buffer = bytes.Buffer{}
+  buffer.WriteString(upper)
+  let text = buffer.String()
+  let stringer: fmt.Stringer = &buffer
+  let _ = (parts, parsed, text, stringer)
+}

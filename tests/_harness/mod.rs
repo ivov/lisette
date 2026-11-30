@@ -1,5 +1,6 @@
 pub mod build;
 pub mod builders;
+pub mod checker_output;
 pub mod emit;
 pub mod filesystem;
 pub mod formatting;

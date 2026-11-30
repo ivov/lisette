@@ -1,0 +1,25 @@
+struct Pair<T> { a: T, b: T }
+
+type Ints = Pair<int>
+type Names = Slice<string>
+type Score = int
+
+fn make() -> Ints {
+  Ints { a: 1, b: 2 }
+}
+
+fn total(pair: Ints) -> Score {
+  pair.a + pair.b
+}
+
+fn first(names: Names) -> Option<string> {
+  names.get(0)
+}
+
+fn main() {
+  let pair = make()
+  let score: Score = total(pair)
+  let names: Names = ["a", "b"]
+  let head = first(names)
+  let _ = (score, head)
+}
