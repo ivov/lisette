@@ -148,15 +148,19 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
             .flat_map(|f| f.items.clone())
             .collect();
 
-        {
-            passes::run(
-                &store,
-                &checker.facts,
-                &checker.sink,
-                passes::LintMode::Skip,
-                passes::UnusedItemReporting::Report,
-            );
-        }
+        let facts = semantics::settle_facts(
+            checker.facts,
+            &store,
+            &checker.sink,
+            semantics::UnresolvedReport::Report,
+        );
+        passes::run(
+            &store,
+            &facts,
+            &checker.sink,
+            passes::LintMode::Skip,
+            passes::UnusedItemReporting::Report,
+        );
 
         sink.extend(checker.sink.into_diagnostics());
         ast

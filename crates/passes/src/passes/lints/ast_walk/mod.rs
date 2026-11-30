@@ -13,7 +13,8 @@ use crate::passes::walk::{
 use diagnostics::{LisetteDiagnostic, LocalSink};
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
-use semantics::facts::{Facts, UsageFacts};
+use semantics::FrozenFacts;
+use semantics::facts::UsageFacts;
 use semantics::store::Store;
 use syntax::ast::{Expression, Pattern, Span};
 use syntax::program::{Package, is_internal_package_id};
@@ -287,7 +288,7 @@ impl OlderApis<'_> {
     }
 }
 
-pub(crate) fn run(store: &Store, facts: &Facts) -> Vec<LisetteDiagnostic> {
+pub(crate) fn run(store: &Store, facts: &FrozenFacts) -> Vec<LisetteDiagnostic> {
     let deprecated = deprecation::build_index(store);
     let superseded = superseded::build_index(store);
     let older = OlderApis {
@@ -326,7 +327,7 @@ pub(crate) fn run(store: &Store, facts: &Facts) -> Vec<LisetteDiagnostic> {
 fn run_package(
     package: &Package,
     store: &Store,
-    facts: &Facts,
+    facts: &FrozenFacts,
     sink: &LocalSink,
     older: &OlderApis<'_>,
 ) {

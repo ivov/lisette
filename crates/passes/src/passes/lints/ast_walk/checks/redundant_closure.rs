@@ -5,7 +5,7 @@ use syntax::types::Type;
 
 use super::helpers::lambda_is_annotated;
 use crate::passes::walk::{ClaimKind, NodeCtx};
-use semantics::facts::Facts;
+use semantics::FrozenFacts;
 
 pub fn check_redundant_closure(expression: &Expression, ctx: &NodeCtx) {
     let Expression::Lambda {
@@ -111,7 +111,7 @@ fn hoistable_callee(
     callee: &Expression,
     callee_ty: &Type,
     params: &[&str],
-    facts: &Facts,
+    facts: &FrozenFacts,
 ) -> Option<String> {
     if callee_ty.get_function_params().is_some_and(|params| {
         params

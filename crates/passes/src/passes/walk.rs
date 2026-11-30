@@ -5,12 +5,12 @@ use syntax::constant::{self, Constant, ConstantSource};
 use syntax::program::{Definition, File, Package};
 use syntax::types::Type;
 
-use semantics::facts::Facts;
+use semantics::FrozenFacts;
 use semantics::store::Store;
 
 pub(crate) struct NodeCtx<'a> {
     pub store: &'a Store,
-    pub facts: &'a Facts,
+    pub facts: &'a FrozenFacts,
     package: &'a Package,
     file: &'a File,
     pub sink: &'a LocalSink,
@@ -34,7 +34,7 @@ pub(crate) enum ClaimKind {
 impl<'a> NodeCtx<'a> {
     pub fn new(
         store: &'a Store,
-        facts: &'a Facts,
+        facts: &'a FrozenFacts,
         package: &'a Package,
         file: &'a File,
         sink: &'a LocalSink,
@@ -373,14 +373,21 @@ fn visit_pattern<'a, C, F: FnMut(&'a Pattern, PatternRole, &mut C)>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use semantics::facts::Facts;
+    use semantics::{UnresolvedReport, settle_facts};
 
     #[test]
     fn claims_only_suppress_their_own_diagnostic_family() {
         let store = Store::new();
-        let facts = Facts::new(Default::default());
+        let sink = LocalSink::new();
+        let facts = settle_facts(
+            Facts::new(Default::default()),
+            &store,
+            &sink,
+            UnresolvedReport::Skip,
+        );
         let package = Package::new("main");
         let file = File::new_cached("main", "main.lis", "main.lis", "", 0);
-        let sink = LocalSink::new();
         let mut ctx = NodeCtx::new(&store, &facts, &package, &file, &sink);
         let span = Span::new(0, 0, 1);
 

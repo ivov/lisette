@@ -9,8 +9,9 @@ use syntax::ast::BindingId;
 use syntax::program::{EmitInput, UnusedImports, is_go_import, is_internal_package_id};
 
 use semantics::AnalyzeInput;
+use semantics::RetainedFacts;
 use semantics::cache::{EmitStamp, save_package_cache};
-use semantics::facts::{BindingFact, RetainedFacts, UsageIndex};
+use semantics::facts::{BindingFact, UsageIndex};
 use semantics::package_graph::DependencyGraph;
 use semantics::store::{ENTRY_FILE_ID, ENTRY_PACKAGE_ID};
 use semantics::{InferenceOutput, PARALLEL_THRESHOLD, run_inference};

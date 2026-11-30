@@ -16,12 +16,17 @@ pub fn checker_output(source: &str) -> String {
     assert!(!parse_result.has_errors(), "{:?}", parse_result.errors);
 
     let InferredTestFile { store, checker } = infer_test_file(source, parse_result.ast, &[]);
+    let facts = semantics::settle_facts(
+        checker.facts,
+        &store,
+        &checker.sink,
+        semantics::UnresolvedReport::Skip,
+    );
     let items = &store
         .get_file(TEST_FILE_ID)
         .expect("inferred test file must remain in the store")
         .items;
     let printer = Printer::new(source, items, &store);
-    let facts = &checker.facts;
 
     let mut out = String::new();
 

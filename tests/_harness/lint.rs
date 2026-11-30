@@ -24,17 +24,23 @@ pub fn lint_with_go_typedefs(source: &str, typedefs: &[(&str, &str)]) -> Vec<Lis
         .collect();
     let InferredTestFile { store, checker } = infer_test_file(source, parse_result.ast, &typedefs);
     let inference_checkpoint = checker.sink.checkpoint();
+    let facts = semantics::settle_facts(
+        checker.facts,
+        &store,
+        &checker.sink,
+        semantics::UnresolvedReport::Report,
+    );
 
     passes::run(
         &store,
-        &checker.facts,
+        &facts,
         &checker.sink,
         passes::LintMode::Run,
         passes::UnusedItemReporting::Report,
     );
 
-    // Deferred inference errors surface during passes::run, mixed in with
-    // the error-severity lint diagnostics the tests assert on.
+    // Deferred inference errors surface when the facts settle, after the
+    // checkpoint, mixed in with the error-severity lint diagnostics the tests assert on.
     let deferred_codes = [
         "infer.statement_as_tail",
         "infer.type_not_inferred",

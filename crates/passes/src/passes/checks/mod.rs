@@ -41,14 +41,14 @@ use rayon::prelude::*;
 use syntax::program::{File, Package};
 
 use crate::passes::walk::NodeCtx;
-use semantics::facts::Facts;
+use semantics::FrozenFacts;
 use semantics::store::Store;
 
 use super::{LintMode, PARALLEL_THRESHOLD, source_file_work};
 
 pub(crate) fn run_all(
     store: &Store,
-    facts: &Facts,
+    facts: &FrozenFacts,
     lint_mode: LintMode,
 ) -> (Vec<LisetteDiagnostic>, Vec<LisetteDiagnostic>) {
     let sink = LocalSink::new();
@@ -118,7 +118,7 @@ fn run_file_checks(
     package: &Package,
     file: &File,
     store: &Store,
-    facts: &Facts,
+    facts: &FrozenFacts,
     pattern_ctx: &mut pattern_analysis::Context,
 ) {
     let sink = pattern_ctx.sink();

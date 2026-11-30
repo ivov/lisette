@@ -3,12 +3,11 @@ use syntax::ast::Expression;
 use syntax::program::{EmitBindings, UnusedImports};
 use syntax::program::{File, Package};
 
-use semantics::facts::Facts;
+use semantics::FrozenFacts;
 use semantics::store::Store;
 
 pub(crate) mod checks;
 pub(crate) mod comparison;
-mod deferred;
 mod diagnostic_producers;
 mod lints;
 pub(crate) mod walk;
@@ -59,7 +58,7 @@ pub(crate) fn is_trivial_expression(expression: &Expression) -> bool {
 
 pub fn run(
     store: &Store,
-    facts: &Facts,
+    facts: &FrozenFacts,
     sink: &LocalSink,
     lint_mode: LintMode,
     unused_item_reporting: UnusedItemReporting,
@@ -84,7 +83,6 @@ pub fn run(
     );
 
     sink.extend(checks_diagnostics);
-    deferred::run(store, facts.deferred_checks(), sink);
     if let Some((produced_facts, ast_walk_diagnostics, ref_graph_output)) = lint_outputs {
         lints::from_facts::run(store, facts, pattern_lints, produced_facts, sink);
         let (ref_graph_diagnostics, unused) = ref_graph_output;
@@ -97,7 +95,7 @@ pub fn run(
 }
 
 /// Builds the binding table emit reads, independent of lint mode.
-pub fn emit_bindings(facts: &Facts) -> EmitBindings {
+pub fn emit_bindings(facts: &FrozenFacts) -> EmitBindings {
     let mut bindings = EmitBindings::default();
     for (&id, b) in facts.bindings() {
         bindings.record(id, b.mutation, b.hides);

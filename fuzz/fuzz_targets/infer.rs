@@ -1,10 +1,11 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use lisette_semantics::{
-    Declarer, TaskState, check_post_inference_bounds, finalize_registration, infer_package,
-};
 use lisette_semantics::store::Store;
+use lisette_semantics::{
+    Declarer, TaskState, UnresolvedReport, check_post_inference_bounds, finalize_registration,
+    infer_package, settle_facts,
+};
 use lisette_syntax::program::File;
 use std::sync::OnceLock;
 
@@ -50,4 +51,10 @@ fuzz_target!(|data: &[u8]| {
     finalize_registration(&mut checker, &mut store);
     infer_package(&mut checker, &mut store, package);
     check_post_inference_bounds(&mut checker, &store);
+    settle_facts(
+        checker.facts,
+        &store,
+        &checker.sink,
+        UnresolvedReport::Report,
+    );
 });

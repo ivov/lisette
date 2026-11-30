@@ -12,7 +12,7 @@ use crate::passes::{PARALLEL_THRESHOLD, UnusedItemReporting};
 use diagnostics::LisetteDiagnostic;
 use diagnostics::LocalSink;
 use diagnostics::{Edit, Fix};
-use semantics::facts::Facts;
+use semantics::FrozenFacts;
 use semantics::store::Store;
 use syntax::ast::{Attribute, AttributeArg, Expression, Span, StructFieldDefinition, Visibility};
 use syntax::program::EqualityIndex;
@@ -36,7 +36,7 @@ struct RefLintResult {
 
 pub(crate) fn run(
     store: &Store,
-    facts: &Facts,
+    facts: &FrozenFacts,
     unused_item_reporting: UnusedItemReporting,
 ) -> (Vec<LisetteDiagnostic>, UnusedImports) {
     let mut packages: Vec<&Package> = store
@@ -92,7 +92,7 @@ pub(crate) fn run(
 
 fn apply_ref_lints(
     package: &Package,
-    facts: &Facts,
+    facts: &FrozenFacts,
     store: &Store,
     unused_item_reporting: UnusedItemReporting,
     unused: &mut UnusedImports,
@@ -120,7 +120,7 @@ fn apply_ref_lints(
 
 fn run_ref_lints(
     package: &Package,
-    facts: &Facts,
+    facts: &FrozenFacts,
     store: &Store,
     unused_item_reporting: UnusedItemReporting,
 ) -> RefLintResult {

@@ -3,7 +3,7 @@ use rustc_hash::FxHashSet;
 use diagnostics::LisetteDiagnostic;
 use diagnostics::LocalSink;
 use diagnostics::{Edit, Fix};
-use semantics::facts::Facts;
+use semantics::FrozenFacts;
 use semantics::store::Store;
 use syntax::ast::{BindingKind, Span};
 
@@ -60,7 +60,7 @@ pub enum Lint {
 
 pub(crate) fn run(
     store: &Store,
-    facts: &Facts,
+    facts: &FrozenFacts,
     pattern_lints: Vec<LisetteDiagnostic>,
     mut diagnostics: Vec<LisetteDiagnostic>,
     sink: &LocalSink,
@@ -108,7 +108,7 @@ fn fstring_inner(store: &Store, span: Span) -> Option<&str> {
 
 fn collect_redundant_pipeline_placeholders(
     store: &Store,
-    facts: &Facts,
+    facts: &FrozenFacts,
     out: &mut Vec<LisetteDiagnostic>,
 ) {
     let produced: Vec<LisetteDiagnostic> = facts
@@ -145,7 +145,11 @@ fn placeholder_removal(store: &Store, placeholder: Span) -> Option<Span> {
     ))
 }
 
-fn collect_unprefixed_fstrings(store: &Store, facts: &Facts, out: &mut Vec<LisetteDiagnostic>) {
+fn collect_unprefixed_fstrings(
+    store: &Store,
+    facts: &FrozenFacts,
+    out: &mut Vec<LisetteDiagnostic>,
+) {
     let produced: Vec<LisetteDiagnostic> = facts
         .unprefixed_fstrings()
         .iter()
@@ -154,7 +158,7 @@ fn collect_unprefixed_fstrings(store: &Store, facts: &Facts, out: &mut Vec<Liset
     push_suppressible(store, produced, out);
 }
 
-fn erroring_function_spans(facts: &Facts, sink: &LocalSink) -> Vec<Span> {
+fn erroring_function_spans(facts: &FrozenFacts, sink: &LocalSink) -> Vec<Span> {
     let error_points = sink.error_label_points();
     if error_points.is_empty() {
         return Vec::new();
@@ -183,7 +187,7 @@ fn within_any(function_spans: &[Span], span: Span) -> bool {
 
 fn collect_bindings(
     store: &Store,
-    facts: &Facts,
+    facts: &FrozenFacts,
     erroring_functions: &[Span],
     out: &mut Vec<LisetteDiagnostic>,
 ) {
@@ -226,7 +230,7 @@ fn collect_bindings(
     }
 }
 
-fn collect_shadowed_captures(store: &Store, facts: &Facts, out: &mut Vec<LisetteDiagnostic>) {
+fn collect_shadowed_captures(store: &Store, facts: &FrozenFacts, out: &mut Vec<LisetteDiagnostic>) {
     let produced: Vec<LisetteDiagnostic> = facts
         .bindings()
         .values()
@@ -266,13 +270,13 @@ fn push_suppressible(
     out.extend(super::suppression::filter_allowed(produced, &allows));
 }
 
-fn collect_dead_code(facts: &Facts, out: &mut Vec<LisetteDiagnostic>) {
+fn collect_dead_code(facts: &FrozenFacts, out: &mut Vec<LisetteDiagnostic>) {
     for dc in facts.dead_code() {
         out.push(diagnostics::lint::dead_code(&dc.span, dc.cause));
     }
 }
 
-fn collect_overused_references(facts: &Facts, out: &mut Vec<LisetteDiagnostic>) {
+fn collect_overused_references(facts: &FrozenFacts, out: &mut Vec<LisetteDiagnostic>) {
     for fact in facts.overused_references() {
         out.push(
             diagnostics::lint::unnecessary_reference(&fact.span, fact.name.as_deref()).with_fix(
@@ -285,7 +289,7 @@ fn collect_overused_references(facts: &Facts, out: &mut Vec<LisetteDiagnostic>) 
     }
 }
 
-fn collect_always_failing_try_blocks(facts: &Facts, out: &mut Vec<LisetteDiagnostic>) {
+fn collect_always_failing_try_blocks(facts: &FrozenFacts, out: &mut Vec<LisetteDiagnostic>) {
     for span in facts.always_failing_try_blocks() {
         out.push(diagnostics::lint::ineffective_try_block(span));
     }
@@ -293,7 +297,7 @@ fn collect_always_failing_try_blocks(facts: &Facts, out: &mut Vec<LisetteDiagnos
 
 fn collect_expression_only_fstrings(
     store: &Store,
-    facts: &Facts,
+    facts: &FrozenFacts,
     out: &mut Vec<LisetteDiagnostic>,
 ) {
     for fact in facts.expression_only_fstrings() {

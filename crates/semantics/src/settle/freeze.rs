@@ -6,15 +6,24 @@
 //! therefore do not need access to the checker's `TypeEnv`: the emitter maps
 //! any remaining unbound `Type::Var` to Go's `any`.
 
-use crate::model::facts::Facts;
-use rustc_hash::FxHashMap;
+use crate::model::facts::{
+    BindingFact, DeadCodeFact, ExpressionOnlyFstringFact, FactParts, Facts, InterfaceSatisfactions,
+    OverusedReferenceFact, Selections, UnprefixedFstringFact, UsageFacts, UsageIndex,
+};
+use crate::settle::unresolved::report_deferred_checks;
+use crate::settle::verify::verify_frozen_program;
+use diagnostics::LocalSink;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, RefCell};
 use syntax::ast::{
-    Binding, EnumFieldDefinition, Expression, FormatStringPart, IdentifierResolution, Literal,
-    Pattern, SelectArm, SequencePatternResolution, StructFieldDefinition, StructSpread,
-    VariantFields,
+    Binding, BindingId, EnumFieldDefinition, Expression, ExpressionId, FormatStringPart,
+    IdentifierResolution, Literal, Pattern, SelectArm, SequencePatternResolution, Span,
+    StructFieldDefinition, StructSpread, VariantFields,
 };
-use syntax::program::{DotAccessResolution, PRELUDE_PACKAGE_ID, strip_go_prefix};
+use syntax::collections::DenseMap;
+use syntax::program::{
+    CheckedBodies, CheckedBodiesBuilder, DotAccessResolution, PRELUDE_PACKAGE_ID, strip_go_prefix,
+};
 use syntax::types::{SubstitutionMap, Symbol, Type};
 
 use crate::model::store::Store;
@@ -660,6 +669,183 @@ impl<'a> FreezeFolder<'a> {
             | Expression::Break { .. }
             | Expression::Continue { .. }
             | Expression::PackageImport { .. } => {}
+        }
+    }
+}
+
+pub enum UnresolvedReport {
+    Report,
+    Skip,
+}
+
+pub struct RetainedFacts {
+    pub bindings: DenseMap<BindingId, BindingFact>,
+    pub usages: UsageIndex,
+    pub checked_bodies: CheckedBodies,
+    pub files_with_unspellable_types: FxHashSet<u32>,
+}
+
+pub struct FrozenFacts {
+    bindings: DenseMap<BindingId, BindingFact>,
+    usages: UsageFacts,
+    checked_bodies: CheckedBodiesBuilder,
+    selections: Selections,
+    dead_code: Vec<DeadCodeFact>,
+    overused_references: Vec<OverusedReferenceFact>,
+    always_failing_try_blocks: Vec<Span>,
+    expression_only_fstrings: Vec<ExpressionOnlyFstringFact>,
+    redundant_pipeline_placeholders: Vec<Span>,
+    unprefixed_fstrings: Vec<UnprefixedFstringFact>,
+    interface_satisfied_methods: FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>>,
+    suggested_names: FxHashMap<String, FxHashSet<String>>,
+    pattern_error_spans: FxHashSet<Span>,
+    type_error_spans: FxHashSet<Span>,
+    function_spans: Vec<Span>,
+    files_with_unspellable_types: FxHashSet<u32>,
+    lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
+}
+
+pub fn settle_facts(
+    facts: Facts,
+    store: &Store,
+    sink: &LocalSink,
+    unresolved: UnresolvedReport,
+) -> FrozenFacts {
+    if matches!(unresolved, UnresolvedReport::Report) {
+        report_deferred_checks(store, facts.deferred_checks(), sink);
+    }
+    let FactParts {
+        bindings,
+        usages,
+        checked_bodies,
+        selections,
+        dead_code,
+        overused_references,
+        always_failing_try_blocks,
+        expression_only_fstrings,
+        redundant_pipeline_placeholders,
+        unprefixed_fstrings,
+        interface_satisfied_methods,
+        suggested_names,
+        pattern_error_spans,
+        type_error_spans,
+        function_spans,
+        files_with_unspellable_types,
+        lambdas_in_go_function_slots,
+    } = facts.into_parts();
+    if cfg!(debug_assertions) && !sink.has_errors() {
+        verify_frozen_program(store, &selections, sink);
+    }
+    FrozenFacts {
+        bindings,
+        usages,
+        checked_bodies,
+        selections,
+        dead_code,
+        overused_references,
+        always_failing_try_blocks,
+        expression_only_fstrings,
+        redundant_pipeline_placeholders,
+        unprefixed_fstrings,
+        interface_satisfied_methods,
+        suggested_names,
+        pattern_error_spans,
+        type_error_spans,
+        function_spans,
+        files_with_unspellable_types,
+        lambdas_in_go_function_slots,
+    }
+}
+
+impl FrozenFacts {
+    pub fn bindings(&self) -> &DenseMap<BindingId, BindingFact> {
+        &self.bindings
+    }
+
+    pub fn usages(&self) -> &UsageFacts {
+        &self.usages
+    }
+
+    pub fn selections(&self) -> &Selections {
+        &self.selections
+    }
+
+    pub fn dead_code(&self) -> &[DeadCodeFact] {
+        &self.dead_code
+    }
+
+    pub fn overused_references(&self) -> &[OverusedReferenceFact] {
+        &self.overused_references
+    }
+
+    pub fn always_failing_try_blocks(&self) -> &[Span] {
+        &self.always_failing_try_blocks
+    }
+
+    pub fn expression_only_fstrings(&self) -> &[ExpressionOnlyFstringFact] {
+        &self.expression_only_fstrings
+    }
+
+    pub fn redundant_pipeline_placeholders(&self) -> &[Span] {
+        &self.redundant_pipeline_placeholders
+    }
+
+    pub fn unprefixed_fstrings(&self) -> &[UnprefixedFstringFact] {
+        &self.unprefixed_fstrings
+    }
+
+    pub fn interface_satisfied_methods(
+        &self,
+    ) -> &FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>> {
+        &self.interface_satisfied_methods
+    }
+
+    pub fn method_spelling_pinned_by_interface(
+        &self,
+        package_id: &str,
+        method_name: &str,
+        type_name: &str,
+    ) -> bool {
+        self.interface_satisfied_methods
+            .get(package_id)
+            .and_then(|methods| methods.get(method_name))
+            .is_some_and(|satisfactions| satisfactions.spelling_pinned(type_name))
+    }
+
+    pub fn suggested_names(&self) -> &FxHashMap<String, FxHashSet<String>> {
+        &self.suggested_names
+    }
+
+    pub fn checked_bodies(&self) -> &CheckedBodiesBuilder {
+        &self.checked_bodies
+    }
+
+    pub fn pattern_error_spans(&self) -> &FxHashSet<Span> {
+        &self.pattern_error_spans
+    }
+
+    pub fn type_error_spans(&self) -> &FxHashSet<Span> {
+        &self.type_error_spans
+    }
+
+    pub fn function_spans(&self) -> &[Span] {
+        &self.function_spans
+    }
+
+    pub fn files_with_unspellable_types(&self) -> &FxHashSet<u32> {
+        &self.files_with_unspellable_types
+    }
+
+    pub fn lambdas_in_go_function_slots(&self) -> &FxHashSet<ExpressionId> {
+        &self.lambdas_in_go_function_slots
+    }
+
+    pub fn into_retained(self) -> RetainedFacts {
+        RetainedFacts {
+            bindings: self.bindings,
+            usages: self.usages.freeze(),
+            checked_bodies: self.checked_bodies.publish(),
+            files_with_unspellable_types: self.files_with_unspellable_types,
         }
     }
 }

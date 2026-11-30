@@ -1,8 +1,7 @@
 use syntax::collections::DenseMap;
 use syntax::program::{
-    CallOperation, CheckedBodies, CheckedBodiesBuilder, CheckedCallee, CheckedStructLiteral,
-    ConformanceIndex, ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection,
-    ReceiverCoercion, ValueUseKey,
+    CallOperation, CheckedBodiesBuilder, CheckedCallee, CheckedStructLiteral, ConformanceIndex,
+    ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection, ReceiverCoercion, ValueUseKey,
 };
 mod usages;
 pub use usages::{UsageFacts, UsageIndex};
@@ -36,11 +35,25 @@ impl BindingIdAllocator {
     }
 }
 
-pub struct RetainedFacts {
-    pub bindings: DenseMap<BindingId, BindingFact>,
-    pub usages: UsageIndex,
-    pub checked_bodies: CheckedBodies,
-    pub files_with_unspellable_types: FxHashSet<u32>,
+pub(crate) struct FactParts {
+    pub(crate) bindings: DenseMap<BindingId, BindingFact>,
+    pub(crate) usages: UsageFacts,
+    pub(crate) checked_bodies: CheckedBodiesBuilder,
+    pub(crate) selections: Selections,
+    pub(crate) dead_code: Vec<DeadCodeFact>,
+    pub(crate) overused_references: Vec<OverusedReferenceFact>,
+    pub(crate) always_failing_try_blocks: Vec<Span>,
+    pub(crate) expression_only_fstrings: Vec<ExpressionOnlyFstringFact>,
+    pub(crate) redundant_pipeline_placeholders: Vec<Span>,
+    pub(crate) unprefixed_fstrings: Vec<UnprefixedFstringFact>,
+    pub(crate) interface_satisfied_methods:
+        FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>>,
+    pub(crate) suggested_names: FxHashMap<String, FxHashSet<String>>,
+    pub(crate) pattern_error_spans: FxHashSet<Span>,
+    pub(crate) type_error_spans: FxHashSet<Span>,
+    pub(crate) function_spans: Vec<Span>,
+    pub(crate) files_with_unspellable_types: FxHashSet<u32>,
+    pub(crate) lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
 }
 
 #[derive(Debug)]
@@ -266,7 +279,7 @@ impl InterfaceSatisfactions {
         self.impl_types.keys().map(String::as_str)
     }
 
-    fn spelling_pinned(&self, impl_type_name: &str) -> bool {
+    pub(crate) fn spelling_pinned(&self, impl_type_name: &str) -> bool {
         matches!(
             self.impl_types.get(impl_type_name),
             Some(InterfaceMatch::SpellingPinned)
@@ -370,7 +383,7 @@ impl Facts {
         self.allocator.clone()
     }
 
-    pub fn deferred_checks(&self) -> &DeferredChecks {
+    pub(crate) fn deferred_checks(&self) -> &DeferredChecks {
         &self.deferred
     }
 
@@ -507,82 +520,29 @@ impl Facts {
         );
     }
 
-    pub fn binding(&self, id: BindingId) -> Option<&BindingFact> {
+    pub(crate) fn binding(&self, id: BindingId) -> Option<&BindingFact> {
         self.bindings.get(&id)
     }
 
-    pub fn bindings(&self) -> &DenseMap<BindingId, BindingFact> {
-        &self.bindings
-    }
-
-    pub fn usages(&self) -> &UsageFacts {
-        &self.usages
-    }
-
-    pub fn selections(&self) -> &Selections {
-        &self.selections
-    }
-
-    pub fn dead_code(&self) -> &[DeadCodeFact] {
-        &self.dead_code
-    }
-
-    pub fn overused_references(&self) -> &[OverusedReferenceFact] {
-        &self.overused_references
-    }
-
-    pub fn always_failing_try_blocks(&self) -> &[Span] {
-        &self.always_failing_try_blocks
-    }
-
-    pub fn expression_only_fstrings(&self) -> &[ExpressionOnlyFstringFact] {
-        &self.expression_only_fstrings
-    }
-
-    pub fn redundant_pipeline_placeholders(&self) -> &[Span] {
-        &self.redundant_pipeline_placeholders
-    }
-
-    pub fn unprefixed_fstrings(&self) -> &[UnprefixedFstringFact] {
-        &self.unprefixed_fstrings
-    }
-
-    pub fn interface_satisfied_methods(
-        &self,
-    ) -> &FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>> {
-        &self.interface_satisfied_methods
-    }
-
-    pub fn suggested_names(&self) -> &FxHashMap<String, FxHashSet<String>> {
-        &self.suggested_names
-    }
-
-    pub fn checked_bodies(&self) -> &CheckedBodiesBuilder {
-        &self.checked_bodies
-    }
-
-    pub fn pattern_error_spans(&self) -> &FxHashSet<Span> {
-        &self.pattern_error_spans
-    }
-
-    pub fn type_error_spans(&self) -> &FxHashSet<Span> {
-        &self.type_error_spans
-    }
-
-    pub fn function_spans(&self) -> &[Span] {
-        &self.function_spans
-    }
-
-    pub fn lambdas_in_go_function_slots(&self) -> &FxHashSet<ExpressionId> {
-        &self.lambdas_in_go_function_slots
-    }
-
-    pub fn into_retained(self) -> RetainedFacts {
-        RetainedFacts {
+    pub(crate) fn into_parts(self) -> FactParts {
+        FactParts {
             bindings: self.bindings,
-            usages: self.usages.freeze(),
-            checked_bodies: self.checked_bodies.publish(),
+            usages: self.usages,
+            checked_bodies: self.checked_bodies,
+            selections: self.selections,
+            dead_code: self.dead_code,
+            overused_references: self.overused_references,
+            always_failing_try_blocks: self.always_failing_try_blocks,
+            expression_only_fstrings: self.expression_only_fstrings,
+            redundant_pipeline_placeholders: self.redundant_pipeline_placeholders,
+            unprefixed_fstrings: self.unprefixed_fstrings,
+            interface_satisfied_methods: self.interface_satisfied_methods,
+            suggested_names: self.suggested_names,
+            pattern_error_spans: self.pattern_error_spans,
+            type_error_spans: self.type_error_spans,
+            function_spans: self.function_spans,
             files_with_unspellable_types: self.files_with_unspellable_types,
+            lambdas_in_go_function_slots: self.lambdas_in_go_function_slots,
         }
     }
 
@@ -590,7 +550,7 @@ impl Facts {
         self.files_with_unspellable_types.insert(file_id);
     }
 
-    pub fn files_with_unspellable_types(&self) -> &FxHashSet<u32> {
+    pub(crate) fn files_with_unspellable_types(&self) -> &FxHashSet<u32> {
         &self.files_with_unspellable_types
     }
 
@@ -638,7 +598,7 @@ impl Facts {
         self.conformances.insert(witness, lookup);
     }
 
-    pub fn conformances(&self) -> &ConformanceIndex {
+    pub(crate) fn conformances(&self) -> &ConformanceIndex {
         &self.conformances
     }
 
@@ -780,20 +740,6 @@ impl Facts {
             .entry(method_name)
             .or_default()
             .record(impl_type_name, spelling_pinned);
-    }
-
-    /// Whether `type_name`'s `method_name` satisfies an interface that matches
-    /// by source spelling, so the naming lint must not suggest a rename.
-    pub fn method_spelling_pinned_by_interface(
-        &self,
-        package_id: &str,
-        method_name: &str,
-        type_name: &str,
-    ) -> bool {
-        self.interface_satisfied_methods
-            .get(package_id)
-            .and_then(|methods| methods.get(method_name))
-            .is_some_and(|satisfactions| satisfactions.spelling_pinned(type_name))
     }
 
     pub(crate) fn merge(&mut self, other: Facts) {
@@ -1101,7 +1047,7 @@ mod tests {
         assert_eq!(methods.len(), 2);
         assert_eq!(methods["f"].impl_type_names().count(), 2);
         assert_eq!(methods["g"].impl_type_names().count(), 1);
-        assert!(a.method_spelling_pinned_by_interface("m", "f", "A"));
+        assert!(methods["f"].spelling_pinned("A"));
     }
 }
 
@@ -1123,7 +1069,7 @@ impl Selections {
         else {
             return None;
         };
-        self.operations.get(&callee.unwrap_parens().id())
+        self.operations.get(&callee.unwrap_value_wrappers().id())
     }
 
     /// The equality that the comparison with the occurrence `expression` tests with.

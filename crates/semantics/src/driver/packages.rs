@@ -10,6 +10,7 @@ use crate::driver::run::{finalize_registration, infer_registered_package, instal
 use crate::driver::*;
 use crate::input::loader;
 use crate::input::path::DisplayPathBase;
+use crate::model::facts::Facts;
 use crate::settle::constant_values;
 use crate::settle::post_inference_bounds::check_post_inference_bounds;
 use crate::task::InferredFile;

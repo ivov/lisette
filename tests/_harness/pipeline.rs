@@ -191,15 +191,19 @@ impl CompiledTest {
                 .expect("inferred test file must remain in the store")
                 .items
                 .clone();
-            {
-                passes::run(
-                    &store,
-                    &checker.facts,
-                    &checker.sink,
-                    passes::LintMode::Skip,
-                    passes::UnusedItemReporting::Report,
-                );
-            }
+            let facts = semantics::settle_facts(
+                checker.facts,
+                &store,
+                &checker.sink,
+                semantics::UnresolvedReport::Report,
+            );
+            passes::run(
+                &store,
+                &facts,
+                &checker.sink,
+                passes::LintMode::Skip,
+                passes::UnusedItemReporting::Report,
+            );
 
             if wrapped && !go_test_mode {
                 let has_hoisted = typed_ast.len() > 1
@@ -227,8 +231,8 @@ impl CompiledTest {
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
 
-            let bindings = passes::emit_bindings(&checker.facts);
-            let retained = checker.facts.into_retained();
+            let bindings = passes::emit_bindings(&facts);
+            let retained = facts.into_retained();
             let files_with_unspellable_types = retained.files_with_unspellable_types;
             let checked_bodies = retained.checked_bodies;
 

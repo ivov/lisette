@@ -42,8 +42,8 @@ use crate::driver::package_graph::{
 use crate::driver::prelude::{parse_and_register_prelude, parse_and_register_test_prelude};
 use crate::input::diagnostics::{GoImportSite, emit_for_locator_result};
 use crate::input::loader::{DiscoveredPackages, Loader};
-use crate::model::facts::Facts;
 use crate::model::store::{ENTRY_FILE_ID, ENTRY_PACKAGE_ID, Store};
+use crate::settle::freeze::{FrozenFacts, UnresolvedReport, settle_facts};
 use crate::task::{TaskOutput, TaskState};
 
 pub const PARALLEL_THRESHOLD: usize = 4;
@@ -127,7 +127,7 @@ impl<'a> GoPackageLoader<'a> for GoPackageSources<'a> {
 pub struct InferenceOutput {
     pub dependencies: Option<DependencyGraph>,
     pub store: Store,
-    pub facts: Facts,
+    pub facts: FrozenFacts,
     pub sink: LocalSink,
     pub has_pre_check_errors: bool,
     pub compiled_packages: Vec<CompiledPackage>,
@@ -234,10 +234,11 @@ pub fn run_inference(input: AnalyzeInput) -> InferenceOutput {
     {
         let checker =
             TaskState::with_sink(sink, input.project_kind, input.scope.script_unit(), true);
+        let facts = settle_facts(checker.facts, &store, &checker.sink, UnresolvedReport::Skip);
         return InferenceOutput {
             dependencies: None,
             store,
-            facts: checker.facts,
+            facts,
             sink: checker.sink,
             has_pre_check_errors: true,
             compiled_packages: Vec::new(),
@@ -348,12 +349,23 @@ pub fn run_inference(input: AnalyzeInput) -> InferenceOutput {
     let entry_parse_errors = entry.into_errors();
     let dependencies_complete =
         !has_graph_errors && !package_output.has_parse_errors && entry_parse_errors.is_empty();
+    let has_pre_check_errors = has_graph_errors || package_output.has_parse_errors;
+    let facts = settle_facts(
+        package_output.facts,
+        &store,
+        &package_output.sink,
+        if has_pre_check_errors {
+            UnresolvedReport::Skip
+        } else {
+            UnresolvedReport::Report
+        },
+    );
     InferenceOutput {
         dependencies: dependencies_complete.then_some(package_output.dependencies),
         store,
-        facts: package_output.facts,
+        facts,
         sink: package_output.sink,
-        has_pre_check_errors: has_graph_errors || package_output.has_parse_errors,
+        has_pre_check_errors,
         compiled_packages: package_output.compiled_packages,
         cached_packages: package_output.cached_packages,
         cached_diagnostics: package_output.cached_diagnostics,
