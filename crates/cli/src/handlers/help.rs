@@ -226,10 +226,11 @@ Examples:
         "sync" => print_help(
             "`lis sync` {[--flags]:b}
 
-Reconcile `lisette.toml` against the `go:` imports in `src/`, similar to `go mod tidy`.
-This drops dependency entries no longer reached by any import, and generates
-typedefs for every imported package. Run this after removing imports, deleting
-source files, or pulling new code.
+Reconcile `lisette.toml` against the `go:` imports in `src/`. This adds the
+indirect modules that your dependencies need, removes the ones they no longer
+need, and generates typedefs for every imported package. Run this after deleting
+a dependency from `lisette.toml` or pulling new code. To add a dependency, use
+`lis add`.
 
 Options:
     {--script:b} {<file>:g}                Tidy this script's dependencies

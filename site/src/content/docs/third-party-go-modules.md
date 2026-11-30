@@ -62,7 +62,7 @@ To tidy up the manifest:
 lis sync
 ```
 
-This reconciles `lisette.toml` against state on disk. Run `lis sync` after removing imports, deleting source files, or pulling new code.
+This reconciles `lisette.toml` against state on disk. Run `lis sync` after deleting a dependency from `lisette.toml` or pulling new code.
 
 ## Removing a module
 
