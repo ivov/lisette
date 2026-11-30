@@ -5,6 +5,7 @@ use syntax::ast::{Expression, Span};
 use syntax::types::{SimpleKind, Type};
 
 use crate::infer::core::context::InferCtx;
+use crate::infer::rules::position::Position;
 
 impl InferCtx<'_> {
     pub(super) fn infer_condition(&mut self, condition: Expression) -> Expression {
@@ -74,8 +75,9 @@ impl InferCtx<'_> {
                 Type::Error
             });
 
-        let new_expression =
-            self.with_value_context(|s| s.infer_root_expression(*expression, &return_ty));
+        let new_expression = self.with_value_context(|s| {
+            s.infer_root_expression(*expression, Position::Value(&return_ty))
+        });
 
         Expression::Return {
             id: self.fresh_expression_id(),

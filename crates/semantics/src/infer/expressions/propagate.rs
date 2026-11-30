@@ -8,6 +8,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::{Expectation, ExpectationRole};
 use crate::infer::core::unify::UnifyError;
 use crate::infer::rules::always_fails;
+use crate::infer::rules::position::Position;
 
 struct TryBlockTypes {
     ok: Type,
@@ -409,6 +410,8 @@ impl InferCtx<'_> {
             expected_ty: ok_ty.clone(),
             value_context: None,
         };
-        self.with_expectation(expectation, |this| this.infer_block_items(items, ok_ty))
+        self.with_expectation(expectation, |this| {
+            this.infer_block_items(items, Position::Value(&ok_ty))
+        })
     }
 }

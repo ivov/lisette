@@ -5,6 +5,7 @@ use syntax::program::{ChannelOperation, ValueUseKey, channel_operation};
 use syntax::types::{CompoundKind, Type, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
+use crate::infer::rules::position::Position;
 use syntax::ast::BindingKind;
 
 fn select_arm_body_span(pattern: &SelectArm) -> Span {
@@ -27,6 +28,15 @@ fn select_arm_values(arm: &SelectArm) -> Vec<ValueUseKey> {
             .iter()
             .map(|arm| ValueUseKey::value(&arm.expression))
             .collect(),
+    }
+}
+
+fn select_arm_type(arm: &SelectArm) -> Option<Type> {
+    match arm {
+        SelectArm::Receive { body, .. }
+        | SelectArm::Send { body, .. }
+        | SelectArm::WildCard { body, .. } => Some(body.get_type()),
+        SelectArm::MatchReceive { arms, .. } => arms.first().map(|arm| arm.expression.get_type()),
     }
 }
 
@@ -66,25 +76,20 @@ impl InferCtx<'_> {
         let result_ty = self.new_type_var();
         self.unify(expected_ty, &result_ty, &span);
 
-        let needs_reconciliation = result_ty.resolve_in(&self.env).is_variable();
-        let value_position = needs_reconciliation && !expected_ty.is_ignored();
+        let is_value = Position::of(expected_ty).is_value();
+        let needs_reconciliation = is_value && result_ty.resolve_in(&self.env).is_variable();
 
-        let mut branches: Vec<BranchArm> = if needs_reconciliation {
-            Vec::with_capacity(arms.len())
-        } else {
-            Vec::new()
-        };
+        let mut branches: Vec<BranchArm> = Vec::new();
 
         let new_arms: Vec<SelectArm> = arms
             .into_iter()
             .map(|arm| {
                 self.with_scope(|this| {
-                    let independent_ty;
-                    let arm_target = if needs_reconciliation {
-                        independent_ty = this.new_type_var();
-                        &independent_ty
-                    } else {
-                        &result_ty
+                    let arm_ty = needs_reconciliation.then(|| this.new_type_var());
+                    let position = match &arm_ty {
+                        _ if !is_value => Position::Statement,
+                        Some(arm_ty) => Position::Value(arm_ty),
+                        None => Position::Value(&result_ty),
                     };
 
                     let new_arm = match arm {
@@ -93,14 +98,12 @@ impl InferCtx<'_> {
                             receive_expression,
                             body,
                             ..
-                        } => {
-                            this.infer_select_receive(binding, receive_expression, body, arm_target)
-                        }
+                        } => this.infer_select_receive(binding, receive_expression, body, position),
 
                         SelectArm::Send {
                             send_expression,
                             body,
-                        } => this.infer_select_send(send_expression, body, arm_target),
+                        } => this.infer_select_send(send_expression, body, position),
 
                         SelectArm::MatchReceive {
                             receive_expression,
@@ -108,21 +111,20 @@ impl InferCtx<'_> {
                         } => this.infer_select_match_receive(
                             receive_expression,
                             match_arms,
-                            arm_target,
-                            value_position,
+                            position,
                         ),
 
                         SelectArm::WildCard { span, body } => {
-                            this.infer_select_wildcard(span, body, arm_target)
+                            this.infer_select_wildcard(span, body, position)
                         }
                     };
 
-                    if needs_reconciliation {
-                        branches.push(BranchArm {
-                            ty: arm_target.clone(),
-                            span: select_arm_body_span(&new_arm),
-                            values: select_arm_values(&new_arm),
-                        });
+                    if let Some(arm_ty) = &arm_ty {
+                        branches.push(BranchArm::new(
+                            arm_ty,
+                            select_arm_body_span(&new_arm),
+                            select_arm_values(&new_arm),
+                        ));
                     }
 
                     new_arm
@@ -130,10 +132,10 @@ impl InferCtx<'_> {
             })
             .collect();
 
-        if value_position {
+        if needs_reconciliation {
             self.reconcile_and_unify(&result_ty, &branches, &span);
-        } else if let Some(first) = branches.first() {
-            let _ = self.try_unify(&result_ty, &first.ty, &span);
+        } else if !is_value && let Some(first_ty) = new_arms.first().and_then(select_arm_type) {
+            let _ = self.try_unify(&result_ty, &first_ty, &span);
         }
 
         let shorthand_receive_count = new_arms
@@ -143,7 +145,7 @@ impl InferCtx<'_> {
         let has_default = new_arms
             .iter()
             .any(|arm| matches!(arm, SelectArm::WildCard { .. }));
-        if !expected_ty.is_ignored() && shorthand_receive_count == 1 && !has_default {
+        if is_value && shorthand_receive_count == 1 && !has_default {
             self.file_checks
                 .pending_mut()
                 .select_exhaustiveness
@@ -166,7 +168,7 @@ impl InferCtx<'_> {
         binding: Box<Pattern>,
         receive_expression: Box<Expression>,
         body: Box<Expression>,
-        result_ty: &Type,
+        position: Position<'_>,
     ) -> SelectArm {
         let receive_ty = self.new_type_var();
         let new_receive_expression = self.infer_expression(*receive_expression, &receive_ty);
@@ -224,7 +226,7 @@ impl InferCtx<'_> {
             BindingKind::Let { mutable: false },
         );
 
-        let new_body = self.infer_root_expression(*body, result_ty);
+        let new_body = self.infer_root_expression(*body, position);
 
         SelectArm::Receive {
             binding: Box::new(new_binding),
@@ -237,7 +239,7 @@ impl InferCtx<'_> {
         &mut self,
         send_expression: Box<Expression>,
         body: Box<Expression>,
-        result_ty: &Type,
+        position: Position<'_>,
     ) -> SelectArm {
         let send_ty = self.new_type_var();
         let new_send_expression = self.infer_expression(*send_expression, &send_ty);
@@ -252,7 +254,7 @@ impl InferCtx<'_> {
             ));
         }
 
-        let new_body = self.infer_root_expression(*body, result_ty);
+        let new_body = self.infer_root_expression(*body, position);
 
         SelectArm::Send {
             send_expression: Box::new(new_send_expression),
@@ -264,8 +266,7 @@ impl InferCtx<'_> {
         &mut self,
         receive_expression: Box<Expression>,
         match_arms: Vec<MatchArm>,
-        result_ty: &Type,
-        value_position: bool,
+        position: Position<'_>,
     ) -> SelectArm {
         let receive_ty = self.new_type_var();
         let new_receive_expression = self.infer_expression(*receive_expression, &receive_ty);
@@ -283,14 +284,14 @@ impl InferCtx<'_> {
 
         let pattern_ty = receive_ty.resolve_in(&self.env);
 
-        let needs_reconciliation = result_ty.resolve_in(&self.env).is_variable();
-        let reconcile_in_value_position = needs_reconciliation && value_position;
-
-        let mut branches: Vec<BranchArm> = if needs_reconciliation {
-            Vec::with_capacity(match_arms.len())
-        } else {
-            Vec::new()
+        let reconciled_ty = match position {
+            Position::Value(result_ty) if result_ty.resolve_in(&self.env).is_variable() => {
+                Some(result_ty)
+            }
+            _ => None,
         };
+
+        let mut branches: Vec<BranchArm> = Vec::new();
 
         let new_match_arms: Vec<MatchArm> = match_arms
             .into_iter()
@@ -308,23 +309,21 @@ impl InferCtx<'_> {
                         Box::new(guard_expression)
                     });
 
-                    let independent_ty;
-                    let arm_expected = if needs_reconciliation {
-                        independent_ty = this.new_type_var();
-                        &independent_ty
-                    } else {
-                        result_ty
+                    let arm_ty = reconciled_ty.map(|_| this.new_type_var());
+                    let arm_position = match &arm_ty {
+                        Some(arm_ty) => Position::Value(arm_ty),
+                        None => position,
                     };
 
                     let new_expression =
-                        this.infer_root_expression(*match_arm.expression, arm_expected);
+                        this.infer_root_expression(*match_arm.expression, arm_position);
 
-                    if needs_reconciliation {
-                        branches.push(BranchArm {
-                            ty: arm_expected.clone(),
-                            span: new_expression.get_span(),
-                            values: vec![ValueUseKey::value(&new_expression)],
-                        });
+                    if let Some(arm_ty) = &arm_ty {
+                        branches.push(BranchArm::new(
+                            arm_ty,
+                            new_expression.get_span(),
+                            vec![ValueUseKey::value(&new_expression)],
+                        ));
                     }
 
                     MatchArm {
@@ -336,11 +335,9 @@ impl InferCtx<'_> {
             })
             .collect();
 
-        let span = new_receive_expression.get_span();
-        if reconcile_in_value_position {
+        if let Some(result_ty) = reconciled_ty {
+            let span = new_receive_expression.get_span();
             self.reconcile_and_unify(result_ty, &branches, &span);
-        } else if let Some(first) = branches.first() {
-            let _ = self.try_unify(result_ty, &first.ty, &span);
         }
 
         SelectArm::MatchReceive {
@@ -353,9 +350,9 @@ impl InferCtx<'_> {
         &mut self,
         span: Span,
         body: Box<Expression>,
-        result_ty: &Type,
+        position: Position<'_>,
     ) -> SelectArm {
-        let new_body = self.infer_root_expression(*body, result_ty);
+        let new_body = self.infer_root_expression(*body, position);
         SelectArm::WildCard {
             span,
             body: Box::new(new_body),

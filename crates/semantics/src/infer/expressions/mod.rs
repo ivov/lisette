@@ -28,6 +28,7 @@ use syntax::types::Type;
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::UseContext;
+use crate::infer::rules::position::{Position, discards_value};
 
 impl InferCtx<'_> {
     /// Infer an expression nested inside another expression.
@@ -36,12 +37,24 @@ impl InferCtx<'_> {
     }
 
     /// Infer a statement or tail expression, where direct control flow is valid.
-    pub fn infer_root_expression(
+    pub(crate) fn infer_root_expression(
         &mut self,
         expression: Expression,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
-        self.infer_expression_at(expression, expected_ty, false)
+        match position {
+            Position::Value(expected_ty) => {
+                self.infer_expression_at(expression, expected_ty, false)
+            }
+            Position::Statement => {
+                let slot = if discards_value(&expression) {
+                    Type::ignored()
+                } else {
+                    self.new_type_var()
+                };
+                self.infer_expression_at(expression, &slot, false)
+            }
+        }
     }
 
     pub(super) fn infer_expression_at(

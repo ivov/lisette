@@ -3,6 +3,7 @@ use std::mem;
 use crate::declare::{Declarer, RegisteredPackage, RegistrationFile};
 use crate::infer::core::context::{FileObligations, InferCtx};
 use crate::infer::rules::const_cycles::check_const_cycles;
+use crate::infer::rules::position::Position;
 use crate::model::store::Store;
 use crate::settle::constant_values;
 use crate::settle::freeze::FreezeFolder;
@@ -73,10 +74,7 @@ fn infer_file(mut ctx: InferCtx<'_>, package_id: &str, file: RegistrationFile) -
             let inferred_items: Vec<_> = file
                 .items
                 .into_iter()
-                .map(|item| {
-                    let type_var = context.new_type_var();
-                    context.infer_root_expression(item, &type_var)
-                })
+                .map(|item| context.infer_root_expression(item, Position::Statement))
                 .collect();
 
             context.check_reference_sibling_aliasing(&inferred_items);

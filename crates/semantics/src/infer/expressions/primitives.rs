@@ -18,6 +18,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::UseContext;
 use crate::infer::expressions::calls::phantom_type_params;
 use crate::infer::expressions::operators::InferredOperand;
+use crate::infer::rules::position::{Position, is_statement_only};
 
 pub(super) struct CheckedReference {
     pub(super) operand: Expression,
@@ -181,7 +182,7 @@ impl InferCtx<'_> {
 
         let (new_items, block_ty) = self.with_scope(|this| {
             this.register_block_local_items(&mut items);
-            let new_items = this.infer_block_items(items, expected_ty.clone());
+            let new_items = this.infer_block_items(items, Position::of(expected_ty));
             let last = new_items.last().expect("block must have at least one item");
             let block_ty = match last {
                 Expression::Assignment { .. }
@@ -835,7 +836,7 @@ impl InferCtx<'_> {
     pub(super) fn infer_block_items(
         &mut self,
         items: Vec<Expression>,
-        last_item_expected_ty: Type,
+        last_position: Position<'_>,
     ) -> Vec<Expression> {
         let items_len = items.len();
         let mut new_items = Vec::with_capacity(items_len);
@@ -843,33 +844,23 @@ impl InferCtx<'_> {
 
         for (i, item) in items.into_iter().enumerate() {
             if diverged_at.is_some() {
-                let dead_item_ty = self.new_type_var();
-                let inferred_item = self.infer_root_expression(item, &dead_item_ty);
+                let inferred_item = self.infer_root_expression(item, Position::Statement);
                 new_items.push(inferred_item);
                 continue;
             }
 
             let is_last = i == items_len - 1;
-            let item_span = item.get_span();
-
-            let is_statement_only = matches!(
-                item,
-                Expression::Let { .. }
-                    | Expression::Assignment { .. }
-                    | Expression::Task { .. }
-                    | Expression::Defer { .. }
-                    | Expression::Assert { .. }
-            );
-
-            let suppress_unused_check = item.is_control_flow();
+            let is_statement_only = is_statement_only(&item);
 
             // Reject statement-only items (let, =, task, defer, assert) as block
             // tail when the block is expected to produce a non-unit value.
-            if is_last && is_statement_only {
-                let expected = self.env.resolve(&last_item_expected_ty);
-                if last_item_expected_ty.is_ignored() {
-                    // ignored context, never fire
-                } else if matches!(expected, Type::Var { .. }) {
+            if is_last
+                && is_statement_only
+                && let Position::Value(last_item_expected_ty) = last_position
+            {
+                let item_span = item.get_span();
+                let expected = self.env.resolve(last_item_expected_ty);
+                if matches!(expected, Type::Var { .. }) {
                     self.file_checks
                         .pending_mut()
                         .statement_tails
@@ -883,22 +874,14 @@ impl InferCtx<'_> {
                 }
             }
 
-            let expression_ty = if is_statement_only {
-                Type::ignored()
-            } else if is_last {
-                last_item_expected_ty.clone()
-            } else if suppress_unused_check {
-                Type::ignored()
-            } else {
-                self.new_type_var()
-            };
-
             let inferred_item = if !is_last {
                 self.with_use_context(UseContext::Statement, |state| {
-                    state.infer_root_expression(item, &expression_ty)
+                    state.infer_root_expression(item, Position::Statement)
                 })
+            } else if is_statement_only {
+                self.infer_root_expression(item, Position::Statement)
             } else {
-                self.infer_root_expression(item, &expression_ty)
+                self.infer_root_expression(item, last_position)
             };
 
             if let Some(cause) = inferred_item.diverges() {

@@ -9,6 +9,7 @@ use syntax::types::{self, IterSeqKind, IterableKind, SimpleKind, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::rules::LoopExit;
+use crate::infer::rules::position::Position;
 
 fn collect_nested_loop_and_lambda_spans(
     expression: &Expression,
@@ -42,7 +43,7 @@ impl InferCtx<'_> {
         }
 
         let new_body = self.with_loop(LoopContext::Value(break_ty.clone()), |this| {
-            this.infer_expression(*body, &Type::ignored())
+            this.infer_root_expression(*body, Position::Statement)
         });
 
         let loop_type = if breaks { break_ty } else { Type::Never };
@@ -75,7 +76,7 @@ impl InferCtx<'_> {
         }
 
         let new_body = self.with_loop(LoopContext::Statement, |s| {
-            s.infer_expression(*body, &Type::ignored())
+            s.infer_root_expression(*body, Position::Statement)
         });
 
         Expression::While {
@@ -107,7 +108,7 @@ impl InferCtx<'_> {
             let new_pattern =
                 this.infer_pattern(pattern, resolved_scrutinee_ty, BindingKind::WhileLet);
             let new_body = this.with_loop(LoopContext::Statement, |s| {
-                s.infer_expression(*body, &Type::ignored())
+                s.infer_root_expression(*body, Position::Statement)
             });
             (new_pattern, new_body)
         });
@@ -205,7 +206,7 @@ impl InferCtx<'_> {
             }
 
             let new_body = this.with_loop(LoopContext::Statement, |s| {
-                s.infer_expression(*body, &Type::ignored())
+                s.infer_root_expression(*body, Position::Statement)
             });
             if let Some(binding_id) = element_binding_id {
                 this.report_dead_loop_copy_writes(binding_id, &new_body);

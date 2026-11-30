@@ -409,6 +409,131 @@ fn match_arms_with_mismatched_types_in_void_context() {
 }
 
 #[test]
+fn match_at_end_of_if_body_is_a_statement() {
+    infer(
+        r#"
+fn test(n: int) -> int {
+  let mut flag = false
+  if n > 0 {
+    match n {
+      1 => { n + 1 },
+      _ => { flag = true },
+    }
+  }
+  let _ = flag
+  0
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn match_at_end_of_else_body_is_a_statement() {
+    infer(
+        r#"
+fn test(n: int) -> int {
+  let mut flag = false
+  if n > 0 {
+    flag = false
+  } else {
+    match n {
+      1 => { n + 1 },
+      _ => { flag = true },
+    }
+  }
+  let _ = flag
+  0
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn match_at_end_of_bare_block_is_a_statement() {
+    infer(
+        r#"
+fn test(n: int) -> int {
+  let mut flag = false
+  {
+    match n {
+      1 => { n + 1 },
+      _ => { flag = true },
+    }
+  }
+  let _ = flag
+  0
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn if_else_at_end_of_if_body_is_a_statement() {
+    infer(
+        r#"
+fn test(n: int) -> int {
+  let mut flag = false
+  if n > 0 {
+    if n == 1 { n + 1 } else { flag = true }
+  }
+  let _ = flag
+  0
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn match_with_assignment_arm_has_unit_type() {
+    infer(
+        r#"
+fn test() {
+  let mut a = 0
+  let x = match 1 { _ => a = 1 }
+  let y: int = x
+  let _ = y + a
+}
+"#,
+    )
+    .assert_type_mismatch();
+}
+
+#[test]
+fn match_with_compound_assignment_arm_has_unit_type() {
+    infer(
+        r#"
+fn test() {
+  let mut a = 0
+  let x = match 1 { _ => a += 1 }
+  let y: int = x
+  let _ = y + a
+}
+"#,
+    )
+    .assert_type_mismatch();
+}
+
+#[test]
+fn match_with_assignment_arm_into_map_of_unknown_value_type_has_unit_type() {
+    infer(
+        r#"
+fn test() {
+  let mut m = Map.new()
+  let mut n = Map.new()
+  n["k"] = 1
+  m["k"] = match 1 { _ => n["k"] = 2 }
+  m["d"] = 0
+}
+"#,
+    )
+    .assert_type_mismatch();
+}
+
+#[test]
 fn match_pattern_type_mismatch() {
     infer(
         r#"

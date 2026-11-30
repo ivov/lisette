@@ -32,9 +32,8 @@ impl UnificationAttempt<'_, '_> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UseContext {
-    #[default]
     Statement,
     Value,
     Callee,
@@ -107,7 +106,7 @@ impl LoopFrames {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 struct TraversalContext {
     loops: LoopFrames,
     in_rejected_go_builtin_args: bool,
@@ -312,10 +311,32 @@ fn ordinal(n: usize) -> String {
 
 #[derive(Debug, Clone)]
 pub(crate) struct BranchArm {
-    pub(crate) ty: Type,
-    pub(crate) span: Span,
+    ty: Type,
+    span: Span,
     /// The value uses that produce this arm's value.
-    pub(crate) values: Vec<ValueUseKey>,
+    values: Vec<ValueUseKey>,
+}
+
+impl BranchArm {
+    pub(crate) fn new(slot: &Type, span: Span, values: Vec<ValueUseKey>) -> Self {
+        Self {
+            ty: slot.clone(),
+            span,
+            values,
+        }
+    }
+
+    pub(crate) fn ty(&self) -> &Type {
+        &self.ty
+    }
+
+    pub(crate) fn span(&self) -> Span {
+        self.span
+    }
+
+    pub(crate) fn values(&self) -> &[ValueUseKey] {
+        &self.values
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -432,7 +453,19 @@ impl<'a> InferCtx<'a> {
             read_only_constructions: FxHashMap::default(),
             constructions_typed_by_context: FxHashSet::default(),
             function_values_without_context: FxHashSet::default(),
-            traversal: TraversalContext::default(),
+            traversal: TraversalContext {
+                loops: LoopFrames::default(),
+                in_rejected_go_builtin_args: false,
+                in_constant_expression: false,
+                in_invariant_position: false,
+                qualifier_invariant: false,
+                flipped_qualifier_variance: false,
+                use_context: UseContext::Statement,
+                dot_access_base: false,
+                in_pattern: false,
+                let_binding_rhs: false,
+                expectation: None,
+            },
             generated_expressions: Cell::new(0),
         }
     }
