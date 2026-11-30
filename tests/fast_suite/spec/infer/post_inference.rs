@@ -1357,3 +1357,111 @@ fn main() {
     )
     .assert_infer_code_count("interface_not_implemented", 2);
 }
+
+#[test]
+fn closure_with_untyped_parameter_in_untyped_slice_is_not_inferred() {
+    infer(
+        r#"
+fn main() {
+  let mut s = Slice.new()
+  s = s.append(|x| x)
+  let _ = s
+}
+        "#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("type_not_inferred");
+}
+
+#[test]
+fn closure_with_untyped_parameter_in_untyped_map_is_not_inferred() {
+    infer(
+        r#"
+fn main() {
+  let mut m = Map.new()
+  m["k"] = |x| x
+  let _ = m
+}
+        "#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("type_not_inferred");
+}
+
+#[test]
+fn closure_with_untyped_parameter_assigned_into_new_map_is_not_inferred() {
+    infer(
+        r#"
+fn main() {
+  Map.new()["square"] = |x| x * x
+}
+        "#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("type_not_inferred");
+}
+
+#[test]
+fn unknown_type_argument_violating_interface_bound_errors() {
+    infer(
+        r#"
+import "go:fmt"
+
+enum Shown<T: fmt.Stringer> {
+  Nothing,
+  Thing(T),
+}
+
+fn main() {
+  let s = Shown.Nothing
+  match s {
+    Shown.Nothing => fmt.Println("nothing"),
+    Shown.Thing(t) => fmt.Println(t),
+  }
+}
+        "#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("interface_not_implemented");
+}
+
+#[test]
+fn unknown_type_argument_of_call_variant_violating_interface_bound_errors() {
+    infer(
+        r#"
+import "go:fmt"
+
+enum Pick<T, E: fmt.Stringer> {
+  Good(T),
+  Bad(E),
+}
+
+fn main() {
+  let p = Pick.Good(1)
+  match p {
+    Pick.Good(v) => fmt.Println(v),
+    Pick.Bad(e) => fmt.Println(e),
+  }
+}
+        "#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("interface_not_implemented");
+}
+
+#[test]
+fn annotated_unknown_type_argument_violating_interface_bound_errors() {
+    infer(
+        r#"
+import "go:fmt"
+
+struct Shown<T: fmt.Stringer> {}
+
+fn main() {
+  let s: Shown<Unknown> = Shown {}
+  let _ = s
+}
+        "#,
+    )
+    .assert_infer_code_once("interface_not_implemented");
+}

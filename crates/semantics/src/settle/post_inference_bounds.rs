@@ -28,14 +28,7 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
         let builtin = required
             .get_qualified_id()
             .and_then(BuiltinBound::from_qualified_id);
-        // An `Unknown` might satisfy other bounds, but its zero is always nil.
-        let unknown_defeats_evidence =
-            store.contains_unknown(&argument) && builtin != Some(BuiltinBound::Zeroable);
-        if !seen.insert(key)
-            || argument.contains_error()
-            || unknown_defeats_evidence
-            || required.contains_error()
-        {
+        if !seen.insert(key) || argument.contains_error() || required.contains_error() {
             continue;
         }
         if argument.has_unbound_variables() {

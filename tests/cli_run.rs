@@ -363,6 +363,54 @@ fn main() {
 }
 
 #[test]
+fn cached_unannotated_const_keeps_its_type() {
+    if !go_available() {
+        eprintln!("skipping cached_unannotated_const_keeps_its_type: `go` not found");
+        return;
+    }
+
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let project = scratch.path().join("proj");
+    fs::create_dir_all(project.join("src/a")).unwrap();
+    fs::write(
+        project.join("lisette.toml"),
+        "[project]\nname = \"constcache\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/a/a.lis"),
+        "pub const K: int = 4\npub const B = K == 4\npub const J = K * 2 + 1\n",
+    )
+    .unwrap();
+    let main = |n: u8| {
+        format!(
+            "import \"go:fmt\"\nimport \"a\"\n\nconst C = a.B\n\nfn main() {{\n  fmt.Println(C, a.J << 1, {n})\n}}\n"
+        )
+    };
+
+    fs::write(project.join("src/main.lis"), main(1)).unwrap();
+    let first = lis(&project, "run");
+    assert!(
+        first.status.success(),
+        "first run should cache `a`:\nstderr: {}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let cached = fs::read_dir(project.join("target/.lisette/cache"))
+        .unwrap()
+        .any(|entry| entry.unwrap().path().join("a.cache").exists());
+    assert!(cached, "first run should write the cache of `a`");
+
+    fs::write(project.join("src/main.lis"), main(2)).unwrap();
+    let second = lis(&project, "run");
+    assert!(
+        second.status.success(),
+        "second run should read `a` from the cache:\nstderr: {}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&second.stdout).trim(), "true 18 2");
+}
+
+#[test]
 fn growing_circular_alias_rejected_at_check() {
     let scratch = tempfile::tempdir().expect("create temp dir");
     let project = scratch.path().join("proj");

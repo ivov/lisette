@@ -3474,6 +3474,18 @@ pub fn builtin_type_cannot_implement_interface(
         ))
 }
 
+pub fn unknown_cannot_implement_interface(interface_name: &str, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Interface not implemented")
+        .with_infer_code("interface_not_implemented")
+        .with_span_label(
+            &span,
+            format!("`Unknown` cannot implement `{interface_name}`"),
+        )
+        .with_help(format!(
+            "`Unknown` has no methods. Use a type that implements `{interface_name}`"
+        ))
+}
+
 pub fn unsupported_generic_go_interface(
     interface_name: &str,
     type_name: &str,

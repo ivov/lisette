@@ -6269,6 +6269,27 @@ fn main() -> int {
 }
 
 #[test]
+fn infer_unknown_type_fails_interface_bound() {
+    let input = r#"
+import "go:fmt"
+
+enum Shown<T: fmt.Stringer> {
+  Nothing,
+  Thing(T),
+}
+
+fn main() {
+  let s = Shown.Nothing
+  match s {
+    Shown.Nothing => fmt.Println("nothing"),
+    Shown.Thing(t) => fmt.Println(t),
+  }
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_interface_inheritance_both_missing() {
     let input = r#"
 interface Display {

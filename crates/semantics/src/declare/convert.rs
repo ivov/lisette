@@ -1116,7 +1116,6 @@ impl Declarer<'_> {
         if argument.is_variable()
             || matches!(argument, Type::Parameter(_))
             || argument.contains_error()
-            || store.contains_unknown(&argument)
         {
             return;
         }

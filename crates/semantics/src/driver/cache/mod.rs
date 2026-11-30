@@ -21,6 +21,7 @@ use syntax::program::{File, Package, SourceFileKind, is_test_file};
 
 use crate::input::loader::is_external_test_package;
 use crate::model::store::{ENTRY_PACKAGE_ID, Store};
+use crate::settle::unresolved::first_unresolved_definition;
 use std::env;
 use syntax::types::Symbol;
 use types::CachedDefinition;
@@ -388,6 +389,11 @@ pub fn save_package_cache(
     let Some(package) = store.get_package(&compiled.package_id) else {
         return Err(io::Error::other("package not found in store"));
     };
+    if let Some(name) = first_unresolved_definition(store, &compiled.package_id) {
+        return Err(io::Error::other(format!(
+            "type of `{name}` is not resolved"
+        )));
+    }
 
     let mut all_files: Vec<_> = package.files.values().collect();
     all_files.sort_by_key(|f| &f.name);

@@ -14,9 +14,9 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::core::equality;
 use crate::infer::core::unify::{are_go_type_aliases, simple_kinds_are_go_aliases};
 use crate::input::diagnostics::report_internal_error;
-use crate::model::facts::{GenericBoundOrigin, ValueUseObligation, ValueUseObligations};
+use crate::model::facts::{ValueUseObligation, ValueUseObligations};
 use crate::model::store::Store;
-use crate::task::EnvResolve;
+use crate::settle::unresolved::variables_reported_by_deferred_pass;
 
 use crate::infer::core::obligations::{
     is_instance_method_access, supplying_interface_method, unaliased_callee,
@@ -120,7 +120,7 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
     let mut reported_variables = if uninferred.is_empty() {
         FxHashSet::default()
     } else {
-        deferred_variables(ctx)
+        variables_reported_by_deferred_pass(ctx)
     };
     for value in uninferred {
         let is_new = value.variables.iter().fold(false, |is_new, variable| {
@@ -150,42 +150,6 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
         ctx.sink
             .push(diagnostics::infer::unchecked_value_use(reason, span));
     }
-}
-
-fn deferred_variables(ctx: &InferCtx<'_>) -> FxHashSet<TypeVarId> {
-    let package_id = ctx.cursor.package_id();
-    let deferred = ctx.facts.deferred_checks();
-    let bounds = deferred
-        .generic_bounds
-        .iter()
-        .filter(|obligation| {
-            obligation.package_id == package_id
-                && !matches!(
-                    obligation.origin,
-                    GenericBoundOrigin::FunctionReference { is_call: true, .. }
-                )
-        })
-        .map(|obligation| &obligation.argument);
-    let calls = deferred
-        .generic_calls
-        .iter()
-        .filter(|check| check.package_id == package_id)
-        .map(|check| &check.ty);
-    let collections = deferred
-        .empty_collections
-        .iter()
-        .filter(|check| check.package_id == package_id)
-        .map(|check| &check.ty);
-    let literals = deferred
-        .empty_literals
-        .iter()
-        .filter(|check| check.package_id == package_id)
-        .map(|check| &check.ty);
-    let mut variables = Vec::new();
-    for ty in bounds.chain(calls).chain(collections).chain(literals) {
-        collect_variables(&ty.resolve_in(&ctx.env), &mut variables);
-    }
-    variables.into_iter().collect()
 }
 
 /// The operation that a function value naming the declaration `definition` runs when it is called.

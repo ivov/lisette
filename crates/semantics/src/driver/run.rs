@@ -7,6 +7,7 @@ use crate::infer::rules::position::Position;
 use crate::model::store::Store;
 use crate::settle::constant_values;
 use crate::settle::freeze::FreezeFolder;
+use crate::settle::unresolved::settle_constant_types;
 use crate::settle::value_uses::finalize_value_uses;
 use crate::task::state::InferredFile;
 use crate::task::{FileContext, TaskState};
@@ -14,6 +15,12 @@ use syntax::ast::Expression;
 
 pub(crate) fn install_inferred_files(store: &mut Store, inferred_files: Vec<InferredFile>) {
     for inferred_file in inferred_files {
+        let package_id = store
+            .get_file(inferred_file.id)
+            .expect("inferred file must remain in the store")
+            .package_id
+            .clone();
+        settle_constant_types(store, &package_id, &inferred_file.items);
         *store
             .file_items_mut(inferred_file.id)
             .expect("inferred file must remain in the store") = inferred_file.items;

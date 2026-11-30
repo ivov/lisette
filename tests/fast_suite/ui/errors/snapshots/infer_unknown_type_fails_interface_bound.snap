@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Interface not implemented
+    ╭─[test.lis:10:11]
+  9 │ fn main() {
+ 10 │   let s = Shown.Nothing
+    ·           ──────┬──────
+    ·                 ╰── `Unknown` cannot implement `Stringer`
+ 11 │   match s {
+    ╰────
+  help: `Unknown` has no methods. Use a type that implements `Stringer` · code: [infer.interface_not_implemented]

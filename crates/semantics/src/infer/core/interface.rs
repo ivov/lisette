@@ -405,6 +405,11 @@ impl InferCtx<'_> {
                 &resolved,
                 *span,
             )
+        } else if resolved.is_unknown() {
+            diagnostics::infer::unknown_cannot_implement_interface(
+                unqualified_name(interface_qualified_id),
+                *span,
+            )
         } else if builtin_receiver {
             diagnostics::infer::builtin_type_cannot_implement_interface(
                 unqualified_name(interface_qualified_id),
