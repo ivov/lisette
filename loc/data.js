@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796061297407,
+  "lastUpdate": 1796078456054,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -62025,6 +62025,95 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/ivov/lisette/commit/f11bcd1d2226c99dfc0354772b096a6ff90b5623"
         },
         "date": 1796061295333,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 173931,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48696,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34592,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20622,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20213,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14735,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9789,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7685,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 1929,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d0ed986855549f8f0f47fce2f6db598106c2abf",
+          "message": "fix: highlight f-string braces in tree-sitter grammar (#1763)",
+          "timestamp": "2026-11-30T23:40:30+01:00",
+          "tree_id": "f0c86fb938639fcbfdd6754c30d6b4a184dfa77b",
+          "url": "https://github.com/ivov/lisette/commit/5d0ed986855549f8f0f47fce2f6db598106c2abf"
+        },
+        "date": 1796078453700,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
