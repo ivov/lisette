@@ -1,0 +1,6 @@
+fn main() {
+  let x = 1
+  let s = f"a {x} b"
+  //          ^ punctuation.special
+  //            ^ punctuation.special
+}

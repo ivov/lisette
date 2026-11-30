@@ -202,6 +202,35 @@ let x = f"use {{braces}}"
     value: (format_string)))
 
 ================================================================================
+Format string leading escaped braces
+================================================================================
+
+let a = f"{{"
+let b = f"{{x}}"
+let c = f"{{{x}}}"
+let d = f"{{ {x} }}"
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (let_declaration
+    pattern: (identifier)
+    value: (format_string))
+  (let_declaration
+    pattern: (identifier)
+    value: (format_string))
+  (let_declaration
+    pattern: (identifier)
+    value: (format_string
+      (interpolation
+        (identifier))))
+  (let_declaration
+    pattern: (identifier)
+    value: (format_string
+      (interpolation
+        (identifier)))))
+
+================================================================================
 String multiline
 ================================================================================
 
