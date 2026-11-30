@@ -15,8 +15,8 @@ use syntax::program::GoHint;
 use syntax::program::GoInteropContract;
 use syntax::program::{CheckedMethod, PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
 use syntax::program::{
-    DefinitionBody, InterfaceRequirement, Methods, interface_declares_any_method,
-    interface_requirements, requirement_uses_tagged_counterpart, supplying_requirement,
+    DefinitionBody, InterfaceRequirement, Methods, interface_requirements,
+    requirement_uses_tagged_counterpart, supplying_requirement,
 };
 use syntax::program::{GoReturnForm, go_return_form};
 use syntax::types::{Symbol, Type, unqualified_name};
@@ -1180,15 +1180,6 @@ enum SignatureCheck {
     Matched,
     ReceiverMismatch,
     Incompatible { expected: Type, actual: Type },
-}
-
-pub(crate) fn interface_requires_methods(store: &Store, id: &str) -> bool {
-    let interface_ty = Type::Nominal {
-        id: Symbol::from_raw(id),
-        params: vec![],
-        writable: false,
-    };
-    interface_declares_any_method(&interface_ty, |id| store.get_definition(id))
 }
 
 /// Lift impl return T to Option<T> when the interface is Go-imported, the

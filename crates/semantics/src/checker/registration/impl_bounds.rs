@@ -3,8 +3,8 @@ use syntax::program::DefinitionBody;
 use syntax::types::{Bound, Symbol, Type, unqualified_name};
 
 use super::TaskState;
-use crate::generics::{apply_bounds, bound_implied};
 use crate::model::store::Store;
+use crate::types::bounds::{apply_bounds, bound_implied};
 
 impl TaskState {
     /// Make receiver-declaration bounds available inside a regular impl. The impl may state

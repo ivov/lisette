@@ -12,7 +12,7 @@ use syntax::types::{
 };
 
 use crate::checker::infer::InferCtx;
-use crate::checker::infer::value_uses::is_instance_method_access;
+use crate::checker::infer::obligations::is_instance_method_access;
 use syntax::program::AliasKind;
 
 /// What a call expression resolved to during type checking.

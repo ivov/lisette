@@ -1,6 +1,7 @@
 mod context;
 pub mod freeze;
 pub mod infer;
+mod post_inference_bounds;
 pub mod promotion;
 pub(crate) mod registration;
 mod resolution;
@@ -35,6 +36,13 @@ pub(crate) use state::{InferredFile, TaskOutput};
 pub use type_env::{EnvResolve, TypeEnv};
 
 impl TaskState {
+    pub(crate) fn visible_parameter_bounds(&self) -> Vec<(EcoString, Vec<Type>)> {
+        self.scopes
+            .visible_parameter_bounds()
+            .map(|(parameter, bounds)| (parameter.into(), bounds.to_vec()))
+            .collect()
+    }
+
     fn is_d_lis(&self, store: &Store) -> bool {
         let Some(file_id) = self.cursor.file_id() else {
             return false;

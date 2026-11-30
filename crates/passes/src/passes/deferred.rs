@@ -1,8 +1,8 @@
 use diagnostics::LocalSink;
 use rustc_hash::FxHashSet;
 
+use semantics::bounds::bound_display_name;
 use semantics::facts::{DeferredChecks, GenericBoundOrigin};
-use semantics::generics::bound_display_name;
 use semantics::store::Store;
 use semantics::zero;
 use semantics::zero::MapZero;

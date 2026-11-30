@@ -4,9 +4,9 @@ use syntax::types::{CompoundKind, Type, unqualified_name};
 use crate::checker::EnvResolve;
 use crate::checker::TaskState;
 use crate::checker::infer::InferCtx;
-use crate::checker::infer::interface::interface_requires_methods;
-use crate::generics::{apply_bounds, bound_implied, type_argument_children};
 use crate::model::store::Store;
+use crate::types::bounds::interface_requires_methods;
+use crate::types::bounds::{apply_bounds, bound_implied, type_argument_children};
 use crate::types::comparability::BuiltinBound;
 use std::mem;
 

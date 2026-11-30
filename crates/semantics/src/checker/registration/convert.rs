@@ -18,8 +18,8 @@ use syntax::types::{
 use crate::checker::TaskState;
 use crate::checker::scopes::DeferredMapKeyCheck;
 use crate::checker::state::PendingArraySizeCheck;
-use crate::generics::apply_bounds;
 use crate::model::store::Store;
+use crate::types::bounds::apply_bounds;
 use crate::types::zero::{self, MapZero, NoZeroReason};
 use syntax::program::PRELUDE_PACKAGE_ID;
 

@@ -4,7 +4,7 @@ use diagnostics::LocalSink;
 use syntax::ast::{Expression, Generic, Span};
 use syntax::types::Type;
 
-use semantics::generics::{
+use semantics::bounds::{
     bound_implied, bound_requires_evidence, nested_type_obligations, type_obligations,
 };
 use semantics::store::Store;

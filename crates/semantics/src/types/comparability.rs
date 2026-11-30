@@ -3,7 +3,7 @@ use rustc_hash::FxHashSet;
 use crate::model::store::Store;
 use syntax::ast::{Annotation, Generic};
 use syntax::program::{AliasKind, ElementEquality, EqualityRecipe, is_go_import};
-use syntax::program::{DefinitionBody, Visibility, interface_instances, interface_requirements};
+use syntax::program::{DefinitionBody, Visibility, interface_requirements};
 use syntax::types::{CompoundKind, Type, substitute};
 
 pub trait Resolve {
@@ -528,30 +528,6 @@ fn map_key_not_comparable(
         comparable_param(parameter)
     })
     .is_some()
-}
-
-pub(crate) fn bound_implied(store: &Store, type_bounds: &[Type], method_bound: &Type) -> bool {
-    let builtin = |ty: &Type| {
-        ty.get_qualified_id()
-            .and_then(BuiltinBound::from_qualified_id)
-    };
-    if let Some(method) = builtin(method_bound)
-        && type_bounds
-            .iter()
-            .any(|tb| builtin(tb).is_some_and(|tb| tb.satisfies(method)))
-    {
-        return true;
-    }
-    type_bounds
-        .iter()
-        .any(|tb| bound_satisfies(store, tb, method_bound))
-}
-
-fn bound_satisfies(store: &Store, start: &Type, target: &Type) -> bool {
-    let target = store.peel_alias(target);
-    interface_instances(start, |id| store.get_definition(id))
-        .into_iter()
-        .any(|current| current.ty == target)
 }
 
 pub(crate) fn interface_bound_guarantees_equals(

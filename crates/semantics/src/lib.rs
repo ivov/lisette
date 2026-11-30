@@ -2,7 +2,6 @@ mod analysis;
 pub mod cache;
 pub mod checker;
 pub(crate) mod diagnostics;
-pub mod generics;
 mod input;
 mod model;
 pub mod package_graph;
@@ -15,4 +14,4 @@ pub use input::{
     loader, path,
 };
 pub use model::{facts, store};
-pub use types::zero;
+pub use types::{bounds, zero};
