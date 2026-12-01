@@ -1,7 +1,7 @@
 use crate::task::EnvResolve;
 use ecow::EcoString;
 use syntax::ast::{
-    Expression, ExpressionId, IdentifierResolution, Span, StructFields, StructKind, UnaryOperator,
+    Expression, ExpressionId, IdentifierResolution, Span, StructKind, UnaryOperator,
     tuple_field_name,
 };
 use syntax::go_names;
@@ -12,10 +12,8 @@ use syntax::program::{
 use syntax::types::{SubstitutionMap, Symbol, Type, substitute};
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::expressions::calls::phantom_type_params;
 use crate::infer::expressions::primitives::{ReferenceKind, into_reference_operand};
 use crate::input::loader;
-use crate::model::store::Store;
 use crate::types::promotion::{self, MemberKind, Resolution};
 
 enum DotAccessBase {
@@ -722,12 +720,11 @@ impl InferCtx<'_> {
             self.facts.add_usage(*args.span, definition_span);
         }
 
-        self.check_package_member_in_value_position(
-            store,
-            &resolved_definition,
+        self.check_value_reference(
+            store.get_definition(&resolved_definition),
             &member_type,
-            display_package,
-            args,
+            &format!("{}.{}", display_package, args.member_name),
+            *args.span,
         );
 
         let (package_ty, _) = self.instantiate(&package_ty);
@@ -751,81 +748,6 @@ impl InferCtx<'_> {
                 instantiation,
             },
         ))
-    }
-
-    /// Rejects package members used in value position rather than called or used as a type.
-    fn check_package_member_in_value_position(
-        &mut self,
-        store: &Store,
-        resolved_definition: &Symbol,
-        member_type: &Type,
-        display_package: &str,
-        args: &DotAccessResolutionArgs,
-    ) {
-        if self.is_callee_context() || self.is_dot_access_base() {
-            return;
-        }
-        let display_name = format!("{}.{}", display_package, args.member_name);
-
-        if let Some(definition) = store.get_definition(resolved_definition) {
-            match &definition.body {
-                DefinitionBody::Struct {
-                    fields: StructFields::Tuple(_),
-                    ..
-                } => {
-                    self.sink.push(diagnostics::infer::native_constructor_value(
-                        &display_name,
-                        *args.span,
-                    ));
-                }
-                DefinitionBody::Struct {
-                    fields: StructFields::Record(_),
-                    ..
-                } => {
-                    self.sink.push(diagnostics::infer::record_struct_value(
-                        &display_name,
-                        *args.span,
-                    ));
-                }
-                DefinitionBody::Enum { .. } => {
-                    if !self.is_let_binding_rhs() {
-                        self.sink
-                            .push(diagnostics::infer::namespace_alias_used_as_value(
-                                *args.span,
-                            ));
-                    }
-                }
-                DefinitionBody::TypeAlias { .. } => {
-                    let diagnostic = match store.deep_struct_kind(definition.ty.unwrap_forall()) {
-                        Some(StructKind::Record) => {
-                            diagnostics::infer::record_struct_value(&display_name, *args.span)
-                        }
-                        Some(StructKind::Tuple) => {
-                            diagnostics::infer::native_constructor_value(&display_name, *args.span)
-                        }
-                        None => diagnostics::infer::type_used_as_value(&display_name, *args.span),
-                    };
-                    self.sink.push(diagnostic);
-                }
-                DefinitionBody::Interface { .. } => {
-                    self.sink.push(diagnostics::infer::type_used_as_value(
-                        &display_name,
-                        *args.span,
-                    ));
-                }
-                _ => {}
-            }
-        }
-
-        let phantom = phantom_type_params(member_type);
-        if !phantom.is_empty() {
-            self.sink
-                .push(diagnostics::infer::uninferable_generic_reference(
-                    &display_name,
-                    &phantom,
-                    *args.span,
-                ));
-        }
     }
 
     fn as_enum_variant(&mut self, args: &DotAccessResolutionArgs) -> Option<Expression> {

@@ -1,6 +1,6 @@
 use diagnostics::LocalSink;
-use syntax::ast::{Expression, IdentifierResolution, StructKind};
-use syntax::program::{Definition, DefinitionBody, NativeTypeKind};
+use syntax::ast::{Expression, IdentifierResolution};
+use syntax::program::{DefinitionBody, NativeTypeKind};
 use syntax::types::{CompoundKind, FunctionType, Symbol, Type, unqualified_name};
 
 use semantics::store::Store;
@@ -15,7 +15,6 @@ pub(crate) fn run(typed_ast: &[Expression], package_id: &str, store: &Store, sin
 enum Position {
     Value,
     Callee,
-    DotAccessBase,
 }
 
 fn visit_expression(
@@ -26,7 +25,7 @@ fn visit_expression(
     sink: &LocalSink,
 ) {
     if matches!(expression, Expression::Identifier { .. }) && position != Position::Callee {
-        check_one(expression, position, package_id, store, sink);
+        check_one(expression, package_id, store, sink);
     }
 
     match expression {
@@ -58,7 +57,7 @@ fn visit_expression(
         Expression::DotAccess {
             expression: inner, ..
         } => {
-            visit_expression(inner, Position::DotAccessBase, package_id, store, sink);
+            visit_expression(inner, Position::Value, package_id, store, sink);
         }
         _ => {
             expression.for_each_child(|child| {
@@ -68,13 +67,7 @@ fn visit_expression(
     }
 }
 
-fn check_one(
-    identifier: &Expression,
-    position: Position,
-    package_id: &str,
-    store: &Store,
-    sink: &LocalSink,
-) {
+fn check_one(identifier: &Expression, package_id: &str, store: &Store, sink: &LocalSink) {
     let Expression::Identifier {
         value,
         ty,
@@ -107,24 +100,6 @@ fn check_one(
     ) {
         sink.push(diagnostics::infer::native_constructor_value(value, span));
         return;
-    }
-
-    {
-        let qualified = if value.contains('.') {
-            value.to_string()
-        } else {
-            Symbol::from_parts(package_id, value).to_string()
-        };
-        if position != Position::DotAccessBase {
-            if resolves_to_struct_kind(&qualified, StructKind::Tuple, store) {
-                sink.push(diagnostics::infer::native_constructor_value(value, span));
-                return;
-            }
-            if resolves_to_struct_kind(&qualified, StructKind::Record, store) {
-                sink.push(diagnostics::infer::record_struct_value(value, span));
-                return;
-            }
-        }
     }
 
     let Some((type_part, method_part)) = value.split_once('.') else {
@@ -230,18 +205,4 @@ fn is_user_type(type_part: &str, package_id: &str, store: &Store) -> bool {
         store.get_definition(&qualified).map(|d| &d.body),
         Some(DefinitionBody::Struct { .. } | DefinitionBody::Enum { .. })
     )
-}
-
-fn resolves_to_struct_kind(qualified: &str, kind: StructKind, store: &Store) -> bool {
-    if let Some(k) = store.struct_kind(qualified) {
-        return k == kind;
-    }
-    match store.get_definition(qualified) {
-        Some(Definition {
-            ty: alias_ty,
-            body: DefinitionBody::TypeAlias { .. },
-            ..
-        }) => store.deep_struct_kind(alias_ty.unwrap_forall()) == Some(kind),
-        _ => false,
-    }
 }

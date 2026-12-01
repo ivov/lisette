@@ -4991,16 +4991,6 @@ pub fn type_used_as_value(name: &str, span: Span) -> LisetteDiagnostic {
         .with_help(format!("`{name}` refers to a type, not a value"))
 }
 
-pub fn namespace_alias_used_as_value(span: Span) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("Cannot use a package or enum-type alias as a value")
-        .with_infer_code("namespace_alias_used_as_value")
-        .with_span_label(
-            &span,
-            "this alias refers to a type or package, not a runtime value",
-        )
-        .with_help("Access a member instead, e.g. `alias.VariantName`")
-}
-
 pub fn package_namespace_used_as_value(name: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Cannot use a package namespace as a value")
         .with_infer_code("package_namespace_used_as_value")
@@ -5008,12 +4998,20 @@ pub fn package_namespace_used_as_value(name: &str, span: Span) -> LisetteDiagnos
         .with_help(format!("Access a member instead, e.g. `{name}.Member`"))
 }
 
-pub fn let_binding_enum_type(type_name: &str, span: Span) -> LisetteDiagnostic {
+pub fn let_binding_enum_type(
+    type_name: &str,
+    unit_variant: Option<&str>,
+    span: Span,
+) -> LisetteDiagnostic {
+    let store_variant = unit_variant
+        .map(|variant| format!(" To store a variant, write `{type_name}.{variant}`."))
+        .unwrap_or_default();
     LisetteDiagnostic::error("Cannot bind an enum type to a variable")
         .with_infer_code("let_binding_enum_type")
         .with_span_label(&span, "enum types are not runtime values")
         .with_help(format!(
-            "Use a type alias instead: `type Alias = {type_name}`"
+            "`{type_name}` is a type, not a value.{store_variant} \
+             To give the type a second name, write `type C = {type_name}`"
         ))
 }
 

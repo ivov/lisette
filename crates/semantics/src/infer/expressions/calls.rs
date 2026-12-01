@@ -1,5 +1,6 @@
 use crate::infer::expressions::call_effects::CallKind;
 use crate::infer::rules::callee::{self, TypeConversion, callee_label};
+use crate::infer::rules::names::phantom_type_params;
 use crate::model::facts::GenericCallCheck;
 use crate::model::facts::SliceMakeCheck;
 use crate::task::EnvResolve;
@@ -1570,28 +1571,6 @@ impl InferCtx<'_> {
             );
         }
     }
-}
-
-pub(crate) fn phantom_type_params(ty: &Type) -> Vec<String> {
-    let Type::Forall { vars, body } = ty else {
-        return Vec::new();
-    };
-    let Type::Function(f) = body.as_ref() else {
-        return Vec::new();
-    };
-    vars.iter()
-        .filter(|var| {
-            let param = Type::Parameter((**var).clone());
-            let in_signature = f
-                .params
-                .iter()
-                .any(|function_param| function_param.ty.contains_type(&param))
-                || f.return_type.contains_type(&param);
-            let is_bounded = f.bounds.iter().any(|bound| bound.param_name == **var);
-            !in_signature && !is_bounded
-        })
-        .map(|var| var.to_string())
-        .collect()
 }
 
 fn receiver_inferred_prefix_count(body: &Type, vars: &[EcoString]) -> usize {

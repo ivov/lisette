@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Cannot bind an enum type to a variable
+   ╭─[test.lis:8:11]
+ 7 │ fn main() {
+ 8 │   let s = Shape
+   ·           ──┬──
+   ·             ╰── enum types are not runtime values
+ 9 │   let _ = s
+   ╰────
+  help: `Shape` is a type, not a value. To give the type a second name, write `type C = Shape` · code: [infer.let_binding_enum_type]

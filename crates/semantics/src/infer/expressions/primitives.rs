@@ -16,7 +16,6 @@ use crate::infer::core::addressability::{
 };
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::UseContext;
-use crate::infer::expressions::calls::phantom_type_params;
 use crate::infer::expressions::operators::InferredOperand;
 use crate::infer::rules::places::Writability;
 use crate::infer::rules::position::{Position, is_statement_only};
@@ -413,21 +412,6 @@ impl InferCtx<'_> {
                 self.sink
                     .push(diagnostics::infer::test_function_not_callable(span, &value));
             }
-            let names_a_type = match &definition.body {
-                DefinitionBody::Enum { .. } | DefinitionBody::Interface { .. } => true,
-                DefinitionBody::TypeAlias { .. } => store
-                    .deep_struct_kind(definition.ty.unwrap_forall())
-                    .is_none(),
-                _ => false,
-            };
-            if names_a_type
-                && !self.is_callee_context()
-                && !self.is_dot_access_base()
-                && !self.is_inside_rejected_go_builtin_args()
-            {
-                self.sink
-                    .push(diagnostics::infer::type_used_as_value(&value, span));
-            }
         }
         let base_ty = qualified
             .and_then(|qname| store.get_definition(qname.as_str()))
@@ -452,15 +436,8 @@ impl InferCtx<'_> {
                 ));
         }
 
-        if !self.is_callee_context() && !self.is_assignment_target_context() {
-            let phantom = phantom_type_params(&ty);
-            if !phantom.is_empty() {
-                self.sink
-                    .push(diagnostics::infer::uninferable_generic_reference(
-                        &value, &phantom, span,
-                    ));
-            }
-        }
+        let definition = qualified.and_then(|qname| store.get_definition(qname.as_str()));
+        self.check_value_reference(definition, &ty, &value, span);
 
         let (identifier_ty, instantiation) = self.instantiate(&ty);
 

@@ -4,13 +4,11 @@ use diagnostics::infer::NeverLetExit;
 use syntax::EcoString;
 use syntax::ast::BindingKind;
 use syntax::ast::{Binding, Expression, IdentifierResolution, Literal, Span};
-use syntax::program::DefinitionBody;
 use syntax::types::{Symbol, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::{BindingInference, LetInference, LetMutability};
 use crate::infer::rules::never::Nesting;
-use crate::input::loader;
 use crate::model::facts::EmptyCollectionCheck;
 
 enum ConstInitReject {
@@ -181,7 +179,8 @@ impl InferCtx<'_> {
         };
 
         let checkpoint = self.sink.checkpoint();
-        let new_value = self.with_let_binding_rhs(|state| {
+        let whole_value_is_name = value.as_dotted_path().is_some();
+        let new_value = self.with_whole_let_value(whole_value_is_name, |state| {
             state.with_value_context(|state| state.infer_expression_at(*value, &ty, Nesting::Value))
         });
         if new_value.get_type().resolve_in(&self.env).is_never()
@@ -282,30 +281,6 @@ impl InferCtx<'_> {
             self.sink.push(diagnostics::infer::disallowed_mut_use(
                 mut_span.unwrap_or(span),
             ));
-        }
-
-        // Reject enum type bindings: `let c = utils.Color`
-        if let Expression::DotAccess {
-            expression: inner,
-            member,
-            ..
-        } = &new_value
-        {
-            let inner_ty = inner.get_type();
-            if let Some(package_id) = inner_ty.as_import_namespace() {
-                let qualified = Symbol::from_parts(package_id, member.as_str());
-                if matches!(
-                    store.get_definition(&qualified).map(|d| &d.body),
-                    Some(DefinitionBody::Enum { .. })
-                ) {
-                    let type_name =
-                        format!("{}.{}", loader::import_display_name(package_id), member);
-                    self.sink.push(diagnostics::infer::let_binding_enum_type(
-                        &type_name,
-                        new_value.get_span(),
-                    ));
-                }
-            }
         }
 
         let unit_ty = Type::unit();

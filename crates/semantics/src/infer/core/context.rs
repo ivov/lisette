@@ -119,7 +119,7 @@ struct TraversalContext {
     use_context: UseContext,
     dot_access_base: bool,
     in_pattern: bool,
-    let_binding_rhs: bool,
+    whole_let_value: bool,
     expectation: Option<Expectation>,
 }
 
@@ -463,7 +463,7 @@ impl<'a> InferCtx<'a> {
                 use_context: UseContext::Statement,
                 dot_access_base: false,
                 in_pattern: false,
-                let_binding_rhs: false,
+                whole_let_value: false,
                 expectation: None,
             },
             generated_expressions: Cell::new(0),
@@ -543,8 +543,8 @@ impl<'a> InferCtx<'a> {
         self.traversal.in_pattern
     }
 
-    pub(crate) fn is_let_binding_rhs(&self) -> bool {
-        self.traversal.let_binding_rhs
+    pub(crate) fn is_whole_let_value(&self) -> bool {
+        self.traversal.whole_let_value
     }
 
     pub(super) fn is_inside_invariant_position(&self) -> bool {
@@ -613,10 +613,14 @@ impl<'a> InferCtx<'a> {
         result
     }
 
-    pub(crate) fn with_let_binding_rhs<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let previous = mem::replace(&mut self.traversal.let_binding_rhs, true);
+    pub(crate) fn with_whole_let_value<T>(
+        &mut self,
+        whole_let_value: bool,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let previous = mem::replace(&mut self.traversal.whole_let_value, whole_let_value);
         let result = f(self);
-        self.traversal.let_binding_rhs = previous;
+        self.traversal.whole_let_value = previous;
         result
     }
 

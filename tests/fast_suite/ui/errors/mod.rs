@@ -14016,6 +14016,22 @@ fn main() {
 }
 
 #[test]
+fn infer_bare_enum_without_unit_variant_as_value_names_only_the_alias_fix() {
+    let input = r#"
+enum Shape {
+  Circle(float64),
+  Square(float64),
+}
+
+fn main() {
+  let s = Shape
+  let _ = s
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_bare_enum_as_value() {
     let input = r#"
 enum Color { Red, Blue }
