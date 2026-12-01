@@ -581,7 +581,7 @@ impl PlannerQueries<'_, '_> {
             | Type::Never
             | Type::Tuple(_)
             | Type::Array { .. }
-            | Type::Error
+            | Type::Error(_)
             | Type::ReceiverPlaceholder => None,
         }
     }

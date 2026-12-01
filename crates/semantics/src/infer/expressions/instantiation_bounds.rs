@@ -32,7 +32,14 @@ impl InferCtx<'_> {
             } => {
                 let return_type = match return_annotation {
                     Annotation::Unknown => Type::unit(),
-                    _ => ty.get_function_ret().cloned().unwrap_or(Type::Error),
+                    _ => match ty {
+                        Type::Function(function) => (*function.return_type).clone(),
+                        Type::Error(reported) => Type::Error(*reported),
+                        _ => Type::Error(
+                            self.sink
+                                .delay_error("a lambda without a function type has no diagnostic"),
+                        ),
+                    },
                 };
                 self.with_scope(|this| {
                     this.scopes.mark_lambda_scope();

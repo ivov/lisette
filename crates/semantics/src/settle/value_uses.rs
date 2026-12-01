@@ -288,7 +288,7 @@ impl Finalizer<'_> {
     /// The slot that `expression` goes into, where a slot that no value reaches or that already reported an error takes the type of the value.
     fn value_slot(&mut self, slot: Type, expression: &Expression) -> Type {
         match slot {
-            Type::Never | Type::Error => expression.get_type(),
+            Type::Never | Type::Error(_) => expression.get_type(),
             // A value that never arrives, or that already reported an error, constrains no slot.
             Type::Var { .. }
                 if expression
@@ -371,13 +371,12 @@ impl Finalizer<'_> {
     }
 
     fn function_body(&mut self, function: &Expression, body: &Expression) {
-        let failure_slot = function
-            .get_type()
-            .unwrap_forall()
-            .get_function_ret()
-            .cloned()
-            .unwrap_or(Type::Error);
-        self.in_failure_slot(Some(failure_slot), |finalizer| {
+        let failure_slot = match function.get_type().unwrap_forall() {
+            Type::Function(function) => Some((*function.return_type).clone()),
+            Type::Error(reported) => Some(Type::Error(*reported)),
+            _ => None,
+        };
+        self.in_failure_slot(failure_slot, |finalizer| {
             finalizer.in_loop(None, |finalizer| finalizer.value_use(body, None));
         });
     }

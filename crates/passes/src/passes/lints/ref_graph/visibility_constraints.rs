@@ -151,7 +151,7 @@ impl LeakCtx<'_> {
             | Type::Ignored
             | Type::Parameter(_)
             | Type::Never
-            | Type::Error
+            | Type::Error(_)
             | Type::ImportNamespace(_)
             | Type::ReceiverPlaceholder => {}
         }

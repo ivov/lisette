@@ -128,7 +128,7 @@ impl Type {
                 format!("Array<{}, {}>", element.stringify_as(qualifier), length)
             }
 
-            Type::Error => "<error>".to_string(),
+            Type::Error(_) => "<error>".to_string(),
 
             Type::ImportNamespace(package_id) if package_id.as_str() == crate::ENTRY_PACKAGE_ID => {
                 crate::ROOT_IMPORT.to_string()

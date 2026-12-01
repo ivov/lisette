@@ -70,9 +70,10 @@ impl InferCtx<'_> {
             .lookup_fn_return_type()
             .cloned()
             .unwrap_or_else(|| {
-                self.sink
-                    .push(diagnostics::infer::return_outside_function(span));
-                Type::Error
+                Type::Error(
+                    self.sink
+                        .report(diagnostics::infer::return_outside_function(span)),
+                )
             });
 
         let new_expression = self.with_value_context(|s| {

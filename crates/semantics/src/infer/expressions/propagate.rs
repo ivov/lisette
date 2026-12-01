@@ -2,7 +2,7 @@ use crate::task::EnvResolve;
 use crate::task::scopes::{RecoverBlockContext, TryBlockContext, TryCarrier, TryUsage};
 use syntax::ast::{Expression, ExpressionId, Span};
 use syntax::program::ValueUseKey;
-use syntax::types::Type;
+use syntax::types::{ErrorReported, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::{Expectation, ExpectationRole};
@@ -24,16 +24,16 @@ impl InferCtx<'_> {
     ) -> Expression {
         let in_recover_block = self.scopes.lookup_recover_block_context().is_some()
             && self.scopes.lookup_try_block_context().is_none();
-        if in_recover_block {
+        let recover_error = in_recover_block.then(|| {
             self.sink
-                .push(diagnostics::infer::recover_cannot_use_question_mark(span));
-        }
+                .report(diagnostics::infer::recover_cannot_use_question_mark(span))
+        });
 
         let id = self.fresh_expression_id();
         let tried_ty = self.new_type_var();
         let new_expression = self.infer_expression(*expression, &tried_ty);
-        if in_recover_block {
-            let ty = self.propagate_as_error(expected_ty, span);
+        if let Some(reported) = recover_error {
+            let ty = self.propagate_as_error(expected_ty, span, reported);
             return Expression::Propagate {
                 id,
                 expression: new_expression.into(),
@@ -95,9 +95,14 @@ impl InferCtx<'_> {
         self.infer_propagate_in_function(id, new_expression, &resolved_tried_ty, span, expected_ty)
     }
 
-    fn propagate_as_error(&mut self, expected_ty: &Type, span: Span) -> Type {
-        self.unify(expected_ty, &Type::Error, &span);
-        Type::Error
+    fn propagate_as_error(
+        &mut self,
+        expected_ty: &Type,
+        span: Span,
+        reported: ErrorReported,
+    ) -> Type {
+        self.unify(expected_ty, &Type::Error(reported), &span);
+        Type::Error(reported)
     }
 
     fn infer_propagate_in_block(
@@ -108,8 +113,8 @@ impl InferCtx<'_> {
         span: Span,
         expected_ty: &Type,
     ) -> Type {
-        if tried_ty.is_error() {
-            self.propagate_as_error(expected_ty, span)
+        if let Type::Error(reported) = tried_ty {
+            self.propagate_as_error(expected_ty, span, *reported)
         } else if tried_ty.is_result() || tried_ty.is_option() {
             let ok_ty = tried_ty.ok_type();
             if tried_ty.is_result() {
@@ -121,7 +126,10 @@ impl InferCtx<'_> {
             self.unify(expected_ty, &ok_ty, &span);
             ok_ty
         } else {
-            self.propagate_as_error(expected_ty, span)
+            let reported = self
+                .sink
+                .delay_error("a `?` in a `try` block on a type that is not `Result` or `Option` has no diagnostic");
+            self.propagate_as_error(expected_ty, span, reported)
         }
     }
 
@@ -139,13 +147,14 @@ impl InferCtx<'_> {
             .lookup_fn_return_type()
             .cloned()
             .unwrap_or_else(|| {
-                self.sink
-                    .push(diagnostics::infer::try_outside_function(span));
-                Type::Error
+                Type::Error(
+                    self.sink
+                        .report(diagnostics::infer::try_outside_function(span)),
+                )
             });
 
-        let ty = if tried_ty.is_error() {
-            self.propagate_as_error(expected_ty, span)
+        let ty = if let Type::Error(reported) = tried_ty {
+            self.propagate_as_error(expected_ty, span, *reported)
         } else if tried_ty.is_result() {
             let ok_ty = tried_ty.ok_type();
             let resolved_fn_return = self.peel_resolved(&fn_return_ty);
@@ -186,11 +195,15 @@ impl InferCtx<'_> {
             self.unify(expected_ty, &some_ty, &span);
             some_ty
         } else if tried_ty.is_partial() {
-            self.propagate_as_error(expected_ty, span)
+            let reported = self
+                .sink
+                .delay_error("a `?` on a `Partial` has no diagnostic");
+            self.propagate_as_error(expected_ty, span, reported)
         } else {
-            self.sink
-                .push(diagnostics::infer::try_requires_result_or_option(span));
-            self.propagate_as_error(expected_ty, span)
+            let reported = self
+                .sink
+                .report(diagnostics::infer::try_requires_result_or_option(span));
+            self.propagate_as_error(expected_ty, span, reported)
         };
 
         Expression::Propagate {

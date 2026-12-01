@@ -293,7 +293,10 @@ impl InferCtx<'_> {
                 None => (None, store.peel_refs_and_aliases(&resolved_unpeeled).0),
             };
 
-        let iterable_is_error = resolved_iterable_ty.is_error();
+        let iterable_error = match resolved_iterable_ty {
+            Type::Error(reported) => Some(reported),
+            _ => None,
+        };
 
         let iterable_kind = match iter_seq {
             Some(IterSeqKind::Seq) => IterableKind::Seq,
@@ -301,7 +304,7 @@ impl InferCtx<'_> {
             None => match IterableKind::of(&resolved_iterable_ty) {
                 Some(kind) => kind,
                 None => {
-                    if !iterable_is_error {
+                    if iterable_error.is_none() {
                         self.sink.push(diagnostics::infer::unknown_iterable_type(
                             iterable_expr.get_span(),
                         ));
@@ -315,10 +318,9 @@ impl InferCtx<'_> {
         let iterable_ty_args = match resolved_iterable_ty.get_type_params() {
             Some(args) => args,
             None => {
-                let element = if iterable_is_error {
-                    Type::Error
-                } else {
-                    self.new_type_var()
+                let element = match iterable_error {
+                    Some(reported) => Type::Error(reported),
+                    None => self.new_type_var(),
                 };
                 fallback_args = [element.clone(), element];
                 &fallback_args
@@ -328,11 +330,10 @@ impl InferCtx<'_> {
         let element_ty = match iterable_kind {
             IterableKind::String => {
                 let receiver = iterable_expr.root_identifier().unwrap_or("s");
-                self.sink.push(diagnostics::infer::string_not_iterable(
+                Type::Error(self.sink.report(diagnostics::infer::string_not_iterable(
                     iterable_expr.get_span(),
                     receiver,
-                ));
-                Type::Error
+                )))
             }
 
             IterableKind::Slice | IterableKind::Channel if !iterable_ty_args.is_empty() => {
@@ -374,20 +375,16 @@ impl InferCtx<'_> {
                     .display_name()
                     .map(|name| name.to_string())
                     .unwrap_or_default();
-                self.sink.push(diagnostics::infer::range_not_iterable(
+                Type::Error(self.sink.report(diagnostics::infer::range_not_iterable(
                     &range_name,
                     iterable_expr.get_span(),
-                ));
-                Type::Error
+                )))
             }
 
-            _ => {
-                self.sink.push(diagnostics::infer::not_iterable(
-                    &resolved_iterable_ty,
-                    iterable_expr.get_span(),
-                ));
-                Type::Error
-            }
+            _ => Type::Error(self.sink.report(diagnostics::infer::not_iterable(
+                &resolved_iterable_ty,
+                iterable_expr.get_span(),
+            ))),
         };
 
         (element_ty, iterable_kind)
@@ -408,11 +405,17 @@ impl InferCtx<'_> {
         self.check_loop_exit(span, LoopExit::Break);
 
         let new_value = if let Some(val) = value {
-            if self.loop_break_type().is_none() && self.is_inside_loop() {
-                self.sink
-                    .push(diagnostics::infer::break_value_in_non_loop(span));
-            }
-            let break_ty = self.loop_break_type().cloned().unwrap_or(Type::Error);
+            let break_ty = match self.loop_break_type().cloned() {
+                Some(break_ty) => break_ty,
+                None if self.is_inside_loop() => Type::Error(
+                    self.sink
+                        .report(diagnostics::infer::break_value_in_non_loop(span)),
+                ),
+                None => Type::Error(
+                    self.sink
+                        .delay_error("a `break` value outside a loop has no diagnostic"),
+                ),
+            };
             let inferred = self.with_value_context(|s| s.infer_expression(*val, &break_ty));
             Some(Box::new(inferred))
         } else {

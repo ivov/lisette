@@ -104,7 +104,7 @@ impl<'a> FreezeFolder<'a> {
                     mentions_ref_alias |= self.scan(&bound.ty);
                 }
             }
-            Type::Error => self.mentions_unspellable_type.set(true),
+            Type::Error(_) => self.mentions_unspellable_type.set(true),
             _ => {}
         }
         for child in ty.children() {
@@ -122,7 +122,7 @@ impl<'a> FreezeFolder<'a> {
                     expanding.pop();
                 }
             }
-            Type::Error => self.mentions_unspellable_type.set(true),
+            Type::Error(_) => self.mentions_unspellable_type.set(true),
             _ => {}
         }
         for child in ty.children() {

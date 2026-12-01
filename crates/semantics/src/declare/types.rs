@@ -230,8 +230,8 @@ impl Declarer<'_> {
                 };
 
                 let ty_a_resolved = previous.field_type.resolve_in(&self.env);
-                if matches!(ty_a_resolved, Type::Error)
-                    || matches!(resolved, Type::Error)
+                if matches!(ty_a_resolved, Type::Error(_))
+                    || matches!(resolved, Type::Error(_))
                     || ty_a_resolved == resolved
                 {
                     continue;
@@ -683,9 +683,10 @@ impl Declarer<'_> {
 
         let body_ty = self.convert_alias_target_to_type(&*store, annotation, span);
         let body_ty = if self.is_alias_body_circular(&*store, &body_ty, &qualified_name) {
-            self.sink
-                .push(diagnostics::infer::circular_type_alias(name, *span));
-            Type::Error
+            Type::Error(
+                self.sink
+                    .report(diagnostics::infer::circular_type_alias(name, *span)),
+            )
         } else {
             body_ty
         };

@@ -874,6 +874,7 @@ mod tests {
     use crate::infer::core::unify::UnifyError;
     use crate::model::store;
     use crate::task::EnvResolve;
+    use syntax::types::ErrorReported;
 
     #[test]
     #[should_panic(expected = "cannot enqueue work after the file inference phase")]
@@ -1088,8 +1089,16 @@ mod tests {
             element: Box::new(element.clone()),
         };
 
-        ctx.try_unify(&Type::Error, &array, &Span::dummy()).unwrap();
+        ctx.try_unify(
+            &Type::Error(ErrorReported::unchecked()),
+            &array,
+            &Span::dummy(),
+        )
+        .unwrap();
 
-        assert_eq!(element.resolve_in(&ctx.env), Type::Error);
+        assert_eq!(
+            element.resolve_in(&ctx.env),
+            Type::Error(ErrorReported::unchecked())
+        );
     }
 }

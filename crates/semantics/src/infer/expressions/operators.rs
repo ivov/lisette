@@ -210,8 +210,8 @@ impl InferCtx<'_> {
                 inner_ty
             }
         };
-        let expression_ty = if self.sink.has_changed_since(checkpoint) {
-            Type::Error
+        let expression_ty = if let Some(reported) = self.sink.error_since(&checkpoint) {
+            Type::Error(reported)
         } else {
             expression_ty
         };
@@ -470,27 +470,27 @@ impl InferCtx<'_> {
                 .push(diagnostics::infer::propagate_in_condition(span));
         }
 
-        let ((expression_ty, conversion), reported) = self.tracking_diagnostics(|this| {
-            this.resolve_binary_type(
-                &operator,
-                BinaryOperands {
-                    left: BinaryOperand {
-                        ty: &left.ty,
-                        span: left.expression.get_span(),
-                        imaginary_coefficient: left.expression.imaginary_coefficient(),
-                    },
-                    right: BinaryOperand {
-                        ty: &right.ty,
-                        span: right.expression.get_span(),
-                        imaginary_coefficient: right.expression.imaginary_coefficient(),
-                    },
+        let checkpoint = self.sink.checkpoint();
+        let (expression_ty, conversion) = self.resolve_binary_type(
+            &operator,
+            BinaryOperands {
+                left: BinaryOperand {
+                    ty: &left.ty,
+                    span: left.expression.get_span(),
+                    imaginary_coefficient: left.expression.imaginary_coefficient(),
                 },
-                span,
-            )
-        });
-        let expression_ty = if reported {
+                right: BinaryOperand {
+                    ty: &right.ty,
+                    span: right.expression.get_span(),
+                    imaginary_coefficient: right.expression.imaginary_coefficient(),
+                },
+            },
+            span,
+        );
+        let reported = self.sink.error_since(&checkpoint);
+        let expression_ty = if let Some(reported) = reported {
             self.facts.add_type_error_span(span);
-            Type::Error
+            Type::Error(reported)
         } else {
             expression_ty
         };
@@ -498,7 +498,9 @@ impl InferCtx<'_> {
         self.unify(expected_ty, &expression_ty, &span);
 
         let id = self.fresh_expression_id();
-        if !reported && let Some(conversion) = conversion {
+        if reported.is_none()
+            && let Some(conversion) = conversion
+        {
             self.facts.add_operand_conversion(id, conversion);
         }
         let expression = Expression::Binary {
@@ -832,7 +834,7 @@ impl InferCtx<'_> {
         // Type variables (unresolved inference vars) are allowed, they'll be resolved later.
         // But type parameters (generic T without bounds) should be rejected:
         // Go requires `constraints.Ordered` for arithmetic on type params.
-        if matches!(resolved_ty, Type::Var { .. } | Type::Error | Type::Never) {
+        if matches!(resolved_ty, Type::Var { .. } | Type::Error(_) | Type::Never) {
             return true;
         }
         if matches!(resolved_ty, Type::Parameter(_)) {
@@ -858,7 +860,7 @@ impl InferCtx<'_> {
         span: &Span,
     ) -> bool {
         let resolved_ty = self.env.resolve(ty);
-        if matches!(resolved_ty, Type::Var { .. } | Type::Error | Type::Never) {
+        if matches!(resolved_ty, Type::Var { .. } | Type::Error(_) | Type::Never) {
             return true;
         }
         if !is_integer_type(&resolved_ty, &self.env, self.store) {
@@ -1136,8 +1138,11 @@ impl InferCtx<'_> {
                 .push(diagnostics::infer::float_literal_int_cast(span));
         }
 
-        let result_ty = if source_ty.contains_error() || target_ty.contains_error() {
-            Type::Error
+        let result_ty = if let Some(reported) = source_ty
+            .reported_error()
+            .or_else(|| target_ty.reported_error())
+        {
+            Type::Error(reported)
         } else {
             target_ty.clone()
         };

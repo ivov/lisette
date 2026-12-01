@@ -9,7 +9,7 @@ use syntax::ast::{
 };
 use syntax::program::{ConformanceWitness, DefinitionBody, MethodName};
 use syntax::types::Type;
-use syntax::types::{CompoundKind, Symbol};
+use syntax::types::{CompoundKind, ErrorReported, Symbol};
 
 use crate::infer::core::addressability::{
     check_is_non_addressable, check_non_addressable_assignment_target, restricted_package_value,
@@ -30,7 +30,7 @@ pub(super) struct CheckedReference {
 pub(super) enum ReferenceKind {
     Collapsed,
     Fresh(Type),
-    Failed(Type),
+    Failed(Type, ErrorReported),
 }
 
 pub(super) fn into_reference_operand(expression: Expression) -> (Expression, Span) {
@@ -218,8 +218,8 @@ impl InferCtx<'_> {
         let (operand, witnesses) = self.selecting_witnesses(|this| {
             this.with_dot_access_base(false, |this| {
                 let operand = this.infer_expression_kind(operand, &operand_ty, true);
-                if operand.get_type().resolve_in(&this.env).is_error() {
-                    this.unify(&operand_ty, &Type::Error, &operand.get_span());
+                if let Type::Error(reported) = operand.get_type().resolve_in(&this.env) {
+                    this.unify(&operand_ty, &Type::Error(reported), &operand.get_span());
                 }
                 operand
             })
@@ -233,11 +233,11 @@ impl InferCtx<'_> {
         } else if matches!(resolved_inner.unwrap_forall(), Type::Nominal { .. })
             && store.is_interface(&store.peel_alias(&resolved_inner))
         {
-            self.sink.push(diagnostics::infer::ref_of_interface_value(
+            let reported = self.sink.report(diagnostics::infer::ref_of_interface_value(
                 &resolved_inner,
                 span,
             ));
-            ReferenceKind::Failed(Type::Error)
+            ReferenceKind::Failed(Type::Error(reported), reported)
         } else {
             // A construction or a call result is a fresh cell that no binding shares.
             let writable = match operand.unwrap_parens() {
@@ -250,17 +250,20 @@ impl InferCtx<'_> {
             let is_const = matches!(operand.unwrap_parens(), Expression::Identifier { value, .. }
                 if self.is_const_var(store, value));
             if let Some(kind) = check_is_non_addressable(&operand, &self.env, self.store) {
-                self.sink
-                    .push(diagnostics::infer::non_addressable_expression(kind, span));
-                ReferenceKind::Failed(ref_ty)
+                let reported = self
+                    .sink
+                    .report(diagnostics::infer::non_addressable_expression(kind, span));
+                ReferenceKind::Failed(ref_ty, reported)
             } else if restricted == Some("constant") || is_const {
-                self.sink
-                    .push(diagnostics::infer::non_addressable_const(span));
-                ReferenceKind::Failed(ref_ty)
+                let reported = self
+                    .sink
+                    .report(diagnostics::infer::non_addressable_const(span));
+                ReferenceKind::Failed(ref_ty, reported)
             } else if let Some(kind) = restricted {
-                self.sink
-                    .push(diagnostics::infer::non_addressable_expression(kind, span));
-                ReferenceKind::Failed(ref_ty)
+                let reported = self
+                    .sink
+                    .report(diagnostics::infer::non_addressable_expression(kind, span));
+                ReferenceKind::Failed(ref_ty, reported)
             } else {
                 ReferenceKind::Fresh(ref_ty)
             }
@@ -312,8 +315,8 @@ impl InferCtx<'_> {
                 self.unify(expected_ty, &ref_ty, &span);
                 ref_ty
             }
-            ReferenceKind::Failed(ty) => {
-                self.unify(expected_ty, &Type::Error, &span);
+            ReferenceKind::Failed(ty, reported) => {
+                self.unify(expected_ty, &Type::Error(reported), &span);
                 ty
             }
         };
@@ -431,13 +434,13 @@ impl InferCtx<'_> {
         let ty = match base_ty.or_else(|| self.lookup_type(store, &value)) {
             Some(ty) => ty,
             None => {
-                if value == "self" {
+                let reported = if value == "self" {
                     self.sink
-                        .push(diagnostics::infer::self_in_static_method(span));
+                        .report(diagnostics::infer::self_in_static_method(span))
                 } else {
-                    self.error_name_not_found(&value, span, expected_ty);
-                }
-                Type::Error
+                    self.error_name_not_found(&value, span, expected_ty)
+                };
+                Type::Error(reported)
             }
         };
 
@@ -897,7 +900,12 @@ impl InferCtx<'_> {
         new_items
     }
 
-    fn error_name_not_found(&mut self, variable_name: &str, span: Span, expected_ty: &Type) {
+    fn error_name_not_found(
+        &mut self,
+        variable_name: &str,
+        span: Span,
+        expected_ty: &Type,
+    ) -> ErrorReported {
         let store = self.store;
         let failed_import = if self.is_dot_access_base() {
             self.imports.may_name_failed_import(variable_name)
@@ -905,7 +913,9 @@ impl InferCtx<'_> {
             self.imports.is_failed(variable_name)
         };
         if failed_import {
-            return;
+            return self
+                .sink
+                .delay_error("a name from a failed import has no diagnostic");
         }
 
         let mut available_names = self.scopes.collect_all_value_names();
@@ -944,14 +954,14 @@ impl InferCtx<'_> {
             }
         }
         let test_fn_name = self.scopes.test_fn_name().map(str::to_string);
-        self.sink.push(diagnostics::infer::name_not_found(
+        self.sink.report(diagnostics::infer::name_not_found(
             variable_name,
             span,
             suggestion.as_deref(),
             hint_ty.as_ref(),
             qualified.as_deref(),
             test_fn_name.as_deref(),
-        ));
+        ))
     }
 
     fn qualified_name_suggestion(&self, name: &str, expected_ty: &Type) -> Option<String> {

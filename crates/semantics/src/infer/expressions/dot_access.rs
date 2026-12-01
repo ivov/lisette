@@ -66,7 +66,10 @@ impl InferCtx<'_> {
         if !self.is_callee_context()
             && NativeTypeKind::from_type(&self.store.receiver_shape(args.expression_ty)).is_some()
         {
-            self.unify(args.expected_ty, &Type::Error, args.span);
+            let reported = self
+                .sink
+                .delay_error("a native method value has no diagnostic");
+            self.unify(args.expected_ty, &Type::Error(reported), args.span);
         } else {
             self.unify(args.expected_ty, method_ty, args.span);
         }
@@ -117,16 +120,17 @@ impl InferCtx<'_> {
             expected_ty,
         };
 
-        if args.deref_ty.is_error() {
-            self.unify(expected_ty, &Type::Error, &span);
-            return args.build_dot_access(Type::Error, DotAccessResolution::Unresolved);
+        if let Type::Error(reported) = args.deref_ty {
+            self.unify(expected_ty, &Type::Error(reported), &span);
+            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
         }
 
         if resolved_expression_ty.is_variable() {
-            self.sink
-                .push(diagnostics::infer::unresolved_receiver_type(&member, span));
-            self.unify(expected_ty, &Type::Error, &span);
-            return args.build_dot_access(Type::Error, DotAccessResolution::Unresolved);
+            let reported = self
+                .sink
+                .report(diagnostics::infer::unresolved_receiver_type(&member, span));
+            self.unify(expected_ty, &Type::Error(reported), &span);
+            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
         }
 
         let resolved = match self.dot_access_base(&args) {
@@ -145,11 +149,12 @@ impl InferCtx<'_> {
                         .display_name()
                         .map(|name| name.to_string())
                         .unwrap_or_default();
-                    self.sink.push(diagnostics::infer::variant_through_value(
+                    let reported = self.sink.report(diagnostics::infer::variant_through_value(
                         &enum_name, &member, span,
                     ));
-                    self.unify(expected_ty, &Type::Error, &span);
-                    return args.build_dot_access(Type::Error, DotAccessResolution::Unresolved);
+                    self.unify(expected_ty, &Type::Error(reported), &span);
+                    return args
+                        .build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
                 }
                 let calls_method_that_shadows_field =
                     self.is_callee_context() && self.method_shadows_struct_field(&args);
@@ -203,15 +208,16 @@ impl InferCtx<'_> {
                 && NativeTypeKind::from_type(&self.store.receiver_shape(&resolved_expression_ty))
                     .is_some()
             {
-                self.sink.push(diagnostics::infer::native_method_value(
+                let reported = self.sink.report(diagnostics::infer::native_method_value(
                     &member,
                     diagnostics::infer::NativeMethodForm::Instance,
                     span,
                 ));
                 if let Type::Var { id, .. } = expected_ty {
-                    self.env.bind(*id, Type::Error);
+                    self.env.bind(*id, Type::Error(reported));
                 }
-                return args.build_dot_access(Type::Error, DotAccessResolution::Unresolved);
+                return args
+                    .build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
             }
             return self.normalize_receiver(expression);
         }
@@ -224,14 +230,14 @@ impl InferCtx<'_> {
                 .iter()
                 .map(|s| s.last_segment().to_string())
                 .collect();
-            self.sink.push(diagnostics::infer::ambiguous_selector(
+            let reported = self.sink.report(diagnostics::infer::ambiguous_selector(
                 &args.deref_ty,
                 &member,
                 &names,
                 span,
             ));
-            self.unify(expected_ty, &Type::Error, &span);
-            return args.build_dot_access(Type::Error, DotAccessResolution::Unresolved);
+            self.unify(expected_ty, &Type::Error(reported), &span);
+            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
         }
 
         let display_ty = self.store.peel_alias(&resolved_expression_ty);
@@ -239,17 +245,18 @@ impl InferCtx<'_> {
             && display_ty.is_value_and_bool()
             && self.has_member(&Type::option_of(elements[0].clone()), &member)
         {
-            self.sink
-                .push(diagnostics::infer::option_member_on_value_and_bool(
+            let reported = self
+                .sink
+                .report(diagnostics::infer::option_member_on_value_and_bool(
                     &display_ty,
                     &member,
                     span,
                 ));
-            return args.build_dot_access(Type::Error, DotAccessResolution::Unresolved);
+            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
         }
         let available_members = self.get_available_member_names(&resolved_expression_ty);
         let unwrap_hint = self.compute_unwrap_hint(&display_ty, &member);
-        self.sink.push(diagnostics::infer::member_not_found(
+        let reported = self.sink.report(diagnostics::infer::member_not_found(
             &display_ty,
             &member,
             span,
@@ -262,7 +269,7 @@ impl InferCtx<'_> {
             self.is_callee_context(),
         ));
 
-        args.build_dot_access(Type::Error, DotAccessResolution::Unresolved)
+        args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved)
     }
 
     fn dot_access_base(&self, args: &DotAccessResolutionArgs) -> DotAccessBase {
@@ -677,26 +684,30 @@ impl InferCtx<'_> {
                 definition.visibility.is_public() && !store.is_test_definition(definition)
             })
         else {
-            if store.uninferred_package_may_export(&package_id, args.member_name) {
-                self.unify(args.expected_ty, &Type::Error, args.span);
+            let reported = if store.uninferred_package_may_export(&package_id, args.member_name) {
+                let reported = self
+                    .sink
+                    .delay_error("a member of a package that was not inferred has no diagnostic");
+                self.unify(args.expected_ty, &Type::Error(reported), args.span);
+                reported
             } else if let Some(reason) = store.unsupported_go_symbol(&package_id, args.member_name)
             {
-                self.sink.push(diagnostics::infer::unsupported_go_symbol(
+                self.sink.report(diagnostics::infer::unsupported_go_symbol(
                     args.member_name,
                     go_import_default_name(&package_id),
                     reason,
                     *args.span,
-                ));
+                ))
             } else {
                 self.sink
-                    .push(diagnostics::infer::function_or_value_not_found_in_package(
+                    .report(diagnostics::infer::function_or_value_not_found_in_package(
                         args.member_name,
                         display_package,
                         *args.span,
-                    ));
-            }
+                    ))
+            };
             return Some(args.build_dot_access(
-                Type::Error,
+                Type::Error(reported),
                 DotAccessResolution::PackageMember {
                     definition: None,
                     instantiation: SubstitutionMap::default(),

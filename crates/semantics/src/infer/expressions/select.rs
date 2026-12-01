@@ -178,11 +178,13 @@ impl InferCtx<'_> {
         let element_ty = if self.is_channel_receive_call(&new_receive_expression) {
             receive_ty.clone()
         } else {
-            self.sink.push(diagnostics::infer::expected_channel_receive(
-                &receive_ty,
-                new_receive_expression.get_span(),
-            ));
-            Type::Error
+            Type::Error(
+                self.sink
+                    .report(diagnostics::infer::expected_channel_receive(
+                        &receive_ty,
+                        new_receive_expression.get_span(),
+                    )),
+            )
         };
 
         let inner_binding: &Pattern = match binding.as_ref() {

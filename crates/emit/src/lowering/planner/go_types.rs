@@ -139,7 +139,7 @@ impl PlannerQueries<'_, '_> {
             | Type::Never
             | Type::Tuple(_)
             | Type::Array { .. }
-            | Type::Error
+            | Type::Error(_)
             | Type::ReceiverPlaceholder => return None,
         }
         Some(layout.go_type(self))
@@ -248,7 +248,7 @@ impl PlannerQueries<'_, '_> {
                 panic!("internal error: {ty:?} has no Go type")
             }
             Type::Parameter(name) => GoType::new(self.names.generic_go_name(name).into_owned()),
-            Type::Error => self.reject_untyped_position("an error type"),
+            Type::Error(_) => self.reject_untyped_position("an error type"),
             Type::ImportNamespace(_) => self.reject_untyped_position("a package name"),
             Type::Function(_) | Type::Tuple(_) | Type::Array { .. } => {
                 unreachable!("the value layout renders a structural type")

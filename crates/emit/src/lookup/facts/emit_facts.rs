@@ -272,7 +272,7 @@ impl<'a> EmitFacts<'a> {
             | Type::Ignored
             | Type::Forall { .. }
             | Type::Never
-            | Type::Error
+            | Type::Error(_)
             | Type::ReceiverPlaceholder => false,
         }
     }
@@ -328,7 +328,7 @@ impl<'a> EmitFacts<'a> {
             Type::Parameter(_)
                 | Type::Var { .. }
                 | Type::Uninferred
-                | Type::Error
+                | Type::Error(_)
                 | Type::ReceiverPlaceholder
         )
     }

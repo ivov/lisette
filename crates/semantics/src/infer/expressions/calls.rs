@@ -641,15 +641,15 @@ impl InferCtx<'_> {
         call: PseudoConstructorCall,
         span: Span,
     ) -> Expression {
-        self.sink.push(diagnostic);
+        let error_ty = Type::Error(self.sink.report(diagnostic));
         let new_args: Vec<Expression> = call
             .args
             .into_iter()
-            .map(|arg| self.with_value_context(|s| s.infer_expression(arg, &Type::Error)))
+            .map(|arg| self.with_value_context(|s| s.infer_expression(arg, &error_ty)))
             .collect();
         let new_spread = call
             .spread
-            .map(|s| self.with_value_context(|state| state.infer_expression(*s, &Type::Error)));
+            .map(|s| self.with_value_context(|state| state.infer_expression(*s, &error_ty)));
         self.record_callee(
             &call.expression,
             CallOperation::Unavailable,
@@ -661,7 +661,7 @@ impl InferCtx<'_> {
             args: new_args,
             spread: new_spread.map(Box::new),
             type_arguments: CallTypeArguments::checked_without_types(call.type_args),
-            ty: Type::Error,
+            ty: error_ty,
             span,
         }
     }
@@ -705,11 +705,16 @@ impl InferCtx<'_> {
                 inferred
             }
             None => {
-                if !callee_is_unresolved {
+                let reported = if callee_is_unresolved {
                     self.sink
-                        .push(diagnostics::infer::spread_on_non_variadic(span));
-                }
-                self.with_value_context(|s| s.infer_expression(*spread_expr, &Type::Error))
+                        .delay_error("a spread on an unresolved callee has no diagnostic")
+                } else {
+                    self.sink
+                        .report(diagnostics::infer::spread_on_non_variadic(span))
+                };
+                self.with_value_context(|s| {
+                    s.infer_expression(*spread_expr, &Type::Error(reported))
+                })
             }
         }
     }
@@ -841,7 +846,10 @@ impl InferCtx<'_> {
                 }
                 array_ty
             }
-            None => Type::Error,
+            None => Type::Error(
+                self.sink
+                    .delay_error("an `Array.new` size was rejected without a diagnostic"),
+            ),
         };
 
         self.unify(expected_ty, &array_ty, &span);
@@ -911,10 +919,10 @@ impl InferCtx<'_> {
         };
 
         if let Some(spread_expr) = spread {
-            self.sink.push(diagnostics::infer::spread_on_non_variadic(
+            let reported = self.sink.report(diagnostics::infer::spread_on_non_variadic(
                 spread_expr.get_span(),
             ));
-            self.with_value_context(|s| s.infer_expression(*spread_expr, &Type::Error));
+            self.with_value_context(|s| s.infer_expression(*spread_expr, &Type::Error(reported)));
         } else if args.len() != 1 {
             self.sink
                 .push(diagnostics::infer::array_from_takes_one_argument(
@@ -941,7 +949,10 @@ impl InferCtx<'_> {
                 let array_ty = self.declarer().type_array(len, elem);
                 self.declarer().type_option(store, array_ty)
             }
-            None => Type::Error,
+            None => Type::Error(
+                self.sink
+                    .delay_error("an `Array.from` size was rejected without a diagnostic"),
+            ),
         };
 
         self.unify(expected_ty, &call_ty, &span);
@@ -1120,14 +1131,19 @@ impl InferCtx<'_> {
             .collect::<Vec<_>>();
         if !is_full_arity && !is_method_only_arity {
             let vars_as_str: Vec<String> = vars.iter().map(|s| s.to_string()).collect();
-            self.sink.push(diagnostics::infer::generics_arity_mismatch(
-                &vars_as_str,
-                type_args,
-                &resolved_types,
-                *span,
-            ));
+            let reported = self
+                .sink
+                .report(diagnostics::infer::generics_arity_mismatch(
+                    &vars_as_str,
+                    type_args,
+                    &resolved_types,
+                    *span,
+                ));
             // A wrong count gives no reliable mapping from arguments to parameters.
-            let map: SubstitutionMap = vars.iter().map(|var| (var.clone(), Type::Error)).collect();
+            let map: SubstitutionMap = vars
+                .iter()
+                .map(|var| (var.clone(), Type::Error(reported)))
+                .collect();
             instantiated = substitute(body, &map);
         }
 
@@ -1214,11 +1230,11 @@ impl InferCtx<'_> {
                 self.unify(&callee_ty, &function_ty, &callee_expression.get_span());
                 (parameters, None, return_type)
             }
-            None if callee_ty.resolve_in(&self.env).is_error() => {
+            None if let Type::Error(reported) = callee_ty.resolve_in(&self.env) => {
                 let parameters = (0..arg_count)
-                    .map(|_| FunctionParameter::new(Type::Error))
+                    .map(|_| FunctionParameter::new(Type::Error(reported)))
                     .collect();
-                (parameters, None, Type::Error)
+                (parameters, None, Type::Error(reported))
             }
             None => {
                 let callee_name = match callee_expression.unwrap_parens() {
@@ -1237,7 +1253,7 @@ impl InferCtx<'_> {
                 } else {
                     None
                 };
-                self.sink.push(diagnostics::infer::not_callable(
+                let reported = self.sink.report(diagnostics::infer::not_callable(
                     &callee_ty,
                     callee_name,
                     arg_name,
@@ -1245,9 +1261,9 @@ impl InferCtx<'_> {
                     callee_expression.get_span(),
                 ));
                 let parameters = (0..arg_count)
-                    .map(|_| FunctionParameter::new(Type::Error))
+                    .map(|_| FunctionParameter::new(Type::Error(reported)))
                     .collect();
-                (parameters, None, Type::Error)
+                (parameters, None, Type::Error(reported))
             }
         };
 
@@ -1334,32 +1350,37 @@ impl InferCtx<'_> {
             self.record_callee(&callee_expression, operation, callee_type_arguments);
         }
         if spread.is_some() || args.len() != 1 {
-            if let Some(spread_expr) = spread {
-                self.sink
-                    .push(diagnostics::infer::spread_on_non_variadic(span));
-                self.with_value_context(|s| s.infer_expression(*spread_expr, &Type::Error));
+            let reported = if let Some(spread_expr) = spread {
+                let reported = self
+                    .sink
+                    .report(diagnostics::infer::spread_on_non_variadic(span));
+                self.with_value_context(|s| {
+                    s.infer_expression(*spread_expr, &Type::Error(reported))
+                });
+                reported
             } else {
                 let Type::Nominal { id, .. } = &named_ty else {
                     unreachable!("type_conversion_underlying only fires for Constructor callees")
                 };
-                self.sink.push(diagnostics::infer::type_conversion_arity(
+                self.sink.report(diagnostics::infer::type_conversion_arity(
                     unqualified_name(id),
                     args.len(),
                     span,
-                ));
-            }
+                ))
+            };
+            let error_ty = Type::Error(reported);
             let new_args: Vec<Expression> = args
                 .into_iter()
-                .map(|arg| self.with_value_context(|s| s.infer_expression(arg, &Type::Error)))
+                .map(|arg| self.with_value_context(|s| s.infer_expression(arg, &error_ty)))
                 .collect();
-            self.unify(expected_ty, &Type::Error, &span);
+            self.unify(expected_ty, &error_ty, &span);
             return Expression::Call {
                 id: self.fresh_expression_id(),
                 expression: callee_expression.into(),
                 args: new_args,
                 spread: None,
                 type_arguments,
-                ty: Type::Error,
+                ty: error_ty,
                 span,
             };
         }

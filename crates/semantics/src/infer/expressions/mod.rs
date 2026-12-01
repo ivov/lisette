@@ -66,8 +66,8 @@ impl InferCtx<'_> {
         let (inferred, witnesses) = self.selecting_witnesses(|this| {
             let inferred = this.infer_expression_kind(expression, expected_ty, is_subexpression);
             // Poison what a failed expression feeds, so later uses stay silent.
-            if inferred.get_type().resolve_in(&this.env).is_error() {
-                this.unify(expected_ty, &Type::Error, &inferred.get_span());
+            if let Type::Error(reported) = inferred.get_type().resolve_in(&this.env) {
+                this.unify(expected_ty, &Type::Error(reported), &inferred.get_span());
             }
             inferred
         });
@@ -521,11 +521,15 @@ impl InferCtx<'_> {
                 }
             })
             .collect();
-        self.unify(expected_ty, &Type::Error, &span);
+        let error_ty = Type::Error(
+            self.sink
+                .delay_error("a rejected pipeline has no diagnostic"),
+        );
+        self.unify(expected_ty, &error_ty, &span);
         Expression::Tuple {
             id: self.fresh_expression_id(),
             elements,
-            ty: Type::Error,
+            ty: error_ty,
             span,
         }
     }

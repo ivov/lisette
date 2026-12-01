@@ -8,7 +8,7 @@ use syntax::ast::{
     expand_or_patterns,
 };
 use syntax::program::{Definition, DefinitionBody, FieldKey, constructor_fields};
-use syntax::types::{CompoundKind, Symbol, Type, substitute, unqualified_name};
+use syntax::types::{CompoundKind, ErrorReported, Symbol, Type, substitute, unqualified_name};
 
 use crate::task::EnvResolve;
 
@@ -33,8 +33,8 @@ impl InferCtx<'_> {
         kind: BindingKind,
         is_struct_field: bool,
     ) -> Pattern {
-        if expected_ty.resolve_in(&self.env).is_error() {
-            return self.infer_pattern_on_error(pattern, kind, is_struct_field);
+        if let Type::Error(reported) = expected_ty.resolve_in(&self.env) {
+            return self.infer_pattern_on_error(pattern, reported, kind, is_struct_field);
         }
         let narrows = matches!(
             pattern,
@@ -120,12 +120,12 @@ impl InferCtx<'_> {
                 let element_types: Vec<Type> = match &peeled {
                     Type::Tuple(types) if types.len() == elements.len() => types.clone(),
                     Type::Tuple(types) => {
-                        self.sink.push(diagnostics::infer::tuple_arity_mismatch(
+                        let reported = self.sink.report(diagnostics::infer::tuple_arity_mismatch(
                             elements.len(),
                             types.len(),
                             span,
                         ));
-                        elements.iter().map(|_| Type::Error).collect()
+                        elements.iter().map(|_| Type::Error(reported)).collect()
                     }
                     _ => {
                         let vars: Vec<Type> =
@@ -243,13 +243,15 @@ impl InferCtx<'_> {
     fn infer_pattern_on_error(
         &mut self,
         pattern: Pattern,
+        reported: ErrorReported,
         kind: BindingKind,
         is_struct_field: bool,
     ) -> Pattern {
         let store = self.store;
+        let error_ty = Type::Error(reported);
         match pattern {
             Pattern::EnumVariant { ref identifier, .. } if identifier.contains('.') => {
-                self.infer_pattern_kind(pattern, Type::Error, kind, is_struct_field)
+                self.infer_pattern_kind(pattern, error_ty, kind, is_struct_field)
             }
             Pattern::EnumVariant {
                 ref identifier,
@@ -259,13 +261,13 @@ impl InferCtx<'_> {
             } if self.lookup_type(store, identifier).is_none()
                 && !self.some_enum_has_variant(identifier) =>
             {
-                self.reject_non_constructor_pattern(identifier, &Type::Error, span, kind, fields)
+                self.reject_non_constructor_pattern(identifier, &error_ty, span, kind, fields)
             }
             Pattern::Struct { ref identifier, .. }
                 if identifier.contains('.')
                     || self.lookup_qualified_name(store, identifier).is_some() =>
             {
-                self.infer_pattern_kind(pattern, Type::Error, kind, is_struct_field)
+                self.infer_pattern_kind(pattern, error_ty, kind, is_struct_field)
             }
             Pattern::Struct {
                 ref identifier,
@@ -277,38 +279,36 @@ impl InferCtx<'_> {
             }
             Pattern::EnumVariant { fields, span, .. } => {
                 for field in fields {
-                    self.infer_pattern_inner(field, Type::Error, kind, false);
+                    self.infer_pattern_inner(field, error_ty.clone(), kind, false);
                 }
                 self.rejected_pattern(span)
             }
             Pattern::Struct { fields, span, .. } => {
                 for field in fields {
                     let is_shorthand = field.is_shorthand();
-                    self.infer_pattern_inner(field.value, Type::Error, kind, is_shorthand);
+                    self.infer_pattern_inner(field.value, error_ty.clone(), kind, is_shorthand);
                 }
                 self.rejected_pattern(span)
             }
             Pattern::Tuple { elements, span } => {
                 let elements = elements
                     .into_iter()
-                    .map(|element| self.infer_pattern_inner(element, Type::Error, kind, false))
+                    .map(|element| self.infer_pattern_inner(element, error_ty.clone(), kind, false))
                     .collect();
                 Pattern::Tuple { elements, span }
             }
-            Pattern::Or { patterns, span } => {
-                self.infer_or_pattern(patterns, span, Type::Error, kind)
-            }
+            Pattern::Or { patterns, span } => self.infer_or_pattern(patterns, span, error_ty, kind),
             Pattern::Slice {
                 prefix, rest, span, ..
             } => {
                 for element in prefix {
-                    self.infer_pattern_inner(element, Type::Error, kind, false);
+                    self.infer_pattern_inner(element, error_ty.clone(), kind, false);
                 }
                 if let RestPattern::Bind { name, span, .. } = rest {
                     self.bind_name_in_scope(
                         name.to_string(),
                         span,
-                        Type::Error,
+                        error_ty,
                         kind,
                         BindingOrigin::Name {
                             in_typedef: false,
@@ -323,7 +323,7 @@ impl InferCtx<'_> {
             | Pattern::Literal { .. }
             | Pattern::WildCard { .. }
             | Pattern::Unit { .. } => {
-                self.infer_pattern_kind(pattern, Type::Error, kind, is_struct_field)
+                self.infer_pattern_kind(pattern, error_ty, kind, is_struct_field)
             }
         }
     }
@@ -396,8 +396,8 @@ impl InferCtx<'_> {
 
         let rest = if let RestPattern::Bind { name, span, .. } = rest {
             let remaining = length.saturating_sub(inferred_prefix.len() as u64);
-            let rest_ty = if element_ty.shallow_resolve_in(&self.env).is_error() {
-                Type::Error
+            let rest_ty = if let Type::Error(reported) = element_ty.shallow_resolve_in(&self.env) {
+                Type::Error(reported)
             } else {
                 self.declarer().type_array(remaining, element_ty.clone())
             };
@@ -462,8 +462,8 @@ impl InferCtx<'_> {
             .collect();
 
         let rest = if let RestPattern::Bind { name, span, .. } = rest {
-            let rest_ty = if element_ty.shallow_resolve_in(&self.env).is_error() {
-                Type::Error
+            let rest_ty = if let Type::Error(reported) = element_ty.shallow_resolve_in(&self.env) {
+                Type::Error(reported)
             } else {
                 self.declarer().type_slice(element_ty.clone())
             };
@@ -528,7 +528,7 @@ impl InferCtx<'_> {
         {
             ty
         } else if let Some(value_ty) = self.lookup_type(store, &identifier) {
-            if matches!(self.instantiate(&value_ty).0, Type::Error) {
+            if matches!(self.instantiate(&value_ty).0, Type::Error(_)) {
                 return self.rejected_pattern(span);
             }
             let Some(ty) =
@@ -573,7 +573,12 @@ impl InferCtx<'_> {
                 let param_ty = params
                     .get(i)
                     .map(|param| self.granted_component_type(&param.ty, &unify_expected))
-                    .unwrap_or(Type::Error);
+                    .unwrap_or_else(|| {
+                        Type::Error(
+                            self.sink
+                                .delay_error("an extra variant pattern field has no diagnostic"),
+                        )
+                    });
                 self.infer_pattern_inner(f.clone(), param_ty, kind, false)
             })
             .collect();
@@ -727,8 +732,12 @@ impl InferCtx<'_> {
         kind: BindingKind,
         fields: &[Pattern],
     ) -> Pattern {
+        let error_ty = Type::Error(
+            self.sink
+                .delay_error("a rejected constructor pattern has no diagnostic"),
+        );
         for field in fields {
-            self.infer_pattern_inner(field.clone(), Type::Error, kind, false);
+            self.infer_pattern_inner(field.clone(), error_ty.clone(), kind, false);
         }
         if self.may_name_uninferred_export(self.store, identifier) {
             return self.rejected_pattern(span);
@@ -867,18 +876,27 @@ impl InferCtx<'_> {
         span: Span,
         kind: BindingKind,
     ) -> Pattern {
-        if let Some(error) = self.unsupported_go_name_error(self.store, identifier, span) {
-            self.sink.push(error);
-        } else if !self.may_name_uninferred_export(self.store, identifier) {
-            let diagnostic = self
-                .variant_shape_diagnostic(identifier, fields, expected_ty, span, kind)
-                .unwrap_or_else(|| diagnostics::infer::struct_not_found(identifier, span));
-            self.sink.push(diagnostic);
-        }
+        let reported =
+            if let Some(error) = self.unsupported_go_name_error(self.store, identifier, span) {
+                self.sink.report(error)
+            } else if self.may_name_uninferred_export(self.store, identifier) {
+                self.sink
+                    .delay_error("a struct from a package that was not inferred has no diagnostic")
+            } else {
+                let diagnostic = self
+                    .variant_shape_diagnostic(identifier, fields, expected_ty, span, kind)
+                    .unwrap_or_else(|| diagnostics::infer::struct_not_found(identifier, span));
+                self.sink.report(diagnostic)
+            };
 
         for field in fields {
             let is_shorthand = field.is_shorthand();
-            self.infer_pattern_inner(field.value.clone(), Type::Error, kind, is_shorthand);
+            self.infer_pattern_inner(
+                field.value.clone(),
+                Type::Error(reported),
+                kind,
+                is_shorthand,
+            );
         }
         self.rejected_pattern(span)
     }
@@ -967,15 +985,14 @@ impl InferCtx<'_> {
             .iter()
             .map(|field| {
                 let ty = field_type(self, field).unwrap_or_else(|| {
-                    self.sink.push(diagnostics::infer::member_not_found(
+                    Type::Error(self.sink.report(diagnostics::infer::member_not_found(
                         owner_ty,
                         &field.name,
                         *span,
                         Some(available),
                         None,
                         false,
-                    ));
-                    Type::Error
+                    )))
                 });
                 StructFieldPattern {
                     name: field.name.clone(),
@@ -1084,7 +1101,10 @@ impl InferCtx<'_> {
             &span,
         );
 
-        let scrutinee_is_error = expected_ty.shallow_resolve_in(&self.env).is_error();
+        let scrutinee_error = match expected_ty.shallow_resolve_in(&self.env) {
+            Type::Error(reported) => Some(reported),
+            _ => None,
+        };
 
         let struct_package = store
             .package_for_qualified_name(&qualified_name)
@@ -1116,8 +1136,8 @@ impl InferCtx<'_> {
                     &definition.ty,
                     &struct_ty,
                 );
-                Some(if scrutinee_is_error {
-                    Type::Error
+                Some(if let Some(reported) = scrutinee_error {
+                    Type::Error(reported)
                 } else {
                     substitute(
                         &this.granted_field_type(&qualified_name, &definition.ty, &expected_ty),
@@ -1235,10 +1255,13 @@ impl InferCtx<'_> {
         let mut bound_late: FxHashSet<String> = FxHashSet::default();
         for (name, name_span) in only_in_later_alternatives {
             if bound_late.insert(name.clone()) {
+                let reported = self
+                    .sink
+                    .delay_error("a binding missing from the first alternative has no diagnostic");
                 self.bind_name_in_scope(
                     name,
                     name_span,
-                    Type::Error,
+                    Type::Error(reported),
                     kind,
                     BindingOrigin::Name {
                         in_typedef: false,

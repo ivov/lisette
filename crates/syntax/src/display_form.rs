@@ -62,7 +62,7 @@ fn is_raw_function_type(ty: &Type) -> bool {
         | Type::Never
         | Type::Tuple(_)
         | Type::Array { .. }
-        | Type::Error
+        | Type::Error(_)
         | Type::ReceiverPlaceholder => false,
     }
 }

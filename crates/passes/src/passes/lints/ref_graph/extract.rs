@@ -733,7 +733,7 @@ fn walk_type(
         | Type::Ignored
         | Type::Parameter(_)
         | Type::Never
-        | Type::Error
+        | Type::Error(_)
         | Type::ImportNamespace(_)
         | Type::ReceiverPlaceholder => {}
     }

@@ -231,7 +231,7 @@ impl ZeroWalk<'_> {
                     leaf_ty: Box::new(ty.clone()),
                 })
             }
-            Type::Never | Type::Error | Type::ImportNamespace(_) => Err(NoZero {
+            Type::Never | Type::Error(_) | Type::ImportNamespace(_) => Err(NoZero {
                 chain: vec![],
                 reason: NoZeroReason::NoZeroForType,
                 leaf_ty: Box::new(ty.clone()),

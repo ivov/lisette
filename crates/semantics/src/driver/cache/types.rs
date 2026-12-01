@@ -264,13 +264,14 @@ mod tests {
     use ecow::EcoString;
     use syntax::ast::{StructFields, Visibility as AstVisibility};
     use syntax::program::{MethodOrigin, Methods, ValueKind, Visibility};
+    use syntax::types::ErrorReported;
     use syntax::types::Type;
 
     #[test]
     fn dummy_spans_are_not_remapped() {
         let mut definition = Definition {
             visibility: Visibility::Private,
-            ty: Type::Error,
+            ty: Type::Error(ErrorReported::unchecked()),
             name_span: Some(Span::dummy()),
             doc: None,
             body: DefinitionBody::Value {
@@ -311,7 +312,7 @@ mod tests {
             EcoString::from("get"),
             Method {
                 source_name: EcoString::from("get"),
-                ty: Type::Error,
+                ty: Type::Error(ErrorReported::unchecked()),
                 visibility: Visibility::Public,
                 origin: MethodOrigin::Declared,
                 name_span: Some(span()),
@@ -323,13 +324,13 @@ mod tests {
         );
         let definition = Definition {
             visibility: Visibility::Public,
-            ty: Type::Error,
+            ty: Type::Error(ErrorReported::unchecked()),
             name_span: Some(span()),
             doc: None,
             body: DefinitionBody::Struct {
                 generics: vec![Generic::resolved(
                     "T",
-                    [(annotation(), Type::Error)],
+                    [(annotation(), Type::Error(ErrorReported::unchecked()))],
                     span(),
                 )],
                 fields: StructFields::Record(vec![StructFieldDefinition {
@@ -338,7 +339,7 @@ mod tests {
                     name_span: span(),
                     annotation: annotation(),
                     visibility: AstVisibility::Private,
-                    ty: Type::Error,
+                    ty: Type::Error(ErrorReported::unchecked()),
                     kind: StructFieldKind::Named {
                         attributes: vec![Attribute {
                             name: "go".to_string(),
@@ -371,7 +372,7 @@ mod tests {
                 let name = EcoString::from(name);
                 let method = Method {
                     source_name: name.clone(),
-                    ty: Type::Error,
+                    ty: Type::Error(ErrorReported::unchecked()),
                     visibility: Visibility::Public,
                     origin: MethodOrigin::Declared,
                     name_span: None,

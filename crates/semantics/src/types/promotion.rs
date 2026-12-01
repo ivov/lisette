@@ -556,8 +556,8 @@ fn consolidate(list: Vec<Entry>) -> Vec<Entry> {
 
 /// Strip one `Ref`, reporting whether it was present (a pointer edge).
 fn deref_once(ty: &Type) -> (Type, bool) {
-    if ty.is_ref() {
-        (ty.inner().unwrap_or(Type::Error), true)
+    if let Some(inner) = ty.inner().filter(|_| ty.is_ref()) {
+        (inner, true)
     } else {
         (ty.clone(), false)
     }

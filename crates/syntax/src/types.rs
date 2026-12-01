@@ -408,7 +408,7 @@ pub fn substitute(ty: &Type, map: &SubstitutionMap) -> Type {
                 .collect(),
             Box::new(substitute(&f.return_type, map)),
         ),
-        Type::Var { .. } | Type::Uninferred | Type::Ignored | Type::Error => ty.clone(),
+        Type::Var { .. } | Type::Uninferred | Type::Ignored | Type::Error(_) => ty.clone(),
         Type::Forall { vars, body } => {
             let has_overlap = map.keys().any(|k| vars.contains(k));
             let substituted_body = if has_overlap {
@@ -543,6 +543,17 @@ impl fmt::Debug for TypeVarId {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ErrorReported(());
+
+impl ErrorReported {
+    #[doc(hidden)]
+    pub fn unchecked() -> Self {
+        Self(())
+    }
+}
+
 #[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Type {
@@ -603,7 +614,7 @@ pub enum Type {
 
     /// Poison type returned after an error has been reported.
     /// Unifies with everything silently, preventing cascading diagnostics.
-    Error,
+    Error(ErrorReported),
 
     /// Sentinel occupying the receiver slot of an interface method type.
     /// Unifies silently so an implementing type's receiver does not conflict
@@ -671,7 +682,7 @@ impl fmt::Debug for Type {
                 .field("length", length)
                 .field("element", element)
                 .finish(),
-            Type::Error => write!(f, "Error"),
+            Type::Error(_) => write!(f, "Error"),
             Type::ImportNamespace(package_id) => {
                 f.debug_tuple("ImportNamespace").field(package_id).finish()
             }
@@ -712,7 +723,7 @@ impl PartialEq for Type {
             (Type::Var { id: id1, .. }, Type::Var { id: id2, .. }) => id1 == id2,
             (Type::Uninferred, Type::Uninferred)
             | (Type::Ignored, Type::Ignored)
-            | (Type::Error, Type::Error) => true,
+            | (Type::Error(_), Type::Error(_)) => true,
             (
                 Type::Forall {
                     vars: vars1,
@@ -809,7 +820,7 @@ impl Hash for Type {
             Type::Uninferred
             | Type::Ignored
             | Type::Never
-            | Type::Error
+            | Type::Error(_)
             | Type::ReceiverPlaceholder => {}
         }
     }
@@ -896,23 +907,24 @@ impl Type {
             Type::Compound { kind, args, .. }
                 if matches!(kind, CompoundKind::Slice | CompoundKind::EnumeratedSlice) =>
             {
-                let element = args
-                    .first()
-                    .map(Type::writable_clone_result)
-                    .unwrap_or(Type::Error);
-                Type::qualified_compound(*kind, vec![element], true)
+                let [element] = args.as_slice() else {
+                    return self.clone();
+                };
+                Type::qualified_compound(*kind, vec![element.writable_clone_result()], true)
             }
             Type::Compound {
                 kind: CompoundKind::Map,
                 args,
                 ..
             } => {
-                let key = args.first().cloned().unwrap_or(Type::Error);
-                let value = args
-                    .get(1)
-                    .map(Type::writable_clone_result)
-                    .unwrap_or(Type::Error);
-                Type::qualified_compound(CompoundKind::Map, vec![key, value], true)
+                let [key, value] = args.as_slice() else {
+                    return self.clone();
+                };
+                Type::qualified_compound(
+                    CompoundKind::Map,
+                    vec![key.clone(), value.writable_clone_result()],
+                    true,
+                )
             }
             Type::Tuple(elements) => {
                 Type::Tuple(elements.iter().map(Type::writable_clone_result).collect())
@@ -1150,7 +1162,7 @@ impl Type {
             | Self::Ignored
             | Self::Parameter(_)
             | Self::Never
-            | Self::Error
+            | Self::Error(_)
             | Self::ReceiverPlaceholder => self.clone(),
         }
     }
@@ -1777,11 +1789,18 @@ impl Type {
     }
 
     pub fn is_error(&self) -> bool {
-        matches!(self, Type::Error)
+        matches!(self, Type::Error(_))
     }
 
     pub fn contains_error(&self) -> bool {
-        self.is_error() || self.children().into_iter().any(Type::contains_error)
+        self.reported_error().is_some()
+    }
+
+    pub fn reported_error(&self) -> Option<ErrorReported> {
+        match self {
+            Type::Error(reported) => Some(*reported),
+            _ => self.children().into_iter().find_map(Type::reported_error),
+        }
     }
 
     pub fn has_unbound_variables(&self) -> bool {
@@ -1850,7 +1869,7 @@ impl Type {
             Type::Never
             | Type::Uninferred
             | Type::Ignored
-            | Type::Error
+            | Type::Error(_)
             | Type::ImportNamespace(_)
             | Type::ReceiverPlaceholder => {}
         }
@@ -2742,7 +2761,7 @@ impl Type {
             Type::Never
             | Type::Uninferred
             | Type::Ignored
-            | Type::Error
+            | Type::Error(_)
             | Type::ImportNamespace(_)
             | Type::ReceiverPlaceholder => ty.clone(),
         }
@@ -2829,11 +2848,14 @@ mod tests {
     fn error_type_equals_itself() {
         let nominal_over_error = || Type::Nominal {
             id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Option"),
-            params: vec![Type::Error],
+            params: vec![Type::Error(ErrorReported::unchecked())],
             writable: false,
         };
 
-        assert_eq!(Type::Error, Type::Error);
+        assert_eq!(
+            Type::Error(ErrorReported::unchecked()),
+            Type::Error(ErrorReported::unchecked())
+        );
         assert_eq!(nominal_over_error(), nominal_over_error());
     }
 
@@ -2900,7 +2922,10 @@ mod tests {
             vec![Bound {
                 param_name: "T".into(),
                 generic: variable.clone(),
-                ty: Type::Tuple(vec![variable.clone(), Type::Error]),
+                ty: Type::Tuple(vec![
+                    variable.clone(),
+                    Type::Error(ErrorReported::unchecked()),
+                ]),
             }],
             Box::new(Type::bool()),
         );
@@ -2910,7 +2935,7 @@ mod tests {
         assert!(!signature.contains_error());
         assert!(!signature.has_unbound_variables());
         assert!(!signature.contains_type(&variable));
-        assert!(!signature.contains_type(&Type::Error));
+        assert!(!signature.contains_type(&Type::Error(ErrorReported::unchecked())));
         assert!(variables.is_empty());
     }
 
@@ -2954,12 +2979,12 @@ mod tests {
             vec![],
             Box::new(Type::Array {
                 length: 1,
-                element: Box::new(Type::Error),
+                element: Box::new(Type::Error(ErrorReported::unchecked())),
             }),
         );
 
         assert!(signature.contains_error());
-        assert!(signature.contains_type(&Type::Error));
+        assert!(signature.contains_type(&Type::Error(ErrorReported::unchecked())));
     }
 
     #[test]

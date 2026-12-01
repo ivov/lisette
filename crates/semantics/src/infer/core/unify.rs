@@ -3,7 +3,7 @@ use Type::{Function, Nominal};
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::Span;
 use syntax::program::is_go_import;
-use syntax::types::{Bound, Type};
+use syntax::types::{Bound, ErrorReported, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::{Expectation, ExpectationRole};
@@ -156,7 +156,7 @@ impl InferCtx<'_> {
             }
             _ if r1_unknown.is_some() => {
                 if r1_unknown == Some(true)
-                    && !matches!(r2, Type::Never | Type::Error)
+                    && !matches!(r2, Type::Never | Type::Error(_))
                     && !store.peel_alias(&r2).is_writable()
                 {
                     Err(UnifyError::QualifierMismatch)
@@ -169,12 +169,12 @@ impl InferCtx<'_> {
             _ if matches!(r2, Type::Never) => Ok(()),
             _ if matches!(r1, Type::Never) => Err(UnifyError::TypeMismatch),
 
-            _ if matches!(r1, Type::Error) => {
-                self.collapse_vars_to_error(&r2);
+            (Type::Error(reported), _) => {
+                self.collapse_vars_to_error(&r2, *reported);
                 Ok(())
             }
-            _ if matches!(r2, Type::Error) => {
-                self.collapse_vars_to_error(&r1);
+            (_, Type::Error(reported)) => {
+                self.collapse_vars_to_error(&r1, *reported);
                 Ok(())
             }
 
@@ -357,8 +357,9 @@ impl InferCtx<'_> {
             (true, true) => {
                 let expected_writable = self.check_qualifier(t1.is_writable(), t2.is_writable())?;
                 // One `Ref` layer at a time, so every nested qualifier is compared.
-                let inner1 = t1.inner().unwrap_or(Type::Error);
-                let inner2 = t2.inner().unwrap_or(Type::Error);
+                let (Some(inner1), Some(inner2)) = (t1.inner(), t2.inner()) else {
+                    unreachable!("a `Ref` has an inner type")
+                };
                 self.in_invariant_position(|this| {
                     this.in_qualifier_invariant(expected_writable, |this| {
                         this.try_unify(&inner1, &inner2, span)
@@ -370,13 +371,13 @@ impl InferCtx<'_> {
         }
     }
 
-    fn collapse_vars_to_error(&mut self, ty: &Type) {
+    fn collapse_vars_to_error(&mut self, ty: &Type, reported: ErrorReported) {
         let resolved = self.env.shallow_resolve(ty);
         if let Type::Var { id, .. } = resolved {
-            self.env.bind(id, Type::Error);
+            self.env.bind(id, Type::Error(reported));
         } else {
             for child in resolved.children() {
-                self.collapse_vars_to_error(child);
+                self.collapse_vars_to_error(child, reported);
             }
         }
     }
@@ -1319,7 +1320,7 @@ fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
         | Type::Uninferred
         | Type::Ignored
         | Type::Never
-        | Type::Error
+        | Type::Error(_)
         | Type::ReceiverPlaceholder => expected.clone(),
     }
 }

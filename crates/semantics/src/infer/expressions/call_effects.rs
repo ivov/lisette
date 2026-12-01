@@ -533,7 +533,7 @@ impl InferCtx<'_> {
             | Type::Uninferred
             | Type::Ignored
             | Type::Never
-            | Type::Error
+            | Type::Error(_)
             | Type::ReceiverPlaceholder => false,
         }
     }

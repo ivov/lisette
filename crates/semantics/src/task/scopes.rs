@@ -604,26 +604,35 @@ pub(crate) fn param_is_equatable(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use syntax::types::ErrorReported;
 
     #[test]
     fn shadowing_replaces_all_value_metadata() {
         let mut scopes = Scopes::new();
-        scopes
-            .current_mut()
-            .insert_binding("value".into(), Type::Error, BindingId::new(1), true);
+        scopes.current_mut().insert_binding(
+            "value".into(),
+            Type::Error(ErrorReported::unchecked()),
+            BindingId::new(1),
+            true,
+        );
 
         scopes.push();
-        scopes
-            .current_mut()
-            .insert_binding("value".into(), Type::Error, BindingId::new(2), false);
+        scopes.current_mut().insert_binding(
+            "value".into(),
+            Type::Error(ErrorReported::unchecked()),
+            BindingId::new(2),
+            false,
+        );
 
         assert_eq!(scopes.lookup_binding_id("value"), Some(BindingId::new(2)));
         assert!(!scopes.lookup_mutable("value"));
         assert!(!scopes.lookup_const("value"));
 
-        scopes
-            .current_mut()
-            .insert_const("value".into(), Type::Error, BindingId::new(99));
+        scopes.current_mut().insert_const(
+            "value".into(),
+            Type::Error(ErrorReported::unchecked()),
+            BindingId::new(99),
+        );
 
         assert_eq!(scopes.lookup_binding_id("value"), Some(BindingId::new(99)));
         assert!(!scopes.lookup_mutable("value"));
@@ -633,15 +642,18 @@ mod tests {
     #[test]
     fn non_binding_shadow_stops_capture_lookup() {
         let mut scopes = Scopes::new();
-        scopes
-            .current_mut()
-            .insert_binding("value".into(), Type::Error, BindingId::new(1), true);
+        scopes.current_mut().insert_binding(
+            "value".into(),
+            Type::Error(ErrorReported::unchecked()),
+            BindingId::new(1),
+            true,
+        );
 
         scopes.push();
-        scopes.set_fn_return_type(Type::Error);
+        scopes.set_fn_return_type(Type::Error(ErrorReported::unchecked()));
         scopes
             .current_mut()
-            .insert_value("value".into(), Type::Error);
+            .insert_value("value".into(), Type::Error(ErrorReported::unchecked()));
 
         assert_eq!(scopes.lookup_binding_id("value"), None);
         assert!(!scopes.binding_crosses_function_boundary("value"));
@@ -698,7 +710,7 @@ mod tests {
     fn impl_receiver_lifetime_is_tied_to_its_scope() {
         let mut scopes = Scopes::new();
         scopes.push();
-        scopes.set_impl_receiver_type(Type::Error);
+        scopes.set_impl_receiver_type(Type::Error(ErrorReported::unchecked()));
         scopes.push();
 
         assert!(scopes.impl_receiver_type().is_some());
@@ -712,8 +724,8 @@ mod tests {
     fn nested_recover_preserves_enclosing_try_context() {
         let mut scopes = Scopes::new();
         scopes.set_try_block_context(TryBlockContext {
-            ok_ty: Type::Error,
-            err_ty: Type::Error,
+            ok_ty: Type::Error(ErrorReported::unchecked()),
+            err_ty: Type::Error(ErrorReported::unchecked()),
             usage: TryUsage::Unused,
             entry_loop_depth: 1,
         });
@@ -770,7 +782,7 @@ mod tests {
     fn inner_type_parameter_shadows_outer_bounds_without_declaring_its_own() {
         let mut scopes = Scopes::new();
         scopes.insert_type_param("T");
-        scopes.insert_trait_bound("T", Type::Error);
+        scopes.insert_trait_bound("T", Type::Error(ErrorReported::unchecked()));
         scopes.push();
         scopes.insert_type_param("T");
 
@@ -782,13 +794,16 @@ mod tests {
     fn popping_type_parameter_scope_restores_outer_bounds() {
         let mut scopes = Scopes::new();
         scopes.insert_type_param("T");
-        scopes.insert_trait_bound("T", Type::Error);
+        scopes.insert_trait_bound("T", Type::Error(ErrorReported::unchecked()));
         scopes.push();
         scopes.insert_type_param("T");
 
         scopes.pop();
 
-        assert_eq!(scopes.bounds_on_param("T"), [Type::Error]);
+        assert_eq!(
+            scopes.bounds_on_param("T"),
+            [Type::Error(ErrorReported::unchecked())]
+        );
     }
 
     #[test]

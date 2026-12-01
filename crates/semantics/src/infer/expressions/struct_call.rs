@@ -146,33 +146,42 @@ impl InferCtx<'_> {
             return self.infer_struct_call_for_enum_variant(literal, resolved, expected_ty);
         }
 
-        if let Some(error) = self.unsupported_go_name_error(store, &literal.name, literal.span) {
-            self.sink.push(error);
-        } else if !self.may_name_uninferred_export(store, &literal.name) {
-            self.sink.push(diagnostics::infer::struct_not_found(
+        let reported = if let Some(error) =
+            self.unsupported_go_name_error(store, &literal.name, literal.span)
+        {
+            self.sink.report(error)
+        } else if self.may_name_uninferred_export(store, &literal.name) {
+            self.sink
+                .delay_error("a struct from a package that was not inferred has no diagnostic")
+        } else {
+            self.sink.report(diagnostics::infer::struct_not_found(
                 &literal.name,
                 literal.span,
-            ));
-        }
-        self.unify(expected_ty, &Type::Error, &literal.span);
-        self.infer_unresolved_struct_values(literal)
-            .with_type(Type::Error, self.fresh_expression_id())
+            ))
+        };
+        let error_ty = Type::Error(reported);
+        self.unify(expected_ty, &error_ty, &literal.span);
+        self.infer_unresolved_struct_values(literal, &error_ty)
+            .with_type(error_ty, self.fresh_expression_id())
     }
 
-    fn infer_unresolved_struct_values(&mut self, literal: StructLiteral) -> StructLiteral {
+    fn infer_unresolved_struct_values(
+        &mut self,
+        literal: StructLiteral,
+        error_ty: &Type,
+    ) -> StructLiteral {
         let fields = literal
             .fields
             .into_iter()
             .map(|field| {
-                let value =
-                    self.with_value_context(|s| s.infer_expression(*field.value, &Type::Error));
+                let value = self.with_value_context(|s| s.infer_expression(*field.value, error_ty));
                 StructFieldAssignment {
                     value: Box::new(value),
                     ..field
                 }
             })
             .collect();
-        let spread = self.infer_struct_spread(literal.spread, &Type::Error);
+        let spread = self.infer_struct_spread(literal.spread, error_ty);
         StructLiteral {
             fields,
             spread,

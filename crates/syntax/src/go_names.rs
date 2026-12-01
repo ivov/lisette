@@ -468,7 +468,7 @@ fn contested_slots(variants: &[EnumVariant], slots: &[Vec<String>]) -> FxHashSet
 
     for (variant, names) in variants.iter().zip(slots) {
         for (field, name) in variant.fields.iter().zip(names) {
-            if matches!(field.ty, Type::Error) {
+            if matches!(field.ty, Type::Error(_)) {
                 continue;
             }
             match claimed.get(name.as_str()) {
@@ -491,11 +491,12 @@ fn contested_slots(variants: &[EnumVariant], slots: &[Vec<String>]) -> FxHashSet
 mod tests {
     use super::*;
     use crate::program::{Method, MethodOrigin, Visibility};
+    use crate::types::ErrorReported;
 
     fn method(visibility: Visibility) -> Method {
         Method {
             source_name: "method".into(),
-            ty: Type::Error,
+            ty: Type::Error(ErrorReported::unchecked()),
             visibility,
             origin: MethodOrigin::Declared,
             name_span: None,

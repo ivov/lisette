@@ -25,7 +25,10 @@ impl InferCtx<'_> {
                 id: self.fresh_expression_id(),
                 expression,
                 member,
-                ty: Type::Error,
+                ty: Type::Error(
+                    self.sink
+                        .delay_error("a member of a failed import has no diagnostic"),
+                ),
                 span,
                 resolution: DotAccessResolution::Unresolved,
             };

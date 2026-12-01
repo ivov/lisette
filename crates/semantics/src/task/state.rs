@@ -295,7 +295,7 @@ impl TaskState {
             self.pending.merge(pending);
             sinks.push(sink);
         }
-        self.sink.extend(LocalSink::merge(sinks));
+        self.sink.absorb(sinks);
     }
 
     pub fn new_type_var(&mut self) -> Type {

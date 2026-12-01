@@ -188,7 +188,7 @@ impl InferCtx<'_> {
             Type::Parameter(_) => {}
             Type::Tuple(_) => {}
             Type::Array { .. } => {}
-            Type::Never | Type::Error => {}
+            Type::Never | Type::Error(_) => {}
             Type::ImportNamespace(_) => {}
             Type::ReceiverPlaceholder => {}
             Type::Simple(_) | Type::Compound { .. } => {}

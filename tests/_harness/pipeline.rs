@@ -56,10 +56,16 @@ pub(super) fn infer_test_file(
     }
 
     for item in &ast {
-        if let Expression::PackageImport { name, .. } = item
-            && let Some(go_pkg) = strip_go_prefix(name)
-            && let Some(typedef) = get_go_stdlib_typedef(go_pkg, Target::host())
-        {
+        let Expression::PackageImport {
+            name, name_span, ..
+        } = item
+        else {
+            continue;
+        };
+        let Some(go_pkg) = strip_go_prefix(name) else {
+            continue;
+        };
+        if let Some(typedef) = get_go_stdlib_typedef(go_pkg, Target::host()) {
             Declarer::new(&mut checker).parse_and_register_go_package(
                 &mut store,
                 name,
@@ -70,6 +76,15 @@ pub(super) fn infer_test_file(
                 None,
                 &mut GoPackageSources::new(&locator),
             );
+        } else if !extra_go_typedefs
+            .iter()
+            .any(|(typedef_name, _)| typedef_name == name)
+        {
+            checker
+                .sink
+                .push(diagnostics::package_graph::undeclared_go_import(
+                    go_pkg, *name_span,
+                ));
         }
     }
 

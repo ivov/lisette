@@ -318,11 +318,10 @@ impl Declarer<'_> {
 
             Annotation::Constant {
                 span: const_span, ..
-            } => {
+            } => Type::Error(
                 self.sink
-                    .push(diagnostics::infer::integer_in_type_position(*const_span));
-                Type::Error
-            }
+                    .report(diagnostics::infer::integer_in_type_position(*const_span)),
+            ),
 
             Annotation::Opaque { .. } => {
                 unreachable!("Annotation::Opaque should not be converted to a type")
@@ -363,38 +362,38 @@ impl Declarer<'_> {
             match var_args {
                 VarArgsPosition::FinalParameter => {}
                 VarArgsPosition::OtherParameter => {
-                    self.sink
-                        .push(diagnostics::infer::variadic_param_not_last(annotation_span));
-                    return Type::Error;
+                    return Type::Error(
+                        self.sink
+                            .report(diagnostics::infer::variadic_param_not_last(annotation_span)),
+                    );
                 }
                 VarArgsPosition::Elsewhere => {
-                    self.sink
-                        .push(diagnostics::infer::variadic_type_not_allowed(
-                            annotation_span,
-                        ));
-                    return Type::Error;
+                    return Type::Error(self.sink.report(
+                        diagnostics::infer::variadic_type_not_allowed(annotation_span),
+                    ));
                 }
             }
         }
 
         if type_name == SELF_TYPE_NAME {
             if is_impl_target {
-                self.sink.push(diagnostics::infer::self_type_as_impl_target(
-                    annotation_span,
+                return Type::Error(self.sink.report(
+                    diagnostics::infer::self_type_as_impl_target(annotation_span),
                 ));
-                return Type::Error;
             }
             let Some(target) = self.scopes.impl_receiver_type().cloned() else {
-                self.sink
-                    .push(diagnostics::infer::self_type_not_supported(annotation_span));
-                return Type::Error;
+                return Type::Error(
+                    self.sink
+                        .report(diagnostics::infer::self_type_not_supported(annotation_span)),
+                );
             };
             if !params.is_empty() {
-                self.sink.push(diagnostics::infer::self_type_with_arguments(
-                    &target.stringify(),
-                    annotation_span,
+                return Type::Error(self.sink.report(
+                    diagnostics::infer::self_type_with_arguments(
+                        &target.stringify(),
+                        annotation_span,
+                    ),
                 ));
-                return Type::Error;
             }
             if !writable {
                 return target;
@@ -452,40 +451,47 @@ impl Declarer<'_> {
         let Some((qualified_name, ty)) =
             self.resolve_type_with_arity(store, type_name, params.len())
         else {
-            if let Some((kind, help)) = self.classify_unregistered_variant(store, type_name) {
-                self.sink.push(diagnostics::infer::value_in_type_position(
+            let reported = if let Some((kind, help)) =
+                self.classify_unregistered_variant(store, type_name)
+            {
+                self.sink.report(diagnostics::infer::value_in_type_position(
                     type_name,
                     kind,
                     annotation_span,
                     help,
-                ));
+                ))
             } else if let Some(error) =
                 self.unsupported_go_name_error(store, type_name, annotation_span)
             {
-                self.sink.push(error);
-            } else if !self.may_name_uninferred_export(store, type_name) {
+                self.sink.report(error)
+            } else if self.may_name_uninferred_export(store, type_name) {
+                self.sink
+                    .delay_error("a type from a package that was not inferred has no diagnostic")
+            } else {
                 let prefix = type_name.split_once('.').map(|(prefix, _)| prefix);
-                if !prefix.is_some_and(|prefix| self.imports.may_name_failed_import(prefix)) {
+                if prefix.is_some_and(|prefix| self.imports.may_name_failed_import(prefix)) {
+                    self.sink
+                        .delay_error("a type from a failed import has no diagnostic")
+                } else {
                     let prefix_is_package =
                         prefix.is_some_and(|prefix| self.imports.package_id(prefix).is_some());
-                    self.sink.push(diagnostics::infer::type_not_found(
+                    self.sink.report(diagnostics::infer::type_not_found(
                         type_name,
                         annotation_span,
                         prefix_is_package,
-                    ));
+                    ))
                 }
-            }
-            return Type::Error;
+            };
+            return Type::Error(reported);
         };
 
         if let Some((kind, help)) = self.classify_non_type_name(store, &qualified_name, type_name) {
-            self.sink.push(diagnostics::infer::value_in_type_position(
+            return Type::Error(self.sink.report(diagnostics::infer::value_in_type_position(
                 type_name,
                 kind,
                 annotation_span,
                 help,
-            ));
-            return Type::Error;
+            )));
         }
 
         self.track_name_usage(
@@ -509,12 +515,9 @@ impl Declarer<'_> {
                     .then_some(type_name.as_str()),
             };
             if let Some(bound_name) = bound_name {
-                self.sink
-                    .push(diagnostics::infer::bound_only_in_value_position(
-                        bound_name,
-                        annotation_span,
-                    ));
-                return Type::Error;
+                return Type::Error(self.sink.report(
+                    diagnostics::infer::bound_only_in_value_position(bound_name, annotation_span),
+                ));
             }
         }
 
@@ -546,15 +549,16 @@ impl Declarer<'_> {
             .map(|arg| self.convert_to_type_mode(store, arg, span, argument_mode))
             .collect();
 
-        if generics.len() != params.len() {
+        let arity_error = (generics.len() != params.len()).then(|| {
             let generics_as_str: Vec<String> = generics.iter().map(|s| s.to_string()).collect();
-            self.sink.push(diagnostics::infer::generics_arity_mismatch(
-                &generics_as_str,
-                params,
-                &concrete_args,
-                *span,
-            ));
-        }
+            self.sink
+                .report(diagnostics::infer::generics_arity_mismatch(
+                    &generics_as_str,
+                    params,
+                    &concrete_args,
+                    *span,
+                ))
+        });
         if type_argument_checks.current() && qualified_name != "prelude.Map" {
             self.check_type_argument_bounds(
                 store,
@@ -569,7 +573,11 @@ impl Declarer<'_> {
             let filled: Vec<Type> = concrete_args
                 .iter()
                 .cloned()
-                .chain(iter::repeat(Type::Error))
+                .chain(
+                    arity_error
+                        .into_iter()
+                        .flat_map(|reported| iter::repeat(Type::Error(reported))),
+                )
                 .take(generics.len())
                 .collect();
             let map = build_named_substitution_map(&generics, &filled);
@@ -662,19 +670,19 @@ impl Declarer<'_> {
         }
 
         if params.len() != 2 {
-            self.sink.push(diagnostics::infer::array_type_arity(
+            let reported = self.sink.report(diagnostics::infer::array_type_arity(
                 params.len(),
                 annotation_span,
             ));
             for param in params {
                 let _ = self.convert_to_type_mode(store, param, span, mode.nested());
             }
-            return Type::Error;
+            return Type::Error(reported);
         }
 
         let element = self.convert_to_type_mode(store, &params[0], span, mode.nested());
-        if element.contains_error() {
-            return Type::Error;
+        if let Some(reported) = element.reported_error() {
+            return Type::Error(reported);
         }
 
         match self.resolve_array_size(store, &params[1]) {
@@ -682,7 +690,10 @@ impl Declarer<'_> {
                 length,
                 element: Box::new(element),
             },
-            None => Type::Error,
+            None => Type::Error(
+                self.sink
+                    .delay_error("an array size was rejected without a diagnostic"),
+            ),
         }
     }
 
@@ -944,10 +955,18 @@ impl Declarer<'_> {
             })
             .collect();
 
+        let missing = (args.len() < generics.len()).then(|| {
+            self.sink
+                .delay_error("a missing type argument was rejected without a diagnostic")
+        });
         let filled: Vec<Type> = args
             .iter()
             .map(|(_, ty)| ty.clone())
-            .chain(iter::repeat(Type::Error))
+            .chain(
+                missing
+                    .into_iter()
+                    .flat_map(|reported| iter::repeat(Type::Error(reported))),
+            )
             .take(generics.len())
             .collect();
         let map = build_named_substitution_map(generics, &filled);

@@ -93,27 +93,27 @@ impl InferCtx<'_> {
 
         let resolved_index_ty = index_expected_ty.resolve_in(&self.env);
 
-        if resolved_collection_ty.is_error() {
-            self.unify(expected_ty, &Type::Error, &span);
+        if let Type::Error(reported) = resolved_collection_ty {
+            self.unify(expected_ty, &Type::Error(reported), &span);
             return Expression::IndexedAccess {
                 id: self.fresh_expression_id(),
                 expression: collection_expression.into(),
                 index: index_expression.into(),
-                ty: Type::Error,
+                ty: Type::Error(reported),
                 span,
                 from_colon_syntax: false,
             };
         }
 
         let Some(index_kind) = self.index_kind(&store.peeled(&resolved_collection_ty)) else {
-            self.sink.push(diagnostics::infer::type_must_be_known(
+            let reported = self.sink.report(diagnostics::infer::type_must_be_known(
                 collection_expression.get_span(),
             ));
             return Expression::IndexedAccess {
                 id: self.fresh_expression_id(),
                 expression: collection_expression.into(),
                 index: index_expression.into(),
-                ty: Type::Error,
+                ty: Type::Error(reported),
                 span,
                 from_colon_syntax: false,
             };
@@ -128,13 +128,14 @@ impl InferCtx<'_> {
         ) {
             (Some(_), IndexKind::String) => {
                 let receiver = collection_expression.root_identifier().unwrap_or("s");
-                self.sink
-                    .push(diagnostics::infer::string_not_sliceable(span, receiver));
+                let reported = self
+                    .sink
+                    .report(diagnostics::infer::string_not_sliceable(span, receiver));
                 return Expression::IndexedAccess {
                     id: self.fresh_expression_id(),
                     expression: collection_expression.into(),
                     index: index_expression.into(),
-                    ty: Type::Error,
+                    ty: Type::Error(reported),
                     span,
                     from_colon_syntax: false,
                 };
@@ -184,12 +185,16 @@ impl InferCtx<'_> {
             }
             IndexKind::Map => {
                 let Some(type_params) = resolved_collection_ty.get_type_params() else {
-                    self.unify(expected_ty, &Type::Error, &span);
+                    let error_ty = Type::Error(
+                        self.sink
+                            .delay_error("a map without type arguments has no diagnostic"),
+                    );
+                    self.unify(expected_ty, &error_ty, &span);
                     return Expression::IndexedAccess {
                         id: self.fresh_expression_id(),
                         expression: collection_expression.into(),
                         index: index_expression.into(),
-                        ty: Type::Error,
+                        ty: error_ty,
                         span,
                         from_colon_syntax: false,
                     };
@@ -202,7 +207,7 @@ impl InferCtx<'_> {
             }
             IndexKind::String => {
                 let receiver = collection_expression.root_identifier().unwrap_or("s");
-                self.sink.push(diagnostics::infer::string_not_indexable(
+                let reported = self.sink.report(diagnostics::infer::string_not_indexable(
                     collection_expression.get_span(),
                     receiver,
                 ));
@@ -210,13 +215,13 @@ impl InferCtx<'_> {
                     id: self.fresh_expression_id(),
                     expression: collection_expression.into(),
                     index: index_expression.into(),
-                    ty: Type::Error,
+                    ty: Type::Error(reported),
                     span,
                     from_colon_syntax: false,
                 };
             }
             IndexKind::NotIndexable => {
-                self.sink.push(diagnostics::infer::not_indexable(
+                let reported = self.sink.report(diagnostics::infer::not_indexable(
                     &resolved_collection_ty,
                     collection_expression.get_span(),
                 ));
@@ -224,7 +229,7 @@ impl InferCtx<'_> {
                     id: self.fresh_expression_id(),
                     expression: collection_expression.into(),
                     index: index_expression.into(),
-                    ty: Type::Error,
+                    ty: Type::Error(reported),
                     span,
                     from_colon_syntax: false,
                 };
@@ -270,7 +275,7 @@ impl InferCtx<'_> {
         let type_name = resolved_collection_ty
             .display_name()
             .map(|name| name.to_string());
-        self.sink.push(diagnostics::infer::colon_in_subscript(
+        let reported = self.sink.report(diagnostics::infer::colon_in_subscript(
             span,
             receiver,
             type_name.as_deref(),
@@ -280,7 +285,7 @@ impl InferCtx<'_> {
             id: self.fresh_expression_id(),
             expression: collection_expression.into(),
             index,
-            ty: Type::Error,
+            ty: Type::Error(reported),
             span,
             from_colon_syntax: true,
         }
@@ -299,14 +304,14 @@ impl InferCtx<'_> {
             self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
         let resolved_collection_ty = self.peel_resolved(&collection_ty_var);
 
-        if resolved_collection_ty.is_error() {
-            self.unify(expected_ty, &Type::Error, &span);
+        if let Type::Error(reported) = resolved_collection_ty {
+            self.unify(expected_ty, &Type::Error(reported), &span);
             let inferred_range = self.infer_range_bounds_only(range);
             return Expression::IndexedAccess {
                 id: self.fresh_expression_id(),
                 expression: collection_expression.into(),
                 index: inferred_range.into(),
-                ty: Type::Error,
+                ty: Type::Error(reported),
                 span,
                 from_colon_syntax: false,
             };
@@ -314,7 +319,7 @@ impl InferCtx<'_> {
 
         // No look behind `Ref`: Go cannot slice a pointer to a slice.
         let Some(index_kind) = IndexKind::of(&store.peeled(&resolved_collection_ty)) else {
-            self.sink.push(diagnostics::infer::type_must_be_known(
+            let reported = self.sink.report(diagnostics::infer::type_must_be_known(
                 collection_expression.get_span(),
             ));
             let inferred_range = self.infer_range_bounds_only(range);
@@ -322,7 +327,7 @@ impl InferCtx<'_> {
                 id: self.fresh_expression_id(),
                 expression: collection_expression.into(),
                 index: inferred_range.into(),
-                ty: Type::Error,
+                ty: Type::Error(reported),
                 span,
                 from_colon_syntax: false,
             };
@@ -338,13 +343,13 @@ impl InferCtx<'_> {
                     collection_expression.get_span(),
                 )
             };
-            self.sink.push(diagnostic);
+            let reported = self.sink.report(diagnostic);
             let inferred_range = self.infer_range_bounds_only(range);
             return Expression::IndexedAccess {
                 id: self.fresh_expression_id(),
                 expression: collection_expression.into(),
                 index: inferred_range.into(),
-                ty: Type::Error,
+                ty: Type::Error(reported),
                 span,
                 from_colon_syntax: false,
             };

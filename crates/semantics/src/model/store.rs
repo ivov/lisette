@@ -577,7 +577,7 @@ impl Store {
             | Type::Never
             | Type::Tuple(_)
             | Type::Array { .. }
-            | Type::Error
+            | Type::Error(_)
             | Type::ReceiverPlaceholder => {}
         }
         mapped

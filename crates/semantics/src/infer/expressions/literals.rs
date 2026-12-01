@@ -208,7 +208,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn infer_unit(&mut self, ty: Type, span: Span, expected_ty: &Type) -> Expression {
-        if matches!(ty, Type::Error) {
+        if matches!(ty, Type::Error(_)) {
             self.unify(expected_ty, &ty, &span);
             return Expression::Unit {
                 id: self.fresh_expression_id(),
