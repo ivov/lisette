@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Cannot infer type argument
+    ╭─[test.lis:9:11]
+  8 │ fn main() {
+  9 │   let s = S {}
+    ·           ──┬─
+    ·             ╰── cannot infer `T` (bound by `Parent<string>`) for `S`
+ 10 │   let _ = s
+    ╰────
+  help: Annotate the binding so the type argument is known, e.g. `let x: S<T> = ...`, where `T` satisfies `Parent<string>` · code: [infer.cannot_infer_struct_type_argument]

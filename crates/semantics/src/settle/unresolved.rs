@@ -112,7 +112,8 @@ pub(crate) fn report_deferred_checks(store: &Store, checks: &DeferredChecks, sin
         {
             let required_name = bound_display_name(store, &obligation.required);
             let diagnostic = match &obligation.origin {
-                GenericBoundOrigin::FunctionReference { is_call: true, .. } => continue,
+                GenericBoundOrigin::FunctionReference { is_call: true, .. }
+                | GenericBoundOrigin::Written { .. } => continue,
                 GenericBoundOrigin::FunctionReference { name, .. } => {
                     diagnostics::infer::cannot_infer_bounded_function_reference(
                         name,

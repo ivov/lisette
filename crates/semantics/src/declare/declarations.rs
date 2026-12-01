@@ -284,34 +284,6 @@ impl Declarer<'_> {
         }
     }
 
-    pub(super) fn check_type_generic_bounds(&mut self, store: &Store, items: &[Expression]) {
-        for item in items {
-            let (name, span) = match item {
-                Expression::Enum { name, span, .. }
-                | Expression::Struct { name, span, .. }
-                | Expression::Interface { name, span, .. }
-                | Expression::TypeAlias { name, span, .. } => (name, *span),
-                _ => continue,
-            };
-            let Some(definition) = store.get_definition(&self.qualify_name(name)) else {
-                continue;
-            };
-            let generics = definition
-                .body
-                .generics()
-                .map(<[Generic]>::to_vec)
-                .unwrap_or_default();
-            let value_types = declaration_value_position_types(definition);
-
-            self.with_scope(|this| {
-                this.put_in_scope(&generics);
-                this.record_resolved_generic_bounds(&generics);
-                this.check_transitive_generic_bounds(store, &generics, span);
-                this.check_value_position_bounds(store, &generics, &value_types);
-            });
-        }
-    }
-
     pub(crate) fn register_impl_blocks(&mut self, store: &mut Store, items: &mut [Expression]) {
         for item in items {
             if let Expression::ImplBlock {

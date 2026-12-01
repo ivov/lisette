@@ -1,5 +1,3 @@
-use std::mem;
-
 use crate::declare::{Declarer, RegisteredPackage, RegistrationFile};
 use crate::infer::core::context::{FileObligations, InferCtx};
 use crate::infer::rules::const_cycles::check_const_cycles;
@@ -119,9 +117,4 @@ fn infer_file(mut ctx: InferCtx<'_>, package_id: &str, file: RegistrationFile) -
 
 pub fn finalize_registration(state: &mut TaskState, store: &mut Store) {
     Declarer::new(state).finalize_declarations(store);
-    let pending = mem::take(&mut state.pending.pre_inference_bound_checks);
-    let mut ctx = InferCtx::new(state, store);
-    for (argument, required, span) in pending {
-        ctx.check_concrete_bound(&argument, &required, &span);
-    }
 }

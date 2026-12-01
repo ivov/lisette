@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Missing bound on type parameter
+    ╭─[test.lis:25:19]
+ 24 │ 
+ 25 │ pub fn create_box<T>(item: T) -> Box<T> {
+    ·                   ┬
+    ·                   ╰── must satisfy `Summable`
+ 26 │   Box { val: item }
+    ╰────
+  help: Add the bound: `T: Summable`. `Box` requires its type argument to satisfy `Summable` · code: [infer.missing_transitive_bound]

@@ -319,6 +319,10 @@ pub enum GenericBoundOrigin {
         name: EcoString,
         is_call: bool,
     },
+    Written {
+        name: EcoString,
+        has_equals_method: bool,
+    },
 }
 
 #[derive(Debug, Clone)]

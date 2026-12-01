@@ -7,6 +7,7 @@ pub use crate::_harness::{
 mod alias_transparency;
 mod arrays;
 mod basics;
+mod bounds;
 mod control_flow;
 mod equality;
 mod expressions;

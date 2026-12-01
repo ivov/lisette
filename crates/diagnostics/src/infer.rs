@@ -4878,26 +4878,6 @@ pub fn non_pub_interface_with_pub_impl(
         ))
 }
 
-pub fn missing_constraint_on_generic_return_type(
-    fn_name: &str,
-    param_name: &str,
-    constraint: &Type,
-    span: Span,
-) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("Missing constraint on generic return type")
-        .with_infer_code("missing_constraint_on_return_type")
-        .with_span_label(
-            &span,
-            format!("expected `{}` to be constrained", param_name),
-        )
-        .with_help(
-            format!(
-                "Constrain the generic: `{}<{}: {}>()`",
-                fn_name, param_name, constraint
-            ) + ". The function returns a type that requires this constraint",
-        )
-}
-
 pub fn specialized_impl_cannot_satisfy_interface(
     struct_name: &str,
     interface_name: &str,

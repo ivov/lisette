@@ -2054,7 +2054,7 @@ fn generic_reaching_map_key_through_struct_requires_comparable_bound() {
     struct Outer<T> { key: Key<T> }
         "#,
     )
-    .assert_infer_code_once("missing_bound_on_param");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]
@@ -2065,7 +2065,7 @@ fn generic_reaching_map_key_through_function_signature_requires_comparable_bound
     fn use_key<T>(key: Key<T>) {}
         "#,
     )
-    .assert_infer_code_once("missing_bound_on_param");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]
@@ -2078,7 +2078,7 @@ fn generic_using_ordered_type_requires_ordered_bound() {
     struct Outer<T> { value: OrderedValue<T> }
         "#,
     )
-    .assert_infer_code_once("missing_bound_on_param");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]

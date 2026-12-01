@@ -112,11 +112,18 @@ pub fn bound_requires_evidence(store: &Store, bound: &Type) -> bool {
 }
 
 pub fn bound_display_name(store: &Store, bound: &Type) -> EcoString {
-    let resolved = store.unaliased(bound).into_type();
-    resolved.get_qualified_id().map_or_else(
-        || resolved.to_string().into(),
-        |id| unqualified_name(id).into(),
-    )
+    bound_display(&store.unaliased(bound).into_type()).into()
+}
+
+fn bound_display(ty: &Type) -> String {
+    match ty {
+        Type::Nominal { id, params, .. } if params.is_empty() => unqualified_name(id).to_string(),
+        Type::Nominal { id, params, .. } => {
+            let arguments = params.iter().map(bound_display).collect::<Vec<_>>();
+            format!("{}<{}>", unqualified_name(id), arguments.join(", "))
+        }
+        other => other.to_string(),
+    }
 }
 
 pub fn bound_implied(store: &Store, type_bounds: &[Type], method_bound: &Type) -> bool {

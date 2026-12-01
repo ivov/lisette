@@ -645,7 +645,7 @@ fn main() {
 }
         "#,
     )
-    .assert_infer_code("missing_constraint_on_return_type");
+    .assert_infer_code("missing_transitive_bound");
 }
 
 #[test]
@@ -1213,7 +1213,7 @@ fn main() {
 }
 "#,
     )
-    .assert_infer_code_once("missing_constraint_on_return_type");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]
@@ -1232,7 +1232,7 @@ fn main() {
 }
 "#,
     )
-    .assert_infer_code_once("missing_constraint_on_return_type");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]
@@ -1252,7 +1252,7 @@ fn main() {
 }
 "#,
     )
-    .assert_infer_code_once("missing_constraint_on_return_type");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]

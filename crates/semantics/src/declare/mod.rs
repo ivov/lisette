@@ -18,10 +18,7 @@ mod types;
 mod values;
 
 use attributes::*;
-use metadata::{
-    declaration_value_position_types, enum_variant_constructor_type, function_signature_pairs,
-    wrap_with_impl_generics,
-};
+use metadata::{enum_variant_constructor_type, wrap_with_impl_generics};
 use rustc_hash::FxHashMap;
 use std::mem;
 use std::ops::{Deref, DerefMut};
@@ -211,7 +208,6 @@ impl Declarer<'_> {
             this.derive_enum_constructor_values(store, items);
         });
         target.for_each(self, store, |this, store, items, visibility| {
-            this.check_type_generic_bounds(store, items);
             this.register_impl_blocks(store, items);
             this.register_non_const_values(store, items, visibility);
         });

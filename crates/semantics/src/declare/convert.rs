@@ -19,7 +19,6 @@ use syntax::types::{
 use crate::model::store::Store;
 use crate::task::scopes::DeferredMapKeyCheck;
 use crate::task::state::PendingArraySizeCheck;
-use crate::types::bounds::apply_bounds;
 use crate::types::zero::{self, MapZero, NoZeroReason};
 use syntax::program::PRELUDE_PACKAGE_ID;
 
@@ -560,12 +559,7 @@ impl Declarer<'_> {
                 ))
         });
         if type_argument_checks.current() && qualified_name != "prelude.Map" {
-            self.check_type_argument_bounds(
-                store,
-                &qualified_name,
-                &concrete_args,
-                annotation_span,
-            );
+            self.record_written_type_arguments(&qualified_name, &concrete_args, annotation_span);
         }
         let resolved_ty = if generics.is_empty() && concrete_args.is_empty() {
             body
@@ -607,7 +601,8 @@ impl Declarer<'_> {
                 .get_type_params()
                 .and_then(|parameters| parameters.first())
         {
-            self.check_map_key_comparable(store, key_ty, annotation_span);
+            let is_lis = self.is_lis(store);
+            self.check_map_key_comparable(store, key_ty, annotation_span, is_lis);
         }
 
         if !writable {
@@ -1015,7 +1010,7 @@ impl Declarer<'_> {
             .collect();
 
         for (name, param_span) in &undeclared {
-            self.scopes.insert_type_param(name);
+            self.scopes.insert_type_param(name, *param_span);
             self.sink
                 .push(diagnostics::infer::undeclared_impl_type_param(
                     name,
@@ -1025,10 +1020,16 @@ impl Declarer<'_> {
         }
     }
 
-    pub(super) fn check_map_key_comparable(&mut self, store: &Store, key_ty: &Type, span: Span) {
+    pub(crate) fn check_map_key_comparable(
+        &mut self,
+        store: &Store,
+        key_ty: &Type,
+        span: Span,
+        is_lis: bool,
+    ) {
         let resolved = key_ty.resolve_in(&self.env);
 
-        if self.is_lis(store) && store.resolves_to_unknown(&resolved) {
+        if is_lis && store.resolves_to_unknown(&resolved) {
             self.sink.push(diagnostics::infer::unknown_as_map_key(span));
             return;
         }
@@ -1039,7 +1040,7 @@ impl Declarer<'_> {
             ));
             return;
         }
-        if !self.is_lis(store) {
+        if !is_lis {
             return;
         }
 
@@ -1069,7 +1070,8 @@ impl Declarer<'_> {
                 DeferredMapKeyCheck::Comparable { key, span } => {
                     let resolved = key.resolve_in(&self.env);
                     if !store.resolves_to_unknown(&resolved) {
-                        self.check_map_key_comparable(store, &resolved, span);
+                        let is_lis = self.is_lis(store);
+                        self.check_map_key_comparable(store, &resolved, span, is_lis);
                     }
                 }
                 DeferredMapKeyCheck::Bounds { key, span } => {
@@ -1077,70 +1079,6 @@ impl Declarer<'_> {
                 }
             }
         }
-    }
-
-    fn check_type_argument_bounds(
-        &mut self,
-        store: &Store,
-        definition_name: &str,
-        arguments: &[Type],
-        span: Span,
-    ) {
-        let Some(definition) = store.get_definition(definition_name) else {
-            return;
-        };
-        let generics = definition.body.generics().unwrap_or_default();
-        let has_equals_method = store.definition_has_equals_method(definition_name);
-        for applied in apply_bounds(generics, arguments) {
-            match applied
-                .required
-                .get_qualified_id()
-                .and_then(BuiltinBound::from_qualified_id)
-            {
-                Some(builtin) => {
-                    let hint = has_equals_method.then(|| diagnostics::infer::EquatableFieldHint {
-                        type_name: unqualified_name(definition_name),
-                        param_name: applied.parameter_name.as_str(),
-                    });
-                    self.check_builtin_bound_argument(store, &applied.argument, builtin, span, hint)
-                }
-                None => self.check_interface_type_argument(
-                    store,
-                    &applied.argument,
-                    &applied.required,
-                    span,
-                ),
-            }
-        }
-    }
-
-    fn check_interface_type_argument(
-        &mut self,
-        store: &Store,
-        argument: &Type,
-        required: &Type,
-        span: Span,
-    ) {
-        if required.contains_error() {
-            return;
-        }
-        let resolved_required = store.unaliased(required).into_type();
-        let Some(required_id) = resolved_required.get_qualified_id() else {
-            return;
-        };
-        if store.get_interface(required_id).is_none() {
-            return;
-        }
-        let argument = store.unaliased(&argument.resolve_in(&self.env)).into_type();
-        if argument.is_variable()
-            || matches!(argument, Type::Parameter(_))
-            || argument.contains_error()
-        {
-            return;
-        }
-        self.pending
-            .post_inference_bound_checks
-            .push((argument, required.clone(), span));
     }
 
     pub(crate) fn check_builtin_bound_argument(

@@ -148,16 +148,7 @@ impl Declarer<'_> {
                 params
             };
 
-            let fn_ty =
-                this.extract_signature_parts(store, generics, params, return_annotation, span);
-
-            let (signature_pairs, signature_bounds) =
-                function_signature_pairs(&fn_ty, params, *span);
-            for bound in &signature_bounds {
-                this.record_generic_bound(&bound.param_name, bound.ty.clone());
-            }
-            this.check_value_position_bounds(store, &[], &signature_pairs);
-            fn_ty
+            this.extract_signature_parts(store, generics, params, return_annotation, span)
         });
 
         let item_visibility =
@@ -376,7 +367,6 @@ impl Declarer<'_> {
         let (generics, bounds, param_types, return_ty) = self.with_scope(|this| {
             this.put_in_scope(generics);
             this.resolve_generic_bounds(store, generics, span);
-            this.check_transitive_generic_bounds(store, generics, *span);
             let bounds = resolved_generic_bounds(generics);
 
             let (param_types, return_ty) = this.without_diagnostics(|this| {

@@ -321,7 +321,6 @@ impl Declarer<'_> {
                 &receiver_bounds,
             );
         }
-        self.check_transitive_generic_bounds(&*store, generics, *span);
 
         Some(ResolvedImplReceiver {
             receiver_ty,
@@ -388,16 +387,6 @@ impl Declarer<'_> {
         if is_instance_method && has_unannotated_self {
             fn_ty = fn_ty.with_replaced_first_param(receiver.receiver_ty);
         }
-
-        let (method_signature_pairs, method_signature_bounds) =
-            super::function_signature_pairs(&fn_ty, fn_params, *fn_span);
-        self.with_scope(|this| {
-            this.put_in_scope(fn_generics);
-            for bound in &method_signature_bounds {
-                this.record_generic_bound(&bound.param_name, bound.ty.clone());
-            }
-            this.check_value_position_bounds(&*store, &[], &method_signature_pairs);
-        });
 
         let method_ty = wrap_with_impl_generics(&fn_ty, generics, impl_bounds);
 
@@ -556,21 +545,6 @@ impl Declarer<'_> {
                     } else {
                         fn_ty
                     };
-
-                    let (mut signature_pairs, signature_bounds) =
-                        super::function_signature_pairs(&fn_ty, &[], *method_span);
-                    if let Type::Function(f) = fn_ty.unwrap_forall() {
-                        signature_pairs.push(((*f.return_type).clone(), *method_span));
-                    }
-                    this.with_scope(|this| {
-                        this.put_in_scope(generics);
-                        this.record_resolved_generic_bounds(generics);
-                        this.put_in_scope(method_generics);
-                        for bound in &signature_bounds {
-                            this.record_generic_bound(&bound.param_name, bound.ty.clone());
-                        }
-                        this.check_value_position_bounds(&*store, &[], &signature_pairs);
-                    });
 
                     let go_hints = extract_go_hints(fn_attrs);
                     let key = if go_hints.contains(&GoHint::Unexported) {

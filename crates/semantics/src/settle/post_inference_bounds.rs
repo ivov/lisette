@@ -1,9 +1,12 @@
 use std::mem;
 
+use ecow::EcoString;
+use syntax::ast::Span;
 use syntax::types::Type;
 
 use crate::declare::Declarer;
 use crate::infer::core::context::InferCtx;
+use crate::infer::rules::bounds::written_type_obligations;
 use crate::model::facts::GenericBoundOrigin;
 use crate::model::store::Store;
 use crate::task::TaskState;
@@ -11,8 +14,39 @@ use crate::types::bounds::{bound_display_name, bound_implied, nested_type_obliga
 use crate::types::comparability::BuiltinBound;
 
 pub fn check_post_inference_bounds(state: &mut TaskState, store: &Store) {
-    check_pending_interface_bounds(state, store);
+    let written = mem::take(&mut state.pending.written_type_arguments);
+    let package_id = state.cursor.package_id().to_string();
+    for obligation in written_type_obligations(store, written, &package_id) {
+        state.facts.defer_generic_bound(obligation);
+    }
     check_resolved_generic_obligations(state, store);
+    for map_key in mem::take(&mut state.pending.bound_map_keys) {
+        with_available_bounds(state, &map_key.available_bounds, map_key.span, |state| {
+            Declarer::new(state).check_map_key_comparable(
+                store,
+                &map_key.key,
+                map_key.span,
+                map_key.is_lis,
+            );
+        });
+    }
+}
+
+fn with_available_bounds(
+    state: &mut TaskState,
+    available_bounds: &[(EcoString, Vec<Type>)],
+    span: Span,
+    f: impl FnOnce(&mut TaskState),
+) {
+    state.scopes.push();
+    for (parameter, bounds) in available_bounds {
+        state.scopes.insert_type_param(parameter, span);
+        for bound in bounds {
+            state.record_generic_bound(parameter, bound.clone());
+        }
+    }
+    f(state);
+    state.scopes.pop();
 }
 
 fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
@@ -49,68 +83,78 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
                 .iter()
                 .find(|(name, _)| name == parameter)
                 .map_or(&[][..], |(_, bounds)| bounds.as_slice());
-            if !bound_implied(store, available, &required) {
+            if !available.iter().any(Type::contains_error)
+                && !bound_implied(store, available, &required)
+            {
                 let required_name = bound_display_name(store, &required);
-                state.sink.push(diagnostics::infer::missing_bound_on_param(
-                    parameter,
-                    &required_name,
-                    obligation.span,
-                ));
+                state.sink.push(match &obligation.origin {
+                    GenericBoundOrigin::Written { name, .. } => {
+                        diagnostics::infer::missing_transitive_bound(
+                            parameter,
+                            &required_name,
+                            name,
+                            obligation.span,
+                        )
+                    }
+                    _ => diagnostics::infer::missing_bound_on_param(
+                        parameter,
+                        &required_name,
+                        obligation.span,
+                    ),
+                });
             }
             continue;
         }
 
-        if builtin == Some(BuiltinBound::Zeroable) {
-            Declarer::new(state).check_zeroable_argument(
-                store,
-                &argument,
-                obligation.span,
-                &obligation.available_bounds,
-                &obligation.package_id,
-            );
-            continue;
-        }
-        if let Some(builtin) = builtin {
-            let equals_hint = match &obligation.origin {
-                GenericBoundOrigin::Construction {
-                    name,
-                    has_equals_method: true,
-                    ..
-                } => Some(diagnostics::infer::EquatableFieldHint {
-                    type_name: name.as_str(),
-                    param_name: obligation.param_name.as_str(),
-                }),
-                _ => None,
-            };
-            Declarer::new(state).check_builtin_bound_argument(
-                store,
-                &argument,
-                builtin,
-                obligation.span,
-                equals_hint,
-            );
-        } else {
-            InferCtx::new(state, store).check_concrete_bound(
-                &argument,
-                &required,
-                &obligation.span,
-            );
-        }
+        with_available_bounds(
+            state,
+            &obligation.available_bounds,
+            obligation.span,
+            |state| {
+                if builtin == Some(BuiltinBound::Zeroable) {
+                    Declarer::new(state).check_zeroable_argument(
+                        store,
+                        &argument,
+                        obligation.span,
+                        &obligation.available_bounds,
+                        &obligation.package_id,
+                    );
+                } else if let Some(builtin) = builtin {
+                    let equals_hint = match &obligation.origin {
+                        GenericBoundOrigin::Construction {
+                            name,
+                            has_equals_method: true,
+                            ..
+                        }
+                        | GenericBoundOrigin::Written {
+                            name,
+                            has_equals_method: true,
+                        } => Some(diagnostics::infer::EquatableFieldHint {
+                            type_name: name.as_str(),
+                            param_name: obligation.param_name.as_str(),
+                        }),
+                        _ => None,
+                    };
+                    Declarer::new(state).check_builtin_bound_argument(
+                        store,
+                        &argument,
+                        builtin,
+                        obligation.span,
+                        equals_hint,
+                    );
+                } else {
+                    InferCtx::new(state, store).check_concrete_bound(
+                        &argument,
+                        &required,
+                        &obligation.span,
+                    );
+                }
+            },
+        );
     }
 
     for obligation in unresolved {
         state.facts.defer_generic_bound(obligation);
-    }
-}
-
-fn check_pending_interface_bounds(state: &mut TaskState, store: &Store) {
-    let pending = mem::take(&mut state.pending.post_inference_bound_checks);
-    let mut seen = rustc_hash::FxHashSet::default();
-    let mut ctx = InferCtx::new(state, store);
-    for (argument, required, span) in pending {
-        if seen.insert((span, argument.clone(), required.clone())) {
-            ctx.check_concrete_bound(&argument, &required, &span);
-        }
     }
 }
 

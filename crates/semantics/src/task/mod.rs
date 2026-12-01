@@ -23,7 +23,7 @@ use syntax::types::{Bound, SubstitutionMap, Symbol, Type, substitute};
 
 pub(crate) use context::FileContext;
 pub use state::TaskState;
-pub(crate) use state::{InferredFile, TaskOutput};
+pub(crate) use state::{BoundMapKey, InferredFile, TaskOutput, WrittenTypeArguments};
 pub use type_env::{EnvResolve, TypeEnv};
 
 impl TaskState {
@@ -68,7 +68,7 @@ impl TaskState {
 
     pub(crate) fn put_in_scope(&mut self, generics: &[Generic]) {
         for generic in generics {
-            self.scopes.insert_type_param(&generic.name);
+            self.scopes.insert_type_param(&generic.name, generic.span);
         }
     }
 

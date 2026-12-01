@@ -127,7 +127,7 @@ fn run_file_checks(
     interpolation_stringer::run(&file.items, store, sink);
 
     prelude_shadowing::run(&file.items, store, sink);
-    generics::run(&file.items, store, sink);
+    generics::run(&file.items, sink);
     type_terms::run(&file.items, store, sink);
     native_value_usage::run(&file.items, &package.id, store, sink);
     json_serializable_fields::run(&file.items, sink);

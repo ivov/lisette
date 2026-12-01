@@ -11859,6 +11859,84 @@ struct Foo<T: Bar<E>, E> { value: T }
 }
 
 #[test]
+fn infer_missing_transitive_bound_in_let_annotation() {
+    let input = r#"
+interface Show {
+  fn show() -> string
+}
+
+struct B<T: Show> {
+  x: T,
+}
+
+fn f<U>() -> bool {
+  let x: Option<B<U>> = None
+  x.is_none()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_cannot_infer_struct_type_argument_names_bound_arguments() {
+    let input = r#"
+interface Parent<E> {
+  fn parent() -> E
+}
+
+struct S<T: Parent<string>> {}
+
+fn main() {
+  let s = S {}
+  let _ = s
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_non_comparable_map_key_in_generic_bound() {
+    let input = r#"
+interface J<V> {
+  fn j() -> V
+}
+
+fn f<X: J<Map<Slice<int>, int>>>() {}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_unknown_bound_gives_no_missing_bound() {
+    let input = r#"
+interface Show {
+  fn show() -> string
+}
+
+struct B<T: Show> {
+  x: T,
+}
+
+fn f<U: Nope>(b: B<U>) {
+  let _ = b
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_not_comparable_bound_in_alias_body() {
+    let input = r#"
+struct K<T: Comparable> {
+  x: T,
+}
+
+type A = Option<K<Slice<int>>>
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_missing_transitive_bound_user_interface() {
     let input = r#"
 interface Shower {
@@ -12432,7 +12510,7 @@ fn main() {
 }
 
 #[test]
-fn infer_missing_constraint_on_generic_return_type() {
+fn infer_missing_transitive_bound_on_generic_return_type() {
     let input = r#"
 interface Displayable {
   fn display() -> string
@@ -12460,7 +12538,7 @@ fn main() {
 }
 
 #[test]
-fn infer_missing_constraint_duplicate_bounds_deduped() {
+fn infer_missing_transitive_bound_duplicate_bounds_deduped() {
     let input = r#"
 pub interface Summable {
   fn value() -> int

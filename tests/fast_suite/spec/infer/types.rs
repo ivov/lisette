@@ -6403,7 +6403,7 @@ impl<T> Pair<Inner<T>, int> {
 }
 "#,
     )
-    .assert_infer_code("missing_bound_on_param");
+    .assert_infer_code("missing_transitive_bound");
 }
 
 #[test]

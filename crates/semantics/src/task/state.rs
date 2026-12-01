@@ -70,8 +70,8 @@ pub(crate) struct TaskOutput {
 #[derive(Default)]
 pub(crate) struct PendingWork {
     pub(crate) equality_attributes: Vec<EqualityAttributes>,
-    pub(crate) pre_inference_bound_checks: Vec<(Type, Type, Span)>,
-    pub(crate) post_inference_bound_checks: Vec<(Type, Type, Span)>,
+    pub(crate) written_type_arguments: Vec<WrittenTypeArguments>,
+    pub(crate) bound_map_keys: Vec<BoundMapKey>,
     pub(crate) test_functions: Vec<TestFunction>,
     pub(crate) array_size_checks: Vec<PendingArraySizeCheck>,
     pub(crate) interface_conflict_checks: Vec<PendingInterfaceConflictCheck>,
@@ -112,6 +112,21 @@ pub(crate) struct EqualityAttributes {
     pub(crate) candidates: Vec<DerivedAttribute>,
 }
 
+pub(crate) struct WrittenTypeArguments {
+    pub(crate) definition: EcoString,
+    pub(crate) arguments: Vec<Type>,
+    pub(crate) span: Span,
+    pub(crate) available_bounds: Vec<(EcoString, Vec<Type>)>,
+    pub(crate) parameter_spans: Vec<(EcoString, Span)>,
+}
+
+pub(crate) struct BoundMapKey {
+    pub(crate) key: Type,
+    pub(crate) span: Span,
+    pub(crate) available_bounds: Vec<(EcoString, Vec<Type>)>,
+    pub(crate) is_lis: bool,
+}
+
 /// An array size whose constant was typed by a name that had not resolved yet.
 pub(crate) struct PendingArraySizeCheck {
     pub(crate) qualified_name: String,
@@ -129,17 +144,15 @@ impl PendingWork {
     pub(crate) fn merge(&mut self, other: Self) {
         let Self {
             equality_attributes,
-            pre_inference_bound_checks,
-            post_inference_bound_checks,
+            written_type_arguments,
+            bound_map_keys,
             test_functions,
             array_size_checks,
             interface_conflict_checks,
         } = other;
         self.equality_attributes.extend(equality_attributes);
-        self.pre_inference_bound_checks
-            .extend(pre_inference_bound_checks);
-        self.post_inference_bound_checks
-            .extend(post_inference_bound_checks);
+        self.written_type_arguments.extend(written_type_arguments);
+        self.bound_map_keys.extend(bound_map_keys);
         self.test_functions.extend(test_functions);
         self.array_size_checks.extend(array_size_checks);
         self.interface_conflict_checks
@@ -148,19 +161,30 @@ impl PendingWork {
 
     fn freeze(&mut self, env: &TypeEnv) {
         let Self {
-            pre_inference_bound_checks,
-            post_inference_bound_checks,
+            written_type_arguments,
+            bound_map_keys,
             equality_attributes: _,
             test_functions: _,
             array_size_checks: _,
             interface_conflict_checks: _,
         } = self;
-        for (argument, required, _) in pre_inference_bound_checks
-            .iter_mut()
-            .chain(post_inference_bound_checks)
-        {
-            env.resolve_in_place(argument);
-            env.resolve_in_place(required);
+        for written in written_type_arguments {
+            for argument in &mut written.arguments {
+                env.resolve_in_place(argument);
+            }
+            for (_, bounds) in &mut written.available_bounds {
+                for bound in bounds {
+                    env.resolve_in_place(bound);
+                }
+            }
+        }
+        for map_key in bound_map_keys {
+            env.resolve_in_place(&mut map_key.key);
+            for (_, bounds) in &mut map_key.available_bounds {
+                for bound in bounds {
+                    env.resolve_in_place(bound);
+                }
+            }
         }
     }
 }
