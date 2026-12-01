@@ -25,6 +25,7 @@ use syntax::ast::{
     ConstructorPatternResolution, Expression, IfLetAlternative, Literal, OrChoice, Pattern,
     SelectArm, Span, expand_or_patterns, outermost_or_patterns,
 };
+use syntax::program::PatternPositions;
 use syntax::types::{Type, unqualified_name};
 
 use maranget::is_useful;
@@ -35,6 +36,7 @@ pub struct PatternAnalysisContext<'a, 'sink> {
     pub store: &'a Store,
     cache: InhabitanceCache,
     pattern_error_spans: &'a FxHashSet<Span>,
+    pattern_positions: &'a PatternPositions,
     sink: &'sink LocalSink,
     lint_sink: Option<&'sink LocalSink>,
 }
@@ -43,6 +45,7 @@ impl<'a, 'sink> PatternAnalysisContext<'a, 'sink> {
     pub fn new(
         store: &'a Store,
         pattern_error_spans: &'a FxHashSet<Span>,
+        pattern_positions: &'a PatternPositions,
         sink: &'sink LocalSink,
         lint_sink: Option<&'sink LocalSink>,
     ) -> Self {
@@ -50,6 +53,7 @@ impl<'a, 'sink> PatternAnalysisContext<'a, 'sink> {
             store,
             cache: InhabitanceCache::new(),
             pattern_error_spans,
+            pattern_positions,
             sink,
             lint_sink,
         }
@@ -60,7 +64,7 @@ impl<'a, 'sink> PatternAnalysisContext<'a, 'sink> {
     }
 
     fn normalize_context(&self, scrutinee_type: Type) -> NormalizationContext<'a> {
-        NormalizationContext::new(self.store, scrutinee_type)
+        NormalizationContext::new(self.store, self.pattern_positions, scrutinee_type)
     }
 
     fn add_issue(&self, span: Span, kind: IssueKind) {
@@ -116,11 +120,21 @@ pub fn check(expression: &Expression, ctx: &mut PatternAnalysisContext) {
             } else if let Some(else_expression) = mode.else_block() {
                 check(else_expression, ctx);
 
-                if is_pattern_irrefutable(&binding.pattern, &binding.ty, ctx.store) {
+                if is_pattern_irrefutable(
+                    &binding.pattern,
+                    &binding.ty,
+                    ctx.store,
+                    ctx.pattern_positions,
+                ) {
                     ctx.add_issue(binding.pattern.get_span(), IssueKind::RedundantLetElse);
                 }
             } else if mode.is_assert() {
-                if is_pattern_irrefutable(&binding.pattern, &binding.ty, ctx.store) {
+                if is_pattern_irrefutable(
+                    &binding.pattern,
+                    &binding.ty,
+                    ctx.store,
+                    ctx.pattern_positions,
+                ) {
                     ctx.add_issue(binding.pattern.get_span(), IssueKind::RedundantLetAssert);
                 }
             } else {
@@ -253,7 +267,12 @@ pub fn check(expression: &Expression, ctx: &mut PatternAnalysisContext) {
 
             if !is_rejected(scrutinee)
                 && !has_rejected_pattern(pattern, ctx.pattern_error_spans)
-                && is_pattern_irrefutable(pattern, &scrutinee.get_type(), ctx.store)
+                && is_pattern_irrefutable(
+                    pattern,
+                    &scrutinee.get_type(),
+                    ctx.store,
+                    ctx.pattern_positions,
+                )
             {
                 sink.push(diagnostics::pattern::irrefutable_while_let(
                     pattern.get_span(),
@@ -515,7 +534,7 @@ fn check_if_let(
     alternative: &IfLetAlternative,
     ctx: &mut PatternAnalysisContext,
 ) {
-    if is_pattern_irrefutable(pattern, scrutinee_type, ctx.store) {
+    if is_pattern_irrefutable(pattern, scrutinee_type, ctx.store, ctx.pattern_positions) {
         ctx.add_issue(pattern.get_span(), IssueKind::RedundantIfLet);
 
         if let (Some(alternative_expression), Some(else_span)) =
@@ -708,7 +727,12 @@ fn check_select_payload(
     {
         return;
     }
-    if !is_pattern_irrefutable(payload, &received.ok_type(), ctx.store) {
+    if !is_pattern_irrefutable(
+        payload,
+        &received.ok_type(),
+        ctx.store,
+        ctx.pattern_positions,
+    ) {
         ctx.sink
             .push(diagnostics::infer::select_receive_refutable_pattern(
                 payload.get_span(),
@@ -716,9 +740,14 @@ fn check_select_payload(
     }
 }
 
-pub fn is_pattern_irrefutable(pattern: &Pattern, scrutinee_type: &Type, store: &Store) -> bool {
+pub fn is_pattern_irrefutable(
+    pattern: &Pattern,
+    scrutinee_type: &Type,
+    store: &Store,
+    positions: &PatternPositions,
+) -> bool {
     let mut cache = InhabitanceCache::new();
-    let norm_ctx = NormalizationContext::new(store, scrutinee_type.clone());
+    let norm_ctx = NormalizationContext::new(store, positions, scrutinee_type.clone());
 
     let mut unions = FxHashMap::default();
 

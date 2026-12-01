@@ -272,6 +272,37 @@ impl FieldKey {
     }
 }
 
+pub enum PatternPosition<'a> {
+    Interface(&'a Type),
+    Value,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PatternPositions {
+    interfaces: FxHashMap<Span, Type>,
+}
+
+impl PatternPositions {
+    pub fn insert_interface(&mut self, pattern: Span, interface: Type) {
+        self.interfaces.insert(pattern, interface);
+    }
+
+    pub fn merge(&mut self, other: Self) {
+        self.interfaces.extend(other.interfaces);
+    }
+
+    pub fn interfaces(&self) -> impl Iterator<Item = (&Span, &Type)> {
+        self.interfaces.iter()
+    }
+
+    pub fn position(&self, pattern: Span) -> PatternPosition<'_> {
+        match self.interfaces.get(&pattern) {
+            Some(interface) => PatternPosition::Interface(interface),
+            None => PatternPosition::Value,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FieldSelection {
     pub owner: Symbol,

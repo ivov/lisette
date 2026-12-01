@@ -1,5 +1,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
-use syntax::program::{CheckedBodies, GoMethodPolicy, is_go_import, strip_go_prefix};
+use syntax::program::{
+    CheckedBodies, GoMethodPolicy, PatternPositions, is_go_import, strip_go_prefix,
+};
 
 use diagnostics::LisetteDiagnostic;
 use semantics::TaskState;
@@ -199,6 +201,7 @@ impl CompiledTest {
             go_package_ids,
             typedef_files,
             files_with_unspellable_types,
+            pattern_positions,
             go_method_policy,
         ) = {
             let mut typed_ast = store
@@ -249,6 +252,7 @@ impl CompiledTest {
             let bindings = passes::emit_bindings(&facts);
             let retained = facts.into_retained();
             let files_with_unspellable_types = retained.files_with_unspellable_types;
+            let pattern_positions = retained.pattern_positions;
             let checked_bodies = retained.checked_bodies;
 
             let equality_index = mem::take(&mut store.equality_index);
@@ -282,6 +286,7 @@ impl CompiledTest {
                 go_package_ids,
                 typedef_files,
                 files_with_unspellable_types,
+                pattern_positions,
                 go_method_policy,
             )
         };
@@ -299,6 +304,7 @@ impl CompiledTest {
             go_package_ids,
             typedef_files,
             files_with_unspellable_types,
+            pattern_positions,
             go_method_policy,
         }
     }
@@ -317,6 +323,7 @@ pub struct InferenceResult {
     pub go_package_ids: FxHashSet<String>,
     pub typedef_files: FxHashMap<u32, File>,
     pub files_with_unspellable_types: FxHashSet<u32>,
+    pub pattern_positions: PatternPositions,
     pub go_method_policy: GoMethodPolicy,
 }
 

@@ -36,11 +36,18 @@ impl InferCtx<'_> {
         if let Type::Error(reported) = expected_ty.resolve_in(&self.env) {
             return self.infer_pattern_on_error(pattern, reported, kind, is_struct_field);
         }
+        self.facts
+            .add_pattern_scrutinee(pattern.get_span(), expected_ty.clone());
         let narrows = matches!(
             pattern,
             Pattern::Slice { .. } | Pattern::EnumVariant { .. } | Pattern::Struct { .. }
         );
-        if !narrows || !self.scrutinee_is_interface(&expected_ty) {
+        if !narrows
+            || self
+                .store
+                .interface_of(&expected_ty.resolve_in(&self.env))
+                .is_none()
+        {
             return self.infer_pattern_kind(pattern, expected_ty, kind, is_struct_field);
         }
         let span = pattern.get_span();
@@ -673,17 +680,16 @@ impl InferCtx<'_> {
         let definition = self.resolve_struct_definition(identifier)?;
         if let Some(constructor_ty) = definition.constructor_type() {
             Some(constructor_ty)
-        } else if !is_bare_name && self.scrutinee_is_interface(expected_ty) {
+        } else if !is_bare_name
+            && self
+                .store
+                .interface_of(&expected_ty.resolve_in(&self.env))
+                .is_some()
+        {
             Some(definition.ty.clone())
         } else {
             None
         }
-    }
-
-    fn scrutinee_is_interface(&self, expected_ty: &Type) -> bool {
-        let store = self.store;
-        let resolved = self.peel_resolved(expected_ty);
-        store.is_interface(&resolved)
     }
 
     fn resolve_variant_type(&self, identifier: &str, expected_ty: &Type) -> Option<Type> {

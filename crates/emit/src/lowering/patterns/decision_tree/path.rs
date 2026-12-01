@@ -1,4 +1,4 @@
-use syntax::ast::Literal;
+use syntax::ast::{Literal, Pattern};
 use syntax::types::Type;
 
 use crate::lookup::facts::emit_facts::EmitFacts;
@@ -156,10 +156,10 @@ pub(super) struct Place {
 }
 
 impl Place {
-    pub(super) fn new(facts: &EmitFacts<'_>, path: AccessPath, ty: &Type) -> Self {
+    pub(super) fn new(facts: &EmitFacts<'_>, path: AccessPath, pattern: &Pattern) -> Self {
         Self {
             path,
-            interface: facts.is_interface(ty),
+            interface: facts.is_interface_pattern(pattern.get_span()),
         }
     }
 

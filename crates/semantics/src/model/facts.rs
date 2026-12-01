@@ -1,7 +1,8 @@
 use syntax::collections::DenseMap;
 use syntax::program::{
     CallOperation, CheckedBodiesBuilder, CheckedCallee, CheckedStructLiteral, ConformanceIndex,
-    ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection, ReceiverCoercion, ValueUseKey,
+    ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection, PatternPositions,
+    ReceiverCoercion, ValueUseKey,
 };
 mod usages;
 pub use usages::{UsageFacts, UsageIndex};
@@ -15,6 +16,8 @@ use syntax::EcoString;
 use syntax::ast::{BindingId, BindingKind, DeadCodeCause, Expression, ExpressionId, Span};
 use syntax::program::{BindingMutation, Definition, OperandConversion};
 use syntax::types::{IterableKind, RangeKind, Type};
+
+use crate::model::store::Store;
 
 #[derive(Debug, Default)]
 pub struct BindingIdAllocator {
@@ -50,6 +53,7 @@ pub(crate) struct FactParts {
         FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>>,
     pub(crate) suggested_names: FxHashMap<String, FxHashSet<String>>,
     pub(crate) pattern_error_spans: FxHashSet<Span>,
+    pub(crate) pattern_positions: PatternPositions,
     pub(crate) type_error_spans: FxHashSet<Span>,
     pub(crate) function_spans: Vec<Span>,
     pub(crate) files_with_unspellable_types: FxHashSet<u32>,
@@ -84,6 +88,9 @@ pub struct Facts {
 
     /// Patterns the checker rejected. Pattern checks skip them.
     pattern_error_spans: FxHashSet<Span>,
+
+    pattern_scrutinees: Vec<(Span, Type)>,
+    pattern_positions: PatternPositions,
 
     /// Spans of binary expressions the checker rejected, so lints can skip them.
     type_error_spans: FxHashSet<Span>,
@@ -369,6 +376,8 @@ impl Facts {
             unprefixed_fstrings: Vec::new(),
             deferred: DeferredChecks::default(),
             pattern_error_spans: FxHashSet::default(),
+            pattern_scrutinees: Vec::new(),
+            pattern_positions: PatternPositions::default(),
             type_error_spans: FxHashSet::default(),
             function_spans: Vec::new(),
             files_with_unspellable_types: FxHashSet::default(),
@@ -543,6 +552,7 @@ impl Facts {
             interface_satisfied_methods: self.interface_satisfied_methods,
             suggested_names: self.suggested_names,
             pattern_error_spans: self.pattern_error_spans,
+            pattern_positions: self.pattern_positions,
             type_error_spans: self.type_error_spans,
             function_spans: self.function_spans,
             files_with_unspellable_types: self.files_with_unspellable_types,
@@ -564,6 +574,23 @@ impl Facts {
 
     pub(crate) fn add_pattern_error_span(&mut self, span: Span) {
         self.pattern_error_spans.insert(span);
+    }
+
+    pub(crate) fn add_pattern_scrutinee(&mut self, pattern: Span, scrutinee: Type) {
+        self.pattern_scrutinees.push((pattern, scrutinee));
+    }
+
+    pub(crate) fn settle_pattern_positions(
+        &mut self,
+        mut resolve: impl FnMut(&mut Type),
+        store: &Store,
+    ) {
+        for (pattern, mut scrutinee) in mem::take(&mut self.pattern_scrutinees) {
+            resolve(&mut scrutinee);
+            if let Some(interface) = store.interface_of(&scrutinee) {
+                self.pattern_positions.insert_interface(pattern, interface);
+            }
+        }
     }
 
     pub(crate) fn defer_generic_call(&mut self, check: GenericCallCheck) {
@@ -763,6 +790,8 @@ impl Facts {
             unprefixed_fstrings,
             deferred,
             pattern_error_spans,
+            pattern_scrutinees,
+            pattern_positions,
             type_error_spans,
             function_spans,
             files_with_unspellable_types,
@@ -788,6 +817,8 @@ impl Facts {
         self.unprefixed_fstrings.extend(unprefixed_fstrings);
         self.deferred.merge(deferred);
         self.pattern_error_spans.extend(pattern_error_spans);
+        self.pattern_scrutinees.extend(pattern_scrutinees);
+        self.pattern_positions.merge(pattern_positions);
         self.type_error_spans.extend(type_error_spans);
         self.function_spans.extend(function_spans);
         self.files_with_unspellable_types

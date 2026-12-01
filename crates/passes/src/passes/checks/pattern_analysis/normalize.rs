@@ -4,7 +4,7 @@ use syntax::ast::{
     ConstructorPatternResolution, Literal, MatchArm, Pattern, RecordPatternResolution,
     SequencePatternResolution, StructFieldPattern, expand_or_patterns,
 };
-use syntax::program::{DefinitionBody, constructor_fields};
+use syntax::program::{DefinitionBody, PatternPositions, constructor_fields};
 use syntax::types::{Type, unqualified_name};
 
 use super::NormalizedPattern::Wildcard;
@@ -33,13 +33,15 @@ use position::{Position, ValueContext};
 
 pub struct NormalizationContext<'a> {
     store: &'a Store,
+    positions: &'a PatternPositions,
     scrutinee_type: Option<Type>,
 }
 
 impl<'a> NormalizationContext<'a> {
-    pub fn new(store: &'a Store, scrutinee_type: Type) -> Self {
+    pub fn new(store: &'a Store, positions: &'a PatternPositions, scrutinee_type: Type) -> Self {
         Self {
             store,
+            positions,
             scrutinee_type: Some(scrutinee_type),
         }
     }
@@ -47,6 +49,7 @@ impl<'a> NormalizationContext<'a> {
     fn at_position(&self, scrutinee_type: Option<Type>) -> NormalizationContext<'a> {
         NormalizationContext {
             store: self.store,
+            positions: self.positions,
             scrutinee_type,
         }
     }
@@ -83,10 +86,15 @@ fn normalize_on_interface(
         unreachable!("an interface position has a nominal type")
     };
     let interface_key = make_type_key(id, params);
-    let implementer_ctx = ctx.at_position(pattern.get_type());
-    let inner = match implementer_ctx.position() {
-        Position::Value(value_ctx) => normalize_value_pattern(pattern, unions, &value_ctx, cache),
-        Position::Interface(_) => Wildcard,
+    let implementer_ty = pattern.get_type();
+    let inner = if implementer_ty
+        .as_ref()
+        .is_some_and(|ty| ctx.store.interface_of(ty).is_some())
+    {
+        Wildcard
+    } else {
+        let implementer_ctx = ctx.at_position(implementer_ty);
+        normalize_value_pattern(pattern, unions, &implementer_ctx.value(), cache)
     };
     let tag: TagId = match &inner {
         NormalizedPattern::Constructor { type_name, .. } => type_name.as_str().into(),
@@ -145,7 +153,7 @@ pub fn normalize_pattern(
     ) {
         return Wildcard;
     }
-    match ctx.position() {
+    match ctx.position(pattern) {
         Position::Interface(interface) => {
             normalize_on_interface(&interface, pattern, unions, ctx, cache)
         }

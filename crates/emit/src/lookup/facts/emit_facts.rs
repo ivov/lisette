@@ -3,8 +3,8 @@ use crate::lookup::facts::definition_key::{DeclaredName, known_definition, type_
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::program::{
     CallOperation, CalleeName, CheckedExpression, CheckedValueUse, EqualityRecipe, FieldSelection,
-    GoReturnForm, InterfaceRequirement, PRELUDE_PACKAGE_ID, ValueUseKey, go_return_form,
-    interface_method_is_tagged, is_go_import, is_prelude_symbol,
+    GoReturnForm, InterfaceRequirement, PRELUDE_PACKAGE_ID, PatternPosition, ValueUseKey,
+    go_return_form, interface_method_is_tagged, is_go_import, is_prelude_symbol,
     requirement_uses_tagged_counterpart,
 };
 
@@ -104,6 +104,13 @@ impl<'a> EmitFacts<'a> {
         &self,
     ) -> impl Iterator<Item = (&'a ValueUseKey, &'a CheckedValueUse)> {
         self.input.checked_bodies.uses()
+    }
+
+    pub(crate) fn is_interface_pattern(&self, pattern: Span) -> bool {
+        matches!(
+            self.input.pattern_positions.position(pattern),
+            PatternPosition::Interface(_)
+        )
     }
 
     pub(crate) fn pattern_field(&self, name_span: Span) -> &'a FieldSelection {

@@ -149,6 +149,8 @@ Usage { usage_span: @19:27+4, definition_span: @17:7+4 }
 Usage { usage_span: @19:33+8, definition_span: @18:7+8 }
 == interface_satisfied_methods
 ("go:bytes", "String", "Buffer")
+== interface_pattern_positions
+(@18:7+8, Nominal { id: Symbol("go:fmt.Stringer"), params: [] })
 == function_spans
 @6:1+94
 @11:1+287

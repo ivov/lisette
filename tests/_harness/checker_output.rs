@@ -110,6 +110,11 @@ pub fn checker_output(source: &str) -> String {
             .flat_map(|(scope, names)| names.iter().map(move |name| (scope, name))),
     );
     printer.debug_section(&mut out, "pattern_error_spans", facts.pattern_error_spans());
+    printer.debug_section(
+        &mut out,
+        "interface_pattern_positions",
+        facts.pattern_positions().interfaces(),
+    );
     printer.debug_section(&mut out, "type_error_spans", facts.type_error_spans());
     printer.debug_section(&mut out, "function_spans", facts.function_spans());
     printer.debug_section(

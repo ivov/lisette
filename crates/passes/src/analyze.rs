@@ -144,6 +144,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
         usages,
         checked_bodies,
         files_with_unspellable_types,
+        pattern_positions,
     } = facts.into_retained();
 
     // Canonicalize diagnostic order so the output is stable regardless of
@@ -277,6 +278,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
             go_package_names: store.go_package_names,
             go_package_ids,
             files_with_unspellable_types,
+            pattern_positions,
             go_method_policy,
         },
         emit_stamps,

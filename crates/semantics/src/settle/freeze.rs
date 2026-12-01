@@ -22,7 +22,8 @@ use syntax::ast::{
 };
 use syntax::collections::DenseMap;
 use syntax::program::{
-    CheckedBodies, CheckedBodiesBuilder, DotAccessResolution, PRELUDE_PACKAGE_ID, strip_go_prefix,
+    CheckedBodies, CheckedBodiesBuilder, DotAccessResolution, PRELUDE_PACKAGE_ID, PatternPositions,
+    strip_go_prefix,
 };
 use syntax::types::{SubstitutionMap, Symbol, Type, Unaliased};
 
@@ -457,6 +458,12 @@ impl<'a> FreezeFolder<'a> {
             self.env.resolve_in_place(ty);
         });
         facts.visit_value_use_types_mut(|ty| self.freeze_expr_ty(ty));
+        facts.settle_pattern_positions(
+            |ty| {
+                self.env.resolve_in_place(ty);
+            },
+            self.store,
+        );
     }
 
     fn freeze_ty(&self, ty: &mut Type) {
@@ -683,6 +690,7 @@ pub struct RetainedFacts {
     pub usages: UsageIndex,
     pub checked_bodies: CheckedBodies,
     pub files_with_unspellable_types: FxHashSet<u32>,
+    pub pattern_positions: PatternPositions,
 }
 
 pub struct FrozenFacts {
@@ -699,6 +707,7 @@ pub struct FrozenFacts {
     interface_satisfied_methods: FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>>,
     suggested_names: FxHashMap<String, FxHashSet<String>>,
     pattern_error_spans: FxHashSet<Span>,
+    pattern_positions: PatternPositions,
     type_error_spans: FxHashSet<Span>,
     function_spans: Vec<Span>,
     files_with_unspellable_types: FxHashSet<u32>,
@@ -728,6 +737,7 @@ pub fn settle_facts(
         interface_satisfied_methods,
         suggested_names,
         pattern_error_spans,
+        pattern_positions,
         type_error_spans,
         function_spans,
         files_with_unspellable_types,
@@ -750,6 +760,7 @@ pub fn settle_facts(
         interface_satisfied_methods,
         suggested_names,
         pattern_error_spans,
+        pattern_positions,
         type_error_spans,
         function_spans,
         files_with_unspellable_types,
@@ -824,6 +835,10 @@ impl FrozenFacts {
         &self.pattern_error_spans
     }
 
+    pub fn pattern_positions(&self) -> &PatternPositions {
+        &self.pattern_positions
+    }
+
     pub fn type_error_spans(&self) -> &FxHashSet<Span> {
         &self.type_error_spans
     }
@@ -846,6 +861,7 @@ impl FrozenFacts {
             usages: self.usages.freeze(),
             checked_bodies: self.checked_bodies.publish(),
             files_with_unspellable_types: self.files_with_unspellable_types,
+            pattern_positions: self.pattern_positions,
         }
     }
 }

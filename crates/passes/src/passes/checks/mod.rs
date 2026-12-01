@@ -70,6 +70,7 @@ pub(crate) fn run_all(
         let mut pattern_ctx = pattern_analysis::Context::new(
             store,
             or_spans,
+            facts.pattern_positions(),
             &sink,
             match lint_mode {
                 LintMode::Skip => None,
@@ -93,6 +94,7 @@ pub(crate) fn run_all(
             let mut pattern_ctx = pattern_analysis::Context::new(
                 store,
                 or_spans,
+                facts.pattern_positions(),
                 &local_sink,
                 match lint_mode {
                     LintMode::Skip => None,

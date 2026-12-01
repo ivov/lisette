@@ -344,6 +344,11 @@ impl Store {
         matches!(ty, Type::Nominal { id, .. } if self.get_interface(id.as_str()).is_some())
     }
 
+    pub fn interface_of(&self, ty: &Type) -> Option<Type> {
+        let unaliased = self.unaliased(ty).into_type();
+        self.is_interface(&unaliased).then_some(unaliased)
+    }
+
     pub fn is_nilable_go_type(&self, ty: &Type) -> bool {
         types::is_nilable_go_type(ty, |id| self.get_definition(id))
     }

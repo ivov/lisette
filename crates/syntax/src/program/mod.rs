@@ -55,5 +55,6 @@ mod checked;
 pub use checked::{
     Adaptation, CallOperation, CheckedBodies, CheckedBodiesBuilder, CheckedCallee,
     CheckedExpression, CheckedStructLiteral, CheckedValueUse, ElementEquality, EqualityRecipe,
-    FieldKey, FieldSelection, InterfaceConversion, OperandConversion, ValueUseKey,
+    FieldKey, FieldSelection, InterfaceConversion, OperandConversion, PatternPosition,
+    PatternPositions, ValueUseKey,
 };

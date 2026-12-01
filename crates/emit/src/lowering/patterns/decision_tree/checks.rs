@@ -198,8 +198,8 @@ impl Planner<'_> {
         narrowed
     }
 
-    fn child_place(&self, path: AccessPath, ty: &Type) -> Place {
-        Place::new(&self.facts, path, ty)
+    fn child_place(&self, path: AccessPath, pattern: &Pattern) -> Place {
+        Place::new(&self.facts, path, pattern)
     }
 
     fn narrow(&self, place: &Place, ty: &Type, collector: &mut PatternInfo) -> ConcretePath {
@@ -251,7 +251,7 @@ impl Planner<'_> {
         for (i, element) in elements.iter().enumerate() {
             let field_path = path.tuple_element(&self.facts, path_ty, i);
             self.collect_checks_and_bindings(
-                &self.child_place(field_path, &element_tys[i]),
+                &self.child_place(field_path, element),
                 element,
                 &element_tys[i],
                 path_layout
@@ -301,7 +301,7 @@ impl Planner<'_> {
         for (i, element) in prefix.iter().enumerate() {
             let element_path = path.index(i);
             self.collect_checks_and_bindings(
-                &self.child_place(element_path, element_type),
+                &self.child_place(element_path, element),
                 element,
                 element_type,
                 path_layout.and_then(ValueLayout::element),
@@ -584,7 +584,7 @@ impl Planner<'_> {
             };
             let payload_ty = ty.ok_type();
             self.collect_checks_and_bindings(
-                &self.child_place(payload_path, &payload_ty),
+                &self.child_place(payload_path, field),
                 field,
                 &payload_ty,
                 Some(payload),
@@ -629,7 +629,7 @@ impl Planner<'_> {
         let field_path = path.newtype_cast(go_underlying);
         if let Some(field) = variant.fields.first() {
             self.collect_checks_and_bindings(
-                &self.child_place(field_path, &variant.field_types[0]),
+                &self.child_place(field_path, field),
                 field,
                 &variant.field_types[0],
                 variant.field_layouts.first(),
@@ -647,7 +647,7 @@ impl Planner<'_> {
         for (i, field) in variant.fields.iter().enumerate() {
             let field_path = path.raw_field(go_name::tuple_struct_field(i));
             self.collect_checks_and_bindings(
-                &self.child_place(field_path, &variant.field_types[i]),
+                &self.child_place(field_path, field),
                 field,
                 &variant.field_types[i],
                 variant.field_layouts.get(i),
@@ -696,7 +696,7 @@ impl Planner<'_> {
                 }
             } else {
                 self.collect_checks_and_bindings(
-                    &self.child_place(field_path, field_ty),
+                    &self.child_place(field_path, field),
                     field,
                     field_ty,
                     variant.field_layouts.get(i),
@@ -763,7 +763,7 @@ impl Planner<'_> {
                 &field_ty,
             );
             self.collect_checks_and_bindings(
-                &self.child_place(field_path, &field_ty),
+                &self.child_place(field_path, &field.value),
                 &field.value,
                 &field_ty,
                 layout.as_ref(),

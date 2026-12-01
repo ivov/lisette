@@ -1,5 +1,7 @@
 use std::ops::Deref;
 
+use syntax::ast::Pattern;
+use syntax::program::PatternPosition;
 use syntax::types::Type;
 
 use super::NormalizationContext;
@@ -22,15 +24,14 @@ impl<'a> Deref for ValueContext<'_, 'a> {
 }
 
 impl<'a> NormalizationContext<'a> {
-    pub(super) fn position(&self) -> Position<'_, 'a> {
-        let interface = self
-            .scrutinee_type
-            .as_ref()
-            .map(|ty| self.store.unaliased(ty).into_type())
-            .filter(|ty| self.store.is_interface(ty));
-        match interface {
-            Some(interface) => Position::Interface(interface),
-            None => Position::Value(ValueContext { context: self }),
+    pub(super) fn position(&self, pattern: &Pattern) -> Position<'_, 'a> {
+        match self.positions.position(pattern.get_span()) {
+            PatternPosition::Interface(interface) => Position::Interface(interface.clone()),
+            PatternPosition::Value => Position::Value(self.value()),
         }
+    }
+
+    pub(super) fn value(&self) -> ValueContext<'_, 'a> {
+        ValueContext { context: self }
     }
 }

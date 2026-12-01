@@ -103,6 +103,7 @@ pub fn compile_go_test(input: &str, package_name: &str) -> Result<EmittedTest, C
         go_package_names: result.go_package_names,
         go_package_ids: result.go_package_ids,
         files_with_unspellable_types: result.files_with_unspellable_types,
+        pattern_positions: result.pattern_positions,
         go_method_policy: result.go_method_policy,
         ..Default::default()
     };

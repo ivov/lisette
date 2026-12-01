@@ -170,6 +170,8 @@ Usage { usage_span: @33:15+1, definition_span: @30:7+1 }
 Usage { usage_span: @33:18+1, definition_span: @32:7+1 }
 == interface_satisfied_methods
 ("test", "name", "User")
+== interface_pattern_positions
+(@31:7+5, Nominal { id: Symbol("test.Named"), params: [] })
 == function_spans
 @2:6+16
 @8:3+44
