@@ -428,12 +428,13 @@ fn split_top_level(input: &str) -> Option<Vec<&str>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::TypeList;
     #[test]
     fn option_conversion_respects_slot_origin_and_payload_representation() {
         use crate::types::CompoundKind;
         let reference = Type::Compound {
             kind: CompoundKind::Ref,
-            args: vec![Type::int()],
+            args: vec![Type::int()].into(),
             writable: false,
         };
         for origin in [
@@ -453,7 +454,7 @@ mod tests {
                 go_option_representation(
                     &Type::option_of(Type::Nominal {
                         id: types::Symbol::from_raw("prelude.Unknown"),
-                        params: vec![],
+                        params: TypeList::new(),
                         writable: false
                     }),
                     origin,
@@ -470,7 +471,7 @@ mod tests {
         }
         let container = Type::Compound {
             kind: CompoundKind::Slice,
-            args: vec![Type::option_of(reference)],
+            args: vec![Type::option_of(reference)].into(),
             writable: true,
         };
         assert!(go_boundary_converts_container(

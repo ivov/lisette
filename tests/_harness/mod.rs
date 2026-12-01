@@ -40,7 +40,7 @@ use diagnostics::LocalSink;
 use semantics::prelude::{parse_and_register_prelude, parse_and_register_test_prelude};
 use semantics::store::Store;
 use syntax::program::{Definition, DefinitionBody, Visibility};
-use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type};
+use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type, TypeList};
 
 pub fn new_test_store() -> Store {
     static TEMPLATE: OnceLock<Store> = OnceLock::new();
@@ -90,7 +90,7 @@ fn register_test_builtins(store: &mut Store) {
 
     let unknown = Type::Nominal {
         id: Symbol::from_raw("prelude.Unknown"),
-        params: vec![],
+        params: TypeList::new(),
         writable: false,
     };
     let unknown_map = Type::compound(CompoundKind::Map, vec![string_type(), unknown.clone()]);

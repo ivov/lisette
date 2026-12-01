@@ -125,6 +125,7 @@ impl ConformanceWitness {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::TypeList;
     #[test]
     fn ref_alias_keys_match_after_freezing_at_every_type_depth() {
         use crate::ast::{Annotation, Visibility};
@@ -135,13 +136,13 @@ mod tests {
             params: parameters,
             writable: false,
         };
-        let item = nominal("a.Item", vec![]);
+        let item = nominal("a.Item", TypeList::new());
         let reference = Type::Compound {
             kind: CompoundKind::Ref,
-            args: vec![item.clone()],
+            args: vec![item.clone()].into(),
             writable: false,
         };
-        let alias = nominal("a.ItemRef", vec![]);
+        let alias = nominal("a.ItemRef", TypeList::new());
         let definition = Definition {
             visibility: Visibility::Public,
             ty: alias.clone(),
@@ -158,8 +159,8 @@ mod tests {
             },
         };
         let lookup = |id: &str| (id == "a.ItemRef").then_some(&definition);
-        let aliased_interface = nominal("api.View", vec![alias.clone()]);
-        let expanded_interface = nominal("api.View", vec![reference.clone()]);
+        let aliased_interface = nominal("api.View", vec![alias.clone()].into());
+        let expanded_interface = nominal("api.View", vec![reference.clone()].into());
         let mut index = ConformanceIndex::default();
         index.insert(
             ConformanceWitness {
@@ -193,13 +194,21 @@ mod tests {
         assert!(index.get(&alias, &aliased_interface, lookup).is_some());
         assert!(
             index
-                .get(&item, &nominal("api.View", vec![item.clone()]), lookup)
+                .get(
+                    &item,
+                    &nominal("api.View", vec![item.clone()].into()),
+                    lookup
+                )
                 .is_none(),
             "nested references are significant"
         );
         assert!(
             index
-                .get(&nominal("b.Item", vec![]), &expanded_interface, lookup)
+                .get(
+                    &nominal("b.Item", TypeList::new()),
+                    &expanded_interface,
+                    lookup
+                )
                 .is_none(),
             "package identity is significant"
         );
@@ -218,12 +227,12 @@ mod tests {
     fn repeated_and_permission_qualified_checks_share_one_witness() {
         let receiver = Type::Nominal {
             id: Symbol::from_raw("a.Item"),
-            params: vec![],
+            params: TypeList::new(),
             writable: false,
         };
         let interface = Type::Nominal {
             id: Symbol::from_raw("api.View"),
-            params: vec![receiver.clone()],
+            params: vec![receiver.clone()].into(),
             writable: false,
         };
         let mut index = ConformanceIndex::default();
@@ -245,7 +254,7 @@ mod tests {
         assert!(index.get(&receiver, &interface, |_| None).is_some());
         let other = Type::Nominal {
             id: Symbol::from_raw("b.Item"),
-            params: vec![],
+            params: TypeList::new(),
             writable: false,
         };
         assert!(index.get(&other, &interface, |_| None).is_none());

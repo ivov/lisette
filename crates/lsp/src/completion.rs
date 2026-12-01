@@ -5,6 +5,7 @@ use syntax::attributes::{AttributeInfo, AttributeTarget, attributes_for};
 use syntax::lex::{Lexer, Token, TokenKind as Tk};
 use syntax::program::{DefinitionBody, PRELUDE_PACKAGE_ID, PRELUDE_PREFIX};
 use syntax::types::Type;
+use syntax::types::TypeList;
 
 use crate::definition::get_root_expression;
 use crate::scope::visible_bindings;
@@ -178,7 +179,7 @@ pub(crate) fn get_instance_completions(
 
     let ty = Type::Nominal {
         id: types::Symbol::from_raw(type_id),
-        params: vec![],
+        params: TypeList::new(),
         writable: false,
     };
     for method in program::methods_for_type(&ty, &Default::default(), |id| {

@@ -14,8 +14,8 @@ use crate::ast::{
 };
 use crate::types;
 use crate::types::{
-    FunctionParameter, Symbol, Type, build_substitution_map, substitute, type_args_match_params,
-    unalias, unqualified_name,
+    FunctionParameter, Symbol, Type, TypeList, build_substitution_map, substitute,
+    type_args_match_params, unalias, unqualified_name,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -817,7 +817,7 @@ where
     let definition = lookup(owner)?;
     let type_args = match unalias(ty, &lookup) {
         Type::Nominal { params, .. } => params,
-        _ => Vec::new(),
+        _ => TypeList::new(),
     };
     let (generics, declared): (&'d [Generic], Vec<(&'d EcoString, &'d Type)>) =
         match (&definition.body, variant) {
@@ -863,7 +863,7 @@ where
     Some(ConstructorFields {
         definition,
         generics,
-        type_args,
+        type_args: type_args.to_vec(),
         fields,
     })
 }
@@ -1180,7 +1180,7 @@ mod tests {
     fn receiver(params: Vec<Type>) -> Type {
         Type::Nominal {
             id: Symbol::from_raw("m.Box"),
-            params,
+            params: params.into(),
             writable: false,
         }
     }
@@ -1252,7 +1252,7 @@ mod tests {
     fn nominal(id: &str) -> Type {
         Type::Nominal {
             id: Symbol::from_raw(id),
-            params: vec![],
+            params: TypeList::new(),
             writable: false,
         }
     }
@@ -1424,7 +1424,7 @@ mod tests {
     fn instantiated(id: &str, argument: Type) -> Type {
         Type::Nominal {
             id: Symbol::from_raw(id),
-            params: vec![argument],
+            params: vec![argument].into(),
             writable: false,
         }
     }

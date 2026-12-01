@@ -8,7 +8,7 @@ use syntax::program::{
 };
 use syntax::program::{resolved_callee, resolved_definition_name, resolved_instantiation};
 use syntax::types::{
-    FunctionParameter, RangeKind, SubstitutionMap, Symbol, Type, peel_to_range_type,
+    FunctionParameter, RangeKind, SubstitutionMap, Symbol, Type, TypeList, peel_to_range_type,
 };
 
 use crate::infer::core::context::InferCtx;
@@ -467,7 +467,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn argument_shares_storage(&self, ty: &Type, visiting: &mut Walk<(Symbol, Vec<Type>)>) -> bool {
+    fn argument_shares_storage(&self, ty: &Type, visiting: &mut Walk<(Symbol, TypeList)>) -> bool {
         use syntax::types::{build_substitution_map, substitute};
         match self.store.unaliased(ty).into_type() {
             Type::Compound { .. } | Type::Function(_) | Type::Parameter(_) | Type::Var { .. } => {

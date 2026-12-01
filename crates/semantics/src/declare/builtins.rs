@@ -1,7 +1,7 @@
 use crate::declare::Declarer;
 use crate::task::EnvResolve;
 use syntax::program::is_go_import;
-use syntax::types::{CompoundKind, Symbol, Type};
+use syntax::types::{CompoundKind, Symbol, Type, TypeList};
 
 use crate::model::store::Store;
 
@@ -34,7 +34,7 @@ impl Declarer<'_> {
     pub(crate) fn type_result(&mut self, store: &Store, ok_type: Type, error_type: Type) -> Type {
         Type::Nominal {
             id: self.builtin_qualified_name(store, "Result"),
-            params: vec![ok_type, error_type],
+            params: vec![ok_type, error_type].into(),
             writable: false,
         }
     }
@@ -42,7 +42,7 @@ impl Declarer<'_> {
     pub(crate) fn type_option(&mut self, store: &Store, some_type: Type) -> Type {
         Type::Nominal {
             id: self.builtin_qualified_name(store, "Option"),
-            params: vec![some_type],
+            params: vec![some_type].into(),
             writable: false,
         }
     }
@@ -50,7 +50,7 @@ impl Declarer<'_> {
     pub(crate) fn type_panic_value(&mut self, store: &Store) -> Type {
         Type::Nominal {
             id: self.builtin_qualified_name(store, "PanicValue"),
-            params: vec![],
+            params: TypeList::new(),
             writable: false,
         }
     }
@@ -58,7 +58,7 @@ impl Declarer<'_> {
     pub(crate) fn type_range(&mut self, store: &Store, element_type: Type) -> Type {
         Type::Nominal {
             id: self.builtin_qualified_name(store, "Range"),
-            params: vec![element_type],
+            params: vec![element_type].into(),
             writable: false,
         }
     }
@@ -66,7 +66,7 @@ impl Declarer<'_> {
     pub(crate) fn type_range_inclusive(&mut self, store: &Store, element_type: Type) -> Type {
         Type::Nominal {
             id: self.builtin_qualified_name(store, "RangeInclusive"),
-            params: vec![element_type],
+            params: vec![element_type].into(),
             writable: false,
         }
     }
@@ -74,7 +74,7 @@ impl Declarer<'_> {
     pub(crate) fn type_range_from(&mut self, store: &Store, element_type: Type) -> Type {
         Type::Nominal {
             id: self.builtin_qualified_name(store, "RangeFrom"),
-            params: vec![element_type],
+            params: vec![element_type].into(),
             writable: false,
         }
     }
@@ -82,7 +82,7 @@ impl Declarer<'_> {
     pub(crate) fn type_range_to(&mut self, store: &Store, element_type: Type) -> Type {
         Type::Nominal {
             id: self.builtin_qualified_name(store, "RangeTo"),
-            params: vec![element_type],
+            params: vec![element_type].into(),
             writable: false,
         }
     }
@@ -90,7 +90,7 @@ impl Declarer<'_> {
     pub(crate) fn type_range_to_inclusive(&mut self, store: &Store, element_type: Type) -> Type {
         Type::Nominal {
             id: self.builtin_qualified_name(store, "RangeToInclusive"),
-            params: vec![element_type],
+            params: vec![element_type].into(),
             writable: false,
         }
     }

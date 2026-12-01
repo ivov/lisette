@@ -233,12 +233,12 @@ impl InferCtx<'_> {
                         kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice,
                         args,
                         ..
-                    } => args.into_iter().next(),
+                    } => args.first().cloned(),
                     Type::Compound {
                         kind: CompoundKind::Map,
                         args,
                         ..
-                    } => args.into_iter().nth(1),
+                    } => args.get(1).cloned(),
                     Type::Array { element, .. } => Some(*element),
                     _ => None,
                 }
@@ -773,7 +773,7 @@ impl InferCtx<'_> {
         let Type::Compound { kind, args, .. } = &field.ty else {
             return None;
         };
-        let mut deepened = args.clone();
+        let mut deepened = args.to_vec();
         *deepened.get_mut(element_index)? = deepened.get(element_index)?.clone().make_writable();
         let replacement = Type::qualified_compound(*kind, deepened, true);
         let annotation_span = field.annotation.get_span();
@@ -802,8 +802,9 @@ impl InferCtx<'_> {
 
 fn writable_layers(ty: Type, layers: usize) -> Type {
     match ty {
-        Type::Compound { kind, mut args, .. } if layers > 1 && kind.accepts_write_qualifier() => {
+        Type::Compound { kind, args, .. } if layers > 1 && kind.accepts_write_qualifier() => {
             let index = if kind == CompoundKind::Map { 1 } else { 0 };
+            let mut args = args.to_vec();
             if let Some(element) = args.get_mut(index) {
                 *element = writable_layers(element.clone(), layers - 1);
             }

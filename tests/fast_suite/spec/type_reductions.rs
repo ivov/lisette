@@ -1,6 +1,6 @@
 use crate::_harness::pipeline::{InferenceResult, TestPipeline};
 use syntax::program::Definition;
-use syntax::types::{self, Type};
+use syntax::types::{self, Type, TypeList};
 
 const SOURCE: &str = r#"
 interface Named { fn name() -> string }
@@ -42,7 +42,7 @@ fn named(result: &InferenceResult, name: &str) -> Type {
         .unwrap_or_else(|| panic!("the program defines {name}"));
     Type::Nominal {
         id: id.clone(),
-        params: Vec::new(),
+        params: TypeList::new(),
         writable: false,
     }
 }

@@ -206,7 +206,8 @@ mod tests {
             args: vec![Type::Var {
                 id: TypeVarId::new(id),
                 hint: Some("T".into()),
-            }],
+            }]
+            .into(),
         }
     }
 

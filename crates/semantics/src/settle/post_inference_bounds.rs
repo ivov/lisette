@@ -138,7 +138,7 @@ mod tests {
     fn nominal(id: &str, params: Vec<Type>) -> Type {
         Type::Nominal {
             id: Symbol::from_raw(id),
-            params,
+            params: params.into(),
             writable: false,
         }
     }

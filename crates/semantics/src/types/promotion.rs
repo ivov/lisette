@@ -641,13 +641,14 @@ mod tests {
     use syntax::program::Visibility as ProgVis;
     use syntax::program::{Attributes, Definition, DefinitionBody, Interface};
     use syntax::types::FunctionParameter;
+    use syntax::types::TypeList;
 
     const PACKAGE: &str = "m";
 
     fn nominal(name: &str) -> Type {
         Type::Nominal {
             id: Symbol::from_parts(PACKAGE, name),
-            params: vec![],
+            params: TypeList::new(),
             writable: false,
         }
     }
@@ -834,7 +835,7 @@ mod tests {
     fn generic_nominal(name: &str, args: Vec<Type>) -> Type {
         Type::Nominal {
             id: Symbol::from_parts(PACKAGE, name),
-            params: args,
+            params: args.into(),
             writable: false,
         }
     }
@@ -1204,7 +1205,7 @@ mod tests {
                     "Box",
                     vec![Type::Compound {
                         kind: CompoundKind::Slice,
-                        args: vec![param("V")],
+                        args: vec![param("V")].into(),
                         writable: false,
                     }],
                 ))],

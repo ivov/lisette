@@ -1,3 +1,4 @@
+use std::iter;
 use std::mem::take;
 use std::sync::Arc;
 use syntax::collections::DenseMap;
@@ -524,9 +525,12 @@ impl Store {
                 writable,
             } => {
                 if *kind == CompoundKind::Ref && *writable {
-                    if let Some(argument) = arguments.first_mut() {
-                        *argument =
-                            types::writable_ref_pointee(argument, &|id| self.get_definition(id));
+                    if let Some((pointee, rest)) = arguments.split_first() {
+                        *arguments = iter::once(types::writable_ref_pointee(pointee, &|id| {
+                            self.get_definition(id)
+                        }))
+                        .chain(rest.iter().cloned())
+                        .collect();
                     }
                 } else if kind.carries_write_permission()
                     && !*writable
@@ -849,12 +853,13 @@ mod closed_domain_tests {
     };
     use syntax::program::{AliasKind, Attributes, TypeAttribute, Visibility};
     use syntax::program::{ConstantValue, ValueKind};
+    use syntax::types::TypeList;
     use syntax::types::{CompoundKind, Symbol};
 
     fn nominal_int(id: &str) -> Type {
         Type::Nominal {
             id: Symbol::from_raw(id),
-            params: vec![],
+            params: TypeList::new(),
             writable: false,
         }
     }
@@ -1015,7 +1020,7 @@ mod closed_domain_tests {
         let generic = Generic::new("T", Vec::new(), Span::dummy());
         let alias_ref = Type::Nominal {
             id: Symbol::from_raw("m.Items"),
-            params: vec![Type::Parameter("T".into())],
+            params: vec![Type::Parameter("T".into())].into(),
             writable: false,
         };
         insert(
@@ -1036,7 +1041,7 @@ mod closed_domain_tests {
                         annotation: Annotation::Unknown,
                         target: Type::Compound {
                             kind: CompoundKind::Slice,
-                            args: vec![Type::Parameter("T".into())],
+                            args: vec![Type::Parameter("T".into())].into(),
                             writable: false,
                         },
                     },
@@ -1048,12 +1053,12 @@ mod closed_domain_tests {
 
         let occurrence = Type::Nominal {
             id: Symbol::from_raw("m.Items"),
-            params: vec![Type::int()],
+            params: vec![Type::int()].into(),
             writable: false,
         };
         let expected = Type::Compound {
             kind: CompoundKind::Slice,
-            args: vec![Type::int()],
+            args: vec![Type::int()].into(),
             writable: false,
         };
 
@@ -1072,7 +1077,7 @@ mod closed_domain_tests {
                 visibility: Visibility::Public,
                 ty: Type::Nominal {
                     id: Symbol::from_raw("m.Bytes"),
-                    params: vec![],
+                    params: TypeList::new(),
                     writable: false,
                 },
                 name_span: None,
@@ -1091,7 +1096,7 @@ mod closed_domain_tests {
 
         let writable_occurrence = Type::Nominal {
             id: Symbol::from_raw("m.Bytes"),
-            params: vec![],
+            params: TypeList::new(),
             writable: true,
         };
         let expected = Type::qualified_compound(CompoundKind::Slice, vec![Type::int()], true);
@@ -1100,7 +1105,7 @@ mod closed_domain_tests {
 
         let plain_occurrence = Type::Nominal {
             id: Symbol::from_raw("m.Bytes"),
-            params: vec![],
+            params: TypeList::new(),
             writable: false,
         };
         assert!(!store.unaliased(&plain_occurrence).into_type().is_writable());
@@ -1150,7 +1155,7 @@ mod closed_domain_tests {
 
         let occurrence = |id: &str, writable: bool| Type::Nominal {
             id: Symbol::from_raw(id),
-            params: vec![],
+            params: TypeList::new(),
             writable,
         };
 
@@ -1229,7 +1234,7 @@ mod closed_domain_tests {
 
         let occurrence = |writable: bool| Type::Nominal {
             id: Symbol::from_raw("m.Wrapper"),
-            params: vec![],
+            params: TypeList::new(),
             writable,
         };
 
@@ -1275,7 +1280,7 @@ mod closed_domain_tests {
         let generic = Generic::new("T", Vec::new(), Span::dummy());
         let alias_ref = Type::Nominal {
             id: Symbol::from_raw("m.Rows"),
-            params: vec![Type::Parameter("T".into())],
+            params: vec![Type::Parameter("T".into())].into(),
             writable: false,
         };
         insert(
@@ -1308,7 +1313,7 @@ mod closed_domain_tests {
         let writable_arg = Type::qualified_compound(CompoundKind::Slice, vec![Type::int()], true);
         let occurrence = Type::Nominal {
             id: Symbol::from_raw("m.Rows"),
-            params: vec![writable_arg.clone()],
+            params: vec![writable_arg.clone()].into(),
             writable: true,
         };
         let expected = Type::qualified_compound(CompoundKind::Slice, vec![writable_arg], true);
@@ -1343,7 +1348,7 @@ mod closed_domain_tests {
                         annotation: Annotation::Unknown,
                         target: Type::Compound {
                             kind: CompoundKind::Ref,
-                            args: vec![nominal_int(target)],
+                            args: vec![nominal_int(target)].into(),
                             writable: false,
                         },
                     },

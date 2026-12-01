@@ -138,20 +138,20 @@ impl Declarer<'_> {
                 } else if let Some(compound) = CompoundKind::from_name(name) {
                     Type::Compound {
                         kind: compound,
-                        args,
+                        args: args.into(),
                         writable: false,
                     }
                 } else {
                     Type::Nominal {
                         id: qualified_name.clone(),
-                        params: args,
+                        params: args.into(),
                         writable: false,
                     }
                 }
             } else {
                 Type::Nominal {
                     id: qualified_name.clone(),
-                    params: args,
+                    params: args.into(),
                     writable: false,
                 }
             };

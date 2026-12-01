@@ -487,7 +487,7 @@ impl Finalizer<'_> {
         let slot = match change {
             ReceiverCoercion::AutoAddress => Type::Compound {
                 kind: CompoundKind::Ref,
-                args: vec![source.clone()],
+                args: vec![source.clone()].into(),
                 writable: false,
             },
             ReceiverCoercion::AutoDeref => {

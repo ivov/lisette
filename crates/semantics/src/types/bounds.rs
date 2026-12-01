@@ -1,7 +1,7 @@
 use ecow::EcoString;
 use syntax::ast::Generic;
 use syntax::program::{interface_declares_any_method, interface_instances};
-use syntax::types::{Symbol, Type, build_substitution_map, substitute, unqualified_name};
+use syntax::types::{Symbol, Type, TypeList, build_substitution_map, substitute, unqualified_name};
 
 use crate::model::store::Store;
 use crate::types::comparability::BuiltinBound;
@@ -146,7 +146,7 @@ fn bound_satisfies(store: &Store, start: &Type, target: &Type) -> bool {
 pub(crate) fn interface_requires_methods(store: &Store, id: &str) -> bool {
     let interface_ty = Type::Nominal {
         id: Symbol::from_raw(id),
-        params: vec![],
+        params: TypeList::new(),
         writable: false,
     };
     interface_declares_any_method(&interface_ty, |id| store.get_definition(id))
@@ -162,7 +162,7 @@ mod tests {
     fn nominal(id: &str, params: Vec<Type>) -> Type {
         Type::Nominal {
             id: Symbol::from_raw(id),
-            params,
+            params: params.into(),
             writable: false,
         }
     }

@@ -10,7 +10,7 @@ use syntax::program::{
     PRELUDE_PACKAGE_ID, Package, TestFunction, ValueKind, Visibility,
 };
 use syntax::types::{
-    CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeVarId, substitute,
+    CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeList, TypeVarId, substitute,
 };
 
 fn walk(expression: &Expression, visit: &mut impl FnMut(&Expression)) {
@@ -302,17 +302,17 @@ fn native_type_classification_uses_the_canonical_type_variant() {
     let native = Type::compound(CompoundKind::Slice, vec![Type::int()]);
     let merely_named_like_native = Type::Nominal {
         id: Symbol::from_parts("example", "Slice"),
-        params: vec![Type::int()],
+        params: vec![Type::int()].into(),
         writable: false,
     };
     let noncanonical_prelude_name = Type::Nominal {
         id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Slice"),
-        params: vec![Type::int()],
+        params: vec![Type::int()].into(),
         writable: false,
     };
     let merely_named_like_simple = Type::Nominal {
         id: Symbol::from_parts("example", "int"),
-        params: vec![],
+        params: TypeList::new(),
         writable: false,
     };
 

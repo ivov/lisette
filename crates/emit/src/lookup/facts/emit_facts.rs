@@ -341,7 +341,7 @@ impl<'a> EmitFacts<'a> {
         let Type::Compound { kind, args, .. } = self.unalias(ty) else {
             return None;
         };
-        Some((kind, args))
+        Some((kind, args.to_vec()))
     }
 
     pub(crate) fn peel_go_alias(&self, ty: &Type) -> Type {

@@ -640,20 +640,20 @@ impl Declarer<'_> {
                     } else if let Some(compound) = CompoundKind::from_name(name) {
                         Type::Compound {
                             kind: compound,
-                            args: params,
+                            args: params.into(),
                             writable: false,
                         }
                     } else {
                         Type::Nominal {
                             id: qualified_name.clone(),
-                            params,
+                            params: params.into(),
                             writable: false,
                         }
                     }
                 } else {
                     Type::Nominal {
                         id: qualified_name.clone(),
-                        params,
+                        params: params.into(),
                         writable: false,
                     }
                 };
@@ -709,7 +709,7 @@ impl Declarer<'_> {
             .collect();
         let alias_reference = Type::Nominal {
             id: qualified_name.clone(),
-            params,
+            params: params.into(),
             writable: false,
         };
         let alias_ty = if generics.is_empty() {

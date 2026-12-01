@@ -63,7 +63,7 @@ pub fn array_type(length: u64, element: Type) -> Type {
 pub fn con_type(name: &str, args: Vec<Type>) -> Type {
     Type::Nominal {
         id: Symbol::from_raw(format!("_entry_.{}", name)),
-        params: args,
+        params: args.into(),
         writable: false,
     }
 }

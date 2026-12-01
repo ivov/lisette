@@ -561,7 +561,7 @@ pub enum Type {
 
     Compound {
         kind: CompoundKind,
-        args: Vec<Type>,
+        args: TypeList,
         /// Write permission through this reference. Only `Slice`, `Map`,
         /// and `Ref` can carry it.
         writable: bool,
@@ -569,7 +569,7 @@ pub enum Type {
 
     Nominal {
         id: Symbol,
-        params: Vec<Type>,
+        params: TypeList,
         writable: bool,
     },
 
@@ -621,6 +621,74 @@ pub enum Type {
     /// with the abstract method shape. Previously encoded as
     /// `Constructor { id: "**nominal.__receiver__" }`.
     ReceiverPlaceholder,
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
+pub struct TypeList(Option<Arc<[Type]>>);
+
+impl TypeList {
+    pub const fn new() -> Self {
+        Self(None)
+    }
+
+    pub fn as_slice(&self) -> &[Type] {
+        self.0.as_deref().unwrap_or_default()
+    }
+}
+
+impl Deref for TypeList {
+    type Target = [Type];
+
+    fn deref(&self) -> &[Type] {
+        self.as_slice()
+    }
+}
+
+impl fmt::Debug for TypeList {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        self.as_slice().fmt(f)
+    }
+}
+
+impl From<Vec<Type>> for TypeList {
+    fn from(items: Vec<Type>) -> Self {
+        Self((!items.is_empty()).then(|| Arc::from(items)))
+    }
+}
+
+impl From<&[Type]> for TypeList {
+    fn from(items: &[Type]) -> Self {
+        Self((!items.is_empty()).then(|| Arc::from(items)))
+    }
+}
+
+impl FromIterator<Type> for TypeList {
+    fn from_iter<I: IntoIterator<Item = Type>>(iter: I) -> Self {
+        Self::from(iter.into_iter().collect::<Vec<_>>())
+    }
+}
+
+impl<'a> IntoIterator for &'a TypeList {
+    type Item = &'a Type;
+    type IntoIter = slice::Iter<'a, Type>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_slice().iter()
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for TypeList {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.as_slice().serialize(serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for TypeList {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Vec::<Type>::deserialize(deserializer).map(Self::from)
+    }
 }
 
 struct TypePlaceholder(&'static str);
@@ -850,7 +918,7 @@ impl Type {
         };
         Self::Compound {
             kind,
-            args,
+            args: args.into(),
             writable,
         }
     }
@@ -889,7 +957,7 @@ impl Type {
     pub fn make_writable(self) -> Type {
         match self {
             Type::Compound { kind, args, .. } if kind.accepts_write_qualifier() => {
-                Type::qualified_compound(kind, args, true)
+                Type::qualified_compound(kind, args.to_vec(), true)
             }
             Type::Nominal { id, params, .. } => Type::Nominal {
                 id,
@@ -1046,7 +1114,7 @@ impl Type {
     pub fn test_context() -> Type {
         Type::Nominal {
             id: Symbol::from_raw(TEST_CONTEXT_ID),
-            params: vec![],
+            params: TypeList::new(),
             writable: false,
         }
     }
@@ -1566,7 +1634,7 @@ impl Type {
             return None;
         }
         let mut vars = Vec::with_capacity(arity);
-        for param in params {
+        for param in params.iter().cloned() {
             let Type::Parameter(name) = param else {
                 return None;
             };
@@ -1620,7 +1688,7 @@ impl Type {
     pub fn option_of(inner: Type) -> Type {
         Type::Nominal {
             id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Option"),
-            params: vec![inner],
+            params: vec![inner].into(),
             writable: false,
         }
     }
@@ -2233,7 +2301,7 @@ where
 {
     match unalias(ty, lookup) {
         Type::Tuple(elements) => elements,
-        Type::Nominal { params, .. } => params,
+        Type::Nominal { params, .. } => params.to_vec(),
         _ => Vec::new(),
     }
 }
@@ -2848,7 +2916,7 @@ mod tests {
     fn error_type_equals_itself() {
         let nominal_over_error = || Type::Nominal {
             id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Option"),
-            params: vec![Type::Error(ErrorReported::unchecked())],
+            params: vec![Type::Error(ErrorReported::unchecked())].into(),
             writable: false,
         };
 

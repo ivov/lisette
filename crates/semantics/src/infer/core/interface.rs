@@ -19,7 +19,7 @@ use syntax::program::{
     requirement_uses_tagged_counterpart, supplying_requirement,
 };
 use syntax::program::{GoReturnForm, go_return_form};
-use syntax::types::{Symbol, Type, unqualified_name};
+use syntax::types::{Symbol, Type, TypeList, unqualified_name};
 use syntax::types::{method_receiver_substitution, substitute};
 
 use crate::infer::core::context::InferCtx;
@@ -314,7 +314,7 @@ impl InferCtx<'_> {
         let owner = |ty: &Type| match ty {
             Type::Nominal { id, .. } => Type::Nominal {
                 id: id.clone(),
-                params: Vec::new(),
+                params: TypeList::new(),
                 writable: false,
             },
             other => other.clone(),
@@ -1278,7 +1278,7 @@ fn erase_at_parameters(declared: &Type, ty: &Type) -> Option<Type> {
                 .collect::<Option<Vec<_>>>()?;
             Some(Type::Compound {
                 kind: *kind,
-                args,
+                args: args.into(),
                 writable: *writable,
             })
         }
@@ -1299,7 +1299,7 @@ fn erase_at_parameters(declared: &Type, ty: &Type) -> Option<Type> {
                 .collect::<Option<Vec<_>>>()?;
             Some(Type::Nominal {
                 id: id.clone(),
-                params,
+                params: params.into(),
                 writable: *writable,
             })
         }

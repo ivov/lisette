@@ -132,7 +132,7 @@ impl TypeEnv {
                 writable,
             } => self.resolve_slice(params).map(|params| Type::Nominal {
                 id: id.clone(),
-                params,
+                params: params.into(),
                 writable: *writable,
             }),
             Type::Compound {

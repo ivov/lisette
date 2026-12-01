@@ -603,6 +603,7 @@ mod tests {
     use rustc_hash::FxHashSet;
     use syntax::ast::{Annotation, Generic, Span, StructFields};
     use syntax::program::{Attributes, ConstantValue, Definition, DefinitionBody, Visibility};
+    use syntax::types::TypeList;
     use syntax::types::{FunctionParameter, Symbol, Type};
 
     fn load_test_cache(
@@ -637,7 +638,7 @@ mod tests {
             visibility,
             ty: Type::Nominal {
                 id: Symbol::from_raw("package.Box"),
-                params: vec![Type::Parameter("T".into())],
+                params: vec![Type::Parameter("T".into())].into(),
                 writable: false,
             },
             name_span: Some(Span::new(file_id, 0, 3)),
@@ -655,7 +656,7 @@ mod tests {
                         },
                         Type::Nominal {
                             id: Symbol::from_raw("prelude.Comparable"),
-                            params: Vec::new(),
+                            params: TypeList::new(),
                             writable: false,
                         },
                     )],
@@ -871,7 +872,7 @@ mod tests {
             visibility: Visibility::Public,
             ty: Type::Nominal {
                 id: Symbol::from_raw("int"),
-                params: vec![],
+                params: TypeList::new(),
                 writable: false,
             },
             name_span: None,
@@ -968,7 +969,7 @@ mod tests {
             visibility: Visibility::Public,
             ty: Type::Nominal {
                 id: Symbol::from_raw("dep.Inner"),
-                params: vec![],
+                params: TypeList::new(),
                 writable: false,
             },
             name_span: None,
@@ -1016,7 +1017,7 @@ mod tests {
                 restored_file_id,
                 Some(Type::Nominal {
                     id: Symbol::from_raw("prelude.Comparable"),
-                    params: Vec::new(),
+                    params: TypeList::new(),
                     writable: false,
                 }),
             )
@@ -1042,13 +1043,13 @@ mod tests {
         let ty = Type::function(
             vec![FunctionParameter::new(Type::Nominal {
                 id: Symbol::from_raw("int"),
-                params: vec![],
+                params: TypeList::new(),
                 writable: false,
             })],
             vec![],
             Box::new(Type::Nominal {
                 id: Symbol::from_raw("main.MyType"),
-                params: vec![Type::Tuple(vec![Type::Never])],
+                params: vec![Type::Tuple(vec![Type::Never])].into(),
                 writable: false,
             }),
         );

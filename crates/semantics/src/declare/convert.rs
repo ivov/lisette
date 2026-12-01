@@ -664,7 +664,7 @@ impl Declarer<'_> {
             let element = self.convert_to_type_mode(store, &params[0], span, mode.nested());
             return Type::Nominal {
                 id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Array"),
-                params: vec![element],
+                params: vec![element].into(),
                 writable: false,
             };
         }
