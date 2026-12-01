@@ -237,6 +237,7 @@ impl AnalysisSnapshot {
         }
         let locator = TypedefLocator::default();
         let analysis = analyze(AnalyzeInput {
+            cancellation: Default::default(),
             load_siblings: true,
             scope: AnalysisScope::Project(root.to_path_buf()),
             loader: &loader,

@@ -14,8 +14,8 @@ pub use driver::{
     run_inference,
 };
 pub use input::{
-    AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, GoTypedef, ProjectKind, RecoverTarget,
-    loader, path,
+    AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, GoTypedef, ProjectKind,
+    RecoverTarget, loader, path,
 };
 pub use model::{facts, store};
 pub use settle::freeze::{FrozenFacts, RetainedFacts, UnresolvedReport, settle_facts};

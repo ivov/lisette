@@ -8,7 +8,9 @@ use rustc_hash::FxHashMap;
 use deps::TypedefLocator;
 use diagnostics::LisetteDiagnostic;
 use passes::analyze;
-use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
+use semantics::{
+    AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, ProjectKind, RecoverTarget,
+};
 use syntax::types::{CompoundKind, Type};
 
 use crate::clock::Instant;
@@ -162,6 +164,7 @@ impl SharedState {
                 uri: None,
                 prepare_dependencies: false,
             },
+            Cancellation::default(),
         )
         .map(Arc::new)
         .map_err(AnalysisError::Diagnostics)
@@ -234,6 +237,7 @@ impl SharedState {
         &self,
         key: &AnalysisKey,
         input: BuildInput,
+        cancellation: Cancellation,
     ) -> Result<AnalysisSnapshot, Vec<Diagnostic>> {
         let BuildInput {
             project,
@@ -299,6 +303,7 @@ impl SharedState {
         };
 
         let mut analysis = analyze(AnalyzeInput {
+            cancellation: cancellation.clone(),
             load_siblings: !script,
             scope: if script {
                 AnalysisScope::Script {
@@ -318,6 +323,9 @@ impl SharedState {
             disable_cache: external_test,
             recover_target: recover_target(key),
         });
+        if cancellation.is_cancelled() {
+            return Err(Vec::new());
+        }
         let entry_parse_failed = analysis.entry_parse_failed();
 
         if entry_parse_failed {
@@ -387,7 +395,7 @@ impl SharedState {
             .ok_or(AnalysisError::Superseded)?;
         let guard = build.lock().unwrap_or_else(PoisonError::into_inner);
 
-        let (generation, input) = {
+        let (generation, cancellation, input) = {
             let workspace = self.workspace();
             if !workspace
                 .build_lock(key)
@@ -401,11 +409,11 @@ impl SharedState {
             let input = self
                 .capture_build_input(key, &workspace)
                 .ok_or(AnalysisError::Superseded)?;
-            (workspace.generation(), input)
+            (workspace.generation(), workspace.cancellation(), input)
         };
 
         let started = Instant::now();
-        let built = self.run_analysis(key, input);
+        let built = self.run_analysis(key, input, cancellation);
         let installed = self.install_build(key, generation, built, started.elapsed());
         drop(guard);
         heap::release_freed_pages();

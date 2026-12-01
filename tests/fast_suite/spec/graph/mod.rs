@@ -326,6 +326,7 @@ fn analyze_importer_of_cycle(entry_source: &str) -> passes::Analysis {
     );
 
     analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Project(tmp.path().to_path_buf()),
         loader: &fs,
@@ -472,6 +473,7 @@ fn cycle_keeps_unregistered_go_modules_out_of_the_store() {
 
     let source = "import \"alpha\"\n\nfn main() {\n  let _ = alpha.f()\n}\n";
     let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Project(tmp.path().to_path_buf()),
         loader: &fs,
@@ -590,6 +592,7 @@ fn check_analyzes_orphan_and_surfaces_its_error() {
 
     let source = "import \"lib\"\n\nfn main() {\n  let _ = lib.f()\n}\n";
     let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Project(tmp.path().to_path_buf()),
         loader: &fs,
@@ -635,6 +638,7 @@ fn typedef_file_in_project_package_is_rejected() {
 
     let source = "import \"decl\"\n\nfn main() {\n  let _ = decl.real()\n}\n";
     let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Project(tmp.path().to_path_buf()),
         loader: &fs,
@@ -671,6 +675,7 @@ fn typedef_file_next_to_entry_file_is_rejected() {
 
     let source = "fn main() {}\n";
     let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: true,
         scope: AnalysisScope::Project(tmp.path().to_path_buf()),
         loader: &fs,
@@ -1052,6 +1057,7 @@ fn typedef_import_error_leads_with_user_import() {
         "import \"go:github.com/gorilla/mux\"\n\nfn main() {\n    let _ = mux.new_router()\n}\n";
     let no_loader = MemoryLoader::new();
     let result = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Directory,
         loader: &no_loader,
@@ -1097,6 +1103,7 @@ fn failed_import_with_unknown_package_name_reports_only_the_import() {
     let source = "import \"go:gopkg.in/yaml.v3\"\n\nfn main() {\n    let _ = yaml.Marshal(1)\n}\n\nfn take(node: yaml.Node) {}\n";
     let no_loader = MemoryLoader::new();
     let result = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Directory,
         loader: &no_loader,
@@ -1166,6 +1173,7 @@ fn main() {
     let no_loader = MemoryLoader::new();
 
     let result = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Directory,
         loader: &no_loader,
@@ -1252,6 +1260,7 @@ fn main() {
     let no_loader = MemoryLoader::new();
 
     let result1 = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Directory,
         loader: &no_loader,
@@ -1275,6 +1284,7 @@ fn main() {
     );
 
     let result2 = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Directory,
         loader: &no_loader,
@@ -1315,6 +1325,7 @@ fn analysis_retains_transitive_dependencies_on_package_cache_hits() {
     );
     let analyze_source = |source: &str| {
         analyze(AnalyzeInput {
+            cancellation: Default::default(),
             load_siblings: false,
             scope: AnalysisScope::Project(root.path().to_path_buf()),
             loader: &loader,

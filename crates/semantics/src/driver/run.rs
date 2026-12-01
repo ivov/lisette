@@ -2,6 +2,7 @@ use crate::declare::{Declarer, RegisteredPackage, RegistrationFile};
 use crate::infer::core::context::{FileObligations, InferCtx};
 use crate::infer::rules::const_cycles::check_const_cycles;
 use crate::infer::rules::position::Position;
+use crate::input::Cancellation;
 use crate::model::store::Store;
 use crate::settle::constant_values;
 use crate::settle::freeze::FreezeFolder;
@@ -28,7 +29,7 @@ pub(crate) fn install_inferred_files(store: &mut Store, inferred_files: Vec<Infe
 /// Infer one registered package and install its typed ASTs.
 pub fn infer_package(state: &mut TaskState, store: &mut Store, package: RegisteredPackage) {
     let package_id = package.id.clone();
-    let inferred_files = infer_registered_package(state, store, package);
+    let inferred_files = infer_registered_package(state, store, package, &Cancellation::default());
     install_inferred_files(store, inferred_files);
     constant_values::evaluate_package_constants(store, &package_id);
 }
@@ -37,6 +38,7 @@ pub(crate) fn infer_registered_package(
     state: &mut TaskState,
     store: &Store,
     package: RegisteredPackage,
+    cancellation: &Cancellation,
 ) -> Vec<InferredFile> {
     let package_id = package.id;
     let (files, typedefs): (Vec<_>, Vec<_>) = package.files.into_iter().partition(|file| {
@@ -50,7 +52,7 @@ pub(crate) fn infer_registered_package(
 
     let mut inferred: Vec<_> = files
         .into_iter()
-        .map(|file| infer_file(InferCtx::new(state, store), &package_id, file))
+        .map(|file| infer_file(InferCtx::new(state, store), &package_id, file, cancellation))
         .collect();
     inferred.extend(
         typedefs
@@ -63,7 +65,12 @@ pub(crate) fn infer_registered_package(
     inferred
 }
 
-fn infer_file(mut ctx: InferCtx<'_>, package_id: &str, file: RegistrationFile) -> InferredFile {
+fn infer_file(
+    mut ctx: InferCtx<'_>,
+    package_id: &str,
+    file: RegistrationFile,
+    cancellation: &Cancellation,
+) -> InferredFile {
     let file_id = file.id;
     let imports = file.imports;
 
@@ -79,6 +86,7 @@ fn infer_file(mut ctx: InferCtx<'_>, package_id: &str, file: RegistrationFile) -
             let inferred_items: Vec<_> = file
                 .items
                 .into_iter()
+                .take_while(|_| !cancellation.is_cancelled())
                 .map(|item| context.infer_root_expression(item, Position::Statement))
                 .collect();
 

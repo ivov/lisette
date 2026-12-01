@@ -8,8 +8,8 @@ use crate::driver::cache::{
 };
 use crate::driver::run::{finalize_registration, infer_registered_package, install_inferred_files};
 use crate::driver::*;
-use crate::input::loader;
 use crate::input::path::DisplayPathBase;
+use crate::input::{Cancellation, loader};
 use crate::model::facts::Facts;
 use crate::settle::constant_values;
 use crate::settle::post_inference_bounds::check_post_inference_bounds;
@@ -119,6 +119,7 @@ pub(super) struct PackageInferenceInput<'a> {
     pub(super) scope: &'a AnalysisScope,
     pub(super) project_kind: ProjectKind,
     pub(super) recover_target: &'a RecoverTarget,
+    pub(super) cancellation: &'a Cancellation,
 }
 
 struct CacheKeyContext<'a> {
@@ -143,6 +144,7 @@ impl<'a> CacheKeyContext<'a> {
             scope: _,
             project_kind,
             recover_target: _,
+            cancellation: _,
         } = input;
         Self {
             target: locator.target(),
@@ -425,7 +427,7 @@ pub(super) fn infer_all_packages(
         .iter()
         .map(|package| package.id.clone())
         .collect();
-    infer_packages(&mut checker, store, registered);
+    infer_packages(&mut checker, store, registered, input.cancellation);
     evaluate_constants_in_dependency_order(store, &inferred_package_ids, dependencies);
 
     if !input.cache.is_disabled() {
@@ -803,11 +805,24 @@ fn evaluate_constants_in_dependency_order(
     }
 }
 
-fn infer_packages(checker: &mut TaskState, store: &mut Store, packages: Vec<RegisteredPackage>) {
+fn infer_packages(
+    checker: &mut TaskState,
+    store: &mut Store,
+    packages: Vec<RegisteredPackage>,
+    cancellation: &Cancellation,
+) {
     let inferred_files = if packages.len() < PARALLEL_THRESHOLD {
         let mut inferred_files = Vec::new();
         for package in packages {
-            inferred_files.extend(infer_registered_package(checker, store, package));
+            if cancellation.is_cancelled() {
+                break;
+            }
+            inferred_files.extend(infer_registered_package(
+                checker,
+                store,
+                package,
+                cancellation,
+            ));
         }
         inferred_files
     } else {
@@ -818,7 +833,11 @@ fn infer_packages(checker: &mut TaskState, store: &mut Store, packages: Vec<Regi
             .into_par_iter()
             .map(|package| {
                 let mut worker = seed.spawn();
-                let inferred_files = infer_registered_package(&mut worker, store_ref, package);
+                let inferred_files = if cancellation.is_cancelled() {
+                    Vec::new()
+                } else {
+                    infer_registered_package(&mut worker, store_ref, package, cancellation)
+                };
                 (worker.into_output(), inferred_files)
             })
             .collect();

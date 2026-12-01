@@ -110,6 +110,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
     } else {
         passes::UnusedItemReporting::Suppress
     };
+    let cancellation = input.cancellation.clone();
     let InferenceOutput {
         dependencies,
         mut store,
@@ -133,7 +134,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
         passes::LintMode::Skip
     };
 
-    let unused_imports = if has_pre_check_errors {
+    let unused_imports = if has_pre_check_errors || cancellation.is_cancelled() {
         UnusedImports::default()
     } else {
         passes::run(&store, &facts, &sink, lint_mode, unused_item_reporting)
@@ -184,7 +185,9 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
         })
         .collect();
 
-    if let Some(ref project_root) = cache_root {
+    if let Some(ref project_root) = cache_root
+        && !cancellation.is_cancelled()
+    {
         let has_errors = all_diagnostics
             .iter()
             .any(|diagnostic| diagnostic.is_error());
@@ -359,6 +362,7 @@ mod tests {
         let locator = Default::default();
 
         let analysis = analyze(AnalyzeInput {
+            cancellation: Default::default(),
             load_siblings: false,
             scope: AnalysisScope::Script {
                 inside_project: false,
@@ -399,6 +403,7 @@ mod tests {
         let locator = Default::default();
 
         let analysis = analyze(AnalyzeInput {
+            cancellation: Default::default(),
             load_siblings: false,
             scope: AnalysisScope::Script {
                 inside_project: false,

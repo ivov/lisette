@@ -21,6 +21,7 @@ fn compile_with(
 
     let load_siblings = !matches!(&scope, AnalysisScope::Script { .. });
     analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings,
         scope,
         loader: &fs,
@@ -58,6 +59,7 @@ pub fn compile_script_entry(
         .unwrap_or_else(|| panic!("entry file `{entry_name}` must exist"));
 
     analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Script {
             inside_project: false,
@@ -151,6 +153,7 @@ pub fn try_compile_project_files_with_tests(
         .expect("main.lis must exist");
 
     let mut analysis = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: true,
         scope: AnalysisScope::Directory,
         loader: &fs,

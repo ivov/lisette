@@ -1,9 +1,12 @@
+use std::fs;
 use std::path::Path;
 
 use deps::TypedefLocator;
 use passes::{Analysis, analyze};
 use semantics::loader::MemoryLoader;
-use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
+use semantics::{
+    AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, ProjectKind, RecoverTarget,
+};
 use serde_json::Value;
 
 fn analyze_project(
@@ -14,6 +17,7 @@ fn analyze_project(
     recover: RecoverTarget,
 ) -> Analysis {
     analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Project(root.to_path_buf()),
         loader,
@@ -472,6 +476,7 @@ fn third_party_typedefs_give_the_same_dependency_warnings_warm_and_cold() {
         );
     let run = || {
         analyze(AnalyzeInput {
+            cancellation: Default::default(),
             load_siblings: false,
             scope: AnalysisScope::Project(root.path().to_path_buf()),
             loader: &loader,
@@ -544,4 +549,74 @@ fn importer_dependent_method_warnings_are_not_hidden_by_the_diagnostic_cache() {
             .any(|diagnostic| diagnostic.code_str() == Some("lint.unused_function"))
     );
     assert_eq!(diagnostics(&cold), diagnostics(&changed));
+}
+
+fn analyze_with_cancellation(
+    root: &Path,
+    loader: &MemoryLoader,
+    cancellation: Cancellation,
+) -> Analysis {
+    analyze(AnalyzeInput {
+        cancellation,
+        load_siblings: false,
+        scope: AnalysisScope::Project(root.to_path_buf()),
+        loader,
+        entry: Some(EntryFile::recovering(
+            MAIN.into(),
+            "main.lis".into(),
+            "main.lis".into(),
+        )),
+        compile_phase: CompilePhase::Check,
+        project_kind: ProjectKind::Binary,
+        locator: &TypedefLocator::default(),
+        go_module: "example.com/cache",
+        disable_cache: false,
+        recover_target: RecoverTarget::None,
+    })
+}
+
+fn has_dependency_cache(root: &Path) -> bool {
+    fs::read_dir(root.join("target/.lisette/cache"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|target| target.path().join("dependency.cache").exists())
+}
+
+#[test]
+fn cancelled_analysis_checks_no_bodies_and_saves_no_cache() {
+    let mut loader = MemoryLoader::new();
+    loader.add_file(
+        "dependency",
+        "value.lis",
+        "pub fn value(input: int) -> int { input + \"text\" }\n",
+    );
+    let root = tempfile::tempdir().unwrap();
+    let body_error = |analysis: &Analysis| {
+        analysis
+            .errors()
+            .iter()
+            .any(|diagnostic| diagnostic.code_str() == Some("infer.type_mismatch"))
+    };
+    let checked = analyze_with_cancellation(root.path(), &loader, Cancellation::default());
+    assert!(body_error(&checked), "{:?}", checked.errors());
+
+    let cancellation = Cancellation::new();
+    cancellation.cancel();
+    let cancelled = analyze_with_cancellation(root.path(), &loader, cancellation);
+    assert!(!body_error(&cancelled), "{:?}", cancelled.errors());
+
+    loader.add_file(
+        "dependency",
+        "value.lis",
+        "pub fn value(input: int) -> int { input + 1 }\n",
+    );
+    let cancellation = Cancellation::new();
+    cancellation.cancel();
+    analyze_with_cancellation(root.path(), &loader, cancellation);
+    assert!(!has_dependency_cache(root.path()));
+
+    let clean = analyze_with_cancellation(root.path(), &loader, Cancellation::default());
+    assert!(clean.errors().is_empty(), "{:?}", clean.errors());
+    assert!(has_dependency_cache(root.path()));
 }

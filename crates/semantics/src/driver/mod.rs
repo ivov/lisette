@@ -337,6 +337,7 @@ pub fn run_inference(input: AnalyzeInput) -> InferenceOutput {
             scope: &input.scope,
             project_kind: input.project_kind,
             recover_target: &input.recover_target,
+            cancellation: &input.cancellation,
         },
     );
 

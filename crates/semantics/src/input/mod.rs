@@ -3,6 +3,8 @@ pub mod loader;
 pub mod path;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use deps::TypedefLocator;
 
@@ -120,6 +122,28 @@ pub struct AnalyzeInput<'a> {
     /// Which package keeps partial ASTs through parse errors, so that one
     /// broken file does not blank out everything around it.
     pub recover_target: RecoverTarget,
+    pub cancellation: Cancellation,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Cancellation(Option<Arc<AtomicBool>>);
+
+impl Cancellation {
+    pub fn new() -> Self {
+        Self(Some(Arc::new(AtomicBool::new(false))))
+    }
+
+    pub fn cancel(&self) {
+        if let Some(flag) = &self.0 {
+            flag.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    }
 }
 
 /// The one package, if any, that parses with error recovery.

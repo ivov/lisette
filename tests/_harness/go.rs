@@ -452,6 +452,7 @@ pub fn emit_program(
     locator: &deps::TypedefLocator,
 ) -> EmittedProgram {
     let mut analysis = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: !matches!(&scope, AnalysisScope::Script { .. }),
         scope,
         loader,

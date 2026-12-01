@@ -150,6 +150,7 @@ fn check(source: &str) -> Checked {
     loader.add_file(ENTRY_PACKAGE_ID, "main.lis", source);
 
     let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: true,
         scope: AnalysisScope::Directory,
         loader: &loader,

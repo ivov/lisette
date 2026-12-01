@@ -181,6 +181,7 @@ fn emit_and_write(
     let mut loader = MemoryLoader::new();
     loader.add_file(ENTRY_PACKAGE_ID, "main.lis", &lisette);
     let mut output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: true,
         scope: AnalysisScope::Directory,
         loader: &loader,

@@ -158,6 +158,7 @@ pub fn compile(
     let sourcemap_base = emit_options.sourcemap_base.clone();
 
     let mut analysis = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: !matches!(&scope, CompileScope::Script { .. }),
         scope,
         loader: fs,
@@ -691,6 +692,7 @@ mod tests {
             .expect("temp project path is valid utf-8");
         let fs_loader = LocalFileSystem::new(working_dir, Some(project_dir));
         let result = analyze(AnalyzeInput {
+            cancellation: Default::default(),
             load_siblings: true,
             scope: CompileScope::Project(project_dir.to_path_buf()),
             loader: &fs_loader,
@@ -790,6 +792,7 @@ mod tests {
             .expect("temp project path is valid utf-8");
         let fs_loader = LocalFileSystem::new(working_dir, Some(project_dir));
         let output = analyze(AnalyzeInput {
+            cancellation: Default::default(),
             load_siblings: true,
             scope: CompileScope::Project(project_dir.to_path_buf()),
             loader: &fs_loader,
