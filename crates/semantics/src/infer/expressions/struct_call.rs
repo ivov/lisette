@@ -1,4 +1,5 @@
 use crate::infer::core::aliasing;
+use crate::types::relate;
 use rustc_hash::FxHashSet;
 
 use crate::task::EnvResolve;
@@ -375,7 +376,7 @@ impl InferCtx<'_> {
         }
 
         let peeled_expected = self.peel_resolved(expected_ty);
-        if same_nominal(&peeled_expected, &struct_call_ty)
+        if relate::same_definition(&peeled_expected, &struct_call_ty)
             && !store.contains_unknown(&peeled_expected)
         {
             let _ = self.unify_speculatively(|this| {
@@ -852,11 +853,4 @@ impl InferCtx<'_> {
         let param_bounds = self.visible_parameter_bounds();
         zero::has_zero_in_scope(store, ty, from_package, map_zero, &param_bounds)
     }
-}
-
-pub(super) fn same_nominal(a: &Type, b: &Type) -> bool {
-    matches!(
-        (a, b),
-        (Type::Nominal { id: ai, .. }, Type::Nominal { id: bi, .. }) if ai == bi
-    )
 }

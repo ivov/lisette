@@ -1,5 +1,6 @@
 use crate::model::store::Store;
 use crate::task::EnvResolve;
+use crate::types::relate;
 use syntax::ast::{BinaryOperator, Expression, Literal, Span, UnaryOperator};
 use syntax::constant::{self, Literals, Value};
 use syntax::program::{OperandConversion, ValueUseKey};
@@ -527,7 +528,8 @@ impl InferCtx<'_> {
         let right_span = &operands.right.span;
         let resolved_left_operand = left_operand_ty.resolve_in(&self.env);
         let resolved_right_operand = right_operand_ty.resolve_in(&self.env);
-        let same_operand_types = resolved_left_operand == resolved_right_operand;
+        let same_operand_types =
+            relate::identical(self.store, &resolved_left_operand, &resolved_right_operand);
         let mut conversion = None;
         let ty = match operator {
             Equal | NotEqual => {
@@ -551,8 +553,11 @@ impl InferCtx<'_> {
                         );
                     }
                 }
-                let operands_match =
-                    left_operand_ty.resolve_in(&self.env) == right_operand_ty.resolve_in(&self.env);
+                let operands_match = relate::identical(
+                    self.store,
+                    &left_operand_ty.resolve_in(&self.env),
+                    &right_operand_ty.resolve_in(&self.env),
+                );
                 if self.ensure_comparable(left_operand_ty, left_span, operands_match) {
                     self.ensure_comparable(right_operand_ty, right_span, operands_match);
                 }
@@ -802,7 +807,7 @@ impl InferCtx<'_> {
 
     /// The plain operand of two resolved operands that `numerically_compatible` accepts, which converts to the numeric alias of the other.
     fn plain_operand_conversion(&self, left: &Type, right: &Type) -> Option<OperandConversion> {
-        if left == right {
+        if relate::identical(self.store, left, right) {
             return None;
         }
         if self.store.is_aliased_numeric_type(left) {
@@ -814,7 +819,7 @@ impl InferCtx<'_> {
 
     /// Whether resolved operands can share an aliased numeric type.
     fn numerically_compatible(&self, left: &Type, right: &Type) -> bool {
-        if left == right {
+        if relate::identical(self.store, left, right) {
             self.store.is_aliased_numeric_type(left)
         } else {
             self.store.is_numeric_compatible_with(left, right)
@@ -927,7 +932,7 @@ impl InferCtx<'_> {
 
     fn report_named_type_boundary(&mut self, left: &Type, right: &Type, span: Span) -> bool {
         let store = self.store;
-        if left == right || store.unaliased(left) == store.unaliased(right) {
+        if relate::identical(store, left, right) {
             return false;
         }
         let left_is_defined_type = is_nominal_defined_type(left, store);
@@ -997,9 +1002,7 @@ impl InferCtx<'_> {
         match (left_is_aliased, right_is_aliased) {
             (false, false) => None,
 
-            (true, true)
-                if left_ty == right_ty || store.unaliased(left_ty) == store.unaliased(right_ty) =>
-            {
+            (true, true) if relate::identical(store, left_ty, right_ty) => {
                 Some((left_ty.clone(), None))
             }
 
@@ -1369,7 +1372,7 @@ fn literal_can_adapt_to(kind: &LiteralKind, target: &Type, store: &Store) -> boo
 }
 
 fn operand_needs_conversion(operand: &Type, alias: &Type, store: &Store) -> bool {
-    store.unaliased(operand) != store.unaliased(alias)
+    !relate::identical(store, operand, alias)
 }
 
 fn is_nominal_defined_type(ty: &Type, store: &Store) -> bool {

@@ -8,15 +8,15 @@ use syntax::program::{
     ConformanceWitness, InterfaceConversion, MethodName, ReceiverCoercion, ValueUseKey,
     interface_requirements, is_go_import, resolved_callee, resolved_instantiation,
 };
-use syntax::types::{CompoundKind, FunctionType, Type, TypeVarId};
+use syntax::types::{CompoundKind, Type, TypeVarId};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::equality;
-use crate::infer::core::unify::{are_go_type_aliases, simple_kinds_are_go_aliases};
 use crate::input::diagnostics::report_internal_error;
 use crate::model::facts::{ValueUseObligation, ValueUseObligations};
 use crate::model::store::Store;
 use crate::settle::unresolved::variables_reported_by_deferred_pass;
+use crate::types::relate::{self, Relation};
 
 use crate::infer::core::obligations::{
     is_instance_method_access, supplying_interface_method, unaliased_callee,
@@ -873,111 +873,81 @@ impl Finalizer<'_> {
             );
             return Adaptation::Identity;
         }
-        let store = self.store;
-        if is_go_identical(store, written_source, written_slot) {
-            return Adaptation::Identity;
-        }
-        let source = store.unaliased(written_source).into_type();
-        let slot = store.unaliased(written_slot).into_type();
-        if let Type::Nominal { id, .. } = &slot
-            && store.is_nominal_defined_type(id)
-            && store
-                .underlying_type(&slot)
-                .is_some_and(|underlying| is_go_identical(store, &underlying, written_source))
-        {
-            return Adaptation::Newtype;
-        }
-        if let Type::Nominal { id, .. } = &source
-            && store.is_nominal_defined_type(id)
-            && store
-                .underlying_type(&source)
-                .is_some_and(|underlying| is_go_identical(store, &underlying, written_slot))
-        {
-            return if matches!(slot, Type::Tuple(_)) {
-                Adaptation::Newtype
-            } else {
-                Adaptation::Identity
-            };
-        }
-        match (&source, &slot) {
-            (Type::Tuple(sources), Type::Tuple(slots)) if sources.len() == slots.len() => {
-                let elements: Vec<Adaptation> = sources
-                    .iter()
-                    .zip(slots)
-                    .map(|(source, slot)| self.adaptation(source, slot, span, witnesses, is_cast))
+        let relation = relate::relation(self.store, written_source, written_slot);
+        self.adaptation_of(relation, span, witnesses, is_cast)
+    }
+
+    fn adaptation_of(
+        &mut self,
+        relation: Relation,
+        span: Span,
+        witnesses: &[ConformanceWitness],
+        is_cast: bool,
+    ) -> Adaptation {
+        match relation {
+            Relation::Identical | Relation::Assignable => Adaptation::Identity,
+            Relation::Newtype => Adaptation::Newtype,
+            Relation::Tuple(elements) => {
+                let elements: Vec<Adaptation> = elements
+                    .into_iter()
+                    .map(|element| self.adaptation_of(element, span, witnesses, is_cast))
                     .collect();
-                if !elements.iter().any(Adaptation::converts) {
-                    Adaptation::Identity
-                } else {
+                if elements.iter().any(Adaptation::converts) {
                     Adaptation::Tuple(elements)
-                }
-            }
-            (
-                Type::Array {
-                    length: source_length,
-                    element: source_element,
-                },
-                Type::Array {
-                    length: slot_length,
-                    element: slot_element,
-                },
-            ) if source_length == slot_length => {
-                let element =
-                    self.adaptation(source_element, slot_element, span, witnesses, is_cast);
-                if !element.converts() {
-                    Adaptation::Identity
                 } else {
+                    Adaptation::Identity
+                }
+            }
+            Relation::Array(element) => {
+                let element = self.adaptation_of(*element, span, witnesses, is_cast);
+                if element.converts() {
                     Adaptation::Array(Box::new(element))
+                } else {
+                    Adaptation::Identity
                 }
             }
-            _ if slot.is_option()
-                && !source.is_option()
-                && self.is_go_package_interface(&source) =>
-            {
-                Adaptation::ImplicitSome {
-                    payload: Box::new(self.adaptation(
-                        &source,
-                        &slot.ok_type(),
-                        span,
-                        witnesses,
-                        is_cast,
-                    )),
-                }
-            }
-            _ if store.is_interface(&slot) || store.resolves_to_unknown(&slot) => {
-                let witness = witnesses
-                    .iter()
-                    .find(|witness| {
-                        store.unaliased(&witness.receiver).into_type() == source
-                            && store.unaliased(&witness.interface).into_type() == slot
-                    })
-                    .cloned();
-                if witness.is_none() && self.needs_witness(&source, &slot) {
-                    self.fail(span, "this interface conversion has no checked conformance");
-                }
-                Adaptation::Interface(Box::new(InterfaceConversion {
-                    source: written_source.clone(),
-                    target: written_slot.clone(),
-                    source_shape: store.receiver_shape(written_source),
-                    target_interface: store.is_interface(&slot).then(|| slot.clone()),
-                    witness,
-                }))
+            Relation::ImplicitSome(payload) => Adaptation::ImplicitSome {
+                payload: Box::new(self.adaptation_of(*payload, span, witnesses, is_cast)),
+            },
+            Relation::Interface { source, slot } => {
+                self.interface_adaptation(&source, &slot, span, witnesses)
             }
             // The cast operation converts its operand to the cast type.
-            _ if is_cast => Adaptation::Identity,
-            _ => {
-                self.mismatches.push(Mismatch {
-                    source: written_source.clone(),
-                    slot: written_slot.clone(),
-                    span,
-                });
+            Relation::Mismatch { .. } if is_cast => Adaptation::Identity,
+            Relation::Mismatch { source, slot } => {
+                self.mismatches.push(Mismatch { source, slot, span });
                 Adaptation::Identity
             }
         }
     }
 
-    fn is_go_package_interface(&self, ty: &Type) -> bool {
-        matches!(ty, Type::Nominal { id, .. } if is_go_import(id) && self.store.is_interface(ty))
+    fn interface_adaptation(
+        &mut self,
+        written_source: &Type,
+        written_slot: &Type,
+        span: Span,
+        witnesses: &[ConformanceWitness],
+    ) -> Adaptation {
+        let store = self.store;
+        let source = store.unaliased(written_source).into_type();
+        let slot = store.unaliased(written_slot).into_type();
+        let witness = witnesses
+            .iter()
+            .find(|witness| {
+                store.unaliased(&witness.receiver).into_type() == source
+                    && store.unaliased(&witness.interface).into_type() == slot
+            })
+            .cloned();
+        if witness.is_none() && self.needs_witness(&source, &slot) {
+            self.fail(span, "this interface conversion has no checked conformance");
+        }
+        Adaptation::Interface(Box::new(InterfaceConversion {
+            source: written_source.clone(),
+            target: written_slot.clone(),
+            source_shape: store.receiver_shape(written_source),
+            target_interface: store.is_interface(&slot).then(|| slot.clone()),
+            witness,
+        }))
     }
 
     /// A named source or a type parameter satisfies a method-bearing interface through the methods that the checker selected.
@@ -1078,83 +1048,4 @@ fn fallible_block_source<'a>(
     } else {
         ty
     }
-}
-
-fn is_go_identical(store: &Store, left: &Type, right: &Type) -> bool {
-    let left = store.unaliased(left).into_type();
-    let right = store.unaliased(right).into_type();
-    let all_identical = |lefts: &[Type], rights: &[Type]| {
-        lefts.len() == rights.len()
-            && lefts
-                .iter()
-                .zip(rights)
-                .all(|(left, right)| is_go_identical(store, left, right))
-    };
-    match (&left, &right) {
-        (Type::Simple(left), Type::Simple(right)) => {
-            left == right || simple_kinds_are_go_aliases(*left, *right)
-        }
-        (
-            Type::Compound {
-                kind: left_kind,
-                args: left_arguments,
-                ..
-            },
-            Type::Compound {
-                kind: right_kind,
-                args: right_arguments,
-                ..
-            },
-        ) => left_kind == right_kind && all_identical(left_arguments, right_arguments),
-        (
-            Type::Nominal {
-                id: left_id,
-                params: left_parameters,
-                ..
-            },
-            Type::Nominal {
-                id: right_id,
-                params: right_parameters,
-                ..
-            },
-        ) => {
-            (left_id == right_id || are_go_type_aliases(left_id, right_id))
-                && all_identical(left_parameters, right_parameters)
-        }
-        (Type::Function(left), Type::Function(right)) => {
-            same_parameters(store, left, right)
-                && is_go_identical(store, &left.return_type, &right.return_type)
-        }
-        (Type::Tuple(left), Type::Tuple(right)) => all_identical(left, right),
-        (
-            Type::Array {
-                length: left_length,
-                element: left_element,
-            },
-            Type::Array {
-                length: right_length,
-                element: right_element,
-            },
-        ) => left_length == right_length && is_go_identical(store, left_element, right_element),
-        (
-            Type::Forall {
-                vars: left_variables,
-                body: left_body,
-            },
-            Type::Forall {
-                vars: right_variables,
-                body: right_body,
-            },
-        ) => left_variables == right_variables && is_go_identical(store, left_body, right_body),
-        _ => left == right,
-    }
-}
-
-fn same_parameters(store: &Store, left: &FunctionType, right: &FunctionType) -> bool {
-    left.params.len() == right.params.len()
-        && left
-            .params
-            .iter()
-            .zip(&right.params)
-            .all(|(left, right)| is_go_identical(store, &left.ty, &right.ty))
 }

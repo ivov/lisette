@@ -2,6 +2,7 @@ use crate::infer::expressions::call_effects::CallKind;
 use crate::model::facts::GenericCallCheck;
 use crate::model::facts::SliceMakeCheck;
 use crate::task::EnvResolve;
+use crate::types::relate;
 use ecow::EcoString;
 use std::sync::Arc;
 use syntax::ast::CallTypeArguments;
@@ -19,7 +20,6 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::{Expectation, ExpectationRole, UseContext};
 use crate::infer::core::unify::BoundSite;
 use crate::infer::expressions::permission::{ConstructionGrant, MissingSupply};
-use crate::infer::expressions::struct_call::same_nominal;
 use crate::task::scopes::DeferredMapKeyCheck;
 use crate::types::zero::MapZero;
 
@@ -433,7 +433,7 @@ impl InferCtx<'_> {
 
         // Widen to the expected interface container for codegen, only when the return is the same container.
         let call_ty = if !expected_ty.is_variable()
-            && same_nominal(&resolved_expected, &resolved_return)
+            && relate::same_definition(&resolved_expected, &resolved_return)
             && self
                 .declarer()
                 .is_generic_container_with_interface(store, expected_ty)

@@ -1,4 +1,5 @@
 use crate::task::EnvResolve;
+use crate::types::relate;
 use Type::{Function, Nominal};
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::Span;
@@ -7,7 +8,6 @@ use syntax::types::{Bound, ErrorReported, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::{Expectation, ExpectationRole};
-use syntax::types::SimpleKind;
 
 use crate::types::comparability::BuiltinBound;
 
@@ -182,10 +182,7 @@ impl InferCtx<'_> {
 
             (Type::ImportNamespace(m1), Type::ImportNamespace(m2)) if m1 == m2 => Ok(()),
 
-            (Type::Simple(k1), Type::Simple(k2)) if k1 == k2 => Ok(()),
-
-            // Go-level aliases for scalar types: byte <-> uint8, rune <-> int32.
-            (Type::Simple(k1), Type::Simple(k2)) if simple_kinds_are_go_aliases(*k1, *k2) => Ok(()),
+            (Type::Simple(_), Type::Simple(_)) if relate::identical(store, &r1, &r2) => Ok(()),
 
             (Nominal { id, .. }, other)
                 if other.is_structural_alias_body()
@@ -499,7 +496,7 @@ impl InferCtx<'_> {
             unreachable!("try_coerce_or_satisfy_interface called with non-Constructor types")
         };
 
-        if are_go_type_aliases(symbol1, symbol2) {
+        if relate::are_go_type_aliases(symbol1, symbol2) {
             return Ok(());
         }
 
@@ -1169,16 +1166,6 @@ fn slice_to_array_help_applies(expected: &Type, actual: &Type) -> bool {
         .is_some_and(|actual_element| actual_element == element.as_ref())
 }
 
-pub(crate) fn are_go_type_aliases(a: &str, b: &str) -> bool {
-    matches!(
-        (a, b),
-        ("prelude.byte", "prelude.uint8")
-            | ("prelude.uint8", "prelude.byte")
-            | ("prelude.rune", "prelude.int32")
-            | ("prelude.int32", "prelude.rune")
-    )
-}
-
 /// The actual type's concrete content carrying the expected type's write
 /// qualifiers, so messages show the caller's arguments instead of `K, V`.
 fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
@@ -1328,19 +1315,6 @@ fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
         | Type::Error(_)
         | Type::ReceiverPlaceholder => expected.clone(),
     }
-}
-
-/// Go-level aliases between scalar builtins: `byte` is an alias for `uint8`,
-/// and `rune` is an alias for `int32`.
-pub(crate) fn simple_kinds_are_go_aliases(a: SimpleKind, b: SimpleKind) -> bool {
-    use SimpleKind;
-    matches!(
-        (a, b),
-        (SimpleKind::Byte, SimpleKind::Uint8)
-            | (SimpleKind::Uint8, SimpleKind::Byte)
-            | (SimpleKind::Rune, SimpleKind::Int32)
-            | (SimpleKind::Int32, SimpleKind::Rune)
-    )
 }
 
 #[derive(Clone, Copy)]

@@ -191,6 +191,24 @@ fn error_tokens_come_from_reported_diagnostics() {
     );
 }
 
+#[test]
+fn operators_compare_types_only_through_relate() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/semantics/src/infer/expressions/operators.rs"
+    );
+    let source = fs::read_to_string(path).unwrap();
+    let comparisons = source
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .map(|line| line.matches(" == ").count() + line.matches(" != ").count())
+        .sum::<usize>();
+    assert_eq!(
+        comparisons, 10,
+        "a new `==` or `!=` in `operators.rs`: compare two types with `relate::identical`, and update this count only for a comparison of other values"
+    );
+}
+
 fn calls_free_function(source: &str, name: &str) -> bool {
     source.match_indices(&format!("{name}(")).any(|(index, _)| {
         let before = source[..index].trim_end_matches(char::is_whitespace);
