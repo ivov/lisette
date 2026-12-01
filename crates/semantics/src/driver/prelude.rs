@@ -1,8 +1,8 @@
 use diagnostics::LocalSink;
 use stdlib::{LIS_PRELUDE_SOURCE, LIS_TEST_PRELUDE_SOURCE};
-use syntax::program::{File, PRELUDE_PACKAGE_ID, Visibility};
+use syntax::program::{File, PRELUDE_PACKAGE_ID};
 
-use crate::declare::Declarer;
+use crate::declare::{Declarer, PackageSource};
 use crate::driver::run::finalize_registration;
 use crate::model::store::{PRELUDE_FILE_ID, Store, TEST_PRELUDE_PACKAGE_ID};
 use crate::task::{FileContext, TaskState};
@@ -19,16 +19,17 @@ pub fn parse_and_register_prelude(store: &mut Store, sink: &LocalSink) {
         result,
     );
     sink.extend_parse_errors(errors);
-    let mut items = file.items.clone();
     file.source_path = deps::prelude_typedef_path();
     file.file_comment = None;
     store.store_file(file);
 
     let mut checker = TaskState::for_package(PRELUDE_PACKAGE_ID);
-    checker.with_file_context_mut(store, FileContext::Prelude, |checker, store| {
-        Declarer::new(checker).register_types_and_values(store, &mut items, &Visibility::Public);
-        finalize_registration(checker, store);
-    });
+    let _typedef = Declarer::new(&mut checker).register_package(
+        store,
+        PRELUDE_PACKAGE_ID,
+        PackageSource::Prelude,
+    );
+    checker.with_file_context_mut(store, FileContext::Prelude, finalize_registration);
     sink.extend(checker.sink.into_diagnostics());
 }
 
@@ -47,23 +48,20 @@ pub fn parse_and_register_test_prelude(store: &mut Store, sink: &LocalSink) {
         result,
     );
     sink.extend_parse_errors(errors);
-    let mut items = file.items.clone();
     file.file_comment = None;
     store.add_package(TEST_PRELUDE_PACKAGE_ID);
     store.store_file(file);
 
     let mut checker = TaskState::for_package(TEST_PRELUDE_PACKAGE_ID);
+    let _typedef = Declarer::new(&mut checker).register_package(
+        store,
+        TEST_PRELUDE_PACKAGE_ID,
+        PackageSource::TestPrelude,
+    );
     checker.with_file_context_mut(
         store,
         FileContext::TestPrelude { file_id },
-        |checker, store| {
-            Declarer::new(checker).register_types_and_values(
-                store,
-                &mut items,
-                &Visibility::Public,
-            );
-            finalize_registration(checker, store);
-        },
+        finalize_registration,
     );
     sink.extend(checker.sink.into_diagnostics());
 }

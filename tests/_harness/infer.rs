@@ -3,7 +3,7 @@ use rustc_hash::FxHashMap;
 use semantics::loader::Loader;
 use semantics::loader::ParseMode;
 use semantics::{
-    Declarer, GoPackageSources, GoTypedef, TaskState, check_post_inference_bounds,
+    Declarer, GoPackageSources, GoTypedef, PackageSource, TaskState, check_post_inference_bounds,
     finalize_registration,
     package_graph::Roots,
     package_graph::{PackageGraphOptions, build_package_graph},
@@ -129,7 +129,11 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
             let files = parsed.remove(package_id.as_str()).unwrap_or_default();
 
             store.store_package(&package_id, files);
-            let package = Declarer::new(&mut checker).register_package(&mut store, &package_id);
+            let package = Declarer::new(&mut checker).register_package(
+                &mut store,
+                &package_id,
+                PackageSource::Lisette,
+            );
 
             to_infer.push(package);
         }

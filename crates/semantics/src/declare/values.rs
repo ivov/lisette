@@ -59,27 +59,19 @@ impl Declarer<'_> {
         &self,
         store: &Store,
         syntactic: &SyntacticVisibility,
-        scope: &Visibility,
     ) -> Visibility {
-        match scope {
-            Visibility::Local => Visibility::Local,
-            _ if *syntactic == SyntacticVisibility::Public || self.is_d_lis(store) => {
-                Visibility::Public
-            }
-            _ => Visibility::Private,
+        if *syntactic == SyntacticVisibility::Public || self.is_d_lis(store) {
+            Visibility::Public
+        } else {
+            Visibility::Private
         }
     }
 
     /// Runs before every other declaration, so `Array<int, N>` can resolve `N`.
-    pub(crate) fn register_constants(
-        &mut self,
-        store: &mut Store,
-        items: &[Expression],
-        visibility: &Visibility,
-    ) {
+    pub(crate) fn register_constants(&mut self, store: &mut Store, items: &[Expression]) {
         for item in items {
             if matches!(item, Expression::Const { .. }) {
-                self.register_const_value(store, item, visibility);
+                self.register_const_value(store, item);
             }
         }
     }
@@ -88,15 +80,12 @@ impl Declarer<'_> {
         &mut self,
         store: &mut Store,
         items: &mut [Expression],
-        visibility: &Visibility,
     ) {
         for item in items {
             match item {
-                Expression::Function { .. } => {
-                    self.register_function_value(store, item, visibility)
-                }
+                Expression::Function { .. } => self.register_function_value(store, item),
                 Expression::VariableDeclaration { .. } => {
-                    self.register_variable_declaration(store, item, visibility)
+                    self.register_variable_declaration(store, item)
                 }
                 Expression::Struct {
                     fields: StructFields::Tuple(_),
@@ -107,12 +96,7 @@ impl Declarer<'_> {
         }
     }
 
-    fn register_function_value(
-        &mut self,
-        store: &mut Store,
-        item: &mut Expression,
-        visibility: &Visibility,
-    ) {
+    fn register_function_value(&mut self, store: &mut Store, item: &mut Expression) {
         let Expression::Function {
             name,
             name_span,
@@ -151,8 +135,7 @@ impl Declarer<'_> {
             this.extract_signature_parts(store, generics, params, return_annotation, span)
         });
 
-        let item_visibility =
-            self.compute_item_visibility(&*store, syntactic_visibility, visibility);
+        let item_visibility = self.compute_item_visibility(&*store, syntactic_visibility);
 
         self.define_package_item(
             store,
@@ -181,12 +164,7 @@ impl Declarer<'_> {
         );
     }
 
-    fn register_const_value(
-        &mut self,
-        store: &mut Store,
-        item: &Expression,
-        visibility: &Visibility,
-    ) {
+    fn register_const_value(&mut self, store: &mut Store, item: &Expression) {
         let Expression::Const {
             identifier,
             identifier_span,
@@ -238,8 +216,7 @@ impl Declarer<'_> {
             }
         });
 
-        let item_visibility =
-            self.compute_item_visibility(&*store, syntactic_visibility, visibility);
+        let item_visibility = self.compute_item_visibility(&*store, syntactic_visibility);
 
         let kind = match expression.value().and_then(canonical_const_value) {
             Some(value) => ValueKind::Constant(value),
@@ -273,12 +250,7 @@ impl Declarer<'_> {
         );
     }
 
-    fn register_variable_declaration(
-        &mut self,
-        store: &mut Store,
-        item: &Expression,
-        visibility: &Visibility,
-    ) {
+    fn register_variable_declaration(&mut self, store: &mut Store, item: &Expression) {
         let Expression::VariableDeclaration {
             name,
             name_span,
@@ -303,8 +275,7 @@ impl Declarer<'_> {
         let qualified_name = self.qualify_name(name);
         let var_ty = self.convert_to_type(&*store, annotation, span);
 
-        let item_visibility =
-            self.compute_item_visibility(&*store, syntactic_visibility, visibility);
+        let item_visibility = self.compute_item_visibility(&*store, syntactic_visibility);
 
         self.define_package_item(
             store,

@@ -7,8 +7,8 @@ use diagnostics::LisetteDiagnostic;
 use semantics::TaskState;
 use semantics::store::Store;
 use semantics::{
-    Declarer, GoPackageSources, GoTypedef, check_post_inference_bounds, finalize_registration,
-    infer_package,
+    Declarer, GoPackageSources, GoTypedef, PackageSource, check_post_inference_bounds,
+    finalize_registration, infer_package,
 };
 use std::mem;
 use stdlib::{Target, get_go_stdlib_typedef};
@@ -102,7 +102,11 @@ pub(super) fn infer_test_file(
         file_comment: None,
     });
 
-    let package = Declarer::new(&mut checker).register_package(&mut store, TEST_PACKAGE_ID);
+    let package = Declarer::new(&mut checker).register_package(
+        &mut store,
+        TEST_PACKAGE_ID,
+        PackageSource::Lisette,
+    );
     finalize_registration(&mut checker, &mut store);
     infer_package(&mut checker, &mut store, package);
     check_post_inference_bounds(&mut checker, &store);

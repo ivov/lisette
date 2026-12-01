@@ -15,20 +15,10 @@ impl Declarer<'_> {
             .expect("package must exist for declaration");
         let mut entries = Vec::new();
         for file in package.source_files() {
-            entries.extend(self.collect_type_name_entries(
-                &file.items,
-                &Visibility::Private,
-                false,
-                package_id,
-            ));
+            entries.extend(self.collect_type_name_entries(&file.items, false, package_id));
         }
         for file in package.typedef_files() {
-            entries.extend(self.collect_type_name_entries(
-                &file.items,
-                &Visibility::Private,
-                true,
-                package_id,
-            ));
+            entries.extend(self.collect_type_name_entries(&file.items, true, package_id));
         }
         entries
     }
@@ -49,41 +39,9 @@ impl Declarer<'_> {
         }
     }
 
-    pub fn register_types_and_values(
-        &mut self,
-        store: &mut Store,
-        items: &mut [Expression],
-        visibility: &Visibility,
-    ) {
-        let package_id = self.cursor.package_id().to_string();
-        self.register_type_names(store, items, visibility);
-        self.register_declarations(store, RegistrationTarget::Current { items, visibility });
-        self.register_item_derived_attributes(store, items);
-        self.validate_package_embeds(store, &package_id);
-        self.check_package_recursive_types(store, &package_id);
-    }
-
-    pub(crate) fn register_type_names(
-        &mut self,
-        store: &mut Store,
-        items: &[Expression],
-        visibility: &Visibility,
-    ) {
-        let package_id = self.cursor.package_id().to_string();
-        let entries =
-            self.collect_type_name_entries(items, visibility, self.is_d_lis(&*store), &package_id);
-        let package = self.current_package_mut(store);
-        for (qualified_name, definition) in entries {
-            package
-                .definitions
-                .insert_if_absent(qualified_name, definition);
-        }
-    }
-
     fn collect_type_name_entries(
         &self,
         items: &[Expression],
-        visibility: &Visibility,
         is_typedef: bool,
         package_id: &str,
     ) -> Vec<(Symbol, Definition)> {
@@ -165,18 +123,14 @@ impl Declarer<'_> {
                 }
             };
 
-            let item_visibility = match visibility {
-                Visibility::Local => Visibility::Local,
-                // A Go unexported type stays package-private even in a typedef,
-                // mirroring Go's lexical export rule.
-                _ if has_go_flag(attributes, "unexported") => Visibility::Private,
-                _ => {
-                    if syntactic_visibility == SyntacticVisibility::Public || is_typedef {
-                        Visibility::Public
-                    } else {
-                        Visibility::Private
-                    }
-                }
+            // A Go unexported type stays package-private even in a typedef,
+            // mirroring Go's lexical export rule.
+            let item_visibility = if has_go_flag(attributes, "unexported") {
+                Visibility::Private
+            } else if syntactic_visibility == SyntacticVisibility::Public || is_typedef {
+                Visibility::Public
+            } else {
+                Visibility::Private
             };
 
             entries.push((

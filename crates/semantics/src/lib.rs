@@ -7,7 +7,7 @@ mod settle;
 mod task;
 mod types;
 
-pub use declare::Declarer;
+pub use declare::{Declarer, PackageSource};
 pub use driver::run::{finalize_registration, infer_package};
 pub use driver::{
     GoPackageSources, InferenceOutput, PARALLEL_THRESHOLD, cache, package_graph, prelude,

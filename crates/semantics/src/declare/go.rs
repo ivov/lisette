@@ -5,7 +5,6 @@ use deps::TypedefLocator;
 use diagnostics::LocalSink;
 use ecow::EcoString;
 use rustc_hash::FxHashMap;
-use std::mem;
 use syntax::ast::ImportAlias;
 use syntax::ast::Span;
 use syntax::attributes::unsupported_go_symbol;
@@ -142,22 +141,7 @@ impl Declarer<'_> {
             .unsupported_go_symbols = unsupported_go_symbols;
         store.store_file(file);
 
-        self.with_file_context_mut(
-            store,
-            FileContext::ImportedTypedef {
-                package_id,
-                file_id,
-                imports: &imports,
-            },
-            |this, store| {
-                let mut items = mem::take(
-                    store
-                        .file_items_mut(file_id)
-                        .expect("file must exist after store_file"),
-                );
-                this.register_types_and_values(store, &mut items, &Visibility::Public);
-            },
-        );
+        let _typedef = self.register_package(store, package_id, PackageSource::GoTypedef);
     }
 }
 

@@ -14,21 +14,6 @@ struct DerivedAttributes {
 }
 
 impl Declarer<'_> {
-    pub(super) fn register_item_derived_attributes(
-        &mut self,
-        store: &mut Store,
-        items: &[Expression],
-    ) {
-        let candidates = collect_derived_attributes(
-            DerivedAttributeContext {
-                package_id: self.cursor.package_id().to_string(),
-                is_d_lis: self.is_d_lis(store),
-            },
-            items,
-        );
-        self.register_derived_attributes(store, candidates);
-    }
-
     pub(super) fn register_package_derived_attributes(
         &mut self,
         store: &mut Store,

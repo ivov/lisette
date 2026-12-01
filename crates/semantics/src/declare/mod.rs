@@ -43,18 +43,18 @@ pub(crate) struct RegistrationFile {
     pub(crate) items: Vec<Expression>,
 }
 
-pub(crate) struct PredeclaredPackage {
-    pub(crate) id: String,
-    files: Vec<RegistrationFile>,
+#[derive(Clone, Copy)]
+pub enum PackageSource {
+    Prelude,
+    TestPrelude,
+    GoTypedef,
+    Lisette,
 }
 
-/// Declarations in the current context, or a package whose files need their own contexts.
-enum RegistrationTarget<'a> {
-    Current {
-        items: &'a mut [Expression],
-        visibility: &'a Visibility,
-    },
-    Package(&'a mut PredeclaredPackage),
+pub(crate) struct PredeclaredPackage {
+    pub(crate) id: String,
+    source: PackageSource,
+    files: Vec<RegistrationFile>,
 }
 
 pub struct Declarer<'a> {
@@ -107,31 +107,34 @@ impl DerefMut for Declarer<'_> {
     }
 }
 
-impl RegistrationTarget<'_> {
+impl PredeclaredPackage {
     /// Complete a phase across every file before starting the next phase.
     fn for_each(
         &mut self,
         declarer: &mut Declarer<'_>,
         store: &mut Store,
-        mut phase: impl FnMut(&mut Declarer<'_>, &mut Store, &mut [Expression], &Visibility),
+        mut phase: impl FnMut(&mut Declarer<'_>, &mut Store, &mut [Expression]),
     ) {
-        match self {
-            Self::Current { items, visibility } => phase(declarer, store, items, visibility),
-            Self::Package(package) => {
-                for file in &mut package.files {
-                    declarer.with_file_context_mut(
-                        store,
-                        FileContext::Standard {
-                            package_id: &package.id,
-                            file_id: file.id,
-                            imports: &file.imports,
-                        },
-                        |declarer, store| {
-                            phase(declarer, store, &mut file.items, &Visibility::Private)
-                        },
-                    );
-                }
-            }
+        for file in &mut self.files {
+            let package_id = self.id.as_str();
+            let (file_id, imports) = (file.id, file.imports.as_slice());
+            let context = match self.source {
+                PackageSource::Prelude => FileContext::Prelude,
+                PackageSource::TestPrelude => FileContext::TestPrelude { file_id },
+                PackageSource::GoTypedef => FileContext::ImportedTypedef {
+                    package_id,
+                    file_id,
+                    imports,
+                },
+                PackageSource::Lisette => FileContext::Standard {
+                    package_id,
+                    file_id,
+                    imports,
+                },
+            };
+            declarer.with_file_context_mut(store, context, |declarer, store| {
+                phase(declarer, store, &mut file.items)
+            });
         }
     }
 }
@@ -181,7 +184,7 @@ struct PackageItem<'a> {
     name_span: Span,
 }
 
-#[must_use = "a registered package owns the ASTs that must be passed to inference"]
+#[must_use = "a registered Lisette package owns the ASTs that inference needs"]
 pub struct RegisteredPackage {
     pub(crate) id: String,
     pub(crate) files: Vec<RegistrationFile>,
@@ -189,27 +192,23 @@ pub struct RegisteredPackage {
 
 impl Declarer<'_> {
     /// Register declarations in dependency order, after all type names are available.
-    fn register_declarations(&mut self, store: &mut Store, mut target: RegistrationTarget<'_>) {
-        let package_id = match &target {
-            RegistrationTarget::Current { .. } => self.cursor.package_id().to_string(),
-            RegistrationTarget::Package(package) => package.id.clone(),
-        };
-        target.for_each(self, store, |this, store, items, visibility| {
-            this.register_constants(store, items, visibility);
+    fn register_declarations(&mut self, store: &mut Store, package: &mut PredeclaredPackage) {
+        package.for_each(self, store, |this, store, items| {
+            this.register_constants(store, items);
         });
-        target.for_each(self, store, |this, store, items, _| {
+        package.for_each(self, store, |this, store, items| {
             this.register_type_aliases(store, items);
         });
-        target.for_each(self, store, |this, store, items, _| {
+        package.for_each(self, store, |this, store, items| {
             this.register_type_bodies(store, items);
         });
-        normalize_registered_component_types(store, &package_id);
-        target.for_each(self, store, |this, store, items, _| {
+        normalize_registered_component_types(store, &package.id);
+        package.for_each(self, store, |this, store, items| {
             this.derive_enum_constructor_values(store, items);
         });
-        target.for_each(self, store, |this, store, items, visibility| {
+        package.for_each(self, store, |this, store, items| {
             this.register_impl_blocks(store, items);
-            this.register_non_const_values(store, items, visibility);
+            this.register_non_const_values(store, items);
         });
     }
 
@@ -248,12 +247,22 @@ impl Declarer<'_> {
         true
     }
 
-    pub fn register_package(&mut self, store: &mut Store, id: &str) -> RegisteredPackage {
-        let package = self.predeclare_package(store, id);
+    pub fn register_package(
+        &mut self,
+        store: &mut Store,
+        id: &str,
+        source: PackageSource,
+    ) -> RegisteredPackage {
+        let package = self.predeclare_package(store, id, source);
         self.register_predeclared_package(store, package)
     }
 
-    pub(crate) fn predeclare_package(&mut self, store: &mut Store, id: &str) -> PredeclaredPackage {
+    pub(crate) fn predeclare_package(
+        &mut self,
+        store: &mut Store,
+        id: &str,
+        source: PackageSource,
+    ) -> PredeclaredPackage {
         let type_name_entries = self.collect_package_type_name_entries(store, id);
         self.insert_type_name_entries(store, id, type_name_entries);
 
@@ -273,6 +282,7 @@ impl Declarer<'_> {
             .collect();
         PredeclaredPackage {
             id: id.to_string(),
+            source,
             files,
         }
     }
@@ -282,8 +292,8 @@ impl Declarer<'_> {
         store: &mut Store,
         mut package: PredeclaredPackage,
     ) -> RegisteredPackage {
-        self.register_declarations(store, RegistrationTarget::Package(&mut package));
-        let PredeclaredPackage { id, files } = package;
+        self.register_declarations(store, &mut package);
+        let PredeclaredPackage { id, files, .. } = package;
 
         self.register_package_derived_attributes(store, &id, &files);
         self.validate_package_embeds(store, &id);
@@ -385,13 +395,26 @@ fn any_component_type(body: &DefinitionBody, mut predicate: impl FnMut(&Type) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use syntax::program::{File, Visibility};
+    use syntax::program::File;
+
+    fn package_with(file_id: u32, source: &str) -> Store {
+        let mut store = Store::new();
+        store.add_package("m");
+        for (id, name) in [(0, "m.lis"), (1, "hidden.test.lis")] {
+            let mut file = File::new_cached("m", name, "", "", id);
+            if id == file_id {
+                let parsed = syntax::build_ast(source, id);
+                assert!(parsed.errors.is_empty());
+                file.items = parsed.ast;
+            }
+            store.store_file(file);
+        }
+        store
+    }
 
     #[test]
     fn imported_resolution_tracks_registration_and_excludes_test_definitions() {
-        let mut store = Store::new();
-        store.add_package("m");
-        store.store_file(File::new_cached("m", "hidden.test.lis", "", "", 1));
+        let store = package_with(0, "");
         let checker = TaskState::for_package("m");
         assert!(
             checker
@@ -405,12 +428,11 @@ mod tests {
             (0, "enum Private { Secret }", "Secret", None),
             (1, "pub enum Tests { Hidden }", "Hidden", None),
         ] {
-            let mut parsed = syntax::build_ast(source, file);
-            assert!(parsed.errors.is_empty());
-            Declarer::new(&mut TaskState::for_package("m")).register_types_and_values(
+            let mut store = package_with(file, source);
+            let _registered = Declarer::new(&mut TaskState::for_package("m")).register_package(
                 &mut store,
-                &mut parsed.ast,
-                &Visibility::Private,
+                "m",
+                PackageSource::Lisette,
             );
             let resolved = checker
                 .resolve_in_imported_package(&store, store.get_package("m").unwrap(), name)

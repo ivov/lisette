@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::declare::Declarer;
+use crate::declare::{Declarer, PackageSource};
 use crate::driver::cache::all_go_outputs_exist;
 use crate::driver::cache::{
     CacheKey, CacheKeyInputs, DiagnosticMode, chain_go_method_contexts, compute_emit_artifact_hash,
@@ -328,7 +328,11 @@ pub(super) fn infer_all_packages(
         .into_iter()
         .map(|pending| {
             let package_id = pending.package_id().to_string();
-            let package = Declarer::new(&mut checker).predeclare_package(store, &package_id);
+            let package = Declarer::new(&mut checker).predeclare_package(
+                store,
+                &package_id,
+                PackageSource::Lisette,
+            );
             match pending {
                 PendingPackage::Entry { .. } => {}
                 PendingPackage::Compiled(pending) => compiled_packages.push(pending.package),
@@ -401,7 +405,11 @@ pub(super) fn infer_all_packages(
         for file in files {
             store.store_file(file);
         }
-        let predeclared = Declarer::new(&mut checker).predeclare_package(store, package_id);
+        let predeclared = Declarer::new(&mut checker).predeclare_package(
+            store,
+            package_id,
+            PackageSource::Lisette,
+        );
         registered
             .push(Declarer::new(&mut checker).register_predeclared_package(store, predeclared));
         rebuilt_artifacts = true;
