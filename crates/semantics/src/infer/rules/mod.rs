@@ -5,6 +5,7 @@ mod control_flow;
 mod map_reads;
 pub(crate) mod never;
 mod numeric;
+pub(crate) mod places;
 pub(crate) mod position;
 mod references;
 mod select;

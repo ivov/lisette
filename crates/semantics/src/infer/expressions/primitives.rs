@@ -18,6 +18,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::UseContext;
 use crate::infer::expressions::calls::phantom_type_params;
 use crate::infer::expressions::operators::InferredOperand;
+use crate::infer::rules::places::Writability;
 use crate::infer::rules::position::{Position, is_statement_only};
 
 pub(super) struct CheckedReference {
@@ -242,7 +243,7 @@ impl InferCtx<'_> {
             // A construction or a call result is a fresh cell that no binding shares.
             let writable = match operand.unwrap_parens() {
                 Expression::StructCall { .. } | Expression::Call { .. } => true,
-                other => self.place_permits_write(other),
+                other => self.writable(other).permits_write(),
             };
             let ref_ty =
                 Type::qualified_compound(CompoundKind::Ref, vec![operand_ty.clone()], writable);
@@ -552,9 +553,7 @@ impl InferCtx<'_> {
         }
 
         if compound_operator.is_some()
-            && let Some(var_name) = new_target.get_var_name()
-            && !self.scopes.lookup_mutable(&var_name)
-            && self.imports.namespace(&var_name).is_none()
+            && let Writability::ImmutableBinding { name: var_name } = self.writable(&new_target)
         {
             let peeled = self.peel_resolved(&target_ty);
             if peeled.is_ref() && peeled.is_writable() {
@@ -607,23 +606,8 @@ impl InferCtx<'_> {
             }
         }
 
-        // A write through a reference needs it writable, a direct write a mutable binding.
-        match self.classify_write_target(&new_target) {
-            super::permission::WriteTarget::Through { governing } => {
-                if !governing.is_writable() {
-                    self.report_write_through_read_only(&new_target, &governing, span);
-                }
-            }
-            super::permission::WriteTarget::Binding { name } => {
-                if !self.scopes.lookup_mutable(&name) && self.imports.namespace(&name).is_none() {
-                    let rhs_is_ref = self.peel_resolved(&value_ty).is_ref();
-                    self.report_disallowed_mutation(store, &name, span, rhs_is_ref, None);
-                } else {
-                    self.record_loop_copy_write(&name, span);
-                }
-            }
-            super::permission::WriteTarget::Other => {}
-        }
+        let rhs_is_ref = self.peel_resolved(&value_ty).is_ref();
+        self.report_unwritable(&new_target, span, rhs_is_ref);
 
         // Only unify if the RHS type is still a variable (not yet resolved).
         // If the RHS was inferred with `value_expected` from the target, the

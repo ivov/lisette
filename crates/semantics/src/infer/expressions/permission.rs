@@ -4,23 +4,12 @@ use syntax::ast::{
     BindingId, Expression, IdentifierResolution, Literal, Span, StructFieldDefinition,
     UnaryOperator, tuple_field_name,
 };
-use syntax::program::go_boundary_converts_container;
-use syntax::program::{SlotOrigin, is_go_import};
 use syntax::types::{CompoundKind, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::ValueSource;
+use crate::infer::rules::places::Writability;
 use crate::task::EnvResolve;
-
-/// What governs a write to a place.
-pub(super) enum WriteTarget {
-    /// The write goes through a `Slice`, `Map`, or `Ref`, whose own type must be writable.
-    Through { governing: Type },
-    /// The write goes directly into a binding, which must be mutable.
-    Binding { name: String },
-    /// Neither a reference nor a binding root.
-    Other,
-}
 
 pub(super) enum ConstructionGrant {
     Writable,
@@ -36,217 +25,6 @@ pub(super) enum MissingSupply<'e> {
 }
 
 impl InferCtx<'_> {
-    /// Classifies the place a write targets. Slice and map indexing and
-    /// dereferencing go through a reference, field and array access stay in the value.
-    pub(super) fn classify_write_target(&self, target: &Expression) -> WriteTarget {
-        match target.unwrap_parens() {
-            Expression::Identifier { value, .. } => WriteTarget::Binding {
-                name: value.to_string(),
-            },
-            Expression::IndexedAccess {
-                expression: base, ..
-            } => {
-                let governing = self.governing_index_type(base);
-                match governing {
-                    Some(governing)
-                        if self.go_place_declaration(base).is_some_and(|declared| {
-                            self.store.unaliased(&declared).into_type().is_writable()
-                        }) =>
-                    {
-                        WriteTarget::Through {
-                            governing: governing.make_writable(),
-                        }
-                    }
-                    Some(governing) => WriteTarget::Through { governing },
-                    // An `Array` index writes the array's own memory.
-                    None => self.classify_write_target(base),
-                }
-            }
-            Expression::Unary {
-                operator: UnaryOperator::Deref,
-                expression: base,
-                ..
-            } => {
-                let base_ty = self.peel_resolved(&base.get_type());
-                WriteTarget::Through { governing: base_ty }
-            }
-            Expression::DotAccess {
-                expression: base, ..
-            } => {
-                // Field access auto-derefs, so the innermost `Ref` governs.
-                let base_ty = self.peel_resolved(&base.get_type());
-                if base_ty.is_ref() {
-                    WriteTarget::Through {
-                        governing: self.innermost_ref(base_ty),
-                    }
-                } else {
-                    self.classify_write_target(base)
-                }
-            }
-            _ => WriteTarget::Other,
-        }
-    }
-
-    /// The base's type when indexing it writes into shared storage.
-    fn governing_index_type(&self, base: &Expression) -> Option<Type> {
-        let base_ty = self.peel_resolved(&base.get_type());
-        match &base_ty {
-            Type::Compound {
-                kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map,
-                ..
-            } => Some(base_ty),
-            _ => None,
-        }
-    }
-
-    /// The `Ref` layer closest to the pointee, which governs writes.
-    fn innermost_ref(&self, ref_ty: Type) -> Type {
-        let mut current = ref_ty;
-        loop {
-            let inner = match current.inner() {
-                Some(inner) => self.peel_resolved(&inner),
-                None => return current,
-            };
-            if inner.is_ref() {
-                current = inner;
-            } else {
-                return current;
-            }
-        }
-    }
-
-    /// Whether fields read from a value of this type keep their `mut`.
-    /// A read-only value hands out everything read-only.
-    pub(super) fn owner_grants_write(&self, receiver_ty: &Type) -> bool {
-        let resolved = self.peel_resolved(receiver_ty);
-        match &resolved {
-            Type::Compound {
-                kind: CompoundKind::Ref,
-                ..
-            } => {
-                let innermost = self.innermost_ref(resolved);
-                if !innermost.is_writable() {
-                    return false;
-                }
-                match innermost.inner() {
-                    Some(inner) => match self.peel_resolved(&inner) {
-                        Type::Nominal { writable, .. } => writable,
-                        _ => true,
-                    },
-                    None => true,
-                }
-            }
-            other => other.is_writable(),
-        }
-    }
-
-    /// The field's declared type, demoted when the owner is read-only.
-    /// Demoting before substitution spares instantiated type parameters.
-    pub(super) fn granted_component_type(&self, declared: &Type, owner_ty: &Type) -> Type {
-        if self.owner_grants_write(owner_ty) {
-            declared.clone()
-        } else {
-            self.store.demoted(declared)
-        }
-    }
-
-    /// A struct field's granted type. `declaring` names the struct that declares the field.
-    pub(super) fn granted_field_type(
-        &self,
-        declaring: &str,
-        declared: &Type,
-        owner_ty: &Type,
-    ) -> Type {
-        let granted = self.granted_component_type(declared, owner_ty);
-        if is_go_import(declaring) {
-            self.demote_converted_containers(&granted)
-        } else {
-            granted
-        }
-    }
-
-    /// A Go field read converts `Option` elements, so its containers are read-only copies.
-    fn demote_converted_containers(&self, ty: &Type) -> Type {
-        match ty {
-            Type::Compound {
-                kind:
-                    kind @ (CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map),
-                args: arguments,
-                ..
-            } if arguments.iter().any(|argument| {
-                go_boundary_converts_container(argument, SlotOrigin::GoField, |id| {
-                    self.store.get_definition(id)
-                })
-            }) =>
-            {
-                Type::Compound {
-                    kind: *kind,
-                    args: arguments
-                        .iter()
-                        .map(|argument| self.demote_converted_containers(argument))
-                        .collect(),
-                    writable: false,
-                }
-            }
-            Type::Array { length, element } => Type::Array {
-                length: *length,
-                element: Box::new(self.demote_converted_containers(element)),
-            },
-            _ => ty.clone(),
-        }
-    }
-
-    /// The declared type of a place inside a Go field whose read converts.
-    fn go_place_declaration(&self, place: &Expression) -> Option<Type> {
-        match place.unwrap_parens() {
-            Expression::DotAccess {
-                expression: owner,
-                member,
-                resolution,
-                ..
-            } => {
-                let owner_ty = self.owner_value_type(owner)?;
-                let declaring = match resolution.declaring_type() {
-                    Some(declaring) => declaring.to_string(),
-                    None => self.owner_type(owner)?.get_qualified_id()?.to_string(),
-                };
-                if !is_go_import(&declaring) {
-                    return None;
-                }
-                let field = self
-                    .store
-                    .fields_of(&declaring)?
-                    .iter()
-                    .find(|field| &field.name == member)?;
-                go_boundary_converts_container(&field.ty, SlotOrigin::GoField, |id| {
-                    self.store.get_definition(id)
-                })
-                .then(|| self.granted_component_type(&field.ty, &owner_ty))
-            }
-            Expression::IndexedAccess { expression, .. } => {
-                match self
-                    .store
-                    .unaliased(&self.go_place_declaration(expression)?)
-                    .into_type()
-                {
-                    Type::Compound {
-                        kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice,
-                        args,
-                        ..
-                    } => args.first().cloned(),
-                    Type::Compound {
-                        kind: CompoundKind::Map,
-                        args,
-                        ..
-                    } => args.get(1).cloned(),
-                    Type::Array { element, .. } => Some(*element),
-                    _ => None,
-                }
-            }
-            _ => None,
-        }
-    }
-
     /// Taking a permission-carrying component out of a writable owner puts the
     /// owner binding's `mut` to use.
     pub(super) fn mark_component_grant(
@@ -273,16 +51,6 @@ impl InferCtx<'_> {
     pub(super) fn mark_place_root_mutated(&mut self, place: &Expression) {
         if let Some((binding_id, _)) = self.binding_for_place(place) {
             self.facts.mark_alias_mutated(binding_id);
-        }
-    }
-
-    /// Whether a write to this place is permitted. `&` yields a writable
-    /// pointer exactly when it is.
-    pub(super) fn place_permits_write(&self, place: &Expression) -> bool {
-        match self.classify_write_target(place) {
-            WriteTarget::Through { governing } => governing.is_writable(),
-            WriteTarget::Binding { name } => self.scopes.lookup_mutable(&name),
-            WriteTarget::Other => false,
         }
     }
 
@@ -668,24 +436,6 @@ impl InferCtx<'_> {
             .find(|field| field.name == member || tuple_name.as_ref() == Some(&field.name))
     }
 
-    fn owner_type(&self, owner: &Expression) -> Option<Type> {
-        Some(
-            self.store
-                .unaliased(&self.owner_value_type(owner)?.strip_refs())
-                .into_type(),
-        )
-    }
-
-    /// An argument is classified before it is inferred.
-    fn owner_value_type(&self, owner: &Expression) -> Option<Type> {
-        let from_tree = owner.get_type().resolve_in(&self.env);
-        if !from_tree.is_uninferred() && !from_tree.is_error() {
-            return Some(from_tree);
-        }
-        let name = owner.unwrap_parens().get_var_name()?;
-        Some(self.scopes.lookup_value(&name)?.resolve_in(&self.env))
-    }
-
     fn go_field_copy(&self, value: &Expression) -> Option<WriteContext> {
         let place = match value.unwrap_parens() {
             Expression::Reference { expression, .. } => expression.unwrap_parens(),
@@ -834,6 +584,32 @@ impl InferCtx<'_> {
         match self.read_only_write_key(target) {
             Some(key) => self.reported_read_only_writes.insert(key),
             None => true,
+        }
+    }
+
+    pub(super) fn report_unwritable(
+        &mut self,
+        place: &Expression,
+        span: Span,
+        rhs_is_ref: bool,
+    ) -> bool {
+        match self.writable(place) {
+            Writability::Writable {
+                binding: Some(name),
+            } => {
+                self.record_loop_copy_write(&name, span);
+                false
+            }
+            Writability::Writable { binding: None } | Writability::NotAPlace => false,
+            Writability::ThroughReadOnly { governing } => {
+                self.report_write_through_read_only(place, &governing, span);
+                true
+            }
+            Writability::ImmutableBinding { name } => {
+                let store = self.store;
+                self.report_disallowed_mutation(store, &name, span, rhs_is_ref, None);
+                true
+            }
         }
     }
 

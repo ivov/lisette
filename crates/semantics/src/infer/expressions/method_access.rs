@@ -464,31 +464,12 @@ impl InferCtx<'_> {
         receiver_expression: &Expression,
         span: &Span,
     ) -> bool {
-        let store = self.store;
-        if let Some(var_name) = receiver_expression.get_var_name() {
-            if let Some(binding_id) = self.scopes.lookup_binding_id(&var_name) {
-                self.facts.mark_alias_mutated(binding_id);
-            }
-            if self.imports.namespace(&var_name).is_some() {
-                return false;
-            }
+        if let Some(var_name) = receiver_expression.get_var_name()
+            && let Some(binding_id) = self.scopes.lookup_binding_id(&var_name)
+        {
+            self.facts.mark_alias_mutated(binding_id);
         }
-        match self.classify_write_target(receiver_expression) {
-            super::permission::WriteTarget::Through { governing } if !governing.is_writable() => {
-                self.report_write_through_read_only(receiver_expression, &governing, *span);
-                true
-            }
-            super::permission::WriteTarget::Binding { name } => {
-                if self.scopes.lookup_mutable(&name) {
-                    self.record_loop_copy_write(&name, *span);
-                    false
-                } else {
-                    self.report_disallowed_mutation(store, &name, *span, false, None);
-                    true
-                }
-            }
-            _ => false,
-        }
+        self.report_unwritable(receiver_expression, *span, false)
     }
 
     fn get_receiver_generics_count(&self, receiver_ty: &Type) -> usize {
