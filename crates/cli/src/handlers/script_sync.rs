@@ -53,13 +53,6 @@ pub(super) fn run(file: &Path) -> i32 {
         return 1;
     }
 
-    print_sync_summary(
-        SUBJECT,
-        &[],
-        &changes.trimmed,
-        &changes.promoted,
-        &changes.removed,
-        true,
-    );
+    print_sync_summary(SUBJECT, &[], &changes, true);
     0
 }

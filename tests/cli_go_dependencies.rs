@@ -315,6 +315,18 @@ const SHARED_UPGRADE: (&str, &str, &[(&str, &str)]) = (
     ],
 );
 
+const LEAF_UPGRADE: (&str, &str, &[(&str, &str)]) = (
+    "lisette.test/leaf",
+    "v1.1.0",
+    &[
+        ("go.mod", "module lisette.test/leaf\n\ngo 1.21\n"),
+        (
+            "leaf.go",
+            "package leaf\n\nfunc Name() string { return \"leaf\" }\n",
+        ),
+    ],
+);
+
 const VERSION: &str = "v1.0.0";
 
 fn repo() -> PathBuf {
@@ -345,8 +357,9 @@ fn go_env() -> &'static (PathBuf, PathBuf, PathBuf) {
         for (module, files) in MODULES {
             write_proxy_module(&proxy, module, VERSION, files);
         }
-        let (module, version, files) = SHARED_UPGRADE;
-        write_proxy_module(&proxy, module, version, files);
+        for (module, version, files) in [SHARED_UPGRADE, LEAF_UPGRADE] {
+            write_proxy_module(&proxy, module, version, files);
+        }
         fs::write(&go_env_file, "GOFLAGS=-modcacherw\n").expect("failed to write go.env");
         (proxy, modcache, go_env_file)
     })
@@ -820,6 +833,213 @@ fn sync_follows_blank_imports() {
 \"lisette.test/windowsonly\" = { version = \"v1.0.0\", via = [\"lisette.test/platform\"] }
 "
     );
+}
+
+#[test]
+fn sync_removes_an_unused_direct_dependency_and_its_transitives() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]
+\"lisette.test/root\" = \"v1.0.0\"
+\"lisette.test/mid\" = { version = \"v1.0.0\", via = [\"lisette.test/root\"] }
+\"lisette.test/left\" = \"v1.0.0\"
+\"lisette.test/leaf\" = { version = \"v1.0.0\", via = [\"lisette.test/left\"] }
+",
+        MAIN,
+    );
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(output.contains("− Removed lisette.test/left"), "{output}");
+    assert!(output.contains("− Removed lisette.test/leaf"), "{output}");
+    assert_eq!(go_dependencies(&project), RECONCILED_DEPENDENCIES);
+
+    let before = fs::read_to_string(project.join("lisette.toml")).unwrap();
+    let again = lis(&project, &["sync"]);
+    assert!(
+        combined(&again).contains("Manifest already in sync"),
+        "{}",
+        combined(&again)
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("lisette.toml")).unwrap(),
+        before
+    );
+}
+
+#[test]
+fn sync_removes_an_orphan_via_cycle() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]
+\"lisette.test/root\" = \"v1.0.0\"
+\"lisette.test/mid\" = { version = \"v1.0.0\", via = [\"lisette.test/root\"] }
+\"lisette.test/left\" = { version = \"v1.0.0\", via = [\"lisette.test/right\"] }
+\"lisette.test/right\" = { version = \"v1.0.0\", via = [\"lisette.test/left\"] }
+",
+        MAIN,
+    );
+
+    let synced = lis(&project, &["sync"]);
+    assert!(synced.status.success(), "{}", combined(&synced));
+    assert_eq!(go_dependencies(&project), RECONCILED_DEPENDENCIES);
+}
+
+#[test]
+fn add_keeps_an_imported_via_cycle() {
+    if !go_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/left\"\n\nfn main() {\n  fmt.Println(left.Name())\n}\n";
+    let cycle = "[dependencies.go]
+\"lisette.test/left\" = { version = \"v1.0.0\", via = [\"lisette.test/right\"] }
+\"lisette.test/right\" = { version = \"v1.0.0\", via = [\"lisette.test/left\"] }
+\"lisette.test/leaf\" = { version = \"v1.0.0\", via = [\"lisette.test/left\"] }
+";
+    let (_dir, project) = scaffold(&format!("\n{cycle}"), main);
+
+    let synced = lis(&project, &["sync"]);
+    assert!(synced.status.success(), "{}", combined(&synced));
+    assert_eq!(go_dependencies(&project), cycle);
+
+    let added = lis(&project, &["add", "lisette.test/shared"]);
+    assert!(added.status.success(), "{}", combined(&added));
+    assert!(
+        go_dependencies(&project).starts_with(cycle),
+        "{}",
+        go_dependencies(&project)
+    );
+}
+
+#[test]
+fn sync_demotes_a_reached_direct_dependency_and_keeps_its_version() {
+    if !go_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/diamond\"\n\nfn main() {\n  fmt.Println(diamond.Hello())\n}\n";
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]
+\"lisette.test/diamond\" = \"v1.0.0\"
+\"lisette.test/leaf\" = \"v1.1.0\"
+\"lisette.test/left\" = { version = \"v1.0.0\", via = [\"lisette.test/diamond\"] }
+\"lisette.test/right\" = { version = \"v1.0.0\", via = [\"lisette.test/diamond\"] }
+",
+        main,
+    );
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(
+        output.contains("↓ Demoted lisette.test/leaf to transitive"),
+        "{output}"
+    );
+    assert_eq!(
+        go_dependencies(&project),
+        "[dependencies.go]
+\"lisette.test/diamond\" = \"v1.0.0\"
+\"lisette.test/leaf\" = { version = \"v1.1.0\", via = [\"lisette.test/left\", \"lisette.test/right\"] }
+\"lisette.test/left\" = { version = \"v1.0.0\", via = [\"lisette.test/diamond\"] }
+\"lisette.test/right\" = { version = \"v1.0.0\", via = [\"lisette.test/diamond\"] }
+"
+    );
+
+    let run = lis(&project, &["run"]);
+    assert!(run.status.success(), "{}", combined(&run));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "leaf\n");
+}
+
+#[test]
+fn sync_keeps_a_dependency_that_only_external_tests_import() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]
+\"lisette.test/root\" = \"v1.0.0\"
+\"lisette.test/mid\" = { version = \"v1.0.0\", via = [\"lisette.test/root\"] }
+\"lisette.test/shared\" = \"v1.0.0\"
+",
+        MAIN,
+    );
+    fs::create_dir_all(project.join("tests")).unwrap();
+    fs::write(
+        project.join("tests/shared.test.lis"),
+        "import \"go:lisette.test/shared\"\n\n#[test]\nfn names_shared() {\n  assert shared.Name() == \"shared\"\n}\n",
+    )
+    .unwrap();
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(output.contains("Manifest already in sync"), "{output}");
+}
+
+#[test]
+fn sync_keeps_an_unused_direct_dependency_when_the_go_scan_is_incomplete() {
+    if !go_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/windowsstdtypo\"\n\nfn main() {\n  fmt.Println(windowsstdtypo.Hello())\n}\n";
+    let dependencies = "[dependencies.go]
+\"lisette.test/windowsstdtypo\" = \"v1.0.0\"
+\"lisette.test/shared\" = \"v1.0.0\"
+";
+    let (_dir, project) = scaffold(&format!("\n{dependencies}"), main);
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(
+        output.contains(
+            "kept direct dependencies that no source file imports (`lisette.test/shared`)"
+        ),
+        "{output}"
+    );
+    assert_eq!(go_dependencies(&project), dependencies);
+}
+
+#[test]
+fn sync_keeps_an_unused_direct_dependency_when_an_import_is_undeclared() {
+    if !go_available() {
+        return;
+    }
+    let main = "import _ \"go:lisette.test/left\"\n\nfn main() {}\n";
+    let dependencies = "[dependencies.go]
+\"lisette.test/leaf\" = \"v1.1.0\"
+";
+    let (_dir, project) = scaffold(&format!("\n{dependencies}"), main);
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(
+        output
+            .contains("kept direct dependencies that no source file imports (`lisette.test/leaf`)"),
+        "{output}"
+    );
+    assert_eq!(go_dependencies(&project), dependencies);
+}
+
+#[test]
+fn sync_refuses_a_project_without_a_source_dir() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(ROOT_ONLY, MAIN);
+    fs::remove_dir_all(project.join("src")).unwrap();
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(!synced.status.success(), "{output}");
+    assert!(output.contains("Failed to read source"), "{output}");
+    assert!(output.contains("/src`"), "{output}");
+    assert_eq!(go_dependencies(&project), ROOT_ONLY.trim_start());
 }
 
 #[test]

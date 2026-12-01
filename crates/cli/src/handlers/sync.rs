@@ -5,11 +5,12 @@ use stdlib::Target;
 use crate::go_cli;
 use crate::handlers::project::MutationProject;
 use crate::handlers::reconciliation::{
-    declare_reached_modules, finalize_manifest_via, reconcile_declared_replacements,
+    ReachedModules, declare_reached_modules, open_manifest_document,
+    reconcile_declared_replacements, remove_unreachable_from_manifest, save_manifest_document,
 };
-use crate::output::print_sync_summary;
+use crate::output::{print_sync_summary, print_warning};
 use crate::typedef_regen::{PrewarmOutcome, prewarm_typedef_cache};
-use crate::typedef_scan::{SourceScanError, scan_source_imports};
+use crate::typedef_scan::{SourceScanError, scan_project_imports};
 use crate::workspace::{GoWorkspace, WorkspaceBindgen, warm_typedefs};
 use crate::{cli_error, error};
 use std::path::Path;
@@ -26,7 +27,7 @@ pub fn sync(script: Option<&str>) -> i32 {
     let project_root = &project.root;
     let target_dir = &project.target_dir;
 
-    let scanned = match scan_source_imports(&project_root.join("src")) {
+    let scanned = match scan_project_imports(project_root) {
         Ok(pkgs) => pkgs,
         Err(SourceScanError::Parse { path, message }) => {
             cli_error!(
@@ -38,7 +39,7 @@ pub fn sync(script: Option<&str>) -> i32 {
         }
         Err(SourceScanError::Read { path, error }) => {
             error!(
-                "failed to read source file",
+                "failed to read source",
                 format!("Failed to read `{}`: {}", path.display(), error)
             );
             return 1;
@@ -49,7 +50,7 @@ pub fn sync(script: Option<&str>) -> i32 {
 
     // Drop dead `via` entries (replaced ones included) before any go.mod write,
     // so a stale replacement cannot poison later Go commands.
-    let mut changes = match finalize_manifest_via(project_root, &all_imports) {
+    let mut changes = match remove_unreachable_from_manifest(project_root, &all_imports) {
         Ok(changes) => changes,
         Err(code) => return code,
     };
@@ -65,31 +66,70 @@ pub fn sync(script: Option<&str>) -> i32 {
         Ok(added) => added,
         Err(code) => return code,
     };
-    let (prewarm_result, needs_separator) = if !all_imports.is_empty() {
+    let (prewarm_result, reached, needs_separator) = if !all_imports.is_empty() {
         match prewarm_declaring_missing(&project, &non_blank_imports, &all_imports, &mut added) {
             Ok(prewarmed) => prewarmed,
             Err(code) => return code,
         }
     } else {
-        (Ok(()), false)
+        (
+            Ok(()),
+            ReachedModules {
+                complete: true,
+                ..ReachedModules::default()
+            },
+            false,
+        )
     };
 
-    let post_changes = match finalize_manifest_via(project_root, &all_imports) {
+    let scan_complete = prewarm_result.is_ok() && reached.complete;
+    match remove_unused_direct(project_root, &all_imports, &reached, scan_complete) {
+        Ok(direct_changes) => changes.extend(direct_changes),
+        Err(code) => return code,
+    }
+
+    let post_changes = match remove_unreachable_from_manifest(project_root, &all_imports) {
         Ok(changes) => changes,
         Err(code) => return code,
     };
     changes.extend(post_changes);
 
-    print_sync_summary(
-        "Manifest",
-        &added,
-        &changes.trimmed,
-        &changes.promoted,
-        &changes.removed,
-        needs_separator,
-    );
+    print_sync_summary("Manifest", &added, &changes, needs_separator);
 
     prewarm_result.err().unwrap_or(0)
+}
+
+fn remove_unused_direct(
+    project_root: &Path,
+    imports: &[String],
+    reached: &ReachedModules,
+    scan_complete: bool,
+) -> Result<deps::ViaChanges, i32> {
+    let mut manifest = open_manifest_document(project_root)?;
+    let changes =
+        deps::remove_unused_direct(&mut manifest.document, imports, &reached.parents_by_module)
+            .map_err(|msg| {
+                error!("failed to update manifest", msg);
+                1
+            })?;
+    if changes.is_empty() {
+        return Ok(changes);
+    }
+    if !scan_complete {
+        let kept: Vec<String> = changes
+            .demoted
+            .iter()
+            .chain(&changes.removed)
+            .map(|module| format!("`{}`", module))
+            .collect();
+        print_warning(&format!(
+            "kept direct dependencies that no source file imports ({}), because the Go import scan did not complete",
+            kept.join(", ")
+        ));
+        return Ok(deps::ViaChanges::default());
+    }
+    save_manifest_document(&manifest)?;
+    Ok(changes)
 }
 
 fn read_manifest(project_root: &Path) -> Result<deps::Manifest, i32> {
@@ -105,15 +145,15 @@ fn prewarm_declaring_missing(
     typedef_imports: &[String],
     all_imports: &[String],
     added: &mut Vec<String>,
-) -> Result<(Result<(), i32>, bool), i32> {
+) -> Result<(Result<(), i32>, ReachedModules, bool), i32> {
     let (mut outcome, mut printed) = prewarm(project, typedef_imports)?;
-    loop {
+    let reached = loop {
         let manifest = read_manifest(&project.root)?;
-        let declared =
+        let reached =
             declare_reached_modules(&project.root, &project.target_dir, &manifest, all_imports)?;
-        if declared.is_empty() {
+        if reached.added.is_empty() {
             if outcome.missing_transitive.is_empty() {
-                break;
+                break reached;
             }
             let packages: Vec<String> = outcome
                 .missing_transitive
@@ -130,12 +170,12 @@ fn prewarm_declaring_missing(
             );
             return Err(1);
         }
-        added.extend(declared);
+        added.extend(reached.added);
         let (next, next_printed) = prewarm(project, typedef_imports)?;
         outcome = next;
         printed |= next_printed;
-    }
-    Ok((outcome.result, printed))
+    };
+    Ok((outcome.result, reached, printed))
 }
 
 /// Write `target/go.mod`, then prewarm. The bool tells if progress was printed.

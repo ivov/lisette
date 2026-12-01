@@ -5,6 +5,7 @@ use syntax::ast::{Expression, ImportAlias};
 use syntax::parse::Parser;
 
 use lisette::fs::collect_lis_filepaths_recursive;
+use semantics::loader::EXTERNAL_TESTS_DIR;
 use std::fs;
 use std::io::Error;
 
@@ -42,18 +43,43 @@ impl ScannedImports {
     }
 }
 
-/// Collect every third-party `go:` import across `src/**/*.lis`.
-pub(crate) fn scan_source_imports(src_dir: &Path) -> Result<ScannedImports, SourceScanError> {
+pub(crate) fn scan_project_imports(project_root: &Path) -> Result<ScannedImports, SourceScanError> {
+    let src_dir = project_root.join("src");
+    ensure_readable_dir(&src_dir)?;
+    let mut scanned = scan_source_imports(&src_dir)?;
+
+    let tests_dir = project_root.join(EXTERNAL_TESTS_DIR);
+    if tests_dir.exists() {
+        ensure_readable_dir(&tests_dir)?;
+        scanned
+            .imports
+            .extend(scan_source_imports(&tests_dir)?.imports);
+    }
+
+    Ok(scanned)
+}
+
+fn ensure_readable_dir(dir: &Path) -> Result<(), SourceScanError> {
+    fs::read_dir(dir)
+        .map(drop)
+        .map_err(|error| SourceScanError::Read {
+            path: dir.to_path_buf(),
+            error,
+        })
+}
+
+/// Collect every third-party `go:` import across `<dir>/**/*.lis`.
+pub(crate) fn scan_source_imports(dir: &Path) -> Result<ScannedImports, SourceScanError> {
     use rayon::prelude::*;
 
-    if !src_dir.is_dir() {
+    if !dir.is_dir() {
         return Ok(ScannedImports {
             imports: Vec::new(),
         });
     }
 
     let scanned: Vec<Result<Vec<ScannedImport>, SourceScanError>> =
-        collect_lis_filepaths_recursive(src_dir)
+        collect_lis_filepaths_recursive(dir)
             .into_par_iter()
             .map(scan_file_imports)
             .collect();

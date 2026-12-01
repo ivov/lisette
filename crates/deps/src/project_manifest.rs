@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -588,12 +588,7 @@ fn resolve_empty_via_in(
     live_deps: &BTreeMap<String, GoDependency>,
     imported_pkgs: &[String],
 ) -> Result<ResolveReport, String> {
-    let mut matched: HashSet<String> = HashSet::new();
-    for pkg in imported_pkgs {
-        if let Some((module, _)) = find_module_for_pkg(live_deps, pkg) {
-            matched.insert(module.to_string());
-        }
-    }
+    let matched = imported_modules(live_deps, imported_pkgs);
 
     let mut promoted = Vec::new();
     let mut removed = Vec::new();
@@ -620,12 +615,23 @@ fn resolve_empty_via_in(
 pub struct ViaChanges {
     pub trimmed: Vec<TrimmedVia>,
     pub promoted: Vec<String>,
+    pub demoted: Vec<String>,
     pub removed: Vec<String>,
 }
 
 impl ViaChanges {
     pub fn is_empty(&self) -> bool {
-        self.trimmed.is_empty() && self.promoted.is_empty() && self.removed.is_empty()
+        self.trimmed.is_empty()
+            && self.promoted.is_empty()
+            && self.demoted.is_empty()
+            && self.removed.is_empty()
+    }
+
+    pub fn extend(&mut self, other: Self) {
+        self.trimmed.extend(other.trimmed);
+        self.promoted.extend(other.promoted);
+        self.demoted.extend(other.demoted);
+        self.removed.extend(other.removed);
     }
 }
 
@@ -650,6 +656,115 @@ pub fn finalize_via(
             return Ok(changes);
         }
     }
+}
+
+pub fn remove_unreachable(
+    document: &mut toml_edit::DocumentMut,
+    imported_pkgs: &[String],
+) -> Result<ViaChanges, String> {
+    let deps = go_deps_of_document(document)?;
+    let imported = imported_modules(&deps, imported_pkgs);
+
+    let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (module_path, dependency) in &deps {
+        for parent in dependency.via().unwrap_or_default() {
+            children
+                .entry(parent.as_str())
+                .or_default()
+                .push(module_path.as_str());
+        }
+    }
+
+    let mut queue: Vec<&str> = deps
+        .iter()
+        .filter(|(module_path, dependency)| {
+            dependency.via().is_none() || imported.contains(module_path.as_str())
+        })
+        .map(|(module_path, _)| module_path.as_str())
+        .collect();
+    let mut live: HashSet<&str> = queue.iter().copied().collect();
+    while let Some(module_path) = queue.pop() {
+        for child in children.get(module_path).into_iter().flatten() {
+            if live.insert(child) {
+                queue.push(child);
+            }
+        }
+    }
+
+    let mut changes = ViaChanges::default();
+    for (module_path, dependency) in &deps {
+        if !live.contains(module_path.as_str()) {
+            remove_from_document(document, module_path);
+            changes.removed.push(module_path.clone());
+            continue;
+        }
+        let Some(via) = dependency.via() else {
+            continue;
+        };
+        let (live_parents, removed_parents): (Vec<String>, Vec<String>) = via
+            .iter()
+            .cloned()
+            .partition(|parent| live.contains(parent.as_str()));
+        if live_parents.is_empty() {
+            upsert_into_document(document, module_path, &dependency.with_via(None))?;
+            changes.promoted.push(module_path.clone());
+        } else if !removed_parents.is_empty() {
+            upsert_into_document(
+                document,
+                module_path,
+                &dependency.with_via(Some(live_parents)),
+            )?;
+            changes.trimmed.push(TrimmedVia {
+                module_path: module_path.clone(),
+                removed_parents,
+            });
+        }
+    }
+
+    Ok(changes)
+}
+
+pub fn remove_unused_direct(
+    document: &mut toml_edit::DocumentMut,
+    imported_pkgs: &[String],
+    parents_by_module: &HashMap<String, Vec<String>>,
+) -> Result<ViaChanges, String> {
+    let deps = go_deps_of_document(document)?;
+    let imported = imported_modules(&deps, imported_pkgs);
+
+    let mut changes = ViaChanges::default();
+    for (module_path, dependency) in &deps {
+        if dependency.via().is_some() || imported.contains(module_path.as_str()) {
+            continue;
+        }
+        match parents_by_module.get(module_path) {
+            Some(parents) => {
+                upsert_into_document(
+                    document,
+                    module_path,
+                    &dependency.with_via(Some(parents.clone())),
+                )?;
+                changes.demoted.push(module_path.clone());
+            }
+            None => {
+                remove_from_document(document, module_path);
+                changes.removed.push(module_path.clone());
+            }
+        }
+    }
+
+    Ok(changes)
+}
+
+fn imported_modules<'a>(
+    deps: &'a BTreeMap<String, GoDependency>,
+    imported_pkgs: &[String],
+) -> HashSet<&'a str> {
+    imported_pkgs
+        .iter()
+        .filter_map(|pkg| find_module_for_pkg(deps, pkg))
+        .map(|(module_path, _)| module_path)
+        .collect()
 }
 
 /// Whether `pkg_path` equals `module_path` or is a path nested under it
@@ -904,6 +1019,146 @@ version = "0.1.0"
 
         assert!(changes.is_empty());
         assert_eq!(before, manifest_text(&dir));
+    }
+
+    fn go_table_of(dependencies: &str) -> toml_edit::DocumentMut {
+        format!(
+            "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies.go]\n{dependencies}"
+        )
+        .parse()
+        .unwrap()
+    }
+
+    fn go_table_text(document: &toml_edit::DocumentMut) -> String {
+        let text = document.to_string();
+        let start = text.find("[dependencies.go]\n").unwrap() + "[dependencies.go]\n".len();
+        text[start..].to_string()
+    }
+
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    #[test]
+    fn remove_unreachable_removes_an_orphan_cycle() {
+        let mut document = go_table_of(
+            r#""example.com/kept" = "v1.0.0"
+"example.com/b" = { version = "v1.0.0", via = ["example.com/c"] }
+"example.com/c" = { version = "v1.0.0", via = ["example.com/b"] }
+"example.com/leaf" = { version = "v1.0.0", via = ["example.com/c"] }
+"#,
+        );
+
+        let changes = remove_unreachable(&mut document, &[]).unwrap();
+
+        assert_eq!(
+            changes.removed,
+            strings(&["example.com/b", "example.com/c", "example.com/leaf"])
+        );
+        assert_eq!(
+            go_table_text(&document),
+            "\"example.com/kept\" = \"v1.0.0\"\n"
+        );
+    }
+
+    #[test]
+    fn remove_unreachable_keeps_an_imported_cycle_without_promoting_it() {
+        let dependencies = r#""example.com/b" = { version = "v1.0.0", via = ["example.com/c"] }
+"example.com/c" = { version = "v1.0.0", via = ["example.com/b"] }
+"#;
+        let mut document = go_table_of(dependencies);
+
+        let changes = remove_unreachable(&mut document, &strings(&["example.com/c/sub"])).unwrap();
+
+        assert!(changes.is_empty());
+        assert_eq!(go_table_text(&document), dependencies);
+    }
+
+    #[test]
+    fn remove_unreachable_trims_an_imported_entry_and_keeps_its_live_parent() {
+        let mut document = go_table_of(
+            r#""example.com/a" = "v1.0.0"
+"example.com/x" = { version = "v1.0.0", via = [] }
+"example.com/b" = { version = "v1.0.0", via = ["example.com/a", "example.com/x"] }
+"#,
+        );
+
+        let changes = remove_unreachable(&mut document, &strings(&["example.com/b"])).unwrap();
+
+        assert_eq!(changes.removed, strings(&["example.com/x"]));
+        assert!(changes.promoted.is_empty());
+        assert_eq!(changes.trimmed.len(), 1);
+        assert_eq!(changes.trimmed[0].module_path, "example.com/b");
+        assert_eq!(
+            changes.trimmed[0].removed_parents,
+            strings(&["example.com/x"])
+        );
+        assert_eq!(
+            go_table_text(&document),
+            "\"example.com/a\" = \"v1.0.0\"\n\"example.com/b\" = { version = \"v1.0.0\", via = [\"example.com/a\"] }\n"
+        );
+    }
+
+    #[test]
+    fn remove_unreachable_promotes_an_imported_entry_with_no_live_parent() {
+        let mut document = go_table_of(
+            r#""example.com/b" = { replacement = "example.com/fork@v1.2.0", via = ["example.com/gone"] }
+"#,
+        );
+
+        let changes = remove_unreachable(&mut document, &strings(&["example.com/b"])).unwrap();
+
+        assert_eq!(changes.promoted, strings(&["example.com/b"]));
+        assert_eq!(
+            go_table_text(&document),
+            "\"example.com/b\" = { replacement = \"example.com/fork@v1.2.0\" }\n"
+        );
+    }
+
+    #[test]
+    fn remove_unreachable_leaves_a_clean_manifest_unchanged() {
+        let dependencies = r#""example.com/a" = "v1.0.0"
+"example.com/b" = { version = "v1.0.0", via = ["example.com/a"] }
+"#;
+        let mut document = go_table_of(dependencies);
+
+        let changes = remove_unreachable(&mut document, &[]).unwrap();
+
+        assert!(changes.is_empty());
+        assert_eq!(go_table_text(&document), dependencies);
+    }
+
+    #[test]
+    fn remove_unused_direct_keeps_imported_demotes_reached_and_removes_the_rest() {
+        let mut document = go_table_of(
+            r#""example.com/imported" = "v1.0.0"
+"example.com/reached" = "v1.5.0"
+"example.com/local" = { path = "../local" }
+"example.com/unused" = "v1.0.0"
+"example.com/transitive" = { version = "v1.0.0", via = ["example.com/unused"] }
+"#,
+        );
+        let parents_by_module = HashMap::from([(
+            "example.com/reached".to_string(),
+            strings(&["example.com/imported"]),
+        )]);
+
+        let changes = remove_unused_direct(
+            &mut document,
+            &strings(&["example.com/imported/sub"]),
+            &parents_by_module,
+        )
+        .unwrap();
+
+        assert_eq!(changes.demoted, strings(&["example.com/reached"]));
+        assert_eq!(
+            changes.removed,
+            strings(&["example.com/local", "example.com/unused"])
+        );
+        assert_eq!(
+            go_table_text(&document),
+            "\"example.com/imported\" = \"v1.0.0\"\n\"example.com/reached\" = { version = \"v1.5.0\", via = [\"example.com/imported\"] }\n\"example.com/transitive\" = { version = \"v1.0.0\", via = [\"example.com/unused\"] }\n"
+        );
     }
 
     #[test]

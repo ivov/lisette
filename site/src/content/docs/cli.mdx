@@ -231,7 +231,7 @@ Add a third-party Go module as a dependency to your project or script.
 lis sync [--flags]
 ```
 
-Reconcile `lisette.toml` against the `go:` imports in `src/`. This adds the indirect modules that your dependencies need, removes the ones they no longer need, and generates typedefs for every imported package. Run this after deleting a dependency from `lisette.toml` or pulling new code.
+Tidy up `lisette.toml` to match the `go:` imports in your code. Run this after you add or remove imports, or after you pull new code.
 
 | Flag | Does |
 | --- | --- |
