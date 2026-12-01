@@ -256,13 +256,20 @@ pub(crate) fn reconcile_declared_replacements(
         .collect())
 }
 
+#[derive(Default)]
+pub(crate) struct ReachedModules {
+    pub(crate) added: Vec<String>,
+    pub(crate) parents_by_module: HashMap<String, Vec<String>>,
+    pub(crate) complete: bool,
+}
+
 /// Declare the modules that source imports reach but the manifest lacks.
 pub(crate) fn declare_reached_modules(
     project_root: &Path,
     target_dir: &Path,
     manifest: &deps::Manifest,
     source_imports: &[String],
-) -> Result<Vec<String>, i32> {
+) -> Result<ReachedModules, i32> {
     let locator = deps::TypedefLocator::new(
         manifest.go_deps().clone(),
         Some(project_root.to_path_buf()),
@@ -273,8 +280,12 @@ pub(crate) fn declare_reached_modules(
         .filter(|pkg| locator.is_declared_go_dep(pkg))
         .cloned()
         .collect();
+    let every_import_declared = declared_imports.len() == source_imports.len();
     if declared_imports.is_empty() {
-        return Ok(Vec::new());
+        return Ok(ReachedModules {
+            complete: every_import_declared,
+            ..ReachedModules::default()
+        });
     }
 
     let typedef_cache_dir = deps::typedef_cache_dir(project_root);
@@ -295,24 +306,28 @@ pub(crate) fn declare_reached_modules(
     report_unresolved_transitives(&workspace, "src", &listed.unresolved, &locals)?;
 
     let mut graph = GraphResult::default();
-    record_reached_modules(&workspace, &mut graph, listed.modules);
-    let mut transitives: Vec<(String, Vec<String>)> =
-        graph.transitive_map("").into_iter().collect();
+    let skipped = record_reached_modules(&workspace, &mut graph, listed.modules);
+    let complete = every_import_declared
+        && listed.package_errors.is_empty()
+        && listed.unresolved.is_empty()
+        && skipped == 0;
+    let parents_by_module = graph.transitive_map("");
+    let mut transitives: Vec<(&String, &Vec<String>)> = parents_by_module.iter().collect();
     transitives.sort();
 
     let mut document = open_manifest_document(project_root)?;
     let mut added = Vec::new();
     let mut changed = false;
     for (module, parents) in transitives {
-        let Some(version) = graph.version(&module) else {
+        let Some(version) = graph.version(module) else {
             continue;
         };
-        let dependency = match manifest.go_deps().get(&module) {
+        let dependency = match manifest.go_deps().get(module) {
             None => {
                 added.push(module.clone());
                 deps::GoDependency::Remote {
                     version: version.to_string(),
-                    via: Some(parents),
+                    via: Some(parents.clone()),
                 }
             }
             Some(existing) => {
@@ -322,19 +337,23 @@ pub(crate) fn declare_reached_modules(
                 if parents.iter().all(|parent| known.contains(parent)) {
                     continue;
                 }
-                let mut via: Vec<String> = known.iter().chain(&parents).cloned().collect();
+                let mut via: Vec<String> = known.iter().chain(parents).cloned().collect();
                 via.sort();
                 via.dedup();
                 existing.with_via(Some(via))
             }
         };
-        write_dependency(&mut document.document, &module, &dependency)?;
+        write_dependency(&mut document.document, module, &dependency)?;
         changed = true;
     }
     if changed {
         save_manifest_document(&document)?;
     }
-    Ok(added)
+    Ok(ReachedModules {
+        added,
+        parents_by_module,
+        complete,
+    })
 }
 
 pub(crate) fn open_manifest_document(project_root: &Path) -> Result<deps::ManifestDocument, i32> {
@@ -1130,21 +1149,6 @@ pub(crate) struct DirectUpgrade {
     pub(crate) new_version: String,
 }
 
-#[derive(Default)]
-pub(crate) struct ManifestChanges {
-    pub(crate) trimmed: Vec<deps::TrimmedVia>,
-    pub(crate) promoted: Vec<String>,
-    pub(crate) removed: Vec<String>,
-}
-
-impl ManifestChanges {
-    pub(crate) fn extend(&mut self, other: Self) {
-        self.trimmed.extend(other.trimmed);
-        self.promoted.extend(other.promoted);
-        self.removed.extend(other.removed);
-    }
-}
-
 fn write_dependency(
     document: &mut deps::DocumentMut,
     module: &str,
@@ -1327,26 +1331,20 @@ pub(crate) fn apply_graph_to_document(
     Ok(upgraded)
 }
 
-/// Trim dead `via` parents and promote/drop empty-`via` entries, to a fixed
-/// point (a removal can orphan another's `via`). `imported_pkgs` promotes a
-/// directly-imported transitive instead of deleting it.
-pub(crate) fn finalize_manifest_via(
+pub(crate) fn remove_unreachable_from_manifest(
     project_root: &Path,
     imported_pkgs: &[String],
-) -> Result<ManifestChanges, i32> {
+) -> Result<deps::ViaChanges, i32> {
     let mut manifest = open_manifest_document(project_root)?;
-    let changes = deps::finalize_via(&mut manifest.document, imported_pkgs).map_err(|msg| {
-        error!("failed to update manifest", msg);
-        1
-    })?;
+    let changes =
+        deps::remove_unreachable(&mut manifest.document, imported_pkgs).map_err(|msg| {
+            error!("failed to update manifest", msg);
+            1
+        })?;
     if !changes.is_empty() {
         save_manifest_document(&manifest)?;
     }
-    Ok(ManifestChanges {
-        trimmed: changes.trimmed,
-        promoted: changes.promoted,
-        removed: changes.removed,
-    })
+    Ok(changes)
 }
 
 #[cfg(test)]

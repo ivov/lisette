@@ -54,15 +54,15 @@ fn main() {
 
 The imported module must be listed in your project manifest.
 
-## Tidying the manifest
+## Tidying up the manifest
 
-To tidy up the manifest:
+To tidy up `lisette.toml` to match the `go:` imports in your code:
 
 ```sh
 lis sync
 ```
 
-This reconciles `lisette.toml` against state on disk. Run `lis sync` after deleting a dependency from `lisette.toml` or pulling new code.
+Run `lis sync` after you add or remove imports, or after you pull new code.
 
 ## Removing a module
 

@@ -412,16 +412,21 @@ impl<G: DependencyGraph> TreePrinter<'_, G> {
 pub fn print_sync_summary(
     subject: &str,
     added: &[String],
-    trimmed: &[deps::TrimmedVia],
-    promoted: &[String],
-    removed: &[String],
+    changes: &deps::ViaChanges,
     leading_blank: bool,
 ) {
+    let deps::ViaChanges {
+        trimmed,
+        promoted,
+        demoted,
+        removed,
+    } = changes;
+
     if leading_blank {
         eprintln!();
     }
 
-    if added.is_empty() && trimmed.is_empty() && promoted.is_empty() && removed.is_empty() {
+    if added.is_empty() && changes.is_empty() {
         eprintln!("  ✓ {} already in sync", subject);
         return;
     }
@@ -465,6 +470,14 @@ pub fn print_sync_summary(
             eprintln!("  ↑ Promoted {} to direct", path.green());
         } else {
             eprintln!("  ↑ Promoted {} to direct", path);
+        }
+    }
+
+    for path in demoted {
+        if colored {
+            eprintln!("  ↓ Demoted {} to transitive", path.green());
+        } else {
+            eprintln!("  ↓ Demoted {} to transitive", path);
         }
     }
 
