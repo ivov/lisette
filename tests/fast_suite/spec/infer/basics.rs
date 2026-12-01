@@ -848,7 +848,7 @@ fn simple_type_alias() {
 }
 
 #[test]
-fn fn_type_alias_conversion_call() {
+fn fn_type_alias_accepts_closure_without_conversion() {
     infer(
         r#"
     type Transformer = fn(int) -> int
@@ -858,7 +858,7 @@ fn fn_type_alias_conversion_call() {
     }
 
     fn test() -> int {
-      apply(Transformer(|x| x * 2), 21)
+      apply(|x| x * 2, 21)
     }
         "#,
     )

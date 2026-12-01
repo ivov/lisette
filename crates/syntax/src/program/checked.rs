@@ -204,6 +204,7 @@ pub enum CallOperation {
     },
     AssertType,
     Zero,
+    TypeConversion,
     /// No operation, because inference rejected the call before it could select one.
     Unavailable,
 }

@@ -1,0 +1,28 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:fmt"
+  import h "go:example.com/h"
+  
+  fn main() {
+    let r = h.Primary("x")
+    let n = h.Find("k")
+    fmt.Println(r.is_ok(), n.is_some())
+  }
+---
+package main
+
+import (
+	"fmt"
+
+	"example.com/h"
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func main() {
+	_, err := h.Primary("x")
+	raw := h.Find("k")
+	n := lisette.OptionFromNilable[*int](raw, raw == nil)
+	fmt.Println(err == nil, n.IsSome())
+}

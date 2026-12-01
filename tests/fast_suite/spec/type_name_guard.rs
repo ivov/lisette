@@ -1,7 +1,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const SPELLING_CHECKS: &[&str] = &["== \"", "!= \"", "Some(\"", ".as_str()", "matches!("];
+const SPELLING_CHECKS: &[&str] = &[
+    "== \"",
+    "!= \"",
+    "Some(\"",
+    ".as_str()",
+    "matches!(",
+    ".as_deref() ==",
+    ".as_deref() !=",
+];
 
 fn rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("read crate dir") {
@@ -38,7 +46,7 @@ fn no_decision_reads_a_display_name() {
     }
     assert!(
         offenders.is_empty(),
-        "decide a type property with `Store::peeled` or the underlying kind, not a display name:\n{}",
+        "decide a type property with `Store::unaliased`, the underlying kind or the resolved callee name, not a display name:\n{}",
         offenders.join("\n")
     );
 }

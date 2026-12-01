@@ -29642,23 +29642,25 @@ fn task_function_type_conversion_is_transparent() {
         ENTRY_PACKAGE_ID,
         "main.lis",
         r#"
-type Callback = fn() -> int
+import "go:net/http"
 
 fn work() -> int {
   7
 }
 
-fn make() -> fn() -> int {
-  || 9
+fn make() -> fn(http.ResponseWriter, Ref<http.Request>) {
+  |_w, _r| {}
 }
 
-fn consume(cb: Callback) {
-  let _ = cb()
+fn consume(cb: http.HandlerFunc) {
+  let _ = cb
 }
 
 fn main() {
-  task consume(Callback(|| work() + 1))
-  task consume(Callback(make()))
+  task consume(http.HandlerFunc(|_w, _r| {
+    let _ = work()
+  }))
+  task consume(http.HandlerFunc(make()))
 }
 "#,
     );

@@ -3002,17 +3002,15 @@ pub fn assert_without_test_context(span: Span) -> LisetteDiagnostic {
 
 pub fn not_callable(
     ty: &Type,
-    callee_name: Option<&str>,
+    names_type: bool,
     arg_name: Option<&str>,
     has_underlying_type: bool,
     span: Span,
 ) -> LisetteDiagnostic {
-    // The help echoes what the user wrote, so it compares the spelling of the callee.
     let type_name = ty.display_name().map(|name| name.to_string());
-    let is_type_call = callee_name.is_some() && type_name.as_deref() == callee_name;
     let is_cast_target = has_underlying_type || ty.as_simple().is_some();
 
-    let help = if is_type_call && is_cast_target {
+    let help = if names_type && is_cast_target {
         let subject = arg_name.unwrap_or("value");
         format!(
             "Use `{} as {}` to convert between types",
@@ -3023,9 +3021,15 @@ pub fn not_callable(
         "Only functions can be called with `()`".to_string()
     };
 
+    let label = if names_type {
+        format!("`{}` is a type", ty)
+    } else {
+        format!("expected function, found `{}`", ty)
+    };
+
     LisetteDiagnostic::error("Not callable")
         .with_infer_code("not_callable")
-        .with_span_label(&span, format!("expected function, found `{}`", ty))
+        .with_span_label(&span, label)
         .with_help(help)
 }
 

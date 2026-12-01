@@ -220,22 +220,24 @@ impl<'a> PlannerQueries<'_, 'a> {
         let declared_function = declared_type.and_then(Type::as_function_type);
         let declared_params = declared_function.map(|function| function.params.as_slice());
         let declared_return = declared_function.map(|function| function.return_type.as_ref());
-        let (params, return_type) =
-            match self.go_named_function_type_param(callee_ty, declaration, id.as_ref()) {
-                Some(param) => (vec![param], callee_ty),
-                None => (
-                    self.build_param_abi(
-                        &instantiated,
-                        ParamAbiSource {
-                            declared: declared_params,
-                            receiver_offset,
-                            callee_id: id.as_ref(),
-                            origin,
-                        },
-                    ),
-                    instantiated_function.return_type.as_ref(),
+        let converts = method_use == MethodUse::Call
+            && self.facts.checked(function).callee().operation == CallOperation::TypeConversion;
+        let (params, return_type) = if converts {
+            (vec![self.conversion_param(callee_ty)], callee_ty)
+        } else {
+            (
+                self.build_param_abi(
+                    &instantiated,
+                    ParamAbiSource {
+                        declared: declared_params,
+                        receiver_offset,
+                        callee_id: id.as_ref(),
+                        origin,
+                    },
                 ),
-            };
+                instantiated_function.return_type.as_ref(),
+            )
+        };
         let abi = self.callable_abi(
             params,
             CalleeSignature {
@@ -260,24 +262,8 @@ impl<'a> PlannerQueries<'_, 'a> {
         }
     }
 
-    fn go_named_function_type_param(
-        &self,
-        callee_ty: &Type,
-        declaration: Option<CallableDeclaration<'_>>,
-        id: Option<&CalleeName>,
-    ) -> Option<CallableParamAbi> {
-        if !declaration.is_some_and(CallableDeclaration::is_type_definition)
-            || !self.facts.is_go_named_function_type(callee_ty)
-        {
-            return None;
-        }
-        let Type::Nominal { id: type_id, .. } = callee_ty.unwrap_forall() else {
-            return None;
-        };
-        if id.and_then(CalleeName::definition) != Some(type_id) {
-            return None;
-        }
-        Some(CallableParamAbi {
+    fn conversion_param(&self, callee_ty: &Type) -> CallableParamAbi {
+        CallableParamAbi {
             instantiated: callee_ty.clone(),
             declared: None,
             origin: SlotOrigin::Lisette,
@@ -287,7 +273,7 @@ impl<'a> PlannerQueries<'_, 'a> {
                 .underlying()
                 .clone(),
             variadic: None,
-        })
+        }
     }
 
     fn callable_abi(

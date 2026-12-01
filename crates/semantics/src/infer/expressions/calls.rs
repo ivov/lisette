@@ -1,4 +1,5 @@
 use crate::infer::expressions::call_effects::CallKind;
+use crate::infer::rules::callee::{self, TypeConversion};
 use crate::model::facts::GenericCallCheck;
 use crate::model::facts::SliceMakeCheck;
 use crate::task::EnvResolve;
@@ -26,7 +27,6 @@ use crate::types::zero::MapZero;
 struct TypeConversionCall {
     callee: Expression,
     target_ty: Type,
-    underlying_fn: Type,
     args: Vec<Expression>,
     spread: Option<Box<Expression>>,
     type_arguments: CallTypeArguments,
@@ -243,19 +243,21 @@ impl InferCtx<'_> {
         let (callee_ty, type_arguments) =
             self.instantiate_callee_type(&forall_ty, &type_args, &callee_expression, &span);
 
-        if let Some(underlying_fn) = self.try_as_type_conversion(&callee_expression, &callee_ty) {
-            return self.infer_type_conversion_call(
-                TypeConversionCall {
-                    callee: callee_expression,
-                    target_ty: callee_ty,
-                    underlying_fn,
-                    args,
-                    spread,
-                    type_arguments,
-                    span,
-                },
-                expected_ty,
-            );
+        if let Some(conversion) = callee::type_conversion(store, &callee_expression, &callee_ty) {
+            let call = TypeConversionCall {
+                callee: callee_expression,
+                target_ty: callee_ty,
+                args,
+                spread,
+                type_arguments,
+                span,
+            };
+            return match conversion {
+                TypeConversion::GoFunction(underlying_fn) => {
+                    self.infer_type_conversion_call(call, &underlying_fn, expected_ty)
+                }
+                TypeConversion::FunctionAlias => self.reject_function_alias_call(call, expected_ty),
+            };
         }
 
         let CallSignature {
@@ -1237,26 +1239,10 @@ impl InferCtx<'_> {
                 (parameters, None, Type::Error(reported))
             }
             None => {
-                let callee_name = match callee_expression.unwrap_parens() {
-                    Expression::Identifier {
-                        value, resolution, ..
-                    } if !matches!(resolution, IdentifierResolution::Binding(_)) => {
-                        Some(value.as_str())
-                    }
-                    _ => None,
-                };
-                let arg_name = if args.len() == 1 {
-                    match args[0].unwrap_parens() {
-                        Expression::Identifier { value, .. } => Some(value.as_str()),
-                        _ => None,
-                    }
-                } else {
-                    None
-                };
                 let reported = self.sink.report(diagnostics::infer::not_callable(
                     &callee_ty,
-                    callee_name,
-                    arg_name,
+                    callee::names_type(self.store, callee_expression),
+                    single_argument_name(args),
                     self.store.underlying_type(&callee_ty).is_some(),
                     callee_expression.get_span(),
                 ));
@@ -1291,64 +1277,67 @@ impl InferCtx<'_> {
         })
     }
 
-    fn try_as_type_conversion(&self, callee: &Expression, callee_ty: &Type) -> Option<Type> {
-        let store = self.store;
-        let Type::Nominal {
-            id,
-            params,
-            writable,
-        } = callee_ty
-        else {
-            return None;
-        };
-        let definition = store.get_definition(id)?;
-        let underlying = definition.instantiate_alias_target(params, *writable)?;
-        if !matches!(underlying, Type::Function(_)) {
-            return None;
+    fn reject_function_alias_call(
+        &mut self,
+        call: TypeConversionCall,
+        expected_ty: &Type,
+    ) -> Expression {
+        let reported = self.sink.report(diagnostics::infer::not_callable(
+            &call.target_ty,
+            true,
+            single_argument_name(&call.args),
+            true,
+            call.callee.get_span(),
+        ));
+        let error_ty = Type::Error(reported);
+        let new_args: Vec<Expression> = call
+            .args
+            .into_iter()
+            .map(|arg| self.with_value_context(|s| s.infer_expression(arg, &error_ty)))
+            .collect();
+        let new_spread = call
+            .spread
+            .map(|spread| self.with_value_context(|s| s.infer_expression(*spread, &error_ty)));
+        self.record_callee(
+            &call.callee,
+            CallOperation::Unavailable,
+            SubstitutionMap::default(),
+        );
+        self.unify(expected_ty, &error_ty, &call.span);
+        Expression::Call {
+            id: self.fresh_expression_id(),
+            expression: call.callee.into(),
+            args: new_args,
+            spread: new_spread.map(Box::new),
+            type_arguments: call.type_arguments,
+            ty: error_ty,
+            span: call.span,
         }
-
-        let is_bare_type_name = match callee.unwrap_parens() {
-            Expression::Identifier { resolution, .. } => {
-                !matches!(resolution, IdentifierResolution::Binding(_))
-            }
-            Expression::DotAccess {
-                expression: base, ..
-            } => base
-                .get_type()
-                .resolve_in(&self.env)
-                .as_import_namespace()
-                .is_some(),
-            _ => false,
-        };
-
-        if !is_bare_type_name {
-            return None;
-        }
-
-        Some(underlying)
     }
 
     fn infer_type_conversion_call(
         &mut self,
         call: TypeConversionCall,
+        underlying_fn: &Type,
         expected_ty: &Type,
     ) -> Expression {
         let TypeConversionCall {
             callee: callee_expression,
             target_ty: named_ty,
-            underlying_fn,
             args,
             spread,
             type_arguments,
             span,
         } = call;
-        if let Some(operation) = self.select_call_operation(&callee_expression, CallKind::Regular) {
-            let callee_type_arguments =
-                resolved_instantiation(callee_expression.unwrap_value_wrappers())
-                    .cloned()
-                    .unwrap_or_default();
-            self.record_callee(&callee_expression, operation, callee_type_arguments);
-        }
+        let callee_type_arguments =
+            resolved_instantiation(callee_expression.unwrap_value_wrappers())
+                .cloned()
+                .unwrap_or_default();
+        self.record_callee(
+            &callee_expression,
+            CallOperation::TypeConversion,
+            callee_type_arguments,
+        );
         if spread.is_some() || args.len() != 1 {
             let reported = if let Some(spread_expr) = spread {
                 let reported = self
@@ -1386,7 +1375,7 @@ impl InferCtx<'_> {
         }
 
         let arg = args.into_iter().next().unwrap();
-        let new_arg = self.with_value_context(|s| s.infer_expression(arg, &underlying_fn));
+        let new_arg = self.with_value_context(|s| s.infer_expression(arg, underlying_fn));
 
         self.unify(expected_ty, &named_ty, &span);
 
@@ -1669,6 +1658,16 @@ fn reference_depth_to(written: &Expression, span: Span) -> Option<i32> {
             expression,
             ..
         } => Some(reference_depth_to(expression, span)? - 1),
+        _ => None,
+    }
+}
+
+fn single_argument_name(args: &[Expression]) -> Option<&str> {
+    match args {
+        [argument] => match argument.unwrap_parens() {
+            Expression::Identifier { value, .. } => Some(value.as_str()),
+            _ => None,
+        },
         _ => None,
     }
 }

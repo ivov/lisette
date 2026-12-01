@@ -2896,11 +2896,24 @@ fn test(contents: Slice<byte>) {
 #[test]
 fn infer_type_conversion_arity() {
     let input = r#"
-type Transformer = fn(int) -> int
+import "go:net/http"
 
 fn test() {
-  let f = |x: int| x * 2
-  let _ = Transformer(f, f)
+  let f = |_w: http.ResponseWriter, _r: Ref<http.Request>| {}
+  let _ = http.HandlerFunc(f, f)
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_function_alias_call_suggests_as_cast() {
+    let input = r#"
+type Transformer = fn(int) -> int
+
+fn test() -> Transformer {
+  let double = |x: int| x * 2
+  Transformer(double)
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -16108,10 +16121,10 @@ fn test(rest: Slice<string>) -> Result<string, error> {
 #[test]
 fn infer_spread_on_type_conversion() {
     let input = r#"
-type Callback = fn(string) -> int
+import "go:net/http"
 
-fn test(rest: Slice<fn(string) -> int>) {
-  Callback(rest...)
+fn test(rest: Slice<fn(http.ResponseWriter, Ref<http.Request>)>) {
+  let _ = http.HandlerFunc(rest...)
 }
 "#;
     assert_infer_error_snapshot!(input);

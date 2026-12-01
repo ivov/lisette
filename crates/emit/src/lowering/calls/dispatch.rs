@@ -169,6 +169,7 @@ impl<'a> Planner<'a> {
                 | CallOperation::TupleStructConstructor {
                     is_newtype: true, ..
                 }
+                | CallOperation::TypeConversion
                 | CallOperation::Unavailable,
             ) => {}
         }

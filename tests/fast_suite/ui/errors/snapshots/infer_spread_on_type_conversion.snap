@@ -2,11 +2,11 @@
 source: tests/fast_suite/ui/errors/mod.rs
 ---
   ✕ Invalid spread argument
-   ╭─[test.lis:5:3]
- 4 │ fn test(rest: Slice<fn(string) -> int>) {
- 5 │   Callback(rest...)
-   ·   ────────┬────────
-   ·           ╰── this function does not accept variadic arguments
+   ╭─[test.lis:5:11]
+ 4 │ fn test(rest: Slice<fn(http.ResponseWriter, Ref<http.Request>)>) {
+ 5 │   let _ = http.HandlerFunc(rest...)
+   ·           ────────────┬────────────
+   ·                       ╰── this function does not accept variadic arguments
  6 │ }
    ╰────
   help: Only functions with a `VarArgs<T>` parameter accept a `xs...` spread · code: [infer.spread_on_non_variadic]
