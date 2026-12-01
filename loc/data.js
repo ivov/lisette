@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796078839517,
+  "lastUpdate": 1796153801921,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -62253,6 +62253,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "deps",
             "value": 1929,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "292e03074bf8ffd799d4b494182776997f3e35c4",
+          "message": "feat: remove unused Go dependencies via `lis sync` (#1767)",
+          "timestamp": "2026-12-01T20:36:16+01:00",
+          "tree_id": "d79a2f77534def14372a9a9d80cbf3111c47089f",
+          "url": "https://github.com/ivov/lisette/commit/292e03074bf8ffd799d4b494182776997f3e35c4"
+        },
+        "date": 1796153799571,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 174100,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48696,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34592,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20622,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20213,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14799,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9789,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7685,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2034,
             "unit": "lines"
           },
           {
