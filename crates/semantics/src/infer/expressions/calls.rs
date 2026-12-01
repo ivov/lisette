@@ -282,7 +282,7 @@ impl InferCtx<'_> {
                 && (self.is_enum_type(store, &return_ty.resolve_in(&self.env))
                     || !store.contains_unknown(&resolved_expected))
             {
-                let peeled = store.peel_alias(&resolved_expected);
+                let peeled = store.unaliased(&resolved_expected).into_type();
                 let _ = self.unify_speculatively(|this| this.try_unify(&peeled, &return_ty, &span));
             }
         }
@@ -1571,7 +1571,7 @@ impl InferCtx<'_> {
                 .unwrap_or_else(|| *fallback_span);
             let parameter_hint = signature.as_function_type().and_then(|function| {
                 function.params.iter().find_map(|parameter| {
-                    let ty = self.store.peel_alias(&parameter.ty);
+                    let ty = self.store.unaliased(&parameter.ty).into_type();
                     matches!(
                         ty.as_compound(),
                         Some((CompoundKind::Ref, [Type::Parameter(name)]))

@@ -33,7 +33,7 @@ pub(crate) fn check_is_non_addressable(
                 return Some("sub-slice expression");
             }
             match store
-                .peeled(&expression.get_type().resolve_in(env))
+                .unaliased(&expression.get_type().resolve_in(env))
                 .compound_kind()
             {
                 Some(CompoundKind::Map) => return Some("map index expression"),
@@ -88,7 +88,7 @@ pub(crate) fn check_non_addressable_assignment_target(
         Expression::IndexedAccess {
             expression: base, ..
         } => {
-            if store.peeled(&base.get_type().resolve_in(env)).is_array() {
+            if store.unaliased(&base.get_type().resolve_in(env)).is_array() {
                 check_is_non_addressable(base, env, store)
                     .or_else(|| check_non_addressable_assignment_target(base, env, store))
             } else {

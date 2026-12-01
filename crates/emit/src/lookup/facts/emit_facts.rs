@@ -125,8 +125,8 @@ impl<'a> EmitFacts<'a> {
             .unwrap_or_else(|| panic!("internal error: `{owner}` has no method `{name}`"))
     }
 
-    pub(in crate::lookup::facts) fn peel_alias(&self, ty: &Type) -> Type {
-        peel_alias(&self.input.definitions, ty)
+    pub(in crate::lookup::facts) fn unalias(&self, ty: &Type) -> Type {
+        unalias(&self.input.definitions, ty)
     }
 
     pub(crate) fn alias_emits_nothing(&self, name: DeclaredName<'_>) -> bool {
@@ -239,7 +239,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn go_zero_is_lisette_zero(&self, ty: &Type) -> bool {
-        let ty = self.peel_alias(ty);
+        let ty = self.unalias(ty);
         match &ty {
             Type::Simple(_) | Type::Parameter(_) => true,
             Type::Compound { kind, .. } => {
@@ -310,21 +310,21 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn is_never(&self, ty: &Type) -> bool {
-        self.peel_alias(ty).is_never()
+        self.unalias(ty).is_never()
     }
 
     pub(crate) fn is_result(&self, ty: &Type) -> bool {
-        self.peel_alias(ty).is_result()
+        self.unalias(ty).is_result()
     }
 
     pub(crate) fn peeled_option_or_result(&self, ty: &Type) -> Option<Type> {
-        let peeled = self.peel_alias(ty);
+        let peeled = self.unalias(ty);
         (peeled.is_option() || peeled.is_result()).then_some(peeled)
     }
 
     pub(crate) fn is_parameter_or_open(&self, ty: &Type) -> bool {
         matches!(
-            self.peel_alias(ty).unwrap_forall(),
+            self.unalias(ty).unwrap_forall(),
             Type::Parameter(_)
                 | Type::Var { .. }
                 | Type::Uninferred
@@ -338,7 +338,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn compound_parts(&self, ty: &Type) -> Option<(CompoundKind, Vec<Type>)> {
-        let Type::Compound { kind, args, .. } = self.peel_alias(ty) else {
+        let Type::Compound { kind, args, .. } = self.unalias(ty) else {
             return None;
         };
         Some((kind, args))
@@ -378,7 +378,7 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn is_transparent_alias(&self, ty: &Type) -> bool {
         let peeled = self.peel_go_alias(ty);
-        peeled != *ty.unwrap_forall() && peeled == self.peel_alias(ty)
+        peeled != *ty.unwrap_forall() && peeled == self.unalias(ty)
     }
 
     pub(crate) fn is_go_named_function_type(&self, ty: &Type) -> bool {
@@ -403,11 +403,11 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn returns_go_void(&self, ty: &Type) -> bool {
-        returns_go_void(&self.peel_alias(ty))
+        returns_go_void(&self.unalias(ty))
     }
 
     pub(crate) fn unlowered_return_abi(&self, ty: &Type) -> CallableReturnAbi {
-        CallableReturnAbi::unlowered(&self.peel_alias(ty))
+        CallableReturnAbi::unlowered(&self.unalias(ty))
     }
 
     pub(crate) fn go_return_form(&self, ty: &Type) -> GoReturnForm {
@@ -426,7 +426,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn tuple_elements(&self, ty: &Type) -> Option<Vec<Type>> {
-        let Type::Tuple(elements) = self.peel_alias(ty) else {
+        let Type::Tuple(elements) = self.unalias(ty) else {
             return None;
         };
         Some(elements)
@@ -438,14 +438,14 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn array_parts(&self, ty: &Type) -> Option<(u64, Type)> {
-        let Type::Array { length, element } = self.peel_alias(ty) else {
+        let Type::Array { length, element } = self.unalias(ty) else {
             return None;
         };
         Some((length, *element))
     }
 
     pub(crate) fn prelude_container_arguments(&self, ty: &Type) -> Option<Vec<Type>> {
-        let peeled = self.peel_alias(ty);
+        let peeled = self.unalias(ty);
         if !matches!(peeled, Type::Nominal { .. }) || !is_prelude_container_type(&peeled) {
             return None;
         }
@@ -474,11 +474,11 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn is_ref_to_type_parameter(&self, ty: &Type) -> bool {
-        let peeled = self.peel_alias(ty);
+        let peeled = self.unalias(ty);
         peeled.is_ref()
             && peeled
                 .inner()
-                .is_some_and(|inner| matches!(self.peel_alias(&inner), Type::Parameter(_)))
+                .is_some_and(|inner| matches!(self.unalias(&inner), Type::Parameter(_)))
     }
 
     pub(crate) fn is_option_or_result(&self, ty: &Type) -> bool {
@@ -486,10 +486,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn has_tuple_payload(&self, ty: &Type) -> bool {
-        matches!(
-            self.peel_alias(&self.peel_alias(ty).ok_type()),
-            Type::Tuple(_)
-        )
+        matches!(self.unalias(&self.unalias(ty).ok_type()), Type::Tuple(_))
     }
 
     pub(crate) fn tuple_or_type_arguments(&self, ty: &Type) -> Vec<Type> {
@@ -808,8 +805,8 @@ fn is_nilable_go_type(definitions: &FxHashMap<Symbol, Definition>, ty: &Type) ->
     types::is_nilable_go_type(ty, type_query_lookup(definitions))
 }
 
-fn peel_alias(definitions: &FxHashMap<Symbol, Definition>, ty: &Type) -> Type {
-    types::peel_alias(ty, type_query_lookup(definitions))
+fn unalias(definitions: &FxHashMap<Symbol, Definition>, ty: &Type) -> Type {
+    types::unalias(ty, type_query_lookup(definitions))
 }
 
 pub(crate) enum NominalZero {

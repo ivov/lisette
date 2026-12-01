@@ -149,7 +149,7 @@ impl InferCtx<'_> {
     fn tuple_struct_constructor(&self, callee: &Expression) -> Option<CallOperation> {
         let callee_ty = callee.get_type().resolve_in(&self.env);
         let return_ty = callee_ty.as_function_type()?.return_type.as_ref().clone();
-        let Type::Nominal { id, .. } = self.store.peel_alias(&return_ty) else {
+        let Type::Nominal { id, .. } = self.store.unaliased(&return_ty).into_type() else {
             return None;
         };
         let is_newtype = self
@@ -469,7 +469,7 @@ impl InferCtx<'_> {
 
     fn argument_shares_storage(&self, ty: &Type, visiting: &mut Walk<(Symbol, Vec<Type>)>) -> bool {
         use syntax::types::{build_substitution_map, substitute};
-        match self.store.peel_alias(ty) {
+        match self.store.unaliased(ty).into_type() {
             Type::Compound { .. } | Type::Function(_) | Type::Parameter(_) | Type::Var { .. } => {
                 true
             }

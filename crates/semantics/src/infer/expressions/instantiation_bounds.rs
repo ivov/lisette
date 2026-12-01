@@ -128,7 +128,7 @@ impl InferCtx<'_> {
         span: Span,
     ) {
         if self.classify_call(callee) == CallKind::TupleStructConstructor
-            && let Type::Nominal { id, .. } = self.store.peel_alias(return_type)
+            && let Type::Nominal { id, .. } = self.store.unaliased(return_type).into_type()
         {
             let written_name = callee
                 .unwrap_parens()
@@ -140,7 +140,7 @@ impl InferCtx<'_> {
 
     fn check_struct_call_instantiation(&mut self, name: &str, ty: &Type, span: Span) {
         let store = self.store;
-        let Type::Nominal { id, .. } = store.peel_alias(ty) else {
+        let Type::Nominal { id, .. } = store.unaliased(ty).into_type() else {
             return;
         };
         let written_name = if store.variants_of(&id).is_some() {

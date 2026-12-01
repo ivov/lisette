@@ -245,7 +245,7 @@ fn fstring_inner_needs_parens(expression: &Expression) -> bool {
 }
 
 fn adapts_to_named_type(ty: &Type, store: &Store, kind: SimpleKind) -> bool {
-    let peeled = store.peel_alias(ty);
+    let peeled = store.unaliased(ty).into_type();
     matches!(&peeled, Type::Nominal { id, .. }
         if store.is_nominal_defined_type(id.as_str())
             && store.underlying_simple_kind(&peeled) == Some(kind))

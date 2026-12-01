@@ -1,6 +1,6 @@
 use crate::task::EnvResolve;
 use syntax::ast::{Expression, Span};
-use syntax::types::{AliasPeeled, CompoundKind, RangeKind, SimpleKind, Type, peel_to_range_type};
+use syntax::types::{CompoundKind, RangeKind, SimpleKind, Type, Unaliased, peel_to_range_type};
 
 use crate::infer::core::context::InferCtx;
 
@@ -14,7 +14,7 @@ enum IndexKind {
 }
 
 impl IndexKind {
-    fn of(peeled: &AliasPeeled) -> Option<Self> {
+    fn of(peeled: &Unaliased) -> Option<Self> {
         Some(match peeled.ty() {
             Type::Array { .. } => Self::Array,
             Type::Simple(SimpleKind::String) => Self::String,
@@ -36,7 +36,7 @@ impl IndexKind {
 }
 
 impl InferCtx<'_> {
-    fn index_kind(&self, peeled: &AliasPeeled) -> Option<IndexKind> {
+    fn index_kind(&self, peeled: &Unaliased) -> Option<IndexKind> {
         match peeled.pointee(|id| self.store.get_definition(id)) {
             Some(pointee) => self.index_kind(&pointee),
             None => IndexKind::of(peeled),
@@ -49,7 +49,7 @@ impl InferCtx<'_> {
             return true;
         }
         // A `Ref<int>` passes, so that unification reports the missing `.*`.
-        let index = self.store.peeled(index_ty);
+        let index = self.store.unaliased(index_ty);
         let index = index
             .pointee(|id| self.store.get_definition(id))
             .unwrap_or(index);
@@ -105,7 +105,7 @@ impl InferCtx<'_> {
             };
         }
 
-        let Some(index_kind) = self.index_kind(&store.peeled(&resolved_collection_ty)) else {
+        let Some(index_kind) = self.index_kind(&store.unaliased(&resolved_collection_ty)) else {
             let reported = self.sink.report(diagnostics::infer::type_must_be_known(
                 collection_expression.get_span(),
             ));
@@ -318,7 +318,7 @@ impl InferCtx<'_> {
         }
 
         // No look behind `Ref`: Go cannot slice a pointer to a slice.
-        let Some(index_kind) = IndexKind::of(&store.peeled(&resolved_collection_ty)) else {
+        let Some(index_kind) = IndexKind::of(&store.unaliased(&resolved_collection_ty)) else {
             let reported = self.sink.report(diagnostics::infer::type_must_be_known(
                 collection_expression.get_span(),
             ));

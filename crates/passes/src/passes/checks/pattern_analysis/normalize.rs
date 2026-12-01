@@ -70,7 +70,7 @@ fn normalize_on_interface(
             ..
         } => make_type_key("Slice", slice::from_ref(element_type)).to_string(),
         pattern => match pattern.get_type() {
-            Some(ty) => match ctx.store.peel_alias(&ty) {
+            Some(ty) => match ctx.store.unaliased(&ty).into_type() {
                 Type::Nominal { id, params, .. } => make_type_key(&id, &params).to_string(),
                 other => other.to_string(),
             },
@@ -530,7 +530,11 @@ fn normalize_tuple(
         }]
     });
 
-    let element_types = match ctx.scrutinee_type.as_ref().map(|t| ctx.store.peel_alias(t)) {
+    let element_types = match ctx
+        .scrutinee_type
+        .as_ref()
+        .map(|t| ctx.store.unaliased(t).into_type())
+    {
         Some(Type::Tuple(types)) => Some(types),
         _ => None,
     };

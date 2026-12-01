@@ -34,7 +34,7 @@ fn check_interpolation(inner: &Expression, store: &Store, sink: &LocalSink) {
     if store.is_interpolatable(&ty) {
         return;
     }
-    let peeled = store.peel_alias(&ty);
+    let peeled = store.unaliased(&ty).into_type();
     let Type::Nominal { id, .. } = &peeled else {
         return;
     };

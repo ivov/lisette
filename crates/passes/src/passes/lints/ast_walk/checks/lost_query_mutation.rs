@@ -48,7 +48,10 @@ pub fn check_lost_query_mutation(expression: &Expression, ctx: &NodeCtx) {
         return;
     }
 
-    let receiver_ty = ctx.store.peel_alias(&url.get_type().strip_refs());
+    let receiver_ty = ctx
+        .store
+        .unaliased(&url.get_type().strip_refs())
+        .into_type();
     if receiver_ty.strip_refs().get_qualified_id() != Some("go:net/url.URL") {
         return;
     }

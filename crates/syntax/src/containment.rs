@@ -2,7 +2,7 @@ use rustc_hash::FxHashSet;
 
 use crate::program::{AliasKind, strip_prelude_prefix};
 use crate::program::{Definition, DefinitionBody};
-use crate::types::{CompoundKind, Type, peel_alias};
+use crate::types::{CompoundKind, Type, unalias};
 use crate::walk::{Visit, Walk};
 
 type WrapKey = (String, usize, usize);
@@ -81,7 +81,7 @@ fn newtype_body_contains<'d, F>(
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let peeled = peel_alias(ty, lookup);
+    let peeled = unalias(ty, lookup);
     let Type::Nominal { id, params, .. } = &peeled else {
         return peeled
             .children()
@@ -123,7 +123,7 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         visited: &mut Walk<String>,
         wrap_checking: &mut Walk<WrapKey>,
     ) -> bool {
-        let peeled = peel_alias(ty, self.lookup);
+        let peeled = unalias(ty, self.lookup);
         match &peeled {
             Type::Nominal { id, params, .. } => {
                 if is_indirection_type(id.as_str()) {

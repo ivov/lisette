@@ -96,7 +96,7 @@ fn check_result_propagation(subject_ty: &Type, arm_a: Arm, arm_b: Arm, store: &S
 
 fn propagation_type_checks(subject_ty: &Type, returned_ty: &Type, store: &Store) -> bool {
     returned_ty.is_result()
-        && store.peel_alias(&subject_ty.err_type()) == store.peel_alias(&returned_ty.err_type())
+        && store.unaliased(&subject_ty.err_type()) == store.unaliased(&returned_ty.err_type())
 }
 
 fn is_none_or_wildcard(pattern: &Pattern) -> bool {

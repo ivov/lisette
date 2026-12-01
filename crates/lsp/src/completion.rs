@@ -443,7 +443,7 @@ fn alias_target(type_id: &str, snapshot: &AnalysisSnapshot) -> Option<String> {
     if !generics.is_empty() {
         return None;
     }
-    let target = types::peel_alias(&def.ty, |id| snapshot.definitions().get(id));
+    let target = types::unalias(&def.ty, |id| snapshot.definitions().get(id));
     let target = match target {
         Type::Nominal { id, .. } => id.to_string(),
         Type::Simple(kind) => format!("{PRELUDE_PREFIX}{}", kind.leaf_name()),

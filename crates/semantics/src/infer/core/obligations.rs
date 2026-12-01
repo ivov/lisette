@@ -20,7 +20,9 @@ impl InferCtx<'_> {
         declared_ty: &Type,
         instance: &Type,
     ) {
-        let Type::Nominal { id, params, .. } = self.store.peel_alias(&instance.strip_refs()) else {
+        let Type::Nominal { id, params, .. } =
+            self.store.unaliased(&instance.strip_refs()).into_type()
+        else {
             return;
         };
         let generics = self
@@ -42,7 +44,7 @@ impl InferCtx<'_> {
     pub(crate) fn record_positional_fields(&mut self, call: ExpressionId, instance: &Type) {
         let instance = instance.resolve_in(&self.env);
         let store = self.store;
-        let Type::Nominal { id, .. } = store.peel_alias(&instance.strip_refs()) else {
+        let Type::Nominal { id, .. } = store.unaliased(&instance.strip_refs()).into_type() else {
             return;
         };
         let Some(constructor) =
@@ -217,7 +219,7 @@ pub(crate) fn unaliased_callee(store: &Store, name: CalleeName) -> CalleeName {
 }
 
 pub(super) fn unaliased_type(store: &Store, id: Symbol) -> Symbol {
-    store.peel_alias_name(&id).unwrap_or(id)
+    store.unaliased_name(&id).unwrap_or(id)
 }
 
 pub(super) fn unaliased_owner(store: &Store, definition: &str) -> Symbol {
@@ -225,7 +227,7 @@ pub(super) fn unaliased_owner(store: &Store, definition: &str) -> Symbol {
         body: DefinitionBody::TypeAlias { .. },
         ..
     }) = store.get_definition(definition)
-        && let Some(id) = store.peel_alias_name(definition)
+        && let Some(id) = store.unaliased_name(definition)
     {
         return id;
     }

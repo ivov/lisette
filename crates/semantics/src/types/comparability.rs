@@ -111,7 +111,7 @@ fn check_not_comparable_impl(
     definite_only: bool,
     comparable_parameter: &mut dyn FnMut(&str) -> bool,
 ) -> Option<&'static str> {
-    let resolved = store.peel_alias(ty);
+    let resolved = store.unaliased(ty).into_type();
     let ty = &resolved;
 
     if let Some(definition) = store.resolved_definition(ty) {
@@ -321,7 +321,7 @@ fn reaches_definition(
     if walk.path().len() > REACHES_DEPTH_LIMIT {
         return false;
     }
-    let resolved = store.peel_alias(ty);
+    let resolved = store.unaliased(ty).into_type();
     match &resolved {
         Type::Nominal { id, params, .. } => {
             if id.as_str() == target {
@@ -402,7 +402,7 @@ fn is_opaque_go_handle(store: &Store, ty: &Type) -> bool {
 }
 
 pub(crate) fn is_interface_or_unknown(store: &Store, ty: &Type) -> bool {
-    let resolved = store.peel_alias(ty);
+    let resolved = store.unaliased(ty).into_type();
     resolved.is_unknown() || store.is_interface(&resolved)
 }
 
@@ -413,7 +413,7 @@ pub(crate) fn select_equality(
     package: &str,
     generics: &[Generic],
 ) -> EqualityRecipe {
-    let peeled = store.peel_alias(ty);
+    let peeled = store.unaliased(ty).into_type();
     let element = |element: Option<Type>| {
         let element = element?;
         let recipe = select_equality(store, &element, package, generics);
@@ -443,7 +443,11 @@ pub(crate) fn select_equality(
             .and_then(Generic::resolved_bounds)
             .is_some_and(|mut bounds| {
                 bounds.any(|bound| {
-                    interface_bound_guarantees_equals(store, &store.peel_alias(bound), name)
+                    interface_bound_guarantees_equals(
+                        store,
+                        &store.unaliased(bound).into_type(),
+                        name,
+                    )
                 })
             });
         return if declares_equals {
@@ -461,7 +465,7 @@ pub(crate) fn select_equality(
 }
 
 pub(crate) fn type_has_usable_equals(store: &Store, ty: &Type, current_package: &str) -> bool {
-    let resolved = store.peel_alias(ty);
+    let resolved = store.unaliased(ty).into_type();
     let Some(qualified) = resolved.get_qualified_id() else {
         return false;
     };
@@ -476,7 +480,7 @@ pub(crate) fn check_not_equatable(
     equatable_param: &dyn Fn(&str) -> bool,
     comparable_param: &dyn Fn(&str) -> bool,
 ) -> Option<&'static str> {
-    let resolved = store.peel_alias(&env.resolve(ty));
+    let resolved = store.unaliased(&env.resolve(ty)).into_type();
 
     if let Type::Parameter(name) = &resolved
         && equatable_param(name)
@@ -527,7 +531,7 @@ fn map_key_not_comparable(
     key: &Type,
     comparable_param: &dyn Fn(&str) -> bool,
 ) -> bool {
-    let resolved = store.peel_alias(&env.resolve(key));
+    let resolved = store.unaliased(&env.resolve(key)).into_type();
     check_not_comparable_with_bounds(env, store, &resolved, &mut |parameter| {
         comparable_param(parameter)
     })
@@ -545,6 +549,6 @@ pub(crate) fn interface_bound_guarantees_equals(
             requirement.name == "equals"
                 && requirement
                     .ty
-                    .is_equals_bound_signature(param_name, |ty| store.peel_alias(ty))
+                    .is_equals_bound_signature(param_name, |ty| store.unaliased(ty).into_type())
         })
 }

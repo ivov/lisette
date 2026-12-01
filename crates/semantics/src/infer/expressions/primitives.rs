@@ -231,7 +231,7 @@ impl InferCtx<'_> {
                 .add_overused_reference(span, operand.get_var_name());
             ReferenceKind::Collapsed
         } else if matches!(resolved_inner.unwrap_forall(), Type::Nominal { .. })
-            && store.is_interface(&store.peel_alias(&resolved_inner))
+            && store.is_interface(&store.unaliased(&resolved_inner).into_type())
         {
             let reported = self.sink.report(diagnostics::infer::ref_of_interface_value(
                 &resolved_inner,
@@ -971,7 +971,7 @@ impl InferCtx<'_> {
 
     fn expected_enum_variant(&self, name: &str, expected_ty: &Type) -> Option<String> {
         let declared = expected_ty.resolve_in(&self.env);
-        let peeled = self.store.peel_alias(&declared);
+        let peeled = self.store.unaliased(&declared).into_type();
         self.store.variant_of(peeled.get_qualified_id()?, name)?;
         self.qualified_variant(&declared, name)
             .or_else(|| self.qualified_variant(&peeled, name))
@@ -1000,7 +1000,7 @@ impl InferCtx<'_> {
 
     fn receiver_field(&self, name: &str) -> Option<String> {
         let receiver = self.scopes.lookup_value("self")?.resolve_in(&self.env);
-        let receiver = self.store.peel_alias(&receiver.strip_refs());
+        let receiver = self.store.unaliased(&receiver.strip_refs()).into_type();
         let fields = self.store.fields_of(receiver.get_qualified_id()?)?;
         fields
             .iter()

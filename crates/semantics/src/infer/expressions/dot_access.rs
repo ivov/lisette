@@ -52,7 +52,7 @@ impl DotAccessResolutionArgs<'_> {
 impl InferCtx<'_> {
     pub(super) fn normalize_aliased_ref(&self, ty: Type) -> Type {
         if !ty.is_ref() && self.store.is_reference(&ty) {
-            self.store.peel_alias(&ty)
+            self.store.unaliased(&ty).into_type()
         } else {
             ty
         }
@@ -240,7 +240,7 @@ impl InferCtx<'_> {
             return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
         }
 
-        let display_ty = self.store.peel_alias(&resolved_expression_ty);
+        let display_ty = self.store.unaliased(&resolved_expression_ty).into_type();
         if let Type::Tuple(elements) = &display_ty
             && display_ty.is_value_and_bool()
             && self.has_member(&Type::option_of(elements[0].clone()), &member)
@@ -283,7 +283,7 @@ impl InferCtx<'_> {
     }
 
     fn enum_has_variant(&self, args: &DotAccessResolutionArgs) -> bool {
-        let Type::Nominal { id, .. } = self.store.peel_alias(&args.deref_ty) else {
+        let Type::Nominal { id, .. } = self.store.unaliased(&args.deref_ty).into_type() else {
             return false;
         };
         self.store
@@ -452,7 +452,7 @@ impl InferCtx<'_> {
 
     fn method_shadows_struct_field(&self, args: &DotAccessResolutionArgs) -> bool {
         let store = self.store;
-        let resolved = store.peel_alias(&args.deref_ty);
+        let resolved = store.unaliased(&args.deref_ty).into_type();
         let Type::Nominal { id, .. } = &resolved else {
             return false;
         };
@@ -475,7 +475,7 @@ impl InferCtx<'_> {
         else {
             return None;
         };
-        let resolved_struct_ty = store.peel_alias(&args.deref_ty);
+        let resolved_struct_ty = store.unaliased(&args.deref_ty).into_type();
         let Type::Nominal {
             id: struct_name, ..
         } = &resolved_struct_ty
@@ -637,7 +637,7 @@ impl InferCtx<'_> {
     fn as_tuple_element(&mut self, args: &DotAccessResolutionArgs) -> Option<Expression> {
         let index: usize = args.member_name.parse().ok()?;
 
-        let peeled = self.store.peel_alias(&args.deref_ty);
+        let peeled = self.store.unaliased(&args.deref_ty).into_type();
         let Type::Tuple(elements) = &peeled else {
             return None;
         };
@@ -830,7 +830,7 @@ impl InferCtx<'_> {
 
     fn as_enum_variant(&mut self, args: &DotAccessResolutionArgs) -> Option<Expression> {
         let store = self.store;
-        let Type::Nominal { id, .. } = store.peel_alias(&args.deref_ty) else {
+        let Type::Nominal { id, .. } = store.unaliased(&args.deref_ty).into_type() else {
             return None;
         };
 

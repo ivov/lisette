@@ -144,7 +144,7 @@ impl InferCtx<'_> {
 
     /// Whether the `==` diagnostic may suggest `#[equality]` for this struct or enum.
     fn is_equality_derivable(&self, ty: &Type) -> bool {
-        let resolved = self.store.peel_alias(ty);
+        let resolved = self.store.unaliased(ty).into_type();
         let Some(name) = resolved.get_qualified_id() else {
             return false;
         };
@@ -181,7 +181,7 @@ impl InferCtx<'_> {
             .collect();
         field_types.iter().all(|field_ty| {
             let substituted = substitute(&field_ty.resolve_in(&self.env), &sub_map);
-            let field_resolved = self.store.peel_alias(&substituted);
+            let field_resolved = self.store.unaliased(&substituted).into_type();
             if field_resolved.get_qualified_id() == Some(name) {
                 return true;
             }
@@ -190,7 +190,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn gate_container_equals(&mut self, receiver_ty: &Type, span: Span) {
-        let receiver = self.store.peel_alias(receiver_ty);
+        let receiver = self.store.unaliased(receiver_ty).into_type();
         if !receiver.is_slice() && !receiver.is_map() {
             return;
         }

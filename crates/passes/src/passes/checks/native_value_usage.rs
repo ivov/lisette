@@ -165,7 +165,7 @@ fn check_one(
         let ret_ty = fn_signature(ty).map(|f| f.return_type.as_ref());
         if let Some(ret) = ret_ty {
             let is_native_ret = matches!(
-                store.peeled(ret).compound_kind(),
+                store.unaliased(ret).compound_kind(),
                 Some(CompoundKind::Channel | CompoundKind::Map | CompoundKind::Slice)
             );
             if is_native_ret {

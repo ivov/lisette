@@ -65,7 +65,7 @@ fn report_bad_map_key(
             .iter()
             .any(|child| report_bad_map_key(ctx, child, span, expanding));
     }
-    let resolved = ctx.peel_alias(ty);
+    let resolved = ctx.unalias(ty);
     let found = if let Some((CompoundKind::Map, args)) = resolved.as_compound()
         && let Some(key_ty) = args.first()
         && let Some(reason) = check_never_comparable(&TypeEnv::default(), ctx.store, key_ty)

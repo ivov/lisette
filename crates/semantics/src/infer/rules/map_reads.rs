@@ -110,7 +110,7 @@ impl InferCtx<'_> {
         if value_ty.is_error() || value_ty.is_variable() {
             return;
         }
-        if store.peel_alias(value_ty).is_map() {
+        if store.unaliased(value_ty).into_type().is_map() {
             self.report_map_read(collection, span, value_ty, MapReadNoZeroCause::NilMap);
             return;
         }

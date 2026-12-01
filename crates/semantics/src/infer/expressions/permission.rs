@@ -50,7 +50,7 @@ impl InferCtx<'_> {
                 match governing {
                     Some(governing)
                         if self.go_place_declaration(base).is_some_and(|declared| {
-                            self.store.peel_alias(&declared).is_writable()
+                            self.store.unaliased(&declared).into_type().is_writable()
                         }) =>
                     {
                         WriteTarget::Through {
@@ -226,7 +226,8 @@ impl InferCtx<'_> {
             Expression::IndexedAccess { expression, .. } => {
                 match self
                     .store
-                    .peel_alias(&self.go_place_declaration(expression)?)
+                    .unaliased(&self.go_place_declaration(expression)?)
+                    .into_type()
                 {
                     Type::Compound {
                         kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice,
@@ -260,7 +261,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn mark_scrutinee_grant(&mut self, subject: &Expression, subject_ty: &Type) {
-        let peeled = self.store.peel_alias(&subject_ty.strip_refs());
+        let peeled = self.store.unaliased(&subject_ty.strip_refs()).into_type();
         if let Type::Nominal { id, .. } = &peeled
             && self.store.nominal_declares_writable_components(id)
             && self.owner_grants_write(subject_ty)
@@ -585,7 +586,7 @@ impl InferCtx<'_> {
                 } else {
                     member.to_string()
                 };
-                let field_ty = self.store.peel_alias(&field.ty);
+                let field_ty = self.store.unaliased(&field.ty).into_type();
                 if field_ty.is_writable() {
                     Some(WriteContext::ReadOnlyOwner {
                         owner: aliasing::render_place(owner.unwrap_parens()),
@@ -632,7 +633,7 @@ impl InferCtx<'_> {
         }
         let kind = self.facts.binding(binding_id).map(|binding| binding.kind)?;
         let declared = self.scopes.binding_type(binding_id)?;
-        if kind.is_param() && !self.store.peel_alias(declared).is_writable() {
+        if kind.is_param() && !self.store.unaliased(declared).into_type().is_writable() {
             return Some(WriteContext::Parameter(name.to_string()));
         }
         let inference = self.binding_inference.get(&binding_id)?.as_let()?;
@@ -670,7 +671,8 @@ impl InferCtx<'_> {
     fn owner_type(&self, owner: &Expression) -> Option<Type> {
         Some(
             self.store
-                .peel_alias(&self.owner_value_type(owner)?.strip_refs()),
+                .unaliased(&self.owner_value_type(owner)?.strip_refs())
+                .into_type(),
         )
     }
 
@@ -689,7 +691,10 @@ impl InferCtx<'_> {
             Expression::Reference { expression, .. } => expression.unwrap_parens(),
             other => other,
         };
-        let declared = self.store.peel_alias(&self.go_place_declaration(place)?);
+        let declared = self
+            .store
+            .unaliased(&self.go_place_declaration(place)?)
+            .into_type();
         declared.is_writable().then(|| WriteContext::GoFieldCopy {
             place: aliasing::render_place(place),
             index: match declared.as_compound() {
@@ -753,7 +758,8 @@ impl InferCtx<'_> {
         };
         let owner_ty = self
             .store
-            .peel_alias(&owner.get_type().resolve_in(&self.env).strip_refs());
+            .unaliased(&owner.get_type().resolve_in(&self.env).strip_refs())
+            .into_type();
         let tuple_name = member.parse::<usize>().ok().map(tuple_field_name);
         let field = self
             .store
@@ -887,7 +893,7 @@ impl InferCtx<'_> {
         let root_type = self
             .binding_for_place(target)
             .and_then(|(binding, _)| self.scopes.binding_type(binding))
-            .map(|ty| self.store.peel_alias(&ty.resolve_in(&self.env)))
+            .map(|ty| self.store.unaliased(&ty.resolve_in(&self.env)).into_type())
             .unwrap_or_else(|| governing.clone());
         let mut layers = 0;
         let mut current = target.unwrap_parens();

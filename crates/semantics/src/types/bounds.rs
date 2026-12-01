@@ -34,7 +34,7 @@ pub(crate) fn apply_bounds(generics: &[Generic], arguments: &[Type]) -> Vec<Appl
 
 /// Instantiate the bounds declared by a nominal type.
 pub fn type_obligations(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
-    node_obligations(store, &store.peel_alias(ty))
+    node_obligations(store, &store.unaliased(ty).into_type())
 }
 
 pub fn nested_type_obligations(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
@@ -63,7 +63,7 @@ fn collect_nested_obligations(
         }
         return;
     }
-    let resolved = store.peel_alias(ty);
+    let resolved = store.unaliased(ty).into_type();
     out.extend(node_obligations(store, &resolved));
     for child in type_argument_children(&resolved) {
         collect_nested_obligations(store, child, active_aliases, out);
@@ -105,14 +105,14 @@ pub(crate) fn type_argument_children(ty: &Type) -> Vec<&Type> {
 }
 
 pub fn bound_requires_evidence(store: &Store, bound: &Type) -> bool {
-    let resolved = store.peel_alias(bound);
+    let resolved = store.unaliased(bound).into_type();
     resolved.get_qualified_id().is_some_and(|id| {
         BuiltinBound::from_qualified_id(id).is_some() || interface_requires_methods(store, id)
     })
 }
 
 pub fn bound_display_name(store: &Store, bound: &Type) -> EcoString {
-    let resolved = store.peel_alias(bound);
+    let resolved = store.unaliased(bound).into_type();
     resolved.get_qualified_id().map_or_else(
         || resolved.to_string().into(),
         |id| unqualified_name(id).into(),
@@ -137,7 +137,7 @@ pub fn bound_implied(store: &Store, type_bounds: &[Type], method_bound: &Type) -
 }
 
 fn bound_satisfies(store: &Store, start: &Type, target: &Type) -> bool {
-    let target = store.peel_alias(target);
+    let target = store.unaliased(target).into_type();
     interface_instances(start, |id| store.get_definition(id))
         .into_iter()
         .any(|current| current.ty == target)

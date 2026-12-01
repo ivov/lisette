@@ -490,16 +490,18 @@ impl Finalizer<'_> {
                 args: vec![source.clone()],
                 writable: false,
             },
-            ReceiverCoercion::AutoDeref => match self.store.peel_alias(&source).inner() {
-                Some(pointee) => pointee,
-                None => {
-                    self.fail(
-                        receiver.get_span(),
-                        "this receiver reads through no reference",
-                    );
-                    source.clone()
+            ReceiverCoercion::AutoDeref => {
+                match self.store.unaliased(&source).into_type().inner() {
+                    Some(pointee) => pointee,
+                    None => {
+                        self.fail(
+                            receiver.get_span(),
+                            "this receiver reads through no reference",
+                        );
+                        source.clone()
+                    }
                 }
-            },
+            }
         };
         self.publish(slot, Adaptation::Receiver(change), receiver);
         self.positions(receiver, &source);
@@ -578,7 +580,7 @@ impl Finalizer<'_> {
             | Expression::RecoverBlock { items, .. } => {
                 let delegates = matches!(expression, Expression::Block { .. });
                 if !delegates {
-                    let block_ty = self.store.peel_alias(&expression.get_type());
+                    let block_ty = self.store.unaliased(&expression.get_type()).into_type();
                     let needs_context = |ty: &Type| ty.is_variable() || ty.is_placeholder();
                     if needs_context(&block_ty) || needs_context(&block_ty.ok_type()) {
                         self.fail(expression.get_span(), "this block has no checked ok type");
@@ -669,9 +671,10 @@ impl Finalizer<'_> {
                 ..
             } => {
                 self.value_use(operand, None);
-                let operand_ty = self.store.peel_alias(&operand.get_type());
+                let operand_ty = self.store.unaliased(&operand.get_type()).into_type();
                 if let Some(failure_slot) = self.failure_slots.last()
-                    && self.store.peel_alias(failure_slot).demoted() == operand_ty.demoted()
+                    && self.store.unaliased(failure_slot).into_type().demoted()
+                        == operand_ty.demoted()
                 {
                     self.bodies.insert_forwarded_failure(operand);
                 }
@@ -874,8 +877,8 @@ impl Finalizer<'_> {
         if is_go_identical(store, written_source, written_slot) {
             return Adaptation::Identity;
         }
-        let source = store.peel_alias(written_source);
-        let slot = store.peel_alias(written_slot);
+        let source = store.unaliased(written_source).into_type();
+        let slot = store.unaliased(written_slot).into_type();
         if let Type::Nominal { id, .. } = &slot
             && store.is_nominal_defined_type(id)
             && store
@@ -945,8 +948,8 @@ impl Finalizer<'_> {
                 let witness = witnesses
                     .iter()
                     .find(|witness| {
-                        store.peel_alias(&witness.receiver) == source
-                            && store.peel_alias(&witness.interface) == slot
+                        store.unaliased(&witness.receiver).into_type() == source
+                            && store.unaliased(&witness.interface).into_type() == slot
                     })
                     .cloned();
                 if witness.is_none() && self.needs_witness(&source, &slot) {
@@ -980,7 +983,7 @@ impl Finalizer<'_> {
     /// A named source or a type parameter satisfies a method-bearing interface through the methods that the checker selected.
     fn needs_witness(&self, source: &Type, target: &Type) -> bool {
         let store = self.store;
-        let stripped = store.peel_alias(&source.strip_refs());
+        let stripped = store.unaliased(&source.strip_refs()).into_type();
         matches!(stripped, Type::Nominal { .. } | Type::Parameter(_))
             && !interface_requirements(target, |id| store.get_definition(id)).is_empty()
     }
@@ -1069,7 +1072,7 @@ fn fallible_block_source<'a>(
     {
         return ty;
     }
-    let slot = store.peel_alias(slot);
+    let slot = store.unaliased(slot).into_type();
     if (slot.is_option() && ty.is_option()) || (slot.is_result() && ty.is_result()) {
         Cow::Owned(slot)
     } else {
@@ -1078,8 +1081,8 @@ fn fallible_block_source<'a>(
 }
 
 fn is_go_identical(store: &Store, left: &Type, right: &Type) -> bool {
-    let left = store.peel_alias(left);
-    let right = store.peel_alias(right);
+    let left = store.unaliased(left).into_type();
+    let right = store.unaliased(right).into_type();
     let all_identical = |lefts: &[Type], rights: &[Type]| {
         lefts.len() == rights.len()
             && lefts

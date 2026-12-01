@@ -43,7 +43,11 @@ pub(crate) fn check(expression: &Expression, ctx: &NodeCtx) {
                 ..
             } = callee.unwrap_parens()
                 && member == "byte_at"
-                && ctx.store.peel_alias(&receiver.get_type()).is_string()
+                && ctx
+                    .store
+                    .unaliased(&receiver.get_type())
+                    .into_type()
+                    .is_string()
                 && let [index] = args.as_slice()
             {
                 let length = constant_length(receiver, ctx);
@@ -61,7 +65,7 @@ struct SliceBounds<'a> {
 }
 
 fn check_index(receiver: &Expression, index: &Expression, brackets: &Span, ctx: &NodeCtx) {
-    let receiver_ty = ctx.store.peel_alias(&receiver.get_type());
+    let receiver_ty = ctx.store.unaliased(&receiver.get_type()).into_type();
     let indexable = matches!(receiver_ty, Type::Array { .. }) || receiver_ty.is_slice();
     if !indexable {
         return;
@@ -130,7 +134,7 @@ fn check_constant_index(
 }
 
 fn check_slice_bounds(receiver: &Expression, bounds: SliceBounds, brackets: &Span, ctx: &NodeCtx) {
-    let receiver_ty = ctx.store.peel_alias(&receiver.get_type());
+    let receiver_ty = ctx.store.unaliased(&receiver.get_type()).into_type();
     let length = match &receiver_ty {
         Type::Array { length, .. } => Some(i128::from(*length)),
         ty if ty.is_string() => constant_length(receiver, ctx),

@@ -475,7 +475,7 @@ impl Declarer<'_> {
 
     fn validate_embed_target(&mut self, store: &Store, ty: &Type, span: Span) {
         let display = ty.to_string();
-        let resolved = store.peel_alias(ty);
+        let resolved = store.unaliased(ty).into_type();
 
         if resolved.is_option() {
             self.sink.push(diagnostics::embed::option_target(span));
@@ -492,7 +492,10 @@ impl Declarer<'_> {
         }
 
         if resolved.is_ref() {
-            match resolved.inner().map(|inner| store.peel_alias(&inner)) {
+            match resolved
+                .inner()
+                .map(|inner| store.unaliased(&inner).into_type())
+            {
                 Some(inner) if inner.is_ref() => {
                     self.sink
                         .push(diagnostics::embed::nested_ref(&display, span));
@@ -801,7 +804,9 @@ fn is_faithful_imported_embed_target(store: &Store, ty: &Type) -> bool {
 }
 
 fn is_faithful_imported_graph(store: &Store, ty: &Type, seen: &mut FxHashSet<String>) -> bool {
-    let target = store.peel_alias(&embed_promotion_target(store, ty));
+    let target = store
+        .unaliased(&embed_promotion_target(store, ty))
+        .into_type();
     let Type::Nominal { id, .. } = &target else {
         return false;
     };
@@ -840,7 +845,7 @@ fn embed_promotion_target(store: &Store, ty: &Type) -> Type {
     let mut target = ty.clone();
     while target.is_option() || target.is_ref() {
         let Some(inner) = target.inner() else { break };
-        target = store.peel_alias(&inner);
+        target = store.unaliased(&inner).into_type();
     }
     target
 }

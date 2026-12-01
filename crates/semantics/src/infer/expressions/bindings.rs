@@ -213,7 +213,7 @@ impl InferCtx<'_> {
             ty.clone()
         } else {
             let resolved = ty.resolve_in(&self.env);
-            demoted_from_writable = self.store.peel_alias(&resolved).is_writable();
+            demoted_from_writable = self.store.unaliased(&resolved).into_type().is_writable();
             self.store.demoted_at_binding(&resolved)
         };
 

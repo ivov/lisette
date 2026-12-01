@@ -106,7 +106,7 @@ impl InferCtx<'_> {
         span: &Span,
         parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
     ) {
-        let bound = self.store.peel_alias(bound);
+        let bound = self.store.unaliased(bound).into_type();
         if !self.store.is_interface(&bound) {
             return;
         }
@@ -234,8 +234,9 @@ impl InferCtx<'_> {
         ) else {
             return false;
         };
-        let is_parameter = |ty: &Type| matches!(store.peel_alias(ty), Type::Parameter(_));
-        let go_return = store.peel_alias(&go.return_type);
+        let is_parameter =
+            |ty: &Type| matches!(store.unaliased(ty).into_type(), Type::Parameter(_));
+        let go_return = store.unaliased(&go.return_type).into_type();
         let return_differs = is_parameter(&declared.return_type)
             && (go_return.is_result()
                 || go_return.is_option()
@@ -248,7 +249,7 @@ impl InferCtx<'_> {
                 .skip(1)
                 .zip(&go.params)
                 .any(|(declared, go)| {
-                    is_parameter(&declared.ty) && store.peel_alias(&go.ty).is_option()
+                    is_parameter(&declared.ty) && store.unaliased(&go.ty).into_type().is_option()
                 })
     }
 
@@ -284,7 +285,7 @@ impl InferCtx<'_> {
         span: &Span,
         methods: &Methods,
     ) -> Result<Option<ConformanceWitness>, Vec<InterfaceViolation>> {
-        let interface_ty = self.store.peel_alias(interface_ty);
+        let interface_ty = self.store.unaliased(interface_ty).into_type();
         let Type::Nominal {
             id: interface_qualified_id,
             ..
@@ -487,12 +488,12 @@ impl InferCtx<'_> {
         parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
     ) -> Result<(), Vec<InterfaceViolation>> {
         let store = self.store;
-        let peeled = store.peel_alias(ty);
+        let peeled = store.unaliased(ty).into_type();
         let value_is_ref = peeled.is_ref();
         if value_is_ref && peeled.is_writable() {
             return Ok(());
         }
-        let interface_ty = store.peel_alias(interface_ty);
+        let interface_ty = store.unaliased(interface_ty).into_type();
         let Some(interface_qualified_id) = interface_ty.get_qualified_id() else {
             return Ok(());
         };
@@ -613,7 +614,7 @@ impl InferCtx<'_> {
         if !store.is_reference(ty) {
             return false;
         }
-        let interface_ty = store.peel_alias(interface_ty);
+        let interface_ty = store.unaliased(interface_ty).into_type();
         if interface_ty.get_qualified_id().is_none() {
             return false;
         }
@@ -818,7 +819,7 @@ impl InferCtx<'_> {
                                 .scopes
                                 .bounds_on_param(parameter)
                                 .iter()
-                                .map(|bound| store.peel_alias(bound))
+                                .map(|bound| store.unaliased(bound).into_type())
                                 .collect();
                             let selected_requirement = supplying_requirement(
                                 &bounds,

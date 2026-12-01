@@ -42,7 +42,7 @@ pub fn check_unreachable_partial_err(expression: &Expression, ctx: &NodeCtx<'_>)
     let Some(callee_id) = resolved_callee(callee).filter(CalleeName::is_go) else {
         return;
     };
-    let ty = ctx.store.peel_alias(ty);
+    let ty = ctx.store.unaliased(ty).into_type();
     if !ty.is_partial() {
         return;
     }

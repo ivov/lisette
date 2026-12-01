@@ -86,8 +86,8 @@ impl EmitFacts<'_> {
             return (*slot).clone();
         }
         let mut layout = self.value_layout_with_declaration(ty, SlotOrigin::Lisette, declaration);
-        let declared = self.peel_alias(declaration);
-        let actual = self.peel_alias(ty);
+        let declared = self.unalias(declaration);
+        let actual = self.unalias(ty);
         let mut inner = &mut layout;
         while let ValueLayout::Named { underlying, .. } = inner {
             inner = underlying;
@@ -237,10 +237,10 @@ impl EmitFacts<'_> {
         declaration: Option<&Type>,
         abi: &CallableReturnAbi,
     ) -> ValueLayout {
-        let resolved = abi.lowered().map(|_| self.peel_alias(ty));
+        let resolved = abi.lowered().map(|_| self.unalias(ty));
         let declared = abi
             .lowered()
-            .and_then(|_| declaration.map(|ty| self.peel_alias(ty)));
+            .and_then(|_| declaration.map(|ty| self.unalias(ty)));
         let result = resolved.as_ref().unwrap_or(ty);
         let layout = declared.as_ref().or(declaration).map_or_else(
             || self.value_layout(result, origin),
@@ -274,7 +274,7 @@ impl EmitFacts<'_> {
             Some(slot) => {
                 self.target_layout_with_declaration(return_type, slot.origin, &slot.declared_type)
             }
-            None => self.value_layout(&self.peel_alias(return_type), SlotOrigin::Lisette),
+            None => self.value_layout(&self.unalias(return_type), SlotOrigin::Lisette),
         }
     }
 
@@ -284,7 +284,7 @@ impl EmitFacts<'_> {
         origin: SlotOrigin,
         declaration: &Type,
     ) -> ValueLayout {
-        self.value_layout_with_declaration(&self.peel_alias(ty), origin, declaration)
+        self.value_layout_with_declaration(&self.unalias(ty), origin, declaration)
     }
 
     pub(crate) fn value_layout_with_declaration(
@@ -311,7 +311,7 @@ impl EmitFacts<'_> {
             return self.value_layout_with_declaration(ty, origin, declaration);
         }
         let mut layout = self.value_layout_with_hint(ty, origin, Some(declaration));
-        self.refine_with_declaration(&mut layout, origin, &self.peel_alias(declaration));
+        self.refine_with_declaration(&mut layout, origin, &self.unalias(declaration));
         layout
     }
 
@@ -434,12 +434,12 @@ impl EmitFacts<'_> {
     }
 
     pub(crate) fn is_nullable_option(&self, ty: &Type) -> bool {
-        let ty = self.peel_alias(ty);
+        let ty = self.unalias(ty);
         ty.is_option() && self.is_nilable_go_type(&ty.ok_type())
     }
 
     pub(crate) fn target_value_layout(&self, ty: &Type) -> ValueLayout {
-        self.value_layout(&self.peel_alias(ty), SlotOrigin::Lisette)
+        self.value_layout(&self.unalias(ty), SlotOrigin::Lisette)
     }
 
     pub(crate) fn return_value_layout(
@@ -560,7 +560,7 @@ impl EmitFacts<'_> {
         let alias_declaration = self.function_alias_declaration(ty);
         let resolved_declaration = alias_declaration
             .clone()
-            .or_else(|| declaration.map(|ty| self.peel_alias(ty)));
+            .or_else(|| declaration.map(|ty| self.unalias(ty)));
         let alias_return = alias_declaration
             .as_ref()
             .and_then(Type::as_function_type)
@@ -573,7 +573,7 @@ impl EmitFacts<'_> {
         }
 
         let origin = self.function_type_origin(ty, origin);
-        let resolved = self.peel_alias(ty);
+        let resolved = self.unalias(ty);
         if resolved != *ty {
             let value_declaration = if alias_declaration.is_none() {
                 self.alias_declaration(ty)
@@ -620,7 +620,7 @@ impl EmitFacts<'_> {
     ) -> Option<ValueLayout> {
         self.alias_declaration(ty)?;
         let go_target = self.peel_go_alias(ty);
-        if go_target == *ty.unwrap_forall() || go_target == self.peel_alias(ty) {
+        if go_target == *ty.unwrap_forall() || go_target == self.unalias(ty) {
             return None;
         }
         Some(ValueLayout::Named {

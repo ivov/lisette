@@ -68,7 +68,7 @@ pub fn go_return_contract<'a>(
     hints: &[GoHint],
     lookup: impl Fn(&str) -> Option<&'a Definition>,
 ) -> GoReturnContract {
-    let ty = &types::peel_alias(ty, &lookup);
+    let ty = &types::unalias(ty, &lookup);
     if ty.is_partial() {
         return GoReturnContract::Partial;
     }
@@ -113,7 +113,7 @@ pub fn go_return_form<'a>(
     return_ty: &Type,
     lookup: impl Fn(&str) -> Option<&'a Definition>,
 ) -> GoReturnForm {
-    let peeled = types::peel_alias(return_ty, &lookup);
+    let peeled = types::unalias(return_ty, &lookup);
     let err_is_nilable = || {
         let err = peeled.err_type();
         types::is_prelude_error(&err, &lookup) || types::is_nilable_go_type(&err, &lookup)
@@ -243,7 +243,7 @@ pub fn go_boundary_converts_container<'a>(
         origin: SlotOrigin,
         lookup: &impl Fn(&str) -> Option<&'a Definition>,
     ) -> bool {
-        let ty = types::peel_alias(ty, lookup);
+        let ty = types::unalias(ty, lookup);
         if ty.is_option() {
             return go_option_representation(&ty, origin, lookup) != GoOptionRepresentation::Tagged;
         }

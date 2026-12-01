@@ -28,7 +28,9 @@ pub(crate) fn select_equalities(
                     _ => args.first(),
                 }
             {
-                let receiver_type = store.peel_alias(&receiver.get_type().strip_refs());
+                let receiver_type = store
+                    .unaliased(&receiver.get_type().strip_refs())
+                    .into_type();
                 let compares = match (method.as_str(), kind) {
                     ("equals", NativeTypeKind::Slice | NativeTypeKind::Map) => {
                         receiver_type.is_slice() || receiver_type.is_map()

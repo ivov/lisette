@@ -35,7 +35,7 @@ fn check_method(method: &Expression, store: &Store, sink: &LocalSink) {
     }
 
     let returns_string = matches!(
-        store.peel_alias(return_type),
+        store.unaliased(return_type).into_type(),
         Type::Simple(SimpleKind::String)
     );
     if params.len() == 1 && returns_string {

@@ -155,7 +155,7 @@ impl InferCtx<'_> {
             element_ty.clone()
         } else {
             let resolved = element_ty.resolve_in(&self.env);
-            demoted_from_writable = self.store.peel_alias(&resolved).is_writable();
+            demoted_from_writable = self.store.unaliased(&resolved).into_type().is_writable();
             self.store.demoted_at_binding(&resolved)
         };
 
@@ -360,7 +360,7 @@ impl InferCtx<'_> {
 
             IterableKind::Range(range) if range.has_start() && !iterable_ty_args.is_empty() => {
                 let elem_ty = &iterable_ty_args[0];
-                if !store.peeled(elem_ty).is_simple(SimpleKind::Int) && !elem_ty.is_variable() {
+                if !store.unaliased(elem_ty).is_simple(SimpleKind::Int) && !elem_ty.is_variable() {
                     self.sink
                         .push(diagnostics::infer::non_int_range_not_iterable(
                             elem_ty,

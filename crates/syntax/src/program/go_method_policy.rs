@@ -1,7 +1,7 @@
 use super::{Definition, DefinitionBody, InterfaceRequirement, interface_requirements};
 use super::{is_go_import, is_prelude_symbol};
 use crate::go_names::snake_to_camel;
-use crate::types::{Symbol, Type, peel_alias, unqualified_name};
+use crate::types::{Symbol, Type, unalias, unqualified_name};
 use std::collections::BTreeSet;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
@@ -132,7 +132,7 @@ pub fn interface_method_is_tagged<'a>(
     let Some(return_ty) = method_ty.unwrap_forall().get_function_ret() else {
         return false;
     };
-    let peeled = peel_alias(return_ty, lookup);
+    let peeled = unalias(return_ty, lookup);
     match &peeled {
         Type::Parameter(_) => true,
         Type::Nominal { params, .. } if peeled.is_option() || peeled.is_result() => {

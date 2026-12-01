@@ -24,7 +24,7 @@ use syntax::collections::DenseMap;
 use syntax::program::{
     CheckedBodies, CheckedBodiesBuilder, DotAccessResolution, PRELUDE_PACKAGE_ID, strip_go_prefix,
 };
-use syntax::types::{SubstitutionMap, Symbol, Type};
+use syntax::types::{SubstitutionMap, Symbol, Type, Unaliased};
 
 use crate::model::store::Store;
 use crate::task::type_env::TypeEnv;
@@ -71,14 +71,14 @@ impl<'a> FreezeFolder<'a> {
         self.package_id.is_some() && !self.mentions_unspellable_type.get()
     }
 
-    fn peel_alias(&self, ty: &Type) -> Type {
+    fn unaliased(&self, ty: &Type) -> Unaliased {
         self.store
-            .peel_alias_cached(ty, &mut self.alias_targets.borrow_mut())
+            .unaliased_cached(ty, &mut self.alias_targets.borrow_mut())
     }
 
     fn normalize_ref_aliases(&self, ty: &Type) -> Type {
         if matches!(ty, Type::Nominal { .. }) {
-            let peeled = self.peel_alias(ty);
+            let peeled = self.unaliased(ty).into_type();
             if peeled.is_ref() {
                 return self.normalize_ref_aliases(&peeled);
             }
@@ -91,7 +91,7 @@ impl<'a> FreezeFolder<'a> {
         match ty {
             Type::Nominal { id, .. } => {
                 if self.note_named_type(id) {
-                    let target = self.peel_alias(ty);
+                    let target = self.unaliased(ty).into_type();
                     mentions_ref_alias = target.is_ref();
                     if self.looks_for_unspellable_types() {
                         self.note_alias_target(&target, &mut vec![id.clone()]);
@@ -118,7 +118,7 @@ impl<'a> FreezeFolder<'a> {
             Type::Nominal { id, .. } => {
                 if self.note_named_type(id) && !expanding.contains(id) {
                     expanding.push(id.clone());
-                    self.note_alias_target(&self.peel_alias(ty), expanding);
+                    self.note_alias_target(&self.unaliased(ty).into_type(), expanding);
                     expanding.pop();
                 }
             }

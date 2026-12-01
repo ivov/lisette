@@ -14,8 +14,8 @@ use crate::ast::{
 };
 use crate::types;
 use crate::types::{
-    FunctionParameter, Symbol, Type, build_substitution_map, peel_alias, substitute,
-    type_args_match_params, unqualified_name,
+    FunctionParameter, Symbol, Type, build_substitution_map, substitute, type_args_match_params,
+    unalias, unqualified_name,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -255,7 +255,7 @@ impl Definition {
                 DefinitionBody::Struct {
                     fields: StructFields::Tuple(fields),
                     ..
-                } if peel_alias(&fields[0].ty, lookup).is_ref()
+                } if unalias(&fields[0].ty, lookup).is_ref()
             )
     }
 
@@ -747,7 +747,7 @@ where
     ) where
         F: Copy + Fn(&str) -> Option<&'d Definition>,
     {
-        let resolved = peel_alias(interface_ty, lookup);
+        let resolved = unalias(interface_ty, lookup);
         let Type::Nominal { id, params, .. } = &resolved else {
             return;
         };
@@ -815,7 +815,7 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     let definition = lookup(owner)?;
-    let type_args = match peel_alias(ty, &lookup) {
+    let type_args = match unalias(ty, &lookup) {
         Type::Nominal { params, .. } => params,
         _ => Vec::new(),
     };
@@ -974,7 +974,7 @@ where
             .unwrap_or_default();
 
         if lookup(&qualified_name).is_some_and(Definition::is_transparent_type_alias) {
-            let underlying = peel_alias(&stripped, lookup);
+            let underlying = unalias(&stripped, lookup);
             if underlying != stripped {
                 for (name, method) in collect(&underlying, trait_bounds, lookup, visited) {
                     methods.insert_if_absent(name, method);
@@ -1066,7 +1066,7 @@ where
             .cloned();
 
         if lookup(&qualified_name).is_some_and(Definition::is_transparent_type_alias) {
-            let underlying = peel_alias(&stripped, lookup);
+            let underlying = unalias(&stripped, lookup);
             if underlying != stripped {
                 let inherited = collect(&underlying, trait_bounds, lookup, visited, wanted);
                 return own.or(inherited);
@@ -1110,7 +1110,7 @@ where
         }
 
         if lookup(&qualified_name).is_some_and(Definition::is_transparent_type_alias) {
-            let underlying = peel_alias(&stripped, lookup);
+            let underlying = unalias(&stripped, lookup);
             if underlying != stripped {
                 return collect(&underlying, lookup, visited);
             }

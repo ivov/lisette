@@ -102,7 +102,7 @@ impl InferCtx<'_> {
         // Opaque types (e.g., Go's sync.WaitGroup) can be zero-value instantiated
         // with T{} even though they have no struct definition.
         if let Some(qualified_name) = self.lookup_qualified_name(store, &literal.name)
-            && let Some(qualified_name) = store.peel_alias_name(&qualified_name)
+            && let Some(qualified_name) = store.unaliased_name(&qualified_name)
             && let Some(Definition {
                 ty: alias_ty,
                 body:
@@ -234,7 +234,7 @@ impl InferCtx<'_> {
         let alias_ty = alias_ty.clone();
         let is_opaque = matches!(alias, AliasKind::Opaque(_));
 
-        let underlying = (!is_opaque).then(|| store.peel_alias(&alias_ty));
+        let underlying = (!is_opaque).then(|| store.unaliased(&alias_ty).into_type());
         let Some(Type::Nominal { id: struct_id, .. }) = &underlying else {
             return None;
         };
@@ -285,7 +285,7 @@ impl InferCtx<'_> {
         };
         let via_alias = alias_generics.is_empty();
         let alias_ty = alias_ty.clone();
-        let underlying = store.peel_alias(&alias_ty);
+        let underlying = store.unaliased(&alias_ty).into_type();
         let Type::Nominal { id: enum_id, .. } = &underlying else {
             return None;
         };
@@ -296,7 +296,7 @@ impl InferCtx<'_> {
         let variant_fields: Vec<_> = variant.fields.iter().cloned().collect();
 
         let (instantiated_ty, mut map) = self.instantiate(&alias_ty);
-        let instantiated_target = store.peel_alias(&instantiated_ty);
+        let instantiated_target = store.unaliased(&instantiated_ty).into_type();
         let enum_ty = match instantiated_target {
             Type::Function(f) => (*f.return_type).clone(),
             other => other,

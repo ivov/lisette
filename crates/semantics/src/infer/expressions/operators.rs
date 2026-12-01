@@ -156,7 +156,7 @@ impl InferCtx<'_> {
                         // A Lisette rule, so a newtype such as `fs.FileMode` stays exempt.
                         let unsigned = self
                             .store
-                            .peeled(&resolved)
+                            .unaliased(&resolved)
                             .simple_kind()
                             .is_some_and(SimpleKind::is_unsigned_int);
                         if unsigned && !is_literal {
@@ -927,7 +927,7 @@ impl InferCtx<'_> {
 
     fn report_named_type_boundary(&mut self, left: &Type, right: &Type, span: Span) -> bool {
         let store = self.store;
-        if left == right || store.peel_alias(left) == store.peel_alias(right) {
+        if left == right || store.unaliased(left) == store.unaliased(right) {
             return false;
         }
         let left_is_defined_type = is_nominal_defined_type(left, store);
@@ -998,8 +998,7 @@ impl InferCtx<'_> {
             (false, false) => None,
 
             (true, true)
-                if left_ty == right_ty
-                    || store.peel_alias(left_ty) == store.peel_alias(right_ty) =>
+                if left_ty == right_ty || store.unaliased(left_ty) == store.unaliased(right_ty) =>
             {
                 Some((left_ty.clone(), None))
             }
@@ -1370,11 +1369,11 @@ fn literal_can_adapt_to(kind: &LiteralKind, target: &Type, store: &Store) -> boo
 }
 
 fn operand_needs_conversion(operand: &Type, alias: &Type, store: &Store) -> bool {
-    store.peel_alias(operand) != store.peel_alias(alias)
+    store.unaliased(operand) != store.unaliased(alias)
 }
 
 fn is_nominal_defined_type(ty: &Type, store: &Store) -> bool {
-    matches!(store.peel_alias(ty), Type::Nominal { id, .. } if store.is_nominal_defined_type(id.as_str()))
+    matches!(store.unaliased(ty).into_type(), Type::Nominal { id, .. } if store.is_nominal_defined_type(id.as_str()))
 }
 
 fn is_plain_numeric_primitive(ty: &Type, store: &Store) -> bool {

@@ -95,7 +95,7 @@ impl InferCtx<'_> {
             return;
         }
 
-        if store.peel_alias(&source_ty) == store.peel_alias(&target_ty) {
+        if store.unaliased(&source_ty) == store.unaliased(&target_ty) {
             return;
         }
 
@@ -113,8 +113,8 @@ impl InferCtx<'_> {
             return;
         }
 
-        if store.peel_alias_deep(&store.peel_underlying(&source_ty))
-            == store.peel_alias_deep(&store.peel_underlying(&target_ty))
+        if store.unalias_deep(&store.peel_underlying(&source_ty))
+            == store.unalias_deep(&store.peel_underlying(&target_ty))
         {
             return;
         }
@@ -122,7 +122,7 @@ impl InferCtx<'_> {
         // Concrete type -> interface: allowed if source satisfies the interface.
         // Used for explicit coercion before wrapping in generic containers,
         // e.g. `Some(my_dog as Animal)` to get `Option<Animal>`.
-        let peeled_target = store.peel_alias(&target_ty);
+        let peeled_target = store.unaliased(&target_ty).into_type();
         if let Type::Nominal { id, .. } = &peeled_target
             && store.get_interface(id).is_some()
         {

@@ -100,7 +100,8 @@ fn check_non_constant_format(
     };
     if !ctx
         .store
-        .peel_alias(&format_argument.get_type())
+        .unaliased(&format_argument.get_type())
+        .into_type()
         .is_string()
     {
         return;

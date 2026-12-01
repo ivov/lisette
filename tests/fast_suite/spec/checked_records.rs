@@ -2,7 +2,7 @@ use crate::_harness::infer::for_each_expression;
 use crate::_harness::pipeline::{InferenceResult, TestPipeline};
 use syntax::ast::{Expression, Pattern};
 use syntax::program::{Adaptation, CallOperation, InterfaceConversion};
-use syntax::types::{IterableKind, RangeKind, peel_alias, unqualified_name};
+use syntax::types::{IterableKind, RangeKind, unalias, unqualified_name};
 
 fn check(source: &str) -> InferenceResult {
     let result = TestPipeline::new(source).compile().run_inference();
@@ -534,7 +534,7 @@ fn total() -> int {
 "#,
     );
     let block = find(&result.ast, &|e| matches!(e, Expression::TryBlock { .. }));
-    let peeled = peel_alias(&block.get_type(), |id| result.definitions.get(id));
+    let peeled = unalias(&block.get_type(), |id| result.definitions.get(id));
     assert_eq!(peeled.ok_type().to_string(), "int", "{peeled}");
 }
 

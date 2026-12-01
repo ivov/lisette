@@ -14,7 +14,7 @@ use syntax::program::{
     method_for_type, methods_for_type, type_has_any_method,
 };
 use syntax::types;
-use syntax::types::{AliasPeeled, CompoundKind, SimpleKind, Symbol, Type};
+use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
 
 pub use crate::model::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
 pub use syntax::ENTRY_PACKAGE_ID;
@@ -316,7 +316,7 @@ impl Store {
     }
 
     pub fn deep_struct_kind(&self, ty: &Type) -> Option<StructKind> {
-        self.struct_kind(self.peel_alias(ty).get_qualified_id()?)
+        self.struct_kind(self.unaliased(ty).into_type().get_qualified_id()?)
     }
 
     pub(crate) fn get_type(&self, qualified_name: &str) -> Option<&Type> {
@@ -351,14 +351,6 @@ impl Store {
         types::partial_ok_is_nilable(ty, |id| self.get_definition(id))
     }
 
-    pub fn peel_alias(&self, ty: &Type) -> Type {
-        types::peel_alias(ty, |id| self.get_definition(id))
-    }
-
-    pub fn peel_alias_cached(&self, ty: &Type, aliases: &mut FxHashMap<Type, Type>) -> Type {
-        types::peel_alias_cached(ty, |id| self.get_definition(id), aliases)
-    }
-
     pub fn receiver_generic_context(&self, receiver_ty: &Type) -> Vec<(EcoString, Vec<Type>)> {
         let stripped = receiver_ty.strip_refs();
         let Type::Nominal { id, params, .. } = &stripped else {
@@ -390,18 +382,6 @@ impl Store {
 
     pub fn receiver_shape(&self, ty: &Type) -> Type {
         types::receiver_shape(ty, |id| self.get_definition(id))
-    }
-
-    pub fn peeled(&self, ty: &Type) -> AliasPeeled {
-        types::peel_alias_view(ty, |id| self.get_definition(id))
-    }
-
-    /// The nominal type a definition names once its type aliases are peeled.
-    pub fn peel_alias_name(&self, qualified_name: &str) -> Option<Symbol> {
-        match self.peel_alias(&self.get_definition(qualified_name)?.ty) {
-            Type::Nominal { id, .. } => Some(id),
-            _ => None,
-        }
     }
 
     pub fn underlying_type(&self, ty: &Type) -> Option<Type> {
@@ -507,7 +487,7 @@ impl Store {
                     params: params.clone(),
                     writable: false,
                 };
-                let peeled = self.peel_alias(&cleared);
+                let peeled = self.unaliased(&cleared).into_type();
                 if peeled == cleared {
                     return cleared;
                 }
@@ -560,7 +540,7 @@ impl Store {
                         .collect();
                 }
             }
-            Type::Nominal { .. } if self.peel_alias_cached(ty, aliases).is_never() => {
+            Type::Nominal { .. } if self.unaliased_cached(ty, aliases).into_type().is_never() => {
                 return Type::Never;
             }
             Type::Nominal { id, writable, .. } => {
@@ -609,47 +589,7 @@ impl Store {
             Type::Forall { body, .. } => body,
             other => other,
         };
-        self.get_definition(self.peel_alias(ty).get_qualified_id()?)
-    }
-
-    pub(crate) fn peel_alias_deep(&self, ty: &Type) -> Type {
-        match self.peel_alias(ty) {
-            Type::Compound {
-                kind,
-                args,
-                writable,
-            } => Type::qualified_compound(
-                kind,
-                args.iter().map(|a| self.peel_alias_deep(a)).collect(),
-                writable,
-            ),
-            Type::Tuple(elements) => {
-                Type::Tuple(elements.iter().map(|e| self.peel_alias_deep(e)).collect())
-            }
-            Type::Array { length, element } => Type::Array {
-                length,
-                element: Box::new(self.peel_alias_deep(&element)),
-            },
-            Type::Nominal {
-                id,
-                params,
-                writable,
-            } => Type::Nominal {
-                id,
-                params: params.iter().map(|p| self.peel_alias_deep(p)).collect(),
-                writable,
-            },
-            Type::Function(f) => {
-                let new_params = f
-                    .params
-                    .iter()
-                    .map(|p| p.with_type(self.peel_alias_deep(&p.ty)))
-                    .collect();
-                let new_return = Box::new(self.peel_alias_deep(&f.return_type));
-                f.rebuild(new_params, f.bounds.clone(), new_return)
-            }
-            other => other,
-        }
+        self.get_definition(self.unaliased(ty).into_type().get_qualified_id()?)
     }
 
     pub fn get_own_methods(&self, qualified_name: &str) -> Option<&Methods> {
@@ -671,7 +611,7 @@ impl Store {
     }
 
     pub fn is_interpolatable(&self, ty: &Type) -> bool {
-        let peeled = self.peel_alias(ty);
+        let peeled = self.unaliased(ty).into_type();
         let Type::Nominal { id, .. } = &peeled else {
             return true;
         };
@@ -711,10 +651,11 @@ impl Store {
             return false;
         };
         ["string", "String"].iter().any(|name| {
-            methods
-                .get(*name)
-                .is_some_and(|method| method.ty.is_stringer_signature(|ty| self.peel_alias(ty)))
-                && !definition.is_ufcs_method(name)
+            methods.get(*name).is_some_and(|method| {
+                method
+                    .ty
+                    .is_stringer_signature(|ty| self.unaliased(ty).into_type())
+            }) && !definition.is_ufcs_method(name)
         })
     }
 
@@ -1117,7 +1058,7 @@ mod closed_domain_tests {
         };
 
         assert_eq!(store.underlying_type(&occurrence), Some(expected.clone()));
-        assert_eq!(store.peel_alias(&occurrence), expected);
+        assert_eq!(store.unaliased(&occurrence).into_type(), expected);
     }
 
     #[test]
@@ -1154,7 +1095,7 @@ mod closed_domain_tests {
             writable: true,
         };
         let expected = Type::qualified_compound(CompoundKind::Slice, vec![Type::int()], true);
-        assert_eq!(store.peel_alias(&writable_occurrence), expected);
+        assert_eq!(store.unaliased(&writable_occurrence).into_type(), expected);
         assert_eq!(store.underlying_type(&writable_occurrence), Some(expected));
 
         let plain_occurrence = Type::Nominal {
@@ -1162,7 +1103,7 @@ mod closed_domain_tests {
             params: vec![],
             writable: false,
         };
-        assert!(!store.peel_alias(&plain_occurrence).is_writable());
+        assert!(!store.unaliased(&plain_occurrence).into_type().is_writable());
     }
 
     #[test]
@@ -1371,7 +1312,7 @@ mod closed_domain_tests {
             writable: true,
         };
         let expected = Type::qualified_compound(CompoundKind::Slice, vec![writable_arg], true);
-        assert_eq!(store.peel_alias(&occurrence), expected);
+        assert_eq!(store.unaliased(&occurrence).into_type(), expected);
     }
 
     #[test]

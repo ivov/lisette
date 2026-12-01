@@ -26,8 +26,8 @@ impl InferCtx<'_> {
         declared_ty: &Type,
         span: Span,
     ) {
-        let declared = self.store.peel_alias(declared_ty);
-        let constructed = self.store.peel_alias(constructed_ty);
+        let declared = self.store.unaliased(declared_ty).into_type();
+        let constructed = self.store.unaliased(constructed_ty).into_type();
         if declared.get_qualified_id().is_some()
             && declared.get_qualified_id() == constructed.get_qualified_id()
             && !declared.has_unbound_variables()

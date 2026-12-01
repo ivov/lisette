@@ -84,7 +84,7 @@ fn tree_has_compiled_source(dir: &Path) -> bool {
 
 /// Extract the constructor type name, unwrapping `Ref<T>` and peeling aliases.
 pub(crate) fn type_name(ty: &Type, snapshot: &AnalysisSnapshot) -> Option<String> {
-    let resolved = types::peel_alias(ty, |id| snapshot.definitions().get(id));
+    let resolved = types::unalias(ty, |id| snapshot.definitions().get(id));
     match &resolved {
         Type::Nominal { id, .. } => Some(id.to_string()),
         Type::Compound {

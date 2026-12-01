@@ -89,7 +89,7 @@ impl InferCtx<'_> {
                         diagnostics::infer::unknown_native_static(native, &member, span)
                     });
             } else {
-                let target = store.peel_alias(&def.ty);
+                let target = store.unaliased(&def.ty).into_type();
                 let type_name = if let Type::Nominal { id, .. } = &target {
                     unqualified_name(id).to_string()
                 } else {
@@ -175,7 +175,7 @@ impl InferCtx<'_> {
         if !generics.is_empty() {
             return None;
         }
-        match store.peel_alias(&definition.ty) {
+        match store.unaliased(&definition.ty).into_type() {
             Type::Nominal { id, params, .. }
                 if params.is_empty() && id.as_str() != qualified_root =>
             {

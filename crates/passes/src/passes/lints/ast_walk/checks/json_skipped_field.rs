@@ -97,7 +97,7 @@ fn entry_point(callee: &Expression) -> Option<(usize, JsonDirection)> {
 }
 
 fn record_id(store: &Store, ty: &Type) -> Option<Symbol> {
-    match store.peel_alias(ty) {
+    match store.unaliased(ty).into_type() {
         Type::Nominal { id, .. } => Some(id),
         Type::Compound {
             kind: CompoundKind::Ref,

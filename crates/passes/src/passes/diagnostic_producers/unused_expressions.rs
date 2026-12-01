@@ -545,7 +545,7 @@ fn emit_unused_at_leaf(leaf: &Expression, file: &FileContext, facts: &mut Vec<Li
         return;
     }
     let is_literal = is_literal_or_negated_literal(leaf);
-    let ty = file.store.peel_alias(&leaf.get_type());
+    let ty = file.store.unaliased(&leaf.get_type()).into_type();
     let mut allowed_lints = callee_allowed_lints(leaf, file.package_id, file.store);
     if is_channel_send(leaf, file.store) {
         allowed_lints.push("unused_value".to_string());
@@ -602,7 +602,7 @@ fn check_discarded_tail(
 ) {
     let unwrapped = item.unwrap_parens();
     let reported_ty = get_call_return_type(unwrapped).unwrap_or_else(|| unwrapped.get_type());
-    let peeled_ty = file.store.peel_alias(&reported_ty);
+    let peeled_ty = file.store.unaliased(&reported_ty).into_type();
 
     let kind = if peeled_ty.is_result() {
         MismatchedTailKind::Result
@@ -778,7 +778,7 @@ fn is_channel_send(expression: &Expression, store: &Store) -> bool {
     if member != "send" || args.len() != 1 {
         return false;
     }
-    let resolved = store.peeled(&receiver.get_type().strip_refs());
+    let resolved = store.unaliased(&receiver.get_type().strip_refs());
     matches!(
         resolved.compound_kind(),
         Some(CompoundKind::Channel | CompoundKind::Sender)

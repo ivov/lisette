@@ -190,3 +190,50 @@ fn error_tokens_come_from_reported_diagnostics() {
         "only the diagnostic sink and the parser can create an `ErrorReported` token"
     );
 }
+
+fn calls_free_function(source: &str, name: &str) -> bool {
+    source.match_indices(&format!("{name}(")).any(|(index, _)| {
+        let before = source[..index].trim_end_matches(char::is_whitespace);
+        let previous = source[..index].chars().next_back();
+        !before.ends_with("fn")
+            && previous.is_none_or(|character| {
+                character != '.' && character != '_' && !character.is_alphanumeric()
+            })
+    })
+}
+
+#[test]
+fn only_types_alias_removes_aliases_in_semantics() {
+    let semantics = concat!(env!("CARGO_MANIFEST_DIR"), "/../crates/semantics/src");
+    let mut callers = BTreeSet::new();
+    let mut pending = vec![PathBuf::from(semantics)];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|extension| extension != "rs") {
+                continue;
+            }
+            let source = fs::read_to_string(&path).unwrap();
+            if ["unalias", "unaliased", "unaliased_cached"]
+                .iter()
+                .any(|name| calls_free_function(&source, name))
+            {
+                let relative = path.strip_prefix(semantics).unwrap();
+                callers.insert(relative.to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    let expected: BTreeSet<String> = ["types/alias.rs", "types/promotion.rs"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(
+        callers, expected,
+        "semantics removes aliases only through `Store::unaliased` in `types::alias`, which gives an `Unaliased`"
+    );
+}

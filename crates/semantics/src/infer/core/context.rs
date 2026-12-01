@@ -438,7 +438,7 @@ pub struct InferCtx<'a> {
 impl<'a> InferCtx<'a> {
     /// Resolve inference variables before following the outer alias chain.
     pub(crate) fn peel_resolved(&self, ty: &Type) -> Type {
-        self.store.peel_alias(&ty.resolve_in(&self.env))
+        self.store.unaliased(&ty.resolve_in(&self.env)).into_type()
     }
 
     pub fn new(state: &'a mut TaskState, store: &'a Store) -> Self {

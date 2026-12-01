@@ -713,7 +713,7 @@ impl InferCtx<'_> {
         match &definition.body {
             DefinitionBody::Struct { .. } => Some(definition),
             DefinitionBody::TypeAlias { .. } => {
-                let underlying = store.peel_alias(&definition.ty);
+                let underlying = store.unaliased(&definition.ty).into_type();
                 let Type::Nominal { id, .. } = underlying else {
                     return None;
                 };
@@ -1066,7 +1066,7 @@ impl InferCtx<'_> {
                 });
         };
         let qualified_name = store
-            .peel_alias_name(&qualified_name)
+            .unaliased_name(&qualified_name)
             .map_or(qualified_name, Into::into);
         let Some(Definition {
             ty: struct_forall_ty,
@@ -1348,7 +1348,7 @@ impl InferCtx<'_> {
         let DefinitionBody::TypeAlias { .. } = &def.body else {
             return None;
         };
-        let underlying = store.peel_alias(&def.ty);
+        let underlying = store.unaliased(&def.ty).into_type();
 
         if let Type::Nominal { id: enum_id, .. } = &underlying
             && let Some(variant) = store.variant_of(enum_id.as_str(), variant_name)

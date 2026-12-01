@@ -418,7 +418,7 @@ impl<'a> Graph<'a> {
     ) {
         let (owner, member) = definition.rsplit_once('.').unwrap_or(("", definition));
         let function = self.functions.get(definition).or_else(|| {
-            let owner = self.store.peel_alias_name(owner)?;
+            let owner = self.store.unaliased_name(owner)?;
             self.functions.get(owner.with_segment(member).as_eco())
         });
         let Some(&target) = function.and_then(|function| function.get(parameter)) else {

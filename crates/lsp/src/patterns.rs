@@ -132,7 +132,7 @@ pub(crate) fn get_pattern_element_type(
 }
 
 fn pattern_type_args(snapshot: &AnalysisSnapshot, ty: &Type) -> Vec<Type> {
-    match types::peel_alias(ty, |id| snapshot.definitions().get(id)) {
+    match types::unalias(ty, |id| snapshot.definitions().get(id)) {
         Type::Nominal { params, .. } => params,
         _ => vec![],
     }

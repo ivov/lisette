@@ -22,8 +22,8 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
 
     for obligation in obligations {
         // Frozen facts may come from workers with different type-variable tables.
-        let argument = store.peel_alias(&obligation.argument);
-        let required = store.peel_alias(&obligation.required);
+        let argument = store.unaliased(&obligation.argument).into_type();
+        let required = store.unaliased(&obligation.required).into_type();
         let key = (obligation.span, argument.clone(), required.clone());
         let builtin = required
             .get_qualified_id()

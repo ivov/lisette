@@ -51,8 +51,10 @@ impl<'a> NodeCtx<'a> {
         }
     }
 
-    pub fn peel_alias(&mut self, ty: &Type) -> Type {
-        self.store.peel_alias_cached(ty, &mut self.alias_targets)
+    pub fn unalias(&mut self, ty: &Type) -> Type {
+        self.store
+            .unaliased_cached(ty, &mut self.alias_targets)
+            .into_type()
     }
 
     pub fn record_local_constant(&mut self, expression: &Expression) {

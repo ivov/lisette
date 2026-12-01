@@ -181,7 +181,7 @@ fn flag_setting(arguments: &[AttributeArg], name: &str) -> Option<bool> {
 fn never_empty_type(ctx: &NodeCtx, ty: &Type, omitzero: Option<bool>) -> Option<NeverEmptyType> {
     // Emit writes `omitzero` in place of `omitempty` for a directly `Option`
     // field, unless the tag turns `omitzero` off.
-    if omitzero != Some(false) && ctx.store.peel_alias(ty).is_option() {
+    if omitzero != Some(false) && ctx.store.unaliased(ty).into_type().is_option() {
         return None;
     }
     match ctx.store.peel_underlying(ty) {

@@ -583,12 +583,12 @@ fn types_equal_with(
     vars: &mut VarBijection,
 ) -> bool {
     let resolved1 = if matches!(t1, Type::Nominal { .. }) {
-        types::peel_alias(t1, |id| definitions.get(id))
+        types::unalias(t1, |id| definitions.get(id))
     } else {
         t1.clone()
     };
     let resolved2 = if matches!(t2, Type::Nominal { .. }) {
-        types::peel_alias(t2, |id| definitions.get(id))
+        types::unalias(t2, |id| definitions.get(id))
     } else {
         t2.clone()
     };

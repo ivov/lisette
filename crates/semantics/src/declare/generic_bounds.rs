@@ -65,7 +65,9 @@ impl Declarer<'_> {
         bound: &Annotation,
         span: &Span,
     ) -> Type {
-        let resolved = store.peel_alias(&self.convert_bound_to_type(store, bound, span));
+        let resolved = store
+            .unaliased(&self.convert_bound_to_type(store, bound, span))
+            .into_type();
         if self.is_lis(store) && store.contains_unknown(&resolved) {
             self.sink
                 .push(diagnostics::infer::unknown_in_bound_position(
@@ -162,7 +164,7 @@ impl Declarer<'_> {
             if required.get_qualified_id() == Some(referenced_id) || required.contains_error() {
                 continue;
             }
-            let resolved_required = store.peel_alias(&required);
+            let resolved_required = store.unaliased(&required).into_type();
             if let Some(required_id) = resolved_required.get_qualified_id()
                 && store.get_interface(required_id).is_some()
                 && !interface_requires_methods(store, required_id)
@@ -177,7 +179,9 @@ impl Declarer<'_> {
             {
                 continue;
             }
-            let argument = store.peel_alias(&applied.argument.resolve_in(&self.env));
+            let argument = store
+                .unaliased(&applied.argument.resolve_in(&self.env))
+                .into_type();
             if let Type::Parameter(parameter_name) = &argument {
                 let Some(parameter_bounds) = self.parameter_bounds(parameter_name, own_generics)
                 else {

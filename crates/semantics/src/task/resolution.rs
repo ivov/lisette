@@ -273,7 +273,7 @@ impl TaskState {
 
         // Type alias to tuple struct should return constructor type.
         if let DefinitionBody::TypeAlias { .. } = &definition.body {
-            let underlying = store.peel_alias(&definition.ty);
+            let underlying = store.unaliased(&definition.ty).into_type();
             if let Type::Nominal { id, .. } = &underlying
                 && let Some(constructor_ty) = store
                     .get_definition(id)
@@ -406,7 +406,7 @@ impl TaskState {
             MethodSource::Bounds(bounds) => bounds.iter().rev().find_map(|bound| {
                 Some(MethodSelection {
                     method: store.get_method_for_type(bound, name)?,
-                    bound: Some(store.peel_alias(bound)),
+                    bound: Some(store.unaliased(bound).into_type()),
                     owner_arguments: SubstitutionMap::default(),
                 })
             }),
@@ -431,7 +431,7 @@ impl TaskState {
         ) {
             return MethodSource::None;
         }
-        let peeled = store.peel_alias(&resolved);
+        let peeled = store.unaliased(&resolved).into_type();
         if let Type::Nominal { id, .. } = &peeled
             && store.get_interface(id).is_some()
         {

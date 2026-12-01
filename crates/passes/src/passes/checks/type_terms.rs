@@ -94,7 +94,12 @@ fn check_reference(
         let function = expression
             .as_dotted_path()
             .unwrap_or_else(|| unqualified_name(name).to_string());
-        if call_span.is_none() && store.peel_alias(argument).has_unbound_variables() {
+        if call_span.is_none()
+            && store
+                .unaliased(argument)
+                .into_type()
+                .has_unbound_variables()
+        {
             sink.push(diagnostics::infer::cannot_infer_bounded_function_reference(
                 &function,
                 &constraint.parameter,
@@ -108,7 +113,7 @@ fn check_reference(
         }
         sink.push(diagnostics::infer::type_outside_constraint(
             &argument.without_permissions().to_string(),
-            matches!(store.peel_alias(argument), Type::Parameter(_)),
+            matches!(store.unaliased(argument).into_type(), Type::Parameter(_)),
             &constraint.parameter,
             &function,
             &constraint.display_terms(),
@@ -118,7 +123,7 @@ fn check_reference(
 }
 
 fn satisfies(store: &Store, argument: &Type, constraint: &GoTypeTerms, scope: &[&Generic]) -> bool {
-    let argument = store.peel_alias(argument);
+    let argument = store.unaliased(argument).into_type();
     if argument.is_variable() || argument.contains_error() {
         return true;
     }
@@ -159,7 +164,10 @@ fn includes(store: &Store, term: &GoTypeTerm, argument: &Type) -> bool {
 }
 
 fn identical(store: &Store, left: &Type, right: &Type) -> bool {
-    match (store.peel_alias(left), store.peel_alias(right)) {
+    match (
+        store.unaliased(left).into_type(),
+        store.unaliased(right).into_type(),
+    ) {
         (Type::Simple(left), Type::Simple(right)) => go_kind(left) == go_kind(right),
         (
             Type::Compound {

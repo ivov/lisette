@@ -40,7 +40,9 @@ fn check_lambda(expression: &Expression, ctx: &NodeCtx) {
         return;
     };
     let is_interface = ctx.store.resolves_to_unknown(result)
-        || ctx.store.is_interface(&ctx.store.peel_alias(result));
+        || ctx
+            .store
+            .is_interface(&ctx.store.unaliased(result).into_type());
     if !is_interface {
         return;
     }

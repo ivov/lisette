@@ -251,7 +251,7 @@ where
                     continue;
                 }
                 let field_ty = instantiate_field(&entry.ty, &field.ty, lookup);
-                let resolved_field = types::peel_alias(&field_ty, lookup);
+                let resolved_field = types::unalias(&field_ty, lookup);
                 let (target, is_pointer) = deref_once(&resolved_field);
                 if let Some(child) = nominal_entry(
                     target,

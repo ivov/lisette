@@ -26,7 +26,7 @@ impl<'a> NormalizationContext<'a> {
         let interface = self
             .scrutinee_type
             .as_ref()
-            .map(|ty| self.store.peel_alias(ty))
+            .map(|ty| self.store.unaliased(ty).into_type())
             .filter(|ty| self.store.is_interface(ty));
         match interface {
             Some(interface) => Position::Interface(interface),

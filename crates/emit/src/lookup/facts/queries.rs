@@ -188,7 +188,7 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn is_clone_container(&self, ty: &Type) -> bool {
         matches!(
-            self.peel_alias(ty),
+            self.unalias(ty),
             Type::Compound {
                 kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map,
                 ..
@@ -201,15 +201,15 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn fallible(&self, ty: &Type) -> Option<Fallible> {
-        Fallible::from_type(&self.peel_alias(ty))
+        Fallible::from_type(&self.unalias(ty))
     }
 
     pub(crate) fn dereference_refs(&self, ty: &Type, mut value: GoExpression) -> GoExpression {
-        let mut current = self.peel_alias(ty);
+        let mut current = self.unalias(ty);
         while current.is_ref() {
             value = GoExpression::dereference(value);
             let pointee = current.inner().expect("Ref<T> must have inner");
-            current = self.peel_alias(&pointee);
+            current = self.unalias(&pointee);
         }
         value
     }
@@ -226,7 +226,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn has_go_value_receiver(&self, receiver_ty: &Type, method: &str) -> bool {
-        let receiver_ty = self.peel_alias(&receiver_ty.strip_refs());
+        let receiver_ty = self.unalias(&receiver_ty.strip_refs());
         receiver_ty
             .nominal_id()
             .filter(|owner| is_go_import(owner))
@@ -236,7 +236,7 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn has_stringer_signature(&self, id: &Symbol, method_name: &str) -> bool {
         self.method(id, method_name)
-            .is_some_and(|method| method.ty.is_stringer_signature(|ty| self.peel_alias(ty)))
+            .is_some_and(|method| method.ty.is_stringer_signature(|ty| self.unalias(ty)))
             && self.emits_go_method(id, method_name)
     }
 
@@ -249,7 +249,7 @@ impl<'a> EmitFacts<'a> {
             return None;
         };
         let constructor = constructor_fields(id, None, &stripped, self.type_query_lookup())?;
-        let Type::Nominal { id: owner, .. } = self.peel_alias(&stripped) else {
+        let Type::Nominal { id: owner, .. } = self.unalias(&stripped) else {
             return None;
         };
         let substitutions = build_substitution_map(constructor.generics, &constructor.type_args);
@@ -270,7 +270,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn short_declaration_keeps_type(&self, ty: &Type) -> bool {
-        let peeled = self.peel_alias(ty);
+        let peeled = self.unalias(ty);
         !self.is_go_named_function_type(ty)
             && !self.is_interface_or_unknown(&peeled)
             && !(matches!(peeled, Type::Nominal { .. })

@@ -157,7 +157,7 @@ impl InferCtx<'_> {
             _ if r1_unknown.is_some() => {
                 if r1_unknown == Some(true)
                     && !matches!(r2, Type::Never | Type::Error(_))
-                    && !store.peel_alias(&r2).is_writable()
+                    && !store.unaliased(&r2).into_type().is_writable()
                 {
                     Err(UnifyError::QualifierMismatch)
                 } else {
@@ -339,7 +339,7 @@ impl InferCtx<'_> {
         if !self.is_transparent_alias(ty) {
             return None;
         }
-        let peeled = self.store.peel_alias(ty);
+        let peeled = self.store.unaliased(ty).into_type();
         peeled.is_unknown().then(|| peeled.is_writable())
     }
 
@@ -402,11 +402,16 @@ impl InferCtx<'_> {
 
         if symbol1 != symbol2 {
             let aliases_interface = |ty: &Type| {
-                self.is_transparent_alias(ty) && store.is_interface(&store.peel_alias(ty))
+                self.is_transparent_alias(ty)
+                    && store.is_interface(&store.unaliased(ty).into_type())
             };
             if (aliases_interface(t1) || aliases_interface(t2))
                 && self
-                    .try_unify(&store.peel_alias(t1), &store.peel_alias(t2), span)
+                    .try_unify(
+                        &store.unaliased(t1).into_type(),
+                        &store.unaliased(t2).into_type(),
+                        span,
+                    )
                     .is_ok()
             {
                 return Ok(());

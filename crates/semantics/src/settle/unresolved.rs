@@ -165,7 +165,7 @@ pub(crate) fn report_deferred_checks(store: &Store, checks: &DeferredChecks, sin
         }
     }
     for check in slice_makes {
-        let slice_ty = store.peel_alias(&check.ty);
+        let slice_ty = store.unaliased(&check.ty).into_type();
         let Some((CompoundKind::Slice, args)) = slice_ty.as_compound() else {
             continue;
         };

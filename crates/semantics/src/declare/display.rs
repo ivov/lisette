@@ -87,7 +87,10 @@ impl Declarer<'_> {
                     ));
                 return;
             }
-            if user_ty.ty.is_stringer_signature(|ty| store.peel_alias(ty)) {
+            if user_ty
+                .ty
+                .is_stringer_signature(|ty| store.unaliased(ty).into_type())
+            {
                 return;
             }
         }

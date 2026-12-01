@@ -387,7 +387,7 @@ impl InferCtx<'_> {
     fn is_channel_type(&self, ty: &Type) -> bool {
         let resolved = ty.resolve_in(&self.env).strip_refs();
         matches!(
-            self.store.peeled(&resolved).compound_kind(),
+            self.store.unaliased(&resolved).compound_kind(),
             Some(CompoundKind::Channel | CompoundKind::Sender | CompoundKind::Receiver)
         )
     }

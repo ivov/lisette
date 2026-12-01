@@ -385,11 +385,16 @@ fn user_equals(store: &Store, qualified: &Symbol) -> UserEquals {
     };
     if method_ty
         .ty
-        .equals_receiver_vars(qualified.as_str(), generics_len, |ty| store.peel_alias(ty))
+        .equals_receiver_vars(qualified.as_str(), generics_len, |ty| {
+            store.unaliased(ty).into_type()
+        })
         .is_some()
     {
         UserEquals::ValidReceiver
-    } else if method_ty.ty.is_equals_signature(|ty| store.peel_alias(ty)) {
+    } else if method_ty
+        .ty
+        .is_equals_signature(|ty| store.unaliased(ty).into_type())
+    {
         UserEquals::Specialized
     } else {
         UserEquals::Conflict

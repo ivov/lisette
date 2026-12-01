@@ -231,22 +231,22 @@ pub fn peel_to_range_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let peeled = peel_alias(ty, lookup);
+    let peeled = unalias(ty, lookup);
     RangeKind::of(&peeled).is_some().then_some(peeled)
 }
 
 /// A `Ref` stays a `Ref`: a predicate calls `pointee` to look behind it.
 #[derive(Debug, Clone, PartialEq)]
-pub struct AliasPeeled(Type);
+pub struct Unaliased(Type);
 
-pub fn peel_alias_view<'d, F>(ty: &Type, lookup: F) -> AliasPeeled
+pub fn unaliased<'d, F>(ty: &Type, lookup: F) -> Unaliased
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    AliasPeeled(peel_alias(ty, lookup))
+    Unaliased(unalias(ty, lookup))
 }
 
-impl AliasPeeled {
+impl Unaliased {
     pub fn ty(&self) -> &Type {
         &self.0
     }
@@ -275,12 +275,12 @@ impl AliasPeeled {
         RangeKind::of(&self.0)
     }
 
-    pub fn pointee<'d, F>(&self, lookup: F) -> Option<AliasPeeled>
+    pub fn pointee<'d, F>(&self, lookup: F) -> Option<Unaliased>
     where
         F: Fn(&str) -> Option<&'d Definition>,
     {
         match self.0.as_compound()? {
-            (CompoundKind::Ref, [inner]) => Some(peel_alias_view(inner, lookup)),
+            (CompoundKind::Ref, [inner]) => Some(unaliased(inner, lookup)),
             _ => None,
         }
     }
@@ -2024,7 +2024,7 @@ where
     }
 }
 
-pub fn peel_alias<'d, F>(ty: &Type, lookup: F) -> Type
+pub fn unalias<'d, F>(ty: &Type, lookup: F) -> Type
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
@@ -2050,7 +2050,7 @@ where
     current
 }
 
-pub fn peel_alias_cached<'d, F>(ty: &Type, lookup: F, cache: &mut FxHashMap<Type, Type>) -> Type
+pub fn unaliased_cached<'d, F>(ty: &Type, lookup: F, cache: &mut FxHashMap<Type, Type>) -> Unaliased
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
@@ -2075,7 +2075,7 @@ where
             break current;
         };
         if !seen.insert(current.clone()) {
-            return current;
+            return Unaliased(current);
         }
         chain.push(current);
         current = target.unwrap_forall().clone();
@@ -2083,14 +2083,14 @@ where
     for link in chain {
         cache.insert(link, peeled.clone());
     }
-    peeled
+    Unaliased(peeled)
 }
 
 pub fn receiver_shape<'d, F>(ty: &Type, lookup: F) -> Type
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let mut current = peel_alias(ty, &lookup);
+    let mut current = unalias(ty, &lookup);
     let mut seen: FxHashSet<Symbol> = FxHashSet::default();
     while current.is_ref() {
         let stripped = current.strip_refs();
@@ -2099,7 +2099,7 @@ where
         {
             return stripped;
         }
-        current = peel_alias(&stripped, &lookup);
+        current = unalias(&stripped, &lookup);
     }
     current
 }
@@ -2154,14 +2154,14 @@ pub fn resolves_to_unknown<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_alias(ty, lookup).is_unknown()
+    unalias(ty, lookup).is_unknown()
 }
 
 pub fn resolves_to_unit<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_alias(ty, lookup).is_unit()
+    unalias(ty, lookup).is_unit()
 }
 
 pub const PRELUDE_ERROR_ID: &str = "prelude.error";
@@ -2170,60 +2170,60 @@ pub fn is_reference<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_alias(ty, lookup).is_ref()
+    unalias(ty, lookup).is_ref()
 }
 
 pub fn points_to_ref<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let peeled = peel_alias(ty, &lookup);
+    let peeled = unalias(ty, &lookup);
     peeled.is_ref()
         && peeled
             .inner()
-            .is_some_and(|inner| peel_alias(&inner, &lookup).is_ref())
+            .is_some_and(|inner| unalias(&inner, &lookup).is_ref())
 }
 
 pub fn is_option<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_alias(ty, lookup).is_option()
+    unalias(ty, lookup).is_option()
 }
 
 pub fn is_partial<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_alias(ty, lookup).is_partial()
+    unalias(ty, lookup).is_partial()
 }
 
 pub fn is_tuple<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    matches!(peel_alias(ty, lookup), Type::Tuple(_))
+    matches!(unalias(ty, lookup), Type::Tuple(_))
 }
 
 pub fn ok_payload<'d, F>(ty: &Type, lookup: F) -> Type
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_alias(ty, lookup).ok_type()
+    unalias(ty, lookup).ok_type()
 }
 
 pub fn err_payload<'d, F>(ty: &Type, lookup: F) -> Type
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_alias(ty, lookup).err_type()
+    unalias(ty, lookup).err_type()
 }
 
 pub fn is_option_or_result<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let peeled = peel_alias(ty, lookup);
+    let peeled = unalias(ty, lookup);
     peeled.is_option() || peeled.is_result()
 }
 
@@ -2231,7 +2231,7 @@ pub fn tuple_element_types<'d, F>(ty: &Type, lookup: F) -> Vec<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    match peel_alias(ty, lookup) {
+    match unalias(ty, lookup) {
         Type::Tuple(elements) => elements,
         Type::Nominal { params, .. } => params,
         _ => Vec::new(),
@@ -2242,14 +2242,14 @@ pub fn is_prelude_error<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    matches!(peel_alias(ty, lookup), Type::Nominal { id, .. } if id.as_str() == PRELUDE_ERROR_ID)
+    matches!(unalias(ty, lookup), Type::Nominal { id, .. } if id.as_str() == PRELUDE_ERROR_ID)
 }
 
 pub fn as_interface<'d, F>(ty: &Type, lookup: F) -> Option<Symbol>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let Type::Nominal { id, .. } = peel_alias(ty, &lookup) else {
+    let Type::Nominal { id, .. } = unalias(ty, &lookup) else {
         return None;
     };
     matches!(
@@ -2263,7 +2263,7 @@ pub fn is_lisette_enum<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    matches!(peel_alias(ty, &lookup), Type::Nominal { id, .. }
+    matches!(unalias(ty, &lookup), Type::Nominal { id, .. }
     if !is_go_import(&id)
         && matches!(
             lookup(id.as_str()).map(|definition| &definition.body),
@@ -2275,7 +2275,7 @@ pub fn resolve_to_function_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let resolved = peel_alias(ty, &lookup);
+    let resolved = unalias(ty, &lookup);
     if matches!(resolved, Type::Function(_)) {
         return Some(resolved);
     }
@@ -2290,7 +2290,7 @@ where
     where
         F: Fn(&str) -> Option<&'d Definition>,
     {
-        let peeled = peel_alias(ty, lookup);
+        let peeled = unalias(ty, lookup);
         peeled.is_unknown()
             || peeled
                 .children()
@@ -2309,7 +2309,7 @@ where
     where
         F: Fn(&str) -> Option<&'d Definition>,
     {
-        let peeled = peel_alias(ty, lookup);
+        let peeled = unalias(ty, lookup);
         peeled.is_writable()
             || peeled
                 .children()
@@ -2330,7 +2330,7 @@ where
     where
         F: Fn(&str) -> Option<&'d Definition>,
     {
-        match peel_alias(ty, lookup) {
+        match unalias(ty, lookup) {
             Type::Compound { args, writable, .. } => {
                 writable || args.iter().any(|arg| grants(arg, lookup))
             }
@@ -2363,7 +2363,7 @@ where
                 params: params.iter().map(|param| demoted(param, lookup)).collect(),
                 writable: false,
             };
-            let peeled = peel_alias(&cleared, lookup);
+            let peeled = unalias(&cleared, lookup);
             if peeled != cleared && demotion_changes(&peeled, lookup) {
                 demoted(&peeled, lookup)
             } else {
@@ -2414,7 +2414,7 @@ where
             if *writable {
                 return true;
             }
-            let peeled = peel_alias(ty, lookup);
+            let peeled = unalias(ty, lookup);
             if peeled != *ty {
                 return demotion_changes(&peeled, lookup);
             }
@@ -2459,7 +2459,7 @@ pub fn writable_ref_pointee<'d, F>(pointee: &Type, lookup: &F) -> Type
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    match peel_alias(pointee, lookup) {
+    match unalias(pointee, lookup) {
         Type::Nominal {
             id,
             writable: false,
@@ -2473,7 +2473,7 @@ pub fn simple_kind<'d, F>(ty: &Type, lookup: F) -> Option<SimpleKind>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_alias(ty, lookup).as_simple()
+    unalias(ty, lookup).as_simple()
 }
 
 pub fn underlying_simple_kind<'d, F>(ty: &Type, lookup: F) -> Option<SimpleKind>
@@ -2613,11 +2613,11 @@ pub fn partial_ok_is_nilable<'a>(
     ty: &Type,
     lookup: impl Fn(&str) -> Option<&'a Definition>,
 ) -> bool {
-    is_nilable_go_type(ty, &lookup) || peel_alias(ty, &lookup).is_slice()
+    is_nilable_go_type(ty, &lookup) || unalias(ty, &lookup).is_slice()
 }
 
 /// Walk an alias chain by id alone (for example during Go-name resolution).
-pub fn peel_alias_id<F>(id: &str, next_alias: F) -> String
+pub fn unalias_id<F>(id: &str, next_alias: F) -> String
 where
     F: Fn(&str) -> Option<String>,
 {
