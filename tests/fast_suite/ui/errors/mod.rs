@@ -15082,34 +15082,6 @@ impl Foo {
 }
 
 #[test]
-fn equality_conflicts_with_unexported_equals() {
-    let input = r#"
-#[equality]
-struct Point { x: int }
-
-impl Point {
-  #[go(unexported)]
-  fn equals(self, other: Point) -> bool { false }
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn equality_conflicts_with_unexported_wrong_signature_equals() {
-    let input = r#"
-#[equality]
-struct Point { x: int }
-
-impl Point {
-  #[go(unexported)]
-  fn equals(self, other: int) -> bool { false }
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
 fn equality_on_type_alias() {
     let input = r#"
 #[equality]
@@ -17321,6 +17293,31 @@ enum Twice {
   A,
   #[default]
   B,
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn attribute_go_hint_outside_typedef() {
+    let input = r#"
+#[json]
+#[go(anon_struct)]
+struct Point {
+  x: int,
+  y: int,
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn attribute_go_hint_outside_typedef_on_field() {
+    let input = r#"
+struct Login {
+  user: string,
+  #[go(hidden_embed)]
+  password: string,
 }
 "#;
     assert_infer_error_snapshot!(input);

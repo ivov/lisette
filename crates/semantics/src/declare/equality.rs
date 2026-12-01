@@ -114,14 +114,6 @@ impl Declarer<'_> {
             UserEquals::None => {}
         }
 
-        if has_hidden_user_equals(store, &qualified) {
-            self.sink
-                .push(diagnostics::attribute::equality_conflicting_equals(
-                    &candidate.span,
-                ));
-            return None;
-        }
-
         self.synthesize_equals(store, &context.package_id, &qualified);
         Some(qualified)
     }
@@ -351,20 +343,6 @@ fn is_tuple_struct(store: &Store, qualified: &Symbol) -> bool {
             ..
         })
     )
-}
-
-fn has_hidden_user_equals(store: &Store, qualified: &Symbol) -> bool {
-    let in_method_set = matches!(
-        store.get_definition(qualified.as_str()).map(|d| &d.body),
-        Some(DefinitionBody::Struct { methods, .. } | DefinitionBody::Enum { methods, .. })
-            if methods.contains_key("equals")
-    );
-    if in_method_set {
-        return false;
-    }
-    store
-        .get_method(qualified, "equals")
-        .is_some_and(|method| method.name_span.is_some())
 }
 
 fn user_equals(store: &Store, qualified: &Symbol) -> UserEquals {

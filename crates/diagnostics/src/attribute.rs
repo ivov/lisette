@@ -10,6 +10,15 @@ pub fn unknown_go_hint(attribute_span: &Span, hint: &str) -> LisetteDiagnostic {
         )
 }
 
+pub fn go_hint_outside_typedef(attribute_span: &Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Go hint outside typedef")
+        .with_attribute_code("go_hint_outside_typedef")
+        .with_span_label(attribute_span, "allowed only in a `.d.lis` typedef")
+        .with_help(
+            "`lis add` writes this attribute into typedefs to describe Go code. Remove the attribute",
+        )
+}
+
 pub fn field_attribute_without_struct_attribute(
     field_span: &Span,
     attribute_name: &str,

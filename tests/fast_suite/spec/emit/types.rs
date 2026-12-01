@@ -6382,23 +6382,6 @@ struct Holder {
     assert_emit_snapshot!(input);
 }
 
-#[test]
-fn serialized_anon_struct_spells_exported_field_names() {
-    let input = r#"
-import "go:fmt"
-
-#[json]
-#[go(anon_struct)]
-struct Point { x: int, y: int }
-
-fn main() {
-  let p = Point { x: 1, y: 2 }
-  fmt.Println(p.x + p.y)
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
 const ANON_STRUCT_TYPEDEF: &str = r#"
 #[go(anon_struct)]
 pub struct AnonX {

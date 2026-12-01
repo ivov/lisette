@@ -20857,20 +20857,24 @@ fn main() {
 
 #[test]
 fn out_of_domain_closed_string_domain() {
-    assert_lint_snapshot!(
-        r#"
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct Level(string)
 
 pub const LOW: Level = "low"
 pub const HIGH: Level = "high"
 
-pub fn at(l: Level) -> Level { l }
+pub fn At(x: Level) -> Level
+"#;
+    assert_lint_snapshot!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at("medium")
+  let _ = dom.At("medium")
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
@@ -20987,29 +20991,30 @@ fn main() {
 
 #[test]
 fn out_of_domain_sparse_integer_domain() {
-    assert_lint_snapshot!(
-        r#"
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct Lvl(int)
 
 pub const LOW: Lvl = 1
 pub const HIGH: Lvl = 3
 
-pub fn at(l: Lvl) -> Lvl { l }
+pub fn At(x: Lvl) -> Lvl
+"#;
+    assert_lint_snapshot!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(2)
+  let _ = dom.At(2)
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_negative_member_no_false_positive() {
-    assert_no_lint_warnings!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct Sign(int)
 
@@ -21017,22 +21022,23 @@ pub const NEG: Sign = -1
 pub const ZERO: Sign = 0
 pub const POS: Sign = 1
 
-pub fn at(s: Sign) -> Sign { s }
+pub fn At(x: Sign) -> Sign
+"#;
+    assert_no_lint_warnings!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(-1)
-  fmt.Println(NEG, ZERO, POS)
+  let _ = dom.At(-1)
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_negative_member_domain() {
-    assert_lint_snapshot!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct Sign(int)
 
@@ -21040,102 +21046,110 @@ pub const NEG: Sign = -1
 pub const ZERO: Sign = 0
 pub const POS: Sign = 1
 
-pub fn at(s: Sign) -> Sign { s }
+pub fn At(x: Sign) -> Sign
+"#;
+    assert_lint_snapshot!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(2)
-  fmt.Println(NEG, ZERO, POS)
+  let _ = dom.At(2)
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_float_domain_not_linted() {
-    assert_no_lint_warnings!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct F(float64)
 
 pub const ZERO: F = 0.0
 pub const ONE: F = 1.0
 
-pub fn at(x: F) -> F { x }
+pub fn At(x: F) -> F
+"#;
+    assert_no_lint_warnings!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(2.5)
-  fmt.Println(ZERO, ONE)
+  let _ = dom.At(2.5)
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_uintptr_domain() {
-    assert_lint_snapshot!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct P(uintptr)
 
 pub const A: P = 1
 pub const B: P = 2
 
-pub fn at(p: P) -> P { p }
+pub fn At(x: P) -> P
+"#;
+    assert_lint_snapshot!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(3)
-  fmt.Println(A, B)
+  let _ = dom.At(3)
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_rune_escape_member_no_warning() {
-    assert_no_lint_warnings!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct R(rune)
 
 pub const BEL: R = '\a'
 pub const TAB: R = '\t'
 
-pub fn at(r: R) -> R { r }
+pub fn At(x: R) -> R
+"#;
+    assert_no_lint_warnings!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(7)
-  let _ = at('\a')
-  fmt.Println(BEL, TAB)
+  let _ = dom.At(7)
+  let _ = dom.At('\a')
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_rune_escape_domain() {
-    assert_lint_snapshot!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct R(rune)
 
 pub const BEL: R = '\a'
 pub const TAB: R = '\t'
 
-pub fn at(r: R) -> R { r }
+pub fn At(x: R) -> R
+"#;
+    assert_lint_snapshot!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at('\b')
-  fmt.Println(BEL, TAB)
+  let _ = dom.At('\b')
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 

@@ -203,25 +203,32 @@ impl Declarer<'_> {
         entries
     }
 
-    fn check_go_hints_in_items(&self, items: &[Expression]) {
+    fn check_go_hints_in_items(&self, store: &Store, items: &[Expression]) {
+        let is_typedef = self.is_d_lis(store);
+        let check = |attributes: &[Attribute]| check_go_hints(attributes, is_typedef, &self.sink);
         for item in items {
             match item {
+                Expression::Struct {
+                    attributes, fields, ..
+                } => {
+                    check(attributes);
+                    for field in fields.as_slice() {
+                        check(field.attributes());
+                    }
+                }
                 Expression::Enum { attributes, .. }
-                | Expression::Struct { attributes, .. }
                 | Expression::TypeAlias { attributes, .. }
                 | Expression::VariableDeclaration { attributes, .. }
-                | Expression::Function { attributes, .. } => {
-                    check_go_hints(attributes, &self.sink);
-                }
+                | Expression::Function { attributes, .. } => check(attributes),
                 Expression::Interface {
                     attributes,
                     method_signatures: functions,
                     ..
                 } => {
-                    check_go_hints(attributes, &self.sink);
+                    check(attributes);
                     for function in functions {
                         if let Expression::Function { attributes, .. } = function {
-                            check_go_hints(attributes, &self.sink);
+                            check(attributes);
                         }
                     }
                 }
@@ -230,7 +237,7 @@ impl Declarer<'_> {
                 } => {
                     for function in functions {
                         if let Expression::Function { attributes, .. } = function {
-                            check_go_hints(attributes, &self.sink);
+                            check(attributes);
                         }
                     }
                 }
@@ -273,7 +280,7 @@ impl Declarer<'_> {
 
     pub(super) fn register_type_bodies(&mut self, store: &mut Store, items: &mut [Expression]) {
         self.reject_reserved_type_names(items);
-        self.check_go_hints_in_items(items);
+        self.check_go_hints_in_items(&*store, items);
         for item in items {
             match item {
                 Expression::Enum { .. } => self.populate_enum(store, item),

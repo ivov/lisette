@@ -131,8 +131,18 @@ pub(super) fn collect_struct_attributes(
     map
 }
 
-pub(super) fn check_go_hints(attributes: &[Attribute], sink: &diagnostics::LocalSink) {
+pub(super) fn check_go_hints(
+    attributes: &[Attribute],
+    is_typedef: bool,
+    sink: &diagnostics::LocalSink,
+) {
     for attribute in attributes.iter().filter(|a| a.name == "go") {
+        if !is_typedef && !is_user_go_hint(attribute) {
+            sink.push(diagnostics::attribute::go_hint_outside_typedef(
+                &attribute.span,
+            ));
+            continue;
+        }
         if has_go_flag(from_ref(attribute), "collapsed_type_params")
             && extract_go_type_param_recipe(from_ref(attribute)).is_none()
         {
@@ -158,6 +168,13 @@ pub(super) fn check_go_hints(attributes: &[Attribute], sink: &diagnostics::Local
             }
         }
     }
+}
+
+fn is_user_go_hint(attribute: &Attribute) -> bool {
+    attribute
+        .args
+        .iter()
+        .all(|argument| matches!(argument, AttributeArg::Flag(flag) if flag == "comma_ok"))
 }
 
 pub(super) fn extract_attribute_flags(attributes: &[Attribute], name: &str) -> Vec<String> {
@@ -186,15 +203,11 @@ pub(super) fn extract_attribute_string(attributes: &[Attribute], name: &str) -> 
 }
 
 pub(super) fn seal_method_key(
-    is_d_lis: bool,
     attributes: &[Attribute],
     package_id: &str,
     name: &str,
 ) -> ecow::EcoString {
-    let id = if is_d_lis {
-        extract_attribute_string(attributes, "go").unwrap_or_else(|| format!("{package_id}.{name}"))
-    } else {
-        format!("{package_id}.{name}")
-    };
+    let id = extract_attribute_string(attributes, "go")
+        .unwrap_or_else(|| format!("{package_id}.{name}"));
     unexported_key(&id)
 }

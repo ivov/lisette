@@ -393,7 +393,7 @@ impl Declarer<'_> {
         let go_hints = extract_go_hints(fn_attrs);
         let method_key: EcoString = if is_instance_method && go_hints.contains(&GoHint::Unexported)
         {
-            super::seal_method_key(is_d_lis, fn_attrs, receiver.package_id, fn_name)
+            super::seal_method_key(fn_attrs, receiver.package_id, fn_name)
         } else {
             fn_name.clone()
         };
@@ -480,7 +480,6 @@ impl Declarer<'_> {
             unreachable!("populate_interface called with non-Interface expression");
         };
         let package_id = self.cursor.package_id().to_string();
-        let is_d_lis = self.is_d_lis(&*store);
         let qualified_name = self.qualify_name(interface_name);
         let visibility = self
             .current_package(&*store)
@@ -548,7 +547,7 @@ impl Declarer<'_> {
 
                     let go_hints = extract_go_hints(fn_attrs);
                     let key = if go_hints.contains(&GoHint::Unexported) {
-                        super::seal_method_key(is_d_lis, fn_attrs, &package_id, method_name)
+                        super::seal_method_key(fn_attrs, &package_id, method_name)
                     } else {
                         method_name.clone()
                     };

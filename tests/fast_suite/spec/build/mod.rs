@@ -4164,7 +4164,7 @@ fn main() {
 }
 
 #[test]
-fn value_method_set_hint_ignored_outside_go_typedefs() {
+fn value_method_set_hint_rejected_outside_go_typedefs() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,
@@ -4190,13 +4190,15 @@ fn main() {
 "#,
     );
     let result = compile_check(fs);
+    let codes: Vec<_> = result
+        .errors()
+        .iter()
+        .filter_map(|e| e.code_str())
+        .collect();
     assert!(
-        result
-            .errors()
-            .iter()
-            .any(|e| e.code_str() == Some("infer.interface_not_implemented")),
-        "Expected interface_not_implemented error, got: {:?}",
-        result.errors()
+        codes.contains(&"attribute.go_hint_outside_typedef")
+            && codes.contains(&"infer.interface_not_implemented"),
+        "Expected the hint and the interface to be rejected, got: {codes:?}"
     );
 }
 
