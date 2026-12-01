@@ -401,6 +401,13 @@ impl InferCtx<'_> {
                             &actual_ty,
                             *span,
                         ));
+                } else if let Some(slot) = self.converted_go_slot(receiver_expression) {
+                    self.sink
+                        .push(diagnostics::infer::converted_go_slot_reference(
+                            slot.kind.noun(),
+                            slot.name,
+                            receiver_expression.get_span(),
+                        ));
                 } else {
                     coercion = Some(ReceiverCoercion::AutoAddress);
                     if receiver_ty.is_writable() {

@@ -3930,6 +3930,16 @@ pub fn non_addressable_expression(expression_kind: &str, span: Span) -> LisetteD
         .with_help("Assign the value to a variable first, then take its address")
 }
 
+pub fn converted_go_slot_reference(kind: &str, name: &str, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error(format!("Cannot reference Go {kind}"))
+        .with_infer_code("converted_go_slot_reference")
+        .with_span_label(&span, format!("Go stores `{name}` in another form"))
+        .with_help(format!(
+            "A reference to `{name}` points to a converted copy, so a write through it does not reach the {kind}. \
+             Copy `{name}` into a local, change the local, and assign the local back to `{name}`"
+        ))
+}
+
 pub fn non_addressable_const(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Cannot take address of `const`")
         .with_infer_code("non_addressable_const")

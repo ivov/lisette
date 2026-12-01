@@ -177,3 +177,50 @@ fn every_write_to_the_same_place_is_accepted_or_rejected_together() {
         failures.join("\n")
     );
 }
+
+const GO_SLOTS: &str = r#"
+pub struct Node {
+  pub Name: string,
+}
+
+pub struct Holder {
+  pub Found: Option<Ref<Node>>,
+  pub Nodes: Slice<Option<Ref<Node>>>,
+  pub Name: string,
+  pub Counts: Slice<int>,
+  pub Inner: Node,
+}
+
+pub var Current: Option<Ref<Node>>
+pub var Count: int
+"#;
+
+#[test]
+fn references_to_converted_go_slots() {
+    let header =
+        "import \"go:example.com/slots\"\n\nfn main() {\n  let mut holder = slots.Holder { .. }\n";
+    let cases = [
+        ("let _ = &holder.Found", true),
+        ("let _ = &holder.Nodes", true),
+        ("let _ = &holder.Nodes[0]", true),
+        ("let _ = &slots.Current", true),
+        ("let _ = holder.Found.take()", true),
+        ("let _ = slots.Current.take()", true),
+        ("let _ = &holder.Name", false),
+        ("let _ = &holder.Counts[0]", false),
+        ("let _ = &holder.Inner.Name", false),
+        ("let _ = &slots.Count", false),
+        ("let _ = &holder", false),
+        ("holder.Found = None", false),
+        ("let _ = holder.Found.is_some()", false),
+    ];
+    for (statement, rejected) in cases {
+        let input = format!("{header}  {statement}\n}}\n");
+        let result = infer_with_go_typedefs(&input, &[("go:example.com/slots", GO_SLOTS)]);
+        if rejected {
+            result.assert_infer_code_once("converted_go_slot_reference");
+        } else {
+            result.assert_no_errors();
+        }
+    }
+}

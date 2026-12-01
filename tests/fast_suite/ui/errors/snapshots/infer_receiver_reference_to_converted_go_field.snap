@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Cannot reference Go field
+   ╭─[test.lis:6:11]
+ 5 │   let mut holder = lib.Holder { .. }
+ 6 │   let _ = holder.Found.take()
+   ·           ──────┬─────
+   ·                 ╰── Go stores `Found` in another form
+ 7 │ }
+   ╰────
+  help: A reference to `Found` points to a converted copy, so a write through it does not reach the field. Copy `Found` into a local, change the local, and assign the local back to `Found` · code: [infer.converted_go_slot_reference]

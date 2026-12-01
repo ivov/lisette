@@ -1,9 +1,29 @@
 use syntax::ast::{Expression, UnaryOperator};
-use syntax::program::{SlotOrigin, go_boundary_converts_container, is_go_import};
+use syntax::program::{DotAccessResolution, is_go_import};
 use syntax::types::{CompoundKind, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::task::EnvResolve;
+use crate::types::go_slot::{converted_go_field, go_form_differs, is_converted_go_variable};
+
+pub(crate) enum GoSlotKind {
+    Field,
+    Variable,
+}
+
+impl GoSlotKind {
+    pub(crate) fn noun(&self) -> &'static str {
+        match self {
+            Self::Field => "field",
+            Self::Variable => "variable",
+        }
+    }
+}
+
+pub(crate) struct ConvertedGoSlot<'a> {
+    pub(crate) kind: GoSlotKind,
+    pub(crate) name: &'a str,
+}
 
 pub(crate) enum Writability {
     Writable { binding: Option<String> },
@@ -14,7 +34,7 @@ pub(crate) enum Writability {
 
 impl Writability {
     fn through(governing: Type) -> Self {
-        if governing.is_writable() {
+        if governing.is_writable() || governing.is_error() {
             Self::Writable { binding: None }
         } else {
             Self::ThroughReadOnly { governing }
@@ -166,11 +186,9 @@ impl InferCtx<'_> {
                     kind @ (CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map),
                 args: arguments,
                 ..
-            } if arguments.iter().any(|argument| {
-                go_boundary_converts_container(argument, SlotOrigin::GoField, |id| {
-                    self.store.get_definition(id)
-                })
-            }) =>
+            } if arguments
+                .iter()
+                .any(|argument| go_form_differs(self.store, argument)) =>
             {
                 Type::Compound {
                     kind: *kind,
@@ -198,23 +216,8 @@ impl InferCtx<'_> {
                 resolution,
                 ..
             } => {
-                let owner_ty = self.owner_value_type(owner)?;
-                let declaring = match resolution.declaring_type() {
-                    Some(declaring) => declaring.to_string(),
-                    None => self.owner_type(owner)?.get_qualified_id()?.to_string(),
-                };
-                if !is_go_import(&declaring) {
-                    return None;
-                }
-                let field = self
-                    .store
-                    .fields_of(&declaring)?
-                    .iter()
-                    .find(|field| &field.name == member)?;
-                go_boundary_converts_container(&field.ty, SlotOrigin::GoField, |id| {
-                    self.store.get_definition(id)
-                })
-                .then(|| self.granted_component_type(&field.ty, &owner_ty))
+                let declared = self.converted_go_field_type(owner, member, resolution)?;
+                Some(self.granted_component_type(declared, &self.owner_value_type(owner)?))
             }
             Expression::IndexedAccess { expression, .. } => {
                 match self
@@ -238,6 +241,47 @@ impl InferCtx<'_> {
             }
             _ => None,
         }
+    }
+
+    pub(crate) fn converted_go_slot<'a>(
+        &self,
+        place: &'a Expression,
+    ) -> Option<ConvertedGoSlot<'a>> {
+        match place.unwrap_parens() {
+            Expression::DotAccess {
+                expression: owner,
+                member,
+                resolution,
+                ..
+            } => {
+                let kind = match resolution {
+                    DotAccessResolution::PackageMember {
+                        definition: Some(definition),
+                        ..
+                    } => is_converted_go_variable(self.store, definition)
+                        .then_some(GoSlotKind::Variable)?,
+                    _ => self
+                        .converted_go_field_type(owner, member, resolution)
+                        .map(|_| GoSlotKind::Field)?,
+                };
+                Some(ConvertedGoSlot { kind, name: member })
+            }
+            Expression::IndexedAccess { expression, .. } => self.converted_go_slot(expression),
+            _ => None,
+        }
+    }
+
+    fn converted_go_field_type(
+        &self,
+        owner: &Expression,
+        member: &str,
+        resolution: &DotAccessResolution,
+    ) -> Option<&Type> {
+        let declaring = match resolution.declaring_type() {
+            Some(declaring) => declaring.to_string(),
+            None => self.owner_type(owner)?.get_qualified_id()?.to_string(),
+        };
+        converted_go_field(self.store, &declaring, member)
     }
 
     pub(crate) fn owner_type(&self, owner: &Expression) -> Option<Type> {

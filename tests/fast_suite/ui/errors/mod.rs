@@ -13265,6 +13265,77 @@ struct Items(Slice<Items>)
 }
 
 #[test]
+fn infer_reference_to_converted_go_field() {
+    let typedef = r#"
+pub struct Node {
+  pub Name: string,
+}
+
+pub struct Holder {
+  pub Found: Option<Ref<Node>>,
+}
+"#;
+    let input = r#"
+import "go:example.com/lib"
+
+fn clear(slot: mut Ref<Option<Ref<lib.Node>>>) {
+  slot.* = None
+}
+
+fn main() {
+  let mut holder = lib.Holder { .. }
+  clear(&holder.Found)
+}
+"#;
+    assert_infer_error_snapshot!(input, &[("go:example.com/lib", typedef)]);
+}
+
+#[test]
+fn infer_reference_to_converted_go_variable() {
+    let typedef = r#"
+pub struct Node {
+  pub Name: string,
+}
+
+pub var Current: Option<Ref<Node>>
+"#;
+    let input = r#"
+import "go:example.com/lib"
+
+fn clear(slot: mut Ref<Option<Ref<lib.Node>>>) {
+  slot.* = None
+}
+
+fn main() {
+  clear(&lib.Current)
+}
+"#;
+    assert_infer_error_snapshot!(input, &[("go:example.com/lib", typedef)]);
+}
+
+#[test]
+fn infer_receiver_reference_to_converted_go_field() {
+    let typedef = r#"
+pub struct Node {
+  pub Name: string,
+}
+
+pub struct Holder {
+  pub Found: Option<Ref<Node>>,
+}
+"#;
+    let input = r#"
+import "go:example.com/lib"
+
+fn main() {
+  let mut holder = lib.Holder { .. }
+  let _ = holder.Found.take()
+}
+"#;
+    assert_infer_error_snapshot!(input, &[("go:example.com/lib", typedef)]);
+}
+
+#[test]
 fn infer_reference_to_scalar_const() {
     let input = r#"
 const N = 42

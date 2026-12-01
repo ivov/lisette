@@ -2796,6 +2796,20 @@ fn reset(attr: mut Ref<lib.Attr>) {
 }
 
 #[test]
+fn write_through_failed_reference_reports_once() {
+    let input = r#"interface Shape {
+  fn area() -> int
+}
+
+fn replace(shape: Shape, other: Shape) {
+  let mut r = &shape
+  r.* = other
+}
+"#;
+    infer(input).assert_infer_code_once("ref_of_interface");
+}
+
+#[test]
 fn go_pointer_slice_field_reference_write_refused() {
     let input = r#"import "go:example.com/lib"
 
@@ -2805,8 +2819,7 @@ fn reset(attr: mut Ref<lib.Attr>) {
 }
 "#;
     infer_with_go_typedefs(input, &[("go:example.com/lib", GO_POINTER_SLICE_TYPEDEF)])
-        .assert_infer_code_once("write_through_read_only")
-        .assert_error_contains("Each read of `attr.Files` copies it out of a Go field");
+        .assert_infer_code_once("converted_go_slot_reference");
 }
 
 #[test]

@@ -264,6 +264,15 @@ impl InferCtx<'_> {
                     .sink
                     .report(diagnostics::infer::non_addressable_expression(kind, span));
                 ReferenceKind::Failed(ref_ty, reported)
+            } else if let Some(slot) = self.converted_go_slot(&operand) {
+                let reported = self
+                    .sink
+                    .report(diagnostics::infer::converted_go_slot_reference(
+                        slot.kind.noun(),
+                        slot.name,
+                        span,
+                    ));
+                ReferenceKind::Failed(Type::Error(reported), reported)
             } else {
                 ReferenceKind::Fresh(ref_ty)
             }
