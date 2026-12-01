@@ -785,17 +785,35 @@ pub fn spread_needs_writable(element_ty: &str, actual_ty: &str, span: Span) -> L
         ))
 }
 
-pub fn aliased_writable_argument(place: &str, span: Span) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("Aliased writable argument")
-        .with_infer_code("aliased_writable_argument")
-        .with_span_label(
-            &span,
-            format!("`{place}` is passed writably and again in the same call"),
-        )
-        .with_help(format!(
-            "Pass `{place}.clone()` in one position. \
-             The callee's other view of `{place}` would change under it"
-        ))
+pub fn aliased_writable_argument(
+    place: &str,
+    span: Span,
+    indices_may_differ: bool,
+) -> LisetteDiagnostic {
+    let diagnostic = LisetteDiagnostic::error("Aliased writable argument")
+        .with_infer_code("aliased_writable_argument");
+    if indices_may_differ {
+        diagnostic
+            .with_span_label(
+                &span,
+                format!("`{place}` and another index in the same call can name the same element"),
+            )
+            .with_help(
+                "The two indices can be equal when the program runs. \
+                 Write one index as a constant offset of the other, such as `i` and `i + 1`, \
+                 or pass a `.clone()` of the read-only argument",
+            )
+    } else {
+        diagnostic
+            .with_span_label(
+                &span,
+                format!("`{place}` is passed writably and again in the same call"),
+            )
+            .with_help(format!(
+                "Pass `{place}.clone()` in one position. \
+                 The callee's other view of `{place}` would change under it"
+            ))
+    }
 }
 
 #[derive(Debug, Clone)]

@@ -893,21 +893,95 @@ fn receiver_aliased_with_argument_refused() {
     .assert_infer_code("aliased_writable_argument");
 }
 
-#[test]
-fn computed_indexes_are_not_assumed_aliased() {
-    infer(
-        r#"fn touch(a: mut Slice<int>, b: Slice<int>) {
+const TOUCH: &str = "fn touch(a: mut Slice<int>, b: Slice<int>) {
   a[0] = 99
   let _ = b
 }
-fn main() {
+";
+
+#[test]
+fn indices_that_may_be_equal_refused() {
+    for (first, second) in [
+        ("i", "j"),
+        ("i + 1", "j + 1"),
+        ("i", "k"),
+        ("pick()", "0"),
+        ("pick()", "pick()"),
+        ("i", "i * 1"),
+    ] {
+        let source = format!(
+            "{TOUCH}
+fn pick() -> int {{
+  0
+}}
+
+fn main() {{
   let mut rows = [[1], [2], [3]]
   let i = 0
   let j = 1
-  touch(rows[i + 1], rows[j + 1])
-}"#,
-    )
-    .assert_no_errors();
+  let k = i + 1
+  touch(rows[{first}], rows[{second}])
+}}"
+        );
+        infer(&source).assert_infer_code("aliased_writable_argument");
+    }
+}
+
+#[test]
+fn indices_that_differ_accepted() {
+    for (first, second) in [
+        ("0", "1"),
+        ("i", "i + 1"),
+        ("i + 1", "i"),
+        ("i", "1 + i"),
+        ("i", "i - 1"),
+        ("i + 1", "i + 2"),
+    ] {
+        let source = format!(
+            "{TOUCH}
+fn main() {{
+  let mut rows = [[1], [2], [3]]
+  let i = 1
+  touch(rows[{first}], rows[{second}])
+}}"
+        );
+        infer(&source).assert_no_errors();
+    }
+}
+
+#[test]
+fn ranges_that_may_overlap_refused() {
+    for (first, second) in [("0..2", "1..3"), ("i..", "j.."), ("..i + 1", "i..")] {
+        let source = format!(
+            "{TOUCH}
+fn main() {{
+  let mut items = [1, 2, 3, 4]
+  let i = 1
+  let j = 2
+  touch(items[{first}], items[{second}])
+}}"
+        );
+        infer(&source).assert_infer_code("aliased_writable_argument");
+    }
+}
+
+#[test]
+fn ranges_that_differ_accepted() {
+    for (first, second) in [
+        ("0..1", "1..2"),
+        ("i..i + 1", "i + 1.."),
+        ("..=i", "i + 1.."),
+    ] {
+        let source = format!(
+            "{TOUCH}
+fn main() {{
+  let mut items = [1, 2, 3, 4]
+  let i = 1
+  touch(items[{first}], items[{second}])
+}}"
+        );
+        infer(&source).assert_no_errors();
+    }
 }
 
 #[test]

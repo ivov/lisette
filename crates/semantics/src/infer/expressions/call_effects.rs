@@ -436,28 +436,37 @@ impl InferCtx<'_> {
                 }
             }
 
-            let aliases_receiver = writable_receiver
-                .as_ref()
-                .is_some_and(|other| other.overlaps(place))
-                && self.argument_shares_storage(
-                    &argument.get_type().resolve_in(&self.env),
-                    &mut Default::default(),
-                );
-            let aliases_argument = writable_position
-                && places.iter().enumerate().any(|(j, other)| {
-                    j != i
-                        && other.as_ref().is_some_and(|other| other.overlaps(place))
-                        && self.argument_shares_storage(
-                            &arguments[j].get_type().resolve_in(&self.env),
-                            &mut Default::default(),
-                        )
-                });
-            if (aliases_receiver || aliases_argument) && !reported_places.contains(&place) {
+            let aliased_receiver = writable_receiver.as_ref().filter(|other| {
+                other.overlaps(place)
+                    && self.argument_shares_storage(
+                        &argument.get_type().resolve_in(&self.env),
+                        &mut Default::default(),
+                    )
+            });
+            let aliased_arguments = places.iter().enumerate().filter_map(|(j, other)| {
+                let other = other.as_ref()?;
+                (writable_position
+                    && j != i
+                    && other.overlaps(place)
+                    && self.argument_shares_storage(
+                        &arguments[j].get_type().resolve_in(&self.env),
+                        &mut Default::default(),
+                    ))
+                .then_some(other)
+            });
+            let aliased: Vec<&PlaceKey> = aliased_receiver
+                .into_iter()
+                .chain(aliased_arguments)
+                .collect();
+            if !aliased.is_empty() && !reported_places.contains(&place) {
                 reported_places.push(place);
+                let indices_may_differ =
+                    !aliased.iter().any(|other| other.certainly_overlaps(place));
                 self.sink
                     .push(diagnostics::infer::aliased_writable_argument(
                         &render_place(argument),
                         argument.get_span(),
+                        indices_may_differ,
                     ));
             }
         }

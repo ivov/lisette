@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Aliased writable argument
+    ╭─[test.lis:11:9]
+ 10 │   let j = 0
+ 11 │   touch(rows[i], rows[j])
+    ·         ───┬───
+    ·            ╰── `rows[i]` and another index in the same call can name the same element
+ 12 │ }
+    ╰────
+  help: The two indices can be equal when the program runs. Write one index as a constant offset of the other, such as `i` and `i + 1`, or pass a `.clone()` of the read-only argument · code: [infer.aliased_writable_argument]

@@ -1,6 +1,6 @@
 use syntax::EcoString;
 use syntax::ast::{
-    BinaryOperator, BindingId, Expression, IdentifierResolution, Literal, UnaryOperator,
+    BinaryOperator, BindingId, Expression, IdentifierResolution, Literal, Span, UnaryOperator,
 };
 
 pub(crate) fn place_root(expression: &Expression) -> Option<&Expression> {
@@ -37,18 +37,45 @@ pub(crate) enum PlaceKey {
 
 impl PlaceKey {
     pub(crate) fn overlaps(&self, other: &Self) -> bool {
-        self.is_prefix_of(other) || other.is_prefix_of(self)
+        self.contains(other, Self::may_equal) || other.contains(self, Self::may_equal)
     }
 
-    fn is_prefix_of(&self, other: &Self) -> bool {
-        if self == other {
+    pub(crate) fn certainly_overlaps(&self, other: &Self) -> bool {
+        self.contains(other, Self::eq) || other.contains(self, Self::eq)
+    }
+
+    fn contains(&self, other: &Self, equal: fn(&Self, &Self) -> bool) -> bool {
+        if equal(self, other) {
             return true;
         }
         match other {
             Self::Field(parent, _) | Self::Index(parent, _) | Self::Dereference(parent) => {
-                self.is_prefix_of(parent)
+                self.contains(parent, equal)
             }
             Self::Binding(_) | Self::Definition(_) => false,
+        }
+    }
+
+    fn may_equal(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Field(owner, field), Self::Field(other_owner, other_field)) => {
+                field == other_field && owner.may_equal(other_owner)
+            }
+            (Self::Index(owner, index), Self::Index(other_owner, other_index)) => {
+                owner.may_equal(other_owner) && !index.differs_from(other_index)
+            }
+            (Self::Dereference(owner), Self::Dereference(other_owner)) => {
+                owner.may_equal(other_owner)
+            }
+            _ => self == other,
+        }
+    }
+
+    fn is_stable(&self) -> bool {
+        match self {
+            Self::Binding(_) | Self::Definition(_) => true,
+            Self::Field(owner, _) | Self::Dereference(owner) => owner.is_stable(),
+            Self::Index(owner, index) => owner.is_stable() && index.is_stable(),
         }
     }
 }
@@ -62,6 +89,128 @@ pub(crate) enum IndexKey {
     Range(Option<Box<IndexKey>>, Option<Box<IndexKey>>, bool),
     Binary(BinaryOperator, Box<IndexKey>, Box<IndexKey>),
     Unary(UnaryOperator, Box<IndexKey>),
+    Unknown(Span),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Offset<'k> {
+    base: Option<&'k IndexKey>,
+    amount: i128,
+}
+
+impl Offset<'_> {
+    fn shifted(self, by: i128) -> Self {
+        Self {
+            amount: self.amount + by,
+            ..self
+        }
+    }
+
+    fn at_or_before(self, other: Self) -> bool {
+        self.base == other.base && self.amount <= other.amount
+    }
+}
+
+struct Interval<'k> {
+    start: Offset<'k>,
+    end: Option<Offset<'k>>,
+}
+
+impl IndexKey {
+    fn differs_from(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::String(left), Self::String(right)) => left != right,
+            (Self::Boolean(left), Self::Boolean(right)) => left != right,
+            _ => match (self.interval(), other.interval()) {
+                (Some(left), Some(right)) => left.is_disjoint_from(&right),
+                _ => false,
+            },
+        }
+    }
+
+    fn is_stable(&self) -> bool {
+        match self {
+            Self::Place(place) => place.is_stable(),
+            Self::Integer(_) | Self::String(_) | Self::Boolean(_) => true,
+            Self::Range(start, end, _) => [start, end]
+                .into_iter()
+                .flatten()
+                .all(|endpoint| endpoint.is_stable()),
+            Self::Binary(_, left, right) => left.is_stable() && right.is_stable(),
+            Self::Unary(_, operand) => operand.is_stable(),
+            Self::Unknown(_) => false,
+        }
+    }
+
+    fn offset(&self) -> Option<Offset<'_>> {
+        if !self.is_stable() {
+            return None;
+        }
+        Some(match self {
+            Self::Integer(value) => Offset {
+                base: None,
+                amount: i128::from(*value),
+            },
+            Self::Binary(BinaryOperator::Addition, base, amount)
+            | Self::Binary(BinaryOperator::Addition, amount, base)
+                if let Self::Integer(value) = amount.as_ref() =>
+            {
+                Offset {
+                    base: Some(base.as_ref()),
+                    amount: i128::from(*value),
+                }
+            }
+            Self::Binary(BinaryOperator::Subtraction, base, amount)
+                if let Self::Integer(value) = amount.as_ref() =>
+            {
+                Offset {
+                    base: Some(base.as_ref()),
+                    amount: -i128::from(*value),
+                }
+            }
+            Self::String(_) | Self::Boolean(_) | Self::Range(..) => return None,
+            _ => Offset {
+                base: Some(self),
+                amount: 0,
+            },
+        })
+    }
+
+    fn interval(&self) -> Option<Interval<'_>> {
+        match self {
+            Self::Range(start, end, inclusive) => Some(Interval {
+                start: match start {
+                    Some(start) => start.offset()?,
+                    None => Offset {
+                        base: None,
+                        amount: 0,
+                    },
+                },
+                end: match end {
+                    Some(end) => Some(end.offset()?.shifted(i128::from(*inclusive))),
+                    None => None,
+                },
+            }),
+            _ => {
+                let at = self.offset()?;
+                Some(Interval {
+                    start: at,
+                    end: Some(at.shifted(1)),
+                })
+            }
+        }
+    }
+}
+
+impl Interval<'_> {
+    fn is_disjoint_from(&self, other: &Self) -> bool {
+        let ends_before = |interval: &Self, later: &Self| {
+            interval
+                .end
+                .is_some_and(|end| end.at_or_before(later.start))
+        };
+        ends_before(self, other) || ends_before(other, self)
+    }
 }
 
 pub(crate) fn place_key(expression: &Expression) -> Option<PlaceKey> {
@@ -137,7 +286,10 @@ fn index_key(expression: &Expression) -> Option<IndexKey> {
         } if *operator != UnaryOperator::Deref => {
             IndexKey::Unary(operator.clone(), Box::new(index_key(expression)?))
         }
-        other => IndexKey::Place(place_key(other)?),
+        other => match place_key(other) {
+            Some(place) => IndexKey::Place(place),
+            None => IndexKey::Unknown(other.get_span()),
+        },
     })
 }
 

@@ -17840,6 +17840,24 @@ fn main() { let mut xs = [1]; touch((xs), (xs)) }
 }
 
 #[test]
+fn infer_indices_that_may_be_equal_name_the_offset_fix() {
+    let input = r#"
+fn touch(a: mut Slice<int>, b: Slice<int>) {
+  a[0] = 2
+  let _ = b[0]
+}
+
+fn main() {
+  let mut rows = [[1], [2]]
+  let i = 0
+  let j = 0
+  touch(rows[i], rows[j])
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_parenthesized_reference_names_the_reference_and_read() {
     let input = r#"
 struct Inner { n: int }
