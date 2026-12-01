@@ -1,0 +1,11 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Recursive newtype
+   ╭─[test.lis:2:8]
+ 1 │ 
+ 2 │ struct Items(Slice<Items>)
+   ·        ──┬──
+   ·          ╰── `Items` contains itself
+   ╰────
+  help: A newtype cannot contain itself. Use a struct with a named field instead: `struct Items { value: Slice<Items> }` · code: [infer.recursive_newtype]

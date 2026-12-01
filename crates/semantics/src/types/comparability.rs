@@ -5,6 +5,7 @@ use syntax::ast::{Annotation, Generic};
 use syntax::program::{AliasKind, ElementEquality, EqualityRecipe, is_go_import};
 use syntax::program::{DefinitionBody, Visibility, interface_requirements};
 use syntax::types::{CompoundKind, Type, substitute};
+use syntax::walk::{Visit, Walk};
 
 pub trait Resolve {
     fn resolve(&self, ty: &Type) -> Type;
@@ -297,10 +298,9 @@ fn definition_reaches_itself(env: &dyn Resolve, store: &Store, target: &str) -> 
     let Some(definition) = store.get_definition(target) else {
         return false;
     };
-    let mut visited = FxHashSet::default();
-    let mut field_reaches = |field_ty: &Type| {
-        reaches_definition(env, store, &env.resolve(field_ty), target, &mut visited, 0)
-    };
+    let mut walk = Walk::default();
+    let mut field_reaches =
+        |field_ty: &Type| reaches_definition(env, store, &env.resolve(field_ty), target, &mut walk);
     match &definition.body {
         DefinitionBody::Struct { fields, .. } => fields.iter().any(|f| field_reaches(&f.ty)),
         DefinitionBody::Enum { variants, .. } => variants
@@ -316,10 +316,9 @@ fn reaches_definition(
     store: &Store,
     ty: &Type,
     target: &str,
-    visited: &mut FxHashSet<Type>,
-    depth: usize,
+    walk: &mut Walk<Type>,
 ) -> bool {
-    if depth > REACHES_DEPTH_LIMIT {
+    if walk.path().len() > REACHES_DEPTH_LIMIT {
         return false;
     }
     let resolved = store.peel_alias(ty);
@@ -328,53 +327,58 @@ fn reaches_definition(
             if id.as_str() == target {
                 return true;
             }
-            if !visited.insert(resolved.clone()) {
+            let Visit::First = walk.enter(resolved.clone()) else {
                 return false;
-            }
-            let field_types: Vec<(Type, &[Generic])> =
-                match store.get_definition(id.as_str()).map(|d| &d.body) {
-                    Some(DefinitionBody::Struct {
-                        generics, fields, ..
-                    }) => fields
-                        .iter()
-                        .map(|f| (f.ty.clone(), generics.as_slice()))
-                        .collect(),
-                    Some(DefinitionBody::Enum {
-                        generics, variants, ..
-                    }) => variants
-                        .iter()
-                        .flat_map(|v| v.fields.iter())
-                        .map(|f| (f.ty.clone(), generics.as_slice()))
-                        .collect(),
-                    Some(_) => return false,
-                    None => {
-                        return params.iter().any(|param| {
-                            reaches_definition(env, store, param, target, visited, depth + 1)
-                        });
-                    }
-                };
-            field_types.iter().any(|(field_ty, generics)| {
-                let sub_map = generics
-                    .iter()
-                    .map(|g| g.name.clone())
-                    .zip(params.iter().cloned())
-                    .collect();
-                let substituted = substitute(&env.resolve(field_ty), &sub_map);
-                reaches_definition(env, store, &substituted, target, visited, depth + 1)
-            })
+            };
+            let reaches = nominal_reaches_definition(env, store, id, params, target, walk);
+            walk.leave();
+            reaches
         }
-        Type::Tuple(elements) => elements.iter().any(|element| {
-            reaches_definition(
-                env,
-                store,
-                &env.resolve(element),
-                target,
-                visited,
-                depth + 1,
-            )
-        }),
+        Type::Tuple(elements) => elements
+            .iter()
+            .any(|element| reaches_definition(env, store, &env.resolve(element), target, walk)),
         _ => false,
     }
+}
+
+fn nominal_reaches_definition(
+    env: &dyn Resolve,
+    store: &Store,
+    id: &str,
+    params: &[Type],
+    target: &str,
+    walk: &mut Walk<Type>,
+) -> bool {
+    let field_types: Vec<(Type, &[Generic])> = match store.get_definition(id).map(|d| &d.body) {
+        Some(DefinitionBody::Struct {
+            generics, fields, ..
+        }) => fields
+            .iter()
+            .map(|f| (f.ty.clone(), generics.as_slice()))
+            .collect(),
+        Some(DefinitionBody::Enum {
+            generics, variants, ..
+        }) => variants
+            .iter()
+            .flat_map(|v| v.fields.iter())
+            .map(|f| (f.ty.clone(), generics.as_slice()))
+            .collect(),
+        Some(_) => return false,
+        None => {
+            return params
+                .iter()
+                .any(|param| reaches_definition(env, store, param, target, walk));
+        }
+    };
+    field_types.iter().any(|(field_ty, generics)| {
+        let sub_map = generics
+            .iter()
+            .map(|g| g.name.clone())
+            .zip(params.iter().cloned())
+            .collect();
+        let substituted = substitute(&env.resolve(field_ty), &sub_map);
+        reaches_definition(env, store, &substituted, target, walk)
+    })
 }
 
 fn is_opaque_go_handle(store: &Store, ty: &Type) -> bool {

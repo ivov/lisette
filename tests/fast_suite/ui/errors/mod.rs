@@ -13176,6 +13176,14 @@ const B = A
 }
 
 #[test]
+fn infer_recursive_newtype_suggests_named_field() {
+    let input = r#"
+struct Items(Slice<Items>)
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_reference_to_scalar_const() {
     let input = r#"
 const N = 42

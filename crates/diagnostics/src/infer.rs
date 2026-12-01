@@ -4706,6 +4706,16 @@ pub fn recursive_type(type_name: &str, span: Span) -> LisetteDiagnostic {
         ))
 }
 
+pub fn recursive_newtype(type_name: &str, field_ty: &Type, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Recursive newtype")
+        .with_infer_code("recursive_newtype")
+        .with_span_label(&span, format!("`{}` contains itself", type_name))
+        .with_help(format!(
+            "A newtype cannot contain itself. Use a struct with a named field instead: `struct {} {{ value: {} }}`",
+            type_name, field_ty
+        ))
+}
+
 pub fn interface_self_embedding(interface_name: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Recursive interface embedding")
         .with_infer_code("interface_cycle")

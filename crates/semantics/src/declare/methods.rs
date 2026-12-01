@@ -12,6 +12,7 @@ use syntax::program::{
 };
 use syntax::program::{GoHint, PRELUDE_PACKAGE_ID};
 use syntax::types::{Bound, Symbol, Type, type_args_match_params, unqualified_name};
+use syntax::walk::{Visit, Walk};
 
 use crate::declare::{
     Declarer, extract_attribute_flags, extract_go_hints, extract_go_superseded_by,
@@ -661,14 +662,12 @@ impl Declarer<'_> {
             }
         }
 
-        let mut visited = rustc_hash::FxHashSet::default();
-        let mut path = vec![qualified_name.to_string()];
-        visited.insert(qualified_name.to_string());
+        let mut walk = Walk::default();
+        walk.enter(qualified_name);
 
         for parent_ty in &interface.parents {
             if let Some(parent_id) = parent_ty.get_qualified_id()
-                && let Some(cycle) =
-                    self.detect_interface_cycle(store, parent_id, &mut visited, &mut path)
+                && let Some(cycle) = self.detect_interface_cycle(store, parent_id, &mut walk)
             {
                 self.sink
                     .push(diagnostics::infer::interface_embedding_cycle(&cycle, *span));
@@ -693,15 +692,14 @@ impl Declarer<'_> {
         let Some(interface) = store.get_interface(qualified_name) else {
             return false;
         };
-        let mut visited = rustc_hash::FxHashSet::default();
-        let mut path = vec![qualified_name.to_string()];
-        visited.insert(qualified_name.to_string());
+        let mut walk = Walk::default();
+        walk.enter(qualified_name);
 
         interface.parents.iter().any(|parent_ty| {
             parent_ty.get_qualified_id().is_some_and(|parent_id| {
                 parent_id == qualified_name
                     || self
-                        .detect_interface_cycle(store, parent_id, &mut visited, &mut path)
+                        .detect_interface_cycle(store, parent_id, &mut walk)
                         .is_some()
             })
         })
@@ -741,41 +739,35 @@ impl Declarer<'_> {
         }
     }
 
-    fn detect_interface_cycle(
+    fn detect_interface_cycle<'s>(
         &self,
-        store: &Store,
-        current_id: &str,
-        visited: &mut rustc_hash::FxHashSet<String>,
-        path: &mut Vec<String>,
+        store: &'s Store,
+        current_id: &'s str,
+        walk: &mut Walk<&'s str>,
     ) -> Option<Vec<String>> {
-        if !visited.insert(current_id.to_string()) {
-            // Found a cycle, build the cycle path from where the repeated node appears
-            let simple = |id: &str| -> String { unqualified_name(id).to_string() };
-            if let Some(position) = path.iter().position(|p| p == current_id) {
-                let mut cycle: Vec<String> = path[position..].iter().map(|p| simple(p)).collect();
-                cycle.push(simple(current_id));
-                return Some(cycle);
+        match walk.enter(current_id) {
+            Visit::First => {}
+            Visit::OnPath(cycle) => {
+                return Some(
+                    cycle
+                        .iter()
+                        .chain([&current_id])
+                        .map(|id| unqualified_name(id).to_string())
+                        .collect(),
+                );
             }
-            return None;
+            Visit::Done => return None,
         }
 
-        path.push(current_id.to_string());
-
-        if let Some(interface) = store.get_interface(current_id) {
-            for parent_ty in &interface.parents {
-                if let Some(parent_id) = parent_ty.get_qualified_id()
-                    && let Some(cycle) =
-                        self.detect_interface_cycle(store, parent_id, visited, path)
-                {
-                    path.pop();
-                    return Some(cycle);
-                }
-            }
-        }
-
-        path.pop();
-        visited.remove(current_id); // Backtrack to allow other paths through this node
-        None
+        let cycle = store.get_interface(current_id).and_then(|interface| {
+            interface.parents.iter().find_map(|parent_ty| {
+                parent_ty
+                    .get_qualified_id()
+                    .and_then(|parent_id| self.detect_interface_cycle(store, parent_id, walk))
+            })
+        });
+        walk.leave();
+        cycle
     }
 
     /// Check if the impl receiver type has simple type parameters that match the generics.

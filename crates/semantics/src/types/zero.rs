@@ -12,6 +12,7 @@ use syntax::types::{
     CompoundKind, SimpleKind, SubstitutionMap, Symbol, Type, build_named_substitution_map,
     substitute,
 };
+use syntax::walk::{Visit, Walk};
 
 use crate::model::store::Store;
 
@@ -112,7 +113,7 @@ pub fn has_zero_in_scope(
         from_package,
         map_zero,
         param_bounds,
-        visited: Vec::new(),
+        ancestors: Walk::default(),
     }
     .walk(ty)
 }
@@ -122,7 +123,7 @@ struct ZeroWalk<'a> {
     from_package: &'a str,
     map_zero: MapZero,
     param_bounds: &'a [(EcoString, Vec<Type>)],
-    visited: Vec<Type>,
+    ancestors: Walk<Type>,
 }
 
 impl ZeroWalk<'_> {
@@ -246,7 +247,7 @@ impl ZeroWalk<'_> {
         original_ty: &Type,
     ) -> Result<(), NoZero> {
         let size = type_node_count(original_ty);
-        let is_recursion = self.visited.iter().any(|ancestor| match ancestor {
+        let is_recursion = self.ancestors.path().iter().any(|ancestor| match ancestor {
             Type::Nominal {
                 id: ancestor_id, ..
             } => ancestor_id.as_str() == id.as_str() && type_node_count(ancestor) <= size,
@@ -255,16 +256,18 @@ impl ZeroWalk<'_> {
         if is_recursion {
             return Ok(());
         }
-        if self.visited.len() >= Self::MAX_ZERO_DEPTH {
+        if self.ancestors.path().len() >= Self::MAX_ZERO_DEPTH {
             return Err(NoZero {
                 chain: vec![],
                 reason: NoZeroReason::NoZeroForType,
                 leaf_ty: Box::new(original_ty.clone()),
             });
         }
-        self.visited.push(original_ty.clone());
+        let Visit::First = self.ancestors.enter(original_ty.clone()) else {
+            return Ok(());
+        };
         let result = self.walk_nominal_fields(id, params, original_ty);
-        self.visited.pop();
+        self.ancestors.backtrack();
         result
     }
 

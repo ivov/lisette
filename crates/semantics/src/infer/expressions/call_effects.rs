@@ -1,7 +1,6 @@
 use crate::infer::core::aliasing;
 use crate::infer::core::aliasing::{PlaceKey, render_place};
 use crate::task::EnvResolve;
-use rustc_hash::FxHashSet;
 use syntax::ast::{CallTypeArguments, Expression, IdentifierResolution, StructFields};
 use syntax::program::{
     CallOperation, Definition, DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PREFIX,
@@ -15,6 +14,7 @@ use syntax::types::{
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::obligations::is_instance_method_access;
 use syntax::program::AliasKind;
+use syntax::walk::{Visit, Walk};
 
 /// What a call expression resolved to during type checking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -467,11 +467,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn argument_shares_storage(
-        &self,
-        ty: &Type,
-        visiting: &mut FxHashSet<(Symbol, Vec<Type>)>,
-    ) -> bool {
+    fn argument_shares_storage(&self, ty: &Type, visiting: &mut Walk<(Symbol, Vec<Type>)>) -> bool {
         use syntax::types::{build_substitution_map, substitute};
         match self.store.peel_alias(ty) {
             Type::Compound { .. } | Type::Function(_) | Type::Parameter(_) | Type::Var { .. } => {
@@ -487,11 +483,11 @@ impl InferCtx<'_> {
                 ..
             } => {
                 let instance = (id.clone(), parameters.clone());
-                if visiting.contains(&instance) {
+                if visiting.path().contains(&instance) {
                     return false;
                 }
 
-                if visiting.iter().any(|(owner, arguments)| {
+                if visiting.path().iter().any(|(owner, arguments)| {
                     *owner == id
                         && !arguments.iter().any(|argument| {
                             argument.contains_type(&Type::Nominal {
@@ -503,7 +499,9 @@ impl InferCtx<'_> {
                 }) {
                     return true;
                 }
-                visiting.insert(instance.clone());
+                let Visit::First = visiting.enter(instance) else {
+                    return false;
+                };
                 let shares = self.store.get_definition(&id).is_none_or(|definition| {
                     let map = build_substitution_map(
                         definition.body.generics().unwrap_or_default(),
@@ -524,7 +522,7 @@ impl InferCtx<'_> {
                         DefinitionBody::Value { .. } => false,
                     }
                 });
-                visiting.remove(&instance);
+                visiting.backtrack();
                 shares
             }
             Type::Forall { body, .. } => self.argument_shares_storage(&body, visiting),

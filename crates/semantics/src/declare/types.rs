@@ -5,7 +5,7 @@ use syntax::ast::{
     EnumFieldDefinition, EnumVariant, Expression, Generic, Span, StructFieldDefinition,
     StructFields, VariantFields,
 };
-use syntax::containment::{EnumPayloads, definition_contains_by_value};
+use syntax::containment::{EnumPayloads, definition_contains_by_value, newtype_contains_itself};
 use syntax::go_names;
 use syntax::go_names::EnumFieldShape;
 use syntax::program::{AliasKind, Definition, DefinitionBody, Methods, Visibility};
@@ -13,6 +13,7 @@ use syntax::program::{PRELUDE_PACKAGE_ID, ValueKind, is_go_import};
 use syntax::types::CompoundKind;
 use syntax::types::SimpleKind;
 use syntax::types::Type;
+use syntax::walk::{Visit, Walk};
 
 use crate::declare::enum_variant_constructor_type;
 use crate::model::store::Store;
@@ -572,6 +573,14 @@ impl Declarer<'_> {
                 self.sink
                     .push(diagnostics::infer::recursive_type(name, span));
                 flagged.insert(qualified_name.to_string());
+            } else if let Some(field_ty) = store
+                .get_definition(qualified_name)
+                .and_then(Definition::newtype_field)
+                && newtype_contains_itself(qualified_name, &flagged, |id| store.get_definition(id))
+            {
+                self.sink
+                    .push(diagnostics::infer::recursive_newtype(name, field_ty, span));
+                flagged.insert(qualified_name.to_string());
             }
         }
     }
@@ -743,42 +752,40 @@ impl Declarer<'_> {
     }
 
     fn is_alias_body_circular(&self, store: &Store, body_ty: &Type, qualified_name: &str) -> bool {
-        let mut to_visit = Vec::new();
-        Self::collect_type_refs(body_ty, &mut to_visit);
+        alias_body_reaches(store, body_ty, qualified_name, &mut Walk::default())
+    }
+}
 
-        let mut seen = FxHashSet::default();
-        while let Some(name) = to_visit.pop() {
-            if name == qualified_name {
+fn alias_body_reaches<'s>(
+    store: &'s Store,
+    ty: &'s Type,
+    alias_id: &str,
+    walk: &mut Walk<&'s str>,
+) -> bool {
+    if let Type::Nominal { id, .. } = ty {
+        if id == alias_id {
+            return true;
+        }
+        if let Visit::First = walk.enter(id.as_str()) {
+            let reaches = match store.get_definition(id.as_str()) {
+                Some(Definition {
+                    body:
+                        DefinitionBody::TypeAlias {
+                            alias: AliasKind::Transparent { target, .. },
+                            ..
+                        },
+                    ..
+                }) => alias_body_reaches(store, target, alias_id, walk),
+                _ => false,
+            };
+            walk.leave();
+            if reaches {
                 return true;
             }
-            if !seen.insert(name) {
-                continue;
-            }
-
-            if let Some(Definition {
-                body:
-                    DefinitionBody::TypeAlias {
-                        alias: AliasKind::Transparent { target, .. },
-                        ..
-                    },
-                ..
-            }) = store.get_definition(name)
-            {
-                Self::collect_type_refs(target, &mut to_visit);
-            }
-        }
-
-        false
-    }
-
-    fn collect_type_refs<'a>(ty: &'a Type, refs: &mut Vec<&'a str>) {
-        if let Type::Nominal { id, .. } = ty {
-            refs.push(id.as_str());
-        }
-        for c in ty.children() {
-            Self::collect_type_refs(c, refs);
         }
     }
+    ty.children()
+        .any(|child| alias_body_reaches(store, child, alias_id, walk))
 }
 
 fn is_embeddable_nominal(ty: &Type) -> bool {

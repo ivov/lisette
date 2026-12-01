@@ -6106,6 +6106,93 @@ fn recursive_struct_cycle_reported_once() {
 }
 
 #[test]
+fn recursive_newtype_through_slice_rejected() {
+    infer(
+        r#"
+    struct Items(Slice<Items>)
+
+    fn main() {}
+        "#,
+    )
+    .assert_infer_code("recursive_newtype");
+}
+
+#[test]
+fn recursive_newtype_through_containers_rejected() {
+    for field in [
+        "Ref<A>",
+        "Map<string, A>",
+        "(int, Slice<A>)",
+        "fn(A) -> int",
+        "Option<Slice<A>>",
+        "Result<Slice<A>, string>",
+        "Slice<Option<A>>",
+    ] {
+        infer(&format!("struct A({field})\n\nfn main() {{}}"))
+            .assert_infer_code("recursive_newtype");
+    }
+}
+
+#[test]
+fn recursive_newtype_through_alias_rejected() {
+    infer(
+        r#"
+    type Items = Slice<Tree>
+
+    struct Tree(Items)
+
+    fn main() {}
+        "#,
+    )
+    .assert_infer_code("recursive_newtype");
+}
+
+#[test]
+fn recursive_newtype_cycle_reported_once() {
+    infer(
+        r#"
+    struct A(Slice<B>)
+
+    struct B(A)
+
+    fn main() {}
+        "#,
+    )
+    .assert_infer_code_once("recursive_newtype");
+}
+
+#[test]
+fn recursive_newtype_through_option_reports_infinite_size_only() {
+    infer(
+        r#"
+    struct A(Option<A>)
+
+    fn main() {}
+        "#,
+    )
+    .assert_infer_code_once("recursive_type")
+    .assert_infer_code_count("recursive_newtype", 0);
+}
+
+#[test]
+fn newtype_through_record_struct_allowed() {
+    infer(
+        r#"
+    struct Holder<T> { value: T }
+
+    struct A(Slice<Holder<A>>)
+
+    struct Node { kids: Slice<B> }
+
+    struct B(Node)
+
+    fn main() {}
+        "#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
 fn recursive_enum_direct_self_reference_allowed() {
     infer(
         r#"

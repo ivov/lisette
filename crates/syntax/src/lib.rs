@@ -15,6 +15,7 @@ pub mod lex;
 pub mod parse;
 pub mod program;
 pub mod types;
+pub mod walk;
 
 pub use ecow::EcoString;
 pub use parse::{FileParseStatus, ParseError};

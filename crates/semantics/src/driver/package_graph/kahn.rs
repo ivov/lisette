@@ -3,6 +3,7 @@ use std::collections::BinaryHeap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use syntax::ast::Span;
+use syntax::walk::{Visit, Walk};
 
 use crate::driver::package_graph::{DependencyGraph, PackageId};
 
@@ -63,44 +64,41 @@ fn find_cycles(edges: &DependencyGraph, processed: &[PackageId]) -> Vec<Cycle> {
         .collect();
 
     let mut cycles = Vec::new();
-    let mut visited = FxHashSet::default();
-
+    let mut walk = Walk::default();
+    let mut hops = Vec::new();
     for start in unprocessed {
-        if visited.contains(start) {
-            continue;
-        }
-
-        let mut stack: Vec<(&PackageId, Cycle)> = vec![(start, Vec::new())];
-
-        while let Some((node, path)) = stack.pop() {
-            if !visited.insert(node.clone()) {
-                continue;
-            }
-
-            for (import, span) in edges.imports(node) {
-                let hop = CycleHop {
-                    package: node.clone(),
-                    span,
-                };
-                let closes_on = path
-                    .iter()
-                    .chain([&hop])
-                    .position(|walked| &walked.package == import);
-                if let Some(position) = closes_on {
-                    let mut cycle: Cycle = path[position..].to_vec();
-                    cycle.push(hop);
-                    rotate_to_first_package(&mut cycle);
-                    cycles.push(cycle);
-                } else if !visited.contains(import) {
-                    let mut extended = path.clone();
-                    extended.push(hop);
-                    stack.push((import, extended));
-                }
-            }
+        if let Visit::First = walk.enter(start) {
+            visit_imports(edges, start, &mut walk, &mut hops, &mut cycles);
         }
     }
 
     cycles
+}
+
+fn visit_imports<'g>(
+    edges: &'g DependencyGraph,
+    package: &'g PackageId,
+    walk: &mut Walk<&'g PackageId>,
+    hops: &mut Vec<CycleHop>,
+    cycles: &mut Vec<Cycle>,
+) {
+    for (import, span) in edges.imports(package) {
+        hops.push(CycleHop {
+            package: package.clone(),
+            span,
+        });
+        match walk.enter(import) {
+            Visit::First => visit_imports(edges, import, walk, hops, cycles),
+            Visit::OnPath(closed) => {
+                let mut cycle: Cycle = hops[hops.len() - closed.len()..].to_vec();
+                rotate_to_first_package(&mut cycle);
+                cycles.push(cycle);
+            }
+            Visit::Done => {}
+        }
+        hops.pop();
+    }
+    walk.leave();
 }
 
 /// So the reported chain does not depend on where the walk started.
