@@ -619,7 +619,7 @@ fn panic_in_let_binding_rejected() {
     }
         "#,
     )
-    .assert_infer_code("never_call_in_expression");
+    .assert_infer_code("never_let_value");
 }
 
 #[test]

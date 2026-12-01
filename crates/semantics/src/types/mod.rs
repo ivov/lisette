@@ -1,6 +1,7 @@
 mod alias;
 pub mod bounds;
 pub mod comparability;
+pub mod inhabitance;
 pub mod promotion;
 pub(crate) mod relate;
 pub(crate) mod sealing;

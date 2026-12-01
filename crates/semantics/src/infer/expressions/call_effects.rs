@@ -6,7 +6,7 @@ use syntax::program::{
     CallOperation, Definition, DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PREFIX,
     ValueKind,
 };
-use syntax::program::{resolved_callee, resolved_definition_name, resolved_instantiation};
+use syntax::program::{resolved_callee, resolved_instantiation};
 use syntax::types::{
     FunctionParameter, RangeKind, SubstitutionMap, Symbol, Type, TypeList, peel_to_range_type,
 };
@@ -338,10 +338,6 @@ impl InferCtx<'_> {
             }
         }
         false
-    }
-
-    pub(super) fn is_panic_call(&self, expression: &Expression) -> bool {
-        resolved_definition_name(expression) == Some("prelude.panic")
     }
 
     pub(super) fn mark_native_mutating_call(&mut self, callee: &Expression) {

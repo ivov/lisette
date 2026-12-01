@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Type assertion never matches
+   ╭─[test.lis:3:3]
+ 2 │ fn check(v: Unknown) -> bool {
+ 3 │   assert_type<Never>(v).is_some()
+   ·   ──────────┬──────────
+   ·             ╰── always gives `None`
+ 4 │ }
+   ╰────
+  help: No value has the type `Never`, so the assertion cannot match. Remove it · code: [infer.assert_type_without_values]

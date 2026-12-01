@@ -12512,16 +12512,6 @@ fn main() {
 }
 
 #[test]
-fn infer_panic_in_expression_position() {
-    let input = r#"
-fn main() {
-  let x: int = panic("boom")
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
 fn infer_redundant_pattern_with_all_literal_fields() {
     let input = r#"
 struct Pt { x: int, y: int }
@@ -18246,6 +18236,69 @@ fn every_if_let_branch(o: Option<int>) -> int {
 fn in_slice_literal(c: bool) -> int {
   let xs = [if c { return 1 } else { return 2 }, 5]
   xs[0]
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_never_call_in_expression() {
+    let input = r#"
+fn fail() -> Never { panic("f") }
+fn take(x: int) -> int { x }
+
+fn main() {
+  let _ = take(fail())
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_defer_never_returns() {
+    let input = r#"
+fn fail() -> Never { panic("stopped") }
+
+fn main() {
+  defer fail()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_assert_type_without_values() {
+    let input = r#"
+fn check(v: Unknown) -> bool {
+  assert_type<Never>(v).is_some()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_never_callback_result() {
+    let input = r#"
+fn fail(_x: int) -> Never { panic("boom") }
+
+fn main() {
+  let o: Option<int> = None
+  let _ = o.map(fail)
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_go_type_argument_without_values() {
+    let input = r#"
+import "go:cmp"
+
+struct S { x: Never }
+
+fn main() {
+  let s: S = cmp.Or()
+  let _ = s
 }
 "#;
     assert_infer_error_snapshot!(input);

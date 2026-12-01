@@ -1,6 +1,16 @@
 ---
 source: tests/fast_suite/ui/errors/mod.rs
 ---
+  ✕ Never-returning call in expression position
+   ╭─[test.lis:7:9]
+ 6 │ fn test() {
+ 7 │   match diverge() {
+   ·         ────┬────
+   ·             ╰── this call never returns
+ 8 │     Never => {}
+   ╰────
+  help: A call that never returns has no value to pass on. Make the call a statement · code: [infer.never_call_in_expression]
+
   ✕ Variant not found
    ╭─[test.lis:8:5]
  7 │   match diverge() {

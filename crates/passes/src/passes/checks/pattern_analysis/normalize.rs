@@ -8,9 +8,11 @@ use syntax::program::{DefinitionBody, constructor_fields};
 use syntax::types::{Type, unqualified_name};
 
 use super::NormalizedPattern::Wildcard;
-use super::inhabitance::{InhabitanceCache, is_inhabited, is_variant_inhabited};
 use super::types::Row;
 use super::types::*;
+use semantics::inhabitance::{
+    InhabitanceCache, is_inhabited, is_struct_inhabited, is_variant_inhabited,
+};
 
 fn make_type_key(name: &str, type_args: &[Type]) -> TypeName {
     if type_args.is_empty() {
@@ -291,14 +293,7 @@ fn normalize_enum_variant_pattern(
                     fields: struct_fields,
                     generics,
                     ..
-                } if super::inhabitance::is_struct_inhabited(
-                    struct_fields,
-                    &type_args,
-                    generics,
-                    ctx.store,
-                    cache,
-                ) =>
-                {
+                } if is_struct_inhabited(struct_fields, &type_args, generics, ctx.store, cache) => {
                     vec![Constructor {
                         tag_id: tag.clone().into(),
                         arity: struct_fields.len(),
@@ -397,13 +392,7 @@ fn normalize_record_pattern(
             let type_name = make_type_key(struct_name, &type_args);
 
             register_union(unions, &type_name, || {
-                if super::inhabitance::is_struct_inhabited(
-                    struct_fields,
-                    &type_args,
-                    generics,
-                    ctx.store,
-                    cache,
-                ) {
+                if is_struct_inhabited(struct_fields, &type_args, generics, ctx.store, cache) {
                     vec![Constructor {
                         tag_id: struct_name.as_str().into(),
                         arity: struct_fields.len(),

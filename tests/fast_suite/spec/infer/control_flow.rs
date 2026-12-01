@@ -2807,7 +2807,7 @@ fn test() {
 
 #[test]
 fn panic_in_assignment_expression() {
-    infer(r#"{ let x: int = panic("boom") }"#).assert_infer_code("panic_in_expression_position");
+    infer(r#"{ let x: int = panic("boom") }"#).assert_infer_code("never_let_value");
 }
 
 #[test]
@@ -2873,7 +2873,7 @@ fn panic_assigned_inside_lambda_errors() {
     }
         "#,
     )
-    .assert_infer_code("panic_in_expression_position");
+    .assert_infer_code("never_let_value");
 }
 
 #[test]
@@ -3403,4 +3403,228 @@ fn invoke(panic: fn() -> int) { consume(panic()) }
 fn main() { invoke(|| 7) }"#;
     let errors = checker_errors(source, &[]);
     assert!(errors.is_empty(), "{source}\n{errors:?}");
+}
+
+#[test]
+fn never_call_as_argument_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn take(x: int) -> int { x }
+    fn test() -> int { take(fail()) }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_as_arithmetic_operand_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn test() -> int { 1 + fail() }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_as_logical_operand_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn test(c: bool) -> bool { c && fail() }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_in_match_guard_argument_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn pred(n: int) -> bool { n > 0 }
+    fn test(x: int) -> int {
+      match x {
+        n if pred(fail()) => n,
+        _ => 0,
+      }
+    }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_as_slice_element_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn test() -> int {
+      let xs = [1, fail()]
+      xs.length()
+    }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_as_assigned_value_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn test() {
+      let mut xs = [0, 0]
+      xs[0] = fail()
+    }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_in_its_own_position_allowed() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn forever() -> Never { loop { fail() } }
+    fn pick(o: Option<int>, flag: bool) -> int {
+      let Some(v) = o else { fail() }
+      task forever()
+      let f = |x: int| -> int { fail() }
+      let _ = f
+      if flag { return fail() }
+      match v {
+        0 => fail(),
+        n => n,
+      }
+    }
+        "#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn defer_of_never_call_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn test() {
+      defer fail()
+    }
+        "#,
+    )
+    .assert_infer_code("defer_never_returns");
+}
+
+#[test]
+fn defer_of_panic_rejected() {
+    infer(
+        r#"
+    fn test() {
+      defer panic("stop")
+    }
+        "#,
+    )
+    .assert_infer_code("defer_never_returns");
+}
+
+#[test]
+fn assert_type_to_never_rejected() {
+    infer(
+        r#"
+    fn test(v: Unknown) -> bool {
+      assert_type<Never>(v).is_some()
+    }
+        "#,
+    )
+    .assert_infer_code("assert_type_without_values");
+}
+
+#[test]
+fn assert_type_to_struct_holding_never_rejected() {
+    infer(
+        r#"
+    struct S { x: Never }
+    fn test(v: Unknown) -> bool {
+      assert_type<S>(v).is_some()
+    }
+        "#,
+    )
+    .assert_infer_code("assert_type_without_values");
+}
+
+#[test]
+fn option_map_with_never_function_rejected() {
+    infer(
+        r#"
+    fn fail(_x: int) -> Never { panic("f") }
+    fn test(o: Option<int>) {
+      let _ = o.map(fail)
+    }
+        "#,
+    )
+    .assert_infer_code("never_callback_result");
+}
+
+#[test]
+fn result_map_err_with_never_closure_rejected() {
+    infer(
+        r#"
+    fn test(r: Result<int, string>) {
+      let _ = r.map_err(|e| { panic(e) })
+    }
+        "#,
+    )
+    .assert_infer_code("never_callback_result");
+}
+
+#[test]
+fn never_function_where_its_result_is_not_a_type_argument_allowed() {
+    infer(
+        r#"
+    fn fail(_x: int) -> Never { panic("f") }
+    fn die(_e: string) -> Never { panic("d") }
+    fn apply<T, U>(x: T, f: fn(T) -> U) -> Option<U> {
+      if false { Some(f(x)) } else { None }
+    }
+    fn test(r: Result<int, string>) -> int {
+      let _ = apply(1, fail)
+      r.unwrap_or_else(|e| die(e))
+    }
+        "#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn go_generic_call_with_never_type_argument_rejected() {
+    infer(
+        r#"
+    import "go:cmp"
+    struct S { x: Never }
+    fn test() {
+      let s: S = cmp.Or()
+      let _ = s
+    }
+        "#,
+    )
+    .assert_infer_code("go_type_argument_without_values");
+}
+
+#[test]
+fn types_holding_never_in_native_calls_allowed() {
+    infer(
+        r#"
+    fn test() -> int {
+      let r: Result<int, Never> = Ok(1)
+      let xs: Slice<Never> = []
+      let _ = r
+      xs.length()
+    }
+        "#,
+    )
+    .assert_no_errors();
 }

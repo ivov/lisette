@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Type with no values
+   ╭─[test.lis:7:14]
+ 6 │ fn main() {
+ 7 │   let s: S = cmp.Or()
+   ·              ───┬──
+   ·                 ╰── `S` has no values
+ 8 │   let _ = s
+   ╰────
+  help: `cmp.Or()` can make a zero value of `S`, but no value of `S` exists. Call it with a type that has values · code: [infer.go_type_argument_without_values]

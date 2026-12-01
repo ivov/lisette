@@ -27,7 +27,7 @@ use crate::lowering::statements::assignments::PlaceOrdering;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::target::ir::bodies::{
-    LoweredBlock, Statement, async_statement, discard, effect_statement,
+    LoweredBlock, LoweredStatement, Statement, async_statement, discard, effect_statement,
 };
 use crate::target::ir::go_expression::{CompositeLayout, FunctionLiteralLayout};
 use crate::target::ir::values::{CaptureBoundary, GoExpression, OperandForm};
@@ -492,6 +492,9 @@ impl Planner<'_> {
             value.stands_as_a_statement() && !needs_iife_for_async(expression, operation, value)
         });
         if !runs_directly {
+            if let Some(setup) = direct_diverging_async(kind, expression, operation, plan) {
+                return ValuePlan::without_value(setup);
+            }
             self.restore_planning(checkpoint);
             let (mut setup, body) = self.plan_delayed_async_body(expression);
             setup.push(async_statement(kind, immediate_call(body)));
@@ -646,6 +649,36 @@ impl Planner<'_> {
             _ => self.plan_operand_leaf(expression, ctx),
         }
     }
+}
+
+fn direct_diverging_async(
+    async_kind: AsyncKind,
+    expression: &Expression,
+    operation: Option<&CallOperation>,
+    plan: ValuePlan,
+) -> Option<Vec<Statement>> {
+    if !plan.diverges() {
+        return None;
+    }
+    let (mut setup, _) = plan.into_setup_and_value();
+    let Statement {
+        line,
+        kind:
+            LoweredStatement::ExpressionStatement {
+                expression: call,
+                diverges: true,
+            },
+    } = setup.pop()?
+    else {
+        return None;
+    };
+    if needs_iife_for_async(expression, operation, &call) {
+        return None;
+    }
+    let mut statement = async_statement(async_kind, call);
+    statement.line = line;
+    setup.push(statement);
+    Some(setup)
 }
 
 fn needs_iife_for_async(

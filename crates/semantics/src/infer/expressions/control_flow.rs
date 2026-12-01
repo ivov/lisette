@@ -5,6 +5,7 @@ use syntax::ast::{Expression, Span};
 use syntax::types::{SimpleKind, Type};
 
 use crate::infer::core::context::InferCtx;
+use crate::infer::rules::never::Nesting;
 use crate::infer::rules::position::Position;
 
 impl InferCtx<'_> {
@@ -111,10 +112,13 @@ impl InferCtx<'_> {
         let is_block = matches!(*expression, Expression::Block { .. });
         let defer_ty = self.new_type_var();
         let new_expression = if is_block {
-            self.in_defer_block(|this| this.infer_expression(*expression, &defer_ty))
+            self.in_defer_block(|this| {
+                this.infer_expression_at(*expression, &defer_ty, Nesting::Value)
+            })
         } else {
-            self.infer_expression(*expression, &defer_ty)
+            self.infer_expression_at(*expression, &defer_ty, Nesting::Value)
         };
+        self.check_deferred_never(&new_expression);
 
         if let Some(propagate_span) = Self::find_propagate(&new_expression) {
             self.sink
@@ -201,7 +205,8 @@ impl InferCtx<'_> {
                 let task_unit = Type::unit();
                 this.scopes.mark_lambda_scope();
                 this.scopes.set_fn_return_type(task_unit);
-                let new_expression = this.infer_expression(*expression, &task_ty);
+                let new_expression =
+                    this.infer_expression_at(*expression, &task_ty, Nesting::Value);
                 this.declarer().check_deferred_map_key_bounds(store);
                 new_expression
             })

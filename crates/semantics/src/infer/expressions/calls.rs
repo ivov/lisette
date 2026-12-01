@@ -1,5 +1,5 @@
 use crate::infer::expressions::call_effects::CallKind;
-use crate::infer::rules::callee::{self, TypeConversion};
+use crate::infer::rules::callee::{self, TypeConversion, callee_label};
 use crate::model::facts::GenericCallCheck;
 use crate::model::facts::SliceMakeCheck;
 use crate::task::EnvResolve;
@@ -267,17 +267,6 @@ impl InferCtx<'_> {
             bounds,
         } = self.extract_call_signature(callee_ty, &args, &callee_expression);
 
-        if self.is_panic_call(&callee_expression)
-            && self.is_value_context()
-            && !expected_ty.is_unit()
-            && !expected_ty.is_ignored()
-            && !expected_ty.is_never()
-            && !expected_ty.is_variable()
-        {
-            self.sink
-                .push(diagnostics::infer::panic_in_expression_position(span));
-        }
-
         if self.is_generic_callee(&callee_expression) && !expected_ty.is_ignored() {
             let resolved_expected = expected_ty.resolve_in(&self.env);
             if !resolved_expected.is_variable()
@@ -447,6 +436,7 @@ impl InferCtx<'_> {
 
         if call_kind == CallKind::AssertType {
             self.check_assert_type_permission(&return_ty, span);
+            self.check_assert_type_has_values(&return_ty, span);
             self.check_redundant_assert_type(&return_ty, &new_args, span);
         }
 
@@ -1669,19 +1659,6 @@ fn single_argument_name(args: &[Expression]) -> Option<&str> {
             _ => None,
         },
         _ => None,
-    }
-}
-
-pub(super) fn callee_label(expr: &Expression) -> String {
-    match expr {
-        Expression::Identifier { value, .. } => format!("`{}()`", value),
-        Expression::DotAccess {
-            expression, member, ..
-        } => match expression.as_ref() {
-            Expression::Identifier { value, .. } => format!("`{}.{}()`", value, member),
-            _ => "the function".to_string(),
-        },
-        _ => "the function".to_string(),
     }
 }
 

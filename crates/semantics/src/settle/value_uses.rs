@@ -12,11 +12,13 @@ use syntax::types::{CompoundKind, Type, TypeVarId};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::equality;
+use crate::infer::rules::never;
 use crate::input::diagnostics::report_internal_error;
 use crate::model::facts::{ValueUseObligation, ValueUseObligations};
 use crate::model::store::Store;
 use crate::settle::unresolved::variables_reported_by_deferred_pass;
 use crate::types::relate::{self, Relation};
+use diagnostics::LisetteDiagnostic;
 
 use crate::infer::core::obligations::{
     is_instance_method_access, supplying_interface_method, unaliased_callee,
@@ -42,6 +44,7 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
         bodies: CheckedBodiesBuilder::default(),
         failures: Vec::new(),
         mismatches: Vec::new(),
+        valueless_type_arguments: Vec::new(),
         uninferred: Vec::new(),
         loop_slots: Vec::new(),
         failure_slots: Vec::new(),
@@ -69,6 +72,7 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
         mut bodies,
         failures,
         mismatches,
+        valueless_type_arguments,
         uninferred,
         lambdas_in_go_function_slots,
         keeps_uses,
@@ -108,6 +112,12 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
         .sink
         .any(|diagnostic| diagnostic.is_error() && diagnostic.file_id() == Some(file_id));
     if has_errors {
+        return;
+    }
+    if !valueless_type_arguments.is_empty() {
+        for diagnostic in valueless_type_arguments {
+            ctx.sink.push(diagnostic);
+        }
         return;
     }
     if failures.is_empty() && mismatches.is_empty() && uninferred.is_empty() {
@@ -185,6 +195,7 @@ struct Finalizer<'s> {
     bodies: CheckedBodiesBuilder,
     failures: Vec<(Span, &'static str)>,
     mismatches: Vec<Mismatch>,
+    valueless_type_arguments: Vec<LisetteDiagnostic>,
     uninferred: Vec<Uninferred>,
     loop_slots: Vec<Option<LoopSlot>>,
     failure_slots: Vec<Type>,
@@ -418,6 +429,15 @@ impl Finalizer<'_> {
             self.fail(callee.get_span(), "this call has no selected operation");
             return;
         };
+        let declared = checked
+            .name
+            .as_ref()
+            .and_then(|name| self.declared_type(name));
+        if let Some(diagnostic) =
+            never::type_argument_without_values(self.store, callee, &checked, declared)
+        {
+            self.valueless_type_arguments.push(diagnostic);
+        }
         if let Some(Type::Forall { vars, .. }) = checked
             .name
             .as_ref()

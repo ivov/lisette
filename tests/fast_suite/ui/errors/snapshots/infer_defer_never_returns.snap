@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Deferred call never returns
+   ╭─[test.lis:5:9]
+ 4 │ fn main() {
+ 5 │   defer fail()
+   ·         ───┬──
+   ·            ╰── never returns
+ 6 │ }
+   ╰────
+  help: A deferred call runs as the function exits, and this call stops that exit. Call it as a statement where the function must stop · code: [infer.defer_never_returns]

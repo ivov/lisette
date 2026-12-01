@@ -4880,13 +4880,6 @@ pub fn missing_constraint_on_generic_return_type(
         )
 }
 
-pub fn panic_in_expression_position(span: Span) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("`panic()` used as a value")
-        .with_infer_code("panic_in_expression_position")
-        .with_span_label(&span, "disallowed")
-        .with_help("`panic()` can only be used in statement position, not assigned to a variable or passed as an argument")
-}
-
 pub fn specialized_impl_cannot_satisfy_interface(
     struct_name: &str,
     interface_name: &str,
@@ -5071,8 +5064,51 @@ pub fn failure_propagation_in_expression(span: Span) -> LisetteDiagnostic {
 pub fn never_call_in_expression(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Never-returning call in expression position")
         .with_infer_code("never_call_in_expression")
-        .with_span_label(&span, "`panic` never returns and cannot produce a value")
-        .with_help("Use `panic(...)` as a statement instead")
+        .with_span_label(&span, "this call never returns")
+        .with_help("A call that never returns has no value to pass on. Make the call a statement")
+}
+
+pub fn defer_never_returns(span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Deferred call never returns")
+        .with_infer_code("defer_never_returns")
+        .with_span_label(&span, "never returns")
+        .with_help(
+            "A deferred call runs as the function exits, and this call stops that exit. \
+             Call it as a statement where the function must stop",
+        )
+}
+
+pub fn assert_type_without_values(target: &Type, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Type assertion never matches")
+        .with_infer_code("assert_type_without_values")
+        .with_span_label(&span, "always gives `None`")
+        .with_help(format!(
+            "No value has the type `{target}`, so the assertion cannot match. Remove it"
+        ))
+}
+
+pub fn go_type_argument_without_values(
+    target: &Type,
+    callee: &str,
+    span: Span,
+) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Type with no values")
+        .with_infer_code("go_type_argument_without_values")
+        .with_span_label(&span, format!("`{target}` has no values"))
+        .with_help(format!(
+            "{callee} can make a zero value of `{target}`, but no value of `{target}` exists. \
+             Call it with a type that has values"
+        ))
+}
+
+pub fn never_callback_result(method: &str, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Callback never returns")
+        .with_infer_code("never_callback_result")
+        .with_span_label(&span, format!("`{method}` needs a value from the callback"))
+        .with_help(format!(
+            "The callback never returns, so `{method}` has no value to wrap. \
+             Call the function in a `match` arm instead"
+        ))
 }
 
 pub enum NeverLetExit {

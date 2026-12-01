@@ -28,12 +28,13 @@ use syntax::types::Type;
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::UseContext;
+use crate::infer::rules::never::Nesting;
 use crate::infer::rules::position::{Position, discards_value};
 
 impl InferCtx<'_> {
     /// Infer an expression nested inside another expression.
     pub fn infer_expression(&mut self, expression: Expression, expected_ty: &Type) -> Expression {
-        self.infer_expression_at(expression, expected_ty, true)
+        self.infer_expression_at(expression, expected_ty, Nesting::Operand)
     }
 
     /// Infer a statement or tail expression, where direct control flow is valid.
@@ -44,7 +45,7 @@ impl InferCtx<'_> {
     ) -> Expression {
         match position {
             Position::Value(expected_ty) => {
-                self.infer_expression_at(expression, expected_ty, false)
+                self.infer_expression_at(expression, expected_ty, Nesting::Root)
             }
             Position::Statement => {
                 let slot = if discards_value(&expression) {
@@ -52,7 +53,7 @@ impl InferCtx<'_> {
                 } else {
                     self.new_type_var()
                 };
-                self.infer_expression_at(expression, &slot, false)
+                self.infer_expression_at(expression, &slot, Nesting::Root)
             }
         }
     }
@@ -61,16 +62,20 @@ impl InferCtx<'_> {
         &mut self,
         expression: Expression,
         expected_ty: &Type,
-        is_subexpression: bool,
+        nesting: Nesting,
     ) -> Expression {
         let (inferred, witnesses) = self.selecting_witnesses(|this| {
-            let inferred = this.infer_expression_kind(expression, expected_ty, is_subexpression);
+            let inferred =
+                this.infer_expression_kind(expression, expected_ty, nesting.is_subexpression());
             // Poison what a failed expression feeds, so later uses stay silent.
             if let Type::Error(reported) = inferred.get_type().resolve_in(&this.env) {
                 this.unify(expected_ty, &Type::Error(reported), &inferred.get_span());
             }
             inferred
         });
+        if nesting == Nesting::Operand {
+            self.check_never_operand(&inferred);
+        }
         self.record_value_use(&inferred, expected_ty, witnesses);
         inferred
     }
@@ -120,20 +125,7 @@ impl InferCtx<'_> {
 
             Expression::Let { .. } => self.infer_let_binding(expression, expected_ty),
 
-            Expression::Call { span, .. } => {
-                let checkpoint = self.sink.checkpoint();
-                let result = self.infer_function_call(expression, expected_ty);
-                let is_panic = matches!(&result, Expression::Call { expression, .. }
-                    if self.is_panic_call(expression));
-                let reported_panic_position = self
-                    .sink
-                    .has_code_since(checkpoint, "infer.panic_in_expression_position");
-                if is_subexpression && is_panic && !reported_panic_position {
-                    self.sink
-                        .push(diagnostics::infer::never_call_in_expression(span));
-                }
-                result
-            }
+            Expression::Call { .. } => self.infer_function_call(expression, expected_ty),
 
             Expression::If {
                 condition,

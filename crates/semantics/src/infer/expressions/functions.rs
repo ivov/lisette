@@ -6,6 +6,7 @@ use crate::declare::VarArgsPosition;
 use crate::declare::test_functions::normalize_test_params;
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::{Expectation, ExpectationRole, UseContext};
+use crate::infer::rules::never::Nesting;
 
 impl InferCtx<'_> {
     fn ty_is_test_context(&self, ty: &Type) -> bool {
@@ -279,10 +280,12 @@ impl InferCtx<'_> {
                 expected_ty: body_ty.clone(),
                 value_context: None,
             };
-            return self.with_expectation(expectation, |s| s.infer_expression(*body, body_ty));
+            return self.with_expectation(expectation, |s| {
+                s.infer_expression_at(*body, body_ty, Nesting::Value)
+            });
         }
 
-        self.infer_expression(*body, body_ty)
+        self.infer_expression_at(*body, body_ty, Nesting::Value)
     }
 
     fn infer_function_params(

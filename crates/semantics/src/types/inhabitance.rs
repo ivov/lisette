@@ -1,4 +1,4 @@
-use semantics::store::Store;
+use crate::model::store::Store;
 use syntax::ast::{EnumVariant, Generic, StructFieldDefinition};
 use syntax::program::AliasKind;
 use syntax::program::DefinitionBody;

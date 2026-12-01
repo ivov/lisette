@@ -9,6 +9,7 @@ use syntax::types::{Symbol, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::{BindingInference, LetInference, LetMutability};
+use crate::infer::rules::never::Nesting;
 use crate::input::loader;
 use crate::model::facts::EmptyCollectionCheck;
 
@@ -181,7 +182,7 @@ impl InferCtx<'_> {
 
         let checkpoint = self.sink.checkpoint();
         let new_value = self.with_let_binding_rhs(|state| {
-            state.with_value_context(|state| state.infer_expression(*value, &ty))
+            state.with_value_context(|state| state.infer_expression_at(*value, &ty, Nesting::Value))
         });
         if new_value.get_type().resolve_in(&self.env).is_never()
             && !self.sink.has_errors_since(&checkpoint)
@@ -193,7 +194,7 @@ impl InferCtx<'_> {
 
         let new_mode = mode.map_else(|else_expression, else_span| {
             let else_ty = self.new_type_var();
-            let new_else = self.infer_expression(else_expression, &else_ty);
+            let new_else = self.infer_expression_at(else_expression, &else_ty, Nesting::Value);
 
             let resolved_else_ty = else_ty.resolve_in(&self.env);
             if new_else.diverges().is_none() && !resolved_else_ty.is_never() {

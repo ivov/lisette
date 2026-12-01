@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Callback never returns
+   ╭─[test.lis:6:11]
+ 5 │   let o: Option<int> = None
+ 6 │   let _ = o.map(fail)
+   ·           ──┬──
+   ·             ╰── `Option.map` needs a value from the callback
+ 7 │ }
+   ╰────
+  help: The callback never returns, so `Option.map` has no value to wrap. Call the function in a `match` arm instead · code: [infer.never_callback_result]

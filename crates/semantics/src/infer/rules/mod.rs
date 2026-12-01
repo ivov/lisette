@@ -3,6 +3,7 @@ mod casts;
 pub(crate) mod const_cycles;
 mod control_flow;
 mod map_reads;
+pub(crate) mod never;
 mod numeric;
 pub(crate) mod position;
 mod references;

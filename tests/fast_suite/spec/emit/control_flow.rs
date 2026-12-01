@@ -5198,42 +5198,6 @@ fn test() -> Wrapper {
 }
 
 #[test]
-fn never_value_compared_with_an_operand_runs_as_a_statement() {
-    let input = r#"
-fn f() {
-  let g = || { panic("stop") }
-  if g() != 1 { panic("no") }
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn never_value_as_index_runs_before_the_store() {
-    let input = r#"
-fn f() {
-  let next = || { panic("stop") }
-  let mut a = Array.new<int, 4>()
-  a[next()] = 7
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn never_closure_result_in_map_err() {
-    let input = r#"
-import "go:strconv"
-
-fn parse(s: string) -> Result<int, error> {
-  let n = strconv.Atoi(s).map_err(|e| { panic("bad") })?
-  Ok(n)
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn never_closure_passed_to_slice_map() {
     let input = r#"
 fn f(s: Slice<int>) -> Slice<int> {
@@ -5436,6 +5400,26 @@ fn main() {
   if total != 195 {
     panic(f"got {total}")
   }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn task_of_never_call_runs_in_goroutine_with_arguments_evaluated_first() {
+    let input = r#"
+import "go:fmt"
+
+fn forever(label: string) -> Never {
+  loop { fmt.Println(label) }
+}
+
+fn label(n: int) -> string { f"worker {n}" }
+
+fn main() {
+  task forever(label(1))
+  task panic(label(2))
+  fmt.Println("main goes on")
 }
 "#;
     assert_emit_snapshot!(input);

@@ -21,4 +21,4 @@ pub use model::{facts, store};
 pub use settle::freeze::{FrozenFacts, RetainedFacts, UnresolvedReport, settle_facts};
 pub use settle::post_inference_bounds::check_post_inference_bounds;
 pub use task::{TaskState, TypeEnv};
-pub use types::{bounds, comparability, promotion, zero};
+pub use types::{bounds, comparability, inhabitance, promotion, zero};

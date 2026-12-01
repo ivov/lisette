@@ -2624,7 +2624,7 @@ fn never_in_generic_expected_position_rejects_inhabited() {
 }
 
 #[test]
-fn never_in_generic_actual_position_coerces() {
+fn never_call_as_generic_argument_rejected() {
     infer(
         r#"
     enum MyResult<T, E> {
@@ -2641,7 +2641,7 @@ fn never_in_generic_actual_position_coerces() {
     }
         "#,
     )
-    .assert_no_errors();
+    .assert_infer_code("never_call_in_expression");
 }
 
 #[test]

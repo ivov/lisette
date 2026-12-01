@@ -1,5 +1,4 @@
 mod escape;
-mod inhabitance;
 mod maranget;
 mod normalize;
 mod pattern_matrix;
@@ -8,10 +7,9 @@ mod witness;
 
 use crate::passes::is_trivial_expression;
 
-pub use inhabitance::InhabitanceCache;
-pub use inhabitance::is_inhabited;
 pub use maranget::check_exhaustiveness;
 pub use normalize::{NormalizationContext, normalize_pattern};
+use semantics::inhabitance::{InhabitanceCache, is_inhabited};
 pub use types::*;
 pub use witness::format_witness;
 
