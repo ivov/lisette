@@ -1,6 +1,6 @@
 use crate::infer::core::aliasing;
 use crate::types::relate;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::task::EnvResolve;
 use crate::types::zero::{MapZero, NoZero, NoZeroReason};
@@ -407,6 +407,7 @@ impl InferCtx<'_> {
             ));
         }
 
+        let declared = index_by_name(struct_fields.as_slice(), |f| f.name.as_str());
         let (new_field_assignments, matched_fields) = self.infer_structish_fields(
             StructishCtx {
                 field_assignments: &field_assignments,
@@ -418,7 +419,7 @@ impl InferCtx<'_> {
                 map: &map,
             },
             |checker, assignment| {
-                let def = struct_fields.iter().find(|f| f.name == assignment.name)?;
+                let def = *declared.get(assignment.name.as_str())?;
                 if is_cross_package && !def.visibility.is_public() {
                     checker.sink.push(diagnostics::infer::private_field_access(
                         &assignment.name,
@@ -528,8 +529,9 @@ impl InferCtx<'_> {
         mut_field_names: impl Iterator<Item = &'f EcoString>,
         assignments: &[StructFieldAssignment],
     ) {
+        let assignments = index_by_name(assignments, |a| a.name.as_str());
         for name in mut_field_names {
-            if let Some(assignment) = assignments.iter().find(|a| &a.name == name)
+            if let Some(assignment) = assignments.get(name.as_str())
                 && let Some(root) = aliasing::place_root_name(assignment.value.unwrap_parens())
                 && let Some(binding_id) = self.scopes.lookup_binding_id(&root)
             {
@@ -549,12 +551,10 @@ impl InferCtx<'_> {
             StructSpread::From(base) => MissingSupply::Spread(base),
             StructSpread::None => MissingSupply::Absent,
         };
+        let assignments = index_by_name(assignments, |a| a.name.as_str());
         self.components_grant_write(
             fields.map(|(name, ty)| {
-                let value = assignments
-                    .iter()
-                    .find(|a| &a.name == name)
-                    .map(|a| a.value.as_ref());
+                let value = assignments.get(name.as_str()).map(|a| a.value.as_ref());
                 (name.to_string(), ty.clone(), value)
             }),
             missing,
@@ -591,6 +591,7 @@ impl InferCtx<'_> {
 
         let new_spread = self.infer_struct_spread(spread, &enum_ty);
 
+        let declared = index_by_name(&variant_fields, |f| f.name.as_str());
         let (new_field_assignments, matched_fields) = self.infer_structish_fields(
             StructishCtx {
                 field_assignments: &field_assignments,
@@ -602,7 +603,7 @@ impl InferCtx<'_> {
                 map: &map,
             },
             |checker, assignment| {
-                let definition = variant_fields.iter().find(|f| f.name == assignment.name)?;
+                let definition = *declared.get(assignment.name.as_str())?;
                 checker
                     .facts
                     .add_usage(assignment.name_span, definition.name_span);
@@ -683,6 +684,7 @@ impl InferCtx<'_> {
             instance,
             via_alias,
         } = target;
+        let assigned = index_by_name(assignments, |a| a.name.as_str());
         let mut unset_fields = Vec::new();
         let mut seen = FxHashSet::default();
         for (name, ty) in fields {
@@ -690,7 +692,7 @@ impl InferCtx<'_> {
                 continue;
             }
             self.record_field_selection(FieldKey::Literal(id, name.clone()), ty, instance);
-            if !assignments.iter().any(|a| &a.name == name) {
+            if !assigned.contains_key(name.as_str()) {
                 unset_fields.push((name.clone(), substitute(ty, map)));
             }
         }
@@ -853,4 +855,15 @@ impl InferCtx<'_> {
         let param_bounds = self.visible_parameter_bounds();
         zero::has_zero_in_scope(store, ty, from_package, map_zero, &param_bounds)
     }
+}
+
+fn index_by_name<'a, T>(
+    items: &'a [T],
+    name: impl Fn(&'a T) -> &'a str,
+) -> FxHashMap<&'a str, &'a T> {
+    let mut by_name = FxHashMap::default();
+    for item in items {
+        by_name.entry(name(item)).or_insert(item);
+    }
+    by_name
 }

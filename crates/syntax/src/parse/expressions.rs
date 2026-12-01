@@ -1,4 +1,5 @@
 use ecow::EcoString;
+use rustc_hash::FxHashMap;
 
 use super::pratt::ExpressionContext;
 use super::strings::cook_string_contents;
@@ -353,7 +354,7 @@ impl<'source> Parser<'source> {
 
         let mut field_assignments = vec![];
         let mut spread = StructSpread::None;
-        let mut seen_fields: Vec<(EcoString, Span)> = vec![];
+        let mut seen_fields: FxHashMap<EcoString, Span> = FxHashMap::default();
 
         while self.is_not(RightCurlyBrace) {
             if self.is(DotDot) {
@@ -390,10 +391,10 @@ impl<'source> Parser<'source> {
             let field_name_span = self.span_from_token(field_name_token);
             let field_name = self.read_identifier();
 
-            if let Some((_, first_span)) = seen_fields.iter().find(|(n, _)| n == &field_name) {
+            if let Some(first_span) = seen_fields.get(&field_name) {
                 self.error_duplicate_struct_field(&field_name, *first_span, field_name_span);
             } else {
-                seen_fields.push((field_name.clone(), field_name_span));
+                seen_fields.insert(field_name.clone(), field_name_span);
             }
 
             let field_value = if self.advance_if(Colon) {
