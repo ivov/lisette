@@ -297,6 +297,174 @@ const MODULES: &[(&str, &[(&str, &str)])] = &[
             ),
         ],
     ),
+    (
+        "lisette.test/nest",
+        &[
+            ("go.mod", "module lisette.test/nest\n\ngo 1.21\n"),
+            ("nest.go", "package nest\n\ntype Value struct{ N int }\n"),
+        ],
+    ),
+    (
+        "lisette.test/nest/inner",
+        &[
+            ("go.mod", "module lisette.test/nest/inner\n\ngo 1.21\n"),
+            ("inner.go", "package inner\n\ntype Value struct{ N int }\n"),
+        ],
+    ),
+    (
+        "lisette.test/split",
+        &[
+            ("go.mod", "module lisette.test/split\n\ngo 1.21\n"),
+            ("split.go", "package split\n\ntype Value struct{ N int }\n"),
+            (
+                "inner/extra/extra.go",
+                "package extra\n\ntype Value struct{ N int }\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/split/inner",
+        &[
+            ("go.mod", "module lisette.test/split/inner\n\ngo 1.21\n"),
+            ("inner.go", "package inner\n\ntype Value struct{ N int }\n"),
+        ],
+    ),
+    (
+        "lisette.test/retry",
+        &[
+            ("go.mod", "module lisette.test/retry\n\ngo 1.21\n"),
+            ("retry.go", "package retry\n\ntype Value struct{ N int }\n"),
+        ],
+    ),
+    (
+        "lisette.test/retryfork",
+        &[
+            ("go.mod", "module lisette.test/retry\n\ngo 1.21\n"),
+            ("retry.go", "package retry\n\ntype Value struct{ N int }\n"),
+            (
+                "inner/extra/extra.go",
+                "package extra\n\ntype Value struct{ N int }\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/retry/inner",
+        &[
+            ("go.mod", "module lisette.test/retry/inner\n\ngo 1.21\n"),
+            ("inner.go", "package inner\n\ntype Value struct{ N int }\n"),
+            (
+                "extra/extra.go",
+                "package extra\n\ntype Value struct{ N int }\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/newchild",
+        &[
+            (
+                "go.mod",
+                "module lisette.test/newchild\n\ngo 1.21\n\nrequire lisette.test/newchild/inner v1.0.0\n",
+            ),
+            (
+                "newchild.go",
+                "package newchild\n\ntype Value struct{ N int }\n",
+            ),
+            (
+                "inner/extra/extra.go",
+                "package extra\n\nimport \"lisette.test/newchild/inner\"\n\ntype Value struct{ N inner.Value }\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/newchild/inner",
+        &[
+            ("go.mod", "module lisette.test/newchild/inner\n\ngo 1.21\n"),
+            ("inner.go", "package inner\n\ntype Value struct{ N int }\n"),
+        ],
+    ),
+    (
+        "lisette.test/forked",
+        &[
+            ("go.mod", "module lisette.test/forked\n\ngo 1.21\n"),
+            (
+                "forked.go",
+                "package forked\n\ntype Value struct{ N int }\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/forkedfork",
+        &[
+            ("go.mod", "module lisette.test/forked\n\ngo 1.21\n"),
+            (
+                "forked.go",
+                "package forked\n\ntype Value struct{ N int }\n\nfunc ForkOnly() int { return 1 }\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/forked/inner",
+        &[
+            (
+                "go.mod",
+                "module lisette.test/forked/inner\n\ngo 1.21\n\nrequire lisette.test/forked v1.0.0\n",
+            ),
+            (
+                "inner.go",
+                "package inner\n\nimport \"lisette.test/forked\"\n\nfunc Value() int { return forked.ForkOnly() }\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/nozip",
+        &[
+            ("go.mod", "module lisette.test/nozip\n\ngo 1.21\n"),
+            ("nozip.go", "package nozip\n\ntype Value struct{ N int }\n"),
+        ],
+    ),
+    (
+        "lisette.test/nozipfork",
+        &[
+            ("go.mod", "module lisette.test/nozip\n\ngo 1.21\n"),
+            ("nozip.go", "package nozip\n\ntype Value struct{ N int }\n"),
+        ],
+    ),
+    (
+        "lisette.test/wide",
+        &[
+            ("go.mod", "module lisette.test/wide\n\ngo 1.21\n"),
+            ("wide.go", "package wide\n\ntype Value struct{ N int }\n"),
+            (
+                "more/more.go",
+                "package more\n\ntype Value struct{ N int }\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/narrowfork",
+        &[
+            ("go.mod", "module lisette.test/wide\n\ngo 1.21\n"),
+            ("wide.go", "package wide\n\ntype Value struct{ N int }\n"),
+        ],
+    ),
+    (
+        "lisette.test/lone",
+        &[
+            ("go.mod", "module lisette.test/lone\n\ngo 1.21\n"),
+            ("lone.go", "package lone\n\ntype Value struct{ N int }\n"),
+        ],
+    ),
+    (
+        "lisette.test/lonefork",
+        &[
+            ("go.mod", "module lisette.test/lone\n\ngo 1.21\n"),
+            ("lone.go", "package lone\n\ntype Value struct{ N int }\n"),
+            (
+                "forkonly/forkonly.go",
+                "package forkonly\n\ntype Value struct{ N int }\n",
+            ),
+        ],
+    ),
 ];
 
 /// `lisette.test/shared` v1.1.0 imports `lisette.test/child`, which v1.0.0 does not.
@@ -360,6 +528,12 @@ fn go_env() -> &'static (PathBuf, PathBuf, PathBuf) {
         for (module, version, files) in [SHARED_UPGRADE, LEAF_UPGRADE] {
             write_proxy_module(&proxy, module, version, files);
         }
+        fs::remove_file(
+            proxy
+                .join("lisette.test/nozip/@v")
+                .join(format!("{VERSION}.zip")),
+        )
+        .expect("failed to remove the nozip archive");
         fs::write(&go_env_file, "GOFLAGS=-modcacherw\n").expect("failed to write go.env");
         (proxy, modcache, go_env_file)
     })
@@ -1227,4 +1401,314 @@ fn build_that_fails_without_a_tag_keeps_the_review_help() {
     let output = combined(&built);
     assert!(!built.status.success(), "{output}");
     assert!(output.contains(REVIEW_HELP), "{output}");
+}
+
+const NESTED_DEPENDENCIES: &str = "[dependencies.go]
+\"lisette.test/nest\" = \"v1.0.0\"
+\"lisette.test/nest/inner\" = \"v1.0.0\"
+";
+
+const SPLIT_REASON: &str = "`lisette.test/split/inner/extra` comes from module `lisette.test/split`, under the path of the declared module `lisette.test/split/inner`";
+
+#[test]
+fn add_declares_a_nested_module_next_to_its_parent() {
+    if !go_available() {
+        return;
+    }
+    let main = "import _ \"go:lisette.test/nest\"\nimport _ \"go:lisette.test/nest/inner\"\n\nfn main() {}\n";
+    let (_dir, project) = scaffold("", main);
+
+    for module in ["lisette.test/nest", "lisette.test/nest/inner"] {
+        let added = lis(&project, &["add", module]);
+        assert!(added.status.success(), "{}", combined(&added));
+    }
+    assert_eq!(go_dependencies(&project), NESTED_DEPENDENCIES);
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(output.contains("already in sync"), "{output}");
+}
+
+#[test]
+fn add_keeps_the_replacement_of_the_parent_of_a_nested_module() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/forked\" = { replacement = \"lisette.test/forkedfork@v1.0.0\" }\n",
+        "fn main() {}\n",
+    );
+    fs::create_dir_all(project.join("tests")).unwrap();
+    fs::write(
+        project.join("tests/inner.test.lis"),
+        "import \"go:lisette.test/forked/inner\"\n\n#[test]\nfn calls_the_fork() {\n  assert inner.Value() == 1\n}\n",
+    )
+    .unwrap();
+
+    let added = lis(&project, &["add", "lisette.test/forked/inner"]);
+    assert!(added.status.success(), "{}", combined(&added));
+
+    let tested = lis(&project, &["test"]);
+    let output = combined(&tested);
+    assert!(tested.status.success(), "{output}");
+    assert!(output.contains("calls_the_fork"), "{output}");
+}
+
+#[test]
+fn check_refuses_a_typedef_that_a_parent_provides_under_a_nested_module_path() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/split\" = \"v1.0.0\"\n\"lisette.test/split/inner\" = \"v1.0.0\"\n",
+        "import \"go:lisette.test/split/inner/extra\"\n\nfn main() {\n  let _ = extra.Value { N: 1 }\n}\n",
+    );
+
+    let checked = lis(&project, &["check"]);
+    let output = combined(&checked);
+    assert!(!checked.status.success(), "{output}");
+    assert!(output.contains(SPLIT_REASON), "{output}");
+}
+
+#[test]
+fn add_refuses_a_package_that_a_parent_provides_under_a_nested_module_path() {
+    if !go_available() {
+        return;
+    }
+    let dependencies = "[dependencies.go]
+\"lisette.test/split/inner\" = \"v1.0.0\"
+";
+    let (_dir, project) = scaffold(&format!("\n{dependencies}"), "fn main() {}\n");
+
+    let added = lis(&project, &["add", "lisette.test/split/inner/extra@v1.0.0"]);
+    let output = combined(&added);
+    assert!(!added.status.success(), "{output}");
+    assert!(output.contains("Not supported yet"), "{output}");
+    assert!(output.contains(SPLIT_REASON), "{output}");
+    assert_eq!(go_dependencies(&project), dependencies);
+}
+
+#[test]
+fn add_refuses_a_package_under_a_nested_module_that_reconciliation_declares() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold("", "fn main() {}\n");
+
+    let added = lis(
+        &project,
+        &["add", "lisette.test/newchild/inner/extra@v1.0.0"],
+    );
+    let output = combined(&added);
+    assert!(!added.status.success(), "{output}");
+    assert!(output.contains("Not supported yet"), "{output}");
+    assert!(
+        output.contains("`lisette.test/newchild/inner/extra` comes from module `lisette.test/newchild`, under the path of the declared module `lisette.test/newchild/inner`"),
+        "{output}"
+    );
+    let manifest = fs::read_to_string(project.join("lisette.toml")).unwrap();
+    assert!(!manifest.contains("[dependencies.go]"), "{manifest}");
+}
+
+#[test]
+fn add_keeps_a_replacement_when_upstream_does_not_own_the_package() {
+    if !go_available() {
+        return;
+    }
+    let dependencies = "[dependencies.go]
+\"lisette.test/retry\" = { replacement = \"lisette.test/retryfork@v1.0.0\" }
+";
+    let (_dir, project) = scaffold(&format!("\n{dependencies}"), "fn main() {}\n");
+
+    let added = lis(&project, &["add", "lisette.test/retry/inner/extra@v1.0.0"]);
+    let output = combined(&added);
+    assert!(added.status.success(), "{output}");
+    assert_eq!(go_dependencies(&project), dependencies);
+
+    fs::write(
+        project.join("src/main.lis"),
+        "import \"go:lisette.test/retry/inner/extra\"\n\nfn main() {\n  let _ = extra.Value { N: 1 }\n}\n",
+    )
+    .unwrap();
+    let synced = lis(&project, &["sync"]);
+    assert!(synced.status.success(), "{}", combined(&synced));
+    assert_eq!(go_dependencies(&project), dependencies);
+    let checked = lis(&project, &["check"]);
+    assert!(checked.status.success(), "{}", combined(&checked));
+}
+
+#[test]
+fn add_of_a_replaced_module_returns_it_to_upstream() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/forked\" = { replacement = \"lisette.test/forkedfork@v1.0.0\" }\n",
+        "fn main() {}\n",
+    );
+
+    let added = lis(&project, &["add", "lisette.test/forked@v1.0.0"]);
+    assert!(added.status.success(), "{}", combined(&added));
+    assert_eq!(
+        go_dependencies(&project),
+        "[dependencies.go]\n\"lisette.test/forked\" = \"v1.0.0\"\n"
+    );
+}
+
+#[test]
+fn add_of_a_replaced_module_fails_on_a_version_that_upstream_lacks() {
+    if !go_available() {
+        return;
+    }
+    let dependencies = "[dependencies.go]
+\"lisette.test/forked\" = { replacement = \"lisette.test/forkedfork@v1.0.0\" }
+";
+    let (_dir, project) = scaffold(&format!("\n{dependencies}"), "fn main() {}\n");
+
+    let added = lis(&project, &["add", "lisette.test/forked@v1.9.9"]);
+    let output = combined(&added);
+    assert!(!added.status.success(), "{output}");
+    assert!(output.contains("v1.9.9"), "{output}");
+    assert_eq!(go_dependencies(&project), dependencies);
+}
+
+#[test]
+fn add_keeps_a_replacement_for_a_package_that_only_the_fork_has() {
+    if !go_available() {
+        return;
+    }
+    let dependencies = "[dependencies.go]
+\"lisette.test/lone\" = { replacement = \"lisette.test/lonefork@v1.0.0\" }
+";
+    let (_dir, project) = scaffold(&format!("\n{dependencies}"), "fn main() {}\n");
+
+    let added = lis(&project, &["add", "lisette.test/lone/forkonly@v1.0.0"]);
+    assert!(added.status.success(), "{}", combined(&added));
+    assert_eq!(go_dependencies(&project), dependencies);
+}
+
+#[test]
+fn check_prints_one_warm_line_when_it_refuses_a_typedef() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/split\" = \"v1.0.0\"\n\"lisette.test/split/inner\" = \"v1.0.0\"\n",
+        "import \"go:lisette.test/split/inner/extra\"\n\nfn main() {\n  let _ = extra.Value { N: 1 }\n}\n",
+    );
+
+    let checked = lis(&project, &["check"]);
+    let output = combined(&checked);
+    assert!(!checked.status.success(), "{output}");
+    assert_eq!(
+        output.matches("Generating typedefs for").count(),
+        1,
+        "{output}"
+    );
+}
+
+#[test]
+fn add_of_a_replaced_module_fails_when_upstream_does_not_download() {
+    if !go_available() {
+        return;
+    }
+    let dependencies = "[dependencies.go]
+\"lisette.test/nozip\" = { replacement = \"lisette.test/nozipfork@v1.0.0\" }
+";
+    let (_dir, project) = scaffold(&format!("\n{dependencies}"), "fn main() {}\n");
+
+    let added = lis(&project, &["add", "lisette.test/nozip@v1.0.0"]);
+    let output = combined(&added);
+    assert!(!added.status.success(), "{output}");
+    assert_eq!(go_dependencies(&project), dependencies);
+}
+
+#[test]
+fn add_keeps_the_fork_when_only_upstream_has_the_package() {
+    if !go_available() {
+        return;
+    }
+    let dependencies = "[dependencies.go]
+\"lisette.test/wide\" = { replacement = \"lisette.test/narrowfork@v1.0.0\" }
+";
+    let (_dir, project) = scaffold(&format!("\n{dependencies}"), "fn main() {}\n");
+
+    let added = lis(&project, &["add", "lisette.test/wide/more@v1.0.0"]);
+    let output = combined(&added);
+    assert!(!added.status.success(), "{output}");
+    assert!(output.contains("does not contain package"), "{output}");
+    assert_eq!(go_dependencies(&project), dependencies);
+}
+
+#[test]
+fn script_add_refuses_a_package_that_a_parent_provides_under_a_nested_module_path() {
+    if !go_available() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("script.lis");
+    let source =
+        "// [dependencies.go]\n// \"lisette.test/split/inner\" = \"v1.0.0\"\n\nfn main() {}\n";
+    fs::write(&script, source).unwrap();
+
+    let added = lis(
+        dir.path(),
+        &[
+            "add",
+            "--script",
+            "script.lis",
+            "lisette.test/split/inner/extra@v1.0.0",
+        ],
+    );
+    let output = combined(&added);
+    assert!(!added.status.success(), "{output}");
+    assert!(output.contains("Not supported yet"), "{output}");
+    assert!(output.contains(SPLIT_REASON), "{output}");
+    assert_eq!(fs::read_to_string(&script).unwrap(), source);
+}
+
+const SPLIT_IMPORTS: &str = "import _ \"go:lisette.test/split/inner\"\nimport _ \"go:lisette.test/split/inner/extra\"\n\nfn main() {}\n";
+
+#[test]
+fn sync_refuses_a_package_that_a_parent_provides_under_a_nested_module_path() {
+    if !go_available() {
+        return;
+    }
+    let dependencies = "[dependencies.go]
+\"lisette.test/split\" = \"v1.0.0\"
+\"lisette.test/split/inner\" = \"v1.0.0\"
+";
+    let (_dir, project) = scaffold(&format!("\n{dependencies}"), SPLIT_IMPORTS);
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(!synced.status.success(), "{output}");
+    assert!(output.contains("Not supported yet"), "{output}");
+    assert!(output.contains(SPLIT_REASON), "{output}");
+    assert_eq!(go_dependencies(&project), dependencies);
+}
+
+#[test]
+fn sync_keeps_a_transitive_parent_that_provides_an_import_until_go_resolves_it() {
+    if !go_available() {
+        return;
+    }
+    let dependencies = "[dependencies.go]
+\"lisette.test/split\" = { version = \"v1.0.0\", via = [\"lisette.test/gone\"] }
+\"lisette.test/split/inner\" = \"v1.0.0\"
+";
+    let (_dir, project) = scaffold(&format!("\n{dependencies}"), SPLIT_IMPORTS);
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(!synced.status.success(), "{output}");
+    assert!(output.contains(SPLIT_REASON), "{output}");
+    assert_eq!(
+        go_dependencies(&project),
+        "[dependencies.go]
+\"lisette.test/split\" = \"v1.0.0\"
+\"lisette.test/split/inner\" = \"v1.0.0\"
+"
+    );
 }

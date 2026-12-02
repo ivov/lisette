@@ -307,42 +307,6 @@ pub fn check_toolchain_version(manifest: &Manifest) -> Result<(), String> {
     Ok(())
 }
 
-pub fn check_no_subpackage_deps(manifest: &Manifest) -> Result<(), String> {
-    let deps = manifest.go_deps();
-    let has_via = |d: &GoDependency| d.via().is_some_and(|v| !v.is_empty());
-    // A `Local` entry's own `go.mod` establishes a module boundary, so a
-    // nested key is a distinct module, not a subpackage.
-    let is_local = |d: &GoDependency| {
-        matches!(
-            d,
-            GoDependency::Replaced {
-                source: ReplacementSource::Local { .. },
-                ..
-            }
-        )
-    };
-
-    for (key, dep) in deps {
-        let Some((parent, parent_dep)) = deps
-            .iter()
-            .find(|(other, _)| other.as_str() != key.as_str() && is_pkg_under(key, other))
-        else {
-            continue;
-        };
-
-        if has_via(dep) || has_via(parent_dep) || is_local(dep) || is_local(parent_dep) {
-            continue;
-        }
-
-        return Err(format!(
-            "`{}` in `[dependencies.go]` is a subpackage of `{}`; remove this entry and rely on the parent module pin",
-            key, parent
-        ));
-    }
-
-    Ok(())
-}
-
 const UTF8_BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
 
 fn strip_bom_to_str(bytes: &[u8]) -> Result<&str, Utf8Error> {
@@ -777,7 +741,7 @@ fn is_pkg_under(pkg_path: &str, module_path: &str) -> bool {
 
 /// Longest declared module path that is a prefix of `pkg_path`, matching the
 /// full key or a key followed by `/`.
-pub(crate) fn find_module_for_pkg<'a>(
+pub fn find_module_for_pkg<'a>(
     deps: &'a BTreeMap<String, GoDependency>,
     pkg_path: &str,
 ) -> Option<(&'a str, &'a GoDependency)> {
@@ -1184,25 +1148,6 @@ version = "0.1.0"
         assert!(find_module_for_pkg(&deps, "example.com/other").is_none());
     }
 
-    #[test]
-    fn rejects_subpackage_dependency_with_clear_message() {
-        let dir = project_with(
-            r#"[project]
-name = "demo"
-version = "0.1.0"
-
-[dependencies.go]
-"github.com/gorilla/mux" = "v1.8.0"
-"github.com/gorilla/mux/middleware" = "v1.8.0"
-"#,
-        );
-        let manifest = parse_manifest(dir.path()).unwrap();
-
-        let error = check_no_subpackage_deps(&manifest).unwrap_err();
-        assert!(error.contains("`github.com/gorilla/mux/middleware`"));
-        assert!(error.contains("subpackage of `github.com/gorilla/mux`"));
-    }
-
     fn replacement_manifest(entry: &str) -> TempDir {
         project_with(&format!(
             "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies.go]\n{}\n",
@@ -1353,38 +1298,6 @@ version = "0.1.0"
     }
 
     #[test]
-    fn nested_local_modules_are_not_subpackages() {
-        let dir = project_with(
-            r#"[project]
-name = "demo"
-version = "0.1.0"
-
-[dependencies.go]
-"example.com/acme/parent" = { path = "../parent" }
-"example.com/acme/parent/child" = { path = "../parent/child" }
-"#,
-        );
-        let manifest = parse_manifest(dir.path()).unwrap();
-        assert!(check_no_subpackage_deps(&manifest).is_ok());
-    }
-
-    #[test]
-    fn local_module_under_remote_pin_is_not_a_subpackage() {
-        let dir = project_with(
-            r#"[project]
-name = "demo"
-version = "0.1.0"
-
-[dependencies.go]
-"example.com/acme/parent" = "v1.0.0"
-"example.com/acme/parent/child" = { path = "../child" }
-"#,
-        );
-        let manifest = parse_manifest(dir.path()).unwrap();
-        assert!(check_no_subpackage_deps(&manifest).is_ok());
-    }
-
-    #[test]
     fn rejects_replacement_without_version() {
         let dir = replacement_manifest(
             r#""github.com/df-mc/dragonfly" = { replacement = "github.com/fork/dragonfly" }"#,
@@ -1455,24 +1368,6 @@ version = "0.1.0"
             reparsed.go_deps()["github.com/df-mc/dragonfly"],
             GoDependency::Replaced { .. }
         ));
-    }
-
-    #[test]
-    fn accepts_multi_module_monorepo_siblings() {
-        let dir = project_with(
-            r#"[project]
-name = "demo"
-version = "0.1.0"
-
-[dependencies.go]
-"go.opentelemetry.io/otel" = { version = "v1.37.0", via = ["go.opentelemetry.io/contrib"] }
-"go.opentelemetry.io/otel/sdk" = { version = "v1.37.0", via = ["go.opentelemetry.io/contrib"] }
-"go.opentelemetry.io/otel/sdk/metric" = { version = "v1.36.0", via = ["go.opentelemetry.io/otel/sdk"] }
-"#,
-        );
-        let manifest = parse_manifest(dir.path()).unwrap();
-
-        assert!(check_no_subpackage_deps(&manifest).is_ok());
     }
 
     #[test]

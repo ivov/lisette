@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 
 use crate::go_cli;
 use crate::output::{DependencyGraph, print_warning};
-use crate::workspace::{GoWorkspace, ReachedModule, UnresolvedTransitive};
+use crate::workspace::{
+    GoWorkspace, NESTED_MODULE_HELP, ReachedModule, UnresolvedTransitive, nested_module_violation,
+};
 use crate::{cli_error, error};
 use deps::GoModule;
 use std::fs;
@@ -346,6 +348,7 @@ pub(crate) fn declare_reached_modules(
         write_dependency(&mut document.document, module, &dependency)?;
         changed = true;
     }
+    check_import_owners(&document.document, &listed.root_owners)?;
     if changed {
         save_manifest_document(&document)?;
     }
@@ -354,6 +357,35 @@ pub(crate) fn declare_reached_modules(
         parents_by_module,
         complete,
     })
+}
+
+pub(crate) fn check_import_owners(
+    document: &deps::DocumentMut,
+    root_owners: &[(String, String)],
+) -> Result<(), i32> {
+    let go_deps = deps::go_deps_of_document(document).map_err(|msg| {
+        error!("failed to update manifest", msg);
+        1
+    })?;
+    let mut violated = false;
+    for (package, owner) in root_owners {
+        let Some((declared, _)) = deps::find_module_for_pkg(&go_deps, package) else {
+            continue;
+        };
+        if declared != owner {
+            report_nested_module_violation(package, owner, declared);
+            violated = true;
+        }
+    }
+    if violated { Err(1) } else { Ok(()) }
+}
+
+fn report_nested_module_violation(package: &str, provider: &str, declared: &str) {
+    cli_error!(
+        "Not supported yet",
+        nested_module_violation(package, provider, declared),
+        NESTED_MODULE_HELP
+    );
 }
 
 pub(crate) fn open_manifest_document(project_root: &Path) -> Result<deps::ManifestDocument, i32> {
@@ -862,7 +894,8 @@ fn walk_typedef_cache(
                     package: entry.package.clone(),
                 });
             }
-            Err(message) => {
+            Err(failure) => {
+                let message = failure.message;
                 if is_seed {
                     error!("failed to bindgen package", message);
                     return Err(1);
@@ -1003,10 +1036,10 @@ fn rebuild_drifted_cache_entries(
         };
         match workspace.reconcile_package(module, &entry.package) {
             Ok(stubs) => warn_stubbed(&stubs),
-            Err(msg) => {
+            Err(failure) => {
                 print_warning(&format!(
                     "could not re-bindgen `{}` after MVS drift to {}: {}",
-                    entry.package, current, msg
+                    entry.package, current, failure.message
                 ));
             }
         }

@@ -13,8 +13,8 @@ use std::io::ErrorKind;
 use stdlib::Target;
 
 use crate::project_manifest::{
-    GoDependency, Manifest, ReplacementSource, check_no_subpackage_deps, check_toolchain_version,
-    find_module_for_pkg, parse_manifest,
+    GoDependency, Manifest, ReplacementSource, check_toolchain_version, find_module_for_pkg,
+    parse_manifest,
 };
 use crate::{GoModule, GoPackage, ReplacementTarget, typedef_cache_dir};
 
@@ -293,7 +293,6 @@ impl TypedefLocator {
         let manifest = parse_manifest(project_root)?;
 
         check_toolchain_version(&manifest)?;
-        check_no_subpackage_deps(&manifest)?;
 
         let locator = Self::new(
             manifest.go_deps().clone(),
@@ -448,7 +447,12 @@ impl TypedefLocator {
 
             let root_typedef = pkg.typedef_path(&cache_dir, self.target);
             if let Some(module_dir) = root_typedef.parent() {
-                collect_cached_packages(module_dir, &module, local_stamp, &mut packages);
+                let mut cached = Vec::new();
+                collect_cached_packages(module_dir, &module, local_stamp, &mut cached);
+                packages.extend(cached.into_iter().filter(|package| {
+                    find_module_for_pkg(&self.deps, &package.path)
+                        .is_some_and(|(owner, _)| owner == module)
+                }));
             }
         }
 

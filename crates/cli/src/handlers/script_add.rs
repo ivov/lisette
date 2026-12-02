@@ -6,7 +6,8 @@ use stdlib::Target;
 
 use super::add::ParsedDependency;
 use super::reconciliation::{
-    ReconciledRoot, ResolvedDependency, RootWrite, apply_graph_to_document, reconcile_root,
+    ReconciledRoot, ResolvedDependency, RootWrite, apply_graph_to_document, check_import_owners,
+    reconcile_root,
 };
 use super::script_edit::{
     read, refuse_project_file, save_unchanged, script_dir, third_party_imports, write_go_mod,
@@ -119,6 +120,13 @@ pub(super) fn run(file: &Path, dep_string: &str) -> i32 {
     if let Err(message) = deps::finalize_via(&mut table.document, &third_party_imports(&source)) {
         cli_error!(heading, message, "Fix the table and retry");
         return 1;
+    }
+    let owners = [(
+        resolved.requested_package.clone(),
+        resolved.canonical_module.clone(),
+    )];
+    if let Err(code) = check_import_owners(&table.document, &owners) {
+        return code;
     }
 
     if let Err(message) = save_unchanged(&table, file, &source) {

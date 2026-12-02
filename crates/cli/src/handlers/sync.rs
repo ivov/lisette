@@ -1,3 +1,4 @@
+use std::iter;
 use std::sync::Arc;
 
 use stdlib::Target;
@@ -11,7 +12,7 @@ use crate::handlers::reconciliation::{
 use crate::output::{print_sync_summary, print_warning};
 use crate::typedef_regen::{PrewarmOutcome, prewarm_typedef_cache};
 use crate::typedef_scan::{SourceScanError, scan_project_imports};
-use crate::workspace::{GoWorkspace, WorkspaceBindgen, warm_typedefs};
+use crate::workspace::WorkspaceBindgen;
 use crate::{cli_error, error};
 use std::path::Path;
 
@@ -50,7 +51,16 @@ pub fn sync(script: Option<&str>) -> i32 {
 
     // Drop dead `via` entries (replaced ones included) before any go.mod write,
     // so a stale replacement cannot poison later Go commands.
-    let mut changes = match remove_unreachable_from_manifest(project_root, &all_imports) {
+    let possible_owners: Vec<String> = all_imports
+        .iter()
+        .flat_map(|import| {
+            import
+                .match_indices('/')
+                .map(|(index, _)| import[..index].to_string())
+                .chain(iter::once(import.clone()))
+        })
+        .collect();
+    let mut changes = match remove_unreachable_from_manifest(project_root, &possible_owners) {
         Ok(changes) => changes,
         Err(code) => return code,
     };
@@ -205,8 +215,7 @@ fn prewarm(project: &MutationProject, imports: &[String]) -> Result<(PrewarmOutc
         target,
     ));
     let locator = locator.with_bindgen(runner.clone());
-    let workspace = GoWorkspace::new(target_dir, typedef_cache_dir, target);
-    let warmed = warm_typedefs(project_root, &workspace, &locator);
+    let warmed = runner.warm(project_root, &locator);
     let outcome = prewarm_typedef_cache(imports, &locator);
     Ok((outcome, warmed || runner.progress_emitted()))
 }
