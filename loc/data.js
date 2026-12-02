@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796153801921,
+  "lastUpdate": 1796240103425,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -62352,6 +62352,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "bindgen",
             "value": 11461,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e3ed0576919f9be59b3f311e50b6c5be0eeaf84c",
+          "message": "fix: accept nested Go modules as direct dependencies (#1769)",
+          "timestamp": "2026-12-02T20:34:37+01:00",
+          "tree_id": "5228b9c2da22fa4ee965121c25165a275ca7c54d",
+          "url": "https://github.com/ivov/lisette/commit/e3ed0576919f9be59b3f311e50b6c5be0eeaf84c"
+        },
+        "date": 1796240101095,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 174206,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48696,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34592,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20622,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20213,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14922,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9789,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7685,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11469,
             "unit": "lines"
           },
           {
