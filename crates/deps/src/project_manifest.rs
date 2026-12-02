@@ -36,7 +36,7 @@ pub struct Dependencies {
     pub go: BTreeMap<String, GoDependency>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum GoDependency {
     Remote {
         version: String,
@@ -49,7 +49,7 @@ pub enum GoDependency {
 }
 
 /// The right-hand side of a Go `replace` directive.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ReplacementSource {
     Module {
         path: String,

@@ -9,7 +9,7 @@ use crate::handlers::reconciliation::{
     ReachedModules, declare_reached_modules, open_manifest_document,
     reconcile_declared_replacements, remove_unreachable_from_manifest, save_manifest_document,
 };
-use crate::output::{print_sync_summary, print_warning};
+use crate::output::{VersionUpgrade, print_sync_summary, print_warning};
 use crate::typedef_regen::{PrewarmOutcome, prewarm_typedef_cache};
 use crate::typedef_scan::{SourceScanError, scan_project_imports};
 use crate::workspace::WorkspaceBindgen;
@@ -72,12 +72,19 @@ pub fn sync(script: Option<&str>) -> i32 {
         }
     };
 
-    let mut added = match reconcile_declared_replacements(project_root, target_dir, &manifest) {
-        Ok(added) => added,
-        Err(code) => return code,
-    };
+    let (mut added, mut upgraded) =
+        match reconcile_declared_replacements(project_root, target_dir, &manifest) {
+            Ok(reconciled) => reconciled,
+            Err(code) => return code,
+        };
     let (prewarm_result, reached, needs_separator) = if !all_imports.is_empty() {
-        match prewarm_declaring_missing(&project, &non_blank_imports, &all_imports, &mut added) {
+        match declare_then_prewarm(
+            &project,
+            &non_blank_imports,
+            &all_imports,
+            &mut added,
+            &mut upgraded,
+        ) {
             Ok(prewarmed) => prewarmed,
             Err(code) => return code,
         }
@@ -104,7 +111,19 @@ pub fn sync(script: Option<&str>) -> i32 {
     };
     changes.extend(post_changes);
 
-    print_sync_summary("Manifest", &added, &changes, needs_separator);
+    upgraded.retain(|upgrade| !added.contains(&upgrade.path));
+    let final_manifest = match read_manifest(project_root) {
+        Ok(manifest) => manifest,
+        Err(code) => return code,
+    };
+    let added: Vec<(String, String)> = added
+        .into_iter()
+        .filter_map(|module| match final_manifest.go_deps().get(&module) {
+            Some(deps::GoDependency::Remote { version, .. }) => Some((module, version.clone())),
+            _ => None,
+        })
+        .collect();
+    print_sync_summary("Manifest", &added, &upgraded, &changes, needs_separator);
 
     prewarm_result.err().unwrap_or(0)
 }
@@ -149,42 +168,41 @@ fn read_manifest(project_root: &Path) -> Result<deps::Manifest, i32> {
     })
 }
 
-/// Prewarm, declaring reached modules into `added` until none are missing.
-fn prewarm_declaring_missing(
+/// Declare reached modules until the manifest stops changing, then prewarm.
+fn declare_then_prewarm(
     project: &MutationProject,
     typedef_imports: &[String],
     all_imports: &[String],
     added: &mut Vec<String>,
+    upgraded: &mut Vec<VersionUpgrade>,
 ) -> Result<(Result<(), i32>, ReachedModules, bool), i32> {
-    let (mut outcome, mut printed) = prewarm(project, typedef_imports)?;
     let reached = loop {
         let manifest = read_manifest(&project.root)?;
-        let reached =
+        let mut reached =
             declare_reached_modules(&project.root, &project.target_dir, &manifest, all_imports)?;
-        if reached.added.is_empty() {
-            if outcome.missing_transitive.is_empty() {
-                break reached;
-            }
-            let packages: Vec<String> = outcome
-                .missing_transitive
-                .iter()
-                .map(|pkg| format!("`{}`", pkg))
-                .collect();
-            cli_error!(
-                "Undeclared Go dependency",
-                format!(
-                    "No declared module contains {}, which Go typedefs import",
-                    packages.join(", ")
-                ),
-                "Declare the module that contains each package with `lis add <module>`"
-            );
-            return Err(1);
+        added.append(&mut reached.added);
+        upgraded.append(&mut reached.upgraded);
+        if !reached.changed {
+            break reached;
         }
-        added.extend(reached.added);
-        let (next, next_printed) = prewarm(project, typedef_imports)?;
-        outcome = next;
-        printed |= next_printed;
     };
+    let (outcome, printed) = prewarm(project, typedef_imports)?;
+    if !outcome.missing_transitive.is_empty() {
+        let packages: Vec<String> = outcome
+            .missing_transitive
+            .iter()
+            .map(|pkg| format!("`{}`", pkg))
+            .collect();
+        cli_error!(
+            "Undeclared Go dependency",
+            format!(
+                "No declared module contains {}, which Go typedefs import",
+                packages.join(", ")
+            ),
+            "Fix the warnings above, then rerun `lis sync`"
+        );
+        return Err(1);
+    }
     Ok((outcome.result, reached, printed))
 }
 

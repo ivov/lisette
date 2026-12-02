@@ -313,7 +313,7 @@ pub fn undeclared_go_import(go_pkg: &str, span: Span) -> LisetteDiagnostic {
         .with_resolve_code("undeclared_go_import")
         .with_span_label(&span, "not in lisette.toml")
         .with_help(format!(
-            "Run `lis add {}` to add this dependency, or add it manually to `[dependencies.go]` in `lisette.toml`",
+            "Run `lis sync` to add the module of this import, or `lis add {}` to add it at a version that you choose",
             go_pkg
         ))
 }

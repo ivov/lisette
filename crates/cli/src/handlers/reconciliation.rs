@@ -4,13 +4,14 @@
 //! convergence, replacement-closure reconciliation, and manifest application live here
 //! so neither handler owns them.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::go_cli;
-use crate::output::{DependencyGraph, print_warning};
+use crate::output::{DependencyGraph, VersionUpgrade, print_warning};
 use crate::workspace::{
-    GoWorkspace, NESTED_MODULE_HELP, ReachedModule, UnresolvedTransitive, nested_module_violation,
+    GoWorkspace, NESTED_MODULE_HELP, ReachedModule, UnresolvedImport, UnresolvedTransitive,
+    nested_module_violation,
 };
 use crate::{cli_error, error};
 use deps::GoModule;
@@ -180,7 +181,7 @@ pub(crate) fn reconcile_declared_replacements(
     project_root: &Path,
     target_dir: &Path,
     manifest: &deps::Manifest,
-) -> Result<Vec<String>, i32> {
+) -> Result<(Vec<String>, Vec<VersionUpgrade>), i32> {
     let replaced_roots: Vec<(String, deps::ReplacementSource)> = manifest
         .go_deps()
         .iter()
@@ -191,23 +192,10 @@ pub(crate) fn reconcile_declared_replacements(
         .collect();
 
     if replaced_roots.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
 
-    // Seed every declared dep so MVS picks the versions the real build sees.
-    go_cli::invalidate_go_mod_stamp(target_dir);
-    let locator = deps::TypedefLocator::new(
-        manifest.go_deps().clone(),
-        Some(project_root.to_path_buf()),
-        Target::host(),
-    );
-    let go_directive = go_cli::project_go_directive(project_root);
-    if let Err(msg) =
-        go_cli::write_go_mod(target_dir, &manifest.project.name, &locator, &go_directive)
-    {
-        error!("failed to write target/go.mod", msg);
-        return Err(1);
-    }
+    seed_go_mod(project_root, target_dir, manifest)?;
 
     let typedef_cache_dir = deps::typedef_cache_dir(project_root);
     let workspace = GoWorkspace::new(target_dir, &typedef_cache_dir, Target::host());
@@ -252,108 +240,152 @@ pub(crate) fn reconcile_declared_replacements(
         error!("failed to read manifest", message);
         1
     })?;
-    Ok(after
-        .into_keys()
-        .filter(|module| !before.contains_key(module))
-        .collect())
+    Ok(table_changes(&before, &after))
+}
+
+/// The modules that `after` adds to `before`, and the versions that it raises.
+fn table_changes(
+    before: &BTreeMap<String, deps::GoDependency>,
+    after: &BTreeMap<String, deps::GoDependency>,
+) -> (Vec<String>, Vec<VersionUpgrade>) {
+    let added = after
+        .keys()
+        .filter(|module| !before.contains_key(*module))
+        .cloned()
+        .collect();
+    let upgraded = after
+        .iter()
+        .filter_map(
+            |(module, dependency)| match (before.get(module), dependency) {
+                (
+                    Some(deps::GoDependency::Remote {
+                        version: old_version,
+                        ..
+                    }),
+                    deps::GoDependency::Remote { version, .. },
+                ) if old_version != version => Some(VersionUpgrade {
+                    path: module.clone(),
+                    old_version: old_version.clone(),
+                    new_version: version.clone(),
+                }),
+                _ => None,
+            },
+        )
+        .collect();
+    (added, upgraded)
+}
+
+fn seed_go_mod(
+    project_root: &Path,
+    target_dir: &Path,
+    manifest: &deps::Manifest,
+) -> Result<(), i32> {
+    go_cli::invalidate_go_mod_stamp(target_dir);
+    let locator = deps::TypedefLocator::new(
+        manifest.go_deps().clone(),
+        Some(project_root.to_path_buf()),
+        Target::host(),
+    );
+    let go_directive = go_cli::project_go_directive(project_root);
+    go_cli::write_go_mod(target_dir, &manifest.project.name, &locator, &go_directive).map_err(
+        |msg| {
+            error!("failed to write target/go.mod", msg);
+            1
+        },
+    )
 }
 
 #[derive(Default)]
 pub(crate) struct ReachedModules {
     pub(crate) added: Vec<String>,
+    pub(crate) upgraded: Vec<VersionUpgrade>,
+    pub(crate) changed: bool,
     pub(crate) parents_by_module: HashMap<String, Vec<String>>,
     pub(crate) complete: bool,
 }
 
-/// Declare the modules that source imports reach but the manifest lacks.
+/// Declare every module that source imports reach, at the version Go selects.
 pub(crate) fn declare_reached_modules(
     project_root: &Path,
     target_dir: &Path,
     manifest: &deps::Manifest,
     source_imports: &[String],
 ) -> Result<ReachedModules, i32> {
-    let locator = deps::TypedefLocator::new(
-        manifest.go_deps().clone(),
-        Some(project_root.to_path_buf()),
-        Target::host(),
-    );
-    let declared_imports: Vec<String> = source_imports
-        .iter()
-        .filter(|pkg| locator.is_declared_go_dep(pkg))
-        .cloned()
-        .collect();
-    let every_import_declared = declared_imports.len() == source_imports.len();
-    if declared_imports.is_empty() {
-        return Ok(ReachedModules {
-            complete: every_import_declared,
-            ..ReachedModules::default()
-        });
-    }
-
+    seed_go_mod(project_root, target_dir, manifest)?;
     let typedef_cache_dir = deps::typedef_cache_dir(project_root);
     let workspace = GoWorkspace::new(target_dir, &typedef_cache_dir, Target::host());
     let listed = workspace
-        .find_reachable_modules(&declared_imports)
+        .find_reachable_modules(source_imports)
         .map_err(|message| {
             error!("failed to scan Go imports", message);
             1
         })?;
+    let locals = declared_local_dirs(&declared_replacements(manifest), project_root);
+    report_unresolved_imports(&workspace, &listed.unresolved_roots, &locals)?;
     for err in &listed.package_errors {
         print_warning(&format!(
             "package error in `{}`: {}",
             err.package, err.message
         ));
     }
-    let locals = declared_local_dirs(&declared_replacements(manifest), project_root);
     report_unresolved_transitives(&workspace, "src", &listed.unresolved, &locals)?;
 
     let mut graph = GraphResult::default();
     let skipped = record_reached_modules(&workspace, &mut graph, listed.modules);
-    let complete = every_import_declared
-        && listed.package_errors.is_empty()
-        && listed.unresolved.is_empty()
-        && skipped == 0;
+    let complete = listed.package_errors.is_empty() && listed.unresolved.is_empty() && skipped == 0;
     let parents_by_module = graph.transitive_map("");
-    let mut transitives: Vec<(&String, &Vec<String>)> = parents_by_module.iter().collect();
-    transitives.sort();
+    let mut reached: Vec<(&String, &ModuleNode)> = graph.modules.iter().collect();
+    reached.sort_by(|a, b| a.0.cmp(b.0));
 
     let mut document = open_manifest_document(project_root)?;
-    let mut added = Vec::new();
-    let mut changed = false;
-    for (module, parents) in transitives {
-        let Some(version) = graph.version(module) else {
-            continue;
-        };
+    for (module, node) in reached {
+        let parents = parents_by_module.get(module);
         let dependency = match manifest.go_deps().get(module) {
-            None => {
-                added.push(module.clone());
-                deps::GoDependency::Remote {
-                    version: version.to_string(),
-                    via: Some(parents.clone()),
-                }
-            }
+            None => deps::GoDependency::Remote {
+                version: node.version.clone(),
+                via: parents.cloned(),
+            },
             Some(existing) => {
-                let Some(known) = existing.via() else {
-                    continue;
+                let via = match (existing.via(), parents) {
+                    (Some(known), Some(parents))
+                        if !parents.iter().all(|parent| known.contains(parent)) =>
+                    {
+                        let mut via: Vec<String> = known.iter().chain(parents).cloned().collect();
+                        via.sort();
+                        via.dedup();
+                        Some(via)
+                    }
+                    (known, _) => known.map(<[String]>::to_vec),
                 };
-                if parents.iter().all(|parent| known.contains(parent)) {
+                let updated = match existing {
+                    deps::GoDependency::Remote { .. } => deps::GoDependency::Remote {
+                        version: node.version.clone(),
+                        via,
+                    },
+                    deps::GoDependency::Replaced { .. } => existing.with_via(via),
+                };
+                if updated == *existing {
                     continue;
                 }
-                let mut via: Vec<String> = known.iter().chain(parents).cloned().collect();
-                via.sort();
-                via.dedup();
-                existing.with_via(Some(via))
+                updated
             }
         };
         write_dependency(&mut document.document, module, &dependency)?;
-        changed = true;
     }
     check_import_owners(&document.document, &listed.root_owners)?;
+    let after = deps::go_deps_of_document(&document.document).map_err(|message| {
+        error!("failed to read manifest", message);
+        1
+    })?;
+    let changed = after != *manifest.go_deps();
     if changed {
         save_manifest_document(&document)?;
     }
+    let (added, upgraded) = table_changes(manifest.go_deps(), &after);
     Ok(ReachedModules {
         added,
+        upgraded,
+        changed,
         parents_by_module,
         complete,
     })
@@ -386,6 +418,34 @@ fn report_nested_module_violation(package: &str, provider: &str, declared: &str)
         nested_module_violation(package, provider, declared),
         NESTED_MODULE_HELP
     );
+}
+
+fn report_unresolved_imports(
+    workspace: &GoWorkspace,
+    unresolved: &[UnresolvedImport],
+    locals: &[(String, PathBuf)],
+) -> Result<(), i32> {
+    if unresolved.is_empty() {
+        return Ok(());
+    }
+    for entry in unresolved {
+        let reason = match local_child_hint(workspace, &entry.package, locals) {
+            Some(hint) => format!(
+                "`{}`: {}. Run `lis add --path {}`",
+                entry.package,
+                hint.describe(),
+                hint.directory.display()
+            ),
+            None => entry.message.clone(),
+        };
+        let help = if entry.module_found {
+            "Fix the import path"
+        } else {
+            "Fix the import path. For a local Go module, run `lis add --path <dir>`"
+        };
+        cli_error!("Unresolved Go import", reason, help);
+    }
+    Err(1)
 }
 
 pub(crate) fn open_manifest_document(project_root: &Path) -> Result<deps::ManifestDocument, i32> {
@@ -1176,12 +1236,6 @@ fn detect_mvs_drift(workspace: &GoWorkspace, graph: &GraphResult) -> DriftReport
     report
 }
 
-pub(crate) struct DirectUpgrade {
-    pub(crate) path: String,
-    pub(crate) old_version: String,
-    pub(crate) new_version: String,
-}
-
 fn write_dependency(
     document: &mut deps::DocumentMut,
     module: &str,
@@ -1216,13 +1270,13 @@ pub(crate) fn apply_graph_to_document(
     workspace: &GoWorkspace,
     graph: &GraphResult,
     root: RootWrite<'_>,
-) -> Result<Vec<DirectUpgrade>, i32> {
+) -> Result<Vec<VersionUpgrade>, i32> {
     let existing_deps = deps::go_deps_of_document(document).map_err(|message| {
         error!("failed to read manifest", message);
         1
     })?;
     let transitives = graph.transitive_map(added_dep);
-    let mut upgraded: Vec<DirectUpgrade> = Vec::new();
+    let mut upgraded: Vec<VersionUpgrade> = Vec::new();
 
     let root_dependency = match root {
         RootWrite::Replaced(replaced_root) => {
@@ -1275,7 +1329,7 @@ pub(crate) fn apply_graph_to_document(
                         via: None,
                     },
                 )?;
-                upgraded.push(DirectUpgrade {
+                upgraded.push(VersionUpgrade {
                     path: (*module_path).clone(),
                     old_version: existing_version.clone(),
                     new_version: version.to_string(),

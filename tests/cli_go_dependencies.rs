@@ -465,6 +465,84 @@ const MODULES: &[(&str, &[(&str, &str)])] = &[
             ),
         ],
     ),
+    (
+        "lisette.test/looproot",
+        &[
+            (
+                "go.mod",
+                "module lisette.test/looproot\n\ngo 1.21\n\nrequire (\n\tlisette.test/looptransitive v1.0.0\n\tlisette.test/loopshared v1.0.0\n\tlisette.test/loopunused v1.1.0\n)\n",
+            ),
+            (
+                "looproot.go",
+                "package looproot\n\nimport (\n\t_ \"lisette.test/loopshared\"\n\t_ \"lisette.test/looptransitive\"\n)\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/looptransitive",
+        &[
+            (
+                "go.mod",
+                "module lisette.test/looptransitive\n\ngo 1.21\n\nrequire lisette.test/loopshared v1.1.0\n",
+            ),
+            ("looptransitive.go", "package looptransitive\n"),
+            (
+                "other/other.go",
+                "package other\n\nimport _ \"lisette.test/loopshared\"\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/loopshared",
+        &[
+            ("go.mod", "module lisette.test/loopshared\n\ngo 1.21\n"),
+            ("loopshared.go", "package loopshared\n"),
+        ],
+    ),
+    (
+        "lisette.test/loopunused",
+        &[
+            ("go.mod", "module lisette.test/loopunused\n\ngo 1.21\n"),
+            ("loopunused.go", "package loopunused\n"),
+        ],
+    ),
+    (
+        "lisette.test/hidden",
+        &[
+            ("go.mod", "module lisette.test/hidden\n\ngo 1.21\n"),
+            (
+                "hidden.go",
+                "package hidden\n\ntype Value struct{ N int }\n",
+            ),
+            (
+                "internal/secret/secret.go",
+                "package secret\n\ntype Value struct{ N int }\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/grows",
+        &[
+            ("go.mod", "module lisette.test/grows\n\ngo 1.21\n"),
+            (
+                "grows.go",
+                "package grows\n\nfunc Name() string { return \"grows\" }\n",
+            ),
+        ],
+    ),
+    (
+        "lisette.test/needsnewer",
+        &[
+            (
+                "go.mod",
+                "module lisette.test/needsnewer\n\ngo 1.21\n\nrequire lisette.test/grows v1.1.0\n",
+            ),
+            (
+                "needsnewer.go",
+                "package needsnewer\n\nimport \"lisette.test/grows\"\n\nfunc Name() string { return grows.Name() }\n",
+            ),
+        ],
+    ),
 ];
 
 /// `lisette.test/shared` v1.1.0 imports `lisette.test/child`, which v1.0.0 does not.
@@ -525,7 +603,14 @@ fn go_env() -> &'static (PathBuf, PathBuf, PathBuf) {
         for (module, files) in MODULES {
             write_proxy_module(&proxy, module, VERSION, files);
         }
-        for (module, version, files) in [SHARED_UPGRADE, LEAF_UPGRADE] {
+        for (module, version, files) in [
+            SHARED_UPGRADE,
+            LEAF_UPGRADE,
+            GROWS_UPGRADE,
+            NEEDSNEWER_OLDER,
+            LOOP_SHARED_UPGRADE,
+            LOOP_UNUSED_UPGRADE,
+        ] {
             write_proxy_module(&proxy, module, version, files);
         }
         fs::remove_file(
@@ -1179,28 +1264,6 @@ fn sync_keeps_an_unused_direct_dependency_when_the_go_scan_is_incomplete() {
 }
 
 #[test]
-fn sync_keeps_an_unused_direct_dependency_when_an_import_is_undeclared() {
-    if !go_available() {
-        return;
-    }
-    let main = "import _ \"go:lisette.test/left\"\n\nfn main() {}\n";
-    let dependencies = "[dependencies.go]
-\"lisette.test/leaf\" = \"v1.1.0\"
-";
-    let (_dir, project) = scaffold(&format!("\n{dependencies}"), main);
-
-    let synced = lis(&project, &["sync"]);
-    let output = combined(&synced);
-    assert!(synced.status.success(), "{output}");
-    assert!(
-        output
-            .contains("kept direct dependencies that no source file imports (`lisette.test/leaf`)"),
-        "{output}"
-    );
-    assert_eq!(go_dependencies(&project), dependencies);
-}
-
-#[test]
 fn sync_refuses_a_project_without_a_source_dir() {
     if !go_available() {
         return;
@@ -1711,4 +1774,506 @@ fn sync_keeps_a_transitive_parent_that_provides_an_import_until_go_resolves_it()
 \"lisette.test/split/inner\" = \"v1.0.0\"
 "
     );
+}
+
+const LOOP_SHARED_UPGRADE: (&str, &str, &[(&str, &str)]) = (
+    "lisette.test/loopshared",
+    "v1.1.0",
+    &[
+        ("go.mod", "module lisette.test/loopshared\n\ngo 1.21\n"),
+        ("loopshared.go", "package loopshared\n"),
+    ],
+);
+
+const LOOP_UNUSED_UPGRADE: (&str, &str, &[(&str, &str)]) = (
+    "lisette.test/loopunused",
+    "v1.1.0",
+    &[
+        ("go.mod", "module lisette.test/loopunused\n\ngo 1.21\n"),
+        ("loopunused.go", "package loopunused\n"),
+    ],
+);
+
+const GROWS_UPGRADE: (&str, &str, &[(&str, &str)]) = (
+    "lisette.test/grows",
+    "v1.1.0",
+    &[
+        ("go.mod", "module lisette.test/grows\n\ngo 1.21\n"),
+        (
+            "grows.go",
+            "package grows\n\nfunc Name() string { return \"grows\" }\n",
+        ),
+        (
+            "extra/extra.go",
+            "package extra\n\nfunc Name() string { return \"extra\" }\n",
+        ),
+    ],
+);
+
+const NEEDSNEWER_OLDER: (&str, &str, &[(&str, &str)]) = (
+    "lisette.test/needsnewer",
+    "v0.9.0",
+    &[
+        (
+            "go.mod",
+            "module lisette.test/needsnewer\n\ngo 1.21\n\nrequire lisette.test/grows v1.0.0\n",
+        ),
+        (
+            "needsnewer.go",
+            "package needsnewer\n\nimport \"lisette.test/grows\"\n\nfunc Name() string { return grows.Name() }\n",
+        ),
+    ],
+);
+
+const SYNCED_DEPENDENCIES: &str = "[dependencies.go]
+\"lisette.test/mid\" = { version = \"v1.0.0\", via = [\"lisette.test/root\"] }
+\"lisette.test/root\" = \"v1.0.0\"
+";
+
+#[test]
+fn sync_adds_a_missing_module_with_its_transitives() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold("", MAIN);
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(
+        output.contains("+ Added lisette.test/root v1.0.0"),
+        "{output}"
+    );
+    assert!(
+        output.contains("+ Added lisette.test/mid v1.0.0"),
+        "{output}"
+    );
+    assert_eq!(go_dependencies(&project), SYNCED_DEPENDENCIES);
+
+    let run = lis(&project, &["run"]);
+    assert!(run.status.success(), "{}", combined(&run));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "7\n");
+
+    let again = lis(&project, &["sync"]);
+    let output = combined(&again);
+    assert!(again.status.success(), "{output}");
+    assert!(output.contains("Manifest already in sync"), "{output}");
+}
+
+#[test]
+fn sync_adds_a_missing_module_at_the_version_that_go_selects() {
+    if !go_available() {
+        return;
+    }
+    let main =
+        "import _ \"go:lisette.test/left\"\nimport _ \"go:lisette.test/leaf\"\n\nfn main() {}\n";
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/left\" = \"v1.0.0\"\n",
+        main,
+    );
+
+    let synced = lis(&project, &["sync"]);
+    assert!(synced.status.success(), "{}", combined(&synced));
+    assert_eq!(
+        go_dependencies(&project),
+        "[dependencies.go]
+\"lisette.test/left\" = \"v1.0.0\"
+\"lisette.test/leaf\" = { version = \"v1.0.0\", via = [\"lisette.test/left\"] }
+"
+    );
+}
+
+#[test]
+fn sync_adds_one_entry_for_two_imports_from_one_module() {
+    if !go_available() {
+        return;
+    }
+    let main = "import _ \"go:lisette.test/mid/used\"\nimport _ \"go:lisette.test/mid/unused\"\n\nfn main() {}\n";
+    let (_dir, project) = scaffold("", main);
+
+    let synced = lis(&project, &["sync"]);
+    assert!(synced.status.success(), "{}", combined(&synced));
+    assert_eq!(
+        go_dependencies(&project),
+        "[dependencies.go]
+\"lisette.test/mid\" = \"v1.0.0\"
+\"lisette.test/unreached\" = { version = \"v1.0.0\", via = [\"lisette.test/mid\"] }
+"
+    );
+}
+
+#[test]
+fn sync_adds_a_missing_module_that_only_external_tests_import() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold("", "fn main() {}\n");
+    fs::create_dir_all(project.join("tests")).unwrap();
+    fs::write(
+        project.join("tests/origin.test.lis"),
+        "import \"go:lisette.test/root\"\n\n#[test]\nfn origin_is_seven() {\n  assert root.Origin().X == 7\n}\n",
+    )
+    .unwrap();
+
+    let synced = lis(&project, &["sync"]);
+    assert!(synced.status.success(), "{}", combined(&synced));
+    assert_eq!(go_dependencies(&project), SYNCED_DEPENDENCIES);
+}
+
+#[test]
+fn sync_adds_a_missing_import_and_demotes_a_reached_direct_dependency() {
+    if !go_available() {
+        return;
+    }
+    let main = "import _ \"go:lisette.test/left\"\n\nfn main() {}\n";
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/leaf\" = \"v1.1.0\"\n",
+        main,
+    );
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(output.contains("+ Added lisette.test/left"), "{output}");
+    assert!(
+        output.contains("↓ Demoted lisette.test/leaf to transitive"),
+        "{output}"
+    );
+    assert_eq!(
+        go_dependencies(&project),
+        "[dependencies.go]
+\"lisette.test/leaf\" = { version = \"v1.1.0\", via = [\"lisette.test/left\"] }
+\"lisette.test/left\" = \"v1.0.0\"
+"
+    );
+}
+
+#[test]
+fn sync_reports_a_version_that_a_missing_module_raises() {
+    if !go_available() {
+        return;
+    }
+    let main = "import _ \"go:lisette.test/shared\"\nimport _ \"go:lisette.test/tagged\"\n\nfn main() {}\n";
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/shared\" = \"v1.0.0\"\n",
+        main,
+    );
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(
+        output.contains("↑ Upgraded lisette.test/shared v1.0.0 → v1.1.0"),
+        "{output}"
+    );
+    assert_eq!(
+        go_dependencies(&project),
+        "[dependencies.go]
+\"lisette.test/shared\" = \"v1.1.0\"
+\"lisette.test/child\" = { version = \"v1.0.0\", via = [\"lisette.test/shared\"] }
+\"lisette.test/tagged\" = \"v1.0.0\"
+"
+    );
+}
+
+#[test]
+fn sync_retries_typedefs_after_a_version_change_alone() {
+    if !go_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport _ \"go:lisette.test/needsnewer\"\nimport \"go:lisette.test/grows/extra\"\n\nfn main() {\n  fmt.Println(extra.Name())\n}\n";
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/grows\" = \"v1.0.0\"\n\"lisette.test/needsnewer\" = \"v1.0.0\"\n",
+        main,
+    );
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(
+        output.contains("↑ Upgraded lisette.test/grows v1.0.0 → v1.1.0"),
+        "{output}"
+    );
+
+    let run = lis(&project, &["run"]);
+    assert!(run.status.success(), "{}", combined(&run));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "extra\n");
+}
+
+#[test]
+fn sync_keeps_a_pinned_version_that_typedef_generation_lowers() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/grows\" = \"v1.0.0\"\n\"lisette.test/needsnewer\" = \"v1.0.0\"\n",
+        "fn main() {}\n",
+    );
+    fs::create_dir_all(project.join("tests")).unwrap();
+    fs::write(
+        project.join("tests/grows.test.lis"),
+        "import _ \"go:lisette.test/needsnewer\"\nimport \"go:lisette.test/grows\"\n\n#[test]\nfn grows_has_a_name() {\n  assert grows.Name() == \"grows\"\n}\n",
+    )
+    .unwrap();
+
+    let synced = lis(&project, &["sync"]);
+    assert!(synced.status.success(), "{}", combined(&synced));
+    assert_eq!(
+        go_dependencies(&project),
+        "[dependencies.go]
+\"lisette.test/grows\" = \"v1.1.0\"
+\"lisette.test/needsnewer\" = \"v1.0.0\"
+"
+    );
+}
+
+#[test]
+fn sync_fails_on_an_import_that_no_module_provides() {
+    if !go_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/root\"\nimport _ \"go:lisette.test/nope\"\n\nfn main() {\n  fmt.Println(root.Origin().X)\n}\n";
+    let (_dir, project) = scaffold(&format!("\n{RECONCILED_DEPENDENCIES}"), main);
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(!synced.status.success(), "{output}");
+    assert!(output.contains("Unresolved Go import"), "{output}");
+    assert!(output.contains("`lisette.test/nope`"), "{output}");
+    assert!(
+        output.contains(
+            "help: Fix the import path. For a local Go module, run `lis add --path <dir>`"
+        ),
+        "{output}"
+    );
+    assert_eq!(go_dependencies(&project), RECONCILED_DEPENDENCIES);
+}
+
+#[test]
+fn sync_fails_on_a_package_that_its_module_does_not_contain() {
+    if !go_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/root\"\nimport _ \"go:lisette.test/root/nope\"\n\nfn main() {\n  fmt.Println(root.Origin().X)\n}\n";
+    let (_dir, project) = scaffold(&format!("\n{RECONCILED_DEPENDENCIES}"), main);
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(!synced.status.success(), "{output}");
+    assert!(
+        output.contains("Module `lisette.test/root` exists but does not contain package `lisette.test/root/nope`"),
+        "{output}"
+    );
+    assert!(output.contains("help: Fix the import path\n"), "{output}");
+    assert_eq!(go_dependencies(&project), RECONCILED_DEPENDENCIES);
+}
+
+#[test]
+fn sync_fails_on_an_internal_import_that_no_module_provides() {
+    if !go_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/root\"\nimport _ \"go:lisette.test/mid/internal/missing\"\n\nfn main() {\n  fmt.Println(root.Origin().X)\n}\n";
+    let (_dir, project) = scaffold(&format!("\n{RECONCILED_DEPENDENCIES}"), main);
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(!synced.status.success(), "{output}");
+    assert!(
+        output.contains("`lisette.test/mid/internal/missing`"),
+        "{output}"
+    );
+    assert_eq!(go_dependencies(&project), RECONCILED_DEPENDENCIES);
+}
+
+#[test]
+fn sync_fails_on_an_internal_package_of_another_module() {
+    if !go_available() {
+        return;
+    }
+    let main = "import _ \"go:lisette.test/hidden/internal/secret\"\n\nfn main() {}\n";
+    let (_dir, project) = scaffold("", main);
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(!synced.status.success(), "{output}");
+    assert!(
+        output.contains(
+            "`lisette.test/hidden/internal/secret` is an `internal` package of `lisette.test/hidden`"
+        ),
+        "{output}"
+    );
+    assert!(output.contains("help: Fix the import path\n"), "{output}");
+    let manifest = fs::read_to_string(project.join("lisette.toml")).unwrap();
+    assert!(!manifest.contains("lisette.test/hidden"), "{manifest}");
+}
+
+#[test]
+fn sync_declares_a_nested_module_next_to_its_parent() {
+    if !go_available() {
+        return;
+    }
+    let main = "import _ \"go:lisette.test/nest\"\nimport _ \"go:lisette.test/nest/inner\"\n\nfn main() {}\n";
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/nest\" = \"v1.0.0\"\n",
+        main,
+    );
+
+    let synced = lis(&project, &["sync"]);
+    assert!(synced.status.success(), "{}", combined(&synced));
+    assert_eq!(go_dependencies(&project), NESTED_DEPENDENCIES);
+
+    let again = lis(&project, &["sync"]);
+    let output = combined(&again);
+    assert!(again.status.success(), "{output}");
+    assert!(output.contains("already in sync"), "{output}");
+}
+
+#[test]
+fn sync_removes_the_unused_parent_of_a_promoted_nested_module() {
+    if !go_available() {
+        return;
+    }
+    let main = "import _ \"go:lisette.test/nest/inner\"\n\nfn main() {}\n";
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/nest\" = \"v1.0.0\"\n\"lisette.test/nest/inner\" = { version = \"v1.0.0\", via = [\"lisette.test/gone\"] }\n",
+        main,
+    );
+
+    let synced = lis(&project, &["sync"]);
+    assert!(synced.status.success(), "{}", combined(&synced));
+    assert_eq!(
+        go_dependencies(&project),
+        "[dependencies.go]
+\"lisette.test/nest/inner\" = \"v1.0.0\"
+"
+    );
+}
+
+#[test]
+fn sync_reports_a_version_that_a_local_module_raises() {
+    if !go_available() {
+        return;
+    }
+    let main =
+        "import _ \"go:lisette.test/locala\"\nimport _ \"go:lisette.test/leaf\"\n\nfn main() {}\n";
+    let (dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/leaf\" = \"v1.0.0\"\n\"lisette.test/locala\" = { path = \"../a\" }\n",
+        main,
+    );
+    let files: &[(&str, &str)] = &[
+        (
+            "a/go.mod",
+            "module lisette.test/locala\n\ngo 1.21\n\nrequire lisette.test/leaf v1.1.0\n",
+        ),
+        (
+            "a/a.go",
+            "package locala\n\nimport \"lisette.test/leaf\"\n\nfunc Hello() string { return leaf.Name() }\n",
+        ),
+    ];
+    for (name, content) in files {
+        let path = dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(
+        output.contains("↑ Upgraded lisette.test/leaf v1.0.0 → v1.1.0"),
+        "{output}"
+    );
+    assert!(
+        go_dependencies(&project).contains("\"lisette.test/leaf\" = \"v1.1.0\""),
+        "{}",
+        go_dependencies(&project)
+    );
+}
+
+#[test]
+fn sync_names_every_unresolved_import_next_to_a_local_module_hint() {
+    if !go_available() {
+        return;
+    }
+    let main = "import _ \"go:lisette.test/locala\"\nimport _ \"go:lisette.test/localb/foo\"\nimport _ \"go:lisette.test/nope\"\n\nfn main() {}\n";
+    let (dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/locala\" = { path = \"../a\" }\n",
+        main,
+    );
+    let files: &[(&str, &str)] = &[
+        ("b/go.mod", "module lisette.test/localb\n\ngo 1.21\n"),
+        (
+            "b/foo/foo.go",
+            "package foo\n\ntype Value struct{ N int }\n",
+        ),
+        (
+            "a/go.mod",
+            "module lisette.test/locala\n\ngo 1.21\n\nreplace lisette.test/localb => ../b\n",
+        ),
+        (
+            "a/a.go",
+            "package locala\n\nfunc Hello() string { return \"hi\" }\n",
+        ),
+    ];
+    for (name, content) in files {
+        let path = dir.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(!synced.status.success(), "{output}");
+    assert!(
+        output.contains("is not declared in `lisette.toml`. Run `lis add --path"),
+        "{output}"
+    );
+    assert!(output.contains("`lisette.test/localb/foo`: "), "{output}");
+    assert!(output.contains("`lisette.test/nope`"), "{output}");
+    assert_eq!(output.matches(" · reason: ").count(), 2, "{output}");
+}
+
+#[test]
+fn sync_declares_again_until_the_go_graph_stops_changing() {
+    if !go_available() {
+        return;
+    }
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/looproot\" = \"v1.0.0\"\n\"lisette.test/loopunused\" = \"v1.0.0\"\n",
+        "import _ \"go:lisette.test/looproot\"\n\nfn main() {}\n",
+    );
+
+    let synced = lis(&project, &["sync"]);
+    let output = combined(&synced);
+    assert!(synced.status.success(), "{output}");
+    assert!(
+        output.contains("+ Added lisette.test/loopshared"),
+        "{output}"
+    );
+    assert!(!output.contains("Upgraded"), "{output}");
+    assert_eq!(
+        go_dependencies(&project),
+        "[dependencies.go]
+\"lisette.test/looproot\" = \"v1.0.0\"
+\"lisette.test/loopshared\" = { version = \"v1.1.0\", via = [\"lisette.test/looproot\"] }
+\"lisette.test/looptransitive\" = { version = \"v1.0.0\", via = [\"lisette.test/looproot\"] }
+"
+    );
+}
+
+#[test]
+fn sync_promotes_a_nested_module_next_to_its_parent() {
+    if !go_available() {
+        return;
+    }
+    let main = "import _ \"go:lisette.test/nest\"\nimport _ \"go:lisette.test/nest/inner\"\n\nfn main() {}\n";
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/leaf\" = \"v1.0.0\"\n\"lisette.test/nest\" = { version = \"v1.0.0\", via = [\"lisette.test/leaf\"] }\n",
+        main,
+    );
+
+    let synced = lis(&project, &["sync"]);
+    assert!(synced.status.success(), "{}", combined(&synced));
+    assert_eq!(go_dependencies(&project), NESTED_DEPENDENCIES);
 }

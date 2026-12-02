@@ -138,21 +138,11 @@ pub(super) fn run(file: &Path, dep_string: &str) -> i32 {
         .version(&resolved.canonical_module)
         .unwrap_or(&info.version)
         .to_string();
-    let upgraded_tuples: Vec<(&str, &str, &str)> = upgraded
-        .iter()
-        .map(|u| {
-            (
-                u.path.as_str(),
-                u.old_version.as_str(),
-                u.new_version.as_str(),
-            )
-        })
-        .collect();
     print_add_success(
         &resolved.canonical_module,
         &version,
         &graph,
-        &upgraded_tuples,
+        &upgraded,
         None,
         import_path.as_deref(),
     );

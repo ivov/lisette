@@ -282,29 +282,42 @@ pub trait DependencyGraph {
     fn dependencies(&self, module: &str) -> Option<&[String]>;
 }
 
+pub struct VersionUpgrade {
+    pub path: String,
+    pub old_version: String,
+    pub new_version: String,
+}
+
+fn print_upgrades(upgrades: &[VersionUpgrade], colored: bool) {
+    for upgrade in upgrades {
+        if colored {
+            eprintln!(
+                "  ↑ Upgraded {} {} → {}",
+                upgrade.path.green(),
+                upgrade.old_version.blue(),
+                upgrade.new_version.blue()
+            );
+        } else {
+            eprintln!(
+                "  ↑ Upgraded {} {} → {}",
+                upgrade.path, upgrade.old_version, upgrade.new_version
+            );
+        }
+    }
+}
+
 pub fn print_add_success(
     module_path: &str,
     version: &str,
     graph: &impl DependencyGraph,
-    upgraded_directs: &[(&str, &str, &str)],
+    upgraded_directs: &[VersionUpgrade],
     replacement: Option<ReplacementLabel<'_>>,
     import_path: Option<&str>,
 ) {
     eprintln!();
 
     let colored = use_color();
-    for (path, old, new) in upgraded_directs {
-        if colored {
-            eprintln!(
-                "  ↑ Upgraded {} {} → {}",
-                path.green(),
-                old.blue(),
-                new.blue()
-            );
-        } else {
-            eprintln!("  ↑ Upgraded {} {} → {}", path, old, new);
-        }
-    }
+    print_upgrades(upgraded_directs, colored);
     if !upgraded_directs.is_empty() {
         eprintln!();
     }
@@ -411,7 +424,8 @@ impl<G: DependencyGraph> TreePrinter<'_, G> {
 
 pub fn print_sync_summary(
     subject: &str,
-    added: &[String],
+    added: &[(String, String)],
+    upgraded: &[VersionUpgrade],
     changes: &deps::ViaChanges,
     leading_blank: bool,
 ) {
@@ -426,20 +440,21 @@ pub fn print_sync_summary(
         eprintln!();
     }
 
-    if added.is_empty() && changes.is_empty() {
+    if added.is_empty() && upgraded.is_empty() && changes.is_empty() {
         eprintln!("  ✓ {} already in sync", subject);
         return;
     }
 
     let colored = use_color();
 
-    for path in added {
+    for (path, version) in added {
         if colored {
-            eprintln!("  + Added {}", path.green());
+            eprintln!("  + Added {} {}", path.green(), version.blue());
         } else {
-            eprintln!("  + Added {}", path);
+            eprintln!("  + Added {} {}", path, version);
         }
     }
+    print_upgrades(upgraded, colored);
 
     let promoted_set: HashSet<&str> = promoted.iter().map(String::as_str).collect();
     let removed_set: HashSet<&str> = removed.iter().map(String::as_str).collect();
