@@ -1,4 +1,4 @@
-#![deny(clippy::too_many_lines)]
+#![deny(clippy::too_many_lines, clippy::unwrap_used)]
 
 mod declare;
 mod driver;

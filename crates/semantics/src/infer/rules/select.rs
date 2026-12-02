@@ -7,11 +7,11 @@ use syntax::ast::SelectArm;
 
 impl InferCtx<'_> {
     pub(crate) fn check_select_match_arms(&mut self, match_arms: &[MatchArm], receive_span: Span) {
-        if match_arms.is_empty() {
+        let (Some(first_arm), Some(last_arm)) = (match_arms.first(), match_arms.last()) else {
             self.sink
                 .push(diagnostics::infer::select_match_missing_arms(receive_span));
             return;
-        }
+        };
 
         let mut some_arm_span: Option<Span> = None;
         let mut none_arm_span: Option<Span> = None;
@@ -46,12 +46,12 @@ impl InferCtx<'_> {
         }
 
         if some_arm_span.is_none() {
-            let span = match_arms.first().map(|a| a.pattern.get_span()).unwrap();
+            let span = first_arm.pattern.get_span();
             self.sink
                 .push(diagnostics::infer::select_match_missing_some_arm(span));
         }
         if none_arm_span.is_none() {
-            let span = match_arms.last().map(|a| a.pattern.get_span()).unwrap();
+            let span = last_arm.pattern.get_span();
             self.sink
                 .push(diagnostics::infer::select_match_missing_none_arm(span));
         }

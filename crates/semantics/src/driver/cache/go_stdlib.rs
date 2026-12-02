@@ -232,7 +232,9 @@ fn declare_cached_go_package(
         file_ids = &owned_file_id;
     }
 
-    let package = store.edit_package(package_id).unwrap();
+    let package = store
+        .edit_package(package_id)
+        .expect("cached Go package must be added before declaration");
     for (qualified_name, cached_definition) in &cached.definitions {
         cached_definition.clone().install_into(
             package.definitions,

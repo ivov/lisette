@@ -516,7 +516,7 @@ fn reparse_cached_package(
     let mut has_parse_errors = false;
     let mut files: Vec<_> = store
         .get_package(package_id)
-        .unwrap()
+        .expect("cached package must be stored before reparsing")
         .files
         .values()
         .cloned()
@@ -535,7 +535,10 @@ fn reparse_cached_package(
             file.rewrite_import(syntax::ROOT_IMPORT, ENTRY_PACKAGE_ID);
         }
     }
-    *store.edit_package(package_id).unwrap().definitions = Default::default();
+    *store
+        .edit_package(package_id)
+        .expect("cached package must be stored before reparsing")
+        .definitions = Default::default();
     for file in files {
         store.store_file(file);
     }

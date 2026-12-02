@@ -112,7 +112,10 @@ impl InferCtx<'_> {
             };
         }
 
-        let arg = args.into_iter().next().unwrap();
+        let arg = args
+            .into_iter()
+            .next()
+            .expect("a type conversion has one argument");
         let new_arg = self.with_value_context(|s| s.infer_expression(arg, underlying_fn));
 
         self.unify(expected_ty, &named_ty, &span);
