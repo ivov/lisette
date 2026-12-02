@@ -226,9 +226,9 @@ Examples:
         "sync" => print_help(
             "`lis sync` {[--flags]:b}
 
-Tidy up `lisette.toml` to match the `go:` imports in your code. Run this after
-you add or remove imports, or after you pull new code. To add a dependency, use
-`lis add`.
+Update `lisette.toml` to match the `go:` imports in your code. Run this after
+you add or remove imports, or after you pull new code. To add a dependency at a
+version that you choose, use `lis add`.
 
 Options:
     {--script:b} {<file>:g}                Tidy this script's dependencies

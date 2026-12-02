@@ -437,6 +437,39 @@ impl<'a> GoWorkspace<'a> {
             }
         };
 
+        let unresolved_roots: Vec<UnresolvedImport> = roots
+            .iter()
+            .filter_map(|root| {
+                let package = &packages[root];
+                let (message, module_found) = match &package.module {
+                    None => match &package.error {
+                        Some(error) => (
+                            translate_go_error(&[root], &error.err),
+                            extract_missing_subpackage(&error.err).is_some(),
+                        ),
+                        None => (format!("No module provides `{}`", root), false),
+                    },
+                    Some(module)
+                        if patterns.contains(root) && is_internal_to(root, &module.path) =>
+                    {
+                        (
+                            format!(
+                                "`{}` is an `internal` package of `{}`, and Go forbids importing internal packages across module boundaries",
+                                root, module.path
+                            ),
+                            true,
+                        )
+                    }
+                    Some(_) => return None,
+                };
+                Some(UnresolvedImport {
+                    package: root.clone(),
+                    message,
+                    module_found,
+                })
+            })
+            .collect();
+
         let root_owners: Vec<(String, String)> = roots
             .iter()
             .filter_map(|root| {
@@ -448,8 +481,7 @@ impl<'a> GoWorkspace<'a> {
         roots.retain(|root| {
             let package = &packages[root];
             let owner = package.module.as_ref().map_or("", |module| &module.path);
-            let relative = root.strip_prefix(owner).unwrap_or(root);
-            !relative.split('/').any(|segment| segment == "internal")
+            !is_internal_to(root, owner)
         });
 
         let mut package_errors: Vec<PackageError> = Vec::new();
@@ -510,6 +542,7 @@ impl<'a> GoWorkspace<'a> {
             modules: modules.into_values().collect(),
             package_errors,
             unresolved: unresolved.into_values().collect(),
+            unresolved_roots,
             root_owners,
         })
     }
@@ -699,6 +732,7 @@ pub struct ReachableModules {
     pub modules: Vec<ReachedModule>,
     pub package_errors: Vec<PackageError>,
     pub unresolved: Vec<UnresolvedTransitive>,
+    pub unresolved_roots: Vec<UnresolvedImport>,
     pub root_owners: Vec<(String, String)>,
 }
 
@@ -789,6 +823,12 @@ pub struct PackageError {
     pub message: String,
 }
 
+pub struct UnresolvedImport {
+    pub package: String,
+    pub message: String,
+    pub module_found: bool,
+}
+
 fn record_package_errors(errors: &mut Vec<PackageError>, path: &str, package: &ListedPackage) {
     for error in package.error.iter().chain(&package.deps_errors) {
         if !is_benign_package_error(&error.err)
@@ -810,6 +850,11 @@ fn is_benign_package_error(message: &str) -> bool {
 ///
 /// Falls back to the trimmed stderr verbatim if no pattern matches, so callers
 /// never lose information.
+fn is_internal_to(package: &str, module: &str) -> bool {
+    let relative = package.strip_prefix(module).unwrap_or(package);
+    relative.split('/').any(|segment| segment == "internal")
+}
+
 fn translate_go_error(args: &[&str], stderr: &str) -> String {
     let target = args
         .iter()
@@ -902,9 +947,14 @@ fn translate_go_error(args: &[&str], stderr: &str) -> String {
         );
     }
     if let Some((found, missing)) = extract_missing_subpackage(stderr) {
+        let v1_suffix_note = if missing.split('/').any(|segment| segment == "v1") {
+            ". A v1 Go module does not use a `/v1` suffix (only v2+ require the major-version suffix)"
+        } else {
+            ""
+        };
         return format!(
-            "Module `{}` exists but does not contain package `{}`. A v1 Go module does not use a `/v1` suffix (only v2+ require the major-version suffix)",
-            found, missing
+            "Module `{}` exists but does not contain package `{}`{}",
+            found, missing, v1_suffix_note
         );
     }
     if stderr.contains("no required module provides package")
@@ -1579,6 +1629,24 @@ mod tests {
             Some("file:///home/me/go/pkg/mod/cache/download|https://proxy.golang.org,direct")
         );
         assert_eq!(module_cache_proxy("", "off"), None);
+    }
+
+    #[test]
+    fn missing_package_names_the_v1_suffix_only_for_a_v1_path() {
+        assert_eq!(
+            translate_go_error(
+                &["github.com/gorilla/mux/v1"],
+                "module github.com/gorilla/mux@latest found (v1.8.1), but does not contain package github.com/gorilla/mux/v1"
+            ),
+            "Module `github.com/gorilla/mux` exists but does not contain package `github.com/gorilla/mux/v1`. A v1 Go module does not use a `/v1` suffix (only v2+ require the major-version suffix)"
+        );
+        assert_eq!(
+            translate_go_error(
+                &["github.com/gorilla/mux/nope"],
+                "module github.com/gorilla/mux@latest found (v1.8.1), but does not contain package github.com/gorilla/mux/nope"
+            ),
+            "Module `github.com/gorilla/mux` exists but does not contain package `github.com/gorilla/mux/nope`"
+        );
     }
 
     #[test]

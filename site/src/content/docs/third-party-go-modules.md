@@ -1,6 +1,6 @@
 ---
 title: "Third-party Go modules"
-description: "Adding, importing, tidying and removing third-party Go modules"
+description: "Adding, importing and tidying third-party Go modules"
 ---
 
 ## Adding a module
@@ -56,17 +56,10 @@ The imported module must be listed in your project manifest.
 
 ## Tidying up the manifest
 
-To tidy up `lisette.toml` to match the `go:` imports in your code:
+To update `lisette.toml` to match the `go:` imports in your code:
 
 ```sh
 lis sync
 ```
 
-Run `lis sync` after you add or remove imports, or after you pull new code.
-
-## Removing a module
-
-To remove a dependency:
-
-- Delete the entry from `lisette.toml`
-- Run `lis sync`
+`lis sync` works like `go mod tidy`, i.e. it adds the modules that your imports need and removes the modules that no import uses.

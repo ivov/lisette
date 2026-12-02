@@ -377,17 +377,6 @@ fn run_add_pipeline(plan: AddPlan) -> i32 {
         .map(str::to_string)
         .unwrap_or(plan.resolved_version);
 
-    let upgraded_tuples: Vec<(&str, &str, &str)> = upgraded
-        .iter()
-        .map(|u| {
-            (
-                u.path.as_str(),
-                u.old_version.as_str(),
-                u.new_version.as_str(),
-            )
-        })
-        .collect();
-
     let replacement_label = replacement.map(|source| match source {
         deps::ReplacementSource::Module { path, version } => {
             crate::output::ReplacementLabel::Module { path, version }
@@ -399,7 +388,7 @@ fn run_add_pipeline(plan: AddPlan) -> i32 {
         &resolved_dep.canonical_module,
         &dep_version,
         &module_graph,
-        &upgraded_tuples,
+        &upgraded,
         replacement_label,
         import_path.as_deref(),
     );
