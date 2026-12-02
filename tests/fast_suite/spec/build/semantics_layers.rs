@@ -1,6 +1,6 @@
 use super::package_namespace::source_files;
 use super::use_paths::{file_segments, referenced_paths, root_reexports};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const SEMANTICS_SOURCE: &str = "crates/semantics/src/";
 
@@ -152,6 +152,106 @@ fn semantics_types_are_implemented_in_their_own_layer() {
     assert!(
         failures.is_empty(),
         "each type may have impl blocks only in the layer that defines it:\n{}",
+        failures.join("\n")
+    );
+}
+
+fn defined_function(line: &str) -> Option<&str> {
+    let mut rest = line.trim_start();
+    for prefix in [
+        "pub(crate) ",
+        "pub(super) ",
+        "pub ",
+        "const ",
+        "async ",
+        "unsafe ",
+    ] {
+        rest = rest.strip_prefix(prefix).unwrap_or(rest);
+    }
+    let rest = rest.strip_prefix("fn ")?;
+    let end = rest
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+
+#[test]
+fn semantics_methods_are_called_only_from_their_layer_or_above() {
+    let files = source_files("crates/semantics/src");
+    let mut impl_layers: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut methods: Vec<(String, String, String)> = Vec::new();
+    let mut definitions: HashMap<String, usize> = HashMap::new();
+    for (path, text) in &files {
+        let Some(module) = layer(&file_segments(SEMANTICS_SOURCE, path)) else {
+            continue;
+        };
+        let mut owner = None;
+        for line in text.lines() {
+            if line == "}" {
+                owner = None;
+                continue;
+            }
+            if line.starts_with("impl") && !line.contains(" for ") {
+                owner = implemented_type(line);
+                if let Some(owner) = owner {
+                    impl_layers
+                        .entry(owner.to_string())
+                        .or_default()
+                        .insert(module.clone());
+                }
+                continue;
+            }
+            let Some(name) = defined_function(line) else {
+                continue;
+            };
+            *definitions.entry(name.to_string()).or_default() += 1;
+            if let Some(owner) = owner
+                && line.starts_with("    ")
+                && !line.starts_with("     ")
+            {
+                methods.push((owner.to_string(), name.to_string(), module.clone()));
+            }
+        }
+    }
+    let homes: Vec<(String, String, usize)> = methods
+        .into_iter()
+        .filter(|(owner, name, _)| {
+            impl_layers
+                .get(owner)
+                .is_some_and(|layers| layers.len() > 1)
+                && definitions.get(name) == Some(&1)
+        })
+        .filter_map(|(owner, name, module)| {
+            let rank = rank(&module)?;
+            Some((format!("{owner}::{name}"), name, rank))
+        })
+        .collect();
+    let mut failures = Vec::new();
+    for (path, text) in &files {
+        let Some(module) = layer(&file_segments(SEMANTICS_SOURCE, path)) else {
+            continue;
+        };
+        let Some(own_rank) = rank(&module) else {
+            continue;
+        };
+        for (method, name, method_rank) in &homes {
+            if *method_rank > own_rank
+                && [
+                    format!(".{name}("),
+                    format!(".{name}::<"),
+                    format!("::{name}("),
+                ]
+                .iter()
+                .any(|call| text.contains(call.as_str()))
+            {
+                failures.push(format!("{path}: `{module}` calls `{method}`"));
+            }
+        }
+    }
+    failures.sort();
+    assert!(
+        failures.is_empty(),
+        "each semantics layer may call only methods of its own or lower layers:\n{}",
         failures.join("\n")
     );
 }
