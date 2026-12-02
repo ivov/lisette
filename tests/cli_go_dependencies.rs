@@ -582,6 +582,10 @@ fn repo() -> PathBuf {
         .to_path_buf()
 }
 
+fn go_and_bindgen_available() -> bool {
+    go_available() && repo().join("bindgen/bin/bindgen").exists()
+}
+
 fn go_env() -> &'static (PathBuf, PathBuf, PathBuf) {
     static ENV: OnceLock<(PathBuf, PathBuf, PathBuf)> = OnceLock::new();
     ENV.get_or_init(|| {
@@ -743,11 +747,7 @@ fn lis_with_env(project: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output 
         .envs(envs.iter().copied())
         .current_dir(project)
         .env("NO_COLOR", "1")
-        // Bindgen comes from the default proxy.
-        .env(
-            "GOPROXY",
-            format!("file://{},https://proxy.golang.org", proxy.display()),
-        )
+        .env("GOPROXY", format!("file://{}", proxy.display()))
         .env("GONOSUMDB", "lisette.test")
         .env("GOPRIVATE", "")
         .env("GOMODCACHE", modcache)
@@ -798,7 +798,7 @@ fn go_dependencies(project: &Path) -> String {
 
 #[test]
 fn add_writes_only_modules_that_imports_reach() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold("", MAIN);
@@ -814,7 +814,7 @@ fn add_writes_only_modules_that_imports_reach() {
 
 #[test]
 fn sync_adds_missing_transitive_entries() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(ROOT_ONLY, MAIN);
@@ -839,7 +839,7 @@ fn sync_adds_missing_transitive_entries() {
 
 #[test]
 fn sync_adds_entries_when_source_also_imports_a_typedef_import() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/root\"\nimport \"go:lisette.test/mid/used\"\n\nfn main() {\n  let p: used.Point = root.Origin()\n  fmt.Println(p.X)\n}\n";
@@ -856,7 +856,7 @@ fn sync_adds_entries_when_source_also_imports_a_typedef_import() {
 
 #[test]
 fn sync_adds_modules_that_a_transitive_subpackage_import_reaches() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/root\"\nimport \"go:lisette.test/mid/unused\"\n\nfn main() {\n  fmt.Println(root.Origin().X + unused.Make().N)\n}\n";
@@ -887,7 +887,7 @@ fn sync_adds_modules_that_a_transitive_subpackage_import_reaches() {
 
 #[test]
 fn sync_repeats_until_newly_declared_imports_resolve() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/root\"\nimport \"go:lisette.test/mid/unused\"\n\nfn main() {\n  fmt.Println(root.Origin().X + unused.Make().N)\n}\n";
@@ -911,7 +911,7 @@ const PLATFORM_MAIN: &str = "import \"go:fmt\"\nimport \"go:lisette.test/platfor
 
 #[test]
 fn add_declares_modules_that_other_targets_and_tags_import() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold("", PLATFORM_MAIN);
@@ -940,7 +940,7 @@ fn add_declares_modules_that_other_targets_and_tags_import() {
 
 #[test]
 fn sync_declares_modules_that_other_targets_and_tags_import() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(
@@ -967,7 +967,7 @@ fn sync_declares_modules_that_other_targets_and_tags_import() {
 
 #[test]
 fn add_names_a_local_module_that_only_a_windows_file_imports() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/locala\"\n\nfn main() {\n  fmt.Println(locala.Hello())\n}\n";
@@ -1017,7 +1017,7 @@ fn add_names_a_local_module_that_only_a_windows_file_imports() {
 
 #[test]
 fn sync_adds_a_parent_that_only_another_target_reaches() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/diamond\"\n\nfn main() {\n  fmt.Println(diamond.Hello())\n}\n";
@@ -1045,7 +1045,7 @@ fn sync_adds_a_parent_that_only_another_target_reaches() {
 
 #[test]
 fn sync_records_a_version_that_a_tagged_import_raises() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/drift\"\n\nfn main() {\n  fmt.Println(drift.Hello())\n}\n";
@@ -1073,7 +1073,7 @@ fn sync_records_a_version_that_a_tagged_import_raises() {
 
 #[test]
 fn sync_follows_blank_imports() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import _ \"go:lisette.test/platform\"\n\nfn main() {}\n";
@@ -1096,7 +1096,7 @@ fn sync_follows_blank_imports() {
 
 #[test]
 fn sync_removes_an_unused_direct_dependency_and_its_transitives() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(
@@ -1131,7 +1131,7 @@ fn sync_removes_an_unused_direct_dependency_and_its_transitives() {
 
 #[test]
 fn sync_removes_an_orphan_via_cycle() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(
@@ -1151,7 +1151,7 @@ fn sync_removes_an_orphan_via_cycle() {
 
 #[test]
 fn add_keeps_an_imported_via_cycle() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/left\"\n\nfn main() {\n  fmt.Println(left.Name())\n}\n";
@@ -1177,7 +1177,7 @@ fn add_keeps_an_imported_via_cycle() {
 
 #[test]
 fn sync_demotes_a_reached_direct_dependency_and_keeps_its_version() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/diamond\"\n\nfn main() {\n  fmt.Println(diamond.Hello())\n}\n";
@@ -1215,7 +1215,7 @@ fn sync_demotes_a_reached_direct_dependency_and_keeps_its_version() {
 
 #[test]
 fn sync_keeps_a_dependency_that_only_external_tests_import() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(
@@ -1241,7 +1241,7 @@ fn sync_keeps_a_dependency_that_only_external_tests_import() {
 
 #[test]
 fn sync_keeps_an_unused_direct_dependency_when_the_go_scan_is_incomplete() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/windowsstdtypo\"\n\nfn main() {\n  fmt.Println(windowsstdtypo.Hello())\n}\n";
@@ -1265,7 +1265,7 @@ fn sync_keeps_an_unused_direct_dependency_when_the_go_scan_is_incomplete() {
 
 #[test]
 fn sync_refuses_a_project_without_a_source_dir() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(ROOT_ONLY, MAIN);
@@ -1281,7 +1281,7 @@ fn sync_refuses_a_project_without_a_source_dir() {
 
 #[test]
 fn add_reports_an_error_in_a_package_that_only_a_tag_reaches() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/taggedbroken\"\n\nfn main() {\n  fmt.Println(taggedbroken.Hello())\n}\n";
@@ -1295,7 +1295,7 @@ fn add_reports_an_error_in_a_package_that_only_a_tag_reaches() {
 
 #[test]
 fn add_reports_a_missing_standard_package_that_only_another_target_imports() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     for module in ["lisette.test/taggedstdtypo", "lisette.test/windowsstdtypo"] {
@@ -1361,7 +1361,7 @@ fn scaffold_with_local_module(main: &str, module: &[(&str, &str)]) -> (tempfile:
 
 #[test]
 fn build_that_passes_without_a_tag_names_the_tag() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold_with_local_module(READS_NORMAL, TAGGED_MODULE);
@@ -1382,7 +1382,7 @@ fn build_that_passes_without_a_tag_names_the_tag() {
 
 #[test]
 fn library_build_that_passes_without_a_tag_names_the_tag() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(ROOT_ONLY, MAIN);
@@ -1406,7 +1406,7 @@ fn library_build_that_passes_without_a_tag_names_the_tag() {
 
 #[test]
 fn build_that_fails_only_at_its_output_path_keeps_the_review_help() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/plat\"\n\nfn main() {\n  fmt.Println(plat.Make())\n}\n";
@@ -1433,7 +1433,7 @@ fn build_that_fails_only_at_its_output_path_keeps_the_review_help() {
 
 #[test]
 fn build_that_passes_with_cgo_on_names_cgo() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold_with_local_module(READS_NORMAL, CGO_MODULE);
@@ -1451,7 +1451,7 @@ fn build_that_passes_with_cgo_on_names_cgo() {
 
 #[test]
 fn build_that_fails_without_a_tag_keeps_the_review_help() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/plat\"\n\nfn main() {\n  fmt.Println(plat.Make())\n}\n";
@@ -1475,7 +1475,7 @@ const SPLIT_REASON: &str = "`lisette.test/split/inner/extra` comes from module `
 
 #[test]
 fn add_declares_a_nested_module_next_to_its_parent() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import _ \"go:lisette.test/nest\"\nimport _ \"go:lisette.test/nest/inner\"\n\nfn main() {}\n";
@@ -1495,7 +1495,7 @@ fn add_declares_a_nested_module_next_to_its_parent() {
 
 #[test]
 fn add_keeps_the_replacement_of_the_parent_of_a_nested_module() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(
@@ -1520,7 +1520,7 @@ fn add_keeps_the_replacement_of_the_parent_of_a_nested_module() {
 
 #[test]
 fn check_refuses_a_typedef_that_a_parent_provides_under_a_nested_module_path() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(
@@ -1536,7 +1536,7 @@ fn check_refuses_a_typedef_that_a_parent_provides_under_a_nested_module_path() {
 
 #[test]
 fn add_refuses_a_package_that_a_parent_provides_under_a_nested_module_path() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let dependencies = "[dependencies.go]
@@ -1554,7 +1554,7 @@ fn add_refuses_a_package_that_a_parent_provides_under_a_nested_module_path() {
 
 #[test]
 fn add_refuses_a_package_under_a_nested_module_that_reconciliation_declares() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold("", "fn main() {}\n");
@@ -1576,7 +1576,7 @@ fn add_refuses_a_package_under_a_nested_module_that_reconciliation_declares() {
 
 #[test]
 fn add_keeps_a_replacement_when_upstream_does_not_own_the_package() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let dependencies = "[dependencies.go]
@@ -1603,7 +1603,7 @@ fn add_keeps_a_replacement_when_upstream_does_not_own_the_package() {
 
 #[test]
 fn add_of_a_replaced_module_returns_it_to_upstream() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(
@@ -1621,7 +1621,7 @@ fn add_of_a_replaced_module_returns_it_to_upstream() {
 
 #[test]
 fn add_of_a_replaced_module_fails_on_a_version_that_upstream_lacks() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let dependencies = "[dependencies.go]
@@ -1638,7 +1638,7 @@ fn add_of_a_replaced_module_fails_on_a_version_that_upstream_lacks() {
 
 #[test]
 fn add_keeps_a_replacement_for_a_package_that_only_the_fork_has() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let dependencies = "[dependencies.go]
@@ -1653,7 +1653,7 @@ fn add_keeps_a_replacement_for_a_package_that_only_the_fork_has() {
 
 #[test]
 fn check_prints_one_warm_line_when_it_refuses_a_typedef() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(
@@ -1673,7 +1673,7 @@ fn check_prints_one_warm_line_when_it_refuses_a_typedef() {
 
 #[test]
 fn add_of_a_replaced_module_fails_when_upstream_does_not_download() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let dependencies = "[dependencies.go]
@@ -1689,7 +1689,7 @@ fn add_of_a_replaced_module_fails_when_upstream_does_not_download() {
 
 #[test]
 fn add_keeps_the_fork_when_only_upstream_has_the_package() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let dependencies = "[dependencies.go]
@@ -1706,7 +1706,7 @@ fn add_keeps_the_fork_when_only_upstream_has_the_package() {
 
 #[test]
 fn script_add_refuses_a_package_that_a_parent_provides_under_a_nested_module_path() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -1735,7 +1735,7 @@ const SPLIT_IMPORTS: &str = "import _ \"go:lisette.test/split/inner\"\nimport _ 
 
 #[test]
 fn sync_refuses_a_package_that_a_parent_provides_under_a_nested_module_path() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let dependencies = "[dependencies.go]
@@ -1754,7 +1754,7 @@ fn sync_refuses_a_package_that_a_parent_provides_under_a_nested_module_path() {
 
 #[test]
 fn sync_keeps_a_transitive_parent_that_provides_an_import_until_go_resolves_it() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let dependencies = "[dependencies.go]
@@ -1832,7 +1832,7 @@ const SYNCED_DEPENDENCIES: &str = "[dependencies.go]
 
 #[test]
 fn sync_adds_a_missing_module_with_its_transitives() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold("", MAIN);
@@ -1862,7 +1862,7 @@ fn sync_adds_a_missing_module_with_its_transitives() {
 
 #[test]
 fn sync_adds_a_missing_module_at_the_version_that_go_selects() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main =
@@ -1885,7 +1885,7 @@ fn sync_adds_a_missing_module_at_the_version_that_go_selects() {
 
 #[test]
 fn sync_adds_one_entry_for_two_imports_from_one_module() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import _ \"go:lisette.test/mid/used\"\nimport _ \"go:lisette.test/mid/unused\"\n\nfn main() {}\n";
@@ -1904,7 +1904,7 @@ fn sync_adds_one_entry_for_two_imports_from_one_module() {
 
 #[test]
 fn sync_adds_a_missing_module_that_only_external_tests_import() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold("", "fn main() {}\n");
@@ -1922,7 +1922,7 @@ fn sync_adds_a_missing_module_that_only_external_tests_import() {
 
 #[test]
 fn sync_adds_a_missing_import_and_demotes_a_reached_direct_dependency() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import _ \"go:lisette.test/left\"\n\nfn main() {}\n";
@@ -1950,7 +1950,7 @@ fn sync_adds_a_missing_import_and_demotes_a_reached_direct_dependency() {
 
 #[test]
 fn sync_reports_a_version_that_a_missing_module_raises() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import _ \"go:lisette.test/shared\"\nimport _ \"go:lisette.test/tagged\"\n\nfn main() {}\n";
@@ -1978,7 +1978,7 @@ fn sync_reports_a_version_that_a_missing_module_raises() {
 
 #[test]
 fn sync_retries_typedefs_after_a_version_change_alone() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport _ \"go:lisette.test/needsnewer\"\nimport \"go:lisette.test/grows/extra\"\n\nfn main() {\n  fmt.Println(extra.Name())\n}\n";
@@ -2002,7 +2002,7 @@ fn sync_retries_typedefs_after_a_version_change_alone() {
 
 #[test]
 fn sync_keeps_a_pinned_version_that_typedef_generation_lowers() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(
@@ -2029,7 +2029,7 @@ fn sync_keeps_a_pinned_version_that_typedef_generation_lowers() {
 
 #[test]
 fn sync_fails_on_an_import_that_no_module_provides() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/root\"\nimport _ \"go:lisette.test/nope\"\n\nfn main() {\n  fmt.Println(root.Origin().X)\n}\n";
@@ -2051,7 +2051,7 @@ fn sync_fails_on_an_import_that_no_module_provides() {
 
 #[test]
 fn sync_fails_on_a_package_that_its_module_does_not_contain() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/root\"\nimport _ \"go:lisette.test/root/nope\"\n\nfn main() {\n  fmt.Println(root.Origin().X)\n}\n";
@@ -2070,7 +2070,7 @@ fn sync_fails_on_a_package_that_its_module_does_not_contain() {
 
 #[test]
 fn sync_fails_on_an_internal_import_that_no_module_provides() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import \"go:fmt\"\nimport \"go:lisette.test/root\"\nimport _ \"go:lisette.test/mid/internal/missing\"\n\nfn main() {\n  fmt.Println(root.Origin().X)\n}\n";
@@ -2088,7 +2088,7 @@ fn sync_fails_on_an_internal_import_that_no_module_provides() {
 
 #[test]
 fn sync_fails_on_an_internal_package_of_another_module() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import _ \"go:lisette.test/hidden/internal/secret\"\n\nfn main() {}\n";
@@ -2110,7 +2110,7 @@ fn sync_fails_on_an_internal_package_of_another_module() {
 
 #[test]
 fn sync_declares_a_nested_module_next_to_its_parent() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import _ \"go:lisette.test/nest\"\nimport _ \"go:lisette.test/nest/inner\"\n\nfn main() {}\n";
@@ -2131,7 +2131,7 @@ fn sync_declares_a_nested_module_next_to_its_parent() {
 
 #[test]
 fn sync_removes_the_unused_parent_of_a_promoted_nested_module() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import _ \"go:lisette.test/nest/inner\"\n\nfn main() {}\n";
@@ -2152,7 +2152,7 @@ fn sync_removes_the_unused_parent_of_a_promoted_nested_module() {
 
 #[test]
 fn sync_reports_a_version_that_a_local_module_raises() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main =
@@ -2193,7 +2193,7 @@ fn sync_reports_a_version_that_a_local_module_raises() {
 
 #[test]
 fn sync_names_every_unresolved_import_next_to_a_local_module_hint() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import _ \"go:lisette.test/locala\"\nimport _ \"go:lisette.test/localb/foo\"\nimport _ \"go:lisette.test/nope\"\n\nfn main() {}\n";
@@ -2236,7 +2236,7 @@ fn sync_names_every_unresolved_import_next_to_a_local_module_hint() {
 
 #[test]
 fn sync_declares_again_until_the_go_graph_stops_changing() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let (_dir, project) = scaffold(
@@ -2264,7 +2264,7 @@ fn sync_declares_again_until_the_go_graph_stops_changing() {
 
 #[test]
 fn sync_promotes_a_nested_module_next_to_its_parent() {
-    if !go_available() {
+    if !go_and_bindgen_available() {
         return;
     }
     let main = "import _ \"go:lisette.test/nest\"\nimport _ \"go:lisette.test/nest/inner\"\n\nfn main() {}\n";
