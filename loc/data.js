@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796240103425,
+  "lastUpdate": 1796242423589,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -62411,6 +62411,95 @@ window.BENCHMARK_DATA = {
           {
             "name": "cli",
             "value": 14922,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 9789,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7685,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11469,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "32806684e410964ce79eddf3360f8ca62021ab90",
+          "message": "feat: add missing Go dependencies via `lis sync` (#1770)",
+          "timestamp": "2026-12-02T21:13:14+01:00",
+          "tree_id": "9b1ea3d4cc39a1047c8d19f72af8e6515105d3f8",
+          "url": "https://github.com/ivov/lisette/commit/32806684e410964ce79eddf3360f8ca62021ab90"
+        },
+        "date": 1796242420887,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 174316,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48696,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 34592,
+            "unit": "lines"
+          },
+          {
+            "name": "passes",
+            "value": 20622,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20213,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15032,
             "unit": "lines"
           },
           {
