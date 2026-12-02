@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use super::project::MutationProject;
 use super::reconciliation::{
     ReconciledRoot, ReplacedRoot, ReplacedRootMode, ResolvedDependency, RootWrite,
-    apply_graph_to_document, declared_local_dirs, declared_replacements, open_manifest_document,
-    reconcile_root, save_manifest_document,
+    apply_graph_to_document, check_import_owners, declared_local_dirs, declared_replacements,
+    open_manifest_document, reconcile_root, save_manifest_document,
 };
 use crate::go_cli;
 use crate::output::{print_add_success, print_preview_notice, print_progress, print_warning};
@@ -361,6 +361,13 @@ fn run_add_pipeline(plan: AddPlan) -> i32 {
         error!("failed to update manifest", message);
         return 1;
     }
+    let owners = [(
+        resolved_dep.requested_package.clone(),
+        resolved_dep.canonical_module.clone(),
+    )];
+    if let Err(code) = check_import_owners(&manifest.document, &owners) {
+        return code;
+    }
     if let Err(code) = save_manifest_document(&manifest) {
         return code;
     }
@@ -657,59 +664,43 @@ fn write_target_go_mod_from(
     true
 }
 
-/// Remove any declared replacement for the module that owns `package`.
-fn strip_replacement_for(go_deps: &mut BTreeMap<String, deps::GoDependency>, package: &str) {
-    let owner = go_deps
-        .keys()
-        .filter(|module| package == module.as_str() || package.starts_with(&format!("{module}/")))
-        .max_by_key(|module| module.len())
-        .cloned();
-    if let Some(module) = owner
-        && matches!(
-            go_deps.get(&module),
-            Some(deps::GoDependency::Replaced { .. })
-        )
-    {
-        go_deps.remove(&module);
-    }
-}
-
 fn setup_project(parsed_dep: ParsedDependency) -> Result<AddPlan, i32> {
     let setup = MutationProject::open()?;
     print_preview_notice("Third-party Go dependencies", true);
+    let package = parsed_dep.requested_package.as_str();
+
     let mut go_deps = setup.manifest.go_deps().clone();
-    strip_replacement_for(&mut go_deps, &parsed_dep.requested_package);
-    if !write_target_go_mod_from(&setup, go_deps) {
+    if matches!(
+        go_deps.get(package),
+        Some(deps::GoDependency::Replaced { .. })
+    ) {
+        go_deps.remove(package);
+    }
+    if !write_target_go_mod_from(&setup, go_deps.clone()) {
         return Err(1);
     }
 
     let workspace = GoWorkspace::new(&setup.target_dir, &setup.typedef_cache_dir, Target::host());
 
-    print_progress(&format!(
-        "Fetching {}@{}",
-        parsed_dep.requested_package, parsed_dep.version
-    ));
+    print_progress(&format!("Fetching {}@{}", package, parsed_dep.version));
 
     // `go get` accepts subpackage paths; `go list -m -json X@latest` does not.
     if let Err(msg) = workspace.go_get(GoModule {
-        path: &parsed_dep.requested_package,
+        path: package,
         version: &parsed_dep.version,
         replacement: None,
     }) {
-        let enriched = enrich_with_parent_hint(&workspace, &parsed_dep.requested_package, msg);
+        let enriched = enrich_with_parent_hint(&workspace, package, msg);
         error!("failed to download dependency", enriched);
         return Err(1);
     }
 
-    let info = match workspace.find_containing_module(&parsed_dep.requested_package) {
+    let info = match workspace.find_containing_module(package) {
         Ok(info) if !info.path.is_empty() && !info.version.is_empty() => info,
         Ok(_) => {
             error!(
                 "failed to resolve containing module",
-                format!(
-                    "could not resolve containing module for `{}`",
-                    parsed_dep.requested_package
-                )
+                format!("could not resolve containing module for `{}`", package)
             );
             return Err(1);
         }
@@ -717,6 +708,13 @@ fn setup_project(parsed_dep: ParsedDependency) -> Result<AddPlan, i32> {
             error!("failed to resolve containing module", msg);
             return Err(1);
         }
+    };
+
+    let source = match go_deps.get(&info.path) {
+        Some(deps::GoDependency::Replaced { source, .. }) => {
+            DependencySource::Replacement(source.clone())
+        }
+        _ => DependencySource::Remote,
     };
 
     let resolved = ResolvedDependency {
@@ -728,7 +726,7 @@ fn setup_project(parsed_dep: ParsedDependency) -> Result<AddPlan, i32> {
         project: setup,
         dependency: resolved,
         resolved_version: info.version,
-        source: DependencySource::Remote,
+        source,
     })
 }
 
@@ -810,7 +808,6 @@ fn setup_project_replace(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
 
     #[test]
     fn normalize_module_path_applies_github_shorthand() {
@@ -869,55 +866,5 @@ mod tests {
         let known = ["foo", "foo/bar"];
         let parent = find_first_parent_module("foo/bar/baz/qux", 5, |p| known.contains(&p));
         assert_eq!(parent.as_deref(), Some("foo/bar"));
-    }
-
-    #[test]
-    fn strip_replacement_leaves_parent_when_child_remote_owns_package() {
-        let mut go_deps = BTreeMap::new();
-        go_deps.insert(
-            "go.opentelemetry.io/otel".to_string(),
-            deps::GoDependency::Replaced {
-                source: deps::ReplacementSource::Module {
-                    path: "github.com/fork/otel".to_string(),
-                    version: "v1.0.0".to_string(),
-                },
-                via: None,
-            },
-        );
-        go_deps.insert(
-            "go.opentelemetry.io/otel/sdk".to_string(),
-            deps::GoDependency::Remote {
-                version: "v1.0.0".to_string(),
-                via: None,
-            },
-        );
-        strip_replacement_for(&mut go_deps, "go.opentelemetry.io/otel/sdk");
-        assert!(go_deps.contains_key("go.opentelemetry.io/otel"));
-        assert!(go_deps.contains_key("go.opentelemetry.io/otel/sdk"));
-    }
-
-    #[test]
-    fn strip_replacement_removes_longest_prefix_replaced_owner() {
-        let mut go_deps = BTreeMap::new();
-        go_deps.insert(
-            "go.opentelemetry.io/otel".to_string(),
-            deps::GoDependency::Remote {
-                version: "v1.0.0".to_string(),
-                via: None,
-            },
-        );
-        go_deps.insert(
-            "go.opentelemetry.io/otel/sdk".to_string(),
-            deps::GoDependency::Replaced {
-                source: deps::ReplacementSource::Module {
-                    path: "github.com/fork/otel-sdk".to_string(),
-                    version: "v1.0.0".to_string(),
-                },
-                via: None,
-            },
-        );
-        strip_replacement_for(&mut go_deps, "go.opentelemetry.io/otel/sdk");
-        assert!(go_deps.contains_key("go.opentelemetry.io/otel"));
-        assert!(!go_deps.contains_key("go.opentelemetry.io/otel/sdk"));
     }
 }

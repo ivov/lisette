@@ -44,8 +44,29 @@ pub(crate) enum BatchScope {
 #[derive(Debug, Deserialize)]
 struct OkEntry {
     package: String,
+    module: String,
     content: String,
     stubbed: bool,
+}
+
+impl OkEntry {
+    fn ownership_violation(&self, filed_under: &str) -> Option<String> {
+        if self.module.is_empty() || self.module == filed_under {
+            return None;
+        }
+        Some(nested_module_violation(
+            &self.package,
+            &self.module,
+            filed_under,
+        ))
+    }
+}
+
+pub(crate) fn nested_module_violation(package: &str, provider: &str, declared: &str) -> String {
+    format!(
+        "`{}` comes from module `{}`, under the path of the declared module `{}`",
+        package, provider, declared
+    )
 }
 
 #[derive(Debug, Deserialize)]
@@ -216,38 +237,42 @@ impl<'a> GoWorkspace<'a> {
         Ok(packages)
     }
 
-    /// Find the Go module that contains a package path.
+    /// Find the Go module that provides a package path, as Go resolves it.
     ///
-    /// Queries `go list -m -json` with progressively shorter path prefixes
-    /// until a module is found:
-    ///
-    /// ```text
-    /// github.com/gorilla/mux/middleware → github.com/gorilla/mux
-    /// github.com/gorilla/mux            → github.com/gorilla/mux
-    /// ```
-    ///
-    /// Requires the module to be in the build graph (direct or indirect).
+    /// Asks `go list -e -json` about the package. A path with no package (a
+    /// module root without Go files) resolves only to the module with that
+    /// exact path. Requires the module to be in the build graph.
     pub fn find_containing_module(&self, pkg_path: &str) -> Result<GoModuleInfo, String> {
-        if let Ok(info) = self.query_module(pkg_path)
-            && !info.path.is_empty()
+        let stdout = self.run_go(&["list", "-e", "-json", pkg_path])?;
+        let value: serde_json::Value = serde_json::from_str(&stdout)
+            .map_err(|e| format!("Failed to parse Go package JSON: {}", e))?;
+        let module = &value["Module"];
+        if let Some(path) = module["Path"].as_str()
+            && !path.is_empty()
+        {
+            return Ok(GoModuleInfo {
+                path: path.to_string(),
+                version: module["Version"].as_str().unwrap_or("").to_string(),
+                dir: module["Dir"].as_str().unwrap_or("").to_string(),
+            });
+        }
+
+        let error = value["Error"]["Err"].as_str().unwrap_or("");
+        if !error.contains("ambiguous import")
+            && let Ok(info) = self.query_module(pkg_path)
+            && info.path == pkg_path
         {
             return Ok(info);
         }
 
-        let mut path = pkg_path;
-        while let Some(pos) = path.rfind('/') {
-            path = &path[..pos];
-            if let Ok(info) = self.query_module(path)
-                && !info.path.is_empty()
-            {
-                return Ok(info);
-            }
-        }
-
-        Err(format!(
-            "Could not find containing module for package `{}`",
-            pkg_path
-        ))
+        Err(if error.is_empty() {
+            format!(
+                "Could not find containing module for package `{}`",
+                pkg_path
+            )
+        } else {
+            error.trim().to_string()
+        })
     }
 
     /// Build a `Command` invoking the bindgen binary with the given subcommand.
@@ -352,22 +377,32 @@ impl<'a> GoWorkspace<'a> {
     }
 
     /// Reconcile a single package; returns stubbed packages so callers can warn.
-    pub fn reconcile_package(
+    pub(crate) fn reconcile_package(
         &self,
         module: GoModule,
         package: &str,
-    ) -> Result<Vec<String>, String> {
+    ) -> Result<Vec<String>, PackageFailure> {
+        let failed = |message: String| PackageFailure {
+            message,
+            unsupported: false,
+        };
         self.go_get(GoModule {
             path: package,
             version: module.version,
             replacement: None,
-        })?;
+        })
+        .map_err(failed)?;
 
-        let manifest = self.run_bindgen_batch(&[package.to_string()], BatchScope::RequestedOnly)?;
+        let manifest = self
+            .run_bindgen_batch(&[package.to_string()], BatchScope::RequestedOnly)
+            .map_err(failed)?;
         let outcome = self.apply_batch_manifest(&manifest, module);
 
         if !outcome.failures.is_empty() {
-            return Err(outcome.failures.join("\n"));
+            return Err(PackageFailure {
+                message: outcome.failures.join("\n"),
+                unsupported: outcome.unsupported,
+            });
         }
 
         Ok(outcome.stubbed)
@@ -401,6 +436,14 @@ impl<'a> GoWorkspace<'a> {
                 break (packages, roots);
             }
         };
+
+        let root_owners: Vec<(String, String)> = roots
+            .iter()
+            .filter_map(|root| {
+                let module = packages[root].module.as_ref()?;
+                Some((root.clone(), module.path.clone()))
+            })
+            .collect();
 
         roots.retain(|root| {
             let package = &packages[root];
@@ -467,6 +510,7 @@ impl<'a> GoWorkspace<'a> {
             modules: modules.into_values().collect(),
             package_errors,
             unresolved: unresolved.into_values().collect(),
+            root_owners,
         })
     }
 
@@ -655,6 +699,7 @@ pub struct ReachableModules {
     pub modules: Vec<ReachedModule>,
     pub package_errors: Vec<PackageError>,
     pub unresolved: Vec<UnresolvedTransitive>,
+    pub root_owners: Vec<(String, String)>,
 }
 
 pub struct ReachedModule {
@@ -1000,7 +1045,15 @@ fn extract_missing_subpackage(stderr: &str) -> Option<(String, String)> {
 pub(crate) struct BatchOutcome {
     pub(crate) stubbed: Vec<String>,
     pub(crate) failures: Vec<String>,
+    pub(crate) unsupported: bool,
 }
+
+pub(crate) struct PackageFailure {
+    pub(crate) message: String,
+    pub(crate) unsupported: bool,
+}
+
+pub(crate) const NESTED_MODULE_HELP: &str = "Choose versions where the nested module provides the package, or remove the nested module from `lisette.toml`";
 
 impl GoWorkspace<'_> {
     pub(crate) fn apply_batch_manifest(
@@ -1017,6 +1070,11 @@ impl GoWorkspace<'_> {
         }
 
         for entry in &manifest.ok {
+            if let Some(violation) = entry.ownership_violation(module.path) {
+                outcome.failures.push(violation);
+                outcome.unsupported = true;
+                continue;
+            }
             if let Err(msg) = validate_typedef_parses(&entry.package, &entry.content) {
                 outcome.failures.push(msg);
                 continue;
@@ -1055,13 +1113,14 @@ impl GoWorkspace<'_> {
     }
 
     /// Write each generated typedef to the cache under its own module, returning
-    /// the count written.
+    /// the count written, or `None` when Go takes a package from another module.
     pub(crate) fn cache_typedefs(
         &self,
         manifest: &BatchManifest,
         locator: &TypedefLocator,
-    ) -> usize {
+    ) -> Option<usize> {
         let mut written = 0;
+        let mut violated = false;
 
         for entry in &manifest.ok {
             let Some((module_path, version, replacement)) =
@@ -1069,7 +1128,8 @@ impl GoWorkspace<'_> {
             else {
                 continue;
             };
-            if validate_typedef_parses(&entry.package, &entry.content).is_err() {
+            let violation = entry.ownership_violation(&module_path).is_some();
+            if !violation && validate_typedef_parses(&entry.package, &entry.content).is_err() {
                 continue;
             }
 
@@ -1084,6 +1144,11 @@ impl GoWorkspace<'_> {
                 package: &entry.package,
             };
             let path = pkg.typedef_path(self.typedef_cache_dir, self.target);
+            if violation {
+                let _ = fs::remove_file(&path);
+                violated = true;
+                continue;
+            }
 
             if let Some(parent) = path.parent()
                 && fs::create_dir_all(parent).is_err()
@@ -1098,7 +1163,7 @@ impl GoWorkspace<'_> {
             }
         }
 
-        written
+        (!violated).then_some(written)
     }
 
     fn warm_stamp_path(&self) -> PathBuf {
@@ -1126,7 +1191,7 @@ impl GoWorkspace<'_> {
 
 /// Generate all needed Go typedefs in one pass before compiling, skipping when
 /// the cache is already up to date. Best-effort, falling back to the lazy path.
-pub(crate) fn warm_typedefs(
+fn warm_typedefs(
     project_root: &Path,
     workspace: &GoWorkspace<'_>,
     locator: &TypedefLocator,
@@ -1165,11 +1230,16 @@ pub(crate) fn warm_typedefs(
 
     // Retry once to ride over a transient `go list` failure (else falls to lazy).
     for _ in 0..2 {
-        if let Ok(manifest) = workspace.run_bindgen_batch(&roots, BatchScope::Transitive)
-            && workspace.cache_typedefs(&manifest, locator) > 0
-        {
-            workspace.write_warm_stamp(&stamp);
-            return true;
+        let Ok(manifest) = workspace.run_bindgen_batch(&roots, BatchScope::Transitive) else {
+            continue;
+        };
+        match workspace.cache_typedefs(&manifest, locator) {
+            Some(written) if written > 0 => {
+                workspace.write_warm_stamp(&stamp);
+                return true;
+            }
+            Some(_) => {}
+            None => return true,
         }
     }
     true
@@ -1265,6 +1335,7 @@ pub struct WorkspaceBindgen {
     mutex: Mutex<()>,
     go_present: OnceLock<bool>,
     progress_emitted: AtomicBool,
+    warm_tried: AtomicBool,
 }
 
 impl WorkspaceBindgen {
@@ -1276,7 +1347,18 @@ impl WorkspaceBindgen {
             mutex: Mutex::new(()),
             go_present: OnceLock::new(),
             progress_emitted: AtomicBool::new(false),
+            warm_tried: AtomicBool::new(false),
         }
+    }
+
+    /// Run `warm_typedefs` at most once for this runner, so the lazy path does
+    /// not repeat a warm that the same operation already tried.
+    pub(crate) fn warm(&self, project_root: &Path, locator: &TypedefLocator) -> bool {
+        if self.warm_tried.swap(true, Ordering::Relaxed) {
+            return false;
+        }
+        let workspace = GoWorkspace::new(&self.target_dir, &self.typedef_cache_dir, self.target);
+        warm_typedefs(project_root, &workspace, locator)
     }
 
     pub fn progress_emitted(&self) -> bool {
@@ -1365,7 +1447,7 @@ impl Bindgen for WorkspaceBindgen {
             && let Ok((_, locator)) =
                 TypedefLocator::from_project_with_manifest(project_root, self.target)
         {
-            warm_typedefs(project_root, &workspace, &locator);
+            self.warm(project_root, &locator);
             if typedef_path.exists() {
                 self.progress_emitted.store(true, Ordering::Relaxed);
                 return Ok(());
@@ -1383,9 +1465,16 @@ impl Bindgen for WorkspaceBindgen {
 
         match workspace.reconcile_package(module, pkg.package) {
             Ok(_stubs) => Ok(()),
-            Err(stderr) => {
-                let hint = self.local_child_remedy(&stderr);
-                Err(BindgenFailure::InvocationFailed { stderr, hint })
+            Err(failure) => {
+                let hint = if failure.unsupported {
+                    Some(NESTED_MODULE_HELP.to_string())
+                } else {
+                    self.local_child_remedy(&failure.message)
+                };
+                Err(BindgenFailure::InvocationFailed {
+                    stderr: failure.message,
+                    hint,
+                })
             }
         }
     }
@@ -1533,6 +1622,7 @@ mod tests {
     fn ok(pkg: &str, content: String, stubbed: bool) -> OkEntry {
         OkEntry {
             package: pkg.to_string(),
+            module: String::new(),
             content,
             stubbed,
         }

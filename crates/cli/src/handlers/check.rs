@@ -27,7 +27,7 @@ use crate::command::CheckAction;
 use crate::handlers::build::ProjectLayout;
 use crate::handlers::project::FileTarget;
 use crate::lock::acquire_target_lock;
-use crate::workspace::{GoWorkspace, WorkspaceBindgen, warm_typedefs};
+use crate::workspace::WorkspaceBindgen;
 use semantics::loader::is_typedef_file;
 
 struct CheckOptions {
@@ -189,17 +189,13 @@ fn check_project(project_path: &Path, options: &CheckOptions) -> i32 {
 
     let typedef_cache_dir = deps::typedef_cache_dir(project_path);
 
-    // Batch-warm the typedef cache so the lazy path during compile is all hits.
-    {
-        let workspace = GoWorkspace::new(&target_dir, &typedef_cache_dir, locator.target());
-        warm_typedefs(project_path, &workspace, &locator);
-    }
-
     let bindgen = Arc::new(WorkspaceBindgen::new(
         target_dir,
         typedef_cache_dir,
         locator.target(),
     ));
+    // Batch-warm the typedef cache so the lazy path during compile is all hits.
+    bindgen.warm(project_path, &locator);
     let locator = locator.with_bindgen(bindgen);
 
     let go_module = manifest.project.name.clone();

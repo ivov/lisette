@@ -43,7 +43,8 @@ func currentLoadConfig(targetGOOS, targetGOARCH string, cgo bool) *packages.Conf
 			packages.NeedTypesInfo |
 			packages.NeedSyntax |
 			packages.NeedDeps |
-			packages.NeedImports,
+			packages.NeedImports |
+			packages.NeedModule,
 		Env: buildLoaderEnv(targetGOOS, targetGOARCH, cgo),
 	}
 }

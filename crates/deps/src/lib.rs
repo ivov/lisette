@@ -45,7 +45,7 @@ pub use dependency_table::{
 };
 pub use project_manifest::{
     GoDependency, Manifest, ManifestDocument, ReplacementSource, TrimmedVia, ViaChanges,
-    check_no_subpackage_deps, check_toolchain_version, finalize_via, find_project_root,
+    check_toolchain_version, finalize_via, find_module_for_pkg, find_project_root,
     go_deps_of_document, parse_manifest, remove_from_document, remove_unreachable,
     remove_unused_direct, upsert_go_dependency, upsert_into_document, validate_project_name,
 };

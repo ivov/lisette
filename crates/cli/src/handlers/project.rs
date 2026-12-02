@@ -78,15 +78,6 @@ fn validate_manifest(manifest: &deps::Manifest) -> Result<(), i32> {
         return Err(1);
     }
 
-    if let Err(message) = deps::check_no_subpackage_deps(manifest) {
-        cli_error!(
-            "Invalid `lisette.toml`",
-            message,
-            "Fix `lisette.toml` and retry"
-        );
-        return Err(1);
-    }
-
     if let Err(message) = deps::validate_project_name(&manifest.project.name) {
         cli_error!(
             "Invalid project name",

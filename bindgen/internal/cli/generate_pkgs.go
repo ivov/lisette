@@ -30,8 +30,16 @@ const (
 
 type ManifestOk struct {
 	Package string `json:"package"`
+	Module  string `json:"module"`
 	Content string `json:"content"`
 	Stubbed bool   `json:"stubbed"`
+}
+
+func modulePath(pkg *packages.Package) string {
+	if pkg.Module == nil {
+		return ""
+	}
+	return pkg.Module.Path
 }
 
 // Hard-fails only — soft-fail type-check errors route through
@@ -211,11 +219,11 @@ func GeneratePkgs(pkgPaths []string, lisetteVersion, goToolchainVersion string, 
 				}()
 				if len(pkg.Errors) > 0 {
 					stub := generateUnloadableStub(pkgPath, pkg, lisetteVersion, goToolchainVersion)
-					wave[i] = waveResult{ok: ManifestOk{Package: pkgPath, Content: stub.Content, Stubbed: true}}
+					wave[i] = waveResult{ok: ManifestOk{Package: pkgPath, Module: modulePath(pkg), Content: stub.Content, Stubbed: true}}
 				} else {
 					result := generateFromPackage(pkg, pkgPath, lisetteVersion, goToolchainVersion, cfg, nilness, mutation, divergence)
 					wave[i] = waveResult{
-						ok:      ManifestOk{Package: pkgPath, Content: result.Content, Stubbed: false},
+						ok:      ManifestOk{Package: pkgPath, Module: modulePath(pkg), Content: result.Content, Stubbed: false},
 						imports: result.ExternalImports,
 					}
 				}

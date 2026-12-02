@@ -10,7 +10,7 @@ use crate::lock::acquire_target_lock;
 use crate::output;
 use crate::output::{format_elapsed, print_warning, use_color};
 use crate::reference;
-use crate::workspace::{GoWorkspace, WorkspaceBindgen, warm_typedefs};
+use crate::workspace::WorkspaceBindgen;
 use diagnostics::render::{self, Filter};
 use lisette::fs::collect_lis_filepaths_recursive;
 use lisette::fs::{LocalFileSystem, prune_orphan_go_files, prune_stale_root_go, relative_to_cwd};
@@ -569,18 +569,13 @@ fn write_initial_go_mod(prep: &BuildPrep) -> Result<(), i32> {
 fn workspace_locator(prep: &BuildPrep) -> deps::TypedefLocator {
     let typedef_cache_dir = deps::typedef_cache_dir(&prep.project_path);
 
-    // Batch-warm the typedef cache so the lazy path during compile is all hits.
-    {
-        let workspace =
-            GoWorkspace::new(&prep.target_dir, &typedef_cache_dir, prep.locator.target());
-        warm_typedefs(&prep.project_path, &workspace, &prep.locator);
-    }
-
     let bindgen = Arc::new(WorkspaceBindgen::new(
         prep.target_dir.clone(),
         typedef_cache_dir,
         prep.locator.target(),
     ));
+    // Batch-warm the typedef cache so the lazy path during compile is all hits.
+    bindgen.warm(&prep.project_path, &prep.locator);
     prep.locator.clone().with_bindgen(bindgen)
 }
 
