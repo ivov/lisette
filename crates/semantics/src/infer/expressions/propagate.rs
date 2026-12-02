@@ -33,7 +33,7 @@ impl InferCtx<'_> {
         let tried_ty = self.new_type_var();
         let new_expression = self.infer_expression(*expression, &tried_ty);
         if let Some(reported) = recover_error {
-            let ty = self.propagate_as_error(expected_ty, span, reported);
+            let ty = self.unify_with_error(expected_ty, span, reported);
             return Expression::Propagate {
                 id,
                 expression: new_expression.into(),
@@ -41,7 +41,7 @@ impl InferCtx<'_> {
                 span,
             };
         }
-        let resolved_tried_ty = self.peel_resolved(&new_expression.get_type());
+        let resolved_tried_ty = self.unaliased_resolved(&new_expression.get_type());
 
         if resolved_tried_ty.is_partial() {
             self.sink
@@ -58,7 +58,7 @@ impl InferCtx<'_> {
             } else {
                 None
             };
-            let has_mismatch = ctx.usage.observe(observed);
+            let has_mismatch = ctx.usage.update_carrier_and_detect_mismatch(observed);
             let try_types = TryBlockTypes {
                 ok: ctx.ok_ty.clone(),
                 error: ctx.err_ty.clone(),
@@ -77,7 +77,7 @@ impl InferCtx<'_> {
                     .push(diagnostics::infer::mixed_carriers_in_try_block(span));
             }
 
-            let ty = self.infer_propagate_in_block(
+            let ty = self.infer_propagate_in_try_block(
                 &new_expression,
                 &resolved_tried_ty,
                 &try_types,
@@ -95,7 +95,7 @@ impl InferCtx<'_> {
         self.infer_propagate_in_function(id, new_expression, &resolved_tried_ty, span, expected_ty)
     }
 
-    fn propagate_as_error(
+    fn unify_with_error(
         &mut self,
         expected_ty: &Type,
         span: Span,
@@ -105,7 +105,7 @@ impl InferCtx<'_> {
         Type::Error(reported)
     }
 
-    fn infer_propagate_in_block(
+    fn infer_propagate_in_try_block(
         &mut self,
         operand: &Expression,
         tried_ty: &Type,
@@ -114,7 +114,7 @@ impl InferCtx<'_> {
         expected_ty: &Type,
     ) -> Type {
         if let Type::Error(reported) = tried_ty {
-            self.propagate_as_error(expected_ty, span, *reported)
+            self.unify_with_error(expected_ty, span, *reported)
         } else if tried_ty.is_result() || tried_ty.is_option() {
             let ok_ty = tried_ty.ok_type();
             if tried_ty.is_result() {
@@ -129,7 +129,7 @@ impl InferCtx<'_> {
             let reported = self
                 .sink
                 .delay_error("a `?` in a `try` block on a type that is not `Result` or `Option` has no diagnostic");
-            self.propagate_as_error(expected_ty, span, reported)
+            self.unify_with_error(expected_ty, span, reported)
         }
     }
 
@@ -154,10 +154,10 @@ impl InferCtx<'_> {
             });
 
         let ty = if let Type::Error(reported) = tried_ty {
-            self.propagate_as_error(expected_ty, span, *reported)
+            self.unify_with_error(expected_ty, span, *reported)
         } else if tried_ty.is_result() {
             let ok_ty = tried_ty.ok_type();
-            let resolved_fn_return = self.peel_resolved(&fn_return_ty);
+            let resolved_fn_return = self.unaliased_resolved(&fn_return_ty);
 
             if resolved_fn_return.is_result() {
                 self.check_propagated_error(
@@ -178,7 +178,7 @@ impl InferCtx<'_> {
             ok_ty
         } else if tried_ty.is_option() {
             let some_ty = tried_ty.ok_type();
-            let resolved_fn_return = self.peel_resolved(&fn_return_ty);
+            let resolved_fn_return = self.unaliased_resolved(&fn_return_ty);
 
             if resolved_fn_return.is_option() {
                 let new_some = self.new_type_var();
@@ -198,12 +198,12 @@ impl InferCtx<'_> {
             let reported = self
                 .sink
                 .delay_error("a `?` on a `Partial` has no diagnostic");
-            self.propagate_as_error(expected_ty, span, reported)
+            self.unify_with_error(expected_ty, span, reported)
         } else {
             let reported = self
                 .sink
                 .report(diagnostics::infer::try_requires_result_or_option(span));
-            self.propagate_as_error(expected_ty, span, reported)
+            self.unify_with_error(expected_ty, span, reported)
         };
 
         Expression::Propagate {
@@ -223,7 +223,7 @@ impl InferCtx<'_> {
     ) {
         let (unified, witnesses) =
             self.selecting_witnesses(|this| this.try_unify(declared_err, operand_err, span));
-        self.record_obligation(
+        self.record_value_use_with_source(
             ValueUseKey::propagated_error(operand),
             operand_err.clone(),
             declared_err.clone(),
@@ -272,7 +272,7 @@ impl InferCtx<'_> {
         let ok_ty = self.new_type_var();
         let err_ty = self.new_type_var();
 
-        let expected_resolved = self.peel_resolved(expected_ty);
+        let expected_resolved = self.unaliased_resolved(expected_ty);
         if expected_resolved.is_result() || expected_resolved.is_option() {
             self.unify(&ok_ty, &expected_resolved.ok_type(), &try_keyword_span);
         }
@@ -288,7 +288,7 @@ impl InferCtx<'_> {
                 usage: TryUsage::default(),
                 entry_loop_depth,
             });
-            this.register_block_local_items(&mut items);
+            this.put_block_local_items_in_scope(&mut items);
             let new_items = this.infer_fallible_block_items(items, ok_ty.clone(), "try");
             let usage = this
                 .scopes
@@ -317,7 +317,7 @@ impl InferCtx<'_> {
             self.facts.add_always_failing_try_block(*propagate_span);
         }
 
-        self.fill_statement_tail(last_item, &ok_ty, &span);
+        self.unify_ok_with_unit_after_statement(last_item, &ok_ty, &span);
 
         let block_ty = match usage {
             TryUsage::Carrier(TryCarrier::Result) => {
@@ -367,7 +367,7 @@ impl InferCtx<'_> {
             };
         }
 
-        let expected_resolved = self.peel_resolved(expected_ty);
+        let expected_resolved = self.unaliased_resolved(expected_ty);
         if expected_resolved.is_result() {
             self.unify(
                 &inner_ty,
@@ -380,12 +380,12 @@ impl InferCtx<'_> {
             let entry_loop_depth = this.loop_depth();
             this.scopes
                 .set_recover_block_context(RecoverBlockContext { entry_loop_depth });
-            this.register_block_local_items(&mut items);
+            this.put_block_local_items_in_scope(&mut items);
             this.infer_fallible_block_items(items, inner_ty.clone(), "recover")
         });
 
         let last_item = new_items.last().expect("block must have at least one item");
-        self.fill_statement_tail(last_item, &inner_ty, &span);
+        self.unify_ok_with_unit_after_statement(last_item, &inner_ty, &span);
 
         let panic_value_ty = self.declarer().type_panic_value(store);
         let block_ty = self.declarer().type_result(store, inner_ty, panic_value_ty);
@@ -401,7 +401,12 @@ impl InferCtx<'_> {
         }
     }
 
-    fn fill_statement_tail(&mut self, last_item: &Expression, ok_ty: &Type, span: &Span) {
+    fn unify_ok_with_unit_after_statement(
+        &mut self,
+        last_item: &Expression,
+        ok_ty: &Type,
+        span: &Span,
+    ) {
         if last_item.get_type().is_ignored() {
             let unit_ty = Type::unit();
             let _ = self.try_unify(ok_ty, &unit_ty, span);
@@ -421,7 +426,7 @@ impl InferCtx<'_> {
                 .expect("block must have at least one item")
                 .get_span(),
             expected_ty: ok_ty.clone(),
-            value_context: None,
+            write_context: None,
         };
         self.with_expectation(expectation, |this| {
             this.infer_block_items(items, Position::Value(&ok_ty))

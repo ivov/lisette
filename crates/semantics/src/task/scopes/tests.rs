@@ -20,8 +20,8 @@ fn shadowing_replaces_all_value_metadata() {
     );
 
     assert_eq!(scopes.lookup_binding_id("value"), Some(BindingId::new(2)));
-    assert!(!scopes.lookup_mutable("value"));
-    assert!(!scopes.lookup_const("value"));
+    assert!(!scopes.is_mutable_binding("value"));
+    assert!(!scopes.is_local_const("value"));
 
     scopes.current_mut().insert_const(
         "value".into(),
@@ -30,8 +30,8 @@ fn shadowing_replaces_all_value_metadata() {
     );
 
     assert_eq!(scopes.lookup_binding_id("value"), Some(BindingId::new(99)));
-    assert!(!scopes.lookup_mutable("value"));
-    assert!(scopes.lookup_const("value"));
+    assert!(!scopes.is_mutable_binding("value"));
+    assert!(scopes.is_local_const("value"));
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn named_test_context_always_provides_a_handle() {
 
     scopes.set_test_fn_name("example".into());
 
-    assert!(scopes.has_test_handle());
+    assert!(scopes.has_test_context());
     assert_eq!(scopes.test_fn_name(), Some("example"));
 }
 
@@ -79,9 +79,9 @@ fn popping_a_scope_reveals_the_enclosing_test_context() {
 #[test]
 fn known_try_carrier_replaces_an_unknown_observation() {
     let mut usage = TryUsage::default();
-    usage.observe(None);
+    usage.update_carrier_and_detect_mismatch(None);
 
-    let mismatched = usage.observe(Some(TryCarrier::Result));
+    let mismatched = usage.update_carrier_and_detect_mismatch(Some(TryCarrier::Result));
 
     assert_eq!(
         (usage, mismatched),
@@ -93,7 +93,7 @@ fn known_try_carrier_replaces_an_unknown_observation() {
 fn conflicting_try_carrier_does_not_replace_the_first_carrier() {
     let mut usage = TryUsage::Carrier(TryCarrier::Result);
 
-    let mismatched = usage.observe(Some(TryCarrier::Option));
+    let mismatched = usage.update_carrier_and_detect_mismatch(Some(TryCarrier::Option));
 
     assert_eq!(
         (usage, mismatched),
@@ -164,8 +164,8 @@ fn type_parameters_keep_independent_bounds_by_name() {
     let mut scopes = Scopes::new();
     scopes.insert_type_param("T", Span::dummy());
     scopes.insert_type_param("U", Span::dummy());
-    scopes.insert_trait_bound("T", Type::int());
-    scopes.insert_trait_bound("U", Type::string());
+    scopes.insert_parameter_bound("T", Type::int());
+    scopes.insert_parameter_bound("U", Type::string());
 
     assert!(scopes.has_type_param("T"));
     assert!(scopes.has_type_param("U"));
@@ -177,7 +177,7 @@ fn type_parameters_keep_independent_bounds_by_name() {
 fn inner_type_parameter_shadows_outer_bounds_without_declaring_its_own() {
     let mut scopes = Scopes::new();
     scopes.insert_type_param("T", Span::dummy());
-    scopes.insert_trait_bound("T", Type::Error(ErrorReported::unchecked()));
+    scopes.insert_parameter_bound("T", Type::Error(ErrorReported::unchecked()));
     scopes.push();
     scopes.insert_type_param("T", Span::dummy());
 
@@ -189,7 +189,7 @@ fn inner_type_parameter_shadows_outer_bounds_without_declaring_its_own() {
 fn popping_type_parameter_scope_restores_outer_bounds() {
     let mut scopes = Scopes::new();
     scopes.insert_type_param("T", Span::dummy());
-    scopes.insert_trait_bound("T", Type::Error(ErrorReported::unchecked()));
+    scopes.insert_parameter_bound("T", Type::Error(ErrorReported::unchecked()));
     scopes.push();
     scopes.insert_type_param("T", Span::dummy());
 
@@ -205,12 +205,12 @@ fn popping_type_parameter_scope_restores_outer_bounds() {
 fn redeclaring_a_parameter_does_not_resurrect_its_bounds_after_pop() {
     let mut scopes = Scopes::new();
     scopes.insert_type_param("T", Span::dummy());
-    scopes.insert_trait_bound("T", Type::int());
+    scopes.insert_parameter_bound("T", Type::int());
     scopes.push();
     scopes.insert_type_param("T", Span::dummy());
-    scopes.insert_trait_bound("T", Type::string());
+    scopes.insert_parameter_bound("T", Type::string());
     scopes.insert_type_param("T", Span::dummy());
-    scopes.insert_trait_bound("T", Type::bool());
+    scopes.insert_parameter_bound("T", Type::bool());
 
     scopes.pop();
 
@@ -222,13 +222,13 @@ fn redeclaring_a_parameter_does_not_resurrect_its_bounds_after_pop() {
 fn visible_bounds_use_the_nearest_parameter_and_keep_unshadowed_parameters() {
     let mut scopes = Scopes::new();
     scopes.insert_type_param("T", Span::dummy());
-    scopes.insert_trait_bound("T", Type::int());
+    scopes.insert_parameter_bound("T", Type::int());
     scopes.insert_type_param("U", Span::dummy());
-    scopes.insert_trait_bound("U", Type::string());
+    scopes.insert_parameter_bound("U", Type::string());
     scopes.push();
     scopes.insert_type_param("T", Span::dummy());
-    scopes.insert_trait_bound("T", Type::bool());
-    scopes.insert_trait_bound("T", Type::bool());
+    scopes.insert_parameter_bound("T", Type::bool());
+    scopes.insert_parameter_bound("T", Type::bool());
 
     let bounds: FxHashMap<_, _> = scopes.visible_parameter_bounds().collect();
 

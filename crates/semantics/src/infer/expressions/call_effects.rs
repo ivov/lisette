@@ -16,27 +16,17 @@ use crate::infer::core::obligations::is_instance_method_access;
 use syntax::program::AliasKind;
 use syntax::walk::{Visit, Walk};
 
-/// What a call expression resolved to during type checking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CallKind {
-    /// Regular function or method call
     Regular,
-    /// Tuple struct constructor (e.g., `Point(1, 2)`)
     TupleStructConstructor,
-    /// Type assertion (`assert_type`)
     AssertType,
-    /// Zero value of a type (`zero`)
     Zero,
-    /// UFCS method call: `receiver.method()` where method is a free function
-    UfcsMethod,
-    /// Native type constructor (e.g., `Channel.new`, `Map.new`, `Slice.new`)
+    UfcsFunction,
     NativeConstructor(NativeTypeKind),
-    /// Native type instance method via dot access (e.g., `slice.append(x)`)
     NativeMethod(NativeTypeKind),
-    /// Native type method via identifier (e.g., `Slice.contains(s, x)`)
     NativeMethodIdentifier(NativeTypeKind),
-    /// Receiver method in UFCS syntax: `Type.method(receiver, args)`
-    ReceiverMethodUfcs { is_public: bool },
+    MethodByTypePath { is_public: bool },
 }
 
 impl InferCtx<'_> {
@@ -82,15 +72,13 @@ impl InferCtx<'_> {
                         if store.is_ufcs_method(id, member))
                 };
                 if is_ufcs_member(&receiver_ty) || is_ufcs_member(&peeled) {
-                    return CallKind::UfcsMethod;
+                    return CallKind::UfcsFunction;
                 }
 
-                // Native method: receiver.method() on Slice/Map/Channel/etc.
                 if let Some(kind) = NativeTypeKind::from_type(&peeled) {
                     return CallKind::NativeMethod(kind);
                 }
 
-                // Cross-package tuple struct constructor (e.g. `mod.Point(1, 2)`)
                 if let Some(package_id) = receiver
                     .get_type()
                     .resolve_in(&self.env)
@@ -129,15 +117,13 @@ impl InferCtx<'_> {
                     return CallKind::NativeConstructor(kind);
                 }
 
-                // Native method identifier: Slice.contains(s, x), Map.delete(m, k), etc.
                 if let Some((prefix, _method)) = value.split_once('.')
                     && let Some(kind) = NativeTypeKind::from_name(prefix)
                 {
                     return CallKind::NativeMethodIdentifier(kind);
                 }
 
-                // Receiver method UFCS: Type.method(receiver, args)
-                if let Some(kind) = self.try_classify_receiver_ufcs(value) {
+                if let Some(kind) = self.classify_method_by_type_path(value) {
                     return kind;
                 }
             }
@@ -162,7 +148,6 @@ impl InferCtx<'_> {
         })
     }
 
-    /// The operation that a call with this callee and classification runs, or None when the instance method access that the call names selected it.
     pub(super) fn select_call_operation(
         &self,
         callee: &Expression,
@@ -202,16 +187,13 @@ impl InferCtx<'_> {
                     method: native_method(),
                 }
             }
-            CallKind::UfcsMethod => CallOperation::UfcsFunction,
-            CallKind::ReceiverMethodUfcs { is_public } => {
-                CallOperation::ReceiverMethod { is_public }
-            }
+            CallKind::UfcsFunction => CallOperation::UfcsFunction,
+            CallKind::MethodByTypePath { is_public } => CallOperation::ReceiverMethod { is_public },
             CallKind::Regular => return selected_by_access(),
         };
         Some(operation)
     }
 
-    /// The instantiation of `callee`, with the explicit type arguments of its call.
     pub(super) fn call_type_arguments(
         &self,
         callee: &Expression,
@@ -232,9 +214,7 @@ impl InferCtx<'_> {
         type_arguments
     }
 
-    /// Classify `Type.method(receiver, args)` as `ReceiverMethodUfcs`.
-    /// Uses scope-aware name resolution instead of the old suffix-matching heuristic.
-    pub(super) fn try_classify_receiver_ufcs(&self, value: &str) -> Option<CallKind> {
+    pub(super) fn classify_method_by_type_path(&self, value: &str) -> Option<CallKind> {
         let store = self.store;
         let last_dot = value.rfind('.')?;
         let method = &value[last_dot + 1..];
@@ -242,8 +222,6 @@ impl InferCtx<'_> {
 
         let qualified_name = self.lookup_qualified_name(store, type_part)?;
 
-        // Follow type-alias chains through Simple/Compound underlying types
-        // (e.g. `type MyString = string` → look up methods on `prelude.string`).
         let method_ty = store
             .get_definition(&qualified_name)
             .and_then(|definition| match &definition.body {
@@ -251,7 +229,6 @@ impl InferCtx<'_> {
                 DefinitionBody::Enum { methods, .. } => methods.get(method).cloned(),
                 DefinitionBody::TypeAlias { alias, methods, .. } => {
                     methods.get(method).cloned().or_else(|| {
-                        // Follow the alias to its underlying type.
                         let underlying = match alias {
                             AliasKind::Transparent { target, .. } => target,
                             AliasKind::Opaque(_) => return None,
@@ -287,7 +264,6 @@ impl InferCtx<'_> {
             return None;
         }
 
-        // If it's a UFCS-lowered method, skip: the emitter handles it differently
         if store.is_ufcs_method(&qualified_name, method) {
             return None;
         }
@@ -297,17 +273,15 @@ impl InferCtx<'_> {
             .map(|method| method.visibility.is_public())
             .unwrap_or(false);
 
-        Some(CallKind::ReceiverMethodUfcs { is_public })
+        Some(CallKind::MethodByTypePath { is_public })
     }
 
-    /// Check if a definition (or type alias target) is a multi-field tuple struct constructor.
     pub(super) fn is_tuple_struct_definition(
         &self,
         definition: Option<&Definition>,
         callee: &Expression,
     ) -> bool {
         let store = self.store;
-        // Direct tuple struct
         if matches!(
             definition.map(|d| &d.body),
             Some(DefinitionBody::Struct {
@@ -317,7 +291,6 @@ impl InferCtx<'_> {
         ) {
             return true;
         }
-        // Type alias → follow to the underlying struct via the callee's return type
         if matches!(
             definition.map(|d| &d.body),
             Some(DefinitionBody::TypeAlias { .. })
@@ -340,7 +313,7 @@ impl InferCtx<'_> {
         false
     }
 
-    pub(super) fn mark_native_mutating_call(&mut self, callee: &Expression) {
+    pub(super) fn mark_receiver_mutated_by_native_call(&mut self, callee: &Expression) {
         let Expression::DotAccess {
             expression: receiver,
             member,
@@ -424,12 +397,11 @@ impl InferCtx<'_> {
             if mutating_positions[i]
                 && let Some((binding_id, _)) = self.binding_for_place(argument)
             {
-                // The callee gets a copy of a named argument and cannot rebind the name.
                 if matches!(argument.unwrap_parens(), Expression::Identifier { .. }) {
-                    if self.peel_resolved(&argument.get_type()).is_ref() {
+                    if self.unaliased_resolved(&argument.get_type()).is_ref() {
                         self.facts.mark_written_through(binding_id);
                     } else {
-                        self.facts.mark_mutated(binding_id);
+                        self.facts.mark_mutated_directly(binding_id);
                     }
                 } else {
                     self.facts.mark_alias_mutated(binding_id);
@@ -438,7 +410,7 @@ impl InferCtx<'_> {
 
             let aliased_receiver = writable_receiver.as_ref().filter(|other| {
                 other.overlaps(place)
-                    && self.argument_shares_storage(
+                    && self.type_shares_storage(
                         &argument.get_type().resolve_in(&self.env),
                         &mut Default::default(),
                     )
@@ -448,7 +420,7 @@ impl InferCtx<'_> {
                 (writable_position
                     && j != i
                     && other.overlaps(place)
-                    && self.argument_shares_storage(
+                    && self.type_shares_storage(
                         &arguments[j].get_type().resolve_in(&self.env),
                         &mut Default::default(),
                     ))
@@ -472,7 +444,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn argument_shares_storage(&self, ty: &Type, visiting: &mut Walk<(Symbol, TypeList)>) -> bool {
+    fn type_shares_storage(&self, ty: &Type, visiting: &mut Walk<(Symbol, TypeList)>) -> bool {
         use syntax::types::{build_substitution_map, substitute};
         match self.store.unaliased(ty).into_type() {
             Type::Compound { .. } | Type::Function(_) | Type::Parameter(_) | Type::Var { .. } => {
@@ -480,8 +452,8 @@ impl InferCtx<'_> {
             }
             Type::Tuple(elements) => elements
                 .iter()
-                .any(|ty| self.argument_shares_storage(ty, visiting)),
-            Type::Array { element, .. } => self.argument_shares_storage(&element, visiting),
+                .any(|ty| self.type_shares_storage(ty, visiting)),
+            Type::Array { element, .. } => self.type_shares_storage(&element, visiting),
             Type::Nominal {
                 id,
                 params: parameters,
@@ -513,7 +485,7 @@ impl InferCtx<'_> {
                         &parameters,
                     );
                     let mut field_shares =
-                        |ty: &Type| self.argument_shares_storage(&substitute(ty, &map), visiting);
+                        |ty: &Type| self.type_shares_storage(&substitute(ty, &map), visiting);
                     match &definition.body {
                         DefinitionBody::Struct { fields, .. } => fields
                             .as_slice()
@@ -530,7 +502,7 @@ impl InferCtx<'_> {
                 visiting.backtrack();
                 shares
             }
-            Type::Forall { body, .. } => self.argument_shares_storage(&body, visiting),
+            Type::Forall { body, .. } => self.type_shares_storage(&body, visiting),
             Type::Simple(_)
             | Type::ImportNamespace(_)
             | Type::Uninferred
@@ -577,8 +549,7 @@ impl InferCtx<'_> {
         })
     }
 
-    /// Verify the substring arg is a range type over `int`; emit a `Range<int>` mismatch otherwise.
-    pub(super) fn validate_substring_range_arg(&mut self, arg: &Expression) {
+    pub(super) fn infer_substring_range_arg(&mut self, arg: &Expression) {
         let store = self.store;
         let arg_ty = arg.get_type().resolve_in(&self.env);
         let arg_span = arg.get_span();
@@ -602,8 +573,7 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Index of the `Range` param to relax for a native-string `substring` call, or `None`.
-    pub(super) fn substring_carve_out_param_idx(
+    pub(super) fn substring_range_parameter_index(
         &self,
         call_kind: CallKind,
         callee: &Expression,

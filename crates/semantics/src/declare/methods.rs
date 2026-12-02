@@ -20,13 +20,13 @@ use crate::declare::{
 };
 use crate::model::store::Store;
 use crate::task::resolved_generic_bounds;
-use crate::task::state::PendingInterfaceConflictCheck;
+use crate::task::state::InterfaceConflictObligation;
 use std::mem;
 
 struct ImplReceiver<'a> {
     package_id: &'a str,
     qualified_name: &'a str,
-    display_name: &'a str,
+    type_name: &'a str,
     receiver_ty: &'a Type,
 }
 
@@ -35,7 +35,6 @@ struct MethodName<'a> {
     key: &'a str,
 }
 
-/// Receiver type resolved from an `impl` block's annotation, with its generics' bounds registered.
 struct ResolvedImplReceiver {
     receiver_ty: Type,
     qualified_name: Symbol,
@@ -45,9 +44,7 @@ struct ResolvedImplReceiver {
 }
 
 impl Declarer<'_> {
-    /// Register an instance method on the receiver type's definition.
-    /// Returns `false` if the receiver was not found (caller should skip).
-    fn try_register_instance_method(
+    fn try_declare_instance_method(
         &mut self,
         store: &mut Store,
         receiver: &ImplReceiver<'_>,
@@ -60,9 +57,6 @@ impl Declarer<'_> {
             .expect("current package must exist in store");
 
         let Some(definition) = package.definitions.get_mut(receiver.qualified_name) else {
-            // Receiver type not found in current package (e.g. resolved
-            // to a same-named type in another package). Skip registering
-            // the method to avoid false duplicate errors.
             return false;
         };
 
@@ -70,7 +64,7 @@ impl Declarer<'_> {
             && fields.iter().any(|f| f.name == fn_name)
         {
             self.sink.push(diagnostics::infer::method_shadows_field(
-                receiver.display_name,
+                receiver.type_name,
                 fn_name,
                 fn_name_span,
             ));
@@ -80,7 +74,7 @@ impl Declarer<'_> {
             for variant in variants {
                 if variant.fields.is_struct() && variant.fields.iter().any(|f| f.name == fn_name) {
                     self.sink.push(diagnostics::infer::method_shadows_field(
-                        receiver.display_name,
+                        receiver.type_name,
                         fn_name,
                         fn_name_span,
                     ));
@@ -104,8 +98,8 @@ impl Declarer<'_> {
         fn_name_span: Span,
         impl_generics_empty: bool,
     ) {
-        let package_qualified_name = Symbol::from_parts(receiver.package_id, receiver.display_name)
-            .with_segment(name.source);
+        let package_qualified_name =
+            Symbol::from_parts(receiver.package_id, receiver.type_name).with_segment(name.source);
 
         let package = store
             .get_package(receiver.package_id)
@@ -144,7 +138,7 @@ impl Declarer<'_> {
             self.sink.push(
                 diagnostics::infer::duplicate_method_across_specialized_impls(
                     name.source,
-                    receiver.display_name,
+                    receiver.type_name,
                     &struct_generic_names,
                     fn_name_span,
                 ),
@@ -152,13 +146,13 @@ impl Declarer<'_> {
         } else {
             self.sink.push(diagnostics::infer::duplicate_impl_item(
                 name.source,
-                receiver.display_name,
+                receiver.type_name,
                 fn_name_span,
             ));
         }
     }
 
-    pub(super) fn populate_impl_methods(
+    pub(super) fn declare_impl_methods(
         &mut self,
         store: &mut Store,
         annotation: &Annotation,
@@ -167,7 +161,7 @@ impl Declarer<'_> {
         span: &Span,
     ) {
         let static_methods = self.with_scope(|this| {
-            this.populate_impl_methods_in_scope(store, annotation, generics, functions, span)
+            this.declare_impl_methods_inside_new_scope(store, annotation, generics, functions, span)
         });
 
         let scope = self.scopes.current_mut();
@@ -176,7 +170,7 @@ impl Declarer<'_> {
         }
     }
 
-    fn populate_impl_methods_in_scope(
+    fn declare_impl_methods_inside_new_scope(
         &mut self,
         store: &mut Store,
         annotation: &Annotation,
@@ -191,17 +185,16 @@ impl Declarer<'_> {
         let receiver = ImplReceiver {
             package_id: &resolved.package_id,
             qualified_name: resolved.qualified_name.as_str(),
-            display_name: type_name,
+            type_name,
             receiver_ty: &resolved.receiver_ty,
         };
 
         self.scopes
             .set_impl_receiver_type(resolved.receiver_ty.clone());
 
-        // Static methods land in the parent scope, since this impl's generics scope drops here.
         let mut static_methods: Vec<(String, Type)> = Vec::new();
         for function in functions {
-            if let Some(entry) = self.register_impl_method(
+            if let Some(entry) = self.declare_impl_method(
                 store,
                 &receiver,
                 function,
@@ -232,7 +225,6 @@ impl Declarer<'_> {
         }
     }
 
-    /// Resolve an `impl` block's receiver annotation to a type, or `None` if it should be skipped.
     fn resolve_impl_receiver(
         &mut self,
         store: &mut Store,
@@ -240,17 +232,16 @@ impl Declarer<'_> {
         generics: &mut [Generic],
         span: &Span,
     ) -> Option<ResolvedImplReceiver> {
-        self.put_in_scope(generics);
-        self.resolve_generic_bounds(&*store, generics, span);
+        self.put_type_parameters_in_scope(generics);
+        self.convert_generic_bounds(&*store, generics, span);
         let impl_bounds = resolved_generic_bounds(generics);
 
-        self.check_undeclared_impl_type_params(annotation);
+        self.recover_undeclared_impl_type_parameters(annotation);
         self.reject_writable_impl_target(annotation);
         let receiver_ty = self
             .convert_receiver_to_type(&*store, annotation, span)
             .shallow_demoted();
         let type_name = &receiver_ty.display_name()?.to_string();
-        // Prelude built-ins like `Array` have no qualified name to key methods by.
         let Some(receiver_qualified_name) = receiver_ty.get_qualified_name() else {
             self.sink.push(diagnostics::infer::impl_on_foreign_type(
                 type_name,
@@ -260,9 +251,9 @@ impl Declarer<'_> {
             return None;
         };
         let package_id = self.cursor.package_id().to_string();
-        let is_d_lis = self.is_d_lis(&*store);
+        let in_typedef_file = self.in_typedef_file(&*store);
 
-        if !is_d_lis
+        if !in_typedef_file
             && let Some(type_package) = store.package_for_qualified_name(&receiver_qualified_name)
             && type_package != package_id
         {
@@ -292,7 +283,7 @@ impl Declarer<'_> {
             .map(|definition| &definition.body)
         {
             Some(DefinitionBody::Struct { .. } | DefinitionBody::Enum { .. }) => {}
-            Some(DefinitionBody::TypeAlias { .. }) | None if is_d_lis => {}
+            Some(DefinitionBody::TypeAlias { .. }) | None if in_typedef_file => {}
             Some(DefinitionBody::TypeAlias { .. }) => {
                 self.sink.push(diagnostics::infer::impl_on_type_alias(
                     type_name,
@@ -310,9 +301,9 @@ impl Declarer<'_> {
             Some(DefinitionBody::Value { .. }) | None => return None,
         }
 
-        if self.impl_has_simple_type_params(&receiver_ty, generics) {
+        if self.receiver_parameters_are_impl_generics(&receiver_ty, generics) {
             let receiver_bounds =
-                self.register_receiver_type_bounds(&*store, &receiver_qualified_name, generics);
+                self.put_receiver_type_bounds_in_scope(&*store, &receiver_qualified_name, generics);
             self.check_strengthened_impl_bounds(
                 &*store,
                 &receiver_qualified_name,
@@ -331,8 +322,7 @@ impl Declarer<'_> {
         })
     }
 
-    /// Register one impl function as a method, returning the static-method entry (if any) for the caller.
-    fn register_impl_method(
+    fn declare_impl_method(
         &mut self,
         store: &mut Store,
         receiver: &ImplReceiver<'_>,
@@ -340,7 +330,7 @@ impl Declarer<'_> {
         generics: &[Generic],
         impl_bounds: &[Bound],
     ) -> Option<(String, Type)> {
-        let is_d_lis = self.is_d_lis(&*store);
+        let in_typedef_file = self.in_typedef_file(&*store);
         let Expression::Function {
             attributes: fn_attrs,
             doc: fn_doc,
@@ -357,26 +347,26 @@ impl Declarer<'_> {
         else {
             unreachable!("impl item must be a function")
         };
-        if fn_body.definition().is_none() && self.is_lis(&*store) {
+        if fn_body.definition().is_none() && !self.in_typedef_file(&*store) {
             self.sink.push(diagnostics::infer::bodyless_impl_method(
                 fn_name,
                 *fn_name_span,
             ));
         }
         let fn_doc = fn_doc.clone();
-        let fn_visibility = if *visibility == SyntacticVisibility::Public || is_d_lis {
+        let fn_visibility = if *visibility == SyntacticVisibility::Public || in_typedef_file {
             Visibility::Public
         } else {
             Visibility::Private
         };
-        let mut fn_ty = self.extract_signature_parts(
+        let mut fn_ty = self.convert_function_signature(
             &*store,
             fn_generics,
             fn_params,
             return_annotation,
             fn_span,
         );
-        let qualified_name = format!("{}.{}", receiver.display_name, fn_name);
+        let qualified_name = format!("{}.{}", receiver.type_name, fn_name);
         let package_qualified_name = Symbol::from_parts(receiver.package_id, &qualified_name);
         let is_instance_method = fn_params.first().is_some_and(|p| {
             matches!(p.pattern, Pattern::Identifier { ref identifier, .. } if identifier == "self")
@@ -422,14 +412,13 @@ impl Declarer<'_> {
                 go_hints: go_hints.clone(),
                 superseded_by: extract_go_superseded_by(fn_attrs),
             };
-            if !self.try_register_instance_method(
+            if !self.try_declare_instance_method(
                 store,
                 receiver,
                 &method_key,
                 *fn_name_span,
                 method,
             ) {
-                // Receiver not found: skip the duplicate check and the definition insert below.
                 return None;
             }
         } else {
@@ -464,7 +453,7 @@ impl Declarer<'_> {
         static_entry
     }
 
-    pub(super) fn populate_interface(&mut self, store: &mut Store, expression: &mut Expression) {
+    pub(super) fn declare_interface(&mut self, store: &mut Store, expression: &mut Expression) {
         let Expression::Interface {
             attributes,
             name: interface_name,
@@ -477,7 +466,7 @@ impl Declarer<'_> {
             ..
         } = expression
         else {
-            unreachable!("populate_interface called with non-Interface expression");
+            unreachable!("declare_interface called with non-Interface expression");
         };
         let package_id = self.cursor.package_id().to_string();
         let qualified_name = self.qualify_name(interface_name);
@@ -488,8 +477,8 @@ impl Declarer<'_> {
             .map(|definition| definition.visibility)
             .unwrap_or(Visibility::Private);
         let (generics, new_parents, methods) = self.with_scope(|this| {
-            this.put_in_scope(generics);
-            this.resolve_generic_bounds(&*store, generics, span);
+            this.put_type_parameters_in_scope(generics);
+            this.convert_generic_bounds(&*store, generics, span);
 
             let new_parents = parents
                 .iter()
@@ -515,7 +504,7 @@ impl Declarer<'_> {
                         unreachable!("interface item must be a function signature")
                     };
                     let fn_doc = fn_doc.clone();
-                    let fn_ty = this.extract_signature_parts(
+                    let fn_ty = this.convert_function_signature(
                         &*store,
                         method_generics,
                         method_params,
@@ -631,7 +620,7 @@ impl Declarer<'_> {
                     interface_name,
                     *span,
                 ));
-                return; // Self-embedding implies a cycle, skip further checks
+                return;
             }
         }
 
@@ -644,7 +633,7 @@ impl Declarer<'_> {
             {
                 self.sink
                     .push(diagnostics::infer::interface_embedding_cycle(&cycle, *span));
-                return; // Found a cycle, skip method conflict checks
+                return;
             }
         }
 
@@ -653,8 +642,8 @@ impl Declarer<'_> {
         }
 
         self.pending
-            .interface_conflict_checks
-            .push(PendingInterfaceConflictCheck {
+            .interface_conflict_obligations
+            .push(InterfaceConflictObligation {
                 qualified_name: qualified_name.to_string(),
                 name: interface_name.into(),
                 span: *span,
@@ -678,31 +667,28 @@ impl Declarer<'_> {
         })
     }
 
-    /// Settles the embedded-method conflicts, which compare normalized types.
-    pub(super) fn check_pending_interface_conflicts(&mut self, store: &Store) {
-        for pending in mem::take(&mut self.pending.interface_conflict_checks) {
-            let Some(interface_ty) = store.get_type(&pending.qualified_name) else {
+    pub(super) fn check_interface_conflict_obligations(&mut self, store: &Store) {
+        for obligation in mem::take(&mut self.pending.interface_conflict_obligations) {
+            let Some(interface_ty) = store.get_type(&obligation.qualified_name) else {
                 continue;
             };
-            // A later declaration can close a cycle this interface passed cleanly.
-            if self.embeds_a_cycle(store, &pending.qualified_name) {
+            if self.embeds_a_cycle(store, &obligation.qualified_name) {
                 continue;
             }
             let mut seen: FxHashMap<String, (Type, String)> = FxHashMap::default();
             for requirement in interface_requirements(interface_ty, |id| store.get_definition(id)) {
                 let source = unqualified_name(&requirement.declaring_interface);
-                // Instantiating a generic parent can undo normalization.
                 let ty =
                     store.normalized_annotation_type(&requirement.ty, &mut FxHashMap::default());
                 if let Some((existing_ty, existing_source)) = seen.get(requirement.name.as_str()) {
                     if existing_ty != &ty {
                         self.sink
                             .push(diagnostics::infer::interface_method_conflict(
-                                &pending.name,
+                                &obligation.name,
                                 &requirement.name,
                                 existing_source,
                                 source,
-                                pending.span,
+                                obligation.span,
                             ));
                     }
                 } else {
@@ -743,10 +729,7 @@ impl Declarer<'_> {
         cycle
     }
 
-    /// Check if the impl receiver type has simple type parameters that match the generics.
-    /// E.g., `impl<T> Box<T>` has simple params (T maps directly to the generic T).
-    /// `impl<U> Option<Option<U>>` does NOT have simple params (Option<U> is not a bare generic).
-    pub(crate) fn impl_has_simple_type_params(
+    pub(crate) fn receiver_parameters_are_impl_generics(
         &self,
         receiver_ty: &Type,
         generics: &[Generic],

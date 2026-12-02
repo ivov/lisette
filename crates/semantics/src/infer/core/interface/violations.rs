@@ -1,7 +1,7 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::interface::candidates::SelectedMethod;
 use crate::infer::core::interface::signatures::{
-    SignatureCheck, permission_gap_only_at_type_parameters,
+    SignatureMatch, permission_gap_only_at_type_parameters,
 };
 use crate::infer::core::interface::{ConformanceSite, ConformanceTraversal};
 use crate::types::promotion;
@@ -33,11 +33,11 @@ pub(super) fn blocked_by_type_parameter_permission(violations: &[InterfaceViolat
 }
 
 impl InferCtx<'_> {
-    pub(super) fn collect_interface_violations(
+    pub(super) fn check_interface_requirements(
         &mut self,
         check: &mut ConformanceTraversal<'_>,
         requirements: &[InterfaceRequirement],
-        symbol_methods: &Methods,
+        receiver_methods: &Methods,
     ) {
         let store = self.store;
         let ty = check.receiver;
@@ -69,7 +69,7 @@ impl InferCtx<'_> {
                 .is_some_and(|d| d.visibility.is_public());
             let site = ConformanceSite {
                 ty,
-                symbol_methods,
+                receiver_methods,
                 interface_qualified_id,
                 interface_is_public,
                 receiver_id: receiver_id.as_ref().map(|id| id.as_str()),
@@ -125,22 +125,26 @@ impl InferCtx<'_> {
                 self.check_method_signature(&site, method_name, method_ty, &symbol_method);
 
             match signature {
-                SignatureCheck::Matched => {
-                    self.validate_comma_ok_abi(
+                SignatureMatch::Matched => {
+                    self.check_comma_ok_abi(
                         check,
                         interface_qualified_id,
                         method_name,
                         requirement.method.go_hints.contains(&GoHint::CommaOk),
                         impl_method_name.as_str(),
                     );
-                    let spelling_pinned = go_names::interface_matches_by_source_name(
+                    let matches_by_source_name = go_names::interface_matches_by_source_name(
                         interface_qualified_id,
                         interface_is_public,
                     );
-                    self.record_conformance_use(ty, impl_method_name.as_str(), spelling_pinned);
+                    self.mark_method_used_for_interface(
+                        ty,
+                        impl_method_name.as_str(),
+                        matches_by_source_name,
+                    );
                     let selected =
                         promotion::resolve_selector(store, &resolved_receiver, &impl_method_name);
-                    let promotion::Resolution::Found(member) = selected else {
+                    let promotion::SelectorResolution::Found(member) = selected else {
                         if let Type::Parameter(parameter) = &resolved_receiver
                             && let Some(MethodSelection {
                                 bound: Some(bound),
@@ -262,7 +266,7 @@ impl InferCtx<'_> {
                         is_exported,
                     });
                 }
-                SignatureCheck::ReceiverMismatch => {
+                SignatureMatch::ReceiverMismatch => {
                     check.push_violation(
                         interface_qualified_id,
                         requirement.parent_of.as_ref(),
@@ -274,9 +278,9 @@ impl InferCtx<'_> {
                         }),
                     );
                 }
-                SignatureCheck::Incompatible { expected, actual } => {
+                SignatureMatch::Incompatible { expected, actual } => {
                     let impl_span = site
-                        .symbol_methods
+                        .receiver_methods
                         .get(impl_method_name.as_str())
                         .and_then(|method| method.name_span);
                     let through_type_parameter = is_go_import(interface_qualified_id)

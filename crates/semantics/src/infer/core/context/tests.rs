@@ -1,5 +1,7 @@
 use super::*;
-use crate::infer::core::context::file_obligations::{FileChecks, SelectExhaustivenessCheck};
+use crate::infer::core::context::file_obligations::{
+    FileObligationState, SelectExhaustivenessObligation,
+};
 use crate::infer::core::unify::UnifyError;
 use crate::model::store;
 use crate::task::EnvResolve;
@@ -8,19 +10,19 @@ use syntax::types::ErrorReported;
 #[test]
 #[should_panic(expected = "cannot enqueue work after the file inference phase")]
 fn discharged_file_rejects_new_obligations() {
-    let mut checks = FileChecks::default();
+    let mut checks = FileObligationState::default();
     let _completed = checks.discharge();
     checks
-        .pending_mut()
+        .obligations_mut()
         .select_exhaustiveness
-        .push(SelectExhaustivenessCheck {
+        .push(SelectExhaustivenessObligation {
             result_ty: Type::int(),
             span: Span::dummy(),
         });
 }
 
 #[test]
-fn abandoned_attempt_preserves_facts_usages_and_diagnostics() {
+fn rollback_restores_facts_usages_and_diagnostics() {
     use crate::model::facts::BindingOrigin;
     use syntax::ast::BindingKind;
 
@@ -32,7 +34,7 @@ fn abandoned_attempt_preserves_facts_usages_and_diagnostics() {
         Span::dummy(),
         BindingKind::Let { mutable: true },
         BindingOrigin::Name {
-            in_typedef: false,
+            in_typedef_file: false,
             shorthand_field: false,
         },
         None,
@@ -45,12 +47,12 @@ fn abandoned_attempt_preserves_facts_usages_and_diagnostics() {
         .sink
         .push(diagnostics::LisetteDiagnostic::error("before"));
     let before = format!("{:?}", context.facts);
-    context.probe(|context| {
+    context.with_rollback(|context| {
         assert_eq!(context.facts.binding(binding).unwrap().name, "value");
         assert!(!context.facts.binding(binding).unwrap().used);
         context.facts.mark_used(binding);
         assert!(context.facts.binding(binding).unwrap().used);
-        context.facts.mark_mutated(binding);
+        context.facts.mark_mutated_directly(binding);
         context.facts.add_usage(Span::dummy(), Span::dummy());
         context.facts.add_function_span(Span::dummy());
         context.with_speculation(|context| {
@@ -122,7 +124,7 @@ fn failed_speculation_rolls_back_diagnostics() {
 }
 
 #[test]
-fn abandoned_attempt_rolls_back_a_nested_commit_without_losing_outer_changes() {
+fn rollback_undoes_a_nested_commit_without_losing_outer_changes() {
     let mut task = TaskState::for_package(store::ENTRY_PACKAGE_ID);
     let store = Store::new();
     let mut context = InferCtx::new(&mut task, &store);
@@ -132,7 +134,7 @@ fn abandoned_attempt_rolls_back_a_nested_commit_without_losing_outer_changes() {
 
     context.with_speculation(|context| {
         context.try_unify(&outer, &Type::int(), &span).unwrap();
-        let observed = context.probe(|context| {
+        let observed = context.with_rollback(|context| {
             context.with_speculation(|context| {
                 context.try_unify(&inner, &Type::string(), &span).unwrap();
                 context

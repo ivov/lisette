@@ -59,8 +59,6 @@ pub(crate) struct InferredFile {
     pub(crate) items: Vec<Expression>,
 }
 
-/// The parts of a checker task that survive after its local inference state is
-/// discarded.
 pub(crate) struct TaskOutput {
     facts: Facts,
     pending: PendingWork,
@@ -73,8 +71,8 @@ pub(crate) struct PendingWork {
     pub(crate) written_type_arguments: Vec<WrittenTypeArguments>,
     pub(crate) bound_map_keys: Vec<BoundMapKey>,
     pub(crate) test_functions: Vec<TestFunction>,
-    pub(crate) array_size_checks: Vec<PendingArraySizeCheck>,
-    pub(crate) interface_conflict_checks: Vec<PendingInterfaceConflictCheck>,
+    pub(crate) array_size_obligations: Vec<ArraySizeObligation>,
+    pub(crate) interface_conflict_obligations: Vec<InterfaceConflictObligation>,
 }
 
 #[derive(Debug, Clone)]
@@ -91,10 +89,6 @@ pub(crate) enum DerivedAttributeTarget {
     Misplaced,
 }
 
-/// One source occurrence of an attribute that synthesizes a type capability.
-///
-/// Placement is classified once for all three attributes. This keeps additions to
-/// the AST from being accepted or rejected differently by parallel scanners.
 #[derive(Debug, Clone)]
 pub(crate) struct DerivedAttribute {
     pub(crate) span: Span,
@@ -104,7 +98,7 @@ pub(crate) struct DerivedAttribute {
 
 pub(crate) struct DerivedAttributeContext {
     pub(crate) package_id: String,
-    pub(crate) is_d_lis: bool,
+    pub(crate) in_typedef_file: bool,
 }
 
 pub(crate) struct EqualityAttributes {
@@ -124,17 +118,16 @@ pub(crate) struct BoundMapKey {
     pub(crate) key: Type,
     pub(crate) span: Span,
     pub(crate) available_bounds: Vec<(EcoString, Vec<Type>)>,
-    pub(crate) is_lis: bool,
+    pub(crate) in_typedef_file: bool,
 }
 
-/// An array size whose constant was typed by a name that had not resolved yet.
-pub(crate) struct PendingArraySizeCheck {
+pub(crate) struct ArraySizeObligation {
     pub(crate) qualified_name: String,
     pub(crate) name: EcoString,
     pub(crate) span: Span,
 }
 
-pub(crate) struct PendingInterfaceConflictCheck {
+pub(crate) struct InterfaceConflictObligation {
     pub(crate) qualified_name: String,
     pub(crate) name: EcoString,
     pub(crate) span: Span,
@@ -147,16 +140,16 @@ impl PendingWork {
             written_type_arguments,
             bound_map_keys,
             test_functions,
-            array_size_checks,
-            interface_conflict_checks,
+            array_size_obligations,
+            interface_conflict_obligations,
         } = other;
         self.equality_attributes.extend(equality_attributes);
         self.written_type_arguments.extend(written_type_arguments);
         self.bound_map_keys.extend(bound_map_keys);
         self.test_functions.extend(test_functions);
-        self.array_size_checks.extend(array_size_checks);
-        self.interface_conflict_checks
-            .extend(interface_conflict_checks);
+        self.array_size_obligations.extend(array_size_obligations);
+        self.interface_conflict_obligations
+            .extend(interface_conflict_obligations);
     }
 
     fn freeze(&mut self, env: &TypeEnv) {
@@ -165,8 +158,8 @@ impl PendingWork {
             bound_map_keys,
             equality_attributes: _,
             test_functions: _,
-            array_size_checks: _,
-            interface_conflict_checks: _,
+            array_size_obligations: _,
+            interface_conflict_obligations: _,
         } = self;
         for written in written_type_arguments {
             for argument in &mut written.arguments {
@@ -189,7 +182,6 @@ impl PendingWork {
     }
 }
 
-/// A consistent read-only snapshot from which parallel checker tasks start.
 pub(crate) struct TaskSeed {
     binding_ids: Arc<BindingIdAllocator>,
     project_kind: ProjectKind,
@@ -210,7 +202,6 @@ impl TaskSeed {
     }
 }
 
-/// Per-task mutable state. Semantic reads come directly from a shared [`Store`].
 pub struct TaskState {
     pub env: TypeEnv,
     pub(crate) scopes: Scopes,
@@ -285,7 +276,7 @@ impl TaskState {
 
     pub(crate) fn into_output(mut self) -> TaskOutput {
         self.pending.freeze(&self.env);
-        self.facts.visit_deferred_types_mut(|ty| {
+        self.facts.visit_obligation_types_mut(|ty| {
             self.env.resolve_in_place(ty);
         });
         let Self {

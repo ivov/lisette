@@ -37,7 +37,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use diagnostics::LocalSink;
-use semantics::prelude::{parse_and_register_prelude, parse_and_register_test_prelude};
+use semantics::prelude::{parse_and_declare_prelude, parse_and_declare_test_prelude};
 use semantics::store::Store;
 use syntax::program::{Definition, DefinitionBody, Visibility};
 use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type, TypeList};
@@ -49,8 +49,8 @@ pub fn new_test_store() -> Store {
         .get_or_init(|| {
             let mut store = Store::new();
             let sink = LocalSink::new();
-            parse_and_register_prelude(&mut store, &sink);
-            parse_and_register_test_prelude(&mut store, &sink);
+            parse_and_declare_prelude(&mut store, &sink);
+            parse_and_declare_test_prelude(&mut store, &sink);
             register_test_builtins(&mut store);
             store
         })

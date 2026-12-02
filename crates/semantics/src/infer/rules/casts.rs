@@ -9,23 +9,6 @@ use syntax::ast::Literal;
 use syntax::ast::UnaryOperator;
 
 impl InferCtx<'_> {
-    /// Validates that a cast from source_ty to target_ty is allowed.
-    /// Pushes a diagnostic if the cast is invalid.
-    ///
-    /// Allowed conversions:
-    /// - Numeric types (int, uint, float families) to any other numeric type,
-    ///   including types with numeric underlying types (e.g., `struct Duration(int64)`).
-    /// - rune -> string (UTF-8 encodes the codepoint)
-    /// - string <-> Slice<byte> / Slice<rune>
-    /// - Function type -> function type under the assignment rule: a parameter
-    ///   may demand less permission than the target promises, never more.
-    ///
-    /// Explicitly blocked:
-    /// - rune -> byte/uint8 (rune is int32 and may not fit in a byte)
-    /// - byte -> string (ambiguous: byte vs codepoint reading;
-    ///   force `[b] as string` for raw, or cast through rune for codepoint)
-    ///
-    /// Complex types (complex64, complex128) are explicitly excluded.
     pub(crate) fn check_valid_cast(
         &mut self,
         raw_source_ty: &Type,
@@ -45,7 +28,7 @@ impl InferCtx<'_> {
             self.unify(&raw_target_resolved, &raw_source_resolved, &span);
             return;
         }
-        if !self.cast_keeps_permission(&raw_source_resolved, &raw_target_resolved) {
+        if !self.cast_keeps_writability(&raw_source_resolved, &raw_target_resolved) {
             self.sink.push(diagnostics::infer::cast_grants_permission(
                 &raw_source_resolved.to_string(),
                 &raw_target_resolved.to_string(),
@@ -91,7 +74,7 @@ impl InferCtx<'_> {
             return;
         }
 
-        if uintptr_scalar_conversion(store, &source_ty, &target_ty) {
+        if is_uintptr_scalar_conversion(store, &source_ty, &target_ty) {
             return;
         }
 
@@ -119,14 +102,11 @@ impl InferCtx<'_> {
             return;
         }
 
-        // Concrete type -> interface: allowed if source satisfies the interface.
-        // Used for explicit coercion before wrapping in generic containers,
-        // e.g. `Some(my_dog as Animal)` to get `Option<Animal>`.
         let peeled_target = store.unaliased(&target_ty).into_type();
         if let Type::Nominal { id, .. } = &peeled_target
             && store.get_interface(id).is_some()
         {
-            let _ = self.conforms_to_interface(&raw_source_resolved, &peeled_target, &span);
+            let _ = self.check_conformance(&raw_source_resolved, &peeled_target, &span);
             return;
         }
 
@@ -158,10 +138,6 @@ impl InferCtx<'_> {
         false
     }
 
-    /// Checks for redundant casts on literals that would adapt to the target type anyway.
-    /// For example, `let x: int64 = 100 as int64` is redundant because the literal would adapt.
-    /// But `let x = 100 as int64` is NOT redundant - without the cast, x would be int.
-    /// Note: `65 as rune` is NOT redundant - it's a semantic conversion from number to character.
     pub(crate) fn check_redundant_literal_cast(
         &mut self,
         expression: &Expression,
@@ -202,7 +178,7 @@ impl InferCtx<'_> {
     }
 }
 
-fn uintptr_scalar_conversion(store: &Store, source: &Type, target: &Type) -> bool {
+fn is_uintptr_scalar_conversion(store: &Store, source: &Type, target: &Type) -> bool {
     let castable = |ty: &Type| {
         store.has_underlying_numeric_type(ty)
             || store.underlying_simple_kind(ty) == Some(SimpleKind::Uintptr)
@@ -225,9 +201,7 @@ fn unwrap_parens_and_negation(expression: &Expression) -> &Expression {
 }
 
 impl InferCtx<'_> {
-    /// Whether the target's write permission is within the source's, with
-    /// newtypes normalized so both sides compare at the same layer.
-    fn cast_keeps_permission(&self, source: &Type, target: &Type) -> bool {
+    fn cast_keeps_writability(&self, source: &Type, target: &Type) -> bool {
         let source = self.store.peel_underlying(&source.resolve_in(&self.env));
         let target = self.store.peel_underlying(&target.resolve_in(&self.env));
         match (&source, &target) {
@@ -247,7 +221,7 @@ impl InferCtx<'_> {
                     && source_args
                         .iter()
                         .zip(target_args)
-                        .all(|(s, t)| self.cast_keeps_permission(s, t))
+                        .all(|(s, t)| self.cast_keeps_writability(s, t))
             }
             (
                 Type::Nominal {
@@ -265,12 +239,12 @@ impl InferCtx<'_> {
                     && source_params
                         .iter()
                         .zip(target_params)
-                        .all(|(s, t)| self.cast_keeps_permission(s, t))
+                        .all(|(s, t)| self.cast_keeps_writability(s, t))
             }
             (Type::Tuple(source_elements), Type::Tuple(target_elements)) => source_elements
                 .iter()
                 .zip(target_elements)
-                .all(|(s, t)| self.cast_keeps_permission(s, t)),
+                .all(|(s, t)| self.cast_keeps_writability(s, t)),
             (
                 Type::Array {
                     element: source_element,
@@ -280,7 +254,7 @@ impl InferCtx<'_> {
                     element: target_element,
                     ..
                 },
-            ) => self.cast_keeps_permission(source_element, target_element),
+            ) => self.cast_keeps_writability(source_element, target_element),
             _ => true,
         }
     }

@@ -9,7 +9,7 @@ use syntax::program::{
 use syntax::types::{Symbol, Type};
 
 use crate::infer::core::context::InferCtx;
-use crate::types::promotion::{self, Resolution};
+use crate::types::promotion::{self, SelectorResolution};
 
 mod members;
 
@@ -19,19 +19,17 @@ enum DotAccessBase {
     Value,
 }
 
-pub(super) struct DotAccessResolutionArgs<'a> {
+pub(super) struct DotAccess<'a> {
     pub(super) id: ExpressionId,
     pub(super) expression: &'a Expression,
     pub(super) expression_ty: &'a Type,
-    /// `expression_ty.strip_refs()`, precomputed once per dot-access
-    /// resolution so each `as_*` resolver doesn't recompute it.
     pub(super) deref_ty: Type,
     pub(super) member_name: &'a str,
     pub(super) span: &'a Span,
     pub(super) expected_ty: &'a Type,
 }
 
-impl DotAccessResolutionArgs<'_> {
+impl DotAccess<'_> {
     pub(super) fn build_dot_access(&self, ty: Type, resolution: DotAccessResolution) -> Expression {
         Expression::DotAccess {
             id: self.id,
@@ -53,11 +51,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn unify_member_expectation(
-        &mut self,
-        args: &DotAccessResolutionArgs<'_>,
-        method_ty: &Type,
-    ) {
+    pub(super) fn unify_member_expectation(&mut self, args: &DotAccess<'_>, method_ty: &Type) {
         if !self.is_callee_context()
             && NativeTypeKind::from_type(&self.store.receiver_shape(args.expression_ty)).is_some()
         {
@@ -88,7 +82,7 @@ impl InferCtx<'_> {
             {
                 let operand_ty = checked.operand_ty.clone();
                 let (receiver, witnesses) =
-                    self.selecting_witnesses(|this| this.finish_reference_value(checked));
+                    self.selecting_witnesses(|this| this.take_reference_operand(checked));
                 self.unify(&expression_ty, &operand_ty, &reference_span);
                 self.record_value_use(&receiver, &expression_ty, witnesses);
                 receiver
@@ -105,7 +99,7 @@ impl InferCtx<'_> {
 
         let deref_ty = resolved_expression_ty.strip_refs();
 
-        let args = DotAccessResolutionArgs {
+        let args = DotAccess {
             id: self.fresh_expression_id(),
             expression: &new_expression,
             expression_ty: &resolved_expression_ty,
@@ -193,7 +187,7 @@ impl InferCtx<'_> {
                     .push(diagnostics::infer::ref_slice_growth(&member, span));
             }
             if matches!(member.as_str(), "equals" | "contains") && self.is_callee_context() {
-                self.gate_container_equals(&args.deref_ty, args.expression.get_span());
+                self.check_container_equatable(&args.deref_ty, args.expression.get_span());
             }
             if !self.is_callee_context()
                 && matches!(
@@ -218,7 +212,7 @@ impl InferCtx<'_> {
         }
 
         if promotion::has_direct_embed(self.store, &args.deref_ty)
-            && let Resolution::Ambiguous { sources } =
+            && let SelectorResolution::Ambiguous { sources } =
                 promotion::resolve_selector(self.store, &args.deref_ty, &member)
         {
             let names: Vec<String> = sources
@@ -267,7 +261,7 @@ impl InferCtx<'_> {
         args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved)
     }
 
-    fn dot_access_base(&self, args: &DotAccessResolutionArgs) -> DotAccessBase {
+    fn dot_access_base(&self, args: &DotAccess) -> DotAccessBase {
         if args.deref_ty.as_import_namespace().is_some() {
             DotAccessBase::Module
         } else if self.is_type_level_receiver(args.expression) {
@@ -277,7 +271,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn enum_has_variant(&self, args: &DotAccessResolutionArgs) -> bool {
+    fn enum_has_variant(&self, args: &DotAccess) -> bool {
         let Type::Nominal { id, .. } = self.store.unaliased(&args.deref_ty).into_type() else {
             return false;
         };
@@ -336,9 +330,7 @@ impl InferCtx<'_> {
             })
     }
 
-    /// Whether a type's owning package is foreign (not current, prelude, or Go stdlib).
-    /// Used to gate cross-package visibility checks on methods.
-    pub(super) fn is_foreign_type(&self, type_id: &str) -> bool {
+    pub(super) fn is_other_lisette_package_type(&self, type_id: &str) -> bool {
         let store = self.store;
         let type_package = store.package_for_qualified_name(type_id).unwrap_or(type_id);
         type_package != self.cursor.package_id()
@@ -346,7 +338,6 @@ impl InferCtx<'_> {
             && !is_go_import(type_package)
     }
 
-    /// As the base of a member access, a type names itself, not its constructor.
     pub(super) fn type_named_as_base(&self, definition: &Definition) -> Option<Type> {
         (self.is_dot_access_base() && definition.is_type_definition())
             .then(|| definition.ty.clone())
@@ -445,7 +436,7 @@ impl InferCtx<'_> {
         self.method_of_type(store, &deref_ty, member).is_some()
     }
 
-    fn method_shadows_struct_field(&self, args: &DotAccessResolutionArgs) -> bool {
+    fn method_shadows_struct_field(&self, args: &DotAccess) -> bool {
         let store = self.store;
         let resolved = store.unaliased(&args.deref_ty).into_type();
         let Type::Nominal { id, .. } = &resolved else {

@@ -1357,13 +1357,13 @@ pub fn const_pattern_outside_match_arm(name: &str, span: Span) -> LisetteDiagnos
 pub fn arity_mismatch(
     expected: &[Type],
     actual: &[Type],
-    generic_params: &[String],
+    type_parameter_names: &[String],
     is_constructor: bool,
     variant_hint: Option<&str>,
     span: Span,
 ) -> LisetteDiagnostic {
-    let expected_str = if !generic_params.is_empty() {
-        generic_params.join(", ")
+    let expected_str = if !type_parameter_names.is_empty() {
+        type_parameter_names.join(", ")
     } else {
         expected
             .iter()
@@ -1651,7 +1651,7 @@ pub fn private_field_in_autofill(
 
 pub enum FieldNoZeroCause<'a> {
     Type,
-    TypeParameterUnbounded,
+    TypeParameterNotZeroable,
     EnumWithoutDefault,
     PrivateField {
         struct_name: &'a str,
@@ -1699,7 +1699,7 @@ pub fn field_no_zero(
              state hidden from Lisette, so it has no zero value.",
             go_type, path, go_type
         ),
-        FieldNoZeroCause::TypeParameterUnbounded => format!(
+        FieldNoZeroCause::TypeParameterNotZeroable => format!(
             "Add the bound `<{}: Zeroable>`, provide an explicit value, or wrap the \
              field type in `Option<T>`. Field `{}` is the type parameter `{}`, which has \
              no zero value unless it is bounded.",

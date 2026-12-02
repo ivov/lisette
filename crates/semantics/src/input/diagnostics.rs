@@ -4,26 +4,22 @@ use diagnostics::LocalSink;
 use stdlib::Target;
 use syntax::ast::Span;
 
-/// The replaced module whose typedef the current import was reached through.
 #[derive(Clone, Copy)]
 pub(crate) enum ReplaceImporter<'a> {
     Module(&'a str),
     Local(&'a str),
 }
 
-/// The import site a typedef-resolution diagnostic refers to.
 pub(crate) struct GoImportSite<'a> {
     pub(crate) go_pkg: &'a str,
     pub(crate) name_span: Option<Span>,
     pub(crate) target: Target,
     pub(crate) script: Option<ScriptUnit>,
-    /// Set when reached through a replaced module's typedef, so the hint names
-    /// the right reconciliation command.
     pub(crate) replace_importer: Option<ReplaceImporter<'a>>,
     pub(crate) transitive_importer: Option<&'a str>,
 }
 
-pub(crate) fn emit_for_locator_result(
+pub(crate) fn report_unless_found(
     result: &TypedefLocatorResult,
     site: &GoImportSite,
     sink: &LocalSink,
@@ -40,10 +36,10 @@ pub(crate) fn emit_for_locator_result(
     match result {
         TypedefLocatorResult::Found { .. } => return true,
         TypedefLocatorResult::UnknownStdlib => {
-            emit_unknown_stdlib(go_pkg, span, target, script, sink);
+            report_unknown_stdlib(go_pkg, span, target, script, sink);
         }
         TypedefLocatorResult::UndeclaredImport => {
-            emit_undeclared(
+            report_undeclared_go_import(
                 go_pkg,
                 span,
                 script,
@@ -112,8 +108,7 @@ pub(crate) fn emit_for_locator_result(
     false
 }
 
-/// Emit a diagnostic for a non-OK `DeclarationStatus`; returns `true` if OK.
-pub(crate) fn emit_for_declaration_status(
+pub(crate) fn report_unless_declared(
     status: &DeclarationStatus,
     site: &GoImportSite,
     sink: &LocalSink,
@@ -133,11 +128,11 @@ pub(crate) fn emit_for_declaration_status(
         | DeclarationStatus::DeclaredReplacement { .. }
         | DeclarationStatus::DeclaredLocal { .. } => true,
         DeclarationStatus::UnknownStdlib => {
-            emit_unknown_stdlib(go_pkg, span, target, script, sink);
+            report_unknown_stdlib(go_pkg, span, target, script, sink);
             false
         }
         DeclarationStatus::UndeclaredImport => {
-            emit_undeclared(go_pkg, span, script, None, transitive_importer, sink);
+            report_undeclared_go_import(go_pkg, span, script, None, transitive_importer, sink);
             false
         }
         DeclarationStatus::InternalPackage { module } => {
@@ -149,7 +144,7 @@ pub(crate) fn emit_for_declaration_status(
     }
 }
 
-fn emit_unknown_stdlib(
+fn report_unknown_stdlib(
     go_pkg: &str,
     span: Span,
     target: Target,
@@ -172,7 +167,7 @@ fn emit_unknown_stdlib(
     }
 }
 
-fn emit_undeclared(
+fn report_undeclared_go_import(
     go_pkg: &str,
     span: Span,
     script: Option<ScriptUnit>,

@@ -4,7 +4,6 @@ use crate::types::promotion::{self, MethodSelection};
 use std::iter;
 use syntax::program::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, go_import_default_name, is_go_import};
 
-/// Where member lookup reads a type's method set.
 enum MethodSource<'a> {
     Bounds(&'a [Type]),
     Direct(Type),
@@ -15,20 +14,14 @@ enum MethodSource<'a> {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ImportState {
     pub(super) prefixed: FxHashMap<String, PrefixedImport>,
-    /// Packages whose exports are available without prefix (current package and prelude)
     pub(crate) unprefixed_imports: FxHashSet<String>,
     pub(super) has_unnamed_failure: bool,
 }
 
 #[derive(Debug, Clone)]
 pub(super) enum PrefixedImport {
-    Namespace {
-        package_id: String,
-    },
-    /// A typedef's self-prefix resolves qualified names but is not itself a value.
-    LookupOnly {
-        package_id: String,
-    },
+    Namespace { package_id: String },
+    LookupOnly { package_id: String },
     Failed,
 }
 
@@ -74,7 +67,6 @@ impl ImportState {
         matches!(self.prefixed.get(prefix), Some(PrefixedImport::Failed))
     }
 
-    /// A failed import with an unknown Go package name can bind any qualifier.
     pub(crate) fn may_name_failed_import(&self, prefix: &str) -> bool {
         match self.prefixed.get(prefix) {
             Some(import) => matches!(import, PrefixedImport::Failed),
@@ -110,17 +102,12 @@ impl TaskState {
         ))
     }
 
-    /// Resolve a simple name (e.g., "Sunday") to a public definition in an imported package.
-    /// First tries direct match (`package_id.name`), then falls back to searching
-    /// for nested definitions (e.g., `package_id.Weekday.Sunday`) preferring top-level
-    /// over nested when both share the same simple name.
     pub(crate) fn resolve_in_imported_package<'m>(
         &self,
         store: &Store,
         package: &'m Package,
         simple_name: &str,
     ) -> Option<(String, &'m Definition)> {
-        // Direct match: package_id.simple_name
         let direct = Symbol::from_parts(&package.id, simple_name);
         if let Some(definition) = package.definitions.get(direct.as_str())
             && definition.visibility.is_public()
@@ -160,15 +147,13 @@ impl TaskState {
         self.lookup_qualified_name_in_scope(store, type_name, true)
     }
 
-    /// Whether the file being checked is a `.test.lis` file.
     pub(crate) fn current_file_is_test(&self, store: &Store) -> bool {
         self.cursor
             .file_id()
             .is_some_and(|file_id| store.is_test_file(file_id))
     }
 
-    /// A test-file definition is visible only to test files of the same package.
-    pub(super) fn test_definition_visible(
+    pub(super) fn is_definition_visible_here(
         &self,
         store: &Store,
         definition: &Definition,
@@ -207,7 +192,7 @@ impl TaskState {
             let Some(definition) = package.definitions.get(qualified_name.as_str()) else {
                 continue;
             };
-            if !self.test_definition_visible(store, definition, package_id, in_test_file) {
+            if !self.is_definition_visible_here(store, definition, package_id, in_test_file) {
                 continue;
             }
 
@@ -240,13 +225,12 @@ impl TaskState {
 
     pub(crate) fn is_const_var(&self, store: &Store, var_name: &str) -> bool {
         if self.scopes.lookup_value(var_name).is_some() {
-            return self.scopes.lookup_const(var_name);
+            return self.scopes.is_local_const(var_name);
         }
         self.lookup_qualified_name(store, var_name)
             .is_some_and(|qname| self.is_const_name(store, &qname))
     }
 
-    /// Track that `name` (at the start of `span`) refers to the definition at `qualified_name`.
     pub(crate) fn track_name_usage(
         &mut self,
         store: &Store,
@@ -260,18 +244,11 @@ impl TaskState {
         }
     }
 
-    /// Resolves the value type for a definition. Returns the constructor type for
-    /// structs with constructors (tuple structs) and for type aliases pointing to them.
-    pub(crate) fn resolve_definition_value_type(
-        &self,
-        store: &Store,
-        definition: &Definition,
-    ) -> Type {
+    pub(crate) fn definition_value_type(&self, store: &Store, definition: &Definition) -> Type {
         if let Some(constructor_ty) = definition.constructor_type() {
             return constructor_ty;
         }
 
-        // Type alias to tuple struct should return constructor type.
         if let DefinitionBody::TypeAlias { .. } = &definition.body {
             let underlying = store.unaliased(&definition.ty).into_type();
             if let Type::Nominal { id, .. } = &underlying
@@ -302,7 +279,7 @@ impl TaskState {
             if let Some((_, definition)) =
                 self.resolve_in_imported_package(store, imported_package, rest)
             {
-                return Some(self.resolve_definition_value_type(store, definition));
+                return Some(self.definition_value_type(store, definition));
             }
             if let Some((owner, method)) = rest.rsplit_once('.') {
                 let owner = Symbol::from_parts(&imported_package.id, owner);
@@ -317,9 +294,9 @@ impl TaskState {
         let qualified_name = Symbol::from_parts(&package.id, value_name);
 
         if let Some(definition) = package.definitions.get(qualified_name.as_str())
-            && self.test_definition_visible(store, definition, &package.id, in_test_file)
+            && self.is_definition_visible_here(store, definition, &package.id, in_test_file)
         {
-            return Some(self.resolve_definition_value_type(store, definition));
+            return Some(self.definition_value_type(store, definition));
         }
         if let Some((owner, method)) = value_name.rsplit_once('.') {
             let owner = Symbol::from_parts(&package.id, owner);
@@ -334,7 +311,7 @@ impl TaskState {
                 if let Some(definition) = imported_package.definitions.get(qualified_name.as_str())
                     && !store.is_test_definition(definition)
                 {
-                    return Some(self.resolve_definition_value_type(store, definition));
+                    return Some(self.definition_value_type(store, definition));
                 }
                 if let Some((owner, method)) = value_name.rsplit_once('.') {
                     let owner = Symbol::from_parts(imported_package_id, owner);
@@ -390,12 +367,11 @@ impl TaskState {
                 .flat_map(|bound| store.get_all_methods(bound))
                 .collect(),
             MethodSource::Direct(ty) => store.get_all_methods(&ty),
-            MethodSource::Promoted(ty) => promotion::promoted_method_set(store, &ty),
+            MethodSource::Promoted(ty) => promotion::method_set_through_embeds(store, &ty),
             MethodSource::None => Methods::default(),
         }
     }
 
-    /// The method `name` of `ty`, with the bound or embed that declares it.
     pub(crate) fn method_of_type(
         &self,
         store: &Store,
@@ -407,15 +383,15 @@ impl TaskState {
                 Some(MethodSelection {
                     method: store.get_method_for_type(bound, name)?,
                     bound: Some(store.unaliased(bound).into_type()),
-                    owner_arguments: SubstitutionMap::default(),
+                    declaring_type_arguments: SubstitutionMap::default(),
                 })
             }),
             MethodSource::Direct(ty) => Some(MethodSelection {
                 method: store.get_method_for_type(&ty, name)?,
                 bound: None,
-                owner_arguments: SubstitutionMap::default(),
+                declaring_type_arguments: SubstitutionMap::default(),
             }),
-            MethodSource::Promoted(ty) => promotion::promoted_method(store, &ty, name),
+            MethodSource::Promoted(ty) => promotion::method_through_embeds(store, &ty, name),
             MethodSource::None => None,
         }
     }
@@ -464,7 +440,7 @@ impl TaskState {
     }
 
     pub fn put_imported_packages_in_scope(&mut self, store: &Store, imports: &[FileImport]) {
-        let mut seen_aliases: FxHashMap<String, String> = FxHashMap::default(); // alias -> path
+        let mut seen_aliases: FxHashMap<String, String> = FxHashMap::default();
         let mut seen_paths: FxHashSet<String> = FxHashSet::default();
 
         for import in imports {
@@ -563,105 +539,93 @@ impl TaskState {
     }
 }
 
-/// Returns `true` if the given name is reserved and cannot be used as an import alias.
-///
-/// Reserved names include Go keywords, Go predeclared identifiers, Go builtins,
-/// Go type constraint names, and Lisette prelude symbols.
 fn is_reserved_import_alias(name: &str) -> bool {
     if NativeTypeKind::from_name(name).is_some() {
         return true;
     }
     matches!(
         name,
-        // Go keywords
         "break"
-        | "case"
-        | "chan"
-        | "const"
-        | "continue"
-        | "default"
-        | "defer"
-        | "else"
-        | "fallthrough"
-        | "for"
-        | "func"
-        | "go"
-        | "goto"
-        | "if"
-        | "interface"
-        | "map"
-        | "package"
-        | "range"
-        | "return"
-        | "select"
-        | "struct"
-        | "switch"
-        | "type"
-        | "var"
-        // Go predeclared identifiers
-        | "nil"
-        | "iota"
-        | "true"
-        | "false"
-        // Go predeclared types
-        | "bool"
-        | "byte"
-        | "complex64"
-        | "complex128"
-        | "error"
-        | "float32"
-        | "float64"
-        | "int"
-        | "int8"
-        | "int16"
-        | "int32"
-        | "int64"
-        | "rune"
-        | "string"
-        | "uint"
-        | "uint8"
-        | "uint16"
-        | "uint32"
-        | "uint64"
-        | "uintptr"
-        // Go builtins
-        | "append"
-        | "cap"
-        | "clear"
-        | "close"
-        | "complex"
-        | "copy"
-        | "delete"
-        | "imag"
-        | "len"
-        | "make"
-        | "max"
-        | "min"
-        | "new"
-        | "panic"
-        | "print"
-        | "println"
-        | "real"
-        | "recover"
-        // Go type constraints
-        | "any"
-        | "comparable"
-        // Special Go identifiers
-        | "init"
-        | "main"
-        // Lisette prelude types and constructors
-        | "Option"
-        | "Result"
-        | "Comparable"
-        | "Ordered"
-        | "Zeroable"
-        | "Some"
-        | "None"
-        | "Ok"
-        | "Err"
-        // Lisette prelude functions not already covered by Go builtins above
-        | "assert_type"
-        | "imaginary"
-        | "zero"
+            | "case"
+            | "chan"
+            | "const"
+            | "continue"
+            | "default"
+            | "defer"
+            | "else"
+            | "fallthrough"
+            | "for"
+            | "func"
+            | "go"
+            | "goto"
+            | "if"
+            | "interface"
+            | "map"
+            | "package"
+            | "range"
+            | "return"
+            | "select"
+            | "struct"
+            | "switch"
+            | "type"
+            | "var"
+            | "nil"
+            | "iota"
+            | "true"
+            | "false"
+            | "bool"
+            | "byte"
+            | "complex64"
+            | "complex128"
+            | "error"
+            | "float32"
+            | "float64"
+            | "int"
+            | "int8"
+            | "int16"
+            | "int32"
+            | "int64"
+            | "rune"
+            | "string"
+            | "uint"
+            | "uint8"
+            | "uint16"
+            | "uint32"
+            | "uint64"
+            | "uintptr"
+            | "append"
+            | "cap"
+            | "clear"
+            | "close"
+            | "complex"
+            | "copy"
+            | "delete"
+            | "imag"
+            | "len"
+            | "make"
+            | "max"
+            | "min"
+            | "new"
+            | "panic"
+            | "print"
+            | "println"
+            | "real"
+            | "recover"
+            | "any"
+            | "comparable"
+            | "init"
+            | "main"
+            | "Option"
+            | "Result"
+            | "Comparable"
+            | "Ordered"
+            | "Zeroable"
+            | "Some"
+            | "None"
+            | "Ok"
+            | "Err"
+            | "assert_type"
+            | "imaginary"
+            | "zero"
     )
 }

@@ -4,7 +4,7 @@ use syntax::attributes::test_attribute;
 use syntax::program::TestFunction;
 use syntax::types::Type;
 
-use crate::declare::{Declarer, RegistrationFile};
+use crate::declare::{DeclarationFile, Declarer};
 use crate::model::store::Store;
 use std::mem;
 
@@ -19,20 +19,18 @@ pub(crate) fn normalize_test_params(mut params: Vec<Binding>, is_test: bool) -> 
 }
 
 impl Declarer<'_> {
-    /// Collect and validate a package's `#[test]` functions for finalization.
-    /// The pending records are merge-safe across parallel registration tasks.
-    pub(super) fn register_package_tests(
+    pub(super) fn collect_package_tests(
         &mut self,
         store: &Store,
         package_id: &str,
-        files: &[RegistrationFile],
+        files: &[DeclarationFile],
     ) {
         let context_shadowed = package_shadows_test_context(store, package_id);
         let mut records: Vec<TestFunction> = Vec::new();
         for file in files {
             let in_test_file = store
                 .get_file(file.id)
-                .expect("registered file must remain in the store")
+                .expect("declared file must remain in the store")
                 .is_test();
             for item in &file.items {
                 collect_test_candidates(
@@ -74,14 +72,14 @@ impl Declarer<'_> {
         self.pending.test_functions.extend(records);
     }
 
-    pub(crate) fn finalize_tests(&mut self, store: &mut Store) {
+    pub(crate) fn move_tests_to_index(&mut self, store: &mut Store) {
         for test in mem::take(&mut self.pending.test_functions) {
             store.test_index.push(test);
         }
     }
 }
 
-fn flag_misplaced(attributes: &[Attribute], sink: &LocalSink) {
+fn report_misplaced_test_attribute(attributes: &[Attribute], sink: &LocalSink) {
     if let Some(attribute) = test_attribute(attributes) {
         sink.push(diagnostics::attribute::test_not_on_function(
             &attribute.span,
@@ -89,10 +87,10 @@ fn flag_misplaced(attributes: &[Attribute], sink: &LocalSink) {
     }
 }
 
-fn flag_misplaced_methods(methods: &[Expression], sink: &LocalSink) {
+fn report_misplaced_test_attributes_on_methods(methods: &[Expression], sink: &LocalSink) {
     for method in methods {
         if let Expression::Function { attributes, .. } = method {
-            flag_misplaced(attributes, sink);
+            report_misplaced_test_attribute(attributes, sink);
         }
     }
 }
@@ -127,7 +125,7 @@ fn package_shadows_test_context(store: &Store, package_id: &str) -> bool {
         .is_some_and(|definition| !definition.is_value(&qualified))
 }
 
-fn params_supported(params: &[Binding], context_shadowed: bool) -> bool {
+fn are_supported_test_params(params: &[Binding], context_shadowed: bool) -> bool {
     match params {
         [] => true,
         [param] => match &param.annotation {
@@ -184,7 +182,7 @@ fn collect_test_candidates(
                 return;
             };
             if !generics.is_empty()
-                || !params_supported(params, context_shadowed)
+                || !are_supported_test_params(params, context_shadowed)
                 || !is_supported_return(return_annotation)
             {
                 sink.push(diagnostics::attribute::test_unsupported_signature(
@@ -203,17 +201,21 @@ fn collect_test_candidates(
         Expression::Struct {
             attributes, fields, ..
         } => {
-            flag_misplaced(attributes, sink);
+            report_misplaced_test_attribute(attributes, sink);
             for field in fields {
-                flag_misplaced(field.attributes(), sink);
+                report_misplaced_test_attribute(field.attributes(), sink);
             }
         }
-        Expression::Enum { attributes, .. } => flag_misplaced(attributes, sink),
-        Expression::TypeAlias { attributes, .. } => flag_misplaced(attributes, sink),
+        Expression::Enum { attributes, .. } => report_misplaced_test_attribute(attributes, sink),
+        Expression::TypeAlias { attributes, .. } => {
+            report_misplaced_test_attribute(attributes, sink)
+        }
         Expression::Interface {
             method_signatures, ..
-        } => flag_misplaced_methods(method_signatures, sink),
-        Expression::ImplBlock { methods, .. } => flag_misplaced_methods(methods, sink),
+        } => report_misplaced_test_attributes_on_methods(method_signatures, sink),
+        Expression::ImplBlock { methods, .. } => {
+            report_misplaced_test_attributes_on_methods(methods, sink)
+        }
         _ => {}
     }
 }

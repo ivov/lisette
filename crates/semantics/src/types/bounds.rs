@@ -32,14 +32,13 @@ pub(crate) fn apply_bounds(generics: &[Generic], arguments: &[Type]) -> Vec<Appl
         .collect()
 }
 
-/// Instantiate the bounds declared by a nominal type.
-pub fn type_obligations(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
-    node_obligations(store, &store.unaliased(ty).into_type())
+pub fn type_applied_bounds(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
+    node_applied_bounds(store, &store.unaliased(ty).into_type())
 }
 
-pub fn nested_type_obligations(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
+pub fn nested_applied_bounds(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
     let mut obligations = Vec::new();
-    collect_nested_obligations(
+    collect_nested_applied_bounds(
         store,
         ty,
         &mut rustc_hash::FxHashSet::default(),
@@ -48,32 +47,32 @@ pub fn nested_type_obligations(store: &Store, ty: &Type) -> Vec<AppliedGenericBo
     obligations
 }
 
-fn collect_nested_obligations(
+fn collect_nested_applied_bounds(
     store: &Store,
     ty: &Type,
     active_aliases: &mut rustc_hash::FxHashSet<Symbol>,
     out: &mut Vec<AppliedGenericBound>,
 ) {
-    let guarded_alias = alias_head(store, ty);
+    let guarded_alias = alias_id(store, ty);
     if let Some(id) = &guarded_alias
         && !active_aliases.insert(id.clone())
     {
-        for child in type_argument_children(ty) {
-            collect_nested_obligations(store, child, active_aliases, out);
+        for child in children_outside_forall(ty) {
+            collect_nested_applied_bounds(store, child, active_aliases, out);
         }
         return;
     }
     let resolved = store.unaliased(ty).into_type();
-    out.extend(node_obligations(store, &resolved));
-    for child in type_argument_children(&resolved) {
-        collect_nested_obligations(store, child, active_aliases, out);
+    out.extend(node_applied_bounds(store, &resolved));
+    for child in children_outside_forall(&resolved) {
+        collect_nested_applied_bounds(store, child, active_aliases, out);
     }
     if let Some(id) = &guarded_alias {
         active_aliases.remove(id);
     }
 }
 
-fn alias_head(store: &Store, ty: &Type) -> Option<Symbol> {
+fn alias_id(store: &Store, ty: &Type) -> Option<Symbol> {
     let Type::Nominal { id, .. } = ty else {
         return None;
     };
@@ -83,7 +82,7 @@ fn alias_head(store: &Store, ty: &Type) -> Option<Symbol> {
         .then(|| id.clone())
 }
 
-fn node_obligations(store: &Store, resolved: &Type) -> Vec<AppliedGenericBound> {
+fn node_applied_bounds(store: &Store, resolved: &Type) -> Vec<AppliedGenericBound> {
     let Type::Nominal { id, params, .. } = resolved else {
         return Vec::new();
     };
@@ -96,15 +95,14 @@ fn node_obligations(store: &Store, resolved: &Type) -> Vec<AppliedGenericBound> 
     apply_bounds(generics, params)
 }
 
-pub(crate) fn type_argument_children(ty: &Type) -> Vec<&Type> {
+pub(crate) fn children_outside_forall(ty: &Type) -> Vec<&Type> {
     match ty {
-        // Bound checks visit instantiated types, not the body of a type scheme.
         Type::Forall { .. } => Vec::new(),
         _ => ty.children().collect(),
     }
 }
 
-pub fn bound_requires_evidence(store: &Store, bound: &Type) -> bool {
+pub fn bound_needs_obligation(store: &Store, bound: &Type) -> bool {
     let resolved = store.unaliased(bound).into_type();
     resolved.get_qualified_id().is_some_and(|id| {
         BuiltinBound::from_qualified_id(id).is_some() || interface_requires_methods(store, id)
@@ -126,21 +124,21 @@ fn bound_display(ty: &Type) -> String {
     }
 }
 
-pub fn bound_implied(store: &Store, type_bounds: &[Type], method_bound: &Type) -> bool {
+pub fn bound_implied(store: &Store, available_bounds: &[Type], required_bound: &Type) -> bool {
     let builtin = |ty: &Type| {
         ty.get_qualified_id()
             .and_then(BuiltinBound::from_qualified_id)
     };
-    if let Some(method) = builtin(method_bound)
-        && type_bounds
-            .iter()
-            .any(|tb| builtin(tb).is_some_and(|tb| tb.satisfies(method)))
+    if let Some(method) = builtin(required_bound)
+        && available_bounds.iter().any(|available| {
+            builtin(available).is_some_and(|available| available.satisfies(method))
+        })
     {
         return true;
     }
-    type_bounds
+    available_bounds
         .iter()
-        .any(|tb| bound_satisfies(store, tb, method_bound))
+        .any(|available| bound_satisfies(store, available, required_bound))
 }
 
 fn bound_satisfies(store: &Store, start: &Type, target: &Type) -> bool {
@@ -202,7 +200,7 @@ mod tests {
     }
 
     #[test]
-    fn nested_type_obligations_terminates_on_self_referential_alias() {
+    fn nested_applied_bounds_terminates_on_self_referential_alias() {
         let mut store = Store::new();
         store.add_package("m");
         store
@@ -212,7 +210,7 @@ mod tests {
             .insert(Symbol::from_raw("m.A"), self_referential_alias());
 
         let obligations =
-            nested_type_obligations(&store, &nominal("m.A", vec![Type::Parameter("E".into())]));
+            nested_applied_bounds(&store, &nominal("m.A", vec![Type::Parameter("E".into())]));
 
         assert!(obligations.is_empty());
     }

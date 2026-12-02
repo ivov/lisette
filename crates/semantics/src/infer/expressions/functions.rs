@@ -13,7 +13,7 @@ impl InferCtx<'_> {
         ty.resolve_in(&self.env).is_test_context()
     }
 
-    fn param_provides_test_handle(&self, param: &Binding) -> bool {
+    fn param_provides_test_context(&self, param: &Binding) -> bool {
         matches!(&param.pattern, Pattern::Identifier { identifier, .. } if identifier != "_")
             && self.ty_is_test_context(&param.ty)
     }
@@ -21,7 +21,7 @@ impl InferCtx<'_> {
     fn mark_test_context_params_used(&mut self, params: &[Binding]) {
         for param in params {
             if let Pattern::Identifier { identifier, .. } = &param.pattern
-                && self.param_provides_test_handle(param)
+                && self.param_provides_test_context(param)
                 && let Some(id) = self.scopes.lookup_binding_id(identifier)
             {
                 self.facts.mark_used(id);
@@ -58,10 +58,10 @@ impl InferCtx<'_> {
         }
 
         let (generics, new_params, return_ty, base_fn_ty, new_body) = self.with_scope(|this| {
-            this.put_in_scope(&generics);
+            this.put_type_parameters_in_scope(&generics);
             let generics = this
                 .declarer()
-                .ensure_generic_bounds(store, generics, &span);
+                .with_converted_generic_bounds(store, generics, &span);
             let bounds = resolved_generic_bounds(&generics);
 
             let resolved_expected = expected_ty.resolve_in(&this.env);
@@ -78,9 +78,9 @@ impl InferCtx<'_> {
                 this.scopes.set_test_fn_name(name.clone());
             } else if new_params
                 .iter()
-                .any(|param| this.param_provides_test_handle(param))
+                .any(|param| this.param_provides_test_context(param))
             {
-                this.scopes.mark_test_handle();
+                this.scopes.mark_test_context();
             }
             this.mark_test_context_params_used(&new_params);
 
@@ -118,7 +118,7 @@ impl InferCtx<'_> {
                 )
             });
 
-            this.declarer().check_deferred_map_key_bounds(store);
+            this.declarer().check_map_key_obligations(store);
             (generics, new_params, return_ty, base_fn_ty, new_body)
         });
 
@@ -180,9 +180,9 @@ impl InferCtx<'_> {
 
             if new_params
                 .iter()
-                .any(|param| this.param_provides_test_handle(param))
+                .any(|param| this.param_provides_test_context(param))
             {
-                this.scopes.mark_test_handle();
+                this.scopes.mark_test_context();
             }
             this.mark_test_context_params_used(&new_params);
 
@@ -220,7 +220,7 @@ impl InferCtx<'_> {
                 })
             });
 
-            this.declarer().check_deferred_map_key_bounds(store);
+            this.declarer().check_map_key_obligations(store);
             (new_params, base_fn_ty, new_body)
         });
 
@@ -278,7 +278,7 @@ impl InferCtx<'_> {
                 },
                 span: tail.get_span(),
                 expected_ty: body_ty.clone(),
-                value_context: None,
+                write_context: None,
             };
             return self.with_expectation(expectation, |s| {
                 s.infer_expression_at(*body, body_ty, Nesting::Value)
@@ -292,7 +292,7 @@ impl InferCtx<'_> {
         &mut self,
         params: Vec<Binding>,
         expected_params: &[FunctionParameter],
-        handle_self_receiver: bool,
+        self_parameter_gets_impl_type: bool,
     ) -> Vec<Binding> {
         let store = self.store;
 
@@ -302,9 +302,6 @@ impl InferCtx<'_> {
             .enumerate()
             .map(|(index, binding)| {
                 let expected_param_ty = match binding.annotation {
-                    // A `#[test]` handle carries a resolved type with no
-                    // annotation. Honor it before falling back to the expected
-                    // function type.
                     None if !binding.ty.is_uninferred() => Some(binding.ty.clone()),
                     None => expected_params.get(index).map(|param| param.ty.clone()),
                     _ => None,
@@ -313,7 +310,7 @@ impl InferCtx<'_> {
                 let binding_ty = expected_param_ty.unwrap_or_else(|| {
                     let pattern_span = &binding.pattern.get_span();
 
-                    if handle_self_receiver
+                    if self_parameter_gets_impl_type
                         && let Pattern::Identifier { identifier, .. } = &binding.pattern
                         && identifier == "self"
                         && binding.annotation.is_none()
@@ -336,9 +333,6 @@ impl InferCtx<'_> {
                         .unwrap_or_else(|| self.new_type_var())
                 });
 
-                // A `...T` parameter is a `[]T` in the body, as in Go. `Binding.ty`
-                // stays `VarArgs<T>`: call-site arity and emit's parameter
-                // declaration read it, so matching the two would emit `[]T`.
                 let body_ty = match binding_ty.get_type_params() {
                     Some([element]) if binding_ty.is_native(CompoundKind::VarArgs) => {
                         Type::qualified_compound(

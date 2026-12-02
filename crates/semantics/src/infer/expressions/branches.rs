@@ -1,5 +1,7 @@
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
-use crate::infer::core::context::file_obligations::{ArmAgreement, BranchArm, BranchSubsumption};
+use crate::infer::core::context::file_obligations::{
+    BranchArm, BranchObligation, BranchObligationReason,
+};
 use crate::task::EnvResolve;
 use syntax::ast::{BindingKind, Expression, IfLetAlternative, MatchArm, Pattern, Span};
 use syntax::program::ValueUseKey;
@@ -8,8 +10,7 @@ use syntax::types::Type;
 use crate::infer::core::context::InferCtx;
 use crate::infer::rules::position::Position;
 
-/// Outcome of unifying branch types: kept first, widened to a supertype, or failed.
-enum BranchReconciliation {
+enum JoinedBranchType {
     FirstBranch,
     Widened(Type),
     Failed,
@@ -36,7 +37,7 @@ impl MatchArmsKind {
 }
 
 impl InferCtx<'_> {
-    pub(super) fn reconcile_and_unify(
+    pub(super) fn unify_joined_branches(
         &mut self,
         result_ty: &Type,
         branches: &[BranchArm],
@@ -47,42 +48,50 @@ impl InferCtx<'_> {
         }
         if branches
             .iter()
-            .any(|branch| self.contains_pending_branch_var(branch.ty()))
+            .any(|branch| self.contains_branch_result_var(branch.ty()))
         {
-            self.record_branch_subsumption(result_ty, branches, ArmAgreement::NotCompared);
+            self.record_branch_obligation(
+                result_ty,
+                branches,
+                BranchObligationReason::PendingResultType,
+            );
             return;
         }
-        match self.reconcile_branch_types(branches, span) {
-            BranchReconciliation::FirstBranch => {
+        match self.join_branch_types(branches, span) {
+            JoinedBranchType::FirstBranch => {
                 self.unify(result_ty, branches[0].ty(), span);
             }
-            BranchReconciliation::Widened(ty) => {
+            JoinedBranchType::Widened(ty) => {
                 self.unify(result_ty, &ty, span);
             }
-            BranchReconciliation::Failed => {
-                self.record_branch_subsumption(result_ty, branches, ArmAgreement::Conflicting);
+            JoinedBranchType::Failed => {
+                self.record_branch_obligation(
+                    result_ty,
+                    branches,
+                    BranchObligationReason::NoCommonType,
+                );
             }
         }
     }
 
-    fn record_branch_subsumption(
+    fn record_branch_obligation(
         &mut self,
         result_ty: &Type,
         branches: &[BranchArm],
-        arm_agreement: ArmAgreement,
+        reason: BranchObligationReason,
     ) {
-        self.file_checks
-            .pending_mut()
-            .branch_subsumptions
-            .push(BranchSubsumption {
+        self.file_obligations
+            .obligations_mut()
+            .branch_obligations
+            .push(BranchObligation {
                 result_ty: result_ty.clone(),
                 arms: branches.to_vec(),
-                arm_agreement,
+                reason,
             });
     }
 
-    fn contains_pending_branch_var(&self, ty: &Type) -> bool {
-        self.file_checks.branches().iter().any(|o| {
+    fn contains_branch_result_var(&self, ty: &Type) -> bool {
+        self.file_obligations.branches().iter().any(|o| {
             let Type::Var { id, .. } = self.env.shallow_resolve(&o.result_ty) else {
                 return false;
             };
@@ -90,9 +99,9 @@ impl InferCtx<'_> {
         })
     }
 
-    pub(crate) fn resolve_branch_subsumptions(&mut self, obligations: Vec<BranchSubsumption>) {
+    pub(crate) fn check_branch_obligations(&mut self, obligations: Vec<BranchObligation>) {
         for obligation in obligations.into_iter().rev() {
-            let result_ty = if matches!(obligation.arm_agreement, ArmAgreement::Conflicting)
+            let result_ty = if matches!(obligation.reason, BranchObligationReason::NoCommonType)
                 && self
                     .store
                     .resolves_to_unknown(&obligation.result_ty.resolve_in(&self.env))
@@ -124,13 +133,9 @@ impl InferCtx<'_> {
         }
     }
 
-    fn reconcile_branch_types(
-        &mut self,
-        branches: &[BranchArm],
-        span: &Span,
-    ) -> BranchReconciliation {
+    fn join_branch_types(&mut self, branches: &[BranchArm], span: &Span) -> JoinedBranchType {
         if branches.len() < 2 {
-            return BranchReconciliation::FirstBranch;
+            return JoinedBranchType::FirstBranch;
         }
 
         let mut common = branches[0].ty().clone();
@@ -154,16 +159,16 @@ impl InferCtx<'_> {
                 continue;
             }
 
-            return BranchReconciliation::Failed;
+            return JoinedBranchType::Failed;
         }
 
         match widened_to {
-            Some(ty) => BranchReconciliation::Widened(ty),
-            None => BranchReconciliation::FirstBranch,
+            Some(ty) => JoinedBranchType::Widened(ty),
+            None => JoinedBranchType::FirstBranch,
         }
     }
 
-    pub(super) fn ensure_subject_matchable(&mut self, ty: &Type, span: &Span) {
+    pub(super) fn check_subject_matchable(&mut self, ty: &Type, span: &Span) {
         match ty {
             _ if ty.is_unknown() => {
                 self.sink
@@ -181,7 +186,7 @@ impl InferCtx<'_> {
                     ));
             }
             Type::Forall { body, .. } => {
-                self.ensure_subject_matchable(body, span);
+                self.check_subject_matchable(body, span);
             }
             Type::Parameter(_) => {}
             Type::Tuple(_) => {}
@@ -208,9 +213,6 @@ impl InferCtx<'_> {
         let has_no_else = alternative.is_none();
         let bodies_are_values = is_expression && !has_no_else;
 
-        // When expected_ty is already resolved to a concrete type (e.g. an
-        // interface from a return type annotation), use a shared type variable
-        // (like match does) so both branches can satisfy interface constraints.
         let expected_is_concrete =
             bodies_are_values && !expected_ty.resolve_in(&self.env).is_variable();
 
@@ -228,7 +230,6 @@ impl InferCtx<'_> {
             (Position::Statement, Position::Statement)
         };
 
-        // Branch bodies are tail-like contexts where Never calls are valid.
         let new_consequence = self.infer_root_expression(*consequence, consequence_position);
         let new_alternative = alternative
             .map(|alternative| self.infer_root_expression(*alternative, alternative_position));
@@ -239,8 +240,6 @@ impl InferCtx<'_> {
                 .is_some_and(|alternative| alternative.diverges().is_some());
 
         if has_no_else {
-            // An `if` without `else` always has type () (unit), like Rust.
-            // The consequence body can produce any type, it's discarded.
             if is_expression {
                 let unit_ty = Type::unit();
                 self.unify(expected_ty, &unit_ty, &span);
@@ -249,7 +248,7 @@ impl InferCtx<'_> {
             && !expected_is_concrete
             && let Some(new_alternative) = new_alternative.as_ref()
         {
-            self.reconcile_and_unify(
+            self.unify_joined_branches(
                 expected_ty,
                 &[
                     BranchArm::new(
@@ -406,13 +405,11 @@ impl InferCtx<'_> {
         let new_subject = self.infer_expression(*subject, &subject_ty);
 
         let resolved_subject_ty = new_subject.get_type().resolve_in(&self.env);
-        self.ensure_subject_matchable(&resolved_subject_ty, &new_subject.get_span());
-        self.mark_scrutinee_grant(&new_subject, &resolved_subject_ty);
+        self.check_subject_matchable(&resolved_subject_ty, &new_subject.get_span());
+        self.mark_scrutinee_mutated_for_writable_components(&new_subject, &resolved_subject_ty);
 
         let is_statement = !Position::of(expected_ty).is_value();
 
-        // if-let without else always has type (), like if without else.
-        // Arms don't need to agree since the result is always ().
         let arms_independent = is_statement || is_if_let_without_else;
 
         if !is_statement {
@@ -425,11 +422,10 @@ impl InferCtx<'_> {
             }
         }
 
-        let needs_reconciliation =
-            !arms_independent && result_ty.resolve_in(&self.env).is_variable();
+        let joins_arm_types = !arms_independent && result_ty.resolve_in(&self.env).is_variable();
 
         let frame_match_arm =
-            matches!(kind, MatchArmsKind::Match) && !arms_independent && !needs_reconciliation;
+            matches!(kind, MatchArmsKind::Match) && !arms_independent && !joins_arm_types;
 
         let mut branches = Vec::new();
         let new_arms = arms
@@ -441,19 +437,18 @@ impl InferCtx<'_> {
 
                     let new_guard = a.guard.map(|guard| Box::new(this.infer_condition(*guard)));
 
-                    let arm_ty = needs_reconciliation.then(|| this.new_type_var());
+                    let arm_ty = joins_arm_types.then(|| this.new_type_var());
                     let position = match &arm_ty {
                         _ if arms_independent => Position::Statement,
                         Some(arm_ty) => Position::Value(arm_ty),
                         None => Position::Value(&result_ty),
                     };
-                    // Arm body is a tail-like context where Never calls are valid.
                     let new_expression = if frame_match_arm {
                         let expectation = Expectation {
                             role: ExpectationRole::MatchArm,
                             span: a.expression.get_span(),
                             expected_ty: result_ty.clone(),
-                            value_context: None,
+                            write_context: None,
                         };
                         this.with_expectation(expectation, |this| {
                             this.infer_root_expression(*a.expression, position)
@@ -483,14 +478,11 @@ impl InferCtx<'_> {
             && new_arms
                 .iter()
                 .all(|arm| arm.expression.diverges().is_some());
-        if needs_reconciliation && every_arm_exits {
+        if joins_arm_types && every_arm_exits {
             self.unify(&result_ty, &Type::Never, &span);
-        } else if needs_reconciliation {
-            self.reconcile_and_unify(&result_ty, &branches, &span);
+        } else if joins_arm_types {
+            self.unify_joined_branches(&result_ty, &branches, &span);
         } else if is_statement && let Some(first_arm) = new_arms.first() {
-            // In statement position, set the match's type from the first arm so the
-            // expression still has a well-defined type for inspection, even though
-            // arms are not required to agree.
             let first_ty = first_arm.expression.get_type();
             let _ = self.try_unify(&result_ty, &first_ty, &span);
         }

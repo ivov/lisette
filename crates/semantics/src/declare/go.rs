@@ -17,10 +17,7 @@ pub trait GoPackageLoader<'a> {
 }
 
 impl Declarer<'_> {
-    /// Register a Go package (stdlib or third-party). Unlike regular packages,
-    /// Go packages export everything as public and do not put their own package
-    /// in scope (no self-references like `MyPackage.Type`).
-    pub fn parse_and_register_go_package(
+    pub fn parse_and_declare_go_package(
         &mut self,
         store: &mut Store,
         package_id: &str,
@@ -94,7 +91,7 @@ impl Declarer<'_> {
 
                 match locator.find_typedef_content(go_pkg) {
                     deps::TypedefLocatorResult::Found { content, origin } => {
-                        self.parse_and_register_go_package(
+                        self.parse_and_declare_go_package(
                             store,
                             &import_package_id,
                             GoTypedef {
@@ -107,7 +104,7 @@ impl Declarer<'_> {
                     }
                     other => {
                         let typedef_sink = LocalSink::new();
-                        emit_for_locator_result(
+                        report_unless_found(
                             &other,
                             &GoImportSite {
                                 go_pkg,
@@ -141,7 +138,7 @@ impl Declarer<'_> {
             .unsupported_go_symbols = unsupported_go_symbols;
         store.store_file(file);
 
-        let _typedef = self.register_package(store, package_id, PackageSource::GoTypedef);
+        let _typedef = self.declare_package(store, package_id, PackageSource::GoTypedef);
     }
 }
 

@@ -56,7 +56,6 @@ fn is_literal_operation(expression: &Expression) -> bool {
     }
 }
 
-/// Literal kinds for type adaptation purposes.
 pub(super) enum LiteralKind {
     Integer,
     IntegerExpression,
@@ -138,7 +137,7 @@ fn literal_arithmetic_kind(expression: &Expression) -> Option<LiteralArithmeticK
     }
 }
 
-pub(super) fn is_literal_operand(expression: &Expression) -> bool {
+pub(super) fn is_numeric_constant_operand(expression: &Expression) -> bool {
     folds_to_integer(expression)
         || literal_arithmetic_kind(expression)
             .is_some_and(|kind| kind > LiteralArithmeticKind::Integer)
@@ -148,7 +147,6 @@ fn is_literal_arithmetic_operator(operator: BinaryOperator) -> bool {
     matches!(operator, Addition | Subtraction | Multiplication | Division)
 }
 
-/// `x * 2i` with a float `x` emits as `complex(0, x * 2)`.
 pub(super) fn scaled_imaginary(
     operator: &BinaryOperator,
     operands: &BinaryOperands<'_>,
@@ -169,7 +167,6 @@ pub(super) fn scaled_imaginary(
     }
 }
 
-/// Go never types a shifted value from its count.
 pub(super) fn operand_literal_kind(operator: BinaryOperator, operand: &Expression) -> LiteralKind {
     match literal_kind(operand) {
         LiteralKind::IntegerExpression if matches!(operator, ShiftLeft | ShiftRight) => {
@@ -217,7 +214,6 @@ impl InferCtx<'_> {
     pub(crate) fn adapts_as_constant(&self, expression: &Expression, expected_ty: &Type) -> bool {
         let is_operation = match expression {
             Expression::Binary { .. } => true,
-            // A negated literal keeps the range check that `-128` needs.
             Expression::Unary {
                 operator: Negative,
                 expression: operand,

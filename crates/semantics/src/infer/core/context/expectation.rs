@@ -6,7 +6,7 @@ pub(crate) struct Expectation {
     pub(crate) role: ExpectationRole,
     pub(crate) span: Span,
     pub(crate) expected_ty: Type,
-    pub(crate) value_context: Option<diagnostics::infer::WriteContext>,
+    pub(crate) write_context: Option<diagnostics::infer::WriteContext>,
 }
 
 #[derive(Debug, Clone)]

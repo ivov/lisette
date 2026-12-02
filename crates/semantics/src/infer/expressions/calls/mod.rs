@@ -2,11 +2,11 @@ use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::infer::expressions::call_effects::CallKind;
 use crate::infer::expressions::calls::arrays::ArrayFromCall;
 use crate::infer::expressions::calls::callee_type::{CallSignature, VariadicParameter};
-use crate::infer::expressions::calls::constructors::PseudoConstructorCall;
+use crate::infer::expressions::calls::constructors::MissingConstructorCall;
 use crate::infer::expressions::calls::conversions::TypeConversionCall;
 use crate::infer::rules::callee::{self, TypeConversion, callee_label};
-use crate::infer::rules::names::phantom_type_params;
-use crate::model::facts::deferred::{GenericCallCheck, SliceMakeCheck};
+use crate::infer::rules::names::uninferable_type_params;
+use crate::model::facts::obligations::{GenericCallObligation, SliceMakeObligation};
 use crate::task::EnvResolve;
 use crate::types::relate;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span, UnaryOperator};
@@ -17,7 +17,7 @@ use syntax::program::{
 use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type, unqualified_name};
 
 use crate::infer::core::context::{InferCtx, UseContext};
-use crate::task::scopes::DeferredMapKeyCheck;
+use crate::task::scopes::MapKeyObligation;
 
 mod arrays;
 mod callee_type;
@@ -32,7 +32,7 @@ struct QualifiedCall<'a> {
     span: Span,
 }
 
-enum DeferredCallCheckTarget {
+enum CallObligationKind {
     GenericCall,
     SliceMake,
 }
@@ -56,7 +56,7 @@ impl InferCtx<'_> {
             .iter()
             .map(|e| e.get_type().resolve_in(&self.env))
             .collect();
-        let generic_params = self.get_generic_param_names(callee_expression);
+        let type_param_names = self.type_param_names_of(callee_expression);
         let names_a_method = matches!(
             callee_expression.unwrap_parens(),
             Expression::DotAccess {
@@ -79,7 +79,7 @@ impl InferCtx<'_> {
         self.sink.push(diagnostics::infer::arity_mismatch(
             &expected,
             &actual,
-            &generic_params,
+            &type_param_names,
             is_constructor,
             variant_hint.as_deref(),
             *span,
@@ -106,11 +106,7 @@ impl InferCtx<'_> {
             })
     }
 
-    pub(super) fn infer_function_call(
-        &mut self,
-        call: Expression,
-        expected_ty: &Type,
-    ) -> Expression {
+    pub(super) fn infer_call(&mut self, call: Expression, expected_ty: &Type) -> Expression {
         let Expression::Call {
             expression,
             args,
@@ -120,7 +116,7 @@ impl InferCtx<'_> {
             ..
         } = call
         else {
-            unreachable!("infer_function_call called with non-Call expression");
+            unreachable!("infer_call called with non-Call expression");
         };
         let type_args = type_arguments.into_annotations();
         let callee_path = expression.unwrap_parens().as_dotted_path().filter(|path| {
@@ -133,8 +129,6 @@ impl InferCtx<'_> {
             })
         });
 
-        // `Array.new` and `Array.from` have no prelude signature (no const
-        // generics), so resolve them inline.
         if callee_path.as_deref() == Some("Array.new") {
             return self.infer_array_new_call(&expression, args, type_args, span, expected_ty);
         }
@@ -151,15 +145,15 @@ impl InferCtx<'_> {
             );
         }
 
-        let pseudo_constructor_diagnostic = match callee_path.as_deref() {
+        let missing_constructor_diagnostic = match callee_path.as_deref() {
             Some("Map.make") => Some(diagnostics::infer::map_no_make_constructor(span)),
             Some("Channel.make") => Some(diagnostics::infer::channel_no_make_constructor(span)),
             _ => None,
         };
-        if let Some(diagnostic) = pseudo_constructor_diagnostic {
-            return self.reject_pseudo_constructor(
+        if let Some(diagnostic) = missing_constructor_diagnostic {
+            return self.reject_missing_constructor(
                 diagnostic,
-                PseudoConstructorCall {
+                MissingConstructorCall {
                     expression,
                     args,
                     spread,
@@ -188,7 +182,7 @@ impl InferCtx<'_> {
         });
         let writable_receiver = self.writable_receiver_place(&callee_expression);
 
-        let forall_ty = self.resolve_callee_forall_type(&callee_expression, &type_args);
+        let forall_ty = self.callee_type_for_instantiation(&callee_expression, &type_args);
         let (callee_ty, type_arguments) =
             self.instantiate_callee_type(&forall_ty, &type_args, &callee_expression, &span);
 
@@ -214,7 +208,7 @@ impl InferCtx<'_> {
             variadic,
             return_type: return_ty,
             bounds,
-        } = self.extract_call_signature(callee_ty, &args, &callee_expression);
+        } = self.infer_call_signature(callee_ty, &args, &callee_expression);
 
         if self.is_generic_callee(&callee_expression) && !expected_ty.is_ignored() {
             let resolved_expected = expected_ty.resolve_in(&self.env);
@@ -230,7 +224,7 @@ impl InferCtx<'_> {
         let call_kind = self.classify_call(&callee_expression);
 
         let substring_range_idx =
-            self.substring_carve_out_param_idx(call_kind, &callee_expression, &parameters);
+            self.substring_range_parameter_index(call_kind, &callee_expression, &parameters);
         let variadic_start = variadic.as_ref().map(|variadic| variadic.first_index);
         let new_args = if let Some(idx) = substring_range_idx {
             let mut adjusted = parameters.clone();
@@ -264,7 +258,7 @@ impl InferCtx<'_> {
         if let Some(idx) = substring_range_idx
             && let Some(arg) = new_args.get(idx)
         {
-            self.validate_substring_range_arg(arg);
+            self.infer_substring_range_arg(arg);
         }
 
         let callee_is_unresolved = callee_expression
@@ -277,29 +271,29 @@ impl InferCtx<'_> {
         });
 
         let return_ty = if call_kind == CallKind::TupleStructConstructor {
-            let grant = self.tuple_struct_construction_grants_write(&parameters, &new_args);
-            if self.record_construction_grant(span, grant) {
+            let grant = self.tuple_struct_construction_grant(&parameters, &new_args);
+            if self.apply_construction_grant(span, grant) {
                 return_ty.resolve_in(&self.env).make_writable()
             } else {
                 return_ty
             }
-        } else if self.constructor_call_grants_write(&callee_expression, &parameters) {
+        } else if self.variant_constructor_grants_write(&callee_expression, &parameters) {
             return_ty.resolve_in(&self.env).make_writable()
         } else if let Some(promoted) =
-            self.native_clone_promotion(call_kind, &callee_expression, &new_args)
+            self.writable_native_clone_type(call_kind, &callee_expression, &new_args)
         {
             promoted
         } else {
             return_ty
         };
 
-        let resolved_expected = self.peel_resolved(expected_ty);
+        let resolved_expected = self.unaliased_resolved(expected_ty);
         let expected_is_map = matches!(
             resolved_expected.as_compound(),
             Some((CompoundKind::Map, _))
         );
         self.unify(expected_ty, &return_ty, &span);
-        self.unify_trait_bounds(
+        self.check_call_bounds(
             &bounds,
             &callee_expression,
             callee_path.as_deref(),
@@ -307,7 +301,7 @@ impl InferCtx<'_> {
             &span,
         );
 
-        let resolved_return = self.peel_resolved(&return_ty);
+        let resolved_return = self.unaliased_resolved(&return_ty);
         if let Some((CompoundKind::Map, arguments)) = resolved_return.as_compound()
             && let Some(key) = arguments.first()
         {
@@ -318,38 +312,30 @@ impl InferCtx<'_> {
                     | CallKind::NativeMethodIdentifier(NativeTypeKind::Map)
             ) && !expected_is_map
             {
-                DeferredMapKeyCheck::Comparable {
+                MapKeyObligation::Comparable {
                     key: key.clone(),
                     span,
                 }
             } else {
-                DeferredMapKeyCheck::Bounds {
+                MapKeyObligation::Bounds {
                     key: key.clone(),
                     span,
                 }
             };
-            self.scopes.defer_map_key_check(check);
+            self.scopes.record_map_key_obligation(check);
         }
 
-        self.mark_native_mutating_call(&callee_expression);
-        self.check_native_equality_ufcs(&callee_expression, &new_args);
+        self.mark_receiver_mutated_by_native_call(&callee_expression);
+        self.check_native_equality_by_type_path(&callee_expression, &new_args);
 
-        // Nothing below unifies, so one resolution answers both checks on the callee.
         let declared_callee_ty = self.declared_callee_type(&callee_expression);
         let return_check_recorded = matches!(declared_callee_ty, Type::Forall { .. })
             && type_args.is_empty()
             && !self.is_enum_type(store, &resolved_return);
         if return_check_recorded {
-            self.record_generic_call_check(
-                return_ty.clone(),
-                span,
-                DeferredCallCheckTarget::GenericCall,
-            );
+            self.record_call_obligation(return_ty.clone(), span, CallObligationKind::GenericCall);
         }
 
-        // A zero-variadic-arg call can't infer its `VarArgs<T>` parameter from args.
-        // Record the element type; the deferred pass rejects it only if it stays
-        // unbound. Skip when the return-type check above already records it.
         if type_args.is_empty()
             && new_spread.is_none()
             && let Some(variadic) = &variadic
@@ -358,25 +344,24 @@ impl InferCtx<'_> {
             let already_covered = return_check_recorded
                 && resolved_return.contains_type(&variadic.parameter.ty.resolve_in(&self.env));
             if !already_covered {
-                self.record_generic_call_check(
+                self.record_call_obligation(
                     variadic.parameter.ty.clone(),
                     span,
-                    DeferredCallCheckTarget::GenericCall,
+                    CallObligationKind::GenericCall,
                 );
             }
         }
 
-        if type_args.is_empty() && !phantom_type_params(&declared_callee_ty).is_empty() {
+        if type_args.is_empty() && !uninferable_type_params(&declared_callee_ty).is_empty() {
             self.sink
                 .push(diagnostics::infer::cannot_infer_type_argument(span));
         }
 
-        // Widen to the expected interface container for codegen, only when the return is the same container.
         let call_ty = if !expected_ty.is_variable()
             && relate::same_definition(&resolved_expected, &resolved_return)
             && self
                 .declarer()
-                .is_generic_container_with_interface(store, expected_ty)
+                .wraps_interface_or_go_type(store, expected_ty)
         {
             expected_ty.clone()
         } else {
@@ -384,17 +369,13 @@ impl InferCtx<'_> {
         };
 
         if call_kind == CallKind::AssertType {
-            self.check_assert_type_permission(&return_ty, span);
+            self.check_assert_type_target(&return_ty, span);
             self.check_assert_type_has_values(&return_ty, span);
             self.check_redundant_assert_type(&return_ty, &new_args, span);
         }
 
         if callee_path.as_deref() == Some("Slice.make") {
-            self.record_generic_call_check(
-                call_ty.clone(),
-                span,
-                DeferredCallCheckTarget::SliceMake,
-            );
+            self.record_call_obligation(call_ty.clone(), span, CallObligationKind::SliceMake);
         }
 
         self.check_negative_size_literal(
@@ -466,7 +447,7 @@ impl InferCtx<'_> {
         };
         self.attempt(|this| {
             let (inferred, reported) =
-                this.tracking_diagnostics(|this| this.infer_function_call(call, expected_ty));
+                this.tracking_diagnostics(|this| this.infer_call(call, expected_ty));
             (!reported && calls_method_as_written(&inferred, &definition, receiver))
                 .then_some(inferred)
         })
@@ -520,11 +501,11 @@ impl InferCtx<'_> {
                 }
                 let param_ty = variadic.parameter.ty.resolve_in(&self.env);
                 if !variadic.writable && param_ty.is_writable() {
-                    let actual = self.peel_resolved(&inferred.get_type());
+                    let actual = self.unaliased_resolved(&inferred.get_type());
                     let element_writable = actual
                         .get_type_params()
                         .and_then(|params| params.first().cloned())
-                        .is_some_and(|element| self.peel_resolved(&element).is_writable());
+                        .is_some_and(|element| self.unaliased_resolved(&element).is_writable());
                     if !element_writable && !actual.is_error() {
                         self.sink.push(diagnostics::infer::spread_needs_writable(
                             &param_ty.to_string(),
@@ -550,19 +531,20 @@ impl InferCtx<'_> {
         }
     }
 
-    fn record_generic_call_check(&mut self, ty: Type, span: Span, target: DeferredCallCheckTarget) {
+    fn record_call_obligation(&mut self, ty: Type, span: Span, target: CallObligationKind) {
         let package_id = self.cursor.package_id().to_string();
         match target {
-            DeferredCallCheckTarget::GenericCall => {
-                self.facts.defer_generic_call(GenericCallCheck {
-                    ty,
-                    span,
-                    package_id,
-                });
+            CallObligationKind::GenericCall => {
+                self.facts
+                    .add_generic_call_obligation(GenericCallObligation {
+                        ty,
+                        span,
+                        package_id,
+                    });
             }
-            DeferredCallCheckTarget::SliceMake => {
+            CallObligationKind::SliceMake => {
                 let param_bounds = self.visible_parameter_bounds();
-                self.facts.defer_slice_make(SliceMakeCheck {
+                self.facts.add_slice_make_obligation(SliceMakeObligation {
                     ty,
                     span,
                     package_id,
@@ -591,13 +573,13 @@ impl InferCtx<'_> {
                 if variadic_start.is_some_and(|start| i >= start) {
                     return self.with_value_context(|s| s.infer_expression(arg, &expected_ty));
                 }
-                let resolved_expected = self.peel_resolved(&expected_ty);
+                let resolved_expected = self.unaliased_resolved(&expected_ty);
                 if resolved_expected.is_writable()
                     && let Some(name) = arg.get_var_name()
                     && self
                         .scopes
                         .lookup_binding_id(&name)
-                        .and_then(|id| self.binding_inference.get(&id))
+                        .and_then(|id| self.binding_mut_facts.get(&id))
                         .and_then(|binding| binding.as_let())
                         .is_some_and(|inference| inference.mutability.was_demoted())
                 {
@@ -620,9 +602,9 @@ impl InferCtx<'_> {
                     },
                     span: arg.get_span(),
                     expected_ty: expected_ty.clone(),
-                    value_context: resolved_expected
+                    write_context: resolved_expected
                         .is_writable()
-                        .then(|| self.value_context(&arg))
+                        .then(|| self.value_write_context(&arg))
                         .flatten(),
                 };
                 self.with_expectation(expectation, |s| {
@@ -632,7 +614,6 @@ impl InferCtx<'_> {
             .collect()
     }
 
-    /// Suggests postfix `f(xs...)` when a `..xs` range arg lands against a variadic callee.
     fn check_range_to_for_variadic(
         &mut self,
         args: &[Expression],

@@ -8,7 +8,7 @@ use syntax::program::{
 use syntax::types::{SubstitutionMap, Symbol, Type, build_substitution_map};
 
 use crate::infer::core::context::InferCtx;
-use crate::model::facts::deferred::ValueUseObligation;
+use crate::model::facts::obligations::ValueUseObligation;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::types::promotion;
@@ -75,7 +75,7 @@ impl InferCtx<'_> {
         });
     }
 
-    pub(crate) fn record_obligation(
+    pub(crate) fn record_value_use_with_source(
         &mut self,
         key: ValueUseKey,
         source: Type,
@@ -90,7 +90,6 @@ impl InferCtx<'_> {
         });
     }
 
-    /// Record what `callee` runs, with the type arguments it is instantiated with.
     pub(crate) fn record_callee(
         &mut self,
         callee: &Expression,
@@ -126,19 +125,17 @@ impl InferCtx<'_> {
         );
     }
 
-    /// Record that the receiver of a method call changes its reference.
-    pub(crate) fn record_receiver_change(
+    pub(crate) fn record_receiver_coercion(
         &mut self,
         receiver: &Expression,
         change: Option<ReceiverCoercion>,
     ) {
         if let Some(change) = change {
             self.facts
-                .add_receiver_change(ValueUseKey::value(receiver), change);
+                .add_receiver_coercion(ValueUseKey::value(receiver), change);
         }
     }
 
-    /// Run `f`, and take the conformances it selected that no nested value use took.
     pub(crate) fn selecting_witnesses<T>(
         &mut self,
         f: impl FnOnce(&mut Self) -> T,
@@ -149,7 +146,6 @@ impl InferCtx<'_> {
         (result, witnesses)
     }
 
-    /// Give the conformances that a later join selected to the value uses of one arm.
     pub(crate) fn attach_witnesses(
         &mut self,
         values: &[ValueUseKey],
@@ -191,7 +187,7 @@ pub(crate) fn supplying_interface_method(
     if !store.is_interface(&receiver_ty) && !promotion::has_direct_embed(store, &receiver_ty) {
         return None;
     }
-    let promotion::Resolution::Found(supplier) =
+    let promotion::SelectorResolution::Found(supplier) =
         promotion::resolve_selector(store, &receiver_ty, member)
     else {
         return None;
@@ -205,11 +201,10 @@ pub(crate) fn supplying_interface_method(
     .map(Box::new)
 }
 
-/// `definition` with an aliased owner type replaced by the type it names.
 pub(crate) fn unaliased_callee(store: &Store, name: CalleeName) -> CalleeName {
     match name {
         CalleeName::Definition(definition) => {
-            CalleeName::Definition(unaliased_owner(store, &definition))
+            CalleeName::Definition(unaliased_definition_name(store, &definition))
         }
         CalleeName::Method(method) => CalleeName::Method(MethodName {
             owner: unaliased_type(store, method.owner),
@@ -222,7 +217,7 @@ pub(super) fn unaliased_type(store: &Store, id: Symbol) -> Symbol {
     store.unaliased_name(&id).unwrap_or(id)
 }
 
-pub(super) fn unaliased_owner(store: &Store, definition: &str) -> Symbol {
+pub(super) fn unaliased_definition_name(store: &Store, definition: &str) -> Symbol {
     if let Some(Definition {
         body: DefinitionBody::TypeAlias { .. },
         ..
@@ -237,7 +232,6 @@ pub(super) fn unaliased_owner(store: &Store, definition: &str) -> Symbol {
     unaliased_type(store, Symbol::from_raw(owner)).with_segment(member)
 }
 
-/// Whether the method `definition` lists its receiver as its first parameter, which interface methods do not.
 pub(super) fn declares_receiver(store: &Store, method: &MethodName) -> bool {
     let (owner, member) = (method.owner.as_str(), method.name.as_str());
     store.get_definition(owner).is_some_and(|declaration| {

@@ -6,7 +6,7 @@ use syntax::types::{FunctionParameter, Symbol, Type, TypeList};
 
 fn load_test_cache(
     package_id: &str,
-    full_hash: u64,
+    all_files_hash: u64,
     dep_hashes: &FxHashMap<String, u64>,
     artifact_hash: Option<u64>,
     root: &Path,
@@ -17,13 +17,13 @@ fn load_test_cache(
             package_id: package_id.into(),
             key: CacheKey::new(CacheKeyInputs {
                 target,
-                sources: full_hash,
+                sources: all_files_hash,
                 dependencies: dep_hashes.clone(),
-                third_party_typedefs: String::new(),
+                third_party_typedef_stamp: String::new(),
                 diagnostic_mode: DiagnosticMode::default(),
             }),
             artifact_hash: artifact_hash.unwrap_or_default(),
-            go_method_context: 0,
+            go_method_check_hash: 0,
         },
         root,
         target,
@@ -68,7 +68,7 @@ fn generic_struct_definition(visibility: Visibility, file_id: u32) -> Definition
 }
 
 #[test]
-fn test_hash_package_sources_deterministic() {
+fn hash_package_sources_ignores_file_order() {
     let first = ("a.lis", "fn foo() {}");
     let second = ("b.lis", "fn bar() {}");
 
@@ -92,8 +92,14 @@ fn production_hash_ignores_test_edits_but_full_hash_does_not() {
     let test_a = ("core.test.lis", "fn t() {}");
     let test_b = ("core.test.lis", "fn t() { add() }");
 
-    let (production_a, full_a) = hash_package_source_pair([production, test_a].into_iter());
-    let (production_b, full_b) = hash_package_source_pair([production, test_b].into_iter());
+    let PackageSourceHashes {
+        production: production_a,
+        all_files: all_files_a,
+    } = package_source_hashes([production, test_a].into_iter());
+    let PackageSourceHashes {
+        production: production_b,
+        all_files: all_files_b,
+    } = package_source_hashes([production, test_b].into_iter());
     assert_eq!(
         production_a, production_b,
         "editing a test file must not change the production hash"
@@ -107,7 +113,7 @@ fn production_hash_ignores_test_edits_but_full_hash_does_not() {
     );
 
     assert_ne!(
-        full_a, full_b,
+        all_files_a, all_files_b,
         "editing a test file must change the package's own full hash"
     );
 }
@@ -145,7 +151,7 @@ fn test_key(sources: u64, dependencies: FxHashMap<String, u64>) -> CacheKey {
         target: Target::host(),
         sources,
         dependencies,
-        third_party_typedefs: String::new(),
+        third_party_typedef_stamp: String::new(),
         diagnostic_mode: DiagnosticMode::default(),
     })
 }
@@ -196,17 +202,17 @@ fn cache_key_checks_target() {
         target: Target::new("plan9", "386"),
         sources: 100,
         dependencies: FxHashMap::default(),
-        third_party_typedefs: String::new(),
+        third_party_typedef_stamp: String::new(),
         diagnostic_mode: DiagnosticMode::default(),
     });
     assert_ne!(host, cross);
 }
 
 #[test]
-fn cache_key_checks_third_party_typedefs() {
+fn cache_key_checks_third_party_typedef_stamp() {
     let before = test_key(100, FxHashMap::default());
     let after = CacheKey {
-        third_party_typedefs: "other".into(),
+        third_party_typedef_stamp: "other".into(),
         ..before.clone()
     };
     assert_ne!(before, after);
@@ -232,7 +238,7 @@ fn try_load_cache_keeps_the_file_on_a_mode_only_mismatch() {
         files: vec![],
         definitions: FxHashMap::default(),
         emit_stamp: None,
-        go_method_context: 0,
+        go_method_check_hash: 0,
     };
     interface.key.diagnostic_mode = DiagnosticMode::new(CompilePhase::Check, ProjectKind::Library);
     let path = cache_path(root, "greet", target);
@@ -314,7 +320,7 @@ fn build_cached_package_preserves_constant_kind() {
         files: vec![],
         definitions,
         emit_stamp: None,
-        go_method_context: 0,
+        go_method_check_hash: 0,
     };
 
     let built = build_cached_package(
@@ -538,7 +544,7 @@ fn hash_package_sources_independent_of_display_path() {
 }
 
 #[test]
-fn cache_file_purity_no_src_prefix() {
+fn cached_file_has_no_src_prefix() {
     let cached = CachedFile {
         name: "greet.lis".to_string(),
         source: "pub fn x() -> int { 1 }".to_string(),
@@ -570,7 +576,7 @@ fn apply_emit_stamps_round_trip() {
         files: vec![],
         definitions: FxHashMap::default(),
         emit_stamp: None,
-        go_method_context: 0,
+        go_method_check_hash: 0,
     };
     let path = cache_path(root, "greet", target);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -631,7 +637,7 @@ fn clear_emit_stamps_touches_one_target_only() {
             files: vec![],
             definitions: FxHashMap::default(),
             emit_stamp: Some(7),
-            go_method_context: 0,
+            go_method_check_hash: 0,
         };
         let path = cache_path(root, "greet", target);
         disk::write(&path, &interface).unwrap();
@@ -670,7 +676,7 @@ fn semantic_cache_accepts_unstamped_artifacts() {
         }],
         definitions: FxHashMap::default(),
         emit_stamp: None,
-        go_method_context: 0,
+        go_method_check_hash: 0,
     };
     let path = cache_path(root, "greet", target);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -712,7 +718,7 @@ fn semantic_cache_keeps_interface_after_sourcemap_invalidation() {
         }],
         definitions: FxHashMap::default(),
         emit_stamp: Some(artifact_hash),
-        go_method_context: 0,
+        go_method_check_hash: 0,
     };
     let path = cache_path(root, "greet", target);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -773,7 +779,7 @@ fn diagnostic_cache_remaps_all_labels_and_fix_edits() {
         package_id: "example".into(),
         artifact_hash: 1,
         key: test_key(2, FxHashMap::default()),
-        go_method_context: 0,
+        go_method_check_hash: 0,
     };
     save_package_cache(
         &compiled,
@@ -819,7 +825,7 @@ fn diagnostic_cache_rejects_foreign_files() {
         package_id: "example".into(),
         artifact_hash: 1,
         key: test_key(2, FxHashMap::default()),
-        go_method_context: 0,
+        go_method_check_hash: 0,
     };
     let foreign = diagnostics::lint::unused_mut(&Span::new(37, 0, 1))
         .with_span_label(&Span::new(90, 0, 1), "outside package");

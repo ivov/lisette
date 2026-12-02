@@ -14,11 +14,11 @@ pub(crate) fn evaluate_package_constants(store: &mut Store, package_id: &str) {
         .values()
         .flat_map(|file| &file.items)
         .collect();
-    let pending = pending_constants(store, package_id, items);
-    settle(store, package_id, pending);
+    let unevaluated = unevaluated_constants(store, package_id, items);
+    evaluate_until_stable(store, package_id, unevaluated);
 }
 
-fn pending_constants(
+fn unevaluated_constants(
     store: &Store,
     package_id: &str,
     items: Vec<&Expression>,
@@ -44,25 +44,29 @@ fn pending_constants(
         .collect()
 }
 
-fn settle(store: &mut Store, package_id: &str, mut pending: Vec<(Symbol, Expression)>) {
+fn evaluate_until_stable(
+    store: &mut Store,
+    package_id: &str,
+    mut unevaluated: Vec<(Symbol, Expression)>,
+) {
     loop {
-        let mut settled = Vec::new();
-        pending.retain(
-            |(name, initializer)| match value_in_own_type(store, name, initializer) {
+        let mut evaluated = Vec::new();
+        unevaluated.retain(|(name, initializer)| {
+            match value_in_own_type(store, name, initializer) {
                 Some(value) => {
-                    settled.push((name.clone(), value));
+                    evaluated.push((name.clone(), value));
                     false
                 }
                 None => true,
-            },
-        );
-        if settled.is_empty() {
+            }
+        });
+        if evaluated.is_empty() {
             return;
         }
         let Some(package) = store.edit_package(package_id) else {
             return;
         };
-        for (name, value) in settled {
+        for (name, value) in evaluated {
             if let Some(Definition {
                 body: DefinitionBody::Value { kind, .. },
                 ..

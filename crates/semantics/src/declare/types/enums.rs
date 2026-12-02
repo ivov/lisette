@@ -20,7 +20,7 @@ struct EnumFieldSlot<'a> {
 }
 
 impl Declarer<'_> {
-    pub(crate) fn populate_enum(&mut self, store: &mut Store, expression: &mut Expression) {
+    pub(crate) fn declare_enum(&mut self, store: &mut Store, expression: &mut Expression) {
         let Expression::Enum {
             name,
             name_span,
@@ -32,7 +32,7 @@ impl Declarer<'_> {
             ..
         } = expression
         else {
-            unreachable!("populate_enum called with non-Enum expression");
+            unreachable!("declare_enum called with non-Enum expression");
         };
         let attributes = collect_enum_attributes(attributes);
         let qualified_name = self.qualify_name(name);
@@ -42,8 +42,8 @@ impl Declarer<'_> {
             .clone();
 
         let (generics, new_variants) = self.with_scope(|this| {
-            this.put_in_scope(generics);
-            this.resolve_generic_bounds(&*store, generics, span);
+            this.put_type_parameters_in_scope(generics);
+            this.convert_generic_bounds(&*store, generics, span);
             let new_variants: Vec<_> = variants
                 .iter()
                 .map(|variant| this.resolve_enum_variant_fields(&*store, variant, span))
@@ -51,7 +51,7 @@ impl Declarer<'_> {
             (generics.clone(), new_variants)
         });
 
-        self.check_enum_field_slot_collisions(name, &new_variants);
+        self.check_enum_field_slot_type_conflicts(name, &new_variants);
 
         let default_variant = self.resolve_default_variant(&*store, &new_variants);
 
@@ -86,8 +86,7 @@ impl Declarer<'_> {
         );
     }
 
-    /// Runs after `normalize_registered_component_types`.
-    pub(crate) fn derive_enum_constructor_values(
+    pub(crate) fn declare_enum_variant_constructors(
         &mut self,
         store: &mut Store,
         items: &[Expression],
@@ -122,7 +121,7 @@ impl Declarer<'_> {
             });
 
             for variant in &variants {
-                self.add_enum_variant_to_scope(
+                self.put_enum_variant_in_scope(
                     variant,
                     name,
                     &enum_ty,
@@ -186,8 +185,7 @@ impl Declarer<'_> {
         }
     }
 
-    /// Emit's layout dedupes by Go name, so a survivor would take the first type.
-    fn check_enum_field_slot_collisions(&mut self, name: &str, variants: &[EnumVariant]) {
+    fn check_enum_field_slot_type_conflicts(&mut self, name: &str, variants: &[EnumVariant]) {
         if self.cursor.package_id() == PRELUDE_PACKAGE_ID {
             return;
         }
@@ -259,7 +257,7 @@ impl Declarer<'_> {
         store: &Store,
         variants: &[EnumVariant],
     ) -> Option<usize> {
-        let in_typedef = self.is_d_lis(store);
+        let in_typedef_file = self.in_typedef_file(store);
         let mut marked: Option<(usize, Span)> = None;
         for (index, variant) in variants.iter().enumerate() {
             for attribute in variant
@@ -273,7 +271,7 @@ impl Declarer<'_> {
                             &attribute.span,
                         ));
                 }
-                if in_typedef {
+                if in_typedef_file {
                     self.sink
                         .push(diagnostics::attribute::default_variant_in_typedef(
                             &attribute.span,
@@ -349,7 +347,7 @@ impl Declarer<'_> {
             .collect()
     }
 
-    fn add_enum_variant_to_scope(
+    fn put_enum_variant_in_scope(
         &mut self,
         variant: &EnumVariant,
         enum_name: &str,

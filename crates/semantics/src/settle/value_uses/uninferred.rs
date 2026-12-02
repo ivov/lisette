@@ -1,4 +1,4 @@
-use crate::settle::value_uses::Finalizer;
+use crate::settle::value_uses::ValueUseChecker;
 use syntax::ast::Span;
 use syntax::types::{Type, TypeVarId};
 
@@ -14,24 +14,25 @@ pub(super) enum UninferredKind {
     Value,
 }
 
-fn collect_variables(ty: &Type, variables: &mut Vec<TypeVarId>) {
+fn collect_all_variables(ty: &Type, variables: &mut Vec<TypeVarId>) {
     if let Type::Var { id, .. } = ty {
         variables.push(*id);
     }
     for child in ty.children() {
-        collect_variables(child, variables);
+        collect_all_variables(child, variables);
     }
 }
 
-/// Whether `ty` holds an inference variable that inference left unsolved, or a type that never entered inference.
-/// An instantiated type parameter that no use constrains is an unconstrained type argument instead.
-pub(super) fn is_unresolved(ty: &Type) -> bool {
+pub(super) fn has_unhinted_variable_or_uninferred(ty: &Type) -> bool {
     matches!(ty, Type::Var { hint: None, .. } | Type::Uninferred)
-        || ty.children().into_iter().any(is_unresolved)
+        || ty
+            .children()
+            .into_iter()
+            .any(has_unhinted_variable_or_uninferred)
 }
 
-impl Finalizer<'_> {
-    pub(super) fn not_inferred(
+impl ValueUseChecker<'_> {
+    pub(super) fn collect_uninferred(
         &mut self,
         span: Span,
         ty: &Type,
@@ -39,14 +40,14 @@ impl Finalizer<'_> {
         reason: &'static str,
     ) {
         let mut variables = Vec::new();
-        collect_variables(ty, &mut variables);
+        collect_all_variables(ty, &mut variables);
         if !variables.is_empty() {
             self.uninferred.push(Uninferred {
                 span,
                 variables,
                 kind,
             });
-        } else if is_unresolved(ty) {
+        } else if has_unhinted_variable_or_uninferred(ty) {
             self.fail(span, reason);
         }
     }

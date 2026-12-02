@@ -1,11 +1,12 @@
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use syntax::ast::{Expression, FormatStringPart, Literal, Span};
+use syntax::constant::ConstantSource;
 use syntax::lex::interpolation_holes;
 use syntax::types::{CompoundKind, SimpleKind, Type};
 
 use crate::infer::core::context::InferCtx;
-use crate::model::facts::deferred::EmptyLiteralCheck;
+use crate::model::facts::obligations::EmptySliceLiteralObligation;
 
 impl InferCtx<'_> {
     pub(super) fn infer_literal(
@@ -18,7 +19,7 @@ impl InferCtx<'_> {
         let (literal, ty) = match literal {
             Literal::Boolean(boolean) => {
                 let resolved = expected_ty.resolve_in(&self.env);
-                let ty = if adapts_to_named_type(&resolved, store, SimpleKind::Bool) {
+                let ty = if is_newtype_of(&resolved, store, SimpleKind::Bool) {
                     resolved.clone()
                 } else {
                     let bool_ty = Type::bool();
@@ -82,7 +83,7 @@ impl InferCtx<'_> {
 
             Literal::String { value, raw } => {
                 let resolved = expected_ty.resolve_in(&self.env);
-                let ty = if adapts_to_named_type(&resolved, store, SimpleKind::String) {
+                let ty = if is_newtype_of(&resolved, store, SimpleKind::String) {
                     resolved.clone()
                 } else {
                     let string_ty = Type::string();
@@ -116,7 +117,7 @@ impl InferCtx<'_> {
             }
 
             Literal::Slice(elements) => {
-                let resolved = self.peel_resolved(expected_ty);
+                let resolved = self.unaliased_resolved(expected_ty);
                 let element_expected_ty = if let Type::Array { length, element } = &resolved {
                     if elements.len() as u64 != *length {
                         self.sink
@@ -146,17 +147,17 @@ impl InferCtx<'_> {
                 let ty = if let Type::Array { length, .. } = &resolved {
                     self.declarer().type_array(*length, element_expected_ty)
                 } else {
-                    // A slice literal is fresh storage and grants write permission.
                     Type::qualified_compound(CompoundKind::Slice, vec![element_expected_ty], true)
                 };
                 let unified = self.unify(expected_ty, &ty, &span);
                 if !matches!(resolved, Type::Array { .. }) && new_elements.is_empty() && unified {
                     let package_id = self.cursor.package_id().to_string();
-                    self.facts.defer_empty_literal(EmptyLiteralCheck {
-                        ty: ty.clone(),
-                        span,
-                        package_id,
-                    });
+                    self.facts
+                        .add_empty_slice_literal_obligation(EmptySliceLiteralObligation {
+                            ty: ty.clone(),
+                            span,
+                            package_id,
+                        });
                 }
                 (Literal::Slice(new_elements), ty)
             }
@@ -229,8 +230,6 @@ impl InferCtx<'_> {
     }
 }
 
-/// Whether `expr` must be parenthesized to replace its f-string: true unless it
-/// binds at least as tightly as a postfix operator.
 fn fstring_inner_needs_parens(expression: &Expression) -> bool {
     match expression {
         Expression::Identifier { .. }
@@ -244,9 +243,9 @@ fn fstring_inner_needs_parens(expression: &Expression) -> bool {
     }
 }
 
-fn adapts_to_named_type(ty: &Type, store: &Store, kind: SimpleKind) -> bool {
+fn is_newtype_of(ty: &Type, store: &Store, kind: SimpleKind) -> bool {
     let peeled = store.unaliased(ty).into_type();
     matches!(&peeled, Type::Nominal { id, .. }
-        if store.is_nominal_defined_type(id.as_str())
+        if store.is_newtype(id.as_str())
             && store.underlying_simple_kind(&peeled) == Some(kind))
 }

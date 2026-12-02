@@ -1,8 +1,9 @@
-use crate::model::facts::deferred::{
-    DeferredChecks, EmptyCollectionCheck, EmptyLiteralCheck, GenericBoundObligation,
-    GenericCallCheck, SliceMakeCheck, ValueUseObligation, ValueUseObligations,
-};
 use crate::model::facts::interface_satisfactions::InterfaceSatisfactions;
+use crate::model::facts::obligations::{
+    EmptyCollectionObligation, EmptySliceLiteralObligation, GenericBoundObligation,
+    GenericCallObligation, PackageObligations, SliceMakeObligation, ValueUseObligation,
+    ValueUseObligations,
+};
 use syntax::collections::DenseMap;
 use syntax::program::{
     BindingMutation, CallOperation, CheckedBodiesBuilder, CheckedCallee, CheckedStructLiteral,
@@ -23,8 +24,8 @@ use syntax::types::{IterableKind, RangeKind, Type};
 
 use crate::model::store::Store;
 
-pub(crate) mod deferred;
 pub(crate) mod interface_satisfactions;
+pub(crate) mod obligations;
 #[cfg(test)]
 mod tests;
 
@@ -63,7 +64,7 @@ pub(crate) struct FactParts {
     pub(crate) suggested_names: FxHashMap<String, FxHashSet<String>>,
     pub(crate) pattern_error_spans: FxHashSet<Span>,
     pub(crate) pattern_positions: PatternPositions,
-    pub(crate) type_error_spans: FxHashSet<Span>,
+    pub(crate) rejected_binary_spans: FxHashSet<Span>,
     pub(crate) function_spans: Vec<Span>,
     pub(crate) files_with_unspellable_types: FxHashSet<u32>,
     pub(crate) lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
@@ -73,14 +74,12 @@ pub(crate) struct FactParts {
 pub struct Facts {
     allocator: Arc<BindingIdAllocator>,
 
-    // Retained after analysis for editor tooling.
     bindings: DenseMap<BindingId, BindingFact>,
     usages: UsageFacts,
     conformances: ConformanceIndex,
     checked_bodies: CheckedBodiesBuilder,
     selections: Selections,
 
-    /// Value uses of the file under inference, finalized when it is frozen.
     value_uses: ValueUseObligations,
 
     dead_code: Vec<DeadCodeFact>,
@@ -93,19 +92,15 @@ pub struct Facts {
 
     suggested_names: FxHashMap<String, FxHashSet<String>>,
 
-    deferred: DeferredChecks,
+    package_obligations: PackageObligations,
 
-    /// Patterns the checker rejected. Pattern checks skip them.
     pattern_error_spans: FxHashSet<Span>,
 
     pattern_scrutinees: Vec<(Span, Type)>,
     pattern_positions: PatternPositions,
 
-    /// Spans of binary expressions the checker rejected, so lints can skip them.
-    type_error_spans: FxHashSet<Span>,
+    rejected_binary_spans: FxHashSet<Span>,
 
-    /// Span of every inferred function, so lints can attribute errors to
-    /// the containing function.
     function_spans: Vec<Span>,
 
     files_with_unspellable_types: FxHashSet<u32>,
@@ -124,11 +119,11 @@ impl Facts {
             expression_only_fstrings: Vec::new(),
             redundant_pipeline_placeholders: Vec::new(),
             unprefixed_fstrings: Vec::new(),
-            deferred: DeferredChecks::default(),
+            package_obligations: PackageObligations::default(),
             pattern_error_spans: FxHashSet::default(),
             pattern_scrutinees: Vec::new(),
             pattern_positions: PatternPositions::default(),
-            type_error_spans: FxHashSet::default(),
+            rejected_binary_spans: FxHashSet::default(),
             function_spans: Vec::new(),
             files_with_unspellable_types: FxHashSet::default(),
             lambdas_in_go_function_slots: FxHashSet::default(),
@@ -146,8 +141,8 @@ impl Facts {
         self.allocator.clone()
     }
 
-    pub(crate) fn deferred_checks(&self) -> &DeferredChecks {
-        &self.deferred
+    pub(crate) fn package_obligations(&self) -> &PackageObligations {
+        &self.package_obligations
     }
 
     pub(crate) fn add_binding(
@@ -191,7 +186,7 @@ impl Facts {
         }
     }
 
-    pub(crate) fn mark_mutated(&mut self, id: BindingId) {
+    pub(crate) fn mark_mutated_directly(&mut self, id: BindingId) {
         if let Some(fact) = self.bindings.get_mut(&id) {
             fact.mutation = Some(fact.mutation.map_or(BindingMutation::Direct, |mutation| {
                 mutation.merged_with(BindingMutation::Direct)
@@ -210,8 +205,6 @@ impl Facts {
         }
     }
 
-    /// The binding is mutated through an alias (address taken, mutable
-    /// capture, mut argument or receiver), so a call can rebind it.
     pub(crate) fn mark_alias_mutated(&mut self, id: BindingId) {
         if let Some(fact) = self.bindings.get_mut(&id) {
             fact.mutation = Some(
@@ -257,9 +250,11 @@ impl Facts {
         self.redundant_pipeline_placeholders.push(span);
     }
 
-    pub(crate) fn add_unprefixed_fstring(&mut self, span: Span, name: String) {
-        self.unprefixed_fstrings
-            .push(UnprefixedFstringFact { span, name });
+    pub(crate) fn add_unprefixed_fstring(&mut self, span: Span, first_hole_name: String) {
+        self.unprefixed_fstrings.push(UnprefixedFstringFact {
+            span,
+            first_hole_name,
+        });
     }
 
     pub(crate) fn add_usage(&mut self, usage_span: Span, definition_span: Span) {
@@ -303,14 +298,14 @@ impl Facts {
             suggested_names: self.suggested_names,
             pattern_error_spans: self.pattern_error_spans,
             pattern_positions: self.pattern_positions,
-            type_error_spans: self.type_error_spans,
+            rejected_binary_spans: self.rejected_binary_spans,
             function_spans: self.function_spans,
             files_with_unspellable_types: self.files_with_unspellable_types,
             lambdas_in_go_function_slots: self.lambdas_in_go_function_slots,
         }
     }
 
-    pub(crate) fn mark_unspellable_types(&mut self, file_id: u32) {
+    pub(crate) fn mark_file_with_unspellable_types(&mut self, file_id: u32) {
         self.files_with_unspellable_types.insert(file_id);
     }
 
@@ -318,8 +313,8 @@ impl Facts {
         &self.files_with_unspellable_types
     }
 
-    pub(crate) fn add_type_error_span(&mut self, span: Span) {
-        self.type_error_spans.insert(span);
+    pub(crate) fn add_rejected_binary_span(&mut self, span: Span) {
+        self.rejected_binary_spans.insert(span);
     }
 
     pub(crate) fn add_pattern_error_span(&mut self, span: Span) {
@@ -330,7 +325,7 @@ impl Facts {
         self.pattern_scrutinees.push((pattern, scrutinee));
     }
 
-    pub(crate) fn settle_pattern_positions(
+    pub(crate) fn add_interface_pattern_positions(
         &mut self,
         mut resolve: impl FnMut(&mut Type),
         store: &Store,
@@ -343,32 +338,40 @@ impl Facts {
         }
     }
 
-    pub(crate) fn defer_generic_call(&mut self, check: GenericCallCheck) {
-        self.deferred.generic_calls.push(check);
+    pub(crate) fn add_generic_call_obligation(&mut self, obligation: GenericCallObligation) {
+        self.package_obligations.generic_calls.push(obligation);
     }
 
-    pub(crate) fn defer_generic_bound(&mut self, obligation: GenericBoundObligation) {
-        self.deferred.generic_bounds.push(obligation);
+    pub(crate) fn add_generic_bound_obligation(&mut self, obligation: GenericBoundObligation) {
+        self.package_obligations.generic_bounds.push(obligation);
     }
 
-    pub(crate) fn take_generic_bounds(&mut self) -> Vec<GenericBoundObligation> {
-        mem::take(&mut self.deferred.generic_bounds)
+    pub(crate) fn take_generic_bound_obligations(&mut self) -> Vec<GenericBoundObligation> {
+        mem::take(&mut self.package_obligations.generic_bounds)
     }
 
-    pub(crate) fn defer_empty_collection(&mut self, check: EmptyCollectionCheck) {
-        self.deferred.empty_collections.push(check);
+    pub(crate) fn add_empty_collection_obligation(
+        &mut self,
+        obligation: EmptyCollectionObligation,
+    ) {
+        self.package_obligations.empty_collections.push(obligation);
     }
 
-    pub(crate) fn defer_empty_literal(&mut self, check: EmptyLiteralCheck) {
-        self.deferred.empty_literals.push(check);
+    pub(crate) fn add_empty_slice_literal_obligation(
+        &mut self,
+        obligation: EmptySliceLiteralObligation,
+    ) {
+        self.package_obligations
+            .empty_slice_literals
+            .push(obligation);
     }
 
-    pub(crate) fn defer_slice_make(&mut self, check: SliceMakeCheck) {
-        self.deferred.slice_makes.push(check);
+    pub(crate) fn add_slice_make_obligation(&mut self, obligation: SliceMakeObligation) {
+        self.package_obligations.slice_makes.push(obligation);
     }
 
-    pub(crate) fn visit_deferred_types_mut(&mut self, visit: impl FnMut(&mut Type)) {
-        self.deferred.visit_types_mut(visit);
+    pub(crate) fn visit_obligation_types_mut(&mut self, visit: impl FnMut(&mut Type)) {
+        self.package_obligations.visit_types_mut(visit);
     }
 
     pub(crate) fn add_conformance<'d>(
@@ -443,8 +446,8 @@ impl Facts {
         self.value_uses.callees.push((key, callee));
     }
 
-    pub(crate) fn add_receiver_change(&mut self, key: ValueUseKey, change: ReceiverCoercion) {
-        self.value_uses.receivers.push((key, change));
+    pub(crate) fn add_receiver_coercion(&mut self, key: ValueUseKey, coercion: ReceiverCoercion) {
+        self.value_uses.receiver_coercions.push((key, coercion));
     }
 
     pub(crate) fn add_field_selection(&mut self, key: FieldKey, selection: FieldSelection) {
@@ -513,14 +516,14 @@ impl Facts {
         package_id: String,
         method_name: String,
         impl_type_name: String,
-        spelling_pinned: bool,
+        matches_by_source_name: bool,
     ) {
         self.interface_satisfied_methods
             .entry(package_id)
             .or_default()
             .entry(method_name)
             .or_default()
-            .record(impl_type_name, spelling_pinned);
+            .record(impl_type_name, matches_by_source_name);
     }
 
     pub(crate) fn merge(&mut self, other: Facts) {
@@ -538,11 +541,11 @@ impl Facts {
             expression_only_fstrings,
             redundant_pipeline_placeholders,
             unprefixed_fstrings,
-            deferred,
+            package_obligations,
             pattern_error_spans,
             pattern_scrutinees,
             pattern_positions,
-            type_error_spans,
+            rejected_binary_spans,
             function_spans,
             files_with_unspellable_types,
             lambdas_in_go_function_slots,
@@ -565,11 +568,11 @@ impl Facts {
         self.redundant_pipeline_placeholders
             .extend(redundant_pipeline_placeholders);
         self.unprefixed_fstrings.extend(unprefixed_fstrings);
-        self.deferred.merge(deferred);
+        self.package_obligations.merge(package_obligations);
         self.pattern_error_spans.extend(pattern_error_spans);
         self.pattern_scrutinees.extend(pattern_scrutinees);
         self.pattern_positions.merge(pattern_positions);
-        self.type_error_spans.extend(type_error_spans);
+        self.rejected_binary_spans.extend(rejected_binary_spans);
         self.function_spans.extend(function_spans);
         self.files_with_unspellable_types
             .extend(files_with_unspellable_types);
@@ -614,8 +617,7 @@ pub struct ExpressionOnlyFstringFact {
 #[derive(Debug, Clone)]
 pub struct UnprefixedFstringFact {
     pub span: Span,
-    /// First hole, named in the diagnostic.
-    pub name: String,
+    pub first_hole_name: String,
 }
 
 #[derive(Debug, Clone)]
@@ -633,7 +635,7 @@ pub struct BindingFact {
 #[derive(Debug, Clone, Copy)]
 pub enum BindingOrigin {
     Name {
-        in_typedef: bool,
+        in_typedef_file: bool,
         shorthand_field: bool,
     },
     AsAlias {
@@ -642,11 +644,11 @@ pub enum BindingOrigin {
 }
 
 impl BindingOrigin {
-    pub fn is_typedef(self) -> bool {
+    pub fn in_typedef_file(self) -> bool {
         matches!(
             self,
             Self::Name {
-                in_typedef: true,
+                in_typedef_file: true,
                 ..
             }
         )
@@ -678,25 +680,19 @@ pub struct OverusedReferenceFact {
     pub name: Option<String>,
 }
 
-/// Records a usage of a symbol, linking the usage location to its definition.
-/// Used by LSP for find-references.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Usage {
     pub usage_span: Span,
     pub definition_span: Span,
 }
 
-/// The operations and equalities that the checker selected in every file, including a file with errors.
 #[derive(Debug, Clone, Default)]
 pub struct Selections {
-    /// Keyed by the callee of each call.
     pub(crate) operations: FxHashMap<ExpressionId, CallOperation>,
-    /// Keyed as `CheckedBodies` keys its equalities.
     pub(crate) equalities: FxHashMap<ExpressionId, EqualityRecipe>,
 }
 
 impl Selections {
-    /// The operation that the checker selected for the call `expression`, or None when it is no call.
     pub fn call_operation(&self, expression: &Expression) -> Option<&CallOperation> {
         let Expression::Call {
             expression: callee, ..
@@ -707,7 +703,6 @@ impl Selections {
         self.operations.get(&callee.unwrap_value_wrappers().id())
     }
 
-    /// The equality that the comparison with the occurrence `expression` tests with.
     pub fn equality(&self, expression: ExpressionId) -> Option<&EqualityRecipe> {
         self.equalities.get(&expression)
     }

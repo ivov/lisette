@@ -5,16 +5,13 @@ use syntax::ast::Span;
 use syntax::program::{GoInteropContract, is_go_import};
 use syntax::types::Type;
 
-pub(super) enum SignatureCheck {
+pub(super) enum SignatureMatch {
     Matched,
     ReceiverMismatch,
     Incompatible { expected: Type, actual: Type },
 }
 
-/// Lift impl return T to Option<T> when the interface is Go-imported, the
-/// interface return is Option<T>, and both lower to AbiShape::NullableReturn.
-/// Excludes comma_ok / sentinel shapes where the Go signatures differ.
-fn covariant_return_adjustment(
+fn impl_with_lifted_nullable_return(
     interface_qualified_id: &str,
     method_name: &str,
     interface_method: &Type,
@@ -175,7 +172,7 @@ impl InferCtx<'_> {
         method_name: &str,
         method_ty: &Type,
         symbol_method: &Type,
-    ) -> SignatureCheck {
+    ) -> SignatureMatch {
         let store = self.store;
 
         let instantiated_method = match symbol_method {
@@ -194,9 +191,9 @@ impl InferCtx<'_> {
             },
             _ => None,
         };
-        let impl_method_without_receiver = Self::remove_first_param(&instantiated_method);
+        let impl_method_without_receiver = Self::function_without_receiver(&instantiated_method);
 
-        let impl_for_unify = covariant_return_adjustment(
+        let impl_for_unify = impl_with_lifted_nullable_return(
             site.interface_qualified_id,
             method_name,
             method_ty,
@@ -235,16 +232,16 @@ impl InferCtx<'_> {
         });
 
         match sig_match {
-            Ok(()) => SignatureCheck::Matched,
-            Err(Mismatch::Receiver) => SignatureCheck::ReceiverMismatch,
-            Err(Mismatch::Signature) => SignatureCheck::Incompatible {
+            Ok(()) => SignatureMatch::Matched,
+            Err(Mismatch::Receiver) => SignatureMatch::ReceiverMismatch,
+            Err(Mismatch::Signature) => SignatureMatch::Incompatible {
                 expected: method_ty.clone(),
                 actual: resolved_impl_method.unwrap_or(impl_method_without_receiver),
             },
         }
     }
 
-    fn remove_first_param(ty: &Type) -> Type {
+    fn function_without_receiver(ty: &Type) -> Type {
         match ty {
             Type::Function(f) => f.without_receiver(),
             _ => ty.clone(),

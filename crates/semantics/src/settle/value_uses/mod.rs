@@ -1,7 +1,9 @@
-use crate::model::facts::deferred::{ValueUseObligation, ValueUseObligations};
+use crate::model::facts::obligations::{ValueUseObligation, ValueUseObligations};
 use crate::settle::value_uses::adaptation::Mismatch;
-use crate::settle::value_uses::positions::{LoopSlot, delegates, fallible_block_source};
-use crate::settle::value_uses::uninferred::{Uninferred, UninferredKind, is_unresolved};
+use crate::settle::value_uses::positions::{LoopSlot, fallible_block_source, passes_slot_inward};
+use crate::settle::value_uses::uninferred::{
+    Uninferred, UninferredKind, has_unhinted_variable_or_uninferred,
+};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::mem;
 
@@ -18,7 +20,7 @@ use crate::infer::core::equality;
 use crate::infer::rules::never;
 use crate::input::diagnostics::report_internal_error;
 use crate::model::store::Store;
-use crate::settle::unresolved::variables_reported_by_deferred_pass;
+use crate::settle::unresolved::variables_reported_as_uninferred;
 use diagnostics::LisetteDiagnostic;
 
 use crate::infer::core::obligations::{supplying_interface_method, unaliased_callee};
@@ -27,23 +29,22 @@ mod adaptation;
 mod positions;
 mod uninferred;
 
-/// Turn the frozen obligations of one file into published adaptations, once every value use passes the check.
-pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], file_id: u32) {
+pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], file_id: u32) {
     let ValueUseObligations {
         uses: obligations,
         callees,
-        receivers,
+        receiver_coercions,
         selected_witnesses: _,
         implicit_units,
         operand_conversions,
         struct_literals,
         field_selections,
     } = ctx.facts.take_value_uses();
-    let mut finalizer = Finalizer {
+    let mut checker = ValueUseChecker {
         store: ctx.store,
         obligations: FxHashMap::with_capacity_and_hasher(obligations.len(), Default::default()),
         callees: callees.into_iter().collect(),
-        receivers: receivers.into_iter().collect(),
+        receiver_coercions: receiver_coercions.into_iter().collect(),
         bodies: CheckedBodiesBuilder::default(),
         failures: Vec::new(),
         mismatches: Vec::new(),
@@ -52,7 +53,7 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
         loop_slots: Vec::new(),
         failure_slots: Vec::new(),
         delegated_witnesses: Vec::new(),
-        delegations: Vec::new(),
+        delegation_converts: Vec::new(),
         discards_next: false,
         lambdas_in_go_function_slots: Vec::new(),
         keeps_uses: ctx.state.keeps_all_checked_bodies
@@ -60,7 +61,7 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
     };
     for obligation in obligations {
         let key = obligation.key;
-        if finalizer.obligations.insert(key, obligation).is_some() {
+        if checker.obligations.insert(key, obligation).is_some() {
             report_internal_error(
                 &ctx.sink,
                 None,
@@ -69,9 +70,9 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
         }
     }
     for item in items {
-        finalizer.discarded_use(item);
+        checker.check_discarded_use(item);
     }
-    let Finalizer {
+    let ValueUseChecker {
         mut bodies,
         failures,
         mismatches,
@@ -80,7 +81,7 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
         lambdas_in_go_function_slots,
         keeps_uses,
         ..
-    } = finalizer;
+    } = checker;
     for (if_let, unit) in implicit_units {
         bodies.insert_implicit_unit(if_let, unit);
     }
@@ -133,7 +134,7 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
     let mut reported_variables = if uninferred.is_empty() {
         FxHashSet::default()
     } else {
-        variables_reported_by_deferred_pass(ctx)
+        variables_reported_as_uninferred(ctx)
     };
     for value in uninferred {
         let is_new = value.variables.iter().fold(false, |is_new, variable| {
@@ -165,7 +166,6 @@ pub(crate) fn finalize_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], 
     }
 }
 
-/// The operation that a function value naming the declaration `definition` runs when it is called.
 fn method_value_operation(store: &Store, method: &MethodName) -> CallOperation {
     let (owner, member) = (method.owner.as_str(), method.name.as_str());
     let Some(method) = store.get_method(owner, member) else {
@@ -190,11 +190,11 @@ fn method_value_operation(store: &Store, method: &MethodName) -> CallOperation {
     }
 }
 
-struct Finalizer<'s> {
+struct ValueUseChecker<'s> {
     store: &'s Store,
     obligations: FxHashMap<ValueUseKey, ValueUseObligation>,
     callees: FxHashMap<ValueUseKey, CheckedCallee>,
-    receivers: FxHashMap<ValueUseKey, ReceiverCoercion>,
+    receiver_coercions: FxHashMap<ValueUseKey, ReceiverCoercion>,
     bodies: CheckedBodiesBuilder,
     failures: Vec<(Span, &'static str)>,
     mismatches: Vec<Mismatch>,
@@ -202,28 +202,28 @@ struct Finalizer<'s> {
     uninferred: Vec<Uninferred>,
     loop_slots: Vec<Option<LoopSlot>>,
     failure_slots: Vec<Type>,
-    /// The conformances that enclosing delegating constructs selected for the value they produce.
     delegated_witnesses: Vec<ConformanceWitness>,
-    /// For each enclosing delegating construct, whether a value it produces converts.
-    delegations: Vec<bool>,
-    /// Whether the position of the next value use discards its value.
+    delegation_converts: Vec<bool>,
     discards_next: bool,
     lambdas_in_go_function_slots: Vec<ExpressionId>,
     keeps_uses: bool,
 }
 
-impl Finalizer<'_> {
-    /// Check one value use, in the slot that a delegating parent passes down if any.
-    fn value_use(&mut self, expression: &Expression, inherited: Option<Type>) {
-        self.converting_use(expression, inherited);
+impl ValueUseChecker<'_> {
+    fn check_value_use(&mut self, expression: &Expression, inherited: Option<Type>) {
+        self.check_converting_use(expression, inherited);
     }
 
-    /// Check one value use, and tell whether its adaptation converts, when the walk publishes one.
-    fn converting_use(&mut self, expression: &Expression, inherited: Option<Type>) -> Option<bool> {
+    fn check_converting_use(
+        &mut self,
+        expression: &Expression,
+        inherited: Option<Type>,
+    ) -> Option<bool> {
         let expression = expression.unwrap_parens();
-        if matches!(expression, Expression::Lambda { .. }) && is_unresolved(&expression.get_type())
+        if matches!(expression, Expression::Lambda { .. })
+            && has_unhinted_variable_or_uninferred(&expression.get_type())
         {
-            self.not_inferred(
+            self.collect_uninferred(
                 expression.get_span(),
                 &expression.get_type(),
                 UninferredKind::Closure,
@@ -241,36 +241,35 @@ impl Finalizer<'_> {
         };
         let is_inherited = inherited.is_some();
         let Some(slot) = inherited.or(recorded) else {
-            self.positions(expression, &Type::ignored());
+            self.check_child_uses(expression, &Type::ignored());
             return None;
         };
-        // A discarded value keeps its own type, and the values that a discarded construct produces are discarded too.
         let is_discarded = is_discarded || slot.is_ignored();
         let use_slot = if is_discarded {
             Type::ignored()
         } else {
             self.value_slot(slot, expression)
         };
-        if delegates(expression) {
+        if passes_slot_inward(expression) {
             let mark = self.delegated_witnesses.len();
             self.delegated_witnesses.extend(witnesses);
-            self.delegations.push(false);
-            self.positions(expression, &use_slot);
-            let converts = self.delegations.pop().unwrap_or(false);
+            self.delegation_converts.push(false);
+            self.check_child_uses(expression, &use_slot);
+            let converts = self.delegation_converts.pop().unwrap_or(false);
             self.delegated_witnesses.truncate(mark);
-            self.publish_use(
+            self.keep_use(
                 is_discarded,
                 use_slot,
                 Adaptation::Delegated { converts },
                 expression,
             );
-            self.mark_produced(is_inherited, converts);
+            self.mark_delegation_converts(is_inherited, converts);
             return Some(converts);
         }
         if is_inherited {
             witnesses.extend(self.delegated_witnesses.iter().cloned());
         }
-        let adaptation = self.adaptation(
+        let adaptation = self.check_adaptation(
             &fallible_block_source(self.store, expression, &use_slot),
             &use_slot,
             expression.get_span(),
@@ -278,13 +277,13 @@ impl Finalizer<'_> {
             false,
         );
         let converts = adaptation.converts();
-        self.mark_produced(is_inherited, converts);
-        self.positions(expression, &use_slot);
-        self.publish_use(is_discarded, use_slot, adaptation, expression);
+        self.mark_delegation_converts(is_inherited, converts);
+        self.check_child_uses(expression, &use_slot);
+        self.keep_use(is_discarded, use_slot, adaptation, expression);
         Some(converts)
     }
 
-    fn publish_use(
+    fn keep_use(
         &mut self,
         is_discarded: bool,
         use_slot: Type,
@@ -296,14 +295,12 @@ impl Finalizer<'_> {
         } else {
             use_slot
         };
-        self.publish(slot, adaptation, expression);
+        self.keep_checked_use(slot, adaptation, expression);
     }
 
-    /// The slot that `expression` goes into, where a slot that no value reaches or that already reported an error takes the type of the value.
     fn value_slot(&mut self, slot: Type, expression: &Expression) -> Type {
         match slot {
             Type::Never | Type::Error(_) => expression.get_type(),
-            // A value that never arrives, or that already reported an error, constrains no slot.
             Type::Var { .. }
                 if expression
                     .type_ref()
@@ -311,8 +308,8 @@ impl Finalizer<'_> {
             {
                 expression.get_type()
             }
-            slot if is_unresolved(&slot) => {
-                self.not_inferred(
+            slot if has_unhinted_variable_or_uninferred(&slot) => {
+                self.collect_uninferred(
                     expression.get_span(),
                     &slot,
                     UninferredKind::Value,
@@ -324,14 +321,12 @@ impl Finalizer<'_> {
         }
     }
 
-    /// Check a value use whose value its position discards, such as a loop body.
-    fn discarded_use(&mut self, expression: &Expression) {
+    fn check_discarded_use(&mut self, expression: &Expression) {
         self.discards_next = true;
-        self.value_use(expression, None);
+        self.check_value_use(expression, None);
     }
 
-    /// Check the branches of an `if`, which discards the value of a branch with no alternative.
-    fn branches(
+    fn check_branch_uses(
         &mut self,
         consequence: &Expression,
         alternative: Option<&Expression>,
@@ -339,16 +334,15 @@ impl Finalizer<'_> {
     ) {
         match alternative {
             Some(alternative) => {
-                self.value_use(consequence, Some(slot.clone()));
-                self.value_use(alternative, Some(slot.clone()));
+                self.check_value_use(consequence, Some(slot.clone()));
+                self.check_value_use(alternative, Some(slot.clone()));
             }
-            None => self.discarded_use(consequence),
+            None => self.check_discarded_use(consequence),
         }
     }
 
-    /// Check a value use in a position that takes the value as it is, such as a match subject.
-    fn unadapted_use(&mut self, expression: &Expression) {
-        if self.converting_use(expression, None) == Some(true) {
+    fn check_unadapted_use(&mut self, expression: &Expression) {
+        if self.check_converting_use(expression, None) == Some(true) {
             self.fail(
                 expression.get_span(),
                 "this position takes its value as it is, but the value converts",
@@ -356,22 +350,21 @@ impl Finalizer<'_> {
         }
     }
 
-    /// Tell the delegating construct that this produced value converts, when it does.
-    fn mark_produced(&mut self, is_inherited: bool, converts: bool) {
+    fn mark_delegation_converts(&mut self, is_inherited: bool, converts: bool) {
         if is_inherited
             && converts
-            && let Some(delegation) = self.delegations.last_mut()
+            && let Some(delegation) = self.delegation_converts.last_mut()
         {
             *delegation = true;
         }
     }
 
-    fn match_arms(&mut self, arms: &[MatchArm], slot: &Type) {
+    fn check_match_arm_uses(&mut self, arms: &[MatchArm], slot: &Type) {
         for arm in arms {
             if let Some(guard) = &arm.guard {
-                self.unadapted_use(guard);
+                self.check_unadapted_use(guard);
             }
-            self.value_use(&arm.expression, Some(slot.clone()));
+            self.check_value_use(&arm.expression, Some(slot.clone()));
         }
     }
 
@@ -384,25 +377,30 @@ impl Finalizer<'_> {
         }
     }
 
-    fn function_body(&mut self, function: &Expression, body: &Expression) {
+    fn check_function_body(&mut self, function: &Expression, body: &Expression) {
         let failure_slot = match function.get_type().unwrap_forall() {
             Type::Function(function) => Some((*function.return_type).clone()),
             Type::Error(reported) => Some(Type::Error(*reported)),
             _ => None,
         };
-        self.in_failure_slot(failure_slot, |finalizer| {
-            finalizer.in_loop(None, |finalizer| finalizer.value_use(body, None));
+        self.in_failure_slot(failure_slot, |checker| {
+            checker.in_loop(None, |checker| checker.check_value_use(body, None));
         });
     }
 
-    /// Walk a loop body, where a `break` value goes into `slot`.
     fn in_loop(&mut self, slot: Option<LoopSlot>, walk: impl FnOnce(&mut Self)) {
         self.loop_slots.push(slot);
         walk(self);
         self.loop_slots.pop();
     }
 
-    fn special_use(&mut self, key: ValueUseKey, span: Span, reason: &'static str, is_cast: bool) {
+    fn check_explicit_source_use(
+        &mut self,
+        key: ValueUseKey,
+        span: Span,
+        reason: &'static str,
+        is_cast: bool,
+    ) {
         let Some(ValueUseObligation {
             source: Some(source),
             slot,
@@ -413,7 +411,7 @@ impl Finalizer<'_> {
             self.fail(span, reason);
             return;
         };
-        let adaptation = self.adaptation(&source, &slot, span, &witnesses, is_cast);
+        let adaptation = self.check_adaptation(&source, &slot, span, &witnesses, is_cast);
         self.bodies.insert_use(
             key,
             CheckedValueUse {
@@ -424,8 +422,7 @@ impl Finalizer<'_> {
         );
     }
 
-    /// Publish the selected operation of a callee.
-    fn callee(&mut self, callee: &Expression) {
+    fn check_callee(&mut self, callee: &Expression) {
         let callee = callee.unwrap_value_wrappers();
         let key = ValueUseKey::value(callee);
         let Some(checked) = self.callees.get(&key).cloned() else {
@@ -454,8 +451,7 @@ impl Finalizer<'_> {
         self.bodies.insert_callee(key, checked);
     }
 
-    /// Publish the declaration that a function value names, when no call selected it.
-    fn function_value(&mut self, expression: &Expression) {
+    fn check_function_value(&mut self, expression: &Expression) {
         let key = ValueUseKey::value(expression);
         if self.bodies.records().callee(&key).is_some()
             || self
@@ -485,7 +481,6 @@ impl Finalizer<'_> {
         self.bodies.insert_callee(key, checked);
     }
 
-    /// The declared type of the function or method `definition`.
     fn declared_type(&self, name: &CalleeName) -> Option<&Type> {
         match name {
             CalleeName::Definition(definition) => self
@@ -499,8 +494,7 @@ impl Finalizer<'_> {
         }
     }
 
-    /// A method receiver whose address the method takes, or whose reference it reads through.
-    fn receiver_use(&mut self, receiver: &Expression, change: ReceiverCoercion) {
+    fn check_receiver_use(&mut self, receiver: &Expression, change: ReceiverCoercion) {
         let receiver = receiver.unwrap_parens();
         let key = ValueUseKey::value(receiver);
         if !self.obligations.contains_key(&key) {
@@ -526,11 +520,11 @@ impl Finalizer<'_> {
                 }
             }
         };
-        self.publish(slot, Adaptation::Receiver(change), receiver);
-        self.positions(receiver, &source);
+        self.keep_checked_use(slot, Adaptation::Receiver(change), receiver);
+        self.check_child_uses(receiver, &source);
     }
 
-    fn publish(&mut self, slot: Type, adaptation: Adaptation, expression: &Expression) {
+    fn keep_checked_use(&mut self, slot: Type, adaptation: Adaptation, expression: &Expression) {
         if matches!(expression, Expression::Lambda { .. })
             && matches!(&slot, Type::Nominal { id, .. } if is_go_import(id))
             && self.store.resolve_to_function_type(&slot).is_some()

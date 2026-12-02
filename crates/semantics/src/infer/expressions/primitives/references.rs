@@ -1,4 +1,4 @@
-use crate::infer::core::addressability::{check_is_non_addressable, restricted_package_value};
+use crate::infer::core::addressability::{non_addressable_kind, unwritable_package_value};
 use crate::infer::core::context::InferCtx;
 use crate::task::EnvResolve;
 use syntax::ast::{Expression, Literal, Span, UnaryOperator};
@@ -28,22 +28,12 @@ pub(crate) fn into_reference_operand(expression: Expression) -> (Expression, Spa
     }
 }
 
-/// Checks whether an expression contains a stored Reference (`&var_name`) to a specific variable.
-/// Used to detect self-referential assignment patterns like `x = Foo { field: &x }`.
-///
-/// Note: This does NOT reject immediately-dereferenced references like `(&x).*` since those
-/// don't create circular references - the reference is created and consumed in the same expression.
 pub(super) fn contains_stored_reference_to(expression: &Expression, var_name: &str) -> bool {
     match expression {
-        // A reference inside a deref is immediately consumed, so it's safe
         Expression::Unary {
             operator: UnaryOperator::Deref,
             ..
-        } => {
-            // Don't check inside a deref - references here are immediately consumed
-            false
-        }
-        // References in struct fields are stored
+        } => false,
         Expression::StructCall {
             field_assignments, ..
         } => {
@@ -51,7 +41,6 @@ pub(super) fn contains_stored_reference_to(expression: &Expression, var_name: &s
                 .iter()
                 .any(|f| contains_stored_reference_to(&f.value, var_name))
                 || field_assignments.iter().any(|f| {
-                    // Direct reference in a field value
                     if let Expression::Reference { expression, .. } = &*f.value {
                         expression.get_var_name().as_deref() == Some(var_name)
                     } else {
@@ -59,7 +48,6 @@ pub(super) fn contains_stored_reference_to(expression: &Expression, var_name: &s
                     }
                 })
         }
-        // References in function arguments might be stored (e.g., Some(&x))
         Expression::Call { args, spread, .. } => {
             let check = |expr: &Expression| {
                 if let Expression::Reference { expression, .. } = expr {
@@ -81,7 +69,6 @@ pub(super) fn contains_stored_reference_to(expression: &Expression, var_name: &s
                 contains_stored_reference_to(element, var_name)
             }
         }),
-        // Recurse but skip immediately-dereferenced contexts
         Expression::Binary { left, right, .. } => {
             contains_stored_reference_to(left, var_name)
                 || contains_stored_reference_to(right, var_name)
@@ -137,17 +124,16 @@ impl InferCtx<'_> {
             ));
             ReferenceKind::Failed(Type::Error(reported), reported)
         } else {
-            // A construction or a call result is a fresh cell that no binding shares.
             let writable = match operand.unwrap_parens() {
                 Expression::StructCall { .. } | Expression::Call { .. } => true,
                 other => self.writable(other).permits_write(),
             };
             let ref_ty =
                 Type::qualified_compound(CompoundKind::Ref, vec![operand_ty.clone()], writable);
-            let restricted = restricted_package_value(&operand, store);
+            let restricted = unwritable_package_value(&operand, store);
             let is_const = matches!(operand.unwrap_parens(), Expression::Identifier { value, .. }
                 if self.is_const_var(store, value));
-            if let Some(kind) = check_is_non_addressable(&operand, &self.env, self.store) {
+            if let Some(kind) = non_addressable_kind(&operand, &self.env, self.store) {
                 let reported = self
                     .sink
                     .report(diagnostics::infer::non_addressable_expression(kind, span));
@@ -216,7 +202,7 @@ impl InferCtx<'_> {
                 {
                     self.facts.mark_alias_mutated(binding_id);
                     if ref_ty.is_writable() && expected_ty.resolve_in(&self.env).is_writable() {
-                        self.record_loop_copy_write(&var_name, span);
+                        self.insert_loop_copy_write(&var_name, span);
                     }
                 }
                 self.unify(expected_ty, &ref_ty, &span);
@@ -236,7 +222,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn finish_reference_value(&mut self, checked: CheckedReference) -> Expression {
+    pub(crate) fn take_reference_operand(&mut self, checked: CheckedReference) -> Expression {
         self.facts.add_selected_witnesses(checked.witnesses);
         checked.operand
     }
@@ -263,7 +249,7 @@ impl InferCtx<'_> {
                 expression,
                 ..
             } => {
-                self.peel_resolved(&expression.get_type()).is_ref()
+                self.unaliased_resolved(&expression.get_type()).is_ref()
                     || self.writes_through_reference(expression)
             }
             _ => false,

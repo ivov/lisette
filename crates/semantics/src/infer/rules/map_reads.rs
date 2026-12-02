@@ -8,9 +8,6 @@ use crate::infer::core::context::InferCtx;
 use crate::types::zero::{self, MapZero, NoZeroReason};
 
 impl InferCtx<'_> {
-    /// Reject map bracket reads whose value type has no usable zero value. A
-    /// missing key surfaces the Go zero value, which for `Ref<T>` is a nil
-    /// pointer, and for a contained `Map` is a nil map that panics on write.
     pub fn check_map_bracket_reads(&mut self, items: &[Expression]) {
         let mut bounds = Vec::new();
         for item in items {
@@ -36,7 +33,6 @@ impl InferCtx<'_> {
                 (generic.name.clone(), resolved)
             }));
         }
-        // An impl also inherits the bounds its receiver type declares.
         if let Expression::ImplBlock { ty, .. } = expression
             && let Type::Nominal { id, params, .. } = ty
             && let Some(
@@ -65,7 +61,6 @@ impl InferCtx<'_> {
                 compound_operator,
                 ..
             } => {
-                // `m[k] = v` never reads the entry. Compound assignments do.
                 self.walk_map_bracket_reads(target, compound_operator.is_none(), bounds);
                 self.walk_map_bracket_reads(value, false, bounds);
             }
@@ -100,7 +95,7 @@ impl InferCtx<'_> {
         bounds: &[(EcoString, Vec<Type>)],
     ) {
         let store = self.store;
-        let collection_ty = self.peel_resolved(&collection.get_type());
+        let collection_ty = self.unaliased_resolved(&collection.get_type());
         let Some((CompoundKind::Map, args)) = collection_ty.as_compound() else {
             return;
         };

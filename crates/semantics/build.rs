@@ -2,7 +2,6 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// A registry build has no sibling crate folders, so its version alone identifies it.
 const COMPILER_CRATES: &[&str] = &[
     "syntax",
     "semantics",
@@ -46,7 +45,8 @@ fn main() {
 
     for name in COMPILER_CRATES {
         let src = crates_dir.join(name).join("src");
-        if !src.is_dir() {
+        let is_workspace_build = src.is_dir();
+        if !is_workspace_build {
             continue;
         }
         println!("cargo:rerun-if-changed={}", src.display());

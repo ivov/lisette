@@ -48,12 +48,12 @@ impl InferCtx<'_> {
                 .interface_of(&expected_ty.resolve_in(&self.env))
                 .is_none()
         {
-            return self.infer_pattern_kind(pattern, expected_ty, kind, is_struct_field);
+            return self.infer_pattern_by_variant(pattern, expected_ty, kind, is_struct_field);
         }
         let span = pattern.get_span();
         let interface = expected_ty.resolve_in(&self.env);
         let checkpoint = self.sink.checkpoint();
-        let inferred = self.infer_pattern_kind(pattern, expected_ty, kind, is_struct_field);
+        let inferred = self.infer_pattern_by_variant(pattern, expected_ty, kind, is_struct_field);
         let Some(narrowed) = narrowed_pattern_type(&inferred) else {
             return inferred;
         };
@@ -67,10 +67,10 @@ impl InferCtx<'_> {
                 &interface.to_string(),
                 &narrowed.to_string(),
             ));
-        self.rejected_pattern(span)
+        self.reject_pattern(span)
     }
 
-    fn infer_pattern_kind(
+    fn infer_pattern_by_variant(
         &mut self,
         pattern: Pattern,
         expected_ty: Type,
@@ -82,14 +82,14 @@ impl InferCtx<'_> {
             Pattern::Identifier {
                 identifier, span, ..
             } => {
-                let is_d_lis = self.is_d_lis(store);
+                let in_typedef_file = self.in_typedef_file(store);
                 let binding = self.bind_name_in_scope(
                     identifier.to_string(),
                     span,
                     expected_ty,
                     kind,
                     BindingOrigin::Name {
-                        in_typedef: is_d_lis,
+                        in_typedef_file,
                         shorthand_field: is_struct_field,
                     },
                 );
@@ -115,7 +115,7 @@ impl InferCtx<'_> {
                     Expression::Literal {
                         literal, ty, span, ..
                     } => {
-                        self.check_pattern_literal_range(&literal, &ty, span);
+                        self.check_pattern_literal_overflow(&literal, &ty, span);
                         Pattern::Literal { literal, ty, span }
                     }
                     _ => unreachable!(),
@@ -123,7 +123,7 @@ impl InferCtx<'_> {
             }
 
             Pattern::Tuple { elements, span } => {
-                let peeled = self.peel_resolved(&expected_ty);
+                let peeled = self.unaliased_resolved(&expected_ty);
                 let element_types: Vec<Type> = match &peeled {
                     Type::Tuple(types) if types.len() == elements.len() => types.clone(),
                     Type::Tuple(types) => {
@@ -172,7 +172,7 @@ impl InferCtx<'_> {
             }
 
             pattern @ Pattern::Slice { .. } => {
-                let resolved_ty = self.peel_resolved(&expected_ty);
+                let resolved_ty = self.unaliased_resolved(&expected_ty);
                 if let Type::Array { length, element } = &resolved_ty {
                     let (length, element_ty) = (*length, element.as_ref().clone());
                     self.infer_array_pattern(pattern, length, element_ty, kind)
@@ -258,7 +258,7 @@ impl InferCtx<'_> {
         let error_ty = Type::Error(reported);
         match pattern {
             Pattern::EnumVariant { ref identifier, .. } if identifier.contains('.') => {
-                self.infer_pattern_kind(pattern, error_ty, kind, is_struct_field)
+                self.infer_pattern_by_variant(pattern, error_ty, kind, is_struct_field)
             }
             Pattern::EnumVariant {
                 ref identifier,
@@ -274,7 +274,7 @@ impl InferCtx<'_> {
                 if identifier.contains('.')
                     || self.lookup_qualified_name(store, identifier).is_some() =>
             {
-                self.infer_pattern_kind(pattern, error_ty, kind, is_struct_field)
+                self.infer_pattern_by_variant(pattern, error_ty, kind, is_struct_field)
             }
             Pattern::Struct {
                 ref identifier,
@@ -282,20 +282,20 @@ impl InferCtx<'_> {
                 span,
                 ..
             } if !self.some_enum_has_variant(identifier) => {
-                self.unresolved_struct_pattern(identifier, fields, None, span, kind)
+                self.reject_unresolved_struct_pattern(identifier, fields, None, span, kind)
             }
             Pattern::EnumVariant { fields, span, .. } => {
                 for field in fields {
                     self.infer_pattern_inner(field, error_ty.clone(), kind, false);
                 }
-                self.rejected_pattern(span)
+                self.reject_pattern(span)
             }
             Pattern::Struct { fields, span, .. } => {
                 for field in fields {
                     let is_shorthand = field.is_shorthand();
                     self.infer_pattern_inner(field.value, error_ty.clone(), kind, is_shorthand);
                 }
-                self.rejected_pattern(span)
+                self.reject_pattern(span)
             }
             Pattern::Tuple { elements, span } => {
                 let elements = elements
@@ -318,19 +318,19 @@ impl InferCtx<'_> {
                         error_ty,
                         kind,
                         BindingOrigin::Name {
-                            in_typedef: false,
+                            in_typedef_file: false,
                             shorthand_field: false,
                         },
                     );
                 }
-                self.rejected_pattern(span)
+                self.reject_pattern(span)
             }
             Pattern::Identifier { .. }
             | Pattern::AsBinding { .. }
             | Pattern::Literal { .. }
             | Pattern::WildCard { .. }
             | Pattern::Unit { .. } => {
-                self.infer_pattern_kind(pattern, error_ty, kind, is_struct_field)
+                self.infer_pattern_by_variant(pattern, error_ty, kind, is_struct_field)
             }
         }
     }
@@ -343,7 +343,7 @@ impl InferCtx<'_> {
         kind: BindingKind,
         origin: BindingOrigin,
     ) -> BindingId {
-        self.check_binding_shadows_import(&name, span, origin.is_typedef());
+        self.check_binding_shadows_import(&name, span, origin.in_typedef_file());
 
         let shadows = self.shadowed_capture_span(&name);
         let hidden = self.scopes.lookup_binding_id(&name);
@@ -393,8 +393,6 @@ impl InferCtx<'_> {
         let definition_ty = &definition.ty;
         let unwrapped_ty = definition_ty.unwrap_forall();
 
-        // Enum-variant resolution takes precedence, so a unit variant of its own
-        // enum type stays on the enum-variant path.
         let member_name = unqualified_name(&qualified);
         if !definition.is_const()
             && let Type::Nominal { id, .. } = unwrapped_ty
@@ -412,7 +410,7 @@ impl InferCtx<'_> {
             } else {
                 diagnostics::infer::const_pattern_outside_match_arm(identifier, span)
             });
-            return Some(self.rejected_pattern(span));
+            return Some(self.reject_pattern(span));
         }
 
         let outside_match_arm = !kind.is_match_arm();
@@ -422,7 +420,7 @@ impl InferCtx<'_> {
                     identifier, span,
                 ));
             if !kind.is_pattern_position() {
-                return Some(self.rejected_pattern(span));
+                return Some(self.reject_pattern(span));
             }
         }
 
@@ -447,7 +445,7 @@ impl InferCtx<'_> {
             expected_ty.clone()
         } else {
             let (const_ty, _) = self.instantiate(definition_ty);
-            let unify_expected = self.peel_resolved(expected_ty);
+            let unify_expected = self.unaliased_resolved(expected_ty);
             self.unify(&unify_expected, &const_ty, &span);
             const_ty.resolve_in(&self.env)
         };
@@ -462,13 +460,12 @@ impl InferCtx<'_> {
         })
     }
 
-    fn rejected_pattern(&mut self, span: Span) -> Pattern {
+    fn reject_pattern(&mut self, span: Span) -> Pattern {
         self.facts.add_pattern_error_span(span);
         Pattern::WildCard { span }
     }
 }
 
-/// Resets binder ids of a pattern whose bindings the checker dropped.
 pub(super) fn clear_bindings(pattern: &mut Pattern) {
     match pattern {
         Pattern::Identifier { binding, .. } => *binding = None,

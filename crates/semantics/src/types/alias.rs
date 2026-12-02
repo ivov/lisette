@@ -12,7 +12,6 @@ impl Store {
         types::unaliased_cached(ty, |id| self.get_definition(id), aliases)
     }
 
-    /// The nominal type a definition names once its type aliases are removed.
     pub fn unaliased_name(&self, qualified_name: &str) -> Option<Symbol> {
         match self
             .unaliased(&self.get_definition(qualified_name)?.ty)

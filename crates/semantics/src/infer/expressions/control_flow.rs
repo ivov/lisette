@@ -23,7 +23,7 @@ impl InferCtx<'_> {
                 role: ExpectationRole::Condition,
                 span,
                 expected_ty: bool_ty.clone(),
-                value_context: None,
+                write_context: None,
             };
             self.with_expectation(expectation, |s| s.unify(&bool_ty, &cond_ty, &span));
         }
@@ -147,7 +147,7 @@ impl InferCtx<'_> {
             self.sink
                 .push(diagnostics::infer::propagate_in_assert(propagate_span));
         }
-        if !self.scopes.has_test_handle() {
+        if !self.scopes.has_test_context() {
             self.sink
                 .push(diagnostics::infer::assert_without_test_context(span));
         }
@@ -197,7 +197,6 @@ impl InferCtx<'_> {
         let unit_ty = Type::unit();
         self.unify(expected_ty, &unit_ty, &span);
 
-        // task spawns a new goroutine, enclosing loop context doesn't apply
         let task_ty = self.new_type_var();
         let store = self.store;
         let new_expression = self.without_enclosing_loop(|this| {
@@ -207,7 +206,7 @@ impl InferCtx<'_> {
                 this.scopes.set_fn_return_type(task_unit);
                 let new_expression =
                     this.infer_expression_at(*expression, &task_ty, Nesting::Value);
-                this.declarer().check_deferred_map_key_bounds(store);
+                this.declarer().check_map_key_obligations(store);
                 new_expression
             })
         });

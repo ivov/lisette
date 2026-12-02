@@ -4,8 +4,6 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::model::facts::Usage;
 
-/// Task-owned usage production. Each set contains only usages from its file.
-/// Merging a previously unseen file transfers its allocation intact.
 #[derive(Debug, Default)]
 pub struct UsageFacts {
     files: FxHashMap<u32, FxHashSet<Usage>>,
@@ -26,8 +24,6 @@ impl UsageFacts {
                     entry.insert(incoming);
                 }
                 hash_map::Entry::Occupied(mut entry) => {
-                    // Keep the larger table's allocation when registration and inference
-                    // both produced usages for this file.
                     if entry.get().len() < incoming.len() {
                         mem::swap(entry.get_mut(), &mut incoming);
                     }
@@ -83,8 +79,6 @@ impl<'a> IntoIterator for &'a UsageFacts {
     }
 }
 
-/// Immutable editor view. Entries in each file are unique full span pairs,
-/// ordered by usage position and then definition position.
 #[derive(Debug, Default)]
 pub struct UsageIndex {
     files: FxHashMap<u32, Box<[Usage]>>,
@@ -131,7 +125,6 @@ mod tests {
         let third = usage(1, 30);
         let other_file = usage(2, 10);
 
-        // Exercise either side owning the larger overlapping file table.
         for reverse in [false, true] {
             let mut left = UsageFacts::default();
             left.insert(second);

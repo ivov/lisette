@@ -1,5 +1,5 @@
 use crate::infer::core::aliasing;
-use crate::model::facts::deferred::StatementTailCheck;
+use crate::model::facts::obligations::StatementTailObligation;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use syntax::EcoString;
@@ -81,7 +81,7 @@ impl InferCtx<'_> {
         }
 
         let (new_items, block_ty) = self.with_scope(|this| {
-            this.register_block_local_items(&mut items);
+            this.put_block_local_items_in_scope(&mut items);
             let new_items = this.infer_block_items(items, Position::of(expected_ty));
             let last = new_items.last().expect("block must have at least one item");
             let block_ty = match last {
@@ -115,11 +115,10 @@ impl InferCtx<'_> {
                 .push(diagnostics::infer::const_before_declaration(&value, span));
         }
         if let Some(id) = binding_id {
-            // Don't mark assignment targets as "used" - only mark actual uses
             if !self.is_assignment_target_context() {
                 self.facts.mark_used(id);
                 if let Some(inference) = self
-                    .binding_inference
+                    .binding_mut_facts
                     .get_mut(&id)
                     .and_then(|binding| binding.as_loop_element_mut())
                 {
@@ -179,7 +178,7 @@ impl InferCtx<'_> {
                     self.sink
                         .report(diagnostics::infer::self_in_static_method(span))
                 } else {
-                    self.error_name_not_found(&value, span, expected_ty)
+                    self.report_name_not_found(&value, span, expected_ty)
                 };
                 Type::Error(reported)
             }
@@ -278,7 +277,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn resolve_statement_tails(&mut self, tails: Vec<StatementTailCheck>) {
+    pub(crate) fn check_statement_tails(&mut self, tails: Vec<StatementTailObligation>) {
         for check in tails {
             let expected = check.expected_ty.resolve_in(&self.env);
             if expected.is_variable() {
@@ -309,8 +308,6 @@ impl InferCtx<'_> {
             let is_last = i == items_len - 1;
             let is_statement_only = is_statement_only(&item);
 
-            // Reject statement-only items (let, =, task, defer, assert) as block
-            // tail when the block is expected to produce a non-unit value.
             if is_last
                 && is_statement_only
                 && let Position::Value(last_item_expected_ty) = last_position
@@ -318,10 +315,10 @@ impl InferCtx<'_> {
                 let item_span = item.get_span();
                 let expected = self.env.resolve(last_item_expected_ty);
                 if matches!(expected, Type::Var { .. }) {
-                    self.file_checks
-                        .pending_mut()
+                    self.file_obligations
+                        .obligations_mut()
                         .statement_tails
-                        .push(StatementTailCheck {
+                        .push(StatementTailObligation {
                             expected_ty: last_item_expected_ty.clone(),
                             span: item_span,
                         });
@@ -358,7 +355,7 @@ impl InferCtx<'_> {
     }
 }
 
-fn is_placeholder_identifier(expression: &Expression) -> bool {
+pub(super) fn is_placeholder_identifier(expression: &Expression) -> bool {
     matches!(expression, Expression::Identifier { value, .. } if value == "_")
 }
 

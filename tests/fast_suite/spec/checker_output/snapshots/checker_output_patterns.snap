@@ -139,19 +139,19 @@ use ValueUseKey { expression: @33:11+6, role: Value } CheckedValueUse { slot: Tu
 use ValueUseKey { expression: @33:12+1, role: Value } CheckedValueUse { slot: Simple(Float64), adaptation: Identity, span: @33:12+1 }
 use ValueUseKey { expression: @33:15+1, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @33:15+1 }
 == bindings
-@9:9+5 shape kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@11:18+1 r kind=MatchArm used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@12:18+5 width kind=MatchArm used=true mutation=None origin=Name { in_typedef: false, shorthand_field: true } shadows=None hides=None
-@12:25+6 height kind=MatchArm used=true mutation=None origin=Name { in_typedef: false, shorthand_field: true } shadows=None hides=None
-@17:13+5 value kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@19:10+1 n kind=MatchArm used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@26:14+4 left kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: true } shadows=None hides=None
-@26:20+5 right kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: true } shadows=None hides=None
-@27:8+1 a kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@27:11+1 b kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@28:15+1 n kind=IfLet used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@31:7+1 x kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@32:7+1 y kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+@9:9+5 shape kind=Parameter used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@11:18+1 r kind=MatchArm used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@12:18+5 width kind=MatchArm used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: true } shadows=None hides=None
+@12:25+6 height kind=MatchArm used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: true } shadows=None hides=None
+@17:13+5 value kind=Parameter used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@19:10+1 n kind=MatchArm used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@26:14+4 left kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: true } shadows=None hides=None
+@26:20+5 right kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: true } shadows=None hides=None
+@27:8+1 a kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@27:11+1 b kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@28:15+1 n kind=IfLet used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@31:7+1 x kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@32:7+1 y kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
 == usages
 Usage { usage_span: @2:10+7, definition_span: @prelude.d.lis }
 Usage { usage_span: @3:17+7, definition_span: @prelude.d.lis }

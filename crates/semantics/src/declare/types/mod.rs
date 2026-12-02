@@ -15,7 +15,7 @@ mod embeds;
 mod enums;
 
 impl Declarer<'_> {
-    pub(super) fn populate_struct(&mut self, store: &mut Store, expression: &mut Expression) {
+    pub(super) fn declare_struct(&mut self, store: &mut Store, expression: &mut Expression) {
         let Expression::Struct {
             name,
             name_span,
@@ -27,9 +27,9 @@ impl Declarer<'_> {
             ..
         } = expression
         else {
-            unreachable!("populate_struct called with non-Struct expression");
+            unreachable!("declare_struct called with non-Struct expression");
         };
-        let attributes = super::collect_struct_attributes(attributes, generics);
+        let attributes = super::collect_struct_and_alias_attributes(attributes, generics);
         let qualified_name = self.qualify_name(name);
         let struct_ty = store
             .get_type(&qualified_name)
@@ -37,8 +37,8 @@ impl Declarer<'_> {
             .clone();
 
         let (generics, new_fields) = self.with_scope(|this| {
-            this.put_in_scope(generics);
-            this.resolve_generic_bounds(&*store, generics, span);
+            this.put_type_parameters_in_scope(generics);
+            this.convert_generic_bounds(&*store, generics, span);
 
             let new_fields = fields
                 .iter()
@@ -140,11 +140,15 @@ impl Declarer<'_> {
         }
     }
 
-    pub(super) fn populate_type_alias(&mut self, store: &mut Store, expression: &mut Expression) {
-        self.with_scope(|this| this.populate_type_alias_in_scope(store, expression));
+    pub(super) fn declare_type_alias(&mut self, store: &mut Store, expression: &mut Expression) {
+        self.with_scope(|this| this.declare_type_alias_inside_new_scope(store, expression));
     }
 
-    fn populate_type_alias_in_scope(&mut self, store: &mut Store, expression: &mut Expression) {
+    fn declare_type_alias_inside_new_scope(
+        &mut self,
+        store: &mut Store,
+        expression: &mut Expression,
+    ) {
         let Expression::TypeAlias {
             name,
             name_span,
@@ -156,17 +160,17 @@ impl Declarer<'_> {
             ..
         } = expression
         else {
-            unreachable!("populate_type_alias called with non-TypeAlias expression");
+            unreachable!("declare_type_alias called with non-TypeAlias expression");
         };
         let qualified_name = self.qualify_name(name);
 
-        self.put_in_scope(generics);
-        self.resolve_generic_bounds(&*store, generics, span);
+        self.put_type_parameters_in_scope(generics);
+        self.convert_generic_bounds(&*store, generics, span);
         let generics = generics.clone();
-        let attributes = super::collect_struct_attributes(attributes, &generics);
+        let attributes = super::collect_struct_and_alias_attributes(attributes, &generics);
 
         if annotation.is_opaque() {
-            if self.is_lis(&*store) {
+            if !self.in_typedef_file(&*store) {
                 self.sink
                     .push(diagnostics::infer::opaque_type_outside_typedef(*span));
             }

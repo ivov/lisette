@@ -1,4 +1,4 @@
-use crate::model::facts::deferred::{DeferredChecks, GenericBoundOrigin};
+use crate::model::facts::obligations::{GenericBoundOrigin, PackageObligations};
 use diagnostics::LocalSink;
 use rustc_hash::FxHashSet;
 use syntax::ast::Expression;
@@ -10,10 +10,10 @@ use crate::task::EnvResolve;
 use crate::types::bounds::bound_display_name;
 use crate::types::zero::{self, MapZero};
 
-pub(crate) fn variables_reported_by_deferred_pass(ctx: &InferCtx<'_>) -> FxHashSet<TypeVarId> {
+pub(crate) fn variables_reported_as_uninferred(ctx: &InferCtx<'_>) -> FxHashSet<TypeVarId> {
     let package_id = ctx.cursor.package_id();
-    let deferred = ctx.facts.deferred_checks();
-    let bounds = deferred
+    let obligations = ctx.facts.package_obligations();
+    let bounds = obligations
         .generic_bounds
         .iter()
         .filter(|obligation| {
@@ -24,21 +24,21 @@ pub(crate) fn variables_reported_by_deferred_pass(ctx: &InferCtx<'_>) -> FxHashS
                 )
         })
         .map(|obligation| &obligation.argument);
-    let calls = deferred
+    let calls = obligations
         .generic_calls
         .iter()
-        .filter(|check| check.package_id == package_id)
-        .map(|check| &check.ty);
-    let collections = deferred
+        .filter(|obligation| obligation.package_id == package_id)
+        .map(|obligation| &obligation.ty);
+    let collections = obligations
         .empty_collections
         .iter()
-        .filter(|check| check.package_id == package_id)
-        .map(|check| &check.ty);
-    let literals = deferred
-        .empty_literals
+        .filter(|obligation| obligation.package_id == package_id)
+        .map(|obligation| &obligation.ty);
+    let literals = obligations
+        .empty_slice_literals
         .iter()
-        .filter(|check| check.package_id == package_id)
-        .map(|check| &check.ty);
+        .filter(|obligation| obligation.package_id == package_id)
+        .map(|obligation| &obligation.ty);
     let mut variables = Vec::new();
     for ty in bounds.chain(calls).chain(collections).chain(literals) {
         ty.resolve_in(&ctx.env)
@@ -47,8 +47,12 @@ pub(crate) fn variables_reported_by_deferred_pass(ctx: &InferCtx<'_>) -> FxHashS
     variables.into_iter().collect()
 }
 
-pub(crate) fn settle_constant_types(store: &mut Store, package_id: &str, items: &[Expression]) {
-    let settled: Vec<(Symbol, Type)> = items
+pub(crate) fn copy_constant_types_to_definitions(
+    store: &mut Store,
+    package_id: &str,
+    items: &[Expression],
+) {
+    let inferred_types: Vec<(Symbol, Type)> = items
         .iter()
         .filter_map(|item| {
             let Expression::Const { identifier, ty, .. } = item else {
@@ -64,7 +68,7 @@ pub(crate) fn settle_constant_types(store: &mut Store, package_id: &str, items: 
     let Some(package) = store.edit_package(package_id) else {
         return;
     };
-    for (name, ty) in settled {
+    for (name, ty) in inferred_types {
         if let Some(definition) = package.definitions.get_mut(name.as_str()) {
             definition.ty = ty;
         }
@@ -87,17 +91,21 @@ pub(crate) fn mentions_type_variable(ty: &Type) -> bool {
     ty.is_variable() || ty.children().into_iter().any(mentions_type_variable)
 }
 
-pub(crate) fn report_deferred_checks(store: &Store, checks: &DeferredChecks, sink: &LocalSink) {
-    let DeferredChecks {
+pub(crate) fn report_failed_package_obligations(
+    store: &Store,
+    checks: &PackageObligations,
+    sink: &LocalSink,
+) {
+    let PackageObligations {
         generic_calls,
         generic_bounds,
         empty_collections,
-        empty_literals,
+        empty_slice_literals,
         slice_makes,
     } = checks;
     let mut reported_vars: FxHashSet<(String, TypeVarId)> = FxHashSet::default();
     let mut collected = Vec::new();
-    let mut report_vars = |ty: &Type, package_id: &str| {
+    let mut record_new_variables = |ty: &Type, package_id: &str| {
         collected.clear();
         ty.collect_unbound_variables(&mut collected);
         let mut is_new = false;
@@ -108,7 +116,7 @@ pub(crate) fn report_deferred_checks(store: &Store, checks: &DeferredChecks, sin
     };
     for obligation in generic_bounds {
         if obligation.argument.has_unbound_variables()
-            && report_vars(&obligation.argument, &obligation.package_id)
+            && record_new_variables(&obligation.argument, &obligation.package_id)
         {
             let required_name = bound_display_name(store, &obligation.required);
             let diagnostic = match &obligation.origin {
@@ -135,38 +143,46 @@ pub(crate) fn report_deferred_checks(store: &Store, checks: &DeferredChecks, sin
         }
     }
 
-    for check in generic_calls {
-        if check.ty.has_unbound_variables() && report_vars(&check.ty, &check.package_id) {
-            sink.push(diagnostics::infer::cannot_infer_type_argument(check.span));
+    for obligation in generic_calls {
+        if obligation.ty.has_unbound_variables()
+            && record_new_variables(&obligation.ty, &obligation.package_id)
+        {
+            sink.push(diagnostics::infer::cannot_infer_type_argument(
+                obligation.span,
+            ));
         }
     }
-    for check in empty_collections {
-        if check.ty.has_unbound_variables() && report_vars(&check.ty, &check.package_id) {
+    for obligation in empty_collections {
+        if obligation.ty.has_unbound_variables()
+            && record_new_variables(&obligation.ty, &obligation.package_id)
+        {
             sink.push(diagnostics::infer::uninferred_binding(
-                &check.name,
-                check.span,
+                &obligation.name,
+                obligation.span,
             ));
         }
     }
     let mut reported_literal_spans = FxHashSet::default();
-    for check in empty_literals {
-        if !check.ty.has_unbound_variables() {
+    for obligation in empty_slice_literals {
+        if !obligation.ty.has_unbound_variables() {
             continue;
         }
         let mut literal_vars = Vec::new();
-        check.ty.collect_unbound_variables(&mut literal_vars);
+        obligation.ty.collect_unbound_variables(&mut literal_vars);
         if literal_vars
             .iter()
-            .any(|v| reported_vars.contains(&(check.package_id.clone(), *v)))
+            .any(|v| reported_vars.contains(&(obligation.package_id.clone(), *v)))
         {
             continue;
         }
-        if reported_literal_spans.insert(check.span) {
-            sink.push(diagnostics::infer::empty_slice_no_element_type(check.span));
+        if reported_literal_spans.insert(obligation.span) {
+            sink.push(diagnostics::infer::empty_slice_no_element_type(
+                obligation.span,
+            ));
         }
     }
-    for check in slice_makes {
-        let slice_ty = store.unaliased(&check.ty).into_type();
+    for obligation in slice_makes {
+        let slice_ty = store.unaliased(&obligation.ty).into_type();
         let Some((CompoundKind::Slice, args)) = slice_ty.as_compound() else {
             continue;
         };
@@ -179,15 +195,15 @@ pub(crate) fn report_deferred_checks(store: &Store, checks: &DeferredChecks, sin
         if let Err(no_zero) = zero::has_zero_in_scope(
             store,
             element_ty,
-            &check.package_id,
+            &obligation.package_id,
             MapZero::Built,
-            &check.param_bounds,
+            &obligation.param_bounds,
         ) {
             sink.push(diagnostics::infer::slice_make_no_zero(
                 &no_zero.leaf_ty.stringify(),
                 no_zero.hidden_go_state(),
                 matches!(*no_zero.leaf_ty, Type::Parameter(_)),
-                check.span,
+                obligation.span,
             ));
         }
     }
@@ -196,8 +212,8 @@ pub(crate) fn report_deferred_checks(store: &Store, checks: &DeferredChecks, sin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::facts::deferred::EmptyLiteralCheck;
-    use crate::model::facts::deferred::GenericCallCheck;
+    use crate::model::facts::obligations::EmptySliceLiteralObligation;
+    use crate::model::facts::obligations::GenericCallObligation;
     use syntax::ast::Span;
     use syntax::types::{CompoundKind, Type};
 
@@ -214,19 +230,21 @@ mod tests {
     }
 
     fn run_checks(call_package: &str, literal_package: &str) -> Vec<String> {
-        let mut checks = DeferredChecks::default();
-        checks.generic_calls.push(GenericCallCheck {
+        let mut checks = PackageObligations::default();
+        checks.generic_calls.push(GenericCallObligation {
             ty: unbound_slice(5),
             span: Span::new(0, 0, 10),
             package_id: call_package.to_string(),
         });
-        checks.empty_literals.push(EmptyLiteralCheck {
-            ty: unbound_slice(5),
-            span: Span::new(1, 4, 2),
-            package_id: literal_package.to_string(),
-        });
+        checks
+            .empty_slice_literals
+            .push(EmptySliceLiteralObligation {
+                ty: unbound_slice(5),
+                span: Span::new(1, 4, 2),
+                package_id: literal_package.to_string(),
+            });
         let sink = LocalSink::new();
-        report_deferred_checks(&Store::new(), &checks, &sink);
+        report_failed_package_obligations(&Store::new(), &checks, &sink);
         sink.into_diagnostics()
             .iter()
             .filter_map(|d| d.code_str().map(str::to_string))

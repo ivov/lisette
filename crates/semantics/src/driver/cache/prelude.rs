@@ -72,9 +72,7 @@ pub(crate) fn save_prelude_cache(store: &Store) {
     disk::write_global(&path, &cache, "prelude_defs");
 }
 
-pub(crate) fn register_cached_prelude(store: &mut Store, cached: PreludeCache) {
-    // Register the prelude file for file_id → package_id mapping (needed by diagnostics).
-    // Items are empty since we're loading definitions from cache.
+pub(crate) fn declare_cached_prelude(store: &mut Store, cached: PreludeCache) {
     use syntax::program::File;
     let mut file = File::new_cached(
         PRELUDE_PACKAGE_ID,
@@ -89,7 +87,7 @@ pub(crate) fn register_cached_prelude(store: &mut Store, cached: PreludeCache) {
     let file_ids: &[u32] = &[PRELUDE_FILE_ID];
     let package = store
         .edit_package(PRELUDE_PACKAGE_ID)
-        .expect("prelude package must be registered before loading cached definitions");
+        .expect("prelude package must be declared before loading cached definitions");
     for (qualified_name, cached_definition) in cached.definitions {
         cached_definition.install_into(
             package.definitions,

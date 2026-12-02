@@ -3,12 +3,12 @@ use crate::input::loader::{PackageFileAction, package_file_action};
 use syntax::ParseError;
 use syntax::program::SourceFileKind;
 
-pub(super) struct EntryRegistration {
+pub(super) struct EntryDeclaration {
     filename: Option<String>,
     errors: Vec<ParseError>,
 }
 
-impl EntryRegistration {
+impl EntryDeclaration {
     pub(super) fn filename(&self) -> Option<&str> {
         self.filename.as_deref()
     }
@@ -18,15 +18,14 @@ impl EntryRegistration {
     }
 }
 
-/// Parses and registers the entry file (`main.lis`, or the library root).
-pub(super) fn register_entry_file(
+pub(super) fn declare_entry_file(
     store: &mut Store,
     sink: &LocalSink,
     entry: Option<EntryFile>,
     include_tests: bool,
-) -> EntryRegistration {
+) -> EntryDeclaration {
     let Some(entry) = entry else {
-        return EntryRegistration {
+        return EntryDeclaration {
             filename: None,
             errors: Vec::new(),
         };
@@ -57,13 +56,12 @@ pub(super) fn register_entry_file(
     );
     store.store_file(file);
 
-    EntryRegistration {
+    EntryDeclaration {
         filename: Some(entry.filename),
         errors,
     }
 }
 
-/// Loads every other `.lis` file in the entry package's folder as a sibling file.
 pub(super) fn load_sibling_files(
     store: &mut Store,
     sink: &LocalSink,
@@ -148,7 +146,6 @@ pub(super) fn compute_roots(
     }
 }
 
-/// Production packages the primary roots never reached.
 pub(super) fn find_unreachable_packages(
     discovered: &DiscoveredPackages,
     graph_result: &PackageGraphResult,

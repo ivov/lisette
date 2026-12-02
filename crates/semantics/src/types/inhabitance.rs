@@ -18,7 +18,7 @@ pub struct InhabitanceCache {
 }
 
 #[must_use]
-struct PendingInhabitance(usize);
+struct InhabitanceSlot(usize);
 
 impl InhabitanceCache {
     pub fn new() -> Self {
@@ -33,14 +33,14 @@ impl InhabitanceCache {
             .map(|(_, state)| *state != InhabitanceState::Uninhabited)
     }
 
-    fn begin(&mut self, ty: Type) -> PendingInhabitance {
-        let pending = PendingInhabitance(self.states.len());
+    fn begin(&mut self, ty: Type) -> InhabitanceSlot {
+        let slot = InhabitanceSlot(self.states.len());
         self.states.push((ty, InhabitanceState::Visiting));
-        pending
+        slot
     }
 
-    fn finish(&mut self, pending: PendingInhabitance, inhabited: bool) {
-        self.states[pending.0].1 = if inhabited {
+    fn finish(&mut self, slot: InhabitanceSlot, inhabited: bool) {
+        self.states[slot.0].1 = if inhabited {
             InhabitanceState::Inhabited
         } else {
             InhabitanceState::Uninhabited
@@ -63,21 +63,21 @@ pub fn is_inhabited(ty: &Type, store: &Store, cache: &mut InhabitanceCache) -> b
     if let Some(inhabited) = cache.lookup(ty) {
         return inhabited;
     }
-    let pending = cache.begin(ty.clone());
+    let slot = cache.begin(ty.clone());
 
     let result = match ty {
-        Type::Nominal { id, params, .. } => check_constructor_inhabited(id, params, store, cache),
+        Type::Nominal { id, params, .. } => is_nominal_inhabited(id, params, store, cache),
         Type::Forall { body, .. } => is_inhabited(body, store, cache),
         Type::Array { length, element } => *length == 0 || is_inhabited(element, store, cache),
         _ => true,
     };
 
-    cache.finish(pending, result);
+    cache.finish(slot, result);
 
     result
 }
 
-fn check_constructor_inhabited(
+fn is_nominal_inhabited(
     id: &str,
     params: &[Type],
     store: &Store,
@@ -94,7 +94,7 @@ fn check_constructor_inhabited(
             let map = build_substitution_map(generics, params);
             variants
                 .iter()
-                .any(|v| is_variant_inhabited_with_map(v, &map, store, cache))
+                .any(|v| is_substituted_variant_inhabited(v, &map, store, cache))
         }
 
         DefinitionBody::Struct {
@@ -143,10 +143,10 @@ pub fn is_variant_inhabited(
     cache: &mut InhabitanceCache,
 ) -> bool {
     let map = build_substitution_map(generics, type_args);
-    is_variant_inhabited_with_map(variant, &map, store, cache)
+    is_substituted_variant_inhabited(variant, &map, store, cache)
 }
 
-fn is_variant_inhabited_with_map(
+fn is_substituted_variant_inhabited(
     variant: &EnumVariant,
     map: &SubstitutionMap,
     store: &Store,

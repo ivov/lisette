@@ -5,7 +5,7 @@ use syntax::types::SELF_TYPE_NAME;
 use syntax::types::SimpleKind;
 
 impl Declarer<'_> {
-    pub(super) fn collect_package_type_name_entries(
+    pub(super) fn collect_package_type_placeholders(
         &self,
         store: &Store,
         package_id: &str,
@@ -15,34 +15,34 @@ impl Declarer<'_> {
             .expect("package must exist for declaration");
         let mut entries = Vec::new();
         for file in package.source_files() {
-            entries.extend(self.collect_type_name_entries(&file.items, false, package_id));
+            entries.extend(self.collect_type_placeholders(&file.items, false, package_id));
         }
         for file in package.typedef_files() {
-            entries.extend(self.collect_type_name_entries(&file.items, true, package_id));
+            entries.extend(self.collect_type_placeholders(&file.items, true, package_id));
         }
         entries
     }
 
-    pub(super) fn insert_type_name_entries(
+    pub(super) fn insert_type_placeholders(
         &mut self,
         store: &mut Store,
         package_id: &str,
-        type_name_entries: Vec<(Symbol, Definition)>,
+        type_placeholders: Vec<(Symbol, Definition)>,
     ) {
         let package = store
             .edit_package(package_id)
             .expect("package must exist for declaration");
-        for (qualified_name, definition) in type_name_entries {
+        for (qualified_name, definition) in type_placeholders {
             package
                 .definitions
                 .insert_if_absent(qualified_name, definition);
         }
     }
 
-    fn collect_type_name_entries(
+    fn collect_type_placeholders(
         &self,
         items: &[Expression],
-        is_typedef: bool,
+        in_typedef_file: bool,
         package_id: &str,
     ) -> Vec<(Symbol, Definition)> {
         let mut entries = Vec::new();
@@ -86,9 +86,6 @@ impl Declarer<'_> {
                 .map(|g| Type::Parameter(g.name.clone()))
                 .collect();
 
-            // Canonical form for prelude-registered native types uses the
-            // dedicated Simple/Compound variants; everything else remains a
-            // nominal Constructor.
             let canonical_ty = if package_id == PRELUDE_PACKAGE_ID {
                 if let Some(simple) = SimpleKind::from_name(name) {
                     debug_assert!(args.is_empty(), "simple kinds have no generics");
@@ -123,11 +120,9 @@ impl Declarer<'_> {
                 }
             };
 
-            // A Go unexported type stays package-private even in a typedef,
-            // mirroring Go's lexical export rule.
             let item_visibility = if has_go_flag(attributes, "unexported") {
                 Visibility::Private
-            } else if syntactic_visibility == SyntacticVisibility::Public || is_typedef {
+            } else if syntactic_visibility == SyntacticVisibility::Public || in_typedef_file {
                 Visibility::Public
             } else {
                 Visibility::Private
@@ -158,8 +153,9 @@ impl Declarer<'_> {
     }
 
     fn check_go_hints_in_items(&self, store: &Store, items: &[Expression]) {
-        let is_typedef = self.is_d_lis(store);
-        let check = |attributes: &[Attribute]| check_go_hints(attributes, is_typedef, &self.sink);
+        let in_typedef_file = self.in_typedef_file(store);
+        let check =
+            |attributes: &[Attribute]| check_go_hints(attributes, in_typedef_file, &self.sink);
         for item in items {
             match item {
                 Expression::Struct {
@@ -224,28 +220,28 @@ impl Declarer<'_> {
         }
     }
 
-    pub(super) fn register_type_aliases(&mut self, store: &mut Store, items: &mut [Expression]) {
+    pub(super) fn declare_type_aliases(&mut self, store: &mut Store, items: &mut [Expression]) {
         for item in items {
             if matches!(item, Expression::TypeAlias { .. }) {
-                self.populate_type_alias(store, item);
+                self.declare_type_alias(store, item);
             }
         }
     }
 
-    pub(super) fn register_type_bodies(&mut self, store: &mut Store, items: &mut [Expression]) {
+    pub(super) fn declare_type_bodies(&mut self, store: &mut Store, items: &mut [Expression]) {
         self.reject_reserved_type_names(items);
         self.check_go_hints_in_items(&*store, items);
         for item in items {
             match item {
-                Expression::Enum { .. } => self.populate_enum(store, item),
-                Expression::Struct { .. } => self.populate_struct(store, item),
-                Expression::Interface { .. } => self.populate_interface(store, item),
+                Expression::Enum { .. } => self.declare_enum(store, item),
+                Expression::Struct { .. } => self.declare_struct(store, item),
+                Expression::Interface { .. } => self.declare_interface(store, item),
                 _ => (),
             }
         }
     }
 
-    pub(crate) fn register_impl_blocks(&mut self, store: &mut Store, items: &mut [Expression]) {
+    pub(crate) fn declare_impl_blocks(&mut self, store: &mut Store, items: &mut [Expression]) {
         for item in items {
             if let Expression::ImplBlock {
                 annotation,
@@ -255,7 +251,7 @@ impl Declarer<'_> {
                 ..
             } = item
             {
-                self.populate_impl_methods(store, annotation, generics, methods, span);
+                self.declare_impl_methods(store, annotation, generics, methods, span);
             }
         }
     }

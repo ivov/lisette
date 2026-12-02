@@ -5,10 +5,10 @@ use syntax::types::{CompoundKind, Type};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::task::{BoundMapKey, WrittenTypeArguments};
-use crate::types::bounds::type_argument_children;
+use crate::types::bounds::children_outside_forall;
 
 impl Declarer<'_> {
-    pub(crate) fn resolve_generic_bounds(
+    pub(crate) fn convert_generic_bounds(
         &mut self,
         store: &Store,
         generics: &mut [Generic],
@@ -16,12 +16,11 @@ impl Declarer<'_> {
     ) {
         for generic in &mut *generics {
             if !generic.bounds_are_resolved() {
-                generic.resolve_bounds_with(|bound| {
-                    self.register_bound_annotation(store, bound, span)
-                });
+                generic
+                    .resolve_bounds_with(|bound| self.convert_bound_annotation(store, bound, span));
             }
         }
-        self.record_resolved_generic_bounds(generics);
+        self.put_generic_bounds_in_scope(generics);
         for generic in &*generics {
             for bound in generic
                 .resolved_bounds()
@@ -32,24 +31,24 @@ impl Declarer<'_> {
         }
     }
 
-    pub(crate) fn record_resolved_generic_bounds(&mut self, generics: &[Generic]) {
+    pub(crate) fn put_generic_bounds_in_scope(&mut self, generics: &[Generic]) {
         for generic in generics {
             for bound in generic
                 .resolved_bounds()
                 .expect("generic bounds were resolved before recording")
             {
-                self.record_generic_bound(&generic.name, bound.clone());
+                self.put_parameter_bound_in_scope(&generic.name, bound.clone());
             }
         }
     }
 
-    pub(crate) fn ensure_generic_bounds(
+    pub(crate) fn with_converted_generic_bounds(
         &mut self,
         store: &Store,
         mut generics: Vec<Generic>,
         span: &Span,
     ) -> Vec<Generic> {
-        self.resolve_generic_bounds(store, &mut generics, span);
+        self.convert_generic_bounds(store, &mut generics, span);
         generics
     }
 
@@ -96,27 +95,22 @@ impl Declarer<'_> {
                     key: key.clone(),
                     span,
                     available_bounds: self.visible_parameter_bounds(),
-                    is_lis: self.is_lis(store),
+                    in_typedef_file: self.in_typedef_file(store),
                 };
                 self.pending.bound_map_keys.push(map_key);
             }
             _ => {}
         }
-        for child in type_argument_children(ty) {
+        for child in children_outside_forall(ty) {
             self.record_written_types_in(store, child, span);
         }
     }
 
-    fn register_bound_annotation(
-        &mut self,
-        store: &Store,
-        bound: &Annotation,
-        span: &Span,
-    ) -> Type {
+    fn convert_bound_annotation(&mut self, store: &Store, bound: &Annotation, span: &Span) -> Type {
         let resolved = store
             .unaliased(&self.convert_bound_to_type(store, bound, span))
             .into_type();
-        if self.is_lis(store) && store.contains_unknown(&resolved) {
+        if !self.in_typedef_file(store) && store.contains_unknown(&resolved) {
             self.sink
                 .push(diagnostics::infer::unknown_in_bound_position(
                     bound.get_span(),

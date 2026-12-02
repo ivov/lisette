@@ -3,7 +3,7 @@ use rustc_hash::FxHashMap;
 
 use crate::task::EnvResolve;
 use crate::types::promotion;
-use crate::types::sealing::is_unexported_key;
+use crate::types::sealing::is_seal_key;
 use diagnostics::infer::{InterfaceMethodViolation, InterfaceUse, InterfaceViolation};
 use syntax::ast::Span;
 use syntax::program::{
@@ -54,7 +54,7 @@ impl ConformanceTraversal<'_> {
 
 struct ConformanceSite<'a> {
     ty: &'a Type,
-    symbol_methods: &'a Methods,
+    receiver_methods: &'a Methods,
     interface_qualified_id: &'a str,
     interface_is_public: bool,
     receiver_id: Option<&'a str>,
@@ -77,7 +77,7 @@ impl InferCtx<'_> {
             id.to_string()
         } else {
             match promotion::resolve_selector(store, &resolved, method) {
-                promotion::Resolution::Found(member) => member.declaring_type.to_string(),
+                promotion::SelectorResolution::Found(member) => member.declaring_type.to_string(),
                 _ => return false,
             }
         };
@@ -105,7 +105,7 @@ impl InferCtx<'_> {
             return;
         }
         let store = self.store;
-        let resolved = self.peel_resolved(ty);
+        let resolved = self.unaliased_resolved(ty);
         if resolved.contains_error() || bound.contains_error() {
             return;
         }
@@ -115,7 +115,7 @@ impl InferCtx<'_> {
             self.get_all_methods(store, &resolved)
         };
         if let Ok(Some(witness)) =
-            self.satisfies_interface_with_methods(&resolved, &bound, span, &methods)
+            self.check_interface_methods_with(&resolved, &bound, span, &methods)
             && self
                 .check_pointer_receivers(&resolved, &bound, span, parameter_hint)
                 .is_ok()
@@ -124,7 +124,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn satisfies_interface(
+    pub(super) fn check_interface_methods(
         &mut self,
         ty: &Type,
         interface_ty: &Type,
@@ -132,16 +132,16 @@ impl InferCtx<'_> {
     ) -> Result<Option<ConformanceWitness>, Vec<InterfaceViolation>> {
         let store = self.store;
         let methods = self.get_all_methods(store, ty);
-        self.satisfies_interface_with_methods(ty, interface_ty, span, &methods)
+        self.check_interface_methods_with(ty, interface_ty, span, &methods)
     }
 
-    pub(crate) fn conforms_to_interface(
+    pub(crate) fn check_conformance(
         &mut self,
         ty: &Type,
         interface_ty: &Type,
         span: &Span,
     ) -> Result<(), Vec<InterfaceViolation>> {
-        let witness = self.satisfies_interface(ty, interface_ty, span)?;
+        let witness = self.check_interface_methods(ty, interface_ty, span)?;
         self.check_pointer_receivers(ty, interface_ty, span, None)?;
         match witness {
             Some(witness) => self.check_go_method_forms(&witness, InterfaceUse::Value, span),
@@ -149,7 +149,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn satisfies_interface_with_methods(
+    fn check_interface_methods_with(
         &mut self,
         ty: &Type,
         interface_ty: &Type,
@@ -193,7 +193,7 @@ impl InferCtx<'_> {
         let pair = (owner(&resolved), owner(&interface_ty));
 
         let Some((violations, reported_violations, checked_methods)) = self
-            .with_satisfaction_check(pair, |this| {
+            .with_satisfaction_cycle_guard(pair, |this| {
                 let adapter_capable = this.adapter_capable_receiver(ty);
                 let mut check = ConformanceTraversal {
                     receiver: ty,
@@ -203,7 +203,7 @@ impl InferCtx<'_> {
                     reported_violations: 0,
                     methods: Vec::new(),
                 };
-                this.collect_interface_violations(&mut check, &requirements, methods);
+                this.check_interface_requirements(&mut check, &requirements, methods);
                 (check.violations, check.reported_violations, check.methods)
             })
         else {
@@ -220,7 +220,6 @@ impl InferCtx<'_> {
                     methods: checked_methods,
                 };
                 self.facts.add_selected_witnesses([witness.clone()]);
-                // A type parameter names no one type, so its conformance holds only in this scope.
                 if !matches!(self.conformance_receiver(ty), Type::Parameter(_)) {
                     let store = self.store;
                     self.facts
@@ -244,7 +243,7 @@ impl InferCtx<'_> {
                     InterfaceMethodViolation::Missing(method) => Some(method),
                     InterfaceMethodViolation::Incompatible { .. } => None,
                 })
-                .any(|method| is_unexported_key(&method.name))
+                .any(|method| is_seal_key(&method.name))
         }) {
             let type_name = resolved
                 .display_name()
@@ -326,16 +325,16 @@ impl InferCtx<'_> {
         })
     }
 
-    fn with_satisfaction_check<T>(
+    fn with_satisfaction_cycle_guard<T>(
         &mut self,
         pair: (Type, Type),
         check: impl FnOnce(&mut Self) -> T,
     ) -> Option<T> {
-        if !self.satisfying_stack.insert(pair.clone()) {
+        if !self.satisfactions_in_progress.insert(pair.clone()) {
             return None;
         }
         let result = check(self);
-        let removed = self.satisfying_stack.remove(&pair);
+        let removed = self.satisfactions_in_progress.remove(&pair);
         debug_assert!(removed, "satisfaction check must remove its own guard");
         Some(result)
     }

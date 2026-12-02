@@ -1,5 +1,5 @@
 use crate::infer::core::context::InferCtx;
-use crate::infer::expressions::struct_call::StructishCtx;
+use crate::infer::expressions::struct_call::LiteralFields;
 use crate::task::EnvResolve;
 use crate::types::zero;
 use crate::types::zero::{MapZero, NoZero, NoZeroReason};
@@ -20,13 +20,13 @@ pub(super) fn index_by_name<'a, T>(
 }
 
 impl InferCtx<'_> {
-    pub(super) fn infer_structish_fields<'a, FindDef>(
+    pub(super) fn infer_literal_fields<'a, DeclaredFieldType>(
         &mut self,
-        ctx: StructishCtx<'_, impl Iterator<Item = (&'a EcoString, &'a Type)> + Clone>,
-        mut find_def: FindDef,
+        ctx: LiteralFields<'_, impl Iterator<Item = (&'a EcoString, &'a Type)> + Clone>,
+        mut declared_field_type: DeclaredFieldType,
     ) -> (Vec<StructFieldAssignment>, FxHashSet<EcoString>)
     where
-        FindDef: FnMut(&mut Self, &StructFieldAssignment) -> Option<&'a Type>,
+        DeclaredFieldType: FnMut(&mut Self, &StructFieldAssignment) -> Option<&'a Type>,
     {
         let mut matched = FxHashSet::default();
         let mut unknown_fields: Vec<EcoString> = vec![];
@@ -34,7 +34,7 @@ impl InferCtx<'_> {
             .field_assignments
             .iter()
             .map(|field| {
-                let field_ty = match find_def(self, field) {
+                let field_ty = match declared_field_type(self, field) {
                     Some(def_ty) => {
                         matched.insert(field.name.clone());
                         substitute(&self.component_expected_type(def_ty, &field.value), ctx.map)
@@ -130,8 +130,8 @@ impl InferCtx<'_> {
                 NoZeroReason::EnumWithoutDefault => {
                     diagnostics::infer::FieldNoZeroCause::EnumWithoutDefault
                 }
-                NoZeroReason::TypeParameterUnbounded => {
-                    diagnostics::infer::FieldNoZeroCause::TypeParameterUnbounded
+                NoZeroReason::TypeParameterNotZeroable => {
+                    diagnostics::infer::FieldNoZeroCause::TypeParameterNotZeroable
                 }
                 NoZeroReason::NoZeroForType | NoZeroReason::NilMap => {
                     diagnostics::infer::FieldNoZeroCause::Type

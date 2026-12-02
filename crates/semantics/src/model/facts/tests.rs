@@ -16,7 +16,7 @@ fn merge_preserves_unique_binding_ids_across_tasks() {
         span(0),
         BindingKind::Let { mutable: false },
         BindingOrigin::Name {
-            in_typedef: false,
+            in_typedef_file: false,
             shorthand_field: false,
         },
         None,
@@ -26,7 +26,7 @@ fn merge_preserves_unique_binding_ids_across_tasks() {
         span(1),
         BindingKind::Let { mutable: false },
         BindingOrigin::Name {
-            in_typedef: false,
+            in_typedef_file: false,
             shorthand_field: false,
         },
         None,
@@ -48,14 +48,14 @@ fn direct_mutation_does_not_downgrade_alias_mutation() {
         span(0),
         BindingKind::Let { mutable: true },
         BindingOrigin::Name {
-            in_typedef: false,
+            in_typedef_file: false,
             shorthand_field: false,
         },
         None,
     );
 
     facts.mark_alias_mutated(id);
-    facts.mark_mutated(id);
+    facts.mark_mutated_directly(id);
 
     assert_eq!(
         facts.bindings[&id].mutation,
@@ -72,13 +72,13 @@ fn write_through_reference_does_not_downgrade_rebind() {
         span(0),
         BindingKind::Let { mutable: true },
         BindingOrigin::Name {
-            in_typedef: false,
+            in_typedef_file: false,
             shorthand_field: false,
         },
         None,
     );
 
-    facts.mark_mutated(id);
+    facts.mark_mutated_directly(id);
     facts.mark_written_through(id);
 
     assert_eq!(facts.bindings[&id].mutation, Some(BindingMutation::Direct));
@@ -127,7 +127,7 @@ fn merge_deduplicates_pattern_error_spans() {
 }
 
 #[test]
-fn merge_unifies_interface_method_impl_types() {
+fn merge_combines_interface_method_impl_types() {
     let allocator = Arc::new(BindingIdAllocator::new());
     let mut a = Facts::new(allocator.clone());
     let mut b = Facts::new(allocator);
@@ -142,5 +142,5 @@ fn merge_unifies_interface_method_impl_types() {
     assert_eq!(methods.len(), 2);
     assert_eq!(methods["f"].impl_type_names().count(), 2);
     assert_eq!(methods["g"].impl_type_names().count(), 1);
-    assert!(methods["f"].spelling_pinned("A"));
+    assert!(methods["f"].matches_by_source_name("A"));
 }

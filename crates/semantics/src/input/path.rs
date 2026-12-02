@@ -1,13 +1,10 @@
 use std::env;
 use std::path::{Component, Path, PathBuf};
 
-/// Returns path relative to the cwd as a forward-slash string.
-/// Returns None if the cwd is unknown or the path lies outside it.
 pub fn relative_to_cwd(path: &Path) -> Option<String> {
     relative_to_cwd_with(path, env::current_dir().ok().as_deref())
 }
 
-/// Display paths under a fixed base dir, resolving prefixes once.
 pub struct DisplayPathBase {
     resolution: Option<(PathBuf, PathBuf)>,
 }
@@ -35,8 +32,6 @@ impl DisplayPathBase {
         }
     }
 
-    /// The base dir joined with `rel`, relative to the cwd when it lies inside it,
-    /// else absolute. Returns None if the cwd is unknown.
     pub fn display_path(&self, rel: &Path) -> Option<String> {
         let (base, cwd) = self.resolution.as_ref()?;
         let path = base.join(rel);

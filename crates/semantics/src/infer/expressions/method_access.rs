@@ -11,29 +11,24 @@ use syntax::types::{
     FunctionParameter, SubstitutionMap, Symbol, Type, substitute, unqualified_name,
 };
 
-use crate::infer::core::addressability::check_is_non_addressable;
+use crate::infer::core::addressability::non_addressable_kind;
 use crate::infer::core::context::InferCtx;
 use crate::input::diagnostics::report_internal_error;
-use crate::types::promotion::{self, Resolution};
+use crate::types::promotion::{self, SelectorResolution};
 
-use crate::infer::expressions::dot_access::DotAccessResolutionArgs;
+use crate::infer::expressions::dot_access::DotAccess;
 
 impl InferCtx<'_> {
-    pub(super) fn as_instance_method(
-        &mut self,
-        arguments: &DotAccessResolutionArgs,
-    ) -> Option<Expression> {
+    pub(super) fn as_instance_method(&mut self, arguments: &DotAccess) -> Option<Expression> {
         let store = self.store;
 
-        // Array methods live on the size-erased prelude `Array` impl, reached via
-        // the `method_lookup_key` bridge, with the size ignored in receiver unify.
         let (selected, is_exported, resolved_definition) = if let Type::Array { .. } =
             &arguments.deref_ty
         {
             (
                 self.method_of_type(store, &arguments.deref_ty, arguments.member_name)?,
                 true,
-                self.resolve_instance_method_definition(&arguments.deref_ty, arguments.member_name),
+                self.resolve_instance_method_name(&arguments.deref_ty, arguments.member_name),
             )
         } else {
             if !matches!(
@@ -49,10 +44,10 @@ impl InferCtx<'_> {
             if self.is_type_level_receiver(arguments.expression)
                 && self.method_is_promoted(&arguments.deref_ty, arguments.member_name)
             {
-                return self.as_promoted_method_expression(arguments, &selected.method.ty);
+                return self.as_promoted_method_value(arguments, &selected.method.ty);
             }
 
-            let resolved_definition = self.check_instance_method_access(
+            let resolved_definition = self.resolve_and_check_instance_method(
                 &arguments.deref_ty,
                 &selected.method.ty,
                 arguments,
@@ -60,7 +55,7 @@ impl InferCtx<'_> {
             );
 
             let is_exported = selected.method.visibility.is_public()
-                || self.is_dot_access_exported(&arguments.deref_ty, arguments.member_name);
+                || self.method_is_exported(&arguments.deref_ty, arguments.member_name);
             (selected, is_exported, resolved_definition)
         };
 
@@ -90,7 +85,7 @@ impl InferCtx<'_> {
 
         let receiver = receiver_ty.resolve_in(&self.env);
         if self.store.parameter_grants_write(&receiver) {
-            match self.reference_receiver_binding(&receiver, actual_ty, arguments) {
+            match self.written_through_receiver_binding(&receiver, actual_ty, arguments) {
                 Some(binding_id) => self.facts.mark_written_through(binding_id),
                 None => self.mark_place_root_mutated(arguments.expression),
             }
@@ -106,7 +101,7 @@ impl InferCtx<'_> {
 
         self.unify_member_expectation(arguments, &method_ty);
 
-        self.record_receiver_change(arguments.expression, receiver_coercion);
+        self.record_receiver_coercion(arguments.expression, receiver_coercion);
         let dot_access = arguments.build_dot_access(
             method_ty,
             DotAccessResolution::InstanceMethod {
@@ -133,7 +128,7 @@ impl InferCtx<'_> {
             },
             None => CallOperation::Function,
         };
-        let mut type_arguments = selected.owner_arguments;
+        let mut type_arguments = selected.declaring_type_arguments;
         for (name, argument) in instantiation.iter() {
             type_arguments.insert(name.clone(), argument.clone());
         }
@@ -147,16 +142,11 @@ impl InferCtx<'_> {
             .rfind(|requirement| requirement.name == name)
     }
 
-    /// The binding whose reference a writing method writes through, leaving
-    /// the binding itself unchanged. This holds when:
-    /// - the method declares a `Ref` receiver,
-    /// - the receiver is a binding of `Ref` type, and
-    /// - the method is not promoted from an embed the binding can replace.
-    fn reference_receiver_binding(
+    fn written_through_receiver_binding(
         &self,
         receiver: &Type,
         actual_ty: &Type,
-        args: &DotAccessResolutionArgs,
+        args: &DotAccess,
     ) -> Option<BindingId> {
         if !receiver.is_ref()
             || !actual_ty.resolve_in(&self.env).is_ref()
@@ -170,19 +160,19 @@ impl InferCtx<'_> {
         self.scopes.lookup_binding_id(value)
     }
 
-    fn as_promoted_method_expression(
+    fn as_promoted_method_value(
         &mut self,
-        args: &DotAccessResolutionArgs,
+        args: &DotAccess,
         method_ty: &Type,
     ) -> Option<Expression> {
-        let Resolution::Found(member) =
+        let SelectorResolution::Found(member) =
             promotion::resolve_selector(self.store, &args.deref_ty, args.member_name)
         else {
             return None;
         };
 
         let resolved_definition = MethodName::new(member.declaring_type.clone(), args.member_name);
-        self.check_instance_method_access(
+        self.resolve_and_check_instance_method(
             &args.deref_ty,
             method_ty,
             args,
@@ -225,18 +215,16 @@ impl InferCtx<'_> {
             .unwrap_or(false)
     }
 
-    /// Check cross-package visibility, record usage for find-references,
-    /// and warn if a UFCS method is taken as a value.
-    fn check_instance_method_access(
+    fn resolve_and_check_instance_method(
         &mut self,
         deref_ty: &Type,
         method_ty: &Type,
-        args: &DotAccessResolutionArgs,
+        args: &DotAccess,
         resolved_definition: Option<MethodName>,
     ) -> Option<MethodName> {
         let store = self.store;
         let resolved_definition = resolved_definition
-            .or_else(|| self.resolve_instance_method_definition(deref_ty, args.member_name));
+            .or_else(|| self.resolve_instance_method_name(deref_ty, args.member_name));
         if let Some(method_key) = resolved_definition.as_ref() {
             let declaring = method_key.owner.as_str();
             if let Some(definition_span) = store
@@ -247,7 +235,7 @@ impl InferCtx<'_> {
             }
 
             if matches!(deref_ty, Type::Nominal { .. })
-                && self.is_foreign_type(declaring)
+                && self.is_other_lisette_package_type(declaring)
                 && store
                     .get_method(declaring, args.member_name)
                     .is_some_and(|method| !method.visibility.is_public())
@@ -280,7 +268,7 @@ impl InferCtx<'_> {
         resolved_definition
     }
 
-    fn resolve_instance_method_definition(
+    fn resolve_instance_method_name(
         &self,
         receiver_type: &Type,
         method_name: &str,
@@ -292,7 +280,7 @@ impl InferCtx<'_> {
                 return Some(direct);
             }
             if promotion::has_direct_embed(store, receiver_type)
-                && let Resolution::Found(member) =
+                && let SelectorResolution::Found(member) =
                     promotion::resolve_selector(store, receiver_type, method_name)
             {
                 let promoted = MethodName::new(member.declaring_type.clone(), method_name);
@@ -320,12 +308,9 @@ impl InferCtx<'_> {
             .then_some(resolved_definition)
     }
 
-    /// When a cross-package instance method is used as a value (not called),
-    /// preserve the receiver in the type signature. The emitter emits Go
-    /// method expression syntax (e.g., `lib.Point.Sum`).
     fn as_method_value(
         &mut self,
-        args: &DotAccessResolutionArgs,
+        args: &DotAccess,
         method_ty: &mut Type,
         is_exported: bool,
         resolved_definition: Option<MethodName>,
@@ -345,10 +330,7 @@ impl InferCtx<'_> {
             Arc::make_mut(f).params[0] = FunctionParameter::new(args.deref_ty.clone());
         }
 
-        // Don't remove self: the value type should include the receiver.
-        // Still unify the receiver type with the expression type for generic resolution.
         let receiver_ty = f.params[0].ty.resolve_in(&self.env);
-        // The type named by the expression carries no write permission of its own.
         let receiver_stripped = receiver_ty.strip_refs().shallow_demoted();
         let expression_stripped = args.expression_ty.resolve_in(&self.env).strip_refs();
         self.unify(&receiver_stripped, &expression_stripped, args.span);
@@ -365,11 +347,6 @@ impl InferCtx<'_> {
         ))
     }
 
-    /// Unifies receiver type with coercion support for method calls.
-    /// Matches Go's behavior: auto-address (T → Ref<T>) and auto-deref (Ref<T> → T).
-    ///
-    /// Returns the coercion (if any) that should be attached to the enclosing
-    /// `DotAccess` expression so the emitter can apply it to the receiver.
     fn unify_receiver_with_coercion(
         &mut self,
         receiver_ty: &Type,
@@ -378,7 +355,6 @@ impl InferCtx<'_> {
         method_name: &str,
         span: &Span,
     ) -> Option<ReceiverCoercion> {
-        // Resolve to follow any type variable links before checking is_ref
         let receiver_ty = receiver_ty.resolve_in(&self.env);
         let actual_ty = actual_ty.resolve_in(&self.env);
         let receiver_is_ref = receiver_ty.is_ref();
@@ -389,9 +365,7 @@ impl InferCtx<'_> {
 
         match (receiver_is_ref, actual_is_ref) {
             (true, false) => {
-                // Method expects Ref<T>, have T → auto-address
-                if let Some(kind) =
-                    check_is_non_addressable(receiver_expression, &self.env, self.store)
+                if let Some(kind) = non_addressable_kind(receiver_expression, &self.env, self.store)
                 {
                     self.sink
                         .push(diagnostics::infer::cannot_auto_address_receiver(
@@ -415,7 +389,6 @@ impl InferCtx<'_> {
                             self.check_auto_address_mutation(receiver_expression, span);
                     }
                 }
-                // Unify inner types: T with T (from Ref<T>)
                 if let Some(inner) = receiver_ty.inner() {
                     let inner = if reported_mutation {
                         self.store.demoted(&inner)
@@ -426,38 +399,33 @@ impl InferCtx<'_> {
                         role: ExpectationRole::Receiver,
                         span: *span,
                         expected_ty: inner.clone(),
-                        value_context: inner
+                        write_context: inner
                             .is_writable()
-                            .then(|| self.initializer_context(receiver_expression))
+                            .then(|| self.initializer_write_context(receiver_expression))
                             .flatten(),
                     };
                     self.with_expectation(expectation, |s| s.unify(&inner, &actual_ty, span));
                 }
             }
             (false, true) => {
-                // Method expects T, have Ref<T> → auto-deref
                 coercion = Some(ReceiverCoercion::AutoDeref);
-                // Unify inner types: T with T (from Ref<T>)
                 if let Some(inner) = actual_ty.inner() {
                     self.unify(&receiver_ty, &inner, span);
                 }
             }
             (true, true) => {
-                // Both are refs, normal unification (handles same depth)
-                // Note: Multi-level mismatches (Ref<Ref<T>> vs Ref<T>) will fail in unify
                 let expectation = Expectation {
                     role: ExpectationRole::Receiver,
                     span: *span,
                     expected_ty: receiver_ty.clone(),
-                    value_context: receiver_ty
+                    write_context: receiver_ty
                         .is_writable()
-                        .then(|| self.initializer_context(receiver_expression))
+                        .then(|| self.initializer_write_context(receiver_expression))
                         .flatten(),
                 };
                 self.with_expectation(expectation, |s| s.unify(&receiver_ty, &actual_ty, span));
             }
             (false, false) => {
-                // Neither is ref, normal unification
                 self.unify(&receiver_ty, &actual_ty, span);
             }
         }
@@ -465,7 +433,6 @@ impl InferCtx<'_> {
         coercion
     }
 
-    /// An auto-addressed receiver of a writing method must permit the write.
     fn check_auto_address_mutation(
         &mut self,
         receiver_expression: &Expression,
@@ -476,7 +443,7 @@ impl InferCtx<'_> {
         {
             self.facts.mark_alias_mutated(binding_id);
         }
-        self.report_unwritable(receiver_expression, *span, false)
+        self.check_place_writable(receiver_expression, *span, false)
     }
 
     fn get_receiver_generics_count(&self, receiver_ty: &Type) -> usize {
@@ -495,10 +462,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn as_static_method(
-        &mut self,
-        arguments: &DotAccessResolutionArgs,
-    ) -> Option<Expression> {
+    pub(super) fn as_static_method(&mut self, arguments: &DotAccess) -> Option<Expression> {
         let store = self.store;
         let owner_ty = store.unaliased(&arguments.deref_ty).into_type();
         let id = match &owner_ty {
@@ -558,7 +522,7 @@ impl InferCtx<'_> {
                 ));
         }
 
-        if self.is_foreign_type(&id) && !is_public {
+        if self.is_other_lisette_package_type(&id) && !is_public {
             self.sink.push(diagnostics::infer::private_method_access(
                 arguments.member_name,
                 type_simple_name,
@@ -576,7 +540,6 @@ impl InferCtx<'_> {
 
         let (method_ty, instantiation) = self.instantiate(&method_ty);
 
-        // Solve impl parameters the signature omits from the owner type.
         if let Some(impl_receiver) = impl_receiver {
             let receiver_ty = substitute(&impl_receiver, &instantiation);
             let _ = self.unify_speculatively(|this| {
@@ -599,11 +562,9 @@ impl InferCtx<'_> {
         ))
     }
 
-    fn is_dot_access_exported(&self, deref_ty: &Type, member_name: &str) -> bool {
+    fn method_is_exported(&self, deref_ty: &Type, member_name: &str) -> bool {
         let store = self.store;
         let Type::Nominal { id, .. } = deref_ty.strip_refs() else {
-            // Type parameters (bounded generics), can't determine package,
-            // fall back to false; the emitter will check method_needs_export.
             return false;
         };
         let type_package = store.package_for_qualified_name(&id).unwrap_or(&id);

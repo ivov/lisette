@@ -6,7 +6,7 @@ use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::task::TypeEnv;
 
-pub(crate) fn check_is_non_addressable(
+pub(crate) fn non_addressable_kind(
     expression: &Expression,
     env: &TypeEnv,
     store: &Store,
@@ -21,7 +21,7 @@ pub(crate) fn check_is_non_addressable(
             if is_non_addressable_origin {
                 Some("field access on non-addressable value")
             } else {
-                check_is_non_addressable(expression, env, store)
+                non_addressable_kind(expression, env, store)
             }
         }
         Expression::IndexedAccess {
@@ -43,7 +43,7 @@ pub(crate) fn check_is_non_addressable(
             if matches!(expression.unwrap_parens(), Expression::Call { .. }) {
                 Some("index access on function call")
             } else {
-                check_is_non_addressable(expression, env, store)
+                non_addressable_kind(expression, env, store)
             }
         }
         Expression::Unary {
@@ -51,7 +51,7 @@ pub(crate) fn check_is_non_addressable(
             ..
         } => None,
         Expression::StructCall { .. } => None,
-        Expression::Paren { expression, .. } => check_is_non_addressable(expression, env, store),
+        Expression::Paren { expression, .. } => non_addressable_kind(expression, env, store),
         Expression::Call { .. } => None,
         Expression::Literal { .. } => Some("literal"),
         Expression::Binary { .. } => Some("binary expression"),
@@ -65,32 +65,29 @@ pub(crate) fn check_is_non_addressable(
     }
 }
 
-/// Check if an assignment target roots at a non-addressable expression.
-/// Walks DotAccess/IndexedAccess chains to find the root. Call results,
-/// struct literals, and tuple literals are not valid assignment roots.
-pub(crate) fn check_non_addressable_assignment_target(
+pub(crate) fn non_addressable_assignment_root(
     expression: &Expression,
     env: &TypeEnv,
     store: &Store,
 ) -> Option<&'static str> {
     match expression.unwrap_parens() {
         Expression::Identifier { .. } => None,
-        target if let Some(kind) = restricted_package_value(target, store) => Some(kind),
+        target if let Some(kind) = unwritable_package_value(target, store) => Some(kind),
         Expression::DotAccess { expression, .. } => {
             if matches!(expression.unwrap_parens(), Expression::Call { .. })
                 && store.is_reference(&expression.get_type().resolve_in(env))
             {
                 None
             } else {
-                check_non_addressable_assignment_target(expression, env, store)
+                non_addressable_assignment_root(expression, env, store)
             }
         }
         Expression::IndexedAccess {
             expression: base, ..
         } => {
             if store.unaliased(&base.get_type().resolve_in(env)).is_array() {
-                check_is_non_addressable(base, env, store)
-                    .or_else(|| check_non_addressable_assignment_target(base, env, store))
+                non_addressable_kind(base, env, store)
+                    .or_else(|| non_addressable_assignment_root(base, env, store))
             } else {
                 None
             }
@@ -106,8 +103,7 @@ pub(crate) fn check_non_addressable_assignment_target(
     }
 }
 
-/// Names a value of another package that Go cannot write or address, such as `os.DevNull`.
-pub(crate) fn restricted_package_value(
+pub(crate) fn unwritable_package_value(
     expression: &Expression,
     store: &Store,
 ) -> Option<&'static str> {

@@ -20,12 +20,12 @@ impl InferCtx<'_> {
         {
             return;
         }
-        if let Some(diagnostic) =
-            definition.and_then(|definition| self.type_as_value(definition, name, span))
+        if let Some(diagnostic) = definition
+            .and_then(|definition| self.type_used_as_value_diagnostic(definition, name, span))
         {
             self.sink.push(diagnostic);
         }
-        let phantom = phantom_type_params(ty);
+        let phantom = uninferable_type_params(ty);
         if !phantom.is_empty() {
             self.sink
                 .push(diagnostics::infer::uninferable_generic_reference(
@@ -34,7 +34,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn type_as_value(
+    fn type_used_as_value_diagnostic(
         &self,
         definition: &Definition,
         name: &str,
@@ -67,7 +67,7 @@ impl InferCtx<'_> {
     }
 }
 
-pub(crate) fn phantom_type_params(ty: &Type) -> Vec<String> {
+pub(crate) fn uninferable_type_params(ty: &Type) -> Vec<String> {
     let Type::Forall { vars, body } = ty else {
         return Vec::new();
     };

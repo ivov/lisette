@@ -7,9 +7,7 @@ use crate::model::store::Store;
 use crate::types::bounds::{apply_bounds, bound_implied};
 
 impl Declarer<'_> {
-    /// Make receiver-declaration bounds available inside a regular impl. The impl may state
-    /// weaker bounds, but every valid receiver instantiation still satisfies these bounds.
-    pub(crate) fn register_receiver_type_bounds(
+    pub(crate) fn put_receiver_type_bounds_in_scope(
         &mut self,
         store: &Store,
         receiver_qualified: &Symbol,
@@ -44,13 +42,12 @@ impl Declarer<'_> {
 
         for (generic, bounds) in impl_generics.iter().zip(&bounds_by_position) {
             for bound in bounds {
-                self.record_generic_bound(&generic.name, bound.clone());
+                self.put_parameter_bound_in_scope(&generic.name, bound.clone());
             }
         }
         bounds_by_position
     }
 
-    /// Reject bounds that are not already guaranteed by the receiver type's declaration.
     pub(super) fn check_strengthened_impl_bounds(
         &mut self,
         store: &Store,

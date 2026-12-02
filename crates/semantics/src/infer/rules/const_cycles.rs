@@ -6,7 +6,7 @@ use syntax::walk::{Visit, Walk};
 
 use crate::task::TaskState;
 
-struct ConstEntry<'a> {
+struct ConstDeclaration<'a> {
     name: &'a EcoString,
     name_span: Span,
     body: &'a Expression,
@@ -18,7 +18,7 @@ struct ConstNode<'a> {
 }
 
 pub(crate) fn check_const_cycles(state: &mut TaskState, items_per_file: &[&[Expression]]) {
-    let mut consts: Vec<ConstEntry<'_>> = Vec::new();
+    let mut consts: Vec<ConstDeclaration<'_>> = Vec::new();
     for items in items_per_file {
         for item in *items {
             if let Expression::Const {
@@ -29,7 +29,7 @@ pub(crate) fn check_const_cycles(state: &mut TaskState, items_per_file: &[&[Expr
             } = item
                 && let Some(expression) = expression.value()
             {
-                consts.push(ConstEntry {
+                consts.push(ConstDeclaration {
                     name: identifier,
                     name_span: *identifier_span,
                     body: expression,
@@ -47,7 +47,7 @@ pub(crate) fn check_const_cycles(state: &mut TaskState, items_per_file: &[&[Expr
     let mut nodes: FxHashMap<&EcoString, ConstNode<'_>> = FxHashMap::default();
     for entry in &consts {
         let mut refs: Vec<&EcoString> = Vec::new();
-        collect_const_refs(entry.body, &const_names, &mut refs);
+        collect_const_dependencies(entry.body, &const_names, &mut refs);
         refs.sort();
         refs.dedup();
         nodes.insert(
@@ -100,7 +100,7 @@ fn visit<'a>(
     walk.leave();
 }
 
-fn collect_const_refs<'a>(
+fn collect_const_dependencies<'a>(
     expression: &'a Expression,
     const_names: &FxHashSet<&'a EcoString>,
     out: &mut Vec<&'a EcoString>,
@@ -117,6 +117,6 @@ fn collect_const_refs<'a>(
         return;
     }
     for child in expression.children() {
-        collect_const_refs(child, const_names, out);
+        collect_const_dependencies(child, const_names, out);
     }
 }

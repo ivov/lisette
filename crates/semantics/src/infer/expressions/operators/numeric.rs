@@ -5,6 +5,7 @@ use crate::types::comparability::BuiltinBound;
 use crate::types::relate;
 use BinaryOperator::*;
 use syntax::ast::{BinaryOperator, Span};
+use syntax::constant::ConstantSource;
 use syntax::program::OperandConversion;
 use syntax::types::{SimpleKind, Type};
 
@@ -25,15 +26,15 @@ fn operand_needs_conversion(operand: &Type, alias: &Type, store: &Store) -> bool
     !relate::identical(store, operand, alias)
 }
 
-pub(super) fn is_nominal_defined_type(ty: &Type, store: &Store) -> bool {
-    matches!(store.unaliased(ty).into_type(), Type::Nominal { id, .. } if store.is_nominal_defined_type(id.as_str()))
+pub(super) fn is_newtype_through_aliases(ty: &Type, store: &Store) -> bool {
+    matches!(store.unaliased(ty).into_type(), Type::Nominal { id, .. } if store.is_newtype(id.as_str()))
 }
 
 fn is_plain_numeric_primitive(ty: &Type, store: &Store) -> bool {
     ty.is_numeric() && !store.is_aliased_numeric_type(ty)
 }
 
-fn plain_primitive_of_backing(defined_ty: &Type, other: &Type, store: &Store) -> bool {
+fn is_plain_primitive_of_backing(defined_ty: &Type, other: &Type, store: &Store) -> bool {
     match store.underlying_simple_kind(defined_ty) {
         Some(SimpleKind::String) => other.is_string(),
         Some(SimpleKind::Bool) => other.is_boolean(),
@@ -42,7 +43,6 @@ fn plain_primitive_of_backing(defined_ty: &Type, other: &Type, store: &Store) ->
 }
 
 impl InferCtx<'_> {
-    /// Report a plain operand that is wider than the numeric alias it converts to, because the conversion would cut its value.
     pub(super) fn reject_narrowing_conversion(
         &mut self,
         conversion: OperandConversion,
@@ -73,7 +73,6 @@ impl InferCtx<'_> {
         true
     }
 
-    /// The plain operand of two resolved operands that `numerically_compatible` accepts, which converts to the numeric alias of the other.
     pub(super) fn plain_operand_conversion(
         &self,
         left: &Type,
@@ -89,8 +88,7 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Whether resolved operands can share an aliased numeric type.
-    pub(super) fn numerically_compatible(&self, left: &Type, right: &Type) -> bool {
+    pub(super) fn share_numeric_alias(&self, left: &Type, right: &Type) -> bool {
         if relate::identical(self.store, left, right) {
             self.store.is_aliased_numeric_type(left)
         } else {
@@ -100,17 +98,13 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Returns `true` if the type is numeric (or unresolved), `false` if an error was emitted.
-    pub(super) fn ensure_numeric_for_binary(
+    pub(super) fn check_numeric_operand(
         &mut self,
         operator: &BinaryOperator,
         ty: &Type,
         span: &Span,
     ) -> bool {
         let resolved_ty = self.env.resolve(ty);
-        // Type variables (unresolved inference vars) are allowed, they'll be resolved later.
-        // But type parameters (generic T without bounds) should be rejected:
-        // Go requires `constraints.Ordered` for arithmetic on type params.
         if matches!(resolved_ty, Type::Var { .. } | Type::Error(_) | Type::Never) {
             return true;
         }
@@ -130,7 +124,7 @@ impl InferCtx<'_> {
         true
     }
 
-    pub(super) fn ensure_integer_for_binary(
+    pub(super) fn check_integer_operand(
         &mut self,
         operator: &BinaryOperator,
         ty: &Type,
@@ -151,7 +145,7 @@ impl InferCtx<'_> {
         true
     }
 
-    pub(super) fn ensure_orderable(&mut self, ty: &Type, span: &Span) {
+    pub(super) fn check_orderable_operand(&mut self, ty: &Type, span: &Span) {
         let resolved_ty = ty.resolve_in(&self.env);
 
         if resolved_ty.is_error() {
@@ -159,7 +153,7 @@ impl InferCtx<'_> {
         }
 
         if let Type::Parameter(name) = &resolved_ty {
-            if !self.parameter_satisfies_bound(name, BuiltinBound::Ordered) {
+            if !self.type_param_satisfies_bound(name, BuiltinBound::Ordered) {
                 self.sink
                     .push(diagnostics::infer::param_needs_ordered_bound(name, *span));
             }
@@ -172,7 +166,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn report_named_type_boundary(
+    pub(super) fn report_named_type_mismatch(
         &mut self,
         left: &Type,
         right: &Type,
@@ -182,10 +176,10 @@ impl InferCtx<'_> {
         if relate::identical(store, left, right) {
             return false;
         }
-        let left_is_defined_type = is_nominal_defined_type(left, store);
-        let right_is_defined_type = is_nominal_defined_type(right, store);
+        let left_is_newtype = is_newtype_through_aliases(left, store);
+        let right_is_newtype = is_newtype_through_aliases(right, store);
 
-        if left_is_defined_type && right_is_defined_type {
+        if left_is_newtype && right_is_newtype {
             let underlying = store
                 .underlying_simple_kind(left)
                 .map(Type::Simple)
@@ -195,13 +189,13 @@ impl InferCtx<'_> {
                 span,
             ));
             true
-        } else if left_is_defined_type && plain_primitive_of_backing(left, right, store) {
+        } else if left_is_newtype && is_plain_primitive_of_backing(left, right, store) {
             self.sink
                 .push(diagnostics::infer::named_primitive_needs_cast(
                     right, left, span,
                 ));
             true
-        } else if right_is_defined_type && plain_primitive_of_backing(right, left, store) {
+        } else if right_is_newtype && is_plain_primitive_of_backing(right, left, store) {
             self.sink
                 .push(diagnostics::infer::named_primitive_needs_cast(
                     left, right, span,
@@ -262,7 +256,7 @@ impl InferCtx<'_> {
             }
 
             (true, false) => {
-                if is_nominal_defined_type(left_ty, store) {
+                if is_newtype_through_aliases(left_ty, store) {
                     self.sink
                         .push(diagnostics::infer::named_primitive_needs_cast(
                             right_ty, left_ty, *span,
@@ -275,7 +269,7 @@ impl InferCtx<'_> {
                 ))
             }
             (false, true) => {
-                if is_nominal_defined_type(right_ty, store) {
+                if is_newtype_through_aliases(right_ty, store) {
                     self.sink
                         .push(diagnostics::infer::named_primitive_needs_cast(
                             left_ty, right_ty, *span,

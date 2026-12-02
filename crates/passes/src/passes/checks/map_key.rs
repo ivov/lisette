@@ -1,6 +1,6 @@
 use rustc_hash::FxHashSet;
 use semantics::TypeEnv;
-use semantics::comparability::check_never_comparable;
+use semantics::comparability::never_comparable_reason;
 use syntax::ast::{Expression, Span};
 use syntax::program::{CallOperation, Definition, NativeTypeKind};
 use syntax::types::{CompoundKind, Symbol, Type};
@@ -68,7 +68,7 @@ fn report_bad_map_key(
     let resolved = ctx.unalias(ty);
     let found = if let Some((CompoundKind::Map, args)) = resolved.as_compound()
         && let Some(key_ty) = args.first()
-        && let Some(reason) = check_never_comparable(&TypeEnv::default(), ctx.store, key_ty)
+        && let Some(reason) = never_comparable_reason(&TypeEnv::default(), ctx.store, key_ty)
     {
         ctx.sink.push(diagnostics::infer::non_comparable_map_key(
             key_ty, reason, span,

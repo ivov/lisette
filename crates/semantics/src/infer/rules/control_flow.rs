@@ -70,7 +70,6 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Check loop exits in diagnostic order, preserving the nearest block boundaries.
     pub(crate) fn check_loop_exit(&self, span: Span, exit: LoopExit) {
         if !self.is_inside_loop()
             && self.scopes.lookup_try_block_context().is_none()

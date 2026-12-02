@@ -1,8 +1,6 @@
 use crate::driver::ScannedFile;
 use crate::driver::package_graph::{Dependency, DependencyKind, ImportUse, root_import_target};
-use crate::input::diagnostics::{
-    GoImportSite, emit_for_declaration_status, emit_for_locator_result,
-};
+use crate::input::diagnostics::{GoImportSite, report_unless_declared, report_unless_found};
 use crate::input::loader as semantics_loader;
 use crate::input::{AnalysisScope, ProjectKind};
 use crate::model::store::ENTRY_PACKAGE_ID;
@@ -30,7 +28,7 @@ fn dependency_kind(is_test: bool) -> DependencyKind {
     }
 }
 
-pub(super) fn classify_file_imports<'a>(
+pub(super) fn classify_imports<'a>(
     files: impl IntoIterator<Item = &'a File>,
 ) -> Vec<ClassifiedImport> {
     files
@@ -58,7 +56,7 @@ pub(super) fn classify_scanned_imports(files: &[ScannedFile]) -> Vec<ClassifiedI
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct ImportContext<'a> {
+pub(super) struct ImportCheckInputs<'a> {
     pub(super) sink: &'a LocalSink,
     pub(super) scope: &'a AnalysisScope,
     pub(super) root_has_production: bool,
@@ -67,7 +65,7 @@ pub(super) struct ImportContext<'a> {
     pub(super) locator: &'a TypedefLocator,
 }
 
-fn check_import_paths<'a>(
+fn check_go_import_paths<'a>(
     file_imports: &'a [ClassifiedImport],
     sink: &LocalSink,
 ) -> FxHashSet<&'a str> {
@@ -140,7 +138,7 @@ pub(crate) fn check_dependency_blocks(
 
         for (module_path, dep) in table.dependencies() {
             if let Err(message) = deps::validate_script_entry(module_path, dep) {
-                let span = entry_span(first, &table, module_path, *file_id);
+                let span = table_dependency_span(first, &table, module_path, *file_id);
                 sink.push(diagnostics::package_graph::invalid_dependency_table(
                     &message, span,
                 ));
@@ -149,7 +147,7 @@ pub(crate) fn check_dependency_blocks(
     }
 }
 
-fn entry_span(
+fn table_dependency_span(
     block: &DependencyBlock,
     table: &deps::DependencyTable,
     module_path: &str,
@@ -161,11 +159,11 @@ fn entry_span(
     }
 }
 
-pub(super) fn process_file_imports(
+pub(super) fn check_imports_and_collect_dependencies(
     file_imports: Vec<ClassifiedImport>,
-    ctx: ImportContext<'_>,
+    ctx: ImportCheckInputs<'_>,
 ) -> FxHashMap<PackageId, Dependency> {
-    let ImportContext {
+    let ImportCheckInputs {
         sink,
         scope,
         root_has_production,
@@ -173,7 +171,7 @@ pub(super) fn process_file_imports(
         project_kind,
         locator,
     } = ctx;
-    let unresolvable = check_import_paths(&file_imports, sink);
+    let unresolvable = check_go_import_paths(&file_imports, sink);
 
     let mut imports = FxHashMap::default();
     let mut pending_go_imports: FxHashMap<&str, Dependency> = FxHashMap::default();
@@ -277,7 +275,7 @@ pub(super) fn process_file_imports(
             let ok = match pending.usage {
                 ImportUse::Referenced => {
                     let result = locator.find_typedef_content(go_pkg);
-                    emit_for_locator_result(
+                    report_unless_found(
                         &result,
                         &GoImportSite {
                             go_pkg,
@@ -292,7 +290,7 @@ pub(super) fn process_file_imports(
                 }
                 ImportUse::LinkOnly => {
                     let status = locator.validate_declaration(go_pkg);
-                    emit_for_declaration_status(
+                    report_unless_declared(
                         &status,
                         &GoImportSite {
                             go_pkg,

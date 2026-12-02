@@ -17,13 +17,13 @@ impl InferCtx<'_> {
     ) -> Expression {
         let store = self.store;
         let (generics, impl_ty, new_methods) = self.with_scope(|this| {
-            this.put_in_scope(&generics);
+            this.put_type_parameters_in_scope(&generics);
             let generics = this
                 .declarer()
-                .ensure_generic_bounds(store, generics, &span);
+                .with_converted_generic_bounds(store, generics, &span);
 
             this.declarer()
-                .check_undeclared_impl_type_params(&annotation);
+                .recover_undeclared_impl_type_parameters(&annotation);
             let impl_ty = this
                 .declarer()
                 .convert_receiver_to_type(store, &annotation, &span);
@@ -31,10 +31,10 @@ impl InferCtx<'_> {
             if let Type::Nominal { id, .. } = &impl_ty
                 && this
                     .declarer()
-                    .impl_has_simple_type_params(&impl_ty, &generics)
+                    .receiver_parameters_are_impl_generics(&impl_ty, &generics)
             {
                 let receiver_qualified = id.clone();
-                this.declarer().register_receiver_type_bounds(
+                this.declarer().put_receiver_type_bounds_in_scope(
                     store,
                     &receiver_qualified,
                     &generics,
@@ -72,7 +72,7 @@ impl InferCtx<'_> {
         });
 
         let id = self.fresh_expression_id();
-        let receiver_generics = self.store.receiver_generic_context(&impl_ty);
+        let receiver_generics = self.store.receiver_generic_bounds(&impl_ty);
         self.facts.add_receiver_generics(id, receiver_generics);
         Expression::ImplBlock {
             id,
@@ -104,10 +104,10 @@ impl InferCtx<'_> {
         };
 
         let (generics, new_method_signatures, new_parents) = self.with_scope(|this| {
-            this.put_in_scope(&generics);
+            this.put_type_parameters_in_scope(&generics);
             let generics = this
                 .declarer()
-                .ensure_generic_bounds(store, generics, &span);
+                .with_converted_generic_bounds(store, generics, &span);
 
             let mut new_method_signatures: Vec<Expression> = this.with_temporary_bindings(|this| {
                 method_signatures

@@ -1,6 +1,6 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::interface::ConformanceSite;
-use crate::infer::core::interface::signatures::SignatureCheck;
+use crate::infer::core::interface::signatures::SignatureMatch;
 use crate::types::promotion;
 use syntax::ast::Span;
 use syntax::go_names;
@@ -38,7 +38,6 @@ impl InferCtx<'_> {
         } else {
             self.store.get_method(id, method)?;
         }
-        // UFCS-lowered methods emit as free functions, not selectors.
         Some(ConformanceCandidate::Resolved {
             depth: 0,
             owner: id.into(),
@@ -49,7 +48,7 @@ impl InferCtx<'_> {
     fn promoted_candidate(&self, resolved: &Type, method: &str) -> Option<ConformanceCandidate> {
         let store = self.store;
         resolved.get_qualified_id()?;
-        let promotion::Resolution::Found(member) =
+        let promotion::SelectorResolution::Found(member) =
             promotion::resolve_selector(store, resolved, method)
         else {
             return None;
@@ -71,7 +70,6 @@ impl InferCtx<'_> {
         })
     }
 
-    // Bound method sets merge as one Go constraint interface.
     fn bound_candidate(&self, resolved: &Type, method: &str) -> Option<ConformanceCandidate> {
         let Type::Parameter(name) = resolved else {
             return None;
@@ -90,7 +88,7 @@ impl InferCtx<'_> {
         method_name: &str,
     ) -> SelectedMethod {
         let selected = go_names::conformance_method(
-            site.symbol_methods,
+            site.receiver_methods,
             site.interface_qualified_id,
             site.interface_is_public,
             method_name,
@@ -119,7 +117,7 @@ impl InferCtx<'_> {
         method_ty: &Type,
     ) -> Option<String> {
         let (impl_name, impl_method) = go_names::conformance_method_if_public(
-            site.symbol_methods,
+            site.receiver_methods,
             site.interface_qualified_id,
             site.interface_is_public,
             method_name,
@@ -128,7 +126,7 @@ impl InferCtx<'_> {
         let impl_name = impl_name.to_string();
         let impl_method = impl_method.clone();
         let signature = self.check_method_signature(site, method_name, method_ty, &impl_method);
-        matches!(signature, SignatureCheck::Matched).then_some(impl_name)
+        matches!(signature, SignatureMatch::Matched).then_some(impl_name)
     }
 
     pub(super) fn private_method_hidden_from_conversion(
@@ -159,11 +157,11 @@ impl InferCtx<'_> {
         })
     }
 
-    pub(super) fn record_conformance_use(
+    pub(super) fn mark_method_used_for_interface(
         &mut self,
         ty: &Type,
         impl_method_name: &str,
-        spelling_pinned: bool,
+        matches_by_source_name: bool,
     ) {
         let store = self.store;
         if let Type::Nominal { id, .. } = self.conformance_receiver(ty)
@@ -175,7 +173,7 @@ impl InferCtx<'_> {
                 package.to_string(),
                 impl_method_name.to_string(),
                 type_name.to_string(),
-                spelling_pinned,
+                matches_by_source_name,
             );
         }
     }

@@ -1,12 +1,12 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::call_effects::CallKind;
-use crate::infer::expressions::permission::{ConstructionGrant, MissingSupply};
+use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSource};
 use crate::task::EnvResolve;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span};
 use syntax::program::{CallOperation, NativeTypeKind};
 use syntax::types::{FunctionParameter, SubstitutionMap, Type};
 
-pub(super) struct PseudoConstructorCall {
+pub(super) struct MissingConstructorCall {
     pub(super) expression: Box<Expression>,
     pub(super) args: Vec<Expression>,
     pub(super) spread: Option<Box<Expression>>,
@@ -14,7 +14,7 @@ pub(super) struct PseudoConstructorCall {
 }
 
 impl InferCtx<'_> {
-    pub(super) fn constructor_call_grants_write(
+    pub(super) fn variant_constructor_grants_write(
         &self,
         callee: &Expression,
         parameters: &[FunctionParameter],
@@ -46,7 +46,7 @@ impl InferCtx<'_> {
             .collect()
     }
 
-    pub(super) fn tuple_struct_construction_grants_write(
+    pub(super) fn tuple_struct_construction_grant(
         &self,
         parameters: &[FunctionParameter],
         args: &[Expression],
@@ -56,11 +56,11 @@ impl InferCtx<'_> {
                 .iter()
                 .enumerate()
                 .map(|(i, param)| (format!(".{i}"), param.ty.resolve_in(&self.env), args.get(i))),
-            MissingSupply::Absent,
+            MissingFieldSource::Absent,
         )
     }
 
-    pub(super) fn native_clone_promotion(
+    pub(super) fn writable_native_clone_type(
         &self,
         call_kind: CallKind,
         callee: &Expression,
@@ -92,11 +92,10 @@ impl InferCtx<'_> {
         Some(receiver_ty.writable_clone_result())
     }
 
-    /// Error-recovery rebuild for `Map.make`/`Channel.make`, which have no constructor.
-    pub(super) fn reject_pseudo_constructor(
+    pub(super) fn reject_missing_constructor(
         &mut self,
         diagnostic: diagnostics::LisetteDiagnostic,
-        call: PseudoConstructorCall,
+        call: MissingConstructorCall,
         span: Span,
     ) -> Expression {
         let error_ty = Type::Error(self.sink.report(diagnostic));

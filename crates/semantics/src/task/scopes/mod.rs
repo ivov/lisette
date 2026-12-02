@@ -5,10 +5,6 @@ use syntax::ast::{BindingId, Span};
 use syntax::collections::FlatMap;
 use syntax::types::Type;
 
-use crate::model::store::Store;
-use crate::task::{EnvResolve, TypeEnv};
-use crate::types::comparability::{BuiltinBound, interface_bound_guarantees_equals};
-
 #[cfg(test)]
 mod tests;
 
@@ -27,9 +23,10 @@ pub enum TryUsage {
 }
 
 impl TryUsage {
-    /// Record one `?` operand and report whether it conflicts with a carrier
-    /// already established by an earlier operand.
-    pub(crate) fn observe(&mut self, observed: Option<TryCarrier>) -> bool {
+    pub(crate) fn update_carrier_and_detect_mismatch(
+        &mut self,
+        observed: Option<TryCarrier>,
+    ) -> bool {
         match (*self, observed) {
             (Self::Unused, None) => *self = Self::Unknown,
             (Self::Unused | Self::Unknown, Some(carrier)) => *self = Self::Carrier(carrier),
@@ -73,7 +70,7 @@ pub(crate) enum FallibleBlockKind {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) enum DeferredMapKeyCheck {
+pub(crate) enum MapKeyObligation {
     Comparable { key: Type, span: Span },
     Bounds { key: Type, span: Span },
 }
@@ -107,14 +104,14 @@ enum FunctionContext {
 #[derive(Debug, Clone)]
 struct FunctionBodyContext {
     return_type: Type,
-    deferred_map_key_checks: Vec<DeferredMapKeyCheck>,
+    map_key_obligations: Vec<MapKeyObligation>,
 }
 
 impl FunctionBodyContext {
     fn new(return_type: Type) -> Self {
         Self {
             return_type,
-            deferred_map_key_checks: Vec::new(),
+            map_key_obligations: Vec::new(),
         }
     }
 }
@@ -270,7 +267,6 @@ impl Scopes {
         self.stack.pop();
     }
 
-    /// Look up a value by walking the scope stack from top to bottom.
     pub(crate) fn lookup_value(&self, name: &str) -> Option<&Type> {
         self.lookup_scoped_value(name).map(|value| &value.ty)
     }
@@ -300,16 +296,14 @@ impl Scopes {
             })
     }
 
-    /// Check whether the visible value is a mutable binding.
-    pub(crate) fn lookup_mutable(&self, name: &str) -> bool {
+    pub(crate) fn is_mutable_binding(&self, name: &str) -> bool {
         matches!(
             self.lookup_scoped_value(name).map(|value| value.kind),
             Some(ScopedValueKind::Binding { mutable: true, .. })
         )
     }
 
-    /// Whether the visible value is a block-local `const`.
-    pub(crate) fn lookup_const(&self, name: &str) -> bool {
+    pub(crate) fn is_local_const(&self, name: &str) -> bool {
         matches!(
             self.lookup_scoped_value(name).map(|value| value.kind),
             Some(ScopedValueKind::Const { .. })
@@ -326,7 +320,7 @@ impl Scopes {
         )
     }
 
-    pub(crate) fn initialize_const(&mut self, name: &str, binding: BindingId) {
+    pub(crate) fn mark_const_initialized(&mut self, name: &str, binding: BindingId) {
         if let Some(value) = self.current_mut().values.get_mut(name)
             && let ScopedValueKind::Const { id, initialized } = &mut value.kind
             && *id == binding
@@ -335,7 +329,6 @@ impl Scopes {
         }
     }
 
-    /// Look up a binding ID by walking the scope stack from top to bottom.
     pub(crate) fn lookup_binding_id(&self, name: &str) -> Option<BindingId> {
         match self.lookup_scoped_value(name)?.kind {
             ScopedValueKind::Binding { id, .. } | ScopedValueKind::Const { id, .. } => Some(id),
@@ -376,7 +369,6 @@ impl Scopes {
         None
     }
 
-    /// Whether resolving `name` crosses a function scope, meaning captured.
     pub(crate) fn binding_crosses_function_boundary(&self, name: &str) -> bool {
         let mut crossed = false;
         for scope in self.stack.iter().rev() {
@@ -422,7 +414,7 @@ impl Scopes {
             .map(|parameter| parameter.span)
     }
 
-    pub(crate) fn insert_trait_bound(&mut self, parameter: &str, bound: Type) {
+    pub(crate) fn insert_parameter_bound(&mut self, parameter: &str, bound: Type) {
         let bounds = &mut self
             .current_mut()
             .generic_parameters
@@ -434,7 +426,6 @@ impl Scopes {
         }
     }
 
-    /// Look up the enclosing function's return type.
     pub(crate) fn lookup_fn_return_type(&self) -> Option<&Type> {
         for scope in self.stack.iter().rev() {
             if let Some(ty) = scope.fn_return_type() {
@@ -444,27 +435,26 @@ impl Scopes {
         None
     }
 
-    pub(crate) fn defer_map_key_check(&mut self, check: DeferredMapKeyCheck) {
+    pub(crate) fn record_map_key_obligation(&mut self, check: MapKeyObligation) {
         if let Some(body) = self
             .stack
             .iter_mut()
             .rev()
             .find_map(|scope| scope.function.as_mut()?.body_mut())
         {
-            body.deferred_map_key_checks.push(check);
+            body.map_key_obligations.push(check);
         }
     }
 
-    pub(crate) fn take_deferred_map_key_checks(&mut self) -> Vec<DeferredMapKeyCheck> {
+    pub(crate) fn take_map_key_obligations(&mut self) -> Vec<MapKeyObligation> {
         self.current_mut()
             .function
             .as_mut()
             .and_then(FunctionContext::body_mut)
-            .map(|body| mem::take(&mut body.deferred_map_key_checks))
+            .map(|body| mem::take(&mut body.map_key_obligations))
             .unwrap_or_default()
     }
 
-    /// Include the nearest function frame, but never inspect its enclosing scopes.
     fn propagation_scope_start(&self) -> usize {
         self.stack
             .iter()
@@ -472,7 +462,6 @@ impl Scopes {
             .unwrap_or(0)
     }
 
-    /// Look up the enclosing try block context, stopping at function boundaries.
     pub(crate) fn lookup_try_block_context(&self) -> Option<&TryBlockContext> {
         self.stack[self.propagation_scope_start()..]
             .iter()
@@ -493,7 +482,6 @@ impl Scopes {
         })
     }
 
-    /// Look up the enclosing recover block context, stopping at function boundaries.
     pub(crate) fn lookup_recover_block_context(&self) -> Option<&RecoverBlockContext> {
         self.stack[self.propagation_scope_start()..]
             .iter()
@@ -504,7 +492,6 @@ impl Scopes {
             })
     }
 
-    /// Look up the innermost `try` or `recover` block, stopping at function boundaries.
     pub(crate) fn lookup_fallible_block_kind(&self) -> Option<FallibleBlockKind> {
         self.stack[self.propagation_scope_start()..]
             .iter()
@@ -558,13 +545,13 @@ impl Scopes {
             .map_or(&[], |parameter| parameter.bounds.as_slice())
     }
 
-    pub(crate) fn mark_test_handle(&mut self) {
-        if !self.has_test_handle() {
+    pub(crate) fn mark_test_context(&mut self) {
+        if !self.has_test_context() {
             self.current_mut().test_context = Some(TestContext::Handle);
         }
     }
 
-    pub(crate) fn has_test_handle(&self) -> bool {
+    pub(crate) fn has_test_context(&self) -> bool {
         self.stack
             .iter()
             .rev()
@@ -596,28 +583,4 @@ impl Scopes {
             .rev()
             .find_map(|scope| scope.impl_receiver_type.as_ref())
     }
-}
-
-pub(crate) fn param_is_comparable(scopes: &Scopes, env: &TypeEnv, param_name: &str) -> bool {
-    scopes.bounds_on_param(param_name).iter().any(|bound_ty| {
-        bound_ty
-            .resolve_in(env)
-            .get_qualified_id()
-            .and_then(BuiltinBound::from_qualified_id)
-            .is_some_and(|declared| declared.satisfies(BuiltinBound::Comparable))
-    })
-}
-
-pub(crate) fn param_is_equatable(
-    scopes: &Scopes,
-    env: &TypeEnv,
-    store: &Store,
-    param_name: &str,
-) -> bool {
-    if param_is_comparable(scopes, env, param_name) {
-        return true;
-    }
-    scopes.bounds_on_param(param_name).iter().any(|bound_ty| {
-        interface_bound_guarantees_equals(store, &bound_ty.resolve_in(env), param_name)
-    })
 }

@@ -1,17 +1,9 @@
-//! Post-inference freeze pass.
-//!
-//! After inference finishes, every `Type` field reachable through the AST is
-//! env-resolved: bound type variables are substituted with their values,
-//! unbound vars are left as-is. Downstream crates (emit, lsp, format, cache)
-//! therefore do not need access to the checker's `TypeEnv`: the emitter maps
-//! any remaining unbound `Type::Var` to Go's `any`.
-
 use crate::model::facts::interface_satisfactions::InterfaceSatisfactions;
 use crate::model::facts::{
     BindingFact, DeadCodeFact, ExpressionOnlyFstringFact, FactParts, Facts, OverusedReferenceFact,
     Selections, UnprefixedFstringFact, UsageFacts, UsageIndex,
 };
-use crate::settle::unresolved::report_deferred_checks;
+use crate::settle::unresolved::report_failed_package_obligations;
 use crate::settle::verify::verify_frozen_program;
 use diagnostics::LocalSink;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -185,11 +177,11 @@ impl<'a> FreezeFolder<'a> {
             },
             |id| self.store.get_definition(id),
         );
-        facts.visit_deferred_types_mut(|ty| {
+        facts.visit_obligation_types_mut(|ty| {
             self.env.resolve_in_place(ty);
         });
-        facts.visit_value_use_types_mut(|ty| self.freeze_expr_ty(ty));
-        facts.settle_pattern_positions(
+        facts.visit_value_use_types_mut(|ty| self.freeze_and_normalize_ref_aliases(ty));
+        facts.add_interface_pattern_positions(
             |ty| {
                 self.env.resolve_in_place(ty);
             },
@@ -204,14 +196,14 @@ impl<'a> FreezeFolder<'a> {
         }
     }
 
-    fn freeze_expr_ty(&self, ty: &mut Type) {
+    fn freeze_and_normalize_ref_aliases(&self, ty: &mut Type) {
         self.env.resolve_in_place(ty);
         self.normalize_ref_aliases_in_place(ty);
     }
 
     fn freeze_instantiation(&self, instantiation: &mut SubstitutionMap) {
         for ty in instantiation.types_mut() {
-            self.freeze_expr_ty(ty);
+            self.freeze_and_normalize_ref_aliases(ty);
         }
     }
 
@@ -239,13 +231,10 @@ impl<'a> FreezeFolder<'a> {
         }
     }
 
-    /// Freeze all `Type` fields on the outer expression and on any nested
-    /// structural nodes (bindings, patterns, variant fields, interface
-    /// methods) that `recurse_children` does not walk.
-    fn freeze_outer(&mut self, expression: &mut Expression) {
+    fn freeze_own_types(&mut self, expression: &mut Expression) {
         match expression {
             Expression::Identifier { ty, resolution, .. } => {
-                self.freeze_expr_ty(ty);
+                self.freeze_and_normalize_ref_aliases(ty);
                 if let IdentifierResolution::Definition { instantiation, .. }
                 | IdentifierResolution::Method { instantiation, .. } = resolution
                 {
@@ -254,7 +243,7 @@ impl<'a> FreezeFolder<'a> {
             }
 
             Expression::DotAccess { ty, resolution, .. } => {
-                self.freeze_expr_ty(ty);
+                self.freeze_and_normalize_ref_aliases(ty);
                 if let DotAccessResolution::PackageMember { instantiation, .. }
                 | DotAccessResolution::EnumVariant { instantiation, .. }
                 | DotAccessResolution::InstanceMethod { instantiation, .. }
@@ -291,7 +280,7 @@ impl<'a> FreezeFolder<'a> {
             | Expression::Unit { ty, .. }
             | Expression::Range { ty, .. }
             | Expression::Cast { ty, .. }
-            | Expression::Block { ty, .. } => self.freeze_expr_ty(ty),
+            | Expression::Block { ty, .. } => self.freeze_and_normalize_ref_aliases(ty),
 
             Expression::Function {
                 ty,
@@ -367,7 +356,7 @@ impl<'a> FreezeFolder<'a> {
     }
 }
 
-pub enum UnresolvedReport {
+pub enum ObligationReport {
     Report,
     Skip,
 }
@@ -395,20 +384,20 @@ pub struct FrozenFacts {
     suggested_names: FxHashMap<String, FxHashSet<String>>,
     pattern_error_spans: FxHashSet<Span>,
     pattern_positions: PatternPositions,
-    type_error_spans: FxHashSet<Span>,
+    rejected_binary_spans: FxHashSet<Span>,
     function_spans: Vec<Span>,
     files_with_unspellable_types: FxHashSet<u32>,
     lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
 }
 
-pub fn settle_facts(
+pub fn report_obligations_and_split_facts(
     facts: Facts,
     store: &Store,
     sink: &LocalSink,
-    unresolved: UnresolvedReport,
+    unresolved: ObligationReport,
 ) -> FrozenFacts {
-    if matches!(unresolved, UnresolvedReport::Report) {
-        report_deferred_checks(store, facts.deferred_checks(), sink);
+    if matches!(unresolved, ObligationReport::Report) {
+        report_failed_package_obligations(store, facts.package_obligations(), sink);
     }
     let FactParts {
         bindings,
@@ -425,7 +414,7 @@ pub fn settle_facts(
         suggested_names,
         pattern_error_spans,
         pattern_positions,
-        type_error_spans,
+        rejected_binary_spans,
         function_spans,
         files_with_unspellable_types,
         lambdas_in_go_function_slots,
@@ -448,7 +437,7 @@ pub fn settle_facts(
         suggested_names,
         pattern_error_spans,
         pattern_positions,
-        type_error_spans,
+        rejected_binary_spans,
         function_spans,
         files_with_unspellable_types,
         lambdas_in_go_function_slots,
@@ -507,7 +496,7 @@ impl FrozenFacts {
         self.interface_satisfied_methods
             .get(package_id)
             .and_then(|methods| methods.get(method_name))
-            .is_some_and(|satisfactions| satisfactions.spelling_pinned(type_name))
+            .is_some_and(|satisfactions| satisfactions.matches_by_source_name(type_name))
     }
 
     pub fn suggested_names(&self) -> &FxHashMap<String, FxHashSet<String>> {
@@ -526,8 +515,8 @@ impl FrozenFacts {
         &self.pattern_positions
     }
 
-    pub fn type_error_spans(&self) -> &FxHashSet<Span> {
-        &self.type_error_spans
+    pub fn rejected_binary_spans(&self) -> &FxHashSet<Span> {
+        &self.rejected_binary_spans
     }
 
     pub fn function_spans(&self) -> &[Span] {

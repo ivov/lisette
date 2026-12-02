@@ -9,8 +9,11 @@ pub(super) fn enum_variant_constructor_type(
     if enum_variant.fields.is_empty() {
         if enum_grants_write {
             return match enum_ty {
-                Type::Forall { vars, body } => Type::Forall {
-                    vars: vars.clone(),
+                Type::Forall {
+                    vars: variables,
+                    body,
+                } => Type::Forall {
+                    vars: variables.clone(),
                     body: Box::new(body.as_ref().clone().make_writable()),
                 },
                 other => other.clone().make_writable(),
@@ -53,7 +56,7 @@ pub(super) fn wrap_with_impl_generics(
         return fn_ty.clone();
     }
 
-    let impl_vars: Vec<syntax::EcoString> = generics.iter().map(|g| g.name.clone()).collect();
+    let impl_variables: Vec<syntax::EcoString> = generics.iter().map(|g| g.name.clone()).collect();
 
     let add_impl_bounds = |existing_bounds: &[Bound]| -> Vec<Bound> {
         impl_bounds
@@ -64,7 +67,10 @@ pub(super) fn wrap_with_impl_generics(
     };
 
     match fn_ty {
-        Type::Forall { vars, body } => {
+        Type::Forall {
+            vars: variables,
+            body,
+        } => {
             let new_body = match body.as_ref() {
                 Type::Function(f) => f.rebuild(
                     f.params.clone(),
@@ -74,12 +80,15 @@ pub(super) fn wrap_with_impl_generics(
                 _ => *body.clone(),
             };
             Type::Forall {
-                vars: impl_vars.into_iter().chain(vars.clone()).collect(),
+                vars: impl_variables
+                    .into_iter()
+                    .chain(variables.clone())
+                    .collect(),
                 body: Box::new(new_body),
             }
         }
         Type::Function(f) => Type::Forall {
-            vars: impl_vars,
+            vars: impl_variables,
             body: Box::new(f.rebuild(
                 f.params.clone(),
                 add_impl_bounds(&f.bounds),
@@ -87,7 +96,7 @@ pub(super) fn wrap_with_impl_generics(
             )),
         },
         _ => Type::Forall {
-            vars: impl_vars,
+            vars: impl_variables,
             body: Box::new(fn_ty.clone()),
         },
     }

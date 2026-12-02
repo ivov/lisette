@@ -1,7 +1,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use semantics::facts::Selections;
-use semantics::promotion::{self, MemberKind, Resolution};
+use semantics::promotion::{self, MemberKind, SelectorResolution};
 use semantics::store::Store;
 use syntax::ast::{
     Annotation, Attribute, ConstructorPatternResolution, Expression, Pattern, SelectArm, Span,
@@ -903,7 +903,7 @@ fn mark_promoted_field_read(
     if !promotion::has_direct_embed(aliases.store, &receiver) {
         return;
     }
-    if let Resolution::Found(resolved) =
+    if let SelectorResolution::Found(resolved) =
         promotion::resolve_selector(aliases.store, &receiver, member)
         && matches!(resolved.kind, MemberKind::Field { .. })
     {

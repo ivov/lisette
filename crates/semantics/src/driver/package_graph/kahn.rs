@@ -101,7 +101,6 @@ fn visit_imports<'g>(
     walk.leave();
 }
 
-/// So the reported chain does not depend on where the walk started.
 fn rotate_to_first_package(cycle: &mut Cycle) {
     if let Some((position, _)) = cycle
         .iter()

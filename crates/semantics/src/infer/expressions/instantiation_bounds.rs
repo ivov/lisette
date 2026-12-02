@@ -5,7 +5,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::call_effects::CallKind;
 
 impl InferCtx<'_> {
-    pub(crate) fn check_instantiation_bounds(&mut self, items: &[Expression]) {
+    pub(crate) fn record_instantiation_obligations(&mut self, items: &[Expression]) {
         for item in items {
             self.visit_instantiations(item);
         }
@@ -19,7 +19,7 @@ impl InferCtx<'_> {
                 ..
             } => {
                 self.with_scope(|this| {
-                    this.put_generic_bounds_in_scope(generics);
+                    this.put_type_parameters_and_bounds_in_scope(generics);
                     this.scopes.set_fn_return_type(return_type.clone());
                     this.visit_children(expression);
                 });
@@ -59,12 +59,14 @@ impl InferCtx<'_> {
             Expression::ImplBlock { generics, ty, .. } => {
                 let store = self.store;
                 self.with_scope(|this| {
-                    this.put_generic_bounds_in_scope(generics);
+                    this.put_type_parameters_and_bounds_in_scope(generics);
                     if let Type::Nominal { id, .. } = ty
-                        && this.declarer().impl_has_simple_type_params(ty, generics)
+                        && this
+                            .declarer()
+                            .receiver_parameters_are_impl_generics(ty, generics)
                     {
                         this.declarer()
-                            .register_receiver_type_bounds(store, id, generics);
+                            .put_receiver_type_bounds_in_scope(store, id, generics);
                     }
                     this.visit_children(expression);
                 });
@@ -76,10 +78,10 @@ impl InferCtx<'_> {
                 span,
                 ..
             } => {
-                self.check_tuple_struct_instantiation(callee, ty, *span);
+                self.record_tuple_struct_obligations(callee, ty, *span);
             }
             Expression::StructCall { name, ty, span, .. } => {
-                self.check_struct_call_instantiation(name, ty, *span);
+                self.record_struct_call_obligations(name, ty, *span);
             }
             Expression::Identifier {
                 value, ty, span, ..
@@ -91,15 +93,15 @@ impl InferCtx<'_> {
                         other => other,
                     };
                     if matches!(constructed, Type::Nominal { .. }) {
-                        self.register_construction_obligations(&enum_id, constructed, *span);
+                        self.record_construction_obligations(&enum_id, constructed, *span);
                     }
                 }
-                self.check_function_value_instantiation(value, ty, *span);
+                self.record_contextless_function_value_obligations(value, ty, *span);
             }
             Expression::DotAccess {
                 member, ty, span, ..
             } => {
-                self.check_function_value_instantiation(member, ty, *span);
+                self.record_contextless_function_value_obligations(member, ty, *span);
             }
             _ => {}
         }
@@ -112,16 +114,17 @@ impl InferCtx<'_> {
         });
     }
 
-    fn put_generic_bounds_in_scope(&mut self, generics: &[Generic]) {
-        self.put_in_scope(generics);
+    fn put_type_parameters_and_bounds_in_scope(&mut self, generics: &[Generic]) {
+        self.put_type_parameters_in_scope(generics);
         for generic in generics {
             for bound in generic.resolved_bounds().into_iter().flatten() {
-                self.scopes.insert_trait_bound(&generic.name, bound.clone());
+                self.scopes
+                    .insert_parameter_bound(&generic.name, bound.clone());
             }
         }
     }
 
-    fn check_tuple_struct_instantiation(
+    fn record_tuple_struct_obligations(
         &mut self,
         callee: &Expression,
         return_type: &Type,
@@ -134,11 +137,11 @@ impl InferCtx<'_> {
                 .unwrap_parens()
                 .as_dotted_path()
                 .unwrap_or_else(|| id.to_string());
-            self.register_construction_obligations(&written_name, return_type, span);
+            self.record_construction_obligations(&written_name, return_type, span);
         }
     }
 
-    fn check_struct_call_instantiation(&mut self, name: &str, ty: &Type, span: Span) {
+    fn record_struct_call_obligations(&mut self, name: &str, ty: &Type, span: Span) {
         let store = self.store;
         let Type::Nominal { id, .. } = store.unaliased(ty).into_type() else {
             return;
@@ -148,12 +151,17 @@ impl InferCtx<'_> {
         } else {
             name.to_string()
         };
-        self.register_construction_obligations(&written_name, ty, span);
+        self.record_construction_obligations(&written_name, ty, span);
     }
 
-    fn check_function_value_instantiation(&mut self, written_name: &str, ty: &Type, span: Span) {
+    fn record_contextless_function_value_obligations(
+        &mut self,
+        written_name: &str,
+        ty: &Type,
+        span: Span,
+    ) {
         if self.function_values_without_context.contains(&span) {
-            self.register_function_value_obligations(written_name, ty, span);
+            self.record_function_value_obligations(written_name, ty, span);
         }
     }
 }

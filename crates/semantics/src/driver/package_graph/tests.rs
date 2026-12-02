@@ -1,6 +1,6 @@
 use super::*;
 use crate::driver::package_graph::imports::{
-    ClassifiedImport, ImportContext, process_file_imports,
+    ClassifiedImport, ImportCheckInputs, check_imports_and_collect_dependencies,
 };
 use std::path::PathBuf;
 use syntax::ast::ImportAlias;
@@ -40,9 +40,9 @@ fn classified(imports: Vec<FileImport>, kind: DependencyKind) -> Vec<ClassifiedI
 
 fn is_link_only(imports: Vec<FileImport>) -> bool {
     let sink = LocalSink::new();
-    let resolved = process_file_imports(
+    let resolved = check_imports_and_collect_dependencies(
         classified(imports, DependencyKind::Production),
-        ImportContext {
+        ImportCheckInputs {
             sink: &sink,
             scope: &DIRECTORY_SCOPE,
             root_has_production: false,
@@ -77,7 +77,7 @@ fn external_test_imports_are_rejected() {
     for name in ["tests", "tests/integration"] {
         let span = Span::new(0, 0, 1);
         let sink = LocalSink::new();
-        let resolved = process_file_imports(
+        let resolved = check_imports_and_collect_dependencies(
             classified(
                 vec![FileImport {
                     name: name.into(),
@@ -87,7 +87,7 @@ fn external_test_imports_are_rejected() {
                 }],
                 DependencyKind::TestOnly,
             ),
-            ImportContext {
+            ImportCheckInputs {
                 sink: &sink,
                 scope: &PROJECT_SCOPE,
                 root_has_production: true,
@@ -106,7 +106,7 @@ fn external_test_imports_are_rejected() {
 fn external_test_reservation_is_project_only() {
     let span = Span::new(0, 0, 1);
     let sink = LocalSink::new();
-    let resolved = process_file_imports(
+    let resolved = check_imports_and_collect_dependencies(
         classified(
             vec![FileImport {
                 name: "tests".into(),
@@ -116,7 +116,7 @@ fn external_test_reservation_is_project_only() {
             }],
             DependencyKind::Production,
         ),
-        ImportContext {
+        ImportCheckInputs {
             sink: &sink,
             scope: &DIRECTORY_SCOPE,
             root_has_production: false,

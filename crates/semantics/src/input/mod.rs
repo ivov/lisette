@@ -35,13 +35,9 @@ pub enum ProjectKind {
     Library,
 }
 
-/// The filesystem context in which analysis runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnalysisScope {
-    /// One file, with nothing beside it, possibly under a project it is not part of.
-    Script {
-        inside_project: bool,
-    },
+    Script { inside_project: bool },
     Directory,
     Project(PathBuf),
 }
@@ -81,7 +77,6 @@ pub struct EntryFile {
 }
 
 impl EntryFile {
-    /// Creates an entry whose syntax errors stop analysis.
     pub fn new(source: String, filename: String, display_path: String) -> Self {
         Self {
             source,
@@ -91,8 +86,6 @@ impl EntryFile {
         }
     }
 
-    /// Creates an entry whose parser errors retain the valid partial AST.
-    /// Lexer errors remain fatal.
     pub fn recovering(source: String, filename: String, display_path: String) -> Self {
         Self {
             source,
@@ -107,20 +100,12 @@ pub struct AnalyzeInput<'a> {
     pub load_siblings: bool,
     pub scope: AnalysisScope,
     pub loader: &'a dyn Loader,
-    /// An explicitly supplied file, when the caller has one. Project files not
-    /// supplied here are discovered through the loader.
     pub entry: Option<EntryFile>,
     pub compile_phase: CompilePhase,
     pub project_kind: ProjectKind,
     pub locator: &'a TypedefLocator,
-    /// Go module path (from `lisette.toml`); folded into the cache emit-artifact
-    /// hash so a project rename invalidates Go outputs.
     pub go_module: &'a str,
-    /// When true, `analyze` skips both cache load and save. Set by the CLI for
-    /// `--sourcemap` Emit so cwd-decorated Go files are not reused across cwds.
     pub disable_cache: bool,
-    /// Which package keeps partial ASTs through parse errors, so that one
-    /// broken file does not blank out everything around it.
     pub recover_target: RecoverTarget,
     pub cancellation: Cancellation,
 }
@@ -146,7 +131,6 @@ impl Cancellation {
     }
 }
 
-/// The one package, if any, that parses with error recovery.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum RecoverTarget {
     #[default]
@@ -173,6 +157,5 @@ impl RecoverTarget {
 
 pub struct GoTypedef<'a> {
     pub source: &'a str,
-    /// `None` for an embedded stdlib typedef.
     pub cache_path: Option<PathBuf>,
 }

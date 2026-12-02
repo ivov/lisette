@@ -27,7 +27,12 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn check_pattern_literal_range(&mut self, literal: &Literal, ty: &Type, span: Span) {
+    pub(crate) fn check_pattern_literal_overflow(
+        &mut self,
+        literal: &Literal,
+        ty: &Type,
+        span: Span,
+    ) {
         if matches!(literal, Literal::Integer { text: Some(text), .. } if text.starts_with('-')) {
             return;
         }
@@ -75,7 +80,6 @@ impl InferCtx<'_> {
             return;
         };
 
-        // Allow `-0` on unsigned types; any nonzero negation is an error.
         if kind.is_unsigned() {
             if magnitude != 0 {
                 let type_name = target_ty

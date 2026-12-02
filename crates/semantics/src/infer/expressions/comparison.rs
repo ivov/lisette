@@ -3,8 +3,8 @@ use std::cell::RefCell;
 use crate::infer::core::context::InferCtx;
 use crate::task::EnvResolve;
 use crate::types::comparability::{
-    BuiltinBound, check_not_comparable, check_not_comparable_with_bounds, check_not_equatable,
-    is_interface_or_unknown, type_has_usable_equals,
+    BuiltinBound, is_interface_or_unknown, not_comparable_reason,
+    not_comparable_reason_with_bounds, not_equatable_reason, type_has_usable_equals,
 };
 use syntax::ast::{Expression, Generic, Span, StructFields};
 use syntax::program::{DefinitionBody, is_go_import};
@@ -17,10 +17,10 @@ fn dedup_sorted(mut names: Vec<String>) -> Vec<String> {
 }
 
 impl InferCtx<'_> {
-    fn comparable_bound_would_fix(&self, ty: &Type) -> Vec<String> {
+    fn parameters_missing_comparable_bound(&self, ty: &Type) -> Vec<String> {
         let mut missing = Vec::new();
         let remaining =
-            check_not_comparable_with_bounds(&self.env, self.store, ty, &mut |parameter| {
+            not_comparable_reason_with_bounds(&self.env, self.store, ty, &mut |parameter| {
                 self.record_unbounded(parameter, &mut missing);
                 true
             });
@@ -30,13 +30,13 @@ impl InferCtx<'_> {
         dedup_sorted(missing)
     }
 
-    fn equatable_bound_would_fix(&self, ty: &Type) -> Vec<String> {
+    fn params_missing_comparable_bound_for_equals(&self, ty: &Type) -> Vec<String> {
         let missing = RefCell::new(Vec::new());
         let collect = |parameter: &str| {
             self.record_unbounded(parameter, &mut missing.borrow_mut());
             true
         };
-        let remaining = check_not_equatable(
+        let remaining = not_equatable_reason(
             &self.env,
             self.store,
             ty,
@@ -51,20 +51,20 @@ impl InferCtx<'_> {
     }
 
     fn record_unbounded(&self, parameter: &str, missing: &mut Vec<String>) {
-        if !self.parameter_satisfies_bound(parameter, BuiltinBound::Comparable) {
+        if !self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable) {
             missing.push(parameter.to_string());
         }
     }
 
     fn is_comparable_with_param_bounds(&self, ty: &Type) -> bool {
         let resolved = ty.resolve_in(&self.env);
-        check_not_comparable_with_bounds(&self.env, self.store, &resolved, &mut |parameter| {
-            self.parameter_satisfies_bound(parameter, BuiltinBound::Comparable)
+        not_comparable_reason_with_bounds(&self.env, self.store, &resolved, &mut |parameter| {
+            self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable)
         })
         .is_none()
     }
 
-    pub(super) fn ensure_comparable(
+    pub(super) fn check_comparable(
         &mut self,
         ty: &Type,
         span: &Span,
@@ -78,11 +78,11 @@ impl InferCtx<'_> {
         if self.is_comparable_with_param_bounds(&resolved) {
             return true;
         }
-        let Some(reason) = check_not_comparable(&self.env, store, &resolved) else {
+        let Some(reason) = not_comparable_reason(&self.env, store, &resolved) else {
             return true;
         };
-        let bound_fix = self.comparable_bound_would_fix(&resolved);
-        let equals_bound_fix = self.equatable_bound_would_fix(&resolved);
+        let bound_fix = self.parameters_missing_comparable_bound(&resolved);
+        let equals_bound_fix = self.params_missing_comparable_bound_for_equals(&resolved);
         if is_interface_or_unknown(store, &resolved) {
             self.sink.push(diagnostics::infer::not_comparable_interface(
                 &resolved, *span,
@@ -131,8 +131,8 @@ impl InferCtx<'_> {
 
     fn not_equatable_reason(&self, ty: &Type) -> Option<&'static str> {
         let is_comparable =
-            |name: &str| self.parameter_satisfies_bound(name, BuiltinBound::Comparable);
-        check_not_equatable(
+            |name: &str| self.type_param_satisfies_bound(name, BuiltinBound::Comparable);
+        not_equatable_reason(
             &self.env,
             self.store,
             ty,
@@ -142,7 +142,6 @@ impl InferCtx<'_> {
         )
     }
 
-    /// Whether the `==` diagnostic may suggest `#[equality]` for this struct or enum.
     fn is_equality_derivable(&self, ty: &Type) -> bool {
         let resolved = self.store.unaliased(ty).into_type();
         let Some(name) = resolved.get_qualified_id() else {
@@ -189,13 +188,13 @@ impl InferCtx<'_> {
         })
     }
 
-    pub(super) fn gate_container_equals(&mut self, receiver_ty: &Type, span: Span) {
+    pub(super) fn check_container_equatable(&mut self, receiver_ty: &Type, span: Span) {
         let receiver = self.store.unaliased(receiver_ty).into_type();
         if !receiver.is_slice() && !receiver.is_map() {
             return;
         }
         if let Some(reason) = self.not_equatable_reason(&receiver) {
-            let bound_fix = self.equatable_bound_would_fix(&receiver);
+            let bound_fix = self.params_missing_comparable_bound_for_equals(&receiver);
             if bound_fix.is_empty() {
                 self.sink
                     .push(diagnostics::infer::not_equatable(&receiver, reason, span));
@@ -209,7 +208,7 @@ impl InferCtx<'_> {
     }
 
     fn container_equals_element(&self, ty: &Type) -> Option<Type> {
-        let resolved = self.peel_resolved(ty);
+        let resolved = self.unaliased_resolved(ty);
         match resolved.as_compound() {
             Some((CompoundKind::Slice, args)) => args.first().cloned(),
             Some((CompoundKind::Map, args)) => args.get(1).cloned(),
@@ -217,8 +216,11 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Gates `Slice.equals(a, b)` and its siblings, which parse as one identifier (not a dot access) so `infer_dot_access` never sees them.
-    pub(super) fn check_native_equality_ufcs(&mut self, callee: &Expression, args: &[Expression]) {
+    pub(super) fn check_native_equality_by_type_path(
+        &mut self,
+        callee: &Expression,
+        args: &[Expression],
+    ) {
         let Expression::Identifier { value, .. } = callee.unwrap_parens() else {
             return;
         };
@@ -232,6 +234,6 @@ impl InferCtx<'_> {
             return;
         };
         let receiver_ty = receiver.get_type().resolve_in(&self.env).strip_refs();
-        self.gate_container_equals(&receiver_ty, receiver.get_span());
+        self.check_container_equatable(&receiver_ty, receiver.get_span());
     }
 }

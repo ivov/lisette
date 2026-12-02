@@ -26,7 +26,7 @@ fn test_classification_is_derived_from_the_stored_file() {
     assert!(!store.is_test_file(42));
 }
 
-fn struct_def(ty: Type, closed_domain: bool) -> Definition {
+fn struct_definition(ty: Type, closed_domain: bool) -> Definition {
     let mut attributes = Attributes::default();
     if closed_domain {
         attributes.insert(TypeAttribute::ClosedDomain);
@@ -55,7 +55,7 @@ fn struct_def(ty: Type, closed_domain: bool) -> Definition {
 
 #[test]
 fn tuple_struct_constructor_is_derived_from_fields_and_type() {
-    let definition = struct_def(nominal_int("m.Point"), false);
+    let definition = struct_definition(nominal_int("m.Point"), false);
 
     let constructor = definition
         .constructor_type()
@@ -88,20 +88,25 @@ fn int_const(ty: Type, value: u64) -> Definition {
     }
 }
 
-fn insert(store: &mut Store, package: &str, name: &str, def: Definition) {
+fn insert(store: &mut Store, package: &str, name: &str, definition: Definition) {
     store.add_package(package);
     store
         .edit_package(package)
         .unwrap()
         .definitions
-        .insert(Symbol::from_raw(name), def);
+        .insert(Symbol::from_raw(name), definition);
 }
 
 #[test]
 fn tagged_type_with_members_is_derived_and_sorted() {
     let mut store = Store::new();
     let ty = nominal_int("m.Weekday");
-    insert(&mut store, "m", "m.Weekday", struct_def(ty.clone(), true));
+    insert(
+        &mut store,
+        "m",
+        "m.Weekday",
+        struct_definition(ty.clone(), true),
+    );
     insert(&mut store, "m", "m.Saturday", int_const(ty.clone(), 6));
     insert(&mut store, "m", "m.Sunday", int_const(ty.clone(), 0));
 
@@ -122,7 +127,12 @@ fn tagged_type_with_members_is_derived_and_sorted() {
 fn untagged_type_is_absent() {
     let mut store = Store::new();
     let ty = nominal_int("m.Plain");
-    insert(&mut store, "m", "m.Plain", struct_def(ty.clone(), false));
+    insert(
+        &mut store,
+        "m",
+        "m.Plain",
+        struct_definition(ty.clone(), false),
+    );
     insert(&mut store, "m", "m.One", int_const(ty, 1));
 
     assert!(store.closed_domain("m.Plain").is_none());
@@ -135,7 +145,7 @@ fn tagged_type_without_members_records_no_domain() {
         &mut store,
         "m",
         "m.Empty",
-        struct_def(nominal_int("m.Empty"), true),
+        struct_definition(nominal_int("m.Empty"), true),
     );
 
     assert!(store.closed_domain("m.Empty").is_none());
@@ -149,7 +159,7 @@ fn const_in_other_package_does_not_widen_domain() {
         &mut store,
         "lib",
         "lib.Weekday",
-        struct_def(ty.clone(), true),
+        struct_definition(ty.clone(), true),
     );
     insert(&mut store, "lib", "lib.Sunday", int_const(ty.clone(), 0));
     insert(&mut store, "user", "user.Bad", int_const(ty, 99));
@@ -308,17 +318,14 @@ fn newtype_underlying_applies_the_projection_meet() {
         writable,
     };
 
-    // Writable owner exposes the field as declared.
     assert_eq!(
         store.peel_underlying(&occurrence("m.Writable", true)),
         writable_slice,
     );
-    // Read-only owner demotes a writable field.
     assert_eq!(
         store.peel_underlying(&occurrence("m.Writable", false)),
         plain_slice,
     );
-    // Writable owner never promotes a read-only field.
     assert_eq!(
         store.peel_underlying(&occurrence("m.Plain", true)),
         plain_slice,
@@ -456,13 +463,13 @@ fn generic_alias_peeling_keeps_writable_type_arguments() {
         },
     );
 
-    let writable_arg = Type::qualified_compound(CompoundKind::Slice, vec![Type::int()], true);
+    let writable_argument = Type::qualified_compound(CompoundKind::Slice, vec![Type::int()], true);
     let occurrence = Type::Nominal {
         id: Symbol::from_raw("m.Rows"),
-        params: vec![writable_arg.clone()].into(),
+        params: vec![writable_argument.clone()].into(),
         writable: true,
     };
-    let expected = Type::qualified_compound(CompoundKind::Slice, vec![writable_arg], true);
+    let expected = Type::qualified_compound(CompoundKind::Slice, vec![writable_argument], true);
     assert_eq!(store.unaliased(&occurrence).into_type(), expected);
 }
 
@@ -474,7 +481,7 @@ fn newtype_representation_comes_from_its_definition() {
         &mut store,
         "m",
         "m.Count",
-        struct_def(occurrence.clone(), false),
+        struct_definition(occurrence.clone(), false),
     );
 
     assert_eq!(store.peel_underlying(&occurrence), Type::int());
@@ -521,7 +528,7 @@ fn annotation_normalization_reaches_array_elements() {
         &mut store,
         "m",
         "m.Count",
-        struct_def(nominal.clone(), false),
+        struct_definition(nominal.clone(), false),
     );
     let input = Type::Array {
         length: 2,

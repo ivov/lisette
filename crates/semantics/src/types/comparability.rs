@@ -36,8 +36,6 @@ impl BuiltinBound {
         }
     }
 
-    /// True when a parameter declared `T: self` satisfies a callee that
-    /// requires `T: target`. Encodes Go's `cmp.Ordered ⊂ Comparable`.
     pub(crate) fn satisfies(self, target: Self) -> bool {
         self == target || (self == Self::Ordered && target == Self::Comparable)
     }
@@ -54,8 +52,8 @@ fn nested_reason(inner: &'static str, wrapper: &'static str) -> &'static str {
     }
 }
 
-pub fn check_not_comparable(env: &dyn Resolve, store: &Store, ty: &Type) -> Option<&'static str> {
-    check_not_comparable_impl(
+pub fn not_comparable_reason(env: &dyn Resolve, store: &Store, ty: &Type) -> Option<&'static str> {
+    not_comparable_reason_in(
         env,
         store,
         ty,
@@ -65,19 +63,23 @@ pub fn check_not_comparable(env: &dyn Resolve, store: &Store, ty: &Type) -> Opti
     )
 }
 
-pub fn check_never_comparable(env: &dyn Resolve, store: &Store, ty: &Type) -> Option<&'static str> {
-    check_not_comparable_impl(env, store, ty, &mut FxHashSet::default(), true, &mut |_| {
+pub fn never_comparable_reason(
+    env: &dyn Resolve,
+    store: &Store,
+    ty: &Type,
+) -> Option<&'static str> {
+    not_comparable_reason_in(env, store, ty, &mut FxHashSet::default(), true, &mut |_| {
         false
     })
 }
 
-pub(crate) fn check_not_comparable_with_bounds(
+pub(crate) fn not_comparable_reason_with_bounds(
     env: &dyn Resolve,
     store: &Store,
     ty: &Type,
     comparable_parameter: &mut dyn FnMut(&str) -> bool,
 ) -> Option<&'static str> {
-    check_not_comparable_impl(
+    not_comparable_reason_in(
         env,
         store,
         ty,
@@ -87,13 +89,13 @@ pub(crate) fn check_not_comparable_with_bounds(
     )
 }
 
-pub(crate) fn check_never_comparable_with_bounds(
+pub(crate) fn never_comparable_reason_with_bounds(
     env: &dyn Resolve,
     store: &Store,
     ty: &Type,
     comparable_parameter: &mut dyn FnMut(&str) -> bool,
 ) -> Option<&'static str> {
-    check_not_comparable_impl(
+    not_comparable_reason_in(
         env,
         store,
         ty,
@@ -103,7 +105,7 @@ pub(crate) fn check_never_comparable_with_bounds(
     )
 }
 
-fn check_not_comparable_impl(
+fn not_comparable_reason_in(
     env: &dyn Resolve,
     store: &Store,
     ty: &Type,
@@ -114,14 +116,14 @@ fn check_not_comparable_impl(
     let resolved = store.unaliased(ty).into_type();
     let ty = &resolved;
 
-    if let Some(definition) = store.resolved_definition(ty) {
+    if let Some(definition) = store.unaliased_definition(ty) {
         if definition.is_incomparable() {
             return Some(GO_HIDDEN_FIELDS);
         }
         let arguments = ty.get_type_params().unwrap_or_default();
         for (position, argument) in arguments.iter().enumerate() {
             if definition.requires_comparable_argument(position)
-                && let Some(inner) = check_not_comparable_impl(
+                && let Some(inner) = not_comparable_reason_in(
                     env,
                     store,
                     &env.resolve(argument),
@@ -163,7 +165,7 @@ fn check_not_comparable_impl(
     }
 
     if let Some(underlying) = store.underlying_type(ty) {
-        return check_not_comparable_impl(
+        return not_comparable_reason_in(
             env,
             store,
             &underlying,
@@ -208,7 +210,7 @@ fn check_not_comparable_impl(
             DefinitionBody::Struct { fields, .. } => {
                 for f in fields {
                     let field_ty = substitute(&env.resolve(&f.ty), &sub_map);
-                    if let Some(inner) = check_not_comparable_impl(
+                    if let Some(inner) = not_comparable_reason_in(
                         env,
                         store,
                         &field_ty,
@@ -227,7 +229,7 @@ fn check_not_comparable_impl(
                 for v in variants {
                     for f in v.fields.iter() {
                         let field_ty = substitute(&env.resolve(&f.ty), &sub_map);
-                        if let Some(inner) = check_not_comparable_impl(
+                        if let Some(inner) = not_comparable_reason_in(
                             env,
                             store,
                             &field_ty,
@@ -254,7 +256,7 @@ fn check_not_comparable_impl(
 
     if let Type::Tuple(elems) = ty {
         for e in elems {
-            if let Some(inner) = check_not_comparable_impl(
+            if let Some(inner) = not_comparable_reason_in(
                 env,
                 store,
                 &env.resolve(e),
@@ -270,9 +272,8 @@ fn check_not_comparable_impl(
         }
     }
 
-    // Arrays are comparable iff their element is (Go's rule).
     if let Type::Array { element, .. } = ty
-        && let Some(inner) = check_not_comparable_impl(
+        && let Some(inner) = not_comparable_reason_in(
             env,
             store,
             &env.resolve(element),
@@ -290,10 +291,8 @@ fn check_not_comparable_impl(
     None
 }
 
-/// Bounds the walk under non-uniform generic recursion, where instantiations never repeat.
 const REACHES_DEPTH_LIMIT: usize = 256;
 
-/// Whether a definition's value layout transitively contains itself.
 fn definition_reaches_itself(env: &dyn Resolve, store: &Store, target: &str) -> bool {
     let Some(definition) = store.get_definition(target) else {
         return false;
@@ -406,7 +405,6 @@ pub(crate) fn is_interface_or_unknown(store: &Store, ty: &Type) -> bool {
     resolved.is_unknown() || store.is_interface(&resolved)
 }
 
-/// The equality of two values of `ty` seen from `package`, where a bound in `generics` can give a type parameter an `equals`.
 pub(crate) fn select_equality(
     store: &Store,
     ty: &Type,
@@ -472,7 +470,7 @@ pub(crate) fn type_has_usable_equals(store: &Store, ty: &Type, current_package: 
     store.equality_index.usable_from(qualified, current_package)
 }
 
-pub(crate) fn check_not_equatable(
+pub(crate) fn not_equatable_reason(
     env: &dyn Resolve,
     store: &Store,
     ty: &Type,
@@ -491,7 +489,7 @@ pub(crate) fn check_not_equatable(
         return None;
     }
 
-    let Some(reason) = check_not_comparable(env, store, &resolved) else {
+    let Some(reason) = not_comparable_reason(env, store, &resolved) else {
         let id = resolved.get_qualified_id()?;
         return store
             .equality_index
@@ -500,7 +498,7 @@ pub(crate) fn check_not_equatable(
     };
 
     match resolved.as_compound() {
-        Some((CompoundKind::Slice, args)) => check_not_equatable(
+        Some((CompoundKind::Slice, args)) => not_equatable_reason(
             env,
             store,
             args.first()?,
@@ -512,7 +510,7 @@ pub(crate) fn check_not_equatable(
             if map_key_not_comparable(env, store, args.first()?, comparable_param) {
                 return None;
             }
-            check_not_equatable(
+            not_equatable_reason(
                 env,
                 store,
                 args.get(1)?,
@@ -532,7 +530,7 @@ fn map_key_not_comparable(
     comparable_param: &dyn Fn(&str) -> bool,
 ) -> bool {
     let resolved = store.unaliased(&env.resolve(key)).into_type();
-    check_not_comparable_with_bounds(env, store, &resolved, &mut |parameter| {
+    not_comparable_reason_with_bounds(env, store, &resolved, &mut |parameter| {
         comparable_param(parameter)
     })
     .is_some()

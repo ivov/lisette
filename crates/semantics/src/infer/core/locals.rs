@@ -12,9 +12,9 @@ impl InferCtx<'_> {
         &mut self,
         name: &str,
         span: Span,
-        is_typedef: bool,
+        in_typedef_file: bool,
     ) {
-        if !is_typedef
+        if !in_typedef_file
             && name != PRELUDE_PACKAGE_ID
             && let Some(import_path) = self.imports.package_id(name)
         {
@@ -26,17 +26,17 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn register_block_local_items(&mut self, items: &mut [Expression]) {
+    pub(crate) fn put_block_local_items_in_scope(&mut self, items: &mut [Expression]) {
         for item in items {
             match item {
-                Expression::Const { .. } => self.register_block_local_const(item),
-                Expression::Function { .. } => self.register_block_local_fn(item),
+                Expression::Const { .. } => self.put_block_local_const_in_scope(item),
+                Expression::Function { .. } => self.put_block_local_fn_in_scope(item),
                 _ => {}
             }
         }
     }
 
-    fn register_block_local_const(&mut self, item: &mut Expression) {
+    fn put_block_local_const_in_scope(&mut self, item: &mut Expression) {
         let store = self.store;
         let Expression::Const {
             binding,
@@ -51,12 +51,16 @@ impl InferCtx<'_> {
             return;
         };
 
-        self.check_binding_shadows_import(identifier, *identifier_span, self.is_d_lis(store));
+        self.check_binding_shadows_import(
+            identifier,
+            *identifier_span,
+            self.in_typedef_file(store),
+        );
 
         let qualified_name = self.qualify_name(identifier);
-        let is_duplicate = self.scopes.lookup_const(identifier)
+        let is_duplicate = self.scopes.is_local_const(identifier)
             || self.is_const_name(store, qualified_name.as_str());
-        if is_duplicate && self.is_lis(store) {
+        if is_duplicate && !self.in_typedef_file(store) {
             self.sink.push(diagnostics::infer::duplicate_definition(
                 "constant",
                 identifier,
@@ -81,7 +85,7 @@ impl InferCtx<'_> {
             *identifier_span,
             BindingKind::Const,
             BindingOrigin::Name {
-                in_typedef: false,
+                in_typedef_file: false,
                 shorthand_field: false,
             },
             None,
@@ -92,7 +96,7 @@ impl InferCtx<'_> {
             .insert_const(identifier.to_string(), const_ty, id);
     }
 
-    fn register_block_local_fn(&mut self, item: &Expression) {
+    fn put_block_local_fn_in_scope(&mut self, item: &Expression) {
         let Expression::Function {
             name,
             generics,
@@ -108,7 +112,7 @@ impl InferCtx<'_> {
         let store = self.store;
         let fn_ty = self.without_diagnostics(|this| {
             let mut generics = generics.clone();
-            this.declarer().extract_signature_parts(
+            this.declarer().convert_function_signature(
                 store,
                 &mut generics,
                 params,
@@ -121,7 +125,7 @@ impl InferCtx<'_> {
         scope.insert_value(name.to_string(), fn_ty);
     }
 
-    pub(crate) fn check_definition_package_collisions(
+    pub(crate) fn check_definitions_shadow_imports(
         &mut self,
         items: &[Expression],
         imports: &[FileImport],

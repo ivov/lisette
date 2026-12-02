@@ -28,16 +28,15 @@ use syntax::types::Type;
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::UseContext;
+use crate::infer::expressions::primitives::is_placeholder_identifier;
 use crate::infer::rules::never::Nesting;
 use crate::infer::rules::position::{Position, discards_value};
 
 impl InferCtx<'_> {
-    /// Infer an expression nested inside another expression.
     pub fn infer_expression(&mut self, expression: Expression, expected_ty: &Type) -> Expression {
         self.infer_expression_at(expression, expected_ty, Nesting::Operand)
     }
 
-    /// Infer a statement or tail expression, where direct control flow is valid.
     pub(crate) fn infer_root_expression(
         &mut self,
         expression: Expression,
@@ -67,7 +66,6 @@ impl InferCtx<'_> {
         let (inferred, witnesses) = self.selecting_witnesses(|this| {
             let inferred =
                 this.infer_expression_kind(expression, expected_ty, nesting.is_subexpression());
-            // Poison what a failed expression feeds, so later uses stay silent.
             if let Type::Error(reported) = inferred.get_type().resolve_in(&this.env) {
                 this.unify(expected_ty, &Type::Error(reported), &inferred.get_span());
             }
@@ -80,7 +78,6 @@ impl InferCtx<'_> {
         inferred
     }
 
-    /// Infer `expression` in place of the node being inferred, which records its own value use.
     pub(super) fn infer_expression_kind(
         &mut self,
         expression: Expression,
@@ -125,7 +122,7 @@ impl InferCtx<'_> {
 
             Expression::Let { .. } => self.infer_let_binding(expression, expected_ty),
 
-            Expression::Call { .. } => self.infer_function_call(expression, expected_ty),
+            Expression::Call { .. } => self.infer_call(expression, expected_ty),
 
             Expression::If {
                 condition,
@@ -159,9 +156,9 @@ impl InferCtx<'_> {
 
             Expression::Enum { .. } => expression,
 
-            Expression::Struct { .. } => self.infer_struct_definition(expression),
+            Expression::Struct { .. } => self.copy_declared_struct(expression),
 
-            Expression::TypeAlias { .. } => self.infer_type_alias_definition(expression),
+            Expression::TypeAlias { .. } => self.copy_declared_type_alias(expression),
 
             Expression::VariableDeclaration { .. } => expression,
 
@@ -301,14 +298,14 @@ impl InferCtx<'_> {
             Expression::Task {
                 expression, span, ..
             } => {
-                self.check_control_flow_in_expression("task", span, is_subexpression);
+                self.check_task_or_defer_in_expression("task", span, is_subexpression);
                 self.infer_task(expression, span, expected_ty)
             }
 
             Expression::Defer {
                 expression, span, ..
             } => {
-                self.check_control_flow_in_expression("defer", span, is_subexpression);
+                self.check_task_or_defer_in_expression("defer", span, is_subexpression);
                 self.infer_defer(expression, span, expected_ty)
             }
 
@@ -445,7 +442,7 @@ impl InferCtx<'_> {
                     let mut placeholders = args
                         .iter()
                         .chain(spread.as_deref())
-                        .filter(|arg| is_placeholder(arg))
+                        .filter(|arg| is_placeholder_identifier(arg))
                         .map(Expression::get_span);
                     (placeholders.next().is_some(), placeholders.next())
                 };
@@ -456,7 +453,7 @@ impl InferCtx<'_> {
                 }
                 if !has_placeholder {
                     args.insert(0, left);
-                } else if let Some(index) = args.iter().position(is_placeholder) {
+                } else if let Some(index) = args.iter().position(is_placeholder_identifier) {
                     if index == 0 {
                         self.facts
                             .add_redundant_pipeline_placeholder(args[0].get_span());
@@ -537,17 +534,17 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Bans `task`/`defer` as a bare subexpression, skipped when the dedicated check already fires.
-    fn check_control_flow_in_expression(&mut self, kind: &str, span: Span, is_subexpression: bool) {
+    fn check_task_or_defer_in_expression(
+        &mut self,
+        kind: &str,
+        span: Span,
+        is_subexpression: bool,
+    ) {
         if is_subexpression && !self.is_value_context() {
             self.sink
                 .push(diagnostics::infer::control_flow_in_expression(kind, span));
         }
     }
-}
-
-fn is_placeholder(expression: &Expression) -> bool {
-    matches!(expression, Expression::Identifier { value, .. } if value == "_")
 }
 
 enum PipelinePart {
@@ -609,7 +606,7 @@ fn pipeline_target_parts_of_value(value: Expression) -> RejectedPipeline {
 
 fn stray_placeholder(expression: &Expression) -> Option<Span> {
     match expression {
-        Expression::Identifier { span, .. } if is_placeholder(expression) => Some(*span),
+        Expression::Identifier { span, .. } if is_placeholder_identifier(expression) => Some(*span),
         Expression::Binary {
             operator: BinaryOperator::Pipeline,
             left,
@@ -633,7 +630,7 @@ fn stray_placeholder_in_target(target: &Expression) -> Option<Span> {
         } => stray_placeholder(expression).or_else(|| {
             args.iter()
                 .chain(spread.as_deref())
-                .filter(|arg| !is_placeholder(arg))
+                .filter(|arg| !is_placeholder_identifier(arg))
                 .find_map(stray_placeholder)
         }),
         other => stray_placeholder(other),

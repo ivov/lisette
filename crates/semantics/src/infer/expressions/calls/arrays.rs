@@ -73,7 +73,6 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Infer `Array.new<T, N>()`: the zero value of a fixed-size array.
     pub(super) fn infer_array_new_call(
         &mut self,
         callee: &Expression,
@@ -84,9 +83,8 @@ impl InferCtx<'_> {
     ) -> Expression {
         let store = self.store;
 
-        // Resolve (element, length) from the turbofish, else the expected type.
         let resolved = if type_args.is_empty() {
-            let peeled = self.peel_resolved(expected_ty);
+            let peeled = self.unaliased_resolved(expected_ty);
             match peeled {
                 Type::Array { length, element } => Some((element.as_ref().clone(), length)),
                 _ => {
@@ -106,7 +104,6 @@ impl InferCtx<'_> {
             None
         };
 
-        // `Array.new` takes no value arguments, but still infer any for recovery.
         if !args.is_empty() {
             self.sink
                 .push(diagnostics::infer::array_new_takes_no_arguments(
@@ -192,7 +189,7 @@ impl InferCtx<'_> {
         let store = self.store;
 
         let resolved = if type_args.is_empty() {
-            match self.expected_array_shape(expected_ty) {
+            match self.expected_option_array_element_and_length(expected_ty) {
                 Some(shape) => Some(shape),
                 None => {
                     self.sink
@@ -284,14 +281,13 @@ impl InferCtx<'_> {
         }
     }
 
-    /// The `(element, length)` an expected `Option<Array<T, N>>` asks for.
-    fn expected_array_shape(&self, expected_ty: &Type) -> Option<(Type, u64)> {
-        let peeled = self.peel_resolved(expected_ty);
+    fn expected_option_array_element_and_length(&self, expected_ty: &Type) -> Option<(Type, u64)> {
+        let peeled = self.unaliased_resolved(expected_ty);
         if !peeled.is_option() {
             return None;
         }
         let inner = peeled.get_type_params()?.first()?;
-        match self.peel_resolved(inner) {
+        match self.unaliased_resolved(inner) {
             Type::Array { length, element } => Some((element.as_ref().clone(), length)),
             _ => None,
         }

@@ -132,12 +132,12 @@ use ValueUseKey { expression: @21:19+5, role: Value } CheckedValueUse { slot: No
 use ValueUseKey { expression: @21:26+6, role: Value } CheckedValueUse { slot: Compound { kind: Slice, args: [Simple(Int)], writable: true }, adaptation: Identity, span: @21:26+6 }
 use ValueUseKey { expression: @21:34+6, role: Value } CheckedValueUse { slot: Compound { kind: Map, args: [Simple(String), Simple(Int)], writable: true }, adaptation: Identity, span: @21:34+6 }
 == bindings
-@3:9+5 value kind=Parameter used=true mutation=Some(ThroughReference) origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@7:15+5 point kind=Parameter used=true mutation=Some(ThroughReference) origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@12:11+5 total kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@14:11+5 point kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@17:11+6 values kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@19:11+6 counts kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+@3:9+5 value kind=Parameter used=true mutation=Some(ThroughReference) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@7:15+5 point kind=Parameter used=true mutation=Some(ThroughReference) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@12:11+5 total kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@14:11+5 point kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@17:11+6 values kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@19:11+6 counts kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
 == usages
 Usage { usage_span: @1:19+3, definition_span: @prelude.d.lis }
 Usage { usage_span: @1:27+3, definition_span: @prelude.d.lis }

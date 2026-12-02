@@ -9,13 +9,13 @@ pub(crate) enum ValueSource {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LetMutability {
+pub(crate) enum LetMutFix {
     NoFix,
     AddMut,
     RestoreWriteWithMut,
 }
 
-impl LetMutability {
+impl LetMutFix {
     pub(crate) fn can_add_mut(self) -> bool {
         !matches!(self, Self::NoFix)
     }
@@ -26,14 +26,14 @@ impl LetMutability {
 }
 
 #[derive(Clone)]
-pub(crate) struct LetInference {
-    pub(crate) mutability: LetMutability,
+pub(crate) struct LetMutFacts {
+    pub(crate) mutability: LetMutFix,
     pub(crate) source: Option<ValueSource>,
     pub(crate) annotated: bool,
 }
 
 #[derive(Clone)]
-pub(crate) struct LoopElementInference {
+pub(crate) struct LoopElementMutFacts {
     pub(crate) collection: Option<String>,
     pub(crate) was_demoted: bool,
     pub(crate) reads: Vec<Span>,
@@ -41,27 +41,27 @@ pub(crate) struct LoopElementInference {
 }
 
 #[derive(Clone)]
-pub(crate) enum BindingInference {
-    Let(LetInference),
-    LoopElement(LoopElementInference),
+pub(crate) enum BindingMutFacts {
+    Let(LetMutFacts),
+    LoopElement(LoopElementMutFacts),
 }
 
-impl BindingInference {
-    pub(crate) fn as_let(&self) -> Option<&LetInference> {
+impl BindingMutFacts {
+    pub(crate) fn as_let(&self) -> Option<&LetMutFacts> {
         match self {
             Self::Let(inference) => Some(inference),
             Self::LoopElement(_) => None,
         }
     }
 
-    pub(crate) fn as_loop_element(&self) -> Option<&LoopElementInference> {
+    pub(crate) fn as_loop_element(&self) -> Option<&LoopElementMutFacts> {
         match self {
             Self::LoopElement(inference) => Some(inference),
             Self::Let(_) => None,
         }
     }
 
-    pub(crate) fn as_loop_element_mut(&mut self) -> Option<&mut LoopElementInference> {
+    pub(crate) fn as_loop_element_mut(&mut self) -> Option<&mut LoopElementMutFacts> {
         match self {
             Self::LoopElement(inference) => Some(inference),
             Self::Let(_) => None,

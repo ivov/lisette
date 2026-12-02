@@ -4,8 +4,7 @@ use syntax::program::DefinitionBody;
 use syntax::types::{Type, unqualified_name};
 
 impl Declarer<'_> {
-    /// Classifies `Enum.Variant` in type position before its constructor value exists.
-    pub(super) fn classify_unregistered_variant(
+    pub(super) fn classify_undeclared_variant(
         &self,
         store: &Store,
         type_name: &str,

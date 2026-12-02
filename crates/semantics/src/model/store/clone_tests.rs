@@ -37,11 +37,11 @@ fn stored_files_are_indexed_without_a_package_threshold_or_dense_ids() {
 }
 
 #[test]
-fn registration_view_has_independent_file_ownership() {
+fn declaration_view_has_independent_file_ownership() {
     let mut store = Store::new();
     store.add_package("m");
     store.store_file(File::new_cached("m", "original.lis", "", "", 42));
-    let mut view = store.registration_view();
+    let mut view = store.declaration_view();
 
     view.store_file(File::new_cached("m", "worker.lis", "", "", 43));
 
@@ -71,7 +71,7 @@ fn prebuilt_package_files_are_available_by_id() {
 }
 
 #[test]
-fn qualified_go_name_uses_longest_registered_package_prefix() {
+fn qualified_go_name_uses_longest_declared_package_prefix() {
     let mut store = Store::new();
     store.add_package("go:gopkg.in/yaml");
     store.add_package("go:gopkg.in/yaml.v3");

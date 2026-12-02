@@ -1,6 +1,6 @@
-use crate::infer::core::context::bindings::BindingInference;
+use crate::infer::core::context::bindings::BindingMutFacts;
 use crate::infer::core::context::expectation::Expectation;
-use crate::infer::core::context::file_obligations::FileChecks;
+use crate::infer::core::context::file_obligations::FileObligationState;
 use std::cell::Cell;
 use std::ops::{Deref, DerefMut};
 
@@ -120,10 +120,8 @@ struct TraversalContext {
     in_rejected_go_builtin_args: bool,
     in_constant_expression: bool,
     in_invariant_position: bool,
-    /// Below a writable layer and in nominal arguments, stores flow back at the actual type.
-    qualifier_invariant: bool,
-    /// In parameter position an implementation may demand less permission.
-    flipped_qualifier_variance: bool,
+    writability_invariant: bool,
+    flipped_writability_variance: bool,
     use_context: UseContext,
     dot_access_base: bool,
     in_pattern: bool,
@@ -134,12 +132,11 @@ struct TraversalContext {
 pub struct InferCtx<'a> {
     pub(crate) state: &'a mut TaskState,
     pub(crate) store: &'a Store,
-    pub(crate) file_checks: FileChecks,
-    pub(crate) satisfying_stack: FxHashSet<(Type, Type)>,
+    pub(crate) file_obligations: FileObligationState,
+    pub(crate) satisfactions_in_progress: FxHashSet<(Type, Type)>,
     pub(crate) reported_immutable: FxHashSet<BindingId>,
-    pub(crate) binding_inference: FxHashMap<BindingId, BindingInference>,
+    pub(crate) binding_mut_facts: FxHashMap<BindingId, BindingMutFacts>,
     pub(crate) reported_read_only_writes: FxHashSet<(BindingId, super::aliasing::PlaceKey)>,
-    /// By span, for the diagnostic when the construction misses a writable expectation.
     pub(crate) read_only_constructions: FxHashMap<Span, Vec<diagnostics::infer::ReadOnlyComponent>>,
     pub(super) constructions_typed_by_context: FxHashSet<Span>,
     pub(crate) function_values_without_context: FxHashSet<Span>,
@@ -148,8 +145,7 @@ pub struct InferCtx<'a> {
 }
 
 impl<'a> InferCtx<'a> {
-    /// Resolve inference variables before following the outer alias chain.
-    pub(crate) fn peel_resolved(&self, ty: &Type) -> Type {
+    pub(crate) fn unaliased_resolved(&self, ty: &Type) -> Type {
         self.store.unaliased(&ty.resolve_in(&self.env)).into_type()
     }
 
@@ -157,10 +153,10 @@ impl<'a> InferCtx<'a> {
         Self {
             state,
             store,
-            file_checks: FileChecks::default(),
-            satisfying_stack: FxHashSet::default(),
+            file_obligations: FileObligationState::default(),
+            satisfactions_in_progress: FxHashSet::default(),
             reported_immutable: FxHashSet::default(),
-            binding_inference: FxHashMap::default(),
+            binding_mut_facts: FxHashMap::default(),
             reported_read_only_writes: FxHashSet::default(),
             read_only_constructions: FxHashMap::default(),
             constructions_typed_by_context: FxHashSet::default(),
@@ -170,8 +166,8 @@ impl<'a> InferCtx<'a> {
                 in_rejected_go_builtin_args: false,
                 in_constant_expression: false,
                 in_invariant_position: false,
-                qualifier_invariant: false,
-                flipped_qualifier_variance: false,
+                writability_invariant: false,
+                flipped_writability_variance: false,
                 use_context: UseContext::Statement,
                 dot_access_base: false,
                 in_pattern: false,
@@ -182,7 +178,6 @@ impl<'a> InferCtx<'a> {
         }
     }
 
-    /// A new occurrence for a node that inference builds.
     pub(crate) fn fresh_expression_id(&self) -> ExpressionId {
         let index = self.generated_expressions.get();
         self.generated_expressions.set(index + 1);
@@ -369,8 +364,7 @@ impl<'a> InferCtx<'a> {
         result
     }
 
-    /// Runs `f` and discards every unification and diagnostic it produced.
-    pub(crate) fn probe<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+    pub(crate) fn with_rollback<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         self.with_speculation(|this| (f(this), SpeculationOutcome::Rollback))
     }
 
@@ -390,10 +384,10 @@ impl<'a> InferCtx<'a> {
         let Self {
             state,
             store: _,
-            file_checks,
-            satisfying_stack,
+            file_obligations,
+            satisfactions_in_progress,
             reported_immutable,
-            binding_inference,
+            binding_mut_facts,
             reported_read_only_writes,
             read_only_constructions,
             constructions_typed_by_context,
@@ -433,15 +427,15 @@ impl<'a> InferCtx<'a> {
             .scopes
             .binding_ids()
             .filter_map(|id| {
-                binding_inference
+                binding_mut_facts
                     .get(&id)
                     .map(|inference| (id, inference.clone()))
             })
             .collect();
-        let saved_binding_inference = mem::replace(binding_inference, local_bindings);
-        let file_checkpoint = file_checks.checkpoint();
+        let saved_binding_inference = mem::replace(binding_mut_facts, local_bindings);
+        let file_checkpoint = file_obligations.checkpoint();
         let saved_context = (
-            satisfying_stack.clone(),
+            satisfactions_in_progress.clone(),
             reported_immutable.clone(),
             reported_read_only_writes.clone(),
             read_only_constructions.clone(),
@@ -453,8 +447,8 @@ impl<'a> InferCtx<'a> {
         let (value, outcome) = f(self);
         match outcome {
             SpeculationOutcome::Commit => {
-                let local = mem::replace(&mut self.binding_inference, saved_binding_inference);
-                self.binding_inference.extend(local);
+                let local = mem::replace(&mut self.binding_mut_facts, saved_binding_inference);
+                self.binding_mut_facts.extend(local);
                 let delta = mem::replace(&mut self.state.facts, saved_task.facts);
                 self.facts.merge(delta);
                 let pending = mem::replace(&mut self.state.pending, saved_task.pending);
@@ -470,10 +464,10 @@ impl<'a> InferCtx<'a> {
                 self.sink.rollback(diagnostics);
                 saved_task.sink = mem::take(&mut self.state.sink);
                 *self.state = saved_task;
-                self.binding_inference = saved_binding_inference;
-                self.file_checks.rollback(file_checkpoint);
+                self.binding_mut_facts = saved_binding_inference;
+                self.file_obligations.rollback(file_checkpoint);
                 (
-                    self.satisfying_stack,
+                    self.satisfactions_in_progress,
                     self.reported_immutable,
                     self.reported_read_only_writes,
                     self.read_only_constructions,
@@ -534,31 +528,34 @@ impl<'a> InferCtx<'a> {
         result
     }
 
-    pub(super) fn is_qualifier_invariant(&self) -> bool {
-        self.traversal.qualifier_invariant
+    pub(super) fn is_writability_invariant(&self) -> bool {
+        self.traversal.writability_invariant
     }
 
-    pub(super) fn in_qualifier_invariant<T>(
+    pub(super) fn in_writability_invariant<T>(
         &mut self,
         invariant: bool,
         f: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        let entered = self.traversal.qualifier_invariant || invariant;
-        let previous = mem::replace(&mut self.traversal.qualifier_invariant, entered);
+        let entered = self.traversal.writability_invariant || invariant;
+        let previous = mem::replace(&mut self.traversal.writability_invariant, entered);
         let result = f(self);
-        self.traversal.qualifier_invariant = previous;
+        self.traversal.writability_invariant = previous;
         result
     }
 
     pub(super) fn is_qualifier_variance_flipped(&self) -> bool {
-        self.traversal.flipped_qualifier_variance
+        self.traversal.flipped_writability_variance
     }
 
-    pub(super) fn in_flipped_qualifier_variance<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let previous = self.traversal.flipped_qualifier_variance;
-        self.traversal.flipped_qualifier_variance = !previous;
+    pub(super) fn in_flipped_writability_variance<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let previous = self.traversal.flipped_writability_variance;
+        self.traversal.flipped_writability_variance = !previous;
         let result = f(self);
-        self.traversal.flipped_qualifier_variance = previous;
+        self.traversal.flipped_writability_variance = previous;
         result
     }
 

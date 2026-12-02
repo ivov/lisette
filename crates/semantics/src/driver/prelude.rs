@@ -3,11 +3,10 @@ use stdlib::{LIS_PRELUDE_SOURCE, LIS_TEST_PRELUDE_SOURCE};
 use syntax::program::{File, PRELUDE_PACKAGE_ID};
 
 use crate::declare::{Declarer, PackageSource};
-use crate::driver::run::finalize_registration;
 use crate::model::store::{PRELUDE_FILE_ID, Store, TEST_PRELUDE_PACKAGE_ID};
 use crate::task::{FileContext, TaskState};
 
-pub fn parse_and_register_prelude(store: &mut Store, sink: &LocalSink) {
+pub fn parse_and_declare_prelude(store: &mut Store, sink: &LocalSink) {
     let result = syntax::build_ast(LIS_PRELUDE_SOURCE, PRELUDE_FILE_ID);
 
     let (mut file, errors) = File::from_parse(
@@ -23,19 +22,19 @@ pub fn parse_and_register_prelude(store: &mut Store, sink: &LocalSink) {
     file.file_comment = None;
     store.store_file(file);
 
-    let mut checker = TaskState::for_package(PRELUDE_PACKAGE_ID);
-    let _typedef = Declarer::new(&mut checker).register_package(
+    let mut state = TaskState::for_package(PRELUDE_PACKAGE_ID);
+    let _typedef = Declarer::new(&mut state).declare_package(
         store,
         PRELUDE_PACKAGE_ID,
         PackageSource::Prelude,
     );
-    checker.with_file_context_mut(store, FileContext::Prelude, finalize_registration);
-    sink.extend(checker.sink.into_diagnostics());
+    state.with_file_context_mut(store, FileContext::Prelude, |state, store| {
+        Declarer::new(state).finalize_declarations(store)
+    });
+    sink.extend(state.sink.into_diagnostics());
 }
 
-/// Registers the test-only prelude package (`TestContext`). Scopes the main prelude during
-/// registration so the signatures resolve, so it must run after the prelude.
-pub fn parse_and_register_test_prelude(store: &mut Store, sink: &LocalSink) {
+pub fn parse_and_declare_test_prelude(store: &mut Store, sink: &LocalSink) {
     let file_id = store.new_file_id();
     let result = syntax::build_ast(LIS_TEST_PRELUDE_SOURCE, file_id);
 
@@ -52,16 +51,16 @@ pub fn parse_and_register_test_prelude(store: &mut Store, sink: &LocalSink) {
     store.add_package(TEST_PRELUDE_PACKAGE_ID);
     store.store_file(file);
 
-    let mut checker = TaskState::for_package(TEST_PRELUDE_PACKAGE_ID);
-    let _typedef = Declarer::new(&mut checker).register_package(
+    let mut state = TaskState::for_package(TEST_PRELUDE_PACKAGE_ID);
+    let _typedef = Declarer::new(&mut state).declare_package(
         store,
         TEST_PRELUDE_PACKAGE_ID,
         PackageSource::TestPrelude,
     );
-    checker.with_file_context_mut(
+    state.with_file_context_mut(
         store,
         FileContext::TestPrelude { file_id },
-        finalize_registration,
+        |state, store| Declarer::new(state).finalize_declarations(store),
     );
-    sink.extend(checker.sink.into_diagnostics());
+    sink.extend(state.sink.into_diagnostics());
 }

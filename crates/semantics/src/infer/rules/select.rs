@@ -21,7 +21,7 @@ impl InferCtx<'_> {
                 let guard_span = guard.get_span();
                 let full_span = Span::new(
                     guard_span.file_id,
-                    guard_span.byte_offset.saturating_sub(3), // "if "
+                    guard_span.byte_offset.saturating_sub(3),
                     guard_span.byte_length + 3,
                 );
                 self.sink
@@ -99,7 +99,6 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Reject multiple `let Some(v) = ch.receive()` arms in one select.
     pub(crate) fn check_multiple_select_receives(&mut self, arms: &[SelectArm]) {
         use SelectArm;
 
@@ -126,7 +125,7 @@ impl InferCtx<'_> {
                         first_span,
                         binding.get_span(),
                     ));
-                    return; // Only report once
+                    return;
                 } else {
                     first_receive_span = Some(binding.get_span());
                 }

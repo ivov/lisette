@@ -1,6 +1,6 @@
 use syntax::ast::{Attribute, Expression, VariantFields};
 
-use crate::declare::{Declarer, RegistrationFile};
+use crate::declare::{DeclarationFile, Declarer};
 use crate::model::store::Store;
 use crate::task::state::{
     DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget, EqualityAttributes,
@@ -14,34 +14,34 @@ struct DerivedAttributes {
 }
 
 impl Declarer<'_> {
-    pub(super) fn register_package_derived_attributes(
+    pub(super) fn declare_package_derived_attributes(
         &mut self,
         store: &mut Store,
         package_id: &str,
-        files: &[RegistrationFile],
+        files: &[DeclarationFile],
     ) {
         let candidates = files
             .iter()
             .map(|file| {
-                let is_d_lis = store
+                let in_typedef_file = store
                     .get_file(file.id)
-                    .expect("registered file must remain in the store")
+                    .expect("declared file must remain in the store")
                     .is_d_lis();
                 collect_derived_attributes(
                     DerivedAttributeContext {
                         package_id: package_id.to_string(),
-                        is_d_lis,
+                        in_typedef_file,
                     },
                     &file.items,
                 )
             })
             .collect::<Vec<_>>();
         for candidates in candidates {
-            self.register_derived_attributes(store, candidates);
+            self.declare_derived_attributes(store, candidates);
         }
     }
 
-    fn register_derived_attributes(&mut self, store: &mut Store, candidates: DerivedAttributes) {
+    fn declare_derived_attributes(&mut self, store: &mut Store, candidates: DerivedAttributes) {
         let DerivedAttributes {
             context,
             display,
@@ -49,10 +49,10 @@ impl Declarer<'_> {
             iterate,
         } = candidates;
         for candidate in &iterate {
-            self.process_iterate_candidate(store, &context, candidate);
+            self.derive_iterate_variants(store, &context, candidate);
         }
         for candidate in &display {
-            self.process_display_candidate(store, &context, candidate);
+            self.derive_display(store, &context, candidate);
         }
         if !equality.is_empty() {
             self.pending.equality_attributes.push(EqualityAttributes {
@@ -81,13 +81,13 @@ fn collect_derived_attributes(
                 fields,
                 ..
             } => {
-                collect_attributes(
+                collect_item_derived_attributes(
                     attributes,
                     DerivedAttributeTarget::Struct { name: name.clone() },
                     &mut out,
                 );
                 for field in fields {
-                    collect_attributes(
+                    collect_item_derived_attributes(
                         field.attributes(),
                         DerivedAttributeTarget::Misplaced,
                         &mut out,
@@ -101,7 +101,7 @@ fn collect_derived_attributes(
                 generics,
                 variants,
                 ..
-            } => collect_attributes(
+            } => collect_item_derived_attributes(
                 attributes,
                 DerivedAttributeTarget::Enum {
                     name: name.clone(),
@@ -115,7 +115,11 @@ fn collect_derived_attributes(
                 &mut out,
             ),
             Expression::Function { attributes, .. } | Expression::TypeAlias { attributes, .. } => {
-                collect_attributes(attributes, DerivedAttributeTarget::Misplaced, &mut out)
+                collect_item_derived_attributes(
+                    attributes,
+                    DerivedAttributeTarget::Misplaced,
+                    &mut out,
+                )
             }
             Expression::ImplBlock { methods, .. }
             | Expression::Interface {
@@ -124,7 +128,11 @@ fn collect_derived_attributes(
             } => {
                 for method in methods {
                     if let Expression::Function { attributes, .. } = method {
-                        collect_attributes(attributes, DerivedAttributeTarget::Misplaced, &mut out);
+                        collect_item_derived_attributes(
+                            attributes,
+                            DerivedAttributeTarget::Misplaced,
+                            &mut out,
+                        );
                     }
                 }
             }
@@ -134,7 +142,7 @@ fn collect_derived_attributes(
     out
 }
 
-fn collect_attributes(
+fn collect_item_derived_attributes(
     attributes: &[Attribute],
     target: DerivedAttributeTarget,
     out: &mut DerivedAttributes,

@@ -1,10 +1,10 @@
 use crate::declare::Declarer;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
-use crate::task::scopes::DeferredMapKeyCheck;
+use crate::task::scopes::MapKeyObligation;
 use crate::types::comparability::{
-    BuiltinBound, check_never_comparable, check_never_comparable_with_bounds,
-    check_not_comparable_with_bounds,
+    BuiltinBound, never_comparable_reason, never_comparable_reason_with_bounds,
+    not_comparable_reason_with_bounds,
 };
 use crate::types::zero::{self, MapZero, NoZeroReason};
 use syntax::EcoString;
@@ -13,10 +13,7 @@ use syntax::program::DefinitionBody;
 use syntax::types::Type;
 
 impl Declarer<'_> {
-    /// Pre-check impl annotation for undeclared type params (e.g. `impl Container<T>`
-    /// without `impl<T>`). Adds them to scope to prevent cascading errors from
-    /// `convert_to_type`, and emits a diagnostic with the specific fix.
-    pub(crate) fn check_undeclared_impl_type_params(&mut self, annotation: &Annotation) {
+    pub(crate) fn recover_undeclared_impl_type_parameters(&mut self, annotation: &Annotation) {
         let Annotation::Constructor {
             name: receiver_name,
             params,
@@ -39,8 +36,6 @@ impl Declarer<'_> {
                     return None;
                 };
 
-                // Single uppercase letter not declared as a type param, always a typo.
-                // Multi-letter names (Key, Error, etc.) are left to `type_not_found`.
                 if sub_params.is_empty()
                     && name.len() == 1
                     && name.chars().next().is_some_and(|c| c.is_uppercase())
@@ -69,22 +64,22 @@ impl Declarer<'_> {
         store: &Store,
         key_ty: &Type,
         span: Span,
-        is_lis: bool,
+        in_typedef_file: bool,
     ) {
         let resolved = key_ty.resolve_in(&self.env);
 
-        if is_lis && store.resolves_to_unknown(&resolved) {
+        if !in_typedef_file && store.resolves_to_unknown(&resolved) {
             self.sink.push(diagnostics::infer::unknown_as_map_key(span));
             return;
         }
 
-        if let Some(reason) = check_never_comparable(&self.env, store, &resolved) {
+        if let Some(reason) = never_comparable_reason(&self.env, store, &resolved) {
             self.sink.push(diagnostics::infer::non_comparable_map_key(
                 &resolved, reason, span,
             ));
             return;
         }
-        if !is_lis {
+        if in_typedef_file {
             return;
         }
 
@@ -94,12 +89,13 @@ impl Declarer<'_> {
     fn check_missing_map_key_bounds(&mut self, store: &Store, key_ty: &Type, span: Span) {
         let mut missing = Vec::new();
         let resolved = key_ty.resolve_in(&self.env);
-        let _ = check_never_comparable_with_bounds(&self.env, store, &resolved, &mut |parameter| {
-            if !self.parameter_satisfies_bound(parameter, BuiltinBound::Comparable) {
-                missing.push(parameter.to_string());
-            }
-            true
-        });
+        let _ =
+            never_comparable_reason_with_bounds(&self.env, store, &resolved, &mut |parameter| {
+                if !self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable) {
+                    missing.push(parameter.to_string());
+                }
+                true
+            });
         missing.sort_unstable();
         missing.dedup();
         for parameter in missing {
@@ -108,17 +104,17 @@ impl Declarer<'_> {
         }
     }
 
-    pub(crate) fn check_deferred_map_key_bounds(&mut self, store: &Store) {
-        for check in self.scopes.take_deferred_map_key_checks() {
-            match check {
-                DeferredMapKeyCheck::Comparable { key, span } => {
+    pub(crate) fn check_map_key_obligations(&mut self, store: &Store) {
+        for obligation in self.scopes.take_map_key_obligations() {
+            match obligation {
+                MapKeyObligation::Comparable { key, span } => {
                     let resolved = key.resolve_in(&self.env);
                     if !store.resolves_to_unknown(&resolved) {
-                        let is_lis = self.is_lis(store);
-                        self.check_map_key_comparable(store, &resolved, span, is_lis);
+                        let in_typedef_file = self.in_typedef_file(store);
+                        self.check_map_key_comparable(store, &resolved, span, in_typedef_file);
                     }
                 }
-                DeferredMapKeyCheck::Bounds { key, span } => {
+                MapKeyObligation::Bounds { key, span } => {
                     self.check_missing_map_key_bounds(store, &key, span);
                 }
             }
@@ -134,12 +130,11 @@ impl Declarer<'_> {
         equals_hint: Option<diagnostics::infer::EquatableFieldHint<'_>>,
     ) {
         let resolved = store.unaliased(&argument.resolve_in(&self.env)).into_type();
-        // A bound error on an unresolved type would bury its own diagnostic.
         if resolved.is_variable() || resolved.contains_error() {
             return;
         }
         if let Type::Parameter(parameter) = &resolved {
-            if !self.parameter_satisfies_bound(parameter, required) {
+            if !self.type_param_satisfies_bound(parameter, required) {
                 self.sink.push(diagnostics::infer::missing_bound_on_param(
                     parameter,
                     required.label(),
@@ -152,13 +147,13 @@ impl Declarer<'_> {
         match required {
             BuiltinBound::Comparable => {
                 let mut missing_parameter = None;
-                let reason = check_not_comparable_with_bounds(
+                let reason = not_comparable_reason_with_bounds(
                     &self.env,
                     store,
                     &resolved,
                     &mut |parameter| {
                         let satisfied =
-                            self.parameter_satisfies_bound(parameter, BuiltinBound::Comparable);
+                            self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable);
                         if !satisfied && missing_parameter.is_none() {
                             missing_parameter = Some(parameter.to_string());
                         }
@@ -192,7 +187,6 @@ impl Declarer<'_> {
         }
     }
 
-    /// A deferred check runs after the call's scope is gone, so the caller passes what it captured.
     pub(crate) fn check_zeroable_argument(
         &mut self,
         store: &Store,

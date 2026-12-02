@@ -127,7 +127,7 @@ impl InferCtx<'_> {
                     Type::Error(reported),
                     kind,
                     BindingOrigin::Name {
-                        in_typedef: false,
+                        in_typedef_file: false,
                         shorthand_field: false,
                     },
                 );

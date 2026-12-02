@@ -47,14 +47,14 @@ impl InferCtx<'_> {
             } else {
                 self.declarer().type_array(remaining, element_ty.clone())
             };
-            let is_typedef = self.is_d_lis(store);
+            let in_typedef_file = self.in_typedef_file(store);
             let binding = self.bind_name_in_scope(
                 name.to_string(),
                 span,
                 rest_ty,
                 kind,
                 BindingOrigin::Name {
-                    in_typedef: is_typedef,
+                    in_typedef_file,
                     shorthand_field: false,
                 },
             );
@@ -113,14 +113,14 @@ impl InferCtx<'_> {
             } else {
                 self.declarer().type_slice(element_ty.clone())
             };
-            let is_typedef = self.is_d_lis(store);
+            let in_typedef_file = self.in_typedef_file(store);
             let binding = self.bind_name_in_scope(
                 name.to_string(),
                 span,
                 rest_ty,
                 kind,
                 BindingOrigin::Name {
-                    in_typedef: is_typedef,
+                    in_typedef_file,
                     shorthand_field: false,
                 },
             );

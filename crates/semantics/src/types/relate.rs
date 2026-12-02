@@ -1,3 +1,4 @@
+use syntax::constant::ConstantSource;
 use syntax::program::is_go_import;
 use syntax::types::{FunctionType, SimpleKind, Type};
 
@@ -79,7 +80,7 @@ pub(crate) fn relation(store: &Store, source: &Type, slot: &Type) -> Relation {
 }
 
 fn is_newtype_over(store: &Store, newtype: &Type, inner: &Type) -> bool {
-    matches!(newtype, Type::Nominal { id, .. } if store.is_nominal_defined_type(id))
+    matches!(newtype, Type::Nominal { id, .. } if store.is_newtype(id))
         && store
             .underlying_type(newtype)
             .is_some_and(|underlying| identical(store, &underlying, inner))
@@ -185,8 +186,6 @@ pub(crate) fn are_go_type_aliases(left: &str, right: &str) -> bool {
     )
 }
 
-/// Go-level aliases between scalar builtins: `byte` is an alias for `uint8`,
-/// and `rune` is an alias for `int32`.
 fn simple_kinds_are_go_aliases(left: SimpleKind, right: SimpleKind) -> bool {
     matches!(
         (left, right),

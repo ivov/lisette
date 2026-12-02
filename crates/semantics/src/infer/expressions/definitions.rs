@@ -4,7 +4,7 @@ use syntax::program::{Definition, DefinitionBody};
 use crate::infer::core::context::InferCtx;
 
 impl InferCtx<'_> {
-    pub(super) fn infer_struct_definition(&self, mut expression: Expression) -> Expression {
+    pub(super) fn copy_declared_struct(&self, mut expression: Expression) -> Expression {
         let Expression::Struct {
             name,
             name_span,
@@ -34,7 +34,7 @@ impl InferCtx<'_> {
         expression
     }
 
-    pub(super) fn infer_type_alias_definition(&self, mut expression: Expression) -> Expression {
+    pub(super) fn copy_declared_type_alias(&self, mut expression: Expression) -> Expression {
         let Expression::TypeAlias {
             name,
             generics,

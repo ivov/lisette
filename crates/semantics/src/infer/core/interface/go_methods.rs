@@ -21,7 +21,7 @@ impl InferCtx<'_> {
             interface_requirements(&witness.interface, |id| store.get_definition(id))
                 .into_iter()
                 .find(|requirement| {
-                    self.lacks_go_method(
+                    self.go_method_form_differs(
                         requirement,
                         witness.method_for(requirement),
                         &witness.receiver,
@@ -32,11 +32,11 @@ impl InferCtx<'_> {
             return Ok(());
         };
         let receiver = self.conformance_receiver(&witness.receiver);
-        self.push_unsupported_go_type(&receiver, &requirement, interface_use, span);
+        self.push_unsupported_bound_argument(&receiver, &requirement, interface_use, span);
         Err(Vec::new())
     }
 
-    fn lacks_go_method(
+    fn go_method_form_differs(
         &self,
         requirement: &InterfaceRequirement,
         checked: &CheckedMethod,
@@ -52,7 +52,7 @@ impl InferCtx<'_> {
             None if is_go_import(&checked.selected_owner) => tagged,
             None if target_is_go => {
                 interface_use == InterfaceUse::Bound
-                    && self.lacks_go_method_shape(&checked.declared_signature, requirement)
+                    && self.type_parameter_blocks_go_form(&checked.declared_signature, requirement)
             }
             None => !tagged && self.lisette_method_form_differs(requirement, checked, receiver),
         }
@@ -80,14 +80,14 @@ impl InferCtx<'_> {
         if required == GoReturnForm::NullableOption
             && requirement.method.go_hints.contains(&GoHint::CommaOk)
         {
-            let adapter_reconciles =
+            let adapter_converts_return =
                 provided == GoReturnForm::NullableOption && self.adapter_capable_receiver(receiver);
-            return provided != GoReturnForm::CommaOkOption && !adapter_reconciles;
+            return provided != GoReturnForm::CommaOkOption && !adapter_converts_return;
         }
         provided != required
     }
 
-    fn push_unsupported_go_type(
+    fn push_unsupported_bound_argument(
         &mut self,
         receiver: &Type,
         requirement: &InterfaceRequirement,
@@ -106,7 +106,11 @@ impl InferCtx<'_> {
             ));
     }
 
-    fn lacks_go_method_shape(&self, declared: &Type, requirement: &InterfaceRequirement) -> bool {
+    fn type_parameter_blocks_go_form(
+        &self,
+        declared: &Type,
+        requirement: &InterfaceRequirement,
+    ) -> bool {
         let store = self.store;
         let (Some(declared), Some(go)) = (
             declared.unwrap_forall().as_function_type(),
@@ -133,7 +137,7 @@ impl InferCtx<'_> {
                 })
     }
 
-    pub(super) fn validate_comma_ok_abi(
+    pub(super) fn check_comma_ok_abi(
         &mut self,
         check: &ConformanceTraversal<'_>,
         interface_qualified_id: &str,
@@ -146,7 +150,7 @@ impl InferCtx<'_> {
         if resolved_ty.get_qualified_id().is_none() {
             return;
         }
-        let promotion::Resolution::Found(member) =
+        let promotion::SelectorResolution::Found(member) =
             promotion::resolve_selector(store, &resolved_ty, impl_method_name)
         else {
             return;
@@ -155,8 +159,9 @@ impl InferCtx<'_> {
             return;
         };
         let selected_comma_ok = method.go_hints.contains(&GoHint::CommaOk);
-        let adapter_reconciles = check.adapter_capable && interface_comma_ok && !selected_comma_ok;
-        if interface_comma_ok != selected_comma_ok && !adapter_reconciles {
+        let adapter_converts_return =
+            check.adapter_capable && interface_comma_ok && !selected_comma_ok;
+        if interface_comma_ok != selected_comma_ok && !adapter_converts_return {
             self.sink.push(diagnostics::embed::comma_ok_abi_mismatch(
                 unqualified_name(interface_qualified_id),
                 method_name,

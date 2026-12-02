@@ -4,7 +4,6 @@ use syntax::program::{CallOperation, CheckedBodies, EqualityRecipe, NativeTypeKi
 use crate::model::store::Store;
 use crate::types::comparability::select_equality;
 
-/// The equality of each built-in comparison and each asserted `equals` call under `expression`, keyed by the comparison.
 pub(crate) fn select_equalities(
     store: &Store,
     package: &str,

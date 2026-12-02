@@ -1,5 +1,5 @@
 use crate::infer::core::aliasing;
-use crate::infer::core::context::bindings::{BindingInference, LoopElementInference};
+use crate::infer::core::context::bindings::{BindingMutFacts, LoopElementMutFacts};
 use std::mem;
 
 use crate::infer::core::context::{InferCtx, LoopContext};
@@ -100,8 +100,8 @@ impl InferCtx<'_> {
         let new_scrutinee = self.infer_expression(*scrutinee, &scrutinee_ty);
 
         let resolved_scrutinee_ty = scrutinee_ty.resolve_in(&self.env);
-        self.ensure_subject_matchable(&resolved_scrutinee_ty, &new_scrutinee.get_span());
-        self.mark_scrutinee_grant(&new_scrutinee, &resolved_scrutinee_ty);
+        self.check_subject_matchable(&resolved_scrutinee_ty, &new_scrutinee.get_span());
+        self.mark_scrutinee_mutated_for_writable_components(&new_scrutinee, &resolved_scrutinee_ty);
 
         let (new_pattern, new_body) = self.with_scope(|this| {
             let new_pattern =
@@ -135,7 +135,7 @@ impl InferCtx<'_> {
         let iterable_ty = self.new_type_var();
         let new_iterable = self.infer_expression(*iterable, &iterable_ty);
 
-        let (element_ty, iterable_kind) = self.for_element_type(&iterable_ty, &new_iterable);
+        let (element_ty, iterable_kind) = self.infer_for_element_type(&iterable_ty, &new_iterable);
         let requires_tuple_destructuring = iterable_kind.yields_key_value();
 
         if let Some(annotation) = &binding.annotation {
@@ -175,9 +175,9 @@ impl InferCtx<'_> {
             if let Some(binding_id) = element_binding_id {
                 let collection = aliasing::place_root_name(new_iterable.unwrap_parens())
                     .map(|root| root.to_string());
-                this.binding_inference.insert(
+                this.binding_mut_facts.insert(
                     binding_id,
-                    BindingInference::LoopElement(LoopElementInference {
+                    BindingMutFacts::LoopElement(LoopElementMutFacts {
                         collection,
                         was_demoted: demoted_from_writable,
                         reads: Vec::new(),
@@ -224,12 +224,12 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn record_loop_copy_write(&mut self, name: &str, span: Span) {
+    pub(super) fn insert_loop_copy_write(&mut self, name: &str, span: Span) {
         let Some(binding_id) = self.scopes.lookup_binding_id(name) else {
             return;
         };
         let Some(inference) = self
-            .binding_inference
+            .binding_mut_facts
             .get_mut(&binding_id)
             .and_then(|binding| binding.as_loop_element_mut())
         else {
@@ -240,7 +240,7 @@ impl InferCtx<'_> {
 
     fn report_dead_loop_copy_writes(&mut self, binding_id: BindingId, body: &Expression) {
         let Some(inference) = self
-            .binding_inference
+            .binding_mut_facts
             .get_mut(&binding_id)
             .and_then(|binding| binding.as_loop_element_mut())
         else {
@@ -276,7 +276,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn for_element_type(
+    fn infer_for_element_type(
         &mut self,
         iterable_ty: &Type,
         iterable_expr: &Expression,
@@ -285,7 +285,6 @@ impl InferCtx<'_> {
 
         let resolved_unpeeled = iterable_ty.resolve_in(&self.env).strip_refs();
 
-        // Peel one alias at a time, because `iter.Seq` is itself an alias.
         let (iter_seq, resolved_iterable_ty) =
             match types::peel_to_iter_seq(&resolved_unpeeled, |id| store.get_definition(id)) {
                 Some((kind, seq)) => (Some(kind), seq),

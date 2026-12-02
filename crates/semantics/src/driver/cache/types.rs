@@ -8,7 +8,6 @@ use syntax::collections::DenseMap;
 use syntax::program::{AliasKind, Definition, DefinitionBody, Interface, Method};
 use syntax::types::Symbol;
 
-/// A definition whose span file IDs are cache-local file indices.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(transparent)]
 pub struct CachedDefinition(Definition);

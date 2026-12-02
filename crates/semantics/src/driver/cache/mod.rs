@@ -28,29 +28,20 @@ use types::CachedDefinition;
 #[cfg(test)]
 mod tests;
 
-/// Current cache format version. Bump this when making breaking changes to the cache format.
 pub(super) const CACHE_FORMAT_VERSION: u32 = 1;
 
-/// The package version plus the compiler crate sources, so two builds of one version differ.
 pub(crate) const COMPILER_BUILD_HASH: u64 =
     include!(concat!(env!("OUT_DIR"), "/compiler_build_hash.rs"));
 
-/// Combined stdlib content hash. Changes to any stdlib file (prelude.d.lis,
-/// test_prelude.d.lis, or any typedefs/*.d.lis) will change this hash, invalidating
-/// all user package caches.
 const STDLIB_HASH: u64 = stdlib::STDLIB_CONTENT_HASH;
 
-/// Prelude content hash (prelude.d.lis + test_prelude.d.lis).
 pub(crate) const PRELUDE_HASH: u64 = stdlib::PRELUDE_CONTENT_HASH;
 
-/// Go stdlib-only content hash (typedefs/*.d.lis).
 pub(crate) const GO_STDLIB_HASH: u64 = stdlib::GO_STD_CONTENT_HASH;
 
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
 
-/// FNV-1a hasher implementing `std::hash::Hasher`.
-/// Unlike `DefaultHasher`, this produces deterministic hashes across Rust versions.
 struct FnvHasher(u64);
 
 impl FnvHasher {
@@ -80,8 +71,7 @@ pub struct CacheKey {
     target: String,
     sources: u64,
     dependencies: FxHashMap<String, u64>,
-    /// All declared Go modules, because a typedef can reach typedefs that load later.
-    third_party_typedefs: String,
+    third_party_typedef_stamp: String,
     diagnostic_mode: DiagnosticMode,
 }
 
@@ -89,7 +79,7 @@ pub(crate) struct CacheKeyInputs {
     pub(crate) target: Target,
     pub(crate) sources: u64,
     pub(crate) dependencies: FxHashMap<String, u64>,
-    pub(crate) third_party_typedefs: String,
+    pub(crate) third_party_typedef_stamp: String,
     pub(crate) diagnostic_mode: DiagnosticMode,
 }
 
@@ -99,7 +89,7 @@ impl CacheKey {
             target,
             sources,
             dependencies,
-            third_party_typedefs,
+            third_party_typedef_stamp,
             diagnostic_mode,
         } = inputs;
         Self {
@@ -109,7 +99,7 @@ impl CacheKey {
             target: target.cache_segment(),
             sources,
             dependencies,
-            third_party_typedefs,
+            third_party_typedef_stamp,
             diagnostic_mode,
         }
     }
@@ -133,13 +123,9 @@ pub struct PackageInterface {
 
     definitions: FxHashMap<String, CachedDefinition>,
 
-    /// Artifact hash of the on-disk Go files produced for this package.
-    /// `None` after a Check-phase save or before the post-write stamp call;
-    /// `Some(h)` when the on-disk Go files came from a successful Emit for
-    /// artifact hash `h`.
     pub(crate) emit_stamp: Option<u64>,
 
-    pub(crate) go_method_context: u64,
+    pub(crate) go_method_check_hash: u64,
 }
 
 impl PackageInterface {
@@ -191,7 +177,7 @@ pub struct CompiledPackage {
     pub package_id: String,
     pub artifact_hash: u64,
     pub(crate) key: CacheKey,
-    pub(crate) go_method_context: u64,
+    pub(crate) go_method_check_hash: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -200,7 +186,6 @@ pub struct EmitStamp {
     pub artifact_hash: u64,
 }
 
-/// Hash over the non-sourcemap Go-artifact inputs for one package.
 pub fn compute_emit_artifact_hash(production_hash: u64, go_module: &str, context: u64) -> u64 {
     let mut hasher = FnvHasher::new();
     production_hash.hash(&mut hasher);
@@ -212,47 +197,61 @@ pub fn compute_emit_artifact_hash(production_hash: u64, go_module: &str, context
     hasher.finish()
 }
 
-pub(crate) fn global_emit_context(policy: &GoMethodPolicy) -> u64 {
+pub(crate) fn go_method_emit_hash(policy: &GoMethodPolicy) -> u64 {
     let mut hasher = FnvHasher::new();
     policy.hash(&mut hasher);
     hasher.finish()
 }
 
-pub(crate) fn go_method_check_context(policy: &GoMethodPolicy) -> u64 {
+pub(crate) fn go_method_check_hash(policy: &GoMethodPolicy) -> u64 {
     let mut hasher = FnvHasher::new();
     policy.exported_method_names.hash(&mut hasher);
     hasher.finish()
 }
 
-pub(crate) fn chain_go_method_contexts(
-    own: (u64, u64),
-    imported: impl Iterator<Item = (u64, u64)>,
-) -> (u64, u64) {
-    let mut emit_hasher = FnvHasher::new();
-    let mut check_hasher = FnvHasher::new();
-    own.0.hash(&mut emit_hasher);
-    own.1.hash(&mut check_hasher);
-    for (emit_context, check_context) in imported {
-        emit_context.hash(&mut emit_hasher);
-        check_context.hash(&mut check_hasher);
-    }
-    (emit_hasher.finish(), check_hasher.finish())
+#[derive(Clone, Copy)]
+pub(crate) struct GoMethodHashes {
+    pub(crate) emit: u64,
+    pub(crate) check: u64,
 }
 
-/// Hashes a package's sources, given each file's name and source: the
-/// production-only hash drives dependents and the emit artifact, the all-files
-/// hash drives the package's own validity.
-pub(crate) fn hash_package_source_pair<'a>(
+pub(crate) fn chain_go_method_hashes(
+    own: GoMethodHashes,
+    imported: impl Iterator<Item = GoMethodHashes>,
+) -> GoMethodHashes {
+    let mut emit_hasher = FnvHasher::new();
+    let mut check_hasher = FnvHasher::new();
+    own.emit.hash(&mut emit_hasher);
+    own.check.hash(&mut check_hasher);
+    for hashes in imported {
+        hashes.emit.hash(&mut emit_hasher);
+        hashes.check.hash(&mut check_hasher);
+    }
+    GoMethodHashes {
+        emit: emit_hasher.finish(),
+        check: check_hasher.finish(),
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct PackageSourceHashes {
+    pub(crate) production: u64,
+    pub(crate) all_files: u64,
+}
+
+pub(crate) fn package_source_hashes<'a>(
     files: impl Iterator<Item = (&'a str, &'a str)> + Clone,
-) -> (u64, u64) {
-    let production_hash =
-        hash_package_sources(files.clone().filter(|(name, _)| !is_test_file(name)));
-    let full_hash = if files.clone().any(|(name, _)| is_test_file(name)) {
+) -> PackageSourceHashes {
+    let production = hash_package_sources(files.clone().filter(|(name, _)| !is_test_file(name)));
+    let all_files = if files.clone().any(|(name, _)| is_test_file(name)) {
         hash_package_sources(files)
     } else {
-        production_hash
+        production
     };
-    (production_hash, full_hash)
+    PackageSourceHashes {
+        production,
+        all_files,
+    }
 }
 
 fn hash_package_sources<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> u64 {
@@ -269,9 +268,6 @@ fn hash_package_sources<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> 
     hasher.finish()
 }
 
-/// Compute a package's hash from its production hash and dependency hashes.
-/// This ensures transitive invalidation: if C changes, B's package_hash changes
-/// (even though B's source didn't), which invalidates A's cache.
 pub(crate) fn compute_package_hash(
     production_hash: u64,
     dep_hashes: &FxHashMap<String, u64>,
@@ -433,7 +429,7 @@ pub fn save_package_cache(
             .collect(),
         definitions: extract_cached_definitions(store, &compiled.package_id, &file_id_to_index),
         emit_stamp: None,
-        go_method_context: compiled.go_method_context,
+        go_method_check_hash: compiled.go_method_check_hash,
     };
 
     let path = cache_path(project_root, &compiled.package_id, target);
@@ -520,10 +516,6 @@ fn cached_file_display_path(
         .unwrap_or_else(|| bare_name.to_string())
 }
 
-/// Set or clear the `emit_stamp` for each package's cache file. Missing files
-/// are skipped; undecodable (e.g. pre-bump) files are unlinked and skipped;
-/// other read errors propagate so the sourcemap pre-write clear can hard-fail
-/// rather than leave a stale stamp over freshly-overwritten Go.
 pub fn apply_emit_stamps(
     project_root: &Path,
     updates: &[(EmitStamp, Option<u64>)],

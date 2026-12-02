@@ -12,8 +12,8 @@ pub struct InterfaceSatisfactions {
 }
 
 impl InterfaceSatisfactions {
-    pub(super) fn record(&mut self, impl_type_name: String, spelling_pinned: bool) {
-        let match_kind = if spelling_pinned {
+    pub(super) fn record(&mut self, impl_type_name: String, matches_by_source_name: bool) {
+        let match_kind = if matches_by_source_name {
             InterfaceMatch::SpellingPinned
         } else {
             InterfaceMatch::Structural
@@ -21,7 +21,7 @@ impl InterfaceSatisfactions {
         self.impl_types
             .entry(impl_type_name)
             .and_modify(|existing| {
-                if spelling_pinned {
+                if matches_by_source_name {
                     *existing = InterfaceMatch::SpellingPinned;
                 }
             })
@@ -41,7 +41,7 @@ impl InterfaceSatisfactions {
         self.impl_types.keys().map(String::as_str)
     }
 
-    pub(crate) fn spelling_pinned(&self, impl_type_name: &str) -> bool {
+    pub(crate) fn matches_by_source_name(&self, impl_type_name: &str) -> bool {
         matches!(
             self.impl_types.get(impl_type_name),
             Some(InterfaceMatch::SpellingPinned)

@@ -14,28 +14,20 @@ use syntax::types::{
 };
 
 use crate::model::store::Store;
-use crate::types::sealing::is_unexported_key;
+use crate::types::sealing::is_seal_key;
 
 #[cfg(test)]
 mod tests;
 
-/// A method that member lookup selected for a receiver type.
 pub(crate) struct MethodSelection {
     pub(crate) method: Method,
-    /// The bound that declares the method, when the receiver is a type parameter.
     pub(crate) bound: Option<Type>,
-    /// The type arguments of the embed that declares a promoted method, which the method type already substitutes.
-    pub(crate) owner_arguments: SubstitutionMap,
+    pub(crate) declaring_type_arguments: SubstitutionMap,
 }
 
 #[derive(Clone, Debug)]
 pub enum MemberKind {
-    Field {
-        ty: Type,
-        visibility: Visibility,
-    },
-    /// `ty` already carries the effective receiver: value embeds keep the
-    /// declared receiver, promoted methods are re-pointed at the embedder.
+    Field { ty: Type, visibility: Visibility },
     Method(Method),
 }
 
@@ -48,7 +40,7 @@ pub struct ResolvedMember {
 }
 
 #[derive(Clone, Debug)]
-pub enum Resolution {
+pub enum SelectorResolution {
     Found(ResolvedMember),
     Ambiguous { sources: Vec<Symbol> },
     NotFound,
@@ -58,7 +50,6 @@ pub fn has_direct_embed(store: &Store, ty: &Type) -> bool {
     has_embed(ty, |id| store.get_definition(id))
 }
 
-/// Whether `ty` embeds anything: the cheap precondition for `walk`.
 fn has_embed<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
@@ -71,7 +62,7 @@ where
         .is_some_and(|fields| fields.iter().any(|field| field.is_embedded()))
 }
 
-pub fn resolve_selector(store: &Store, outer: &Type, name: &str) -> Resolution {
+pub fn resolve_selector(store: &Store, outer: &Type, name: &str) -> SelectorResolution {
     let lookup = |id: &str| store.get_definition(id);
     let entries = walk(outer, lookup);
     resolve_in_entries(&entries, outer, name, lookup)
@@ -107,9 +98,12 @@ pub(crate) fn selector_receiver<'d>(
     current
 }
 
-/// One promoted or own method, without building the whole promoted set.
-pub(crate) fn promoted_method(store: &Store, outer: &Type, name: &str) -> Option<MethodSelection> {
-    let Resolution::Found(ResolvedMember {
+pub(crate) fn method_through_embeds(
+    store: &Store,
+    outer: &Type,
+    name: &str,
+) -> Option<MethodSelection> {
+    let SelectorResolution::Found(ResolvedMember {
         kind: MemberKind::Method(method),
         declaring_type,
         declaring_instance,
@@ -118,21 +112,22 @@ pub(crate) fn promoted_method(store: &Store, outer: &Type, name: &str) -> Option
     else {
         return None;
     };
-    let owner_arguments = match store.get_definition(&declaring_type).map(|owner| &owner.ty) {
-        Some(Type::Forall { vars, .. }) => build_named_substitution_map(
-            vars,
-            declaring_instance.get_type_params().unwrap_or_default(),
-        ),
-        _ => SubstitutionMap::default(),
-    };
+    let declaring_type_arguments =
+        match store.get_definition(&declaring_type).map(|owner| &owner.ty) {
+            Some(Type::Forall { vars, .. }) => build_named_substitution_map(
+                vars,
+                declaring_instance.get_type_params().unwrap_or_default(),
+            ),
+            _ => SubstitutionMap::default(),
+        };
     Some(MethodSelection {
         method,
         bound: None,
-        owner_arguments,
+        declaring_type_arguments,
     })
 }
 
-pub(crate) fn promoted_method_set(store: &Store, outer: &Type) -> Methods {
+pub(crate) fn method_set_through_embeds(store: &Store, outer: &Type) -> Methods {
     member_set(outer, |id| store.get_definition(id))
         .into_iter()
         .filter_map(|(name, member)| match member.kind {
@@ -142,8 +137,6 @@ pub(crate) fn promoted_method_set(store: &Store, outer: &Type) -> Methods {
         .collect()
 }
 
-/// The members `outer` gains from its embeds. Its own members are already
-/// reachable, and an ambiguous name is not a valid selector.
 pub fn promoted_members<'d, F>(outer: &Type, lookup: F) -> Vec<(EcoString, ResolvedMember)>
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
@@ -158,7 +151,6 @@ where
         .collect()
 }
 
-/// Every selector `outer` resolves, own and promoted, one winner per name.
 fn member_set<'d, F>(outer: &Type, lookup: F) -> Vec<(EcoString, ResolvedMember)>
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
@@ -174,14 +166,13 @@ where
         .into_iter()
         .filter_map(
             |name| match resolve_in_entries(&entries, outer, &name, lookup) {
-                Resolution::Found(member) => Some((name, member)),
-                Resolution::Ambiguous { .. } | Resolution::NotFound => None,
+                SelectorResolution::Found(member) => Some((name, member)),
+                SelectorResolution::Ambiguous { .. } | SelectorResolution::NotFound => None,
             },
         )
         .collect()
 }
 
-/// Shallowest depth at which any field of `outer` emits `selector` as its Go name.
 pub(crate) fn field_selector_depth(store: &Store, outer: &Type, selector: &str) -> Option<usize> {
     let lookup = |id: &str| store.get_definition(id);
     let mut min: Option<usize> = None;
@@ -210,10 +201,8 @@ pub(crate) fn field_selector_depth(store: &Store, outer: &Type, selector: &str) 
 struct Entry {
     ty: Type,
     depth: usize,
-    /// A pointer edge was crossed on the path to this subobject.
     indirect: bool,
-    /// Reached by more than one path at this depth, so its members collide.
-    multiples: bool,
+    reached_by_multiple_paths: bool,
 }
 
 fn walk<'d, F>(outer: &Type, lookup: F) -> Vec<Entry>
@@ -233,13 +222,11 @@ where
         let mut next: Vec<Entry> = Vec::new();
 
         for entry in &current {
-            // Seen at a shallower depth: shadows here, and breaks cycles.
             if !seen.insert(entry.ty.clone()) {
                 continue;
             }
             visited.push(entry.clone());
 
-            // Interfaces contribute their method set but have no fields to descend.
             let Some(id) = entry.ty.get_qualified_id() else {
                 continue;
             };
@@ -260,7 +247,7 @@ where
                     target,
                     depth + 1,
                     entry.indirect || is_pointer,
-                    entry.multiples,
+                    entry.reached_by_multiple_paths,
                     lookup,
                 ) {
                     next.push(child);
@@ -268,22 +255,25 @@ where
             }
         }
 
-        current = consolidate(next);
+        current = merge_repeated_types(next);
         depth += 1;
     }
 
     visited
 }
 
-/// Resolve `name` to its shallowest candidate; a lone non-`multiples` hit wins,
-/// anything else is ambiguous.
-fn resolve_in_entries<'d, F>(entries: &[Entry], outer: &Type, name: &str, lookup: F) -> Resolution
+fn resolve_in_entries<'d, F>(
+    entries: &[Entry],
+    outer: &Type,
+    name: &str,
+    lookup: F,
+) -> SelectorResolution
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
 {
     let mut by_depth: BTreeMap<usize, Vec<(&Entry, Candidate)>> = BTreeMap::new();
     for entry in entries {
-        if let Some(candidate) = entry_candidate(&entry.ty, name, lookup) {
+        if let Some(candidate) = declared_member(&entry.ty, name, lookup) {
             by_depth
                 .entry(entry.depth)
                 .or_default()
@@ -292,16 +282,16 @@ where
     }
 
     let Some((_, candidates)) = by_depth.into_iter().next() else {
-        return Resolution::NotFound;
+        return SelectorResolution::NotFound;
     };
 
     if let [(entry, candidate)] = candidates.as_slice()
-        && !entry.multiples
+        && !entry.reached_by_multiple_paths
     {
-        if hidden_exported_seal(entries, entry.depth, name, candidate, lookup) {
-            return Resolution::NotFound;
+        if seal_go_name_is_taken(entries, entry.depth, name, candidate, lookup) {
+            return SelectorResolution::NotFound;
         }
-        return Resolution::Found(build_member(outer, entry, candidate, lookup));
+        return SelectorResolution::Found(promote_member(outer, entry, candidate, lookup));
     }
 
     let mut sources: Vec<Symbol> = candidates
@@ -310,11 +300,10 @@ where
         .collect();
     sources.sort();
     sources.dedup();
-    Resolution::Ambiguous { sources }
+    SelectorResolution::Ambiguous { sources }
 }
 
-/// Whether a member at the seal's depth or above emits the same Go name as this exported seal.
-fn hidden_exported_seal<'d, F>(
+fn seal_go_name_is_taken<'d, F>(
     entries: &[Entry],
     depth: usize,
     name: &str,
@@ -324,7 +313,7 @@ fn hidden_exported_seal<'d, F>(
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
 {
-    if !is_unexported_key(name) {
+    if !is_seal_key(name) {
         return false;
     }
     let MemberKind::Method(method) = &candidate.kind else {
@@ -340,7 +329,6 @@ where
         .any(|entry| declares_go_selector(&entry.ty, name, selector, lookup))
 }
 
-/// Whether `ty` declares a member other than `seal_key` that emits `selector` as its Go name.
 fn declares_go_selector<'d, F>(ty: &Type, seal_key: &str, selector: &str, lookup: F) -> bool
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
@@ -377,7 +365,7 @@ where
 }
 
 fn method_go_name(key: &str, method: &Method, go_import: bool) -> String {
-    if is_unexported_key(key) {
+    if is_seal_key(key) {
         method.source_name.to_string()
     } else if go_import {
         key.to_string()
@@ -405,9 +393,7 @@ struct Candidate {
     kind: MemberKind,
 }
 
-/// The field or method a type declares under `name`. A method shadows a
-/// same-named field, as gc checks attached methods first.
-fn entry_candidate<'d, F>(ty: &Type, name: &str, lookup: F) -> Option<Candidate>
+fn declared_member<'d, F>(ty: &Type, name: &str, lookup: F) -> Option<Candidate>
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
 {
@@ -448,7 +434,7 @@ where
     None
 }
 
-fn build_member<'d, F>(
+fn promote_member<'d, F>(
     outer: &Type,
     entry: &Entry,
     candidate: &Candidate,
@@ -492,7 +478,6 @@ where
     }
 }
 
-/// Every field and method name a type exposes.
 fn collect_member_names<'d, F>(ty: &Type, lookup: F, names: &mut FxHashSet<EcoString>)
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
@@ -518,12 +503,11 @@ where
     }
 }
 
-/// Build an entry for `target` if it resolves (through aliases) to a nominal type.
 fn nominal_entry<'d, F>(
     target: Type,
     depth: usize,
     indirect: bool,
-    multiples: bool,
+    reached_by_multiple_paths: bool,
     lookup: F,
 ) -> Option<Entry>
 where
@@ -537,18 +521,16 @@ where
         ty: resolved,
         depth,
         indirect,
-        multiples,
+        reached_by_multiple_paths,
     })
 }
 
-/// gc's `consolidateMultiples`: dedup by type, flagging any reached by more than
-/// one path so its members resolve as ambiguous.
-fn consolidate(list: Vec<Entry>) -> Vec<Entry> {
+fn merge_repeated_types(list: Vec<Entry>) -> Vec<Entry> {
     let mut result: Vec<Entry> = Vec::with_capacity(list.len());
     let mut index_of: FxHashMap<Type, usize> = FxHashMap::default();
     for entry in list {
         if let Some(&i) = index_of.get(&entry.ty) {
-            result[i].multiples = true;
+            result[i].reached_by_multiple_paths = true;
         } else {
             index_of.insert(entry.ty.clone(), result.len());
             result.push(entry);
@@ -557,7 +539,6 @@ fn consolidate(list: Vec<Entry>) -> Vec<Entry> {
     result
 }
 
-/// Strip one `Ref`, reporting whether it was present (a pointer edge).
 fn deref_once(ty: &Type) -> (Type, bool) {
     if let Some(inner) = ty.inner().filter(|_| ty.is_ref()) {
         (inner, true)

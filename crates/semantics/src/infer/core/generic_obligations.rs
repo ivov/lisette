@@ -1,12 +1,12 @@
-use crate::model::facts::deferred::{GenericBoundObligation, GenericBoundOrigin};
+use crate::model::facts::obligations::{GenericBoundObligation, GenericBoundOrigin};
 use syntax::ast::Span;
 use syntax::types::{Bound, Type, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
-use crate::types::bounds::{AppliedGenericBound, bound_requires_evidence, type_obligations};
+use crate::types::bounds::{AppliedGenericBound, bound_needs_obligation, type_applied_bounds};
 
 impl InferCtx<'_> {
-    pub(super) fn defer_function_bound(
+    pub(super) fn record_function_bound_obligation(
         &mut self,
         bound: &Bound,
         name: Option<&str>,
@@ -17,10 +17,10 @@ impl InferCtx<'_> {
             name: name.unwrap_or("function").into(),
             is_call,
         };
-        self.register_generic_bound_obligation(applied_function_bound(bound), &origin, span);
+        self.record_generic_bound_obligation(applied_function_bound(bound), &origin, span);
     }
 
-    pub(crate) fn record_construction_context(
+    pub(crate) fn mark_construction_typed_by_context(
         &mut self,
         constructed_ty: &Type,
         declared_ty: &Type,
@@ -36,7 +36,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn register_construction_obligations(
+    pub(crate) fn record_construction_obligations(
         &mut self,
         written_name: &str,
         constructed_ty: &Type,
@@ -53,12 +53,12 @@ impl InferCtx<'_> {
             enclosing_return_type: self.scopes.lookup_fn_return_type().cloned(),
             has_equals_method,
         };
-        for bound in type_obligations(self.store, constructed_ty) {
-            self.register_generic_bound_obligation(bound, &origin, span);
+        for bound in type_applied_bounds(self.store, constructed_ty) {
+            self.record_generic_bound_obligation(bound, &origin, span);
         }
     }
 
-    pub(crate) fn register_function_value_obligations(
+    pub(crate) fn record_function_value_obligations(
         &mut self,
         written_name: &str,
         function_ty: &Type,
@@ -69,31 +69,31 @@ impl InferCtx<'_> {
             is_call: false,
         };
         for bound in function_ty.get_bounds() {
-            self.register_generic_bound_obligation(applied_function_bound(bound), &origin, span);
+            self.record_generic_bound_obligation(applied_function_bound(bound), &origin, span);
         }
     }
 
-    /// `Zeroable`'s argument comes from the expected type, so it is still a variable at the call.
-    fn register_generic_bound_obligation(
+    fn record_generic_bound_obligation(
         &mut self,
         bound: AppliedGenericBound,
         origin: &GenericBoundOrigin,
         span: Span,
     ) {
-        if !bound_requires_evidence(self.store, &bound.required) {
+        if !bound_needs_obligation(self.store, &bound.required) {
             return;
         }
         let package_id = self.cursor.package_id().to_string();
         let available_bounds = self.visible_parameter_bounds();
-        self.facts.defer_generic_bound(GenericBoundObligation {
-            argument: bound.argument,
-            required: bound.required,
-            span,
-            package_id,
-            param_name: bound.parameter_name,
-            available_bounds,
-            origin: origin.clone(),
-        });
+        self.facts
+            .add_generic_bound_obligation(GenericBoundObligation {
+                argument: bound.argument,
+                required: bound.required,
+                span,
+                package_id,
+                param_name: bound.parameter_name,
+                available_bounds,
+                origin: origin.clone(),
+            });
     }
 }
 

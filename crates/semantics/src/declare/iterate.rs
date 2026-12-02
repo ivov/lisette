@@ -7,7 +7,7 @@ use crate::task::state::{DerivedAttribute, DerivedAttributeContext, DerivedAttri
 use syntax::program::ValueKind;
 
 impl Declarer<'_> {
-    pub(super) fn process_iterate_candidate(
+    pub(super) fn derive_iterate_variants(
         &mut self,
         store: &mut Store,
         context: &DerivedAttributeContext,
@@ -25,7 +25,7 @@ impl Declarer<'_> {
             return;
         };
 
-        if context.is_d_lis {
+        if context.in_typedef_file {
             self.sink
                 .push(diagnostics::attribute::iterate_in_typedef(&candidate.span));
             return;
@@ -48,9 +48,6 @@ impl Declarer<'_> {
         let qualified = Symbol::from_parts(&context.package_id, name);
         let variants_key = qualified.with_segment("variants");
 
-        // A static method or a variant literally named `variants` both register
-        // a `Value` at `Enum.variants`; an instance method lands in the enum's
-        // method map. Any of the three collides.
         let existing_span = store
             .get_definition(variants_key.as_str())
             .and_then(|definition| definition.name_span);

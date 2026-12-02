@@ -3,7 +3,6 @@ use rustc_hash::FxHashMap;
 use syntax::parse::ParseResult;
 use syntax::program::{SourceFileKind, is_test_file};
 
-/// Whether parser errors discard the file or preserve its valid partial AST.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseMode {
     Strict,
@@ -19,10 +18,6 @@ impl ParseMode {
     }
 }
 
-/// Source content plus a cwd-relative display path for diagnostics.
-/// `display_path` matches `name` for loaders that have no notion of cwd
-/// (test/overlay loaders); the CLI's filesystem loader sets it to the path
-/// relative to the process cwd.
 #[derive(Debug, Clone)]
 pub struct FileContent {
     pub source: String,
@@ -47,8 +42,6 @@ fn counts_for_internal_test_root(name: &str) -> bool {
     }
 }
 
-/// The predicate package discovery roots on. Shared so callers that pre-scan
-/// `src/` cannot disagree with the graph about what a production package is.
 pub fn is_production_package_file(name: &str) -> bool {
     match SourceFileKind::of(name) {
         SourceFileKind::Production | SourceFileKind::MisnamedTest => true,
@@ -115,17 +108,17 @@ pub fn import_display_name(package_id: &str) -> &str {
     }
 }
 
-pub enum ExternalTestFileIssue {
+pub enum ExternalTestFileRejection {
     WrongSuffix,
     NotATestFile,
 }
 
-pub fn external_test_file_issue(name: &str) -> Option<ExternalTestFileIssue> {
+pub fn external_test_file_rejection(name: &str) -> Option<ExternalTestFileRejection> {
     match SourceFileKind::of(name) {
         SourceFileKind::Test => None,
-        SourceFileKind::MisnamedTest => Some(ExternalTestFileIssue::WrongSuffix),
+        SourceFileKind::MisnamedTest => Some(ExternalTestFileRejection::WrongSuffix),
         SourceFileKind::Production | SourceFileKind::Typedef | SourceFileKind::Other => {
-            Some(ExternalTestFileIssue::NotATestFile)
+            Some(ExternalTestFileRejection::NotATestFile)
         }
     }
 }
@@ -211,7 +204,6 @@ impl DiscoveredPackages {
 }
 
 pub trait Loader: Sync {
-    /// Scans a folder and returns all `.lis` files keyed by bare filename.
     fn scan_folder(&self, folder: &str) -> Files;
 
     fn discover_packages(&self) -> DiscoveredPackages {
@@ -219,8 +211,6 @@ pub trait Loader: Sync {
     }
 }
 
-/// In-memory `Loader` keyed by folder. Use for tests, benches, the wasm
-/// playground, and anywhere the source content does not live on disk.
 #[derive(Debug, Clone, Default)]
 pub struct MemoryLoader {
     folders: FxHashMap<String, Files>,
@@ -231,12 +221,10 @@ impl MemoryLoader {
         Self::default()
     }
 
-    /// Insert a file; the diagnostic display path is set to `filename`.
     pub fn add_file(&mut self, folder: &str, filename: &str, content: &str) {
         self.add_file_with_display(folder, filename, filename, content);
     }
 
-    /// Insert a file with an explicit diagnostic display path.
     pub fn add_file_with_display(
         &mut self,
         folder: &str,
@@ -250,7 +238,6 @@ impl MemoryLoader {
         );
     }
 
-    /// All registered folder names.
     pub fn folders(&self) -> Vec<String> {
         self.folders.keys().cloned().collect()
     }
@@ -296,14 +283,14 @@ mod tests {
         assert!(is_production_package_file("api.lis"));
         assert!(!is_production_package_file("api.d.lis"));
         assert!(!is_production_package_file("api.test.lis"));
-        assert!(external_test_file_issue("api.test.lis").is_none());
+        assert!(external_test_file_rejection("api.test.lis").is_none());
         assert!(matches!(
-            external_test_file_issue("api_test.lis"),
-            Some(ExternalTestFileIssue::WrongSuffix)
+            external_test_file_rejection("api_test.lis"),
+            Some(ExternalTestFileRejection::WrongSuffix)
         ));
         assert!(matches!(
-            external_test_file_issue("api.lis"),
-            Some(ExternalTestFileIssue::NotATestFile)
+            external_test_file_rejection("api.lis"),
+            Some(ExternalTestFileRejection::NotATestFile)
         ));
     }
 
@@ -366,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn package_contents_merge_without_a_kind_transition_protocol() {
+    fn test_root_then_production_merge_into_one_package() {
         let mut discovered = DiscoveredPackages::default();
         discovered.add_test_root("math".into());
         discovered.add_production("math".into(), false);

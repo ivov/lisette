@@ -2,6 +2,7 @@ use crate::task::EnvResolve;
 use crate::types::relate;
 use Type::{Function, Nominal};
 use syntax::ast::Span;
+use syntax::constant::ConstantSource;
 use syntax::program::is_go_import;
 use syntax::types::{Bound, ErrorReported, Type};
 
@@ -14,27 +15,24 @@ mod mismatch_help;
 #[derive(Debug, Clone, PartialEq)]
 pub enum UnifyError {
     TypeMismatch,
-    /// Equal apart from a qualifier difference that would grant permission.
-    QualifierMismatch,
+    WritabilityMismatch,
     InfiniteType,
     ArityMismatch,
-    #[expect(clippy::box_collection)] // Intentional: shrinks Result<(), UnifyError> on hot path
+    #[expect(
+        clippy::box_collection,
+        reason = "the box keeps `Result<(), UnifyError>` small on a hot path"
+    )]
     Multiple(Box<Vec<UnifyError>>),
     AlreadyReported,
 }
 
 impl InferCtx<'_> {
-    /// Make two types equal. Returns `false` when they do not match.
-    ///
-    /// - For two concrete types, verifies that they match.
-    /// - For two variable types, records that the first equals the second.
-    /// - For a concrete and a variable type, records that the variable equals the concrete.
-    pub(crate) fn unify(&mut self, t1: &Type, t2: &Type, span: &Span) -> bool {
-        match self.try_unify(t1, t2, span) {
+    pub(crate) fn unify(&mut self, expected_ty: &Type, actual_ty: &Type, span: &Span) -> bool {
+        match self.try_unify(expected_ty, actual_ty, span) {
             Ok(()) => true,
             Err(UnifyError::AlreadyReported) => false,
             Err(unify_error) => {
-                let err = self.unification_diagnostic(t1, t2, span, &unify_error);
+                let err = self.unification_diagnostic(expected_ty, actual_ty, span, &unify_error);
                 self.sink.push(err);
                 false
             }
@@ -59,13 +57,13 @@ impl InferCtx<'_> {
 
     pub(crate) fn try_unify(
         &mut self,
-        t1: &Type,
-        t2: &Type,
+        expected_ty: &Type,
+        actual_ty: &Type,
         span: &Span,
     ) -> Result<(), UnifyError> {
         let store = self.store;
-        let r1 = self.env.shallow_resolve(t1);
-        let r2 = self.env.shallow_resolve(t2);
+        let r1 = self.env.shallow_resolve(expected_ty);
+        let r2 = self.env.shallow_resolve(actual_ty);
         let r1_unknown = self.unknown_writability(&r1);
         let r2_unknown = self.unknown_writability(&r2);
 
@@ -79,11 +77,10 @@ impl InferCtx<'_> {
             (Type::Var { id: i1, .. }, Type::Var { id: i2, .. }) if i1 == i2 => Ok(()),
 
             _ if r1_unknown.is_some() && r2_unknown.is_some() => {
-                self.check_qualifier(r1_unknown == Some(true), r2_unknown == Some(true))?;
+                self.check_writability(r1_unknown == Some(true), r2_unknown == Some(true))?;
                 Ok(())
             }
 
-            // Shallow resolution above leaves only unbound variables here.
             (Type::Var { id, .. }, other) | (other, Type::Var { id, .. }) => {
                 if self.env.occurs(*id, other) {
                     return Err(UnifyError::InfiniteType);
@@ -100,7 +97,7 @@ impl InferCtx<'_> {
                     && !matches!(r2, Type::Never | Type::Error(_))
                     && !store.unaliased(&r2).into_type().is_writable()
                 {
-                    Err(UnifyError::QualifierMismatch)
+                    Err(UnifyError::WritabilityMismatch)
                 } else {
                     Ok(())
                 }
@@ -159,12 +156,9 @@ impl InferCtx<'_> {
                     writable: w2,
                 },
             ) if k1 == k2 && a1.len() == a2.len() => {
-                // Compound type arguments are invariant (same rule as generic
-                // user types). Track depth so that interface coercion is
-                // rejected inside generic positions.
                 let a1 = a1.clone();
                 let a2 = a2.clone();
-                let expected_writable = match self.check_qualifier(*w1, *w2) {
+                let expected_writable = match self.check_writability(*w1, *w2) {
                     Ok(expected_writable) => expected_writable,
                     Err(error) => {
                         let _ = self.in_invariant_position(|this| {
@@ -174,13 +168,13 @@ impl InferCtx<'_> {
                     }
                 };
                 self.in_invariant_position(|this| {
-                    this.in_qualifier_invariant(expected_writable, |this| {
+                    this.in_writability_invariant(expected_writable, |this| {
                         this.unify_pairs(a1.iter().zip(a2.iter()), span)
                     })
                 })
             }
 
-            (Nominal { .. }, Nominal { .. }) => self.unify_constructors(&r1, &r2, span),
+            (Nominal { .. }, Nominal { .. }) => self.unify_nominals(&r1, &r2, span),
 
             (Function(_), Function(_)) => self.unify_functions(&r1, &r2, span),
 
@@ -211,8 +205,6 @@ impl InferCtx<'_> {
                 self.try_unify(&element1, &element2, span)
             }
 
-            // Bridge the size-erased `prelude.Array` method-host self-type to the
-            // real `Type::Array` by unifying the element and ignoring the size.
             (Type::Array { element, .. }, Nominal { id, params, .. })
             | (Nominal { id, params, .. }, Type::Array { element, .. })
                 if id.as_str() == "prelude.Array" =>
@@ -248,18 +240,20 @@ impl InferCtx<'_> {
     }
 
     fn newtype_differs_from(&self, id: &str, other: &Type) -> bool {
-        self.store.is_nominal_defined_type(id)
+        self.store.is_newtype(id)
             && (matches!(other, Type::Simple(_)) || self.is_inside_invariant_position())
     }
 
-    fn should_unify_refs(&self, t1: &Type, t2: &Type) -> bool {
-        let either_is_ref = t1.is_ref() || t2.is_ref();
-        let both_concrete = !t1.is_variable() && !t2.is_variable();
-        let neither_is_interface = !self.store.is_interface(t1) && !self.store.is_interface(t2);
-        let neither_is_unknown = !t1.is_unknown() && !t2.is_unknown();
-        let neither_is_error = !t1.is_error() && !t2.is_error();
-        let neither_is_never = !t1.is_never() && !t2.is_never();
-        let neither_is_alias = !self.is_transparent_alias(t1) && !self.is_transparent_alias(t2);
+    fn should_unify_refs(&self, expected_ty: &Type, actual_ty: &Type) -> bool {
+        let either_is_ref = expected_ty.is_ref() || actual_ty.is_ref();
+        let both_concrete = !expected_ty.is_variable() && !actual_ty.is_variable();
+        let neither_is_interface =
+            !self.store.is_interface(expected_ty) && !self.store.is_interface(actual_ty);
+        let neither_is_unknown = !expected_ty.is_unknown() && !actual_ty.is_unknown();
+        let neither_is_error = !expected_ty.is_error() && !actual_ty.is_error();
+        let neither_is_never = !expected_ty.is_never() && !actual_ty.is_never();
+        let neither_is_alias =
+            !self.is_transparent_alias(expected_ty) && !self.is_transparent_alias(actual_ty);
 
         either_is_ref
             && both_concrete
@@ -290,16 +284,21 @@ impl InferCtx<'_> {
             .is_some_and(|definition| definition.is_transparent_type_alias())
     }
 
-    fn unify_refs(&mut self, t1: &Type, t2: &Type, span: &Span) -> Result<(), UnifyError> {
-        match (t1.is_ref(), t2.is_ref()) {
+    fn unify_refs(
+        &mut self,
+        expected_ty: &Type,
+        actual_ty: &Type,
+        span: &Span,
+    ) -> Result<(), UnifyError> {
+        match (expected_ty.is_ref(), actual_ty.is_ref()) {
             (true, true) => {
-                let expected_writable = self.check_qualifier(t1.is_writable(), t2.is_writable())?;
-                // One `Ref` layer at a time, so every nested qualifier is compared.
-                let (Some(inner1), Some(inner2)) = (t1.inner(), t2.inner()) else {
+                let expected_writable =
+                    self.check_writability(expected_ty.is_writable(), actual_ty.is_writable())?;
+                let (Some(inner1), Some(inner2)) = (expected_ty.inner(), actual_ty.inner()) else {
                     unreachable!("a `Ref` has an inner type")
                 };
                 self.in_invariant_position(|this| {
-                    this.in_qualifier_invariant(expected_writable, |this| {
+                    this.in_writability_invariant(expected_writable, |this| {
                         this.try_unify(&inner1, &inner2, span)
                     })
                 })
@@ -320,7 +319,12 @@ impl InferCtx<'_> {
         }
     }
 
-    fn unify_constructors(&mut self, t1: &Type, t2: &Type, span: &Span) -> Result<(), UnifyError> {
+    fn unify_nominals(
+        &mut self,
+        expected_ty: &Type,
+        actual_ty: &Type,
+        span: &Span,
+    ) -> Result<(), UnifyError> {
         let store = self.store;
         let (
             Nominal {
@@ -333,9 +337,9 @@ impl InferCtx<'_> {
                 params: params2,
                 writable: w2,
             },
-        ) = (t1, t2)
+        ) = (expected_ty, actual_ty)
         else {
-            unreachable!("unify_constructors called with non-Constructor types")
+            unreachable!("unify_nominals called with non-nominal types")
         };
 
         if symbol1 != symbol2 {
@@ -343,11 +347,11 @@ impl InferCtx<'_> {
                 self.is_transparent_alias(ty)
                     && store.is_interface(&store.unaliased(ty).into_type())
             };
-            if (aliases_interface(t1) || aliases_interface(t2))
+            if (aliases_interface(expected_ty) || aliases_interface(actual_ty))
                 && self
                     .try_unify(
-                        &store.unaliased(t1).into_type(),
-                        &store.unaliased(t2).into_type(),
+                        &store.unaliased(expected_ty).into_type(),
+                        &store.unaliased(actual_ty).into_type(),
                         span,
                     )
                     .is_ok()
@@ -355,39 +359,30 @@ impl InferCtx<'_> {
                 return Ok(());
             }
             if store.get_interface(symbol2).is_none()
-                && !store.is_nominal_defined_type(symbol1.as_str())
-                && let Some(underlying) = store.underlying_type(t1)
-                && self.try_unify(&underlying, t2, span).is_ok()
+                && !store.is_newtype(symbol1.as_str())
+                && let Some(underlying) = store.underlying_type(expected_ty)
+                && self.try_unify(&underlying, actual_ty, span).is_ok()
             {
                 return Ok(());
             }
             if store.get_interface(symbol1).is_none()
-                && !store.is_nominal_defined_type(symbol2.as_str())
-                && let Some(underlying) = store.underlying_type(t2)
-                && self.try_unify(t1, &underlying, span).is_ok()
+                && !store.is_newtype(symbol2.as_str())
+                && let Some(underlying) = store.underlying_type(actual_ty)
+                && self.try_unify(expected_ty, &underlying, span).is_ok()
             {
                 return Ok(());
             }
-            return self.try_coerce_or_satisfy_interface(t1, t2, span);
+            return self.try_coerce_or_satisfy_interface(expected_ty, actual_ty, span);
         }
 
         if params1.len() != params2.len() {
             return Err(UnifyError::TypeMismatch);
         }
 
-        let expected_writable = self.check_qualifier(*w1, *w2)?;
+        let expected_writable = self.check_writability(*w1, *w2)?;
 
-        // Generics are invariant: Box<Dog> is not Box<Animal>
-        // even if Dog satisfies Animal. Track depth so we reject
-        // interface coercion inside generic type params. All generic types
-        // are treated uniformly, including prelude types (Option, Result,
-        // Slice, Map, Ref).
-        //
-        // Bail on the first error rather than collecting via `unify_pairs`:
-        // continuing past a failed pair would bind subsequent type variables
-        // and erase their original names from the diagnostic.
         self.in_invariant_position(|this| {
-            this.in_qualifier_invariant(expected_writable, |this| {
+            this.in_writability_invariant(expected_writable, |this| {
                 let mut result = Ok(());
                 for (p1, p2) in params1.iter().zip(params2) {
                     if let Err(e) = this.try_unify(p1, p2, span) {
@@ -400,13 +395,13 @@ impl InferCtx<'_> {
         })
     }
 
-    fn check_qualifier(&self, w1: bool, w2: bool) -> Result<bool, UnifyError> {
+    fn check_writability(&self, w1: bool, w2: bool) -> Result<bool, UnifyError> {
         let (expected, actual) = if self.is_qualifier_variance_flipped() {
             (w2, w1)
         } else {
             (w1, w2)
         };
-        let compatible = if self.is_qualifier_invariant() {
+        let compatible = if self.is_writability_invariant() {
             expected == actual
         } else {
             actual || !expected
@@ -414,14 +409,14 @@ impl InferCtx<'_> {
         if compatible {
             Ok(expected)
         } else {
-            Err(UnifyError::QualifierMismatch)
+            Err(UnifyError::WritabilityMismatch)
         }
     }
 
     fn try_coerce_or_satisfy_interface(
         &mut self,
-        t1: &Type,
-        t2: &Type,
+        expected_ty: &Type,
+        actual_ty: &Type,
         span: &Span,
     ) -> Result<(), UnifyError> {
         let store = self.store;
@@ -432,9 +427,9 @@ impl InferCtx<'_> {
                 ..
             },
             Nominal { id: symbol2, .. },
-        ) = (t1, t2)
+        ) = (expected_ty, actual_ty)
         else {
-            unreachable!("try_coerce_or_satisfy_interface called with non-Constructor types")
+            unreachable!("try_coerce_or_satisfy_interface called with non-nominal types")
         };
 
         if relate::are_go_type_aliases(symbol1, symbol2) {
@@ -445,21 +440,19 @@ impl InferCtx<'_> {
             return Err(UnifyError::TypeMismatch);
         }
 
-        // Allow a Go interface value where Option<T> is expected, as an implicit
-        // `Some`. The opposite direction would let `None` reach a non-nil slot.
         if symbol1 == "prelude.Option"
             && params1.len() == 1
             && is_go_import(symbol2)
             && store.get_interface(symbol2).is_some()
         {
-            return self.try_unify(&params1[0], t2, span);
+            return self.try_unify(&params1[0], actual_ty, span);
         }
-        self.try_satisfy_interface(t2, t1, span)
+        self.try_satisfy_interface(actual_ty, expected_ty, span)
     }
 
     #[expect(
         clippy::map_err_ignore,
-        reason = "`conforms_to_interface` already pushed a diagnostic for each violation"
+        reason = "`check_conformance` already pushed a diagnostic for each violation"
     )]
     fn try_satisfy_interface(
         &mut self,
@@ -473,7 +466,7 @@ impl InferCtx<'_> {
         if !self.store.is_interface(interface_ty) {
             return Err(UnifyError::TypeMismatch);
         }
-        self.conforms_to_interface(actual, interface_ty, span)
+        self.check_conformance(actual, interface_ty, span)
             .map_err(|_| UnifyError::AlreadyReported)
     }
 
@@ -484,8 +477,8 @@ impl InferCtx<'_> {
     ) -> Result<(), UnifyError> {
         let mut errors = Vec::new();
 
-        for (t1, t2) in pairs {
-            if let Err(e) = self.try_unify(t1, t2, span) {
+        for (expected_ty, actual_ty) in pairs {
+            if let Err(e) = self.try_unify(expected_ty, actual_ty, span) {
                 errors.push(e);
             }
         }
@@ -499,16 +492,21 @@ impl InferCtx<'_> {
                 .expect("single-element vec has first element"))
         } else if errors
             .iter()
-            .all(|error| *error == UnifyError::QualifierMismatch)
+            .all(|error| *error == UnifyError::WritabilityMismatch)
         {
-            Err(UnifyError::QualifierMismatch)
+            Err(UnifyError::WritabilityMismatch)
         } else {
             Err(UnifyError::Multiple(Box::new(errors)))
         }
     }
 
-    fn unify_functions(&mut self, t1: &Type, t2: &Type, span: &Span) -> Result<(), UnifyError> {
-        let (Function(f1), Function(f2)) = (t1, t2) else {
+    fn unify_functions(
+        &mut self,
+        expected_ty: &Type,
+        actual_ty: &Type,
+        span: &Span,
+    ) -> Result<(), UnifyError> {
+        let (Function(f1), Function(f2)) = (expected_ty, actual_ty) else {
             unreachable!("unify_functions called with non-Function types")
         };
 
@@ -517,7 +515,7 @@ impl InferCtx<'_> {
         }
 
         let (params_result, return_type_result) = self.in_invariant_position(|this| {
-            let params_result = this.in_flipped_qualifier_variance(|this| {
+            let params_result = this.in_flipped_writability_variance(|this| {
                 this.unify_pairs(
                     f1.params
                         .iter()
@@ -550,8 +548,8 @@ impl InferCtx<'_> {
             (Ok(()), Ok(())) => Ok(()),
             (Err(e1), Ok(())) => Err(e1),
             (Ok(()), Err(e2)) => Err(e2),
-            (Err(UnifyError::QualifierMismatch), Err(UnifyError::QualifierMismatch)) => {
-                Err(UnifyError::QualifierMismatch)
+            (Err(UnifyError::WritabilityMismatch), Err(UnifyError::WritabilityMismatch)) => {
+                Err(UnifyError::WritabilityMismatch)
             }
             (Err(e1), Err(e2)) => Err(UnifyError::Multiple(Box::new(vec![e1, e2]))),
         }
@@ -585,17 +583,19 @@ impl InferCtx<'_> {
         site: BoundSite<'_>,
         parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
     ) {
-        let resolved_ty = self.peel_resolved(&bound.generic);
+        let resolved_ty = self.unaliased_resolved(&bound.generic);
         if resolved_ty.is_variable() {
             match site {
                 BoundSite::Call { callee_name } => {
-                    self.defer_function_bound(bound, callee_name, true, *span)
+                    self.record_function_bound_obligation(bound, callee_name, true, *span)
                 }
-                BoundSite::FunctionValue => self.defer_function_bound(bound, None, false, *span),
+                BoundSite::FunctionValue => {
+                    self.record_function_bound_obligation(bound, None, false, *span)
+                }
             }
             return;
         }
-        let required = self.peel_resolved(&bound.ty);
+        let required = self.unaliased_resolved(&bound.ty);
         if resolved_ty.contains_error() || required.contains_error() {
             return;
         }

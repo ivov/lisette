@@ -1,4 +1,4 @@
-use crate::model::facts::deferred::StatementTailCheck;
+use crate::model::facts::obligations::StatementTailObligation;
 use std::mem;
 use syntax::ast::Span;
 use syntax::program::ValueUseKey;
@@ -8,7 +8,6 @@ use syntax::types::Type;
 pub(crate) struct BranchArm {
     ty: Type,
     span: Span,
-    /// The value uses that produce this arm's value.
     values: Vec<ValueUseKey>,
 }
 
@@ -35,61 +34,61 @@ impl BranchArm {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum ArmAgreement {
-    NotCompared,
-    Conflicting,
+pub(crate) enum BranchObligationReason {
+    PendingResultType,
+    NoCommonType,
 }
 
-pub(crate) struct BranchSubsumption {
+pub(crate) struct BranchObligation {
     pub(crate) result_ty: Type,
     pub(crate) arms: Vec<BranchArm>,
-    pub(crate) arm_agreement: ArmAgreement,
+    pub(crate) reason: BranchObligationReason,
 }
 
-pub(crate) struct SelectExhaustivenessCheck {
+pub(crate) struct SelectExhaustivenessObligation {
     pub(crate) result_ty: Type,
     pub(crate) span: Span,
 }
 
 #[derive(Default)]
 pub(crate) struct FileObligations {
-    pub(crate) branch_subsumptions: Vec<BranchSubsumption>,
-    pub(crate) select_exhaustiveness: Vec<SelectExhaustivenessCheck>,
-    pub(crate) statement_tails: Vec<StatementTailCheck>,
+    pub(crate) branch_obligations: Vec<BranchObligation>,
+    pub(crate) select_exhaustiveness: Vec<SelectExhaustivenessObligation>,
+    pub(crate) statement_tails: Vec<StatementTailObligation>,
 }
 
-pub(crate) enum FileChecks {
+pub(crate) enum FileObligationState {
     Collecting(FileObligations),
     Discharged,
 }
 
-impl Default for FileChecks {
+impl Default for FileObligationState {
     fn default() -> Self {
         Self::Collecting(FileObligations::default())
     }
 }
 
-impl FileChecks {
-    pub(crate) fn pending_mut(&mut self) -> &mut FileObligations {
+impl FileObligationState {
+    pub(crate) fn obligations_mut(&mut self) -> &mut FileObligations {
         match self {
-            Self::Collecting(pending) => pending,
+            Self::Collecting(obligations) => obligations,
             Self::Discharged => panic!("cannot enqueue work after the file inference phase"),
         }
     }
 
-    pub(crate) fn branches(&self) -> &[BranchSubsumption] {
+    pub(crate) fn branches(&self) -> &[BranchObligation] {
         match self {
-            Self::Collecting(pending) => &pending.branch_subsumptions,
+            Self::Collecting(obligations) => &obligations.branch_obligations,
             Self::Discharged => &[],
         }
     }
 
     pub(super) fn checkpoint(&self) -> Option<(usize, usize, usize)> {
         match self {
-            Self::Collecting(pending) => Some((
-                pending.branch_subsumptions.len(),
-                pending.select_exhaustiveness.len(),
-                pending.statement_tails.len(),
+            Self::Collecting(obligations) => Some((
+                obligations.branch_obligations.len(),
+                obligations.select_exhaustiveness.len(),
+                obligations.statement_tails.len(),
             )),
             Self::Discharged => None,
         }
@@ -97,10 +96,10 @@ impl FileChecks {
 
     pub(super) fn rollback(&mut self, checkpoint: Option<(usize, usize, usize)>) {
         if let Some((branches, selects, tails)) = checkpoint {
-            let pending = self.pending_mut();
-            pending.branch_subsumptions.truncate(branches);
-            pending.select_exhaustiveness.truncate(selects);
-            pending.statement_tails.truncate(tails);
+            let obligations = self.obligations_mut();
+            obligations.branch_obligations.truncate(branches);
+            obligations.select_exhaustiveness.truncate(selects);
+            obligations.statement_tails.truncate(tails);
         } else {
             *self = Self::Discharged;
         }
@@ -108,7 +107,7 @@ impl FileChecks {
 
     pub(crate) fn discharge(&mut self) -> FileObligations {
         match mem::replace(self, Self::Discharged) {
-            Self::Collecting(pending) => pending,
+            Self::Collecting(obligations) => obligations,
             Self::Discharged => panic!("file obligations must be discharged exactly once"),
         }
     }

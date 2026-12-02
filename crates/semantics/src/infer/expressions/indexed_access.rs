@@ -5,7 +5,7 @@ use syntax::types::{CompoundKind, RangeKind, SimpleKind, Type, Unaliased, peel_t
 use crate::infer::core::context::InferCtx;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum IndexKind {
+enum CollectionKind {
     Slice,
     Array,
     Map,
@@ -13,7 +13,7 @@ enum IndexKind {
     NotIndexable,
 }
 
-impl IndexKind {
+impl CollectionKind {
     fn of(peeled: &Unaliased) -> Option<Self> {
         Some(match peeled.ty() {
             Type::Array { .. } => Self::Array,
@@ -36,19 +36,22 @@ impl IndexKind {
 }
 
 impl InferCtx<'_> {
-    fn index_kind(&self, peeled: &Unaliased) -> Option<IndexKind> {
+    fn collection_kind(&self, peeled: &Unaliased) -> Option<CollectionKind> {
         match peeled.pointee(|id| self.store.get_definition(id)) {
-            Some(pointee) => self.index_kind(&pointee),
-            None => IndexKind::of(peeled),
+            Some(pointee) => self.collection_kind(&pointee),
+            None => CollectionKind::of(peeled),
         }
     }
 
-    /// Returns `true` if valid (no error emitted), `false` if an error was emitted.
-    fn check_slice_index_type(&mut self, kind: IndexKind, index_ty: &Type, span: Span) -> bool {
-        if kind != IndexKind::Slice || index_ty.is_variable() || index_ty.is_error() {
+    fn check_slice_index_type(
+        &mut self,
+        kind: CollectionKind,
+        index_ty: &Type,
+        span: Span,
+    ) -> bool {
+        if kind != CollectionKind::Slice || index_ty.is_variable() || index_ty.is_error() {
             return true;
         }
-        // A `Ref<int>` passes, so that unification reports the missing `.*`.
         let index = self.store.unaliased(index_ty);
         let index = index
             .pointee(|id| self.store.get_definition(id))
@@ -79,7 +82,7 @@ impl InferCtx<'_> {
         let collection_expression =
             self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
 
-        let resolved_collection_ty = self.peel_resolved(&collection_ty_var);
+        let resolved_collection_ty = self.unaliased_resolved(&collection_ty_var);
 
         let index_expected_ty = match resolved_collection_ty.as_compound() {
             Some((CompoundKind::Map, args)) => {
@@ -105,7 +108,8 @@ impl InferCtx<'_> {
             };
         }
 
-        let Some(index_kind) = self.index_kind(&store.unaliased(&resolved_collection_ty)) else {
+        let Some(collection_kind) = self.collection_kind(&store.unaliased(&resolved_collection_ty))
+        else {
             let reported = self.sink.report(diagnostics::infer::type_must_be_known(
                 collection_expression.get_span(),
             ));
@@ -119,14 +123,11 @@ impl InferCtx<'_> {
             };
         };
 
-        // Handle a stored range used as an index (e.g. `let r = 2..5; items[r]`).
-        // Inline ranges are caught by `index.is_range()` above. Strings are
-        // rejected; slices return a sub-slice.
         match (
             peel_to_range_type(&resolved_index_ty, |id| store.get_definition(id)),
-            index_kind,
+            collection_kind,
         ) {
-            (Some(_), IndexKind::String) => {
+            (Some(_), CollectionKind::String) => {
                 let receiver = collection_expression.root_identifier().unwrap_or("s");
                 let reported = self
                     .sink
@@ -140,7 +141,7 @@ impl InferCtx<'_> {
                     from_colon_syntax: false,
                 };
             }
-            (Some(peeled), IndexKind::Slice) => {
+            (Some(peeled), CollectionKind::Slice) => {
                 if let Some(kind) = RangeKind::of(&peeled) {
                     self.facts.add_range_kind(index_expression.id(), kind);
                 }
@@ -174,16 +175,16 @@ impl InferCtx<'_> {
 
         let element_ty = self.new_type_var();
 
-        let (expected_index_ty, expected_collection_ty) = match index_kind {
-            IndexKind::Slice => (Type::int(), self.declarer().type_slice(element_ty.clone())),
-            IndexKind::Array => {
+        let (expected_index_ty, expected_collection_ty) = match collection_kind {
+            CollectionKind::Slice => (Type::int(), self.declarer().type_slice(element_ty.clone())),
+            CollectionKind::Array => {
                 let len = resolved_collection_ty.array_len().unwrap_or(0);
                 (
                     Type::int(),
                     self.declarer().type_array(len, element_ty.clone()),
                 )
             }
-            IndexKind::Map => {
+            CollectionKind::Map => {
                 let Some(type_params) = resolved_collection_ty.get_type_params() else {
                     let error_ty = Type::Error(
                         self.sink
@@ -205,7 +206,7 @@ impl InferCtx<'_> {
                     self.declarer().type_map(key_ty.clone(), element_ty.clone()),
                 )
             }
-            IndexKind::String => {
+            CollectionKind::String => {
                 let receiver = collection_expression.root_identifier().unwrap_or("s");
                 let reported = self.sink.report(diagnostics::infer::string_not_indexable(
                     collection_expression.get_span(),
@@ -220,7 +221,7 @@ impl InferCtx<'_> {
                     from_colon_syntax: false,
                 };
             }
-            IndexKind::NotIndexable => {
+            CollectionKind::NotIndexable => {
                 let reported = self.sink.report(diagnostics::infer::not_indexable(
                     &resolved_collection_ty,
                     collection_expression.get_span(),
@@ -239,7 +240,7 @@ impl InferCtx<'_> {
         self.unify(&expected_collection_ty, &resolved_collection_ty, &span);
 
         let index_ok = self.check_slice_index_type(
-            index_kind,
+            collection_kind,
             &resolved_index_ty,
             index_expression.get_span(),
         );
@@ -259,7 +260,6 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Emits a type-aware diagnostic for Go-style `expr[a:b]` colon syntax.
     pub(super) fn infer_colon_subscript(
         &mut self,
         expression: Box<Expression>,
@@ -269,7 +269,7 @@ impl InferCtx<'_> {
         let collection_ty_var = self.new_type_var();
         let collection_expression =
             self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
-        let resolved_collection_ty = self.peel_resolved(&collection_ty_var);
+        let resolved_collection_ty = self.unaliased_resolved(&collection_ty_var);
 
         let receiver = collection_expression.root_identifier().unwrap_or("s");
         let type_name = resolved_collection_ty
@@ -302,7 +302,7 @@ impl InferCtx<'_> {
         let collection_ty_var = self.new_type_var();
         let collection_expression =
             self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
-        let resolved_collection_ty = self.peel_resolved(&collection_ty_var);
+        let resolved_collection_ty = self.unaliased_resolved(&collection_ty_var);
 
         if let Type::Error(reported) = resolved_collection_ty {
             self.unify(expected_ty, &Type::Error(reported), &span);
@@ -317,8 +317,8 @@ impl InferCtx<'_> {
             };
         }
 
-        // No look behind `Ref`: Go cannot slice a pointer to a slice.
-        let Some(index_kind) = IndexKind::of(&store.unaliased(&resolved_collection_ty)) else {
+        let Some(collection_kind) = CollectionKind::of(&store.unaliased(&resolved_collection_ty))
+        else {
             let reported = self.sink.report(diagnostics::infer::type_must_be_known(
                 collection_expression.get_span(),
             ));
@@ -333,8 +333,8 @@ impl InferCtx<'_> {
             };
         };
 
-        if index_kind != IndexKind::Slice {
-            let diagnostic = if index_kind == IndexKind::String {
+        if collection_kind != CollectionKind::Slice {
+            let diagnostic = if collection_kind == CollectionKind::String {
                 let receiver = collection_expression.root_identifier().unwrap_or("s");
                 diagnostics::infer::string_not_sliceable(span, receiver)
             } else {

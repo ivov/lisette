@@ -1,6 +1,6 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::struct_call::fields::index_by_name;
-use crate::infer::expressions::struct_call::{LiteralTarget, StructLiteral, StructishCtx};
+use crate::infer::expressions::struct_call::{LiteralFields, LiteralTarget, StructLiteral};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use syntax::ast::{EnumFieldDefinition, Expression, StructSpread};
@@ -74,13 +74,13 @@ impl InferCtx<'_> {
         let ty = self.lookup_type(store, name)?;
         let (value_constructor_type, map) = self.instantiate(&ty);
 
-        let pattern_ty = match value_constructor_type {
+        let enum_ty = match value_constructor_type {
             Type::Function(f) => (*f.return_type).clone(),
             Type::Nominal { .. } => value_constructor_type,
             _ => return None,
         };
 
-        let resolved_ty = pattern_ty.resolve_in(&self.env);
+        let resolved_ty = enum_ty.resolve_in(&self.env);
         let variant_name = unqualified_name(name);
 
         let Type::Nominal { id, .. } = &resolved_ty else {
@@ -94,7 +94,7 @@ impl InferCtx<'_> {
         Some(ResolvedVariant {
             fields: variant_fields,
             substitutions: map,
-            ty: pattern_ty,
+            ty: enum_ty,
             via_alias: false,
         })
     }
@@ -119,7 +119,6 @@ impl InferCtx<'_> {
             via_alias,
         } = target;
         let store = self.store;
-        // The expected type unifies after the grant, so a binding captures the promoted form.
         let resolved_enum = enum_ty.resolve_in(&self.env);
         if let Type::Nominal { id, .. } = &resolved_enum {
             let variant_last = unqualified_name(&variant_name);
@@ -130,8 +129,8 @@ impl InferCtx<'_> {
         let new_spread = self.infer_struct_spread(spread, &enum_ty);
 
         let declared = index_by_name(&variant_fields, |f| f.name.as_str());
-        let (new_field_assignments, matched_fields) = self.infer_structish_fields(
-            StructishCtx {
+        let (new_field_assignments, matched_fields) = self.infer_literal_fields(
+            LiteralFields {
                 field_assignments: &field_assignments,
                 target_ty: &enum_ty,
                 owner_name: &variant_name,
@@ -165,7 +164,7 @@ impl InferCtx<'_> {
             ));
         }
 
-        self.record_construction_context(&enum_ty, &declared_ty, span);
+        self.mark_construction_typed_by_context(&enum_ty, &declared_ty, span);
 
         self.mark_writable_initializer_uses(
             variant_fields
@@ -175,13 +174,12 @@ impl InferCtx<'_> {
             &new_field_assignments,
         );
 
-        // The same construction grant as struct literals.
-        let grant = self.construction_grants_write(
+        let grant = self.construction_grant(
             variant_fields.iter().map(|f| (&f.name, &f.ty)),
             &new_field_assignments,
             &new_spread,
         );
-        let enum_ty = if self.record_construction_grant(span, grant) {
+        let enum_ty = if self.apply_construction_grant(span, grant) {
             enum_ty.resolve_in(&self.env).make_writable()
         } else {
             enum_ty

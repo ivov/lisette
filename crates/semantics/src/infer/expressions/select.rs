@@ -1,4 +1,4 @@
-use crate::infer::core::context::file_obligations::{BranchArm, SelectExhaustivenessCheck};
+use crate::infer::core::context::file_obligations::{BranchArm, SelectExhaustivenessObligation};
 use crate::task::EnvResolve;
 use syntax::ast::{BindingKind, Expression, MatchArm, Pattern, SelectArm, Span};
 use syntax::program::{ChannelOperation, ValueUseKey, channel_operation};
@@ -7,8 +7,8 @@ use syntax::types::{CompoundKind, Type, unqualified_name};
 use crate::infer::core::context::InferCtx;
 use crate::infer::rules::position::Position;
 
-fn select_arm_body_span(pattern: &SelectArm) -> Span {
-    match pattern {
+fn select_arm_span(arm: &SelectArm) -> Span {
+    match arm {
         SelectArm::Receive { body, .. }
         | SelectArm::Send { body, .. }
         | SelectArm::WildCard { body, .. } => body.get_span(),
@@ -40,7 +40,10 @@ fn select_arm_type(arm: &SelectArm) -> Option<Type> {
 }
 
 impl InferCtx<'_> {
-    pub(crate) fn resolve_select_exhaustiveness(&mut self, checks: Vec<SelectExhaustivenessCheck>) {
+    pub(crate) fn check_select_exhaustiveness(
+        &mut self,
+        checks: Vec<SelectExhaustivenessObligation>,
+    ) {
         for check in checks {
             let resolved = check.result_ty.resolve_in(&self.env);
             if !resolved.is_unit() && !resolved.is_variable() {
@@ -76,7 +79,7 @@ impl InferCtx<'_> {
         self.unify(expected_ty, &result_ty, &span);
 
         let is_value = Position::of(expected_ty).is_value();
-        let needs_reconciliation = is_value && result_ty.resolve_in(&self.env).is_variable();
+        let joins_arm_types = is_value && result_ty.resolve_in(&self.env).is_variable();
 
         let mut branches: Vec<BranchArm> = Vec::new();
 
@@ -84,7 +87,7 @@ impl InferCtx<'_> {
             .into_iter()
             .map(|arm| {
                 self.with_scope(|this| {
-                    let arm_ty = needs_reconciliation.then(|| this.new_type_var());
+                    let arm_ty = joins_arm_types.then(|| this.new_type_var());
                     let position = match &arm_ty {
                         _ if !is_value => Position::Statement,
                         Some(arm_ty) => Position::Value(arm_ty),
@@ -121,7 +124,7 @@ impl InferCtx<'_> {
                     if let Some(arm_ty) = &arm_ty {
                         branches.push(BranchArm::new(
                             arm_ty,
-                            select_arm_body_span(&new_arm),
+                            select_arm_span(&new_arm),
                             select_arm_values(&new_arm),
                         ));
                     }
@@ -131,8 +134,8 @@ impl InferCtx<'_> {
             })
             .collect();
 
-        if needs_reconciliation {
-            self.reconcile_and_unify(&result_ty, &branches, &span);
+        if joins_arm_types {
+            self.unify_joined_branches(&result_ty, &branches, &span);
         } else if !is_value && let Some(first_ty) = new_arms.first().and_then(select_arm_type) {
             let _ = self.try_unify(&result_ty, &first_ty, &span);
         }
@@ -145,10 +148,10 @@ impl InferCtx<'_> {
             .iter()
             .any(|arm| matches!(arm, SelectArm::WildCard { .. }));
         if is_value && shorthand_receive_count == 1 && !has_default {
-            self.file_checks
-                .pending_mut()
+            self.file_obligations
+                .obligations_mut()
                 .select_exhaustiveness
-                .push(SelectExhaustivenessCheck {
+                .push(SelectExhaustivenessObligation {
                     result_ty: result_ty.clone(),
                     span,
                 });
@@ -285,7 +288,7 @@ impl InferCtx<'_> {
 
         let pattern_ty = receive_ty.resolve_in(&self.env);
 
-        let reconciled_ty = match position {
+        let joined_result_ty = match position {
             Position::Value(result_ty) if result_ty.resolve_in(&self.env).is_variable() => {
                 Some(result_ty)
             }
@@ -310,7 +313,7 @@ impl InferCtx<'_> {
                         Box::new(guard_expression)
                     });
 
-                    let arm_ty = reconciled_ty.map(|_| this.new_type_var());
+                    let arm_ty = joined_result_ty.map(|_| this.new_type_var());
                     let arm_position = match &arm_ty {
                         Some(arm_ty) => Position::Value(arm_ty),
                         None => position,
@@ -336,9 +339,9 @@ impl InferCtx<'_> {
             })
             .collect();
 
-        if let Some(result_ty) = reconciled_ty {
+        if let Some(result_ty) = joined_result_ty {
             let span = new_receive_expression.get_span();
-            self.reconcile_and_unify(result_ty, &branches, &span);
+            self.unify_joined_branches(result_ty, &branches, &span);
         }
 
         SelectArm::MatchReceive {

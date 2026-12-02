@@ -133,7 +133,7 @@ impl InferCtx<'_> {
             && callee.get_type().resolve_in(&self.env).is_error()
     }
 
-    pub(super) fn check_assert_type_permission(&mut self, return_ty: &Type, span: Span) {
+    pub(super) fn check_assert_type_target(&mut self, return_ty: &Type, span: Span) {
         let resolved_return = return_ty.resolve_in(&self.env);
         let Some(asserted_ty) = resolved_return.inner() else {
             return;

@@ -1,5 +1,5 @@
 use crate::declare::*;
-use crate::types::sealing::unexported_key;
+use crate::types::sealing::seal_key_from_identity;
 use std::slice::from_ref;
 use syntax::program::GoHint;
 use syntax::program::GoTypeRecipe;
@@ -29,8 +29,6 @@ pub(super) fn extract_go_name(attributes: &[Attribute]) -> Option<String> {
         })
 }
 
-/// The recipe string from `#[go(collapsed_type_params, "...")]`. This is
-/// Go's full type-param in declaration order, each entry as a Lisette type.
 pub(super) fn extract_go_type_param_recipe(attributes: &[Attribute]) -> Option<Vec<GoTypeRecipe>> {
     extract_go_flag_string(attributes, "collapsed_type_params")
         .and_then(|recipe| GoTypeRecipe::parse_list(&recipe))
@@ -46,7 +44,6 @@ pub(super) fn extract_go_superseded_by(attributes: &[Attribute]) -> Option<Strin
     extract_go_flag_string(attributes, "superseded_by")
 }
 
-/// The string argument of `#[go(<flag>, "...")]`.
 fn extract_go_flag_string(attributes: &[Attribute], flag: &str) -> Option<String> {
     attributes
         .iter()
@@ -96,7 +93,7 @@ pub(super) fn collect_enum_attributes(attributes: &[Attribute]) -> Attributes {
     map
 }
 
-pub(super) fn collect_struct_attributes(
+pub(super) fn collect_struct_and_alias_attributes(
     attributes: &[Attribute],
     generics: &[Generic],
 ) -> Attributes {
@@ -133,11 +130,11 @@ pub(super) fn collect_struct_attributes(
 
 pub(super) fn check_go_hints(
     attributes: &[Attribute],
-    is_typedef: bool,
+    in_typedef_file: bool,
     sink: &diagnostics::LocalSink,
 ) {
     for attribute in attributes.iter().filter(|a| a.name == "go") {
-        if !is_typedef && !is_user_go_hint(attribute) {
+        if !in_typedef_file && !is_user_go_hint(attribute) {
             sink.push(diagnostics::attribute::go_hint_outside_typedef(
                 &attribute.span,
             ));
@@ -209,5 +206,5 @@ pub(super) fn seal_method_key(
 ) -> ecow::EcoString {
     let id = extract_attribute_string(attributes, "go")
         .unwrap_or_else(|| format!("{package_id}.{name}"));
-    unexported_key(&id)
+    seal_key_from_identity(&id)
 }

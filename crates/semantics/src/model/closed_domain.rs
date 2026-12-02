@@ -8,9 +8,7 @@ use crate::model::store::Store;
 
 #[derive(Debug, Clone)]
 pub struct ClosedMember {
-    /// Qualified the way the user writes it (e.g. `time.Sunday`), for the diagnostic.
     display_name: EcoString,
-    /// The member's source literal, for rendering the valid-set hint.
     literal: Literal,
 }
 
@@ -29,7 +27,6 @@ impl ClosedMember {
     }
 }
 
-/// The curated valid-value set of a `#[go(closed_domain)]` named primitive.
 #[derive(Debug, Clone)]
 pub struct ClosedDomain {
     base: SimpleKind,
@@ -51,8 +48,6 @@ impl ClosedDomain {
     }
 }
 
-/// A literal reduced to its comparable form for a closed domain's base kind.
-/// Float bases are unsupported, so only integers (signed `i128`) and strings occur.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DomainValue {
     Int(i128),
@@ -61,9 +56,6 @@ pub enum DomainValue {
 
 impl DomainValue {
     pub fn from_literal(literal: &Literal, base: SimpleKind) -> Option<DomainValue> {
-        // `rune` is a signed integer kind, so handle it before the integer arm
-        // to accept char literals as codepoints. A negative const is stored as
-        // its two's-complement `u64`, so signed bases reinterpret it as `i64`.
         match base {
             SimpleKind::Rune => match literal {
                 Literal::Char(text) => rune_codepoint(text).map(|cp| DomainValue::Int(cp as i128)),
@@ -87,8 +79,6 @@ impl DomainValue {
     }
 }
 
-/// `uintptr` is an unsigned integer for value purposes but is excluded from
-/// `SimpleKind::is_unsigned_int`, so it is folded in here.
 fn is_unsigned_base(base: SimpleKind) -> bool {
     base.is_unsigned_int() || base == SimpleKind::Uintptr
 }
@@ -100,8 +90,6 @@ impl Store {
             return None;
         }
 
-        // Float domains rely on exact equality over fragile values and do not
-        // occur in the Go stdlib, so they are deliberately unsupported.
         let base = self.underlying_simple_kind(&definition.ty)?;
         if base.is_float() {
             return None;

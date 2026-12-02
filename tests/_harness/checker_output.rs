@@ -15,12 +15,12 @@ pub fn checker_output(source: &str) -> String {
     let parse_result = Parser::new(lex_result.tokens, source).parse();
     assert!(!parse_result.has_errors(), "{:?}", parse_result.errors);
 
-    let InferredTestFile { store, checker } = infer_test_file(source, parse_result.ast, &[]);
-    let facts = semantics::settle_facts(
-        checker.facts,
+    let InferredTestFile { store, state } = infer_test_file(source, parse_result.ast, &[]);
+    let facts = semantics::report_obligations_and_split_facts(
+        state.facts,
         &store,
-        &checker.sink,
-        semantics::UnresolvedReport::Skip,
+        &state.sink,
+        semantics::ObligationReport::Skip,
     );
     let items = &store
         .get_file(TEST_FILE_ID)
@@ -115,7 +115,11 @@ pub fn checker_output(source: &str) -> String {
         "interface_pattern_positions",
         facts.pattern_positions().interfaces(),
     );
-    printer.debug_section(&mut out, "type_error_spans", facts.type_error_spans());
+    printer.debug_section(
+        &mut out,
+        "rejected_binary_spans",
+        facts.rejected_binary_spans(),
+    );
     printer.debug_section(&mut out, "function_spans", facts.function_spans());
     printer.debug_section(
         &mut out,
@@ -128,7 +132,7 @@ pub fn checker_output(source: &str) -> String {
         facts.lambdas_in_go_function_slots(),
     );
 
-    let diagnostics = checker
+    let diagnostics = state
         .sink
         .into_diagnostics()
         .iter()

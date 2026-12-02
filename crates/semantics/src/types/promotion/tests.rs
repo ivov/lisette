@@ -215,9 +215,9 @@ fn generic_value_method(owner: &str, impl_var: &str, ret: Type) -> Type {
     }
 }
 
-fn found(resolution: Resolution) -> ResolvedMember {
+fn found(resolution: SelectorResolution) -> ResolvedMember {
     match resolution {
-        Resolution::Found(member) => member,
+        SelectorResolution::Found(member) => member,
         other => panic!("expected Found, got {other:?}"),
     }
 }
@@ -320,7 +320,7 @@ fn diamond_is_ambiguous() {
     b.struct_("N3", vec![vembed("N1"), vembed("N2")], vec![]);
     assert!(matches!(
         resolve_selector(&b.store, &nominal("N3"), "m"),
-        Resolution::Ambiguous { .. }
+        SelectorResolution::Ambiguous { .. }
     ));
 }
 
@@ -362,7 +362,7 @@ fn field_and_method_collide_across_embeds() {
     b.struct_("N2", vec![vembed("A"), vembed("B")], vec![]);
     assert!(matches!(
         resolve_selector(&b.store, &nominal("N2"), "x"),
-        Resolution::Ambiguous { .. }
+        SelectorResolution::Ambiguous { .. }
     ));
 }
 
@@ -385,7 +385,7 @@ fn pointer_cycle_terminates_and_resolves() {
     );
     assert!(matches!(
         resolve_selector(&b.store, &nominal("N0"), "absent"),
-        Resolution::NotFound
+        SelectorResolution::NotFound
     ));
 }
 
@@ -407,9 +407,9 @@ fn struct_embedding_interface_and_struct_with_same_method_is_ambiguous() {
     b.struct_("N2", vec![vembed("I"), vembed("S")], vec![]);
     assert!(matches!(
         resolve_selector(&b.store, &nominal("N2"), "speak"),
-        Resolution::Ambiguous { .. }
+        SelectorResolution::Ambiguous { .. }
     ));
-    assert!(!promoted_method_set(&b.store, &nominal("N2")).contains_key("speak"));
+    assert!(!method_set_through_embeds(&b.store, &nominal("N2")).contains_key("speak"));
 }
 
 #[test]
@@ -421,7 +421,7 @@ fn method_set_includes_promoted_excludes_ambiguous() {
         vec![("m", value_method("N0")), ("pm", pointer_method("N0"))],
     );
     b.struct_("N1", vec![vembed("N0")], vec![("o", value_method("N1"))]);
-    let set = promoted_method_set(&b.store, &nominal("N1"));
+    let set = method_set_through_embeds(&b.store, &nominal("N1"));
     assert!(set.contains_key("o"));
     assert!(set.contains_key("m"));
     assert!(set.contains_key("pm"));
@@ -444,7 +444,7 @@ fn method_set_drops_ambiguous_diamond_member() {
     b.struct_("N1", vec![vembed("N0")], vec![]);
     b.struct_("N2", vec![vembed("N0")], vec![]);
     b.struct_("N3", vec![vembed("N1"), vembed("N2")], vec![]);
-    assert!(!promoted_method_set(&b.store, &nominal("N3")).contains_key("m"));
+    assert!(!method_set_through_embeds(&b.store, &nominal("N3")).contains_key("m"));
 }
 
 #[test]
@@ -535,8 +535,7 @@ fn generic_embedder_flows_its_param_into_the_target() {
 }
 
 #[test]
-fn renamed_impl_param_is_captured() {
-    // struct param is `T`, but the method's impl var is `V` (`impl<V> Box<V>`).
+fn renamed_impl_param_is_instantiated() {
     let mut b = Builder::new();
     b.generic_struct(
         "Box",
@@ -587,12 +586,10 @@ fn specialized_impl_method_is_skipped() {
     );
     assert!(matches!(
         resolve_selector(&b.store, &nominal("Outer"), "weird"),
-        Resolution::NotFound
+        SelectorResolution::NotFound
     ));
 }
 
-/// A concrete `impl Box<int> { fn only_int(self: Box<int>) -> int }`, stored
-/// without a `Forall` because it binds no type variables.
 fn concrete_int_method() -> Type {
     Type::function(
         vec![FunctionParameter::new(generic_nominal(
@@ -624,7 +621,7 @@ fn specialized_impl_does_not_promote_onto_other_instantiation() {
     );
     assert!(matches!(
         resolve_selector(&b.store, &nominal("Outer"), "only_int"),
-        Resolution::NotFound
+        SelectorResolution::NotFound
     ));
 }
 
@@ -648,6 +645,6 @@ fn specialized_impl_method_not_promoted_onto_matching_instantiation() {
     );
     assert!(matches!(
         resolve_selector(&b.store, &nominal("Outer"), "only_int"),
-        Resolution::NotFound
+        SelectorResolution::NotFound
     ));
 }

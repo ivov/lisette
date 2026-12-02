@@ -116,13 +116,13 @@ use ValueUseKey { expression: @27:12+1, role: Value } CheckedValueUse { slot: Si
 use ValueUseKey { expression: @27:15+1, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Option"), params: [Simple(Int)] }, adaptation: Identity, span: @27:15+1 }
 use ValueUseKey { expression: @27:18+1, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @27:18+1 }
 == bindings
-@1:9+7 message kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@5:9+4 flag kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@12:11+6 values kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@13:7+5 value kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@22:7+1 a kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@23:7+1 b kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@24:7+1 c kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+@1:9+7 message kind=Parameter used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@5:9+4 flag kind=Parameter used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@12:11+6 values kind=Parameter used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@13:7+5 value kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@22:7+1 a kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@23:7+1 b kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@24:7+1 c kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
 == usages
 Usage { usage_span: @1:18+6, definition_span: @prelude.d.lis }
 Usage { usage_span: @1:29+5, definition_span: @prelude.d.lis }

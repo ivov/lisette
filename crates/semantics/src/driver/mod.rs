@@ -1,5 +1,3 @@
-//! Coordinates entry parsing, package discovery, caching, registration, and inference.
-
 pub mod cache;
 mod entry;
 mod entry_function;
@@ -10,7 +8,7 @@ pub(crate) mod run;
 
 use rustc_hash::FxHashSet;
 
-use entry::{compute_roots, find_unreachable_packages, load_sibling_files, register_entry_file};
+use entry::{compute_roots, declare_entry_file, find_unreachable_packages, load_sibling_files};
 use packages::{PackageInferenceInput, infer_all_packages};
 
 use std::mem;
@@ -28,22 +26,22 @@ use crate::input::{
     ScriptUnit,
 };
 
-use crate::declare::{GoPackageLoader, PredeclaredPackage, RegisteredPackage};
+use crate::declare::{DeclaredPackage, GoPackageLoader, PredeclaredPackage};
 use crate::driver::cache::{
-    CompiledPackage, PackageInterface, build_cached_package, compute_package_hash,
-    get_dependency_package_hashes,
+    CompiledPackage, PackageInterface, PackageSourceHashes, build_cached_package,
+    compute_package_hash, get_dependency_package_hashes,
     go_stdlib::{self, load_cached_go_package},
-    hash_package_source_pair, is_cache_disabled, prelude as prelude_cache, try_load_cache,
+    is_cache_disabled, package_source_hashes, prelude as prelude_cache, try_load_cache,
 };
 use crate::driver::package_graph::{
     DependencyGraph, PackageGraphOptions, PackageGraphResult, Roots, ScannedFile,
     build_package_graph,
 };
-use crate::driver::prelude::{parse_and_register_prelude, parse_and_register_test_prelude};
-use crate::input::diagnostics::{GoImportSite, emit_for_locator_result};
+use crate::driver::prelude::{parse_and_declare_prelude, parse_and_declare_test_prelude};
+use crate::input::diagnostics::{GoImportSite, report_unless_found};
 use crate::input::loader::{DiscoveredPackages, Loader};
 use crate::model::store::{ENTRY_FILE_ID, ENTRY_PACKAGE_ID, Store};
-use crate::settle::freeze::{FrozenFacts, UnresolvedReport, settle_facts};
+use crate::settle::freeze::{FrozenFacts, ObligationReport, report_obligations_and_split_facts};
 use crate::task::{TaskOutput, TaskState};
 
 pub const PARALLEL_THRESHOLD: usize = 4;
@@ -147,7 +145,7 @@ enum PreludeCacheState {
 enum CacheState<'a> {
     Disabled,
     Enabled {
-        package_root: Option<&'a Path>,
+        project_root: Option<&'a Path>,
         prelude: PreludeCacheState,
         go_stdlib: LazyGoStdlibCache,
     },
@@ -158,10 +156,10 @@ impl<'a> CacheState<'a> {
         matches!(self, Self::Disabled)
     }
 
-    fn package_root(&self) -> Option<&'a Path> {
+    fn project_root(&self) -> Option<&'a Path> {
         match self {
             Self::Disabled => None,
-            Self::Enabled { package_root, .. } => *package_root,
+            Self::Enabled { project_root, .. } => *project_root,
         }
     }
 
@@ -190,56 +188,57 @@ impl<'a> CacheState<'a> {
     }
 }
 
-/// Loads the prelude from cache when possible, else parses and registers it fresh.
-fn load_prelude<'a>(
+fn load_prelude_and_cache_state<'a>(
     store: &mut Store,
     sink: &LocalSink,
     cache_disabled: bool,
-    package_root: Option<&'a Path>,
+    project_root: Option<&'a Path>,
 ) -> CacheState<'a> {
     if cache_disabled {
-        parse_and_register_prelude(store, sink);
+        parse_and_declare_prelude(store, sink);
         return CacheState::Disabled;
     }
 
     let hit = prelude_cache::try_load_prelude_cache().is_some_and(|cached| {
-        prelude_cache::register_cached_prelude(store, cached);
+        prelude_cache::declare_cached_prelude(store, cached);
         true
     });
     let prelude = if hit {
         PreludeCacheState::Hit
     } else {
-        parse_and_register_prelude(store, sink);
+        parse_and_declare_prelude(store, sink);
         PreludeCacheState::Miss
     };
     CacheState::Enabled {
-        package_root,
+        project_root,
         prelude,
         go_stdlib: LazyGoStdlibCache::new(),
     }
 }
 
-/// Loads, registers, and infers every package, returning the artifacts the
-/// post-inference passes consume. Internal, unstable API.
 pub fn run_inference(input: AnalyzeInput) -> InferenceOutput {
     let mut store = Store::new();
     let sink = LocalSink::new();
     let include_tests = input.compile_phase.includes_tests();
 
     store.init_entry_package();
-    let entry = register_entry_file(&mut store, &sink, input.entry, include_tests);
+    let entry = declare_entry_file(&mut store, &sink, input.entry, include_tests);
     if store
         .get_file(ENTRY_FILE_ID)
         .is_some_and(|file| file.parse_status == FileParseStatus::Failed)
     {
-        let checker =
-            TaskState::with_sink(sink, input.project_kind, input.scope.script_unit(), true);
-        let facts = settle_facts(checker.facts, &store, &checker.sink, UnresolvedReport::Skip);
+        let state = TaskState::with_sink(sink, input.project_kind, input.scope.script_unit(), true);
+        let facts = report_obligations_and_split_facts(
+            state.facts,
+            &store,
+            &state.sink,
+            ObligationReport::Skip,
+        );
         return InferenceOutput {
             dependencies: None,
             store,
             facts,
-            sink: checker.sink,
+            sink: state.sink,
             has_pre_check_errors: true,
             compiled_packages: Vec::new(),
             cached_packages: FxHashSet::default(),
@@ -302,15 +301,15 @@ pub fn run_inference(input: AnalyzeInput) -> InferenceOutput {
     let has_graph_errors = sink.has_errors();
 
     let cache_disabled = input.disable_cache || is_cache_disabled();
-    let cache = load_prelude(
+    let cache = load_prelude_and_cache_state(
         &mut store,
         &sink,
         cache_disabled,
         input.scope.project_root(),
     );
-    parse_and_register_test_prelude(&mut store, &sink);
+    parse_and_declare_test_prelude(&mut store, &sink);
 
-    let cache_root = cache.package_root().map(Path::to_path_buf);
+    let cache_root = cache.project_root().map(Path::to_path_buf);
     let PackageGraphResult {
         order,
         files,
@@ -351,14 +350,14 @@ pub fn run_inference(input: AnalyzeInput) -> InferenceOutput {
     let dependencies_complete =
         !has_graph_errors && !package_output.has_parse_errors && entry_parse_errors.is_empty();
     let has_pre_check_errors = has_graph_errors || package_output.has_parse_errors;
-    let facts = settle_facts(
+    let facts = report_obligations_and_split_facts(
         package_output.facts,
         &store,
         &package_output.sink,
         if has_pre_check_errors {
-            UnresolvedReport::Skip
+            ObligationReport::Skip
         } else {
-            UnresolvedReport::Report
+            ObligationReport::Report
         },
     );
     InferenceOutput {

@@ -4,7 +4,6 @@ use semantics::loader::Loader;
 use semantics::loader::ParseMode;
 use semantics::{
     Declarer, GoPackageSources, GoTypedef, PackageSource, TaskState, check_post_inference_bounds,
-    finalize_registration,
     package_graph::Roots,
     package_graph::{PackageGraphOptions, build_package_graph},
 };
@@ -104,15 +103,15 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
     }
 
     let ast = {
-        let mut checker = TaskState::for_package(package_name);
-        checker.put_prelude_in_scope(&store);
+        let mut state = TaskState::for_package(package_name);
+        state.put_prelude_in_scope(&store);
 
         let order = mem::take(&mut graph_result.order);
         let mut to_infer = Vec::new();
         for package_id in order {
             if let Some(go_pkg) = strip_go_prefix(&package_id) {
                 if let Some(typedef) = get_go_stdlib_typedef(go_pkg, Target::host()) {
-                    Declarer::new(&mut checker).parse_and_register_go_package(
+                    Declarer::new(&mut state).parse_and_declare_go_package(
                         &mut store,
                         &package_id,
                         GoTypedef {
@@ -129,7 +128,7 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
             let files = parsed.remove(package_id.as_str()).unwrap_or_default();
 
             store.store_package(&package_id, files);
-            let package = Declarer::new(&mut checker).register_package(
+            let package = Declarer::new(&mut state).declare_package(
                 &mut store,
                 &package_id,
                 PackageSource::Lisette,
@@ -138,13 +137,13 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
             to_infer.push(package);
         }
 
-        finalize_registration(&mut checker, &mut store);
+        Declarer::new(&mut state).finalize_declarations(&mut store);
 
         for package in to_infer {
-            semantics::infer_package(&mut checker, &mut store, package);
+            semantics::infer_package(&mut state, &mut store, package);
         }
 
-        check_post_inference_bounds(&mut checker, &store);
+        check_post_inference_bounds(&mut state, &store);
 
         let package = store.get_package(package_name).unwrap();
         let ast: Vec<_> = package
@@ -152,21 +151,21 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
             .flat_map(|f| f.items.clone())
             .collect();
 
-        let facts = semantics::settle_facts(
-            checker.facts,
+        let facts = semantics::report_obligations_and_split_facts(
+            state.facts,
             &store,
-            &checker.sink,
-            semantics::UnresolvedReport::Report,
+            &state.sink,
+            semantics::ObligationReport::Report,
         );
         passes::run(
             &store,
             &facts,
-            &checker.sink,
+            &state.sink,
             passes::LintMode::Skip,
             passes::UnusedItemReporting::Report,
         );
 
-        sink.extend(checker.sink.into_diagnostics());
+        sink.extend(state.sink.into_diagnostics());
         ast
     };
 

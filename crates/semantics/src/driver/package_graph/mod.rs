@@ -1,8 +1,8 @@
 pub mod kahn;
 
 use crate::driver::package_graph::imports::{
-    ImportContext, check_dependency_blocks, classify_file_imports, classify_scanned_imports,
-    process_file_imports,
+    ImportCheckInputs, check_dependency_blocks, check_imports_and_collect_dependencies,
+    classify_imports, classify_scanned_imports,
 };
 use crate::driver::package_graph::scan::batch_scan_packages;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -32,7 +32,6 @@ pub fn root_import_target(name: &str, importer: &str, kind: ProjectKind) -> Opti
     .then_some(ENTRY_PACKAGE_ID)
 }
 
-/// Production imports take precedence when the same package is also used by tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum DependencyKind {
     TestOnly,
@@ -59,7 +58,6 @@ impl Dependency {
     }
 }
 
-/// One canonical classification for every direct package dependency.
 #[derive(Debug, Default)]
 pub struct DependencyGraph {
     edges: FxHashMap<PackageId, FxHashMap<PackageId, Dependency>>,
@@ -77,12 +75,12 @@ impl DependencyGraph {
             }
         }
         let mut result = FxHashSet::default();
-        let mut pending = vec![package_id];
-        while let Some(package) = pending.pop() {
+        let mut to_visit = vec![package_id];
+        while let Some(package) = to_visit.pop() {
             if result.insert(PackageId::from(package))
                 && let Some(dependents) = importers.get(package)
             {
-                pending.extend(dependents);
+                to_visit.extend(dependents);
             }
         }
         result
@@ -196,7 +194,6 @@ where
     }
 }
 
-/// A package file read and scanned for imports, but not yet parsed.
 #[derive(Debug)]
 pub struct ScannedFile {
     pub file_id: u32,
@@ -207,7 +204,7 @@ pub struct ScannedFile {
 }
 
 impl ScannedFile {
-    pub fn is_d_lis(&self) -> bool {
+    pub fn is_typedef_file(&self) -> bool {
         semantics_loader::is_typedef_file(&self.name)
     }
 
@@ -234,11 +231,9 @@ pub struct PackageGraphResult {
     pub cycles: Vec<kahn::Cycle>,
     pub files: FxHashMap<PackageId, Vec<ScannedFile>>,
     pub dependencies: DependencyGraph,
-    /// Reachable from the primary roots, snapshotted before `additional` runs.
     pub primary_reachable: FxHashSet<PackageId>,
 }
 
-/// `primary` defines the target. `additional` widens what is analyzed.
 #[derive(Debug, Default)]
 pub struct Roots {
     pub primary: Vec<PackageId>,
@@ -271,7 +266,7 @@ pub fn build_package_graph(
         include_tests,
         project_kind,
     } = options;
-    let mut builder = GraphBuilder {
+    let mut builder = PackageGraphWalker {
         store,
         loader,
         sink,
@@ -290,7 +285,7 @@ pub fn build_package_graph(
     builder.finish(primary_reachable)
 }
 
-struct GraphBuilder<'a> {
+struct PackageGraphWalker<'a> {
     store: &'a mut Store,
     loader: Option<&'a dyn Loader>,
     sink: &'a LocalSink,
@@ -304,7 +299,7 @@ struct GraphBuilder<'a> {
     import_spans: FxHashMap<PackageId, Span>,
 }
 
-impl<'a> GraphBuilder<'a> {
+impl<'a> PackageGraphWalker<'a> {
     fn visit(&mut self, mut to_visit: Vec<PackageId>) {
         while !to_visit.is_empty() {
             let drained: Vec<PackageId> = mem::take(&mut to_visit);
@@ -335,7 +330,7 @@ impl<'a> GraphBuilder<'a> {
                 let file_imports = if !package_files.is_empty() {
                     classify_scanned_imports(&package_files)
                 } else if let Some(package) = stored {
-                    classify_file_imports(package.files.values())
+                    classify_imports(package.files.values())
                 } else {
                     Vec::new()
                 };
@@ -353,17 +348,15 @@ impl<'a> GraphBuilder<'a> {
                         .collect()
                 };
                 check_dependency_blocks(&sources, self.scope, self.sink);
-                let root_has_production = self
-                    .files
-                    .get(ENTRY_PACKAGE_ID)
-                    .is_some_and(|files| files.iter().any(|f| !f.is_test() && !f.is_d_lis()))
-                    || self
-                        .store
-                        .get_package(ENTRY_PACKAGE_ID)
-                        .is_some_and(|m| m.files.values().any(|f| !f.is_test()));
-                let imports = process_file_imports(
+                let root_has_production = self.files.get(ENTRY_PACKAGE_ID).is_some_and(|files| {
+                    files.iter().any(|f| !f.is_test() && !f.is_typedef_file())
+                }) || self
+                    .store
+                    .get_package(ENTRY_PACKAGE_ID)
+                    .is_some_and(|m| m.files.values().any(|f| !f.is_test()));
+                let imports = check_imports_and_collect_dependencies(
                     file_imports,
-                    ImportContext {
+                    ImportCheckInputs {
                         sink: self.sink,
                         scope: self.scope,
                         root_has_production,
@@ -418,7 +411,7 @@ impl<'a> GraphBuilder<'a> {
             .strip_prefix("src/")
             .filter(|stripped| {
                 self.loader
-                    .is_some_and(|fs| !fs.scan_folder(stripped).is_empty())
+                    .is_some_and(|loader| !loader.scan_folder(stripped).is_empty())
             })
             .map(String::from);
 

@@ -11,19 +11,19 @@ mod go;
 pub use go::GoPackageLoader;
 mod impl_bounds;
 mod iterate;
-mod metadata;
 mod methods;
 pub(crate) mod test_functions;
+mod type_schemes;
 mod types;
 mod values;
 
 use attributes::*;
-use metadata::{enum_variant_constructor_type, wrap_with_impl_generics};
 use rustc_hash::FxHashMap;
 use std::mem;
 use std::ops::{Deref, DerefMut};
+use type_schemes::{enum_variant_constructor_type, wrap_with_impl_generics};
 
-use crate::input::diagnostics::{GoImportSite, emit_for_locator_result};
+use crate::input::diagnostics::{GoImportSite, report_unless_found};
 use syntax::ast::{
     Annotation, Attribute, AttributeArg, Binding, EnumVariant, Expression, Generic, Span,
     StructFields, VariantFields, Visibility as SyntacticVisibility,
@@ -37,7 +37,7 @@ use syntax::types::{Bound, FunctionParameter, Symbol, Type};
 use crate::model::store::Store;
 use crate::task::{FileContext, TaskState, resolved_generic_bounds};
 
-pub(crate) struct RegistrationFile {
+pub(crate) struct DeclarationFile {
     pub(crate) id: u32,
     pub(crate) imports: Vec<FileImport>,
     pub(crate) items: Vec<Expression>,
@@ -54,7 +54,7 @@ pub enum PackageSource {
 pub(crate) struct PredeclaredPackage {
     pub(crate) id: String,
     source: PackageSource,
-    files: Vec<RegistrationFile>,
+    files: Vec<DeclarationFile>,
 }
 
 pub struct Declarer<'a> {
@@ -108,8 +108,7 @@ impl DerefMut for Declarer<'_> {
 }
 
 impl PredeclaredPackage {
-    /// Complete a phase across every file before starting the next phase.
-    fn for_each(
+    fn for_each_file(
         &mut self,
         declarer: &mut Declarer<'_>,
         store: &mut Store,
@@ -163,7 +162,6 @@ impl PackageItemKind {
         }
     }
 
-    /// A type name enters early as a placeholder, so a type conflicts only with a type body.
     fn conflicts_with(self, existing: &Definition) -> bool {
         match self {
             Self::Struct | Self::Enum | Self::Interface | Self::TypeAlias => matches!(
@@ -184,41 +182,39 @@ struct PackageItem<'a> {
     name_span: Span,
 }
 
-#[must_use = "a registered Lisette package owns the ASTs that inference needs"]
-pub struct RegisteredPackage {
+#[must_use = "a declared Lisette package owns the ASTs that inference needs"]
+pub struct DeclaredPackage {
     pub(crate) id: String,
-    pub(crate) files: Vec<RegistrationFile>,
+    pub(crate) files: Vec<DeclarationFile>,
 }
 
 impl Declarer<'_> {
-    /// Register declarations in dependency order, after all type names are available.
-    fn register_declarations(&mut self, store: &mut Store, package: &mut PredeclaredPackage) {
-        package.for_each(self, store, |this, store, items| {
-            this.register_constants(store, items);
+    fn declare_items(&mut self, store: &mut Store, package: &mut PredeclaredPackage) {
+        package.for_each_file(self, store, |this, store, items| {
+            this.declare_constants(store, items);
         });
-        package.for_each(self, store, |this, store, items| {
-            this.register_type_aliases(store, items);
+        package.for_each_file(self, store, |this, store, items| {
+            this.declare_type_aliases(store, items);
         });
-        package.for_each(self, store, |this, store, items| {
-            this.register_type_bodies(store, items);
+        package.for_each_file(self, store, |this, store, items| {
+            this.declare_type_bodies(store, items);
         });
-        normalize_registered_component_types(store, &package.id);
-        package.for_each(self, store, |this, store, items| {
-            this.derive_enum_constructor_values(store, items);
+        normalize_declared_component_types(store, &package.id);
+        package.for_each_file(self, store, |this, store, items| {
+            this.declare_enum_variant_constructors(store, items);
         });
-        package.for_each(self, store, |this, store, items| {
-            this.register_impl_blocks(store, items);
-            this.register_non_const_values(store, items);
+        package.for_each_file(self, store, |this, store, items| {
+            this.declare_impl_blocks(store, items);
+            this.declare_non_const_values(store, items);
         });
     }
 
-    /// Completes work that must wait until every package has been registered.
     pub fn finalize_declarations(&mut self, store: &mut Store) {
-        self.finalize_equality(store);
+        self.derive_equality_and_build_index(store);
         store.compute_go_method_policy();
-        self.check_pending_array_size_checks(store);
-        self.check_pending_interface_conflicts(store);
-        self.finalize_tests(store);
+        self.check_array_size_obligations(store);
+        self.check_interface_conflict_obligations(store);
+        self.move_tests_to_index(store);
     }
 
     fn define_package_item(
@@ -233,7 +229,7 @@ impl Declarer<'_> {
             .definitions
             .get(qualified_name.as_str())
             .is_some_and(|existing| item.kind.conflicts_with(existing));
-        if taken && self.is_lis(&*store) {
+        if taken && !self.in_typedef_file(&*store) {
             self.sink.push(diagnostics::infer::duplicate_definition(
                 item.kind.label(),
                 item.name,
@@ -247,14 +243,14 @@ impl Declarer<'_> {
         true
     }
 
-    pub fn register_package(
+    pub fn declare_package(
         &mut self,
         store: &mut Store,
         id: &str,
         source: PackageSource,
-    ) -> RegisteredPackage {
+    ) -> DeclaredPackage {
         let package = self.predeclare_package(store, id, source);
-        self.register_predeclared_package(store, package)
+        self.declare_predeclared_package(store, package)
     }
 
     pub(crate) fn predeclare_package(
@@ -263,8 +259,8 @@ impl Declarer<'_> {
         id: &str,
         source: PackageSource,
     ) -> PredeclaredPackage {
-        let type_name_entries = self.collect_package_type_name_entries(store, id);
-        self.insert_type_name_entries(store, id, type_name_entries);
+        let type_placeholders = self.collect_package_type_placeholders(store, id);
+        self.insert_type_placeholders(store, id, type_placeholders);
 
         let file_inputs: Vec<_> = store
             .get_package(id)
@@ -274,10 +270,10 @@ impl Declarer<'_> {
             .collect();
         let files = file_inputs
             .into_iter()
-            .map(|(id, imports)| RegistrationFile {
+            .map(|(id, imports)| DeclarationFile {
                 id,
                 imports,
-                items: mem::take(store.file_items_mut(id).expect("registered file exists")),
+                items: mem::take(store.file_items_mut(id).expect("declared file exists")),
             })
             .collect();
         PredeclaredPackage {
@@ -287,25 +283,24 @@ impl Declarer<'_> {
         }
     }
 
-    pub(crate) fn register_predeclared_package(
+    pub(crate) fn declare_predeclared_package(
         &mut self,
         store: &mut Store,
         mut package: PredeclaredPackage,
-    ) -> RegisteredPackage {
-        self.register_declarations(store, &mut package);
+    ) -> DeclaredPackage {
+        self.declare_items(store, &mut package);
         let PredeclaredPackage { id, files, .. } = package;
 
-        self.register_package_derived_attributes(store, &id, &files);
-        self.validate_package_embeds(store, &id);
+        self.declare_package_derived_attributes(store, &id, &files);
+        self.check_package_embeds(store, &id);
         self.check_package_recursive_types(store, &id);
 
-        self.register_package_tests(store, &id, &files);
-        RegisteredPackage { id, files }
+        self.collect_package_tests(store, &id, &files);
+        DeclaredPackage { id, files }
     }
 }
 
-/// A forward or self reference converts before its definition exists.
-pub(crate) fn normalize_registered_component_types(store: &mut Store, package_id: &str) {
+pub(crate) fn normalize_declared_component_types(store: &mut Store, package_id: &str) {
     let Some(package) = store.get_package(package_id) else {
         return;
     };
@@ -366,7 +361,6 @@ pub(crate) fn normalize_registered_component_types(store: &mut Store, package_id
     }
 }
 
-/// Whether any type written in a definition's components satisfies `predicate`.
 fn any_component_type(body: &DefinitionBody, mut predicate: impl FnMut(&Type) -> bool) -> bool {
     match body {
         DefinitionBody::Struct { fields, .. } => {
@@ -413,11 +407,11 @@ mod tests {
     }
 
     #[test]
-    fn imported_resolution_tracks_registration_and_excludes_test_definitions() {
+    fn imported_resolution_tracks_declaration_and_excludes_test_definitions() {
         let store = package_with(0, "");
-        let checker = TaskState::for_package("m");
+        let state = TaskState::for_package("m");
         assert!(
-            checker
+            state
                 .resolve_in_imported_package(&store, store.get_package("m").unwrap(), "V")
                 .is_none()
         );
@@ -429,12 +423,12 @@ mod tests {
             (1, "pub enum Tests { Hidden }", "Hidden", None),
         ] {
             let mut store = package_with(file, source);
-            let _registered = Declarer::new(&mut TaskState::for_package("m")).register_package(
+            let _declared = Declarer::new(&mut TaskState::for_package("m")).declare_package(
                 &mut store,
                 "m",
                 PackageSource::Lisette,
             );
-            let resolved = checker
+            let resolved = state
                 .resolve_in_imported_package(&store, store.get_package("m").unwrap(), name)
                 .map(|(name, _)| name);
             assert_eq!(resolved.as_deref(), expected);

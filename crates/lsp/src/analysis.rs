@@ -23,7 +23,7 @@ use crate::position::LineIndex;
 use crate::snapshot::AnalysisSnapshot;
 use crate::state::{AnalysisKey, SharedState, Workspace};
 use semantics::loader;
-use semantics::loader::ExternalTestFileIssue;
+use semantics::loader::ExternalTestFileRejection;
 use std::fs;
 use syntax::ast::Span;
 use syntax::program::SourceFileKind;
@@ -201,11 +201,11 @@ impl SharedState {
         }
 
         if external_test {
-            return loader::external_test_file_issue(&filename).map(|issue| match issue {
-                ExternalTestFileIssue::WrongSuffix => {
+            return loader::external_test_file_rejection(&filename).map(|issue| match issue {
+                ExternalTestFileRejection::WrongSuffix => {
                     diagnostics::package_graph::wrong_test_file_suffix(&filename)
                 }
-                ExternalTestFileIssue::NotATestFile => {
+                ExternalTestFileRejection::NotATestFile => {
                     diagnostics::package_graph::non_test_file_under_tests(&filename)
                 }
             });

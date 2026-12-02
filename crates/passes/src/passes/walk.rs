@@ -376,17 +376,17 @@ fn visit_pattern<'a, C, F: FnMut(&'a Pattern, PatternRole, &mut C)>(
 mod tests {
     use super::*;
     use semantics::facts::Facts;
-    use semantics::{UnresolvedReport, settle_facts};
+    use semantics::{ObligationReport, report_obligations_and_split_facts};
 
     #[test]
     fn claims_only_suppress_their_own_diagnostic_family() {
         let store = Store::new();
         let sink = LocalSink::new();
-        let facts = settle_facts(
+        let facts = report_obligations_and_split_facts(
             Facts::new(Default::default()),
             &store,
             &sink,
-            UnresolvedReport::Skip,
+            ObligationReport::Skip,
         );
         let package = Package::new("main");
         let file = File::new_cached("main", "main.lis", "main.lis", "", 0);

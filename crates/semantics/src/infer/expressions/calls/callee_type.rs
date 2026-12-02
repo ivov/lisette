@@ -37,7 +37,7 @@ fn receiver_inferred_prefix_count(body: &Type, vars: &[EcoString]) -> usize {
 }
 
 impl InferCtx<'_> {
-    pub(super) fn get_generic_param_names(&self, expression: &Expression) -> Vec<String> {
+    pub(super) fn type_param_names_of(&self, expression: &Expression) -> Vec<String> {
         if let Expression::Identifier { value, .. } = expression
             && let Some(ty) = self.scopes.lookup_value(value)
         {
@@ -49,7 +49,7 @@ impl InferCtx<'_> {
         vec![]
     }
 
-    pub(super) fn resolve_callee_forall_type(
+    pub(super) fn callee_type_for_instantiation(
         &self,
         expression: &Expression,
         type_args: &[Annotation],
@@ -184,7 +184,6 @@ impl InferCtx<'_> {
                     &resolved_types,
                     *span,
                 ));
-            // A wrong count gives no reliable mapping from arguments to parameters.
             let map: SubstitutionMap = vars
                 .iter()
                 .map(|var| (var.clone(), Type::Error(reported)))
@@ -195,10 +194,6 @@ impl InferCtx<'_> {
         if let Expression::DotAccess { expression, .. } = callee_expression {
             let receiver_ty = expression.get_type().resolve_in(&self.env);
 
-            // Only strip the receiver param for instance methods (which have `self`).
-            // Instance methods: `as_instance_method` already stripped `self` from
-            // the callee type, so the Forall body has one more param than the callee.
-            // Static methods and package free functions: no `self`, param counts match.
             let callee_params = callee_expression
                 .get_type()
                 .resolve_in(&self.env)
@@ -223,8 +218,6 @@ impl InferCtx<'_> {
             }
         }
 
-        // Write the substituted type back onto the callee node so its type (and
-        // hover) reflects explicit type arguments, as an inferred call already does.
         let callee_ty = callee_expression.get_type();
         for (inferred, explicit) in callee_ty.get_bounds().iter().zip(instantiated.get_bounds()) {
             let _ = self.try_unify(&inferred.generic, &explicit.generic, span);
@@ -234,7 +227,7 @@ impl InferCtx<'_> {
         (instantiated, CallTypeArguments::resolved(resolved_args))
     }
 
-    pub(super) fn extract_call_signature(
+    pub(super) fn infer_call_signature(
         &mut self,
         callee_ty: Type,
         args: &[Expression],
@@ -320,7 +313,7 @@ impl InferCtx<'_> {
         })
     }
 
-    pub(super) fn unify_trait_bounds(
+    pub(super) fn check_call_bounds(
         &mut self,
         bounds: &[Bound],
         callee: &Expression,

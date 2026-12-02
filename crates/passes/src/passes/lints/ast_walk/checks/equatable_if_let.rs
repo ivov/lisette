@@ -1,7 +1,7 @@
 use crate::passes::walk::NodeCtx;
 use diagnostics::{Edit, Fix};
 use semantics::TypeEnv;
-use semantics::comparability::check_not_comparable;
+use semantics::comparability::not_comparable_reason;
 use syntax::ast::{Expression, Pattern, Span};
 
 use super::helpers::{enum_has_multiple_variants, replacement_drops_comment, span_text};
@@ -48,7 +48,7 @@ pub fn check_equatable_if_let(expression: &Expression, ctx: &NodeCtx) {
     }
 
     // Skip if the subject does not accept `==`, so the suggestion is never rejected.
-    if check_not_comparable(&TypeEnv::default(), ctx.store, &subject_ty).is_some() {
+    if not_comparable_reason(&TypeEnv::default(), ctx.store, &subject_ty).is_some() {
         return;
     }
 

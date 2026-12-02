@@ -8,7 +8,7 @@ use semantics::TaskState;
 use semantics::store::Store;
 use semantics::{
     Declarer, GoPackageSources, GoTypedef, PackageSource, check_post_inference_bounds,
-    finalize_registration, infer_package,
+    infer_package,
 };
 use std::mem;
 use stdlib::{Target, get_go_stdlib_typedef};
@@ -29,7 +29,7 @@ pub(super) const TEST_FILE_ID: u32 = 0;
 
 pub(super) struct InferredTestFile {
     pub(super) store: Store,
-    pub(super) checker: TaskState,
+    pub(super) state: TaskState,
 }
 
 /// Runs a synthetic single-file package through the production registration and inference path.
@@ -41,11 +41,11 @@ pub(super) fn infer_test_file(
     let mut store = new_test_store();
     store.add_package(TEST_PACKAGE_ID);
 
-    let mut checker = TaskState::for_package(TEST_PACKAGE_ID);
+    let mut state = TaskState::for_package(TEST_PACKAGE_ID);
     let locator = deps::TypedefLocator::default();
 
     for (name, typedef) in extra_go_typedefs {
-        Declarer::new(&mut checker).parse_and_register_go_package(
+        Declarer::new(&mut state).parse_and_declare_go_package(
             &mut store,
             name,
             GoTypedef {
@@ -68,7 +68,7 @@ pub(super) fn infer_test_file(
             continue;
         };
         if let Some(typedef) = get_go_stdlib_typedef(go_pkg, Target::host()) {
-            Declarer::new(&mut checker).parse_and_register_go_package(
+            Declarer::new(&mut state).parse_and_declare_go_package(
                 &mut store,
                 name,
                 GoTypedef {
@@ -82,7 +82,7 @@ pub(super) fn infer_test_file(
             .iter()
             .any(|(typedef_name, _)| typedef_name == name)
         {
-            checker
+            state
                 .sink
                 .push(diagnostics::package_graph::undeclared_go_import(
                     go_pkg, *name_span,
@@ -102,16 +102,16 @@ pub(super) fn infer_test_file(
         file_comment: None,
     });
 
-    let package = Declarer::new(&mut checker).register_package(
+    let package = Declarer::new(&mut state).declare_package(
         &mut store,
         TEST_PACKAGE_ID,
         PackageSource::Lisette,
     );
-    finalize_registration(&mut checker, &mut store);
-    infer_package(&mut checker, &mut store, package);
-    check_post_inference_bounds(&mut checker, &store);
+    Declarer::new(&mut state).finalize_declarations(&mut store);
+    infer_package(&mut state, &mut store, package);
+    check_post_inference_bounds(&mut state, &store);
 
-    InferredTestFile { store, checker }
+    InferredTestFile { store, state }
 }
 
 pub struct TestPipeline {
@@ -191,7 +191,7 @@ impl CompiledTest {
             go_test_mode,
             extra_go_typedefs,
         } = self;
-        let InferredTestFile { mut store, checker } =
+        let InferredTestFile { mut store, state } =
             infer_test_file(&source, ast, &extra_go_typedefs);
 
         let (
@@ -213,16 +213,16 @@ impl CompiledTest {
                 .expect("inferred test file must remain in the store")
                 .items
                 .clone();
-            let facts = semantics::settle_facts(
-                checker.facts,
+            let facts = semantics::report_obligations_and_split_facts(
+                state.facts,
                 &store,
-                &checker.sink,
-                semantics::UnresolvedReport::Report,
+                &state.sink,
+                semantics::ObligationReport::Report,
             );
             passes::run(
                 &store,
                 &facts,
-                &checker.sink,
+                &state.sink,
                 passes::LintMode::Skip,
                 passes::UnusedItemReporting::Report,
             );
@@ -276,7 +276,7 @@ impl CompiledTest {
                 .map(|(id, file)| (*id, file.clone()))
                 .collect();
 
-            let errors = checker.sink.into_diagnostics();
+            let errors = state.sink.into_diagnostics();
             let go_method_policy = store.go_method_policy().clone();
 
             (

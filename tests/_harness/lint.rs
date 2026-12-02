@@ -22,19 +22,19 @@ pub fn lint_with_go_typedefs(source: &str, typedefs: &[(&str, &str)]) -> Vec<Lis
         .iter()
         .map(|(name, source)| (name.to_string(), source.to_string()))
         .collect();
-    let InferredTestFile { store, checker } = infer_test_file(source, parse_result.ast, &typedefs);
-    let inference_checkpoint = checker.sink.checkpoint();
-    let facts = semantics::settle_facts(
-        checker.facts,
+    let InferredTestFile { store, state } = infer_test_file(source, parse_result.ast, &typedefs);
+    let inference_checkpoint = state.sink.checkpoint();
+    let facts = semantics::report_obligations_and_split_facts(
+        state.facts,
         &store,
-        &checker.sink,
-        semantics::UnresolvedReport::Report,
+        &state.sink,
+        semantics::ObligationReport::Report,
     );
 
     passes::run(
         &store,
         &facts,
-        &checker.sink,
+        &state.sink,
         passes::LintMode::Run,
         passes::UnusedItemReporting::Report,
     );
@@ -47,7 +47,7 @@ pub fn lint_with_go_typedefs(source: &str, typedefs: &[(&str, &str)]) -> Vec<Lis
         "infer.missing_type_argument",
     ];
     let (inference_diagnostics, pass_diagnostics) =
-        checker.sink.into_diagnostics_since(inference_checkpoint);
+        state.sink.into_diagnostics_since(inference_checkpoint);
     let mut diagnostics: Vec<LisetteDiagnostic> = inference_diagnostics
         .into_iter()
         .filter(|diagnostic| !diagnostic.is_error())

@@ -95,13 +95,7 @@ impl Declarer<'_> {
         }
     }
 
-    /// Checks if a type is a generic container (Option, Result) whose
-    /// type parameter needs the expected type to flow through for
-    /// codegen: Go interfaces (for method-set satisfaction) or
-    /// Go-imported named types (for Go generic instantiation preserving
-    /// alias names like `tea.Cmd` instead of collapsing to the
-    /// underlying `func() Msg`).
-    pub(crate) fn is_generic_container_with_interface(&self, store: &Store, ty: &Type) -> bool {
+    pub(crate) fn wraps_interface_or_go_type(&self, store: &Store, ty: &Type) -> bool {
         let resolved = ty.resolve_in(&self.env);
         let Type::Nominal { id, params, .. } = &resolved else {
             return false;

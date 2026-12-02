@@ -23,7 +23,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn unresolved_struct_pattern(
+    pub(super) fn reject_unresolved_struct_pattern(
         &mut self,
         identifier: &str,
         fields: &[StructFieldPattern],
@@ -31,18 +31,19 @@ impl InferCtx<'_> {
         span: Span,
         kind: BindingKind,
     ) -> Pattern {
-        let reported =
-            if let Some(error) = self.unsupported_go_name_error(self.store, identifier, span) {
-                self.sink.report(error)
-            } else if self.may_name_uninferred_export(self.store, identifier) {
-                self.sink
-                    .delay_error("a struct from a package that was not inferred has no diagnostic")
-            } else {
-                let diagnostic = self
-                    .variant_shape_diagnostic(identifier, fields, expected_ty, span, kind)
-                    .unwrap_or_else(|| diagnostics::infer::struct_not_found(identifier, span));
-                self.sink.report(diagnostic)
-            };
+        let reported = if let Some(error) =
+            self.unsupported_go_name_error(self.store, identifier, span)
+        {
+            self.sink.report(error)
+        } else if self.may_name_uninferred_export(self.store, identifier) {
+            self.sink
+                .delay_error("a struct from a package that was not inferred has no diagnostic")
+        } else {
+            let diagnostic = self
+                .struct_pattern_on_variant_diagnostic(identifier, fields, expected_ty, span, kind)
+                .unwrap_or_else(|| diagnostics::infer::struct_not_found(identifier, span));
+            self.sink.report(diagnostic)
+        };
 
         for field in fields {
             let is_shorthand = field.is_shorthand();
@@ -53,10 +54,9 @@ impl InferCtx<'_> {
                 is_shorthand,
             );
         }
-        self.rejected_pattern(span)
+        self.reject_pattern(span)
     }
 
-    /// Infer record fields and report unknown or omitted names in source order.
     pub(super) fn infer_record_pattern_fields(
         &mut self,
         pattern: &Pattern,
@@ -146,7 +146,7 @@ impl InferCtx<'_> {
             return self
                 .try_infer_enum_struct_variant(&pattern, &expected_ty, kind)
                 .unwrap_or_else(|| {
-                    self.unresolved_struct_pattern(
+                    self.reject_unresolved_struct_pattern(
                         identifier,
                         fields,
                         Some(&expected_ty),
@@ -171,7 +171,7 @@ impl InferCtx<'_> {
             return self
                 .try_infer_enum_struct_variant(&pattern, &expected_ty, kind)
                 .unwrap_or_else(|| {
-                    self.unresolved_struct_pattern(
+                    self.reject_unresolved_struct_pattern(
                         identifier,
                         fields,
                         Some(&expected_ty),
@@ -230,7 +230,11 @@ impl InferCtx<'_> {
                     Type::Error(reported)
                 } else {
                     substitute(
-                        &this.granted_field_type(&qualified_name, &definition.ty, &expected_ty),
+                        &this.field_type_through_owner(
+                            &qualified_name,
+                            &definition.ty,
+                            &expected_ty,
+                        ),
                         &map,
                     )
                 })
@@ -242,7 +246,7 @@ impl InferCtx<'_> {
             Type::Nominal { id, .. } => RecordPatternResolution::Struct {
                 struct_name: id.into(),
             },
-            _ => return self.rejected_pattern(span),
+            _ => return self.reject_pattern(span),
         };
 
         Pattern::Struct {

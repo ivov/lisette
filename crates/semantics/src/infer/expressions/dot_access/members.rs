@@ -1,8 +1,8 @@
 use crate::infer::core::context::InferCtx;
-use crate::infer::expressions::dot_access::DotAccessResolutionArgs;
+use crate::infer::expressions::dot_access::DotAccess;
 use crate::input::loader;
 use crate::task::EnvResolve;
-use crate::types::promotion::{self, MemberKind, Resolution};
+use crate::types::promotion::{self, MemberKind, SelectorResolution};
 use syntax::ast::{Expression, StructKind, tuple_field_name};
 use syntax::go_names;
 use syntax::program::{
@@ -11,7 +11,7 @@ use syntax::program::{
 use syntax::types::{SubstitutionMap, Symbol, Type, substitute};
 
 impl InferCtx<'_> {
-    pub(super) fn as_struct_field(&mut self, args: &DotAccessResolutionArgs) -> Option<Expression> {
+    pub(super) fn as_struct_field(&mut self, args: &DotAccess) -> Option<Expression> {
         let store = self.store;
         let Type::Nominal {
             id: qualified_name, ..
@@ -62,8 +62,12 @@ impl InferCtx<'_> {
             .enumerate()
             .find(|(_, f)| f.name == field_name)?;
 
-        self.mark_component_grant(args.expression, args.expression_ty, &field.ty);
-        let field_type = self.granted_field_type(&struct_name, &field.ty, args.expression_ty);
+        self.mark_owner_mutated_for_writable_component(
+            args.expression,
+            args.expression_ty,
+            &field.ty,
+        );
+        let field_type = self.field_type_through_owner(&struct_name, &field.ty, args.expression_ty);
         let field_is_pub = field.visibility.is_public();
 
         self.facts.add_usage(*args.span, field.name_span);
@@ -102,10 +106,7 @@ impl InferCtx<'_> {
         Some(args.build_dot_access(field_ty, resolution))
     }
 
-    pub(super) fn as_promoted_field(
-        &mut self,
-        args: &DotAccessResolutionArgs,
-    ) -> Option<Expression> {
+    pub(super) fn as_promoted_field(&mut self, args: &DotAccess) -> Option<Expression> {
         let store = self.store;
         let Type::Nominal {
             id: qualified_name, ..
@@ -117,7 +118,7 @@ impl InferCtx<'_> {
             return None;
         }
 
-        let Resolution::Found(member) =
+        let SelectorResolution::Found(member) =
             promotion::resolve_selector(store, &args.deref_ty, args.member_name)
         else {
             return None;
@@ -129,10 +130,14 @@ impl InferCtx<'_> {
         else {
             return None;
         };
-        self.mark_component_grant(args.expression, args.expression_ty, &field_ty);
+        self.mark_owner_mutated_for_writable_component(
+            args.expression,
+            args.expression_ty,
+            &field_ty,
+        );
         let member_field_ty = field_ty.clone();
         let field_ty =
-            self.granted_field_type(&member.declaring_type, &field_ty, args.expression_ty);
+            self.field_type_through_owner(&member.declaring_type, &field_ty, args.expression_ty);
 
         let declared_field = store
             .fields_of(member.declaring_type.as_str())
@@ -146,7 +151,6 @@ impl InferCtx<'_> {
             self.facts.add_usage(*args.span, field.name_span);
         }
 
-        // Go names the field where it is declared, not at the receiver.
         let emits_exported_name = match declared_field {
             Some(field) => {
                 let forces_export = store
@@ -181,10 +185,7 @@ impl InferCtx<'_> {
         ))
     }
 
-    pub(super) fn as_tuple_element(
-        &mut self,
-        args: &DotAccessResolutionArgs,
-    ) -> Option<Expression> {
+    pub(super) fn as_tuple_element(&mut self, args: &DotAccess) -> Option<Expression> {
         let index: usize = args.member_name.parse().ok()?;
 
         let peeled = self.store.unaliased(&args.deref_ty).into_type();
@@ -202,17 +203,11 @@ impl InferCtx<'_> {
         Some(args.build_dot_access(element_ty, DotAccessResolution::TupleElement { index }))
     }
 
-    pub(super) fn as_package_member(
-        &mut self,
-        args: &DotAccessResolutionArgs,
-    ) -> Option<Expression> {
+    pub(super) fn as_package_member(&mut self, args: &DotAccess) -> Option<Expression> {
         let store = self.store;
         let type_name = args.deref_ty.namespace_name()?;
         let namespace_id = args.deref_ty.as_import_namespace();
 
-        // Look up by type-derived name first (works for non-aliased imports).
-        // For aliased imports (e.g. `import u "utils"`), the map key is "u" but
-        // the type name is "utils", so fall back to matching by import package id.
         let package_id = self
             .imports
             .namespace(type_name)
@@ -269,7 +264,7 @@ impl InferCtx<'_> {
         };
         let member_type = self
             .type_named_as_base(definition)
-            .unwrap_or_else(|| self.resolve_definition_value_type(store, definition));
+            .unwrap_or_else(|| self.definition_value_type(store, definition));
 
         if let Some(definition_span) = self.get_definition_name_span(store, &resolved_definition) {
             self.facts.add_usage(*args.span, definition_span);
@@ -305,7 +300,7 @@ impl InferCtx<'_> {
         ))
     }
 
-    pub(super) fn as_enum_variant(&mut self, args: &DotAccessResolutionArgs) -> Option<Expression> {
+    pub(super) fn as_enum_variant(&mut self, args: &DotAccess) -> Option<Expression> {
         let store = self.store;
         let Type::Nominal { id, .. } = store.unaliased(&args.deref_ty).into_type() else {
             return None;
@@ -336,7 +331,7 @@ impl InferCtx<'_> {
             return None;
         };
 
-        let is_foreign = self.is_foreign_type(&id);
+        let is_foreign = self.is_other_lisette_package_type(&id);
         if is_foreign && !visibility.is_public() {
             return None;
         }

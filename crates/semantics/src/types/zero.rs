@@ -1,6 +1,3 @@
-//! Whether a type has a Lisette-side zero value, used by inference (struct
-//! literal spreads) and by the `replaceable_with_autofill` lint.
-
 use ecow::EcoString;
 use syntax::ast::StructFieldDefinition;
 use syntax::ast::StructFields;
@@ -16,8 +13,6 @@ use syntax::walk::{Visit, Walk};
 
 use crate::model::store::Store;
 
-/// Chain of field accesses leading to a non-zero-constructible field.
-/// Used to render diagnostics like "outer.inner.b is private to package other".
 #[derive(Debug, Clone)]
 pub struct NoZero {
     pub(crate) chain: Vec<EcoString>,
@@ -52,45 +47,33 @@ impl NoZero {
             },
             NoZeroReason::NoZeroForType
             | NoZeroReason::NilMap
-            | NoZeroReason::TypeParameterUnbounded => diagnostics::infer::NotZeroableCause::Type,
+            | NoZeroReason::TypeParameterNotZeroable => diagnostics::infer::NotZeroableCause::Type,
         }
     }
 }
 
 #[derive(Debug, Clone)]
 pub enum NoZeroReason {
-    /// The leaf type itself has no defined zero (e.g., bare `fn`, `Channel<T>`,
-    /// `Ref<T>`, `Result<T, E>`, enum without default variant).
     NoZeroForType,
-    /// A nested user-defined struct has a private field unreachable from the
-    /// calling package.
     PrivateField {
         struct_name: EcoString,
         field: EcoString,
         owning_package: EcoString,
     },
-    /// A Go type curated as broken at its zero value, named for the diagnostic.
-    HiddenGoState { go_type: EcoString },
-    /// The leaf type is a `Map`, whose Go zero is nil.
+    HiddenGoState {
+        go_type: EcoString,
+    },
     NilMap,
-    /// A type parameter without a `Zeroable` bound.
-    TypeParameterUnbounded,
-    /// An enum with no variant marked `#[default]`.
+    TypeParameterNotZeroable,
     EnumWithoutDefault,
 }
 
-/// Who supplies the zero value of a `Map` reached while walking a type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MapZero {
-    /// The compiler builds an empty map.
     Built,
-    /// Go leaves it nil, and a nil map panics on write.
     Nil,
 }
 
-/// Predicate: does `ty` have a Lisette-side zero, constructible from `from_package`?
-/// Returns `Err(NoZero)` with a chain of field accesses to the offending leaf when
-/// no zero is available; `Ok(())` otherwise.
 pub fn has_zero(
     store: &Store,
     ty: &Type,
@@ -100,7 +83,6 @@ pub fn has_zero(
     has_zero_in_scope(store, ty, from_package, map_zero, &[])
 }
 
-/// As `has_zero`, but told what the type parameters in scope are bounded by.
 pub fn has_zero_in_scope(
     store: &Store,
     ty: &Type,
@@ -173,9 +155,7 @@ impl ZeroWalk<'_> {
                         leaf_ty: Box::new(ty.clone()),
                     }),
                 },
-                // A nil slice reads, lengths, and appends like an empty one.
                 CompoundKind::Slice | CompoundKind::EnumeratedSlice => Ok(()),
-                // Ref<T>, Channel<T>, Sender<T>, Receiver<T>, VarArgs<T> have no zero.
                 CompoundKind::Ref
                 | CompoundKind::Channel
                 | CompoundKind::Sender
@@ -211,21 +191,18 @@ impl ZeroWalk<'_> {
             }),
             Type::Nominal { id, params, .. } => {
                 if id.as_str() == "prelude.Option" {
-                    // Option<T>'s zero is None regardless of T. Stop recursion.
                     return Ok(());
                 }
                 self.walk_nominal(id, params, ty)
             }
             Type::Forall { body, .. } => self.walk(body),
-            // `Comparable` admits channels, so only `Zeroable` promises a zero.
             Type::Parameter(name) if self.parameter_is_zeroable(name) => Ok(()),
             Type::Parameter(_) => Err(NoZero {
                 chain: vec![],
-                reason: NoZeroReason::TypeParameterUnbounded,
+                reason: NoZeroReason::TypeParameterNotZeroable,
                 leaf_ty: Box::new(ty.clone()),
             }),
             Type::Var { .. } | Type::Uninferred | Type::Ignored | Type::ReceiverPlaceholder => {
-                // Conservative: unresolved/abstract types have no known zero.
                 Err(NoZero {
                     chain: vec![],
                     reason: NoZeroReason::NoZeroForType,
@@ -266,19 +243,18 @@ impl ZeroWalk<'_> {
         let Visit::First = self.ancestors.enter(original_ty.clone()) else {
             return Ok(());
         };
-        let result = self.walk_nominal_fields(id, params, original_ty);
+        let result = self.walk_nominal_definition(id, params, original_ty);
         self.ancestors.backtrack();
         result
     }
 
-    fn walk_nominal_fields(
+    fn walk_nominal_definition(
         &mut self,
         id: &Symbol,
         params: &[Type],
         original_ty: &Type,
     ) -> Result<(), NoZero> {
         let Some(def) = self.store.get_definition(id.as_str()) else {
-            // Unknown nominal, conservatively reject.
             return Err(NoZero {
                 chain: vec![],
                 reason: NoZeroReason::NoZeroForType,
@@ -308,7 +284,7 @@ impl ZeroWalk<'_> {
 
                 let struct_name: EcoString = id.last_segment().into();
                 for f in fields {
-                    if is_go_struct && hidden_embed_field(f) {
+                    if is_go_struct && is_hidden_embed_field(f) {
                         continue;
                     }
                     if struct_is_foreign && !f.visibility.is_public() && !is_go_struct {
@@ -381,12 +357,6 @@ fn type_node_count(ty: &Type) -> usize {
     1 + ty.children().map(type_node_count).sum::<usize>()
 }
 
-/// `go:archive/zip.File` as `archive/zip.File`, so diagnostics name the package.
-/// Zero-construction verdict for a Go-imported struct. A struct with visible
-/// fields is designed for literal construction, so its hidden state is
-/// presumed zero-safe (matching Go's own struct literals) unless curated
-/// `zero_unsafe`. A struct whose only content is hidden state is opaque to
-/// callers, so it stays refused unless curated `zero_safe`.
 pub fn go_struct_denies_zero(def: &Definition, fields: &StructFields) -> bool {
     if def.is_zero_unsafe() {
         return true;
@@ -394,13 +364,11 @@ pub fn go_struct_denies_zero(def: &Definition, fields: &StructFields) -> bool {
     if def.is_zero_safe() {
         return false;
     }
-    let has_hidden_state = def.has_hidden_fields() || fields.iter().any(hidden_embed_field);
+    let has_hidden_state = def.has_hidden_fields() || fields.iter().any(is_hidden_embed_field);
     has_hidden_state && !fields.iter().any(|f| f.visibility.is_public())
 }
 
-/// An unexported embed is hidden Go state like any dropped private field, so
-/// the struct-level verdict covers it and per-field zero checks skip it.
-pub fn hidden_embed_field(field: &StructFieldDefinition) -> bool {
+pub fn is_hidden_embed_field(field: &StructFieldDefinition) -> bool {
     field.is_embedded() && !field.visibility.is_public()
 }
 

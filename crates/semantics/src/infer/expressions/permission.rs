@@ -12,22 +12,20 @@ use crate::infer::rules::places::Writability;
 use crate::task::EnvResolve;
 
 pub(super) enum ConstructionGrant {
+    Ungated,
     Writable,
-    /// Empty when no component carries `mut`.
     ReadOnly(Vec<ReadOnlyComponent>),
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum MissingSupply<'e> {
+pub(super) enum MissingFieldSource<'e> {
     Zero,
     Spread(&'e Expression),
     Absent,
 }
 
 impl InferCtx<'_> {
-    /// Taking a permission-carrying component out of a writable owner puts the
-    /// owner binding's `mut` to use.
-    pub(super) fn mark_component_grant(
+    pub(super) fn mark_owner_mutated_for_writable_component(
         &mut self,
         owner: &Expression,
         owner_ty: &Type,
@@ -38,7 +36,11 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn mark_scrutinee_grant(&mut self, subject: &Expression, subject_ty: &Type) {
+    pub(super) fn mark_scrutinee_mutated_for_writable_components(
+        &mut self,
+        subject: &Expression,
+        subject_ty: &Type,
+    ) {
         let peeled = self.store.unaliased(&subject_ty.strip_refs()).into_type();
         if let Type::Nominal { id, .. } = &peeled
             && self.store.nominal_declares_writable_components(id)
@@ -54,7 +56,6 @@ impl InferCtx<'_> {
         }
     }
 
-    /// The expected type for a construction component's initializer.
     pub(super) fn component_expected_type(
         &mut self,
         declared: &Type,
@@ -72,16 +73,15 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Whether every gated component received a value carrying its declared permissions.
     pub(super) fn components_grant_write<'c>(
         &self,
         components: impl Iterator<Item = (String, Type, Option<&'c Expression>)>,
-        missing: MissingSupply<'_>,
+        missing: MissingFieldSource<'_>,
     ) -> ConstructionGrant {
         let missing_grants = match missing {
-            MissingSupply::Zero => true,
-            MissingSupply::Spread(base) => self.owner_grants_write(&base.get_type()),
-            MissingSupply::Absent => false,
+            MissingFieldSource::Zero => true,
+            MissingFieldSource::Spread(base) => self.owner_grants_write(&base.get_type()),
+            MissingFieldSource::Absent => false,
         };
         let mut gated = false;
         let mut withheld = vec![];
@@ -102,7 +102,7 @@ impl InferCtx<'_> {
                             declared,
                             actual,
                             span: value.get_span(),
-                            context: self.initializer_context(value),
+                            context: self.initializer_write_context(value),
                         });
                     }
                 }
@@ -110,10 +110,13 @@ impl InferCtx<'_> {
                 None => {}
             }
         }
-        if gated && withheld.is_empty() && unsupplied.is_empty() {
+        if !gated {
+            return ConstructionGrant::Ungated;
+        }
+        if withheld.is_empty() && unsupplied.is_empty() {
             return ConstructionGrant::Writable;
         }
-        if let MissingSupply::Spread(base) = missing
+        if let MissingFieldSource::Spread(base) = missing
             && !unsupplied.is_empty()
         {
             let actual = base.get_type().resolve_in(&self.env);
@@ -123,19 +126,22 @@ impl InferCtx<'_> {
                 declared,
                 actual,
                 span: base.get_span(),
-                context: self.value_context(base),
+                context: self.value_write_context(base),
             });
         }
         ConstructionGrant::ReadOnly(withheld)
     }
 
-    /// Returns whether the construction is writable.
-    pub(super) fn record_construction_grant(
+    pub(super) fn apply_construction_grant(
         &mut self,
         span: Span,
         grant: ConstructionGrant,
     ) -> bool {
         match grant {
+            ConstructionGrant::Ungated => {
+                self.read_only_constructions.remove(&span);
+                false
+            }
             ConstructionGrant::Writable => {
                 self.read_only_constructions.remove(&span);
                 true
@@ -151,7 +157,10 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn initializer_context(&self, initializer: &Expression) -> Option<WriteContext> {
+    pub(super) fn initializer_write_context(
+        &self,
+        initializer: &Expression,
+    ) -> Option<WriteContext> {
         let initializer = initializer.unwrap_parens();
         if let Expression::Identifier { value: name, .. } = initializer
             && let Some((binding_id, _)) = self.binding_for_place(initializer)
@@ -164,7 +173,7 @@ impl InferCtx<'_> {
                 return Some(WriteContext::Parameter(name.to_string()));
             }
             if self
-                .binding_inference
+                .binding_mut_facts
                 .get(&binding_id)
                 .and_then(|binding| binding.as_let())
                 .is_some_and(|inference| inference.mutability.was_demoted())
@@ -172,7 +181,7 @@ impl InferCtx<'_> {
                 return Some(WriteContext::ImmutableBinding(name.to_string()));
             }
         }
-        self.value_context(initializer)
+        self.value_write_context(initializer)
     }
 
     fn initializer_fits_declared(&mut self, declared: &Type, initializer: &Expression) -> bool {
@@ -187,7 +196,7 @@ impl InferCtx<'_> {
         }
         let declared = declared.clone();
         let initializer = initializer.clone();
-        self.probe(|this| {
+        self.with_rollback(|this| {
             let before = this.sink.checkpoint();
             let _ = this.with_value_context(|state| state.infer_expression(initializer, &declared));
             !this.sink.has_changed_since(before)
@@ -204,7 +213,7 @@ impl InferCtx<'_> {
             _ => return false,
         };
         let callee = callee.clone();
-        self.probe(|this| {
+        self.with_rollback(|this| {
             let callee_ty = this.new_type_var();
             let _ = this.with_value_context(|s| s.infer_expression(callee, &callee_ty));
             let resolved = callee_ty.resolve_in(&this.env);
@@ -212,32 +221,31 @@ impl InferCtx<'_> {
                 Type::Function(function) => function.return_type.as_ref().clone(),
                 value => value.clone(),
             };
-            this.qualifier_undetermined(&result_ty)
+            this.contains_type_variable_or_parameter(&result_ty)
         })
     }
 
-    fn qualifier_undetermined(&self, ty: &Type) -> bool {
+    fn contains_type_variable_or_parameter(&self, ty: &Type) -> bool {
         let resolved = ty.resolve_in(&self.env);
         match &resolved {
             Type::Var { .. } | Type::Parameter(_) => true,
             _ => resolved
                 .children()
                 .into_iter()
-                .any(|child| self.qualifier_undetermined(child)),
+                .any(|child| self.contains_type_variable_or_parameter(child)),
         }
     }
 
-    /// Whether the value carries every permission the declared type spells.
     pub(super) fn value_provides_declared_permissions(
         &self,
         declared: &Type,
         value: &Type,
     ) -> bool {
-        let declared = self.peel_resolved(declared);
+        let declared = self.unaliased_resolved(declared);
         if !self.store.demotion_changes(&declared) {
             return true;
         }
-        let value = self.peel_resolved(value);
+        let value = self.unaliased_resolved(value);
         if value.is_error() || matches!(value, Type::Never) {
             return true;
         }
@@ -325,20 +333,20 @@ impl InferCtx<'_> {
         if let Some(element) = self.element_write_declaration(target) {
             return Some(WriteContext::Element(element));
         }
-        let hop = self.write_hop(target)?;
-        self.value_context(hop)
-            .or_else(|| self.binding_context(target))
-            .or_else(|| self.writable_parameter_context(target))
+        let hop = self.write_base(target)?;
+        self.value_write_context(hop)
+            .or_else(|| self.binding_write_context(target))
+            .or_else(|| self.parameter_write_context(target))
     }
 
-    fn writable_parameter_context(&self, target: &Expression) -> Option<WriteContext> {
+    fn parameter_write_context(&self, target: &Expression) -> Option<WriteContext> {
         let (binding_id, root) = self.binding_for_place(target)?;
         let kind = self.facts.binding(binding_id)?.kind;
         kind.is_param()
             .then_some(WriteContext::Parameter(root.to_string()))
     }
 
-    pub(super) fn value_context(&self, value: &Expression) -> Option<WriteContext> {
+    pub(super) fn value_write_context(&self, value: &Expression) -> Option<WriteContext> {
         if let Some(copy) = self.go_field_copy(value) {
             return Some(copy);
         }
@@ -359,7 +367,7 @@ impl InferCtx<'_> {
                     Some(WriteContext::ReadOnlyOwner {
                         owner: aliasing::render_place(owner.unwrap_parens()),
                         field: name,
-                        origin: self.owner_origin(owner),
+                        origin: self.owner_source_callee(owner),
                     })
                 } else if matches!(&field_ty, Type::Compound { kind, .. } if kind.accepts_write_qualifier())
                 {
@@ -368,15 +376,15 @@ impl InferCtx<'_> {
                     None
                 }
             }
-            identifier @ Expression::Identifier { .. } => self.binding_context(identifier),
+            identifier @ Expression::Identifier { .. } => self.binding_write_context(identifier),
             call @ Expression::Call { .. } => Some(WriteContext::CallResult {
-                callee: declared_callee(call)?,
+                callee: rendered_callee_path(call)?,
                 binding_source_span: None,
             }),
             Expression::Reference { expression, .. } => {
                 let name = expression.unwrap_parens().get_var_name()?;
                 let (binding_id, _) = self.binding_for_place(expression)?;
-                let inference = self.binding_inference.get(&binding_id)?.as_loop_element()?;
+                let inference = self.binding_mut_facts.get(&binding_id)?.as_loop_element()?;
                 Some(WriteContext::LoopCopy {
                     binding: name.to_string(),
                     collection: inference.collection.clone(),
@@ -386,11 +394,11 @@ impl InferCtx<'_> {
         }
     }
 
-    fn binding_context(&self, place: &Expression) -> Option<WriteContext> {
+    fn binding_write_context(&self, place: &Expression) -> Option<WriteContext> {
         let (binding_id, _) = self.binding_for_place(place)?;
         let name = &self.facts.binding(binding_id)?.name;
         if let Some(inference) = self
-            .binding_inference
+            .binding_mut_facts
             .get(&binding_id)
             .and_then(|binding| binding.as_loop_element())
         {
@@ -404,10 +412,10 @@ impl InferCtx<'_> {
         if kind.is_param() && !self.store.unaliased(declared).into_type().is_writable() {
             return Some(WriteContext::Parameter(name.to_string()));
         }
-        let inference = self.binding_inference.get(&binding_id)?.as_let()?;
+        let inference = self.binding_mut_facts.get(&binding_id)?.as_let()?;
         match inference.source.as_ref()? {
             ValueSource::Place { name: source, ty } => {
-                let source_writable = self.peel_resolved(ty).is_writable();
+                let source_writable = self.unaliased_resolved(ty).is_writable();
                 if inference.annotated && source_writable {
                     return Some(WriteContext::ReadOnlyAnnotation(name.to_string()));
                 }
@@ -443,7 +451,7 @@ impl InferCtx<'_> {
         };
         let declared = self
             .store
-            .unaliased(&self.go_place_declaration(place)?)
+            .unaliased(&self.converted_go_place_type(place)?)
             .into_type();
         declared.is_writable().then(|| WriteContext::GoFieldCopy {
             place: aliasing::render_place(place),
@@ -454,7 +462,7 @@ impl InferCtx<'_> {
         })
     }
 
-    fn write_hop<'e>(&self, target: &'e Expression) -> Option<&'e Expression> {
+    fn write_base<'e>(&self, target: &'e Expression) -> Option<&'e Expression> {
         match target.unwrap_parens() {
             Expression::IndexedAccess { expression, .. } => Some(expression.unwrap_parens()),
             Expression::Unary {
@@ -471,7 +479,7 @@ impl InferCtx<'_> {
         &self,
         target: &Expression,
     ) -> Option<(BindingId, aliasing::PlaceKey)> {
-        let owner = self.write_hop(target)?;
+        let owner = self.write_base(target)?;
         let (binding_id, _) = self.binding_for_place(owner)?;
         Some((binding_id, aliasing::place_key(owner)?))
     }
@@ -494,7 +502,7 @@ impl InferCtx<'_> {
         else {
             return None;
         };
-        let container_ty = self.peel_resolved(&container.get_type());
+        let container_ty = self.unaliased_resolved(&container.get_type());
         if !container_ty.is_writable() {
             return None;
         }
@@ -574,20 +582,20 @@ fn element_place(name: &str, container: &Expression, element_base: &Expression) 
 }
 
 impl InferCtx<'_> {
-    pub(super) fn write_hop_place(&self, target: &Expression) -> String {
-        self.write_hop(target)
+    pub(super) fn write_base_place(&self, target: &Expression) -> String {
+        self.write_base(target)
             .map(aliasing::render_place)
             .unwrap_or_default()
     }
 
-    pub(super) fn report_read_only_write(&mut self, target: &Expression) -> bool {
+    pub(super) fn mark_read_only_write_reported(&mut self, target: &Expression) -> bool {
         match self.read_only_write_key(target) {
             Some(key) => self.reported_read_only_writes.insert(key),
             None => true,
         }
     }
 
-    pub(super) fn report_unwritable(
+    pub(super) fn check_place_writable(
         &mut self,
         place: &Expression,
         span: Span,
@@ -597,7 +605,7 @@ impl InferCtx<'_> {
             Writability::Writable {
                 binding: Some(name),
             } => {
-                self.record_loop_copy_write(&name, span);
+                self.insert_loop_copy_write(&name, span);
                 false
             }
             Writability::Writable { binding: None } | Writability::NotAPlace => false,
@@ -625,18 +633,18 @@ impl InferCtx<'_> {
         let receiver_needs_mut = root.as_deref() == Some("self")
             && !self
                 .lookup_type(store, "self")
-                .map(|ty| self.peel_resolved(&ty))
+                .map(|ty| self.unaliased_resolved(&ty))
                 .is_some_and(|ty| ty.is_ref() && ty.is_writable());
         if receiver_needs_mut {
             self.report_disallowed_mutation(store, "self", span, false, None);
         } else if root_binding
-            .and_then(|id| self.binding_inference.get(&id))
+            .and_then(|id| self.binding_mut_facts.get(&id))
             .and_then(|binding| binding.as_let())
             .is_some_and(|inference| inference.mutability.was_demoted())
         {
             self.report_disallowed_mutation(store, &root.expect("rooted"), span, false, None);
         } else if let Some(id) = root_binding.filter(|id| {
-            self.binding_inference
+            self.binding_mut_facts
                 .get(id)
                 .and_then(|binding| binding.as_loop_element())
                 .is_some_and(|inference| inference.was_demoted)
@@ -647,12 +655,12 @@ impl InferCtx<'_> {
                     span,
                 ));
             }
-        } else if self.report_read_only_write(target) {
+        } else if self.mark_read_only_write_reported(target) {
             let context = self.write_context(target);
             let (root_type, required_type) = self.root_write_types(target, governing);
             self.sink.push(diagnostics::infer::write_through_read_only(
                 &aliasing::render_place(target),
-                &self.write_hop_place(target),
+                &self.write_base_place(target),
                 diagnostics::infer::WriteTypes {
                     governing: &governing.to_string(),
                     root: &root_type,
@@ -687,10 +695,10 @@ impl InferCtx<'_> {
         (root_type.to_string(), required.to_string())
     }
 
-    fn owner_origin(&self, owner: &Expression) -> Option<String> {
+    fn owner_source_callee(&self, owner: &Expression) -> Option<String> {
         let (binding_id, _) = self.binding_for_place(owner)?;
         match self
-            .binding_inference
+            .binding_mut_facts
             .get(&binding_id)?
             .as_let()?
             .source
@@ -707,7 +715,7 @@ impl InferCtx<'_> {
         }
         match value.unwrap_parens() {
             call @ Expression::Call { .. } => Some(ValueSource::Call {
-                callee: declared_callee(call),
+                callee: rendered_callee_path(call),
                 span: call.get_span(),
             }),
             place => aliasing::place_root_name(place)
@@ -724,7 +732,7 @@ impl InferCtx<'_> {
     }
 }
 
-fn declared_callee(call: &Expression) -> Option<String> {
+fn rendered_callee_path(call: &Expression) -> Option<String> {
     let Expression::Call { expression, .. } = call else {
         return None;
     };

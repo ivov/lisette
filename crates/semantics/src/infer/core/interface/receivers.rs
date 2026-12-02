@@ -36,7 +36,7 @@ impl InferCtx<'_> {
             return Ok(());
         };
         let ptr_methods = self
-            .reference_receiver_conformance(ty, &interface_ty)
+            .reference_receiver_methods(ty, &interface_ty)
             .into_iter()
             .filter(|(_, writes_through_receiver)| !value_is_ref || *writes_through_receiver)
             .collect::<Vec<_>>();
@@ -76,10 +76,7 @@ impl InferCtx<'_> {
         Err(vec![])
     }
 
-    /// The conformance methods of `interface_ty` on `ty` that take a reference
-    /// receiver, each paired with whether that receiver is writable. Methods in
-    /// the value method set are absent, because a value satisfies those.
-    fn reference_receiver_conformance(
+    fn reference_receiver_methods(
         &mut self,
         ty: &Type,
         interface_ty: &Type,
@@ -140,9 +137,6 @@ impl InferCtx<'_> {
             .collect()
     }
 
-    /// A reference passed as `interface_ty` reaches a method that writes through
-    /// the receiver, so the call can mutate the referent. The interface hides
-    /// the receiver qualifier, so a caller cannot read this off the signature.
     pub(crate) fn interface_writes_through_receiver(
         &mut self,
         ty: &Type,
@@ -156,7 +150,7 @@ impl InferCtx<'_> {
         if interface_ty.get_qualified_id().is_none() {
             return false;
         }
-        self.reference_receiver_conformance(ty, &interface_ty)
+        self.reference_receiver_methods(ty, &interface_ty)
             .into_iter()
             .any(|(_, writes_through_receiver)| writes_through_receiver)
     }

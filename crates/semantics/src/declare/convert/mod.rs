@@ -21,25 +21,24 @@ mod name_errors;
 enum TypePosition {
     Value,
     Bound,
-    /// The whole right side of a type alias, which may name a Go constraint.
     AliasTarget,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TypeArgumentChecks {
     All,
-    Descendants,
-    Deferred,
+    NestedOnly,
+    None,
 }
 
 impl TypeArgumentChecks {
-    fn current(self) -> bool {
+    fn checks_this_level(self) -> bool {
         self == Self::All
     }
 
     fn nested(self) -> Self {
         match self {
-            Self::Descendants => Self::All,
+            Self::NestedOnly => Self::All,
             other => other,
         }
     }
@@ -47,7 +46,7 @@ impl TypeArgumentChecks {
 
 #[derive(Clone, Copy)]
 struct WriteQualifierSite<'a> {
-    report: Option<&'a Annotation>,
+    reported_annotation: Option<&'a Annotation>,
     contents_span: Span,
     read_only_wrapper: Option<ReadOnlyWrapper>,
 }
@@ -113,22 +112,19 @@ fn read_only_wrapper_name(qualified_name: &str) -> Option<&'static str> {
 }
 
 impl Declarer<'_> {
-    /// Resolves a generic-bound annotation. Bound-only markers like
-    /// `Comparable` are admitted here; the same names in value position
-    /// are flagged inside `convert_to_type`.
     pub(crate) fn convert_bound_to_type(
         &mut self,
         store: &Store,
         annotation: &Annotation,
         span: &Span,
     ) -> Type {
-        self.convert_to_type_mode(
+        self.convert_with_mode(
             store,
             annotation,
             span,
             ConvertMode {
                 var_args: VarArgsPosition::Elsewhere,
-                type_argument_checks: TypeArgumentChecks::Deferred,
+                type_argument_checks: TypeArgumentChecks::None,
                 position: TypePosition::Bound,
                 read_only_wrapper: None,
                 is_impl_target: false,
@@ -142,7 +138,7 @@ impl Declarer<'_> {
         annotation: &Annotation,
         span: &Span,
     ) -> Type {
-        let ty = self.convert_to_type_mode(
+        let ty = self.convert_with_mode(
             store,
             annotation,
             span,
@@ -163,7 +159,7 @@ impl Declarer<'_> {
         annotation: &Annotation,
         span: &Span,
     ) -> Type {
-        let ty = self.convert_to_type_mode(
+        let ty = self.convert_with_mode(
             store,
             annotation,
             span,
@@ -185,7 +181,7 @@ impl Declarer<'_> {
         span: &Span,
         var_args: VarArgsPosition,
     ) -> Type {
-        let ty = self.convert_to_type_mode(
+        let ty = self.convert_with_mode(
             store,
             annotation,
             span,
@@ -206,13 +202,13 @@ impl Declarer<'_> {
         annotation: &Annotation,
         span: &Span,
     ) -> Type {
-        let ty = self.convert_to_type_mode(
+        let ty = self.convert_with_mode(
             store,
             annotation,
             span,
             ConvertMode {
                 var_args: VarArgsPosition::Elsewhere,
-                type_argument_checks: TypeArgumentChecks::Descendants,
+                type_argument_checks: TypeArgumentChecks::NestedOnly,
                 position: TypePosition::Value,
                 read_only_wrapper: None,
                 is_impl_target: true,
@@ -221,7 +217,7 @@ impl Declarer<'_> {
         store.normalized_annotation_type(&ty, &mut FxHashMap::default())
     }
 
-    fn convert_to_type_mode(
+    fn convert_with_mode(
         &mut self,
         store: &Store,
         annotation: &Annotation,
@@ -240,7 +236,7 @@ impl Declarer<'_> {
                     .iter()
                     .enumerate()
                     .map(|(index, param)| {
-                        self.convert_to_type_mode(
+                        self.convert_with_mode(
                             store,
                             param,
                             span,
@@ -252,12 +248,10 @@ impl Declarer<'_> {
                         )
                     })
                     .collect();
-                // For function type annotations, omitted return type means Unit (`()`),
-                // not a type variable. This ensures `fn(T)` is `fn(T) -> ()`.
                 let new_return_type = if matches!(return_type.as_ref(), Annotation::Unknown) {
                     Type::unit()
                 } else {
-                    self.convert_to_type_mode(store, return_type, span, mode.nested())
+                    self.convert_with_mode(store, return_type, span, mode.nested())
                 };
 
                 Type::function(
@@ -274,7 +268,7 @@ impl Declarer<'_> {
             Annotation::Tuple { elements, .. } => {
                 let element_types = elements
                     .iter()
-                    .map(|element| self.convert_to_type_mode(store, element, span, mode.nested()))
+                    .map(|element| self.convert_with_mode(store, element, span, mode.nested()))
                     .collect();
                 Type::Tuple(element_types)
             }
@@ -367,16 +361,13 @@ impl Declarer<'_> {
                 &qualified_name,
                 target.make_writable(),
                 WriteQualifierSite {
-                    report: Some(annotation),
+                    reported_annotation: Some(annotation),
                     contents_span,
                     read_only_wrapper,
                 },
             );
         }
 
-        // Unit is internal: `()` desugars to Constructor { name: "Unit" }.
-        // Return the interned unit type directly, unless a user-defined
-        // type named `Unit` exists in scope.
         if type_name == "Unit"
             && params.is_empty()
             && self.resolve_type_name(store, "Unit").is_none()
@@ -400,7 +391,6 @@ impl Declarer<'_> {
             return Type::Parameter(type_name.into());
         }
 
-        // `Array` carries a const-integer size, so it needs its own path.
         if type_name == "Array" {
             if writable {
                 self.sink.push(diagnostics::infer::mut_without_effect(
@@ -415,7 +405,7 @@ impl Declarer<'_> {
             self.resolve_type_with_arity(store, type_name, params.len())
         else {
             let reported = if let Some((kind, help)) =
-                self.classify_unregistered_variant(store, type_name)
+                self.classify_undeclared_variant(store, type_name)
             {
                 self.sink.report(diagnostics::infer::value_in_type_position(
                     type_name,
@@ -465,7 +455,7 @@ impl Declarer<'_> {
         );
 
         if position == TypePosition::Value {
-            let target = store.resolved_definition(&ty);
+            let target = store.unaliased_definition(&ty);
             let builtin = BuiltinBound::from_qualified_id(&qualified_name).or_else(|| {
                 target
                     .and_then(|definition| definition.ty.get_qualified_id())
@@ -488,8 +478,6 @@ impl Declarer<'_> {
             Type::Forall { vars, body } => (vars, *body),
             other => (vec![], other),
         };
-        // Applied before substitution, so a read-only template does not
-        // demote writable type arguments.
         let body = if writable { body.make_writable() } else { body };
 
         let argument_mode = ConvertMode {
@@ -507,9 +495,9 @@ impl Declarer<'_> {
             }),
             ..mode.nested()
         };
-        let concrete_args: Vec<Type> = params
+        let argument_types: Vec<Type> = params
             .iter()
-            .map(|arg| self.convert_to_type_mode(store, arg, span, argument_mode))
+            .map(|arg| self.convert_with_mode(store, arg, span, argument_mode))
             .collect();
 
         let arity_error = (generics.len() != params.len()).then(|| {
@@ -518,17 +506,17 @@ impl Declarer<'_> {
                 .report(diagnostics::infer::generics_arity_mismatch(
                     &generics_as_str,
                     params,
-                    &concrete_args,
+                    &argument_types,
                     *span,
                 ))
         });
-        if type_argument_checks.current() && qualified_name != "prelude.Map" {
-            self.record_written_type_arguments(&qualified_name, &concrete_args, annotation_span);
+        if type_argument_checks.checks_this_level() && qualified_name != "prelude.Map" {
+            self.record_written_type_arguments(&qualified_name, &argument_types, annotation_span);
         }
-        let resolved_ty = if generics.is_empty() && concrete_args.is_empty() {
+        let resolved_ty = if generics.is_empty() && argument_types.is_empty() {
             body
         } else {
-            let filled: Vec<Type> = concrete_args
+            let filled: Vec<Type> = argument_types
                 .iter()
                 .cloned()
                 .chain(
@@ -542,8 +530,7 @@ impl Declarer<'_> {
             substitute(&body, &map)
         };
 
-        // Reject Ref<InterfaceType>: Go pointer-to-interface is invalid
-        if self.is_lis(store)
+        if !self.in_typedef_file(store)
             && qualified_name == "prelude.Ref"
             && params.len() == 1
             && let Some(inner) = resolved_ty.inner()
@@ -559,14 +546,14 @@ impl Declarer<'_> {
             }
         }
 
-        if type_argument_checks.current()
+        if type_argument_checks.checks_this_level()
             && qualified_name == "prelude.Map"
             && let Some(key_ty) = resolved_ty
                 .get_type_params()
                 .and_then(|parameters| parameters.first())
         {
-            let is_lis = self.is_lis(store);
-            self.check_map_key_comparable(store, key_ty, annotation_span, is_lis);
+            let in_typedef_file = self.in_typedef_file(store);
+            self.check_map_key_comparable(store, key_ty, annotation_span, in_typedef_file);
         }
 
         if !writable {
@@ -577,7 +564,7 @@ impl Declarer<'_> {
             &qualified_name,
             resolved_ty,
             WriteQualifierSite {
-                report: (!is_impl_target).then_some(annotation),
+                reported_annotation: (!is_impl_target).then_some(annotation),
                 contents_span,
                 read_only_wrapper,
             },
@@ -592,7 +579,7 @@ impl Declarer<'_> {
         site: WriteQualifierSite<'_>,
     ) -> Type {
         if !writable_qualifier_has_effect(store, qualified_name, &writable_ty) {
-            if let Some(annotation) = site.report {
+            if let Some(annotation) = site.reported_annotation {
                 self.sink.push(diagnostics::infer::mut_without_effect(
                     &written_without_mut(annotation),
                     site.contents_span,
@@ -646,9 +633,6 @@ impl Declarer<'_> {
         self.resolve_type_from_prelude(store, type_name)
     }
 
-    /// Substitute the `body` with the resolved `type_args`, keeping each source
-    /// annotation paired with its type so callers can reuse the result without
-    /// re-resolving (which would re-emit diagnostics).
     pub(crate) fn instantiate_from_annotations(
         &mut self,
         store: &Store,
@@ -691,7 +675,6 @@ fn is_reserved_prelude_generic(name: &str) -> bool {
     matches!(name, "Option" | "Result" | "Partial") || CompoundKind::from_name(name).is_some()
 }
 
-/// Whether `mut` on this annotation can ever permit a write.
 fn writable_qualifier_has_effect(store: &Store, qualified_name: &str, resolved_ty: &Type) -> bool {
     if !resolved_ty.is_writable() {
         return false;

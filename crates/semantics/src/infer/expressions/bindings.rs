@@ -1,5 +1,5 @@
 use crate::infer::core::aliasing;
-use crate::infer::core::context::bindings::{BindingInference, LetInference, LetMutability};
+use crate::infer::core::context::bindings::{BindingMutFacts, LetMutFacts, LetMutFix};
 use crate::task::EnvResolve;
 use diagnostics::infer::NeverLetExit;
 use syntax::EcoString;
@@ -8,7 +8,7 @@ use syntax::types::{Symbol, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::rules::never::Nesting;
-use crate::model::facts::deferred::EmptyCollectionCheck;
+use crate::model::facts::obligations::EmptyCollectionObligation;
 
 enum ConstInitReject {
     NotSimple,
@@ -31,7 +31,7 @@ impl InferCtx<'_> {
                 ..
             } => {
                 let is_constant = match resolution {
-                    IdentifierResolution::Binding(_) => self.scopes.lookup_const(value),
+                    IdentifierResolution::Binding(_) => self.scopes.is_local_const(value),
                     IdentifierResolution::Definition { name, .. } => self.store.is_const(name),
                     IdentifierResolution::Method { .. } => false,
                     IdentifierResolution::Unresolved => true,
@@ -44,12 +44,12 @@ impl InferCtx<'_> {
             Expression::Unary { expression, .. } => self.classify_const_init(expression),
             Expression::StructCall { .. } => Some(ConstInitReject::Composite),
             Expression::Tuple { .. } => Some(ConstInitReject::Composite),
-            dot if self.is_const_member_access(dot) => None,
+            dot if self.is_package_const_access(dot) => None,
             _ => Some(ConstInitReject::NotSimple),
         }
     }
 
-    fn is_const_member_access(&self, expression: &Expression) -> bool {
+    fn is_package_const_access(&self, expression: &Expression) -> bool {
         let Expression::DotAccess {
             expression: inner,
             member,
@@ -84,7 +84,7 @@ impl InferCtx<'_> {
         let store = self.store;
         let ty = if let Some(annotation) = &annotation {
             let ty = self.declarer().convert_to_type(store, annotation, &span);
-            if self.is_lis(store) && store.contains_unknown(&ty) {
+            if !self.in_typedef_file(store) && store.contains_unknown(&ty) {
                 self.sink
                     .push(diagnostics::infer::unknown_in_const_annotation(
                         annotation.get_span(),
@@ -92,8 +92,6 @@ impl InferCtx<'_> {
             }
             ty
         } else {
-            // Look up the type variable that was created during registration.
-            // This ensures the type variable in the store gets unified.
             self.lookup_type(store, &identifier)
                 .unwrap_or_else(|| self.new_type_var())
         };
@@ -123,7 +121,7 @@ impl InferCtx<'_> {
         });
 
         if let Some(id) = binding {
-            self.scopes.initialize_const(&identifier, id);
+            self.scopes.mark_const_initialized(&identifier, id);
         }
 
         Expression::Const {
@@ -164,7 +162,7 @@ impl InferCtx<'_> {
         let pattern_span = binding.pattern.get_span();
 
         let is_assert = mode.is_assert();
-        if is_assert && !self.scopes.has_test_handle() {
+        if is_assert && !self.scopes.has_test_context() {
             self.sink
                 .push(diagnostics::infer::assert_without_test_context(
                     pattern_span,
@@ -205,8 +203,6 @@ impl InferCtx<'_> {
             new_else
         });
 
-        // Destructured components keep their own permission, `mut` is not
-        // spellable on a pattern.
         let mut demoted_from_writable = false;
         let binding_ty = if mutable || has_annotation || !binding.pattern.is_identifier() {
             ty.clone()
@@ -226,7 +222,10 @@ impl InferCtx<'_> {
 
         let is_plain_identifier = binding.pattern.is_identifier();
         if !is_plain_identifier {
-            self.mark_scrutinee_grant(&new_value, &binding_ty.resolve_in(&self.env));
+            self.mark_scrutinee_mutated_for_writable_components(
+                &new_value,
+                &binding_ty.resolve_in(&self.env),
+            );
         }
         let inferred_pattern = self.infer_pattern(
             binding.pattern,
@@ -239,16 +238,16 @@ impl InferCtx<'_> {
             && let Some(binding_id) = self.scopes.lookup_binding_id(&name)
         {
             let mutability = if mutable || is_assert {
-                LetMutability::NoFix
+                LetMutFix::NoFix
             } else if demoted_from_writable {
-                LetMutability::RestoreWriteWithMut
+                LetMutFix::RestoreWriteWithMut
             } else {
-                LetMutability::AddMut
+                LetMutFix::AddMut
             };
             let source = self.value_source(new_value.unwrap_parens(), &name);
-            self.binding_inference.insert(
+            self.binding_mut_facts.insert(
                 binding_id,
-                BindingInference::Let(LetInference {
+                BindingMutFacts::Let(LetMutFacts {
                     mutability,
                     source,
                     annotated: has_annotation,
@@ -268,12 +267,13 @@ impl InferCtx<'_> {
             && let Some(ref name) = binding_name
         {
             let package_id = self.cursor.package_id().to_string();
-            self.facts.defer_empty_collection(EmptyCollectionCheck {
-                name: name.to_string(),
-                ty: new_binding.ty.clone(),
-                span,
-                package_id,
-            });
+            self.facts
+                .add_empty_collection_obligation(EmptyCollectionObligation {
+                    name: name.to_string(),
+                    ty: new_binding.ty.clone(),
+                    span,
+                    package_id,
+                });
         }
 
         if mutable && !new_binding.pattern.is_identifier() {

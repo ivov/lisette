@@ -116,14 +116,14 @@ use ValueUseKey { expression: @19:19+6, role: Value } CheckedValueUse { slot: No
 use ValueUseKey { expression: @19:27+4, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @19:27+4 }
 use ValueUseKey { expression: @19:33+8, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("go:fmt.Stringer"), params: [] }, adaptation: Identity, span: @19:33+8 }
 == bindings
-@6:10+4 text kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@7:7+5 value kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@12:7+5 upper kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@13:7+5 parts kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@14:7+6 parsed kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@15:11+6 buffer kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@17:7+4 text kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@18:7+8 stringer kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+@6:10+4 text kind=Parameter used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@7:7+5 value kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@12:7+5 upper kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@13:7+5 parts kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@14:7+6 parsed kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@15:11+6 buffer kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@17:7+4 text kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@18:7+8 stringer kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
 == usages
 Usage { usage_span: @6:16+6, definition_span: @prelude.d.lis }
 Usage { usage_span: @6:27+6, definition_span: @prelude.d.lis }

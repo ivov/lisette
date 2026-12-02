@@ -126,17 +126,17 @@ use ValueUseKey { expression: @33:12+1, role: Value } CheckedValueUse { slot: Si
 use ValueUseKey { expression: @33:15+1, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @33:15+1 }
 use ValueUseKey { expression: @33:18+1, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @33:18+1 }
 == bindings
-@8:11+4 self kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@13:20+5 value kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@17:24+6 values kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@17:42+8 fallback kind=Parameter used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@18:11+4 best kind=Let { mutable: true } used=true mutation=Some(Direct) origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@19:7+5 value kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@28:7+4 user kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@29:7+1 a kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@30:7+1 b kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@31:7+5 named kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
-@32:7+1 c kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef: false, shorthand_field: false } shadows=None hides=None
+@8:11+4 self kind=Parameter used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@13:20+5 value kind=Parameter used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@17:24+6 values kind=Parameter used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@17:42+8 fallback kind=Parameter used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@18:11+4 best kind=Let { mutable: true } used=true mutation=Some(Direct) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@19:7+5 value kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@28:7+4 user kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@29:7+1 a kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@30:7+1 b kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@31:7+5 named kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@32:7+1 c kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
 == usages
 Usage { usage_span: @2:16+6, definition_span: @prelude.d.lis }
 Usage { usage_span: @5:22+6, definition_span: @prelude.d.lis }

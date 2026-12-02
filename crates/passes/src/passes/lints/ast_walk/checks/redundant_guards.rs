@@ -36,7 +36,7 @@ fn check_arm(arm: &MatchArm, ctx: &NodeCtx) {
     };
 
     // Never fold a checker-rejected equality into the pattern.
-    if ctx.facts.type_error_spans().contains(span) {
+    if ctx.facts.rejected_binary_spans().contains(span) {
         return;
     }
 

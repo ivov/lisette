@@ -10,7 +10,7 @@ use syntax::program::Method;
 use syntax::program::MethodOrigin;
 
 impl Declarer<'_> {
-    pub(super) fn process_display_candidate(
+    pub(super) fn derive_display(
         &mut self,
         store: &mut Store,
         context: &DerivedAttributeContext,
@@ -35,7 +35,7 @@ impl Declarer<'_> {
                 ));
             return;
         }
-        if context.is_d_lis {
+        if context.in_typedef_file {
             self.sink
                 .push(diagnostics::attribute::display_in_typedef(&candidate.span));
             return;

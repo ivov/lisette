@@ -6,18 +6,18 @@ use syntax::types::Type;
 
 use crate::declare::Declarer;
 use crate::infer::core::context::InferCtx;
-use crate::infer::rules::bounds::written_type_obligations;
-use crate::model::facts::deferred::GenericBoundOrigin;
+use crate::infer::rules::bounds::written_type_argument_bounds;
+use crate::model::facts::obligations::GenericBoundOrigin;
 use crate::model::store::Store;
 use crate::task::TaskState;
-use crate::types::bounds::{bound_display_name, bound_implied, nested_type_obligations};
+use crate::types::bounds::{bound_display_name, bound_implied, nested_applied_bounds};
 use crate::types::comparability::BuiltinBound;
 
 pub fn check_post_inference_bounds(state: &mut TaskState, store: &Store) {
     let written = mem::take(&mut state.pending.written_type_arguments);
     let package_id = state.cursor.package_id().to_string();
-    for obligation in written_type_obligations(store, written, &package_id) {
-        state.facts.defer_generic_bound(obligation);
+    for obligation in written_type_argument_bounds(store, written, &package_id) {
+        state.facts.add_generic_bound_obligation(obligation);
     }
     check_resolved_generic_obligations(state, store);
     for map_key in mem::take(&mut state.pending.bound_map_keys) {
@@ -26,7 +26,7 @@ pub fn check_post_inference_bounds(state: &mut TaskState, store: &Store) {
                 store,
                 &map_key.key,
                 map_key.span,
-                map_key.is_lis,
+                map_key.in_typedef_file,
             );
         });
     }
@@ -42,7 +42,7 @@ fn with_available_bounds(
     for (parameter, bounds) in available_bounds {
         state.scopes.insert_type_param(parameter, span);
         for bound in bounds {
-            state.record_generic_bound(parameter, bound.clone());
+            state.put_parameter_bound_in_scope(parameter, bound.clone());
         }
     }
     f(state);
@@ -50,12 +50,11 @@ fn with_available_bounds(
 }
 
 fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
-    let obligations = state.facts.take_generic_bounds();
+    let obligations = state.facts.take_generic_bound_obligations();
     let mut unresolved = Vec::new();
     let mut seen = rustc_hash::FxHashSet::default();
 
     for obligation in obligations {
-        // Frozen facts may come from workers with different type-variable tables.
         let argument = store.unaliased(&obligation.argument).into_type();
         let required = store.unaliased(&obligation.required).into_type();
         let key = (obligation.span, argument.clone(), required.clone());
@@ -73,7 +72,7 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
             enclosing_return_type: Some(return_type),
             ..
         } = &obligation.origin
-            && return_type_declares_obligation(store, return_type, &argument, &required)
+            && return_type_implies_bound(store, return_type, &argument, &required)
         {
             continue;
         }
@@ -154,17 +153,17 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
     }
 
     for obligation in unresolved {
-        state.facts.defer_generic_bound(obligation);
+        state.facts.add_generic_bound_obligation(obligation);
     }
 }
 
-fn return_type_declares_obligation(
+fn return_type_implies_bound(
     store: &Store,
     return_type: &Type,
     argument: &Type,
     required: &Type,
 ) -> bool {
-    nested_type_obligations(store, return_type)
+    nested_applied_bounds(store, return_type)
         .into_iter()
         .any(|applied| {
             applied.argument == *argument && bound_implied(store, &[applied.required], required)
@@ -174,7 +173,7 @@ fn return_type_declares_obligation(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::facts::deferred::GenericBoundObligation;
+    use crate::model::facts::obligations::GenericBoundObligation;
     use crate::settle::freeze::FreezeFolder;
     use syntax::ast::Span;
     use syntax::types::Symbol;
@@ -199,18 +198,20 @@ mod tests {
             id,
             hint: Some("T".into()),
         };
-        worker.facts.defer_generic_bound(GenericBoundObligation {
-            argument: argument.clone(),
-            required: nominal("prelude.Comparable", vec![]),
-            span: Span::dummy(),
-            package_id: "worker".into(),
-            param_name: "T".into(),
-            available_bounds: vec![],
-            origin: GenericBoundOrigin::FunctionReference {
-                name: "identity".into(),
-                is_call: false,
-            },
-        });
+        worker
+            .facts
+            .add_generic_bound_obligation(GenericBoundObligation {
+                argument: argument.clone(),
+                required: nominal("prelude.Comparable", vec![]),
+                span: Span::dummy(),
+                package_id: "worker".into(),
+                param_name: "T".into(),
+                available_bounds: vec![],
+                origin: GenericBoundOrigin::FunctionReference {
+                    name: "identity".into(),
+                    is_call: false,
+                },
+            });
         FreezeFolder::new(&worker.env, &store).freeze_facts(&mut worker.facts);
 
         let Type::Var { id, .. } = coordinator.new_type_var() else {
@@ -221,7 +222,7 @@ mod tests {
 
         check_post_inference_bounds(&mut coordinator, &store);
 
-        let obligations = &coordinator.facts.deferred_checks().generic_bounds;
+        let obligations = &coordinator.facts.package_obligations().generic_bounds;
         assert_eq!(obligations.len(), 1);
         assert_eq!(obligations[0].argument, argument);
     }

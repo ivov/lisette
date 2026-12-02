@@ -21,15 +21,13 @@ pub use syntax::ENTRY_PACKAGE_ID;
 #[cfg(test)]
 mod clone_tests;
 #[cfg(test)]
-mod closed_domain_tests;
+mod type_query_tests;
 pub const ENTRY_FILE_ID: u32 = 0;
 pub(crate) const PRELUDE_FILE_ID: u32 = 1;
 
-/// Synthetic, internal package id. The `**` prefix is reserved: imports beginning with
-/// it are rejected during package-graph processing, so no user package can collide here.
 pub(crate) const TEST_PRELUDE_PACKAGE_ID: &str = "**test_prelude";
 
-pub struct PackageMetadataMut<'a> {
+pub struct PackageContentsMut<'a> {
     pub definitions: &'a mut DenseMap<Symbol, Definition>,
     pub unsupported_go_symbols: &'a mut FxHashMap<EcoString, String>,
     pub uninferred_exports: &'a mut Option<UninferredExports>,
@@ -37,14 +35,9 @@ pub struct PackageMetadataMut<'a> {
 
 #[derive(Clone)]
 pub struct Store {
-    /// `Arc` so registration workers share a read view; [`Arc::make_mut`]
-    /// writes stay zero-copy while a package has a single owner.
     packages: FxHashMap<String, Arc<Package>>,
-    /// Avoids scanning every package on the hot file-lookup path (see #1227).
     file_packages: FxHashMap<u32, String>,
-    /// Go package ID -> package name from the typedef `// Package:` directive.
     pub go_package_names: FxHashMap<String, String>,
-    /// File ID counter. Starts at 2 because 0 is reserved for entry, 1 for prelude.
     next_file_id: u32,
     pub equality_index: EqualityIndex,
     pub test_index: TestIndex,
@@ -73,7 +66,7 @@ impl Store {
             packages,
             file_packages: FxHashMap::default(),
             go_package_names: Default::default(),
-            next_file_id: 2, // 0 = entrypoint, 1 = prelude
+            next_file_id: 2,
             equality_index: Default::default(),
             test_index: Default::default(),
             go_method_policy: GoMethodPolicy::default(),
@@ -92,7 +85,6 @@ impl Store {
         first
     }
 
-    /// Creates the entry package (empty for a library, whose root files load as siblings).
     pub(crate) fn init_entry_package(&mut self) {
         self.add_package(ENTRY_PACKAGE_ID);
     }
@@ -210,7 +202,7 @@ impl Store {
             .insert(package_id.to_string(), Arc::new(Package::new(package_id)));
     }
 
-    pub fn edit_package(&mut self, package_id: &str) -> Option<PackageMetadataMut<'_>> {
+    pub fn edit_package(&mut self, package_id: &str) -> Option<PackageContentsMut<'_>> {
         let Package {
             id: _,
             files: _,
@@ -218,21 +210,18 @@ impl Store {
             unsupported_go_symbols,
             uninferred_exports,
         } = Arc::make_mut(self.packages.get_mut(package_id)?);
-        Some(PackageMetadataMut {
+        Some(PackageContentsMut {
             definitions,
             unsupported_go_symbols,
             uninferred_exports,
         })
     }
 
-    /// Inserts a worker-built package (e.g. cache-decoded).
     pub(crate) fn insert_prebuilt_package(&mut self, package: Package) {
         self.insert_shared_package(Arc::new(package));
     }
 
-    /// `Arc`-bump snapshot for a registration worker, which inserts its own
-    /// detached package before use.
-    pub(crate) fn registration_view(&self) -> Store {
+    pub(crate) fn declaration_view(&self) -> Store {
         Store {
             packages: self.packages.clone(),
             file_packages: self.file_packages.clone(),
@@ -266,8 +255,6 @@ impl Store {
             .get(qualified_name)
     }
 
-    /// Whether a definition was declared in a `.test.lis` file. Production
-    /// contexts must not resolve such definitions.
     pub fn is_test_definition(&self, definition: &Definition) -> bool {
         definition
             .name_span
@@ -299,13 +286,6 @@ impl Store {
 
     pub fn variant_of(&self, enum_qualified: &str, variant_name: &str) -> Option<&EnumVariant> {
         self.variants_of(enum_qualified)?.by_name(variant_name)
-    }
-
-    pub(crate) fn is_nominal_defined_type(&self, qualified_name: &str) -> bool {
-        match self.get_definition(qualified_name) {
-            Some(def) => def.is_newtype(),
-            None => false,
-        }
     }
 
     pub(crate) fn fields_of(&self, qualified_name: &str) -> Option<&[StructFieldDefinition]> {
@@ -360,7 +340,7 @@ impl Store {
         types::partial_ok_is_nilable(ty, |id| self.get_definition(id))
     }
 
-    pub fn receiver_generic_context(&self, receiver_ty: &Type) -> Vec<(EcoString, Vec<Type>)> {
+    pub fn receiver_generic_bounds(&self, receiver_ty: &Type) -> Vec<(EcoString, Vec<Type>)> {
         let stripped = receiver_ty.strip_refs();
         let Type::Nominal { id, params, .. } = &stripped else {
             return Vec::new();
@@ -475,7 +455,6 @@ impl Store {
         types::demotion_changes(ty, &|id| self.get_definition(id))
     }
 
-    /// Binding demotion: the top-level hop and the nominal flag only.
     pub fn demoted_at_binding(&self, ty: &Type) -> Type {
         match ty {
             Type::Compound { kind, args, .. } if kind.carries_write_permission() => {
@@ -511,7 +490,6 @@ impl Store {
         types::declares_writable_components(id, &|id| self.get_definition(id))
     }
 
-    /// The conversion path demotes a refused qualifier once the body exists.
     fn nominal_refuses_write_permission(&self, id: &str) -> bool {
         matches!(
             self.get_definition(id).map(|definition| &definition.body),
@@ -519,7 +497,6 @@ impl Store {
         ) && !self.nominal_declares_writable_components(id)
     }
 
-    /// Canonical form for a type built from an annotation.
     pub fn normalized_annotation_type(
         &self,
         ty: &Type,
@@ -595,8 +572,7 @@ impl Store {
         types::is_option_or_result(ty, |id| self.get_definition(id))
     }
 
-    /// The definition that a type names, after following aliases.
-    pub(crate) fn resolved_definition(&self, ty: &Type) -> Option<&Definition> {
+    pub(crate) fn unaliased_definition(&self, ty: &Type) -> Option<&Definition> {
         let ty = match ty {
             Type::Forall { body, .. } => body,
             other => other,

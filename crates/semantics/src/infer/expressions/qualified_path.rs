@@ -62,8 +62,7 @@ impl InferCtx<'_> {
             }
         }
 
-        if let Some(resolved) = self.resolve_qualified_path(&expression, &member, span, expected_ty)
-        {
+        if let Some(resolved) = self.infer_qualified_path(&expression, &member, span, expected_ty) {
             return resolved;
         }
 
@@ -115,7 +114,7 @@ impl InferCtx<'_> {
         self.infer_dot_access(expression, member, span, expected_ty)
     }
 
-    fn resolve_qualified_path(
+    fn infer_qualified_path(
         &mut self,
         expression: &Expression,
         member: &EcoString,
@@ -139,7 +138,7 @@ impl InferCtx<'_> {
             direct
         } else {
             let resolved_id = self.nongeneric_alias_target(&qualified_root)?;
-            if self.alias_member_is_enum_variant(&resolved_id, member) {
+            if self.is_enum_variant_of(&resolved_id, member) {
                 return None;
             }
             let short_name = unqualified_name(&resolved_id);
@@ -189,7 +188,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn alias_member_is_enum_variant(&self, type_id: &str, member: &str) -> bool {
+    fn is_enum_variant_of(&self, type_id: &str, member: &str) -> bool {
         let store = self.store;
         store
             .get_definition(type_id)

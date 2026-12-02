@@ -5,7 +5,7 @@ use syntax::program::DefinitionBody;
 use syntax::types::{ErrorReported, Type};
 
 impl InferCtx<'_> {
-    pub(super) fn error_name_not_found(
+    pub(super) fn report_name_not_found(
         &mut self,
         variable_name: &str,
         span: Span,

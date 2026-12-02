@@ -13,7 +13,6 @@ enum ClosureAdapter {
     Narrows,
 }
 
-/// A built-in container that holds values which can be widened into an interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WideningContainer {
     Slice,
@@ -23,16 +22,11 @@ enum WideningContainer {
     Map,
 }
 
-/// What a container has to widen, and how.
 #[derive(Debug, Clone, Copy)]
 enum Widening {
-    /// `map` over every element.
     Elements,
-    /// `map` over the single held value.
     Value,
-    /// `map_err` over the held error.
     Error,
-    /// No method does it, so the entries are copied over by hand.
     Entries,
 }
 
@@ -53,7 +47,6 @@ impl WideningContainer {
         }
     }
 
-    /// How the type argument at `position` is widened, if it can be.
     fn widening(self, position: usize) -> Option<Widening> {
         match self {
             Self::Slice => Some(Widening::Elements),
@@ -101,9 +94,7 @@ fn slice_to_array_help_applies(expected: &Type, actual: &Type) -> bool {
         .is_some_and(|actual_element| actual_element == element.as_ref())
 }
 
-/// The actual type's concrete content carrying the expected type's write
-/// qualifiers, so messages show the caller's arguments instead of `K, V`.
-fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
+fn fill_parameters_from_actual(expected: &Type, actual: &Type) -> Type {
     match expected {
         Type::Parameter(_) => actual.clone(),
         Type::Compound {
@@ -128,7 +119,7 @@ fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
                 args: arguments
                     .iter()
                     .zip(other_args)
-                    .map(|(expected, actual)| overlay_qualifiers(expected, actual))
+                    .map(|(expected, actual)| fill_parameters_from_actual(expected, actual))
                     .collect(),
             }
         }
@@ -154,7 +145,7 @@ fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
                 params: parameters
                     .iter()
                     .zip(other_params)
-                    .map(|(expected, actual)| overlay_qualifiers(expected, actual))
+                    .map(|(expected, actual)| fill_parameters_from_actual(expected, actual))
                     .collect(),
             }
         }
@@ -169,7 +160,7 @@ fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
                 items
                     .iter()
                     .zip(other_items)
-                    .map(|(expected, actual)| overlay_qualifiers(expected, actual))
+                    .map(|(expected, actual)| fill_parameters_from_actual(expected, actual))
                     .collect(),
             )
         }
@@ -186,7 +177,7 @@ fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
             }
             Type::Array {
                 length: *length,
-                element: Box::new(overlay_qualifiers(element, other_element)),
+                element: Box::new(fill_parameters_from_actual(element, other_element)),
             }
         }
         Function(function) => {
@@ -203,7 +194,7 @@ fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
                 .iter()
                 .zip(&other.params)
                 .map(|(expected, actual)| {
-                    expected.with_type(overlay_qualifiers(&expected.ty, &actual.ty))
+                    expected.with_type(fill_parameters_from_actual(&expected.ty, &actual.ty))
                 })
                 .collect();
             let bounds = function
@@ -212,14 +203,14 @@ fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
                 .zip(&other.bounds)
                 .map(|(expected, actual)| Bound {
                     param_name: expected.param_name.clone(),
-                    generic: overlay_qualifiers(&expected.generic, &actual.generic),
-                    ty: overlay_qualifiers(&expected.ty, &actual.ty),
+                    generic: fill_parameters_from_actual(&expected.generic, &actual.generic),
+                    ty: fill_parameters_from_actual(&expected.ty, &actual.ty),
                 })
                 .collect();
             function.rebuild(
                 parameters,
                 bounds,
-                Box::new(overlay_qualifiers(
+                Box::new(fill_parameters_from_actual(
                     &function.return_type,
                     &other.return_type,
                 )),
@@ -238,7 +229,7 @@ fn overlay_qualifiers(expected: &Type, actual: &Type) -> Type {
             }
             Type::Forall {
                 vars: vars.clone(),
-                body: Box::new(overlay_qualifiers(body, other_body)),
+                body: Box::new(fill_parameters_from_actual(body, other_body)),
             }
         }
         Type::Simple(_)
@@ -271,14 +262,14 @@ fn arity_difference<'a>(expected: &'a Type, actual: &'a Type) -> Option<(&'a Typ
 impl InferCtx<'_> {
     pub(super) fn unification_diagnostic(
         &mut self,
-        t1: &Type,
-        t2: &Type,
+        expected_ty: &Type,
+        actual_ty: &Type,
         span: &Span,
         error: &UnifyError,
     ) -> LisetteDiagnostic {
-        let t1_normalized = t1.resolve_in(&self.env);
-        let t2_normalized = t2.resolve_in(&self.env);
-        let (types, _) = Type::remove_vars(&[&t1_normalized, &t2_normalized]);
+        let expected_normalized = expected_ty.resolve_in(&self.env);
+        let actual_normalized = actual_ty.resolve_in(&self.env);
+        let (types, _) = Type::remove_vars(&[&expected_normalized, &actual_normalized]);
         let expected = &types[0];
         let actual = &types[1];
 
@@ -356,8 +347,8 @@ impl InferCtx<'_> {
                 }
             }
 
-            UnifyError::QualifierMismatch => {
-                let concrete_expected = overlay_qualifiers(expected, actual);
+            UnifyError::WritabilityMismatch => {
+                let concrete_expected = fill_parameters_from_actual(expected, actual);
                 let (expected_name, actual_name) = Type::stringify_pair(&concrete_expected, actual);
                 if let Some(components) = self.read_only_constructions.get(span) {
                     return diagnostics::infer::read_only_construction(
@@ -368,7 +359,8 @@ impl InferCtx<'_> {
                         components,
                     );
                 }
-                if let Some(diagnostic) = self.read_only_generic_argument(span, &concrete_expected)
+                if let Some(diagnostic) =
+                    self.read_only_generic_argument_diagnostic(span, &concrete_expected)
                 {
                     return diagnostic;
                 }
@@ -388,7 +380,7 @@ impl InferCtx<'_> {
                     ))
                 } else {
                     let expectation = self.expectation_at(span);
-                    let context = expectation.and_then(|e| e.value_context.clone());
+                    let context = expectation.and_then(|e| e.write_context.clone());
                     let requirement =
                         expectation.and_then(|e| e.argument_requirement(&expected_name));
                     let diagnostic = match &context {
@@ -418,8 +410,14 @@ impl InferCtx<'_> {
 
             UnifyError::TypeMismatch | UnifyError::Multiple(_) => {
                 let (expected_name, actual_name) = Type::stringify_pair(expected, actual);
-                let expectation = self.site_expectation(span, &t1_normalized);
-                let help = self.help(expected, actual, &expected_name, &actual_name, expectation);
+                let expectation = self.expectation_for_type_at(span, &expected_normalized);
+                let help = self.type_mismatch_help(
+                    expected,
+                    actual,
+                    &expected_name,
+                    &actual_name,
+                    expectation,
+                );
 
                 let mut diagnostic = LisetteDiagnostic::error("Type mismatch")
                     .with_infer_code("type_mismatch")
@@ -447,7 +445,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn read_only_generic_argument(
+    fn read_only_generic_argument_diagnostic(
         &self,
         span: &Span,
         expected: &Type,
@@ -487,13 +485,17 @@ impl InferCtx<'_> {
         )
     }
 
-    fn site_expectation(&self, span: &Span, expected_resolved: &Type) -> Option<&Expectation> {
+    fn expectation_for_type_at(
+        &self,
+        span: &Span,
+        expected_resolved: &Type,
+    ) -> Option<&Expectation> {
         self.expectation_at(span).filter(|expectation| {
             expectation.expected_ty.resolve_in(&self.env) == *expected_resolved
         })
     }
 
-    pub(super) fn help(
+    pub(super) fn type_mismatch_help(
         &self,
         expected: &Type,
         actual: &Type,

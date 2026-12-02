@@ -5,7 +5,7 @@ use syntax::types::Type;
 
 use crate::model::store::Store;
 
-pub(crate) fn go_form_differs(store: &Store, declared: &Type) -> bool {
+pub(crate) fn converts_at_go_boundary(store: &Store, declared: &Type) -> bool {
     go_boundary_converts_container(declared, SlotOrigin::GoField, |id| store.get_definition(id))
 }
 
@@ -22,7 +22,7 @@ pub(crate) fn converted_go_field<'a>(
         .iter()
         .find(|candidate| candidate.name == field)
         .map(|candidate| &candidate.ty)
-        .filter(|declared| go_form_differs(store, declared))
+        .filter(|declared| converts_at_go_boundary(store, declared))
 }
 
 pub(crate) fn is_converted_go_variable(store: &Store, qualified_name: &str) -> bool {
@@ -38,6 +38,6 @@ pub(crate) fn is_converted_go_variable(store: &Store, qualified_name: &str) -> b
                     kind: ValueKind::Variable,
                     ..
                 }
-            ) && go_form_differs(store, &definition.ty)
+            ) && converts_at_go_boundary(store, &definition.ty)
         })
 }

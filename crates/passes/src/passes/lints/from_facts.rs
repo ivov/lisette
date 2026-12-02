@@ -153,7 +153,7 @@ fn collect_unprefixed_fstrings(
     let produced: Vec<LisetteDiagnostic> = facts
         .unprefixed_fstrings()
         .iter()
-        .map(|fact| diagnostics::lint::unprefixed_fstring(&fact.span, &fact.name))
+        .map(|fact| diagnostics::lint::unprefixed_fstring(&fact.span, &fact.first_hole_name))
         .collect();
     push_suppressible(store, produced, out);
 }
@@ -200,7 +200,7 @@ fn collect_bindings(
             b.kind.is_mutable() && b.mutation.is_some() && !b.used && !is_anon;
 
         if !b.used {
-            if !is_anon && b.kind.is_param() && !b.origin.is_typedef() && b.name != "self" {
+            if !is_anon && b.kind.is_param() && !b.origin.in_typedef_file() && b.name != "self" {
                 out.push(diagnostics::lint::unused_parameter(&b.span, &b.name));
             } else if !written_but_not_read
                 && !is_anon

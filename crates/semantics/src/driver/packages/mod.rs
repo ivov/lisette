@@ -1,12 +1,12 @@
 use crate::driver::packages::cache_loading::{
-    CacheCandidate, CacheKeyContext, CacheLoad, load_cache_candidates,
+    CacheLoad, CacheablePackage, SharedCacheKeyInputs, load_cacheable_packages,
 };
-use crate::driver::packages::go_method_contexts::go_method_contexts;
+use crate::driver::packages::go_method_hashes::go_method_hashes;
 use std::sync::Arc;
 
 use crate::declare::{Declarer, PackageSource};
-use crate::driver::cache::{CacheKey, CacheKeyInputs, compute_emit_artifact_hash};
-use crate::driver::run::{finalize_registration, infer_registered_package, install_inferred_files};
+use crate::driver::cache::{CacheKey, CacheKeyInputs, GoMethodHashes, compute_emit_artifact_hash};
+use crate::driver::run::{infer_declared_package, install_inferred_files};
 use crate::driver::*;
 use crate::input::{Cancellation, loader};
 use crate::model::facts::Facts;
@@ -20,11 +20,11 @@ use syntax::ast::Span;
 use syntax::program::{UninferredExports, is_go_import, strip_go_prefix};
 
 mod cache_loading;
-mod go_method_contexts;
+mod go_method_hashes;
 
 struct UnparsedPackage {
     files: Vec<ScannedFile>,
-    rewrite_root_import: bool,
+    rewrites_root_import: bool,
     pending: PendingPackage,
 }
 
@@ -38,7 +38,7 @@ impl UnparsedPackage {
     fn parse(self, recover_target: &RecoverTarget) -> ParsedPackage {
         let Self {
             files: scanned,
-            rewrite_root_import,
+            rewrites_root_import,
             pending,
         } = self;
 
@@ -48,7 +48,7 @@ impl UnparsedPackage {
         let mut errors = Vec::new();
         for scanned_file in scanned {
             let (mut file, file_errors) = scanned_file.parse(package_id, mode);
-            if rewrite_root_import {
+            if rewrites_root_import {
                 file.rewrite_import(loader::ROOT_IMPORT, ENTRY_PACKAGE_ID);
             }
             files.push(file);
@@ -95,9 +95,9 @@ struct CacheBuildJob {
     file_id_base: u32,
 }
 
-struct RegistrationOutput {
+struct DeclarationOutput {
     packages: Vec<Arc<Package>>,
-    registered: Vec<RegisteredPackage>,
+    declared: Vec<DeclaredPackage>,
     task: TaskOutput,
 }
 
@@ -126,15 +126,12 @@ pub(super) struct PackageInferenceOutput {
     pub(super) has_parse_errors: bool,
 }
 
-/// Classifies every topo-ordered package as a `go:` import, a cache candidate,
-/// or pending registration, then registers and infers whatever was not
-/// served from cache.
 pub(super) fn infer_all_packages(
     store: &mut Store,
     mut input: PackageInferenceInput,
 ) -> PackageInferenceOutput {
-    let key_context = CacheKeyContext::of(&input);
-    let mut checker = TaskState::with_sink(
+    let shared_key_inputs = SharedCacheKeyInputs::of(&input);
+    let mut state = TaskState::with_sink(
         input.sink,
         input.project_kind,
         input.scope.script_unit(),
@@ -147,23 +144,23 @@ pub(super) fn infer_all_packages(
     let dependencies = &input.dependencies;
 
     let mut to_infer: Vec<PendingPackage> = Vec::new();
-    let mut candidates: Vec<CacheCandidate> = Vec::new();
+    let mut candidates: Vec<CacheablePackage> = Vec::new();
     let mut unparsed: Vec<UnparsedPackage> = Vec::new();
 
-    let mut source_hashes: FxHashMap<String, (u64, u64)> = if input.files.len() < PARALLEL_THRESHOLD
-    {
-        input
-            .files
-            .iter()
-            .map(|(id, files)| (id.clone(), hash_package_source_pair(scanned_sources(files))))
-            .collect()
-    } else {
-        input
-            .files
-            .par_iter()
-            .map(|(id, files)| (id.clone(), hash_package_source_pair(scanned_sources(files))))
-            .collect()
-    };
+    let mut source_hashes: FxHashMap<String, PackageSourceHashes> =
+        if input.files.len() < PARALLEL_THRESHOLD {
+            input
+                .files
+                .iter()
+                .map(|(id, files)| (id.clone(), package_source_hashes(scanned_sources(files))))
+                .collect()
+        } else {
+            input
+                .files
+                .par_iter()
+                .map(|(id, files)| (id.clone(), package_source_hashes(scanned_sources(files))))
+                .collect()
+        };
 
     let entry_files: Vec<&File> = store
         .get_package(ENTRY_PACKAGE_ID)
@@ -173,10 +170,7 @@ pub(super) fn infer_all_packages(
         let sources = entry_files
             .iter()
             .map(|file| (file.name.as_str(), file.source.as_str()));
-        source_hashes.insert(
-            ENTRY_PACKAGE_ID.to_string(),
-            hash_package_source_pair(sources),
-        );
+        source_hashes.insert(ENTRY_PACKAGE_ID.to_string(), package_source_hashes(sources));
     }
 
     for (topo_rank, package_id) in order.into_iter().enumerate() {
@@ -184,8 +178,8 @@ pub(super) fn infer_all_packages(
             if dependencies.is_link_only_package(&package_id) {
                 continue;
             }
-            register_go_package(
-                &mut checker,
+            declare_go_package(
+                &mut state,
                 store,
                 &package_id,
                 dependencies.import_span(&package_id),
@@ -199,14 +193,16 @@ pub(super) fn infer_all_packages(
         }
 
         let files = input.files.remove(&package_id).unwrap_or_default();
-        let rewrite_root_import = input.scope.has_project_root()
+        let rewrites_root_import = input.scope.has_project_root()
             && input.project_kind == ProjectKind::Library
             && loader::is_external_test_package(&package_id);
-        // Production-only hash drives dependents/emit; all-files hash drives own validity.
-        let (production_hash, full_hash) = source_hashes
+        let PackageSourceHashes {
+            production: production_hash,
+            all_files: all_files_hash,
+        } = source_hashes
             .get(&package_id)
             .copied()
-            .unwrap_or_else(|| hash_package_source_pair(scanned_sources(&files)));
+            .unwrap_or_else(|| package_source_hashes(scanned_sources(&files)));
 
         let dep_hashes =
             get_dependency_package_hashes(dependencies.dependencies(&package_id), &package_hashes);
@@ -223,29 +219,29 @@ pub(super) fn infer_all_packages(
             package_id: package_id.clone(),
 
             artifact_hash: production_hash,
-            go_method_context: 0,
+            go_method_check_hash: 0,
             key: CacheKey::new(CacheKeyInputs {
-                target: key_context.target,
-                sources: full_hash,
+                target: shared_key_inputs.target,
+                sources: all_files_hash,
                 dependencies: dep_hashes,
-                third_party_typedefs: key_context.third_party_typedefs.clone(),
-                diagnostic_mode: key_context.diagnostic_mode,
+                third_party_typedef_stamp: shared_key_inputs.third_party_typedef_stamp.clone(),
+                diagnostic_mode: shared_key_inputs.diagnostic_mode,
             }),
         });
 
         let cache_root = input
             .cache
-            .package_root()
+            .project_root()
             .filter(|_| !input.recover_target.covers(&package_id));
 
         match (cache_root, compiled) {
-            (Some(_), Some(compiled)) => candidates.push(CacheCandidate {
+            (Some(_), Some(compiled)) => candidates.push(CacheablePackage {
                 pending: CompiledPendingPackage {
                     package: compiled,
                     topo_rank,
                 },
                 files,
-                rewrite_root_import,
+                rewrites_root_import,
             }),
             (None, compiled) | (Some(_), compiled @ None) => {
                 let pending = match compiled {
@@ -256,7 +252,7 @@ pub(super) fn infer_all_packages(
                 };
                 unparsed.push(UnparsedPackage {
                     files,
-                    rewrite_root_import,
+                    rewrites_root_import,
                     pending,
                 });
             }
@@ -265,8 +261,8 @@ pub(super) fn infer_all_packages(
 
     let go_cache_package_ids = input.cache.go_package_ids();
 
-    let cache_load = match input.cache.package_root() {
-        Some(root) => load_cache_candidates(store, candidates, root, input.locator.target()),
+    let cache_load = match input.cache.project_root() {
+        Some(root) => load_cacheable_packages(store, candidates, root, input.locator.target()),
         None => {
             debug_assert!(candidates.is_empty());
             CacheLoad::default()
@@ -276,14 +272,14 @@ pub(super) fn infer_all_packages(
     unparsed.extend(cache_load.missed);
 
     let mut has_parse_errors = parse_and_store_packages(
-        &mut checker,
+        &mut state,
         store,
         unparsed,
         &mut to_infer,
         input.recover_target,
     );
     let uninferred = input.files;
-    store_uninferred_packages(&mut checker, store, uninferred, input.recover_target);
+    parse_and_store_uninferred_packages(&mut state, store, uninferred, input.recover_target);
 
     to_infer.sort_by_key(PendingPackage::topo_rank);
     let mut compiled_packages = Vec::new();
@@ -291,7 +287,7 @@ pub(super) fn infer_all_packages(
         .into_iter()
         .map(|pending| {
             let package_id = pending.package_id().to_string();
-            let package = Declarer::new(&mut checker).predeclare_package(
+            let package = Declarer::new(&mut state).predeclare_package(
                 store,
                 &package_id,
                 PackageSource::Lisette,
@@ -303,9 +299,9 @@ pub(super) fn infer_all_packages(
             package
         })
         .collect();
-    let mut registered = register_packages(&mut checker, store, predeclared, dependencies);
+    let mut declared = declare_packages(&mut state, store, predeclared, dependencies);
 
-    finalize_registration(&mut checker, store);
+    Declarer::new(&mut state).finalize_declarations(store);
     let keyed_packages: Vec<&str> = compiled_packages
         .iter()
         .map(|package| package.package_id.as_str())
@@ -316,12 +312,12 @@ pub(super) fn infer_all_packages(
                 .map(|artifact| artifact.pending.package.package_id.as_str()),
         )
         .collect();
-    let emit_contexts = go_method_contexts(store, dependencies, &keyed_packages);
+    let go_method_hashes_by_package = go_method_hashes(store, dependencies, &keyed_packages);
     let finalize_hash = |package: &mut CompiledPackage| {
-        let (emit_context, check_context) = emit_contexts[&package.package_id];
+        let GoMethodHashes { emit, check } = go_method_hashes_by_package[&package.package_id];
         package.artifact_hash =
-            compute_emit_artifact_hash(package.artifact_hash, key_context.go_module, emit_context);
-        package.go_method_context = check_context;
+            compute_emit_artifact_hash(package.artifact_hash, shared_key_inputs.go_module, emit);
+        package.go_method_check_hash = check;
     };
     for package in &mut compiled_packages {
         finalize_hash(package);
@@ -331,13 +327,13 @@ pub(super) fn infer_all_packages(
     for mut artifact in cache_load.artifacts {
         finalize_hash(&mut artifact.pending.package);
         let check_is_current =
-            artifact.go_method_context == artifact.pending.package.go_method_context;
+            artifact.go_method_check_hash == artifact.pending.package.go_method_check_hash;
         if check_is_current
             && (!input.compile_phase.emits()
                 || (artifact.outputs_exist
                     && artifact.stamp == Some(artifact.pending.package.artifact_hash)))
         {
-            Declarer::new(&mut checker)
+            Declarer::new(&mut state)
                 .collect_cached_package_tests(store, &artifact.pending.package.package_id);
             continue;
         }
@@ -356,11 +352,11 @@ pub(super) fn infer_all_packages(
                 .parse_mode(package_id)
                 .parse(&file.source, file.id);
             has_parse_errors |= parsed.status != FileParseStatus::Clean;
-            checker.sink.extend_parse_errors(parsed.errors);
+            state.sink.extend_parse_errors(parsed.errors);
             file.items = parsed.ast;
             file.parse_status = parsed.status;
             file.file_comment = parsed.file_comment;
-            if artifact.rewrite_root_import {
+            if artifact.rewrites_root_import {
                 file.rewrite_import(loader::ROOT_IMPORT, ENTRY_PACKAGE_ID);
             }
         }
@@ -368,27 +364,21 @@ pub(super) fn infer_all_packages(
         for file in files {
             store.store_file(file);
         }
-        let predeclared = Declarer::new(&mut checker).predeclare_package(
-            store,
-            package_id,
-            PackageSource::Lisette,
-        );
-        registered
-            .push(Declarer::new(&mut checker).register_predeclared_package(store, predeclared));
+        let predeclared =
+            Declarer::new(&mut state).predeclare_package(store, package_id, PackageSource::Lisette);
+        declared.push(Declarer::new(&mut state).declare_predeclared_package(store, predeclared));
         rebuilt_artifacts = true;
         cached_packages.remove(package_id);
         compiled_packages.push(artifact.pending.package);
     }
     if rebuilt_artifacts {
-        finalize_registration(&mut checker, store);
+        Declarer::new(&mut state).finalize_declarations(store);
     }
 
-    Declarer::new(&mut checker).finalize_tests(store);
-    let inferred_package_ids: Vec<String> = registered
-        .iter()
-        .map(|package| package.id.clone())
-        .collect();
-    infer_packages(&mut checker, store, registered, input.cancellation);
+    Declarer::new(&mut state).move_tests_to_index(store);
+    let inferred_package_ids: Vec<String> =
+        declared.iter().map(|package| package.id.clone()).collect();
+    infer_packages(&mut state, store, declared, input.cancellation);
     evaluate_constants_in_dependency_order(store, &inferred_package_ids, dependencies);
 
     if !input.cache.is_disabled() {
@@ -398,7 +388,6 @@ pub(super) fn infer_all_packages(
             .filter(|id| strip_go_prefix(id).is_some_and(deps::is_stdlib))
             .cloned()
             .collect();
-        // A non-empty list implies the lazy cache load was attempted.
         let needs_save = !all_go_packages.is_empty()
             && go_cache_package_ids
                 .as_ref()
@@ -423,11 +412,11 @@ pub(super) fn infer_all_packages(
 
     PackageInferenceOutput {
         dependencies: input.dependencies,
-        facts: checker.facts,
+        facts: state.facts,
         cached_packages,
         cached_diagnostics: cache_load.diagnostics,
         compiled_packages,
-        sink: checker.sink,
+        sink: state.sink,
         has_parse_errors,
     }
 }
@@ -438,9 +427,8 @@ fn scanned_sources(files: &[ScannedFile]) -> impl Iterator<Item = (&str, &str)> 
         .map(|file| (file.name.as_str(), file.source.as_str()))
 }
 
-/// Parses everything the cache did not serve, in one batch.
 fn parse_and_store_packages(
-    checker: &mut TaskState,
+    state: &mut TaskState,
     store: &mut Store,
     unparsed: Vec<UnparsedPackage>,
     to_infer: &mut Vec<PendingPackage>,
@@ -465,15 +453,15 @@ fn parse_and_store_packages(
             .files
             .iter()
             .any(|file| file.parse_status != FileParseStatus::Clean);
-        checker.sink.extend_parse_errors(package.errors);
+        state.sink.extend_parse_errors(package.errors);
         store.store_package(package.pending.package_id(), package.files);
         to_infer.push(package.pending);
     }
     has_parse_errors
 }
 
-fn store_uninferred_packages(
-    checker: &mut TaskState,
+fn parse_and_store_uninferred_packages(
+    state: &mut TaskState,
     store: &mut Store,
     packages: FxHashMap<String, Vec<ScannedFile>>,
     recover_target: &RecoverTarget,
@@ -488,7 +476,7 @@ fn store_uninferred_packages(
         for scanned_file in scanned {
             let (file, errors) = scanned_file.parse(&package_id, mode);
             all_files_clean &= file.parse_status == FileParseStatus::Clean;
-            checker.sink.extend_parse_errors(errors);
+            state.sink.extend_parse_errors(errors);
             files.push(file);
         }
         let exports = if all_files_clean {
@@ -506,9 +494,8 @@ fn store_uninferred_packages(
     }
 }
 
-/// Registers one `go:` package, reusing the stdlib cache when it covers the package.
-fn register_go_package(
-    checker: &mut TaskState,
+fn declare_go_package(
+    state: &mut TaskState,
     store: &mut Store,
     package_id: &str,
     user_import: Option<Span>,
@@ -523,7 +510,7 @@ fn register_go_package(
     let locator = sources.locator;
     match locator.find_typedef_content(go_pkg) {
         deps::TypedefLocatorResult::Found { content, origin } => {
-            Declarer::new(checker).parse_and_register_go_package(
+            Declarer::new(state).parse_and_declare_go_package(
                 store,
                 package_id,
                 GoTypedef {
@@ -535,7 +522,7 @@ fn register_go_package(
             );
         }
         other => {
-            emit_for_locator_result(
+            report_unless_found(
                 &other,
                 &GoImportSite {
                     go_pkg,
@@ -545,22 +532,22 @@ fn register_go_package(
                     replace_importer: None,
                     transitive_importer: None,
                 },
-                &checker.sink,
+                &state.sink,
             );
         }
     }
 }
 
-fn register_packages(
-    checker: &mut TaskState,
+fn declare_packages(
+    state: &mut TaskState,
     store: &mut Store,
     packages: Vec<PredeclaredPackage>,
     dependencies: &DependencyGraph,
-) -> Vec<RegisteredPackage> {
+) -> Vec<DeclaredPackage> {
     if packages.len() < PARALLEL_THRESHOLD {
         return packages
             .into_iter()
-            .map(|package| Declarer::new(checker).register_predeclared_package(store, package))
+            .map(|package| Declarer::new(state).declare_predeclared_package(store, package))
             .collect();
     }
 
@@ -569,16 +556,14 @@ fn register_packages(
         .into_iter()
         .map(|package| (package.id.clone(), package))
         .collect();
-    let mut all_registered = Vec::with_capacity(package_ids.len());
+    let mut all_declared = Vec::with_capacity(package_ids.len());
 
-    // Same-wave packages never read each other, so each worker mutates only its
-    // own detached package and reads the rest through a snapshot.
-    for wave in registration_waves(&package_ids, dependencies) {
+    for wave in declaration_waves(&package_ids, dependencies) {
         if wave.len() == 1 {
             let input = inputs
                 .remove(&wave[0])
-                .expect("registration input must match its package");
-            all_registered.push(Declarer::new(checker).register_predeclared_package(store, input));
+                .expect("declaration input must match its package");
+            all_declared.push(Declarer::new(state).declare_predeclared_package(store, input));
             continue;
         }
 
@@ -587,40 +572,40 @@ fn register_packages(
             .map(|package_id| {
                 let package = store
                     .take_package(&package_id)
-                    .expect("fresh package must be stored before registration");
+                    .expect("fresh package must be stored before declaration");
                 let input = inputs
                     .remove(&package_id)
-                    .expect("registration input must match its package");
+                    .expect("declaration input must match its package");
                 (package, input)
             })
             .collect();
 
         let chunk_size = detached.len().div_ceil(rayon::current_num_threads()).max(1);
         let store_ref: &Store = store;
-        let seed = checker.worker_seed();
+        let seed = state.worker_seed();
 
-        let outputs: Vec<RegistrationOutput> = detached
+        let outputs: Vec<DeclarationOutput> = detached
             .into_par_iter()
             .chunks(chunk_size)
             .map(|chunk| {
                 let mut worker = seed.spawn();
-                let mut view = store_ref.registration_view();
-                let mut registered_packages = Vec::with_capacity(chunk.len());
-                let mut registered_inputs = Vec::with_capacity(chunk.len());
+                let mut view = store_ref.declaration_view();
+                let mut declared_packages = Vec::with_capacity(chunk.len());
+                let mut declared_inputs = Vec::with_capacity(chunk.len());
                 for (package, input) in chunk {
                     let package_id = package.id.clone();
                     view.insert_shared_package(package);
-                    registered_inputs.push(
-                        Declarer::new(&mut worker).register_predeclared_package(&mut view, input),
+                    declared_inputs.push(
+                        Declarer::new(&mut worker).declare_predeclared_package(&mut view, input),
                     );
                     let package = view
                         .take_package(&package_id)
-                        .expect("registered package must remain in view");
-                    registered_packages.push(package);
+                        .expect("declared package must remain in view");
+                    declared_packages.push(package);
                 }
-                RegistrationOutput {
-                    packages: registered_packages,
-                    registered: registered_inputs,
+                DeclarationOutput {
+                    packages: declared_packages,
+                    declared: declared_inputs,
                     task: worker.into_output(),
                 }
             })
@@ -631,13 +616,13 @@ fn register_packages(
             for package in output.packages {
                 store.insert_shared_package(package);
             }
-            all_registered.extend(output.registered);
+            all_declared.extend(output.declared);
             task_outputs.push(output.task);
         }
-        checker.absorb_outputs(task_outputs);
+        state.absorb_outputs(task_outputs);
     }
     debug_assert!(inputs.is_empty());
-    all_registered
+    all_declared
 }
 
 fn evaluate_constants_in_dependency_order(
@@ -674,9 +659,9 @@ fn evaluate_constants_in_dependency_order(
 }
 
 fn infer_packages(
-    checker: &mut TaskState,
+    state: &mut TaskState,
     store: &mut Store,
-    packages: Vec<RegisteredPackage>,
+    packages: Vec<DeclaredPackage>,
     cancellation: &Cancellation,
 ) {
     let inferred_files = if packages.len() < PARALLEL_THRESHOLD {
@@ -685,16 +670,11 @@ fn infer_packages(
             if cancellation.is_cancelled() {
                 break;
             }
-            inferred_files.extend(infer_registered_package(
-                checker,
-                store,
-                package,
-                cancellation,
-            ));
+            inferred_files.extend(infer_declared_package(state, store, package, cancellation));
         }
         inferred_files
     } else {
-        let seed = checker.worker_seed();
+        let seed = state.worker_seed();
         let store_ref: &Store = store;
 
         let outputs: Vec<(TaskOutput, Vec<InferredFile>)> = packages
@@ -704,25 +684,23 @@ fn infer_packages(
                 let inferred_files = if cancellation.is_cancelled() {
                     Vec::new()
                 } else {
-                    infer_registered_package(&mut worker, store_ref, package, cancellation)
+                    infer_declared_package(&mut worker, store_ref, package, cancellation)
                 };
                 (worker.into_output(), inferred_files)
             })
             .collect();
 
         let (task_outputs, inferred_files): (Vec<_>, Vec<_>) = outputs.into_iter().unzip();
-        checker.absorb_outputs(task_outputs);
+        state.absorb_outputs(task_outputs);
         inferred_files.into_iter().flatten().collect()
     };
 
     install_inferred_files(store, inferred_files);
 
-    check_post_inference_bounds(checker, store);
+    check_post_inference_bounds(state, store);
 }
 
-/// Groups topologically ordered packages into dependency waves, so a wave only
-/// reads packages registered in earlier waves.
-fn registration_waves(packages: &[String], dependencies: &DependencyGraph) -> Vec<Vec<String>> {
+fn declaration_waves(packages: &[String], dependencies: &DependencyGraph) -> Vec<Vec<String>> {
     let mut wave_of: FxHashMap<&str, usize> = FxHashMap::default();
     let mut waves: Vec<Vec<String>> = Vec::new();
     for package_id in packages {

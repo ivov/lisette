@@ -20,7 +20,7 @@ impl<'a> FreezeFolder<'a> {
                     Expression::Binary {
                         left, right, ty, ..
                     } => {
-                        self.freeze_expr_ty(ty);
+                        self.freeze_and_normalize_ref_aliases(ty);
                         self.freeze_expr(right.as_mut());
                         current = left.as_mut();
                     }
@@ -33,11 +33,11 @@ impl<'a> FreezeFolder<'a> {
             return;
         }
 
-        self.recurse_children(expression);
-        self.freeze_outer(expression);
+        self.freeze_children(expression);
+        self.freeze_own_types(expression);
     }
 
-    pub(super) fn recurse_children(&mut self, expression: &mut Expression) {
+    pub(super) fn freeze_children(&mut self, expression: &mut Expression) {
         match expression {
             Expression::Block { items, .. }
             | Expression::TryBlock { items, .. }
@@ -190,7 +190,7 @@ impl<'a> FreezeFolder<'a> {
 
             Expression::Select { arms, .. } => {
                 for arm in arms {
-                    self.recurse_select_arm(arm);
+                    self.freeze_select_arm(arm);
                 }
             }
 
@@ -239,7 +239,7 @@ impl<'a> FreezeFolder<'a> {
         }
     }
 
-    fn recurse_select_arm(&mut self, arm: &mut SelectArm) {
+    fn freeze_select_arm(&mut self, arm: &mut SelectArm) {
         match arm {
             SelectArm::Receive {
                 binding,

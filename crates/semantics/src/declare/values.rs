@@ -60,43 +60,36 @@ impl Declarer<'_> {
         store: &Store,
         syntactic: &SyntacticVisibility,
     ) -> Visibility {
-        if *syntactic == SyntacticVisibility::Public || self.is_d_lis(store) {
+        if *syntactic == SyntacticVisibility::Public || self.in_typedef_file(store) {
             Visibility::Public
         } else {
             Visibility::Private
         }
     }
 
-    /// Runs before every other declaration, so `Array<int, N>` can resolve `N`.
-    pub(crate) fn register_constants(&mut self, store: &mut Store, items: &[Expression]) {
+    pub(crate) fn declare_constants(&mut self, store: &mut Store, items: &[Expression]) {
         for item in items {
             if matches!(item, Expression::Const { .. }) {
-                self.register_const_value(store, item);
+                self.declare_const_value(store, item);
             }
         }
     }
 
-    pub(crate) fn register_non_const_values(
-        &mut self,
-        store: &mut Store,
-        items: &mut [Expression],
-    ) {
+    pub(crate) fn declare_non_const_values(&mut self, store: &mut Store, items: &mut [Expression]) {
         for item in items {
             match item {
-                Expression::Function { .. } => self.register_function_value(store, item),
-                Expression::VariableDeclaration { .. } => {
-                    self.register_variable_declaration(store, item)
-                }
+                Expression::Function { .. } => self.declare_function_value(store, item),
+                Expression::VariableDeclaration { .. } => self.declare_variable(store, item),
                 Expression::Struct {
                     fields: StructFields::Tuple(_),
                     ..
-                } => self.register_tuple_struct_constructor(store, item),
+                } => self.put_tuple_struct_constructor_in_scope(store, item),
                 _ => (),
             }
         }
     }
 
-    fn register_function_value(&mut self, store: &mut Store, item: &mut Expression) {
+    fn declare_function_value(&mut self, store: &mut Store, item: &mut Expression) {
         let Expression::Function {
             name,
             name_span,
@@ -114,7 +107,7 @@ impl Declarer<'_> {
             return;
         };
 
-        if body.definition().is_none() && self.is_lis(&*store) {
+        if body.definition().is_none() && !self.in_typedef_file(&*store) {
             self.sink
                 .push(diagnostics::infer::bodyless_function_outside_typedef(*span));
         }
@@ -122,7 +115,7 @@ impl Declarer<'_> {
         let qualified_name = self.qualify_name(name);
 
         let fn_ty = self.with_scope(|this| {
-            this.put_in_scope(generics);
+            this.put_type_parameters_in_scope(generics);
 
             let test_params;
             let params: &[Binding] = if attributes::has_test_attribute(attributes) {
@@ -132,7 +125,7 @@ impl Declarer<'_> {
                 params
             };
 
-            this.extract_signature_parts(store, generics, params, return_annotation, span)
+            this.convert_function_signature(store, generics, params, return_annotation, span)
         });
 
         let item_visibility = self.compute_item_visibility(&*store, syntactic_visibility);
@@ -164,7 +157,7 @@ impl Declarer<'_> {
         );
     }
 
-    fn register_const_value(&mut self, store: &mut Store, item: &Expression) {
+    fn declare_const_value(&mut self, store: &mut Store, item: &Expression) {
         let Expression::Const {
             identifier,
             identifier_span,
@@ -181,14 +174,14 @@ impl Declarer<'_> {
 
         let has_value = expression.value().is_some();
 
-        if !has_value && self.is_lis(&*store) {
+        if !has_value && !self.in_typedef_file(&*store) {
             self.sink
                 .push(diagnostics::infer::valueless_const_outside_typedef(*span));
         }
 
         if let Some(value) = expression.value()
             && !is_literal_value(value)
-            && self.is_d_lis(&*store)
+            && self.in_typedef_file(&*store)
         {
             self.sink
                 .push(diagnostics::infer::typedef_const_not_literal(
@@ -196,7 +189,7 @@ impl Declarer<'_> {
                 ));
         }
 
-        if !has_value && maybe_annotation.is_none() && self.is_d_lis(&*store) {
+        if !has_value && maybe_annotation.is_none() && self.in_typedef_file(&*store) {
             self.sink
                 .push(diagnostics::infer::valueless_const_missing_annotation(
                     *span,
@@ -250,7 +243,7 @@ impl Declarer<'_> {
         );
     }
 
-    fn register_variable_declaration(&mut self, store: &mut Store, item: &Expression) {
+    fn declare_variable(&mut self, store: &mut Store, item: &Expression) {
         let Expression::VariableDeclaration {
             name,
             name_span,
@@ -265,7 +258,7 @@ impl Declarer<'_> {
             return;
         };
 
-        if self.is_lis(&*store) {
+        if !self.in_typedef_file(&*store) {
             self.sink
                 .push(diagnostics::infer::variable_declaration_outside_typedef(
                     *span,
@@ -304,7 +297,7 @@ impl Declarer<'_> {
         );
     }
 
-    fn register_tuple_struct_constructor(&mut self, store: &mut Store, item: &Expression) {
+    fn put_tuple_struct_constructor_in_scope(&mut self, store: &mut Store, item: &Expression) {
         let Expression::Struct {
             name,
             fields: StructFields::Tuple(_),
@@ -327,7 +320,7 @@ impl Declarer<'_> {
         scope.insert_value(name.to_string(), constructor_ty.clone());
     }
 
-    pub(crate) fn extract_signature_parts(
+    pub(crate) fn convert_function_signature(
         &mut self,
         store: &Store,
         generics: &mut [Generic],
@@ -336,8 +329,8 @@ impl Declarer<'_> {
         span: &Span,
     ) -> Type {
         let (generics, bounds, param_types, return_ty) = self.with_scope(|this| {
-            this.put_in_scope(generics);
-            this.resolve_generic_bounds(store, generics, span);
+            this.put_type_parameters_in_scope(generics);
+            this.convert_generic_bounds(store, generics, span);
             let bounds = resolved_generic_bounds(generics);
 
             let (param_types, return_ty) = this.without_diagnostics(|this| {

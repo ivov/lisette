@@ -9,15 +9,10 @@ use syntax::types::Type;
 #[derive(Debug, Default)]
 pub(crate) struct ValueUseObligations {
     pub(crate) uses: Vec<ValueUseObligation>,
-    /// The callees that the checker selected.
     pub(crate) callees: Vec<(ValueUseKey, CheckedCallee)>,
-    /// The method receivers whose reference the checker changed.
-    pub(crate) receivers: Vec<(ValueUseKey, ReceiverCoercion)>,
-    /// Conformances selected since the innermost open value use began.
+    pub(crate) receiver_coercions: Vec<(ValueUseKey, ReceiverCoercion)>,
     pub(crate) selected_witnesses: Vec<ConformanceWitness>,
-    /// Each `if let` with no `else`, with the unit value it produces when its pattern does not match.
     pub(crate) implicit_units: Vec<(ExpressionId, ExpressionId)>,
-    /// Each binary expression with an operand that converts to the type of the other operand.
     pub(crate) operand_conversions: Vec<(ExpressionId, OperandConversion)>,
     pub(crate) struct_literals: Vec<(ExpressionId, CheckedStructLiteral)>,
     pub(crate) field_selections: Vec<(FieldKey, FieldSelection)>,
@@ -27,7 +22,7 @@ impl ValueUseObligations {
     pub(super) fn merge(&mut self, other: Self) {
         self.uses.extend(other.uses);
         self.callees.extend(other.callees);
-        self.receivers.extend(other.receivers);
+        self.receiver_coercions.extend(other.receiver_coercions);
         self.selected_witnesses.extend(other.selected_witnesses);
         self.implicit_units.extend(other.implicit_units);
         self.operand_conversions.extend(other.operand_conversions);
@@ -72,32 +67,31 @@ pub(crate) struct ValueUseObligation {
     pub(crate) key: ValueUseKey,
     pub(crate) source: Option<Type>,
     pub(crate) slot: Type,
-    /// The conformances that the checker selected while it accepted this value.
     pub(crate) witnesses: Vec<ConformanceWitness>,
 }
 
 #[derive(Debug, Default)]
-pub struct DeferredChecks {
-    pub generic_calls: Vec<GenericCallCheck>,
+pub struct PackageObligations {
+    pub generic_calls: Vec<GenericCallObligation>,
     pub generic_bounds: Vec<GenericBoundObligation>,
-    pub empty_collections: Vec<EmptyCollectionCheck>,
-    pub empty_literals: Vec<EmptyLiteralCheck>,
-    pub slice_makes: Vec<SliceMakeCheck>,
+    pub empty_collections: Vec<EmptyCollectionObligation>,
+    pub empty_slice_literals: Vec<EmptySliceLiteralObligation>,
+    pub slice_makes: Vec<SliceMakeObligation>,
 }
 
-impl DeferredChecks {
+impl PackageObligations {
     pub(super) fn merge(&mut self, other: Self) {
         let Self {
             generic_calls,
             generic_bounds,
             empty_collections,
-            empty_literals,
+            empty_slice_literals,
             slice_makes,
         } = other;
         self.generic_calls.extend(generic_calls);
         self.generic_bounds.extend(generic_bounds);
         self.empty_collections.extend(empty_collections);
-        self.empty_literals.extend(empty_literals);
+        self.empty_slice_literals.extend(empty_slice_literals);
         self.slice_makes.extend(slice_makes);
     }
 
@@ -106,7 +100,7 @@ impl DeferredChecks {
             generic_calls,
             generic_bounds,
             empty_collections,
-            empty_literals,
+            empty_slice_literals,
             slice_makes,
         } = self;
         for check in generic_calls {
@@ -138,7 +132,7 @@ impl DeferredChecks {
         for check in empty_collections {
             visit(&mut check.ty);
         }
-        for check in empty_literals {
+        for check in empty_slice_literals {
             visit(&mut check.ty);
         }
         for check in slice_makes {
@@ -148,12 +142,9 @@ impl DeferredChecks {
 }
 
 #[derive(Debug, Clone)]
-pub struct GenericCallCheck {
-    /// A type that must be fully resolved once inference finishes; if it still has
-    /// unbound type variables, the call's generic parameter couldn't be inferred.
+pub struct GenericCallObligation {
     pub ty: Type,
     pub span: Span,
-    /// Qualifies `ty`'s variable ids, which are unique only per inference context.
     pub package_id: String,
 }
 
@@ -186,32 +177,30 @@ pub enum GenericBoundOrigin {
 }
 
 #[derive(Debug, Clone)]
-pub struct EmptyCollectionCheck {
+pub struct EmptyCollectionObligation {
     pub name: String,
     pub ty: Type,
     pub span: Span,
     pub package_id: String,
 }
 
-/// An empty slice literal, rejected if its element type stays unbound.
 #[derive(Debug, Clone)]
-pub struct EmptyLiteralCheck {
+pub struct EmptySliceLiteralObligation {
     pub ty: Type,
     pub span: Span,
     pub package_id: String,
 }
 
 #[derive(Debug, Clone)]
-pub struct SliceMakeCheck {
+pub struct SliceMakeObligation {
     pub ty: Type,
     pub span: Span,
     pub package_id: String,
-    /// Recorded here because the check runs after inference, out of scope.
     pub param_bounds: Vec<(EcoString, Vec<Type>)>,
 }
 
 #[derive(Debug, Clone)]
-pub struct StatementTailCheck {
+pub struct StatementTailObligation {
     pub expected_ty: Type,
     pub span: Span,
 }

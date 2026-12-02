@@ -4,13 +4,13 @@ pub(crate) mod scopes;
 pub(crate) mod state;
 pub(crate) mod type_env;
 
-use crate::model::store::PackageMetadataMut;
+use crate::model::store::PackageContentsMut;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 
 use crate::model::facts::{BindingIdAllocator, Facts};
 use crate::model::store::Store;
-use crate::types::comparability::BuiltinBound;
+use crate::types::comparability::{BuiltinBound, interface_bound_guarantees_equals};
 use diagnostics::LocalSink;
 use ecow::EcoString;
 use scopes::Scopes;
@@ -34,7 +34,7 @@ impl TaskState {
             .collect()
     }
 
-    pub(crate) fn is_d_lis(&self, store: &Store) -> bool {
+    pub(crate) fn in_typedef_file(&self, store: &Store) -> bool {
         let Some(file_id) = self.cursor.file_id() else {
             return false;
         };
@@ -46,17 +46,13 @@ impl TaskState {
         package.is_typedef(file_id)
     }
 
-    pub(crate) fn is_lis(&self, store: &Store) -> bool {
-        !self.is_d_lis(store)
-    }
-
     pub(crate) fn current_package<'a>(&self, store: &'a Store) -> &'a Package {
         store
             .get_package(self.cursor.package_id())
             .expect("current package must exist in store")
     }
 
-    pub(crate) fn current_package_mut<'a>(&self, store: &'a mut Store) -> PackageMetadataMut<'a> {
+    pub(crate) fn current_package_mut<'a>(&self, store: &'a mut Store) -> PackageContentsMut<'a> {
         store
             .edit_package(self.cursor.package_id())
             .expect("current package must exist in store")
@@ -66,17 +62,17 @@ impl TaskState {
         Symbol::from_parts(self.cursor.package_id(), name)
     }
 
-    pub(crate) fn put_in_scope(&mut self, generics: &[Generic]) {
+    pub(crate) fn put_type_parameters_in_scope(&mut self, generics: &[Generic]) {
         for generic in generics {
             self.scopes.insert_type_param(&generic.name, generic.span);
         }
     }
 
-    pub(crate) fn record_generic_bound(&mut self, parameter: &str, bound: Type) {
-        self.scopes.insert_trait_bound(parameter, bound);
+    pub(crate) fn put_parameter_bound_in_scope(&mut self, parameter: &str, bound: Type) {
+        self.scopes.insert_parameter_bound(parameter, bound);
     }
 
-    pub(crate) fn parameter_satisfies_bound(&self, parameter: &str, target: BuiltinBound) -> bool {
+    pub(crate) fn type_param_satisfies_bound(&self, parameter: &str, target: BuiltinBound) -> bool {
         self.scopes
             .bounds_on_param(parameter)
             .iter()
@@ -86,6 +82,18 @@ impl TaskState {
                     .get_qualified_id()
                     .and_then(BuiltinBound::from_qualified_id)
                     .is_some_and(|declared| declared.satisfies(target))
+            })
+    }
+
+    pub(crate) fn type_param_is_equatable(&self, store: &Store, parameter: &str) -> bool {
+        if self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable) {
+            return true;
+        }
+        self.scopes
+            .bounds_on_param(parameter)
+            .iter()
+            .any(|bound_ty| {
+                interface_bound_guarantees_equals(store, &bound_ty.resolve_in(&self.env), parameter)
             })
     }
 }

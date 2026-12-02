@@ -21,7 +21,6 @@ pub(crate) fn place_root(expression: &Expression) -> Option<&Expression> {
     }
 }
 
-/// Name of the identifier a place expression is rooted at.
 pub(crate) fn place_root_name(expression: &Expression) -> Option<String> {
     place_root(expression)?.get_var_name()
 }
@@ -293,8 +292,6 @@ fn index_key(expression: &Expression) -> Option<IndexKey> {
     })
 }
 
-/// Reconstructed source text for a place expression. Indexes that are not
-/// literals or identifiers render as `..` placeholders.
 pub(crate) fn render_place(expression: &Expression) -> String {
     let expression = expression.unwrap_parens();
     match expression {

@@ -49,7 +49,7 @@ impl InferCtx<'_> {
         let id = self.fresh_expression_id();
         let ((), witnesses) =
             self.selecting_witnesses(|this| this.check_valid_cast(&source_ty, &target_ty, span));
-        self.record_obligation(
+        self.record_value_use_with_source(
             ValueUseKey::cast_operand(id),
             source_ty.clone(),
             target_ty.clone(),

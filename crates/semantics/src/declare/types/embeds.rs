@@ -33,7 +33,6 @@ fn is_faithful_imported_graph(store: &Store, ty: &Type, seen: &mut FxHashSet<Str
     let Some(definition) = store.get_definition(id.as_str()) else {
         return false;
     };
-    // `#[go(hidden_embed)]` looks flat but hides an embed bindgen could not emit, so it is not faithful.
     if definition.has_hidden_embed() {
         return false;
     }
@@ -64,8 +63,7 @@ fn embed_promotion_target(store: &Store, ty: &Type) -> Type {
     target
 }
 
-// A local tuple struct, newtype, or enum: needs the resolver, so hard-errored for now.
-fn is_deferred_local_target(store: &Store, ty: &Type) -> bool {
+fn is_unsupported_local_target(store: &Store, ty: &Type) -> bool {
     let Type::Nominal { id, .. } = ty else {
         return false;
     };
@@ -104,7 +102,6 @@ pub(super) fn is_pointer_backed_newtype(store: &Store, ty: &Type) -> bool {
         .is_some_and(|underlying| store.is_reference(&underlying))
 }
 
-// Mirror the written type's own visibility: peel storage (`Option`/`Ref`), not aliases.
 pub(super) fn embed_field_visibility(store: &Store, field_ty: &Type) -> Visibility {
     let mut target = field_ty.clone();
     while target.is_option() || target.is_ref() {
@@ -121,7 +118,7 @@ pub(super) fn embed_field_visibility(store: &Store, field_ty: &Type) -> Visibili
 }
 
 impl Declarer<'_> {
-    pub(crate) fn validate_package_embeds(&mut self, store: &Store, package_id: &str) {
+    pub(crate) fn check_package_embeds(&mut self, store: &Store, package_id: &str) {
         let Some(package) = store.get_package(package_id) else {
             return;
         };
@@ -136,12 +133,12 @@ impl Declarer<'_> {
                 continue;
             };
             for field in fields.iter().filter(|f| f.is_embedded()) {
-                self.validate_embed_target(store, &field.ty, field.name_span);
+                self.check_embed_target(store, &field.ty, field.name_span);
             }
         }
     }
 
-    fn validate_embed_target(&mut self, store: &Store, ty: &Type, span: Span) {
+    fn check_embed_target(&mut self, store: &Store, ty: &Type, span: Span) {
         let display = ty.to_string();
         let resolved = store.unaliased(ty).into_type();
 
@@ -168,7 +165,6 @@ impl Declarer<'_> {
                     self.sink
                         .push(diagnostics::embed::nested_ref(&display, span));
                 }
-                // A written `Ref<I>` already reports `ref_of_interface`.
                 Some(inner) if store.is_interface(&inner) => {
                     if !ty.is_ref() {
                         self.sink
@@ -179,7 +175,7 @@ impl Declarer<'_> {
                     self.sink
                         .push(diagnostics::embed::pointer_backed_newtype(&display, span));
                 }
-                Some(inner) if is_deferred_local_target(store, &inner) => {
+                Some(inner) if is_unsupported_local_target(store, &inner) => {
                     self.sink
                         .push(diagnostics::embed::defined_type(&display, span));
                 }
@@ -198,7 +194,7 @@ impl Declarer<'_> {
             return;
         }
 
-        if is_deferred_local_target(store, &resolved) {
+        if is_unsupported_local_target(store, &resolved) {
             self.sink
                 .push(diagnostics::embed::defined_type(&display, span));
             return;

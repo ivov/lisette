@@ -6,21 +6,20 @@ use crate::driver::*;
 use crate::input::path::DisplayPathBase;
 use rayon::prelude::*;
 
-pub(super) struct CacheCandidate {
+pub(super) struct CacheablePackage {
     pub(super) pending: CompiledPendingPackage,
     pub(super) files: Vec<ScannedFile>,
-    pub(super) rewrite_root_import: bool,
+    pub(super) rewrites_root_import: bool,
 }
 
-pub(super) struct CacheKeyContext<'a> {
+pub(super) struct SharedCacheKeyInputs<'a> {
     pub(super) target: stdlib::Target,
-    pub(super) third_party_typedefs: String,
+    pub(super) third_party_typedef_stamp: String,
     pub(super) diagnostic_mode: DiagnosticMode,
     pub(super) go_module: &'a str,
 }
 
-impl<'a> CacheKeyContext<'a> {
-    /// No `..`: a new input is a compile error until the cache key covers it.
+impl<'a> SharedCacheKeyInputs<'a> {
     pub(super) fn of(input: &PackageInferenceInput<'a>) -> Self {
         let PackageInferenceInput {
             order: _,
@@ -38,7 +37,7 @@ impl<'a> CacheKeyContext<'a> {
         } = input;
         Self {
             target: locator.target(),
-            third_party_typedefs: locator.third_party_stamp(),
+            third_party_typedef_stamp: locator.third_party_stamp(),
             diagnostic_mode: DiagnosticMode::new(*compile_phase, *project_kind),
             go_module: *go_module,
         }
@@ -48,9 +47,9 @@ impl<'a> CacheKeyContext<'a> {
 pub(super) struct CachedArtifact {
     pub(super) pending: CompiledPendingPackage,
     pub(super) stamp: Option<u64>,
-    pub(super) go_method_context: u64,
+    pub(super) go_method_check_hash: u64,
     pub(super) outputs_exist: bool,
-    pub(super) rewrite_root_import: bool,
+    pub(super) rewrites_root_import: bool,
 }
 
 #[derive(Default)]
@@ -61,14 +60,13 @@ pub(super) struct CacheLoad {
     pub(super) artifacts: Vec<CachedArtifact>,
 }
 
-/// Merges cache hits into the store and returns the misses, still unparsed.
-pub(super) fn load_cache_candidates(
+pub(super) fn load_cacheable_packages(
     store: &mut Store,
-    candidates: Vec<CacheCandidate>,
+    candidates: Vec<CacheablePackage>,
     project_root: &Path,
     target: stdlib::Target,
 ) -> CacheLoad {
-    let load = |c: &CacheCandidate| {
+    let load = |c: &CacheablePackage| {
         let compiled = &c.pending.package;
         try_load_cache(compiled, project_root, target)
     };
@@ -84,7 +82,7 @@ pub(super) fn load_cache_candidates(
         let Some(mut interface) = interface else {
             result.missed.push(UnparsedPackage {
                 files: candidate.files,
-                rewrite_root_import: candidate.rewrite_root_import,
+                rewrites_root_import: candidate.rewrites_root_import,
                 pending: PendingPackage::Compiled(candidate.pending),
             });
             continue;
@@ -96,13 +94,13 @@ pub(super) fn load_cache_candidates(
         let package_id = candidate.pending.package.package_id.clone();
         result.artifacts.push(CachedArtifact {
             stamp: interface.emit_stamp,
-            go_method_context: interface.go_method_context,
+            go_method_check_hash: interface.go_method_check_hash,
             outputs_exist: all_go_outputs_exist(
                 &candidate.pending.package.package_id,
                 &interface.files,
                 project_root,
             ),
-            rewrite_root_import: candidate.rewrite_root_import,
+            rewrites_root_import: candidate.rewrites_root_import,
             pending: candidate.pending,
         });
         build_jobs.push(CacheBuildJob {

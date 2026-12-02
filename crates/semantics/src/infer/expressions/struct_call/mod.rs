@@ -15,14 +15,13 @@ use syntax::program::{
 use syntax::types::{SubstitutionMap, Type, substitute};
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::expressions::permission::{ConstructionGrant, MissingSupply};
+use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSource};
 use crate::model::store::Store;
 
 mod fields;
 mod variants;
 
-/// Inputs to `infer_structish_fields` shared between struct and enum-variant literals.
-struct StructishCtx<'a, F> {
+struct LiteralFields<'a, F> {
     field_assignments: &'a [StructFieldAssignment],
     target_ty: &'a Type,
     owner_name: &'a str,
@@ -96,8 +95,6 @@ impl InferCtx<'_> {
             return self.infer_struct_call_for_struct(literal, resolved, expected_ty);
         }
 
-        // Opaque types (e.g., Go's sync.WaitGroup) can be zero-value instantiated
-        // with T{} even though they have no struct definition.
         if let Some(qualified_name) = self.lookup_qualified_name(store, &literal.name)
             && let Some(qualified_name) = store.unaliased_name(&qualified_name)
             && let Some(Definition {
@@ -217,7 +214,6 @@ impl InferCtx<'_> {
         })
     }
 
-    /// Resolve a `type Alias = Struct` name to its underlying struct.
     fn as_alias_struct(&self, store: &Store, name: &str) -> Option<ResolvedStruct> {
         let qualified_name = self.lookup_qualified_name(store, name)?;
         let Definition {
@@ -250,7 +246,6 @@ impl InferCtx<'_> {
         let struct_ty = struct_ty.clone();
         let struct_fields = struct_fields.clone();
         let struct_id_str: EcoString = struct_id.into();
-        // Deliberately None for a `Type::Forall` alias.
         let alias_underlying = if matches!(&alias_ty, Type::Forall { .. }) {
             None
         } else {
@@ -291,7 +286,7 @@ impl InferCtx<'_> {
             self.unify(&struct_call_ty, &underlying, &span);
         }
 
-        let peeled_expected = self.peel_resolved(expected_ty);
+        let peeled_expected = self.unaliased_resolved(expected_ty);
         if relate::same_definition(&peeled_expected, &struct_call_ty)
             && !store.contains_unknown(&peeled_expected)
         {
@@ -324,8 +319,8 @@ impl InferCtx<'_> {
         }
 
         let declared = index_by_name(struct_fields.as_slice(), |f| f.name.as_str());
-        let (new_field_assignments, matched_fields) = self.infer_structish_fields(
-            StructishCtx {
+        let (new_field_assignments, matched_fields) = self.infer_literal_fields(
+            LiteralFields {
                 field_assignments: &field_assignments,
                 target_ty: &struct_call_ty,
                 owner_name: &struct_name,
@@ -356,7 +351,7 @@ impl InferCtx<'_> {
                 &struct_name,
                 struct_fields
                     .iter()
-                    .filter(|f| !(is_go_imported && zero::hidden_embed_field(f)))
+                    .filter(|f| !(is_go_imported && zero::is_hidden_embed_field(f)))
                     .map(|f| (&f.name, &f.ty)),
                 &matched_fields,
                 &map,
@@ -403,20 +398,20 @@ impl InferCtx<'_> {
             &new_field_assignments,
         );
 
-        let grant = self.construction_grants_write(
+        let grant = self.construction_grant(
             struct_fields.iter().map(|f| (&f.name, &f.ty)),
             &new_field_assignments,
             &new_spread,
         );
-        let struct_call_ty = if self.record_construction_grant(span, grant) {
+        let struct_call_ty = if self.apply_construction_grant(span, grant) {
             struct_call_ty.make_writable()
         } else {
             struct_call_ty
         };
 
-        let final_expected = self.peel_resolved(expected_ty);
+        let final_expected = self.unaliased_resolved(expected_ty);
         self.unify(&final_expected, &struct_call_ty, &span);
-        self.record_construction_context(&struct_call_ty, &declared_ty, span);
+        self.mark_construction_typed_by_context(&struct_call_ty, &declared_ty, span);
 
         let id = self.fresh_expression_id();
         self.record_struct_literal(
@@ -439,7 +434,6 @@ impl InferCtx<'_> {
         }
     }
 
-    /// Keeps `lint.unnecessary_mut` quiet on values feeding `mut`-declared fields.
     fn mark_writable_initializer_uses<'f>(
         &mut self,
         mut_field_names: impl Iterator<Item = &'f EcoString>,
@@ -456,16 +450,16 @@ impl InferCtx<'_> {
         }
     }
 
-    fn construction_grants_write<'f>(
+    fn construction_grant<'f>(
         &self,
         fields: impl Iterator<Item = (&'f EcoString, &'f Type)>,
         assignments: &[StructFieldAssignment],
         spread: &StructSpread,
     ) -> ConstructionGrant {
         let missing = match spread {
-            StructSpread::Autofill { .. } => MissingSupply::Zero,
-            StructSpread::From(base) => MissingSupply::Spread(base),
-            StructSpread::None => MissingSupply::Absent,
+            StructSpread::Autofill { .. } => MissingFieldSource::Zero,
+            StructSpread::From(base) => MissingFieldSource::Spread(base),
+            StructSpread::None => MissingFieldSource::Absent,
         };
         let assignments = index_by_name(assignments, |a| a.name.as_str());
         self.components_grant_write(

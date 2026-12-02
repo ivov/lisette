@@ -94,7 +94,6 @@ const HEADER_LENGTH_SIZE: usize = size_of::<u64>();
 pub struct GoPackageCache {
     pub definitions: FxHashMap<String, CachedDefinition>,
     unsupported_go_symbols: FxHashMap<String, String>,
-    /// Go package imports (e.g., `["go:io", "go:sync"]`).
     go_imports: Vec<String>,
 }
 
@@ -126,7 +125,6 @@ pub(crate) fn save_go_stdlib_cache(
         return;
     };
 
-    // Go definitions don't reference files, so file_id_to_index is always empty.
     let empty_file_map = FxHashMap::default();
     let mut encoded: Vec<(&str, Vec<u8>)> = Vec::with_capacity(go_package_ids.len());
     for package_id in go_package_ids {
@@ -181,7 +179,6 @@ pub(crate) fn save_go_stdlib_cache(
     }
 }
 
-/// Load a Go package and its transitive deps from cache, recursively.
 pub(crate) fn load_cached_go_package(
     store: &mut Store,
     package_id: &str,
@@ -196,19 +193,17 @@ pub(crate) fn load_cached_go_package(
         return;
     };
 
-    // Presence is the recursion guard as well as the canonical loaded-package fact.
     store.add_package(package_id);
 
-    // Load transitive deps first
     let imports = cached.go_imports.clone();
     for dep in &imports {
         load_cached_go_package(store, dep, cache, target);
     }
 
-    register_cached_go_package(store, package_id, &cached, target);
+    declare_cached_go_package(store, package_id, &cached, target);
 }
 
-fn register_cached_go_package(
+fn declare_cached_go_package(
     store: &mut Store,
     package_id: &str,
     cached: &GoPackageCache,
@@ -225,8 +220,6 @@ fn register_cached_go_package(
             .insert(package_id.to_string(), pkg_name.to_string());
     }
 
-    // Register the typedef File and its on-disk path so go-to-definition can
-    // navigate. The files are written by the LSP at startup.
     let owned_file_id;
     let mut file_ids: &[u32] = &[];
     if let (Some(go_pkg), Some(source)) = (go_pkg, source) {
@@ -255,7 +248,6 @@ fn register_cached_go_package(
     );
 }
 
-/// Extract Go imports from a package's `.d.lis` source without parsing.
 fn get_go_imports_from_source(package_id: &str, target: Target) -> Vec<String> {
     let Some(go_pkg) = strip_go_prefix(package_id) else {
         return vec![];

@@ -1,5 +1,5 @@
 use crate::infer::expressions::operators::literals::{
-    LiteralKind, is_integer_literal_operand, is_literal_operand, is_numeric_literal,
+    LiteralKind, is_integer_literal_operand, is_numeric_constant_operand, is_numeric_literal,
     literal_can_adapt_to, operand_literal_kind, scaled_imaginary,
 };
 use crate::infer::expressions::operators::numeric::{
@@ -75,7 +75,7 @@ impl InferCtx<'_> {
             let checked =
                 self.with_value_context(|this| this.check_reference(operand, reference_span));
             if let ReferenceKind::Fresh(_) = checked.kind {
-                let value = self.finish_reference_value(checked);
+                let value = self.take_reference_operand(checked);
                 self.unify(expected_ty, &value.get_type(), &span);
                 return value;
             }
@@ -93,7 +93,6 @@ impl InferCtx<'_> {
                 {
                     let is_literal = is_numeric_literal(&new_expression);
                     if !self.is_inside_constant_expression() {
-                        // A Lisette rule, so a newtype such as `fs.FileMode` stays exempt.
                         let unsigned = self
                             .store
                             .unaliased(&resolved)
@@ -189,7 +188,7 @@ impl InferCtx<'_> {
         if matches!(*left_operand, Expression::Binary { .. }) {
             let mut stack = vec![(operator, right_operand, span)];
             let mut current = *left_operand;
-            while !is_literal_operand(&current)
+            while !is_numeric_constant_operand(&current)
                 && let Expression::Binary {
                     operator: op,
                     left,
@@ -201,14 +200,15 @@ impl InferCtx<'_> {
                 stack.push((op, right, s));
                 current = *left;
             }
-            let mut left = if is_literal_operand(&current) {
+            let mut left = if is_numeric_constant_operand(&current) {
                 let (op, right, s) = stack.pop().expect("a chain has an operation");
                 let result_ty = if stack.is_empty() {
                     expected_ty.clone()
                 } else {
                     self.new_type_var()
                 };
-                let inferred = self.infer_binary_impl(op, Box::new(current), right, &result_ty, s);
+                let inferred =
+                    self.infer_single_binary(op, Box::new(current), right, &result_ty, s);
                 if !stack.is_empty() {
                     self.record_value_use(&inferred, &result_ty, Vec::new());
                 }
@@ -232,11 +232,9 @@ impl InferCtx<'_> {
             return left.expression;
         }
 
-        self.infer_binary_impl(operator, left_operand, right_operand, expected_ty, span)
+        self.infer_single_binary(operator, left_operand, right_operand, expected_ty, span)
     }
 
-    /// Infer a binary expression where the left operand is already inferred.
-    /// Returns the inferred expression and its result type.
     pub(super) fn infer_binary_with_left(
         &mut self,
         operator: BinaryOperator,
@@ -264,7 +262,7 @@ impl InferCtx<'_> {
         self.finish_binary(operator, left, right, expected_ty, span)
     }
 
-    fn infer_binary_impl(
+    fn infer_single_binary(
         &mut self,
         operator: BinaryOperator,
         left_operand: Box<Expression>,
@@ -291,13 +289,6 @@ impl InferCtx<'_> {
                 .expression;
         }
 
-        // Check for numeric literals before inference so we can propagate
-        // type information from the non-literal operand to the literal.
-        // This enables coercion like `b == 0` where b: float64 → 0 becomes float64.
-        //
-        // Integer literals adapt when the target `is_numeric()` (int, float, etc.).
-        // Float literals adapt when the target is a float or complex type, and
-        // imaginary literals adapt only when the target is a complex type.
         let left_literal_kind = operand_literal_kind(operator, &left_operand);
         let right_literal_kind = operand_literal_kind(operator, &right_operand);
         let is_left_literal = !matches!(left_literal_kind, LiteralKind::None);
@@ -305,8 +296,6 @@ impl InferCtx<'_> {
 
         let (new_left_operand, new_right_operand) = self.with_value_context(|s| {
             if is_left_literal && !is_right_literal {
-                // Infer the non-literal (right) first so its resolved type
-                // can guide the literal's type adaptation.
                 let right = s.infer_expression(*right_operand, &right_operand_ty);
                 let right_resolved = right_operand_ty.resolve_in(&s.env);
                 if literal_can_adapt_to(&left_literal_kind, &right_resolved, self.store) {
@@ -349,7 +338,7 @@ impl InferCtx<'_> {
         }
 
         let checkpoint = self.sink.checkpoint();
-        let (expression_ty, conversion) = self.resolve_binary_type(
+        let (expression_ty, conversion) = self.infer_binary_result_type(
             &operator,
             BinaryOperands {
                 left: BinaryOperand {
@@ -367,7 +356,7 @@ impl InferCtx<'_> {
         );
         let reported = self.sink.error_since(&checkpoint);
         let expression_ty = if let Some(reported) = reported {
-            self.facts.add_type_error_span(span);
+            self.facts.add_rejected_binary_span(span);
             Type::Error(reported)
         } else {
             expression_ty
@@ -392,8 +381,7 @@ impl InferCtx<'_> {
         InferredOperand::new(expression, expression_ty)
     }
 
-    /// Resolve the result type of a binary operation given already-inferred operand types, with the operand that converts to the type of the other.
-    fn resolve_binary_type(
+    fn infer_binary_result_type(
         &mut self,
         operator: &BinaryOperator,
         operands: BinaryOperands<'_>,
@@ -410,13 +398,12 @@ impl InferCtx<'_> {
         let mut conversion = None;
         let ty = match operator {
             Equal | NotEqual => {
-                if !self.report_named_type_boundary(
+                if !self.report_named_type_mismatch(
                     &resolved_left_operand,
                     &resolved_right_operand,
                     span,
                 ) {
-                    if self.numerically_compatible(&resolved_left_operand, &resolved_right_operand)
-                    {
+                    if self.share_numeric_alias(&resolved_left_operand, &resolved_right_operand) {
                         conversion = self.plain_operand_conversion(
                             &resolved_left_operand,
                             &resolved_right_operand,
@@ -435,14 +422,14 @@ impl InferCtx<'_> {
                     &left_operand_ty.resolve_in(&self.env),
                     &right_operand_ty.resolve_in(&self.env),
                 );
-                if self.ensure_comparable(left_operand_ty, left_span, operands_match) {
-                    self.ensure_comparable(right_operand_ty, right_span, operands_match);
+                if self.check_comparable(left_operand_ty, left_span, operands_match) {
+                    self.check_comparable(right_operand_ty, right_span, operands_match);
                 }
                 Type::bool()
             }
 
             And | Or => {
-                if self.report_named_type_boundary(
+                if self.report_named_type_mismatch(
                     &resolved_left_operand,
                     &resolved_right_operand,
                     span,
@@ -464,7 +451,7 @@ impl InferCtx<'_> {
             }
 
             LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual => {
-                if self.report_named_type_boundary(
+                if self.report_named_type_mismatch(
                     &resolved_left_operand,
                     &resolved_right_operand,
                     span,
@@ -472,7 +459,7 @@ impl InferCtx<'_> {
                     return (Type::bool(), None);
                 }
 
-                if self.numerically_compatible(&resolved_left_operand, &resolved_right_operand)
+                if self.share_numeric_alias(&resolved_left_operand, &resolved_right_operand)
                     && self.store.is_orderable(&resolved_left_operand)
                     && self.store.is_orderable(&resolved_right_operand)
                 {
@@ -489,7 +476,7 @@ impl InferCtx<'_> {
                         );
                     });
                     if !mismatched {
-                        self.ensure_orderable(left_operand_ty, left_span);
+                        self.check_orderable_operand(left_operand_ty, left_span);
                     }
                     Type::bool()
                 }
@@ -504,7 +491,7 @@ impl InferCtx<'_> {
                 ) {
                     conversion = converts;
                     result_ty
-                } else if self.report_named_type_boundary(
+                } else if self.report_named_type_mismatch(
                     &resolved_left_operand,
                     &resolved_right_operand,
                     span,
@@ -516,18 +503,18 @@ impl InferCtx<'_> {
                     };
                     let ordered_parameter = same_operand_types
                         && matches!(&resolved_left_operand, Type::Parameter(name)
-                            if self.parameter_satisfies_bound(name, BuiltinBound::Ordered));
+                            if self.type_param_satisfies_bound(name, BuiltinBound::Ordered));
                     let numeric_ok = if ordered_parameter {
                         true
                     } else if !is_string_like(&resolved_left_operand)
                         && !is_string_like(&resolved_right_operand)
                     {
                         let left_ok =
-                            self.ensure_numeric_for_binary(operator, left_operand_ty, left_span);
+                            self.check_numeric_operand(operator, left_operand_ty, left_span);
                         if same_operand_types {
                             left_ok
                         } else {
-                            self.ensure_numeric_for_binary(operator, right_operand_ty, right_span)
+                            self.check_numeric_operand(operator, right_operand_ty, right_span)
                                 && left_ok
                         }
                     } else {
@@ -580,12 +567,11 @@ impl InferCtx<'_> {
                         SimpleKind::Complex128
                     })
                 } else {
-                    let left_ok =
-                        self.ensure_numeric_for_binary(operator, left_operand_ty, left_span);
+                    let left_ok = self.check_numeric_operand(operator, left_operand_ty, left_span);
                     let right_ok = if same_operand_types {
                         left_ok
                     } else {
-                        self.ensure_numeric_for_binary(operator, right_operand_ty, right_span)
+                        self.check_numeric_operand(operator, right_operand_ty, right_span)
                     };
                     if left_ok && right_ok {
                         self.unify_binary_operands(
@@ -609,12 +595,11 @@ impl InferCtx<'_> {
                     conversion = converts;
                     result_ty
                 } else {
-                    let left_ok =
-                        self.ensure_integer_for_binary(operator, left_operand_ty, left_span);
+                    let left_ok = self.check_integer_operand(operator, left_operand_ty, left_span);
                     let right_ok = if same_operand_types {
                         left_ok
                     } else {
-                        self.ensure_integer_for_binary(operator, right_operand_ty, right_span)
+                        self.check_integer_operand(operator, right_operand_ty, right_span)
                     };
                     if left_ok && right_ok {
                         self.unify_binary_operands(
@@ -629,8 +614,8 @@ impl InferCtx<'_> {
             }
 
             ShiftLeft | ShiftRight => {
-                self.ensure_integer_for_binary(operator, left_operand_ty, left_span);
-                self.ensure_integer_for_binary(operator, right_operand_ty, right_span);
+                self.check_integer_operand(operator, left_operand_ty, left_span);
+                self.check_integer_operand(operator, right_operand_ty, right_span);
                 left_operand_ty.clone()
             }
 

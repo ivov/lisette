@@ -63,7 +63,7 @@ pub(super) fn unwrap_scoped_terminal_else(
 ) {
     let mut skipped = 0;
     let mut candidates = count_scoped_terminal_else(statements);
-    let mut original: Option<Resolution> = None;
+    let mut original: Option<SelectorResolution> = None;
     'candidates: loop {
         if skipped >= candidates {
             return;
@@ -75,17 +75,17 @@ pub(super) fn unwrap_scoped_terminal_else(
         };
 
         let baseline = if flips {
-            Resolution::of(&mut flipped, parameters)
+            SelectorResolution::of(&mut flipped, parameters)
         } else {
             original
-                .get_or_insert_with(|| Resolution::of(statements, parameters))
+                .get_or_insert_with(|| SelectorResolution::of(statements, parameters))
                 .clone()
         };
 
         for hoist in [false, true] {
             let mut rewritten = statements.clone();
             rewrite_nth_scoped_terminal_else(&mut rewritten, skipped, Rewrite::Inline { hoist });
-            if Resolution::of(&mut rewritten, parameters) == baseline {
+            if SelectorResolution::of(&mut rewritten, parameters) == baseline {
                 *statements = rewritten;
                 candidates = count_scoped_terminal_else(statements);
                 original = None;
@@ -321,7 +321,7 @@ fn take_terminal_else(plan: &mut IfPlan) -> LoweredBlock {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-struct Resolution {
+struct SelectorResolution {
     reads: Vec<Option<usize>>,
     reuses: Vec<usize>,
 }
@@ -329,15 +329,15 @@ struct Resolution {
 struct Resolve {
     frames: ScopeStack<FxHashMap<String, usize>>,
     bindings: usize,
-    resolution: Resolution,
+    resolution: SelectorResolution,
 }
 
-impl Resolution {
+impl SelectorResolution {
     fn of(statements: &mut Vec<Statement>, parameters: &[GoIdentifier]) -> Self {
         let mut resolve = Resolve {
             frames: ScopeStack::new(FxHashMap::default()),
             bindings: 0,
-            resolution: Resolution {
+            resolution: SelectorResolution {
                 reads: Vec::new(),
                 reuses: Vec::new(),
             },

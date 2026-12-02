@@ -42,7 +42,7 @@ impl InferCtx<'_> {
             ty
         } else if let Some(value_ty) = self.lookup_type(store, &identifier) {
             if matches!(self.instantiate(&value_ty).0, Type::Error(_)) {
-                return self.rejected_pattern(span);
+                return self.reject_pattern(span);
             }
             let Some(ty) =
                 self.resolve_pattern_constructor(&identifier, &expected_ty, is_bare_name)
@@ -76,7 +76,7 @@ impl InferCtx<'_> {
             other => (other, vec![]),
         };
 
-        let unify_expected = self.peel_resolved(&expected_ty);
+        let unify_expected = self.unaliased_resolved(&expected_ty);
         self.unify(&unify_expected.shallow_demoted(), &pattern_ty, &span);
 
         let new_fields: Vec<_> = fields
@@ -85,7 +85,7 @@ impl InferCtx<'_> {
             .map(|(i, f)| {
                 let param_ty = params
                     .get(i)
-                    .map(|param| self.granted_component_type(&param.ty, &unify_expected))
+                    .map(|param| self.component_type_through_owner(&param.ty, &unify_expected))
                     .unwrap_or_else(|| {
                         Type::Error(
                             self.sink
@@ -128,7 +128,7 @@ impl InferCtx<'_> {
                     variant_name: identifier.clone(),
                 }
             }
-            _ => return self.rejected_pattern(span),
+            _ => return self.reject_pattern(span),
         };
 
         if let ConstructorPatternResolution::EnumVariant {
@@ -200,11 +200,9 @@ impl InferCtx<'_> {
 
     fn resolve_variant_type(&self, identifier: &str, expected_ty: &Type) -> Option<Type> {
         let store = self.store;
-        // A bare name is a variant of the scrutinee's enum, if any.
         if !identifier.contains('.') {
             return self.resolve_bare_variant_type(identifier, expected_ty);
         }
-        // A qualified name is a variant when it is an enum's own nested member.
         let qualified = self.lookup_qualified_name(store, identifier)?;
         let (parent, variant_name) = qualified.rsplit_once('.')?;
         let variant = store.variant_of(parent, variant_name)?;
@@ -234,11 +232,11 @@ impl InferCtx<'_> {
             self.infer_pattern_inner(field.clone(), error_ty.clone(), kind, false);
         }
         if self.may_name_uninferred_export(self.store, identifier) {
-            return self.rejected_pattern(span);
+            return self.reject_pattern(span);
         }
         if let Some(error) = self.unsupported_go_name_error(self.store, identifier, span) {
             self.sink.push(error);
-            return self.rejected_pattern(span);
+            return self.reject_pattern(span);
         }
 
         let resolved_ty = expected_ty.resolve_in(&self.env);
@@ -253,7 +251,7 @@ impl InferCtx<'_> {
             self.sink
                 .push(diagnostics::infer::uppercase_binding(span, identifier));
         } else {
-            let enum_info = self.get_enum_variant_info(expected_ty);
+            let enum_info = self.enum_name_and_variants(expected_ty);
             self.sink
                 .push(diagnostics::infer::enum_variant_constructor_not_found(
                     span,
@@ -263,10 +261,10 @@ impl InferCtx<'_> {
                     kind.is_match_arm(),
                 ));
         }
-        self.rejected_pattern(span)
+        self.reject_pattern(span)
     }
 
-    pub(super) fn variant_shape_diagnostic(
+    pub(super) fn struct_pattern_on_variant_diagnostic(
         &self,
         identifier: &str,
         fields: &[StructFieldPattern],
@@ -283,7 +281,7 @@ impl InferCtx<'_> {
         let variant = self.store.variant_of(id.as_str(), variant_name)?;
         let name_span = Span::new(span.file_id, span.byte_offset, identifier.len() as u32);
         if variant.fields.is_struct() {
-            let enum_info = self.get_enum_variant_info(expected_ty);
+            let enum_info = self.enum_name_and_variants(expected_ty);
             return Some(diagnostics::infer::enum_variant_constructor_not_found(
                 name_span,
                 enum_info.as_ref().map(|(n, v)| (n.as_str(), v.as_slice())),
@@ -326,7 +324,7 @@ impl InferCtx<'_> {
         })
     }
 
-    fn get_enum_variant_info(&self, ty: &Type) -> Option<(String, Vec<String>)> {
+    fn enum_name_and_variants(&self, ty: &Type) -> Option<(String, Vec<String>)> {
         let store = self.store;
         let resolved = ty.resolve_in(&self.env);
         let Type::Nominal { id: display_id, .. } = &resolved else {
@@ -361,11 +359,6 @@ impl InferCtx<'_> {
         simple.to_string()
     }
 
-    /// Tries to resolve an identifier like `api.UIEvent.Click` through a type alias.
-    ///
-    /// Returns the variant constructor type and the variant name if successful.
-    /// For tuple variants, returns the function type (e.g., `fn(string) -> Event`).
-    /// For unit variants, returns the enum type directly.
     fn try_resolve_type_alias_variant(&self, identifier: &str) -> Option<(Type, String)> {
         let store = self.store;
         let (type_part, variant_name) = identifier.rsplit_once('.')?;
@@ -394,7 +387,7 @@ impl InferCtx<'_> {
 
     fn peel_to_enum(&self, ty: &Type) -> Option<Type> {
         let store = self.store;
-        let resolved = self.peel_resolved(ty);
+        let resolved = self.unaliased_resolved(ty);
         match &resolved {
             Type::Nominal { id, .. } if store.variants_of(id.as_str()).is_some() => Some(resolved),
             _ => None,
@@ -422,7 +415,6 @@ impl InferCtx<'_> {
         variant.fields.is_empty().then(|| resolved.clone())
     }
 
-    /// Tries to infer an enum struct variant pattern like `Move { x, y }`.
     pub(super) fn try_infer_enum_struct_variant(
         &mut self,
         pattern: &Pattern,
@@ -468,7 +460,7 @@ impl InferCtx<'_> {
             _ => return None,
         };
 
-        let unify_expected = self.peel_resolved(expected_ty);
+        let unify_expected = self.unaliased_resolved(expected_ty);
         self.unify(&unify_expected.shallow_demoted(), &pattern_ty, span);
 
         let resolved_ty = pattern_ty.resolve_in(&self.env);
@@ -500,7 +492,7 @@ impl InferCtx<'_> {
                     &pattern_ty,
                 );
                 Some(substitute(
-                    &this.granted_component_type(&definition.ty, &unify_expected),
+                    &this.component_type_through_owner(&definition.ty, &unify_expected),
                     &map,
                 ))
             },

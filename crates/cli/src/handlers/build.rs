@@ -22,7 +22,7 @@ use lisette::pipeline::{
 use semantics::cache;
 use semantics::loader;
 use semantics::loader::{
-    EXTERNAL_TESTS_DIR, ExternalTestFileIssue, ROOT_IMPORT, external_test_file_issue,
+    EXTERNAL_TESTS_DIR, ExternalTestFileRejection, ROOT_IMPORT, external_test_file_rejection,
     is_production_package_file,
 };
 use semantics::store::ENTRY_PACKAGE_ID;
@@ -934,10 +934,10 @@ pub(super) fn resolve_project_layout(project_path: &Path) -> Option<ProjectLayou
             .ok()?
             .to_string_lossy()
             .into_owned();
-        external_test_file_issue(&rel).map(|issue| (rel, issue))
+        external_test_file_rejection(&rel).map(|issue| (rel, issue))
     }) {
         match issue {
-            ExternalTestFileIssue::WrongSuffix => {
+            ExternalTestFileRejection::WrongSuffix => {
                 let stem = rel.strip_suffix("_test.lis").unwrap_or(rel.as_str());
                 cli_error!(
                     "Misnamed test file",
@@ -947,7 +947,7 @@ pub(super) fn resolve_project_layout(project_path: &Path) -> Option<ProjectLayou
                     format!("Rename the file to `{EXTERNAL_TESTS_DIR}/{stem}.test.lis`")
                 );
             }
-            ExternalTestFileIssue::NotATestFile => {
+            ExternalTestFileRejection::NotATestFile => {
                 cli_error!(
                     "Non-test file under `tests/`",
                     format!("`{EXTERNAL_TESTS_DIR}/{rel}` is not a `.test.lis` file"),

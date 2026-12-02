@@ -1,32 +1,20 @@
-//! Binding table for `Type::Var` handles.
-//!
-//! `Type::Var(TypeVarId)` is a handle; the binding (Unbound vs Bound-to-a-Type)
-//! lives here in `entries`, indexed by id. Cloning a `Type` clones just the
-//! handle, so `Type` is a pure value (Clone / Eq / Hash / Serialize friendly)
-//! with no shared mutable state.
-//!
-//! Speculative unification uses checkpoints into one undo log. Nested commits
-//! leave their writes in the parent region; rollback restores slots before
-//! truncating the bound-type pool.
-
 use std::num::NonZeroU32;
 
 use crate::types::comparability::Resolve;
 use syntax::types::FunctionParameter;
 use syntax::types::{Bound, Type, TypeVarId};
 
-/// One-based index into the bound-type pool; `None` in `VarState` means unbound.
 #[derive(Debug, Clone, Copy)]
-struct BindingSlot(NonZeroU32);
+struct BoundIndex(NonZeroU32);
 
-type VarState = Option<BindingSlot>;
+type VariableBinding = Option<BoundIndex>;
 
-const _: () = assert!(size_of::<VarState>() == 4);
+const _: () = assert!(size_of::<VariableBinding>() == 4);
 
 pub struct TypeEnv {
-    entries: Vec<VarState>,
+    entries: Vec<VariableBinding>,
     bound: Vec<Type>,
-    undo: Vec<(TypeVarId, VarState)>,
+    undo: Vec<(TypeVarId, VariableBinding)>,
     speculation_depth: usize,
 }
 
@@ -58,37 +46,35 @@ impl TypeEnv {
         }
     }
 
-    /// Allocate a fresh unbound variable and return its handle.
     pub(crate) fn fresh(&mut self) -> TypeVarId {
         let id = TypeVarId::new(self.entries.len() as u32);
         self.entries.push(None);
         id
     }
 
-    fn slot(id: TypeVarId) -> usize {
+    fn entry_index(id: TypeVarId) -> usize {
         id.index() as usize
     }
 
     pub(crate) fn bind(&mut self, id: TypeVarId, ty: Type) {
-        let slot = Self::slot(id);
-        let index = u32::try_from(self.bound.len()).expect("too many type bindings");
-        let binding = BindingSlot(
-            NonZeroU32::new(index.checked_add(1).expect("too many type bindings"))
+        let entry = Self::entry_index(id);
+        let bound_index = u32::try_from(self.bound.len()).expect("too many type bindings");
+        let binding = BoundIndex(
+            NonZeroU32::new(bound_index.checked_add(1).expect("too many type bindings"))
                 .expect("binding indices start at one"),
         );
         self.bound.push(ty);
-        let old = self.entries[slot].replace(binding);
+        let old = self.entries[entry].replace(binding);
         if self.speculation_depth != 0 {
             self.undo.push((id, old));
         }
     }
 
     fn binding(&self, id: TypeVarId) -> Option<&Type> {
-        self.entries[Self::slot(id)].map(|slot| &self.bound[(slot.0.get() - 1) as usize])
+        self.entries[Self::entry_index(id)]
+            .map(|bound_index| &self.bound[(bound_index.0.get() - 1) as usize])
     }
 
-    /// Follow a `Type::Var` chain one step at a time until we reach either
-    /// an unbound variable or a non-Var type.
     pub(crate) fn shallow_resolve(&self, ty: &Type) -> Type {
         self.chase(ty).clone()
     }
@@ -102,14 +88,10 @@ impl TypeEnv {
         ty
     }
 
-    /// Deep resolve: chase `Type::Var` chains, substitute every bound var with
-    /// its chased value, and recurse into composites. Unbound vars are preserved as-is.
     pub(crate) fn resolve(&self, ty: &Type) -> Type {
         self.resolve_changed(ty).unwrap_or_else(|| ty.clone())
     }
 
-    /// Resolve `ty` in place; skips the clone-and-rebuild when nothing is bound.
-    /// Returns whether anything changed.
     pub(crate) fn resolve_in_place(&self, ty: &mut Type) -> bool {
         if let Some(resolved) = self.resolve_changed(ty) {
             *ty = resolved;
@@ -119,8 +101,6 @@ impl TypeEnv {
         }
     }
 
-    /// Returns `Some` only when resolving `ty` would change it (some bound var
-    /// is reachable), allocating just the changed spine. `None` means unchanged.
     fn resolve_changed(&self, ty: &Type) -> Option<Type> {
         match ty {
             Type::Var { id, .. } => self
@@ -170,7 +150,6 @@ impl TypeEnv {
         }
     }
 
-    /// [`resolve_changed`] over a slice; `Some` only if an element changed.
     fn resolve_slice(&self, items: &[Type]) -> Option<Vec<Type>> {
         map_changed(items, |item| self.resolve_changed(item))
     }
@@ -197,8 +176,6 @@ impl TypeEnv {
         })
     }
 
-    /// Occurs check: does `id` appear anywhere inside `ty` (following Var
-    /// chains but stopping at unbound Vars)?
     pub(crate) fn occurs(&self, id: TypeVarId, ty: &Type) -> bool {
         match ty {
             Type::Var { id: other, .. } => {
@@ -239,7 +216,7 @@ impl TypeEnv {
         match outcome {
             SpeculationOutcome::Rollback => {
                 for (id, original) in self.undo.drain(speculation.undo_start..).rev() {
-                    self.entries[Self::slot(id)] = original;
+                    self.entries[Self::entry_index(id)] = original;
                 }
                 self.bound.truncate(speculation.bound_start);
             }
@@ -252,7 +229,6 @@ impl TypeEnv {
     }
 }
 
-/// Clone a slice only after the first element changes, preserving its unchanged prefix.
 fn map_changed<T: Clone>(items: &[T], mut f: impl FnMut(&T) -> Option<T>) -> Option<Vec<T>> {
     let mut changed: Option<Vec<T>> = None;
     for (index, item) in items.iter().enumerate() {
@@ -267,8 +243,6 @@ fn map_changed<T: Clone>(items: &[T], mut f: impl FnMut(&T) -> Option<T>) -> Opt
     changed
 }
 
-/// Extension trait for `Type` giving env-aware resolve convenience methods.
-/// Call-site sugar for `env.resolve(&ty)` written as `ty.resolve_in(&env)`.
 pub trait EnvResolve {
     fn resolve_in(&self, env: &TypeEnv) -> Type;
     fn shallow_resolve_in(&self, env: &TypeEnv) -> Type;
