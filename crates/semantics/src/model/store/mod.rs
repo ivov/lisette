@@ -511,14 +511,15 @@ impl Store {
                 args: arguments,
                 writable,
             } => {
-                if *kind == CompoundKind::Ref && *writable {
-                    if let Some((pointee, rest)) = arguments.split_first() {
-                        *arguments = iter::once(types::writable_ref_pointee(pointee, &|id| {
-                            self.get_definition(id)
-                        }))
-                        .chain(rest.iter().cloned())
-                        .collect();
-                    }
+                if *kind == CompoundKind::Ref
+                    && *writable
+                    && let Some((pointee, rest)) = arguments.split_first()
+                {
+                    *arguments = iter::once(types::writable_ref_pointee(pointee, &|id| {
+                        self.get_definition(id)
+                    }))
+                    .chain(rest.iter().cloned())
+                    .collect();
                 } else if kind.carries_write_permission()
                     && !*writable
                     && arguments

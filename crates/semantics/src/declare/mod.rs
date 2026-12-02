@@ -315,41 +315,9 @@ pub(crate) fn normalize_declared_component_types(store: &mut Store, package_id: 
             continue;
         }
         let mut updated = definition.clone();
-        let mut normalize = |ty: &mut Type| {
+        for_each_component_type(&mut updated.body, |ty| {
             *ty = store.normalized_annotation_type(ty, &mut aliases);
-        };
-        match &mut updated.body {
-            DefinitionBody::Struct { fields, .. } => {
-                let (StructFields::Record(fields) | StructFields::Tuple(fields)) = fields;
-                for field in fields {
-                    normalize(&mut field.ty);
-                }
-            }
-            DefinitionBody::Enum { variants, .. } => {
-                for variant in variants {
-                    match &mut variant.fields {
-                        VariantFields::Unit => {}
-                        VariantFields::Tuple(fields) | VariantFields::Struct(fields) => {
-                            for field in fields {
-                                normalize(&mut field.ty);
-                            }
-                        }
-                    }
-                }
-            }
-            DefinitionBody::TypeAlias {
-                alias: AliasKind::Transparent { target, .. },
-                ..
-            } => {
-                normalize(target);
-            }
-            DefinitionBody::Interface { definition } => {
-                for method in definition.methods.values_mut() {
-                    normalize(&mut method.ty);
-                }
-            }
-            _ => {}
-        }
+        });
         changed.push((name.clone(), updated));
     }
     if changed.is_empty() {
@@ -385,6 +353,31 @@ fn any_component_type(body: &DefinitionBody, mut predicate: impl FnMut(&Type) ->
             .values()
             .any(|method| predicate(&method.ty)),
         _ => false,
+    }
+}
+
+fn for_each_component_type(body: &mut DefinitionBody, mut action: impl FnMut(&mut Type)) {
+    match body {
+        DefinitionBody::Struct { fields, .. } => {
+            let (StructFields::Record(fields) | StructFields::Tuple(fields)) = fields;
+            fields.iter_mut().for_each(|field| action(&mut field.ty));
+        }
+        DefinitionBody::Enum { variants, .. } => variants
+            .into_iter()
+            .flat_map(|variant| match &mut variant.fields {
+                VariantFields::Unit => [].as_mut_slice(),
+                VariantFields::Tuple(fields) | VariantFields::Struct(fields) => fields,
+            })
+            .for_each(|field| action(&mut field.ty)),
+        DefinitionBody::TypeAlias {
+            alias: AliasKind::Transparent { target, .. },
+            ..
+        } => action(target),
+        DefinitionBody::Interface { definition } => definition
+            .methods
+            .values_mut()
+            .for_each(|method| action(&mut method.ty)),
+        _ => {}
     }
 }
 

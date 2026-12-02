@@ -326,78 +326,89 @@ impl<'a> PackageGraphWalker<'a> {
 
             for package_id in &batch {
                 let package_files = scanned.remove(package_id).unwrap_or_default();
-                let stored = self.store.get_package(package_id);
-                let file_imports = if !package_files.is_empty() {
-                    classify_scanned_imports(&package_files)
-                } else if let Some(package) = stored {
-                    classify_imports(package.files.values())
-                } else {
-                    Vec::new()
-                };
-
-                let sources: Vec<(u32, &str)> = if !package_files.is_empty() {
-                    package_files
-                        .iter()
-                        .map(|file| (file.file_id, file.source.as_str()))
-                        .collect()
-                } else {
-                    stored
-                        .into_iter()
-                        .flat_map(|package| package.files.values())
-                        .map(|file| (file.id, file.source.as_str()))
-                        .collect()
-                };
-                check_dependency_blocks(&sources, self.scope, self.sink);
-                let root_has_production = self.files.get(ENTRY_PACKAGE_ID).is_some_and(|files| {
-                    files.iter().any(|f| !f.is_test() && !f.is_typedef_file())
-                }) || self
-                    .store
-                    .get_package(ENTRY_PACKAGE_ID)
-                    .is_some_and(|m| m.files.values().any(|f| !f.is_test()));
-                let imports = check_imports_and_collect_dependencies(
-                    file_imports,
-                    ImportCheckInputs {
-                        sink: self.sink,
-                        scope: self.scope,
-                        root_has_production,
-                        importer: package_id,
-                        project_kind: self.project_kind,
-                        locator: self.locator,
-                    },
-                );
-
-                let has_production_file = package_files.iter().any(|file| !file.is_test());
-                let package_exists = has_production_file
-                    || self.store.has(package_id)
-                    || is_go_import(package_id)
-                    || (self.scope.has_project_root()
-                        && semantics_loader::is_external_test_package(package_id));
-
-                if !package_exists {
-                    if let Some(span) = self.import_spans.get(package_id) {
-                        let reason = self.missing_package_reason(package_id);
-                        self.sink
-                            .push(diagnostics::package_graph::package_not_found(
-                                package_id, *span, reason,
-                            ));
-                    }
-                    continue;
-                }
-
-                self.files.insert(package_id.clone(), package_files);
-
-                for (import, dependency) in &imports {
-                    if !self.visited.contains(import) {
-                        to_visit.push(import.clone());
-                    }
-                    self.import_spans
-                        .entry(import.clone())
-                        .or_insert(dependency.span);
-                }
-
-                self.dependencies.insert(package_id.clone(), imports);
+                self.visit_package(package_id, package_files, &mut to_visit);
             }
         }
+    }
+
+    fn visit_package(
+        &mut self,
+        package_id: &PackageId,
+        package_files: Vec<ScannedFile>,
+        to_visit: &mut Vec<PackageId>,
+    ) {
+        let stored = self.store.get_package(package_id);
+        let file_imports = if !package_files.is_empty() {
+            classify_scanned_imports(&package_files)
+        } else if let Some(package) = stored {
+            classify_imports(package.files.values())
+        } else {
+            Vec::new()
+        };
+
+        let sources: Vec<(u32, &str)> = if !package_files.is_empty() {
+            package_files
+                .iter()
+                .map(|file| (file.file_id, file.source.as_str()))
+                .collect()
+        } else {
+            stored
+                .into_iter()
+                .flat_map(|package| package.files.values())
+                .map(|file| (file.id, file.source.as_str()))
+                .collect()
+        };
+        check_dependency_blocks(&sources, self.scope, self.sink);
+        let root_has_production = self
+            .files
+            .get(ENTRY_PACKAGE_ID)
+            .is_some_and(|files| files.iter().any(|f| !f.is_test() && !f.is_typedef_file()))
+            || self
+                .store
+                .get_package(ENTRY_PACKAGE_ID)
+                .is_some_and(|m| m.files.values().any(|f| !f.is_test()));
+        let imports = check_imports_and_collect_dependencies(
+            file_imports,
+            ImportCheckInputs {
+                sink: self.sink,
+                scope: self.scope,
+                root_has_production,
+                importer: package_id,
+                project_kind: self.project_kind,
+                locator: self.locator,
+            },
+        );
+
+        let has_production_file = package_files.iter().any(|file| !file.is_test());
+        let package_exists = has_production_file
+            || self.store.has(package_id)
+            || is_go_import(package_id)
+            || (self.scope.has_project_root()
+                && semantics_loader::is_external_test_package(package_id));
+
+        if !package_exists {
+            if let Some(span) = self.import_spans.get(package_id) {
+                let reason = self.missing_package_reason(package_id);
+                self.sink
+                    .push(diagnostics::package_graph::package_not_found(
+                        package_id, *span, reason,
+                    ));
+            }
+            return;
+        }
+
+        self.files.insert(package_id.clone(), package_files);
+
+        for (import, dependency) in &imports {
+            if !self.visited.contains(import) {
+                to_visit.push(import.clone());
+            }
+            self.import_spans
+                .entry(import.clone())
+                .or_insert(dependency.span);
+        }
+
+        self.dependencies.insert(package_id.clone(), imports);
     }
 
     fn missing_package_reason(

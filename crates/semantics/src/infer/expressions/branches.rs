@@ -111,25 +111,41 @@ impl InferCtx<'_> {
                 obligation.result_ty
             };
             for branch in &obligation.arms {
-                let arm = branch.ty().resolve_in(&self.env);
-                if arm.is_never() || arm.is_error() {
-                    continue;
-                }
-                let ((unification, reported), witnesses) = self.selecting_witnesses(|this| {
-                    this.tracking_diagnostics(|this| {
-                        this.try_unify(&result_ty, branch.ty(), &branch.span())
-                    })
-                });
-                self.attach_witnesses(branch.values(), &witnesses);
-                if unification.is_err() && !reported {
-                    let result = result_ty.resolve_in(&self.env);
-                    self.sink.push(diagnostics::infer::branch_type_mismatch(
-                        &arm,
-                        branch.span(),
-                        &result,
-                    ));
-                }
+                self.check_branch_arm(branch, &result_ty);
             }
+        }
+    }
+
+    fn infer_arm_expression(
+        &mut self,
+        expression: Expression,
+        position: Position<'_>,
+        expectation: Option<Expectation>,
+    ) -> Expression {
+        match expectation {
+            Some(expectation) => self.with_expectation(expectation, |this| {
+                this.infer_root_expression(expression, position)
+            }),
+            None => self.infer_root_expression(expression, position),
+        }
+    }
+
+    fn check_branch_arm(&mut self, branch: &BranchArm, result_ty: &Type) {
+        let arm = branch.ty().resolve_in(&self.env);
+        if arm.is_never() || arm.is_error() {
+            return;
+        }
+        let ((unification, reported), witnesses) = self.selecting_witnesses(|this| {
+            this.tracking_diagnostics(|this| this.try_unify(result_ty, branch.ty(), &branch.span()))
+        });
+        self.attach_witnesses(branch.values(), &witnesses);
+        if unification.is_err() && !reported {
+            let result = result_ty.resolve_in(&self.env);
+            self.sink.push(diagnostics::infer::branch_type_mismatch(
+                &arm,
+                branch.span(),
+                &result,
+            ));
         }
     }
 
@@ -443,19 +459,14 @@ impl InferCtx<'_> {
                         Some(arm_ty) => Position::Value(arm_ty),
                         None => Position::Value(&result_ty),
                     };
-                    let new_expression = if frame_match_arm {
-                        let expectation = Expectation {
-                            role: ExpectationRole::MatchArm,
-                            span: a.expression.get_span(),
-                            expected_ty: result_ty.clone(),
-                            write_context: None,
-                        };
-                        this.with_expectation(expectation, |this| {
-                            this.infer_root_expression(*a.expression, position)
-                        })
-                    } else {
-                        this.infer_root_expression(*a.expression, position)
-                    };
+                    let expectation = frame_match_arm.then(|| Expectation {
+                        role: ExpectationRole::MatchArm,
+                        span: a.expression.get_span(),
+                        expected_ty: result_ty.clone(),
+                        write_context: None,
+                    });
+                    let new_expression =
+                        this.infer_arm_expression(*a.expression, position, expectation);
 
                     if let Some(arm_ty) = &arm_ty {
                         branches.push(BranchArm::new(

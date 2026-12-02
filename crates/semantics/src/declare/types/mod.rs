@@ -1,12 +1,12 @@
 use crate::declare::Declarer;
 use crate::declare::types::embeds::embed_field_visibility;
 use rustc_hash::FxHashSet;
-use syntax::ast::{Expression, Span, StructFieldDefinition, StructFields};
+use syntax::ast::{Expression, Generic, Span, StructFieldDefinition, StructFields};
 use syntax::containment::{EnumPayloads, definition_contains_by_value, newtype_contains_itself};
 use syntax::program::{
     AliasKind, Definition, DefinitionBody, PRELUDE_PACKAGE_ID, Visibility, is_go_import,
 };
-use syntax::types::{CompoundKind, SimpleKind, Type};
+use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
 use syntax::walk::{Visit, Walk};
 
 use crate::model::store::Store;
@@ -182,47 +182,8 @@ impl Declarer<'_> {
                 .map(|definition| definition.visibility)
                 .unwrap_or(Visibility::Private);
 
-            let alias_ty = if name == "Never" && generics.is_empty() {
-                Type::Never
-            } else {
-                let params: Vec<Type> = generics
-                    .iter()
-                    .map(|g| Type::Parameter(g.name.clone()))
-                    .collect();
-
-                let canonical_ty = if self.cursor.package_id() == PRELUDE_PACKAGE_ID {
-                    if let Some(simple) = SimpleKind::from_name(name) {
-                        Type::Simple(simple)
-                    } else if let Some(compound) = CompoundKind::from_name(name) {
-                        Type::Compound {
-                            kind: compound,
-                            args: params.into(),
-                            writable: false,
-                        }
-                    } else {
-                        Type::Nominal {
-                            id: qualified_name.clone(),
-                            params: params.into(),
-                            writable: false,
-                        }
-                    }
-                } else {
-                    Type::Nominal {
-                        id: qualified_name.clone(),
-                        params: params.into(),
-                        writable: false,
-                    }
-                };
-
-                if generics.is_empty() {
-                    canonical_ty
-                } else {
-                    Type::Forall {
-                        vars: generics.iter().map(|g| g.name.clone()).collect(),
-                        body: Box::new(canonical_ty),
-                    }
-                }
-            };
+            let in_prelude = self.cursor.package_id() == PRELUDE_PACKAGE_ID;
+            let alias_ty = opaque_alias_type(name, &qualified_name, &generics, in_prelude);
 
             self.define_package_item(
                 store,
@@ -259,23 +220,7 @@ impl Declarer<'_> {
             body_ty
         };
 
-        let params: Vec<Type> = generics
-            .iter()
-            .map(|g| Type::Parameter(g.name.clone()))
-            .collect();
-        let alias_reference = Type::Nominal {
-            id: qualified_name.clone(),
-            params: params.into(),
-            writable: false,
-        };
-        let alias_ty = if generics.is_empty() {
-            alias_reference
-        } else {
-            Type::Forall {
-                vars: generics.iter().map(|g| g.name.clone()).collect(),
-                body: Box::new(alias_reference),
-            }
-        };
+        let alias_ty = generic_alias_type(&generics, alias_reference(&qualified_name, &generics));
 
         let visibility = self
             .current_package(&*store)
@@ -312,6 +257,55 @@ impl Declarer<'_> {
 
     fn is_alias_body_circular(&self, store: &Store, body_ty: &Type, qualified_name: &str) -> bool {
         alias_body_reaches(store, body_ty, qualified_name, &mut Walk::default())
+    }
+}
+
+fn opaque_alias_type(
+    name: &str,
+    qualified_name: &Symbol,
+    generics: &[Generic],
+    in_prelude: bool,
+) -> Type {
+    if name == "Never" && generics.is_empty() {
+        return Type::Never;
+    }
+    let canonical_ty = if in_prelude && let Some(simple) = SimpleKind::from_name(name) {
+        Type::Simple(simple)
+    } else if in_prelude && let Some(compound) = CompoundKind::from_name(name) {
+        Type::Compound {
+            kind: compound,
+            args: type_parameters(generics).into(),
+            writable: false,
+        }
+    } else {
+        alias_reference(qualified_name, generics)
+    };
+    generic_alias_type(generics, canonical_ty)
+}
+
+fn alias_reference(qualified_name: &Symbol, generics: &[Generic]) -> Type {
+    Type::Nominal {
+        id: qualified_name.clone(),
+        params: type_parameters(generics).into(),
+        writable: false,
+    }
+}
+
+fn type_parameters(generics: &[Generic]) -> Vec<Type> {
+    generics
+        .iter()
+        .map(|g| Type::Parameter(g.name.clone()))
+        .collect()
+}
+
+fn generic_alias_type(generics: &[Generic], body: Type) -> Type {
+    if generics.is_empty() {
+        body
+    } else {
+        Type::Forall {
+            vars: generics.iter().map(|g| g.name.clone()).collect(),
+            body: Box::new(body),
+        }
     }
 }
 

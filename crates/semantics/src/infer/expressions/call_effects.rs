@@ -394,18 +394,8 @@ impl InferCtx<'_> {
             let Some(place) = places[i].as_ref() else {
                 continue;
             };
-            if mutating_positions[i]
-                && let Some((binding_id, _)) = self.binding_for_place(argument)
-            {
-                if matches!(argument.unwrap_parens(), Expression::Identifier { .. }) {
-                    if self.unaliased_resolved(&argument.get_type()).is_ref() {
-                        self.facts.mark_written_through(binding_id);
-                    } else {
-                        self.facts.mark_mutated_directly(binding_id);
-                    }
-                } else {
-                    self.facts.mark_alias_mutated(binding_id);
-                }
+            if mutating_positions[i] {
+                self.mark_argument_mutation(argument);
             }
 
             let aliased_receiver = writable_receiver.as_ref().filter(|other| {
@@ -441,6 +431,19 @@ impl InferCtx<'_> {
                         indices_may_differ,
                     ));
             }
+        }
+    }
+
+    fn mark_argument_mutation(&mut self, argument: &Expression) {
+        let Some((binding_id, _)) = self.binding_for_place(argument) else {
+            return;
+        };
+        if !matches!(argument.unwrap_parens(), Expression::Identifier { .. }) {
+            self.facts.mark_alias_mutated(binding_id);
+        } else if self.unaliased_resolved(&argument.get_type()).is_ref() {
+            self.facts.mark_written_through(binding_id);
+        } else {
+            self.facts.mark_mutated_directly(binding_id);
         }
     }
 

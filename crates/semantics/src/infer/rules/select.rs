@@ -17,73 +17,31 @@ impl InferCtx<'_> {
         let mut none_arm_span: Option<Span> = None;
 
         for arm in match_arms {
-            if let Some(guard) = &arm.guard {
-                let guard_span = guard.get_span();
-                let full_span = Span::new(
-                    guard_span.file_id,
-                    guard_span.byte_offset.saturating_sub(3),
-                    guard_span.byte_length + 3,
-                );
-                self.sink
-                    .push(diagnostics::infer::select_match_guard_not_allowed(
-                        full_span,
-                    ));
-            }
-
-            let inner_arm_pattern = if let Pattern::AsBinding {
-                pattern: inner,
-                span,
-                ..
-            } = &arm.pattern
-            {
-                if let Pattern::EnumVariant { identifier, .. } = inner.as_ref()
-                    && unqualified_name(identifier) == "Some"
-                {
-                    self.sink
-                        .push(diagnostics::infer::select_some_as_binding_not_supported(
-                            *span,
-                        ));
+            self.check_select_arm_guard(arm);
+            let span = arm.pattern.get_span();
+            match self.select_arm_pattern(arm) {
+                Pattern::EnumVariant {
+                    identifier, fields, ..
+                } if unqualified_name(identifier) == "Some" && fields.len() == 1 => {
+                    self.record_select_arm(
+                        &mut some_arm_span,
+                        span,
+                        diagnostics::infer::select_match_duplicate_some_arm,
+                    );
                 }
-                inner.as_ref()
-            } else {
-                &arm.pattern
-            };
-
-            if let Pattern::EnumVariant {
-                identifier, fields, ..
-            } = inner_arm_pattern
-            {
-                let variant_name = unqualified_name(identifier);
-
-                if variant_name == "Some" && fields.len() == 1 {
-                    if some_arm_span.is_some() {
-                        self.sink
-                            .push(diagnostics::infer::select_match_duplicate_some_arm(
-                                arm.pattern.get_span(),
-                            ));
-                    } else {
-                        some_arm_span = Some(arm.pattern.get_span());
-                    }
-                } else if variant_name == "None" && fields.is_empty() {
-                    if none_arm_span.is_some() {
-                        self.sink
-                            .push(diagnostics::infer::select_match_duplicate_none_arm(
-                                arm.pattern.get_span(),
-                            ));
-                    } else {
-                        none_arm_span = Some(arm.pattern.get_span());
-                    }
-                } else {
-                    self.sink
-                        .push(diagnostics::infer::select_match_invalid_pattern(
-                            arm.pattern.get_span(),
-                        ));
+                Pattern::EnumVariant {
+                    identifier, fields, ..
+                } if unqualified_name(identifier) == "None" && fields.is_empty() => {
+                    self.record_select_arm(
+                        &mut none_arm_span,
+                        span,
+                        diagnostics::infer::select_match_duplicate_none_arm,
+                    );
                 }
-            } else {
-                self.sink
-                    .push(diagnostics::infer::select_match_invalid_pattern(
-                        arm.pattern.get_span(),
-                    ));
+                _ => {
+                    self.sink
+                        .push(diagnostics::infer::select_match_invalid_pattern(span));
+                }
             }
         }
 
@@ -96,6 +54,55 @@ impl InferCtx<'_> {
             let span = match_arms.last().map(|a| a.pattern.get_span()).unwrap();
             self.sink
                 .push(diagnostics::infer::select_match_missing_none_arm(span));
+        }
+    }
+
+    fn check_select_arm_guard(&mut self, arm: &MatchArm) {
+        let Some(guard) = &arm.guard else {
+            return;
+        };
+        let guard_span = guard.get_span();
+        let full_span = Span::new(
+            guard_span.file_id,
+            guard_span.byte_offset.saturating_sub(3),
+            guard_span.byte_length + 3,
+        );
+        self.sink
+            .push(diagnostics::infer::select_match_guard_not_allowed(
+                full_span,
+            ));
+    }
+
+    fn select_arm_pattern<'arm>(&mut self, arm: &'arm MatchArm) -> &'arm Pattern {
+        let Pattern::AsBinding {
+            pattern: inner,
+            span,
+            ..
+        } = &arm.pattern
+        else {
+            return &arm.pattern;
+        };
+        if let Pattern::EnumVariant { identifier, .. } = inner.as_ref()
+            && unqualified_name(identifier) == "Some"
+        {
+            self.sink
+                .push(diagnostics::infer::select_some_as_binding_not_supported(
+                    *span,
+                ));
+        }
+        inner.as_ref()
+    }
+
+    fn record_select_arm(
+        &mut self,
+        first: &mut Option<Span>,
+        span: Span,
+        duplicate: fn(Span) -> diagnostics::LisetteDiagnostic,
+    ) {
+        if first.is_some() {
+            self.sink.push(duplicate(span));
+        } else {
+            *first = Some(span);
         }
     }
 

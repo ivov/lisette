@@ -366,27 +366,24 @@ impl InferCtx<'_> {
             let owning_package = store
                 .package_for_qualified_name(&qualified_name)
                 .unwrap_or(&qualified_name);
-            for field in &struct_fields {
-                if !matched_fields.contains(&field.name) && !field.visibility.is_public() {
-                    let diag = match &new_spread {
-                        StructSpread::Autofill { .. } => {
-                            diagnostics::infer::private_field_in_autofill(
-                                &field.name,
-                                &struct_name,
-                                owning_package,
-                                spread_span,
-                            )
-                        }
-                        _ => diagnostics::infer::private_field_in_spread(
-                            &field.name,
-                            &struct_name,
-                            owning_package,
-                            spread_span,
-                        ),
-                    };
-                    self.sink.push(diag);
-                    break;
-                }
+            if let Some(field) = struct_fields.iter().find(|field| {
+                !matched_fields.contains(&field.name) && !field.visibility.is_public()
+            }) {
+                let diag = match &new_spread {
+                    StructSpread::Autofill { .. } => diagnostics::infer::private_field_in_autofill(
+                        &field.name,
+                        &struct_name,
+                        owning_package,
+                        spread_span,
+                    ),
+                    _ => diagnostics::infer::private_field_in_spread(
+                        &field.name,
+                        &struct_name,
+                        owning_package,
+                        spread_span,
+                    ),
+                };
+                self.sink.push(diag);
             }
         }
 

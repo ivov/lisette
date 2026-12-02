@@ -1,5 +1,5 @@
 use syntax::EcoString;
-use syntax::ast::{Generic, Span, StructFields, VariantFields};
+use syntax::ast::{EnumVariant, Generic, Span, StructFields, VariantFields};
 use syntax::program::{Definition, DefinitionBody, EqualityRecipe};
 use syntax::types::{FunctionParameter, Symbol, Type};
 
@@ -148,45 +148,25 @@ impl Declarer<'_> {
         let Some(definition) = store.get_definition(qualified.as_str()) else {
             return;
         };
-        let (generics, fields): (Vec<Generic>, Vec<(EcoString, Span, Type)>) = match &definition
-            .body
-        {
-            DefinitionBody::Struct {
-                generics, fields, ..
-            } => (
-                generics.clone(),
-                fields
-                    .iter()
-                    .map(|f| (f.name.clone(), f.name_span, f.ty.clone()))
-                    .collect(),
-            ),
-            DefinitionBody::Enum {
-                generics, variants, ..
-            } => {
-                let mut specs: Vec<(EcoString, Span, Type)> = Vec::new();
-                for variant in variants {
-                    match &variant.fields {
-                        VariantFields::Tuple(fields) => {
-                            for field in fields {
-                                specs.push((
-                                    variant.name.clone(),
-                                    variant.name_span,
-                                    field.ty.clone(),
-                                ));
-                            }
-                        }
-                        VariantFields::Struct(fields) => {
-                            for field in fields {
-                                specs.push((field.name.clone(), field.name_span, field.ty.clone()));
-                            }
-                        }
-                        VariantFields::Unit => {}
-                    }
-                }
-                (generics.clone(), specs)
-            }
-            _ => return,
-        };
+        let (generics, fields): (Vec<Generic>, Vec<(EcoString, Span, Type)>) =
+            match &definition.body {
+                DefinitionBody::Struct {
+                    generics, fields, ..
+                } => (
+                    generics.clone(),
+                    fields
+                        .iter()
+                        .map(|f| (f.name.clone(), f.name_span, f.ty.clone()))
+                        .collect(),
+                ),
+                DefinitionBody::Enum {
+                    generics, variants, ..
+                } => (
+                    generics.clone(),
+                    variants.into_iter().flat_map(variant_field_specs).collect(),
+                ),
+                _ => return,
+            };
 
         self.with_scope(|this| {
             this.put_type_parameters_in_scope(&generics);
@@ -401,5 +381,19 @@ fn synthesized_field_equalities(store: &Store, id: &Symbol) -> Vec<EqualityRecip
             .map(|field| select(generics, &field.ty))
             .collect(),
         _ => Vec::new(),
+    }
+}
+
+fn variant_field_specs(variant: &EnumVariant) -> Vec<(EcoString, Span, Type)> {
+    match &variant.fields {
+        VariantFields::Tuple(fields) => fields
+            .iter()
+            .map(|field| (variant.name.clone(), variant.name_span, field.ty.clone()))
+            .collect(),
+        VariantFields::Struct(fields) => fields
+            .iter()
+            .map(|field| (field.name.clone(), field.name_span, field.ty.clone()))
+            .collect(),
+        VariantFields::Unit => Vec::new(),
     }
 }

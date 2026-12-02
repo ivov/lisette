@@ -176,20 +176,18 @@ impl Declarer<'_> {
                     ..
                 } => {
                     check(attributes);
-                    for function in functions {
-                        if let Expression::Function { attributes, .. } = function {
-                            check(attributes);
-                        }
-                    }
+                    functions
+                        .iter()
+                        .filter_map(function_attributes)
+                        .for_each(check);
                 }
                 Expression::ImplBlock {
                     methods: functions, ..
                 } => {
-                    for function in functions {
-                        if let Expression::Function { attributes, .. } = function {
-                            check(attributes);
-                        }
-                    }
+                    functions
+                        .iter()
+                        .filter_map(function_attributes)
+                        .for_each(check);
                 }
                 _ => {}
             }
@@ -254,5 +252,12 @@ impl Declarer<'_> {
                 self.declare_impl_methods(store, annotation, generics, methods, span);
             }
         }
+    }
+}
+
+fn function_attributes(function: &Expression) -> Option<&[Attribute]> {
+    match function {
+        Expression::Function { attributes, .. } => Some(attributes.as_slice()),
+        _ => None,
     }
 }

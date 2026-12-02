@@ -306,19 +306,20 @@ impl TaskState {
         }
 
         for imported_package_id in &self.imports.unprefixed_imports {
-            if let Some(imported_package) = store.get_package(imported_package_id) {
-                let qualified_name = Symbol::from_parts(imported_package_id, value_name);
-                if let Some(definition) = imported_package.definitions.get(qualified_name.as_str())
-                    && !store.is_test_definition(definition)
-                {
-                    return Some(self.definition_value_type(store, definition));
-                }
-                if let Some((owner, method)) = value_name.rsplit_once('.') {
-                    let owner = Symbol::from_parts(imported_package_id, owner);
-                    if let Some(method) = store.get_method(&owner, method) {
-                        return Some(method.ty.clone());
-                    }
-                }
+            let Some(imported_package) = store.get_package(imported_package_id) else {
+                continue;
+            };
+            let qualified_name = Symbol::from_parts(imported_package_id, value_name);
+            if let Some(definition) = imported_package.definitions.get(qualified_name.as_str())
+                && !store.is_test_definition(definition)
+            {
+                return Some(self.definition_value_type(store, definition));
+            }
+            if let Some((owner, method)) = value_name.rsplit_once('.')
+                && let Some(method) =
+                    store.get_method(&Symbol::from_parts(imported_package_id, owner), method)
+            {
+                return Some(method.ty.clone());
             }
         }
 

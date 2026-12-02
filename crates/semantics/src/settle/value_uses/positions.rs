@@ -61,6 +61,20 @@ pub(super) fn fallible_block_source<'a>(
 }
 
 impl ValueUseChecker<'_> {
+    fn check_block_items(&mut self, items: &[Expression], slot: Option<Type>) {
+        let Some((last, rest)) = items.split_last() else {
+            return;
+        };
+        for item in rest {
+            self.check_discarded_use(item);
+        }
+        if is_statement(last) {
+            self.check_discarded_use(last);
+        } else {
+            self.check_value_use(last, slot);
+        }
+    }
+
     pub(super) fn check_child_uses(&mut self, expression: &Expression, slot: &Type) {
         match expression {
             Expression::Literal { literal, .. } => match literal {
@@ -103,16 +117,7 @@ impl ValueUseChecker<'_> {
                 let failure_slot = matches!(expression, Expression::TryBlock { .. })
                     .then(|| expression.get_type());
                 self.in_failure_slot(failure_slot, |checker| {
-                    if let Some((last, rest)) = items.split_last() {
-                        for item in rest {
-                            checker.check_discarded_use(item);
-                        }
-                        if is_statement(last) {
-                            checker.check_discarded_use(last);
-                        } else {
-                            checker.check_value_use(last, passes_slot_inward.then(|| slot.clone()));
-                        }
-                    }
+                    checker.check_block_items(items, passes_slot_inward.then(|| slot.clone()));
                 });
             }
             Expression::Let { value, mode, .. } => {

@@ -208,12 +208,13 @@ impl InferCtx<'_> {
                 let f = Arc::make_mut(f);
                 let receiver_param = f.remove_receiver();
                 let receiver_ty_stripped = receiver_ty.strip_refs();
-                if receiver_param.is_ref() && !receiver_ty.is_ref() {
-                    if let Some(inner) = receiver_param.inner() {
-                        self.unify(&inner, &receiver_ty_stripped, span);
-                    }
+                let receiver_target = if receiver_param.is_ref() && !receiver_ty.is_ref() {
+                    receiver_param.inner()
                 } else {
-                    self.unify(&receiver_param, &receiver_ty_stripped, span);
+                    Some(receiver_param)
+                };
+                if let Some(receiver_target) = receiver_target {
+                    self.unify(&receiver_target, &receiver_ty_stripped, span);
                 }
             }
         }

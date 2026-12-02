@@ -226,22 +226,20 @@ fn not_comparable_reason_in(
                 }
             }
             DefinitionBody::Enum { variants, .. } => {
-                for v in variants {
-                    for f in v.fields.iter() {
-                        let field_ty = substitute(&env.resolve(&f.ty), &sub_map);
-                        if let Some(inner) = not_comparable_reason_in(
-                            env,
-                            store,
-                            &field_ty,
-                            visiting,
-                            definite_only,
-                            comparable_parameter,
-                        ) {
-                            return Some(nested_reason(
-                                inner,
-                                "an enum containing non-comparable fields",
-                            ));
-                        }
+                for f in variants.into_iter().flat_map(|v| v.fields.iter()) {
+                    let field_ty = substitute(&env.resolve(&f.ty), &sub_map);
+                    if let Some(inner) = not_comparable_reason_in(
+                        env,
+                        store,
+                        &field_ty,
+                        visiting,
+                        definite_only,
+                        comparable_parameter,
+                    ) {
+                        return Some(nested_reason(
+                            inner,
+                            "an enum containing non-comparable fields",
+                        ));
                     }
                 }
             }

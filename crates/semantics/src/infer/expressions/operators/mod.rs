@@ -89,33 +89,8 @@ impl InferCtx<'_> {
         let expression_ty = match operator {
             Negative => {
                 let resolved = operand_expected_ty.resolve_in(&self.env);
-                if resolved.is_numeric() || self.store.underlying_numeric_type(&resolved).is_some()
-                {
-                    let is_literal = is_numeric_literal(&new_expression);
-                    if !self.is_inside_constant_expression() {
-                        let unsigned = self
-                            .store
-                            .unaliased(&resolved)
-                            .simple_kind()
-                            .is_some_and(SimpleKind::is_unsigned_int);
-                        if unsigned && !is_literal {
-                            let type_name = resolved
-                                .display_name()
-                                .map(|name| name.to_string())
-                                .unwrap_or_default();
-                            self.sink
-                                .push(diagnostics::infer::cannot_negate_unsigned(&type_name, span));
-                        }
-                        self.check_negative_literal_overflow(&new_expression, &resolved, span);
-                    }
-                    operand_expected_ty.clone()
-                } else {
-                    if !resolved.is_error() {
-                        self.sink
-                            .push(diagnostics::infer::not_numeric(&resolved, operand_span));
-                    }
-                    operand_expected_ty.clone()
-                }
+                self.check_negation(&new_expression, &resolved, span);
+                operand_expected_ty.clone()
             }
             Not => {
                 let resolved = operand_expected_ty.resolve_in(&self.env);
@@ -164,6 +139,35 @@ impl InferCtx<'_> {
             ty: expression_ty,
             span,
         }
+    }
+
+    fn check_negation(&mut self, operand: &Expression, resolved: &Type, span: Span) {
+        if !resolved.is_numeric() && self.store.underlying_numeric_type(resolved).is_none() {
+            if !resolved.is_error() {
+                self.sink.push(diagnostics::infer::not_numeric(
+                    resolved,
+                    operand.get_span(),
+                ));
+            }
+            return;
+        }
+        if self.is_inside_constant_expression() {
+            return;
+        }
+        let unsigned = self
+            .store
+            .unaliased(resolved)
+            .simple_kind()
+            .is_some_and(SimpleKind::is_unsigned_int);
+        if unsigned && !is_numeric_literal(operand) {
+            let type_name = resolved
+                .display_name()
+                .map(|name| name.to_string())
+                .unwrap_or_default();
+            self.sink
+                .push(diagnostics::infer::cannot_negate_unsigned(&type_name, span));
+        }
+        self.check_negative_literal_overflow(operand, resolved, span);
     }
 
     pub(super) fn infer_binary(
@@ -305,11 +309,11 @@ impl InferCtx<'_> {
                 (left, right)
             } else {
                 let left = s.infer_expression(*left_operand, &left_operand_ty);
-                if is_right_literal {
-                    let left_resolved = left_operand_ty.resolve_in(&s.env);
-                    if literal_can_adapt_to(&right_literal_kind, &left_resolved, self.store) {
-                        let _ = s.try_unify(&right_operand_ty, &left_resolved, &span);
-                    }
+                let left_resolved = left_operand_ty.resolve_in(&s.env);
+                if is_right_literal
+                    && literal_can_adapt_to(&right_literal_kind, &left_resolved, self.store)
+                {
+                    let _ = s.try_unify(&right_operand_ty, &left_resolved, &span);
                 }
                 let right = s.infer_expression(*right_operand, &right_operand_ty);
                 (left, right)
@@ -504,22 +508,15 @@ impl InferCtx<'_> {
                     let ordered_parameter = same_operand_types
                         && matches!(&resolved_left_operand, Type::Parameter(name)
                             if self.type_param_satisfies_bound(name, BuiltinBound::Ordered));
-                    let numeric_ok = if ordered_parameter {
-                        true
-                    } else if !is_string_like(&resolved_left_operand)
-                        && !is_string_like(&resolved_right_operand)
-                    {
-                        let left_ok =
-                            self.check_numeric_operand(operator, left_operand_ty, left_span);
-                        if same_operand_types {
-                            left_ok
-                        } else {
-                            self.check_numeric_operand(operator, right_operand_ty, right_span)
-                                && left_ok
-                        }
-                    } else {
-                        true
-                    };
+                    let checks_numeric = !ordered_parameter
+                        && !is_string_like(&resolved_left_operand)
+                        && !is_string_like(&resolved_right_operand);
+                    let left_ok = !checks_numeric
+                        || self.check_numeric_operand(operator, left_operand_ty, left_span);
+                    let right_ok = !checks_numeric
+                        || same_operand_types
+                        || self.check_numeric_operand(operator, right_operand_ty, right_span);
+                    let numeric_ok = left_ok && right_ok;
 
                     if numeric_ok {
                         self.unify_binary_operands(

@@ -120,9 +120,9 @@ impl InferCtx<'_> {
             });
             for signature in &mut new_method_signatures {
                 if let Expression::Function { params, .. } = signature {
-                    for param in params {
-                        clear_bindings(&mut param.pattern);
-                    }
+                    params
+                        .iter_mut()
+                        .for_each(|param| clear_bindings(&mut param.pattern));
                 }
             }
 

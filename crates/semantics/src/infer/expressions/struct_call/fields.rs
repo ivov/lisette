@@ -74,14 +74,13 @@ impl InferCtx<'_> {
             if !unknown_fields.is_empty() {
                 let all_field_names: Vec<String> =
                     ctx.all_fields.clone().map(|(n, _)| n.to_string()).collect();
-                for unknown in &unknown_fields {
-                    if let Some(suggested) =
+                let suggested: Vec<String> = unknown_fields
+                    .iter()
+                    .filter_map(|unknown| {
                         diagnostics::infer::find_similar_name(unknown, &all_field_names)
-                        && let Some(position) = missing.iter().position(|f| f == &suggested)
-                    {
-                        missing.remove(position);
-                    }
-                }
+                    })
+                    .collect();
+                missing.retain(|field| !suggested.contains(field));
             }
             if !missing.is_empty() {
                 missing.sort();

@@ -383,14 +383,10 @@ impl InferCtx<'_> {
 
         self.in_invariant_position(|this| {
             this.in_writability_invariant(expected_writable, |this| {
-                let mut result = Ok(());
-                for (p1, p2) in params1.iter().zip(params2) {
-                    if let Err(e) = this.try_unify(p1, p2, span) {
-                        result = Err(e);
-                        break;
-                    }
-                }
-                result
+                params1
+                    .iter()
+                    .zip(params2)
+                    .try_for_each(|(p1, p2)| this.try_unify(p1, p2, span))
             })
         })
     }

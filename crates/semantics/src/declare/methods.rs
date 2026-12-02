@@ -680,19 +680,20 @@ impl Declarer<'_> {
                 let source = unqualified_name(&requirement.declaring_interface);
                 let ty =
                     store.normalized_annotation_type(&requirement.ty, &mut FxHashMap::default());
-                if let Some((existing_ty, existing_source)) = seen.get(requirement.name.as_str()) {
-                    if existing_ty != &ty {
-                        self.sink
-                            .push(diagnostics::infer::interface_method_conflict(
-                                &obligation.name,
-                                &requirement.name,
-                                existing_source,
-                                source,
-                                obligation.span,
-                            ));
-                    }
-                } else {
+                let Some((existing_ty, existing_source)) = seen.get(requirement.name.as_str())
+                else {
                     seen.insert(requirement.name.to_string(), (ty, source.to_string()));
+                    continue;
+                };
+                if existing_ty != &ty {
+                    self.sink
+                        .push(diagnostics::infer::interface_method_conflict(
+                            &obligation.name,
+                            &requirement.name,
+                            existing_source,
+                            source,
+                            obligation.span,
+                        ));
                 }
             }
         }
