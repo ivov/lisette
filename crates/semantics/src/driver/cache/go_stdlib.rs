@@ -27,7 +27,7 @@ pub struct GoStdlibCache {
 }
 
 impl GoStdlibCache {
-    pub fn package_ids(&self) -> impl Iterator<Item = &String> {
+    pub(crate) fn package_ids(&self) -> impl Iterator<Item = &String> {
         self.packages.keys()
     }
 

@@ -1,5 +1,5 @@
 use crate::passes::walk::NodeCtx;
-use semantics::facts::Selections;
+use semantics::Selections;
 use syntax::ast::Expression;
 use syntax::program::CallOperation;
 

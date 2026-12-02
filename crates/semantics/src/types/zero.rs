@@ -17,18 +17,18 @@ use crate::model::store::Store;
 pub struct NoZero {
     pub(crate) chain: Vec<EcoString>,
     pub(crate) reason: NoZeroReason,
-    pub leaf_ty: Box<Type>,
+    pub(crate) leaf_ty: Box<Type>,
 }
 
 impl NoZero {
-    pub fn hidden_go_state(&self) -> Option<&str> {
+    pub(crate) fn hidden_go_state(&self) -> Option<&str> {
         match &self.reason {
             NoZeroReason::HiddenGoState { go_type } => Some(go_type),
             _ => None,
         }
     }
 
-    pub fn cause(&self) -> diagnostics::infer::NotZeroableCause<'_> {
+    pub(crate) fn cause(&self) -> diagnostics::infer::NotZeroableCause<'_> {
         match &self.reason {
             NoZeroReason::HiddenGoState { go_type } => {
                 diagnostics::infer::NotZeroableCause::HiddenGoState { go_type }
@@ -53,7 +53,7 @@ impl NoZero {
 }
 
 #[derive(Debug, Clone)]
-pub enum NoZeroReason {
+pub(crate) enum NoZeroReason {
     NoZeroForType,
     PrivateField {
         struct_name: EcoString,
@@ -83,7 +83,7 @@ pub fn has_zero(
     has_zero_in_scope(store, ty, from_package, map_zero, &[])
 }
 
-pub fn has_zero_in_scope(
+pub(crate) fn has_zero_in_scope(
     store: &Store,
     ty: &Type,
     from_package: &str,
@@ -357,7 +357,7 @@ fn type_node_count(ty: &Type) -> usize {
     1 + ty.children().map(type_node_count).sum::<usize>()
 }
 
-pub fn go_struct_denies_zero(def: &Definition, fields: &StructFields) -> bool {
+pub(crate) fn go_struct_denies_zero(def: &Definition, fields: &StructFields) -> bool {
     if def.is_zero_unsafe() {
         return true;
     }
@@ -368,7 +368,7 @@ pub fn go_struct_denies_zero(def: &Definition, fields: &StructFields) -> bool {
     has_hidden_state && !fields.iter().any(|f| f.visibility.is_public())
 }
 
-pub fn is_hidden_embed_field(field: &StructFieldDefinition) -> bool {
+pub(crate) fn is_hidden_embed_field(field: &StructFieldDefinition) -> bool {
     field.is_embedded() && !field.visibility.is_public()
 }
 

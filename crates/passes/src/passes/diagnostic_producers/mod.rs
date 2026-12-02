@@ -4,8 +4,8 @@ mod unused_expressions;
 use diagnostics::LisetteDiagnostic;
 use rayon::prelude::*;
 
-use semantics::facts::Selections;
-use semantics::store::Store;
+use semantics::Selections;
+use semantics::Store;
 
 use super::{PARALLEL_THRESHOLD, source_file_work};
 

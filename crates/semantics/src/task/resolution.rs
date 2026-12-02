@@ -15,7 +15,7 @@ enum MethodSource<'a> {
 pub(crate) struct ImportState {
     pub(super) prefixed: FxHashMap<String, PrefixedImport>,
     pub(crate) unprefixed_imports: FxHashSet<String>,
-    pub(super) has_unnamed_failure: bool,
+    has_unnamed_failure: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -153,7 +153,7 @@ impl TaskState {
             .is_some_and(|file_id| store.is_test_file(file_id))
     }
 
-    pub(super) fn is_definition_visible_here(
+    fn is_definition_visible_here(
         &self,
         store: &Store,
         definition: &Definition,
@@ -164,7 +164,7 @@ impl TaskState {
             || (in_test_file && package_id == self.cursor.package_id())
     }
 
-    pub(super) fn lookup_qualified_name_in_scope(
+    fn lookup_qualified_name_in_scope(
         &self,
         store: &Store,
         type_name: &str,
@@ -420,10 +420,6 @@ impl TaskState {
         }
     }
 
-    pub fn failed(&self) -> bool {
-        self.sink.has_errors()
-    }
-
     pub fn put_prelude_in_scope(&mut self, store: &Store) {
         self.put_unprefixed_package_in_scope(store, PRELUDE_PACKAGE_ID);
         if self.imports.namespace(PRELUDE_PACKAGE_ID).is_some() {
@@ -440,7 +436,7 @@ impl TaskState {
         self.put_package_in_scope(store, package_id, None)
     }
 
-    pub fn put_imported_packages_in_scope(&mut self, store: &Store, imports: &[FileImport]) {
+    pub(super) fn put_imported_packages_in_scope(&mut self, store: &Store, imports: &[FileImport]) {
         let mut seen_aliases: FxHashMap<String, String> = FxHashMap::default();
         let mut seen_paths: FxHashSet<String> = FxHashSet::default();
 
@@ -512,12 +508,7 @@ impl TaskState {
         }
     }
 
-    pub(super) fn put_package_in_scope(
-        &mut self,
-        store: &Store,
-        package_id: &str,
-        prefix: Option<String>,
-    ) {
+    fn put_package_in_scope(&mut self, store: &Store, package_id: &str, prefix: Option<String>) {
         let Some(prefix) = prefix else {
             self.imports
                 .unprefixed_imports

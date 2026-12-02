@@ -26,7 +26,7 @@ fn operand_needs_conversion(operand: &Type, alias: &Type, store: &Store) -> bool
     !relate::identical(store, operand, alias)
 }
 
-pub(super) fn is_newtype_through_aliases(ty: &Type, store: &Store) -> bool {
+fn is_newtype_through_aliases(ty: &Type, store: &Store) -> bool {
     matches!(store.unaliased(ty).into_type(), Type::Nominal { id, .. } if store.is_newtype(id.as_str()))
 }
 

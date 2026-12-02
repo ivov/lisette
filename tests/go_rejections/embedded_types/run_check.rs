@@ -5,10 +5,10 @@ use std::process::Command;
 use deps::TypedefLocator;
 use emit::{EmitOptions, Planner};
 use passes::analyze;
-use semantics::loader::MemoryLoader;
-use semantics::store::ENTRY_PACKAGE_ID;
+use semantics::MemoryLoader;
 use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 use stdlib::PRELUDE_GO_MODULE;
+use syntax::ENTRY_PACKAGE_ID;
 
 use super::PrintedQuestion;
 use super::go_answerer::{GoAnswer, GoAnswers};

@@ -13,7 +13,7 @@ use diagnostics::LisetteDiagnostic;
 use diagnostics::LocalSink;
 use diagnostics::{Edit, Fix};
 use semantics::FrozenFacts;
-use semantics::store::Store;
+use semantics::Store;
 use syntax::ast::{Attribute, AttributeArg, Expression, Span, StructFieldDefinition, Visibility};
 use syntax::program::EqualityIndex;
 use syntax::program::File;

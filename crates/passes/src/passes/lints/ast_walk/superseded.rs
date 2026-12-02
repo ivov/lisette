@@ -2,8 +2,8 @@ use diagnostics::LocalSink;
 use rustc_hash::FxHashMap;
 use syntax::ast::Span;
 
-use semantics::facts::Usage;
-use semantics::store::Store;
+use semantics::Store;
+use semantics::Usage;
 
 pub(super) fn build_index(store: &Store) -> FxHashMap<Span, String> {
     let mut index = FxHashMap::default();

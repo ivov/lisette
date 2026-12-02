@@ -4,7 +4,7 @@ use diagnostics::LisetteDiagnostic;
 use diagnostics::LocalSink;
 use diagnostics::{Edit, Fix};
 use semantics::FrozenFacts;
-use semantics::store::Store;
+use semantics::Store;
 use syntax::ast::{BindingKind, Span};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

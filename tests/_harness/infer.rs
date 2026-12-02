@@ -1,11 +1,10 @@
 use diagnostics::{LisetteDiagnostic, LocalSink};
 use rustc_hash::FxHashMap;
-use semantics::loader::Loader;
-use semantics::loader::ParseMode;
+use semantics::Loader;
+use semantics::ParseMode;
 use semantics::{
-    Declarer, GoPackageSources, GoTypedef, PackageSource, TaskState, check_post_inference_bounds,
-    package_graph::Roots,
-    package_graph::{PackageGraphOptions, build_package_graph},
+    Declarer, GoPackageSources, GoTypedef, PackageGraphOptions, PackageSource, Roots, TaskState,
+    build_package_graph, check_post_inference_bounds,
 };
 use std::collections;
 use std::mem;

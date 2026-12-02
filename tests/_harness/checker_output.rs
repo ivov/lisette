@@ -2,7 +2,7 @@ use std::fmt::Debug;
 use std::iter;
 
 use rustc_hash::FxHashMap;
-use semantics::store::Store;
+use semantics::Store;
 use syntax::ast::{Expression, Span};
 use syntax::lex::Lexer;
 use syntax::parse::Parser;

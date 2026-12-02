@@ -35,7 +35,7 @@ pub enum MemberKind {
 pub struct ResolvedMember {
     pub(crate) depth: usize,
     pub declaring_type: Symbol,
-    pub declaring_instance: Box<Type>,
+    pub(crate) declaring_instance: Box<Type>,
     pub kind: MemberKind,
 }
 

@@ -4,9 +4,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use diagnostics::LocalSink;
 use semantics::AnalysisScope;
-use semantics::package_graph::kahn::topological_sort;
-use semantics::package_graph::{DependencyGraph, PackageGraphOptions, Roots, build_package_graph};
-use semantics::store::Store;
+use semantics::Store;
+use semantics::topological_sort;
+use semantics::{DependencyGraph, PackageGraphOptions, Roots, build_package_graph};
 
 use crate::_harness::filesystem::MockFileSystem;
 use std::collections::BTreeMap;
@@ -302,7 +302,7 @@ fn graph_cycle_carries_the_span_of_every_hop() {
 /// Every way an importer can name something in a package the cycle dropped.
 fn analyze_importer_of_cycle(entry_source: &str) -> passes::Analysis {
     use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -454,7 +454,7 @@ fn cycle_keeps_the_unrelated_errors_of_an_importer() {
 #[test]
 fn cycle_keeps_unregistered_go_modules_out_of_the_store() {
     use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -577,7 +577,7 @@ fn zero_primary_roots_begins_with_additional() {
 #[test]
 fn check_analyzes_orphan_and_surfaces_its_error() {
     use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -627,7 +627,7 @@ fn check_analyzes_orphan_and_surfaces_its_error() {
 #[test]
 fn typedef_file_in_project_package_is_rejected() {
     use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -664,9 +664,9 @@ fn typedef_file_in_project_package_is_rejected() {
 #[test]
 fn typedef_file_next_to_entry_file_is_rejected() {
     use passes::analyze;
-    use semantics::loader::MemoryLoader;
-    use semantics::store::ENTRY_PACKAGE_ID;
+    use semantics::MemoryLoader;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
+    use syntax::ENTRY_PACKAGE_ID;
 
     let tmp = tempfile::tempdir().unwrap();
 
@@ -1026,7 +1026,7 @@ fn resolver_root_vs_subpackage_typedef_lookup() {
 #[test]
 fn typedef_import_error_leads_with_user_import() {
     use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -1096,7 +1096,7 @@ fn typedef_import_error_leads_with_user_import() {
 #[test]
 fn failed_import_with_unknown_package_name_reports_only_the_import() {
     use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let resolver = deps::TypedefLocator::new(BTreeMap::new(), None, stdlib::Target::host());
@@ -1134,7 +1134,7 @@ fn failed_import_with_unknown_package_name_reports_only_the_import() {
 #[test]
 fn third_party_go_struct_impl_methods_registered() {
     use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -1225,7 +1225,7 @@ fn main() {
 #[test]
 fn stdlib_cache_save_load_excludes_third_party() {
     use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -1311,7 +1311,7 @@ fn main() {
 #[test]
 fn analysis_retains_transitive_dependencies_on_package_cache_hits() {
     use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
     use semantics::{AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
 
     let root = tempfile::tempdir().unwrap();

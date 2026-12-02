@@ -9,13 +9,13 @@ use syntax::types::Type;
 mod tests;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TryCarrier {
+pub(crate) enum TryCarrier {
     Result,
     Option,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TryUsage {
+pub(crate) enum TryUsage {
     #[default]
     Unused,
     Unknown,
@@ -43,7 +43,7 @@ impl TryUsage {
 }
 
 #[derive(Debug, Clone)]
-pub struct TryBlockContext {
+pub(crate) struct TryBlockContext {
     pub(crate) ok_ty: Type,
     pub(crate) err_ty: Type,
     pub(crate) usage: TryUsage,
@@ -51,7 +51,7 @@ pub struct TryBlockContext {
 }
 
 #[derive(Debug, Clone)]
-pub struct RecoverBlockContext {
+pub(crate) struct RecoverBlockContext {
     pub(crate) entry_loop_depth: usize,
 }
 
@@ -143,7 +143,7 @@ struct GenericParameter {
 }
 
 #[derive(Debug, Clone)]
-pub struct Scope {
+pub(crate) struct Scope {
     values: FlatMap<String, ScopedValue>,
     generic_parameters: FxHashMap<String, GenericParameter>,
     function: Option<FunctionContext>,
@@ -231,7 +231,7 @@ impl Scope {
 }
 
 #[derive(Clone)]
-pub struct Scopes {
+pub(crate) struct Scopes {
     stack: Vec<Scope>,
 }
 
@@ -242,13 +242,13 @@ impl Default for Scopes {
 }
 
 impl Scopes {
-    pub(crate) fn new() -> Self {
+    pub(super) fn new() -> Self {
         Scopes {
             stack: vec![Scope::new()],
         }
     }
 
-    pub(crate) fn current(&self) -> &Scope {
+    fn current(&self) -> &Scope {
         self.stack.last().expect("scope stack must not be empty")
     }
 
@@ -526,7 +526,7 @@ impl Scopes {
         names
     }
 
-    pub(crate) fn visible_parameter_bounds(&self) -> impl Iterator<Item = (&str, &[Type])> {
+    pub(super) fn visible_parameter_bounds(&self) -> impl Iterator<Item = (&str, &[Type])> {
         let mut seen = FxHashSet::default();
         self.stack
             .iter()

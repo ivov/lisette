@@ -20,7 +20,7 @@ use lisette::pipeline::{
 };
 use std::time::Duration;
 
-use semantics::loader::{Loader, MemoryLoader};
+use semantics::{Loader, MemoryLoader};
 
 use crate::cli_error;
 use crate::command::CheckAction;
@@ -28,7 +28,7 @@ use crate::handlers::build::ProjectLayout;
 use crate::handlers::project::FileTarget;
 use crate::lock::acquire_target_lock;
 use crate::workspace::WorkspaceBindgen;
-use semantics::loader::is_typedef_file;
+use semantics::is_typedef_file;
 
 struct CheckOptions {
     filter: Filter,

@@ -4,7 +4,7 @@ use syntax::program::{EmitBindings, UnusedImports};
 use syntax::program::{File, Package};
 
 use semantics::FrozenFacts;
-use semantics::store::Store;
+use semantics::Store;
 
 pub(crate) mod checks;
 pub(crate) mod comparison;

@@ -1,7 +1,9 @@
+use semantics::{apply_emit_stamps, clear_emit_stamps, is_typedef_file};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
+use syntax::ROOT_IMPORT;
 
 use crate::cli_error;
 use crate::go_cli;
@@ -19,16 +21,14 @@ use lisette::pipeline::{
     CompileConfig, CompileEntry, CompileInput, CompileMode, CompileScope, ProjectKind, Sources,
     TestIndex, compile,
 };
-use semantics::cache;
-use semantics::loader;
-use semantics::loader::{
-    EXTERNAL_TESTS_DIR, ExternalTestFileRejection, ROOT_IMPORT, external_test_file_rejection,
+use semantics::{
+    EXTERNAL_TESTS_DIR, ExternalTestFileRejection, external_test_file_rejection,
     is_production_package_file,
 };
-use semantics::store::ENTRY_PACKAGE_ID;
 use std::io;
 use std::io::ErrorKind;
 use std::ops::Deref;
+use syntax::ENTRY_PACKAGE_ID;
 use syntax::go_platform::{GO_ARCHITECTURE_NAMES, GO_OPERATING_SYSTEM_NAMES};
 
 pub fn emit(
@@ -632,7 +632,7 @@ fn write_and_prune_outputs(
     let produced: Vec<&str> = result.output.iter().map(|f| f.name.as_str()).collect();
 
     if sourcemap
-        && let Err(e) = cache::apply_emit_stamps(
+        && let Err(e) = apply_emit_stamps(
             &prep.project_path,
             &result
                 .emit_stamps
@@ -773,7 +773,7 @@ fn clear_stamps_from_another_target(prep: &BuildPrep) -> Result<(), i32> {
         return Ok(());
     }
 
-    if let Err(e) = cache::clear_emit_stamps(&prep.project_path, target) {
+    if let Err(e) = clear_emit_stamps(&prep.project_path, target) {
         cli_error!(
             "Failed to compile Lisette project to Go",
             format!("Failed to invalidate emit stamps after a target switch: {e}"),
@@ -785,7 +785,7 @@ fn clear_stamps_from_another_target(prep: &BuildPrep) -> Result<(), i32> {
 }
 
 fn commit_emit_stamps(prep: &BuildPrep, result: &CompileResult) {
-    if let Err(e) = cache::apply_emit_stamps(
+    if let Err(e) = apply_emit_stamps(
         &prep.project_path,
         &result
             .emit_stamps
@@ -1031,7 +1031,7 @@ fn rejected_source_shape(
         let Some(name) = rel.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
-        if loader::is_typedef_file(name) {
+        if is_typedef_file(name) {
             continue;
         }
 

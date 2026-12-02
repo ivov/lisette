@@ -4,8 +4,8 @@ use syntax::program::{
 };
 
 use diagnostics::LisetteDiagnostic;
+use semantics::Store;
 use semantics::TaskState;
-use semantics::store::Store;
 use semantics::{
     Declarer, GoPackageSources, GoTypedef, PackageSource, check_post_inference_bounds,
     infer_package,

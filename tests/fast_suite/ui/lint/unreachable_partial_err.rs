@@ -4,7 +4,7 @@ use crate::_harness::infer::checker_errors;
 use crate::_harness::lint::lint_with_go_typedefs;
 use crate::assert_lint_snapshot;
 use diagnostics::LisetteDiagnostic;
-use semantics::store::ENTRY_PACKAGE_ID;
+use syntax::ENTRY_PACKAGE_ID;
 
 const CODE: &str = "lint.unreachable_partial_err";
 

@@ -24,7 +24,7 @@ use crate::task::type_env::TypeEnv;
 
 mod traversal;
 
-pub struct FreezeFolder<'a> {
+pub(crate) struct FreezeFolder<'a> {
     env: &'a TypeEnv,
     store: &'a Store,
     package_id: Option<&'a str>,
@@ -40,7 +40,7 @@ struct NamedType {
 }
 
 impl<'a> FreezeFolder<'a> {
-    pub fn new(env: &'a TypeEnv, store: &'a Store) -> Self {
+    pub(super) fn new(env: &'a TypeEnv, store: &'a Store) -> Self {
         Self {
             env,
             store,
@@ -51,14 +51,14 @@ impl<'a> FreezeFolder<'a> {
         }
     }
 
-    pub fn in_package(env: &'a TypeEnv, store: &'a Store, package_id: &'a str) -> Self {
+    pub(crate) fn in_package(env: &'a TypeEnv, store: &'a Store, package_id: &'a str) -> Self {
         Self {
             package_id: Some(package_id),
             ..Self::new(env, store)
         }
     }
 
-    pub fn mentions_unspellable_type(&self) -> bool {
+    pub(crate) fn mentions_unspellable_type(&self) -> bool {
         self.mentions_unspellable_type.get()
     }
 
@@ -169,7 +169,7 @@ impl<'a> FreezeFolder<'a> {
         }
     }
 
-    pub fn freeze_facts(&self, facts: &mut Facts) {
+    pub(crate) fn freeze_facts(&self, facts: &mut Facts) {
         facts.visit_conformance_types_mut(
             |ty| {
                 self.env.resolve_in_place(ty);

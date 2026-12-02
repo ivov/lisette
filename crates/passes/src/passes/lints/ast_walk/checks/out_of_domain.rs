@@ -3,7 +3,7 @@ use syntax::program::CallOperation;
 use syntax::types::{SimpleKind, Type};
 
 use crate::passes::walk::{ClaimKind, NodeCtx};
-use semantics::store::{ClosedDomain, ClosedMember, DomainValue, Store};
+use semantics::{ClosedDomain, ClosedMember, DomainValue, Store};
 
 /// Flags an out-of-domain literal targeting a `#[go(closed_domain)]` named
 /// primitive, e.g. `payday(7)`, `time.Weekday(7)`, or `time.Weekday = -1` where

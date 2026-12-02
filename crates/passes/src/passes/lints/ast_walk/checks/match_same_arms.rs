@@ -1,7 +1,7 @@
 use crate::passes::lints::span_edit::match_arm_deletion;
 use crate::passes::walk::NodeCtx;
 use diagnostics::{Edit, Fix};
-use semantics::store::Store;
+use semantics::Store;
 use syntax::ast::{
     ConstructorPatternResolution, Expression, Literal, MatchArm, Pattern, RecordPatternResolution,
     StructFieldPattern, collect_pattern_bindings,

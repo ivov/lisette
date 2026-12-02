@@ -3,10 +3,10 @@ use crate::driver::ScannedFile;
 use crate::driver::package_graph::{Dependency, DependencyKind, ImportUse, root_import_target};
 use crate::input::loader as semantics_loader;
 use crate::input::{AnalysisScope, ProjectKind};
-use crate::model::store::ENTRY_PACKAGE_ID;
 use deps::TypedefLocator;
 use diagnostics::LocalSink;
 use rustc_hash::{FxHashMap, FxHashSet};
+use syntax::ENTRY_PACKAGE_ID;
 use syntax::ast::{ImportAlias, Span};
 use syntax::dependency_block;
 use syntax::dependency_block::DependencyBlock;
@@ -98,7 +98,7 @@ fn check_go_import_paths<'a>(
     unresolvable
 }
 
-pub(crate) fn check_dependency_blocks(
+pub(super) fn check_dependency_blocks(
     sources: &[(u32, &str)],
     scope: &AnalysisScope,
     sink: &LocalSink,
@@ -180,7 +180,7 @@ pub(super) fn check_imports_and_collect_dependencies(
             continue;
         }
 
-        if scope.has_project_root() && file_import.name == semantics_loader::ROOT_IMPORT {
+        if scope.has_project_root() && file_import.name == syntax::ROOT_IMPORT {
             collect_root_import(classified, ctx, &mut imports);
             continue;
         }

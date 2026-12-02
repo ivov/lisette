@@ -7,10 +7,10 @@ use crate::model::store::Store;
 use crate::types::comparability::BuiltinBound;
 
 #[derive(Debug, Clone)]
-pub struct AppliedGenericBound {
+pub(crate) struct AppliedGenericBound {
     pub(crate) parameter_name: EcoString,
-    pub argument: Type,
-    pub required: Type,
+    pub(crate) argument: Type,
+    pub(crate) required: Type,
 }
 
 pub(crate) fn apply_bounds(generics: &[Generic], arguments: &[Type]) -> Vec<AppliedGenericBound> {
@@ -32,11 +32,11 @@ pub(crate) fn apply_bounds(generics: &[Generic], arguments: &[Type]) -> Vec<Appl
         .collect()
 }
 
-pub fn type_applied_bounds(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
+pub(crate) fn type_applied_bounds(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
     node_applied_bounds(store, &store.unaliased(ty).into_type())
 }
 
-pub fn nested_applied_bounds(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
+pub(crate) fn nested_applied_bounds(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
     let mut obligations = Vec::new();
     collect_nested_applied_bounds(
         store,
@@ -102,14 +102,14 @@ pub(crate) fn children_outside_forall(ty: &Type) -> Vec<&Type> {
     }
 }
 
-pub fn bound_needs_obligation(store: &Store, bound: &Type) -> bool {
+pub(crate) fn bound_needs_obligation(store: &Store, bound: &Type) -> bool {
     let resolved = store.unaliased(bound).into_type();
     resolved.get_qualified_id().is_some_and(|id| {
         BuiltinBound::from_qualified_id(id).is_some() || interface_requires_methods(store, id)
     })
 }
 
-pub fn bound_display_name(store: &Store, bound: &Type) -> EcoString {
+pub(crate) fn bound_display_name(store: &Store, bound: &Type) -> EcoString {
     bound_display(&store.unaliased(bound).into_type()).into()
 }
 
@@ -124,7 +124,11 @@ fn bound_display(ty: &Type) -> String {
     }
 }
 
-pub fn bound_implied(store: &Store, available_bounds: &[Type], required_bound: &Type) -> bool {
+pub(crate) fn bound_implied(
+    store: &Store,
+    available_bounds: &[Type],
+    required_bound: &Type,
+) -> bool {
     let builtin = |ty: &Type| {
         ty.get_qualified_id()
             .and_then(BuiltinBound::from_qualified_id)
@@ -148,7 +152,7 @@ fn bound_satisfies(store: &Store, start: &Type, target: &Type) -> bool {
         .any(|current| current.ty == target)
 }
 
-pub(crate) fn interface_requires_methods(store: &Store, id: &str) -> bool {
+fn interface_requires_methods(store: &Store, id: &str) -> bool {
     let interface_ty = Type::Nominal {
         id: Symbol::from_raw(id),
         params: TypeList::new(),

@@ -1,7 +1,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use diagnostics::{Edit, Fix, LisetteDiagnostic};
-use semantics::store::Store;
+use semantics::Store;
 use syntax::ENTRY_PACKAGE_ID;
 use syntax::ast::{Expression, ImportAlias, Span};
 use syntax::program::{File, Package, is_go_import, unaliased_binding_name};

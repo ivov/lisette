@@ -3,7 +3,6 @@ use crate::infer::core::context::file_obligations::{
     FileObligationState, SelectExhaustivenessObligation,
 };
 use crate::infer::core::unify::UnifyError;
-use crate::model::store;
 use crate::task::EnvResolve;
 use syntax::types::ErrorReported;
 
@@ -26,7 +25,7 @@ fn rollback_restores_facts_usages_and_diagnostics() {
     use crate::model::facts::BindingOrigin;
     use syntax::ast::BindingKind;
 
-    let mut task = TaskState::for_package(store::ENTRY_PACKAGE_ID);
+    let mut task = TaskState::for_package(syntax::ENTRY_PACKAGE_ID);
     let store = Store::new();
     let mut context = InferCtx::new(&mut task, &store);
     let binding = context.facts.add_binding(
@@ -76,7 +75,7 @@ fn rollback_restores_facts_usages_and_diagnostics() {
 
 #[test]
 fn unification_attempt_rolls_back_partial_binding_and_nested_facts() {
-    let mut task = TaskState::for_package(store::ENTRY_PACKAGE_ID);
+    let mut task = TaskState::for_package(syntax::ENTRY_PACKAGE_ID);
     let store = Store::new();
     let mut context = InferCtx::new(&mut task, &store);
     let variable = context.new_type_var();
@@ -102,7 +101,7 @@ fn unification_attempt_rolls_back_partial_binding_and_nested_facts() {
 
 #[test]
 fn failed_speculation_rolls_back_diagnostics() {
-    let mut task = TaskState::for_package(store::ENTRY_PACKAGE_ID);
+    let mut task = TaskState::for_package(syntax::ENTRY_PACKAGE_ID);
     let store = Store::new();
     let result: Result<(), ()> = {
         let mut context = InferCtx::new(&mut task, &store);
@@ -125,7 +124,7 @@ fn failed_speculation_rolls_back_diagnostics() {
 
 #[test]
 fn rollback_undoes_a_nested_commit_without_losing_outer_changes() {
-    let mut task = TaskState::for_package(store::ENTRY_PACKAGE_ID);
+    let mut task = TaskState::for_package(syntax::ENTRY_PACKAGE_ID);
     let store = Store::new();
     let mut context = InferCtx::new(&mut task, &store);
     let outer = context.new_type_var();
@@ -154,7 +153,7 @@ fn rollback_undoes_a_nested_commit_without_losing_outer_changes() {
 
 #[test]
 fn successful_speculation_keeps_diagnostics() {
-    let mut task = TaskState::for_package(store::ENTRY_PACKAGE_ID);
+    let mut task = TaskState::for_package(syntax::ENTRY_PACKAGE_ID);
     let store = Store::new();
     let result: Result<(), ()> = InferCtx::new(&mut task, &store).with_speculation(|context| {
         context
@@ -171,7 +170,7 @@ fn successful_speculation_keeps_diagnostics() {
 
 #[test]
 fn unification_resolves_bound_variables_before_comparing_either_side() {
-    let mut task = TaskState::for_package(store::ENTRY_PACKAGE_ID);
+    let mut task = TaskState::for_package(syntax::ENTRY_PACKAGE_ID);
     let store = Store::new();
     let mut ctx = InferCtx::new(&mut task, &store);
     let a = ctx.new_type_var();
@@ -193,7 +192,7 @@ fn unification_resolves_bound_variables_before_comparing_either_side() {
 
 #[test]
 fn unification_rejects_recursive_bindings_through_variable_chains() {
-    let mut task = TaskState::for_package(store::ENTRY_PACKAGE_ID);
+    let mut task = TaskState::for_package(syntax::ENTRY_PACKAGE_ID);
     let store = Store::new();
     let mut ctx = InferCtx::new(&mut task, &store);
     let a = ctx.new_type_var();
@@ -211,7 +210,7 @@ fn unification_rejects_recursive_bindings_through_variable_chains() {
 
 #[test]
 fn error_unification_reaches_variables_inside_arrays() {
-    let mut task = TaskState::for_package(store::ENTRY_PACKAGE_ID);
+    let mut task = TaskState::for_package(syntax::ENTRY_PACKAGE_ID);
     let store = Store::new();
     let mut ctx = InferCtx::new(&mut task, &store);
     let element = ctx.new_type_var();

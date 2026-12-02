@@ -30,7 +30,7 @@ impl ValueUseObligations {
         self.field_selections.extend(other.field_selections);
     }
 
-    pub(crate) fn visit_types_mut(&mut self, mut visit: impl FnMut(&mut Type)) {
+    pub(super) fn visit_types_mut(&mut self, mut visit: impl FnMut(&mut Type)) {
         for obligation in &mut self.uses {
             if let Some(source) = &mut obligation.source {
                 visit(source);
@@ -71,12 +71,12 @@ pub(crate) struct ValueUseObligation {
 }
 
 #[derive(Debug, Default)]
-pub struct PackageObligations {
-    pub generic_calls: Vec<GenericCallObligation>,
-    pub generic_bounds: Vec<GenericBoundObligation>,
-    pub empty_collections: Vec<EmptyCollectionObligation>,
-    pub empty_slice_literals: Vec<EmptySliceLiteralObligation>,
-    pub slice_makes: Vec<SliceMakeObligation>,
+pub(crate) struct PackageObligations {
+    pub(crate) generic_calls: Vec<GenericCallObligation>,
+    pub(crate) generic_bounds: Vec<GenericBoundObligation>,
+    pub(crate) empty_collections: Vec<EmptyCollectionObligation>,
+    pub(crate) empty_slice_literals: Vec<EmptySliceLiteralObligation>,
+    pub(crate) slice_makes: Vec<SliceMakeObligation>,
 }
 
 impl PackageObligations {
@@ -95,7 +95,7 @@ impl PackageObligations {
         self.slice_makes.extend(slice_makes);
     }
 
-    pub(crate) fn visit_types_mut(&mut self, mut visit: impl FnMut(&mut Type)) {
+    pub(super) fn visit_types_mut(&mut self, mut visit: impl FnMut(&mut Type)) {
         let Self {
             generic_calls,
             generic_bounds,
@@ -142,25 +142,25 @@ impl PackageObligations {
 }
 
 #[derive(Debug, Clone)]
-pub struct GenericCallObligation {
-    pub ty: Type,
-    pub span: Span,
-    pub package_id: String,
+pub(crate) struct GenericCallObligation {
+    pub(crate) ty: Type,
+    pub(crate) span: Span,
+    pub(crate) package_id: String,
 }
 
 #[derive(Debug, Clone)]
-pub struct GenericBoundObligation {
-    pub argument: Type,
-    pub required: Type,
-    pub span: Span,
-    pub package_id: String,
-    pub param_name: EcoString,
+pub(crate) struct GenericBoundObligation {
+    pub(crate) argument: Type,
+    pub(crate) required: Type,
+    pub(crate) span: Span,
+    pub(crate) package_id: String,
+    pub(crate) param_name: EcoString,
     pub(crate) available_bounds: Vec<(EcoString, Vec<Type>)>,
-    pub origin: GenericBoundOrigin,
+    pub(crate) origin: GenericBoundOrigin,
 }
 
 #[derive(Debug, Clone)]
-pub enum GenericBoundOrigin {
+pub(crate) enum GenericBoundOrigin {
     Construction {
         name: EcoString,
         enclosing_return_type: Option<Type>,
@@ -177,30 +177,30 @@ pub enum GenericBoundOrigin {
 }
 
 #[derive(Debug, Clone)]
-pub struct EmptyCollectionObligation {
-    pub name: String,
-    pub ty: Type,
-    pub span: Span,
-    pub package_id: String,
+pub(crate) struct EmptyCollectionObligation {
+    pub(crate) name: String,
+    pub(crate) ty: Type,
+    pub(crate) span: Span,
+    pub(crate) package_id: String,
 }
 
 #[derive(Debug, Clone)]
-pub struct EmptySliceLiteralObligation {
-    pub ty: Type,
-    pub span: Span,
-    pub package_id: String,
+pub(crate) struct EmptySliceLiteralObligation {
+    pub(crate) ty: Type,
+    pub(crate) span: Span,
+    pub(crate) package_id: String,
 }
 
 #[derive(Debug, Clone)]
-pub struct SliceMakeObligation {
-    pub ty: Type,
-    pub span: Span,
-    pub package_id: String,
-    pub param_bounds: Vec<(EcoString, Vec<Type>)>,
+pub(crate) struct SliceMakeObligation {
+    pub(crate) ty: Type,
+    pub(crate) span: Span,
+    pub(crate) package_id: String,
+    pub(crate) param_bounds: Vec<(EcoString, Vec<Type>)>,
 }
 
 #[derive(Debug, Clone)]
-pub struct StatementTailObligation {
-    pub expected_ty: Type,
-    pub span: Span,
+pub(crate) struct StatementTailObligation {
+    pub(crate) expected_ty: Type,
+    pub(crate) span: Span,
 }

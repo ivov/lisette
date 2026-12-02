@@ -1,12 +1,12 @@
-pub(crate) mod callee;
+pub(super) mod callee;
 mod casts;
 mod control_flow;
-pub(crate) mod names;
+pub(super) mod names;
 pub(crate) mod never;
 mod numeric;
-pub(crate) mod places;
+pub(super) mod places;
 mod references;
 mod select;
 
-pub(crate) use control_flow::LoopExit;
-pub(crate) use references::always_fails;
+pub(super) use control_flow::LoopExit;
+pub(super) use references::always_fails;

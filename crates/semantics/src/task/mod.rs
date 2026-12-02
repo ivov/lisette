@@ -1,9 +1,9 @@
 pub(crate) mod context;
-pub(crate) mod internal_error;
-pub(crate) mod resolution;
-pub(crate) mod scopes;
-pub(crate) mod state;
-pub(crate) mod type_env;
+pub(super) mod internal_error;
+mod resolution;
+pub(super) mod scopes;
+pub(super) mod state;
+pub(super) mod type_env;
 
 use crate::model::store::PackageContentsMut;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -22,20 +22,21 @@ use syntax::program::{
 };
 use syntax::types::{Bound, SubstitutionMap, Symbol, Type, substitute};
 
-pub(crate) use context::FileContext;
+pub(super) use context::FileContext;
 pub use state::TaskState;
-pub(crate) use state::{BoundMapKey, InferredFile, TaskOutput, WrittenTypeArguments};
-pub use type_env::{EnvResolve, TypeEnv};
+pub(super) use state::{BoundMapKey, InferredFile, TaskOutput, WrittenTypeArguments};
+pub(crate) use type_env::EnvResolve;
+pub use type_env::TypeEnv;
 
 impl TaskState {
-    pub(crate) fn visible_parameter_bounds(&self) -> Vec<(EcoString, Vec<Type>)> {
+    pub(super) fn visible_parameter_bounds(&self) -> Vec<(EcoString, Vec<Type>)> {
         self.scopes
             .visible_parameter_bounds()
             .map(|(parameter, bounds)| (parameter.into(), bounds.to_vec()))
             .collect()
     }
 
-    pub(crate) fn in_typedef_file(&self, store: &Store) -> bool {
+    pub(super) fn in_typedef_file(&self, store: &Store) -> bool {
         let Some(file_id) = self.cursor.file_id() else {
             return false;
         };
@@ -47,33 +48,33 @@ impl TaskState {
         package.is_typedef(file_id)
     }
 
-    pub(crate) fn current_package<'a>(&self, store: &'a Store) -> &'a Package {
+    pub(super) fn current_package<'a>(&self, store: &'a Store) -> &'a Package {
         store
             .get_package(self.cursor.package_id())
             .expect("current package must exist in store")
     }
 
-    pub(crate) fn current_package_mut<'a>(&self, store: &'a mut Store) -> PackageContentsMut<'a> {
+    pub(super) fn current_package_mut<'a>(&self, store: &'a mut Store) -> PackageContentsMut<'a> {
         store
             .edit_package(self.cursor.package_id())
             .expect("current package must exist in store")
     }
 
-    pub(crate) fn qualify_name(&self, name: &str) -> Symbol {
+    pub(super) fn qualify_name(&self, name: &str) -> Symbol {
         Symbol::from_parts(self.cursor.package_id(), name)
     }
 
-    pub(crate) fn put_type_parameters_in_scope(&mut self, generics: &[Generic]) {
+    pub(super) fn put_type_parameters_in_scope(&mut self, generics: &[Generic]) {
         for generic in generics {
             self.scopes.insert_type_param(&generic.name, generic.span);
         }
     }
 
-    pub(crate) fn put_parameter_bound_in_scope(&mut self, parameter: &str, bound: Type) {
+    pub(super) fn put_parameter_bound_in_scope(&mut self, parameter: &str, bound: Type) {
         self.scopes.insert_parameter_bound(parameter, bound);
     }
 
-    pub(crate) fn type_param_satisfies_bound(&self, parameter: &str, target: BuiltinBound) -> bool {
+    pub(super) fn type_param_satisfies_bound(&self, parameter: &str, target: BuiltinBound) -> bool {
         self.scopes
             .bounds_on_param(parameter)
             .iter()
@@ -86,7 +87,7 @@ impl TaskState {
             })
     }
 
-    pub(crate) fn type_param_is_equatable(&self, store: &Store, parameter: &str) -> bool {
+    pub(super) fn type_param_is_equatable(&self, store: &Store, parameter: &str) -> bool {
         if self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable) {
             return true;
         }
@@ -99,7 +100,7 @@ impl TaskState {
     }
 }
 
-pub(crate) fn resolved_generic_bounds(generics: &[Generic]) -> Vec<Bound> {
+pub(super) fn resolved_generic_bounds(generics: &[Generic]) -> Vec<Bound> {
     generics
         .iter()
         .flat_map(|generic| {

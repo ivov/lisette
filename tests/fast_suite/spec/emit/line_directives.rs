@@ -69,7 +69,7 @@ fn line_directive_includes_column() {
 fn package_file_line_directive_uses_relative_path_not_doubled() {
     use crate::_harness::MockFileSystem;
     use crate::_harness::build::compile_project_files;
-    use semantics::store::ENTRY_PACKAGE_ID;
+    use syntax::ENTRY_PACKAGE_ID;
 
     let mut fs = MockFileSystem::new();
     fs.add_file(

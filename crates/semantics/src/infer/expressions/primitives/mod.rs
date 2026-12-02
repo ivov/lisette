@@ -12,7 +12,7 @@ use crate::infer::core::position::{Position, is_statement_only};
 
 mod assignments;
 mod name_errors;
-pub(crate) mod references;
+pub(super) mod references;
 
 impl InferCtx<'_> {
     pub(super) fn infer_paren(

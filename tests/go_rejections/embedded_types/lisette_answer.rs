@@ -6,9 +6,9 @@
 use deps::TypedefLocator;
 use diagnostics::LisetteDiagnostic;
 use passes::analyze;
-use semantics::loader::MemoryLoader;
-use semantics::store::ENTRY_PACKAGE_ID;
+use semantics::MemoryLoader;
 use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
+use syntax::ENTRY_PACKAGE_ID;
 
 use super::render_lis::{QuestionSpans, render_lis_declarations, render_lis_questions};
 use super::scenario::Scenario;

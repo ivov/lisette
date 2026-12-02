@@ -1,6 +1,6 @@
 use rustc_hash::FxHashSet;
 use semantics::TypeEnv;
-use semantics::comparability::never_comparable_reason;
+use semantics::never_comparable_reason;
 use syntax::ast::{Expression, Span};
 use syntax::program::{CallOperation, Definition, NativeTypeKind};
 use syntax::types::{CompoundKind, Symbol, Type};

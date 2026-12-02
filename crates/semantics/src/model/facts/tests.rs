@@ -109,7 +109,7 @@ fn merge_deduplicates_usages() {
     b.add_usage(span(20), span(0));
 
     a.merge(b);
-    assert_eq!(a.usages.len(), 2);
+    assert_eq!((&a.usages).into_iter().count(), 2);
 }
 
 #[test]

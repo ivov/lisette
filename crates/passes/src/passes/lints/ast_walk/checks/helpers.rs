@@ -8,7 +8,7 @@ use syntax::program::DefinitionBody;
 use syntax::types::{SimpleKind, Type, unqualified_name};
 
 use crate::passes::walk::visit_ast;
-use semantics::store::Store;
+use semantics::Store;
 
 pub(super) use crate::passes::comparison::{
     expressions_equivalent, flip_comparison, is_side_effect_free, negate_comparison,

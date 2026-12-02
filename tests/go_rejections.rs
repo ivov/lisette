@@ -29,8 +29,8 @@ use _harness::go::{GO_MODULE, prelude_dir, read_go_toolchain, repo_root, write_g
 use _harness::go_types::{fresh_dir, panic_message, type_check_module};
 use _harness::lists::FailingList;
 use semantics::AnalysisScope;
-use semantics::loader::MemoryLoader;
-use semantics::store::ENTRY_PACKAGE_ID;
+use semantics::MemoryLoader;
+use syntax::ENTRY_PACKAGE_ID;
 
 /// Go files by path relative to the package or project root.
 pub type GoFiles = Vec<(String, String)>;

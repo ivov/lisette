@@ -213,11 +213,11 @@ pub(crate) fn unaliased_callee(store: &Store, name: CalleeName) -> CalleeName {
     }
 }
 
-pub(super) fn unaliased_type(store: &Store, id: Symbol) -> Symbol {
+fn unaliased_type(store: &Store, id: Symbol) -> Symbol {
     store.unaliased_name(&id).unwrap_or(id)
 }
 
-pub(super) fn unaliased_definition_name(store: &Store, definition: &str) -> Symbol {
+fn unaliased_definition_name(store: &Store, definition: &str) -> Symbol {
     if let Some(Definition {
         body: DefinitionBody::TypeAlias { .. },
         ..
@@ -232,7 +232,7 @@ pub(super) fn unaliased_definition_name(store: &Store, definition: &str) -> Symb
     unaliased_type(store, Symbol::from_raw(owner)).with_segment(member)
 }
 
-pub(super) fn declares_receiver(store: &Store, method: &MethodName) -> bool {
+fn declares_receiver(store: &Store, method: &MethodName) -> bool {
     let (owner, member) = (method.owner.as_str(), method.name.as_str());
     store.get_definition(owner).is_some_and(|declaration| {
         !matches!(declaration.body, DefinitionBody::Interface { .. })

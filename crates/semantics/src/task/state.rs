@@ -1,6 +1,5 @@
 use crate::input::ProjectKind;
 use crate::input::ScriptUnit;
-use crate::model::store;
 use crate::task::resolution::ImportState;
 use crate::task::*;
 use syntax::EcoString;
@@ -9,7 +8,7 @@ use syntax::program::TestFunction;
 use syntax::types::SimpleKind;
 
 #[derive(Debug, Clone)]
-pub struct Cursor {
+pub(crate) struct Cursor {
     location: CursorLocation,
 }
 
@@ -28,7 +27,7 @@ impl Cursor {
         }
     }
 
-    pub fn package_id(&self) -> &str {
+    pub(crate) fn package_id(&self) -> &str {
         match &self.location {
             CursorLocation::Package { package_id } | CursorLocation::File { package_id, .. } => {
                 package_id
@@ -195,7 +194,7 @@ impl TaskSeed {
             self.binding_ids.clone(),
             LocalSink::new(),
             self.project_kind,
-            store::ENTRY_PACKAGE_ID,
+            syntax::ENTRY_PACKAGE_ID,
             self.script,
             self.keeps_all_checked_bodies,
         )
@@ -203,9 +202,9 @@ impl TaskSeed {
 }
 
 pub struct TaskState {
-    pub env: TypeEnv,
+    pub(crate) env: TypeEnv,
     pub(crate) scopes: Scopes,
-    pub cursor: Cursor,
+    pub(crate) cursor: Cursor,
     pub(crate) imports: ImportState,
     pub sink: LocalSink,
     pub facts: Facts,
@@ -259,7 +258,7 @@ impl TaskState {
             Arc::new(BindingIdAllocator::new()),
             sink,
             project_kind,
-            store::ENTRY_PACKAGE_ID,
+            syntax::ENTRY_PACKAGE_ID,
             script,
             keeps_all_checked_bodies,
         )
@@ -313,7 +312,7 @@ impl TaskState {
         self.sink.absorb(sinks);
     }
 
-    pub fn new_type_var(&mut self) -> Type {
+    pub(crate) fn new_type_var(&mut self) -> Type {
         let id = self.env.fresh();
         Type::Var { id, hint: None }
     }

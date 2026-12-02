@@ -16,7 +16,7 @@ use std::ptr;
 use diagnostics::LocalSink;
 use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
-use semantics::store::Store;
+use semantics::Store;
 use syntax::ast::{Binding, EnumVariant, Expression, Generic, Pattern, Span};
 use syntax::program::{
     AliasKind, CalleeName, DefinitionBody, is_go_import, resolved_callee, resolved_instantiation,

@@ -3,7 +3,7 @@ use syntax::ast::{Expression, IdentifierResolution};
 use syntax::program::{DefinitionBody, NativeTypeKind};
 use syntax::types::{CompoundKind, FunctionType, Symbol, Type, unqualified_name};
 
-use semantics::store::Store;
+use semantics::Store;
 
 pub(crate) fn run(typed_ast: &[Expression], package_id: &str, store: &Store, sink: &LocalSink) {
     for item in typed_ast {

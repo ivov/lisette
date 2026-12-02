@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use syntax::ENTRY_PACKAGE_ID;
 use syntax::collections::DenseMap;
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -9,15 +10,15 @@ use syntax::ast::BindingId;
 use syntax::program::{EmitInput, UnusedImports, is_go_import, is_internal_package_id};
 
 use semantics::AnalyzeInput;
+use semantics::DependencyGraph;
+use semantics::ENTRY_FILE_ID;
 use semantics::RetainedFacts;
-use semantics::cache::{EmitStamp, save_package_cache};
-use semantics::facts::{BindingFact, UsageIndex};
-use semantics::package_graph::DependencyGraph;
-use semantics::store::{ENTRY_FILE_ID, ENTRY_PACKAGE_ID};
+use semantics::{BindingFact, UsageIndex};
+use semantics::{EmitStamp, save_package_cache};
 use semantics::{InferenceOutput, PARALLEL_THRESHOLD, run_inference};
 
 use crate::passes;
-use semantics::cache::CompiledPackage;
+use semantics::CompiledPackage;
 use std::mem;
 
 pub struct Analysis {
@@ -335,7 +336,7 @@ fn classify_diagnostics(
 mod tests {
     use super::*;
 
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
     use semantics::{AnalysisScope, CompilePhase, EntryFile, ProjectKind};
 
     #[test]

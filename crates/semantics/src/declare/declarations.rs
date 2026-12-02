@@ -239,7 +239,7 @@ impl Declarer<'_> {
         }
     }
 
-    pub(crate) fn declare_impl_blocks(&mut self, store: &mut Store, items: &mut [Expression]) {
+    pub(super) fn declare_impl_blocks(&mut self, store: &mut Store, items: &mut [Expression]) {
         for item in items {
             if let Expression::ImplBlock {
                 annotation,

@@ -61,7 +61,7 @@ fn extract_go_flag_string(attributes: &[Attribute], flag: &str) -> Option<String
         })
 }
 
-pub(super) fn has_display_attribute(attributes: &[Attribute]) -> bool {
+fn has_display_attribute(attributes: &[Attribute]) -> bool {
     attributes.iter().any(|a| a.name == "display")
 }
 
@@ -73,7 +73,7 @@ pub(super) fn has_go_flag(attributes: &[Attribute], flag: &str) -> bool {
         .any(|argument| matches!(argument, AttributeArg::Flag(name) if name == flag))
 }
 
-pub(super) fn has_serialization_attribute(attributes: &[Attribute]) -> bool {
+fn has_serialization_attribute(attributes: &[Attribute]) -> bool {
     attributes.iter().any(struct_attribute_forces_field_export)
 }
 
@@ -190,7 +190,7 @@ pub(super) fn extract_attribute_flags(attributes: &[Attribute], name: &str) -> V
         .collect()
 }
 
-pub(super) fn extract_attribute_string(attributes: &[Attribute], name: &str) -> Option<String> {
+fn extract_attribute_string(attributes: &[Attribute], name: &str) -> Option<String> {
     attributes.iter().filter(|a| a.name == name).find_map(|a| {
         a.args.iter().find_map(|arg| match arg {
             AttributeArg::String(s) => Some(s.clone()),

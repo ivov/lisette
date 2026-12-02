@@ -4,8 +4,8 @@ use super::helpers::{
 };
 use crate::passes::walk::NodeCtx;
 use diagnostics::{Edit, Fix};
-use semantics::facts::Selections;
-use semantics::store::Store;
+use semantics::Selections;
+use semantics::Store;
 use std::slice;
 use syntax::ast::{Expression, Span};
 use syntax::program::{CallOperation, NativeTypeKind};

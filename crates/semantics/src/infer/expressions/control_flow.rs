@@ -162,7 +162,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn find_propagate(expression: &Expression) -> Option<Span> {
+    pub(super) fn find_propagate(expression: &Expression) -> Option<Span> {
         if let Expression::Propagate { span, .. } = expression {
             return Some(*span);
         }

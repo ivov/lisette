@@ -8,7 +8,7 @@ use syntax::program::{DefinitionBody, TypeAttribute, is_internal_package_id};
 use syntax::types::{CompoundKind, Symbol, Type, unqualified_name};
 
 use crate::passes::walk::NodeCtx;
-use semantics::store::Store;
+use semantics::Store;
 
 const JSON_PACKAGE: &str = "go:encoding/json";
 

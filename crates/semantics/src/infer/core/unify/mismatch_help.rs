@@ -499,7 +499,7 @@ impl InferCtx<'_> {
         })
     }
 
-    pub(super) fn type_mismatch_help(
+    fn type_mismatch_help(
         &self,
         expected: &Type,
         actual: &Type,

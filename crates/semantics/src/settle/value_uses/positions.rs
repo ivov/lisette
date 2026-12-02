@@ -25,7 +25,7 @@ pub(super) fn passes_slot_inward(expression: &Expression) -> bool {
     }
 }
 
-pub(super) fn is_statement(expression: &Expression) -> bool {
+fn is_statement(expression: &Expression) -> bool {
     matches!(
         expression,
         Expression::Let { .. }

@@ -15,7 +15,7 @@ use syntax::ast::StructFields;
 use syntax::ast::Visibility;
 use syntax::parse::ParseResult;
 
-use semantics::store::ENTRY_PACKAGE_ID;
+use syntax::ENTRY_PACKAGE_ID;
 
 #[test]
 fn resolve_underscore_read() {

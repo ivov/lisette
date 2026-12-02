@@ -1,10 +1,11 @@
+use semantics::is_external_test_package;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
 use owo_colors::OwoColorize;
-use semantics::store::ENTRY_PACKAGE_ID;
 use serde::Deserialize;
+use syntax::ENTRY_PACKAGE_ID;
 use syntax::ast::Span;
 use syntax::program::TestFunction;
 
@@ -12,7 +13,6 @@ use crate::go_cli::{GoTestAction, GoTestEvent};
 use crate::output::{format_backticks, format_elapsed};
 use diagnostics::LisetteDiagnostic;
 use lisette::pipeline::{Sources, TestIndex};
-use semantics::loader;
 use std::iter;
 use std::mem;
 
@@ -727,7 +727,7 @@ fn package_display(package: &str, go_module: &str) -> String {
         .strip_prefix(go_module)
         .and_then(|rest| rest.strip_prefix('/'))
     {
-        if loader::is_external_test_package(package_id) {
+        if is_external_test_package(package_id) {
             package_id.to_string()
         } else {
             format!("src/{package_id}")

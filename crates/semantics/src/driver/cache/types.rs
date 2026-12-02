@@ -17,7 +17,7 @@ impl CachedDefinition {
         &self.0
     }
 
-    pub(crate) fn from_definition(
+    pub(super) fn from_definition(
         definition: &Definition,
         file_id_to_index: &FxHashMap<u32, u32>,
     ) -> Self {
@@ -37,7 +37,7 @@ impl CachedDefinition {
         Self(definition)
     }
 
-    pub(crate) fn install_into(
+    pub(super) fn install_into(
         self,
         definitions: &mut DenseMap<Symbol, Definition>,
         qualified_name: Symbol,
@@ -46,7 +46,7 @@ impl CachedDefinition {
         definitions.insert(qualified_name, self.into_definition(file_ids));
     }
 
-    pub(crate) fn into_definition(self, file_ids: &[u32]) -> Definition {
+    pub(super) fn into_definition(self, file_ids: &[u32]) -> Definition {
         let mut definition = self.0;
         remap_definition_spans(&mut definition, &mut |span| {
             if !span.is_dummy() {

@@ -5,7 +5,7 @@ use syntax::ast::{
 };
 
 impl<'a> FreezeFolder<'a> {
-    pub fn freeze_items(&mut self, mut items: Vec<Expression>) -> Vec<Expression> {
+    pub(crate) fn freeze_items(&mut self, mut items: Vec<Expression>) -> Vec<Expression> {
         for item in &mut items {
             self.freeze_expr(item);
         }
@@ -38,7 +38,7 @@ impl<'a> FreezeFolder<'a> {
     }
 
     #[expect(clippy::too_many_lines)]
-    pub(super) fn freeze_children(&mut self, expression: &mut Expression) {
+    fn freeze_children(&mut self, expression: &mut Expression) {
         match expression {
             Expression::Block { items, .. }
             | Expression::TryBlock { items, .. }

@@ -1,7 +1,7 @@
 use crate::passes::walk::NodeCtx;
 use diagnostics::{Edit, Fix};
 use semantics::TypeEnv;
-use semantics::comparability::not_comparable_reason;
+use semantics::not_comparable_reason;
 use syntax::ast::{Expression, Pattern, Span};
 
 use super::helpers::{enum_has_multiple_variants, replacement_drops_comment, span_text};

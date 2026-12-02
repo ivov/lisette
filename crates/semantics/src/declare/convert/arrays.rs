@@ -197,7 +197,7 @@ impl Declarer<'_> {
         }
     }
 
-    pub(crate) fn check_array_size_in_bounds(&mut self, value: u64, span: Span) -> bool {
+    fn check_array_size_in_bounds(&mut self, value: u64, span: Span) -> bool {
         if value > i64::MAX as u64 {
             self.sink
                 .push(diagnostics::infer::array_size_too_large(value, span));

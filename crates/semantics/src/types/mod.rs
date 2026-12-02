@@ -1,8 +1,8 @@
-pub mod bounds;
-pub mod comparability;
-pub(crate) mod go_slot;
-pub mod inhabitance;
-pub mod promotion;
-pub(crate) mod relate;
-pub(crate) mod sealing;
-pub mod zero;
+pub(super) mod bounds;
+pub(super) mod comparability;
+pub(super) mod go_slot;
+pub(super) mod inhabitance;
+pub(super) mod promotion;
+pub(super) mod relate;
+pub(super) mod sealing;
+pub(super) mod zero;

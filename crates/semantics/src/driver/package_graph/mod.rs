@@ -1,4 +1,4 @@
-pub mod kahn;
+pub(crate) mod kahn;
 
 use crate::driver::package_graph::imports::{
     ImportCheckInputs, check_dependency_blocks, check_imports_and_collect_dependencies,
@@ -14,19 +14,20 @@ use syntax::program::{File, FileImport, PackageId, is_go_import};
 use crate::input::loader as semantics_loader;
 use crate::input::loader::{Loader, ParseMode};
 use crate::input::{AnalysisScope, ProjectKind};
-use crate::model::store::{ENTRY_PACKAGE_ID, Store};
+use crate::model::store::Store;
 use diagnostics::LocalSink;
 use std::hash::Hash;
 use std::mem;
+use syntax::ENTRY_PACKAGE_ID;
 use syntax::program;
 
-pub(crate) mod imports;
+mod imports;
 mod scan;
 #[cfg(test)]
 mod tests;
 
-pub fn root_import_target(name: &str, importer: &str, kind: ProjectKind) -> Option<&'static str> {
-    (name == semantics_loader::ROOT_IMPORT
+fn root_import_target(name: &str, importer: &str, kind: ProjectKind) -> Option<&'static str> {
+    (name == syntax::ROOT_IMPORT
         && kind == ProjectKind::Library
         && semantics_loader::is_external_test_package(importer))
     .then_some(ENTRY_PACKAGE_ID)
@@ -106,18 +107,18 @@ impl DependencyGraph {
         )
     }
 
-    pub(crate) fn packages(&self) -> impl Iterator<Item = &PackageId> {
+    fn packages(&self) -> impl Iterator<Item = &PackageId> {
         self.edges.keys()
     }
 
-    pub(crate) fn dependencies(&self, package_id: &str) -> impl Iterator<Item = &PackageId> {
+    pub(super) fn dependencies(&self, package_id: &str) -> impl Iterator<Item = &PackageId> {
         self.edges
             .get(package_id)
             .into_iter()
             .flat_map(FxHashMap::keys)
     }
 
-    pub(crate) fn imports(&self, package_id: &str) -> impl Iterator<Item = (&PackageId, Span)> {
+    fn imports(&self, package_id: &str) -> impl Iterator<Item = (&PackageId, Span)> {
         self.edges
             .get(package_id)
             .into_iter()
@@ -128,7 +129,7 @@ impl DependencyGraph {
             })
     }
 
-    pub(crate) fn production_dependencies(
+    pub(super) fn production_dependencies(
         &self,
         package_id: &str,
     ) -> impl Iterator<Item = &PackageId> {
@@ -142,7 +143,7 @@ impl DependencyGraph {
             })
     }
 
-    pub(crate) fn import_span(&self, package_id: &str) -> Option<Span> {
+    pub(super) fn import_span(&self, package_id: &str) -> Option<Span> {
         self.edges
             .values()
             .filter_map(|dependencies| dependencies.get(package_id))
@@ -150,7 +151,7 @@ impl DependencyGraph {
             .min_by_key(|span| (span.file_id, span.byte_offset))
     }
 
-    pub(crate) fn is_link_only_package(&self, package_id: &str) -> bool {
+    pub(super) fn is_link_only_package(&self, package_id: &str) -> bool {
         let mut uses = self
             .edges
             .values()
@@ -197,18 +198,18 @@ where
 #[derive(Debug)]
 pub struct ScannedFile {
     pub file_id: u32,
-    pub name: String,
-    pub display_path: String,
+    pub(super) name: String,
+    display_path: String,
     pub source: String,
-    pub imports: Vec<FileImport>,
+    imports: Vec<FileImport>,
 }
 
 impl ScannedFile {
-    pub fn is_typedef_file(&self) -> bool {
+    fn is_typedef_file(&self) -> bool {
         semantics_loader::is_typedef_file(&self.name)
     }
 
-    pub fn is_test(&self) -> bool {
+    fn is_test(&self) -> bool {
         program::is_test_file(&self.name)
     }
 

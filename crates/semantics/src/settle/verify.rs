@@ -7,7 +7,7 @@ use crate::model::store::Store;
 use crate::settle::unresolved::mentions_type_variable;
 use crate::task::internal_error::report_internal_error;
 
-pub(crate) fn verify_frozen_program(store: &Store, selections: &Selections, sink: &LocalSink) {
+pub(super) fn verify_frozen_program(store: &Store, selections: &Selections, sink: &LocalSink) {
     for package in store.packages().values() {
         for file in package.files.values().filter(|file| !file.is_d_lis()) {
             for item in &file.items {

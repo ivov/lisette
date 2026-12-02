@@ -12,7 +12,7 @@ use crate::_harness::filesystem::MockFileSystem;
 use crate::_harness::infer::{has_code, infer};
 use crate::assert_build_snapshot;
 use semantics::CompilePhase;
-use semantics::store::ENTRY_PACKAGE_ID;
+use syntax::ENTRY_PACKAGE_ID;
 
 #[test]
 fn enum_layout_import_aliases_belong_to_each_file() {

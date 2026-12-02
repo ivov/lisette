@@ -10,11 +10,11 @@ use diagnostics::LisetteDiagnostic;
 use emit::{EmitOptions, OutputFile, Planner};
 
 use passes::analyze;
-use semantics::cache::{EmitStamp, discard_package_cache};
 use semantics::{AnalyzeInput, EntryFile, RecoverTarget};
+use semantics::{EmitStamp, discard_package_cache};
 
 use semantics::CompilePhase;
-use semantics::loader::Loader;
+use semantics::Loader;
 pub use semantics::{AnalysisScope as CompileScope, ProjectKind};
 use syntax::program::EmitInput;
 pub use syntax::program::TestIndex;

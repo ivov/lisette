@@ -4,8 +4,8 @@ use syntax::program::{CallOperation, NativeTypeKind};
 use syntax::types::{CompoundKind, Symbol, Type};
 
 use diagnostics::infer::MismatchedTailKind;
-use semantics::facts::Selections;
-use semantics::store::Store;
+use semantics::Selections;
+use semantics::Store;
 
 struct TailContext<'a> {
     expected_span: Span,

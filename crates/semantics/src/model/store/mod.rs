@@ -16,7 +16,7 @@ use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
 use syntax::{EcoString, types};
 
 pub use crate::model::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
-pub use syntax::ENTRY_PACKAGE_ID;
+use syntax::ENTRY_PACKAGE_ID;
 
 mod unalias;
 
@@ -31,8 +31,8 @@ pub(crate) const TEST_PRELUDE_PACKAGE_ID: &str = "**test_prelude";
 
 pub struct PackageContentsMut<'a> {
     pub definitions: &'a mut DenseMap<Symbol, Definition>,
-    pub unsupported_go_symbols: &'a mut FxHashMap<EcoString, String>,
-    pub uninferred_exports: &'a mut Option<UninferredExports>,
+    pub(crate) unsupported_go_symbols: &'a mut FxHashMap<EcoString, String>,
+    uninferred_exports: &'a mut Option<UninferredExports>,
 }
 
 #[derive(Clone)]
@@ -75,7 +75,7 @@ impl Store {
         }
     }
 
-    pub fn new_file_id(&mut self) -> u32 {
+    pub(crate) fn new_file_id(&mut self) -> u32 {
         let id = self.next_file_id;
         self.next_file_id += 1;
         id
@@ -294,14 +294,14 @@ impl Store {
         self.get_definition(qualified_name)?.fields()
     }
 
-    pub fn struct_kind(&self, qualified_name: &str) -> Option<StructKind> {
+    fn struct_kind(&self, qualified_name: &str) -> Option<StructKind> {
         match &self.get_definition(qualified_name)?.body {
             DefinitionBody::Struct { fields, .. } => Some(fields.kind()),
             _ => None,
         }
     }
 
-    pub fn deep_struct_kind(&self, ty: &Type) -> Option<StructKind> {
+    pub(crate) fn deep_struct_kind(&self, ty: &Type) -> Option<StructKind> {
         self.struct_kind(self.unaliased(ty).into_type().get_qualified_id()?)
     }
 
@@ -342,7 +342,10 @@ impl Store {
         types::partial_ok_is_nilable(ty, |id| self.get_definition(id))
     }
 
-    pub fn receiver_generic_bounds(&self, receiver_ty: &Type) -> Vec<(EcoString, Vec<Type>)> {
+    pub(crate) fn receiver_generic_bounds(
+        &self,
+        receiver_ty: &Type,
+    ) -> Vec<(EcoString, Vec<Type>)> {
         let stripped = receiver_ty.strip_refs();
         let Type::Nominal { id, params, .. } = &stripped else {
             return Vec::new();
@@ -371,7 +374,7 @@ impl Store {
             .collect()
     }
 
-    pub fn receiver_shape(&self, ty: &Type) -> Type {
+    pub(crate) fn receiver_shape(&self, ty: &Type) -> Type {
         types::receiver_shape(ty, |id| self.get_definition(id))
     }
 
@@ -387,23 +390,23 @@ impl Store {
         types::underlying_simple_kind(ty, |id| self.get_definition(id))
     }
 
-    pub fn underlying_numeric_type(&self, ty: &Type) -> Option<Type> {
+    pub(crate) fn underlying_numeric_type(&self, ty: &Type) -> Option<Type> {
         types::underlying_numeric_type(ty, |id| self.get_definition(id))
     }
 
-    pub fn literal_adaptation_target(&self, ty: &Type) -> Option<Type> {
+    pub(crate) fn literal_adaptation_target(&self, ty: &Type) -> Option<Type> {
         types::literal_adaptation_target(ty, |id| self.get_definition(id))
     }
 
-    pub fn is_numeric_compatible_with(&self, left: &Type, right: &Type) -> bool {
+    pub(crate) fn is_numeric_compatible_with(&self, left: &Type, right: &Type) -> bool {
         types::is_numeric_compatible_with(left, right, |id| self.get_definition(id))
     }
 
-    pub fn is_aliased_numeric_type(&self, ty: &Type) -> bool {
+    pub(crate) fn is_aliased_numeric_type(&self, ty: &Type) -> bool {
         types::is_aliased_numeric_type(ty, |id| self.get_definition(id))
     }
 
-    pub fn has_underlying_numeric_type(&self, ty: &Type) -> bool {
+    pub(crate) fn has_underlying_numeric_type(&self, ty: &Type) -> bool {
         self.underlying_numeric_type(ty).is_some()
     }
 
@@ -417,15 +420,15 @@ impl Store {
             .is_some_and(|ty| ty.is_simple(SimpleKind::Byte) || ty.is_simple(SimpleKind::Uint8))
     }
 
-    pub fn has_byte_or_rune_slice_underlying(&self, ty: &Type) -> bool {
+    pub(crate) fn has_byte_or_rune_slice_underlying(&self, ty: &Type) -> bool {
         types::has_byte_or_rune_slice_underlying(ty, |id| self.get_definition(id))
     }
 
-    pub fn is_orderable(&self, ty: &Type) -> bool {
+    pub(crate) fn is_orderable(&self, ty: &Type) -> bool {
         types::is_orderable(ty, |id| self.get_definition(id))
     }
 
-    pub fn satisfies_ordered_constraint(&self, ty: &Type) -> bool {
+    pub(crate) fn satisfies_ordered_constraint(&self, ty: &Type) -> bool {
         types::satisfies_ordered_constraint(ty, |id| self.get_definition(id))
     }
 
@@ -441,23 +444,23 @@ impl Store {
         types::contains_unknown(ty, |id| self.get_definition(id))
     }
 
-    pub fn contains_write_permission(&self, ty: &Type) -> bool {
+    pub(crate) fn contains_write_permission(&self, ty: &Type) -> bool {
         types::contains_write_permission(ty, |id| self.get_definition(id))
     }
 
-    pub fn parameter_grants_write(&self, ty: &Type) -> bool {
+    pub(crate) fn parameter_grants_write(&self, ty: &Type) -> bool {
         types::parameter_grants_write(ty, |id| self.get_definition(id))
     }
 
-    pub fn demoted(&self, ty: &Type) -> Type {
+    pub(crate) fn demoted(&self, ty: &Type) -> Type {
         types::demoted(ty, &|id| self.get_definition(id))
     }
 
-    pub fn demotion_changes(&self, ty: &Type) -> bool {
+    pub(crate) fn demotion_changes(&self, ty: &Type) -> bool {
         types::demotion_changes(ty, &|id| self.get_definition(id))
     }
 
-    pub fn demoted_at_binding(&self, ty: &Type) -> Type {
+    pub(crate) fn demoted_at_binding(&self, ty: &Type) -> Type {
         match ty {
             Type::Compound { kind, args, .. } if kind.carries_write_permission() => {
                 let args = if args.iter().any(|arg| self.demotion_changes(arg)) {
@@ -488,7 +491,7 @@ impl Store {
         }
     }
 
-    pub fn nominal_declares_writable_components(&self, id: &str) -> bool {
+    pub(crate) fn nominal_declares_writable_components(&self, id: &str) -> bool {
         types::declares_writable_components(id, &|id| self.get_definition(id))
     }
 
@@ -499,7 +502,7 @@ impl Store {
         ) && !self.nominal_declares_writable_components(id)
     }
 
-    pub fn normalized_annotation_type(
+    pub(crate) fn normalized_annotation_type(
         &self,
         ty: &Type,
         aliases: &mut FxHashMap<Type, Type>,
@@ -555,7 +558,7 @@ impl Store {
         mapped
     }
 
-    pub fn resolve_to_function_type(&self, ty: &Type) -> Option<Type> {
+    pub(crate) fn resolve_to_function_type(&self, ty: &Type) -> Option<Type> {
         types::resolve_to_function_type(ty, |id| self.get_definition(id))
     }
 
@@ -563,16 +566,12 @@ impl Store {
         (self.receiver_shape(ty), self.is_reference(ty))
     }
 
-    pub fn is_reference(&self, ty: &Type) -> bool {
+    pub(crate) fn is_reference(&self, ty: &Type) -> bool {
         types::is_reference(ty, |id| self.get_definition(id))
     }
 
-    pub fn points_to_ref(&self, ty: &Type) -> bool {
+    pub(crate) fn points_to_ref(&self, ty: &Type) -> bool {
         types::points_to_ref(ty, |id| self.get_definition(id))
-    }
-
-    pub fn is_option_or_result(&self, ty: &Type) -> bool {
-        types::is_option_or_result(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn unaliased_definition(&self, ty: &Type) -> Option<&Definition> {
@@ -583,7 +582,7 @@ impl Store {
         self.get_definition(self.unaliased(ty).into_type().get_qualified_id()?)
     }
 
-    pub fn get_own_methods(&self, qualified_name: &str) -> Option<&Methods> {
+    pub(crate) fn get_own_methods(&self, qualified_name: &str) -> Option<&Methods> {
         self.get_definition(qualified_name)?.methods()
     }
 

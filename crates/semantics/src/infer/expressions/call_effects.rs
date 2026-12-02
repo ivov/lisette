@@ -214,7 +214,7 @@ impl InferCtx<'_> {
         type_arguments
     }
 
-    pub(super) fn classify_method_by_type_path(&self, value: &str) -> Option<CallKind> {
+    fn classify_method_by_type_path(&self, value: &str) -> Option<CallKind> {
         let store = self.store;
         let last_dot = value.rfind('.')?;
         let method = &value[last_dot + 1..];
@@ -276,7 +276,7 @@ impl InferCtx<'_> {
         Some(CallKind::MethodByTypePath { is_public })
     }
 
-    pub(super) fn is_tuple_struct_definition(
+    fn is_tuple_struct_definition(
         &self,
         definition: Option<&Definition>,
         callee: &Expression,

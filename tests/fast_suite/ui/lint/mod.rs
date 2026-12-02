@@ -7,7 +7,7 @@ use crate::_harness::formatting::format_result_diagnostic_for_snapshot;
 use crate::_harness::infer::infer;
 use crate::_harness::lint::lint;
 use crate::{assert_diagnostic_count, assert_lint_snapshot, assert_no_lint_warnings};
-use semantics::store::ENTRY_PACKAGE_ID;
+use syntax::ENTRY_PACKAGE_ID;
 
 #[test]
 fn unused_variable() {

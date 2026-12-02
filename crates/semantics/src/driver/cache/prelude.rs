@@ -13,7 +13,7 @@ use syntax::program::PRELUDE_PACKAGE_ID;
 use syntax::types::Symbol;
 
 #[derive(Serialize, Deserialize)]
-pub struct PreludeCache {
+pub(crate) struct PreludeCache {
     version: u32,
     content_hash: u64,
     compiler_version: u64,

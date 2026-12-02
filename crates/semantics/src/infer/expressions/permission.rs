@@ -329,7 +329,7 @@ impl InferCtx<'_> {
         Some((binding, value.as_str()))
     }
 
-    pub(super) fn write_context(&self, target: &Expression) -> Option<WriteContext> {
+    fn write_context(&self, target: &Expression) -> Option<WriteContext> {
         if let Some(element) = self.element_write_declaration(target) {
             return Some(WriteContext::Element(element));
         }
@@ -475,10 +475,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn read_only_write_key(
-        &self,
-        target: &Expression,
-    ) -> Option<(BindingId, aliasing::PlaceKey)> {
+    fn read_only_write_key(&self, target: &Expression) -> Option<(BindingId, aliasing::PlaceKey)> {
         let owner = self.write_base(target)?;
         let (binding_id, _) = self.binding_for_place(owner)?;
         Some((binding_id, aliasing::place_key(owner)?))
@@ -582,13 +579,13 @@ fn element_place(name: &str, container: &Expression, element_base: &Expression) 
 }
 
 impl InferCtx<'_> {
-    pub(super) fn write_base_place(&self, target: &Expression) -> String {
+    fn write_base_place(&self, target: &Expression) -> String {
         self.write_base(target)
             .map(aliasing::render_place)
             .unwrap_or_default()
     }
 
-    pub(super) fn mark_read_only_write_reported(&mut self, target: &Expression) -> bool {
+    fn mark_read_only_write_reported(&mut self, target: &Expression) -> bool {
         match self.read_only_write_key(target) {
             Some(key) => self.reported_read_only_writes.insert(key),
             None => true,
@@ -621,7 +618,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn report_write_through_read_only(
+    fn report_write_through_read_only(
         &mut self,
         target: &Expression,
         governing: &Type,

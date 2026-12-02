@@ -1,5 +1,6 @@
 use crate::protocol::*;
-use semantics::promotion::{self, MemberKind};
+use semantics::MemberKind;
+use semantics::promoted_members;
 use syntax::ast::{Expression, IdentifierResolution};
 use syntax::attributes::{AttributeInfo, AttributeTarget, attributes_for};
 use syntax::lex::{Lexer, Token, TokenKind as Tk};
@@ -211,7 +212,7 @@ fn promoted_member_completions(
     current_package: &str,
     items: &mut Vec<CompletionItem>,
 ) {
-    for (name, member) in promotion::promoted_members(ty, |id| snapshot.definitions().get(id)) {
+    for (name, member) in promoted_members(ty, |id| snapshot.definitions().get(id)) {
         let is_public = match &member.kind {
             MemberKind::Field { visibility, .. } => visibility.is_public(),
             MemberKind::Method(method) => method.visibility.is_public(),

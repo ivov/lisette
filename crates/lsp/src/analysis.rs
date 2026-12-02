@@ -1,3 +1,4 @@
+use semantics::{external_test_file_rejection, is_typedef_file};
 use std::path::Path;
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
@@ -22,8 +23,7 @@ use crate::paths::uri_to_package_file;
 use crate::position::LineIndex;
 use crate::snapshot::AnalysisSnapshot;
 use crate::state::{AnalysisKey, SharedState, Workspace};
-use semantics::loader;
-use semantics::loader::ExternalTestFileRejection;
+use semantics::ExternalTestFileRejection;
 use std::fs;
 use syntax::ast::Span;
 use syntax::program::SourceFileKind;
@@ -43,7 +43,7 @@ struct BuildInput {
 }
 
 fn dotted_directory_reaches_package_graph(uri: &Url, filename: &str, root: &Path) -> bool {
-    if !loader::is_typedef_file(filename) {
+    if !is_typedef_file(filename) {
         return true;
     }
 
@@ -201,7 +201,7 @@ impl SharedState {
         }
 
         if external_test {
-            return loader::external_test_file_rejection(&filename).map(|issue| match issue {
+            return external_test_file_rejection(&filename).map(|issue| match issue {
                 ExternalTestFileRejection::WrongSuffix => {
                     diagnostics::package_graph::wrong_test_file_suffix(&filename)
                 }

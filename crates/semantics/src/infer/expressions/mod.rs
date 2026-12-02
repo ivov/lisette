@@ -1,26 +1,26 @@
 use crate::task::EnvResolve;
-pub mod bindings;
+pub(crate) mod bindings;
 mod branches;
 pub(crate) mod call_effects;
-pub mod calls;
-pub mod comparison;
-pub mod control_flow;
-pub mod definitions;
-pub mod dot_access;
-pub mod functions;
-pub mod impl_blocks;
-pub mod indexed_access;
-pub mod literals;
+mod calls;
+mod comparison;
+mod control_flow;
+mod definitions;
+mod dot_access;
+mod functions;
+mod impl_blocks;
+mod indexed_access;
+mod literals;
 mod loops;
 mod method_access;
-pub mod operators;
-pub mod patterns;
-pub mod permission;
-pub mod primitives;
-pub mod propagate;
+mod operators;
+mod patterns;
+mod permission;
+mod primitives;
+mod propagate;
 mod qualified_path;
-pub mod select;
-pub mod struct_call;
+mod select;
+mod struct_call;
 
 use syntax::ast::{BinaryOperator, CallTypeArguments, Expression, Span};
 use syntax::types::Type;
@@ -32,7 +32,7 @@ use crate::infer::expressions::primitives::is_placeholder_identifier;
 use crate::infer::rules::never::Nesting;
 
 impl InferCtx<'_> {
-    pub fn infer_expression(&mut self, expression: Expression, expected_ty: &Type) -> Expression {
+    fn infer_expression(&mut self, expression: Expression, expected_ty: &Type) -> Expression {
         self.infer_expression_at(expression, expected_ty, Nesting::Operand)
     }
 
@@ -56,7 +56,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn infer_expression_at(
+    fn infer_expression_at(
         &mut self,
         expression: Expression,
         expected_ty: &Type,
@@ -78,7 +78,7 @@ impl InferCtx<'_> {
     }
 
     #[expect(clippy::too_many_lines)]
-    pub(super) fn infer_expression_kind(
+    fn infer_expression_kind(
         &mut self,
         expression: Expression,
         expected_ty: &Type,

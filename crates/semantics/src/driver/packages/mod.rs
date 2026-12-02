@@ -49,7 +49,7 @@ impl UnparsedPackage {
         for scanned_file in scanned {
             let (mut file, file_errors) = scanned_file.parse(package_id, mode);
             if rewrites_root_import {
-                file.rewrite_import(loader::ROOT_IMPORT, ENTRY_PACKAGE_ID);
+                file.rewrite_import(syntax::ROOT_IMPORT, ENTRY_PACKAGE_ID);
             }
             files.push(file);
             errors.extend(file_errors);
@@ -532,7 +532,7 @@ fn reparse_cached_package(
         file.parse_status = parsed.status;
         file.file_comment = parsed.file_comment;
         if rewrites_root_import {
-            file.rewrite_import(loader::ROOT_IMPORT, ENTRY_PACKAGE_ID);
+            file.rewrite_import(syntax::ROOT_IMPORT, ENTRY_PACKAGE_ID);
         }
     }
     *store.edit_package(package_id).unwrap().definitions = Default::default();

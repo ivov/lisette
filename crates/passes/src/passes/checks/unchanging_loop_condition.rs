@@ -2,7 +2,7 @@ use syntax::ast::{BindingId, Expression, IdentifierResolution, UnaryOperator};
 use syntax::collections::DenseMap;
 
 use crate::passes::walk::NodeCtx;
-use semantics::facts::BindingFact;
+use semantics::BindingFact;
 
 pub(crate) fn check(expression: &Expression, ctx: &NodeCtx) {
     if let Expression::While {

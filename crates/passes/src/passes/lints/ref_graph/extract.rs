@@ -1,8 +1,9 @@
 use rustc_hash::{FxHashMap, FxHashSet};
+use semantics::{has_direct_embed, resolve_selector};
 
-use semantics::facts::Selections;
-use semantics::promotion::{self, MemberKind, SelectorResolution};
-use semantics::store::Store;
+use semantics::Selections;
+use semantics::Store;
+use semantics::{MemberKind, SelectorResolution};
 use syntax::ast::{
     Annotation, Attribute, ConstructorPatternResolution, Expression, Pattern, SelectArm, Span,
     StructSpread,
@@ -900,11 +901,10 @@ fn mark_promoted_field_read(
     aliases: &AliasMap,
 ) {
     let receiver = receiver_ty.strip_refs();
-    if !promotion::has_direct_embed(aliases.store, &receiver) {
+    if !has_direct_embed(aliases.store, &receiver) {
         return;
     }
-    if let SelectorResolution::Found(resolved) =
-        promotion::resolve_selector(aliases.store, &receiver, member)
+    if let SelectorResolution::Found(resolved) = resolve_selector(aliases.store, &receiver, member)
         && matches!(resolved.kind, MemberKind::Field { .. })
     {
         graph.mark_struct_field_used(StructFieldId::new(resolved.declaring_type.as_str(), member));

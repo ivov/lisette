@@ -1,1 +1,1 @@
-pub use semantics::loader::MemoryLoader as MockFileSystem;
+pub use semantics::MemoryLoader as MockFileSystem;

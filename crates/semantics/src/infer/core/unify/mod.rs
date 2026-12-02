@@ -13,7 +13,7 @@ use crate::types::comparability::BuiltinBound;
 mod mismatch_help;
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum UnifyError {
+pub(crate) enum UnifyError {
     TypeMismatch,
     WritabilityMismatch,
     InfiniteType,

@@ -1,8 +1,8 @@
 use emit::{EmitOptions, Planner};
 use passes::{Analysis, analyze};
-use semantics::loader::Loader;
-use semantics::store::ENTRY_PACKAGE_ID;
+use semantics::Loader;
 use semantics::{AnalysisScope, AnalyzeInput, EntryFile};
+use syntax::ENTRY_PACKAGE_ID;
 
 use super::filesystem::MockFileSystem;
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-pub mod loader;
+pub(super) mod loader;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,7 +21,7 @@ impl CompilePhase {
         matches!(self, Self::Check | Self::Test)
     }
 
-    pub(crate) fn emits(self) -> bool {
+    pub(super) fn emits(self) -> bool {
         matches!(self, Self::Emit | Self::Test)
     }
 }
@@ -41,7 +41,7 @@ pub enum AnalysisScope {
 }
 
 impl AnalysisScope {
-    pub(crate) fn script_unit(&self) -> Option<ScriptUnit> {
+    pub(super) fn script_unit(&self) -> Option<ScriptUnit> {
         match self {
             Self::Script { inside_project } => Some(ScriptUnit {
                 inside_project: *inside_project,
@@ -50,11 +50,11 @@ impl AnalysisScope {
         }
     }
 
-    pub(crate) fn has_project_root(&self) -> bool {
+    pub(super) fn has_project_root(&self) -> bool {
         matches!(self, Self::Project(_))
     }
 
-    pub(crate) fn project_root(&self) -> Option<&Path> {
+    pub(super) fn project_root(&self) -> Option<&Path> {
         match self {
             Self::Project(root) => Some(root),
             Self::Script { .. } | Self::Directory => None,
@@ -63,15 +63,15 @@ impl AnalysisScope {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct ScriptUnit {
-    pub(crate) inside_project: bool,
+pub(super) struct ScriptUnit {
+    pub(super) inside_project: bool,
 }
 
 pub struct EntryFile {
-    pub(crate) source: String,
-    pub(crate) filename: String,
-    pub(crate) display_path: String,
-    pub(crate) parse_mode: ParseMode,
+    pub(super) source: String,
+    pub(super) filename: String,
+    pub(super) display_path: String,
+    pub(super) parse_mode: ParseMode,
 }
 
 impl EntryFile {
@@ -137,7 +137,7 @@ pub enum RecoverTarget {
 }
 
 impl RecoverTarget {
-    pub(crate) fn parse_mode(&self, package_id: &str) -> ParseMode {
+    pub(super) fn parse_mode(&self, package_id: &str) -> ParseMode {
         if self.covers(package_id) {
             ParseMode::Recover
         } else {
@@ -145,7 +145,7 @@ impl RecoverTarget {
         }
     }
 
-    pub(crate) fn covers(&self, package_id: &str) -> bool {
+    pub(super) fn covers(&self, package_id: &str) -> bool {
         match self {
             Self::None => false,
             Self::Package(target) => target == package_id,

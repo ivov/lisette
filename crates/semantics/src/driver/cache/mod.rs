@@ -1,7 +1,7 @@
 mod disk;
-pub mod go_stdlib;
-pub mod prelude;
-pub mod types;
+pub(crate) mod go_stdlib;
+pub(super) mod prelude;
+mod types;
 
 use crate::driver::path::DisplayPathBase;
 use crate::input::{CompilePhase, ProjectKind};
@@ -20,24 +20,24 @@ use serde::{Deserialize, Serialize};
 use stdlib::Target;
 
 use crate::input::loader::is_external_test_package;
-use crate::model::store::{ENTRY_PACKAGE_ID, Store};
+use crate::model::store::Store;
 use crate::settle::unresolved::first_unresolved_definition;
+use syntax::ENTRY_PACKAGE_ID;
 use syntax::types::Symbol;
 use types::CachedDefinition;
 
 #[cfg(test)]
 mod tests;
 
-pub(super) const CACHE_FORMAT_VERSION: u32 = 1;
+const CACHE_FORMAT_VERSION: u32 = 1;
 
-pub(crate) const COMPILER_BUILD_HASH: u64 =
-    include!(concat!(env!("OUT_DIR"), "/compiler_build_hash.rs"));
+const COMPILER_BUILD_HASH: u64 = include!(concat!(env!("OUT_DIR"), "/compiler_build_hash.rs"));
 
 const STDLIB_HASH: u64 = stdlib::STDLIB_CONTENT_HASH;
 
-pub(crate) const PRELUDE_HASH: u64 = stdlib::PRELUDE_CONTENT_HASH;
+const PRELUDE_HASH: u64 = stdlib::PRELUDE_CONTENT_HASH;
 
-pub(crate) const GO_STDLIB_HASH: u64 = stdlib::GO_STD_CONTENT_HASH;
+const GO_STDLIB_HASH: u64 = stdlib::GO_STD_CONTENT_HASH;
 
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
@@ -64,7 +64,7 @@ impl Hasher for FnvHasher {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CacheKey {
+pub(super) struct CacheKey {
     format_version: u32,
     compiler_build: u64,
     stdlib: u64,
@@ -75,16 +75,16 @@ pub struct CacheKey {
     diagnostic_mode: DiagnosticMode,
 }
 
-pub(crate) struct CacheKeyInputs {
-    pub(crate) target: Target,
-    pub(crate) sources: u64,
-    pub(crate) dependencies: FxHashMap<String, u64>,
-    pub(crate) third_party_typedef_stamp: String,
-    pub(crate) diagnostic_mode: DiagnosticMode,
+pub(super) struct CacheKeyInputs {
+    pub(super) target: Target,
+    pub(super) sources: u64,
+    pub(super) dependencies: FxHashMap<String, u64>,
+    pub(super) third_party_typedef_stamp: String,
+    pub(super) diagnostic_mode: DiagnosticMode,
 }
 
 impl CacheKey {
-    pub(crate) fn new(inputs: CacheKeyInputs) -> Self {
+    pub(super) fn new(inputs: CacheKeyInputs) -> Self {
         let CacheKeyInputs {
             target,
             sources,
@@ -114,22 +114,22 @@ impl CacheKey {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PackageInterface {
+pub(super) struct PackageInterface {
     key: CacheKey,
 
     diagnostics: Vec<LisetteDiagnostic>,
 
-    pub(crate) files: Vec<CachedFile>,
+    pub(super) files: Vec<CachedFile>,
 
     definitions: FxHashMap<String, CachedDefinition>,
 
-    pub(crate) emit_stamp: Option<u64>,
+    pub(super) emit_stamp: Option<u64>,
 
-    pub(crate) go_method_check_hash: u64,
+    pub(super) go_method_check_hash: u64,
 }
 
 impl PackageInterface {
-    pub(crate) fn take_diagnostics(&mut self, file_id_base: u32) -> Vec<LisetteDiagnostic> {
+    pub(super) fn take_diagnostics(&mut self, file_id_base: u32) -> Vec<LisetteDiagnostic> {
         mem::take(&mut self.diagnostics)
             .into_iter()
             .filter_map(|diagnostic| {
@@ -145,19 +145,19 @@ impl PackageInterface {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CachedFile {
+pub(super) struct CachedFile {
     name: String,
     source: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DiagnosticMode {
+pub(super) struct DiagnosticMode {
     include_tests: bool,
     library: bool,
 }
 
 impl DiagnosticMode {
-    pub fn new(phase: CompilePhase, kind: ProjectKind) -> Self {
+    pub(super) fn new(phase: CompilePhase, kind: ProjectKind) -> Self {
         Self {
             include_tests: phase.includes_tests(),
             library: kind == ProjectKind::Library,
@@ -176,8 +176,8 @@ impl Default for DiagnosticMode {
 pub struct CompiledPackage {
     pub package_id: String,
     pub artifact_hash: u64,
-    pub(crate) key: CacheKey,
-    pub(crate) go_method_check_hash: u64,
+    pub(super) key: CacheKey,
+    pub(super) go_method_check_hash: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -186,7 +186,11 @@ pub struct EmitStamp {
     pub artifact_hash: u64,
 }
 
-pub fn compute_emit_artifact_hash(production_hash: u64, go_module: &str, context: u64) -> u64 {
+pub(super) fn compute_emit_artifact_hash(
+    production_hash: u64,
+    go_module: &str,
+    context: u64,
+) -> u64 {
     let mut hasher = FnvHasher::new();
     production_hash.hash(&mut hasher);
     go_module.hash(&mut hasher);
@@ -197,25 +201,25 @@ pub fn compute_emit_artifact_hash(production_hash: u64, go_module: &str, context
     hasher.finish()
 }
 
-pub(crate) fn go_method_emit_hash(policy: &GoMethodPolicy) -> u64 {
+pub(super) fn go_method_emit_hash(policy: &GoMethodPolicy) -> u64 {
     let mut hasher = FnvHasher::new();
     policy.hash(&mut hasher);
     hasher.finish()
 }
 
-pub(crate) fn go_method_check_hash(policy: &GoMethodPolicy) -> u64 {
+pub(super) fn go_method_check_hash(policy: &GoMethodPolicy) -> u64 {
     let mut hasher = FnvHasher::new();
     policy.exported_method_names.hash(&mut hasher);
     hasher.finish()
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct GoMethodHashes {
-    pub(crate) emit: u64,
-    pub(crate) check: u64,
+pub(super) struct GoMethodHashes {
+    pub(super) emit: u64,
+    pub(super) check: u64,
 }
 
-pub(crate) fn chain_go_method_hashes(
+pub(super) fn chain_go_method_hashes(
     own: GoMethodHashes,
     imported: impl Iterator<Item = GoMethodHashes>,
 ) -> GoMethodHashes {
@@ -234,12 +238,12 @@ pub(crate) fn chain_go_method_hashes(
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct PackageSourceHashes {
-    pub(crate) production: u64,
-    pub(crate) all_files: u64,
+pub(super) struct PackageSourceHashes {
+    pub(super) production: u64,
+    pub(super) all_files: u64,
 }
 
-pub(crate) fn package_source_hashes<'a>(
+pub(super) fn package_source_hashes<'a>(
     files: impl Iterator<Item = (&'a str, &'a str)> + Clone,
 ) -> PackageSourceHashes {
     let production = hash_package_sources(files.clone().filter(|(name, _)| !is_test_file(name)));
@@ -268,7 +272,7 @@ fn hash_package_sources<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> 
     hasher.finish()
 }
 
-pub(crate) fn compute_package_hash(
+pub(super) fn compute_package_hash(
     production_hash: u64,
     dep_hashes: &FxHashMap<String, u64>,
 ) -> u64 {
@@ -285,7 +289,7 @@ pub(crate) fn compute_package_hash(
     hasher.finish()
 }
 
-pub(crate) fn get_dependency_package_hashes<'a, T: AsRef<str> + ?Sized + 'a>(
+pub(super) fn get_dependency_package_hashes<'a, T: AsRef<str> + ?Sized + 'a>(
     dependencies: impl IntoIterator<Item = &'a T>,
     package_hashes: &FxHashMap<String, u64>,
 ) -> FxHashMap<String, u64> {
@@ -328,7 +332,7 @@ pub fn cache_file_name(package_id: &str) -> String {
     encoded
 }
 
-pub(crate) fn try_load_cache(
+pub(super) fn try_load_cache(
     compiled: &CompiledPackage,
     project_root: &Path,
     target: Target,
@@ -354,7 +358,7 @@ pub(crate) fn try_load_cache(
     Some(interface)
 }
 
-pub(crate) fn all_go_outputs_exist(
+pub(super) fn all_go_outputs_exist(
     package_id: &str,
     cached_files: &[CachedFile],
     project_root: &Path,
@@ -458,7 +462,7 @@ fn extract_cached_definitions(
         .collect()
 }
 
-pub(crate) fn build_cached_package(
+pub(super) fn build_cached_package(
     package_id: String,
     file_id_base: u32,
     cached: PackageInterface,
@@ -585,7 +589,7 @@ pub fn clear_emit_stamps(project_root: &Path, target: Target) -> io::Result<()> 
     Ok(())
 }
 
-pub(crate) fn is_cache_disabled() -> bool {
+pub(super) fn is_cache_disabled() -> bool {
     env::var("LISETTE_NO_CACHE")
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(false)

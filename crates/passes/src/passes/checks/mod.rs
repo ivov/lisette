@@ -42,7 +42,7 @@ use syntax::program::{File, Package};
 
 use crate::passes::walk::NodeCtx;
 use semantics::FrozenFacts;
-use semantics::store::Store;
+use semantics::Store;
 
 use super::{LintMode, PARALLEL_THRESHOLD, source_file_work};
 

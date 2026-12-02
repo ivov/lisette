@@ -1,6 +1,6 @@
 use crate::passes::walk::NodeCtx;
 use diagnostics::{Edit, Fix};
-use semantics::store::Store;
+use semantics::Store;
 use std::slice;
 use syntax::ast::{Expression, Span};
 

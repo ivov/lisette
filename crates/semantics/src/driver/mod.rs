@@ -1,11 +1,11 @@
-pub mod cache;
+pub(super) mod cache;
 mod entry;
 mod entry_function;
-pub mod package_graph;
+pub(super) mod package_graph;
 mod packages;
-pub mod path;
-pub mod prelude;
-pub(crate) mod run;
+pub(super) mod path;
+pub(super) mod prelude;
+pub(super) mod run;
 
 use rustc_hash::FxHashSet;
 
@@ -44,9 +44,10 @@ use crate::driver::package_graph::{
 };
 use crate::driver::prelude::{parse_and_declare_prelude, parse_and_declare_test_prelude};
 use crate::input::loader::{DiscoveredPackages, Loader};
-use crate::model::store::{ENTRY_FILE_ID, ENTRY_PACKAGE_ID, Store};
+use crate::model::store::{ENTRY_FILE_ID, Store};
 use crate::settle::freeze::{FrozenFacts, ObligationReport, report_obligations_and_split_facts};
 use crate::task::{TaskOutput, TaskState};
+use syntax::ENTRY_PACKAGE_ID;
 
 pub const PARALLEL_THRESHOLD: usize = 4;
 
@@ -90,7 +91,7 @@ impl LazyGoStdlibCache {
 }
 
 pub struct GoPackageSources<'a> {
-    pub(crate) locator: &'a TypedefLocator,
+    locator: &'a TypedefLocator,
     stdlib_cache: Option<&'a mut LazyGoStdlibCache>,
 }
 

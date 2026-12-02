@@ -1,5 +1,5 @@
 use rustc_hash::FxHashMap;
-use semantics::facts::Selections;
+use semantics::Selections;
 use std::borrow::Cow;
 use syntax::ast::{Expression, Literal, Span};
 use syntax::lex::{rune_codepoint, string_bytes};

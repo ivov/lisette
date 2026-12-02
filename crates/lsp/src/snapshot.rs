@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::protocol::{Position, Url};
 use passes::Analysis;
-use semantics::facts::{BindingFact, UsageIndex};
+use semantics::{BindingFact, UsageIndex};
 use syntax::FileParseStatus::Failed;
 use syntax::ast::BindingId;
 use syntax::program::{Definition, File, PRELUDE_PACKAGE_ID, is_go_import};
@@ -17,7 +17,7 @@ use crate::paths::{ENTRY_PACKAGE_ID, package_file_to_path};
 use crate::position::LineIndex;
 use crate::project::ProjectConfig;
 use crate::state::AnalysisKey;
-use semantics::loader::is_external_test_package;
+use semantics::is_external_test_package;
 use std::path::Path;
 
 pub(crate) struct AnalysisSnapshot {
@@ -228,7 +228,7 @@ impl AnalysisSnapshot {
     pub(crate) fn from_sources(root: &Path, files: &[(&str, &str)]) -> Self {
         use deps::TypedefLocator;
         use passes::analyze;
-        use semantics::loader::MemoryLoader;
+        use semantics::MemoryLoader;
         use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, ProjectKind, RecoverTarget};
 
         let mut loader = MemoryLoader::new();

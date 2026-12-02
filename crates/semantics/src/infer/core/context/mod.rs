@@ -35,7 +35,7 @@ impl UnificationAttempt<'_, '_> {
         self.context.try_unify(expected, actual, span)
     }
 
-    pub(crate) fn resolve(&self, ty: &Type) -> Type {
+    pub(super) fn resolve(&self, ty: &Type) -> Type {
         ty.resolve_in(&self.context.env)
     }
 }
@@ -129,11 +129,11 @@ struct TraversalContext {
     expectation: Option<Expectation>,
 }
 
-pub struct InferCtx<'a> {
+pub(crate) struct InferCtx<'a> {
     pub(crate) state: &'a mut TaskState,
     pub(crate) store: &'a Store,
     pub(crate) file_obligations: FileObligationState,
-    pub(crate) satisfactions_in_progress: FxHashSet<(Type, Type)>,
+    pub(super) satisfactions_in_progress: FxHashSet<(Type, Type)>,
     pub(crate) reported_immutable: FxHashSet<BindingId>,
     pub(crate) binding_mut_facts: FxHashMap<BindingId, BindingMutFacts>,
     pub(crate) reported_read_only_writes: FxHashSet<(BindingId, super::aliasing::PlaceKey)>,
@@ -149,7 +149,7 @@ impl<'a> InferCtx<'a> {
         self.store.unaliased(&ty.resolve_in(&self.env)).into_type()
     }
 
-    pub fn new(state: &'a mut TaskState, store: &'a Store) -> Self {
+    pub(crate) fn new(state: &'a mut TaskState, store: &'a Store) -> Self {
         Self {
             state,
             store,

@@ -2,7 +2,7 @@ use diagnostics::LocalSink;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::program::{Definition, DefinitionBody, Visibility};
 
-use semantics::store::Store;
+use semantics::Store;
 
 pub(crate) fn run_package(package_id: &str, store: &Store, sink: &LocalSink) {
     let Some(package) = store.get_package(package_id) else {

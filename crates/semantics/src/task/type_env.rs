@@ -37,7 +37,7 @@ impl Default for TypeEnv {
 }
 
 impl TypeEnv {
-    pub(crate) fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             entries: Vec::new(),
             bound: Vec::new(),
@@ -46,7 +46,7 @@ impl TypeEnv {
         }
     }
 
-    pub(crate) fn fresh(&mut self) -> TypeVarId {
+    pub(super) fn fresh(&mut self) -> TypeVarId {
         let id = TypeVarId::new(self.entries.len() as u32);
         self.entries.push(None);
         id
@@ -243,7 +243,7 @@ fn map_changed<T: Clone>(items: &[T], mut f: impl FnMut(&T) -> Option<T>) -> Opt
     changed
 }
 
-pub trait EnvResolve {
+pub(crate) trait EnvResolve {
     fn resolve_in(&self, env: &TypeEnv) -> Type;
     fn shallow_resolve_in(&self, env: &TypeEnv) -> Type;
 }

@@ -12,7 +12,7 @@ use crate::task::EnvResolve;
 use crate::types::bounds::bound_display_name;
 use crate::types::zero::{self, MapZero};
 
-pub(crate) fn variables_reported_as_uninferred(ctx: &InferCtx<'_>) -> FxHashSet<TypeVarId> {
+pub(super) fn variables_reported_as_uninferred(ctx: &InferCtx<'_>) -> FxHashSet<TypeVarId> {
     let package_id = ctx.cursor.package_id();
     let obligations = ctx.facts.package_obligations();
     let bounds = obligations
@@ -93,7 +93,7 @@ pub(crate) fn mentions_type_variable(ty: &Type) -> bool {
     ty.is_variable() || ty.children().into_iter().any(mentions_type_variable)
 }
 
-pub(crate) fn report_failed_package_obligations(
+pub(super) fn report_failed_package_obligations(
     store: &Store,
     checks: &PackageObligations,
     sink: &LocalSink,

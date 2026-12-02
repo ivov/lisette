@@ -11,7 +11,7 @@ use lisette::fs::relative_to_cwd;
 use lisette::pipeline::{
     CompileConfig, CompileEntry, CompileInput, CompileMode, CompileResult, CompileScope, compile,
 };
-use semantics::loader::MemoryLoader;
+use semantics::MemoryLoader;
 use std::env;
 use std::path;
 use stdlib::PRELUDE_GO_MODULE;

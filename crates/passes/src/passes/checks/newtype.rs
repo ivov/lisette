@@ -8,7 +8,7 @@ use syntax::program::DotAccessResolution;
 use syntax::types::{Type, unqualified_name};
 
 use crate::passes::walk::NodeCtx;
-use semantics::store::Store;
+use semantics::Store;
 
 pub(crate) fn check(expression: &Expression, ctx: &NodeCtx) {
     let sink = ctx.sink;

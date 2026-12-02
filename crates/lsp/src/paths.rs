@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::protocol::Url;
-use semantics::loader::is_external_test_package;
+use semantics::is_external_test_package;
 
 use crate::project::ProjectConfig;
 

@@ -1,4 +1,4 @@
-use semantics::store::Store;
+use semantics::Store;
 use std::slice;
 use syntax::ast::{
     ConstructorPatternResolution, Literal, MatchArm, Pattern, RecordPatternResolution,
@@ -10,9 +10,7 @@ use syntax::types::{Type, unqualified_name};
 use super::NormalizedPattern::Wildcard;
 use super::types::Row;
 use super::types::*;
-use semantics::inhabitance::{
-    InhabitanceCache, is_inhabited, is_struct_inhabited, is_variant_inhabited,
-};
+use semantics::{InhabitanceCache, is_inhabited, is_struct_inhabited, is_variant_inhabited};
 
 fn make_type_key(name: &str, type_args: &[Type]) -> TypeName {
     if type_args.is_empty() {

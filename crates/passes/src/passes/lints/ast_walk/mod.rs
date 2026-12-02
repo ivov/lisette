@@ -14,8 +14,8 @@ use diagnostics::{LisetteDiagnostic, LocalSink};
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use semantics::FrozenFacts;
-use semantics::facts::UsageFacts;
-use semantics::store::Store;
+use semantics::Store;
+use semantics::UsageFacts;
 use syntax::ast::{Expression, Pattern, Span};
 use syntax::program::{Package, is_internal_package_id};
 

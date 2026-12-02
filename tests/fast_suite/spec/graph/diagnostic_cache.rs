@@ -3,7 +3,7 @@ use std::path::Path;
 
 use deps::TypedefLocator;
 use passes::{Analysis, analyze};
-use semantics::loader::MemoryLoader;
+use semantics::MemoryLoader;
 use semantics::{
     AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, ProjectKind, RecoverTarget,
 };

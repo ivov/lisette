@@ -1,7 +1,7 @@
 use std::iter::once;
 
 use crate::passes::walk::NodeCtx;
-use semantics::store::Store;
+use semantics::Store;
 use syntax::ast::Expression;
 use syntax::program::{CallOperation, Definition, PRELUDE_PACKAGE_ID, resolved_definition_name};
 

@@ -16,7 +16,7 @@ use crate::task::state::InferredFile;
 use crate::task::{FileContext, TaskState};
 use syntax::ast::Expression;
 
-pub(crate) fn install_inferred_files(store: &mut Store, inferred_files: Vec<InferredFile>) {
+pub(super) fn install_inferred_files(store: &mut Store, inferred_files: Vec<InferredFile>) {
     for inferred_file in inferred_files {
         let package_id = store
             .get_file(inferred_file.id)
@@ -37,7 +37,7 @@ pub fn infer_package(state: &mut TaskState, store: &mut Store, package: Declared
     constant_values::evaluate_package_constants(store, &package_id);
 }
 
-pub(crate) fn infer_declared_package(
+pub(super) fn infer_declared_package(
     state: &mut TaskState,
     store: &Store,
     package: DeclaredPackage,

@@ -96,7 +96,7 @@ fn has_selector_surface(store: &Store, ty: &Type) -> bool {
     !is_newtype && store.fields_of(id).is_some_and(|fields| !fields.is_empty())
 }
 
-pub(super) fn is_pointer_backed_newtype(store: &Store, ty: &Type) -> bool {
+fn is_pointer_backed_newtype(store: &Store, ty: &Type) -> bool {
     store
         .underlying_type(ty)
         .is_some_and(|underlying| store.is_reference(&underlying))

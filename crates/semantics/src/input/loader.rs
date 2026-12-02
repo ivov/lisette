@@ -1,4 +1,3 @@
-use crate::model::store;
 use rustc_hash::FxHashMap;
 use syntax::parse::ParseResult;
 use syntax::program::{SourceFileKind, is_test_file};
@@ -50,20 +49,20 @@ pub fn is_production_package_file(name: &str) -> bool {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PackageFileAction {
+pub(crate) enum PackageFileAction {
     Load,
     Skip,
     Reject(FileRejection),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FileRejection {
+pub(crate) enum FileRejection {
     WrongTestSuffix,
     TypedefInProject,
 }
 
 impl FileRejection {
-    pub fn diagnostic(self, display_path: &str) -> diagnostics::LisetteDiagnostic {
+    pub(crate) fn diagnostic(self, display_path: &str) -> diagnostics::LisetteDiagnostic {
         match self {
             Self::WrongTestSuffix => {
                 diagnostics::package_graph::wrong_test_file_suffix(display_path)
@@ -75,7 +74,7 @@ impl FileRejection {
     }
 }
 
-pub fn package_file_action(name: &str, include_tests: bool) -> PackageFileAction {
+pub(crate) fn package_file_action(name: &str, include_tests: bool) -> PackageFileAction {
     match SourceFileKind::of(name) {
         SourceFileKind::Production => PackageFileAction::Load,
         SourceFileKind::Test if include_tests => PackageFileAction::Load,
@@ -91,7 +90,7 @@ pub fn is_typedef_file(name: &str) -> bool {
 
 pub const EXTERNAL_TESTS_DIR: &str = "tests";
 
-pub use syntax::ROOT_IMPORT;
+use syntax::ROOT_IMPORT;
 
 pub fn is_external_test_package(package_id: &str) -> bool {
     package_id == EXTERNAL_TESTS_DIR
@@ -100,8 +99,8 @@ pub fn is_external_test_package(package_id: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-pub fn import_display_name(package_id: &str) -> &str {
-    if package_id == store::ENTRY_PACKAGE_ID {
+pub(crate) fn import_display_name(package_id: &str) -> &str {
+    if package_id == syntax::ENTRY_PACKAGE_ID {
         ROOT_IMPORT
     } else {
         package_id
@@ -236,10 +235,6 @@ impl MemoryLoader {
             filename.to_string(),
             FileContent::new(content.to_string(), display_path.to_string()),
         );
-    }
-
-    pub fn folders(&self) -> Vec<String> {
-        self.folders.keys().cloned().collect()
     }
 }
 

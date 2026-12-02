@@ -1745,7 +1745,7 @@ fn private_function_not_accessible_via_bare_name() {
 #[test]
 fn compile_private_function_not_accessible_via_bare_name() {
     use crate::_harness::build::compile_check;
-    use semantics::store::ENTRY_PACKAGE_ID;
+    use syntax::ENTRY_PACKAGE_ID;
 
     let mut fs = MockFileSystem::new();
 

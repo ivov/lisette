@@ -20,13 +20,13 @@ enum DotAccessBase {
 }
 
 pub(super) struct DotAccess<'a> {
-    pub(super) id: ExpressionId,
+    id: ExpressionId,
     pub(super) expression: &'a Expression,
     pub(super) expression_ty: &'a Type,
     pub(super) deref_ty: Type,
     pub(super) member_name: &'a str,
     pub(super) span: &'a Span,
-    pub(super) expected_ty: &'a Type,
+    expected_ty: &'a Type,
 }
 
 impl DotAccess<'_> {
@@ -43,7 +43,7 @@ impl DotAccess<'_> {
 }
 
 impl InferCtx<'_> {
-    pub(super) fn normalize_aliased_ref(&self, ty: Type) -> Type {
+    fn normalize_aliased_ref(&self, ty: Type) -> Type {
         if !ty.is_ref() && self.store.is_reference(&ty) {
             self.store.unaliased(&ty).into_type()
         } else {

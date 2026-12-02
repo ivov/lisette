@@ -9,7 +9,7 @@ use crate::passes::is_trivial_expression;
 
 pub use maranget::check_exhaustiveness;
 pub use normalize::{NormalizationContext, normalize_pattern};
-use semantics::inhabitance::{InhabitanceCache, is_inhabited};
+use semantics::{InhabitanceCache, is_inhabited};
 pub use types::*;
 pub use witness::format_witness;
 
@@ -18,7 +18,7 @@ pub use self::PatternAnalysisContext as Context;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use diagnostics::{IssueKind, LocalSink};
-use semantics::store::Store;
+use semantics::Store;
 use std::slice;
 use syntax::ast::MatchArm;
 use syntax::ast::{

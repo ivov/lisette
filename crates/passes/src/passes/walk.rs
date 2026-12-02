@@ -6,7 +6,7 @@ use syntax::program::{Definition, File, Package};
 use syntax::types::Type;
 
 use semantics::FrozenFacts;
-use semantics::store::Store;
+use semantics::Store;
 
 pub(crate) struct NodeCtx<'a> {
     pub store: &'a Store,
@@ -375,7 +375,7 @@ fn visit_pattern<'a, C, F: FnMut(&'a Pattern, PatternRole, &mut C)>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use semantics::facts::Facts;
+    use semantics::Facts;
     use semantics::{ObligationReport, report_obligations_and_split_facts};
 
     #[test]

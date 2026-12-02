@@ -37,8 +37,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use diagnostics::LocalSink;
-use semantics::prelude::{parse_and_declare_prelude, parse_and_declare_test_prelude};
-use semantics::store::Store;
+use semantics::Store;
+use semantics::{parse_and_declare_prelude, parse_and_declare_test_prelude};
 use syntax::program::{Definition, DefinitionBody, Visibility};
 use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type, TypeList};
 

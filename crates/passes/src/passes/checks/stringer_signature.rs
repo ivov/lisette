@@ -6,7 +6,7 @@
 
 use crate::passes::walk::NodeCtx;
 use diagnostics::LocalSink;
-use semantics::store::Store;
+use semantics::Store;
 use syntax::ast::Expression;
 use syntax::types::{SimpleKind, Type};
 

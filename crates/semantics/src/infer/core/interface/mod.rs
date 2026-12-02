@@ -124,7 +124,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn check_interface_methods(
+    fn check_interface_methods(
         &mut self,
         ty: &Type,
         interface_ty: &Type,

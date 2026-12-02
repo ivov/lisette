@@ -5,7 +5,7 @@ use syntax::ast::{Expression, Generic, Span};
 use syntax::program::{GoTypeTerm, GoTypeTerms, resolved_callee, resolved_instantiation};
 use syntax::types::{CompoundKind, SimpleKind, SubstitutionMap, Type, unqualified_name};
 
-use semantics::store::Store;
+use semantics::Store;
 
 const ORDERED: [SimpleKind; 14] = [
     SimpleKind::Int,

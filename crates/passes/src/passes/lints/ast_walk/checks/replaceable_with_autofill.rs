@@ -6,8 +6,8 @@ use syntax::types::{SubstitutionMap, Type, substitute, unqualified_name};
 
 use super::helpers::replacement_drops_comment;
 use crate::passes::walk::NodeCtx;
-use semantics::store::Store;
-use semantics::zero::{MapZero, has_zero};
+use semantics::Store;
+use semantics::{MapZero, has_zero};
 
 const ZERO_FIELD_THRESHOLD: usize = 3;
 

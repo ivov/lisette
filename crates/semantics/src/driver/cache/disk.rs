@@ -30,7 +30,7 @@ pub(super) fn write<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     write_bytes(path, &bytes)
 }
 
-pub(super) fn write_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
+fn write_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }

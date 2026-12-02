@@ -3,7 +3,7 @@ use super::helpers::{
 };
 use crate::passes::walk::NodeCtx;
 use diagnostics::{Edit, Fix};
-use semantics::facts::Selections;
+use semantics::Selections;
 use syntax::ast::{BindingId, Expression, IdentifierResolution, Literal, Pattern, Span};
 use syntax::program::{CallOperation, NativeTypeKind};
 use syntax::types::Type;

@@ -1,5 +1,5 @@
 use crate::passes::walk::NodeCtx;
-use semantics::store::Store;
+use semantics::Store;
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
 use syntax::types::{Type, unqualified_name};
 

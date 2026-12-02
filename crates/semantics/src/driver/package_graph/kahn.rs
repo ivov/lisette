@@ -13,7 +13,7 @@ pub struct CycleHop {
     pub span: Span,
 }
 
-pub type Cycle = Vec<CycleHop>;
+pub(super) type Cycle = Vec<CycleHop>;
 
 pub fn topological_sort(edges: &DependencyGraph) -> (Vec<PackageId>, Vec<Cycle>) {
     let mut in_degree: FxHashMap<PackageId, usize> = FxHashMap::default();

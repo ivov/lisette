@@ -1,4 +1,4 @@
-use semantics::store::Store;
+use semantics::Store;
 use syntax::ast::{BinaryOperator, Expression, IdentifierResolution, UnaryOperator};
 use syntax::types::SimpleKind;
 

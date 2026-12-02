@@ -6,7 +6,7 @@ use std::process::Command;
 use diagnostics::LisetteDiagnostic;
 use emit::{EmitOptions, OutputFile, Planner};
 use passes::analyze;
-use semantics::loader::Loader;
+use semantics::Loader;
 use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
 use stdlib::PRELUDE_GO_MODULE;
 use stdlib::{Target, get_go_stdlib_typedef};

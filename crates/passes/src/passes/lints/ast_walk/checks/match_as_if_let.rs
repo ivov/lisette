@@ -3,7 +3,7 @@ use syntax::ast::{Expression, MatchArm, Pattern, Span};
 use syntax::types::{Type, unqualified_name};
 
 use crate::passes::is_trivial_expression;
-use semantics::store::Store;
+use semantics::Store;
 
 pub fn check_match_as_if_let(expression: &Expression, ctx: &NodeCtx) {
     let Expression::Match {

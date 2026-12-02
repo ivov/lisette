@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::_harness::build::{compile_check, try_compile_project_files};
 use crate::_harness::filesystem::MockFileSystem;
-use semantics::store::ENTRY_PACKAGE_ID;
+use syntax::ENTRY_PACKAGE_ID;
 
 type ProjectFiles<'a> = &'a [(&'a str, &'a str, &'a str)];
 

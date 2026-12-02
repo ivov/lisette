@@ -1,7 +1,7 @@
 use diagnostics::LocalSink;
 use syntax::ast::Expression;
 
-use semantics::store::Store;
+use semantics::Store;
 use syntax::program::Package;
 use syntax::program::{NativeTypeKind, PRELUDE_PACKAGE_ID, PRELUDE_PREFIX};
 

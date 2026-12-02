@@ -93,7 +93,7 @@ impl Expectation {
     }
 }
 
-pub(super) fn ordinal(n: usize) -> String {
+fn ordinal(n: usize) -> String {
     let word = match n {
         1 => "first",
         2 => "second",

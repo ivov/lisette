@@ -1,20 +1,20 @@
 mod attributes;
 mod builtins;
-pub(crate) mod const_cycles;
+pub(super) mod const_cycles;
 mod convert;
 pub(crate) use convert::VarArgsPosition;
 mod declarations;
-pub(crate) mod derived_attributes;
+mod derived_attributes;
 mod display;
 mod equality;
 mod generic_bounds;
 mod go;
-pub(crate) mod go_imports;
-pub use go::GoPackageLoader;
+pub(super) mod go_imports;
+pub(super) use go::GoPackageLoader;
 mod impl_bounds;
 mod iterate;
 mod methods;
-pub(crate) mod test_functions;
+pub(super) mod test_functions;
 mod type_schemes;
 mod types;
 mod values;
@@ -39,10 +39,10 @@ use syntax::types::{Bound, FunctionParameter, Symbol, Type};
 use crate::model::store::Store;
 use crate::task::{FileContext, TaskState, resolved_generic_bounds};
 
-pub(crate) struct DeclarationFile {
-    pub(crate) id: u32,
-    pub(crate) imports: Vec<FileImport>,
-    pub(crate) items: Vec<Expression>,
+pub(super) struct DeclarationFile {
+    pub(super) id: u32,
+    pub(super) imports: Vec<FileImport>,
+    pub(super) items: Vec<Expression>,
 }
 
 #[derive(Clone, Copy)]
@@ -53,8 +53,8 @@ pub enum PackageSource {
     Lisette,
 }
 
-pub(crate) struct PredeclaredPackage {
-    pub(crate) id: String,
+pub(super) struct PredeclaredPackage {
+    pub(super) id: String,
     source: PackageSource,
     files: Vec<DeclarationFile>,
 }
@@ -68,14 +68,14 @@ impl<'a> Declarer<'a> {
         Self { state }
     }
 
-    pub(crate) fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+    fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         self.scopes.push();
         let result = f(self);
         self.scopes.pop();
         result
     }
 
-    pub(crate) fn with_file_context_mut<T>(
+    fn with_file_context_mut<T>(
         &mut self,
         store: &mut Store,
         context: FileContext<'_>,
@@ -87,7 +87,7 @@ impl<'a> Declarer<'a> {
         result
     }
 
-    pub(crate) fn without_diagnostics<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+    fn without_diagnostics<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         let diagnostics_before = self.sink.checkpoint();
         let result = f(self);
         self.sink.rollback(diagnostics_before);
@@ -186,8 +186,8 @@ struct PackageItem<'a> {
 
 #[must_use = "a declared Lisette package owns the ASTs that inference needs"]
 pub struct DeclaredPackage {
-    pub(crate) id: String,
-    pub(crate) files: Vec<DeclarationFile>,
+    pub(super) id: String,
+    pub(super) files: Vec<DeclarationFile>,
 }
 
 impl Declarer<'_> {
@@ -255,7 +255,7 @@ impl Declarer<'_> {
         self.declare_predeclared_package(store, package)
     }
 
-    pub(crate) fn predeclare_package(
+    pub(super) fn predeclare_package(
         &mut self,
         store: &mut Store,
         id: &str,
@@ -285,7 +285,7 @@ impl Declarer<'_> {
         }
     }
 
-    pub(crate) fn declare_predeclared_package(
+    pub(super) fn declare_predeclared_package(
         &mut self,
         store: &mut Store,
         mut package: PredeclaredPackage,
@@ -302,7 +302,7 @@ impl Declarer<'_> {
     }
 }
 
-pub(crate) fn normalize_declared_component_types(store: &mut Store, package_id: &str) {
+fn normalize_declared_component_types(store: &mut Store, package_id: &str) {
     let Some(package) = store.get_package(package_id) else {
         return;
     };

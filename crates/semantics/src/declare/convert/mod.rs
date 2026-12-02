@@ -145,7 +145,7 @@ fn value_position_bound_name<'a>(
 }
 
 impl Declarer<'_> {
-    pub(crate) fn convert_bound_to_type(
+    pub(super) fn convert_bound_to_type(
         &mut self,
         store: &Store,
         annotation: &Annotation,
@@ -186,7 +186,7 @@ impl Declarer<'_> {
         store.normalized_annotation_type(&ty, &mut FxHashMap::default())
     }
 
-    pub(crate) fn convert_alias_target_to_type(
+    pub(super) fn convert_alias_target_to_type(
         &mut self,
         store: &Store,
         annotation: &Annotation,

@@ -5,7 +5,7 @@ use syntax::ast::{Expression, ImportAlias};
 use syntax::parse::Parser;
 
 use lisette::fs::collect_lis_filepaths_recursive;
-use semantics::loader::EXTERNAL_TESTS_DIR;
+use semantics::EXTERNAL_TESTS_DIR;
 use std::fs;
 use std::io::Error;
 

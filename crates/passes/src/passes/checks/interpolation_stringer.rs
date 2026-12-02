@@ -5,7 +5,7 @@ use syntax::ast::{Expression, FormatStringPart, Literal};
 use syntax::types::Type;
 
 use crate::passes::walk::visit_ast;
-use semantics::store::Store;
+use semantics::Store;
 
 pub(crate) fn run(items: &[Expression], store: &Store, sink: &LocalSink) {
     visit_ast(

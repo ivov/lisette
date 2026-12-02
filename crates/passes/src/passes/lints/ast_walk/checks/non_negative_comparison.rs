@@ -1,4 +1,4 @@
-use semantics::facts::Selections;
+use semantics::Selections;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::program::CallOperation;
 

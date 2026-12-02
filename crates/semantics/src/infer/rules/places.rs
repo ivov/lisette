@@ -96,7 +96,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn indexed_container_type(&self, base: &Expression) -> Option<Type> {
+    fn indexed_container_type(&self, base: &Expression) -> Option<Type> {
         let base_ty = self.unaliased_resolved(&base.get_type());
         match &base_ty {
             Type::Compound {
@@ -107,7 +107,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn innermost_ref(&self, ref_ty: Type) -> Type {
+    fn innermost_ref(&self, ref_ty: Type) -> Type {
         let mut current = ref_ty;
         loop {
             let inner = match current.inner() {
@@ -167,7 +167,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn demote_converted_containers(&self, ty: &Type) -> Type {
+    fn demote_converted_containers(&self, ty: &Type) -> Type {
         match ty {
             Type::Compound {
                 kind:
@@ -279,7 +279,7 @@ impl InferCtx<'_> {
         )
     }
 
-    pub(crate) fn owner_value_type(&self, owner: &Expression) -> Option<Type> {
+    fn owner_value_type(&self, owner: &Expression) -> Option<Type> {
         let from_tree = owner.get_type().resolve_in(&self.env);
         if !from_tree.is_uninferred() && !from_tree.is_error() {
             return Some(from_tree);

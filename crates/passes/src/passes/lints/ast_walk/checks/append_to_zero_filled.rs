@@ -1,6 +1,6 @@
 use super::helpers::{is_bare_identifier, is_zero_literal};
 use crate::passes::walk::NodeCtx;
-use semantics::facts::Selections;
+use semantics::Selections;
 use syntax::ast::{BindingId, Expression, IdentifierResolution, Literal, Pattern, Span};
 use syntax::program::{CallOperation, NativeTypeKind};
 

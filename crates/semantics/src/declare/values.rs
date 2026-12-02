@@ -67,7 +67,7 @@ impl Declarer<'_> {
         }
     }
 
-    pub(crate) fn declare_constants(&mut self, store: &mut Store, items: &[Expression]) {
+    pub(super) fn declare_constants(&mut self, store: &mut Store, items: &[Expression]) {
         for item in items {
             if matches!(item, Expression::Const { .. }) {
                 self.declare_const_value(store, item);
@@ -75,7 +75,7 @@ impl Declarer<'_> {
         }
     }
 
-    pub(crate) fn declare_non_const_values(&mut self, store: &mut Store, items: &mut [Expression]) {
+    pub(super) fn declare_non_const_values(&mut self, store: &mut Store, items: &mut [Expression]) {
         for item in items {
             match item {
                 Expression::Function { .. } => self.declare_function_value(store, item),
