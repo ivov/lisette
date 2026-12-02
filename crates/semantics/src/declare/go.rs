@@ -1,6 +1,6 @@
+use crate::declare::go_imports::ReplaceImporter;
 use crate::declare::*;
 use crate::input::GoTypedef;
-use crate::input::diagnostics::ReplaceImporter;
 use deps::TypedefLocator;
 use diagnostics::LocalSink;
 use ecow::EcoString;

@@ -1,6 +1,9 @@
 pub(crate) mod constant_values;
 pub(crate) mod freeze;
+pub(crate) mod instantiation_bounds;
+pub(crate) mod map_reads;
 pub(crate) mod post_inference_bounds;
+pub(crate) mod sibling_aliasing;
 pub(crate) mod unresolved;
 pub(crate) mod value_uses;
 pub(crate) mod verify;

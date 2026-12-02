@@ -8,7 +8,7 @@ use syntax::program::ValueUseKey;
 use syntax::types::Type;
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::rules::position::Position;
+use crate::infer::core::position::Position;
 
 enum JoinedBranchType {
     FirstBranch,

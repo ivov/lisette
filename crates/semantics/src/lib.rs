@@ -10,12 +10,12 @@ mod types;
 pub use declare::{Declarer, PackageSource};
 pub use driver::run::infer_package;
 pub use driver::{
-    GoPackageSources, InferenceOutput, PARALLEL_THRESHOLD, cache, package_graph, prelude,
+    GoPackageSources, InferenceOutput, PARALLEL_THRESHOLD, cache, package_graph, path, prelude,
     run_inference,
 };
 pub use input::{
     AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, GoTypedef, ProjectKind,
-    RecoverTarget, loader, path,
+    RecoverTarget, loader,
 };
 pub use model::{facts, store};
 pub use settle::freeze::{

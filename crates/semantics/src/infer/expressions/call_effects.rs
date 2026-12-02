@@ -55,7 +55,7 @@ impl InferCtx<'_> {
         aliasing::place_key(receiver.unwrap_parens())
     }
 
-    pub(super) fn classify_call(&self, callee: &Expression) -> CallKind {
+    pub(crate) fn classify_call(&self, callee: &Expression) -> CallKind {
         let store = self.store;
         let callee = callee.unwrap_parens();
         match callee {

@@ -2,10 +2,10 @@ use diagnostics::LocalSink;
 use syntax::ast::Expression;
 use syntax::program::{CallOperation, EqualityRecipe};
 
-use crate::input::diagnostics::report_internal_error;
 use crate::model::facts::Selections;
 use crate::model::store::Store;
 use crate::settle::unresolved::mentions_type_variable;
+use crate::task::internal_error::report_internal_error;
 
 pub(crate) fn verify_frozen_program(store: &Store, selections: &Selections, sink: &LocalSink) {
     for package in store.packages().values() {

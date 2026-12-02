@@ -1,7 +1,7 @@
 use crate::task::EnvResolve;
 pub mod bindings;
 mod branches;
-mod call_effects;
+pub(crate) mod call_effects;
 pub mod calls;
 pub mod comparison;
 pub mod control_flow;
@@ -10,7 +10,6 @@ pub mod dot_access;
 pub mod functions;
 pub mod impl_blocks;
 pub mod indexed_access;
-mod instantiation_bounds;
 pub mod literals;
 mod loops;
 mod method_access;
@@ -28,9 +27,9 @@ use syntax::types::Type;
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::UseContext;
+use crate::infer::core::position::{Position, discards_value};
 use crate::infer::expressions::primitives::is_placeholder_identifier;
 use crate::infer::rules::never::Nesting;
-use crate::infer::rules::position::{Position, discards_value};
 
 impl InferCtx<'_> {
     pub fn infer_expression(&mut self, expression: Expression, expected_ty: &Type) -> Expression {

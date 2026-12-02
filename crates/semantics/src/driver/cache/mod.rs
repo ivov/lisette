@@ -3,7 +3,7 @@ pub mod go_stdlib;
 pub mod prelude;
 pub mod types;
 
-use crate::input::path::DisplayPathBase;
+use crate::driver::path::DisplayPathBase;
 use crate::input::{CompilePhase, ProjectKind};
 use diagnostics::LisetteDiagnostic;
 use rustc_hash::FxHashMap;

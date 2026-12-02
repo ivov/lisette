@@ -1,12 +1,15 @@
+use crate::declare::const_cycles::check_const_cycles;
 use crate::declare::{DeclarationFile, DeclaredPackage};
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::file_obligations::FileObligations;
-use crate::infer::rules::const_cycles::check_const_cycles;
-use crate::infer::rules::position::Position;
+use crate::infer::core::position::Position;
 use crate::input::Cancellation;
 use crate::model::store::Store;
 use crate::settle::constant_values;
 use crate::settle::freeze::FreezeFolder;
+use crate::settle::instantiation_bounds::record_instantiation_obligations;
+use crate::settle::map_reads::check_map_bracket_reads;
+use crate::settle::sibling_aliasing::check_reference_sibling_aliasing;
 use crate::settle::unresolved::copy_constant_types_to_definitions;
 use crate::settle::value_uses::check_value_uses;
 use crate::task::state::InferredFile;
@@ -90,8 +93,8 @@ fn infer_file(
                 .map(|item| context.infer_root_expression(item, Position::Statement))
                 .collect();
 
-            context.check_reference_sibling_aliasing(&inferred_items);
-            context.check_map_bracket_reads(&inferred_items);
+            check_reference_sibling_aliasing(context, &inferred_items);
+            check_map_bracket_reads(context, &inferred_items);
             let FileObligations {
                 branch_obligations,
                 select_exhaustiveness,
@@ -112,7 +115,7 @@ fn infer_file(
                 }
                 items
             };
-            context.record_instantiation_obligations(&frozen_items);
+            record_instantiation_obligations(context, &frozen_items);
             check_value_uses(context, &frozen_items, file_id);
 
             InferredFile {

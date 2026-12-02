@@ -5,7 +5,7 @@ use syntax::program::{ChannelOperation, ValueUseKey, channel_operation};
 use syntax::types::{CompoundKind, Type, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::rules::position::Position;
+use crate::infer::core::position::Position;
 
 fn select_arm_span(arm: &SelectArm) -> Span {
     match arm {

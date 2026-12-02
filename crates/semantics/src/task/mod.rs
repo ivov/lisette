@@ -1,4 +1,5 @@
 pub(crate) mod context;
+pub(crate) mod internal_error;
 pub(crate) mod resolution;
 pub(crate) mod scopes;
 pub(crate) mod state;

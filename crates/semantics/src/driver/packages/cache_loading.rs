@@ -2,8 +2,8 @@ use crate::driver::cache::{DiagnosticMode, all_go_outputs_exist};
 use crate::driver::packages::{
     CacheBuildJob, CompiledPendingPackage, PendingPackage, UnparsedPackage,
 };
+use crate::driver::path::DisplayPathBase;
 use crate::driver::*;
-use crate::input::path::DisplayPathBase;
 use rayon::prelude::*;
 
 pub(super) struct CacheablePackage {

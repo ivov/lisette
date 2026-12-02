@@ -4,7 +4,7 @@ use syntax::program::{CallOperation, CheckedBodies, EqualityRecipe, NativeTypeKi
 use crate::model::store::Store;
 use crate::types::comparability::select_equality;
 
-pub(crate) fn select_equalities(
+pub(super) fn select_equalities(
     store: &Store,
     package: &str,
     bodies: &CheckedBodies,

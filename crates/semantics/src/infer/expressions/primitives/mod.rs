@@ -8,7 +8,7 @@ use syntax::program::MethodName;
 use syntax::types::{CompoundKind, Symbol, Type};
 
 use crate::infer::core::context::{InferCtx, UseContext};
-use crate::infer::rules::position::{Position, is_statement_only};
+use crate::infer::core::position::{Position, is_statement_only};
 
 mod assignments;
 mod name_errors;
@@ -228,7 +228,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn enum_of_variant(&self, store: &Store, value: &str) -> Option<EcoString> {
+    pub(crate) fn enum_of_variant(&self, store: &Store, value: &str) -> Option<EcoString> {
         let (type_part, variant_name) = value.rsplit_once('.')?;
         let qualified = self.lookup_qualified_name(store, type_part)?;
         store

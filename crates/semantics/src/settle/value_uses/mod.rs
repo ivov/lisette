@@ -16,16 +16,16 @@ use syntax::program::{
 use syntax::types::{CompoundKind, Type};
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::core::equality;
 use crate::infer::rules::never;
-use crate::input::diagnostics::report_internal_error;
 use crate::model::store::Store;
 use crate::settle::unresolved::variables_reported_as_uninferred;
+use crate::task::internal_error::report_internal_error;
 use diagnostics::LisetteDiagnostic;
 
 use crate::infer::core::obligations::{supplying_interface_method, unaliased_callee};
 
 mod adaptation;
+mod equality;
 mod positions;
 mod uninferred;
 

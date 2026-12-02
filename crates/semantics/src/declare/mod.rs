@@ -1,5 +1,6 @@
 mod attributes;
 mod builtins;
+pub(crate) mod const_cycles;
 mod convert;
 pub(crate) use convert::VarArgsPosition;
 mod declarations;
@@ -8,6 +9,7 @@ mod display;
 mod equality;
 mod generic_bounds;
 mod go;
+pub(crate) mod go_imports;
 pub use go::GoPackageLoader;
 mod impl_bounds;
 mod iterate;
@@ -23,7 +25,7 @@ use std::mem;
 use std::ops::{Deref, DerefMut};
 use type_schemes::{enum_variant_constructor_type, wrap_with_impl_generics};
 
-use crate::input::diagnostics::{GoImportSite, report_unless_found};
+use crate::declare::go_imports::{GoImportSite, report_unless_found};
 use syntax::ast::{
     Annotation, Attribute, AttributeArg, Binding, EnumVariant, Expression, Generic, Span,
     StructFields, VariantFields, Visibility as SyntacticVisibility,

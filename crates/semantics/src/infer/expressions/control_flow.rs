@@ -5,8 +5,8 @@ use syntax::ast::{Expression, Span};
 use syntax::types::{SimpleKind, Type};
 
 use crate::infer::core::context::InferCtx;
+use crate::infer::core::position::Position;
 use crate::infer::rules::never::Nesting;
-use crate::infer::rules::position::Position;
 
 impl InferCtx<'_> {
     pub(super) fn infer_condition(&mut self, condition: Expression) -> Expression {

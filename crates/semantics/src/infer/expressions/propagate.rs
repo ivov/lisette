@@ -6,9 +6,9 @@ use syntax::program::ValueUseKey;
 use syntax::types::{ErrorReported, Type};
 
 use crate::infer::core::context::InferCtx;
+use crate::infer::core::position::Position;
 use crate::infer::core::unify::UnifyError;
 use crate::infer::rules::always_fails;
-use crate::infer::rules::position::Position;
 
 struct TryBlockTypes {
     ok: Type,

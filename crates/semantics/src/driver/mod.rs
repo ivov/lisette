@@ -3,6 +3,7 @@ mod entry;
 mod entry_function;
 pub mod package_graph;
 mod packages;
+pub mod path;
 pub mod prelude;
 pub(crate) mod run;
 
@@ -26,6 +27,7 @@ use crate::input::{
     ScriptUnit,
 };
 
+use crate::declare::go_imports::{GoImportSite, report_unless_found};
 use crate::declare::{DeclaredPackage, GoPackageLoader, PredeclaredPackage};
 use crate::driver::cache::{
     CompiledPackage, PackageInterface, PackageSourceHashes, build_cached_package,
@@ -38,7 +40,6 @@ use crate::driver::package_graph::{
     build_package_graph,
 };
 use crate::driver::prelude::{parse_and_declare_prelude, parse_and_declare_test_prelude};
-use crate::input::diagnostics::{GoImportSite, report_unless_found};
 use crate::input::loader::{DiscoveredPackages, Loader};
 use crate::model::store::{ENTRY_FILE_ID, ENTRY_PACKAGE_ID, Store};
 use crate::settle::freeze::{FrozenFacts, ObligationReport, report_obligations_and_split_facts};

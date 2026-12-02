@@ -7,8 +7,8 @@ use crate::task::EnvResolve;
 use syntax::ast::{Binding, BindingId, BindingKind, Expression, Pattern, Span};
 use syntax::types::{self, IterSeqKind, IterableKind, SimpleKind, Type};
 
+use crate::infer::core::position::Position;
 use crate::infer::rules::LoopExit;
-use crate::infer::rules::position::Position;
 
 fn collect_nested_loop_and_lambda_spans(
     expression: &Expression,

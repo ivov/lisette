@@ -1,6 +1,6 @@
+use crate::declare::go_imports::{GoImportSite, report_unless_declared, report_unless_found};
 use crate::driver::ScannedFile;
 use crate::driver::package_graph::{Dependency, DependencyKind, ImportUse, root_import_target};
-use crate::input::diagnostics::{GoImportSite, report_unless_declared, report_unless_found};
 use crate::input::loader as semantics_loader;
 use crate::input::{AnalysisScope, ProjectKind};
 use crate::model::store::ENTRY_PACKAGE_ID;

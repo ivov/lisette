@@ -1,6 +1,4 @@
-pub(crate) mod diagnostics;
 pub mod loader;
-pub mod path;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

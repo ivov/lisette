@@ -13,7 +13,7 @@ use syntax::types::{
 
 use crate::infer::core::addressability::non_addressable_kind;
 use crate::infer::core::context::InferCtx;
-use crate::input::diagnostics::report_internal_error;
+use crate::task::internal_error::report_internal_error;
 use crate::types::promotion::{self, SelectorResolution};
 
 use crate::infer::expressions::dot_access::DotAccess;
