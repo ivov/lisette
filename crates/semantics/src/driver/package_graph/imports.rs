@@ -166,16 +166,59 @@ pub(super) fn check_imports_and_collect_dependencies(
     let ImportCheckInputs {
         sink,
         scope,
-        root_has_production,
-        importer,
-        project_kind,
         locator,
+        ..
     } = ctx;
     let unresolvable = check_go_import_paths(&file_imports, sink);
 
     let mut imports = FxHashMap::default();
-    let mut pending_go_imports: FxHashMap<&str, Dependency> = FxHashMap::default();
+    let mut pending_go_imports = collect_pending_go_imports(&file_imports);
+
     for classified in &file_imports {
+        let file_import = &classified.import;
+        if reject_reserved_import(file_import, scope, sink) {
+            continue;
+        }
+
+        if scope.has_project_root() && file_import.name == semantics_loader::ROOT_IMPORT {
+            collect_root_import(classified, ctx, &mut imports);
+            continue;
+        }
+
+        if let Some(go_pkg) = strip_go_prefix(&file_import.name) {
+            let Some(pending) = pending_go_imports.remove(file_import.name.as_str()) else {
+                continue;
+            };
+            if unresolvable.contains(file_import.name.as_str()) {
+                continue;
+            }
+            if check_go_import(go_pkg, pending, ctx) {
+                imports.insert(file_import.name.to_string().into(), pending);
+            }
+            continue;
+        }
+
+        if reject_invalid_local_import(file_import, scope, locator, sink) {
+            continue;
+        }
+
+        let dependency = Dependency {
+            kind: classified.kind,
+            usage: ImportUse::Referenced,
+            span: file_import.name_span,
+        };
+        imports
+            .entry(file_import.name.to_string().into())
+            .and_modify(|existing: &mut Dependency| existing.merge(dependency))
+            .or_insert(dependency);
+    }
+
+    imports
+}
+
+fn collect_pending_go_imports(file_imports: &[ClassifiedImport]) -> FxHashMap<&str, Dependency> {
+    let mut pending_go_imports: FxHashMap<&str, Dependency> = FxHashMap::default();
+    for classified in file_imports {
         let file_import = &classified.import;
         if !is_go_import(&file_import.name) {
             continue;
@@ -195,163 +238,168 @@ pub(super) fn check_imports_and_collect_dependencies(
             .and_modify(|pending| pending.merge(dependency))
             .or_insert(dependency);
     }
+    pending_go_imports
+}
 
-    for classified in &file_imports {
-        let file_import = &classified.import;
-        if file_import.name == PRELUDE_PACKAGE_ID {
-            sink.push(diagnostics::package_graph::cannot_import_prelude(
-                file_import.span,
-            ));
-            continue;
-        }
-
-        if file_import.name.starts_with("**") {
-            sink.push(diagnostics::package_graph::reserved_package_import(
-                file_import.span,
-            ));
-            continue;
-        }
-
-        if file_import.name == ENTRY_PACKAGE_ID {
-            sink.push(diagnostics::package_graph::cannot_import_entry(
-                file_import.name_span,
-            ));
-            continue;
-        }
-
-        if scope.has_project_root() && semantics_loader::is_external_test_package(&file_import.name)
-        {
-            sink.push(diagnostics::package_graph::cannot_import_external_tests(
-                file_import.name_span,
-            ));
-            continue;
-        }
-
-        if scope.has_project_root() && file_import.name == semantics_loader::ROOT_IMPORT {
-            if let Some(ImportAlias::Blank(span)) = &file_import.alias {
-                sink.push(diagnostics::infer::blank_import_non_go(*span));
-            } else {
-                match root_import_target(&file_import.name, importer, project_kind) {
-                    Some(_) if !root_has_production => {
-                        sink.push(
-                            diagnostics::package_graph::cannot_import_root_without_source(
-                                file_import.name_span,
-                            ),
-                        );
-                    }
-                    Some(entry) => {
-                        let dependency = Dependency {
-                            kind: classified.kind,
-                            usage: ImportUse::Referenced,
-                            span: file_import.name_span,
-                        };
-                        imports
-                            .entry(entry.into())
-                            .and_modify(|existing: &mut Dependency| existing.merge(dependency))
-                            .or_insert(dependency);
-                    }
-                    None if project_kind == ProjectKind::Binary => {
-                        sink.push(diagnostics::package_graph::cannot_import_root_in_binary(
-                            file_import.name_span,
-                        ));
-                    }
-                    None => {
-                        sink.push(diagnostics::package_graph::cannot_import_root_from_src(
-                            file_import.name_span,
-                        ));
-                    }
-                }
-            }
-            continue;
-        }
-
-        if let Some(go_pkg) = strip_go_prefix(&file_import.name) {
-            let Some(pending) = pending_go_imports.remove(file_import.name.as_str()) else {
-                continue;
-            };
-            if unresolvable.contains(file_import.name.as_str()) {
-                continue;
-            }
-            let ok = match pending.usage {
-                ImportUse::Referenced => {
-                    let result = locator.find_typedef_content(go_pkg);
-                    report_unless_found(
-                        &result,
-                        &GoImportSite {
-                            go_pkg,
-                            name_span: Some(pending.span),
-                            target: locator.target(),
-                            script: scope.script_unit(),
-                            replace_importer: None,
-                            transitive_importer: None,
-                        },
-                        sink,
-                    )
-                }
-                ImportUse::LinkOnly => {
-                    let status = locator.validate_declaration(go_pkg);
-                    report_unless_declared(
-                        &status,
-                        &GoImportSite {
-                            go_pkg,
-                            name_span: Some(pending.span),
-                            target: locator.target(),
-                            script: scope.script_unit(),
-                            replace_importer: None,
-                            transitive_importer: None,
-                        },
-                        sink,
-                    )
-                }
-            };
-            if ok {
-                imports.insert(file_import.name.to_string().into(), pending);
-            }
-            continue;
-        }
-
-        let blank_span = match &file_import.alias {
-            Some(ImportAlias::Blank(span)) => Some(*span),
-            _ => None,
-        };
-        let is_dotted = file_import.name.contains('.');
-
-        if is_dotted && locator.is_declared_go_dep(&file_import.name) {
-            sink.push(diagnostics::package_graph::missing_go_prefix(
-                &file_import.name,
-                file_import.name_span,
-                blank_span.is_some(),
-            ));
-            continue;
-        }
-
-        if is_dotted {
-            sink.push(diagnostics::package_graph::invalid_package_path(
-                &file_import.name,
-                file_import.name_span,
-                blank_span.is_some(),
-                scope.script_unit().is_some(),
-            ));
-        }
-        if let Some(span) = blank_span
-            && !diagnostics::package_graph::is_go_package_shaped(&file_import.name)
-        {
-            sink.push(diagnostics::infer::blank_import_non_go(span));
-        }
-        if is_dotted || blank_span.is_some() {
-            continue;
-        }
-
-        let dependency = Dependency {
-            kind: classified.kind,
-            usage: ImportUse::Referenced,
-            span: file_import.name_span,
-        };
-        imports
-            .entry(file_import.name.to_string().into())
-            .and_modify(|existing: &mut Dependency| existing.merge(dependency))
-            .or_insert(dependency);
+fn reject_reserved_import(
+    file_import: &FileImport,
+    scope: &AnalysisScope,
+    sink: &LocalSink,
+) -> bool {
+    if file_import.name == PRELUDE_PACKAGE_ID {
+        sink.push(diagnostics::package_graph::cannot_import_prelude(
+            file_import.span,
+        ));
+        return true;
     }
 
-    imports
+    if file_import.name.starts_with("**") {
+        sink.push(diagnostics::package_graph::reserved_package_import(
+            file_import.span,
+        ));
+        return true;
+    }
+
+    if file_import.name == ENTRY_PACKAGE_ID {
+        sink.push(diagnostics::package_graph::cannot_import_entry(
+            file_import.name_span,
+        ));
+        return true;
+    }
+
+    if scope.has_project_root() && semantics_loader::is_external_test_package(&file_import.name) {
+        sink.push(diagnostics::package_graph::cannot_import_external_tests(
+            file_import.name_span,
+        ));
+        return true;
+    }
+
+    false
+}
+
+fn collect_root_import(
+    classified: &ClassifiedImport,
+    ctx: ImportCheckInputs<'_>,
+    imports: &mut FxHashMap<PackageId, Dependency>,
+) {
+    let ImportCheckInputs {
+        sink,
+        root_has_production,
+        importer,
+        project_kind,
+        ..
+    } = ctx;
+    let file_import = &classified.import;
+    if let Some(ImportAlias::Blank(span)) = &file_import.alias {
+        sink.push(diagnostics::infer::blank_import_non_go(*span));
+        return;
+    }
+    match root_import_target(&file_import.name, importer, project_kind) {
+        Some(_) if !root_has_production => {
+            sink.push(
+                diagnostics::package_graph::cannot_import_root_without_source(
+                    file_import.name_span,
+                ),
+            );
+        }
+        Some(entry) => {
+            let dependency = Dependency {
+                kind: classified.kind,
+                usage: ImportUse::Referenced,
+                span: file_import.name_span,
+            };
+            imports
+                .entry(entry.into())
+                .and_modify(|existing: &mut Dependency| existing.merge(dependency))
+                .or_insert(dependency);
+        }
+        None if project_kind == ProjectKind::Binary => {
+            sink.push(diagnostics::package_graph::cannot_import_root_in_binary(
+                file_import.name_span,
+            ));
+        }
+        None => {
+            sink.push(diagnostics::package_graph::cannot_import_root_from_src(
+                file_import.name_span,
+            ));
+        }
+    }
+}
+
+fn check_go_import(go_pkg: &str, pending: Dependency, ctx: ImportCheckInputs<'_>) -> bool {
+    let ImportCheckInputs {
+        sink,
+        scope,
+        locator,
+        ..
+    } = ctx;
+    match pending.usage {
+        ImportUse::Referenced => {
+            let result = locator.find_typedef_content(go_pkg);
+            report_unless_found(
+                &result,
+                &GoImportSite {
+                    go_pkg,
+                    name_span: Some(pending.span),
+                    target: locator.target(),
+                    script: scope.script_unit(),
+                    replace_importer: None,
+                    transitive_importer: None,
+                },
+                sink,
+            )
+        }
+        ImportUse::LinkOnly => {
+            let status = locator.validate_declaration(go_pkg);
+            report_unless_declared(
+                &status,
+                &GoImportSite {
+                    go_pkg,
+                    name_span: Some(pending.span),
+                    target: locator.target(),
+                    script: scope.script_unit(),
+                    replace_importer: None,
+                    transitive_importer: None,
+                },
+                sink,
+            )
+        }
+    }
+}
+
+fn reject_invalid_local_import(
+    file_import: &FileImport,
+    scope: &AnalysisScope,
+    locator: &TypedefLocator,
+    sink: &LocalSink,
+) -> bool {
+    let blank_span = match &file_import.alias {
+        Some(ImportAlias::Blank(span)) => Some(*span),
+        _ => None,
+    };
+    let is_dotted = file_import.name.contains('.');
+
+    if is_dotted && locator.is_declared_go_dep(&file_import.name) {
+        sink.push(diagnostics::package_graph::missing_go_prefix(
+            &file_import.name,
+            file_import.name_span,
+            blank_span.is_some(),
+        ));
+        return true;
+    }
+
+    if is_dotted {
+        sink.push(diagnostics::package_graph::invalid_package_path(
+            &file_import.name,
+            file_import.name_span,
+            blank_span.is_some(),
+            scope.script_unit().is_some(),
+        ));
+    }
+    if let Some(span) = blank_span
+        && !diagnostics::package_graph::is_go_package_shaped(&file_import.name)
+    {
+        sink.push(diagnostics::infer::blank_import_non_go(span));
+    }
+    is_dotted || blank_span.is_some()
 }

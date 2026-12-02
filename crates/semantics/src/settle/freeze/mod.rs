@@ -231,6 +231,7 @@ impl<'a> FreezeFolder<'a> {
         }
     }
 
+    #[expect(clippy::too_many_lines)]
     fn freeze_own_types(&mut self, expression: &mut Expression) {
         match expression {
             Expression::Identifier { ty, resolution, .. } => {

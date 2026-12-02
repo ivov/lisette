@@ -33,6 +33,19 @@ pub(super) fn blocked_by_type_parameter_permission(violations: &[InterfaceViolat
         })
 }
 
+fn missing_method_violation(
+    requirement: &InterfaceRequirement,
+    private_candidate: Option<String>,
+    private_to_package: Option<String>,
+) -> InterfaceMethodViolation {
+    InterfaceMethodViolation::Missing(MissingMethod {
+        name: requirement.name.to_string(),
+        signature: requirement.ty.clone(),
+        private_candidate,
+        private_to_package,
+    })
+}
+
 fn signature_violation(
     site: &ConformanceSite<'_>,
     requirement: &InterfaceRequirement,
@@ -41,14 +54,7 @@ fn signature_violation(
 ) -> Option<InterfaceMethodViolation> {
     match signature {
         SignatureMatch::Matched => None,
-        SignatureMatch::ReceiverMismatch => {
-            Some(InterfaceMethodViolation::Missing(MissingMethod {
-                name: requirement.name.to_string(),
-                signature: requirement.ty.clone(),
-                private_candidate: None,
-                private_to_package: None,
-            }))
-        }
+        SignatureMatch::ReceiverMismatch => Some(missing_method_violation(requirement, None, None)),
         SignatureMatch::Incompatible { expected, actual } => {
             let impl_span = site
                 .receiver_methods
@@ -128,24 +134,12 @@ impl InferCtx<'_> {
     ) {
         let store = self.store;
         let ty = check.receiver;
-        let span = check.span;
         let resolved_receiver = self.conformance_receiver(ty);
         let receiver_id = match &resolved_receiver {
             Type::Nominal { id, .. } => Some(id.clone()),
             _ => None,
         };
-        let receiver_generics: Vec<String> = receiver_id
-            .as_ref()
-            .and_then(|id| {
-                let generics = match &store.get_definition(id)?.body {
-                    DefinitionBody::Struct { generics, .. }
-                    | DefinitionBody::Enum { generics, .. }
-                    | DefinitionBody::TypeAlias { generics, .. } => generics,
-                    _ => return None,
-                };
-                Some(generics.iter().map(|g| g.name.to_string()).collect())
-            })
-            .unwrap_or_default();
+        let receiver_generics = self.receiver_generic_names(receiver_id.as_ref());
 
         for requirement in requirements {
             let interface_qualified_id = &requirement.declaring_interface;
@@ -166,29 +160,17 @@ impl InferCtx<'_> {
                 SelectedMethod::Found(name, method) => (name, method),
                 SelectedMethod::UfcsOnly => {
                     if !receiver_generics.is_empty() {
-                        let type_name = resolved_receiver
-                            .display_name()
-                            .map_or_else(|| resolved_receiver.to_string(), |name| name.to_string());
-                        self.sink.push(
-                            diagnostics::infer::specialized_impl_cannot_satisfy_interface(
-                                &type_name,
-                                unqualified_name(interface_qualified_id),
-                                method_name,
-                                &receiver_generics,
-                                span,
-                            ),
+                        self.report_specialized_impl(
+                            check,
+                            &resolved_receiver,
+                            requirement,
+                            &receiver_generics,
                         );
-                        check.reported_violations += 1;
                     }
                     check.push_violation(
                         interface_qualified_id,
                         requirement.parent_of.as_ref(),
-                        InterfaceMethodViolation::Missing(MissingMethod {
-                            name: method_name.to_string(),
-                            signature: method_ty.clone(),
-                            private_candidate: None,
-                            private_to_package: None,
-                        }),
+                        missing_method_violation(requirement, None, None),
                     );
                     continue;
                 }
@@ -197,12 +179,7 @@ impl InferCtx<'_> {
                     check.push_violation(
                         interface_qualified_id,
                         requirement.parent_of.as_ref(),
-                        InterfaceMethodViolation::Missing(MissingMethod {
-                            name: method_name.to_string(),
-                            signature: method_ty.clone(),
-                            private_candidate,
-                            private_to_package: None,
-                        }),
+                        missing_method_violation(requirement, private_candidate, None),
                     );
                     continue;
                 }
@@ -237,97 +214,143 @@ impl InferCtx<'_> {
                 impl_method_name.as_str(),
                 matches_by_source_name,
             );
-            let selected =
-                promotion::resolve_selector(store, &resolved_receiver, &impl_method_name);
-            let promotion::SelectorResolution::Found(member) = selected else {
-                if let Some(checked) = self.parameter_bound_method(
-                    &resolved_receiver,
-                    &impl_method_name,
-                    requirement,
-                    &symbol_method,
-                ) {
-                    check.methods.push(checked);
-                } else if !matches!(resolved_receiver, Type::Parameter(_)) {
-                    check.push_violation(
-                        interface_qualified_id,
-                        requirement.parent_of.as_ref(),
-                        InterfaceMethodViolation::Missing(MissingMethod {
-                            name: method_name.to_string(),
-                            signature: method_ty.clone(),
-                            private_candidate: None,
-                            private_to_package: None,
-                        }),
-                    );
-                }
-                continue;
-            };
-            let promotion::MemberKind::Method(selected_method) = &member.kind else {
-                continue;
-            };
-            let owner = member.declaring_type;
-            let is_exported = selected_method.visibility.is_public();
-            if !is_exported
-                && let Some(hidden) = self.private_method_hidden_from_conversion(
-                    &owner,
-                    &impl_method_name,
-                    interface_qualified_id,
-                    &span,
-                )
-            {
+            self.record_selected_method(
+                check,
+                &resolved_receiver,
+                requirement,
+                &impl_method_name,
+                &symbol_method,
+            );
+        }
+    }
+
+    fn receiver_generic_names(&self, receiver_id: Option<&Symbol>) -> Vec<String> {
+        receiver_id
+            .and_then(|id| {
+                let generics = match &self.store.get_definition(id)?.body {
+                    DefinitionBody::Struct { generics, .. }
+                    | DefinitionBody::Enum { generics, .. }
+                    | DefinitionBody::TypeAlias { generics, .. } => generics,
+                    _ => return None,
+                };
+                Some(generics.iter().map(|g| g.name.to_string()).collect())
+            })
+            .unwrap_or_default()
+    }
+
+    fn report_specialized_impl(
+        &mut self,
+        check: &mut ConformanceTraversal<'_>,
+        resolved_receiver: &Type,
+        requirement: &InterfaceRequirement,
+        receiver_generics: &[String],
+    ) {
+        let type_name = resolved_receiver
+            .display_name()
+            .map_or_else(|| resolved_receiver.to_string(), |name| name.to_string());
+        self.sink.push(
+            diagnostics::infer::specialized_impl_cannot_satisfy_interface(
+                &type_name,
+                unqualified_name(&requirement.declaring_interface),
+                &requirement.name,
+                receiver_generics,
+                check.span,
+            ),
+        );
+        check.reported_violations += 1;
+    }
+
+    fn record_selected_method(
+        &self,
+        check: &mut ConformanceTraversal<'_>,
+        resolved_receiver: &Type,
+        requirement: &InterfaceRequirement,
+        impl_method_name: &EcoString,
+        symbol_method: &Type,
+    ) {
+        let store = self.store;
+        let interface_qualified_id = &requirement.declaring_interface;
+        let selected = promotion::resolve_selector(store, resolved_receiver, impl_method_name);
+        let promotion::SelectorResolution::Found(member) = selected else {
+            if let Some(checked) = self.parameter_bound_method(
+                resolved_receiver,
+                impl_method_name,
+                requirement,
+                symbol_method,
+            ) {
+                check.methods.push(checked);
+            } else if !matches!(resolved_receiver, Type::Parameter(_)) {
                 check.push_violation(
                     interface_qualified_id,
                     requirement.parent_of.as_ref(),
-                    InterfaceMethodViolation::Missing(MissingMethod {
-                        name: method_name.to_string(),
-                        signature: method_ty.clone(),
-                        private_candidate: Some(impl_method_name.to_string()),
-                        private_to_package: hidden.private_to_package,
-                    }),
+                    missing_method_violation(requirement, None, None),
                 );
-                continue;
             }
-            let declaring_instance = *member.declaring_instance;
-            let declared_signature = store
-                .get_method(&owner, &impl_method_name)
-                .map(|method| method.ty.clone())
-                .unwrap_or_else(|| symbol_method.clone());
-            let substitutions = declared_signature
+            return;
+        };
+        let promotion::MemberKind::Method(selected_method) = &member.kind else {
+            return;
+        };
+        let owner = member.declaring_type;
+        let is_exported = selected_method.visibility.is_public();
+        if !is_exported
+            && let Some(hidden) = self.private_method_hidden_from_conversion(
+                &owner,
+                impl_method_name,
+                interface_qualified_id,
+                &check.span,
+            )
+        {
+            check.push_violation(
+                interface_qualified_id,
+                requirement.parent_of.as_ref(),
+                missing_method_violation(
+                    requirement,
+                    Some(impl_method_name.to_string()),
+                    hidden.private_to_package,
+                ),
+            );
+            return;
+        }
+        let declaring_instance = *member.declaring_instance;
+        let declared_signature = store
+            .get_method(&owner, impl_method_name)
+            .map(|method| method.ty.clone())
+            .unwrap_or_else(|| symbol_method.clone());
+        let substitutions = declared_signature
+            .unwrap_forall()
+            .get_function_params()
+            .and_then(|parameters| parameters.first())
+            .and_then(|receiver| method_receiver_substitution(&receiver.ty, &declaring_instance))
+            .unwrap_or_default();
+        let instantiated_declared_signature =
+            substitute(declared_signature.unwrap_forall(), &substitutions);
+        let selected_requirement = store
+            .is_interface(&declaring_instance)
+            .then(|| {
+                supplying_requirement(
+                    slice::from_ref(&declaring_instance),
+                    impl_method_name,
+                    Some(requirement),
+                    |id| store.get_definition(id),
+                )
+            })
+            .flatten();
+        check.methods.push(CheckedMethod {
+            required_interface: interface_qualified_id.clone(),
+            required_name: requirement.name.clone(),
+            selected_owner: owner.clone(),
+            selected_name: impl_method_name.clone(),
+            selected_requirement,
+            pointer_receiver: symbol_method
                 .unwrap_forall()
                 .get_function_params()
                 .and_then(|parameters| parameters.first())
-                .and_then(|receiver| {
-                    method_receiver_substitution(&receiver.ty, &declaring_instance)
-                })
-                .unwrap_or_default();
-            let instantiated_declared_signature =
-                substitute(declared_signature.unwrap_forall(), &substitutions);
-            let selected_requirement = store
-                .is_interface(&declaring_instance)
-                .then(|| {
-                    supplying_requirement(
-                        slice::from_ref(&declaring_instance),
-                        &impl_method_name,
-                        Some(requirement),
-                        |id| store.get_definition(id),
-                    )
-                })
-                .flatten();
-            check.methods.push(CheckedMethod {
-                required_interface: interface_qualified_id.clone(),
-                required_name: method_name.clone(),
-                selected_owner: owner.clone(),
-                selected_name: impl_method_name.clone(),
-                selected_requirement,
-                pointer_receiver: symbol_method
-                    .unwrap_forall()
-                    .get_function_params()
-                    .and_then(|parameters| parameters.first())
-                    .is_some_and(|receiver| receiver.ty.is_ref()),
-                signature: symbol_method.clone(),
-                declared_signature,
-                instantiated_declared_signature,
-                is_exported,
-            });
-        }
+                .is_some_and(|receiver| receiver.ty.is_ref()),
+            signature: symbol_method.clone(),
+            declared_signature,
+            instantiated_declared_signature,
+            is_exported,
+        });
     }
 }

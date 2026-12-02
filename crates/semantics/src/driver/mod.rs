@@ -9,7 +9,10 @@ pub(crate) mod run;
 
 use rustc_hash::FxHashSet;
 
-use entry::{compute_roots, declare_entry_file, find_unreachable_packages, load_sibling_files};
+use entry::{
+    EntryDeclaration, compute_roots, declare_entry_file, find_unreachable_packages,
+    load_sibling_files,
+};
 use packages::{PackageInferenceInput, infer_all_packages};
 
 use std::mem;
@@ -217,37 +220,24 @@ fn load_prelude_and_cache_state<'a>(
     }
 }
 
-pub fn run_inference(input: AnalyzeInput) -> InferenceOutput {
+pub fn run_inference(mut input: AnalyzeInput) -> InferenceOutput {
     let mut store = Store::new();
     let sink = LocalSink::new();
     let include_tests = input.compile_phase.includes_tests();
 
     store.init_entry_package();
-    let entry = declare_entry_file(&mut store, &sink, input.entry, include_tests);
+    let entry = declare_entry_file(&mut store, &sink, input.entry.take(), include_tests);
     if store
         .get_file(ENTRY_FILE_ID)
         .is_some_and(|file| file.parse_status == FileParseStatus::Failed)
     {
-        let state = TaskState::with_sink(sink, input.project_kind, input.scope.script_unit(), true);
-        let facts = report_obligations_and_split_facts(
-            state.facts,
-            &store,
-            &state.sink,
-            ObligationReport::Skip,
-        );
-        return InferenceOutput {
-            dependencies: None,
+        return failed_entry_output(
             store,
-            facts,
-            sink: state.sink,
-            has_pre_check_errors: true,
-            compiled_packages: Vec::new(),
-            cached_packages: FxHashSet::default(),
-            cached_diagnostics: Vec::new(),
-            cache_root: None,
-            unreachable_packages: Vec::new(),
-            entry_parse_errors: entry.into_errors(),
-        };
+            sink,
+            input.project_kind,
+            input.scope.script_unit(),
+            entry,
+        );
     }
     if input.load_siblings {
         load_sibling_files(
@@ -260,44 +250,8 @@ pub fn run_inference(input: AnalyzeInput) -> InferenceOutput {
         );
     }
 
-    let entry_package = ENTRY_PACKAGE_ID.to_string();
-    let discovered = if input.scope.has_project_root() {
-        input.loader.discover_packages()
-    } else {
-        DiscoveredPackages::default()
-    };
-
-    let roots = compute_roots(
-        input.project_kind,
-        input.compile_phase,
-        &discovered,
-        entry_package,
-    );
-
-    let graph_result = build_package_graph(
-        &mut store,
-        roots,
-        PackageGraphOptions {
-            loader: Some(input.loader),
-            sink: &sink,
-            scope: &input.scope,
-            project_kind: input.project_kind,
-            locator: input.locator,
-            include_tests,
-        },
-    );
-
-    for cycle in &graph_result.cycles {
-        let hops: Vec<diagnostics::package_graph::CycleHop<'_>> = cycle
-            .iter()
-            .map(|hop| diagnostics::package_graph::CycleHop {
-                package: &hop.package,
-                span: hop.span,
-            })
-            .collect();
-        sink.push(diagnostics::package_graph::import_cycle(&hops));
-    }
-    let unreachable_packages = find_unreachable_packages(&discovered, &graph_result);
+    let (graph_result, unreachable_packages) =
+        build_project_graph(&mut store, &sink, &input, include_tests);
 
     let has_graph_errors = sink.has_errors();
 
@@ -374,4 +328,80 @@ pub fn run_inference(input: AnalyzeInput) -> InferenceOutput {
         unreachable_packages,
         entry_parse_errors,
     }
+}
+
+fn failed_entry_output(
+    store: Store,
+    sink: LocalSink,
+    project_kind: ProjectKind,
+    script: Option<ScriptUnit>,
+    entry: EntryDeclaration,
+) -> InferenceOutput {
+    let state = TaskState::with_sink(sink, project_kind, script, true);
+    let facts = report_obligations_and_split_facts(
+        state.facts,
+        &store,
+        &state.sink,
+        ObligationReport::Skip,
+    );
+    InferenceOutput {
+        dependencies: None,
+        store,
+        facts,
+        sink: state.sink,
+        has_pre_check_errors: true,
+        compiled_packages: Vec::new(),
+        cached_packages: FxHashSet::default(),
+        cached_diagnostics: Vec::new(),
+        cache_root: None,
+        unreachable_packages: Vec::new(),
+        entry_parse_errors: entry.into_errors(),
+    }
+}
+
+fn build_project_graph(
+    store: &mut Store,
+    sink: &LocalSink,
+    input: &AnalyzeInput,
+    include_tests: bool,
+) -> (PackageGraphResult, Vec<String>) {
+    let entry_package = ENTRY_PACKAGE_ID.to_string();
+    let discovered = if input.scope.has_project_root() {
+        input.loader.discover_packages()
+    } else {
+        DiscoveredPackages::default()
+    };
+
+    let roots = compute_roots(
+        input.project_kind,
+        input.compile_phase,
+        &discovered,
+        entry_package,
+    );
+
+    let graph_result = build_package_graph(
+        store,
+        roots,
+        PackageGraphOptions {
+            loader: Some(input.loader),
+            sink,
+            scope: &input.scope,
+            project_kind: input.project_kind,
+            locator: input.locator,
+            include_tests,
+        },
+    );
+
+    for cycle in &graph_result.cycles {
+        let hops: Vec<diagnostics::package_graph::CycleHop<'_>> = cycle
+            .iter()
+            .map(|hop| diagnostics::package_graph::CycleHop {
+                package: &hop.package,
+                span: hop.span,
+            })
+            .collect();
+        sink.push(diagnostics::package_graph::import_cycle(&hops));
+    }
+    let unreachable_packages = find_unreachable_packages(&discovered, &graph_result);
+    (graph_result, unreachable_packages)
 }

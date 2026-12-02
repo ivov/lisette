@@ -102,31 +102,18 @@ impl Declarer<'_> {
                             sources,
                         );
                     }
-                    other => {
-                        let typedef_sink = LocalSink::new();
-                        report_unless_found(
-                            &other,
-                            &GoImportSite {
-                                go_pkg,
-                                name_span: Some(import.name_span),
-                                target: locator.target(),
-                                script: self.script,
-                                replace_importer,
-                                transitive_importer: strip_go_prefix(package_id),
-                            },
-                            &typedef_sink,
-                        );
-                        let diagnostics = typedef_sink.into_diagnostics();
-                        self.sink.extend(diagnostics.into_iter().map(
-                            |diagnostic| match user_import {
-                                Some(span) => diagnostic.with_leading_label(
-                                    &span,
-                                    format!("this import needs `{go_pkg}`"),
-                                ),
-                                None => diagnostic,
-                            },
-                        ));
-                    }
+                    other => self.report_missing_go_dependency(
+                        &other,
+                        &GoImportSite {
+                            go_pkg,
+                            name_span: Some(import.name_span),
+                            target: locator.target(),
+                            script: self.script,
+                            replace_importer,
+                            transitive_importer: strip_go_prefix(package_id),
+                        },
+                        user_import,
+                    ),
                 }
             }
         }
@@ -139,6 +126,25 @@ impl Declarer<'_> {
         store.store_file(file);
 
         let _typedef = self.declare_package(store, package_id, PackageSource::GoTypedef);
+    }
+
+    fn report_missing_go_dependency(
+        &mut self,
+        result: &deps::TypedefLocatorResult,
+        site: &GoImportSite<'_>,
+        user_import: Option<Span>,
+    ) {
+        let typedef_sink = LocalSink::new();
+        report_unless_found(result, site, &typedef_sink);
+        let diagnostics = typedef_sink.into_diagnostics();
+        let go_pkg = site.go_pkg;
+        self.sink
+            .extend(diagnostics.into_iter().map(|diagnostic| match user_import {
+                Some(span) => {
+                    diagnostic.with_leading_label(&span, format!("this import needs `{go_pkg}`"))
+                }
+                None => diagnostic,
+            }));
     }
 }
 

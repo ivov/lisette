@@ -1,4 +1,6 @@
-use crate::model::facts::obligations::{GenericBoundOrigin, PackageObligations};
+use crate::model::facts::obligations::{
+    GenericBoundOrigin, PackageObligations, SliceMakeObligation,
+};
 use diagnostics::LocalSink;
 use rustc_hash::FxHashSet;
 use syntax::ast::Expression;
@@ -181,6 +183,14 @@ pub(crate) fn report_failed_package_obligations(
             ));
         }
     }
+    report_slice_makes_without_zero(store, slice_makes, sink);
+}
+
+fn report_slice_makes_without_zero(
+    store: &Store,
+    slice_makes: &[SliceMakeObligation],
+    sink: &LocalSink,
+) {
     for obligation in slice_makes {
         let slice_ty = store.unaliased(&obligation.ty).into_type();
         let Some((CompoundKind::Slice, args)) = slice_ty.as_compound() else {

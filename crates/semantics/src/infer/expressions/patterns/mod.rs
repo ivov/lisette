@@ -70,6 +70,7 @@ impl InferCtx<'_> {
         self.reject_pattern(span)
     }
 
+    #[expect(clippy::too_many_lines)]
     fn infer_pattern_by_variant(
         &mut self,
         pattern: Pattern,

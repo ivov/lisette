@@ -3,7 +3,7 @@ use rustc_hash::FxHashSet;
 use crate::model::store::Store;
 use syntax::ast::{Annotation, Generic};
 use syntax::program::{AliasKind, ElementEquality, EqualityRecipe, is_go_import};
-use syntax::program::{DefinitionBody, Visibility, interface_requirements};
+use syntax::program::{Definition, DefinitionBody, Visibility, interface_requirements};
 use syntax::types::{CompoundKind, Type, substitute};
 use syntax::walk::{Visit, Walk};
 
@@ -53,14 +53,7 @@ fn nested_reason(inner: &'static str, wrapper: &'static str) -> &'static str {
 }
 
 pub fn not_comparable_reason(env: &dyn Resolve, store: &Store, ty: &Type) -> Option<&'static str> {
-    not_comparable_reason_in(
-        env,
-        store,
-        ty,
-        &mut FxHashSet::default(),
-        false,
-        &mut |_| false,
-    )
+    ComparabilityCheck::new(env, store, false, &mut |_| false).reason(ty)
 }
 
 pub fn never_comparable_reason(
@@ -68,9 +61,7 @@ pub fn never_comparable_reason(
     store: &Store,
     ty: &Type,
 ) -> Option<&'static str> {
-    not_comparable_reason_in(env, store, ty, &mut FxHashSet::default(), true, &mut |_| {
-        false
-    })
+    ComparabilityCheck::new(env, store, true, &mut |_| false).reason(ty)
 }
 
 pub(crate) fn not_comparable_reason_with_bounds(
@@ -79,14 +70,7 @@ pub(crate) fn not_comparable_reason_with_bounds(
     ty: &Type,
     comparable_parameter: &mut dyn FnMut(&str) -> bool,
 ) -> Option<&'static str> {
-    not_comparable_reason_in(
-        env,
-        store,
-        ty,
-        &mut FxHashSet::default(),
-        false,
-        comparable_parameter,
-    )
+    ComparabilityCheck::new(env, store, false, comparable_parameter).reason(ty)
 }
 
 pub(crate) fn never_comparable_reason_with_bounds(
@@ -95,104 +79,135 @@ pub(crate) fn never_comparable_reason_with_bounds(
     ty: &Type,
     comparable_parameter: &mut dyn FnMut(&str) -> bool,
 ) -> Option<&'static str> {
-    not_comparable_reason_in(
-        env,
-        store,
-        ty,
-        &mut FxHashSet::default(),
-        true,
-        comparable_parameter,
-    )
+    ComparabilityCheck::new(env, store, true, comparable_parameter).reason(ty)
 }
 
-fn not_comparable_reason_in(
-    env: &dyn Resolve,
-    store: &Store,
-    ty: &Type,
-    visiting: &mut FxHashSet<Type>,
+struct ComparabilityCheck<'a> {
+    env: &'a dyn Resolve,
+    store: &'a Store,
+    visiting: FxHashSet<Type>,
     definite_only: bool,
-    comparable_parameter: &mut dyn FnMut(&str) -> bool,
-) -> Option<&'static str> {
-    let resolved = store.unaliased(ty).into_type();
-    let ty = &resolved;
+    comparable_parameter: &'a mut dyn FnMut(&str) -> bool,
+}
 
-    if let Some(definition) = store.unaliased_definition(ty) {
-        if definition.is_incomparable() {
-            return Some(GO_HIDDEN_FIELDS);
-        }
-        let arguments = ty.get_type_params().unwrap_or_default();
-        for (position, argument) in arguments.iter().enumerate() {
-            if definition.requires_comparable_argument(position)
-                && let Some(inner) = not_comparable_reason_in(
-                    env,
-                    store,
-                    &env.resolve(argument),
-                    visiting,
-                    definite_only,
-                    comparable_parameter,
-                )
-            {
-                return Some(nested_reason(inner, GO_HIDDEN_FIELDS));
-            }
-        }
-    }
-
-    if is_opaque_go_handle(store, ty) {
-        return (!definite_only).then_some("opaque Go handles");
-    }
-
-    if matches!(ty, Type::Function(_)) {
-        return Some("functions");
-    }
-
-    if ty.is_slice() {
-        return Some("slices");
-    }
-    if ty.is_map() {
-        return Some("maps");
-    }
-
-    if ty.is_ref() || ty.is_channel() {
-        return None;
-    }
-
-    if matches!(ty, Type::Var { .. }) {
-        return None;
-    }
-
-    if ty.is_unknown() {
-        return (!definite_only).then_some("interface values");
-    }
-
-    if let Some(underlying) = store.underlying_type(ty) {
-        return not_comparable_reason_in(
+impl<'a> ComparabilityCheck<'a> {
+    fn new(
+        env: &'a dyn Resolve,
+        store: &'a Store,
+        definite_only: bool,
+        comparable_parameter: &'a mut dyn FnMut(&str) -> bool,
+    ) -> Self {
+        Self {
             env,
             store,
-            &underlying,
-            visiting,
+            visiting: FxHashSet::default(),
             definite_only,
             comparable_parameter,
-        );
+        }
     }
 
-    if let Type::Parameter(parameter) = ty {
-        if comparable_parameter(parameter) {
+    fn reason(&mut self, ty: &Type) -> Option<&'static str> {
+        let env = self.env;
+        let store = self.store;
+        let definite_only = self.definite_only;
+        let resolved = store.unaliased(ty).into_type();
+        let ty = &resolved;
+
+        if let Some(definition) = store.unaliased_definition(ty) {
+            if definition.is_incomparable() {
+                return Some(GO_HIDDEN_FIELDS);
+            }
+            let arguments = ty.get_type_params().unwrap_or_default();
+            for (position, argument) in arguments.iter().enumerate() {
+                if definition.requires_comparable_argument(position)
+                    && let Some(inner) = self.reason(&env.resolve(argument))
+                {
+                    return Some(nested_reason(inner, GO_HIDDEN_FIELDS));
+                }
+            }
+        }
+
+        if is_opaque_go_handle(store, ty) {
+            return (!definite_only).then_some("opaque Go handles");
+        }
+
+        if matches!(ty, Type::Function(_)) {
+            return Some("functions");
+        }
+
+        if ty.is_slice() {
+            return Some("slices");
+        }
+        if ty.is_map() {
+            return Some("maps");
+        }
+
+        if ty.is_ref() || ty.is_channel() {
             return None;
         }
-        return (!definite_only).then_some("type parameters");
+
+        if matches!(ty, Type::Var { .. }) {
+            return None;
+        }
+
+        if ty.is_unknown() {
+            return (!definite_only).then_some("interface values");
+        }
+
+        if let Some(underlying) = store.underlying_type(ty) {
+            return self.reason(&underlying);
+        }
+
+        if let Type::Parameter(parameter) = ty {
+            if (self.comparable_parameter)(parameter) {
+                return None;
+            }
+            return (!definite_only).then_some("type parameters");
+        }
+
+        if let Some(name) = ty.get_qualified_id()
+            && let Some(definition) = store.get_definition(name)
+        {
+            if definition_reaches_itself(env, store, name) {
+                return Some(RECURSIVE_TYPES);
+            }
+
+            if !self.visiting.insert(ty.clone()) {
+                return Some(RECURSIVE_TYPES);
+            }
+
+            if let Some(reason) = self.definition_reason(ty, definition) {
+                return Some(reason);
+            }
+
+            self.visiting.remove(ty);
+        }
+
+        if let Type::Tuple(elems) = ty {
+            for e in elems {
+                if let Some(inner) = self.reason(&env.resolve(e)) {
+                    return Some(nested_reason(
+                        inner,
+                        "a tuple containing non-comparable elements",
+                    ));
+                }
+            }
+        }
+
+        if let Type::Array { element, .. } = ty
+            && let Some(inner) = self.reason(&env.resolve(element))
+        {
+            return Some(nested_reason(
+                inner,
+                "an array containing non-comparable elements",
+            ));
+        }
+
+        None
     }
 
-    if let Some(name) = ty.get_qualified_id()
-        && let Some(definition) = store.get_definition(name)
-    {
-        if definition_reaches_itself(env, store, name) {
-            return Some(RECURSIVE_TYPES);
-        }
-
-        if !visiting.insert(ty.clone()) {
-            return Some(RECURSIVE_TYPES);
-        }
-
+    fn definition_reason(&mut self, ty: &Type, definition: &Definition) -> Option<&'static str> {
+        let env = self.env;
         let type_args = ty.get_type_params().unwrap_or_default();
         let generics = match &definition.body {
             DefinitionBody::Struct { generics, .. } | DefinitionBody::Enum { generics, .. } => {
@@ -210,14 +225,7 @@ fn not_comparable_reason_in(
             DefinitionBody::Struct { fields, .. } => {
                 for f in fields {
                     let field_ty = substitute(&env.resolve(&f.ty), &sub_map);
-                    if let Some(inner) = not_comparable_reason_in(
-                        env,
-                        store,
-                        &field_ty,
-                        visiting,
-                        definite_only,
-                        comparable_parameter,
-                    ) {
+                    if let Some(inner) = self.reason(&field_ty) {
                         return Some(nested_reason(
                             inner,
                             "a struct containing non-comparable fields",
@@ -228,14 +236,7 @@ fn not_comparable_reason_in(
             DefinitionBody::Enum { variants, .. } => {
                 for f in variants.into_iter().flat_map(|v| v.fields.iter()) {
                     let field_ty = substitute(&env.resolve(&f.ty), &sub_map);
-                    if let Some(inner) = not_comparable_reason_in(
-                        env,
-                        store,
-                        &field_ty,
-                        visiting,
-                        definite_only,
-                        comparable_parameter,
-                    ) {
+                    if let Some(inner) = self.reason(&field_ty) {
                         return Some(nested_reason(
                             inner,
                             "an enum containing non-comparable fields",
@@ -243,50 +244,13 @@ fn not_comparable_reason_in(
                     }
                 }
             }
-            DefinitionBody::Interface { .. } if !definite_only => {
+            DefinitionBody::Interface { .. } if !self.definite_only => {
                 return Some("interface values");
             }
             _ => {}
         }
-
-        visiting.remove(ty);
+        None
     }
-
-    if let Type::Tuple(elems) = ty {
-        for e in elems {
-            if let Some(inner) = not_comparable_reason_in(
-                env,
-                store,
-                &env.resolve(e),
-                visiting,
-                definite_only,
-                comparable_parameter,
-            ) {
-                return Some(nested_reason(
-                    inner,
-                    "a tuple containing non-comparable elements",
-                ));
-            }
-        }
-    }
-
-    if let Type::Array { element, .. } = ty
-        && let Some(inner) = not_comparable_reason_in(
-            env,
-            store,
-            &env.resolve(element),
-            visiting,
-            definite_only,
-            comparable_parameter,
-        )
-    {
-        return Some(nested_reason(
-            inner,
-            "an array containing non-comparable elements",
-        ));
-    }
-
-    None
 }
 
 const REACHES_DEPTH_LIMIT: usize = 256;

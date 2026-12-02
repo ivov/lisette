@@ -72,26 +72,7 @@ impl InferCtx<'_> {
         expected_ty: &Type,
     ) -> Expression {
         let expression_ty = self.new_type_var();
-        let new_expression = if expression.is_reference_receiver()
-            || (self.is_callee_context() && expression.is_fresh_reference())
-        {
-            let (operand, reference_span) = into_reference_operand(*expression);
-            let checked = self.check_reference(operand, reference_span);
-            if let ReferenceKind::Fresh(_) = checked.kind
-                && !self.is_type_level_receiver(&checked.operand)
-            {
-                let operand_ty = checked.operand_ty.clone();
-                let (receiver, witnesses) =
-                    self.selecting_witnesses(|this| this.take_reference_operand(checked));
-                self.unify(&expression_ty, &operand_ty, &reference_span);
-                self.record_value_use(&receiver, &expression_ty, witnesses);
-                receiver
-            } else {
-                self.finish_reference_recorded(checked, reference_span, &expression_ty)
-            }
-        } else {
-            self.with_dot_access_base(|state| state.infer_expression(*expression, &expression_ty))
-        };
+        let new_expression = self.infer_dot_access_receiver(expression, &expression_ty);
         let resolved_expression_ty =
             self.normalize_aliased_ref(expression_ty.resolve_in(&self.env));
 
@@ -130,18 +111,8 @@ impl InferCtx<'_> {
                 .or_else(|| self.as_instance_method(&args))
                 .or_else(|| self.as_static_method(&args)),
             DotAccessBase::Value => {
-                if self.enum_has_variant(&args) {
-                    let enum_name = args
-                        .deref_ty
-                        .display_name()
-                        .map(|name| name.to_string())
-                        .unwrap_or_default();
-                    let reported = self.sink.report(diagnostics::infer::variant_through_value(
-                        &enum_name, &member, span,
-                    ));
-                    self.unify(expected_ty, &Type::Error(reported), &span);
-                    return args
-                        .build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+                if let Some(rejected) = self.reject_variant_through_value(&args) {
+                    return rejected;
                 }
                 let calls_method_that_shadows_field =
                     self.is_callee_context() && self.method_shadows_struct_field(&args);
@@ -157,61 +128,119 @@ impl InferCtx<'_> {
         };
 
         if let Some(expression) = resolved {
-            if matches!(&expression, Expression::DotAccess { resolution, .. } if resolution.is_field_read())
-                && self.is_type_level_receiver(args.expression)
-            {
-                self.sink.push(diagnostics::infer::type_used_as_value(
-                    &args.expression.as_dotted_path().unwrap_or_default(),
-                    args.expression.get_span(),
-                ));
-            }
-            let extra_refs = resolved_expression_ty.ref_depth().saturating_sub(1);
-            if extra_refs > 0
-                && matches!(&expression, Expression::DotAccess { resolution, .. } if resolution.is_field_read())
-            {
-                self.sink
-                    .push(diagnostics::infer::field_read_through_nested_ref(
-                        args.expression.as_dotted_path().as_deref(),
-                        extra_refs,
-                        &member,
-                        span,
-                    ));
-            }
-            if matches!(member.as_str(), "append" | "reserve")
-                && resolved_expression_ty.is_ref()
-                && args.deref_ty.is_slice()
-            {
-                self.sink
-                    .push(diagnostics::infer::ref_slice_growth(&member, span));
-            }
-            if matches!(member.as_str(), "equals" | "contains") && self.is_callee_context() {
-                self.check_container_equatable(&args.deref_ty, args.expression.get_span());
-            }
-            if !self.is_callee_context()
-                && matches!(
-                    expression.get_type().resolve_in(&self.env),
-                    Type::Function(_) | Type::Forall { .. }
-                )
-                && NativeTypeKind::from_type(&self.store.receiver_shape(&resolved_expression_ty))
-                    .is_some()
-            {
-                let reported = self.sink.report(diagnostics::infer::native_method_value(
-                    &member,
-                    diagnostics::infer::NativeMethodForm::Instance,
+            return self.finish_resolved_member(&args, expression);
+        }
+        self.report_unresolved_member(&args)
+    }
+
+    fn infer_dot_access_receiver(
+        &mut self,
+        expression: Box<Expression>,
+        expression_ty: &Type,
+    ) -> Expression {
+        if !(expression.is_reference_receiver()
+            || (self.is_callee_context() && expression.is_fresh_reference()))
+        {
+            return self
+                .with_dot_access_base(|state| state.infer_expression(*expression, expression_ty));
+        }
+        let (operand, reference_span) = into_reference_operand(*expression);
+        let checked = self.check_reference(operand, reference_span);
+        if let ReferenceKind::Fresh(_) = checked.kind
+            && !self.is_type_level_receiver(&checked.operand)
+        {
+            let operand_ty = checked.operand_ty.clone();
+            let (receiver, witnesses) =
+                self.selecting_witnesses(|this| this.take_reference_operand(checked));
+            self.unify(expression_ty, &operand_ty, &reference_span);
+            self.record_value_use(&receiver, expression_ty, witnesses);
+            receiver
+        } else {
+            self.finish_reference_recorded(checked, reference_span, expression_ty)
+        }
+    }
+
+    fn reject_variant_through_value(&mut self, args: &DotAccess<'_>) -> Option<Expression> {
+        if !self.enum_has_variant(args) {
+            return None;
+        }
+        let enum_name = args
+            .deref_ty
+            .display_name()
+            .map(|name| name.to_string())
+            .unwrap_or_default();
+        let reported = self.sink.report(diagnostics::infer::variant_through_value(
+            &enum_name,
+            args.member_name,
+            *args.span,
+        ));
+        self.unify(args.expected_ty, &Type::Error(reported), args.span);
+        Some(args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved))
+    }
+
+    fn finish_resolved_member(
+        &mut self,
+        args: &DotAccess<'_>,
+        expression: Expression,
+    ) -> Expression {
+        let member = args.member_name;
+        let span = *args.span;
+        if matches!(&expression, Expression::DotAccess { resolution, .. } if resolution.is_field_read())
+            && self.is_type_level_receiver(args.expression)
+        {
+            self.sink.push(diagnostics::infer::type_used_as_value(
+                &args.expression.as_dotted_path().unwrap_or_default(),
+                args.expression.get_span(),
+            ));
+        }
+        let extra_refs = args.expression_ty.ref_depth().saturating_sub(1);
+        if extra_refs > 0
+            && matches!(&expression, Expression::DotAccess { resolution, .. } if resolution.is_field_read())
+        {
+            self.sink
+                .push(diagnostics::infer::field_read_through_nested_ref(
+                    args.expression.as_dotted_path().as_deref(),
+                    extra_refs,
+                    member,
                     span,
                 ));
-                if let Type::Var { id, .. } = expected_ty {
-                    self.env.bind(*id, Type::Error(reported));
-                }
-                return args
-                    .build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
-            }
-            return self.normalize_receiver(expression);
         }
+        if matches!(member, "append" | "reserve")
+            && args.expression_ty.is_ref()
+            && args.deref_ty.is_slice()
+        {
+            self.sink
+                .push(diagnostics::infer::ref_slice_growth(member, span));
+        }
+        if matches!(member, "equals" | "contains") && self.is_callee_context() {
+            self.check_container_equatable(&args.deref_ty, args.expression.get_span());
+        }
+        if !self.is_callee_context()
+            && matches!(
+                expression.get_type().resolve_in(&self.env),
+                Type::Function(_) | Type::Forall { .. }
+            )
+            && NativeTypeKind::from_type(&self.store.receiver_shape(args.expression_ty)).is_some()
+        {
+            let reported = self.sink.report(diagnostics::infer::native_method_value(
+                member,
+                diagnostics::infer::NativeMethodForm::Instance,
+                span,
+            ));
+            if let Type::Var { id, .. } = args.expected_ty {
+                self.env.bind(*id, Type::Error(reported));
+            }
+            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+        }
+        self.normalize_receiver(expression)
+    }
 
+    fn report_unresolved_member(&mut self, args: &DotAccess<'_>) -> Expression {
+        let member = args.member_name;
+        let span = *args.span;
         if promotion::has_direct_embed(self.store, &args.deref_ty)
             && let SelectorResolution::Ambiguous { sources } =
-                promotion::resolve_selector(self.store, &args.deref_ty, &member)
+                promotion::resolve_selector(self.store, &args.deref_ty, member)
         {
             let names: Vec<String> = sources
                 .iter()
@@ -219,33 +248,33 @@ impl InferCtx<'_> {
                 .collect();
             let reported = self.sink.report(diagnostics::infer::ambiguous_selector(
                 &args.deref_ty,
-                &member,
+                member,
                 &names,
                 span,
             ));
-            self.unify(expected_ty, &Type::Error(reported), &span);
+            self.unify(args.expected_ty, &Type::Error(reported), &span);
             return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
         }
 
-        let display_ty = self.store.unaliased(&resolved_expression_ty).into_type();
+        let display_ty = self.store.unaliased(args.expression_ty).into_type();
         if let Type::Tuple(elements) = &display_ty
             && display_ty.is_value_and_bool()
-            && self.has_member(&Type::option_of(elements[0].clone()), &member)
+            && self.has_member(&Type::option_of(elements[0].clone()), member)
         {
             let reported = self
                 .sink
                 .report(diagnostics::infer::option_member_on_value_and_bool(
                     &display_ty,
-                    &member,
+                    member,
                     span,
                 ));
             return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
         }
-        let available_members = self.get_available_member_names(&resolved_expression_ty);
-        let unwrap_hint = self.compute_unwrap_hint(&display_ty, &member);
+        let available_members = self.get_available_member_names(args.expression_ty);
+        let unwrap_hint = self.compute_unwrap_hint(&display_ty, member);
         let reported = self.sink.report(diagnostics::infer::member_not_found(
             &display_ty,
-            &member,
+            member,
             span,
             if available_members.is_empty() {
                 None

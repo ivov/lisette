@@ -8,7 +8,8 @@ use syntax::ast::{Annotation, Span, VariantFields};
 use syntax::display::annotation_to_string;
 use syntax::program::{AliasKind, DefinitionBody};
 use syntax::types::{
-    CompoundKind, FunctionParameter, SELF_TYPE_NAME, Type, build_named_substitution_map, substitute,
+    CompoundKind, ErrorReported, FunctionParameter, SELF_TYPE_NAME, Type,
+    build_named_substitution_map, substitute,
 };
 
 use crate::model::store::Store;
@@ -108,6 +109,38 @@ fn read_only_wrapper_name(qualified_name: &str) -> Option<&'static str> {
         "prelude.Slice" => Some("Slice"),
         "prelude.Map" => Some("Map"),
         _ => None,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ConstructorConversion<'a> {
+    annotation: &'a Annotation,
+    type_name: &'a EcoString,
+    params: &'a [Annotation],
+    writable: bool,
+    annotation_span: Span,
+    contents_span: Span,
+    span: &'a Span,
+    mode: ConvertMode,
+}
+
+fn value_position_bound_name<'a>(
+    store: &Store,
+    qualified_name: &str,
+    ty: &Type,
+    type_name: &'a str,
+) -> Option<&'a str> {
+    let target = store.unaliased_definition(ty);
+    let builtin = BuiltinBound::from_qualified_id(qualified_name).or_else(|| {
+        target
+            .and_then(|definition| definition.ty.get_qualified_id())
+            .and_then(BuiltinBound::from_qualified_id)
+    });
+    match builtin {
+        Some(builtin) => Some(builtin.label()),
+        None => target
+            .is_some_and(|definition| definition.is_constraint())
+            .then_some(type_name),
     }
 }
 
@@ -307,65 +340,25 @@ impl Declarer<'_> {
         let annotation_span = *annotation_span;
         let contents_span =
             mut_span.map_or(annotation_span, |mut_span| mut_span.merge(annotation_span));
-        let ConvertMode {
-            var_args,
-            type_argument_checks,
-            position,
-            read_only_wrapper,
-            is_impl_target,
-        } = mode;
+        let conversion = ConstructorConversion {
+            annotation,
+            type_name,
+            params,
+            writable,
+            annotation_span,
+            contents_span,
+            span,
+            mode,
+        };
 
-        if type_name == "VarArgs" {
-            match var_args {
-                VarArgsPosition::FinalParameter => {}
-                VarArgsPosition::OtherParameter => {
-                    return Type::Error(
-                        self.sink
-                            .report(diagnostics::infer::variadic_param_not_last(annotation_span)),
-                    );
-                }
-                VarArgsPosition::Elsewhere => {
-                    return Type::Error(self.sink.report(
-                        diagnostics::infer::variadic_type_not_allowed(annotation_span),
-                    ));
-                }
-            }
+        if type_name == "VarArgs"
+            && let Some(error) = self.reject_misplaced_var_args(mode.var_args, annotation_span)
+        {
+            return error;
         }
 
         if type_name == SELF_TYPE_NAME {
-            if is_impl_target {
-                return Type::Error(self.sink.report(
-                    diagnostics::infer::self_type_as_impl_target(annotation_span),
-                ));
-            }
-            let Some(target) = self.scopes.impl_receiver_type().cloned() else {
-                return Type::Error(
-                    self.sink
-                        .report(diagnostics::infer::self_type_not_supported(annotation_span)),
-                );
-            };
-            if !params.is_empty() {
-                return Type::Error(self.sink.report(
-                    diagnostics::infer::self_type_with_arguments(
-                        &target.stringify(),
-                        annotation_span,
-                    ),
-                ));
-            }
-            if !writable {
-                return target;
-            }
-            let qualified_name = target.get_qualified_id().unwrap_or_default().to_string();
-            return self.apply_write_qualifier(
-                store,
-                &qualified_name,
-                target.make_writable(),
-                WriteQualifierSite {
-                    reported_annotation: Some(annotation),
-                    contents_span,
-                    read_only_wrapper,
-                },
-            );
+            return self.convert_self_annotation(store, conversion);
         }
 
         if type_name == "Unit"
@@ -376,19 +369,7 @@ impl Declarer<'_> {
         }
 
         if self.scopes.has_type_param(type_name) {
-            if !params.is_empty() {
-                self.sink.push(diagnostics::infer::type_param_with_args(
-                    params.len(),
-                    annotation_span,
-                ));
-            }
-            if writable {
-                self.sink.push(diagnostics::infer::mut_without_effect(
-                    &written_without_mut(annotation),
-                    contents_span,
-                ));
-            }
-            return Type::Parameter(type_name.into());
+            return self.convert_type_param_annotation(conversion);
         }
 
         if type_name == "Array" {
@@ -404,38 +385,11 @@ impl Declarer<'_> {
         let Some((qualified_name, ty)) =
             self.resolve_type_with_arity(store, type_name, params.len())
         else {
-            let reported = if let Some((kind, help)) =
-                self.classify_undeclared_variant(store, type_name)
-            {
-                self.sink.report(diagnostics::infer::value_in_type_position(
-                    type_name,
-                    kind,
-                    annotation_span,
-                    help,
-                ))
-            } else if let Some(error) =
-                self.unsupported_go_name_error(store, type_name, annotation_span)
-            {
-                self.sink.report(error)
-            } else if self.may_name_uninferred_export(store, type_name) {
-                self.sink
-                    .delay_error("a type from a package that was not inferred has no diagnostic")
-            } else {
-                let prefix = type_name.split_once('.').map(|(prefix, _)| prefix);
-                if prefix.is_some_and(|prefix| self.imports.may_name_failed_import(prefix)) {
-                    self.sink
-                        .delay_error("a type from a failed import has no diagnostic")
-                } else {
-                    let prefix_is_package =
-                        prefix.is_some_and(|prefix| self.imports.package_id(prefix).is_some());
-                    self.sink.report(diagnostics::infer::type_not_found(
-                        type_name,
-                        annotation_span,
-                        prefix_is_package,
-                    ))
-                }
-            };
-            return Type::Error(reported);
+            return Type::Error(self.report_unresolved_type_name(
+                store,
+                type_name,
+                annotation_span,
+            ));
         };
 
         if let Some((kind, help)) = self.classify_non_type_name(store, &qualified_name, type_name) {
@@ -454,26 +408,181 @@ impl Declarer<'_> {
             type_name.len() as u32,
         );
 
-        if position == TypePosition::Value {
-            let target = store.unaliased_definition(&ty);
-            let builtin = BuiltinBound::from_qualified_id(&qualified_name).or_else(|| {
-                target
-                    .and_then(|definition| definition.ty.get_qualified_id())
-                    .and_then(BuiltinBound::from_qualified_id)
-            });
-            let bound_name = match builtin {
-                Some(builtin) => Some(builtin.label()),
-                None => target
-                    .is_some_and(|definition| definition.is_constraint())
-                    .then_some(type_name.as_str()),
-            };
-            if let Some(bound_name) = bound_name {
-                return Type::Error(self.sink.report(
-                    diagnostics::infer::bound_only_in_value_position(bound_name, annotation_span),
-                ));
-            }
+        if mode.position == TypePosition::Value
+            && let Some(bound_name) =
+                value_position_bound_name(store, &qualified_name, &ty, type_name)
+        {
+            return Type::Error(self.sink.report(
+                diagnostics::infer::bound_only_in_value_position(bound_name, annotation_span),
+            ));
         }
 
+        let resolved_ty = self.instantiate_constructor_type(store, conversion, &qualified_name, ty);
+        self.check_constructor_type(store, conversion, &qualified_name, &resolved_ty);
+
+        if !writable {
+            return resolved_ty;
+        }
+        self.apply_write_qualifier(
+            store,
+            &qualified_name,
+            resolved_ty,
+            WriteQualifierSite {
+                reported_annotation: (!mode.is_impl_target).then_some(annotation),
+                contents_span,
+                read_only_wrapper: mode.read_only_wrapper,
+            },
+        )
+    }
+
+    fn reject_misplaced_var_args(
+        &mut self,
+        var_args: VarArgsPosition,
+        annotation_span: Span,
+    ) -> Option<Type> {
+        match var_args {
+            VarArgsPosition::FinalParameter => None,
+            VarArgsPosition::OtherParameter => Some(Type::Error(
+                self.sink
+                    .report(diagnostics::infer::variadic_param_not_last(annotation_span)),
+            )),
+            VarArgsPosition::Elsewhere => Some(Type::Error(self.sink.report(
+                diagnostics::infer::variadic_type_not_allowed(annotation_span),
+            ))),
+        }
+    }
+
+    fn convert_self_annotation(
+        &mut self,
+        store: &Store,
+        conversion: ConstructorConversion<'_>,
+    ) -> Type {
+        let ConstructorConversion {
+            annotation,
+            params,
+            writable,
+            annotation_span,
+            contents_span,
+            mode,
+            ..
+        } = conversion;
+        if mode.is_impl_target {
+            return Type::Error(
+                self.sink
+                    .report(diagnostics::infer::self_type_as_impl_target(
+                        annotation_span,
+                    )),
+            );
+        }
+        let Some(target) = self.scopes.impl_receiver_type().cloned() else {
+            return Type::Error(
+                self.sink
+                    .report(diagnostics::infer::self_type_not_supported(annotation_span)),
+            );
+        };
+        if !params.is_empty() {
+            return Type::Error(
+                self.sink
+                    .report(diagnostics::infer::self_type_with_arguments(
+                        &target.stringify(),
+                        annotation_span,
+                    )),
+            );
+        }
+        if !writable {
+            return target;
+        }
+        let qualified_name = target.get_qualified_id().unwrap_or_default().to_string();
+        self.apply_write_qualifier(
+            store,
+            &qualified_name,
+            target.make_writable(),
+            WriteQualifierSite {
+                reported_annotation: Some(annotation),
+                contents_span,
+                read_only_wrapper: mode.read_only_wrapper,
+            },
+        )
+    }
+
+    fn convert_type_param_annotation(&mut self, conversion: ConstructorConversion<'_>) -> Type {
+        let ConstructorConversion {
+            annotation,
+            type_name,
+            params,
+            writable,
+            annotation_span,
+            contents_span,
+            ..
+        } = conversion;
+        if !params.is_empty() {
+            self.sink.push(diagnostics::infer::type_param_with_args(
+                params.len(),
+                annotation_span,
+            ));
+        }
+        if writable {
+            self.sink.push(diagnostics::infer::mut_without_effect(
+                &written_without_mut(annotation),
+                contents_span,
+            ));
+        }
+        Type::Parameter(type_name.into())
+    }
+
+    fn report_unresolved_type_name(
+        &mut self,
+        store: &Store,
+        type_name: &str,
+        annotation_span: Span,
+    ) -> ErrorReported {
+        if let Some((kind, help)) = self.classify_undeclared_variant(store, type_name) {
+            return self.sink.report(diagnostics::infer::value_in_type_position(
+                type_name,
+                kind,
+                annotation_span,
+                help,
+            ));
+        }
+        if let Some(error) = self.unsupported_go_name_error(store, type_name, annotation_span) {
+            return self.sink.report(error);
+        }
+        if self.may_name_uninferred_export(store, type_name) {
+            return self
+                .sink
+                .delay_error("a type from a package that was not inferred has no diagnostic");
+        }
+        let prefix = type_name.split_once('.').map(|(prefix, _)| prefix);
+        if prefix.is_some_and(|prefix| self.imports.may_name_failed_import(prefix)) {
+            return self
+                .sink
+                .delay_error("a type from a failed import has no diagnostic");
+        }
+        let prefix_is_package =
+            prefix.is_some_and(|prefix| self.imports.package_id(prefix).is_some());
+        self.sink.report(diagnostics::infer::type_not_found(
+            type_name,
+            annotation_span,
+            prefix_is_package,
+        ))
+    }
+
+    fn instantiate_constructor_type(
+        &mut self,
+        store: &Store,
+        conversion: ConstructorConversion<'_>,
+        qualified_name: &str,
+        ty: Type,
+    ) -> Type {
+        let ConstructorConversion {
+            type_name,
+            params,
+            writable,
+            annotation_span,
+            span,
+            mode,
+            ..
+        } = conversion;
         let (generics, body) = match ty {
             Type::Forall { vars, body } => (vars, *body),
             other => (vec![], other),
@@ -481,8 +590,8 @@ impl Declarer<'_> {
         let body = if writable { body.make_writable() } else { body };
 
         let argument_mode = ConvertMode {
-            read_only_wrapper: read_only_wrapper.or_else(|| {
-                read_only_wrapper_name(&qualified_name)
+            read_only_wrapper: mode.read_only_wrapper.or_else(|| {
+                read_only_wrapper_name(qualified_name)
                     .filter(|_| !writable)
                     .map(|name| ReadOnlyWrapper {
                         name,
@@ -510,29 +619,37 @@ impl Declarer<'_> {
                     *span,
                 ))
         });
-        if type_argument_checks.checks_this_level() && qualified_name != "prelude.Map" {
-            self.record_written_type_arguments(&qualified_name, &argument_types, annotation_span);
+        if mode.type_argument_checks.checks_this_level() && qualified_name != "prelude.Map" {
+            self.record_written_type_arguments(qualified_name, &argument_types, annotation_span);
         }
-        let resolved_ty = if generics.is_empty() && argument_types.is_empty() {
-            body
-        } else {
-            let filled: Vec<Type> = argument_types
-                .iter()
-                .cloned()
-                .chain(
-                    arity_error
-                        .into_iter()
-                        .flat_map(|reported| iter::repeat(Type::Error(reported))),
-                )
-                .take(generics.len())
-                .collect();
-            let map = build_named_substitution_map(&generics, &filled);
-            substitute(&body, &map)
-        };
+        if generics.is_empty() && argument_types.is_empty() {
+            return body;
+        }
+        let filled: Vec<Type> = argument_types
+            .iter()
+            .cloned()
+            .chain(
+                arity_error
+                    .into_iter()
+                    .flat_map(|reported| iter::repeat(Type::Error(reported))),
+            )
+            .take(generics.len())
+            .collect();
+        let map = build_named_substitution_map(&generics, &filled);
+        substitute(&body, &map)
+    }
 
+    fn check_constructor_type(
+        &mut self,
+        store: &Store,
+        conversion: ConstructorConversion<'_>,
+        qualified_name: &str,
+        resolved_ty: &Type,
+    ) {
+        let annotation_span = conversion.annotation_span;
         if !self.in_typedef_file(store)
             && qualified_name == "prelude.Ref"
-            && params.len() == 1
+            && conversion.params.len() == 1
             && let Some(inner) = resolved_ty.inner()
         {
             let peeled_inner = store.unaliased(&inner.resolve_in(&self.env)).into_type();
@@ -546,7 +663,7 @@ impl Declarer<'_> {
             }
         }
 
-        if type_argument_checks.checks_this_level()
+        if conversion.mode.type_argument_checks.checks_this_level()
             && qualified_name == "prelude.Map"
             && let Some(key_ty) = resolved_ty
                 .get_type_params()
@@ -555,20 +672,6 @@ impl Declarer<'_> {
             let in_typedef_file = self.in_typedef_file(store);
             self.check_map_key_comparable(store, key_ty, annotation_span, in_typedef_file);
         }
-
-        if !writable {
-            return resolved_ty;
-        }
-        self.apply_write_qualifier(
-            store,
-            &qualified_name,
-            resolved_ty,
-            WriteQualifierSite {
-                reported_annotation: (!is_impl_target).then_some(annotation),
-                contents_span,
-                read_only_wrapper,
-            },
-        )
     }
 
     fn apply_write_qualifier(

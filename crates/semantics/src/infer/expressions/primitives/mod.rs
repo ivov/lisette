@@ -102,6 +102,24 @@ impl InferCtx<'_> {
         }
     }
 
+    fn record_binding_reference(&mut self, id: BindingId, span: Span) {
+        if !self.is_assignment_target_context() {
+            self.facts.mark_used(id);
+            if let Some(inference) = self
+                .binding_mut_facts
+                .get_mut(&id)
+                .and_then(|binding| binding.as_loop_element_mut())
+            {
+                inference.reads.push(span);
+            }
+        }
+
+        if let Some(binding_fact) = self.facts.binding(id) {
+            let definition_span = binding_fact.span;
+            self.facts.add_usage(span, definition_span);
+        }
+    }
+
     pub(super) fn infer_identifier(
         &mut self,
         value: EcoString,
@@ -115,21 +133,7 @@ impl InferCtx<'_> {
                 .push(diagnostics::infer::const_before_declaration(&value, span));
         }
         if let Some(id) = binding_id {
-            if !self.is_assignment_target_context() {
-                self.facts.mark_used(id);
-                if let Some(inference) = self
-                    .binding_mut_facts
-                    .get_mut(&id)
-                    .and_then(|binding| binding.as_loop_element_mut())
-                {
-                    inference.reads.push(span);
-                }
-            }
-
-            if let Some(binding_fact) = self.facts.binding(id) {
-                let definition_span = binding_fact.span;
-                self.facts.add_usage(span, definition_span);
-            }
+            self.record_binding_reference(id, span);
         }
 
         let method_name = || {

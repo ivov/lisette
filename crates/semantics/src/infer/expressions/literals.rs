@@ -116,80 +116,9 @@ impl InferCtx<'_> {
                 (Literal::Char(char), ty)
             }
 
-            Literal::Slice(elements) => {
-                let resolved = self.unaliased_resolved(expected_ty);
-                let element_expected_ty = if let Type::Array { length, element } = &resolved {
-                    if elements.len() as u64 != *length {
-                        self.sink
-                            .push(diagnostics::infer::array_literal_length_mismatch(
-                                *length,
-                                elements.len(),
-                                span,
-                            ));
-                    }
-                    element.as_ref().clone()
-                } else if resolved.is_slice() {
-                    resolved
-                        .inner()
-                        .unwrap_or_else(|| self.new_type_var_with_hint("T"))
-                } else {
-                    self.new_type_var_with_hint("T")
-                };
-
-                let new_elements: Vec<Expression> = elements
-                    .into_iter()
-                    .map(|element| {
-                        self.with_value_context(|this| {
-                            this.infer_expression(element, &element_expected_ty)
-                        })
-                    })
-                    .collect();
-                let ty = if let Type::Array { length, .. } = &resolved {
-                    self.declarer().type_array(*length, element_expected_ty)
-                } else {
-                    Type::qualified_compound(CompoundKind::Slice, vec![element_expected_ty], true)
-                };
-                let unified = self.unify(expected_ty, &ty, &span);
-                if !matches!(resolved, Type::Array { .. }) && new_elements.is_empty() && unified {
-                    let package_id = self.cursor.package_id().to_string();
-                    self.facts
-                        .add_empty_slice_literal_obligation(EmptySliceLiteralObligation {
-                            ty: ty.clone(),
-                            span,
-                            package_id,
-                        });
-                }
-                (Literal::Slice(new_elements), ty)
-            }
-
+            Literal::Slice(elements) => self.infer_slice_literal(elements, expected_ty, span),
             Literal::FormatString(parts) => {
-                let is_single_expression = parts.len() == 1
-                    && matches!(parts.first(), Some(FormatStringPart::Expression(_)));
-
-                let new_parts: Vec<_> = parts
-                    .into_iter()
-                    .map(|part| match part {
-                        FormatStringPart::Text(text) => FormatStringPart::Text(text),
-                        FormatStringPart::Expression(expression) => {
-                            let type_var = self.new_type_var();
-                            let inferred_expression = self.infer_expression(*expression, &type_var);
-                            FormatStringPart::Expression(Box::new(inferred_expression))
-                        }
-                    })
-                    .collect();
-
-                if is_single_expression
-                    && let Some(FormatStringPart::Expression(expression)) = new_parts.first()
-                    && expression.get_type().resolve_in(&self.env).is_string()
-                {
-                    self.facts
-                        .add_expression_only_fstring(span, fstring_inner_needs_parens(expression));
-                }
-
-                let string_ty = Type::string();
-                self.unify(expected_ty, &string_ty, &span);
-
-                (Literal::FormatString(new_parts), string_ty)
+                self.infer_format_string_literal(parts, expected_ty, span)
             }
         };
         Expression::Literal {
@@ -198,6 +127,90 @@ impl InferCtx<'_> {
             ty,
             span,
         }
+    }
+
+    fn infer_slice_literal(
+        &mut self,
+        elements: Vec<Expression>,
+        expected_ty: &Type,
+        span: Span,
+    ) -> (Literal, Type) {
+        let resolved = self.unaliased_resolved(expected_ty);
+        let element_expected_ty = if let Type::Array { length, element } = &resolved {
+            if elements.len() as u64 != *length {
+                self.sink
+                    .push(diagnostics::infer::array_literal_length_mismatch(
+                        *length,
+                        elements.len(),
+                        span,
+                    ));
+            }
+            element.as_ref().clone()
+        } else if resolved.is_slice() {
+            resolved
+                .inner()
+                .unwrap_or_else(|| self.new_type_var_with_hint("T"))
+        } else {
+            self.new_type_var_with_hint("T")
+        };
+
+        let new_elements: Vec<Expression> = elements
+            .into_iter()
+            .map(|element| {
+                self.with_value_context(|this| this.infer_expression(element, &element_expected_ty))
+            })
+            .collect();
+        let ty = if let Type::Array { length, .. } = &resolved {
+            self.declarer().type_array(*length, element_expected_ty)
+        } else {
+            Type::qualified_compound(CompoundKind::Slice, vec![element_expected_ty], true)
+        };
+        let unified = self.unify(expected_ty, &ty, &span);
+        if !matches!(resolved, Type::Array { .. }) && new_elements.is_empty() && unified {
+            let package_id = self.cursor.package_id().to_string();
+            self.facts
+                .add_empty_slice_literal_obligation(EmptySliceLiteralObligation {
+                    ty: ty.clone(),
+                    span,
+                    package_id,
+                });
+        }
+        (Literal::Slice(new_elements), ty)
+    }
+
+    fn infer_format_string_literal(
+        &mut self,
+        parts: Vec<FormatStringPart>,
+        expected_ty: &Type,
+        span: Span,
+    ) -> (Literal, Type) {
+        let is_single_expression =
+            parts.len() == 1 && matches!(parts.first(), Some(FormatStringPart::Expression(_)));
+
+        let new_parts: Vec<_> = parts
+            .into_iter()
+            .map(|part| match part {
+                FormatStringPart::Text(text) => FormatStringPart::Text(text),
+                FormatStringPart::Expression(expression) => {
+                    let type_var = self.new_type_var();
+                    let inferred_expression = self.infer_expression(*expression, &type_var);
+                    FormatStringPart::Expression(Box::new(inferred_expression))
+                }
+            })
+            .collect();
+
+        if is_single_expression
+            && let Some(FormatStringPart::Expression(expression)) = new_parts.first()
+            && expression.get_type().resolve_in(&self.env).is_string()
+        {
+            self.facts
+                .add_expression_only_fstring(span, fstring_inner_needs_parens(expression));
+        }
+
+        let string_ty = Type::string();
+        self.unify(expected_ty, &string_ty, &span);
+
+        (Literal::FormatString(new_parts), string_ty)
     }
 
     fn hole_would_interpolate(&self, name: &str) -> bool {

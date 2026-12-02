@@ -37,6 +37,7 @@ impl<'a> FreezeFolder<'a> {
         self.freeze_own_types(expression);
     }
 
+    #[expect(clippy::too_many_lines)]
     pub(super) fn freeze_children(&mut self, expression: &mut Expression) {
         match expression {
             Expression::Block { items, .. }

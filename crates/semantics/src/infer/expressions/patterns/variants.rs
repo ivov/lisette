@@ -7,7 +7,7 @@ use syntax::ast::{
     StructFieldPattern,
 };
 use syntax::program::{DefinitionBody, FieldKey, constructor_fields};
-use syntax::types::{Type, substitute, unqualified_name};
+use syntax::types::{FunctionParameter, Type, substitute, unqualified_name};
 
 impl InferCtx<'_> {
     pub(super) fn infer_enum_variant_pattern(
@@ -34,38 +34,15 @@ impl InferCtx<'_> {
             return result;
         }
 
-        let is_bare_name = is_bare_constructor_name(&identifier, &fields, kind);
-
-        let constructor_ty = if kind.is_match_arm()
-            && let Some(ty) = self.resolve_bare_variant_type(&identifier, &expected_ty)
-        {
-            ty
-        } else if let Some(value_ty) = self.lookup_type(store, &identifier) {
-            if matches!(self.instantiate(&value_ty).0, Type::Error(_)) {
-                return self.reject_pattern(span);
-            }
-            let Some(ty) =
-                self.resolve_pattern_constructor(&identifier, &expected_ty, is_bare_name)
-            else {
-                return self.reject_non_constructor_pattern(
-                    &identifier,
-                    &expected_ty,
-                    span,
-                    kind,
-                    &fields,
-                );
-            };
-            ty
-        } else if let Some((alias_ty, _)) = self.try_resolve_type_alias_variant(&identifier) {
-            alias_ty
-        } else {
-            return self.reject_non_constructor_pattern(
-                &identifier,
-                &expected_ty,
-                span,
-                kind,
-                &fields,
-            );
+        let constructor_ty = match self.resolve_variant_pattern_constructor(
+            &identifier,
+            &fields,
+            &expected_ty,
+            span,
+            kind,
+        ) {
+            Ok(ty) => ty,
+            Err(rejected) => return *rejected,
         };
 
         let (pattern_ty, params) = match self.instantiate(&constructor_ty).0 {
@@ -97,19 +74,7 @@ impl InferCtx<'_> {
             .collect();
 
         if !rest && params.len() != new_fields.len() {
-            let actual_types: Vec<Type> = new_fields
-                .iter()
-                .map(|p| p.get_type().unwrap_or_else(|| self.new_type_var()))
-                .collect();
-            let expected_types: Vec<Type> = params.iter().map(|param| param.ty.clone()).collect();
-            self.sink.push(diagnostics::infer::arity_mismatch(
-                &expected_types,
-                &actual_types,
-                &[],
-                true,
-                None,
-                span,
-            ));
+            self.report_variant_pattern_arity(&params, &new_fields, span);
         }
 
         let resolved_ty = pattern_ty.resolve_in(&self.env);
@@ -147,6 +112,69 @@ impl InferCtx<'_> {
             ty: pattern_ty,
             span,
         }
+    }
+
+    fn resolve_variant_pattern_constructor(
+        &mut self,
+        identifier: &str,
+        fields: &[Pattern],
+        expected_ty: &Type,
+        span: Span,
+        kind: BindingKind,
+    ) -> Result<Type, Box<Pattern>> {
+        let store = self.store;
+        let is_bare_name = is_bare_constructor_name(identifier, fields, kind);
+
+        if kind.is_match_arm()
+            && let Some(ty) = self.resolve_bare_variant_type(identifier, expected_ty)
+        {
+            Ok(ty)
+        } else if let Some(value_ty) = self.lookup_type(store, identifier) {
+            if matches!(self.instantiate(&value_ty).0, Type::Error(_)) {
+                return Err(Box::new(self.reject_pattern(span)));
+            }
+            self.resolve_pattern_constructor(identifier, expected_ty, is_bare_name)
+                .ok_or_else(|| {
+                    Box::new(self.reject_non_constructor_pattern(
+                        identifier,
+                        expected_ty,
+                        span,
+                        kind,
+                        fields,
+                    ))
+                })
+        } else if let Some((alias_ty, _)) = self.try_resolve_type_alias_variant(identifier) {
+            Ok(alias_ty)
+        } else {
+            Err(Box::new(self.reject_non_constructor_pattern(
+                identifier,
+                expected_ty,
+                span,
+                kind,
+                fields,
+            )))
+        }
+    }
+
+    fn report_variant_pattern_arity(
+        &mut self,
+        params: &[FunctionParameter],
+        new_fields: &[Pattern],
+        span: Span,
+    ) {
+        let actual_types: Vec<Type> = new_fields
+            .iter()
+            .map(|p| p.get_type().unwrap_or_else(|| self.new_type_var()))
+            .collect();
+        let expected_types: Vec<Type> = params.iter().map(|param| param.ty.clone()).collect();
+        self.sink.push(diagnostics::infer::arity_mismatch(
+            &expected_types,
+            &actual_types,
+            &[],
+            true,
+            None,
+            span,
+        ));
     }
 
     fn record_variant_pattern_fields(

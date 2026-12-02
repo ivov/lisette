@@ -94,6 +94,7 @@ fn slice_to_array_help_applies(expected: &Type, actual: &Type) -> bool {
         .is_some_and(|actual_element| actual_element == element.as_ref())
 }
 
+#[expect(clippy::too_many_lines)]
 fn fill_parameters_from_actual(expected: &Type, actual: &Type) -> Type {
     match expected {
         Type::Parameter(_) => actual.clone(),
@@ -259,6 +260,69 @@ fn arity_difference<'a>(expected: &'a Type, actual: &'a Type) -> Option<(&'a Typ
         .find_map(|(e, a)| arity_difference(e, a))
 }
 
+fn arity_mismatch_diagnostic(expected: &Type, actual: &Type, span: &Span) -> LisetteDiagnostic {
+    let (differing_expected, differing_actual) =
+        arity_difference(expected, actual).unwrap_or((expected, actual));
+    let is_nested = differing_expected != expected;
+
+    if let (Some(expected_len), Some(actual_len)) =
+        (differing_expected.array_len(), differing_actual.array_len())
+        && !is_nested
+    {
+        return diagnostics::infer::array_length_mismatch(expected_len, actual_len, *span);
+    }
+
+    if let (Some(expected_arity), Some(actual_arity)) = (
+        differing_expected.tuple_arity(),
+        differing_actual.tuple_arity(),
+    ) {
+        let element_word = |count: usize| if count == 1 { "element" } else { "elements" };
+        if !is_nested {
+            return LisetteDiagnostic::error("Tuple size mismatch")
+                .with_infer_code("tuple_element_count_mismatch")
+                .with_span_label(
+                    span,
+                    format!(
+                        "expected {} {}, found {} {}",
+                        expected_arity,
+                        element_word(expected_arity),
+                        actual_arity,
+                        element_word(actual_arity)
+                    ),
+                )
+                .with_help(format!(
+                    "Give the tuple {} {}",
+                    expected_arity,
+                    element_word(expected_arity)
+                ));
+        }
+        let (expected_name, actual_name) = Type::stringify_pair(expected, actual);
+        return LisetteDiagnostic::error("Type mismatch")
+            .with_infer_code("type_mismatch")
+            .with_expected_found_label(span, &expected_name, &actual_name)
+            .with_help(format!(
+                "The tuples must have the same number of elements: expected {} {}, found {}",
+                expected_arity,
+                element_word(expected_arity),
+                actual_arity
+            ));
+    }
+
+    let (expected_name, actual_name) = Type::stringify_pair(expected, actual);
+    let diagnostic = LisetteDiagnostic::error("Type mismatch")
+        .with_infer_code("type_mismatch")
+        .with_expected_found_label(span, &expected_name, &actual_name);
+    if let (Some(expected_len), Some(actual_len)) =
+        (differing_expected.array_len(), differing_actual.array_len())
+    {
+        diagnostic.with_help(format!(
+            "The arrays must have the same length: expected {expected_len}, found {actual_len}"
+        ))
+    } else {
+        diagnostic.with_help("The function types must have the same number of parameters")
+    }
+}
+
 impl InferCtx<'_> {
     pub(super) fn unification_diagnostic(
         &mut self,
@@ -278,171 +342,111 @@ impl InferCtx<'_> {
                 .with_infer_code("infinite_type")
                 .with_span_label(span, "infinite type detected here"),
 
-            UnifyError::ArityMismatch => {
-                let (differing_expected, differing_actual) =
-                    arity_difference(expected, actual).unwrap_or((expected, actual));
-                let is_nested = differing_expected != expected;
-
-                if let (Some(expected_len), Some(actual_len)) =
-                    (differing_expected.array_len(), differing_actual.array_len())
-                    && !is_nested
-                {
-                    return diagnostics::infer::array_length_mismatch(
-                        expected_len,
-                        actual_len,
-                        *span,
-                    );
-                }
-
-                if let (Some(expected_arity), Some(actual_arity)) = (
-                    differing_expected.tuple_arity(),
-                    differing_actual.tuple_arity(),
-                ) {
-                    let element_word =
-                        |count: usize| if count == 1 { "element" } else { "elements" };
-                    if !is_nested {
-                        return LisetteDiagnostic::error("Tuple size mismatch")
-                            .with_infer_code("tuple_element_count_mismatch")
-                            .with_span_label(
-                                span,
-                                format!(
-                                    "expected {} {}, found {} {}",
-                                    expected_arity,
-                                    element_word(expected_arity),
-                                    actual_arity,
-                                    element_word(actual_arity)
-                                ),
-                            )
-                            .with_help(format!(
-                                "Give the tuple {} {}",
-                                expected_arity,
-                                element_word(expected_arity)
-                            ));
-                    }
-                    let (expected_name, actual_name) = Type::stringify_pair(expected, actual);
-                    return LisetteDiagnostic::error("Type mismatch")
-                        .with_infer_code("type_mismatch")
-                        .with_expected_found_label(span, &expected_name, &actual_name)
-                        .with_help(format!(
-                            "The tuples must have the same number of elements: expected {} {}, found {}",
-                            expected_arity,
-                            element_word(expected_arity),
-                            actual_arity
-                        ));
-                }
-
-                let (expected_name, actual_name) = Type::stringify_pair(expected, actual);
-                let diagnostic = LisetteDiagnostic::error("Type mismatch")
-                    .with_infer_code("type_mismatch")
-                    .with_expected_found_label(span, &expected_name, &actual_name);
-                if let (Some(expected_len), Some(actual_len)) =
-                    (differing_expected.array_len(), differing_actual.array_len())
-                {
-                    diagnostic.with_help(format!(
-                        "The arrays must have the same length: expected {expected_len}, found {actual_len}"
-                    ))
-                } else {
-                    diagnostic
-                        .with_help("The function types must have the same number of parameters")
-                }
-            }
+            UnifyError::ArityMismatch => arity_mismatch_diagnostic(expected, actual, span),
 
             UnifyError::WritabilityMismatch => {
-                let concrete_expected = fill_parameters_from_actual(expected, actual);
-                let (expected_name, actual_name) = Type::stringify_pair(&concrete_expected, actual);
-                if let Some(components) = self.read_only_constructions.get(span) {
-                    return diagnostics::infer::read_only_construction(
-                        &expected_name,
-                        &actual_name,
-                        &actual.strip_refs().to_string(),
-                        actual.is_ref(),
-                        components,
-                    );
-                }
-                if let Some(diagnostic) =
-                    self.read_only_generic_argument_diagnostic(span, &concrete_expected)
-                {
-                    return diagnostic;
-                }
-                let diagnostic = LisetteDiagnostic::error("Missing write permission")
-                    .with_infer_code("needs_writable")
-                    .with_primary_expected_found_label(span, &expected_name, &actual_name);
-                if matches!(actual.unwrap_forall(), Function(_)) {
-                    diagnostic.with_help(format!(
-                        "Match `mut` on each differing parameter, or expect \
-                         `{actual_name}` instead. A function value may demand less \
-                         permission than its type promises, never more"
-                    ))
-                } else if concrete_expected.is_writable() == actual.is_writable() {
-                    diagnostic.with_help(format!(
-                        "`{expected_name}` and `{actual_name}` differ in a nested `mut`. \
-                         The element permission of a container must match exactly"
-                    ))
-                } else {
-                    let expectation = self.expectation_at(span);
-                    let context = expectation.and_then(|e| e.write_context.clone());
-                    let requirement =
-                        expectation.and_then(|e| e.argument_requirement(&expected_name));
-                    let diagnostic = match &context {
-                        Some(diagnostics::infer::WriteContext::CallResult {
-                            binding_source_span: Some(call_span),
-                            ..
-                        }) => diagnostic
-                            .with_span_label(call_span, format!("returns `{actual_name}`")),
-                        _ => diagnostic,
-                    };
-                    let help = match (context, requirement) {
-                        (None, Some(requirement)) => {
-                            diagnostics::infer::needs_writable_argument_help(
-                                &actual_name,
-                                &requirement,
-                            )
-                        }
-                        (context, _) => diagnostics::infer::needs_writable_help(
-                            &expected_name,
-                            &actual_name,
-                            context,
-                        ),
-                    };
-                    diagnostic.with_help(help)
-                }
+                self.writability_mismatch_diagnostic(expected, actual, span)
             }
 
             UnifyError::TypeMismatch | UnifyError::Multiple(_) => {
-                let (expected_name, actual_name) = Type::stringify_pair(expected, actual);
-                let expectation = self.expectation_for_type_at(span, &expected_normalized);
-                let help = self.type_mismatch_help(
-                    expected,
-                    actual,
-                    &expected_name,
-                    &actual_name,
-                    expectation,
-                );
-
-                let mut diagnostic = LisetteDiagnostic::error("Type mismatch")
-                    .with_infer_code("type_mismatch")
-                    .with_expected_found_label(span, &expected_name, &actual_name)
-                    .with_help(help);
-                if let Some(Expectation {
-                    role:
-                        ExpectationRole::TailReturn {
-                            return_annotation_span,
-                            ..
-                        },
-                    ..
-                }) = expectation
-                {
-                    let return_annotation_span = *return_annotation_span;
-                    diagnostic = diagnostic
-                        .with_span_label(&return_annotation_span, "return type declared here");
-                }
-                diagnostic
+                self.type_mismatch_diagnostic(expected, actual, &expected_normalized, span)
             }
 
             UnifyError::AlreadyReported => {
                 unreachable!("AlreadyReported should be filtered before creating diagnostic")
             }
         }
+    }
+
+    fn writability_mismatch_diagnostic(
+        &self,
+        expected: &Type,
+        actual: &Type,
+        span: &Span,
+    ) -> LisetteDiagnostic {
+        let concrete_expected = fill_parameters_from_actual(expected, actual);
+        let (expected_name, actual_name) = Type::stringify_pair(&concrete_expected, actual);
+        if let Some(components) = self.read_only_constructions.get(span) {
+            return diagnostics::infer::read_only_construction(
+                &expected_name,
+                &actual_name,
+                &actual.strip_refs().to_string(),
+                actual.is_ref(),
+                components,
+            );
+        }
+        if let Some(diagnostic) =
+            self.read_only_generic_argument_diagnostic(span, &concrete_expected)
+        {
+            return diagnostic;
+        }
+        let diagnostic = LisetteDiagnostic::error("Missing write permission")
+            .with_infer_code("needs_writable")
+            .with_primary_expected_found_label(span, &expected_name, &actual_name);
+        if matches!(actual.unwrap_forall(), Function(_)) {
+            return diagnostic.with_help(format!(
+                "Match `mut` on each differing parameter, or expect \
+                 `{actual_name}` instead. A function value may demand less \
+                 permission than its type promises, never more"
+            ));
+        }
+        if concrete_expected.is_writable() == actual.is_writable() {
+            return diagnostic.with_help(format!(
+                "`{expected_name}` and `{actual_name}` differ in a nested `mut`. \
+                 The element permission of a container must match exactly"
+            ));
+        }
+        let expectation = self.expectation_at(span);
+        let context = expectation.and_then(|e| e.write_context.clone());
+        let requirement = expectation.and_then(|e| e.argument_requirement(&expected_name));
+        let diagnostic = match &context {
+            Some(diagnostics::infer::WriteContext::CallResult {
+                binding_source_span: Some(call_span),
+                ..
+            }) => diagnostic.with_span_label(call_span, format!("returns `{actual_name}`")),
+            _ => diagnostic,
+        };
+        let help = match (context, requirement) {
+            (None, Some(requirement)) => {
+                diagnostics::infer::needs_writable_argument_help(&actual_name, &requirement)
+            }
+            (context, _) => {
+                diagnostics::infer::needs_writable_help(&expected_name, &actual_name, context)
+            }
+        };
+        diagnostic.with_help(help)
+    }
+
+    fn type_mismatch_diagnostic(
+        &self,
+        expected: &Type,
+        actual: &Type,
+        expected_normalized: &Type,
+        span: &Span,
+    ) -> LisetteDiagnostic {
+        let (expected_name, actual_name) = Type::stringify_pair(expected, actual);
+        let expectation = self.expectation_for_type_at(span, expected_normalized);
+        let help =
+            self.type_mismatch_help(expected, actual, &expected_name, &actual_name, expectation);
+
+        let mut diagnostic = LisetteDiagnostic::error("Type mismatch")
+            .with_infer_code("type_mismatch")
+            .with_expected_found_label(span, &expected_name, &actual_name)
+            .with_help(help);
+        if let Some(Expectation {
+            role:
+                ExpectationRole::TailReturn {
+                    return_annotation_span,
+                    ..
+                },
+            ..
+        }) = expectation
+        {
+            let return_annotation_span = *return_annotation_span;
+            diagnostic =
+                diagnostic.with_span_label(&return_annotation_span, "return type declared here");
+        }
+        diagnostic
     }
 
     fn read_only_generic_argument_diagnostic(
@@ -568,31 +572,7 @@ impl InferCtx<'_> {
         }
 
         if self.store.contains_unknown(expected) && !self.store.contains_unknown(actual) {
-            use syntax::types::CompoundKind::{Map, Slice};
-            return match expected.as_compound() {
-                Some((Map, [key, value])) if self.store.resolves_to_unknown(value) => {
-                    format!(
-                        "Build the map at `Map<{0}, {1}>`, e.g. `Map.from<{0}, {1}>([(k, v)])`",
-                        key.stringify(),
-                        value.stringify()
-                    )
-                }
-                Some((Slice, args))
-                    if args
-                        .first()
-                        .is_some_and(|ty| self.store.resolves_to_unknown(ty)) =>
-                {
-                    format!("Annotate the slice literal: `let xs: {} = [v1, v2, ...]`", expected_name)
-                }
-                _ if self.store.resolve_to_function_type(expected).is_some()
-                    && self.store.resolve_to_function_type(actual).is_some() =>
-                {
-                    "Declare the function with the expected signature and narrow with `assert_type` inside, or wrap it in a closure that narrows at the call site. Function types must match exactly, and `Unknown` matches only `Unknown`".to_string()
-                }
-                _ => format!(
-                    "Build `{expected_name}` from a value already annotated as `Unknown`, e.g. `let value: Unknown = ...`, or change the expected type to `{actual_name}`. `Unknown` matches only `Unknown`, never a concrete type"
-                ),
-            };
+            return self.unknown_mismatch_help(expected, actual, expected_name, actual_name);
         }
 
         if self.store.is_interface(actual) && !self.store.is_interface(expected) {
@@ -636,6 +616,40 @@ impl InferCtx<'_> {
             "Change the type annotation to `{}` or convert the value to `{}`",
             actual_name, expected_name
         )
+    }
+
+    fn unknown_mismatch_help(
+        &self,
+        expected: &Type,
+        actual: &Type,
+        expected_name: &str,
+        actual_name: &str,
+    ) -> String {
+        use syntax::types::CompoundKind::{Map, Slice};
+        match expected.as_compound() {
+            Some((Map, [key, value])) if self.store.resolves_to_unknown(value) => {
+                format!(
+                    "Build the map at `Map<{0}, {1}>`, e.g. `Map.from<{0}, {1}>([(k, v)])`",
+                    key.stringify(),
+                    value.stringify()
+                )
+            }
+            Some((Slice, args))
+                if args
+                    .first()
+                    .is_some_and(|ty| self.store.resolves_to_unknown(ty)) =>
+            {
+                format!("Annotate the slice literal: `let xs: {} = [v1, v2, ...]`", expected_name)
+            }
+            _ if self.store.resolve_to_function_type(expected).is_some()
+                && self.store.resolve_to_function_type(actual).is_some() =>
+            {
+                "Declare the function with the expected signature and narrow with `assert_type` inside, or wrap it in a closure that narrows at the call site. Function types must match exactly, and `Unknown` matches only `Unknown`".to_string()
+            }
+            _ => format!(
+                "Build `{expected_name}` from a value already annotated as `Unknown`, e.g. `let value: Unknown = ...`, or change the expected type to `{actual_name}`. `Unknown` matches only `Unknown`, never a concrete type"
+            ),
+        }
     }
 
     fn container_widening_help(

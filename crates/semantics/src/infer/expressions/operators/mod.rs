@@ -44,6 +44,12 @@ struct BinaryOperands<'a> {
     right: BinaryOperand<'a>,
 }
 
+struct ResolvedOperands {
+    left: Type,
+    right: Type,
+    identical: bool,
+}
+
 impl InferCtx<'_> {
     pub(super) fn infer_unary(
         &mut self,
@@ -391,246 +397,234 @@ impl InferCtx<'_> {
         operands: BinaryOperands<'_>,
         span: Span,
     ) -> (Type, Option<OperandConversion>) {
-        let left_operand_ty = operands.left.ty;
-        let right_operand_ty = operands.right.ty;
-        let left_span = &operands.left.span;
-        let right_span = &operands.right.span;
-        let resolved_left_operand = left_operand_ty.resolve_in(&self.env);
-        let resolved_right_operand = right_operand_ty.resolve_in(&self.env);
-        let same_operand_types =
-            relate::identical(self.store, &resolved_left_operand, &resolved_right_operand);
-        let mut conversion = None;
-        let ty = match operator {
-            Equal | NotEqual => {
-                if !self.report_named_type_mismatch(
-                    &resolved_left_operand,
-                    &resolved_right_operand,
-                    span,
-                ) {
-                    if self.share_numeric_alias(&resolved_left_operand, &resolved_right_operand) {
-                        conversion = self.plain_operand_conversion(
-                            &resolved_left_operand,
-                            &resolved_right_operand,
-                        );
-                    } else {
-                        self.unify_binary_operands(
-                            operator,
-                            left_operand_ty,
-                            right_operand_ty,
-                            &span,
-                        );
-                    }
-                }
-                let operands_match = relate::identical(
-                    self.store,
-                    &left_operand_ty.resolve_in(&self.env),
-                    &right_operand_ty.resolve_in(&self.env),
-                );
-                if self.check_comparable(left_operand_ty, left_span, operands_match) {
-                    self.check_comparable(right_operand_ty, right_span, operands_match);
-                }
-                Type::bool()
-            }
-
-            And | Or => {
-                if self.report_named_type_mismatch(
-                    &resolved_left_operand,
-                    &resolved_right_operand,
-                    span,
-                ) {
-                    left_operand_ty.clone()
-                } else if self.store.underlying_simple_kind(&resolved_left_operand)
-                    == Some(SimpleKind::Bool)
-                    || self.store.underlying_simple_kind(&resolved_right_operand)
-                        == Some(SimpleKind::Bool)
-                {
-                    self.unify_binary_operands(operator, left_operand_ty, right_operand_ty, &span);
-                    left_operand_ty.clone()
-                } else {
-                    let bool_ty = Type::bool();
-                    self.unify(left_operand_ty, &bool_ty, &span);
-                    self.unify(right_operand_ty, &bool_ty, &span);
-                    bool_ty
-                }
-            }
-
-            LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual => {
-                if self.report_named_type_mismatch(
-                    &resolved_left_operand,
-                    &resolved_right_operand,
-                    span,
-                ) {
-                    return (Type::bool(), None);
-                }
-
-                if self.share_numeric_alias(&resolved_left_operand, &resolved_right_operand)
-                    && self.store.is_orderable(&resolved_left_operand)
-                    && self.store.is_orderable(&resolved_right_operand)
-                {
-                    conversion = self
-                        .plain_operand_conversion(&resolved_left_operand, &resolved_right_operand);
-                    Type::bool()
-                } else {
-                    let (_, mismatched) = self.tracking_diagnostics(|this| {
-                        this.unify_binary_operands(
-                            operator,
-                            left_operand_ty,
-                            right_operand_ty,
-                            &span,
-                        );
-                    });
-                    if !mismatched {
-                        self.check_orderable_operand(left_operand_ty, left_span);
-                    }
-                    Type::bool()
-                }
-            }
-
-            Addition => {
-                if let Some((result_ty, converts)) = self.try_operation_with_numeric_alias(
-                    operator,
-                    &resolved_left_operand,
-                    &resolved_right_operand,
-                    &span,
-                ) {
-                    conversion = converts;
-                    result_ty
-                } else if self.report_named_type_mismatch(
-                    &resolved_left_operand,
-                    &resolved_right_operand,
-                    span,
-                ) {
-                    left_operand_ty.clone()
-                } else {
-                    let is_string_like = |ty: &Type| {
-                        self.store.underlying_simple_kind(ty) == Some(SimpleKind::String)
-                    };
-                    let ordered_parameter = same_operand_types
-                        && matches!(&resolved_left_operand, Type::Parameter(name)
-                            if self.type_param_satisfies_bound(name, BuiltinBound::Ordered));
-                    let checks_numeric = !ordered_parameter
-                        && !is_string_like(&resolved_left_operand)
-                        && !is_string_like(&resolved_right_operand);
-                    let left_ok = !checks_numeric
-                        || self.check_numeric_operand(operator, left_operand_ty, left_span);
-                    let right_ok = !checks_numeric
-                        || same_operand_types
-                        || self.check_numeric_operand(operator, right_operand_ty, right_span);
-                    let numeric_ok = left_ok && right_ok;
-
-                    if numeric_ok {
-                        self.unify_binary_operands(
-                            operator,
-                            left_operand_ty,
-                            right_operand_ty,
-                            &span,
-                        );
-                    }
-                    left_operand_ty.clone()
-                }
-            }
-
+        let left = operands.left.ty.resolve_in(&self.env);
+        let right = operands.right.ty.resolve_in(&self.env);
+        let resolved = ResolvedOperands {
+            identical: relate::identical(self.store, &left, &right),
+            left,
+            right,
+        };
+        let (ty, conversion) = match operator {
+            Equal | NotEqual => (
+                Type::bool(),
+                self.infer_equality_conversion(operator, &operands, &resolved, span),
+            ),
+            And | Or => (
+                self.infer_logical_type(operator, &operands, &resolved, span),
+                None,
+            ),
+            LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual => (
+                Type::bool(),
+                self.infer_ordering_conversion(operator, &operands, &resolved, span),
+            ),
+            Addition => self.infer_addition_type(operator, &operands, &resolved, span),
             Subtraction | Multiplication | Division | Remainder => {
-                if matches!(operator, Remainder)
-                    && let Some(family) = [&resolved_left_operand, &resolved_right_operand]
-                        .into_iter()
-                        .filter_map(|ty| self.store.underlying_numeric_type(ty)?.numeric_family())
-                        .find(|family| !family.is_integer())
-                {
-                    self.sink.push(diagnostics::infer::modulo_not_supported(
-                        family == NumericFamily::Complex,
-                        span,
-                    ));
-                }
-
-                if let Some((result_ty, converts)) = self.try_operation_with_numeric_alias(
-                    operator,
-                    &resolved_left_operand,
-                    &resolved_right_operand,
-                    &span,
-                ) {
-                    conversion = converts;
-                    result_ty
-                } else if let Some((float_ty, coefficient)) = scaled_imaginary(
-                    operator,
-                    &operands,
-                    &resolved_left_operand,
-                    &resolved_right_operand,
-                ) {
-                    self.check_float_literal_overflow(coefficient, &float_ty, span);
-                    Type::Simple(if float_ty.is_simple(SimpleKind::Float32) {
-                        SimpleKind::Complex64
-                    } else {
-                        SimpleKind::Complex128
-                    })
-                } else {
-                    let left_ok = self.check_numeric_operand(operator, left_operand_ty, left_span);
-                    let right_ok = if same_operand_types {
-                        left_ok
-                    } else {
-                        self.check_numeric_operand(operator, right_operand_ty, right_span)
-                    };
-                    if left_ok && right_ok {
-                        self.unify_binary_operands(
-                            operator,
-                            left_operand_ty,
-                            right_operand_ty,
-                            &span,
-                        );
-                    }
-                    left_operand_ty.clone()
-                }
+                self.infer_arithmetic_type(operator, &operands, &resolved, span)
             }
-
             BitwiseAnd | BitwiseOr | BitwiseXor | BitwiseAndNot => {
-                if let Some((result_ty, converts)) = self.try_operation_with_numeric_alias(
-                    operator,
-                    &resolved_left_operand,
-                    &resolved_right_operand,
-                    &span,
-                ) {
-                    conversion = converts;
-                    result_ty
-                } else {
-                    let left_ok = self.check_integer_operand(operator, left_operand_ty, left_span);
-                    let right_ok = if same_operand_types {
-                        left_ok
-                    } else {
-                        self.check_integer_operand(operator, right_operand_ty, right_span)
-                    };
-                    if left_ok && right_ok {
-                        self.unify_binary_operands(
-                            operator,
-                            left_operand_ty,
-                            right_operand_ty,
-                            &span,
-                        );
-                    }
-                    left_operand_ty.clone()
-                }
+                self.infer_bitwise_type(operator, &operands, &resolved, span)
             }
-
             ShiftLeft | ShiftRight => {
-                self.check_integer_operand(operator, left_operand_ty, left_span);
-                self.check_integer_operand(operator, right_operand_ty, right_span);
-                left_operand_ty.clone()
+                self.check_integer_operand(operator, operands.left.ty, &operands.left.span);
+                self.check_integer_operand(operator, operands.right.ty, &operands.right.span);
+                (operands.left.ty.clone(), None)
             }
-
             Pipeline => {
                 unreachable!("pipeline expressions are lowered before binary inference")
             }
         };
         if let Some(conversion) = conversion
-            && self.reject_narrowing_conversion(
-                conversion,
-                &resolved_left_operand,
-                &resolved_right_operand,
-                span,
-            )
+            && self.reject_narrowing_conversion(conversion, &resolved.left, &resolved.right, span)
         {
             return (ty, None);
         }
         (ty, conversion)
+    }
+
+    fn infer_equality_conversion(
+        &mut self,
+        operator: &BinaryOperator,
+        operands: &BinaryOperands<'_>,
+        resolved: &ResolvedOperands,
+        span: Span,
+    ) -> Option<OperandConversion> {
+        let left_operand_ty = operands.left.ty;
+        let right_operand_ty = operands.right.ty;
+        let mut conversion = None;
+        if !self.report_named_type_mismatch(&resolved.left, &resolved.right, span) {
+            if self.share_numeric_alias(&resolved.left, &resolved.right) {
+                conversion = self.plain_operand_conversion(&resolved.left, &resolved.right);
+            } else {
+                self.unify_binary_operands(operator, left_operand_ty, right_operand_ty, &span);
+            }
+        }
+        let operands_match = relate::identical(
+            self.store,
+            &left_operand_ty.resolve_in(&self.env),
+            &right_operand_ty.resolve_in(&self.env),
+        );
+        if self.check_comparable(left_operand_ty, &operands.left.span, operands_match) {
+            self.check_comparable(right_operand_ty, &operands.right.span, operands_match);
+        }
+        conversion
+    }
+
+    fn infer_logical_type(
+        &mut self,
+        operator: &BinaryOperator,
+        operands: &BinaryOperands<'_>,
+        resolved: &ResolvedOperands,
+        span: Span,
+    ) -> Type {
+        let left_operand_ty = operands.left.ty;
+        let right_operand_ty = operands.right.ty;
+        if self.report_named_type_mismatch(&resolved.left, &resolved.right, span) {
+            left_operand_ty.clone()
+        } else if self.store.underlying_simple_kind(&resolved.left) == Some(SimpleKind::Bool)
+            || self.store.underlying_simple_kind(&resolved.right) == Some(SimpleKind::Bool)
+        {
+            self.unify_binary_operands(operator, left_operand_ty, right_operand_ty, &span);
+            left_operand_ty.clone()
+        } else {
+            let bool_ty = Type::bool();
+            self.unify(left_operand_ty, &bool_ty, &span);
+            self.unify(right_operand_ty, &bool_ty, &span);
+            bool_ty
+        }
+    }
+
+    fn infer_ordering_conversion(
+        &mut self,
+        operator: &BinaryOperator,
+        operands: &BinaryOperands<'_>,
+        resolved: &ResolvedOperands,
+        span: Span,
+    ) -> Option<OperandConversion> {
+        if self.report_named_type_mismatch(&resolved.left, &resolved.right, span) {
+            return None;
+        }
+
+        if self.share_numeric_alias(&resolved.left, &resolved.right)
+            && self.store.is_orderable(&resolved.left)
+            && self.store.is_orderable(&resolved.right)
+        {
+            return self.plain_operand_conversion(&resolved.left, &resolved.right);
+        }
+        let (_, mismatched) = self.tracking_diagnostics(|this| {
+            this.unify_binary_operands(operator, operands.left.ty, operands.right.ty, &span);
+        });
+        if !mismatched {
+            self.check_orderable_operand(operands.left.ty, &operands.left.span);
+        }
+        None
+    }
+
+    fn infer_addition_type(
+        &mut self,
+        operator: &BinaryOperator,
+        operands: &BinaryOperands<'_>,
+        resolved: &ResolvedOperands,
+        span: Span,
+    ) -> (Type, Option<OperandConversion>) {
+        let left_operand_ty = operands.left.ty;
+        let right_operand_ty = operands.right.ty;
+        if let Some(result) =
+            self.try_operation_with_numeric_alias(operator, &resolved.left, &resolved.right, &span)
+        {
+            return result;
+        }
+        if self.report_named_type_mismatch(&resolved.left, &resolved.right, span) {
+            return (left_operand_ty.clone(), None);
+        }
+        let is_string_like =
+            |ty: &Type| self.store.underlying_simple_kind(ty) == Some(SimpleKind::String);
+        let ordered_parameter = resolved.identical
+            && matches!(&resolved.left, Type::Parameter(name)
+                if self.type_param_satisfies_bound(name, BuiltinBound::Ordered));
+        let checks_numeric = !ordered_parameter
+            && !is_string_like(&resolved.left)
+            && !is_string_like(&resolved.right);
+        let left_ok = !checks_numeric
+            || self.check_numeric_operand(operator, left_operand_ty, &operands.left.span);
+        let right_ok = !checks_numeric
+            || resolved.identical
+            || self.check_numeric_operand(operator, right_operand_ty, &operands.right.span);
+
+        if left_ok && right_ok {
+            self.unify_binary_operands(operator, left_operand_ty, right_operand_ty, &span);
+        }
+        (left_operand_ty.clone(), None)
+    }
+
+    fn infer_arithmetic_type(
+        &mut self,
+        operator: &BinaryOperator,
+        operands: &BinaryOperands<'_>,
+        resolved: &ResolvedOperands,
+        span: Span,
+    ) -> (Type, Option<OperandConversion>) {
+        if matches!(operator, Remainder)
+            && let Some(family) = [&resolved.left, &resolved.right]
+                .into_iter()
+                .filter_map(|ty| self.store.underlying_numeric_type(ty)?.numeric_family())
+                .find(|family| !family.is_integer())
+        {
+            self.sink.push(diagnostics::infer::modulo_not_supported(
+                family == NumericFamily::Complex,
+                span,
+            ));
+        }
+
+        if let Some(result) =
+            self.try_operation_with_numeric_alias(operator, &resolved.left, &resolved.right, &span)
+        {
+            return result;
+        }
+        if let Some((float_ty, coefficient)) =
+            scaled_imaginary(operator, operands, &resolved.left, &resolved.right)
+        {
+            self.check_float_literal_overflow(coefficient, &float_ty, span);
+            let kind = if float_ty.is_simple(SimpleKind::Float32) {
+                SimpleKind::Complex64
+            } else {
+                SimpleKind::Complex128
+            };
+            return (Type::Simple(kind), None);
+        }
+        let left_ok = self.check_numeric_operand(operator, operands.left.ty, &operands.left.span);
+        let right_ok = if resolved.identical {
+            left_ok
+        } else {
+            self.check_numeric_operand(operator, operands.right.ty, &operands.right.span)
+        };
+        if left_ok && right_ok {
+            self.unify_binary_operands(operator, operands.left.ty, operands.right.ty, &span);
+        }
+        (operands.left.ty.clone(), None)
+    }
+
+    fn infer_bitwise_type(
+        &mut self,
+        operator: &BinaryOperator,
+        operands: &BinaryOperands<'_>,
+        resolved: &ResolvedOperands,
+        span: Span,
+    ) -> (Type, Option<OperandConversion>) {
+        if let Some(result) =
+            self.try_operation_with_numeric_alias(operator, &resolved.left, &resolved.right, &span)
+        {
+            return result;
+        }
+        let left_ok = self.check_integer_operand(operator, operands.left.ty, &operands.left.span);
+        let right_ok = if resolved.identical {
+            left_ok
+        } else {
+            self.check_integer_operand(operator, operands.right.ty, &operands.right.span)
+        };
+        if left_ok && right_ok {
+            self.unify_binary_operands(operator, operands.left.ty, operands.right.ty, &span);
+        }
+        (operands.left.ty.clone(), None)
     }
 
     fn unify_binary_operands(

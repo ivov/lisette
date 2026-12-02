@@ -272,51 +272,24 @@ impl InferCtx<'_> {
             spread,
             span,
         } = literal;
-        let ResolvedStruct {
-            qualified_name,
-            ty: struct_ty,
-            fields: struct_fields,
-            alias_underlying,
-        } = target;
+        let qualified_name = &target.qualified_name;
+        let struct_fields = &target.fields;
         let store = self.store;
-        let (struct_call_ty, map) = self.instantiate(&struct_ty);
-        let via_alias = alias_underlying.is_some();
-
-        if let Some(underlying) = alias_underlying {
-            self.unify(&struct_call_ty, &underlying, &span);
-        }
-
-        let peeled_expected = self.unaliased_resolved(expected_ty);
-        if relate::same_definition(&peeled_expected, &struct_call_ty)
-            && !store.contains_unknown(&peeled_expected)
-        {
-            let _ = self.unify_speculatively(|this| {
-                this.try_unify(&peeled_expected, &struct_call_ty, &span)
-            });
-        }
+        let (struct_call_ty, map) = self.instantiate_struct_target(&target, expected_ty, span);
+        let via_alias = target.alias_underlying.is_some();
 
         let new_spread = self.infer_struct_spread(spread, &struct_call_ty);
 
         let struct_package = store
-            .package_for_qualified_name(&qualified_name)
-            .unwrap_or(&qualified_name);
+            .package_for_qualified_name(qualified_name)
+            .unwrap_or(qualified_name);
         let is_cross_package = struct_package != self.cursor.package_id()
             || struct_name
                 .split_once('.')
                 .is_some_and(|(prefix, _)| self.imports.namespace(prefix).is_some());
-        let is_go_imported = is_go_import(&qualified_name);
-
-        let denies_zero = is_go_imported
-            && !matches!(new_spread, StructSpread::From(_))
-            && store
-                .get_definition(&qualified_name)
-                .is_some_and(|def| zero::go_struct_denies_zero(def, &struct_fields));
-        if denies_zero {
-            self.sink.push(diagnostics::infer::hidden_state_no_zero(
-                &struct_call_ty,
-                span,
-            ));
-        }
+        let is_go_imported = is_go_import(qualified_name);
+        let denies_zero =
+            self.report_go_struct_without_zero(&target, &new_spread, &struct_call_ty, span);
 
         let declared = index_by_name(struct_fields.as_slice(), |f| f.name.as_str());
         let (new_field_assignments, matched_fields) = self.infer_literal_fields(
@@ -347,12 +320,9 @@ impl InferCtx<'_> {
         if let StructSpread::Autofill { span: spread_span } = &new_spread
             && !denies_zero
         {
-            self.check_autofill_fields(
+            self.check_struct_autofill_fields(
+                &target,
                 &struct_name,
-                struct_fields
-                    .iter()
-                    .filter(|f| !(is_go_imported && zero::is_hidden_embed_field(f)))
-                    .map(|f| (&f.name, &f.ty)),
                 &matched_fields,
                 &map,
                 *spread_span,
@@ -363,48 +333,22 @@ impl InferCtx<'_> {
             && is_cross_package
             && !is_go_imported
         {
-            let owning_package = store
-                .package_for_qualified_name(&qualified_name)
-                .unwrap_or(&qualified_name);
-            if let Some(field) = struct_fields.iter().find(|field| {
-                !matched_fields.contains(&field.name) && !field.visibility.is_public()
-            }) {
-                let diag = match &new_spread {
-                    StructSpread::Autofill { .. } => diagnostics::infer::private_field_in_autofill(
-                        &field.name,
-                        &struct_name,
-                        owning_package,
-                        spread_span,
-                    ),
-                    _ => diagnostics::infer::private_field_in_spread(
-                        &field.name,
-                        &struct_name,
-                        owning_package,
-                        spread_span,
-                    ),
-                };
-                self.sink.push(diag);
-            }
+            self.report_private_spread_field(
+                &target,
+                &struct_name,
+                &matched_fields,
+                &new_spread,
+                spread_span,
+            );
         }
 
-        self.mark_writable_initializer_uses(
-            struct_fields
-                .iter()
-                .filter(|f| self.store.demotion_changes(&f.ty))
-                .map(|f| &f.name),
-            &new_field_assignments,
-        );
-
-        let grant = self.construction_grant(
-            struct_fields.iter().map(|f| (&f.name, &f.ty)),
+        let struct_call_ty = self.grant_struct_construction(
+            struct_fields,
             &new_field_assignments,
             &new_spread,
+            struct_call_ty,
+            span,
         );
-        let struct_call_ty = if self.apply_construction_grant(span, grant) {
-            struct_call_ty.make_writable()
-        } else {
-            struct_call_ty
-        };
 
         let final_expected = self.unaliased_resolved(expected_ty);
         self.unify(&final_expected, &struct_call_ty, &span);
@@ -428,6 +372,137 @@ impl InferCtx<'_> {
             spread: new_spread,
             ty: struct_call_ty,
             span,
+        }
+    }
+
+    fn instantiate_struct_target(
+        &mut self,
+        target: &ResolvedStruct,
+        expected_ty: &Type,
+        span: Span,
+    ) -> (Type, SubstitutionMap) {
+        let (struct_call_ty, map) = self.instantiate(&target.ty);
+
+        if let Some(underlying) = &target.alias_underlying {
+            self.unify(&struct_call_ty, underlying, &span);
+        }
+
+        let peeled_expected = self.unaliased_resolved(expected_ty);
+        if relate::same_definition(&peeled_expected, &struct_call_ty)
+            && !self.store.contains_unknown(&peeled_expected)
+        {
+            let _ = self.unify_speculatively(|this| {
+                this.try_unify(&peeled_expected, &struct_call_ty, &span)
+            });
+        }
+        (struct_call_ty, map)
+    }
+
+    fn report_go_struct_without_zero(
+        &mut self,
+        target: &ResolvedStruct,
+        spread: &StructSpread,
+        struct_call_ty: &Type,
+        span: Span,
+    ) -> bool {
+        let denies_zero = is_go_import(&target.qualified_name)
+            && !matches!(spread, StructSpread::From(_))
+            && self
+                .store
+                .get_definition(&target.qualified_name)
+                .is_some_and(|def| zero::go_struct_denies_zero(def, &target.fields));
+        if denies_zero {
+            self.sink.push(diagnostics::infer::hidden_state_no_zero(
+                struct_call_ty,
+                span,
+            ));
+        }
+        denies_zero
+    }
+
+    fn check_struct_autofill_fields(
+        &mut self,
+        target: &ResolvedStruct,
+        struct_name: &str,
+        matched_fields: &FxHashSet<EcoString>,
+        map: &SubstitutionMap,
+        spread_span: Span,
+    ) {
+        let is_go_imported = is_go_import(&target.qualified_name);
+        self.check_autofill_fields(
+            struct_name,
+            target
+                .fields
+                .iter()
+                .filter(|f| !(is_go_imported && zero::is_hidden_embed_field(f)))
+                .map(|f| (&f.name, &f.ty)),
+            matched_fields,
+            map,
+            spread_span,
+        );
+    }
+
+    fn report_private_spread_field(
+        &mut self,
+        target: &ResolvedStruct,
+        struct_name: &str,
+        matched_fields: &FxHashSet<EcoString>,
+        spread: &StructSpread,
+        spread_span: Span,
+    ) {
+        let owning_package = self
+            .store
+            .package_for_qualified_name(&target.qualified_name)
+            .unwrap_or(&target.qualified_name);
+        let Some(field) = target
+            .fields
+            .iter()
+            .find(|field| !matched_fields.contains(&field.name) && !field.visibility.is_public())
+        else {
+            return;
+        };
+        let diag = match spread {
+            StructSpread::Autofill { .. } => diagnostics::infer::private_field_in_autofill(
+                &field.name,
+                struct_name,
+                owning_package,
+                spread_span,
+            ),
+            _ => diagnostics::infer::private_field_in_spread(
+                &field.name,
+                struct_name,
+                owning_package,
+                spread_span,
+            ),
+        };
+        self.sink.push(diag);
+    }
+
+    fn grant_struct_construction(
+        &mut self,
+        struct_fields: &StructFields,
+        assignments: &[StructFieldAssignment],
+        spread: &StructSpread,
+        struct_call_ty: Type,
+        span: Span,
+    ) -> Type {
+        self.mark_writable_initializer_uses(
+            struct_fields
+                .iter()
+                .filter(|f| self.store.demotion_changes(&f.ty))
+                .map(|f| &f.name),
+            assignments,
+        );
+
+        let grant = self.construction_grant(
+            struct_fields.iter().map(|f| (&f.name, &f.ty)),
+            assignments,
+            spread,
+        );
+        if self.apply_construction_grant(span, grant) {
+            struct_call_ty.make_writable()
+        } else {
+            struct_call_ty
         }
     }
 

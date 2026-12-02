@@ -1,6 +1,11 @@
 use crate::infer::core::context::InferCtx;
+use crate::model::store::Store;
 use crate::task::EnvResolve;
-use syntax::ast::{BindingKind, Pattern, RecordPatternResolution, Span, StructFieldPattern};
+use syntax::EcoString;
+use syntax::ast::{
+    BindingKind, Pattern, RecordPatternResolution, Span, StructFieldDefinition, StructFieldPattern,
+    StructFields,
+};
 use syntax::program::{Definition, DefinitionBody, FieldKey};
 use syntax::types::{Type, substitute};
 
@@ -114,6 +119,46 @@ impl InferCtx<'_> {
         inferred
     }
 
+    fn lookup_struct_pattern_definition<'s>(
+        &self,
+        store: &'s Store,
+        identifier: &str,
+    ) -> Option<(EcoString, &'s Type, &'s StructFields)> {
+        let qualified_name = self.lookup_qualified_name(store, identifier)?;
+        let qualified_name = store
+            .unaliased_name(&qualified_name)
+            .map_or(qualified_name, Into::into);
+        let Definition {
+            ty,
+            body: DefinitionBody::Struct { fields, .. },
+            ..
+        } = store.get_definition(&qualified_name)?
+        else {
+            return None;
+        };
+        Some((qualified_name, ty, fields))
+    }
+
+    fn check_private_pattern_field(
+        &mut self,
+        field: &StructFieldPattern,
+        definition: &StructFieldDefinition,
+        qualified_name: &str,
+    ) {
+        let struct_package = self
+            .store
+            .package_for_qualified_name(qualified_name)
+            .unwrap_or(qualified_name);
+        if struct_package != self.cursor.package_id() && !definition.visibility.is_public() {
+            self.sink.push(diagnostics::infer::private_field_access(
+                &field.name,
+                qualified_name,
+                struct_package,
+                field.value.get_span(),
+            ));
+        }
+    }
+
     pub(super) fn infer_struct_pattern(
         &mut self,
         pattern: Pattern,
@@ -142,31 +187,8 @@ impl InferCtx<'_> {
             return result;
         }
 
-        let Some(qualified_name) = self.lookup_qualified_name(store, identifier) else {
-            return self
-                .try_infer_enum_struct_variant(&pattern, &expected_ty, kind)
-                .unwrap_or_else(|| {
-                    self.reject_unresolved_struct_pattern(
-                        identifier,
-                        fields,
-                        Some(&expected_ty),
-                        span,
-                        kind,
-                    )
-                });
-        };
-        let qualified_name = store
-            .unaliased_name(&qualified_name)
-            .map_or(qualified_name, Into::into);
-        let Some(Definition {
-            ty: struct_forall_ty,
-            body:
-                DefinitionBody::Struct {
-                    fields: struct_fields,
-                    ..
-                },
-            ..
-        }) = store.get_definition(&qualified_name)
+        let Some((qualified_name, struct_forall_ty, struct_fields)) =
+            self.lookup_struct_pattern_definition(store, identifier)
         else {
             return self
                 .try_infer_enum_struct_variant(&pattern, &expected_ty, kind)
@@ -196,11 +218,6 @@ impl InferCtx<'_> {
             _ => None,
         };
 
-        let struct_package = store
-            .package_for_qualified_name(&qualified_name)
-            .unwrap_or(&qualified_name);
-        let is_cross_package = struct_package != self.cursor.package_id();
-
         let available: Vec<String> = struct_fields.iter().map(|f| f.name.to_string()).collect();
 
         let new_fields = self.infer_record_pattern_fields(
@@ -212,14 +229,7 @@ impl InferCtx<'_> {
                 let definition = struct_fields
                     .iter()
                     .find(|declared| declared.name == field.name)?;
-                if is_cross_package && !definition.visibility.is_public() {
-                    this.sink.push(diagnostics::infer::private_field_access(
-                        &field.name,
-                        &qualified_name,
-                        struct_package,
-                        field.value.get_span(),
-                    ));
-                }
+                this.check_private_pattern_field(field, definition, &qualified_name);
                 this.facts.add_usage(field.name_span, definition.name_span);
                 this.record_field_selection(
                     FieldKey::Pattern(field.name_span),
@@ -242,11 +252,11 @@ impl InferCtx<'_> {
         );
 
         let resolved_ty = struct_ty.resolve_in(&self.env);
-        let resolution = match &resolved_ty {
-            Type::Nominal { id, .. } => RecordPatternResolution::Struct {
-                struct_name: id.into(),
-            },
-            _ => return self.reject_pattern(span),
+        let Type::Nominal { id, .. } = &resolved_ty else {
+            return self.reject_pattern(span);
+        };
+        let resolution = RecordPatternResolution::Struct {
+            struct_name: id.into(),
         };
 
         Pattern::Struct {

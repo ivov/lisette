@@ -116,31 +116,43 @@ impl InferCtx<'_> {
                 Ok(())
             }
 
+            _ => self.unify_concrete_types(&r1, &r2, span),
+        }
+    }
+
+    fn unify_concrete_types(
+        &mut self,
+        r1: &Type,
+        r2: &Type,
+        span: &Span,
+    ) -> Result<(), UnifyError> {
+        let store = self.store;
+        match (r1, r2) {
             (Type::Parameter(name1), Type::Parameter(name2)) if name1 == name2 => Ok(()),
 
             (Type::ImportNamespace(m1), Type::ImportNamespace(m2)) if m1 == m2 => Ok(()),
 
-            (Type::Simple(_), Type::Simple(_)) if relate::identical(store, &r1, &r2) => Ok(()),
+            (Type::Simple(_), Type::Simple(_)) if relate::identical(store, r1, r2) => Ok(()),
 
             (Nominal { id, .. }, other)
                 if other.is_structural_alias_body()
-                    && let Some(u) = store.underlying_type(&r1) =>
+                    && let Some(u) = store.underlying_type(r1) =>
             {
                 if self.newtype_differs_from(id, other) {
                     Err(UnifyError::TypeMismatch)
                 } else {
-                    self.try_unify(&u, &r2, span)
+                    self.try_unify(&u, r2, span)
                 }
             }
 
             (other, Nominal { id, .. })
                 if other.is_structural_alias_body()
-                    && let Some(u) = store.underlying_type(&r2) =>
+                    && let Some(u) = store.underlying_type(r2) =>
             {
                 if self.newtype_differs_from(id, other) {
                     Err(UnifyError::TypeMismatch)
                 } else {
-                    self.try_unify(&r1, &u, span)
+                    self.try_unify(r1, &u, span)
                 }
             }
 
@@ -156,27 +168,12 @@ impl InferCtx<'_> {
                     writable: w2,
                 },
             ) if k1 == k2 && a1.len() == a2.len() => {
-                let a1 = a1.clone();
-                let a2 = a2.clone();
-                let expected_writable = match self.check_writability(*w1, *w2) {
-                    Ok(expected_writable) => expected_writable,
-                    Err(error) => {
-                        let _ = self.in_invariant_position(|this| {
-                            this.unify_pairs(a1.iter().zip(a2.iter()), span)
-                        });
-                        return Err(error);
-                    }
-                };
-                self.in_invariant_position(|this| {
-                    this.in_writability_invariant(expected_writable, |this| {
-                        this.unify_pairs(a1.iter().zip(a2.iter()), span)
-                    })
-                })
+                self.unify_compound_args(a1, *w1, a2, *w2, span)
             }
 
-            (Nominal { .. }, Nominal { .. }) => self.unify_nominals(&r1, &r2, span),
+            (Nominal { .. }, Nominal { .. }) => self.unify_nominals(r1, r2, span),
 
-            (Function(_), Function(_)) => self.unify_functions(&r1, &r2, span),
+            (Function(_), Function(_)) => self.unify_functions(r1, r2, span),
 
             (Type::Tuple(elems1), Type::Tuple(elems2)) => {
                 if elems1.len() != elems2.len() {
@@ -222,21 +219,44 @@ impl InferCtx<'_> {
             ) => self.try_satisfy_interface(actual, interface_ty, span),
 
             (Nominal { id, .. }, Function(_))
-                if let Some(u) = store.underlying_type(&r1)
-                    && !self.newtype_differs_from(id, &r2) =>
+                if let Some(u) = store.underlying_type(r1)
+                    && !self.newtype_differs_from(id, r2) =>
             {
-                self.try_unify(&u, &r2, span)
+                self.try_unify(&u, r2, span)
             }
 
             (Function(_), Nominal { id, .. })
-                if let Some(u) = store.underlying_type(&r2)
-                    && !self.newtype_differs_from(id, &r1) =>
+                if let Some(u) = store.underlying_type(r2)
+                    && !self.newtype_differs_from(id, r1) =>
             {
-                self.try_unify(&r1, &u, span)
+                self.try_unify(r1, &u, span)
             }
 
             _ => Err(UnifyError::TypeMismatch),
         }
+    }
+
+    fn unify_compound_args(
+        &mut self,
+        a1: &[Type],
+        w1: bool,
+        a2: &[Type],
+        w2: bool,
+        span: &Span,
+    ) -> Result<(), UnifyError> {
+        let expected_writable = match self.check_writability(w1, w2) {
+            Ok(expected_writable) => expected_writable,
+            Err(error) => {
+                let _ = self
+                    .in_invariant_position(|this| this.unify_pairs(a1.iter().zip(a2.iter()), span));
+                return Err(error);
+            }
+        };
+        self.in_invariant_position(|this| {
+            this.in_writability_invariant(expected_writable, |this| {
+                this.unify_pairs(a1.iter().zip(a2.iter()), span)
+            })
+        })
     }
 
     fn newtype_differs_from(&self, id: &str, other: &Type) -> bool {

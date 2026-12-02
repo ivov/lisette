@@ -1,5 +1,6 @@
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::task::{EnvResolve, resolved_generic_bounds};
+use syntax::EcoString;
 use syntax::ast::{Annotation, Binding, BindingKind, Expression, Pattern, Span};
 use syntax::types::{CompoundKind, FunctionParameter, Type};
 
@@ -27,6 +28,18 @@ impl InferCtx<'_> {
                 self.facts.mark_used(id);
             }
         }
+    }
+
+    fn enter_test_context(&mut self, is_test: bool, name: &EcoString, params: &[Binding]) {
+        if is_test {
+            self.scopes.set_test_fn_name(name.clone());
+        } else if params
+            .iter()
+            .any(|param| self.param_provides_test_context(param))
+        {
+            self.scopes.mark_test_context();
+        }
+        self.mark_test_context_params_used(params);
     }
 
     pub(super) fn infer_function(
@@ -74,15 +87,7 @@ impl InferCtx<'_> {
             let params = normalize_test_params(params, is_test);
             let new_params = this.infer_function_params(params, expected_params, true);
 
-            if is_test {
-                this.scopes.set_test_fn_name(name.clone());
-            } else if new_params
-                .iter()
-                .any(|param| this.param_provides_test_context(param))
-            {
-                this.scopes.mark_test_context();
-            }
-            this.mark_test_context_params_used(&new_params);
+            this.enter_test_context(is_test, &name, &new_params);
 
             let unit_ty = Type::unit();
             let return_ty =

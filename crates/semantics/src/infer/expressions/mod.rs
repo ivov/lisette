@@ -77,6 +77,7 @@ impl InferCtx<'_> {
         inferred
     }
 
+    #[expect(clippy::too_many_lines)]
     pub(super) fn infer_expression_kind(
         &mut self,
         expression: Expression,

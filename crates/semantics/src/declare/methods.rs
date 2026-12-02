@@ -43,21 +43,50 @@ struct ResolvedImplReceiver {
     impl_bounds: Vec<Bound>,
 }
 
+fn static_method_definition(method: Method, receiver_ty: &Type) -> Definition {
+    let Method {
+        visibility,
+        ty,
+        name_span,
+        doc,
+        allowed_lints,
+        go_hints,
+        superseded_by,
+        ..
+    } = method;
+    Definition {
+        visibility,
+        ty,
+        name_span,
+        doc,
+        body: DefinitionBody::Value {
+            kind: ValueKind::Runtime,
+            allowed_lints,
+            go_hints,
+            go_name: None,
+            go_type_param_recipe: None,
+            go_type_terms: Vec::new(),
+            superseded_by,
+            impl_receiver: Some(receiver_ty.clone()),
+        },
+    }
+}
+
 impl Declarer<'_> {
-    fn try_declare_instance_method(
+    fn declare_instance_method(
         &mut self,
         store: &mut Store,
         receiver: &ImplReceiver<'_>,
         fn_name: &str,
         fn_name_span: Span,
         method: Method,
-    ) -> bool {
+    ) {
         let package = store
             .edit_package(receiver.package_id)
             .expect("current package must exist in store");
 
         let Some(definition) = package.definitions.get_mut(receiver.qualified_name) else {
-            return false;
+            return;
         };
 
         if let DefinitionBody::Struct { fields, .. } = &definition.body
@@ -86,8 +115,6 @@ impl Declarer<'_> {
         if let Some(methods) = definition.methods_mut() {
             methods.insert(fn_name.into(), method);
         }
-
-        true
     }
 
     fn check_duplicate_method(
@@ -399,57 +426,30 @@ impl Declarer<'_> {
             generics.is_empty(),
         );
 
-        let mut static_entry = None;
+        let method = Method {
+            source_name: fn_name.clone(),
+            ty: method_ty,
+            visibility: fn_visibility,
+            origin: MethodOrigin::Declared,
+            name_span: Some(*fn_name_span),
+            doc: fn_doc,
+            allowed_lints: extract_attribute_flags(fn_attrs, "allow"),
+            go_hints,
+            superseded_by: extract_go_superseded_by(fn_attrs),
+        };
         if is_instance_method {
-            let method = Method {
-                source_name: fn_name.clone(),
-                ty: method_ty.clone(),
-                visibility: fn_visibility,
-                origin: MethodOrigin::Declared,
-                name_span: Some(*fn_name_span),
-                doc: fn_doc.clone(),
-                allowed_lints: extract_attribute_flags(fn_attrs, "allow"),
-                go_hints: go_hints.clone(),
-                superseded_by: extract_go_superseded_by(fn_attrs),
-            };
-            if !self.try_declare_instance_method(
-                store,
-                receiver,
-                &method_key,
-                *fn_name_span,
-                method,
-            ) {
-                return None;
-            }
-        } else {
-            static_entry = Some((qualified_name, method_ty.clone()));
+            self.declare_instance_method(store, receiver, &method_key, *fn_name_span, method);
+            return None;
         }
 
-        if !is_instance_method {
-            let package = store
-                .edit_package(receiver.package_id)
-                .expect("current package must exist in store");
-            package.definitions.insert(
-                package_qualified_name,
-                Definition {
-                    visibility: fn_visibility,
-                    ty: method_ty,
-                    name_span: Some(*fn_name_span),
-                    doc: fn_doc,
-                    body: DefinitionBody::Value {
-                        kind: ValueKind::Runtime,
-                        allowed_lints: extract_attribute_flags(fn_attrs, "allow"),
-                        go_hints,
-                        go_name: None,
-                        go_type_param_recipe: None,
-                        go_type_terms: Vec::new(),
-                        superseded_by: extract_go_superseded_by(fn_attrs),
-                        impl_receiver: Some(receiver.receiver_ty.clone()),
-                    },
-                },
-            );
-        }
-
+        let static_entry = Some((qualified_name, method.ty.clone()));
+        let package = store
+            .edit_package(receiver.package_id)
+            .expect("current package must exist in store");
+        package.definitions.insert(
+            package_qualified_name,
+            static_method_definition(method, receiver.receiver_ty),
+        );
         static_entry
     }
 
@@ -489,70 +489,12 @@ impl Declarer<'_> {
             let methods = fn_expressions
                 .iter_mut()
                 .map(|fe| {
-                    let Expression::Function {
-                        attributes: fn_attrs,
-                        doc: fn_doc,
-                        name: method_name,
-                        name_span: method_name_span,
-                        generics: method_generics,
-                        params: method_params,
-                        return_annotation,
-                        span: method_span,
-                        ..
-                    } = fe
-                    else {
-                        unreachable!("interface item must be a function signature")
-                    };
-                    let fn_doc = fn_doc.clone();
-                    let fn_ty = this.convert_function_signature(
+                    this.declare_interface_method(
                         &*store,
-                        method_generics,
-                        method_params,
-                        return_annotation,
-                        method_span,
-                    );
-                    let fn_ty = match &fn_ty {
-                        Type::Forall { body, .. } => body.as_ref().clone(),
-                        _ => fn_ty,
-                    };
-
-                    let self_receiver_span = method_params.first().and_then(|p| match &p.pattern {
-                        Pattern::Identifier {
-                            identifier, span, ..
-                        } if identifier == "self" => Some(*span),
-                        _ => None,
-                    });
-                    if let Some(self_span) = self_receiver_span {
-                        self_receiver_spans.push(self_span);
-                    }
-                    let fn_ty = if self_receiver_span.is_some() {
-                        match fn_ty {
-                            Type::Function(f) => f.without_receiver(),
-                            other => other,
-                        }
-                    } else {
-                        fn_ty
-                    };
-
-                    let go_hints = extract_go_hints(fn_attrs);
-                    let key = if go_hints.contains(&GoHint::Unexported) {
-                        super::seal_method_key(fn_attrs, &package_id, method_name)
-                    } else {
-                        method_name.clone()
-                    };
-                    (
-                        key,
-                        Method {
-                            source_name: method_name.clone(),
-                            ty: fn_ty,
-                            visibility,
-                            origin: MethodOrigin::Declared,
-                            name_span: Some(*method_name_span),
-                            doc: fn_doc,
-                            allowed_lints: extract_attribute_flags(fn_attrs, "allow"),
-                            go_hints,
-                            superseded_by: extract_go_superseded_by(fn_attrs),
-                        },
+                        fe,
+                        &package_id,
+                        visibility,
+                        &mut self_receiver_spans,
                     )
                 })
                 .collect();
@@ -598,6 +540,81 @@ impl Declarer<'_> {
         if inserted {
             self.check_interface_embedding(&*store, &qualified_name, interface_name, name_span);
         }
+    }
+
+    fn declare_interface_method(
+        &mut self,
+        store: &Store,
+        function: &mut Expression,
+        package_id: &str,
+        visibility: Visibility,
+        self_receiver_spans: &mut Vec<Span>,
+    ) -> (EcoString, Method) {
+        let Expression::Function {
+            attributes: fn_attrs,
+            doc: fn_doc,
+            name: method_name,
+            name_span: method_name_span,
+            generics: method_generics,
+            params: method_params,
+            return_annotation,
+            span: method_span,
+            ..
+        } = function
+        else {
+            unreachable!("interface item must be a function signature")
+        };
+        let fn_doc = fn_doc.clone();
+        let fn_ty = self.convert_function_signature(
+            store,
+            method_generics,
+            method_params,
+            return_annotation,
+            method_span,
+        );
+        let fn_ty = match &fn_ty {
+            Type::Forall { body, .. } => body.as_ref().clone(),
+            _ => fn_ty,
+        };
+
+        let self_receiver_span = method_params.first().and_then(|p| match &p.pattern {
+            Pattern::Identifier {
+                identifier, span, ..
+            } if identifier == "self" => Some(*span),
+            _ => None,
+        });
+        if let Some(self_span) = self_receiver_span {
+            self_receiver_spans.push(self_span);
+        }
+        let fn_ty = if self_receiver_span.is_some() {
+            match fn_ty {
+                Type::Function(f) => f.without_receiver(),
+                other => other,
+            }
+        } else {
+            fn_ty
+        };
+
+        let go_hints = extract_go_hints(fn_attrs);
+        let key = if go_hints.contains(&GoHint::Unexported) {
+            super::seal_method_key(fn_attrs, package_id, method_name)
+        } else {
+            method_name.clone()
+        };
+        (
+            key,
+            Method {
+                source_name: method_name.clone(),
+                ty: fn_ty,
+                visibility,
+                origin: MethodOrigin::Declared,
+                name_span: Some(*method_name_span),
+                doc: fn_doc,
+                allowed_lints: extract_attribute_flags(fn_attrs, "allow"),
+                go_hints,
+                superseded_by: extract_go_superseded_by(fn_attrs),
+            },
+        )
     }
 
     fn check_interface_embedding(

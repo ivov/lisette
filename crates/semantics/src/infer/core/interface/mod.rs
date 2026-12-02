@@ -235,6 +235,24 @@ impl InferCtx<'_> {
             return Err(violations);
         }
 
+        self.report_interface_not_implemented(
+            ty,
+            interface_qualified_id,
+            &violations,
+            builtin_receiver,
+            span,
+        );
+        Err(violations)
+    }
+
+    fn report_interface_not_implemented(
+        &mut self,
+        ty: &Type,
+        interface_qualified_id: &Symbol,
+        violations: &[InterfaceViolation],
+        builtin_receiver: bool,
+        span: &Span,
+    ) {
         let resolved = ty.resolve_in(&self.env);
         if let Some(sealed) = violations.iter().find(|v| {
             v.methods
@@ -255,7 +273,7 @@ impl InferCtx<'_> {
                     resolved.get_qualified_id().is_some_and(is_go_import),
                     *span,
                 ));
-            return Err(violations);
+            return;
         }
         let wrapper = if resolved.is_result() {
             Some(diagnostics::infer::WrapperKind::Result)
@@ -287,7 +305,7 @@ impl InferCtx<'_> {
                 &type_name,
                 *span,
             )
-        } else if blocked_by_type_parameter_permission(&violations) {
+        } else if blocked_by_type_parameter_permission(violations) {
             diagnostics::infer::unsupported_generic_go_interface(
                 unqualified_name(interface_qualified_id),
                 &type_name,
@@ -301,13 +319,12 @@ impl InferCtx<'_> {
             diagnostics::infer::interface_not_implemented(
                 unqualified_name(interface_qualified_id),
                 &type_name,
-                &violations,
+                violations,
                 foreign_package,
                 *span,
             )
         };
         self.sink.push(diagnostic);
-        Err(violations)
     }
 
     fn has_conflicting_requirements(&self, requirements: &[InterfaceRequirement]) -> bool {

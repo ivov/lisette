@@ -94,20 +94,7 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
     for (key, selection) in field_selections {
         bodies.insert_field_selection(key, selection);
     }
-    let mut equalities = Vec::new();
-    for item in items {
-        equality::select_equalities(
-            ctx.store,
-            ctx.cursor.package_id(),
-            bodies.records(),
-            item,
-            &mut equalities,
-        );
-    }
-    for (expression, recipe) in equalities {
-        ctx.facts.add_selected_equality(expression, recipe.clone());
-        bodies.insert_equality(expression, recipe);
-    }
+    record_selected_equalities(ctx, items, &mut bodies);
     for (key, callee) in bodies.records().callees() {
         ctx.facts
             .add_selected_operation(key.expression(), callee.operation.clone());
@@ -131,6 +118,32 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
             ctx.facts.merge_checked_bodies(bodies);
         }
     }
+    report_uninferred_values(ctx, uninferred);
+    report_value_use_failures(ctx, mismatches, failures);
+}
+
+fn record_selected_equalities(
+    ctx: &mut InferCtx<'_>,
+    items: &[Expression],
+    bodies: &mut CheckedBodiesBuilder,
+) {
+    let mut equalities = Vec::new();
+    for item in items {
+        equality::select_equalities(
+            ctx.store,
+            ctx.cursor.package_id(),
+            bodies.records(),
+            item,
+            &mut equalities,
+        );
+    }
+    for (expression, recipe) in equalities {
+        ctx.facts.add_selected_equality(expression, recipe.clone());
+        bodies.insert_equality(expression, recipe);
+    }
+}
+
+fn report_uninferred_values(ctx: &mut InferCtx<'_>, uninferred: Vec<Uninferred>) {
     let mut reported_variables = if uninferred.is_empty() {
         FxHashSet::default()
     } else {
@@ -148,6 +161,13 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
             UninferredKind::Value => diagnostics::infer::type_must_be_known(value.span),
         });
     }
+}
+
+fn report_value_use_failures(
+    ctx: &mut InferCtx<'_>,
+    mismatches: Vec<Mismatch>,
+    failures: Vec<(Span, &'static str)>,
+) {
     for mismatch in mismatches {
         let expected = mismatch.slot.to_string();
         let found = mismatch.source.to_string();

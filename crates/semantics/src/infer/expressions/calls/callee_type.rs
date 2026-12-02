@@ -192,31 +192,12 @@ impl InferCtx<'_> {
         }
 
         if let Expression::DotAccess { expression, .. } = callee_expression {
-            let receiver_ty = expression.get_type().resolve_in(&self.env);
-
-            let callee_params = callee_expression
-                .get_type()
-                .resolve_in(&self.env)
-                .param_count();
-            let instantiated_params = instantiated.param_count();
-            let has_receiver = instantiated_params > callee_params;
-
-            if has_receiver
-                && let Type::Function(ref mut f) = instantiated
-                && !f.params.is_empty()
-            {
-                let f = Arc::make_mut(f);
-                let receiver_param = f.remove_receiver();
-                let receiver_ty_stripped = receiver_ty.strip_refs();
-                let receiver_target = if receiver_param.is_ref() && !receiver_ty.is_ref() {
-                    receiver_param.inner()
-                } else {
-                    Some(receiver_param)
-                };
-                if let Some(receiver_target) = receiver_target {
-                    self.unify(&receiver_target, &receiver_ty_stripped, span);
-                }
-            }
+            self.unify_explicit_callee_receiver(
+                expression,
+                callee_expression,
+                &mut instantiated,
+                span,
+            );
         }
 
         let callee_ty = callee_expression.get_type();
@@ -226,6 +207,40 @@ impl InferCtx<'_> {
         self.unify(&instantiated, &callee_ty, span);
 
         (instantiated, CallTypeArguments::resolved(resolved_args))
+    }
+
+    fn unify_explicit_callee_receiver(
+        &mut self,
+        receiver: &Expression,
+        callee_expression: &Expression,
+        instantiated: &mut Type,
+        span: &Span,
+    ) {
+        let receiver_ty = receiver.get_type().resolve_in(&self.env);
+
+        let callee_params = callee_expression
+            .get_type()
+            .resolve_in(&self.env)
+            .param_count();
+        let instantiated_params = instantiated.param_count();
+        let has_receiver = instantiated_params > callee_params;
+
+        if has_receiver
+            && let Type::Function(f) = instantiated
+            && !f.params.is_empty()
+        {
+            let f = Arc::make_mut(f);
+            let receiver_param = f.remove_receiver();
+            let receiver_ty_stripped = receiver_ty.strip_refs();
+            let receiver_target = if receiver_param.is_ref() && !receiver_ty.is_ref() {
+                receiver_param.inner()
+            } else {
+                Some(receiver_param)
+            };
+            if let Some(receiver_target) = receiver_target {
+                self.unify(&receiver_target, &receiver_ty_stripped, span);
+            }
+        }
     }
 
     pub(super) fn infer_call_signature(

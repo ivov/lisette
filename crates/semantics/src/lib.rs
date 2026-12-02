@@ -1,3 +1,5 @@
+#![deny(clippy::too_many_lines)]
+
 mod declare;
 mod driver;
 mod infer;

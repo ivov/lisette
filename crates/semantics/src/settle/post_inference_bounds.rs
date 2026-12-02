@@ -78,31 +78,7 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
             continue;
         }
         if let Type::Parameter(parameter) = &argument {
-            let available = obligation
-                .available_bounds
-                .iter()
-                .find(|(name, _)| name == parameter)
-                .map_or(&[][..], |(_, bounds)| bounds.as_slice());
-            if !available.iter().any(Type::contains_error)
-                && !bound_implied(store, available, &required)
-            {
-                let required_name = bound_display_name(store, &required);
-                state.sink.push(match &obligation.origin {
-                    GenericBoundOrigin::Written { name, .. } => {
-                        diagnostics::infer::missing_transitive_bound(
-                            parameter,
-                            &required_name,
-                            name,
-                            obligation.span,
-                        )
-                    }
-                    _ => diagnostics::infer::missing_bound_on_param(
-                        parameter,
-                        &required_name,
-                        obligation.span,
-                    ),
-                });
-            }
+            check_parameter_bound(state, store, &obligation, parameter, &required);
             continue;
         }
 
@@ -155,6 +131,38 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
 
     for obligation in unresolved {
         state.facts.add_generic_bound_obligation(obligation);
+    }
+}
+
+fn check_parameter_bound(
+    state: &mut TaskState,
+    store: &Store,
+    obligation: &GenericBoundObligation,
+    parameter: &str,
+    required: &Type,
+) {
+    let available = obligation
+        .available_bounds
+        .iter()
+        .find(|(name, _)| name == parameter)
+        .map_or(&[][..], |(_, bounds)| bounds.as_slice());
+    if !available.iter().any(Type::contains_error) && !bound_implied(store, available, required) {
+        let required_name = bound_display_name(store, required);
+        state.sink.push(match &obligation.origin {
+            GenericBoundOrigin::Written { name, .. } => {
+                diagnostics::infer::missing_transitive_bound(
+                    parameter,
+                    &required_name,
+                    name,
+                    obligation.span,
+                )
+            }
+            _ => diagnostics::infer::missing_bound_on_param(
+                parameter,
+                &required_name,
+                obligation.span,
+            ),
+        });
     }
 }
 

@@ -3,7 +3,7 @@ use crate::infer::core::context::bindings::{BindingMutFacts, LetMutFacts, LetMut
 use crate::task::EnvResolve;
 use diagnostics::infer::NeverLetExit;
 use syntax::EcoString;
-use syntax::ast::{Binding, BindingKind, Expression, IdentifierResolution, Literal, Span};
+use syntax::ast::{Binding, BindingKind, Expression, IdentifierResolution, Literal, Pattern, Span};
 use syntax::types::{Symbol, Type};
 
 use crate::infer::core::context::InferCtx;
@@ -175,32 +175,10 @@ impl InferCtx<'_> {
             self.new_type_var()
         };
 
-        let checkpoint = self.sink.checkpoint();
-        let whole_value_is_name = value.as_dotted_path().is_some();
-        let new_value = self.with_whole_let_value(whole_value_is_name, |state| {
-            state.with_value_context(|state| state.infer_expression_at(*value, &ty, Nesting::Value))
-        });
-        if new_value.get_type().resolve_in(&self.env).is_never()
-            && !self.sink.has_errors_since(&checkpoint)
-            && let Some((exit, exit_span)) = never_let_exit(&new_value)
-        {
-            self.sink
-                .push(diagnostics::infer::never_let_value(exit, exit_span));
-        }
+        let new_value = self.infer_let_value(*value, &ty);
 
         let new_mode = mode.map_else(|else_expression, else_span| {
-            let else_ty = self.new_type_var();
-            let new_else = self.infer_expression_at(else_expression, &else_ty, Nesting::Value);
-
-            let resolved_else_ty = else_ty.resolve_in(&self.env);
-            if new_else.diverges().is_none() && !resolved_else_ty.is_never() {
-                self.sink
-                    .push(diagnostics::infer::let_else_must_diverge(else_span));
-            }
-            let never_ty = Type::Never;
-            self.unify(&else_ty, &never_ty, &span);
-
-            new_else
+            self.infer_let_else(else_expression, else_span, &span)
         });
 
         let mut demoted_from_writable = false;
@@ -233,26 +211,9 @@ impl InferCtx<'_> {
             BindingKind::Let { mutable },
         );
 
-        if is_plain_identifier
-            && let Some(name) = inferred_pattern.get_identifier()
-            && let Some(binding_id) = self.scopes.lookup_binding_id(&name)
-        {
-            let mutability = if mutable || is_assert {
-                LetMutFix::NoFix
-            } else if demoted_from_writable {
-                LetMutFix::RestoreWriteWithMut
-            } else {
-                LetMutFix::AddMut
-            };
-            let source = self.value_source(new_value.unwrap_parens(), &name);
-            self.binding_mut_facts.insert(
-                binding_id,
-                BindingMutFacts::Let(LetMutFacts {
-                    mutability,
-                    source,
-                    annotated: has_annotation,
-                }),
-            );
+        if is_plain_identifier {
+            let mutability = let_mut_fix(mutable || is_assert, demoted_from_writable);
+            self.record_let_mut_facts(&inferred_pattern, &new_value, mutability, has_annotation);
         }
 
         let new_binding = Binding {
@@ -293,6 +254,76 @@ impl InferCtx<'_> {
             ty: Type::unit(),
             span,
         }
+    }
+
+    fn infer_let_value(&mut self, value: Expression, ty: &Type) -> Expression {
+        let checkpoint = self.sink.checkpoint();
+        let whole_value_is_name = value.as_dotted_path().is_some();
+        let new_value = self.with_whole_let_value(whole_value_is_name, |state| {
+            state.with_value_context(|state| state.infer_expression_at(value, ty, Nesting::Value))
+        });
+        if new_value.get_type().resolve_in(&self.env).is_never()
+            && !self.sink.has_errors_since(&checkpoint)
+            && let Some((exit, exit_span)) = never_let_exit(&new_value)
+        {
+            self.sink
+                .push(diagnostics::infer::never_let_value(exit, exit_span));
+        }
+        new_value
+    }
+
+    fn infer_let_else(
+        &mut self,
+        else_expression: Expression,
+        else_span: Span,
+        span: &Span,
+    ) -> Expression {
+        let else_ty = self.new_type_var();
+        let new_else = self.infer_expression_at(else_expression, &else_ty, Nesting::Value);
+
+        let resolved_else_ty = else_ty.resolve_in(&self.env);
+        if new_else.diverges().is_none() && !resolved_else_ty.is_never() {
+            self.sink
+                .push(diagnostics::infer::let_else_must_diverge(else_span));
+        }
+        let never_ty = Type::Never;
+        self.unify(&else_ty, &never_ty, span);
+
+        new_else
+    }
+
+    fn record_let_mut_facts(
+        &mut self,
+        pattern: &Pattern,
+        value: &Expression,
+        mutability: LetMutFix,
+        annotated: bool,
+    ) {
+        let Some(name) = pattern.get_identifier() else {
+            return;
+        };
+        let Some(binding_id) = self.scopes.lookup_binding_id(&name) else {
+            return;
+        };
+        let source = self.value_source(value.unwrap_parens(), &name);
+        self.binding_mut_facts.insert(
+            binding_id,
+            BindingMutFacts::Let(LetMutFacts {
+                mutability,
+                source,
+                annotated,
+            }),
+        );
+    }
+}
+
+fn let_mut_fix(has_mut_or_assert: bool, demoted_from_writable: bool) -> LetMutFix {
+    if has_mut_or_assert {
+        LetMutFix::NoFix
+    } else if demoted_from_writable {
+        LetMutFix::RestoreWriteWithMut
+    } else {
+        LetMutFix::AddMut
     }
 }
 
