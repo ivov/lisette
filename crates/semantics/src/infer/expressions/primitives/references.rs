@@ -101,7 +101,7 @@ impl InferCtx<'_> {
         let store = self.store;
         let operand_ty = self.new_type_var();
         let (operand, witnesses) = self.selecting_witnesses(|this| {
-            this.with_dot_access_base(false, |this| {
+            this.without_dot_access_base(|this| {
                 let operand = this.infer_expression_kind(operand, &operand_ty, true);
                 if let Type::Error(reported) = operand.get_type().resolve_in(&this.env) {
                     this.unify(&operand_ty, &Type::Error(reported), &operand.get_span());

@@ -302,12 +302,15 @@ impl<'a> InferCtx<'a> {
             .filter(|expectation| expectation.span == *span)
     }
 
-    pub(crate) fn with_dot_access_base<T>(
-        &mut self,
-        is_base: bool,
-        f: impl FnOnce(&mut Self) -> T,
-    ) -> T {
-        let previous = mem::replace(&mut self.traversal.dot_access_base, is_base);
+    pub(crate) fn with_dot_access_base<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let previous = mem::replace(&mut self.traversal.dot_access_base, true);
+        let result = f(self);
+        self.traversal.dot_access_base = previous;
+        result
+    }
+
+    pub(crate) fn without_dot_access_base<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let previous = mem::replace(&mut self.traversal.dot_access_base, false);
         let result = f(self);
         self.traversal.dot_access_base = previous;
         result

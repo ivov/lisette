@@ -91,7 +91,7 @@ impl InferCtx<'_> {
                     | Expression::Paren { .. }
             )
         {
-            return self.with_dot_access_base(false, |state| {
+            return self.without_dot_access_base(|state| {
                 state.infer_expression_kind(expression, expected_ty, is_subexpression)
             });
         }

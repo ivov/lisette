@@ -90,9 +90,7 @@ impl InferCtx<'_> {
                 self.finish_reference_recorded(checked, reference_span, &expression_ty)
             }
         } else {
-            self.with_dot_access_base(true, |state| {
-                state.infer_expression(*expression, &expression_ty)
-            })
+            self.with_dot_access_base(|state| state.infer_expression(*expression, &expression_ty))
         };
         let resolved_expression_ty =
             self.normalize_aliased_ref(expression_ty.resolve_in(&self.env));
