@@ -1,4 +1,3 @@
-mod alias;
 pub mod bounds;
 pub mod comparability;
 pub(crate) mod go_slot;

@@ -228,7 +228,7 @@ fn calls_free_function(source: &str, name: &str) -> bool {
 }
 
 #[test]
-fn only_types_alias_removes_aliases_in_semantics() {
+fn only_store_unalias_removes_aliases_in_semantics() {
     let semantics = concat!(env!("CARGO_MANIFEST_DIR"), "/../crates/semantics/src");
     let mut callers = BTreeSet::new();
     let mut pending = vec![PathBuf::from(semantics)];
@@ -253,12 +253,12 @@ fn only_types_alias_removes_aliases_in_semantics() {
         }
     }
 
-    let expected: BTreeSet<String> = ["types/alias.rs", "types/promotion/mod.rs"]
+    let expected: BTreeSet<String> = ["model/store/unalias.rs", "types/promotion/mod.rs"]
         .into_iter()
         .map(String::from)
         .collect();
     assert_eq!(
         callers, expected,
-        "semantics removes aliases only through `Store::unaliased` in `types::alias`, which gives an `Unaliased`"
+        "semantics removes aliases only through `Store::unaliased` in `model::store`, which gives an `Unaliased`"
     );
 }

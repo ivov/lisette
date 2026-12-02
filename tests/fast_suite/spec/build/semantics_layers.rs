@@ -1,5 +1,6 @@
 use super::package_namespace::source_files;
 use super::use_paths::{file_segments, referenced_paths, root_reexports};
+use std::collections::HashMap;
 
 const SEMANTICS_SOURCE: &str = "crates/semantics/src/";
 
@@ -14,12 +15,6 @@ const RANKS: [(&str, usize); 10] = [
     ("infer/expressions", 7),
     ("settle", 8),
     ("driver", 9),
-];
-
-const CONTEXT_HOMES: [(&str, &str); 3] = [
-    ("TaskState", "task"),
-    ("Declarer", "declare"),
-    ("InferCtx", "infer"),
 ];
 
 fn layer(segments: &[String]) -> Option<String> {
@@ -104,29 +99,59 @@ fn implemented_type(line: &str) -> Option<&str> {
     target[..path_end].rsplit("::").next()
 }
 
+fn defined_type(line: &str) -> Option<&str> {
+    let line = line.trim_start();
+    let rest = ["pub(crate) ", "pub(super) ", "pub "]
+        .iter()
+        .find_map(|visibility| line.strip_prefix(visibility))
+        .unwrap_or(line);
+    let rest = rest
+        .strip_prefix("struct ")
+        .or_else(|| rest.strip_prefix("enum "))?;
+    let end = rest
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+
 #[test]
-fn semantics_context_types_are_implemented_in_their_own_layer() {
+fn semantics_types_are_implemented_in_their_own_layer() {
+    let files = source_files("crates/semantics/src");
+    let mut homes: HashMap<String, Vec<String>> = HashMap::new();
+    for (path, text) in &files {
+        let Some(module) = file_segments(SEMANTICS_SOURCE, path).into_iter().next() else {
+            continue;
+        };
+        for name in text.lines().filter_map(defined_type) {
+            homes
+                .entry(name.to_string())
+                .or_default()
+                .push(module.clone());
+        }
+    }
     let mut failures = Vec::new();
-    for (path, text) in source_files("crates/semantics/src") {
-        let segments = file_segments(SEMANTICS_SOURCE, &path);
-        let Some(module) = segments.first() else {
+    for (path, text) in &files {
+        let Some(module) = file_segments(SEMANTICS_SOURCE, path).into_iter().next() else {
             continue;
         };
         for line in text.lines() {
             let Some(name) = implemented_type(line) else {
                 continue;
             };
-            let Some((_, home)) = CONTEXT_HOMES.iter().find(|(owner, _)| *owner == name) else {
+            let Some(owners) = homes.get(name) else {
                 continue;
             };
-            if module != home {
-                failures.push(format!("{path}: `impl {name}` belongs in `{home}`"));
+            if !owners.contains(&module) {
+                failures.push(format!(
+                    "{path}: `impl {name}` belongs in `{}`",
+                    owners.join("` or `")
+                ));
             }
         }
     }
     assert!(
         failures.is_empty(),
-        "each context type may have impl blocks only in its own layer:\n{}",
+        "each type may have impl blocks only in the layer that defines it:\n{}",
         failures.join("\n")
     );
 }

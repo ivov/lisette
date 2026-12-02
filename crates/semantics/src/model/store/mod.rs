@@ -18,6 +18,8 @@ use syntax::{EcoString, types};
 pub use crate::model::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
 pub use syntax::ENTRY_PACKAGE_ID;
 
+mod unalias;
+
 #[cfg(test)]
 mod clone_tests;
 #[cfg(test)]
