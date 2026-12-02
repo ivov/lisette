@@ -9,7 +9,7 @@ use syntax::ast::{BinaryOperator, Expression, Literal, Span, UnaryOperator};
 use syntax::constant::{self, Literals, Value};
 use syntax::types::{self, ScaledImaginary, SimpleKind, Type};
 
-pub(super) fn is_float_literal(expression: &Expression) -> bool {
+pub(crate) fn is_float_literal(expression: &Expression) -> bool {
     match expression.unwrap_parens() {
         Expression::Literal {
             literal: Literal::Float { .. },

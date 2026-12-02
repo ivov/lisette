@@ -17,7 +17,7 @@ pub enum CompilePhase {
 }
 
 impl CompilePhase {
-    pub fn includes_tests(self) -> bool {
+    pub(super) fn includes_tests(self) -> bool {
         matches!(self, Self::Check | Self::Test)
     }
 

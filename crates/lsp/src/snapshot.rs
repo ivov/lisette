@@ -4,7 +4,7 @@ use syntax::collections::DenseMap;
 use std::sync::Arc;
 
 use crate::protocol::{Position, Url};
-use passes::Analysis;
+use semantics::Analysis;
 use semantics::{BindingFact, UsageIndex};
 use syntax::FileParseStatus::Failed;
 use syntax::ast::BindingId;
@@ -227,8 +227,8 @@ impl AnalysisSnapshot {
 impl AnalysisSnapshot {
     pub(crate) fn from_sources(root: &Path, files: &[(&str, &str)]) -> Self {
         use deps::TypedefLocator;
-        use passes::analyze;
         use semantics::MemoryLoader;
+        use semantics::analyze;
         use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, ProjectKind, RecoverTarget};
 
         let mut loader = MemoryLoader::new();

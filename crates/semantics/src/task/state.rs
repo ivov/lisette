@@ -275,7 +275,7 @@ impl TaskState {
 
     pub(crate) fn into_output(mut self) -> TaskOutput {
         self.pending.freeze(&self.env);
-        self.facts.visit_obligation_types_mut(|ty| {
+        self.facts.walk_obligation_types_mut(|ty| {
             self.env.resolve_in_place(ty);
         });
         let Self {

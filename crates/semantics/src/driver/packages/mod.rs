@@ -784,7 +784,7 @@ fn evaluate_constants_in_dependency_order(
     package_ids: &[String],
     dependencies: &DependencyGraph,
 ) {
-    fn visit(
+    fn walk_package(
         store: &mut Store,
         package_id: &str,
         batch: &FxHashSet<&str>,
@@ -800,7 +800,7 @@ fn evaluate_constants_in_dependency_order(
             .map(ToString::to_string)
             .collect();
         for dependency in pending {
-            visit(store, &dependency, batch, dependencies, evaluated);
+            walk_package(store, &dependency, batch, dependencies, evaluated);
         }
         constant_values::evaluate_package_constants(store, package_id);
     }
@@ -808,7 +808,7 @@ fn evaluate_constants_in_dependency_order(
     let batch: FxHashSet<&str> = package_ids.iter().map(String::as_str).collect();
     let mut evaluated = FxHashSet::default();
     for package_id in package_ids {
-        visit(store, package_id, &batch, dependencies, &mut evaluated);
+        walk_package(store, package_id, &batch, dependencies, &mut evaluated);
     }
 }
 

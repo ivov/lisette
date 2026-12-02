@@ -15,7 +15,7 @@ fn count(diagnostics: &[LisetteDiagnostic]) -> usize {
         .count()
 }
 
-fn check(source: &str) -> passes::Analysis {
+fn check(source: &str) -> semantics::Analysis {
     let mut fs = MockFileSystem::new();
     fs.add_file(ENTRY_PACKAGE_ID, "main.lis", source);
     compile_check(fs)

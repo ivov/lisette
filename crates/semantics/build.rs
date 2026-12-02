@@ -8,7 +8,6 @@ const COMPILER_CRATES: &[&str] = &[
     "diagnostics",
     "deps",
     "stdlib",
-    "passes",
     "emit",
 ];
 

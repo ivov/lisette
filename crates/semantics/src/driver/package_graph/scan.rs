@@ -1,6 +1,7 @@
-use crate::driver::{PARALLEL_THRESHOLD, ScannedFile};
+use crate::driver::ScannedFile;
 use crate::input::loader as semantics_loader;
 use crate::input::loader::Loader;
+use crate::model::PARALLEL_THRESHOLD;
 use crate::model::store::Store;
 use diagnostics::LocalSink;
 use rustc_hash::FxHashMap;

@@ -219,12 +219,12 @@ impl CompiledTest {
                 &state.sink,
                 semantics::ObligationReport::Report,
             );
-            passes::run(
+            semantics::run_inspection(
                 &store,
                 &facts,
                 &state.sink,
-                passes::LintMode::Skip,
-                passes::UnusedItemReporting::Report,
+                semantics::LintMode::Skip,
+                semantics::UnusedItemReporting::Report,
             );
 
             if wrapped && !go_test_mode {
@@ -253,7 +253,7 @@ impl CompiledTest {
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
 
-            let bindings = passes::emit_bindings(&facts);
+            let bindings = facts.emit_bindings();
             let retained = facts.into_retained();
             let files_with_unspellable_types = retained.files_with_unspellable_types;
             let pattern_positions = retained.pattern_positions;

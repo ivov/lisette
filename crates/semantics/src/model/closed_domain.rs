@@ -7,55 +7,55 @@ use syntax::types::{SimpleKind, Type};
 use crate::model::store::Store;
 
 #[derive(Debug, Clone)]
-pub struct ClosedMember {
+pub(crate) struct ClosedMember {
     display_name: EcoString,
     literal: Literal,
 }
 
 impl ClosedMember {
-    pub fn display_name(&self) -> &str {
+    pub(crate) fn display_name(&self) -> &str {
         &self.display_name
     }
 
-    pub fn literal(&self) -> &Literal {
+    pub(crate) fn literal(&self) -> &Literal {
         &self.literal
     }
 
-    pub fn value(&self, base: SimpleKind) -> DomainValue {
+    pub(crate) fn value(&self, base: SimpleKind) -> DomainValue {
         DomainValue::from_literal(&self.literal, base)
             .expect("closed-domain members have a literal compatible with their base")
     }
 }
 
 #[derive(Debug, Clone)]
-pub struct ClosedDomain {
+pub(crate) struct ClosedDomain {
     base: SimpleKind,
     type_display: EcoString,
     members: Vec<ClosedMember>,
 }
 
 impl ClosedDomain {
-    pub fn base(&self) -> SimpleKind {
+    pub(crate) fn base(&self) -> SimpleKind {
         self.base
     }
 
-    pub fn type_display(&self) -> &str {
+    pub(crate) fn type_display(&self) -> &str {
         &self.type_display
     }
 
-    pub fn members(&self) -> &[ClosedMember] {
+    pub(crate) fn members(&self) -> &[ClosedMember] {
         &self.members
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum DomainValue {
+pub(crate) enum DomainValue {
     Int(i128),
     Str(String),
 }
 
 impl DomainValue {
-    pub fn from_literal(literal: &Literal, base: SimpleKind) -> Option<DomainValue> {
+    pub(crate) fn from_literal(literal: &Literal, base: SimpleKind) -> Option<DomainValue> {
         match base {
             SimpleKind::Rune => match literal {
                 Literal::Char(text) => rune_codepoint(text).map(|cp| DomainValue::Int(cp as i128)),
@@ -84,7 +84,7 @@ fn is_unsigned_base(base: SimpleKind) -> bool {
 }
 
 impl Store {
-    pub fn closed_domain(&self, type_id: &str) -> Option<ClosedDomain> {
+    pub(crate) fn closed_domain(&self, type_id: &str) -> Option<ClosedDomain> {
         let definition = self.get_definition(type_id)?;
         if !definition.is_closed_domain() {
             return None;

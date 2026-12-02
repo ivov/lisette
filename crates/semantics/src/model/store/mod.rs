@@ -15,7 +15,7 @@ use syntax::program::{
 use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
 use syntax::{EcoString, types};
 
-pub use crate::model::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
+pub(crate) use crate::model::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
 use syntax::ENTRY_PACKAGE_ID;
 
 mod unalias;
@@ -24,7 +24,7 @@ mod unalias;
 mod clone_tests;
 #[cfg(test)]
 mod type_query_tests;
-pub const ENTRY_FILE_ID: u32 = 0;
+pub(crate) const ENTRY_FILE_ID: u32 = 0;
 pub(crate) const PRELUDE_FILE_ID: u32 = 1;
 
 pub(crate) const TEST_PRELUDE_PACKAGE_ID: &str = "**test_prelude";
@@ -42,7 +42,7 @@ pub struct Store {
     pub go_package_names: FxHashMap<String, String>,
     next_file_id: u32,
     pub equality_index: EqualityIndex,
-    pub test_index: TestIndex,
+    pub(crate) test_index: TestIndex,
     go_method_policy: GoMethodPolicy,
 }
 
@@ -148,7 +148,7 @@ impl Store {
         &self.packages
     }
 
-    pub fn take_packages(&mut self) -> FxHashMap<String, Arc<Package>> {
+    pub(crate) fn take_packages(&mut self) -> FxHashMap<String, Arc<Package>> {
         self.file_packages.clear();
         take(&mut self.packages)
     }
@@ -257,7 +257,7 @@ impl Store {
             .get(qualified_name)
     }
 
-    pub fn is_test_definition(&self, definition: &Definition) -> bool {
+    pub(crate) fn is_test_definition(&self, definition: &Definition) -> bool {
         definition
             .name_span
             .and_then(|span| self.get_file(span.file_id))
@@ -279,14 +279,18 @@ impl Store {
             .is_some_and(Definition::is_const)
     }
 
-    pub fn variants_of(&self, qualified_name: &str) -> Option<&EnumVariants> {
+    pub(crate) fn variants_of(&self, qualified_name: &str) -> Option<&EnumVariants> {
         match &self.get_definition(qualified_name)?.body {
             DefinitionBody::Enum { variants, .. } => Some(variants),
             _ => None,
         }
     }
 
-    pub fn variant_of(&self, enum_qualified: &str, variant_name: &str) -> Option<&EnumVariant> {
+    pub(crate) fn variant_of(
+        &self,
+        enum_qualified: &str,
+        variant_name: &str,
+    ) -> Option<&EnumVariant> {
         self.variants_of(enum_qualified)?.by_name(variant_name)
     }
 
@@ -310,7 +314,7 @@ impl Store {
             .map(|definition| &definition.ty)
     }
 
-    pub fn get_interface(&self, qualified_name: &str) -> Option<&Interface> {
+    pub(crate) fn get_interface(&self, qualified_name: &str) -> Option<&Interface> {
         match &self.get_definition(qualified_name)?.body {
             DefinitionBody::Interface { definition, .. } => Some(definition),
             _ => None,
@@ -325,20 +329,20 @@ impl Store {
         )
     }
 
-    pub fn is_interface(&self, ty: &Type) -> bool {
+    pub(crate) fn is_interface(&self, ty: &Type) -> bool {
         matches!(ty, Type::Nominal { id, .. } if self.get_interface(id.as_str()).is_some())
     }
 
-    pub fn interface_of(&self, ty: &Type) -> Option<Type> {
+    pub(crate) fn interface_of(&self, ty: &Type) -> Option<Type> {
         let unaliased = self.unaliased(ty).into_type();
         self.is_interface(&unaliased).then_some(unaliased)
     }
 
-    pub fn is_nilable_go_type(&self, ty: &Type) -> bool {
+    pub(crate) fn is_nilable_go_type(&self, ty: &Type) -> bool {
         types::is_nilable_go_type(ty, |id| self.get_definition(id))
     }
 
-    pub fn partial_ok_is_nilable(&self, ty: &Type) -> bool {
+    pub(crate) fn partial_ok_is_nilable(&self, ty: &Type) -> bool {
         types::partial_ok_is_nilable(ty, |id| self.get_definition(id))
     }
 
@@ -378,15 +382,15 @@ impl Store {
         types::receiver_shape(ty, |id| self.get_definition(id))
     }
 
-    pub fn underlying_type(&self, ty: &Type) -> Option<Type> {
+    pub(crate) fn underlying_type(&self, ty: &Type) -> Option<Type> {
         types::underlying_type(ty, |id| self.get_definition(id))
     }
 
-    pub fn peel_underlying(&self, ty: &Type) -> Type {
+    pub(crate) fn peel_underlying(&self, ty: &Type) -> Type {
         types::peel_underlying(ty, |id| self.get_definition(id))
     }
 
-    pub fn underlying_simple_kind(&self, ty: &Type) -> Option<SimpleKind> {
+    pub(crate) fn underlying_simple_kind(&self, ty: &Type) -> Option<SimpleKind> {
         types::underlying_simple_kind(ty, |id| self.get_definition(id))
     }
 
@@ -410,12 +414,12 @@ impl Store {
         self.underlying_numeric_type(ty).is_some()
     }
 
-    pub fn has_underlying_rune(&self, ty: &Type) -> bool {
+    pub(crate) fn has_underlying_rune(&self, ty: &Type) -> bool {
         self.underlying_numeric_type(ty)
             .is_some_and(|ty| ty.is_rune())
     }
 
-    pub fn has_underlying_byte(&self, ty: &Type) -> bool {
+    pub(crate) fn has_underlying_byte(&self, ty: &Type) -> bool {
         self.underlying_numeric_type(ty)
             .is_some_and(|ty| ty.is_simple(SimpleKind::Byte) || ty.is_simple(SimpleKind::Uint8))
     }
@@ -432,15 +436,15 @@ impl Store {
         types::satisfies_ordered_constraint(ty, |id| self.get_definition(id))
     }
 
-    pub fn resolves_to_unknown(&self, ty: &Type) -> bool {
+    pub(crate) fn resolves_to_unknown(&self, ty: &Type) -> bool {
         types::resolves_to_unknown(ty, |id| self.get_definition(id))
     }
 
-    pub fn resolves_to_unit(&self, ty: &Type) -> bool {
+    pub(crate) fn resolves_to_unit(&self, ty: &Type) -> bool {
         types::resolves_to_unit(ty, |id| self.get_definition(id))
     }
 
-    pub fn contains_unknown(&self, ty: &Type) -> bool {
+    pub(crate) fn contains_unknown(&self, ty: &Type) -> bool {
         types::contains_unknown(ty, |id| self.get_definition(id))
     }
 
@@ -562,7 +566,7 @@ impl Store {
         types::resolve_to_function_type(ty, |id| self.get_definition(id))
     }
 
-    pub fn peel_refs_and_aliases(&self, ty: &Type) -> (Type, bool) {
+    pub(crate) fn peel_refs_and_aliases(&self, ty: &Type) -> (Type, bool) {
         (self.receiver_shape(ty), self.is_reference(ty))
     }
 
@@ -586,7 +590,7 @@ impl Store {
         self.get_definition(qualified_name)?.methods()
     }
 
-    pub fn get_method(&self, qualified_type: &str, method: &str) -> Option<&Method> {
+    pub(crate) fn get_method(&self, qualified_type: &str, method: &str) -> Option<&Method> {
         let methods = self.get_own_methods(qualified_type)?;
         methods.get(method).or_else(|| {
             methods
@@ -595,12 +599,12 @@ impl Store {
         })
     }
 
-    pub fn is_ufcs_method(&self, qualified_type: &str, method: &str) -> bool {
+    pub(crate) fn is_ufcs_method(&self, qualified_type: &str, method: &str) -> bool {
         self.get_definition(qualified_type)
             .is_some_and(|definition| definition.is_ufcs_method(method))
     }
 
-    pub fn is_interpolatable(&self, ty: &Type) -> bool {
+    pub(crate) fn is_interpolatable(&self, ty: &Type) -> bool {
         let peeled = self.unaliased(ty).into_type();
         let Type::Nominal { id, .. } = &peeled else {
             return true;

@@ -173,16 +173,16 @@ impl Default for DiagnosticMode {
 }
 
 #[derive(Debug, Clone)]
-pub struct CompiledPackage {
-    pub package_id: String,
-    pub artifact_hash: u64,
+pub(super) struct CompiledPackage {
+    pub(super) package_id: String,
+    pub(super) artifact_hash: u64,
     pub(super) key: CacheKey,
     pub(super) go_method_check_hash: u64,
 }
 
 #[derive(Debug, Clone)]
 pub struct EmitStamp {
-    pub package_id: String,
+    pub(super) package_id: String,
     pub artifact_hash: u64,
 }
 
@@ -381,7 +381,7 @@ pub(super) fn all_go_outputs_exist(
     true
 }
 
-pub fn save_package_cache(
+pub(super) fn save_package_cache(
     compiled: &CompiledPackage,
     store: &Store,
     project_root: &Path,

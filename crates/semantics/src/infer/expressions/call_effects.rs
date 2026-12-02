@@ -447,7 +447,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn type_shares_storage(&self, ty: &Type, visiting: &mut Walk<(Symbol, TypeList)>) -> bool {
+    fn type_shares_storage(&self, ty: &Type, on_path: &mut Walk<(Symbol, TypeList)>) -> bool {
         use syntax::types::{build_substitution_map, substitute};
         match self.store.unaliased(ty).into_type() {
             Type::Compound { .. } | Type::Function(_) | Type::Parameter(_) | Type::Var { .. } => {
@@ -455,19 +455,19 @@ impl InferCtx<'_> {
             }
             Type::Tuple(elements) => elements
                 .iter()
-                .any(|ty| self.type_shares_storage(ty, visiting)),
-            Type::Array { element, .. } => self.type_shares_storage(&element, visiting),
+                .any(|ty| self.type_shares_storage(ty, on_path)),
+            Type::Array { element, .. } => self.type_shares_storage(&element, on_path),
             Type::Nominal {
                 id,
                 params: parameters,
                 ..
             } => {
                 let instance = (id.clone(), parameters.clone());
-                if visiting.path().contains(&instance) {
+                if on_path.path().contains(&instance) {
                     return false;
                 }
 
-                if visiting.path().iter().any(|(owner, arguments)| {
+                if on_path.path().iter().any(|(owner, arguments)| {
                     *owner == id
                         && !arguments.iter().any(|argument| {
                             argument.contains_type(&Type::Nominal {
@@ -479,7 +479,7 @@ impl InferCtx<'_> {
                 }) {
                     return true;
                 }
-                let Visit::First = visiting.enter(instance) else {
+                let Visit::First = on_path.enter(instance) else {
                     return false;
                 };
                 let shares = self.store.get_definition(&id).is_none_or(|definition| {
@@ -488,7 +488,7 @@ impl InferCtx<'_> {
                         &parameters,
                     );
                     let mut field_shares =
-                        |ty: &Type| self.type_shares_storage(&substitute(ty, &map), visiting);
+                        |ty: &Type| self.type_shares_storage(&substitute(ty, &map), on_path);
                     match &definition.body {
                         DefinitionBody::Struct { fields, .. } => fields
                             .as_slice()
@@ -502,10 +502,10 @@ impl InferCtx<'_> {
                         DefinitionBody::Value { .. } => false,
                     }
                 });
-                visiting.backtrack();
+                on_path.backtrack();
                 shares
             }
-            Type::Forall { body, .. } => self.type_shares_storage(&body, visiting),
+            Type::Forall { body, .. } => self.type_shares_storage(&body, on_path),
             Type::Simple(_)
             | Type::ImportNamespace(_)
             | Type::Uninferred

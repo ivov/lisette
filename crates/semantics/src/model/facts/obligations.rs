@@ -30,34 +30,34 @@ impl ValueUseObligations {
         self.field_selections.extend(other.field_selections);
     }
 
-    pub(super) fn visit_types_mut(&mut self, mut visit: impl FnMut(&mut Type)) {
+    pub(super) fn walk_types_mut(&mut self, mut visitor: impl FnMut(&mut Type)) {
         for obligation in &mut self.uses {
             if let Some(source) = &mut obligation.source {
-                visit(source);
+                visitor(source);
             }
-            visit(&mut obligation.slot);
+            visitor(&mut obligation.slot);
             for witness in &mut obligation.witnesses {
-                witness.visit_types_mut(&mut visit);
+                witness.visit_types_mut(&mut visitor);
             }
         }
         for (_, callee) in &mut self.callees {
-            callee.type_arguments.types_mut().for_each(&mut visit);
+            callee.type_arguments.types_mut().for_each(&mut visitor);
             if let CallOperation::BoundMethod { bound, requirement } = &mut callee.operation {
-                visit(bound);
-                visit(&mut requirement.ty);
+                visitor(bound);
+                visitor(&mut requirement.ty);
             }
             if let Some(requirement) = &mut callee.interface_method {
-                visit(&mut requirement.ty);
+                visitor(&mut requirement.ty);
             }
         }
         for (_, literal) in &mut self.struct_literals {
             for (_, ty) in &mut literal.unset_fields {
-                visit(ty);
+                visitor(ty);
             }
         }
         for (_, selection) in &mut self.field_selections {
-            visit(&mut selection.declared_ty);
-            selection.substitutions.types_mut().for_each(&mut visit);
+            visitor(&mut selection.declared_ty);
+            selection.substitutions.types_mut().for_each(&mut visitor);
         }
     }
 }
@@ -95,7 +95,7 @@ impl PackageObligations {
         self.slice_makes.extend(slice_makes);
     }
 
-    pub(super) fn visit_types_mut(&mut self, mut visit: impl FnMut(&mut Type)) {
+    pub(super) fn walk_types_mut(&mut self, mut visitor: impl FnMut(&mut Type)) {
         let Self {
             generic_calls,
             generic_bounds,
@@ -104,7 +104,7 @@ impl PackageObligations {
             slice_makes,
         } = self;
         for check in generic_calls {
-            visit(&mut check.ty);
+            visitor(&mut check.ty);
         }
         for obligation in generic_bounds {
             let GenericBoundObligation {
@@ -114,29 +114,29 @@ impl PackageObligations {
                 available_bounds,
                 ..
             } = obligation;
-            visit(argument);
-            visit(required);
+            visitor(argument);
+            visitor(required);
             if let GenericBoundOrigin::Construction {
                 enclosing_return_type: Some(return_type),
                 ..
             } = origin
             {
-                visit(return_type);
+                visitor(return_type);
             }
             for (_, bounds) in available_bounds {
                 for bound in bounds {
-                    visit(bound);
+                    visitor(bound);
                 }
             }
         }
         for check in empty_collections {
-            visit(&mut check.ty);
+            visitor(&mut check.ty);
         }
         for check in empty_slice_literals {
-            visit(&mut check.ty);
+            visitor(&mut check.ty);
         }
         for check in slice_makes {
-            visit(&mut check.ty);
+            visitor(&mut check.ty);
         }
     }
 }

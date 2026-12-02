@@ -1,0 +1,195 @@
+use diagnostics::LisetteDiagnostic;
+use ecow::EcoString;
+use rustc_hash::FxHashSet;
+use syntax::ast::{Annotation, Binding, Expression, Generic};
+use syntax::types::Type;
+
+pub(crate) fn run(typed_ast: &[Expression], diagnostics: &mut Vec<LisetteDiagnostic>) {
+    for item in typed_ast {
+        walk_expression(item, diagnostics);
+    }
+}
+
+fn walk_expression(expression: &Expression, diagnostics: &mut Vec<LisetteDiagnostic>) {
+    match expression {
+        Expression::ImplBlock { methods, .. } => {
+            for method in methods {
+                walk_expression(method, diagnostics);
+            }
+            return;
+        }
+        Expression::Function {
+            generics,
+            params,
+            return_type,
+            body,
+            ..
+        } if !generics.is_empty() => {
+            let mut unseen_in_body: FxHashSet<EcoString> =
+                generics.iter().map(|g| g.name.clone()).collect();
+            if let Some(body) = body.definition() {
+                body_remove_found_type_names(body, &mut unseen_in_body);
+            }
+            let found_in_body: FxHashSet<EcoString> = generics
+                .iter()
+                .map(|g| g.name.clone())
+                .filter(|name| !unseen_in_body.contains(name))
+                .collect();
+            check_unused_type_parameters(
+                generics,
+                params,
+                return_type,
+                &found_in_body,
+                diagnostics,
+            );
+            check_type_params_only_in_bound(
+                generics,
+                params,
+                return_type,
+                &found_in_body,
+                diagnostics,
+            );
+        }
+        _ => {}
+    }
+
+    expression.for_each_child(|child| {
+        walk_expression(child, diagnostics);
+    });
+}
+
+fn check_unused_type_parameters(
+    generics: &[Generic],
+    params: &[Binding],
+    return_type: &Type,
+    found_in_body: &FxHashSet<EcoString>,
+    diagnostics: &mut Vec<LisetteDiagnostic>,
+) {
+    let mut unseen: FxHashSet<EcoString> = generics.iter().map(|g| g.name.clone()).collect();
+    for param in params {
+        param.ty.remove_found_type_names(&mut unseen);
+    }
+    return_type.remove_found_type_names(&mut unseen);
+    for generic in generics {
+        for bound in generic.bounds() {
+            annotation_remove_found_type_names(bound, &mut unseen);
+        }
+    }
+    unseen.retain(|name| !found_in_body.contains(name));
+
+    for generic in generics {
+        if generic.name.starts_with('_') {
+            continue;
+        }
+
+        if unseen.contains(&generic.name) {
+            diagnostics.push(diagnostics::lint::unused_type_parameter(&generic.span));
+        }
+    }
+}
+
+fn check_type_params_only_in_bound(
+    generics: &[Generic],
+    params: &[Binding],
+    return_type: &Type,
+    found_in_body: &FxHashSet<EcoString>,
+    diagnostics: &mut Vec<LisetteDiagnostic>,
+) {
+    if generics.iter().all(|generic| generic.bound_count() == 0) {
+        return;
+    }
+
+    let only_in_bound =
+        collect_type_params_only_in_bound(generics, params, return_type, found_in_body);
+    if only_in_bound.is_empty() {
+        return;
+    }
+
+    for generic in generics {
+        if generic.name.starts_with('_') || !only_in_bound.contains(&generic.name) {
+            continue;
+        }
+        diagnostics.push(diagnostics::lint::type_param_only_in_bound(
+            &generic.span,
+            generic.name.as_str(),
+        ));
+    }
+}
+
+fn collect_type_params_only_in_bound(
+    generics: &[Generic],
+    params: &[Binding],
+    return_type: &Type,
+    found_in_body: &FxHashSet<EcoString>,
+) -> FxHashSet<EcoString> {
+    let mut unseen_outside_bounds: FxHashSet<EcoString> =
+        generics.iter().map(|g| g.name.clone()).collect();
+    for param in params {
+        param.ty.remove_found_type_names(&mut unseen_outside_bounds);
+    }
+    return_type.remove_found_type_names(&mut unseen_outside_bounds);
+    unseen_outside_bounds.retain(|name| !found_in_body.contains(name));
+
+    let mut unseen_anywhere = unseen_outside_bounds.clone();
+    for generic in generics {
+        for bound in generic.bounds() {
+            annotation_remove_found_type_names(bound, &mut unseen_anywhere);
+        }
+    }
+
+    unseen_outside_bounds
+        .into_iter()
+        .filter(|name| !unseen_anywhere.contains(name))
+        .collect()
+}
+
+fn body_remove_found_type_names(expression: &Expression, names: &mut FxHashSet<EcoString>) {
+    if names.is_empty() {
+        return;
+    }
+    match expression {
+        Expression::Function { .. } | Expression::Lambda { .. } => return,
+        Expression::Let { binding, .. } => binding.ty.remove_found_type_names(names),
+        Expression::Call { type_arguments, .. } => {
+            for ty in type_arguments
+                .resolved_types()
+                .expect("unused type parameter check requires checked call type arguments")
+                .iter()
+            {
+                ty.remove_found_type_names(names);
+            }
+        }
+        Expression::Cast { ty, .. } => ty.remove_found_type_names(names),
+        _ => {}
+    }
+    expression.for_each_child(|child| {
+        body_remove_found_type_names(child, names);
+    });
+}
+
+fn annotation_remove_found_type_names(annotation: &Annotation, names: &mut FxHashSet<EcoString>) {
+    match annotation {
+        Annotation::Constructor { name, params, .. } => {
+            names.remove(name.as_str());
+            for p in params {
+                annotation_remove_found_type_names(p, names);
+            }
+        }
+        Annotation::Function {
+            params,
+            return_type,
+            ..
+        } => {
+            for p in params {
+                annotation_remove_found_type_names(p, names);
+            }
+            annotation_remove_found_type_names(return_type, names);
+        }
+        Annotation::Tuple { elements, .. } => {
+            for e in elements {
+                annotation_remove_found_type_names(e, names);
+            }
+        }
+        Annotation::Unknown | Annotation::Opaque { .. } | Annotation::Constant { .. } => {}
+    }
+}

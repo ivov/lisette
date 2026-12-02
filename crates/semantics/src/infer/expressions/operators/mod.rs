@@ -19,7 +19,7 @@ use crate::infer::core::context::InferCtx;
 use crate::types::comparability::BuiltinBound;
 
 mod casts;
-mod literals;
+pub(crate) mod literals;
 mod numeric;
 
 pub(super) struct InferredOperand {

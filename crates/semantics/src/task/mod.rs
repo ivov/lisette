@@ -25,8 +25,8 @@ use syntax::types::{Bound, SubstitutionMap, Symbol, Type, substitute};
 pub(super) use context::FileContext;
 pub use state::TaskState;
 pub(super) use state::{BoundMapKey, InferredFile, TaskOutput, WrittenTypeArguments};
-pub(crate) use type_env::EnvResolve;
-pub use type_env::TypeEnv;
+pub(super) use type_env::EnvResolve;
+pub(super) use type_env::TypeEnv;
 
 impl TaskState {
     pub(super) fn visible_parameter_bounds(&self) -> Vec<(EcoString, Vec<Type>)> {

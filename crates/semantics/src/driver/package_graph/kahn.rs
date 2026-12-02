@@ -68,14 +68,14 @@ fn find_cycles(edges: &DependencyGraph, processed: &[PackageId]) -> Vec<Cycle> {
     let mut hops = Vec::new();
     for start in unprocessed {
         if let Visit::First = walk.enter(start) {
-            visit_imports(edges, start, &mut walk, &mut hops, &mut cycles);
+            walk_imports(edges, start, &mut walk, &mut hops, &mut cycles);
         }
     }
 
     cycles
 }
 
-fn visit_imports<'g>(
+fn walk_imports<'g>(
     edges: &'g DependencyGraph,
     package: &'g PackageId,
     walk: &mut Walk<&'g PackageId>,
@@ -88,7 +88,7 @@ fn visit_imports<'g>(
             span,
         });
         match walk.enter(import) {
-            Visit::First => visit_imports(edges, import, walk, hops, cycles),
+            Visit::First => walk_imports(edges, import, walk, hops, cycles),
             Visit::OnPath(closed) => {
                 let mut cycle: Cycle = hops[hops.len() - closed.len()..].to_vec();
                 rotate_to_first_package(&mut cycle);

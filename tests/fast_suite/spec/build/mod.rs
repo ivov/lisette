@@ -10901,7 +10901,7 @@ fn main() {
     );
 }
 
-fn entry_codes(analysis: &passes::Analysis) -> Vec<String> {
+fn entry_codes(analysis: &semantics::Analysis) -> Vec<String> {
     analysis
         .errors()
         .iter()

@@ -11,7 +11,7 @@ type VariableBinding = Option<BoundIndex>;
 
 const _: () = assert!(size_of::<VariableBinding>() == 4);
 
-pub struct TypeEnv {
+pub(crate) struct TypeEnv {
     entries: Vec<VariableBinding>,
     bound: Vec<Type>,
     undo: Vec<(TypeVarId, VariableBinding)>,

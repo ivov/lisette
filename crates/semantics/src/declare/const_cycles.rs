@@ -62,11 +62,11 @@ pub(crate) fn check_const_cycles(state: &mut TaskState, items_per_file: &[&[Expr
     let mut walk = Walk::default();
     let mut reported: FxHashSet<&EcoString> = FxHashSet::default();
     for entry in &consts {
-        visit(entry.name, &nodes, &mut walk, &mut reported, &state.sink);
+        walk_constant(entry.name, &nodes, &mut walk, &mut reported, &state.sink);
     }
 }
 
-fn visit<'a>(
+fn walk_constant<'a>(
     node: &'a EcoString,
     nodes: &FxHashMap<&'a EcoString, ConstNode<'a>>,
     walk: &mut Walk<&'a EcoString>,
@@ -93,7 +93,7 @@ fn visit<'a>(
 
     if let Some(current) = nodes.get(node) {
         for next in &current.dependencies {
-            visit(next, nodes, walk, reported, sink);
+            walk_constant(next, nodes, walk, reported, sink);
         }
     }
 

@@ -8,7 +8,7 @@ use rustc_hash::FxHashMap;
 
 use deps::TypedefLocator;
 use diagnostics::LisetteDiagnostic;
-use passes::analyze;
+use semantics::analyze;
 use semantics::{
     AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, ProjectKind, RecoverTarget,
 };

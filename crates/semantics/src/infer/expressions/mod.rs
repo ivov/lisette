@@ -13,7 +13,7 @@ mod indexed_access;
 mod literals;
 mod loops;
 mod method_access;
-mod operators;
+pub(crate) mod operators;
 mod patterns;
 mod permission;
 mod primitives;

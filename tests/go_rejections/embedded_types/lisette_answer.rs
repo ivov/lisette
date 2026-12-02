@@ -5,8 +5,8 @@
 
 use deps::TypedefLocator;
 use diagnostics::LisetteDiagnostic;
-use passes::analyze;
 use semantics::MemoryLoader;
+use semantics::analyze;
 use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 use syntax::ENTRY_PACKAGE_ID;
 
@@ -167,7 +167,7 @@ fn check(source: &str) -> Checked {
         recover_target: semantics::RecoverTarget::None,
     });
 
-    let parse_failed = output.has_parse_errors();
+    let parse_failed = output.entry_has_parse_errors();
     Checked {
         parse_failed,
         errors: if parse_failed {

@@ -13,7 +13,7 @@ enum InhabitanceState {
 }
 
 #[derive(Default)]
-pub struct InhabitanceCache {
+pub(crate) struct InhabitanceCache {
     states: Vec<(Type, InhabitanceState)>,
 }
 
@@ -21,7 +21,7 @@ pub struct InhabitanceCache {
 struct InhabitanceSlot(usize);
 
 impl InhabitanceCache {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
@@ -48,7 +48,7 @@ impl InhabitanceCache {
     }
 }
 
-pub fn is_inhabited(ty: &Type, store: &Store, cache: &mut InhabitanceCache) -> bool {
+pub(crate) fn is_inhabited(ty: &Type, store: &Store, cache: &mut InhabitanceCache) -> bool {
     match ty {
         Type::Never => return false,
         Type::Function(_) => return true,
@@ -135,7 +135,7 @@ fn is_self_referential_alias(alias_id: &str, target_ty: &Type) -> bool {
     }
 }
 
-pub fn is_variant_inhabited(
+pub(crate) fn is_variant_inhabited(
     variant: &EnumVariant,
     type_args: &[Type],
     generics: &[Generic],
@@ -158,7 +158,7 @@ fn is_substituted_variant_inhabited(
     })
 }
 
-pub fn is_struct_inhabited(
+pub(crate) fn is_struct_inhabited(
     fields: &[StructFieldDefinition],
     type_args: &[Type],
     generics: &[Generic],
@@ -177,7 +177,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nested_visits_remain_provisional_until_their_own_result_is_finalized() {
+    fn nested_walks_remain_provisional_until_their_own_result_is_finalized() {
         let mut cache = InhabitanceCache::new();
         assert_eq!(cache.lookup(&Type::int()), None);
         let outer = cache.begin(Type::int());

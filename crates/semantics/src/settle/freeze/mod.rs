@@ -14,8 +14,8 @@ use syntax::ast::{
 };
 use syntax::collections::DenseMap;
 use syntax::program::{
-    CheckedBodies, CheckedBodiesBuilder, DotAccessResolution, PRELUDE_PACKAGE_ID, PatternPositions,
-    strip_go_prefix,
+    CheckedBodies, CheckedBodiesBuilder, DotAccessResolution, EmitBindings, PRELUDE_PACKAGE_ID,
+    PatternPositions, strip_go_prefix,
 };
 use syntax::types::{SubstitutionMap, Symbol, Type, Unaliased};
 
@@ -170,17 +170,17 @@ impl<'a> FreezeFolder<'a> {
     }
 
     pub(crate) fn freeze_facts(&self, facts: &mut Facts) {
-        facts.visit_conformance_types_mut(
+        facts.walk_conformance_types_mut(
             |ty| {
                 self.env.resolve_in_place(ty);
                 self.normalize_ref_aliases_in_place(ty);
             },
             |id| self.store.get_definition(id),
         );
-        facts.visit_obligation_types_mut(|ty| {
+        facts.walk_obligation_types_mut(|ty| {
             self.env.resolve_in_place(ty);
         });
-        facts.visit_value_use_types_mut(|ty| self.freeze_and_normalize_ref_aliases(ty));
+        facts.walk_value_use_types_mut(|ty| self.freeze_and_normalize_ref_aliases(ty));
         facts.add_interface_pattern_positions(
             |ty| {
                 self.env.resolve_in_place(ty);
@@ -363,8 +363,8 @@ pub enum ObligationReport {
 }
 
 pub struct RetainedFacts {
-    pub bindings: DenseMap<BindingId, BindingFact>,
-    pub usages: UsageIndex,
+    pub(crate) bindings: DenseMap<BindingId, BindingFact>,
+    pub(crate) usages: UsageIndex,
     pub checked_bodies: CheckedBodies,
     pub files_with_unspellable_types: FxHashSet<u32>,
     pub pattern_positions: PatternPositions,
@@ -450,11 +450,19 @@ impl FrozenFacts {
         &self.bindings
     }
 
+    pub fn emit_bindings(&self) -> EmitBindings {
+        let mut bindings = EmitBindings::default();
+        for (&id, binding) in &self.bindings {
+            bindings.record(id, binding.mutation, binding.hides);
+        }
+        bindings
+    }
+
     pub fn usages(&self) -> &UsageFacts {
         &self.usages
     }
 
-    pub fn selections(&self) -> &Selections {
+    pub(crate) fn selections(&self) -> &Selections {
         &self.selections
     }
 
@@ -488,7 +496,7 @@ impl FrozenFacts {
         &self.interface_satisfied_methods
     }
 
-    pub fn method_spelling_pinned_by_interface(
+    pub(crate) fn method_spelling_pinned_by_interface(
         &self,
         package_id: &str,
         method_name: &str,

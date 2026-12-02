@@ -76,12 +76,12 @@ impl DependencyGraph {
             }
         }
         let mut result = FxHashSet::default();
-        let mut to_visit = vec![package_id];
-        while let Some(package) = to_visit.pop() {
+        let mut to_walk = vec![package_id];
+        while let Some(package) = to_walk.pop() {
             if result.insert(PackageId::from(package))
                 && let Some(dependents) = importers.get(package)
             {
-                to_visit.extend(dependents);
+                to_walk.extend(dependents);
             }
         }
         result
@@ -276,13 +276,13 @@ pub fn build_package_graph(
         include_tests,
         project_kind,
         dependencies: DependencyGraph::default(),
-        visited: FxHashSet::default(),
+        walked: FxHashSet::default(),
         files: FxHashMap::default(),
         import_spans: FxHashMap::default(),
     };
-    builder.visit(primary);
-    let primary_reachable = builder.visited.clone();
-    builder.visit(additional);
+    builder.walk(primary);
+    let primary_reachable = builder.walked.clone();
+    builder.walk(additional);
     builder.finish(primary_reachable)
 }
 
@@ -295,18 +295,18 @@ struct PackageGraphWalker<'a> {
     include_tests: bool,
     project_kind: ProjectKind,
     dependencies: DependencyGraph,
-    visited: FxHashSet<PackageId>,
+    walked: FxHashSet<PackageId>,
     files: FxHashMap<PackageId, Vec<ScannedFile>>,
     import_spans: FxHashMap<PackageId, Span>,
 }
 
 impl<'a> PackageGraphWalker<'a> {
-    fn visit(&mut self, mut to_visit: Vec<PackageId>) {
-        while !to_visit.is_empty() {
-            let drained: Vec<PackageId> = mem::take(&mut to_visit);
+    fn walk(&mut self, mut to_walk: Vec<PackageId>) {
+        while !to_walk.is_empty() {
+            let drained: Vec<PackageId> = mem::take(&mut to_walk);
             let mut batch: Vec<PackageId> = Vec::with_capacity(drained.len());
             for package_id in drained {
-                if self.visited.insert(package_id.clone()) {
+                if self.walked.insert(package_id.clone()) {
                     batch.push(package_id);
                 }
             }
@@ -327,16 +327,16 @@ impl<'a> PackageGraphWalker<'a> {
 
             for package_id in &batch {
                 let package_files = scanned.remove(package_id).unwrap_or_default();
-                self.visit_package(package_id, package_files, &mut to_visit);
+                self.walk_package(package_id, package_files, &mut to_walk);
             }
         }
     }
 
-    fn visit_package(
+    fn walk_package(
         &mut self,
         package_id: &PackageId,
         package_files: Vec<ScannedFile>,
-        to_visit: &mut Vec<PackageId>,
+        to_walk: &mut Vec<PackageId>,
     ) {
         let stored = self.store.get_package(package_id);
         let file_imports = if !package_files.is_empty() {
@@ -401,8 +401,8 @@ impl<'a> PackageGraphWalker<'a> {
         self.files.insert(package_id.clone(), package_files);
 
         for (import, dependency) in &imports {
-            if !self.visited.contains(import) {
-                to_visit.push(import.clone());
+            if !self.walked.contains(import) {
+                to_walk.push(import.clone());
             }
             self.import_spans
                 .entry(import.clone())

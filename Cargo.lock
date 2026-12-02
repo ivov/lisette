@@ -175,7 +175,6 @@ dependencies = [
  "lisette-emit",
  "lisette-format",
  "lisette-lsp",
- "lisette-passes",
  "lisette-semantics",
  "lisette-stdlib",
  "lisette-syntax",
@@ -234,25 +233,12 @@ dependencies = [
  "lisette-deps",
  "lisette-diagnostics",
  "lisette-format",
- "lisette-passes",
  "lisette-semantics",
  "lisette-syntax",
  "rustc-hash",
  "serde",
  "serde_json",
  "tempfile",
-]
-
-[[package]]
-name = "lisette-passes"
-version = "0.13.1"
-dependencies = [
- "ecow",
- "lisette-diagnostics",
- "lisette-semantics",
- "lisette-syntax",
- "rayon",
- "rustc-hash",
 ]
 
 [[package]]
@@ -507,7 +493,6 @@ dependencies = [
  "lisette-emit",
  "lisette-format",
  "lisette-lsp",
- "lisette-passes",
  "lisette-semantics",
  "lisette-stdlib",
  "lisette-syntax",

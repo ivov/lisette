@@ -7,7 +7,7 @@ use syntax::program::{Definition, DefinitionBody, Visibility, interface_requirem
 use syntax::types::{CompoundKind, Type, substitute};
 use syntax::walk::{Visit, Walk};
 
-pub trait Resolve {
+pub(crate) trait Resolve {
     fn resolve(&self, ty: &Type) -> Type;
 }
 
@@ -52,11 +52,15 @@ fn nested_reason(inner: &'static str, wrapper: &'static str) -> &'static str {
     }
 }
 
-pub fn not_comparable_reason(env: &dyn Resolve, store: &Store, ty: &Type) -> Option<&'static str> {
+pub(crate) fn not_comparable_reason(
+    env: &dyn Resolve,
+    store: &Store,
+    ty: &Type,
+) -> Option<&'static str> {
     ComparabilityCheck::new(env, store, false, &mut |_| false).reason(ty)
 }
 
-pub fn never_comparable_reason(
+pub(crate) fn never_comparable_reason(
     env: &dyn Resolve,
     store: &Store,
     ty: &Type,
@@ -85,7 +89,7 @@ pub(crate) fn never_comparable_reason_with_bounds(
 struct ComparabilityCheck<'a> {
     env: &'a dyn Resolve,
     store: &'a Store,
-    visiting: FxHashSet<Type>,
+    on_path: FxHashSet<Type>,
     definite_only: bool,
     comparable_parameter: &'a mut dyn FnMut(&str) -> bool,
 }
@@ -100,7 +104,7 @@ impl<'a> ComparabilityCheck<'a> {
         Self {
             env,
             store,
-            visiting: FxHashSet::default(),
+            on_path: FxHashSet::default(),
             definite_only,
             comparable_parameter,
         }
@@ -172,7 +176,7 @@ impl<'a> ComparabilityCheck<'a> {
                 return Some(RECURSIVE_TYPES);
             }
 
-            if !self.visiting.insert(ty.clone()) {
+            if !self.on_path.insert(ty.clone()) {
                 return Some(RECURSIVE_TYPES);
             }
 
@@ -180,7 +184,7 @@ impl<'a> ComparabilityCheck<'a> {
                 return Some(reason);
             }
 
-            self.visiting.remove(ty);
+            self.on_path.remove(ty);
         }
 
         if let Type::Tuple(elems) = ty {

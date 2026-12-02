@@ -14,7 +14,7 @@ use syntax::walk::{Visit, Walk};
 use crate::model::store::Store;
 
 #[derive(Debug, Clone)]
-pub struct NoZero {
+pub(crate) struct NoZero {
     pub(crate) chain: Vec<EcoString>,
     pub(crate) reason: NoZeroReason,
     pub(crate) leaf_ty: Box<Type>,
@@ -69,12 +69,12 @@ pub(crate) enum NoZeroReason {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MapZero {
+pub(crate) enum MapZero {
     Built,
     Nil,
 }
 
-pub fn has_zero(
+pub(crate) fn has_zero(
     store: &Store,
     ty: &Type,
     from_package: &str,
@@ -372,7 +372,7 @@ pub(crate) fn is_hidden_embed_field(field: &StructFieldDefinition) -> bool {
     field.is_embedded() && !field.visibility.is_public()
 }
 
-fn build_substitution(def_ty: &Type, params: &[Type]) -> SubstitutionMap {
+pub(crate) fn build_substitution(def_ty: &Type, params: &[Type]) -> SubstitutionMap {
     if let Type::Forall { vars, .. } = def_ty
         && vars.len() == params.len()
     {

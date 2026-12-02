@@ -6,11 +6,11 @@ use crate::infer::expressions::call_effects::CallKind;
 
 pub(crate) fn record_instantiation_obligations(ctx: &mut InferCtx<'_>, items: &[Expression]) {
     for item in items {
-        visit_instantiations(ctx, item);
+        walk_instantiations(ctx, item);
     }
 }
 
-fn visit_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
+fn walk_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
     match expression {
         Expression::Function {
             generics,
@@ -20,7 +20,7 @@ fn visit_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
             ctx.with_scope(|ctx| {
                 put_type_parameters_and_bounds_in_scope(ctx, generics);
                 ctx.scopes.set_fn_return_type(return_type.clone());
-                visit_children(ctx, expression);
+                walk_children(ctx, expression);
             });
             return;
         }
@@ -43,7 +43,7 @@ fn visit_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
             ctx.with_scope(|ctx| {
                 ctx.scopes.mark_lambda_scope();
                 ctx.scopes.set_fn_return_type(return_type);
-                visit_children(ctx, expression);
+                walk_children(ctx, expression);
             });
             return;
         }
@@ -51,7 +51,7 @@ fn visit_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
             ctx.with_scope(|ctx| {
                 ctx.scopes.mark_lambda_scope();
                 ctx.scopes.set_fn_return_type(Type::unit());
-                visit_children(ctx, expression);
+                walk_children(ctx, expression);
             });
             return;
         }
@@ -67,7 +67,7 @@ fn visit_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
                     ctx.declarer()
                         .put_receiver_type_bounds_in_scope(store, id, generics);
                 }
-                visit_children(ctx, expression);
+                walk_children(ctx, expression);
             });
             return;
         }
@@ -104,12 +104,12 @@ fn visit_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
         }
         _ => {}
     }
-    visit_children(ctx, expression);
+    walk_children(ctx, expression);
 }
 
-fn visit_children(ctx: &mut InferCtx<'_>, expression: &Expression) {
+fn walk_children(ctx: &mut InferCtx<'_>, expression: &Expression) {
     expression.for_each_child(|child| {
-        visit_instantiations(ctx, child);
+        walk_instantiations(ctx, child);
     });
 }
 

@@ -1,6 +1,6 @@
 use emit::{EmitOptions, Planner};
-use passes::{Analysis, analyze};
 use semantics::Loader;
+use semantics::{Analysis, analyze};
 use semantics::{AnalysisScope, AnalyzeInput, EntryFile};
 use syntax::ENTRY_PACKAGE_ID;
 

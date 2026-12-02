@@ -76,9 +76,6 @@ pub struct UsageIndex {
 }
 
 impl UsageIndex {
-    pub fn iter(&self) -> impl Iterator<Item = &Usage> {
-        self.into_iter()
-    }
     pub fn in_file(&self, file: u32) -> &[Usage] {
         self.files.get(&file).map_or(&[], Box::as_ref)
     }
@@ -125,7 +122,7 @@ mod tests {
 
             assert_eq!((&left).into_iter().count(), 4);
             let index = left.freeze();
-            assert_eq!(index.iter().count(), 4);
+            assert_eq!(index.into_iter().count(), 4);
             assert_eq!(index.in_file(1), [first, second, third]);
             assert_eq!(index.in_file(2), [other_file]);
             assert!(index.in_file(3).is_empty());

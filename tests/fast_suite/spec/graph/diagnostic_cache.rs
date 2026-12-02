@@ -2,8 +2,8 @@ use std::fs;
 use std::path::Path;
 
 use deps::TypedefLocator;
-use passes::{Analysis, analyze};
 use semantics::MemoryLoader;
+use semantics::{Analysis, analyze};
 use semantics::{
     AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, ProjectKind, RecoverTarget,
 };

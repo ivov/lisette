@@ -19745,7 +19745,7 @@ fn main() {
 }
 
 #[test]
-fn allow_suppresses_ast_walk_lint() {
+fn allow_suppresses_ast_visit_lint() {
     assert_no_lint_warnings!(
         r#"
 #[allow(self_comparison)]
@@ -19758,7 +19758,7 @@ fn main() {
 }
 
 #[test]
-fn allow_suppresses_nested_ast_walk_lint() {
+fn allow_suppresses_nested_ast_visit_lint() {
     assert_no_lint_warnings!(
         r#"
 #[allow(self_comparison)]

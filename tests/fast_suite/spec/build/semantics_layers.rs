@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 const SEMANTICS_SOURCE: &str = "crates/semantics/src/";
 
-const RANKS: [(&str, usize); 10] = [
+const RANKS: [(&str, usize); 11] = [
     ("model", 0),
     ("input", 1),
     ("types", 2),
@@ -14,7 +14,8 @@ const RANKS: [(&str, usize); 10] = [
     ("infer/rules", 6),
     ("infer/expressions", 7),
     ("settle", 8),
-    ("driver", 9),
+    ("inspect", 9),
+    ("driver", 10),
 ];
 
 fn layer(segments: &[String]) -> Option<String> {

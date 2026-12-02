@@ -11,7 +11,8 @@ use syntax::program::{
     OperandConversion, PatternPositions, ReceiverCoercion, ValueUseKey,
 };
 mod usages;
-pub use usages::{UsageFacts, UsageIndex};
+pub(crate) use usages::UsageFacts;
+pub use usages::UsageIndex;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::mem;
@@ -30,7 +31,7 @@ pub(crate) mod obligations;
 mod tests;
 
 #[derive(Debug, Default)]
-pub struct BindingIdAllocator {
+pub(crate) struct BindingIdAllocator {
     next: AtomicU32,
 }
 
@@ -109,7 +110,7 @@ pub struct Facts {
 }
 
 impl Facts {
-    pub fn new(allocator: Arc<BindingIdAllocator>) -> Self {
+    pub(crate) fn new(allocator: Arc<BindingIdAllocator>) -> Self {
         Self {
             allocator,
             bindings: Default::default(),
@@ -370,8 +371,8 @@ impl Facts {
         self.package_obligations.slice_makes.push(obligation);
     }
 
-    pub(crate) fn visit_obligation_types_mut(&mut self, visit: impl FnMut(&mut Type)) {
-        self.package_obligations.visit_types_mut(visit);
+    pub(crate) fn walk_obligation_types_mut(&mut self, visitor: impl FnMut(&mut Type)) {
+        self.package_obligations.walk_types_mut(visitor);
     }
 
     pub(crate) fn add_conformance<'d>(
@@ -386,12 +387,12 @@ impl Facts {
         &self.conformances
     }
 
-    pub(crate) fn visit_conformance_types_mut<'d>(
+    pub(crate) fn walk_conformance_types_mut<'d>(
         &mut self,
-        visit: impl FnMut(&mut Type),
+        visitor: impl FnMut(&mut Type),
         lookup: impl Fn(&str) -> Option<&'d Definition>,
     ) {
-        self.conformances.visit_types_mut(visit, lookup);
+        self.conformances.visit_types_mut(visitor, lookup);
     }
 
     pub(crate) fn add_range_kind(&mut self, range: ExpressionId, kind: RangeKind) {
@@ -507,8 +508,8 @@ impl Facts {
         mem::take(&mut self.value_uses)
     }
 
-    pub(crate) fn visit_value_use_types_mut(&mut self, visit: impl FnMut(&mut Type)) {
-        self.value_uses.visit_types_mut(visit);
+    pub(crate) fn walk_value_use_types_mut(&mut self, visitor: impl FnMut(&mut Type)) {
+        self.value_uses.walk_types_mut(visitor);
     }
 
     pub(crate) fn mark_method_used_for_interface(
@@ -610,14 +611,14 @@ impl Facts {
 
 #[derive(Debug, Clone, Copy)]
 pub struct ExpressionOnlyFstringFact {
-    pub span: Span,
-    pub needs_parens: bool,
+    pub(crate) span: Span,
+    pub(crate) needs_parens: bool,
 }
 
 #[derive(Debug, Clone)]
 pub struct UnprefixedFstringFact {
-    pub span: Span,
-    pub first_hole_name: String,
+    pub(crate) span: Span,
+    pub(crate) first_hole_name: String,
 }
 
 #[derive(Debug, Clone)]
@@ -644,7 +645,7 @@ pub enum BindingOrigin {
 }
 
 impl BindingOrigin {
-    pub fn in_typedef_file(self) -> bool {
+    pub(crate) fn in_typedef_file(self) -> bool {
         matches!(
             self,
             Self::Name {
@@ -654,7 +655,7 @@ impl BindingOrigin {
         )
     }
 
-    pub fn is_struct_field(self) -> bool {
+    pub(crate) fn is_struct_field(self) -> bool {
         match self {
             Self::Name {
                 shorthand_field, ..
@@ -663,21 +664,21 @@ impl BindingOrigin {
         }
     }
 
-    pub fn is_as_alias(self) -> bool {
+    pub(crate) fn is_as_alias(self) -> bool {
         matches!(self, Self::AsAlias { .. })
     }
 }
 
 #[derive(Debug, Clone)]
 pub struct DeadCodeFact {
-    pub span: Span,
-    pub cause: DeadCodeCause,
+    pub(crate) span: Span,
+    pub(crate) cause: DeadCodeCause,
 }
 
 #[derive(Debug, Clone)]
 pub struct OverusedReferenceFact {
-    pub span: Span,
-    pub name: Option<String>,
+    pub(crate) span: Span,
+    pub(crate) name: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -687,13 +688,13 @@ pub struct Usage {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct Selections {
+pub(crate) struct Selections {
     pub(crate) operations: FxHashMap<ExpressionId, CallOperation>,
     pub(crate) equalities: FxHashMap<ExpressionId, EqualityRecipe>,
 }
 
 impl Selections {
-    pub fn call_operation(&self, expression: &Expression) -> Option<&CallOperation> {
+    pub(crate) fn call_operation(&self, expression: &Expression) -> Option<&CallOperation> {
         let Expression::Call {
             expression: callee, ..
         } = expression.unwrap_parens()
@@ -703,7 +704,7 @@ impl Selections {
         self.operations.get(&callee.unwrap_value_wrappers().id())
     }
 
-    pub fn equality(&self, expression: ExpressionId) -> Option<&EqualityRecipe> {
+    pub(crate) fn equality(&self, expression: ExpressionId) -> Option<&EqualityRecipe> {
         self.equalities.get(&expression)
     }
 }

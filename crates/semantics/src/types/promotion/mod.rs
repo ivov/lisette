@@ -46,7 +46,7 @@ pub enum SelectorResolution {
     NotFound,
 }
 
-pub fn has_direct_embed(store: &Store, ty: &Type) -> bool {
+pub(crate) fn has_direct_embed(store: &Store, ty: &Type) -> bool {
     has_embed(ty, |id| store.get_definition(id))
 }
 
@@ -62,7 +62,7 @@ where
         .is_some_and(|fields| fields.iter().any(|field| field.is_embedded()))
 }
 
-pub fn resolve_selector(store: &Store, outer: &Type, name: &str) -> SelectorResolution {
+pub(crate) fn resolve_selector(store: &Store, outer: &Type, name: &str) -> SelectorResolution {
     let lookup = |id: &str| store.get_definition(id);
     let entries = walk(outer, lookup);
     resolve_in_entries(&entries, outer, name, lookup)
@@ -209,11 +209,11 @@ fn walk<'d, F>(outer: &Type, lookup: F) -> Vec<Entry>
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
 {
-    let mut visited: Vec<Entry> = Vec::new();
+    let mut walked: Vec<Entry> = Vec::new();
     let mut seen: FxHashSet<Type> = FxHashSet::default();
 
     let Some(root) = nominal_entry(outer.clone(), 0, false, false, lookup) else {
-        return visited;
+        return walked;
     };
     let mut current = vec![root];
     let mut depth = 0;
@@ -225,7 +225,7 @@ where
             if !seen.insert(entry.ty.clone()) {
                 continue;
             }
-            visited.push(entry.clone());
+            walked.push(entry.clone());
 
             let Some(id) = entry.ty.get_qualified_id() else {
                 continue;
@@ -259,7 +259,7 @@ where
         depth += 1;
     }
 
-    visited
+    walked
 }
 
 fn resolve_in_entries<'d, F>(

@@ -1,3 +1,4 @@
+mod analyze;
 pub(super) mod cache;
 mod entry;
 mod entry_function;
@@ -14,6 +15,8 @@ use entry::{
     load_sibling_files,
 };
 use packages::{PackageInferenceInput, infer_all_packages};
+
+pub use analyze::{Analysis, analyze};
 
 use std::mem;
 use std::path::{Path, PathBuf};
@@ -44,12 +47,11 @@ use crate::driver::package_graph::{
 };
 use crate::driver::prelude::{parse_and_declare_prelude, parse_and_declare_test_prelude};
 use crate::input::loader::{DiscoveredPackages, Loader};
+use crate::model::PARALLEL_THRESHOLD;
 use crate::model::store::{ENTRY_FILE_ID, Store};
 use crate::settle::freeze::{FrozenFacts, ObligationReport, report_obligations_and_split_facts};
 use crate::task::{TaskOutput, TaskState};
 use syntax::ENTRY_PACKAGE_ID;
-
-pub const PARALLEL_THRESHOLD: usize = 4;
 
 enum LazyGoStdlibCache {
     Unloaded,
@@ -128,17 +130,17 @@ impl<'a> GoPackageLoader<'a> for GoPackageSources<'a> {
 }
 
 pub struct InferenceOutput {
-    pub dependencies: Option<DependencyGraph>,
-    pub store: Store,
-    pub facts: FrozenFacts,
-    pub sink: LocalSink,
-    pub has_pre_check_errors: bool,
-    pub compiled_packages: Vec<CompiledPackage>,
-    pub cached_packages: FxHashSet<String>,
-    pub cached_diagnostics: Vec<LisetteDiagnostic>,
-    pub cache_root: Option<PathBuf>,
-    pub unreachable_packages: Vec<String>,
-    pub entry_parse_errors: Vec<syntax::ParseError>,
+    dependencies: Option<DependencyGraph>,
+    store: Store,
+    facts: FrozenFacts,
+    sink: LocalSink,
+    has_pre_check_errors: bool,
+    compiled_packages: Vec<CompiledPackage>,
+    cached_packages: FxHashSet<String>,
+    cached_diagnostics: Vec<LisetteDiagnostic>,
+    cache_root: Option<PathBuf>,
+    unreachable_packages: Vec<String>,
+    entry_parse_errors: Vec<syntax::ParseError>,
 }
 
 #[derive(Clone, Copy)]

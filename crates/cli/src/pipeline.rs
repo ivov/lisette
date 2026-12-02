@@ -9,7 +9,7 @@ use deps::TypedefLocator;
 use diagnostics::LisetteDiagnostic;
 use emit::{EmitOptions, OutputFile, Planner};
 
-use passes::analyze;
+use semantics::analyze;
 use semantics::{AnalyzeInput, EntryFile, RecoverTarget};
 use semantics::{EmitStamp, discard_package_cache};
 

@@ -4,15 +4,19 @@ use syntax::types::{self, Symbol, Type, Unaliased};
 use crate::model::store::Store;
 
 impl Store {
-    pub fn unaliased(&self, ty: &Type) -> Unaliased {
+    pub(crate) fn unaliased(&self, ty: &Type) -> Unaliased {
         types::unaliased(ty, |id| self.get_definition(id))
     }
 
-    pub fn unaliased_cached(&self, ty: &Type, aliases: &mut FxHashMap<Type, Type>) -> Unaliased {
+    pub(crate) fn unaliased_cached(
+        &self,
+        ty: &Type,
+        aliases: &mut FxHashMap<Type, Type>,
+    ) -> Unaliased {
         types::unaliased_cached(ty, |id| self.get_definition(id), aliases)
     }
 
-    pub fn unaliased_name(&self, qualified_name: &str) -> Option<Symbol> {
+    pub(crate) fn unaliased_name(&self, qualified_name: &str) -> Option<Symbol> {
         match self
             .unaliased(&self.get_definition(qualified_name)?.ty)
             .into_type()

@@ -1,0 +1,109 @@
+use crate::inspect::walk::FileVisitState;
+use syntax::ast::{BinaryOperator, Expression, Literal};
+use syntax::go_platform::{GO_ARCHITECTURE_NAMES, GO_OPERATING_SYSTEM_NAMES};
+use syntax::types::Type;
+
+enum RuntimeConst {
+    Goos,
+    Goarch,
+}
+
+impl RuntimeConst {
+    fn diagnostic_parts(&self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            RuntimeConst::Goos => (
+                "GOOS",
+                "operating system",
+                "`linux`, `darwin`, or `windows`",
+            ),
+            RuntimeConst::Goarch => ("GOARCH", "architecture", "`amd64`, `arm64`, or `386`"),
+        }
+    }
+
+    fn is_known(&self, value: &str) -> bool {
+        match self {
+            RuntimeConst::Goos => GO_OPERATING_SYSTEM_NAMES.contains(&value),
+            RuntimeConst::Goarch => GO_ARCHITECTURE_NAMES.contains(&value),
+        }
+    }
+}
+
+pub(crate) fn check_goos_goarch_comparison(expression: &Expression, state: &FileVisitState) {
+    let Expression::Binary {
+        operator,
+        left,
+        right,
+        span,
+        ..
+    } = expression
+    else {
+        return;
+    };
+
+    let always_true = match operator {
+        BinaryOperator::Equal => false,
+        BinaryOperator::NotEqual => true,
+        _ => return,
+    };
+
+    let left = left.unwrap_parens();
+    let right = right.unwrap_parens();
+
+    let Some((runtime_const, value)) =
+        compared_pair(left, right).or_else(|| compared_pair(right, left))
+    else {
+        return;
+    };
+
+    if runtime_const.is_known(value) {
+        return;
+    }
+
+    let (const_name, platform_noun, examples) = runtime_const.diagnostic_parts();
+    state.sink.push(diagnostics::lint::goos_goarch_comparison(
+        span,
+        always_true,
+        const_name,
+        platform_noun,
+        examples,
+    ));
+}
+
+fn compared_pair<'a>(
+    subject: &Expression,
+    other: &'a Expression,
+) -> Option<(RuntimeConst, &'a str)> {
+    Some((runtime_const(subject)?, string_literal(other)?))
+}
+
+fn runtime_const(expression: &Expression) -> Option<RuntimeConst> {
+    let Expression::DotAccess {
+        expression: base,
+        member,
+        ..
+    } = expression
+    else {
+        return None;
+    };
+    let Type::ImportNamespace(package) = base.get_type().strip_refs() else {
+        return None;
+    };
+    if package != "go:runtime" {
+        return None;
+    }
+    match member.as_str() {
+        "GOOS" => Some(RuntimeConst::Goos),
+        "GOARCH" => Some(RuntimeConst::Goarch),
+        _ => None,
+    }
+}
+
+fn string_literal(expression: &Expression) -> Option<&str> {
+    match expression {
+        Expression::Literal {
+            literal: Literal::String { value, .. },
+            ..
+        } => Some(value),
+        _ => None,
+    }
+}
