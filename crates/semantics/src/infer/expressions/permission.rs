@@ -7,7 +7,7 @@ use syntax::ast::{
 use syntax::types::{CompoundKind, Type};
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::core::context::ValueSource;
+use crate::infer::core::context::bindings::ValueSource;
 use crate::infer::rules::places::Writability;
 use crate::task::EnvResolve;
 

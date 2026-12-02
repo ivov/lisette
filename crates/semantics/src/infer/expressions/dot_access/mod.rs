@@ -1,0 +1,464 @@
+use crate::infer::expressions::primitives::references::{ReferenceKind, into_reference_operand};
+use crate::task::EnvResolve;
+use ecow::EcoString;
+use syntax::ast::{Expression, ExpressionId, IdentifierResolution, Span, UnaryOperator};
+use syntax::program::{
+    Definition, DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PACKAGE_ID,
+    is_go_import,
+};
+use syntax::types::{Symbol, Type};
+
+use crate::infer::core::context::InferCtx;
+use crate::types::promotion::{self, Resolution};
+
+mod members;
+
+enum DotAccessBase {
+    Module,
+    Type,
+    Value,
+}
+
+pub(super) struct DotAccessResolutionArgs<'a> {
+    pub(super) id: ExpressionId,
+    pub(super) expression: &'a Expression,
+    pub(super) expression_ty: &'a Type,
+    /// `expression_ty.strip_refs()`, precomputed once per dot-access
+    /// resolution so each `as_*` resolver doesn't recompute it.
+    pub(super) deref_ty: Type,
+    pub(super) member_name: &'a str,
+    pub(super) span: &'a Span,
+    pub(super) expected_ty: &'a Type,
+}
+
+impl DotAccessResolutionArgs<'_> {
+    pub(super) fn build_dot_access(&self, ty: Type, resolution: DotAccessResolution) -> Expression {
+        Expression::DotAccess {
+            id: self.id,
+            expression: self.expression.clone().into(),
+            member: self.member_name.into(),
+            ty,
+            span: *self.span,
+            resolution,
+        }
+    }
+}
+
+impl InferCtx<'_> {
+    pub(super) fn normalize_aliased_ref(&self, ty: Type) -> Type {
+        if !ty.is_ref() && self.store.is_reference(&ty) {
+            self.store.unaliased(&ty).into_type()
+        } else {
+            ty
+        }
+    }
+
+    pub(super) fn unify_member_expectation(
+        &mut self,
+        args: &DotAccessResolutionArgs<'_>,
+        method_ty: &Type,
+    ) {
+        if !self.is_callee_context()
+            && NativeTypeKind::from_type(&self.store.receiver_shape(args.expression_ty)).is_some()
+        {
+            let reported = self
+                .sink
+                .delay_error("a native method value has no diagnostic");
+            self.unify(args.expected_ty, &Type::Error(reported), args.span);
+        } else {
+            self.unify(args.expected_ty, method_ty, args.span);
+        }
+    }
+
+    pub(super) fn infer_dot_access(
+        &mut self,
+        expression: Box<Expression>,
+        member: EcoString,
+        span: Span,
+        expected_ty: &Type,
+    ) -> Expression {
+        let expression_ty = self.new_type_var();
+        let new_expression = if expression.is_reference_receiver()
+            || (self.is_callee_context() && expression.is_fresh_reference())
+        {
+            let (operand, reference_span) = into_reference_operand(*expression);
+            let checked = self.check_reference(operand, reference_span);
+            if let ReferenceKind::Fresh(_) = checked.kind
+                && !self.is_type_level_receiver(&checked.operand)
+            {
+                let operand_ty = checked.operand_ty.clone();
+                let (receiver, witnesses) =
+                    self.selecting_witnesses(|this| this.finish_reference_value(checked));
+                self.unify(&expression_ty, &operand_ty, &reference_span);
+                self.record_value_use(&receiver, &expression_ty, witnesses);
+                receiver
+            } else {
+                self.finish_reference_recorded(checked, reference_span, &expression_ty)
+            }
+        } else {
+            self.with_dot_access_base(true, |state| {
+                state.infer_expression(*expression, &expression_ty)
+            })
+        };
+        let resolved_expression_ty =
+            self.normalize_aliased_ref(expression_ty.resolve_in(&self.env));
+
+        let deref_ty = resolved_expression_ty.strip_refs();
+
+        let args = DotAccessResolutionArgs {
+            id: self.fresh_expression_id(),
+            expression: &new_expression,
+            expression_ty: &resolved_expression_ty,
+            deref_ty,
+            member_name: &member,
+            span: &span,
+            expected_ty,
+        };
+
+        if let Type::Error(reported) = args.deref_ty {
+            self.unify(expected_ty, &Type::Error(reported), &span);
+            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+        }
+
+        if resolved_expression_ty.is_variable() {
+            let reported = self
+                .sink
+                .report(diagnostics::infer::unresolved_receiver_type(&member, span));
+            self.unify(expected_ty, &Type::Error(reported), &span);
+            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+        }
+
+        let resolved = match self.dot_access_base(&args) {
+            DotAccessBase::Module => self.as_package_member(&args),
+            DotAccessBase::Type => self
+                .as_struct_field(&args)
+                .or_else(|| self.as_promoted_field(&args))
+                .or_else(|| self.as_tuple_element(&args))
+                .or_else(|| self.as_enum_variant(&args))
+                .or_else(|| self.as_instance_method(&args))
+                .or_else(|| self.as_static_method(&args)),
+            DotAccessBase::Value => {
+                if self.enum_has_variant(&args) {
+                    let enum_name = args
+                        .deref_ty
+                        .display_name()
+                        .map(|name| name.to_string())
+                        .unwrap_or_default();
+                    let reported = self.sink.report(diagnostics::infer::variant_through_value(
+                        &enum_name, &member, span,
+                    ));
+                    self.unify(expected_ty, &Type::Error(reported), &span);
+                    return args
+                        .build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+                }
+                let calls_method_that_shadows_field =
+                    self.is_callee_context() && self.method_shadows_struct_field(&args);
+                calls_method_that_shadows_field
+                    .then(|| self.as_instance_method(&args))
+                    .flatten()
+                    .or_else(|| self.as_struct_field(&args))
+                    .or_else(|| self.as_promoted_field(&args))
+                    .or_else(|| self.as_tuple_element(&args))
+                    .or_else(|| self.as_instance_method(&args))
+                    .or_else(|| self.as_static_method(&args))
+            }
+        };
+
+        if let Some(expression) = resolved {
+            if matches!(&expression, Expression::DotAccess { resolution, .. } if resolution.is_field_read())
+                && self.is_type_level_receiver(args.expression)
+            {
+                self.sink.push(diagnostics::infer::type_used_as_value(
+                    &args.expression.as_dotted_path().unwrap_or_default(),
+                    args.expression.get_span(),
+                ));
+            }
+            let extra_refs = resolved_expression_ty.ref_depth().saturating_sub(1);
+            if extra_refs > 0
+                && matches!(&expression, Expression::DotAccess { resolution, .. } if resolution.is_field_read())
+            {
+                self.sink
+                    .push(diagnostics::infer::field_read_through_nested_ref(
+                        args.expression.as_dotted_path().as_deref(),
+                        extra_refs,
+                        &member,
+                        span,
+                    ));
+            }
+            if matches!(member.as_str(), "append" | "reserve")
+                && resolved_expression_ty.is_ref()
+                && args.deref_ty.is_slice()
+            {
+                self.sink
+                    .push(diagnostics::infer::ref_slice_growth(&member, span));
+            }
+            if matches!(member.as_str(), "equals" | "contains") && self.is_callee_context() {
+                self.gate_container_equals(&args.deref_ty, args.expression.get_span());
+            }
+            if !self.is_callee_context()
+                && matches!(
+                    expression.get_type().resolve_in(&self.env),
+                    Type::Function(_) | Type::Forall { .. }
+                )
+                && NativeTypeKind::from_type(&self.store.receiver_shape(&resolved_expression_ty))
+                    .is_some()
+            {
+                let reported = self.sink.report(diagnostics::infer::native_method_value(
+                    &member,
+                    diagnostics::infer::NativeMethodForm::Instance,
+                    span,
+                ));
+                if let Type::Var { id, .. } = expected_ty {
+                    self.env.bind(*id, Type::Error(reported));
+                }
+                return args
+                    .build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+            }
+            return self.normalize_receiver(expression);
+        }
+
+        if promotion::has_direct_embed(self.store, &args.deref_ty)
+            && let Resolution::Ambiguous { sources } =
+                promotion::resolve_selector(self.store, &args.deref_ty, &member)
+        {
+            let names: Vec<String> = sources
+                .iter()
+                .map(|s| s.last_segment().to_string())
+                .collect();
+            let reported = self.sink.report(diagnostics::infer::ambiguous_selector(
+                &args.deref_ty,
+                &member,
+                &names,
+                span,
+            ));
+            self.unify(expected_ty, &Type::Error(reported), &span);
+            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+        }
+
+        let display_ty = self.store.unaliased(&resolved_expression_ty).into_type();
+        if let Type::Tuple(elements) = &display_ty
+            && display_ty.is_value_and_bool()
+            && self.has_member(&Type::option_of(elements[0].clone()), &member)
+        {
+            let reported = self
+                .sink
+                .report(diagnostics::infer::option_member_on_value_and_bool(
+                    &display_ty,
+                    &member,
+                    span,
+                ));
+            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+        }
+        let available_members = self.get_available_member_names(&resolved_expression_ty);
+        let unwrap_hint = self.compute_unwrap_hint(&display_ty, &member);
+        let reported = self.sink.report(diagnostics::infer::member_not_found(
+            &display_ty,
+            &member,
+            span,
+            if available_members.is_empty() {
+                None
+            } else {
+                Some(&available_members)
+            },
+            unwrap_hint,
+            self.is_callee_context(),
+        ));
+
+        args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved)
+    }
+
+    fn dot_access_base(&self, args: &DotAccessResolutionArgs) -> DotAccessBase {
+        if args.deref_ty.as_import_namespace().is_some() {
+            DotAccessBase::Module
+        } else if self.is_type_level_receiver(args.expression) {
+            DotAccessBase::Type
+        } else {
+            DotAccessBase::Value
+        }
+    }
+
+    fn enum_has_variant(&self, args: &DotAccessResolutionArgs) -> bool {
+        let Type::Nominal { id, .. } = self.store.unaliased(&args.deref_ty).into_type() else {
+            return false;
+        };
+        self.store
+            .variant_of(id.as_str(), args.member_name)
+            .is_some()
+    }
+
+    fn normalize_receiver(&self, expression: Expression) -> Expression {
+        let Expression::DotAccess {
+            id,
+            expression: receiver,
+            member,
+            ty,
+            span,
+            resolution,
+        } = expression
+        else {
+            return expression;
+        };
+        let receiver = match *receiver {
+            Expression::Unary {
+                operator: UnaryOperator::Deref,
+                expression: operand,
+                ..
+            } if matches!(
+                resolution,
+                DotAccessResolution::StructField { .. }
+                    | DotAccessResolution::TupleStructField { .. }
+            ) && self.is_single_reference(&operand.get_type()) =>
+            {
+                operand
+            }
+            Expression::Reference {
+                expression: operand,
+                ..
+            } if !resolution.reads_receiver() => operand,
+            receiver => receiver.into(),
+        };
+        Expression::DotAccess {
+            id,
+            expression: receiver,
+            member,
+            ty,
+            span,
+            resolution,
+        }
+    }
+
+    fn is_single_reference(&self, ty: &Type) -> bool {
+        let ty = self.normalize_aliased_ref(ty.resolve_in(&self.env));
+        ty.is_ref()
+            && !ty.inner().is_some_and(|inner| {
+                self.normalize_aliased_ref(inner.resolve_in(&self.env))
+                    .is_ref()
+            })
+    }
+
+    /// Whether a type's owning package is foreign (not current, prelude, or Go stdlib).
+    /// Used to gate cross-package visibility checks on methods.
+    pub(super) fn is_foreign_type(&self, type_id: &str) -> bool {
+        let store = self.store;
+        let type_package = store.package_for_qualified_name(type_id).unwrap_or(type_id);
+        type_package != self.cursor.package_id()
+            && type_package != PRELUDE_PACKAGE_ID
+            && !is_go_import(type_package)
+    }
+
+    /// As the base of a member access, a type names itself, not its constructor.
+    pub(super) fn type_named_as_base(&self, definition: &Definition) -> Option<Type> {
+        (self.is_dot_access_base() && definition.is_type_definition())
+            .then(|| definition.ty.clone())
+    }
+
+    pub(super) fn is_type_level_receiver(&self, expression: &Expression) -> bool {
+        let store = self.store;
+        let names_a_type = |definition: &Definition| {
+            definition.is_type_definition()
+                || matches!(definition.body, DefinitionBody::Interface { .. })
+        };
+        match expression {
+            Expression::Identifier {
+                resolution: IdentifierResolution::Definition { name: qname, .. },
+                ..
+            } => store.get_definition(qname).is_some_and(names_a_type),
+            Expression::DotAccess {
+                expression: inner,
+                member,
+                ..
+            } => {
+                let inner_ty = inner.get_type().shallow_resolve_in(&self.env);
+                let Some(package_id) = inner_ty.as_import_namespace() else {
+                    return false;
+                };
+                let qualified = Symbol::from_parts(package_id, member.as_str());
+                store.get_definition(&qualified).is_some_and(names_a_type)
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn method_is_promoted(&self, deref_ty: &Type, member: &str) -> bool {
+        let Type::Nominal { id, .. } = deref_ty.strip_refs() else {
+            return false;
+        };
+        promotion::has_direct_embed(self.store, deref_ty)
+            && !self
+                .store
+                .get_own_methods(id.as_str())
+                .is_some_and(|methods| methods.contains_key(member))
+    }
+
+    fn get_available_member_names(&mut self, ty: &Type) -> Vec<String> {
+        let store = self.store;
+        let deref_ty = ty.strip_refs();
+        let mut names = Vec::new();
+
+        if let Type::Nominal { id, .. } = &deref_ty
+            && let Some(fields) = store.fields_of(id)
+        {
+            names.extend(fields.iter().map(|f| f.name.to_string()));
+        }
+
+        let methods = self.get_all_methods(store, &deref_ty);
+        names.extend(methods.keys().map(|k| k.to_string()));
+
+        names
+    }
+
+    fn compute_unwrap_hint(
+        &mut self,
+        ty: &Type,
+        member: &str,
+    ) -> Option<diagnostics::infer::UnwrapHint> {
+        let wrapper = if ty.is_option() {
+            diagnostics::infer::UnwrapWrapper::Option
+        } else if ty.is_result() {
+            diagnostics::infer::UnwrapWrapper::Result
+        } else {
+            return None;
+        };
+
+        let inner = ty.inner()?.strip_refs();
+        if self.has_member(&inner, member) {
+            Some(diagnostics::infer::UnwrapHint {
+                wrapper,
+                inner_ty: inner,
+            })
+        } else {
+            None
+        }
+    }
+
+    fn has_member(&mut self, ty: &Type, member: &str) -> bool {
+        let store = self.store;
+        let deref_ty = ty.strip_refs();
+
+        if let Type::Nominal { id, .. } = &deref_ty
+            && let Some(fields) = store.fields_of(id)
+            && fields.iter().any(|f| f.name == member)
+        {
+            return true;
+        }
+
+        self.method_of_type(store, &deref_ty, member).is_some()
+    }
+
+    fn method_shadows_struct_field(&self, args: &DotAccessResolutionArgs) -> bool {
+        let store = self.store;
+        let resolved = store.unaliased(&args.deref_ty).into_type();
+        let Type::Nominal { id, .. } = &resolved else {
+            return false;
+        };
+        let Some(Definition {
+            body: DefinitionBody::Struct { fields, .. },
+            ..
+        }) = store.get_definition(id)
+        else {
+            return false;
+        };
+        fields.iter().any(|field| field.name == args.member_name)
+            && store.get_method(id, args.member_name).is_some()
+    }
+}

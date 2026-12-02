@@ -1,3 +1,4 @@
+use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use std::sync::Arc;
 
 use crate::task::EnvResolve;
@@ -12,7 +13,6 @@ use syntax::types::{
 
 use crate::infer::core::addressability::check_is_non_addressable;
 use crate::infer::core::context::InferCtx;
-use crate::infer::core::context::{Expectation, ExpectationRole};
 use crate::input::diagnostics::report_internal_error;
 use crate::types::promotion::{self, Resolution};
 

@@ -1,8 +1,8 @@
+use crate::model::facts::deferred::{GenericBoundObligation, GenericBoundOrigin};
 use syntax::ast::Span;
 use syntax::types::{Bound, Type, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
-use crate::model::facts::{GenericBoundObligation, GenericBoundOrigin};
 use crate::types::bounds::{AppliedGenericBound, bound_requires_evidence, type_obligations};
 
 impl InferCtx<'_> {

@@ -1,4 +1,4 @@
-use crate::infer::core::context::{Expectation, ExpectationRole};
+use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::infer::expressions::call_effects::CallKind;
 use crate::task::EnvResolve;
 use syntax::ast::{Expression, Span};

@@ -1,3 +1,4 @@
+use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::task::EnvResolve;
 use crate::task::scopes::{RecoverBlockContext, TryBlockContext, TryCarrier, TryUsage};
 use syntax::ast::{Expression, ExpressionId, Span};
@@ -5,7 +6,6 @@ use syntax::program::ValueUseKey;
 use syntax::types::{ErrorReported, Type};
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::core::context::{Expectation, ExpectationRole};
 use crate::infer::core::unify::UnifyError;
 use crate::infer::rules::always_fails;
 use crate::infer::rules::position::Position;

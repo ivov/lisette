@@ -7,7 +7,7 @@ use syntax::types::Type;
 use crate::declare::Declarer;
 use crate::infer::core::context::InferCtx;
 use crate::infer::rules::bounds::written_type_obligations;
-use crate::model::facts::GenericBoundOrigin;
+use crate::model::facts::deferred::GenericBoundOrigin;
 use crate::model::store::Store;
 use crate::task::TaskState;
 use crate::types::bounds::{bound_display_name, bound_implied, nested_type_obligations};
@@ -174,7 +174,7 @@ fn return_type_declares_obligation(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::facts::GenericBoundObligation;
+    use crate::model::facts::deferred::GenericBoundObligation;
     use crate::settle::freeze::FreezeFolder;
     use syntax::ast::Span;
     use syntax::types::Symbol;

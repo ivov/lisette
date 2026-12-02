@@ -1,9 +1,7 @@
-use crate::infer::core::context::{
-    ArmAgreement, BranchArm, BranchSubsumption, Expectation, ExpectationRole,
-};
+use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
+use crate::infer::core::context::file_obligations::{ArmAgreement, BranchArm, BranchSubsumption};
 use crate::task::EnvResolve;
-use syntax::ast::BindingKind;
-use syntax::ast::{Expression, IfLetAlternative, MatchArm, Pattern, Span};
+use syntax::ast::{BindingKind, Expression, IfLetAlternative, MatchArm, Pattern, Span};
 use syntax::program::ValueUseKey;
 use syntax::types::Type;
 

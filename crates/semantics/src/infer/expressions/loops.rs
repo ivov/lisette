@@ -1,13 +1,12 @@
 use crate::infer::core::aliasing;
+use crate::infer::core::context::bindings::{BindingInference, LoopElementInference};
 use std::mem;
 
-use crate::infer::core::context::{BindingInference, LoopContext, LoopElementInference};
+use crate::infer::core::context::{InferCtx, LoopContext};
 use crate::task::EnvResolve;
-use syntax::ast::BindingKind;
-use syntax::ast::{Binding, BindingId, Expression, Pattern, Span};
+use syntax::ast::{Binding, BindingId, BindingKind, Expression, Pattern, Span};
 use syntax::types::{self, IterSeqKind, IterableKind, SimpleKind, Type};
 
-use crate::infer::core::context::InferCtx;
 use crate::infer::rules::LoopExit;
 use crate::infer::rules::position::Position;
 

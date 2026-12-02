@@ -1,12 +1,11 @@
-use crate::infer::core::context::{BranchArm, SelectExhaustivenessCheck};
+use crate::infer::core::context::file_obligations::{BranchArm, SelectExhaustivenessCheck};
 use crate::task::EnvResolve;
-use syntax::ast::{Expression, MatchArm, Pattern, SelectArm, Span};
+use syntax::ast::{BindingKind, Expression, MatchArm, Pattern, SelectArm, Span};
 use syntax::program::{ChannelOperation, ValueUseKey, channel_operation};
 use syntax::types::{CompoundKind, Type, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::rules::position::Position;
-use syntax::ast::BindingKind;
 
 fn select_arm_body_span(pattern: &SelectArm) -> Span {
     match pattern {

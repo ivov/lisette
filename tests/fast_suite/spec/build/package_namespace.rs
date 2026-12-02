@@ -185,7 +185,10 @@ pub(super) fn source_files(directory: &str) -> Vec<(String, String)> {
     files
 }
 
-fn non_test_code(text: &str) -> &str {
+fn non_test_code<'a>(path: &str, text: &'a str) -> &'a str {
+    if path.ends_with("tests.rs") {
+        return "";
+    }
     text.split("#[cfg(test)]").next().unwrap_or(text)
 }
 
@@ -194,13 +197,13 @@ fn package_definitions_are_inserted_by_one_owner() {
     let allowed = [
         ("crates/semantics/src/declare/mod.rs", 2),
         ("crates/semantics/src/declare/methods.rs", 1),
-        ("crates/semantics/src/declare/types.rs", 1),
+        ("crates/semantics/src/declare/types/enums.rs", 1),
         ("crates/semantics/src/declare/iterate.rs", 1),
         ("crates/semantics/src/driver/cache/types.rs", 1),
     ];
     let mut found = Vec::new();
     for (path, text) in source_files("crates/semantics/src") {
-        let compact: String = non_test_code(&text)
+        let compact: String = non_test_code(&path, &text)
             .chars()
             .filter(|c| !c.is_whitespace())
             .collect();
@@ -235,7 +238,8 @@ fn package_block_names_are_numbered_by_one_allocator() {
     let offenders: Vec<String> = source_files("crates/emit/src")
         .into_iter()
         .filter(|(path, text)| {
-            non_test_code(text).contains("fresh_suffixed(") && !allowed.contains(&path.as_str())
+            non_test_code(path, text).contains("fresh_suffixed(")
+                && !allowed.contains(&path.as_str())
         })
         .map(|(path, _)| path)
         .collect();

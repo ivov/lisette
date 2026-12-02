@@ -1,6 +1,6 @@
+use crate::model::facts::deferred::{GenericBoundObligation, GenericBoundOrigin};
 use syntax::types::{Type, unqualified_name};
 
-use crate::model::facts::{GenericBoundObligation, GenericBoundOrigin};
 use crate::model::store::Store;
 use crate::task::WrittenTypeArguments;
 use crate::types::bounds::{apply_bounds, bound_requires_evidence};

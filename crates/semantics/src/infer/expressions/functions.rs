@@ -1,11 +1,11 @@
+use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::task::{EnvResolve, resolved_generic_bounds};
 use syntax::ast::{Annotation, Binding, BindingKind, Expression, Pattern, Span};
 use syntax::types::{CompoundKind, FunctionParameter, Type};
 
 use crate::declare::VarArgsPosition;
 use crate::declare::test_functions::normalize_test_params;
-use crate::infer::core::context::InferCtx;
-use crate::infer::core::context::{Expectation, ExpectationRole, UseContext};
+use crate::infer::core::context::{InferCtx, UseContext};
 use crate::infer::rules::never::Nesting;
 
 impl InferCtx<'_> {

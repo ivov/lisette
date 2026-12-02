@@ -166,7 +166,9 @@ fn error_tokens_come_from_reported_diagnostics() {
                 }
                 continue;
             }
-            if path.extension().is_none_or(|extension| extension != "rs") {
+            if path.extension().is_none_or(|extension| extension != "rs")
+                || path.to_string_lossy().ends_with("tests.rs")
+            {
                 continue;
             }
             let source = fs::read_to_string(&path).unwrap();
@@ -193,19 +195,24 @@ fn error_tokens_come_from_reported_diagnostics() {
 
 #[test]
 fn operators_compare_types_only_through_relate() {
-    let path = concat!(
+    let directory = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../crates/semantics/src/infer/expressions/operators.rs"
+        "/../crates/semantics/src/infer/expressions/operators"
     );
-    let source = fs::read_to_string(path).unwrap();
-    let comparisons = source
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .map(|line| line.matches(" == ").count() + line.matches(" != ").count())
+    let comparisons = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+        .flat_map(|source| {
+            source
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .map(|line| line.matches(" == ").count() + line.matches(" != ").count())
+                .collect::<Vec<_>>()
+        })
         .sum::<usize>();
     assert_eq!(
         comparisons, 10,
-        "a new `==` or `!=` in `operators.rs`: compare two types with `relate::identical`, and update this count only for a comparison of other values"
+        "a new `==` or `!=` in `operators`: compare two types with `relate::identical`, and update this count only for a comparison of other values"
     );
 }
 
@@ -246,7 +253,7 @@ fn only_types_alias_removes_aliases_in_semantics() {
         }
     }
 
-    let expected: BTreeSet<String> = ["types/alias.rs", "types/promotion.rs"]
+    let expected: BTreeSet<String> = ["types/alias.rs", "types/promotion/mod.rs"]
         .into_iter()
         .map(String::from)
         .collect();

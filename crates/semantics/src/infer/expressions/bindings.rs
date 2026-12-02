@@ -1,15 +1,14 @@
 use crate::infer::core::aliasing;
+use crate::infer::core::context::bindings::{BindingInference, LetInference, LetMutability};
 use crate::task::EnvResolve;
 use diagnostics::infer::NeverLetExit;
 use syntax::EcoString;
-use syntax::ast::BindingKind;
-use syntax::ast::{Binding, Expression, IdentifierResolution, Literal, Span};
+use syntax::ast::{Binding, BindingKind, Expression, IdentifierResolution, Literal, Span};
 use syntax::types::{Symbol, Type};
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::core::context::{BindingInference, LetInference, LetMutability};
 use crate::infer::rules::never::Nesting;
-use crate::model::facts::EmptyCollectionCheck;
+use crate::model::facts::deferred::EmptyCollectionCheck;
 
 enum ConstInitReject {
     NotSimple,

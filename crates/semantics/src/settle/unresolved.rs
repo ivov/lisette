@@ -1,10 +1,10 @@
+use crate::model::facts::deferred::{DeferredChecks, GenericBoundOrigin};
 use diagnostics::LocalSink;
 use rustc_hash::FxHashSet;
 use syntax::ast::Expression;
 use syntax::types::{CompoundKind, Symbol, Type, TypeVarId};
 
 use crate::infer::core::context::InferCtx;
-use crate::model::facts::{DeferredChecks, GenericBoundOrigin};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::types::bounds::bound_display_name;
@@ -196,7 +196,8 @@ pub(crate) fn report_deferred_checks(store: &Store, checks: &DeferredChecks, sin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::facts::{EmptyLiteralCheck, GenericCallCheck};
+    use crate::model::facts::deferred::EmptyLiteralCheck;
+    use crate::model::facts::deferred::GenericCallCheck;
     use syntax::ast::Span;
     use syntax::types::{CompoundKind, Type};
 

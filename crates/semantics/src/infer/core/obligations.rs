@@ -8,7 +8,7 @@ use syntax::program::{
 use syntax::types::{SubstitutionMap, Symbol, Type, build_substitution_map};
 
 use crate::infer::core::context::InferCtx;
-use crate::model::facts::ValueUseObligation;
+use crate::model::facts::deferred::ValueUseObligation;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::types::promotion;

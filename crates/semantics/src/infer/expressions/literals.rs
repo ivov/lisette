@@ -5,7 +5,7 @@ use syntax::lex::interpolation_holes;
 use syntax::types::{CompoundKind, SimpleKind, Type};
 
 use crate::infer::core::context::InferCtx;
-use crate::model::facts::EmptyLiteralCheck;
+use crate::model::facts::deferred::EmptyLiteralCheck;
 
 impl InferCtx<'_> {
     pub(super) fn infer_literal(

@@ -1,5 +1,6 @@
 use crate::declare::{Declarer, RegisteredPackage, RegistrationFile};
-use crate::infer::core::context::{FileObligations, InferCtx};
+use crate::infer::core::context::InferCtx;
+use crate::infer::core::context::file_obligations::FileObligations;
 use crate::infer::rules::const_cycles::check_const_cycles;
 use crate::infer::rules::position::Position;
 use crate::input::Cancellation;
