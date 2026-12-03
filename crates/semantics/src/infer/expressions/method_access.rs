@@ -25,11 +25,14 @@ impl InferCtx<'_> {
         let (selected, is_exported, resolved_definition) = if let Type::Array { .. } =
             &arguments.deref_ty
         {
-            (
-                self.method_of_type(store, &arguments.deref_ty, arguments.member_name)?,
-                true,
-                self.resolve_instance_method_name(&arguments.deref_ty, arguments.member_name),
-            )
+            let selected =
+                self.method_of_type(store, &arguments.deref_ty, arguments.member_name)?;
+            let resolved_definition =
+                self.resolve_instance_method_name(&arguments.deref_ty, arguments.member_name);
+            if let Some(method) = resolved_definition.as_ref() {
+                self.record_method_use(method, arguments.span);
+            }
+            (selected, true, resolved_definition)
         } else {
             if !matches!(
                 arguments.deref_ty,
@@ -138,6 +141,11 @@ impl InferCtx<'_> {
             .rfind(|requirement| requirement.name == name)
     }
 
+    fn interface_method_name(&self, interface: &Type, name: &str) -> Option<MethodName> {
+        let requirement = self.interface_requirement(interface, name)?;
+        Some(MethodName::new(requirement.declaring_interface, name))
+    }
+
     fn written_through_receiver_binding(
         &self,
         receiver: &Type,
@@ -234,12 +242,7 @@ impl InferCtx<'_> {
             .or_else(|| self.resolve_instance_method_name(deref_ty, args.member_name));
         if let Some(method_key) = resolved_definition.as_ref() {
             let declaring = method_key.owner.as_str();
-            if let Some(definition_span) = store
-                .get_method(declaring, args.member_name)
-                .and_then(|method| method.name_span)
-            {
-                self.facts.add_usage(*args.span, definition_span);
-            }
+            self.record_method_use(method_key, args.span);
 
             if matches!(deref_ty, Type::Nominal { .. })
                 && self.is_other_lisette_package_type(declaring)
@@ -275,12 +278,28 @@ impl InferCtx<'_> {
         resolved_definition
     }
 
+    fn record_method_use(&mut self, method: &MethodName, span: &Span) {
+        if let Some(definition_span) = self
+            .store
+            .get_method(&method.owner, &method.name)
+            .and_then(|method| method.name_span)
+        {
+            self.facts.add_usage(*span, definition_span);
+        }
+    }
+
     fn resolve_instance_method_name(
         &self,
         receiver_type: &Type,
         method_name: &str,
     ) -> Option<MethodName> {
         let store = self.store;
+        if let Type::Parameter(_) = receiver_type {
+            let bound = self
+                .method_of_type(store, receiver_type, method_name)?
+                .bound?;
+            return self.interface_method_name(&bound, method_name);
+        }
         if let Type::Nominal { id, .. } = receiver_type {
             let direct = MethodName::new(id.clone(), method_name);
             if store.get_method(id, method_name).is_some() {
@@ -308,6 +327,9 @@ impl InferCtx<'_> {
             Type::Array { .. } => Symbol::from_parts(PRELUDE_PACKAGE_ID, "Array"),
             _ => return None,
         };
+        if store.get_interface(&owner).is_some() {
+            return self.interface_method_name(&resolved.strip_refs(), method_name);
+        }
         let resolved_definition = MethodName::new(owner.clone(), method_name);
         store
             .get_method(&owner, method_name)

@@ -164,6 +164,7 @@ Usage { usage_span: @20:17+7, definition_span: @1:8+7 }
 Usage { usage_span: @20:17+11, definition_span: @4:6+3 }
 Usage { usage_span: @21:11+7, definition_span: @20:7+7 }
 Usage { usage_span: @21:11+11, definition_span: @8:6+3 }
+Usage { usage_span: @22:11+7, definition_span: @1:8+7 }
 Usage { usage_span: @22:11+11, definition_span: @8:6+3 }
 Usage { usage_span: @22:23+7, definition_span: @20:7+7 }
 Usage { usage_span: @23:11+6, definition_span: @13:8+6 }

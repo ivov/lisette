@@ -55,15 +55,42 @@ pub(crate) fn resolve_symbol(
         offset,
     };
     let expression = find_expression_at(&file.items, offset)?;
-    resolver.expression(expression).or_else(|| {
-        snapshot
-            .binding_at(cursor.document.file_id, offset)
-            .map(|binding| ResolvedSymbol {
-                kind: OccurrenceKind::Declaration,
-                occurrence_span: binding.span,
-                definition_span: binding.span,
-            })
-    })
+    resolver
+        .expression(expression)
+        .or_else(|| {
+            snapshot
+                .binding_at(cursor.document.file_id, offset)
+                .map(|binding| ResolvedSymbol {
+                    kind: OccurrenceKind::Declaration,
+                    occurrence_span: binding.span,
+                    definition_span: binding.span,
+                })
+        })
+        .or_else(|| recorded_name_use_at(snapshot, file, cursor.document.file_id, offset))
+}
+
+fn recorded_name_use_at(
+    snapshot: &AnalysisSnapshot,
+    file: &File,
+    file_id: u32,
+    offset: u32,
+) -> Option<ResolvedSymbol> {
+    let is_name = |span: &Span| {
+        let start = span.byte_offset as usize;
+        file.source
+            .get(start..start + span.byte_length as usize)
+            .is_some_and(|text| text.chars().all(|c| c.is_alphanumeric() || c == '_'))
+    };
+    snapshot
+        .usages()
+        .in_file(file_id)
+        .iter()
+        .find(|usage| offset_in_span(offset, &usage.usage_span) && is_name(&usage.usage_span))
+        .map(|usage| ResolvedSymbol {
+            kind: OccurrenceKind::Reference,
+            occurrence_span: usage.usage_span,
+            definition_span: usage.definition_span,
+        })
 }
 
 struct SymbolResolver<'a> {

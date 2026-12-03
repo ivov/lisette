@@ -508,7 +508,12 @@ impl Backend {
             return Ok(None);
         };
         let definition_span = symbol.reference_definition_span();
-        if symbol.is_import() || is_generated_typedef_span(&snapshot, &definition_span) {
+        let renamed_definitions = snapshot.usages().linked_methods(definition_span);
+        if symbol.is_import()
+            || renamed_definitions
+                .iter()
+                .any(|span| is_generated_typedef_span(&snapshot, span))
+        {
             return Ok(None);
         }
         let mut edits: HashMap<Url, Vec<TextEdit>> = HashMap::new();
@@ -519,10 +524,6 @@ impl Backend {
             )));
         }
 
-        let Some(definition_source) = snapshot.source(definition_span.file_id) else {
-            return Ok(None);
-        };
-        let definition_uri = definition_source.uri.clone();
         let renames_field = names_a_field(&snapshot, definition_span);
         let new_text = |shorthand_field: Option<&str>| match shorthand_field {
             Some(value) if renames_field => format!("{new_name}: {value}"),
@@ -530,23 +531,28 @@ impl Backend {
             None => new_name.clone(),
         };
 
-        let definition_shorthand_field = snapshot
-            .files()
-            .get(&definition_span.file_id)
-            .and_then(|file| shorthand_field_at(&file.items, definition_span));
-        edits
-            .entry(definition_uri.clone())
-            .or_default()
-            .push(TextEdit {
-                range: definition_source.line_index.span_to_range(definition_span),
-                new_text: new_text(definition_shorthand_field),
-            });
+        for renamed in renamed_definitions {
+            let Some(definition_source) = snapshot.source(renamed.file_id) else {
+                return Ok(None);
+            };
+            let definition_shorthand_field = snapshot
+                .files()
+                .get(&renamed.file_id)
+                .and_then(|file| shorthand_field_at(&file.items, renamed));
+            edits
+                .entry(definition_source.uri.clone())
+                .or_default()
+                .push(TextEdit {
+                    range: definition_source.line_index.span_to_range(renamed),
+                    new_text: new_text(definition_shorthand_field),
+                });
 
-        for site in self.reference_locations(uri, &snapshot, definition_span, true)? {
-            edits.entry(site.location.uri).or_default().push(TextEdit {
-                range: site.location.range,
-                new_text: new_text(site.shorthand_field.as_deref()),
-            });
+            for site in self.reference_locations(uri, &snapshot, renamed, true)? {
+                edits.entry(site.location.uri).or_default().push(TextEdit {
+                    range: site.location.range,
+                    new_text: new_text(site.shorthand_field.as_deref()),
+                });
+            }
         }
 
         if edits.is_empty() {

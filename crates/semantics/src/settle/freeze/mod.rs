@@ -421,7 +421,7 @@ pub fn report_obligations_and_split_facts(
         lambdas_in_go_function_slots,
     } = facts.into_parts();
     if cfg!(debug_assertions) && !sink.has_errors() {
-        verify_frozen_program(store, &selections, sink);
+        verify_frozen_program(store, &selections, &usages, sink);
     }
     FrozenFacts {
         bindings,

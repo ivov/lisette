@@ -5,7 +5,7 @@ use crate::types::promotion;
 use syntax::ast::Span;
 use syntax::go_names;
 use syntax::go_names::ConformanceCandidate;
-use syntax::program::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::program::{InterfaceRequirement, PRELUDE_PACKAGE_ID, is_go_import};
 use syntax::types::Type;
 
 pub(super) enum SelectedMethod {
@@ -155,6 +155,29 @@ impl InferCtx<'_> {
         (!store.go_method_policy().exports_method(method_name)).then_some(HiddenPrivateMethod {
             private_to_package: None,
         })
+    }
+
+    pub(super) fn link_implementing_method(
+        &mut self,
+        ty: &Type,
+        impl_method_name: &str,
+        requirement: &InterfaceRequirement,
+    ) {
+        let Some(interface_span) = requirement.method.name_span else {
+            return;
+        };
+        let ConformanceCandidate::Resolved { owner, .. } =
+            self.conformance_candidate(ty, impl_method_name)
+        else {
+            return;
+        };
+        if let Some(impl_span) = self
+            .store
+            .get_method(&owner, impl_method_name)
+            .and_then(|method| method.name_span)
+        {
+            self.facts.link_methods(impl_span, interface_span);
+        }
     }
 
     pub(super) fn mark_method_used_for_interface(

@@ -9314,7 +9314,7 @@ fn main() {
 }
 
 #[test]
-fn goto_definition_struct_variant_field_label_is_not_the_variant() {
+fn goto_definition_struct_variant_field_label_goes_to_the_field() {
     let mut client = TestClient::new();
     client.initialize();
     let source = "\
@@ -9328,13 +9328,13 @@ fn main() {
 }";
     client.open(TEST_URI, source);
 
-    let response = client.goto_definition(TEST_URI, 4, 11);
-    let on_variant_def = response
+    let location = client
+        .goto_definition(TEST_URI, 4, 11)
         .and_then(|r| definition_location(&r))
-        .is_some_and(|loc| loc.range.start.line == 0);
-    assert!(
-        !on_variant_def,
-        "a field label must not resolve to the variant definition"
+        .expect("a field label should resolve to its field");
+    assert_eq!(
+        (location.range.start.line, location.range.start.character),
+        (0, 20)
     );
 
     client.shutdown();
@@ -9420,7 +9420,7 @@ fn main() {
 }
 
 #[test]
-fn goto_definition_qualified_struct_variant_field_label_is_not_the_variant() {
+fn goto_definition_qualified_struct_variant_field_label_goes_to_the_field() {
     let mut client = TestClient::new();
     client.initialize();
     let source = "\
@@ -9434,13 +9434,13 @@ fn main() {
 }";
     client.open(TEST_URI, source);
 
-    let response = client.goto_definition(TEST_URI, 4, 17);
-    let on_variant_def = response
+    let location = client
+        .goto_definition(TEST_URI, 4, 17)
         .and_then(|r| definition_location(&r))
-        .is_some_and(|loc| loc.range.start.line == 0);
-    assert!(
-        !on_variant_def,
-        "a field label in a qualified struct-variant pattern must not resolve to the variant"
+        .expect("a field label should resolve to its field");
+    assert_eq!(
+        (location.range.start.line, location.range.start.character),
+        (0, 20)
     );
 
     client.shutdown();
@@ -16465,5 +16465,328 @@ fn reference_search_finishes_when_importers_form_a_cycle() {
 
     let references = client.references(&uri, line, character, true);
     assert!(references.is_some_and(|locations| !locations.is_empty()));
+    client.shutdown();
+}
+
+fn renamed_at_cursor(source: &str, new_name: &str) -> String {
+    let (source, line, character) = cursor(source);
+    renamed_source(&source, line, character, new_name)
+}
+
+#[test]
+fn rename_interface_method_updates_call_through_generic_bound() {
+    assert_eq!(
+        renamed_at_cursor(
+            "\
+interface Shape {
+  fn ~area() -> int
+}
+
+struct Square { side: int }
+
+impl Square {
+  fn area(self) -> int { self.side * self.side }
+}
+
+fn total<T: Shape>(t: T) -> int {
+  t.area()
+}
+
+fn main() {
+  let _ = total(Square { side: 2 })
+}",
+            "size"
+        ),
+        "\
+interface Shape {
+  fn size() -> int
+}
+
+struct Square { side: int }
+
+impl Square {
+  fn size(self) -> int { self.side * self.side }
+}
+
+fn total<T: Shape>(t: T) -> int {
+  t.size()
+}
+
+fn main() {
+  let _ = total(Square { side: 2 })
+}"
+    );
+}
+
+#[test]
+fn rename_interface_method_updates_call_through_embedded_interface() {
+    assert_eq!(
+        renamed_at_cursor(
+            "\
+interface Named {
+  fn ~name() -> string
+}
+
+interface Person {
+  embed Named
+  fn age() -> int
+}
+
+fn show(p: Person) -> string {
+  p.name()
+}
+
+fn main() {}",
+            "label"
+        ),
+        "\
+interface Named {
+  fn label() -> string
+}
+
+interface Person {
+  embed Named
+  fn age() -> int
+}
+
+fn show(p: Person) -> string {
+  p.label()
+}
+
+fn main() {}"
+    );
+}
+
+const IMPLEMENTATION_SOURCE: &str = "\
+interface Shape {
+  fn area() -> int
+}
+
+struct Square { side: int }
+
+impl Square {
+  fn area(self) -> int { self.side * self.side }
+}
+
+struct Circle { radius: int }
+
+impl Circle {
+  fn area(self) -> int { self.radius * self.radius * 3 }
+}
+
+struct Plot { width: int }
+
+impl Plot {
+  fn area(self) -> int { self.width }
+}
+
+fn measure(s: Shape) -> int {
+  s.area()
+}
+
+fn main() {
+  let _ = measure(Square { side: 2 })
+  let _ = measure(Circle { radius: 1 })
+  let _ = Plot { width: 3 }.area()
+}";
+
+const IMPLEMENTATION_RENAMED: &str = "\
+interface Shape {
+  fn size() -> int
+}
+
+struct Square { side: int }
+
+impl Square {
+  fn size(self) -> int { self.side * self.side }
+}
+
+struct Circle { radius: int }
+
+impl Circle {
+  fn size(self) -> int { self.radius * self.radius * 3 }
+}
+
+struct Plot { width: int }
+
+impl Plot {
+  fn area(self) -> int { self.width }
+}
+
+fn measure(s: Shape) -> int {
+  s.size()
+}
+
+fn main() {
+  let _ = measure(Square { side: 2 })
+  let _ = measure(Circle { radius: 1 })
+  let _ = Plot { width: 3 }.area()
+}";
+
+#[test]
+fn rename_interface_method_updates_implementing_methods() {
+    assert_eq!(
+        renamed_source(IMPLEMENTATION_SOURCE, 1, 5, "size"),
+        IMPLEMENTATION_RENAMED
+    );
+}
+
+#[test]
+fn rename_implementing_method_updates_interface_and_other_implementations() {
+    assert_eq!(
+        renamed_source(IMPLEMENTATION_SOURCE, 7, 5, "size"),
+        IMPLEMENTATION_RENAMED
+    );
+}
+
+#[test]
+fn rename_struct_updates_method_call_through_the_type() {
+    assert_eq!(
+        renamed_at_cursor(
+            "\
+struct ~Square { side: int }
+
+impl Square {
+  fn area(self) -> int { self.side * self.side }
+}
+
+fn main() {
+  let s = Square { side: 2 }
+  let _ = Square.area(s)
+}",
+            "Tile"
+        ),
+        "\
+struct Tile { side: int }
+
+impl Tile {
+  fn area(self) -> int { self.side * self.side }
+}
+
+fn main() {
+  let s = Tile { side: 2 }
+  let _ = Tile.area(s)
+}"
+    );
+}
+
+#[test]
+fn rename_alias_updates_static_method_path() {
+    assert_eq!(
+        renamed_at_cursor(
+            "\
+struct Point { x: int }
+
+impl Point {
+  fn origin() -> Point { Point { x: 0 } }
+}
+
+type ~P = Point
+
+fn main() {
+  let p = P.origin()
+  let _ = p.x
+}",
+            "Q"
+        ),
+        "\
+struct Point { x: int }
+
+impl Point {
+  fn origin() -> Point { Point { x: 0 } }
+}
+
+type Q = Point
+
+fn main() {
+  let p = Q.origin()
+  let _ = p.x
+}"
+    );
+}
+
+#[test]
+fn rename_method_that_implements_go_interface_is_refused() {
+    let mut client = TestClient::new();
+    client.initialize();
+    let (source, line, character) = cursor(
+        "\
+import \"go:fmt\"
+
+struct Point {}
+
+impl Point {
+  pub fn ~string(self) -> string { \"p\" }
+}
+
+fn main() {
+  let s: fmt.Stringer = Point {}
+  let _ = s.String()
+}",
+    );
+    client.open(TEST_URI, &source);
+    let edit = client.rename(TEST_URI, line, character, "label");
+    assert!(edit.is_none(), "got {edit:?}");
+    client.shutdown();
+}
+
+#[test]
+fn goto_definition_from_bound_embedded_type_and_alias_uses() {
+    let source = "\
+interface Shape {
+  fn area() -> int
+}
+
+interface Named {
+  fn name() -> string
+}
+
+interface Person {
+  embed Named
+}
+
+struct Square { side: int }
+
+impl Square {
+  fn area(self) -> int { self.side * self.side }
+  fn origin() -> Square { Square { side: 0 } }
+}
+
+type S = Square
+
+fn total<T: Shape>(t: T) -> int {
+  t.area()
+}
+
+fn show(p: Person) -> string {
+  p.name()
+}
+
+fn main() {
+  let s = Square { side: 2 }
+  let _ = total(s)
+  let _ = Square.area(s)
+  let _ = S.origin()
+}";
+    let cases = [
+        ((22, 4), (1, 5)),
+        ((26, 4), (5, 5)),
+        ((32, 10), (12, 7)),
+        ((33, 10), (19, 5)),
+    ];
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(TEST_URI, source);
+    for ((line, character), (target_line, target_character)) in cases {
+        let response = client
+            .goto_definition(TEST_URI, line, character)
+            .unwrap_or_else(|| panic!("no definition from {line}:{character}"));
+        let location = definition_location(&response).unwrap();
+        assert_eq!(
+            (location.range.start.line, location.range.start.character),
+            (target_line, target_character),
+            "definition from {line}:{character}"
+        );
+    }
     client.shutdown();
 }

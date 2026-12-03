@@ -541,8 +541,8 @@ impl InferCtx<'_> {
         if self.scopes.lookup_binding_id(root).is_some() {
             return None;
         }
-        let owner_id =
-            self.method_owner(&self.lookup_qualified_name(self.store, owner)?, member)?;
+        let qualified_owner = self.lookup_qualified_name(self.store, owner)?;
+        let owner_id = self.method_owner(&qualified_owner, member)?;
         let definition = MethodName::new(Symbol::from_raw(owner_id), member);
         let receiver = receiver.unwrap_parens();
         let call = Expression::Call {
@@ -561,12 +561,17 @@ impl InferCtx<'_> {
             ty: Type::uninferred(),
             span,
         };
-        self.attempt(|this| {
+        let inferred = self.attempt(|this| {
             let (inferred, reported) =
                 this.tracking_diagnostics(|this| this.infer_call(call, expected_ty));
             (!reported && calls_method_as_written(&inferred, &definition, receiver))
                 .then_some(inferred)
-        })
+        })?;
+        if let Some((owner_span, owner_name_len)) = owner_name_span(callee) {
+            let store = self.store;
+            self.track_name_usage(store, &qualified_owner, &owner_span, owner_name_len);
+        }
+        Some(inferred)
     }
 
     fn method_owner(&self, owner_id: &str, member: &str) -> Option<String> {
@@ -767,6 +772,21 @@ impl InferCtx<'_> {
             arg.get_span(),
             var_name,
         ));
+    }
+}
+
+fn owner_name_span(callee: &Expression) -> Option<(Span, u32)> {
+    let Expression::DotAccess { expression, .. } = callee.unwrap_parens() else {
+        return None;
+    };
+    match expression.unwrap_parens() {
+        Expression::Identifier { value, span, .. } => Some((*span, value.len() as u32)),
+        Expression::DotAccess { member, span, .. } => {
+            let length = member.len() as u32;
+            let end = span.byte_offset + span.byte_length;
+            Some((Span::new(span.file_id, end - length, length), length))
+        }
+        _ => None,
     }
 }
 

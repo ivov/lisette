@@ -134,7 +134,6 @@ impl InferCtx<'_> {
 
         let direct = format!("{}.{}", base, member);
         let path = if self.lookup_type(store, &direct).is_some() {
-            self.track_name_usage(store, &qualified_root, &span, root.len() as u32);
             direct
         } else {
             let resolved_id = self.nongeneric_alias_target(&qualified_root)?;
@@ -151,6 +150,7 @@ impl InferCtx<'_> {
                 .into_iter()
                 .find(|candidate| self.lookup_type(store, candidate).is_some())?
         };
+        self.track_name_usage(store, &qualified_root, &span, root.len() as u32);
 
         Some(self.infer_expression_kind(
             Expression::Identifier {

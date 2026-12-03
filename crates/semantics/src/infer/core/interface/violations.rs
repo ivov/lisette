@@ -214,6 +214,7 @@ impl InferCtx<'_> {
                 impl_method_name.as_str(),
                 matches_by_source_name,
             );
+            self.link_implementing_method(ty, impl_method_name.as_str(), requirement);
             self.record_selected_method(
                 check,
                 &resolved_receiver,

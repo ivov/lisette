@@ -263,6 +263,10 @@ impl Facts {
         });
     }
 
+    pub(crate) fn link_methods(&mut self, implementing: Span, required: Span) {
+        self.usages.link_methods(implementing, required);
+    }
+
     pub(crate) fn add_suggested_name(&mut self, package_id: String, name: String) {
         self.suggested_names
             .entry(package_id)
