@@ -12359,60 +12359,6 @@ fn main() {}
 }
 
 #[test]
-fn infer_non_pub_interface_with_pub_implementations() {
-    let mut fs = MockFileSystem::new();
-
-    let source = r#"
-interface Shape {
-  fn area() -> float64
-  fn name() -> string
-}
-
-struct Circle {
-  radius: float64
-}
-
-impl Circle {
-  pub fn area(self) -> float64 {
-    3.14159 * self.radius * self.radius
-  }
-  pub fn name(self) -> string {
-    "Circle"
-  }
-}
-
-fn main() {}
-"#;
-    fs.add_file("main", "main.lis", source);
-
-    let result = infer_package("main", fs);
-    assert_multipackage_infer_error_snapshot!(result, source);
-}
-
-#[test]
-fn infer_non_pub_interface_with_private_implementations() {
-    let input = r#"
-import "go:fmt"
-
-interface Greeter {
-  fn greet() -> string
-}
-
-struct Hello { name: string }
-impl Hello {
-  fn greet(self) -> string { f"hello {self.name}" }
-}
-
-fn main() {
-  let h = Hello { name: "world" }
-  fmt.Println(h.greet())
-}
-"#;
-    let result = infer(input);
-    result.assert_no_errors();
-}
-
-#[test]
 fn infer_unit_return_assigned_to_int() {
     let input = r#"
 fn returns_unit() {}

@@ -9138,35 +9138,6 @@ fn main() {
 }
 
 #[test]
-fn private_test_interface_does_not_flag_production_method() {
-    let mut fs = MockFileSystem::new();
-    fs.add_file(
-        ENTRY_PACKAGE_ID,
-        "main.lis",
-        "struct Circle {\n  radius: float64,\n}\n\nimpl Circle {\n  pub fn area(self) -> float64 { self.radius }\n}\n\nfn main() {}",
-    );
-    fs.add_file(
-        ENTRY_PACKAGE_ID,
-        "shapes.test.lis",
-        "interface Shape {\n  fn area() -> float64\n}",
-    );
-
-    let result = compile_check(fs);
-
-    assert!(
-        !result.errors().iter().any(|d| d
-            .code_str()
-            .is_some_and(|c| c.contains("non_pub_interface_pub_impl"))),
-        "a private interface in a test file must not flag a production public method, got: {:?}",
-        result
-            .errors()
-            .iter()
-            .filter_map(|d| d.code_str().map(str::to_string))
-            .collect::<Vec<_>>()
-    );
-}
-
-#[test]
 fn underscore_test_suffix_rejected_as_entry_file() {
     let mut fs = MockFileSystem::new();
     fs.add_file(

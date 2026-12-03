@@ -25,7 +25,6 @@ mod nan_comparison;
 mod native_value_usage;
 mod newtype;
 mod non_comparable_map_key;
-mod non_pub_interface_pub_impl;
 mod prelude_shadowing;
 mod pub_type_not_exportable;
 mod receivers;
@@ -59,7 +58,6 @@ pub(crate) fn run_all(
     let mut package_ids: Vec<&str> = store.packages().keys().map(String::as_str).collect();
     package_ids.sort_unstable();
     for package_id in &package_ids {
-        non_pub_interface_pub_impl::run_package(package_id, store, &sink);
         json_method_override::run_package(package_id, store, &sink);
     }
     instantiation_cycle::run(store, &sink);

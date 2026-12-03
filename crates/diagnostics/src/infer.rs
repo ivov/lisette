@@ -4871,23 +4871,6 @@ pub fn pub_type_not_exportable(name: &str, suggested: &str, span: Span) -> Liset
         ))
 }
 
-pub fn non_pub_interface_with_pub_impl(
-    interface_name: &str,
-    struct_name: &str,
-    span: Span,
-) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("Visibility mismatch in interface implementation")
-        .with_infer_code("non_pub_interface_pub_impl")
-        .with_span_label(
-            &span,
-            "has public methods, but interface is private",
-        )
-        .with_help(format!(
-            "Make the interface `pub`, or remove `pub` from the struct methods. `{}` implements public methods for the private interface `{}`",
-            struct_name, interface_name
-        ))
-}
-
 pub fn specialized_impl_cannot_satisfy_interface(
     struct_name: &str,
     interface_name: &str,

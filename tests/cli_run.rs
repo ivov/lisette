@@ -5618,3 +5618,123 @@ fn corrupt_package_cache_is_rebuilt() {
     assert!(run.status.success(), "{}", combined(&run));
     assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "43");
 }
+
+#[test]
+fn public_method_implements_private_interface() {
+    if !go_available() {
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let source = scratch.path().join("private_interface.lis");
+    fs::write(
+        &source,
+        r#"import "go:fmt"
+
+interface Shape {
+  fn area() -> float64
+  fn perimeter() -> float64
+}
+
+struct Square {
+  side: float64,
+}
+
+impl Square {
+  pub fn area(self) -> float64 {
+    self.side * self.side
+  }
+
+  fn perimeter(self) -> float64 {
+    self.side * 4.0
+  }
+}
+
+struct Circle {
+  r: float64,
+}
+
+impl Circle {
+  fn area(self) -> float64 {
+    self.r * self.r * 3.0
+  }
+
+  fn perimeter(self) -> float64 {
+    self.r * 6.0
+  }
+}
+
+fn total(shape: Shape) -> float64 {
+  shape.area() + shape.perimeter()
+}
+
+fn main() {
+  fmt.Println(total(Square { side: 1.0 }), total(Circle { r: 1.0 }))
+}
+"#,
+    )
+    .unwrap();
+    let output = lis(&source, "run");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stdout}\n{stderr}");
+    assert_eq!(stdout.trim(), "5 9");
+}
+
+#[test]
+fn public_method_shares_name_with_private_interface_method() {
+    if !go_available() {
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let source = scratch.path().join("shared_method_name.lis");
+    fs::write(
+        &source,
+        r#"import "go:fmt"
+
+interface Shape {
+  fn area() -> float64
+  fn perimeter() -> float64
+}
+
+struct Square {
+  side: float64,
+}
+
+impl Square {
+  fn area(self) -> float64 {
+    self.side * self.side
+  }
+
+  fn perimeter(self) -> float64 {
+    self.side * 4.0
+  }
+}
+
+struct Room {
+  width: float64,
+}
+
+impl Room {
+  pub fn area(self) -> float64 {
+    self.width * self.width
+  }
+}
+
+fn total(shape: Shape) -> float64 {
+  shape.area() + shape.perimeter()
+}
+
+fn main() {
+  let room = Room { width: 2.0 }
+  let square = Square { side: 1.0 }
+  fmt.Println(room.area(), total(square))
+}
+"#,
+    )
+    .unwrap();
+    let output = lis(&source, "run");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stdout}\n{stderr}");
+    assert_eq!(stdout.trim(), "4 5");
+}
