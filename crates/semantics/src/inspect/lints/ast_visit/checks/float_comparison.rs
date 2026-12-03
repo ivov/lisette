@@ -43,7 +43,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     state
         .sink
-        .push(diagnostics::lint::float_cmp(span, is_equal));
+        .push(diagnostics::lint::float_comparison(span, is_equal));
 }
 
 fn is_exact_operand(expression: &Expression) -> bool {

@@ -575,7 +575,7 @@ fn consume() -> Option<int> {
 }
 
 #[test]
-fn fix_neg_multiply() {
+fn fix_multiply_by_minus_one() {
     assert_fix_snapshot!(
         r#"
 fn negate(x: int) -> int {

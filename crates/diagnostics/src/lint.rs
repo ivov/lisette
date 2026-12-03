@@ -467,11 +467,11 @@ pub fn equal_operands(span: &Span, note: &str) -> LisetteDiagnostic {
         ))
 }
 
-pub fn float_cmp(span: &Span, is_equal: bool) -> LisetteDiagnostic {
+pub fn float_comparison(span: &Span, is_equal: bool) -> LisetteDiagnostic {
     let operator = if is_equal { "==" } else { "!=" };
 
     LisetteDiagnostic::warn("Exact float comparison")
-        .with_lint(Lint::float_cmp)
+        .with_lint(Lint::float_comparison)
         .with_span_label(span, format!("floats compared with `{operator}`"))
         .with_help(
             "Compare within a tolerance, e.g. `math.Abs(a - b) < c`. Floating-point results are rarely bit-exact, so `==` and `!=` may not behave as intended.",
@@ -585,23 +585,23 @@ pub fn manual_compound_assignment(span: &Span, symbol: &str) -> LisetteDiagnosti
         .with_help(format!("Use the `{symbol}` compound assignment operator"))
 }
 
-pub fn misrefactored_assign_op(
+pub fn misrefactored_compound_assignment(
     span: &Span,
     target: &str,
     compound: &str,
     other: &str,
 ) -> LisetteDiagnostic {
     LisetteDiagnostic::warn(format!("Compound assignment repeats `{target}`"))
-        .with_lint(Lint::misrefactored_assign_op)
+        .with_lint(Lint::misrefactored_compound_assignment)
         .with_span_label(span, format!("uses `{target}` twice"))
         .with_help(format!(
             "To apply `{other}` once, write `{target} {compound} {other}`. The `{compound}` operator already includes `{target}`, so naming `{target}` again on the right applies it twice."
         ))
 }
 
-pub fn neg_multiply(span: &Span, operand: &str) -> LisetteDiagnostic {
+pub fn multiply_by_minus_one(span: &Span, operand: &str) -> LisetteDiagnostic {
     LisetteDiagnostic::info("Multiplication by `-1`")
-        .with_lint(Lint::neg_multiply)
+        .with_lint(Lint::multiply_by_minus_one)
         .with_span_label(span, "can be simpler")
         .with_help(format!("Use the negation `-{operand}` instead"))
 }

@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·              ╰── floats compared with `==`
  6 │ }
    ╰────
-  help: Compare within a tolerance, e.g. `math.Abs(a - b) < c`. Floating-point results are rarely bit-exact, so `==` and `!=` may not behave as intended · code: [lint.float_cmp]
+  help: Compare within a tolerance, e.g. `math.Abs(a - b) < c`. Floating-point results are rarely bit-exact, so `==` and `!=` may not behave as intended · code: [lint.float_comparison]

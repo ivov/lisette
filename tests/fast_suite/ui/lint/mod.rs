@@ -1620,7 +1620,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_bitand() {
+fn misrefactored_compound_assignment_bitand() {
     assert_lint_snapshot!(
         r#"
 fn scale(b: int) {
@@ -1637,7 +1637,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_bitor_target_on_right() {
+fn misrefactored_compound_assignment_bitor_target_on_right() {
     assert_lint_snapshot!(
         r#"
 fn combine(b: int) {
@@ -1654,7 +1654,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_field() {
+fn misrefactored_compound_assignment_field() {
     assert_lint_snapshot!(
         r#"
 struct Counter { count: int }
@@ -1671,7 +1671,7 @@ fn main() {
 // `+`, `*`, and `^` are commutative but not idempotent: `a op (a op b) != a op b`
 // in general, so a rewrite to `a op= b` would silently change the computed value.
 #[test]
-fn misrefactored_assign_op_addition_no_warning() {
+fn misrefactored_compound_assignment_addition_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn add(b: int) {
@@ -1688,7 +1688,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_multiplication_no_warning() {
+fn misrefactored_compound_assignment_multiplication_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn scale(b: int) {
@@ -1705,7 +1705,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_xor_no_warning() {
+fn misrefactored_compound_assignment_xor_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn toggle(b: int) {
@@ -1722,7 +1722,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_subtraction_target_on_left_no_warning() {
+fn misrefactored_compound_assignment_subtraction_target_on_left_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn sub(b: int) {
@@ -1739,7 +1739,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_simple_no_warning() {
+fn misrefactored_compound_assignment_simple_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn add(b: int) {
@@ -1756,7 +1756,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_mixed_operator_no_warning() {
+fn misrefactored_compound_assignment_mixed_operator_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn add(b: int) {
@@ -1773,7 +1773,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_distinct_operands_no_warning() {
+fn misrefactored_compound_assignment_distinct_operands_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn add(b: int, c: int) {
@@ -1790,7 +1790,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_noncommutative_target_on_right_no_warning() {
+fn misrefactored_compound_assignment_noncommutative_target_on_right_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn sub(b: int) {
@@ -1807,7 +1807,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_literal_right() {
+fn multiply_by_minus_one_literal_right() {
     assert_lint_snapshot!(
         r#"
 fn negate(x: int) -> int {
@@ -1822,7 +1822,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_literal_left() {
+fn multiply_by_minus_one_literal_left() {
     assert_lint_snapshot!(
         r#"
 fn negate(x: int) -> int {
@@ -1837,7 +1837,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_float() {
+fn multiply_by_minus_one_float() {
     assert_lint_snapshot!(
         r#"
 fn negate(f: float64) -> float64 {
@@ -1852,7 +1852,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_parenthesized() {
+fn multiply_by_minus_one_parenthesized() {
     assert_lint_snapshot!(
         r#"
 fn negate(x: int, y: int) -> int {
@@ -1867,7 +1867,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_compound_assignment_no_warning() {
+fn multiply_by_minus_one_compound_assignment_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -1880,7 +1880,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_other_factor_no_warning() {
+fn multiply_by_minus_one_other_factor_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn scale(x: int) -> int {
@@ -6145,7 +6145,7 @@ fn main() {
 }
 
 /// Float operands are out of scope for the comparison-chain lints (PR 1), even
-/// though `float_cmp` legitimately flags the `==`/`!=` operands on its own.
+/// though `float_comparison` legitimately flags the `==`/`!=` operands on its own.
 fn assert_no_chain_comparison_lints(source: &str) {
     let diagnostics = lint(source);
     let codes: Vec<&str> = diagnostics.iter().filter_map(|d| d.code_str()).collect();
@@ -22994,7 +22994,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_equal() {
+fn float_comparison_equal() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -23007,7 +23007,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_not_equal() {
+fn float_comparison_not_equal() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -23020,7 +23020,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_literal() {
+fn float_comparison_literal() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -23032,7 +23032,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_float32() {
+fn float_comparison_float32() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -23045,7 +23045,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_zero_no_diagnostic() {
+fn float_comparison_zero_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -23057,7 +23057,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_integer_zero_no_diagnostic() {
+fn float_comparison_integer_zero_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -23069,7 +23069,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_infinity_no_diagnostic() {
+fn float_comparison_infinity_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 import "go:math"
@@ -23082,7 +23082,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_self_no_diagnostic() {
+fn float_comparison_self_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -23094,7 +23094,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_integer_no_diagnostic() {
+fn float_comparison_integer_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -23107,7 +23107,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_defers_nan_to_nan_comparison() {
+fn float_comparison_defers_nan_to_nan_comparison() {
     let diagnostics = lint(
         r#"
 import "go:math"
@@ -23123,8 +23123,8 @@ fn main() {
         "nan_comparison must own the NaN comparison: {codes:?}"
     );
     assert!(
-        !codes.contains(&"lint.float_cmp"),
-        "float_cmp must not double-report on a NaN comparison: {codes:?}"
+        !codes.contains(&"lint.float_comparison"),
+        "float_comparison must not double-report on a NaN comparison: {codes:?}"
     );
 }
 
@@ -23242,7 +23242,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_repeated_call() {
+fn float_comparison_repeated_call() {
     assert_lint_snapshot!(
         r#"
 fn value() -> float64 { 1.0 }
@@ -23254,7 +23254,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_alias() {
+fn float_comparison_alias() {
     assert_lint_snapshot!(
         r#"
 type Score = float64
@@ -23268,7 +23268,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_newtype() {
+fn float_comparison_newtype() {
     assert_lint_snapshot!(
         r#"
 struct Distance(float64)
@@ -23282,7 +23282,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_negative_zero_no_diagnostic() {
+fn float_comparison_negative_zero_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -23295,7 +23295,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_distinct_newtypes_no_diagnostic() {
+fn float_comparison_distinct_newtypes_no_diagnostic() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,
@@ -23316,7 +23316,7 @@ fn main() {
             .lints()
             .iter()
             .any(|d| d.plain_message() == "Exact float comparison"),
-        "float_cmp must not fire on a checker-rejected newtype comparison: {:?}",
+        "float_comparison must not fire on a checker-rejected newtype comparison: {:?}",
         result.lints()
     );
 }
@@ -23413,7 +23413,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_distinct_aliases() {
+fn float_comparison_distinct_aliases() {
     assert_lint_snapshot!(
         r#"
 type A = float64
@@ -23428,7 +23428,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_alias_chain() {
+fn float_comparison_alias_chain() {
     assert_lint_snapshot!(
         r#"
 type A = float64
@@ -23500,7 +23500,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_alias_to_newtype_no_diagnostic() {
+fn float_comparison_alias_to_newtype_no_diagnostic() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,
@@ -23527,7 +23527,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_newtype_alias_symmetric() {
+fn float_comparison_newtype_alias_symmetric() {
     let diagnostics = lint(
         r#"
 struct Distance(float64)
@@ -23542,7 +23542,7 @@ fn main() {
     );
     let count = diagnostics
         .iter()
-        .filter(|d| d.code_str() == Some("lint.float_cmp"))
+        .filter(|d| d.code_str() == Some("lint.float_comparison"))
         .count();
     assert_eq!(
         count, 2,
@@ -23551,7 +23551,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_plain_vs_newtype_no_diagnostic() {
+fn float_comparison_plain_vs_newtype_no_diagnostic() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,

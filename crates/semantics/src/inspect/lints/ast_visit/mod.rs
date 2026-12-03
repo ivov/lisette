@@ -30,7 +30,7 @@ fn run_expression_checks(
         state,
         (checks::double_negation::check, &[Unary]),
         (checks::self_comparison::check, &[Binary]),
-        (checks::float_cmp::check, &[Binary]),
+        (checks::float_comparison::check, &[Binary]),
         (checks::float_equality_without_abs::check, &[Binary]),
         (checks::redundant_comparison::check, &[Binary]),
         (checks::double_comparison::check, &[Binary]),
@@ -45,8 +45,11 @@ fn run_expression_checks(
         (checks::integer_division_to_zero::check, &[Binary]),
         (checks::self_assignment::check, &[Assignment]),
         (checks::manual_compound_assignment::check, &[Assignment]),
-        (checks::misrefactored_assign_op::check, &[Assignment]),
-        (checks::neg_multiply::check, &[Binary]),
+        (
+            checks::misrefactored_compound_assignment::check,
+            &[Assignment]
+        ),
+        (checks::multiply_by_minus_one::check, &[Binary]),
         (checks::manual_bytes_equal::check, &[Binary]),
         (checks::manual_rotate::check, &[Binary]),
         (checks::manual_replace_all::check, &[Call]),

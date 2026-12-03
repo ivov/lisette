@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·      ╰── can be simpler
  4 │ }
    ╰────
-  help: Use the negation `-f` instead · code: [lint.neg_multiply]
+  help: Use the negation `-f` instead · code: [lint.multiply_by_minus_one]

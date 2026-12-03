@@ -60,6 +60,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     let replacement = format!("-{text}");
     state.sink.push(
-        diagnostics::lint::neg_multiply(span, text).with_fix(Fix::replace_with(*span, replacement)),
+        diagnostics::lint::multiply_by_minus_one(span, text)
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }

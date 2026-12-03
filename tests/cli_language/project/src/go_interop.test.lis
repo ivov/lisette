@@ -101,7 +101,7 @@ fn go_fn_value_as_prelude_filter_arg() {
 }
 
 #[test]
-#[allow(float_cmp)]
+#[allow(float_comparison)]
 fn go_fn_value_as_prelude_fold_arg() {
   let biggest = [1.0, 5.0, 3.0].fold(0.0, math.Max)
   assert biggest == 5.0

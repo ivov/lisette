@@ -153,7 +153,7 @@ fn complex_as_param() {
 }
 
 #[test]
-#[allow(float_cmp)]
+#[allow(float_comparison)]
 fn cast_int_to_float64() {
   let x: int = 42
   let y: float64 = x as float64
@@ -210,7 +210,7 @@ fn cast_rune_slice_to_string() {
 }
 
 #[test]
-#[allow(float_cmp)]
+#[allow(float_comparison)]
 fn cast_in_expression() {
   let a: int = 7
   let b: int = 2
@@ -226,7 +226,7 @@ fn cast_int_to_int8() {
 }
 
 #[test]
-#[allow(float_cmp)]
+#[allow(float_comparison)]
 fn cast_float32_to_float64() {
   let x: float32 = 1.5
   let y: float64 = x as float64

@@ -54,12 +54,14 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    state.sink.push(diagnostics::lint::misrefactored_assign_op(
-        span,
-        target_text,
-        compound_operator_text,
-        other_text,
-    ));
+    state
+        .sink
+        .push(diagnostics::lint::misrefactored_compound_assignment(
+            span,
+            target_text,
+            compound_operator_text,
+            other_text,
+        ));
 }
 
 fn is_idempotent(operator: BinaryOperator) -> bool {
