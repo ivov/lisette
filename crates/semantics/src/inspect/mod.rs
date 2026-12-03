@@ -13,6 +13,8 @@ mod lints;
 mod pattern_analysis;
 mod walk;
 
+pub(crate) use lints::package_level::has_importer_dependent_methods;
+
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -539,8 +539,8 @@ mod tests {
             "diagnostics diverge between cold and second warm build"
         );
         assert!(
-            !cache_file(root, "leaky").exists(),
-            "leaky has warnings; cache must not write it"
+            cache_file(root, "leaky").exists(),
+            "leaky has no private methods; cache must write it with its warnings"
         );
     }
 

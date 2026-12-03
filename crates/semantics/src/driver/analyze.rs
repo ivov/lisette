@@ -152,7 +152,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
     if !has_pre_check_errors && lint_mode == inspect::LintMode::Run {
         all_diagnostics.extend(cached_diagnostics);
     }
-    sort_and_dedup_diagnostics(&mut all_diagnostics, entry_parse_errors);
+    sort_and_dedup_diagnostics(&store, &mut all_diagnostics, entry_parse_errors);
     drop_unnecessary_mut_after_permission_errors(&mut all_diagnostics);
 
     let emit_stamps: Vec<EmitStamp> = compiled_packages
@@ -229,10 +229,21 @@ fn lint_mode_for_entry(store: &Store) -> inspect::LintMode {
 }
 
 fn sort_and_dedup_diagnostics(
+    store: &Store,
     diagnostics: &mut Vec<LisetteDiagnostic>,
     entry_parse_errors: Vec<syntax::ParseError>,
 ) {
-    diagnostics.sort_by(LisetteDiagnostic::sort_key);
+    let file_order = |diagnostic: &LisetteDiagnostic| {
+        diagnostic
+            .file_id()
+            .and_then(|file_id| store.get_file(file_id))
+            .map(|file| (file.package_id.as_str(), file.name.as_str()))
+    };
+    diagnostics.sort_by(|a, b| {
+        file_order(a)
+            .cmp(&file_order(b))
+            .then_with(|| LisetteDiagnostic::sort_key(a, b))
+    });
     let mut seen = FxHashSet::default();
     diagnostics.retain(|diagnostic| seen.insert(diagnostic.dedup_key()));
     diagnostics.splice(0..0, entry_parse_errors.into_iter().map(Into::into));
@@ -277,12 +288,7 @@ fn save_package_caches(
                     && diagnostic.file_id().is_none_or(|id| file_ids.contains(&id))
             })
             .collect();
-        let has_methods = package.definitions.values().any(|definition| {
-            definition
-                .methods()
-                .is_some_and(|methods| !methods.is_empty())
-        });
-        if (package_lints.is_empty() || !has_methods)
+        if (package_lints.is_empty() || !inspect::has_importer_dependent_methods(package))
             && package_lints
                 .iter()
                 .all(|diagnostic| is_cacheable_lint(diagnostic))
@@ -324,33 +330,7 @@ fn take_files_and_definitions(
 }
 
 fn is_cacheable_lint(diagnostic: &LisetteDiagnostic) -> bool {
-    diagnostic.file_location().is_none()
-        && diagnostic.file_id().is_some()
-        && matches!(
-            diagnostic.code_str(),
-            Some(
-                "lint.unused_variable"
-                    | "lint.unused_param"
-                    | "lint.unnecessary_mut"
-                    | "lint.assigned_but_never_read"
-                    | "lint.shadowed_capture"
-                    | "lint.unnecessary_reference"
-                    | "lint.redundant_operation"
-                    | "lint.self_comparison"
-                    | "lint.self_assignment"
-                    | "lint.double_bool_negation"
-                    | "lint.double_int_negation"
-                    | "lint.excess_parens_on_condition"
-                    | "lint.let_and_return"
-                    | "lint.redundant_rebinding"
-                    | "lint.discarded_unit_binding"
-                    | "lint.uninterpolated_fstring"
-                    | "lint.unprefixed_fstring"
-                    | "lint.expression_only_fstring"
-                    | "lint.redundant_pipeline_placeholder"
-                    | "lint.unnecessary_raw_string"
-            )
-        )
+    diagnostic.file_location().is_none() && diagnostic.file_id().is_some()
 }
 
 fn classify_diagnostics(

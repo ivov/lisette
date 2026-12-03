@@ -244,7 +244,7 @@ fn cached_diagnostics_follow_compilation_mode_and_unused_item_policy() {
         CompilePhase::Check,
         RecoverTarget::None,
     );
-    assert!(!repeated.emit_input.cached_packages.contains("dependency"));
+    assert!(repeated.emit_input.cached_packages.contains("dependency"));
     assert_eq!(diagnostics(&check), diagnostics(&repeated));
 }
 
@@ -363,7 +363,7 @@ fn dependency_changes_invalidate_replayed_diagnostics_transitively() {
 }
 
 #[test]
-fn unrepresentable_diagnostics_keep_the_package_uncached() {
+fn type_leak_and_conversion_warnings_replay_from_the_cache() {
     for source in [
         "struct Hidden {}\npub fn hidden(_: Hidden) {}\npub fn value(input: int) -> int { input }\n",
         "pub fn value(input: int) -> int { input as int }\n",
@@ -386,7 +386,7 @@ fn unrepresentable_diagnostics_keep_the_package_uncached() {
             CompilePhase::Check,
             RecoverTarget::None,
         );
-        assert!(!warm.emit_input.cached_packages.contains("dependency"));
+        assert!(warm.emit_input.cached_packages.contains("dependency"));
         assert_eq!(diagnostics(&cold), diagnostics(&warm));
     }
 }
@@ -837,4 +837,76 @@ fn nested_and_underscored_packages_get_separate_cache_files() {
     assert!(warm.errors().is_empty(), "{:?}", warm.errors());
     assert!(warm.emit_input.cached_packages.contains("foo/bar"));
     assert!(warm.emit_input.cached_packages.contains("foo_bar"));
+}
+
+const PUBLIC_METHODS_WITH_LINTS: &str = "pub struct Total { pub value: int }\nimpl Total {\n  pub fn add(self, amount: int) -> Total {\n    let mut value = self.value\n    value = value + amount\n    Total { value }\n  }\n}\nfn helper() -> int { 1 }\npub fn value(input: int) -> int { input }\n";
+
+#[test]
+fn packages_without_private_methods_replay_every_lint_from_the_cache() {
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file("dependency", "total.lis", PUBLIC_METHODS_WITH_LINTS);
+    let cold = check_project(root.path(), &loader, MAIN);
+    assert!(cold.errors().is_empty(), "{:?}", cold.errors());
+    for code in ["lint.manual_compound_assignment", "lint.unused_function"] {
+        assert!(
+            cold.lints()
+                .iter()
+                .any(|diagnostic| diagnostic.code_str() == Some(code)),
+            "{code}: {:?}",
+            cold.lints()
+        );
+    }
+    let warm = check_project(root.path(), &loader, MAIN);
+    assert!(warm.emit_input.cached_packages.contains("dependency"));
+    assert_eq!(diagnostics(&cold), diagnostics(&warm));
+}
+
+#[test]
+fn private_methods_keep_a_package_with_lints_uncached() {
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file(
+        "dependency",
+        "total.lis",
+        &PUBLIC_METHODS_WITH_LINTS.replace("  pub fn add(", "  pub fn add_public(self) -> int { self.double() }\n  fn double(self) -> int { self.value * 2 }\n  pub fn add("),
+    );
+    let cold = check_project(root.path(), &loader, MAIN);
+    assert!(cold.errors().is_empty(), "{:?}", cold.errors());
+    assert!(!cold.lints().is_empty());
+    let warm = check_project(root.path(), &loader, MAIN);
+    assert!(!warm.emit_input.cached_packages.contains("dependency"));
+    assert_eq!(diagnostics(&cold), diagnostics(&warm));
+}
+
+#[test]
+fn warm_and_cold_checks_list_diagnostics_in_the_same_order() {
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file(
+        "alpha",
+        "total.lis",
+        &format!("import \"zeta\"\n{PUBLIC_METHODS_WITH_LINTS}pub fn chained() -> int {{ zeta.value(1) }}\n"),
+    );
+    loader.add_file("zeta", "total.lis", PUBLIC_METHODS_WITH_LINTS);
+    let main = "import \"alpha\"\nfn main() {\n  let mut n = alpha.value(1)\n  n = n + alpha.chained()\n  let _ = n\n}\n";
+    let order = |analysis: &Analysis| -> Vec<String> {
+        analysis
+            .diagnostics()
+            .iter()
+            .map(|diagnostic| {
+                let file = diagnostic
+                    .file_id()
+                    .map(|id| &analysis.emit_input.files[&id])
+                    .map(|file| format!("{}/{}", file.package_id, file.name));
+                format!("{file:?} {:?}", diagnostic.code_str())
+            })
+            .collect()
+    };
+    let cold = check_project(root.path(), &loader, main);
+    assert!(cold.errors().is_empty(), "{:?}", cold.errors());
+    let warm = check_project(root.path(), &loader, main);
+    assert!(warm.emit_input.cached_packages.contains("alpha"));
+    assert!(warm.emit_input.cached_packages.contains("zeta"));
+    assert_eq!(order(&cold), order(&warm));
 }
