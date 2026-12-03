@@ -1,5 +1,5 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::LocalSink;
+use diagnostics::{Lint, LocalSink};
 use rustc_hash::FxHashSet;
 use syntax::ast::{Attribute, AttributeArg, Expression, StructFieldDefinition};
 use syntax::attributes;
@@ -102,6 +102,16 @@ fn check_unknown_attribute(attribute: &Attribute, sink: &LocalSink) {
             name,
             &attributes::known_attribute_names(),
         ));
+    }
+
+    if name == "allow" {
+        for arg in &attribute.args {
+            if let AttributeArg::Flag(lint_name) = arg
+                && Lint::from_name(lint_name).is_none()
+            {
+                sink.push(diagnostics::lint::unknown_lint(&attribute.span, lint_name));
+            }
+        }
     }
 }
 

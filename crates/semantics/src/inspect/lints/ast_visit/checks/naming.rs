@@ -1,4 +1,4 @@
-use diagnostics::LocalSink;
+use diagnostics::{Lint, LocalSink};
 use syntax::ast::{Binding, Expression, Generic, Pattern, RestPattern, Span, Visibility};
 
 use crate::inspect::walk::{FileVisitState, FunctionRole, PatternRole};
@@ -29,7 +29,7 @@ pub(crate) fn check_expression_naming<'a>(
                     check_snake_case(
                         &field.name,
                         &field.name_span,
-                        "non_snake_case_struct_field",
+                        Lint::non_snake_case_struct_field,
                         sink,
                     );
                 }
@@ -50,7 +50,7 @@ pub(crate) fn check_expression_naming<'a>(
                 check_pascal_case(
                     &variant.name,
                     &variant.name_span,
-                    "non_pascal_case_enum_variant",
+                    Lint::non_pascal_case_enum_variant,
                     sink,
                 );
 
@@ -59,7 +59,7 @@ pub(crate) fn check_expression_naming<'a>(
                         check_snake_case(
                             &field.name,
                             &field.name_span,
-                            "non_snake_case_enum_field",
+                            Lint::non_snake_case_enum_field,
                             sink,
                         );
                     }
@@ -94,7 +94,7 @@ pub(crate) fn check_expression_naming<'a>(
         } => {
             let exempt = is_exempt_from_snake_case(state, role, params, *visibility, name);
             if !is_typedef_file && !exempt {
-                check_snake_case(name, name_span, "non_snake_case_function", sink);
+                check_snake_case(name, name_span, Lint::non_snake_case_function, sink);
             }
 
             for generic in generics {
@@ -120,7 +120,7 @@ fn check_type_declaration_names(
     sink: &LocalSink,
 ) {
     if !visibility.is_public() {
-        check_pascal_case(name, name_span, "non_pascal_case_type", sink);
+        check_pascal_case(name, name_span, Lint::non_pascal_case_type, sink);
     }
     for generic in generics {
         check_type_parameter(generic, sink);
@@ -145,8 +145,8 @@ pub(crate) fn check_pattern_naming(pattern: &Pattern, state: &FileVisitState, ro
         _ => return,
     };
     let code = match role {
-        PatternRole::Parameter => "non_snake_case_parameter",
-        PatternRole::Binding | PatternRole::GuardedArm => "non_snake_case_variable",
+        PatternRole::Parameter => Lint::non_snake_case_parameter,
+        PatternRole::Binding | PatternRole::GuardedArm => Lint::non_snake_case_variable,
     };
     check_snake_case(name, span, code, state.sink);
 }
@@ -195,12 +195,12 @@ fn check_type_parameter(generic: &Generic, sink: &LocalSink) {
     check_pascal_case(
         &generic.name,
         &generic.span,
-        "non_pascal_case_type_parameter",
+        Lint::non_pascal_case_type_parameter,
         sink,
     );
 }
 
-fn check_pascal_case(name: &str, span: &Span, code: &str, sink: &LocalSink) {
+fn check_pascal_case(name: &str, span: &Span, code: Lint, sink: &LocalSink) {
     if name.starts_with('_') {
         return;
     }
@@ -215,7 +215,7 @@ fn check_pascal_case(name: &str, span: &Span, code: &str, sink: &LocalSink) {
     }
 }
 
-fn check_snake_case(name: &str, span: &Span, code: &str, sink: &LocalSink) {
+fn check_snake_case(name: &str, span: &Span, code: Lint, sink: &LocalSink) {
     if name.starts_with('_') || is_snake_case(name) {
         return;
     }

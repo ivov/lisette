@@ -1,6 +1,7 @@
 mod diagnostic;
 mod fix;
 mod graphical;
+mod lint_registry;
 mod sink;
 
 pub mod attribute;
@@ -17,3 +18,4 @@ pub use fix::{Edit, Fix, FixApplicationOutcome, apply_fixes};
 pub use sink::{DiagnosticCheckpoint, LocalSink};
 
 pub use lint::{IssueKind, UnusedExpressionKind};
+pub use lint_registry::Lint;

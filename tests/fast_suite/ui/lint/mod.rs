@@ -13679,6 +13679,42 @@ enum Color {
 }
 
 #[test]
+fn unknown_lint_in_allow_suggests_close_name() {
+    assert_lint_snapshot!(
+        r#"
+#[allow(unused_valu)]
+fn get() -> int {
+  1
+}
+"#
+    );
+}
+
+#[test]
+fn unknown_lint_in_allow_without_close_name() {
+    assert_lint_snapshot!(
+        r#"
+#[allow(unused_struct_field, nonsense_lint)]
+pub struct User {
+  name: string,
+}
+"#
+    );
+}
+
+#[test]
+fn known_lint_in_allow_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+#[allow(unused_value)]
+pub fn get() -> int {
+  1
+}
+"#
+    );
+}
+
+#[test]
 fn field_attribute_without_struct_attribute() {
     assert_lint_snapshot!(
         r#"

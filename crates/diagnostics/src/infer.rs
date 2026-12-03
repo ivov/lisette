@@ -1,4 +1,4 @@
-use crate::LisetteDiagnostic;
+use crate::{Lint, LisetteDiagnostic};
 use std::fmt::Display;
 use std::mem;
 use syntax::ast::{Annotation, BinaryOperator, BindingKind, Span};
@@ -24,12 +24,12 @@ pub enum MismatchedTailKind {
 }
 
 impl MismatchedTailKind {
-    pub fn allow_alias(&self) -> &'static str {
+    pub fn allow_alias(&self) -> Lint {
         match self {
-            Self::Result => "unused_result",
-            Self::Option => "unused_option",
-            Self::Partial => "unused_partial",
-            Self::Value => "unused_value",
+            Self::Result => Lint::unused_result,
+            Self::Option => Lint::unused_option,
+            Self::Partial => Lint::unused_partial,
+            Self::Value => Lint::unused_value,
         }
     }
 }

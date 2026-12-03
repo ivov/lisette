@@ -1,4 +1,4 @@
-use diagnostics::{LisetteDiagnostic, UnusedExpressionKind};
+use diagnostics::{Lint, LisetteDiagnostic, UnusedExpressionKind};
 use syntax::ast::{Expression, SelectArm, Span, UnaryOperator};
 use syntax::program::{CallOperation, NativeTypeKind};
 use syntax::types::Type;
@@ -143,10 +143,10 @@ fn check_unused_leaf(
     let ty = lookup.store.unaliased(&leaf.get_type()).into_type();
     let mut allowed_lints = callee_allowed_lints(leaf, lookup.package_id, lookup.store);
     if is_channel_send(leaf, lookup.store) {
-        allowed_lints.push("unused_value".to_string());
+        allowed_lints.push(Lint::unused_value.name().to_string());
     }
     if let Some(kind) = variable_slice_growth_kind(leaf, lookup.selections) {
-        if !allowed_lints.iter().any(|s| s == "unused_value") {
+        if !allowed_lints.iter().any(|s| s == Lint::unused_value.name()) {
             diagnostics.push(diagnostics::lint::unused_expression(&span, kind));
         }
         return;
@@ -218,7 +218,7 @@ fn check_discarded_tail(
 
     let allowed_lints = callee_allowed_lints(unwrapped, lookup.package_id, lookup.store);
     let alias = kind.allow_alias();
-    if allowed_lints.iter().any(|s| s == alias) {
+    if allowed_lints.iter().any(|s| s == alias.name()) {
         return;
     }
 
@@ -257,7 +257,7 @@ fn check_unused_value(
     };
 
     if let Some(kind) = kind
-        && !allowed_lints.iter().any(|s| s == kind.lint_name())
+        && !allowed_lints.iter().any(|s| s == kind.lint().name())
     {
         diagnostics.push(diagnostics::lint::unused_expression(&span, kind));
     }
