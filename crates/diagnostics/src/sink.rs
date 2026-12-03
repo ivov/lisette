@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 use syntax::ParseError;
+use syntax::ast::Span;
 use syntax::types::ErrorReported;
 
 use crate::LisetteDiagnostic;
@@ -56,6 +57,16 @@ impl LocalSink {
             .iter()
             .filter(|d| d.is_error())
             .flat_map(LisetteDiagnostic::label_points)
+            .collect()
+    }
+
+    pub fn error_label_spans(&self, file_id: u32) -> Vec<Span> {
+        self.diagnostics
+            .borrow()
+            .iter()
+            .filter(|diagnostic| diagnostic.is_error())
+            .flat_map(LisetteDiagnostic::label_spans)
+            .filter(|span| span.file_id == file_id)
             .collect()
     }
 

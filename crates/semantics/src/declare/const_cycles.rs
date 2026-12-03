@@ -2,8 +2,10 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use ecow::EcoString;
 use syntax::ast::{Expression, IdentifierResolution, Span};
+use syntax::types::{ErrorReported, Symbol, Type};
 use syntax::walk::{Visit, Walk};
 
+use crate::model::store::Store;
 use crate::task::TaskState;
 
 struct ConstDeclaration<'a> {
@@ -17,7 +19,11 @@ struct ConstNode<'a> {
     span: Span,
 }
 
-pub(crate) fn check_const_cycles(state: &mut TaskState, items_per_file: &[&[Expression]]) {
+pub(crate) fn check_const_cycles(
+    state: &mut TaskState,
+    store: &Store,
+    items_per_file: &[&[Expression]],
+) {
     let mut consts: Vec<ConstDeclaration<'_>> = Vec::new();
     for items in items_per_file {
         for item in *items {
@@ -61,8 +67,24 @@ pub(crate) fn check_const_cycles(state: &mut TaskState, items_per_file: &[&[Expr
 
     let mut walk = Walk::default();
     let mut reported: FxHashSet<&EcoString> = FxHashSet::default();
+    let mut cyclic: Vec<(&EcoString, ErrorReported)> = Vec::new();
     for entry in &consts {
-        walk_constant(entry.name, &nodes, &mut walk, &mut reported, &state.sink);
+        walk_constant(
+            entry.name,
+            &nodes,
+            &mut walk,
+            &mut reported,
+            &mut cyclic,
+            &state.sink,
+        );
+    }
+    for (name, reported) in cyclic {
+        let qualified = Symbol::from_parts(state.cursor.package_id(), name);
+        if let Some(definition) = store.get_definition(qualified.as_str())
+            && let Type::Var { id, .. } = state.env.shallow_resolve(&definition.ty)
+        {
+            state.env.bind(id, Type::Error(reported));
+        }
     }
 }
 
@@ -71,6 +93,7 @@ fn walk_constant<'a>(
     nodes: &FxHashMap<&'a EcoString, ConstNode<'a>>,
     walk: &mut Walk<&'a EcoString>,
     reported: &mut FxHashSet<&'a EcoString>,
+    cyclic: &mut Vec<(&'a EcoString, ErrorReported)>,
     sink: &diagnostics::LocalSink,
 ) {
     match walk.enter(node) {
@@ -80,11 +103,12 @@ fn walk_constant<'a>(
             if reported.insert(representative)
                 && let Some(representative_node) = nodes.get(representative)
             {
-                let cycle: Vec<String> = cycle.iter().map(|name| name.to_string()).collect();
-                sink.push(diagnostics::infer::const_cycle(
-                    &cycle,
+                let names: Vec<String> = cycle.iter().map(|name| name.to_string()).collect();
+                let error = sink.report(diagnostics::infer::const_cycle(
+                    &names,
                     representative_node.span,
                 ));
+                cyclic.extend(cycle.iter().map(|name| (*name, error)));
             }
             return;
         }
@@ -93,7 +117,7 @@ fn walk_constant<'a>(
 
     if let Some(current) = nodes.get(node) {
         for next in &current.dependencies {
-            walk_constant(next, nodes, walk, reported, sink);
+            walk_constant(next, nodes, walk, reported, cyclic, sink);
         }
     }
 

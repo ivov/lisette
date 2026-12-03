@@ -91,7 +91,9 @@ impl ValueUseChecker<'_> {
             }
             Relation::Mismatch { .. } if is_cast => Adaptation::Identity,
             Relation::Mismatch { source, slot } => {
-                self.mismatches.push(Mismatch { source, slot, span });
+                if self.error_depth == 0 {
+                    self.mismatches.push(Mismatch { source, slot, span });
+                }
                 Adaptation::Identity
             }
         }

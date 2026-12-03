@@ -4,7 +4,7 @@ use Type::{Function, Nominal};
 use syntax::ast::Span;
 use syntax::constant::ConstantSource;
 use syntax::program::is_go_import;
-use syntax::types::{Bound, ErrorReported, Type};
+use syntax::types::{Bound, ErrorReported, Type, TypeVarId};
 
 use crate::infer::core::context::InferCtx;
 
@@ -33,8 +33,22 @@ impl InferCtx<'_> {
             Err(UnifyError::AlreadyReported) => false,
             Err(unify_error) => {
                 let err = self.unification_diagnostic(expected_ty, actual_ty, span, &unify_error);
-                self.sink.push(err);
+                let reported = self.sink.report(err);
+                if unify_error == UnifyError::InfiniteType {
+                    self.close_with_error(expected_ty, reported);
+                    self.close_with_error(actual_ty, reported);
+                }
                 false
+            }
+        }
+    }
+
+    pub(crate) fn close_with_error(&mut self, ty: &Type, reported: ErrorReported) {
+        let mut open = Vec::new();
+        collect_open_variables(&ty.resolve_in(&self.env), &mut open);
+        for id in open {
+            if let Type::Var { .. } = self.env.shallow_resolve(&Type::Var { id, hint: None }) {
+                self.env.bind(id, Type::Error(reported));
             }
         }
     }
@@ -638,4 +652,13 @@ pub(crate) enum BoundSite<'a> {
 
 pub(crate) fn contains_type_variable(ty: &Type) -> bool {
     matches!(ty, Type::Var { .. }) || ty.children().into_iter().any(contains_type_variable)
+}
+
+fn collect_open_variables(ty: &Type, open: &mut Vec<TypeVarId>) {
+    if let Type::Var { id, .. } = ty {
+        open.push(*id);
+    }
+    for child in ty.children() {
+        collect_open_variables(child, open);
+    }
 }

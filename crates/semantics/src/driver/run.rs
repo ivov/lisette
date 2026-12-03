@@ -51,7 +51,7 @@ pub(super) fn infer_declared_package(
             .is_d_lis()
     });
     let items_per_file: Vec<&[Expression]> = files.iter().map(|f| f.items.as_slice()).collect();
-    check_const_cycles(state, &items_per_file);
+    check_const_cycles(state, store, &items_per_file);
 
     let mut inferred: Vec<_> = files
         .into_iter()

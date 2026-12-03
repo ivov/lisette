@@ -39,6 +39,7 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
         operand_conversions,
         struct_literals,
         field_selections,
+        rejected_values,
     } = ctx.facts.take_value_uses();
     let mut checker = ValueUseChecker {
         store: ctx.store,
@@ -58,6 +59,7 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
         lambdas_in_go_function_slots: Vec::new(),
         keeps_uses: ctx.state.keeps_all_checked_bodies
             || ctx.facts.files_with_unspellable_types().contains(&file_id),
+        error_depth: 0,
     };
     for obligation in obligations {
         let key = obligation.key;
@@ -74,10 +76,10 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
     }
     let ValueUseChecker {
         mut bodies,
-        failures,
-        mismatches,
+        mut failures,
+        mut mismatches,
         valueless_type_arguments,
-        uninferred,
+        mut uninferred,
         lambdas_in_go_function_slots,
         keeps_uses,
         ..
@@ -99,19 +101,20 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
         ctx.facts
             .add_selected_operation(key.expression(), callee.operation.clone());
     }
-    let has_errors = ctx
-        .sink
-        .any(|diagnostic| diagnostic.is_error() && diagnostic.file_id() == Some(file_id));
-    if has_errors {
-        return;
-    }
+    let mut rejected = ctx.sink.error_label_spans(file_id);
+    rejected.extend(rejected_values);
+    let is_rejected = |span: &Span| rejected.iter().any(|error| overlaps(error, span));
+    failures.retain(|(span, _)| !is_rejected(span));
+    mismatches.retain(|mismatch| !is_rejected(&mismatch.span));
+    uninferred.retain(|value| !is_rejected(&value.span));
     if !valueless_type_arguments.is_empty() {
         for diagnostic in valueless_type_arguments {
             ctx.sink.push(diagnostic);
         }
         return;
     }
-    if failures.is_empty() && mismatches.is_empty() && uninferred.is_empty() {
+    if rejected.is_empty() && failures.is_empty() && mismatches.is_empty() && uninferred.is_empty()
+    {
         ctx.facts
             .add_lambdas_in_go_function_slots(lambdas_in_go_function_slots);
         if keeps_uses {
@@ -141,6 +144,11 @@ fn record_selected_equalities(
         ctx.facts.add_selected_equality(expression, recipe.clone());
         bodies.insert_equality(expression, recipe);
     }
+}
+
+fn overlaps(left: &Span, right: &Span) -> bool {
+    left.byte_offset < right.byte_offset + right.byte_length.max(1)
+        && right.byte_offset < left.byte_offset + left.byte_length.max(1)
 }
 
 fn report_uninferred_values(ctx: &mut InferCtx<'_>, uninferred: Vec<Uninferred>) {
@@ -227,6 +235,7 @@ struct ValueUseChecker<'s> {
     discards_next: bool,
     lambdas_in_go_function_slots: Vec<ExpressionId>,
     keeps_uses: bool,
+    error_depth: usize,
 }
 
 impl ValueUseChecker<'_> {
@@ -240,6 +249,11 @@ impl ValueUseChecker<'_> {
         inherited: Option<Type>,
     ) -> Option<bool> {
         let expression = expression.unwrap_parens();
+        if expression.type_ref().is_some_and(Type::is_error) {
+            self.obligations.remove(&ValueUseKey::value(expression));
+            self.check_child_uses(expression, &Type::ignored());
+            return None;
+        }
         if matches!(expression, Expression::Lambda { .. })
             && has_unhinted_variable_or_uninferred(&expression.get_type())
         {
@@ -319,8 +333,11 @@ impl ValueUseChecker<'_> {
     }
 
     fn value_slot(&mut self, slot: Type, expression: &Expression) -> Type {
+        if self.store.unaliased(&slot).into_type().is_error() {
+            return expression.get_type();
+        }
         match slot {
-            Type::Never | Type::Error(_) => expression.get_type(),
+            Type::Never => expression.get_type(),
             Type::Var { .. }
                 if expression
                     .type_ref()
@@ -566,6 +583,8 @@ impl ValueUseChecker<'_> {
     }
 
     fn fail(&mut self, span: Span, reason: &'static str) {
-        self.failures.push((span, reason));
+        if self.error_depth == 0 {
+            self.failures.push((span, reason));
+        }
     }
 }

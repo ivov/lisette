@@ -287,8 +287,10 @@ impl InferCtx<'_> {
             if expected.is_variable() {
                 self.unify(&check.expected_ty, &Type::unit(), &check.span);
             } else if !expected.is_unit() && !expected.is_ignored() && !expected.is_error() {
-                self.sink
-                    .push(diagnostics::infer::statement_as_tail(check.span, &expected));
+                let reported = self
+                    .sink
+                    .report(diagnostics::infer::statement_as_tail(check.span, &expected));
+                self.close_with_error(&expected, reported);
             }
         }
     }
@@ -327,8 +329,10 @@ impl InferCtx<'_> {
                             span: item_span,
                         });
                 } else if !expected.is_unit() && !expected.is_error() {
-                    self.sink
-                        .push(diagnostics::infer::statement_as_tail(item_span, &expected));
+                    let reported = self
+                        .sink
+                        .report(diagnostics::infer::statement_as_tail(item_span, &expected));
+                    self.close_with_error(&expected, reported);
                 }
             }
 

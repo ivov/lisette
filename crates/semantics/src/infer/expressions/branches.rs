@@ -196,10 +196,12 @@ impl InferCtx<'_> {
                     .push(diagnostics::infer::cannot_match_on_functions(*span));
             }
             Type::Var { .. } | Type::Uninferred | Type::Ignored => {
-                self.sink
-                    .push(diagnostics::infer::cannot_match_on_unconstrained_type(
-                        *span,
-                    ));
+                let reported =
+                    self.sink
+                        .report(diagnostics::infer::cannot_match_on_unconstrained_type(
+                            *span,
+                        ));
+                self.unify(ty, &Type::Error(reported), span);
             }
             Type::Forall { body, .. } => {
                 self.check_subject_matchable(body, span);

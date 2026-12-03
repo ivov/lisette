@@ -258,15 +258,16 @@ impl InferCtx<'_> {
             && *return_annotation != Annotation::Unknown
             && !self.store.resolves_to_unit(return_ty)
         {
-            self.sink
-                .push(diagnostics::infer::empty_body_return_mismatch(
+            let reported = self
+                .sink
+                .report(diagnostics::infer::empty_body_return_mismatch(
                     return_ty,
                     return_annotation.get_span(),
                 ));
             return Expression::Block {
                 id: self.fresh_expression_id(),
                 items: vec![],
-                ty: Type::unit(),
+                ty: Type::Error(reported),
                 span: *body_span,
             };
         }

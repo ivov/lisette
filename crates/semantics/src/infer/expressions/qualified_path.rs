@@ -46,16 +46,18 @@ impl InferCtx<'_> {
                             || self.imports.namespace(root).is_some())
                 })
             {
-                self.sink.push(diagnostics::infer::parenthesized_qualifier(
-                    &path,
-                    &member,
-                    expression.get_span(),
-                ));
+                let reported = self
+                    .sink
+                    .report(diagnostics::infer::parenthesized_qualifier(
+                        &path,
+                        &member,
+                        expression.get_span(),
+                    ));
                 return Expression::DotAccess {
                     id: self.fresh_expression_id(),
                     expression,
                     member,
-                    ty: expected_ty.clone(),
+                    ty: Type::Error(reported),
                     span,
                     resolution: DotAccessResolution::Unresolved,
                 };
@@ -72,21 +74,17 @@ impl InferCtx<'_> {
             && let DefinitionBody::TypeAlias { generics, .. } = &def.body
             && !generics.is_empty()
         {
-            if qualified_root == "prelude.Ref" {
-                self.sink.push(diagnostics::infer::ref_qualifier(
-                    &member,
-                    expression.get_span(),
-                ));
+            let diagnostic = if qualified_root == "prelude.Ref" {
+                diagnostics::infer::ref_qualifier(&member, expression.get_span())
             } else if let Some(native) = strip_prelude_prefix(&qualified_root)
                 .filter(|name| NativeTypeKind::from_name(name).is_some())
             {
                 let path = format!("{native}.{member}");
-                self.sink
-                    .push(if NativeTypeKind::from_constructor_path(&path).is_some() {
-                        diagnostics::infer::native_constructor_value(&path, span)
-                    } else {
-                        diagnostics::infer::unknown_native_static(native, &member, span)
-                    });
+                if NativeTypeKind::from_constructor_path(&path).is_some() {
+                    diagnostics::infer::native_constructor_value(&path, span)
+                } else {
+                    diagnostics::infer::unknown_native_static(native, &member, span)
+                }
             } else {
                 let target = store.unaliased(&def.ty).into_type();
                 let type_name = if let Type::Nominal { id, .. } = &target {
@@ -94,18 +92,18 @@ impl InferCtx<'_> {
                 } else {
                     "the original type".to_string()
                 };
-                self.sink.push(diagnostics::infer::type_alias_as_qualifier(
+                diagnostics::infer::type_alias_as_qualifier(
                     root,
                     &type_name,
                     &member,
                     expression.get_span(),
-                ));
-            }
+                )
+            };
             return Expression::DotAccess {
                 id: self.fresh_expression_id(),
                 expression,
                 member,
-                ty: expected_ty.clone(),
+                ty: Type::Error(self.sink.report(diagnostic)),
                 span,
                 resolution: DotAccessResolution::Unresolved,
             };

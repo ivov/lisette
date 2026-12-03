@@ -266,8 +266,10 @@ impl InferCtx<'_> {
             && !self.sink.has_errors_since(&checkpoint)
             && let Some((exit, exit_span)) = never_let_exit(&new_value)
         {
-            self.sink
-                .push(diagnostics::infer::never_let_value(exit, exit_span));
+            let reported = self
+                .sink
+                .report(diagnostics::infer::never_let_value(exit, exit_span));
+            self.close_with_error(ty, reported);
         }
         new_value
     }

@@ -479,6 +479,10 @@ impl Facts {
         self.value_uses.struct_literals.push((literal, record));
     }
 
+    pub(crate) fn reject_value_at(&mut self, span: Span) {
+        self.value_uses.rejected_values.push(span);
+    }
+
     pub(crate) fn add_selected_witnesses(
         &mut self,
         witnesses: impl IntoIterator<Item = ConformanceWitness>,

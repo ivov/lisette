@@ -167,6 +167,7 @@ impl InferCtx<'_> {
         let requirements =
             interface_requirements(&interface_ty, |id| self.store.get_definition(id));
         if self.has_conflicting_requirements(&requirements) {
+            self.facts.reject_value_at(*span);
             return Err(vec![]);
         }
         let requires_methods = !requirements.is_empty();

@@ -75,8 +75,15 @@ impl ValueUseChecker<'_> {
         }
     }
 
-    #[expect(clippy::too_many_lines)]
     pub(super) fn check_child_uses(&mut self, expression: &Expression, slot: &Type) {
+        let is_error = expression.type_ref().is_some_and(Type::is_error);
+        self.error_depth += usize::from(is_error);
+        self.check_each_child_use(expression, slot);
+        self.error_depth -= usize::from(is_error);
+    }
+
+    #[expect(clippy::too_many_lines)]
+    fn check_each_child_use(&mut self, expression: &Expression, slot: &Type) {
         match expression {
             Expression::Literal { literal, .. } => match literal {
                 Literal::Slice(elements) => {

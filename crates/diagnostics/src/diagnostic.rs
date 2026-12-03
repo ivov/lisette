@@ -502,6 +502,10 @@ impl LisetteDiagnostic {
             .collect()
     }
 
+    pub(crate) fn label_spans(&self) -> impl Iterator<Item = Span> + '_ {
+        self.labels.iter().map(|label| label.span)
+    }
+
     fn location_label(&self) -> Option<&Label> {
         let file_id = self.file_id()?;
         self.labels

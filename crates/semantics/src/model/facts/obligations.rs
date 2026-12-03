@@ -16,10 +16,12 @@ pub(crate) struct ValueUseObligations {
     pub(crate) operand_conversions: Vec<(ExpressionId, OperandConversion)>,
     pub(crate) struct_literals: Vec<(ExpressionId, CheckedStructLiteral)>,
     pub(crate) field_selections: Vec<(FieldKey, FieldSelection)>,
+    pub(crate) rejected_values: Vec<Span>,
 }
 
 impl ValueUseObligations {
     pub(super) fn merge(&mut self, other: Self) {
+        self.rejected_values.extend(other.rejected_values);
         self.uses.extend(other.uses);
         self.callees.extend(other.callees);
         self.receiver_coercions.extend(other.receiver_coercions);

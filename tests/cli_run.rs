@@ -5766,3 +5766,51 @@ fn main() {
     assert!(output.status.success(), "{stdout}\n{stderr}");
     assert_eq!(stdout.trim(), "5 5 5");
 }
+
+fn check_member_of_missing_package(siblings: &[&str]) -> Output {
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let project = scratch.path().join("proj");
+    let mut main = String::from("import \"fmt\"\n");
+    let mut sum = Vec::new();
+    for name in siblings {
+        fs::create_dir_all(project.join("src").join(name)).unwrap();
+        fs::write(
+            project.join("src").join(name).join(format!("{name}.lis")),
+            format!("pub fn {name}() -> int {{ 1 }}\n"),
+        )
+        .unwrap();
+        main.push_str(&format!("import \"{name}\"\n"));
+        sum.push(format!("{name}.{name}()"));
+    }
+    main.push_str(&format!(
+        "fn main() {{\n  let _ = {}\n  let _ = fmt.Println\n}}\n",
+        sum.join(" + ")
+    ));
+    fs::write(
+        project.join("lisette.toml"),
+        "[project]\nname = \"missing\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(project.join("src/main.lis"), main).unwrap();
+    lis(&project, "check")
+}
+
+fn assert_only_missing_package(output: &Output) {
+    assert_rejected_at_check(output, "Package not found");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!combined.contains("Internal compiler error"), "{combined}");
+}
+
+#[test]
+fn member_of_missing_package_reports_only_the_missing_package() {
+    assert_only_missing_package(&check_member_of_missing_package(&["aa"]));
+}
+
+#[test]
+fn member_of_missing_package_beside_three_packages_reports_only_the_missing_package() {
+    assert_only_missing_package(&check_member_of_missing_package(&["aa", "bb", "cc"]));
+}

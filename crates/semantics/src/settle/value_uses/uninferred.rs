@@ -39,6 +39,9 @@ impl ValueUseChecker<'_> {
         kind: UninferredKind,
         reason: &'static str,
     ) {
+        if self.error_depth > 0 {
+            return;
+        }
         let mut variables = Vec::new();
         collect_all_variables(ty, &mut variables);
         if !variables.is_empty() {
