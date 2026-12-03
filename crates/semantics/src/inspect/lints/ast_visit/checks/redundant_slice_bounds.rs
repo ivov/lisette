@@ -1,5 +1,5 @@
 use super::helpers::{
-    expression_text, expressions_equivalent, is_side_effect_free, is_zero_literal, method_call,
+    expression_text, expressions_equivalent, is_repeatable, is_zero_literal, method_call,
 };
 use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
@@ -38,12 +38,12 @@ pub(crate) fn check_redundant_slice_bounds(expression: &Expression, state: &File
         && end
             .as_deref()
             .is_some_and(|end| is_length_call_on(end, receiver))
-        && is_side_effect_free(receiver);
+        && is_repeatable(receiver);
 
     let can_drop_start = start_is_zero && end.is_some() && !can_drop_length_end;
 
     let can_drop_end =
-        can_drop_length_end && !start_is_zero && start.as_deref().is_some_and(is_side_effect_free);
+        can_drop_length_end && !start_is_zero && start.as_deref().is_some_and(is_repeatable);
 
     if !(can_drop_start || can_drop_end) {
         return;

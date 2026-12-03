@@ -1,4 +1,4 @@
-use super::helpers::{expression_text, is_side_effect_free, method_call, time_now_namespace};
+use super::helpers::{expression_text, is_repeatable, method_call, time_now_namespace};
 use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
 use syntax::ast::Expression;
@@ -12,7 +12,7 @@ pub(crate) fn check_manual_time_since(expression: &Expression, state: &FileVisit
         return;
     };
 
-    if !is_side_effect_free(arg) {
+    if !is_repeatable(arg) {
         return;
     }
 

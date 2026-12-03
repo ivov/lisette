@@ -14,7 +14,7 @@ use crate::model::store::Store;
 pub(super) use crate::inspect::comparison::{
     negated_operator_text, signed_integer_literal, swap_comparison_sides,
 };
-pub(super) use crate::inspect::equivalence::{expressions_equivalent, is_side_effect_free};
+pub(super) use crate::inspect::equivalence::{expressions_equivalent, is_repeatable};
 
 pub(super) fn first_param_is_self(params: &[Binding]) -> bool {
     params.first().is_some_and(|param| {

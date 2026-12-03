@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression};
 
-use super::helpers::{expression_text, expressions_equivalent, is_side_effect_free};
+use super::helpers::{expression_text, expressions_equivalent, is_repeatable};
 
 pub(crate) fn check_misrefactored_assign_op(expression: &Expression, state: &FileVisitState) {
     let Expression::Assignment {
@@ -16,7 +16,7 @@ pub(crate) fn check_misrefactored_assign_op(expression: &Expression, state: &Fil
     };
 
     let target = target.unwrap_parens();
-    if !is_side_effect_free(target) {
+    if !is_repeatable(target) {
         return;
     }
 

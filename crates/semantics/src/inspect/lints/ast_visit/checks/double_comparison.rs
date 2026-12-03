@@ -1,5 +1,5 @@
 use crate::inspect::comparison::operands_fit_one_type;
-use crate::inspect::equivalence::is_side_effect_free;
+use crate::inspect::equivalence::is_repeatable;
 use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{BinaryOperator, Expression};
@@ -34,7 +34,7 @@ pub(crate) fn check_double_comparison(expression: &Expression, state: &FileVisit
     {
         return;
     }
-    if !(is_side_effect_free(left_lhs) && is_side_effect_free(left_rhs)) {
+    if !(is_repeatable(left_lhs) && is_repeatable(left_rhs)) {
         return;
     }
 

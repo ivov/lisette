@@ -5,7 +5,7 @@ use syntax::ast::Expression;
 use syntax::types::SimpleKind;
 
 use super::helpers::{
-    as_tight_operand, expression_text, expressions_equivalent, is_side_effect_free,
+    as_tight_operand, expression_text, expressions_equivalent, is_repeatable,
     signed_integer_literal,
 };
 
@@ -23,20 +23,19 @@ pub(crate) fn check_unnecessary_min_or_max(expression: &Expression, state: &File
         MinMaxOp::Max => "max",
     };
 
-    let survivor =
-        if expressions_equivalent(call.left, call.right) && is_side_effect_free(call.left) {
-            call.left
-        } else if let Some((value_operand, literal)) = split_one_literal(call.left, call.right)
-            && let Some(kind) = value_operand.get_type().as_simple()
-            && (match call.op {
-                MinMaxOp::Min => integer_max(kind),
-                MinMaxOp::Max => integer_min(kind),
-            }) == Some(literal)
-        {
-            value_operand
-        } else {
-            return;
-        };
+    let survivor = if expressions_equivalent(call.left, call.right) && is_repeatable(call.left) {
+        call.left
+    } else if let Some((value_operand, literal)) = split_one_literal(call.left, call.right)
+        && let Some(kind) = value_operand.get_type().as_simple()
+        && (match call.op {
+            MinMaxOp::Min => integer_max(kind),
+            MinMaxOp::Max => integer_min(kind),
+        }) == Some(literal)
+    {
+        value_operand
+    } else {
+        return;
+    };
 
     let span = expression.get_span();
     let mut diagnostic = diagnostics::lint::unnecessary_min_or_max(&span, op);

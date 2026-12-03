@@ -1,4 +1,4 @@
-use super::helpers::{expressions_equivalent, is_side_effect_free};
+use super::helpers::{expressions_equivalent, is_repeatable};
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::SimpleKind;
@@ -37,7 +37,7 @@ pub(crate) fn check_manual_rotate(expression: &Expression, state: &FileVisitStat
     }
 
     if !expressions_equivalent(left_shift.value, right_shift.value)
-        || !is_side_effect_free(left_shift.value)
+        || !is_repeatable(left_shift.value)
     {
         return;
     }

@@ -308,6 +308,39 @@ fn main() {
 }
 
 #[test]
+fn redundant_operation_keeps_division_multiplied_by_zero() {
+    assert_no_fix!(
+        r#"
+pub fn ratio(a: int, b: int) -> int {
+  0 * (a / b)
+}
+"#
+    );
+}
+
+#[test]
+fn redundant_operation_keeps_remainder_before_or_true() {
+    assert_no_fix!(
+        r#"
+pub fn divides(a: int, b: int) -> bool {
+  a % b == 0 || true
+}
+"#
+    );
+}
+
+#[test]
+fn redundant_operation_keeps_division_before_and_false() {
+    assert_no_fix!(
+        r#"
+pub fn positive(a: int, b: int) -> bool {
+  a / b > 0 && false
+}
+"#
+    );
+}
+
+#[test]
 fn fix_is_idempotent() {
     let source = r#"
 fn main() {

@@ -1,5 +1,5 @@
 use crate::inspect::comparison::{RangeLimit, fitting_integer_literal_comparison, tighter_limit};
-use crate::inspect::equivalence::is_side_effect_free;
+use crate::inspect::equivalence::is_repeatable;
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression};
 
@@ -28,7 +28,7 @@ pub(crate) fn check_redundant_comparison(expression: &Expression, state: &FileVi
         return;
     };
 
-    if !is_side_effect_free(left_operand) || !expressions_equivalent(left_operand, right_operand) {
+    if !is_repeatable(left_operand) || !expressions_equivalent(left_operand, right_operand) {
         return;
     }
 

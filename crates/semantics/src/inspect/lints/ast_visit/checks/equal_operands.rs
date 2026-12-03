@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::SimpleKind;
 
-use super::helpers::{expressions_equivalent, is_side_effect_free, signed_integer_literal};
+use super::helpers::{expressions_equivalent, is_repeatable, signed_integer_literal};
 
 pub(crate) fn check_equal_operands(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
@@ -29,7 +29,7 @@ pub(crate) fn check_equal_operands(expression: &Expression, state: &FileVisitSta
     if !expressions_equivalent(left, right) {
         return;
     }
-    if signed_integer_literal(left).is_some() || !is_side_effect_free(left) {
+    if signed_integer_literal(left).is_some() || !is_repeatable(left) {
         return;
     }
     let is_integer = state

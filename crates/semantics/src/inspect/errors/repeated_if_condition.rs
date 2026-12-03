@@ -1,4 +1,4 @@
-use crate::inspect::equivalence::{expressions_equivalent, is_side_effect_free};
+use crate::inspect::equivalence::{expressions_equivalent, is_repeatable};
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::Expression;
 
@@ -13,8 +13,8 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
             condition: next_condition,
             ..
         } = alternative
-        && is_side_effect_free(condition)
-        && is_side_effect_free(next_condition)
+        && is_repeatable(condition)
+        && is_repeatable(next_condition)
         && expressions_equivalent(condition, next_condition)
     {
         state.sink.push(diagnostics::infer::repeated_if_condition(

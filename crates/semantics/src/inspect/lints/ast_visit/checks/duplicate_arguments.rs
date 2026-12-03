@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::Expression;
 
-use super::helpers::{expressions_equivalent, is_side_effect_free};
+use super::helpers::{expressions_equivalent, is_repeatable};
 
 const DUPLICATE_ARGUMENT_TARGETS: &[(&str, &str, usize, usize)] = &[
     ("go:math", "Max", 0, 1),
@@ -49,7 +49,7 @@ pub(crate) fn check_duplicate_arguments(expression: &Expression, state: &FileVis
         else {
             return;
         };
-        if !is_side_effect_free(first_arg) || !is_side_effect_free(second_arg) {
+        if !is_repeatable(first_arg) || !is_repeatable(second_arg) {
             return;
         }
         if !expressions_equivalent(first_arg, second_arg) {

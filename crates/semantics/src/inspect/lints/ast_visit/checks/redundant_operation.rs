@@ -4,7 +4,7 @@ use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::Type;
 
 use super::helpers::{
-    bool_literal, expression_text, is_one_literal, is_side_effect_free, is_zero_literal,
+    bool_literal, cannot_panic_or_mutate, expression_text, is_one_literal, is_zero_literal,
 };
 
 enum Outcome {
@@ -45,7 +45,7 @@ pub(crate) fn check_redundant_operation(expression: &Expression, state: &FileVis
     };
 
     if let Outcome::Constant(value) = outcome {
-        if !is_side_effect_free(other) {
+        if !cannot_panic_or_mutate(other, state.store) {
             return;
         }
         state.sink.push(

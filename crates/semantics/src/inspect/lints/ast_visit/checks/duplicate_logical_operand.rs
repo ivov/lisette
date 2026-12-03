@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression};
 
-use super::helpers::{expression_text, expressions_equivalent, is_side_effect_free};
+use super::helpers::{expression_text, expressions_equivalent, is_repeatable};
 
 pub(crate) fn check_duplicate_logical_operand(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
@@ -22,7 +22,7 @@ pub(crate) fn check_duplicate_logical_operand(expression: &Expression, state: &F
     let left_inner = left.unwrap_parens();
     let right_inner = right.unwrap_parens();
 
-    if !is_side_effect_free(left_inner) || !is_side_effect_free(right_inner) {
+    if !is_repeatable(left_inner) || !is_repeatable(right_inner) {
         return;
     }
 

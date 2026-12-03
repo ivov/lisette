@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::SimpleKind;
 
-use super::helpers::{expressions_equivalent, is_side_effect_free};
+use super::helpers::{expressions_equivalent, is_repeatable};
 
 pub(crate) fn check_manual_min_max(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
@@ -59,7 +59,7 @@ pub(crate) fn check_manual_min_max(expression: &Expression, state: &FileVisitSta
             return;
         };
 
-    if !is_side_effect_free(left) || !is_side_effect_free(right) {
+    if !is_repeatable(left) || !is_repeatable(right) {
         return;
     }
 

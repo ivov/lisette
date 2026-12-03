@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::Expression;
 
-use super::helpers::{expressions_equivalent, is_empty_block, is_side_effect_free};
+use super::helpers::{cannot_panic_or_mutate, expressions_equivalent, is_empty_block};
 
 pub(crate) fn check_identical_if_branches(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
@@ -29,7 +29,7 @@ pub(crate) fn check_identical_if_branches(expression: &Expression, state: &FileV
         return;
     }
 
-    if !is_side_effect_free(condition) {
+    if !cannot_panic_or_mutate(condition, state.store) {
         return;
     }
 

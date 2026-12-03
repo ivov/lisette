@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression, Literal, UnaryOperator};
 use syntax::program::resolved_definition_name;
 
-use super::helpers::{expressions_equivalent, is_float_operand, is_side_effect_free};
+use super::helpers::{expressions_equivalent, is_float_operand, is_repeatable};
 
 pub(crate) fn check_float_cmp(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
@@ -33,7 +33,7 @@ pub(crate) fn check_float_cmp(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if expressions_equivalent(left, right) && is_side_effect_free(left) {
+    if expressions_equivalent(left, right) && is_repeatable(left) {
         return;
     }
 

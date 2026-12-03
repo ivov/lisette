@@ -7984,6 +7984,21 @@ pub fn pick(n: int) -> int {
 }
 
 #[test]
+fn identical_if_branches_dividing_condition_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+pub fn pick(n: int, c: bool) -> int {
+  if c && 10 / n > 0 {
+    1
+  } else {
+    1
+  }
+}
+"#
+    );
+}
+
+#[test]
 fn identical_match_arms_shifting_subject_no_warning() {
     assert_no_lint_warnings!(
         r#"

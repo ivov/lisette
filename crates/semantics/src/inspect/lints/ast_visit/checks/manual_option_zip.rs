@@ -4,9 +4,8 @@ use syntax::ast::Expression;
 use syntax::types::Type;
 
 use super::helpers::{
-    as_tight_operand, cannot_panic_or_mutate, expression_text, is_bare_identifier,
-    is_side_effect_free, lambda_is_annotated, mentions_identifier, method_call,
-    reads_as_method_call, unary_lambda,
+    as_tight_operand, cannot_panic_or_mutate, expression_text, is_bare_identifier, is_repeatable,
+    lambda_is_annotated, mentions_identifier, method_call, reads_as_method_call, unary_lambda,
 };
 
 pub(crate) fn check_manual_option_zip(expression: &Expression, state: &FileVisitState) {
@@ -50,7 +49,7 @@ pub(crate) fn check_manual_option_zip(expression: &Expression, state: &FileVisit
         return;
     }
 
-    if !is_side_effect_free(inner_receiver)
+    if !is_repeatable(inner_receiver)
         || mentions_identifier(inner_receiver, outer_param)
         || !cannot_panic_or_mutate(inner_receiver, state.store)
     {

@@ -3,7 +3,7 @@ use syntax::ast::{Expression, Span, StructSpread};
 use syntax::program::is_go_import;
 use syntax::types::Type;
 
-use super::helpers::{cannot_panic_or_mutate, is_side_effect_free, struct_field_names};
+use super::helpers::{cannot_panic_or_mutate, is_repeatable, struct_field_names};
 use crate::inspect::lints::span_edit::list_item_deletion;
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
@@ -25,7 +25,7 @@ pub(crate) fn check_needless_update(expression: &Expression, state: &FileVisitSt
     let StructSpread::From(base) = spread else {
         return;
     };
-    if !is_side_effect_free(base) || !cannot_panic_or_mutate(base, state.store) {
+    if !is_repeatable(base) || !cannot_panic_or_mutate(base, state.store) {
         return;
     }
     if is_go_imported(ty) {

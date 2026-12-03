@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
 use syntax::ast::Expression;
 
-use super::helpers::{expression_text, expressions_equivalent, is_side_effect_free};
+use super::helpers::{expression_text, expressions_equivalent, is_repeatable};
 
 pub(crate) fn check_manual_compound_assignment(expression: &Expression, state: &FileVisitState) {
     let Expression::Assignment {
@@ -30,7 +30,7 @@ pub(crate) fn check_manual_compound_assignment(expression: &Expression, state: &
         return;
     };
 
-    if !is_side_effect_free(target) || !expressions_equivalent(target, left) {
+    if !is_repeatable(target) || !expressions_equivalent(target, left) {
         return;
     }
 

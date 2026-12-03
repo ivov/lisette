@@ -1,9 +1,9 @@
 use crate::inspect::walk::FileVisitState;
-use syntax::ast::{BinaryOperator, Expression, Span};
+use syntax::ast::{Expression, Span};
 
 use syntax::ast::collect_pattern_bindings;
 
-use super::helpers::{expressions_equivalent, is_empty_block};
+use super::helpers::{cannot_panic_or_mutate, expressions_equivalent, is_empty_block};
 
 pub(crate) fn check_identical_match_arms(expression: &Expression, state: &FileVisitState) {
     let Expression::Match {
@@ -20,7 +20,7 @@ pub(crate) fn check_identical_match_arms(expression: &Expression, state: &FileVi
         return;
     }
 
-    if !is_safe_to_drop(subject) {
+    if !cannot_panic_or_mutate(subject, state.store) {
         return;
     }
 
@@ -48,24 +48,4 @@ pub(crate) fn check_identical_match_arms(expression: &Expression, state: &FileVi
     state
         .sink
         .push(diagnostics::lint::identical_match_arms(&match_keyword_span));
-}
-
-fn is_safe_to_drop(expression: &Expression) -> bool {
-    let expression = expression.unwrap_parens();
-    let node_is_safe = match expression {
-        Expression::Identifier { .. }
-        | Expression::Literal { .. }
-        | Expression::Unary { .. }
-        | Expression::DotAccess { .. } => true,
-        Expression::Binary { operator, .. } => !matches!(
-            operator,
-            BinaryOperator::Division
-                | BinaryOperator::Remainder
-                | BinaryOperator::ShiftLeft
-                | BinaryOperator::ShiftRight
-        ),
-        _ => false,
-    };
-
-    node_is_safe && expression.children().into_iter().all(is_safe_to_drop)
 }

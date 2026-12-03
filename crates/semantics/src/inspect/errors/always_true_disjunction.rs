@@ -1,5 +1,5 @@
 use crate::inspect::comparison::{RangeLimit, fitting_integer_literal_comparison, tighter_limit};
-use crate::inspect::equivalence::{expressions_equivalent, is_side_effect_free, is_stable_boolean};
+use crate::inspect::equivalence::{expressions_equivalent, is_repeatable, is_stable_boolean};
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use syntax::ast::{BinaryOperator, Expression, Span};
 
@@ -23,7 +23,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
     let mut false_sets: Vec<FalseSet> = Vec::new();
     let mut always_true = false;
     for disjunct in disjuncts {
-        if !is_side_effect_free(disjunct) {
+        if !is_repeatable(disjunct) {
             always_true |= false_sets.iter().any(|set| set.is_empty());
             false_sets.clear();
             continue;

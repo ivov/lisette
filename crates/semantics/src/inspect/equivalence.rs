@@ -17,20 +17,18 @@ pub(super) fn is_stable_boolean(expression: &Expression) -> bool {
     }
 }
 
-pub(super) fn is_side_effect_free(expression: &Expression) -> bool {
+pub(super) fn is_repeatable(expression: &Expression) -> bool {
     let expression = expression.unwrap_parens();
     match expression {
         Expression::Identifier { .. } => true,
-        Expression::Literal { .. } => expression.children().into_iter().all(is_side_effect_free),
+        Expression::Literal { .. } => expression.children().into_iter().all(is_repeatable),
         Expression::Unary {
             expression: inner, ..
-        } => is_side_effect_free(inner),
-        Expression::Binary { left, right, .. } => {
-            is_side_effect_free(left) && is_side_effect_free(right)
-        }
+        } => is_repeatable(inner),
+        Expression::Binary { left, right, .. } => is_repeatable(left) && is_repeatable(right),
         Expression::DotAccess {
             expression: inner, ..
-        } => is_side_effect_free(inner),
+        } => is_repeatable(inner),
         _ => false,
     }
 }
