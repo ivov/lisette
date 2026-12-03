@@ -18,8 +18,10 @@ pub(super) fn is_stable_boolean(expression: &Expression) -> bool {
 }
 
 pub(super) fn is_side_effect_free(expression: &Expression) -> bool {
-    match expression.unwrap_parens() {
-        Expression::Identifier { .. } | Expression::Literal { .. } => true,
+    let expression = expression.unwrap_parens();
+    match expression {
+        Expression::Identifier { .. } => true,
+        Expression::Literal { .. } => expression.children().into_iter().all(is_side_effect_free),
         Expression::Unary {
             expression: inner, ..
         } => is_side_effect_free(inner),

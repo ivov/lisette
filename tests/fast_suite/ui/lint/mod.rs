@@ -4622,6 +4622,19 @@ fn main() {
 }
 
 #[test]
+fn redundant_operation_format_string_with_call_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+fn tick() -> string { "x" }
+
+fn main() {
+  let _ = f"a{tick()}" == "ax" && false
+}
+"#
+    );
+}
+
+#[test]
 fn redundant_operation_non_trivial_no_warning() {
     assert_no_lint_warnings!(
         r#"
@@ -7481,6 +7494,20 @@ fn log_and_true() -> bool {
 
 fn main() {
   let x = if log_and_true() { 42 } else { 42 };
+  let _ = x
+}
+"#
+    );
+}
+
+#[test]
+fn identical_if_branches_format_string_with_call_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+fn tick() -> string { "x" }
+
+fn main() {
+  let x = if f"a{tick()}" == "ax" { 1 } else { 1 };
   let _ = x
 }
 "#
