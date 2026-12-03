@@ -1,4 +1,4 @@
-use semantics::{apply_emit_stamps, clear_emit_stamps, is_typedef_file};
+use semantics::{is_typedef_file, write_emit_stamps};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -411,7 +411,6 @@ pub(super) fn build_locked(
 
     reject_library_replace(prep, emit_tests)?;
     write_initial_go_mod(prep)?;
-    clear_stamps_from_another_target(prep)?;
     let locator = workspace_locator(prep);
     let entry = EntryPoint::resolve(prep)?;
     warn_ignored_go_sources(&prep.project_path);
@@ -422,8 +421,7 @@ pub(super) fn build_locked(
         return Err(1);
     }
 
-    clear_go_target_marker(prep)?;
-    let mut emit = write_and_prune_outputs(prep, &result, sourcemap, emit_tests)?;
+    let mut emit = write_and_prune_outputs(prep, &result, emit_tests)?;
     reconcile_target_manifest(prep, &locator, &mut emit)?;
 
     if !sourcemap {
@@ -431,7 +429,6 @@ pub(super) fn build_locked(
     }
     // Committed only after gofmt + tidy succeed.
     go_cli::write_emit_manifest(&prep.target_dir, &emit.new_manifest);
-    go_cli::write_emit_target(&prep.target_dir, prep.locator.target());
 
     if let Some(label) = purpose.completion_label() {
         print_completion(label, prep, &counts, start);
@@ -625,26 +622,18 @@ fn render_diagnostics(result: &CompileResult) -> render::Counts {
 fn write_and_prune_outputs(
     prep: &BuildPrep,
     result: &CompileResult,
-    sourcemap: bool,
     emit_tests: bool,
 ) -> Result<go_cli::EmitWriteResult, i32> {
     let heading = "Failed to compile Lisette project to Go";
     let produced: Vec<&str> = result.output.iter().map(|f| f.name.as_str()).collect();
 
-    if sourcemap
-        && let Err(e) = apply_emit_stamps(
-            &prep.project_path,
-            &result
-                .emit_stamps
-                .iter()
-                .map(|s| (s.clone(), None))
-                .collect::<Vec<_>>(),
-            prep.locator.target(),
-        )
-    {
+    if let Err(e) = write_emit_stamps(
+        &prep.project_path,
+        result.emit_stamps.iter().filter(|stamp| stamp.reused),
+    ) {
         cli_error!(
             heading,
-            format!("Failed to invalidate emit stamps before sourcemap write: {e}"),
+            format!("Failed to invalidate emit stamps before the Go files are written: {e}"),
             "Check file permissions on `target/.lisette/cache/`, or delete the directory and retry"
         );
         return Err(1);
@@ -753,47 +742,8 @@ fn reconcile_target_manifest(
     Ok(())
 }
 
-fn clear_go_target_marker(prep: &BuildPrep) -> Result<(), i32> {
-    if let Err(e) = go_cli::clear_emit_target(&prep.target_dir) {
-        let path = go_cli::emit_target_path(&prep.target_dir);
-        let shown = relative_to_cwd(&path).unwrap_or_else(|| path.display().to_string());
-        cli_error!(
-            "Failed to compile Lisette project to Go",
-            format!("Failed to remove `{shown}`, which records the target of the last emit: {e}"),
-            "Delete that path and retry"
-        );
-        return Err(1);
-    }
-    Ok(())
-}
-
-fn clear_stamps_from_another_target(prep: &BuildPrep) -> Result<(), i32> {
-    let target = prep.locator.target();
-    if go_cli::read_emit_target(&prep.target_dir) == Some(target.to_string()) {
-        return Ok(());
-    }
-
-    if let Err(e) = clear_emit_stamps(&prep.project_path, target) {
-        cli_error!(
-            "Failed to compile Lisette project to Go",
-            format!("Failed to invalidate emit stamps after a target switch: {e}"),
-            "Check file permissions on `target/.lisette/cache/`, or delete the directory and retry"
-        );
-        return Err(1);
-    }
-    Ok(())
-}
-
 fn commit_emit_stamps(prep: &BuildPrep, result: &CompileResult) {
-    if let Err(e) = apply_emit_stamps(
-        &prep.project_path,
-        &result
-            .emit_stamps
-            .iter()
-            .map(|s| (s.clone(), Some(s.artifact_hash)))
-            .collect::<Vec<_>>(),
-        prep.locator.target(),
-    ) {
+    if let Err(e) = write_emit_stamps(&prep.project_path, result.emit_stamps.iter()) {
         eprintln!("warning: failed to write emit stamps: {e}");
     }
 }

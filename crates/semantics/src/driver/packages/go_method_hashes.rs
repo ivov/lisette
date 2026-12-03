@@ -1,9 +1,8 @@
-use crate::driver::cache::{
-    GoMethodHashes, chain_go_method_hashes, go_method_check_hash, go_method_emit_hash,
-};
+use crate::driver::cache::hash_of;
 use crate::driver::*;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use syntax::program::{GoMethodPolicy, PRELUDE_PACKAGE_ID, PackageId};
 
 pub(super) fn go_method_hashes(
@@ -100,7 +99,31 @@ fn reachable_go_method_hashes(
 
 fn policy_hashes(policy: &GoMethodPolicy) -> GoMethodHashes {
     GoMethodHashes {
-        emit: go_method_emit_hash(policy),
-        check: go_method_check_hash(policy),
+        emit: hash_of(policy),
+        check: hash_of(&policy.exported_method_names),
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct GoMethodHashes {
+    pub(super) emit: u64,
+    pub(super) check: u64,
+}
+
+fn chain_go_method_hashes(
+    own: GoMethodHashes,
+    imported: impl Iterator<Item = GoMethodHashes>,
+) -> GoMethodHashes {
+    let mut emit_hasher = DefaultHasher::new();
+    let mut check_hasher = DefaultHasher::new();
+    own.emit.hash(&mut emit_hasher);
+    own.check.hash(&mut check_hasher);
+    for hashes in imported {
+        hashes.emit.hash(&mut emit_hasher);
+        hashes.check.hash(&mut check_hasher);
+    }
+    GoMethodHashes {
+        emit: emit_hasher.finish(),
+        check: check_hasher.finish(),
     }
 }

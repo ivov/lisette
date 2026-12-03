@@ -241,11 +241,17 @@ fn a_check_resolves_the_named_platform_and_no_other() {
     assert!(linux_again.status.success(), "{}", combined(&linux_again));
 }
 
-/// A run that fails part way through must not leave the next one trusting Go
-/// that two targets wrote between them.
+#[cfg(unix)]
+fn stamps_name(project: &Path, package: &str) -> bool {
+    let stamps = fs::read(project.join("target/.lisette/cache/emit_stamps")).unwrap_or_default();
+    stamps
+        .windows(package.len())
+        .any(|window| window == package.as_bytes())
+}
+
 #[cfg(unix)]
 #[test]
-fn a_failed_emit_leaves_no_target_marker() {
+fn a_failed_emit_leaves_no_stamp_for_the_go_it_touched() {
     if !go_available() {
         eprintln!("skipping cli_cross: `go` not found");
         return;
@@ -253,14 +259,10 @@ fn a_failed_emit_leaves_no_target_marker() {
 
     let tmp = tempfile::tempdir().unwrap();
     let project = scaffold_with_package(tmp.path());
-    let marker = project.join("target/.lisette/emit.target");
 
     let first = lis(&project, &["emit"]);
     assert!(first.status.success(), "{}", combined(&first));
-    assert_eq!(
-        fs::read_to_string(&marker).unwrap().trim(),
-        stdlib::Target::host().to_string()
-    );
+    assert!(stamps_name(&project, "util"));
 
     plant_foreign_go(&project);
     let warm = lis(&project, &["emit"]);
@@ -286,16 +288,14 @@ fn a_failed_emit_leaves_no_target_marker() {
         "the emit must fail on the Go write, not somewhere later: {report}"
     );
     assert!(
-        !marker.exists(),
-        "an emit that failed after touching the Go must leave no marker"
+        !stamps_name(&project, "util"),
+        "an emit that failed after touching the Go must leave no stamp for it"
     );
 }
 
-/// If the marker cannot go, neither can the Go, or the old target would keep a
-/// claim on output this run replaced.
 #[cfg(unix)]
 #[test]
-fn an_unclearable_marker_stops_the_emit() {
+fn an_emit_that_cannot_reset_the_stamps_leaves_the_go() {
     if !go_available() {
         eprintln!("skipping cli_cross: `go` not found");
         return;
@@ -305,24 +305,21 @@ fn an_unclearable_marker_stops_the_emit() {
     let project = scaffold_with_package(tmp.path());
     let first = lis(&project, &["emit"]);
     assert!(first.status.success(), "{}", combined(&first));
+    let emitted_go = project.join("target/util/util.go");
+    let before = fs::read_to_string(&emitted_go).unwrap();
 
-    let state_dir = project.join("target/.lisette");
-    set_writable(&state_dir, false);
+    let cache_dir = project.join("target/.lisette/cache");
+    set_writable(&cache_dir, false);
     fs::write(project.join("src/util/util.lis"), CACHED_UTIL_EDITED).unwrap();
     let blocked = lis(&project, &["emit"]);
-    set_writable(&state_dir, true);
+    set_writable(&cache_dir, true);
 
     assert!(
         !blocked.status.success(),
-        "an emit that cannot clear the marker must not touch the Go: {}",
+        "an emit that cannot reset the stamps must not touch the Go: {}",
         combined(&blocked)
     );
-    assert_eq!(
-        fs::read_to_string(state_dir.join("emit.target"))
-            .unwrap()
-            .trim(),
-        stdlib::Target::host().to_string()
-    );
+    assert_eq!(fs::read_to_string(&emitted_go).unwrap(), before);
 }
 
 #[cfg(unix)]

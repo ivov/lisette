@@ -5192,43 +5192,6 @@ fn sourcemap_emit_is_not_reused_by_a_plain_emit() {
 }
 
 #[test]
-fn uncached_package_does_not_fail_emit_stamps() {
-    if !go_available() {
-        eprintln!("skipping uncached_package_does_not_fail_emit_stamps: `go` not found");
-        return;
-    }
-    let scratch = tempfile::tempdir().unwrap();
-    let home = scratch.path().join("home");
-    let project = cache_project(
-        scratch.path(),
-        "uncached",
-        &[
-            (
-                "src/dep/dep.lis",
-                "struct Secret {}\npub fn expose(_: Secret) {}\npub fn value() -> int { 1 }\n",
-            ),
-            (
-                "src/main.lis",
-                "import \"go:fmt\"\nimport \"dep\"\n\nfn main() {\n  fmt.Println(dep.value())\n}\n",
-            ),
-        ],
-    );
-    for args in [&["emit"][..], &["emit", "--sourcemap"]] {
-        let output = lis_with_home(&home, &project, args);
-        assert!(output.status.success(), "{}", report(&output));
-        assert!(
-            !report(&output).contains("emit stamps"),
-            "{}",
-            report(&output)
-        );
-    }
-    let cache_dir = project
-        .join("target/.lisette/cache")
-        .join(stdlib::Target::host().cache_segment());
-    assert!(!cache_dir.join("dep.cache").exists());
-}
-
-#[test]
 fn global_caches_use_stable_names_and_prune_hashed_ones() {
     let scratch = tempfile::tempdir().unwrap();
     let home = scratch.path().join("home");

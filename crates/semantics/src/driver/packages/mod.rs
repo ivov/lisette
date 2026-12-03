@@ -2,11 +2,11 @@ use crate::driver::packages::cache_loading::{
     CacheLoad, CacheablePackage, CachedArtifact, SharedCacheKeyInputs, load_cacheable_packages,
     replay_interface_satisfactions, stale_cached_packages,
 };
-use crate::driver::packages::go_method_hashes::go_method_hashes;
+use crate::driver::packages::go_method_hashes::{GoMethodHashes, go_method_hashes};
 use std::sync::Arc;
 
 use crate::declare::{Declarer, PackageSource};
-use crate::driver::cache::{CacheKey, CacheKeyInputs, GoMethodHashes, compute_emit_artifact_hash};
+use crate::driver::cache::{CacheKey, CacheKeyInputs, hash_of};
 use crate::driver::run::{infer_declared_package, install_inferred_files};
 use crate::driver::*;
 use crate::input::{Cancellation, loader};
@@ -124,6 +124,7 @@ pub(super) struct PackageInferenceOutput {
     pub(super) cached_packages: FxHashSet<String>,
     pub(super) cached_diagnostics: Vec<LisetteDiagnostic>,
     pub(super) compiled_packages: Vec<CompiledPackage>,
+    pub(super) reused_packages: Vec<CompiledPackage>,
     pub(super) sink: LocalSink,
     pub(super) has_parse_errors: bool,
     pub(super) stale_packages: FxHashSet<String>,
@@ -227,6 +228,7 @@ pub(super) fn infer_all_packages(
         cached_packages: packages.cached_packages,
         cached_diagnostics: cache_load.diagnostics,
         compiled_packages: packages.compiled_packages,
+        reused_packages: packages.reused_packages,
         sink: state.sink,
         has_parse_errors: packages.has_parse_errors,
         stale_packages,
@@ -339,14 +341,14 @@ impl PackagePlanner<'_, '_> {
         (package_id != ENTRY_PACKAGE_ID).then(|| CompiledPackage {
             package_id: package_id.to_string(),
 
-            artifact_hash: production_hash,
+            artifact_hash: 0,
             go_method_check_hash: 0,
             key: CacheKey::new(CacheKeyInputs {
                 target: shared_key_inputs.target,
                 sources: all_files_hash,
                 dependencies: dep_hashes,
                 third_party_typedef_stamp: shared_key_inputs.third_party_typedef_stamp.clone(),
-                diagnostic_mode: shared_key_inputs.diagnostic_mode,
+                is_library: shared_key_inputs.is_library,
             }),
         })
     }
@@ -371,6 +373,7 @@ impl PackagePlanner<'_, '_> {
 struct PackageBatch {
     declared: Vec<DeclaredPackage>,
     compiled_packages: Vec<CompiledPackage>,
+    reused_packages: Vec<CompiledPackage>,
     cached_packages: FxHashSet<String>,
     has_parse_errors: bool,
 }
@@ -384,8 +387,7 @@ struct ArtifactStamps<'a> {
 impl ArtifactStamps<'_> {
     fn finalize(&self, package: &mut CompiledPackage) {
         let GoMethodHashes { emit, check } = self.go_method_hashes[&package.package_id];
-        package.artifact_hash =
-            compute_emit_artifact_hash(package.artifact_hash, self.go_module, emit);
+        package.artifact_hash = hash_of((&package.key, self.go_module, emit));
         package.go_method_check_hash = check;
     }
 
@@ -433,6 +435,7 @@ fn declare_unparsed_packages(
     PackageBatch {
         declared,
         compiled_packages,
+        reused_packages: Vec::new(),
         cached_packages: FxHashSet::default(),
         has_parse_errors,
     }
@@ -482,6 +485,7 @@ impl PackageBatch {
             if stamps.is_current(&artifact) {
                 Declarer::new(state)
                     .collect_cached_package_tests(store, &artifact.pending.package.package_id);
+                self.reused_packages.push(artifact.pending.package);
                 continue;
             }
             let package_id = &artifact.pending.package.package_id;

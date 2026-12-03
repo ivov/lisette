@@ -13,6 +13,9 @@ pre-commit:
     check:
       glob: "**/*.{rs,lis,toml}"
       run: just pre-commit && cargo run -p lisette -- check crates/stdlib/typedefs/
+    cli-cache:
+      glob: "{crates/semantics/src/driver/**/*.rs,crates/cli/src/**/*.rs,tests/cli_run.rs,tests/cli_cross.rs}"
+      run: cargo build -p lisette --locked && cargo test -p tests --locked --test cli_run --test cli_cross -- --format terse
     bindgen:
       glob: "bindgen/**/*.go"
       root: "bindgen"

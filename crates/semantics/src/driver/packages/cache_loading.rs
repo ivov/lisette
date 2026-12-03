@@ -1,4 +1,4 @@
-use crate::driver::cache::{CachedInterfaceSatisfactions, DiagnosticMode, all_go_outputs_exist};
+use crate::driver::cache::{CachedInterfaceSatisfactions, all_go_outputs_exist, read_emit_stamps};
 use crate::driver::packages::{
     CacheBuildJob, CompiledPendingPackage, PendingPackage, UnparsedPackage,
 };
@@ -16,7 +16,7 @@ pub(super) struct CacheablePackage {
 pub(super) struct SharedCacheKeyInputs<'a> {
     pub(super) target: stdlib::Target,
     pub(super) third_party_typedef_stamp: String,
-    pub(super) diagnostic_mode: DiagnosticMode,
+    pub(super) is_library: bool,
     pub(super) go_module: &'a str,
 }
 
@@ -27,7 +27,7 @@ impl<'a> SharedCacheKeyInputs<'a> {
             files: _,
             dependencies: _,
             sink: _,
-            compile_phase,
+            compile_phase: _,
             go_module,
             cache: _,
             locator,
@@ -40,7 +40,7 @@ impl<'a> SharedCacheKeyInputs<'a> {
         Self {
             target: locator.target(),
             third_party_typedef_stamp: locator.third_party_stamp(),
-            diagnostic_mode: DiagnosticMode::new(*compile_phase, *project_kind),
+            is_library: *project_kind == ProjectKind::Library,
             go_module: *go_module,
         }
     }
@@ -76,6 +76,7 @@ pub(super) fn load_cacheable_packages(
     let loaded: Vec<Option<PackageInterface>> =
         map_above_threshold(candidates.len(), &candidates, load);
 
+    let emit_stamps = read_emit_stamps(project_root);
     let mut result = CacheLoad::default();
     let mut build_jobs: Vec<CacheBuildJob> = Vec::new();
     for (candidate, interface) in candidates.into_iter().zip(loaded) {
@@ -96,7 +97,7 @@ pub(super) fn load_cacheable_packages(
             .interface_satisfactions
             .push((package_id.clone(), interface.take_interface_satisfactions()));
         result.artifacts.push(CachedArtifact {
-            stamp: interface.emit_stamp,
+            stamp: emit_stamps.get(&package_id).copied(),
             go_method_check_hash: interface.go_method_check_hash,
             outputs_exist: all_go_outputs_exist(
                 &candidate.pending.package.package_id,

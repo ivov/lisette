@@ -125,6 +125,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
         sink,
         has_pre_check_errors,
         compiled_packages,
+        reused_packages,
         cached_packages,
         cached_diagnostics,
         cache_root,
@@ -157,13 +158,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
     sort_and_dedup_diagnostics(&store, &mut all_diagnostics, entry_parse_errors);
     drop_unnecessary_mut_after_permission_errors(&mut all_diagnostics);
 
-    let emit_stamps: Vec<EmitStamp> = compiled_packages
-        .iter()
-        .map(|c| EmitStamp {
-            package_id: c.package_id.clone(),
-            artifact_hash: c.artifact_hash,
-        })
-        .collect();
+    let emit_stamps = emit_stamps(&compiled_packages, &reused_packages);
 
     if let Some(ref cache_root) = cache_root
         && !cancellation.is_cancelled()
@@ -329,6 +324,19 @@ fn save_package_caches(
         }
     };
     map_above_threshold(compiled_packages.len(), compiled_packages, save)
+}
+
+fn emit_stamps(compiled: &[CompiledPackage], reused: &[CompiledPackage]) -> Vec<EmitStamp> {
+    let stamp = |package: &CompiledPackage, reused| EmitStamp {
+        package_id: package.package_id.clone(),
+        artifact_hash: package.artifact_hash,
+        reused,
+    };
+    compiled
+        .iter()
+        .map(|package| stamp(package, false))
+        .chain(reused.iter().map(|package| stamp(package, true)))
+        .collect()
 }
 
 fn cached_interface_satisfactions(

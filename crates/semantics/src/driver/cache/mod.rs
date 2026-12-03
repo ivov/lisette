@@ -4,16 +4,15 @@ pub(super) mod prelude;
 mod types;
 
 use crate::driver::path::DisplayPathBase;
-use crate::input::{CompilePhase, ProjectKind};
 use diagnostics::LisetteDiagnostic;
 use rustc_hash::FxHashMap;
-use std::hash::{Hash, Hasher};
+use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::{env, fs, io, mem};
 use syntax::ast::Span;
 use syntax::program::{
-    File, GoMethodPolicy, PRELUDE_PACKAGE_ID, Package, SourceFileKind, go_filename, is_go_import,
-    is_test_file,
+    File, PRELUDE_PACKAGE_ID, Package, SourceFileKind, go_filename, is_go_import, is_test_file,
 };
 
 use serde::{Deserialize, Serialize};
@@ -54,48 +53,30 @@ impl GlobalCacheStamp {
     }
 }
 
-const FNV_OFFSET: u64 = 0xcbf29ce484222325;
-const FNV_PRIME: u64 = 0x100000001b3;
-
-struct FnvHasher(u64);
-
-impl FnvHasher {
-    fn new() -> Self {
-        Self(FNV_OFFSET)
-    }
+pub(super) fn hash_of(value: impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
 }
 
-impl Hasher for FnvHasher {
-    fn write(&mut self, bytes: &[u8]) {
-        for &byte in bytes {
-            self.0 ^= byte as u64;
-            self.0 = self.0.wrapping_mul(FNV_PRIME);
-        }
-    }
-
-    fn finish(&self) -> u64 {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(super) struct CacheKey {
     format_version: u32,
     compiler_build: u64,
     stdlib: u64,
     target: String,
     sources: u64,
-    dependencies: FxHashMap<String, u64>,
+    dependencies: BTreeMap<String, u64>,
     third_party_typedef_stamp: String,
-    diagnostic_mode: DiagnosticMode,
+    is_library: bool,
 }
 
 pub(super) struct CacheKeyInputs {
     pub(super) target: Target,
     pub(super) sources: u64,
-    pub(super) dependencies: FxHashMap<String, u64>,
+    pub(super) dependencies: BTreeMap<String, u64>,
     pub(super) third_party_typedef_stamp: String,
-    pub(super) diagnostic_mode: DiagnosticMode,
+    pub(super) is_library: bool,
 }
 
 impl CacheKey {
@@ -105,7 +86,7 @@ impl CacheKey {
             sources,
             dependencies,
             third_party_typedef_stamp,
-            diagnostic_mode,
+            is_library,
         } = inputs;
         Self {
             format_version: CACHE_FORMAT_VERSION,
@@ -115,16 +96,8 @@ impl CacheKey {
             sources,
             dependencies,
             third_party_typedef_stamp,
-            diagnostic_mode,
+            is_library,
         }
-    }
-
-    fn differs_only_in_mode(&self, other: &Self) -> bool {
-        self.diagnostic_mode != other.diagnostic_mode
-            && Self {
-                diagnostic_mode: other.diagnostic_mode,
-                ..self.clone()
-            } == *other
     }
 }
 
@@ -137,8 +110,6 @@ pub(super) struct PackageInterface {
     pub(super) files: Vec<CachedFile>,
 
     definitions: FxHashMap<String, CachedDefinition>,
-
-    pub(super) emit_stamp: Option<u64>,
 
     pub(super) go_method_check_hash: u64,
 
@@ -177,28 +148,6 @@ pub(super) struct CachedFile {
     source: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct DiagnosticMode {
-    include_tests: bool,
-    library: bool,
-}
-
-impl DiagnosticMode {
-    pub(super) fn new(phase: CompilePhase, kind: ProjectKind) -> Self {
-        Self {
-            include_tests: phase.includes_tests(),
-            library: kind == ProjectKind::Library,
-        }
-    }
-}
-
-#[cfg(test)]
-impl Default for DiagnosticMode {
-    fn default() -> Self {
-        Self::new(CompilePhase::Check, ProjectKind::Binary)
-    }
-}
-
 #[derive(Debug, Clone)]
 pub(super) struct CompiledPackage {
     pub(super) package_id: String,
@@ -210,58 +159,8 @@ pub(super) struct CompiledPackage {
 #[derive(Debug, Clone)]
 pub struct EmitStamp {
     pub(super) package_id: String,
-    pub artifact_hash: u64,
-}
-
-pub(super) fn compute_emit_artifact_hash(
-    production_hash: u64,
-    go_module: &str,
-    context: u64,
-) -> u64 {
-    let mut hasher = FnvHasher::new();
-    production_hash.hash(&mut hasher);
-    go_module.hash(&mut hasher);
-    let input_hash = hasher.finish();
-    let mut hasher = FnvHasher::new();
-    input_hash.hash(&mut hasher);
-    context.hash(&mut hasher);
-    hasher.finish()
-}
-
-pub(super) fn go_method_emit_hash(policy: &GoMethodPolicy) -> u64 {
-    let mut hasher = FnvHasher::new();
-    policy.hash(&mut hasher);
-    hasher.finish()
-}
-
-pub(super) fn go_method_check_hash(policy: &GoMethodPolicy) -> u64 {
-    let mut hasher = FnvHasher::new();
-    policy.exported_method_names.hash(&mut hasher);
-    hasher.finish()
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct GoMethodHashes {
-    pub(super) emit: u64,
-    pub(super) check: u64,
-}
-
-pub(super) fn chain_go_method_hashes(
-    own: GoMethodHashes,
-    imported: impl Iterator<Item = GoMethodHashes>,
-) -> GoMethodHashes {
-    let mut emit_hasher = FnvHasher::new();
-    let mut check_hasher = FnvHasher::new();
-    own.emit.hash(&mut emit_hasher);
-    own.check.hash(&mut check_hasher);
-    for hashes in imported {
-        hashes.emit.hash(&mut emit_hasher);
-        hashes.check.hash(&mut check_hasher);
-    }
-    GoMethodHashes {
-        emit: emit_hasher.finish(),
-        check: check_hasher.finish(),
-    }
+    pub(super) artifact_hash: u64,
+    pub reused: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -286,40 +185,22 @@ pub(super) fn package_source_hashes<'a>(
 }
 
 fn hash_package_sources<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> u64 {
-    let mut hasher = FnvHasher::new();
-
     let mut sorted: Vec<(&str, &str)> = files.collect();
     sorted.sort_by_key(|(name, _)| *name);
-
-    for (name, source) in sorted {
-        name.hash(&mut hasher);
-        source.hash(&mut hasher);
-    }
-
-    hasher.finish()
+    hash_of(sorted)
 }
 
 pub(super) fn compute_package_hash(
     production_hash: u64,
-    dep_hashes: &FxHashMap<String, u64>,
+    dep_hashes: &BTreeMap<String, u64>,
 ) -> u64 {
-    let mut hasher = FnvHasher::new();
-    production_hash.hash(&mut hasher);
-
-    let mut deps: Vec<_> = dep_hashes.iter().collect();
-    deps.sort_by_key(|(k, _)| *k);
-    for (name, hash) in deps {
-        name.hash(&mut hasher);
-        hash.hash(&mut hasher);
-    }
-
-    hasher.finish()
+    hash_of((production_hash, dep_hashes))
 }
 
 pub(super) fn get_dependency_package_hashes<'a, T: AsRef<str> + ?Sized + 'a>(
     dependencies: impl IntoIterator<Item = &'a T>,
     package_hashes: &FxHashMap<String, u64>,
-) -> FxHashMap<String, u64> {
+) -> BTreeMap<String, u64> {
     dependencies
         .into_iter()
         .map(|dep_id| {
@@ -334,12 +215,30 @@ pub(super) fn get_dependency_package_hashes<'a, T: AsRef<str> + ?Sized + 'a>(
         .collect()
 }
 
+fn cache_root_dir(project_root: &Path) -> PathBuf {
+    project_root.join("target").join(".lisette").join("cache")
+}
+
 fn cache_dir(project_root: &Path, target: Target) -> PathBuf {
-    project_root
-        .join("target")
-        .join(".lisette")
-        .join("cache")
-        .join(target.cache_segment())
+    cache_root_dir(project_root).join(target.cache_segment())
+}
+
+fn emit_stamps_path(project_root: &Path) -> PathBuf {
+    cache_root_dir(project_root).join("emit_stamps")
+}
+
+pub(super) fn read_emit_stamps(project_root: &Path) -> BTreeMap<String, u64> {
+    disk::read(&emit_stamps_path(project_root)).unwrap_or_default()
+}
+
+pub fn write_emit_stamps<'a>(
+    project_root: &Path,
+    stamps: impl Iterator<Item = &'a EmitStamp>,
+) -> io::Result<()> {
+    let stamps: BTreeMap<&str, u64> = stamps
+        .map(|stamp| (stamp.package_id.as_str(), stamp.artifact_hash))
+        .collect();
+    disk::write(&emit_stamps_path(project_root), &stamps)
 }
 
 fn cache_path(project_root: &Path, package_id: &str, target: Target) -> PathBuf {
@@ -366,19 +265,7 @@ pub(super) fn try_load_cache(
 ) -> Option<PackageInterface> {
     let path = cache_path(project_root, &compiled.package_id, target);
     let interface: PackageInterface = disk::read(&path).ok()?;
-
-    let differs_only_in_mode = interface.key.differs_only_in_mode(&compiled.key);
-    let mode_independent = differs_only_in_mode
-        && interface.key.diagnostic_mode.library == compiled.key.diagnostic_mode.library
-        && interface.files.iter().all(|file| !is_test_file(&file.name));
-    if interface.key != compiled.key && !mode_independent {
-        if !differs_only_in_mode {
-            let _ = fs::remove_file(&path);
-        }
-        return None;
-    }
-
-    Some(interface)
+    (interface.key == compiled.key).then_some(interface)
 }
 
 pub(super) fn all_go_outputs_exist(
@@ -462,7 +349,6 @@ pub(super) fn save_package_cache(
                 .filter(|(_, definition)| !store.is_test_definition(definition)),
             &file_id_to_index,
         ),
-        emit_stamp: None,
         go_method_check_hash: compiled.go_method_check_hash,
         interface_satisfactions,
     };
@@ -529,22 +415,6 @@ fn cached_file_display_path(
         .unwrap_or_else(|| bare_name.to_string())
 }
 
-pub fn apply_emit_stamps(
-    project_root: &Path,
-    updates: &[(EmitStamp, Option<u64>)],
-    target: Target,
-) -> io::Result<()> {
-    use rayon::prelude::*;
-    updates.par_iter().try_for_each(|(stamp, value)| {
-        let path = cache_path(project_root, &stamp.package_id, target);
-        let Some(mut interface) = read_interface_if_valid(&path)? else {
-            return Ok(());
-        };
-        interface.emit_stamp = *value;
-        disk::write(&path, &interface)
-    })
-}
-
 pub fn discard_package_cache(
     project_root: &Path,
     package_id: &str,
@@ -553,45 +423,6 @@ pub fn discard_package_cache(
     match fs::remove_file(cache_path(project_root, package_id, target)) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         result => result,
-    }
-}
-
-pub fn clear_emit_stamps(project_root: &Path, target: Target) -> io::Result<()> {
-    let entries = match fs::read_dir(cache_dir(project_root, target)) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
-    };
-
-    for entry in entries {
-        let path = entry?.path();
-        if path.extension().is_none_or(|ext| ext != "cache") {
-            continue;
-        }
-        let Some(mut interface) = read_interface_if_valid(&path)? else {
-            continue;
-        };
-        if interface.emit_stamp.is_none() {
-            continue;
-        }
-        interface.emit_stamp = None;
-        disk::write(&path, &interface)?;
-    }
-    Ok(())
-}
-
-fn read_interface_if_valid(path: &Path) -> io::Result<Option<PackageInterface>> {
-    match disk::read(path) {
-        Ok(interface) => Ok(Some(interface)),
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::InvalidData
-            ) =>
-        {
-            Ok(None)
-        }
-        Err(error) => Err(error),
     }
 }
 

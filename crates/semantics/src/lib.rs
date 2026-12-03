@@ -12,9 +12,7 @@ mod types;
 
 pub use declare::{Declarer, PackageSource};
 pub use driver::cache::go_stdlib::{GoPackageCache, try_load_go_stdlib_cache};
-pub use driver::cache::{
-    EmitStamp, apply_emit_stamps, cache_file_name, clear_emit_stamps, discard_package_cache,
-};
+pub use driver::cache::{EmitStamp, cache_file_name, discard_package_cache, write_emit_stamps};
 pub use driver::package_graph::kahn::topological_sort;
 pub use driver::package_graph::{DependencyGraph, PackageGraphOptions, Roots, build_package_graph};
 pub use driver::path::{DisplayPathBase, relative_to_cwd};

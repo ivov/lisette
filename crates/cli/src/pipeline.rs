@@ -251,7 +251,7 @@ pub fn compile(
     }
 }
 
-/// A rejected package loses its cache, because check accepts a cache with no emit stamp.
+/// A rejected package loses its cache, so that the next run compiles it and reports the rejection again.
 fn discard_rejected_caches(
     root: &Path,
     target: stdlib::Target,
