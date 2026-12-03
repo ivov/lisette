@@ -8814,6 +8814,29 @@ fn main() {}
 }
 
 #[test]
+fn generic_embed_promotes_method_of_impl_with_renamed_param() {
+    infer(
+        r#"
+pub struct Box<T> { pub value: T }
+impl<V> Box<V> { pub fn get(self) -> V { self.value } }
+struct Outer { embed Box<int> }
+fn call(o: Outer) -> int { o.get() }
+fn value(o: Outer) -> int {
+  let g = o.get
+  g()
+}
+fn through_type(o: Outer) -> int { Outer.get(o) }
+fn type_value(o: Outer) -> int {
+  let g = Outer.get
+  g(o)
+}
+fn main() {}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
 fn specialized_impl_method_not_promoted_onto_other_instantiation() {
     infer(
         r#"

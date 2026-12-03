@@ -5738,3 +5738,31 @@ fn main() {
     assert!(output.status.success(), "{stdout}\n{stderr}");
     assert_eq!(stdout.trim(), "4 5");
 }
+
+#[test]
+fn promoted_method_of_impl_with_renamed_param_runs() {
+    if !go_available() {
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let source = scratch.path().join("promoted_method.lis");
+    fs::write(
+        &source,
+        r#"import "go:fmt"
+struct Box<T> { pub value: T }
+impl<V> Box<V> { pub fn get(self) -> V { self.value } }
+struct Outer { embed Box<int> }
+fn main() {
+  let o = Outer { Box: Box { value: 5 } }
+  let g = Outer.get
+  fmt.Println(o.get(), g(o), Outer.get(o))
+}
+"#,
+    )
+    .unwrap();
+    let output = lis(&source, "run");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stdout}\n{stderr}");
+    assert_eq!(stdout.trim(), "5 5 5");
+}

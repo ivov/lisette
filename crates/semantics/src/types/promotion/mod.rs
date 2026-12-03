@@ -109,14 +109,12 @@ pub(crate) fn method_through_embeds(
     else {
         return None;
     };
-    let declaring_type_arguments =
-        match store.get_definition(&declaring_type).map(|owner| &owner.ty) {
-            Some(Type::Forall { vars, .. }) => build_named_substitution_map(
-                vars,
-                declaring_instance.get_type_params().unwrap_or_default(),
-            ),
-            _ => SubstitutionMap::default(),
-        };
+    let lookup = |id: &str| store.get_definition(id);
+    let declaring_type_arguments = lookup(&declaring_type)
+        .and_then(Definition::methods)
+        .and_then(|methods| methods.get(name))
+        .and_then(|declared| impl_type_arguments(&declaring_instance, &declared.ty, lookup))
+        .unwrap_or_default();
     Some(MethodSelection {
         method,
         bound: None,
@@ -599,17 +597,28 @@ fn instantiate_method<'d, F>(container: &Type, method_ty: &Type, lookup: F) -> T
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let Some(id) = container.get_qualified_id() else {
-        return method_ty.clone();
-    };
+    match (method_ty, impl_type_arguments(container, method_ty, lookup)) {
+        (Type::Forall { body, .. }, Some(map)) => substitute(body, &map),
+        _ => method_ty.clone(),
+    }
+}
+
+fn impl_type_arguments<'d, F>(
+    container: &Type,
+    method_ty: &Type,
+    lookup: F,
+) -> Option<SubstitutionMap>
+where
+    F: Fn(&str) -> Option<&'d Definition>,
+{
+    let id = container.get_qualified_id()?;
     let arity = declaring_generics(id, lookup).len();
     let args = container.get_type_params().unwrap_or_default();
     if args.is_empty() || arity == 0 {
-        return method_ty.clone();
+        return None;
     }
-    let Type::Forall { vars, body } = method_ty else {
-        return method_ty.clone();
+    let Type::Forall { vars, .. } = method_ty else {
+        return None;
     };
-    let map = build_named_substitution_map(vars, args);
-    substitute(body, &map)
+    Some(build_named_substitution_map(vars, args))
 }

@@ -14,7 +14,7 @@ use syntax::types::{
 use crate::infer::core::addressability::non_addressable_kind;
 use crate::infer::core::context::InferCtx;
 use crate::task::internal_error::report_internal_error;
-use crate::types::promotion::{self, SelectorResolution};
+use crate::types::promotion::{self, MethodSelection, SelectorResolution};
 
 use crate::infer::expressions::dot_access::DotAccess;
 
@@ -44,7 +44,7 @@ impl InferCtx<'_> {
             if self.is_type_level_receiver(arguments.expression)
                 && self.method_is_promoted(&arguments.deref_ty, arguments.member_name)
             {
-                return self.as_promoted_method_value(arguments, &selected.method.ty);
+                return self.as_promoted_method_value(arguments, &selected);
             }
 
             let resolved_definition = self.resolve_and_check_instance_method(
@@ -59,7 +59,7 @@ impl InferCtx<'_> {
             (selected, is_exported, resolved_definition)
         };
 
-        let (mut method_ty, instantiation) = self.instantiate(&selected.method.ty);
+        let (mut method_ty, instantiation) = self.instantiate_selected_method(&selected);
 
         if !matches!(method_ty, Type::Function(_)) {
             return None;
@@ -128,11 +128,7 @@ impl InferCtx<'_> {
             },
             None => CallOperation::Function,
         };
-        let mut type_arguments = selected.declaring_type_arguments;
-        for (name, argument) in instantiation.iter() {
-            type_arguments.insert(name.clone(), argument.clone());
-        }
-        self.record_callee(&dot_access, operation, type_arguments);
+        self.record_callee(&dot_access, operation, instantiation);
         Some(dot_access)
     }
 
@@ -160,10 +156,21 @@ impl InferCtx<'_> {
         self.scopes.lookup_binding_id(value)
     }
 
+    fn instantiate_selected_method(
+        &mut self,
+        selected: &MethodSelection,
+    ) -> (Type, SubstitutionMap) {
+        let (method_ty, mut instantiation) = self.instantiate(&selected.method.ty);
+        for (name, argument) in selected.declaring_type_arguments.iter() {
+            instantiation.insert(name.clone(), argument.clone());
+        }
+        (method_ty, instantiation)
+    }
+
     fn as_promoted_method_value(
         &mut self,
         args: &DotAccess,
-        method_ty: &Type,
+        selected: &MethodSelection,
     ) -> Option<Expression> {
         let SelectorResolution::Found(member) =
             promotion::resolve_selector(self.store, &args.deref_ty, args.member_name)
@@ -174,12 +181,12 @@ impl InferCtx<'_> {
         let resolved_definition = MethodName::new(member.declaring_type.clone(), args.member_name);
         self.resolve_and_check_instance_method(
             &args.deref_ty,
-            method_ty,
+            &selected.method.ty,
             args,
             Some(resolved_definition.clone()),
         );
 
-        let (method_ty, instantiation) = self.instantiate(method_ty);
+        let (method_ty, instantiation) = self.instantiate_selected_method(selected);
         let Type::Function(_) = &method_ty else {
             return None;
         };
