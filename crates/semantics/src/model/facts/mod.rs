@@ -1,4 +1,6 @@
-use crate::model::facts::interface_satisfactions::InterfaceSatisfactions;
+use crate::model::facts::interface_satisfactions::{
+    InterfaceSatisfaction, InterfaceSatisfiedMethods, satisfactions_of,
+};
 use crate::model::facts::obligations::{
     EmptyCollectionObligation, EmptySliceLiteralObligation, GenericBoundObligation,
     GenericCallObligation, PackageObligations, SliceMakeObligation, ValueUseObligation,
@@ -59,8 +61,7 @@ pub(crate) struct FactParts {
     pub(crate) expression_only_fstrings: Vec<ExpressionOnlyFstringFact>,
     pub(crate) redundant_pipeline_placeholders: Vec<Span>,
     pub(crate) unprefixed_fstrings: Vec<UnprefixedFstringFact>,
-    pub(crate) interface_satisfied_methods:
-        FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>>,
+    pub(crate) interface_satisfied_methods: InterfaceSatisfiedMethods,
     pub(crate) suggested_names: FxHashMap<String, FxHashSet<String>>,
     pub(crate) pattern_error_spans: FxHashSet<Span>,
     pub(crate) pattern_positions: PatternPositions,
@@ -532,8 +533,16 @@ impl Facts {
         self.value_uses.walk_types_mut(visitor);
     }
 
+    pub(crate) fn interface_satisfactions_of(
+        &self,
+        package_id: &str,
+    ) -> Vec<InterfaceSatisfaction> {
+        satisfactions_of(&self.parts.interface_satisfied_methods, package_id)
+    }
+
     pub(crate) fn mark_method_used_for_interface(
         &mut self,
+        writer_package_id: String,
         package_id: String,
         method_name: String,
         impl_type_name: String,
@@ -545,7 +554,7 @@ impl Facts {
             .or_default()
             .entry(method_name)
             .or_default()
-            .record(impl_type_name, matches_by_source_name);
+            .record(impl_type_name, writer_package_id, matches_by_source_name);
     }
 
     pub(crate) fn merge(&mut self, other: Facts) {

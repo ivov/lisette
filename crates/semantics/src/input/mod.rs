@@ -67,6 +67,7 @@ pub(super) struct ScriptUnit {
     pub(super) inside_project: bool,
 }
 
+#[derive(Clone)]
 pub struct EntryFile {
     pub(super) source: String,
     pub(super) filename: String,

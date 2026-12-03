@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use stdlib::Target;
 
 use crate::input::loader::is_external_test_package;
+use crate::model::facts::interface_satisfactions::InterfaceSatisfaction;
 use crate::model::store::Store;
 use crate::settle::unresolved::first_unresolved_definition;
 use syntax::ENTRY_PACKAGE_ID;
@@ -140,9 +141,21 @@ pub(super) struct PackageInterface {
     pub(super) emit_stamp: Option<u64>,
 
     pub(super) go_method_check_hash: u64,
+
+    interface_satisfactions: CachedInterfaceSatisfactions,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub(super) struct CachedInterfaceSatisfactions {
+    pub(super) written: Vec<InterfaceSatisfaction>,
+    pub(super) received: Vec<InterfaceSatisfaction>,
 }
 
 impl PackageInterface {
+    pub(super) fn take_interface_satisfactions(&mut self) -> CachedInterfaceSatisfactions {
+        mem::take(&mut self.interface_satisfactions)
+    }
+
     pub(super) fn take_diagnostics(&mut self, file_id_base: u32) -> Vec<LisetteDiagnostic> {
         mem::take(&mut self.diagnostics)
             .into_iter()
@@ -401,6 +414,7 @@ pub(super) fn save_package_cache(
     project_root: &Path,
     target: Target,
     diagnostics: &[&LisetteDiagnostic],
+    interface_satisfactions: CachedInterfaceSatisfactions,
 ) -> io::Result<()> {
     let Some(package) = store.get_package(&compiled.package_id) else {
         return Err(io::Error::other("package not found in store"));
@@ -454,6 +468,7 @@ pub(super) fn save_package_cache(
         ),
         emit_stamp: None,
         go_method_check_hash: compiled.go_method_check_hash,
+        interface_satisfactions,
     };
 
     let path = cache_path(project_root, &compiled.package_id, target);

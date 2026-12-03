@@ -1,5 +1,6 @@
 use crate::driver::packages::cache_loading::{
     CacheLoad, CacheablePackage, CachedArtifact, SharedCacheKeyInputs, load_cacheable_packages,
+    replay_interface_satisfactions, stale_cached_packages,
 };
 use crate::driver::packages::go_method_hashes::go_method_hashes;
 use std::sync::Arc;
@@ -114,6 +115,7 @@ pub(super) struct PackageInferenceInput<'a> {
     pub(super) project_kind: ProjectKind,
     pub(super) recover_target: &'a RecoverTarget,
     pub(super) cancellation: &'a Cancellation,
+    pub(super) stale_packages: &'a FxHashSet<String>,
 }
 
 pub(super) struct PackageInferenceOutput {
@@ -124,6 +126,7 @@ pub(super) struct PackageInferenceOutput {
     pub(super) compiled_packages: Vec<CompiledPackage>,
     pub(super) sink: LocalSink,
     pub(super) has_parse_errors: bool,
+    pub(super) stale_packages: FxHashSet<String>,
 }
 
 pub(super) fn infer_all_packages(
@@ -146,6 +149,7 @@ pub(super) fn infer_all_packages(
         scope: input.scope,
         project_kind: input.project_kind,
         recover_target: input.recover_target,
+        stale_packages: input.stale_packages,
         project_root: input.cache.project_root(),
         source_hashes: hash_package_sources(store, &input.files),
         package_hashes: FxHashMap::default(),
@@ -174,6 +178,7 @@ pub(super) fn infer_all_packages(
 
     let go_cache_package_ids = input.cache.go_package_ids();
     let (cache_load, unparsed) = planner.load_cached_packages(store, input.locator.target());
+    replay_interface_satisfactions(&mut state.facts, &cache_load.interface_satisfactions);
     let mut packages = declare_unparsed_packages(
         &mut state,
         store,
@@ -206,6 +211,7 @@ pub(super) fn infer_all_packages(
         .map(|package| package.id.clone())
         .collect();
     infer_packages(&mut state, store, packages.declared, input.cancellation);
+    let stale_packages = stale_cached_packages(&state.facts, cache_load.interface_satisfactions);
     evaluate_constants_in_dependency_order(store, &inferred_package_ids, dependencies);
 
     save_shared_caches(
@@ -223,6 +229,7 @@ pub(super) fn infer_all_packages(
         compiled_packages: packages.compiled_packages,
         sink: state.sink,
         has_parse_errors: packages.has_parse_errors,
+        stale_packages,
     }
 }
 
@@ -254,6 +261,7 @@ struct PackagePlanner<'a, 'b> {
     scope: &'a AnalysisScope,
     project_kind: ProjectKind,
     recover_target: &'a RecoverTarget,
+    stale_packages: &'a FxHashSet<String>,
     project_root: Option<&'a Path>,
     source_hashes: FxHashMap<String, PackageSourceHashes>,
     package_hashes: FxHashMap<String, u64>,
@@ -272,9 +280,9 @@ impl PackagePlanner<'_, '_> {
             && self.project_kind == ProjectKind::Library
             && loader::is_external_test_package(&package_id);
         let compiled = self.hash_lisette_package(&package_id, &files);
-        let cache_root = self
-            .project_root
-            .filter(|_| !self.recover_target.covers(&package_id));
+        let cache_root = self.project_root.filter(|_| {
+            !self.recover_target.covers(&package_id) && !self.stale_packages.contains(&package_id)
+        });
 
         match (cache_root, compiled) {
             (Some(_), Some(compiled)) => self.candidates.push(CacheablePackage {

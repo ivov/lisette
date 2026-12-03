@@ -14,10 +14,13 @@ use syntax::program::{
 };
 use syntax::types::Symbol;
 
-use crate::driver::cache::{EmitStamp, save_package_cache};
+use crate::driver::cache::{CachedInterfaceSatisfactions, EmitStamp, save_package_cache};
 use crate::driver::package_graph::DependencyGraph;
 use crate::driver::{InferenceOutput, run_inference};
 use crate::input::AnalyzeInput;
+use crate::model::facts::interface_satisfactions::{
+    InterfaceSatisfiedMethods, satisfactions_by_writer, satisfactions_of,
+};
 use crate::model::facts::{BindingFact, UsageIndex};
 use crate::model::map_above_threshold;
 use crate::model::store::ENTRY_FILE_ID;
@@ -131,7 +134,8 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
         cache_root,
         unreachable_packages,
         entry_parse_errors,
-    } = run_inference(input);
+        stale_packages: _,
+    } = run_inference_with_current_caches(&input);
     let lint_mode = lint_mode_for_entry(&store);
 
     let unused_imports = if has_pre_check_errors || cancellation.is_cancelled() {
@@ -139,6 +143,8 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
     } else {
         inspect::run_inspection(&store, &facts, &sink, lint_mode, unused_item_reporting)
     };
+    let interface_satisfactions =
+        cached_interface_satisfactions(&compiled_packages, facts.interface_satisfied_methods());
     let emit_bindings = facts.emit_bindings();
     let RetainedFacts {
         bindings,
@@ -175,6 +181,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
             cache_root,
             target,
             &all_diagnostics,
+            &interface_satisfactions,
         );
     }
 
@@ -214,6 +221,18 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
         errors,
         lints,
     }
+}
+
+fn run_inference_with_current_caches(input: &AnalyzeInput) -> InferenceOutput {
+    let mut inference = run_inference(input, &FxHashSet::default());
+    if !inference.stale_packages.is_empty()
+        && !inference.has_pre_check_errors
+        && !input.cancellation.is_cancelled()
+    {
+        let stale_packages = mem::take(&mut inference.stale_packages);
+        inference = run_inference(input, &stale_packages);
+    }
+    inference
 }
 
 fn lint_mode_for_entry(store: &Store) -> inspect::LintMode {
@@ -274,6 +293,7 @@ fn save_package_caches(
     cache_root: &Path,
     target: Target,
     all_diagnostics: &[LisetteDiagnostic],
+    interface_satisfactions: &FxHashMap<String, CachedInterfaceSatisfactions>,
 ) {
     let save = |compiled: &CompiledPackage| {
         let Some(package) = store.get_package(&compiled.package_id) else {
@@ -288,12 +308,20 @@ fn save_package_caches(
                     && diagnostic.file_id().is_none_or(|id| file_ids.contains(&id))
             })
             .collect();
-        if (package_lints.is_empty() || !inspect::has_importer_dependent_methods(package))
-            && package_lints
-                .iter()
-                .all(|diagnostic| is_cacheable_lint(diagnostic))
-            && let Err(error) =
-                save_package_cache(compiled, store, cache_root, target, &package_lints)
+        if package_lints
+            .iter()
+            .all(|diagnostic| is_cacheable_lint(diagnostic))
+            && let Err(error) = save_package_cache(
+                compiled,
+                store,
+                cache_root,
+                target,
+                &package_lints,
+                interface_satisfactions
+                    .get(&compiled.package_id)
+                    .cloned()
+                    .unwrap_or_default(),
+            )
         {
             eprintln!(
                 "warning: failed to write cache for {}: {error}",
@@ -302,6 +330,24 @@ fn save_package_caches(
         }
     };
     map_above_threshold(compiled_packages.len(), compiled_packages, save)
+}
+
+fn cached_interface_satisfactions(
+    compiled_packages: &[CompiledPackage],
+    methods_by_package: &InterfaceSatisfiedMethods,
+) -> FxHashMap<String, CachedInterfaceSatisfactions> {
+    let mut written_by = satisfactions_by_writer(methods_by_package);
+    compiled_packages
+        .iter()
+        .map(|compiled| {
+            let package_id = &compiled.package_id;
+            let satisfactions = CachedInterfaceSatisfactions {
+                written: written_by.remove(package_id).unwrap_or_default(),
+                received: satisfactions_of(methods_by_package, package_id),
+            };
+            (package_id.clone(), satisfactions)
+        })
+        .collect()
 }
 
 fn take_files_and_definitions(

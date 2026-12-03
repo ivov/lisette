@@ -1,4 +1,4 @@
-use crate::model::facts::interface_satisfactions::InterfaceSatisfactions;
+use crate::model::facts::interface_satisfactions::InterfaceSatisfiedMethods;
 use crate::model::facts::{
     BindingFact, DeadCodeFact, ExpressionOnlyFstringFact, FactParts, Facts, OverusedReferenceFact,
     Selections, UnprefixedFstringFact, UsageFacts, UsageIndex,
@@ -426,9 +426,7 @@ impl FrozenFacts {
         &self.parts.unprefixed_fstrings
     }
 
-    pub fn interface_satisfied_methods(
-        &self,
-    ) -> &FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>> {
+    pub fn interface_satisfied_methods(&self) -> &InterfaceSatisfiedMethods {
         &self.parts.interface_satisfied_methods
     }
 

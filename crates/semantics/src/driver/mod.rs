@@ -141,6 +141,7 @@ pub struct InferenceOutput {
     cache_root: Option<PathBuf>,
     unreachable_packages: Vec<String>,
     entry_parse_errors: Vec<syntax::ParseError>,
+    stale_packages: FxHashSet<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -223,13 +224,13 @@ fn load_prelude_and_cache_state<'a>(
     }
 }
 
-pub fn run_inference(mut input: AnalyzeInput) -> InferenceOutput {
+pub fn run_inference(input: &AnalyzeInput, stale_packages: &FxHashSet<String>) -> InferenceOutput {
     let mut store = Store::new();
     let sink = LocalSink::new();
     let include_tests = input.compile_phase.includes_tests();
 
     store.add_package(ENTRY_PACKAGE_ID);
-    let entry = declare_entry_file(&mut store, &sink, input.entry.take(), include_tests);
+    let entry = declare_entry_file(&mut store, &sink, input.entry.clone(), include_tests);
     if store
         .get_file(ENTRY_FILE_ID)
         .is_some_and(|file| file.parse_status == FileParseStatus::Failed)
@@ -254,7 +255,7 @@ pub fn run_inference(mut input: AnalyzeInput) -> InferenceOutput {
     }
 
     let (graph_result, unreachable_packages) =
-        build_project_graph(&mut store, &sink, &input, include_tests);
+        build_project_graph(&mut store, &sink, input, include_tests);
 
     let has_graph_errors = sink.has_errors();
 
@@ -295,14 +296,11 @@ pub fn run_inference(mut input: AnalyzeInput) -> InferenceOutput {
             project_kind: input.project_kind,
             recover_target: &input.recover_target,
             cancellation: &input.cancellation,
+            stale_packages,
         },
     );
 
-    if input.project_kind == ProjectKind::Binary {
-        let requires_main = input.compile_phase != CompilePhase::Test
-            && !matches!(input.scope, AnalysisScope::Directory);
-        entry_function::check_entry_function(&store, requires_main, &package_output.sink);
-    }
+    check_binary_entry_function(input, &store, &package_output.sink);
 
     let entry_parse_errors = entry.into_errors();
     let dependencies_complete =
@@ -330,6 +328,15 @@ pub fn run_inference(mut input: AnalyzeInput) -> InferenceOutput {
         cache_root,
         unreachable_packages,
         entry_parse_errors,
+        stale_packages: package_output.stale_packages,
+    }
+}
+
+fn check_binary_entry_function(input: &AnalyzeInput, store: &Store, sink: &LocalSink) {
+    if input.project_kind == ProjectKind::Binary {
+        let requires_main = input.compile_phase != CompilePhase::Test
+            && !matches!(input.scope, AnalysisScope::Directory);
+        entry_function::check_entry_function(store, requires_main, sink);
     }
 }
 
@@ -359,6 +366,7 @@ fn failed_entry_output(
         cache_root: None,
         unreachable_packages: Vec::new(),
         entry_parse_errors: entry.into_errors(),
+        stale_packages: FxHashSet::default(),
     }
 }
 

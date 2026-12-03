@@ -842,10 +842,14 @@ fn nested_and_underscored_packages_get_separate_cache_files() {
 const PUBLIC_METHODS_WITH_LINTS: &str = "pub struct Total { pub value: int }\nimpl Total {\n  pub fn add(self, amount: int) -> Total {\n    let mut value = self.value\n    value = value + amount\n    Total { value }\n  }\n}\nfn helper() -> int { 1 }\npub fn value(input: int) -> int { input }\n";
 
 #[test]
-fn packages_without_private_methods_replay_every_lint_from_the_cache() {
+fn every_lint_replays_from_the_cache() {
     let root = tempfile::tempdir().unwrap();
     let mut loader = MemoryLoader::new();
-    loader.add_file("dependency", "total.lis", PUBLIC_METHODS_WITH_LINTS);
+    loader.add_file(
+        "dependency",
+        "total.lis",
+        &PUBLIC_METHODS_WITH_LINTS.replace("  pub fn add(", "  pub fn add_public(self) -> int { self.double() }\n  fn double(self) -> int { self.value * 2 }\n  pub fn add("),
+    );
     let cold = check_project(root.path(), &loader, MAIN);
     assert!(cold.errors().is_empty(), "{:?}", cold.errors());
     for code in ["lint.manual_compound_assignment", "lint.unused_function"] {
@@ -862,20 +866,66 @@ fn packages_without_private_methods_replay_every_lint_from_the_cache() {
     assert_eq!(diagnostics(&cold), diagnostics(&warm));
 }
 
+const INTERFACE_DEPENDENCY: &str = "pub struct Item { pub value: int }\nimpl Item {\n  fn equals(self, other: Item) -> bool { self.value == other.value }\n  pub fn fooBar(self) -> int { self.value }\n}\npub interface Eq { fn equals(other: Item) -> bool }\npub fn value(input: int) -> int { input }\n";
+
 #[test]
-fn private_methods_keep_a_package_with_lints_uncached() {
+fn cached_importers_keep_dependency_methods_used_through_an_interface() {
     let root = tempfile::tempdir().unwrap();
     let mut loader = MemoryLoader::new();
-    loader.add_file(
-        "dependency",
-        "total.lis",
-        &PUBLIC_METHODS_WITH_LINTS.replace("  pub fn add(", "  pub fn add_public(self) -> int { self.double() }\n  fn double(self) -> int { self.value * 2 }\n  pub fn add("),
+    loader.add_file("dependency", "item.lis", INTERFACE_DEPENDENCY);
+    loader.add_file("middle", "middle.lis", "import \"dependency\"\nfn accept(_item: dependency.Eq) {}\ninterface Named { fn fooBar() -> int }\nfn take(_named: Named) {}\npub fn run() -> int {\n  accept(dependency.Item { value: 1 })\n  take(dependency.Item { value: 2 })\n  dependency.value(1)\n}\n");
+    let main = "import \"middle\"\nfn main() { let _ = middle.run() }\n";
+    let cold = analyze_project(
+        root.path(),
+        &loader,
+        main,
+        CompilePhase::Check,
+        RecoverTarget::None,
     );
-    let cold = check_project(root.path(), &loader, MAIN);
     assert!(cold.errors().is_empty(), "{:?}", cold.errors());
-    assert!(!cold.lints().is_empty());
+    let dependency_lints = |analysis: &Analysis| {
+        diagnostics(analysis)
+            .into_iter()
+            .filter(|diagnostic| diagnostic.to_string().contains("dependency/item.lis"))
+            .count()
+    };
+    assert_eq!(dependency_lints(&cold), 0, "{:?}", cold.lints());
+    let recovered = analyze_project(
+        root.path(),
+        &loader,
+        main,
+        CompilePhase::Check,
+        RecoverTarget::Package("dependency".into()),
+    );
+    assert!(recovered.emit_input.cached_packages.contains("middle"));
+    assert!(!recovered.emit_input.cached_packages.contains("dependency"));
+    assert_eq!(diagnostics(&cold), diagnostics(&recovered));
+}
+
+#[test]
+fn importer_changes_refresh_cached_warnings_about_dependency_methods() {
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file("dependency", "item.lis", INTERFACE_DEPENDENCY);
+    let uses_methods = "import \"dependency\"\nfn accept(_item: dependency.Eq) {}\ninterface Named { fn fooBar() -> int }\nfn take(_named: Named) {}\nfn main() {\n  accept(dependency.Item { value: 1 })\n  take(dependency.Item { value: 2 })\n  let _ = dependency.value(1)\n}\n";
+    let first = check_project(root.path(), &loader, uses_methods);
+    assert!(first.errors().is_empty(), "{:?}", first.errors());
+    let changed = check_project(root.path(), &loader, MAIN);
+    assert!(!changed.emit_input.cached_packages.contains("dependency"));
+    let cold_root = tempfile::tempdir().unwrap();
+    let cold = check_project(cold_root.path(), &loader, MAIN);
+    for code in ["lint.unused_function", "lint.non_snake_case_function"] {
+        assert!(
+            cold.lints()
+                .iter()
+                .any(|diagnostic| diagnostic.code_str() == Some(code)),
+            "{code}: {:?}",
+            cold.lints()
+        );
+    }
+    assert_eq!(diagnostics(&cold), diagnostics(&changed));
     let warm = check_project(root.path(), &loader, MAIN);
-    assert!(!warm.emit_input.cached_packages.contains("dependency"));
+    assert!(warm.emit_input.cached_packages.contains("dependency"));
     assert_eq!(diagnostics(&cold), diagnostics(&warm));
 }
 

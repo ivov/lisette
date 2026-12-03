@@ -540,7 +540,7 @@ mod tests {
         );
         assert!(
             cache_file(root, "leaky").exists(),
-            "leaky has no private methods; cache must write it with its warnings"
+            "leaky has only cacheable warnings; cache must write it"
         );
     }
 

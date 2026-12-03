@@ -192,7 +192,9 @@ impl InferCtx<'_> {
             && let Some(type_name) = id.as_str().get(package.len() + 1..)
             && !type_name.contains('.')
         {
+            let writer_package_id = self.cursor.package_id().to_string();
             self.facts.mark_method_used_for_interface(
+                writer_package_id,
                 package.to_string(),
                 impl_method_name.to_string(),
                 type_name.to_string(),

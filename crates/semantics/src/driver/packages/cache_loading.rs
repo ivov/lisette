@@ -1,9 +1,10 @@
-use crate::driver::cache::{DiagnosticMode, all_go_outputs_exist};
+use crate::driver::cache::{CachedInterfaceSatisfactions, DiagnosticMode, all_go_outputs_exist};
 use crate::driver::packages::{
     CacheBuildJob, CompiledPendingPackage, PendingPackage, UnparsedPackage,
 };
 use crate::driver::path::DisplayPathBase;
 use crate::driver::*;
+use crate::model::facts::Facts;
 use std::sync::Arc;
 
 pub(super) struct CacheablePackage {
@@ -34,6 +35,7 @@ impl<'a> SharedCacheKeyInputs<'a> {
             project_kind,
             recover_target: _,
             cancellation: _,
+            stale_packages: _,
         } = input;
         Self {
             target: locator.target(),
@@ -58,6 +60,7 @@ pub(super) struct CacheLoad {
     pub(super) diagnostics: Vec<LisetteDiagnostic>,
     pub(super) missed: Vec<UnparsedPackage>,
     pub(super) artifacts: Vec<CachedArtifact>,
+    pub(super) interface_satisfactions: Vec<(String, CachedInterfaceSatisfactions)>,
 }
 
 pub(super) fn load_cacheable_packages(
@@ -89,6 +92,9 @@ pub(super) fn load_cacheable_packages(
             .diagnostics
             .extend(interface.take_diagnostics(file_id_base));
         let package_id = candidate.pending.package.package_id.clone();
+        result
+            .interface_satisfactions
+            .push((package_id.clone(), interface.take_interface_satisfactions()));
         result.artifacts.push(CachedArtifact {
             stamp: interface.emit_stamp,
             go_method_check_hash: interface.go_method_check_hash,
@@ -127,4 +133,34 @@ pub(super) fn load_cacheable_packages(
     }
 
     result
+}
+
+pub(super) fn replay_interface_satisfactions(
+    facts: &mut Facts,
+    cached: &[(String, CachedInterfaceSatisfactions)],
+) {
+    for (writer_package_id, satisfactions) in cached {
+        for satisfaction in &satisfactions.written {
+            facts.mark_method_used_for_interface(
+                writer_package_id.clone(),
+                satisfaction.package_id.clone(),
+                satisfaction.method_name.clone(),
+                satisfaction.impl_type_name.clone(),
+                satisfaction.matches_by_source_name,
+            );
+        }
+    }
+}
+
+pub(super) fn stale_cached_packages(
+    facts: &Facts,
+    cached: Vec<(String, CachedInterfaceSatisfactions)>,
+) -> FxHashSet<String> {
+    cached
+        .into_iter()
+        .filter(|(package_id, satisfactions)| {
+            facts.interface_satisfactions_of(package_id) != satisfactions.received
+        })
+        .map(|(package_id, _)| package_id)
+        .collect()
 }

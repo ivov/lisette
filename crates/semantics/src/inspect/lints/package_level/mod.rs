@@ -372,23 +372,6 @@ fn function_root_status(
     }
 }
 
-pub(crate) fn has_importer_dependent_methods(package: &Package) -> bool {
-    package.source_files().any(|file| {
-        file.items.iter().any(|item| {
-            let Expression::ImplBlock { methods, .. } = item else {
-                return false;
-            };
-            methods.iter().any(|method| {
-                matches!(
-                    method,
-                    Expression::Function { name, visibility, .. }
-                        if method_root_status(name, *visibility) == RootStatus::NonRoot
-                )
-            })
-        })
-    })
-}
-
 fn method_root_status(name: &str, visibility: Visibility) -> RootStatus {
     if visibility == Visibility::Public
         || name.starts_with(char::is_uppercase)
