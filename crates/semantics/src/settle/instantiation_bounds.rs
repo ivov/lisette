@@ -1,4 +1,4 @@
-use syntax::ast::{Annotation, Expression, Generic, Span};
+use syntax::ast::{Annotation, Expression, Span};
 use syntax::types::Type;
 
 use crate::infer::core::context::InferCtx;
@@ -18,7 +18,8 @@ fn walk_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
             ..
         } => {
             ctx.with_scope(|ctx| {
-                put_type_parameters_and_bounds_in_scope(ctx, generics);
+                ctx.put_type_parameters_in_scope(generics);
+                ctx.put_generic_bounds_in_scope(generics);
                 ctx.scopes.set_fn_return_type(return_type.clone());
                 walk_children(ctx, expression);
             });
@@ -58,7 +59,8 @@ fn walk_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
         Expression::ImplBlock { generics, ty, .. } => {
             let store = ctx.store;
             ctx.with_scope(|ctx| {
-                put_type_parameters_and_bounds_in_scope(ctx, generics);
+                ctx.put_type_parameters_in_scope(generics);
+                ctx.put_generic_bounds_in_scope(generics);
                 if let Type::Nominal { id, .. } = ty
                     && ctx
                         .declarer()
@@ -85,8 +87,7 @@ fn walk_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
         Expression::Identifier {
             value, ty, span, ..
         } => {
-            let store = ctx.store;
-            if let Some(enum_id) = ctx.enum_of_variant(store, value) {
+            if let Some(enum_id) = ctx.enum_of_variant(value) {
                 let constructed = match ty {
                     Type::Function(function) => function.return_type.as_ref(),
                     other => other,
@@ -111,16 +112,6 @@ fn walk_children(ctx: &mut InferCtx<'_>, expression: &Expression) {
     expression.for_each_child(|child| {
         walk_instantiations(ctx, child);
     });
-}
-
-fn put_type_parameters_and_bounds_in_scope(ctx: &mut InferCtx<'_>, generics: &[Generic]) {
-    ctx.put_type_parameters_in_scope(generics);
-    for generic in generics {
-        for bound in generic.resolved_bounds().into_iter().flatten() {
-            ctx.scopes
-                .insert_parameter_bound(&generic.name, bound.clone());
-        }
-    }
 }
 
 fn record_tuple_struct_obligations(

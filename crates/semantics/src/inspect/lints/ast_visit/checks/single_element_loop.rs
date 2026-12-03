@@ -2,7 +2,7 @@ use super::helpers::{LoopJumps, reaches_loop_jump};
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, Literal};
 
-pub(crate) fn check_single_element_loop(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::For { iterable, body, .. } = expression else {
         return;
     };

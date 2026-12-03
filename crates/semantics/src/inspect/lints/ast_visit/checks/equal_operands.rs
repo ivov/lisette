@@ -4,7 +4,7 @@ use syntax::types::SimpleKind;
 
 use super::helpers::{expressions_equivalent, is_repeatable, signed_integer_literal};
 
-pub(crate) fn check_equal_operands(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,

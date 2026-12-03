@@ -1,10 +1,10 @@
 use super::helpers::expression_text;
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 use syntax::types::SimpleKind;
 
-pub(crate) fn check_redundant_fstring_conversion(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Literal {
         literal: Literal::FormatString(parts),
         ..
@@ -30,10 +30,7 @@ pub(crate) fn check_redundant_fstring_conversion(expression: &Expression, state:
         };
         state.sink.push(
             diagnostics::lint::redundant_fstring_conversion(&call.get_span(), method, arg_text)
-                .with_fix(Fix::new(
-                    format!("Replace with `{arg_text}`"),
-                    Edit::replacement(call.get_span(), arg_text.to_string()),
-                )),
+                .with_fix(Fix::replace_with(call.get_span(), arg_text)),
         );
     }
 }

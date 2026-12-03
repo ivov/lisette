@@ -56,28 +56,12 @@ pub(crate) fn not_comparable_reason(
     env: &dyn Resolve,
     store: &Store,
     ty: &Type,
-) -> Option<&'static str> {
-    ComparabilityCheck::new(env, store, false, &mut |_| false).reason(ty)
-}
-
-pub(crate) fn never_comparable_reason(
-    env: &dyn Resolve,
-    store: &Store,
-    ty: &Type,
-) -> Option<&'static str> {
-    ComparabilityCheck::new(env, store, true, &mut |_| false).reason(ty)
-}
-
-pub(crate) fn not_comparable_reason_with_bounds(
-    env: &dyn Resolve,
-    store: &Store,
-    ty: &Type,
     comparable_parameter: &mut dyn FnMut(&str) -> bool,
 ) -> Option<&'static str> {
     ComparabilityCheck::new(env, store, false, comparable_parameter).reason(ty)
 }
 
-pub(crate) fn never_comparable_reason_with_bounds(
+pub(crate) fn never_comparable_reason(
     env: &dyn Resolve,
     store: &Store,
     ty: &Type,
@@ -455,7 +439,7 @@ pub(crate) fn not_equatable_reason(
         return None;
     }
 
-    let Some(reason) = not_comparable_reason(env, store, &resolved) else {
+    let Some(reason) = not_comparable_reason(env, store, &resolved, &mut |_| false) else {
         let id = resolved.get_qualified_id()?;
         return store
             .equality_index
@@ -496,7 +480,7 @@ fn map_key_not_comparable(
     comparable_param: &dyn Fn(&str) -> bool,
 ) -> bool {
     let resolved = store.unaliased(&env.resolve(key)).into_type();
-    not_comparable_reason_with_bounds(env, store, &resolved, &mut |parameter| {
+    not_comparable_reason(env, store, &resolved, &mut |parameter| {
         comparable_param(parameter)
     })
     .is_some()

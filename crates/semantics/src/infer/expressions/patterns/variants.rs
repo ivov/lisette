@@ -1,5 +1,6 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::patterns::is_bare_constructor_name;
+use crate::model::store::Store;
 use crate::task::EnvResolve;
 use std::sync::Arc;
 use syntax::ast::{
@@ -7,7 +8,7 @@ use syntax::ast::{
     StructFieldPattern,
 };
 use syntax::program::{DefinitionBody, FieldKey, constructor_fields};
-use syntax::types::{FunctionParameter, Type, substitute, unqualified_name};
+use syntax::types::{FunctionParameter, Symbol, Type, substitute, unqualified_name};
 
 impl InferCtx<'_> {
     pub(super) fn infer_enum_variant_pattern(
@@ -77,32 +78,18 @@ impl InferCtx<'_> {
             self.report_variant_pattern_arity(&params, &new_fields, span);
         }
 
-        let resolved_ty = pattern_ty.resolve_in(&self.env);
-        let resolution = match &resolved_ty {
-            Type::Nominal { id, .. } => {
-                let variant_name = unqualified_name(&identifier);
-                let variant_qualified = id.with_segment(variant_name);
-                if let Some(definition_span) =
-                    self.get_definition_name_span(store, &variant_qualified)
-                {
-                    self.facts.add_usage(span, definition_span);
-                }
-
-                ConstructorPatternResolution::EnumVariant {
-                    enum_name: id.clone(),
-                    variant_name: identifier.clone(),
-                }
-            }
-            _ => return self.reject_pattern(span),
+        let Type::Nominal { id, .. } = pattern_ty.resolve_in(&self.env) else {
+            return self.reject_pattern(span);
         };
-
-        if let ConstructorPatternResolution::EnumVariant {
-            enum_name,
-            variant_name,
-        } = &resolution
-        {
-            self.record_variant_pattern_fields(span, enum_name, variant_name, &pattern_ty);
+        let variant_qualified = id.with_segment(unqualified_name(&identifier));
+        if let Some(definition_span) = self.get_definition_name_span(store, &variant_qualified) {
+            self.facts.add_usage(span, definition_span);
         }
+        self.record_variant_pattern_fields(span, &id, &identifier, &pattern_ty);
+        let resolution = ConstructorPatternResolution::EnumVariant {
+            enum_name: id,
+            variant_name: identifier.clone(),
+        };
 
         Pattern::EnumVariant {
             identifier,
@@ -211,7 +198,7 @@ impl InferCtx<'_> {
         if let Some(ty) = self.resolve_variant_type(identifier, expected_ty) {
             return Some(ty);
         }
-        let definition = self.resolve_struct_definition(identifier)?;
+        let definition = self.named_struct(identifier)?.definition;
         if let Some(constructor_ty) = definition.constructor_type() {
             Some(constructor_ty)
         } else if !is_bare_name
@@ -233,15 +220,9 @@ impl InferCtx<'_> {
         }
         let qualified = self.lookup_qualified_name(store, identifier)?;
         let (parent, variant_name) = qualified.rsplit_once('.')?;
-        let variant = store.variant_of(parent, variant_name)?;
-        if let Some(ty) = store.get_type(&qualified) {
-            return Some(ty.clone());
-        }
-        variant
-            .fields
-            .is_empty()
-            .then(|| store.get_type(parent).cloned())
-            .flatten()
+        variant_value_type(store, parent, variant_name, || {
+            store.get_type(parent).cloned()
+        })
     }
 
     pub(super) fn reject_non_constructor_pattern(
@@ -397,20 +378,11 @@ impl InferCtx<'_> {
             return None;
         };
         let underlying = store.unaliased(&def.ty).into_type();
-
-        if let Type::Nominal { id: enum_id, .. } = &underlying
-            && let Some(variant) = store.variant_of(enum_id.as_str(), variant_name)
-        {
-            let variant_qualified_name = enum_id.with_segment(variant_name);
-            if let Some(variant_ty) = store.get_type(&variant_qualified_name) {
-                return Some((variant_ty.clone(), variant_name.to_string()));
-            }
-            if variant.fields.is_empty() {
-                return Some((underlying.clone(), variant_name.to_string()));
-            }
-        }
-
-        None
+        let Type::Nominal { id: enum_id, .. } = &underlying else {
+            return None;
+        };
+        let ty = variant_value_type(store, enum_id, variant_name, || Some(underlying.clone()))?;
+        Some((ty, variant_name.to_string()))
     }
 
     fn peel_to_enum(&self, ty: &Type) -> Option<Type> {
@@ -435,12 +407,7 @@ impl InferCtx<'_> {
         let Type::Nominal { id, .. } = &resolved else {
             return None;
         };
-        let variant = store.variant_of(id.as_str(), identifier)?;
-        let variant_qualified = id.with_segment(identifier);
-        if let Some(ty) = store.get_type(&variant_qualified) {
-            return Some(ty.clone());
-        }
-        variant.fields.is_empty().then(|| resolved.clone())
+        variant_value_type(store, id, identifier, || Some(resolved.clone()))
     }
 
     pub(super) fn try_infer_enum_struct_variant(
@@ -544,4 +511,17 @@ impl InferCtx<'_> {
             span: *span,
         })
     }
+}
+
+fn variant_value_type(
+    store: &Store,
+    enum_id: &str,
+    variant_name: &str,
+    enum_ty: impl FnOnce() -> Option<Type>,
+) -> Option<Type> {
+    let variant = store.variant_of(enum_id, variant_name)?;
+    if let Some(ty) = store.get_type(&Symbol::from_parts(enum_id, variant_name)) {
+        return Some(ty.clone());
+    }
+    variant.fields.is_empty().then(enum_ty).flatten()
 }

@@ -1,9 +1,7 @@
 use crate::input::loader;
 use ecow::EcoString;
 use rustc_hash::FxHashMap;
-use syntax::ast::{
-    Annotation, Expression, Generic, Pattern, Span, Visibility as SyntacticVisibility,
-};
+use syntax::ast::{Annotation, Expression, Generic, Pattern, Span};
 use syntax::display::annotation_to_string;
 use syntax::program::MethodOrigin;
 use syntax::program::ValueKind;
@@ -15,8 +13,8 @@ use syntax::types::{Bound, Symbol, Type, type_args_match_params, unqualified_nam
 use syntax::walk::{Visit, Walk};
 
 use crate::declare::{
-    Declarer, extract_attribute_flags, extract_go_hints, extract_go_superseded_by,
-    wrap_with_impl_generics,
+    Declarer, declared_visibility, extract_attribute_flags, extract_go_hints,
+    extract_go_superseded_by, wrap_with_impl_generics,
 };
 use crate::model::store::Store;
 use crate::task::resolved_generic_bounds;
@@ -381,11 +379,7 @@ impl Declarer<'_> {
             ));
         }
         let fn_doc = fn_doc.clone();
-        let fn_visibility = if *visibility == SyntacticVisibility::Public || in_typedef_file {
-            Visibility::Public
-        } else {
-            Visibility::Private
-        };
+        let fn_visibility = declared_visibility(*visibility, in_typedef_file);
         let mut fn_ty = self.convert_function_signature(
             &*store,
             fn_generics,
@@ -470,12 +464,7 @@ impl Declarer<'_> {
         };
         let package_id = self.cursor.package_id().to_string();
         let qualified_name = self.qualify_name(interface_name);
-        let visibility = self
-            .current_package(&*store)
-            .definitions
-            .get(qualified_name.as_str())
-            .map(|definition| definition.visibility)
-            .unwrap_or(Visibility::Private);
+        let visibility = self.placeholder_visibility(&*store, &qualified_name);
         let (generics, new_parents, methods) = self.with_scope(|this| {
             this.put_type_parameters_in_scope(generics);
             this.convert_generic_bounds(&*store, generics, span);
@@ -572,10 +561,7 @@ impl Declarer<'_> {
             return_annotation,
             method_span,
         );
-        let fn_ty = match &fn_ty {
-            Type::Forall { body, .. } => body.as_ref().clone(),
-            _ => fn_ty,
-        };
+        let fn_ty = fn_ty.unwrap_forall().clone();
 
         let self_receiver_span = method_params.first().and_then(|p| match &p.pattern {
             Pattern::Identifier {

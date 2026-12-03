@@ -4,11 +4,11 @@ use super::helpers::{
 };
 use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{BindingId, Expression, Literal, Pattern, Span};
 use syntax::program::{CallOperation, NativeTypeKind};
 
-pub(crate) fn check_manual_extend(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let (Expression::Block { items, .. }
     | Expression::TryBlock { items, .. }
     | Expression::RecoverBlock { items, .. }) = expression
@@ -188,10 +188,7 @@ fn report_manual_extend(
     let replacement = format!("{accumulator_name} = {accumulator_name}.append({iterable_name}...)");
     let mut diagnostic = diagnostics::lint::manual_extend(&span, &replacement);
     if !replacement_drops_comment(state.source(), span, &replacement) {
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(span, replacement));
     }
     state.sink.push(diagnostic);
 }

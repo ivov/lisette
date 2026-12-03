@@ -42,7 +42,7 @@ impl DotAccess<'_> {
     }
 }
 
-impl InferCtx<'_> {
+impl<'a> InferCtx<'a> {
     fn normalize_aliased_ref(&self, ty: Type) -> Type {
         if !ty.is_ref() && self.store.is_reference(&ty) {
             self.store.unaliased(&ty).into_type()
@@ -357,12 +357,28 @@ impl InferCtx<'_> {
             })
     }
 
+    pub(super) fn other_package<'n>(&self, qualified_name: &'n str) -> Option<&'n str>
+    where
+        'a: 'n,
+    {
+        let package = self
+            .store
+            .package_for_qualified_name(qualified_name)
+            .unwrap_or(qualified_name);
+        (package != self.cursor.package_id()).then_some(package)
+    }
+
     pub(super) fn is_other_lisette_package_type(&self, type_id: &str) -> bool {
-        let store = self.store;
-        let type_package = store.package_for_qualified_name(type_id).unwrap_or(type_id);
-        type_package != self.cursor.package_id()
-            && type_package != PRELUDE_PACKAGE_ID
-            && !is_go_import(type_package)
+        self.other_package(type_id)
+            .is_some_and(|package| package != PRELUDE_PACKAGE_ID && !is_go_import(package))
+    }
+
+    pub(super) fn method_is_exported(&self, owner: &str, member_name: &str) -> bool {
+        self.other_package(owner).is_some()
+            || self
+                .store
+                .get_method(owner, member_name)
+                .is_some_and(|method| method.visibility.is_public())
     }
 
     pub(super) fn type_named_as_base(&self, definition: &Definition) -> Option<Type> {

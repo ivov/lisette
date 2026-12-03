@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::Expression;
 use syntax::casing::to_snake_case;
 
-pub(crate) fn check_enum_variant_names(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if state.is_typedef_file() {
         return;
     }

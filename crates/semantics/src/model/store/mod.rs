@@ -16,7 +16,6 @@ use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
 use syntax::{EcoString, types};
 
 pub(crate) use crate::model::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
-use syntax::ENTRY_PACKAGE_ID;
 
 mod unalias;
 
@@ -81,10 +80,6 @@ impl Store {
         let first = self.next_file_id;
         self.next_file_id += count;
         first
-    }
-
-    pub(crate) fn init_entry_package(&mut self) {
-        self.add_package(ENTRY_PACKAGE_ID);
     }
 
     pub fn store_package(&mut self, package_id: &str, files: Vec<File>) {
@@ -215,10 +210,6 @@ impl Store {
         })
     }
 
-    pub(crate) fn insert_prebuilt_package(&mut self, package: Package) {
-        self.insert_shared_package(Arc::new(package));
-    }
-
     pub(crate) fn declaration_view(&self) -> Store {
         Store {
             packages: self.packages.clone(),
@@ -294,15 +285,11 @@ impl Store {
         self.get_definition(qualified_name)?.fields()
     }
 
-    fn struct_kind(&self, qualified_name: &str) -> Option<StructKind> {
-        match &self.get_definition(qualified_name)?.body {
+    pub(crate) fn deep_struct_kind(&self, ty: &Type) -> Option<StructKind> {
+        match &self.unaliased_definition(ty)?.body {
             DefinitionBody::Struct { fields, .. } => Some(fields.kind()),
             _ => None,
         }
-    }
-
-    pub(crate) fn deep_struct_kind(&self, ty: &Type) -> Option<StructKind> {
-        self.struct_kind(self.unaliased(ty).into_type().get_qualified_id()?)
     }
 
     pub(crate) fn get_type(&self, qualified_name: &str) -> Option<&Type> {
@@ -560,10 +547,6 @@ impl Store {
 
     pub(crate) fn resolve_to_function_type(&self, ty: &Type) -> Option<Type> {
         types::resolve_to_function_type(ty, |id| self.get_definition(id))
-    }
-
-    pub(crate) fn peel_refs_and_aliases(&self, ty: &Type) -> (Type, bool) {
-        (self.receiver_shape(ty), self.is_reference(ty))
     }
 
     pub(crate) fn is_reference(&self, ty: &Type) -> bool {

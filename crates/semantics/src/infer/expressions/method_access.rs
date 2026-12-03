@@ -5,7 +5,7 @@ use crate::task::EnvResolve;
 use syntax::ast::{BindingId, Expression, Span};
 use syntax::program::{
     CallOperation, Definition, DefinitionBody, DotAccessResolution, InterfaceRequirement,
-    MethodName, PRELUDE_PACKAGE_ID, ReceiverCoercion, interface_requirements,
+    MethodName, PRELUDE_PACKAGE_ID, ReceiverCoercion, interface_requirements, method_lookup_key,
 };
 use syntax::types::{
     FunctionParameter, SubstitutionMap, Symbol, Type, substitute, unqualified_name,
@@ -58,7 +58,8 @@ impl InferCtx<'_> {
             );
 
             let is_exported = selected.method.visibility.is_public()
-                || self.method_is_exported(&arguments.deref_ty, arguments.member_name);
+                || matches!(arguments.deref_ty.strip_refs(), Type::Nominal { id, .. }
+                    if self.method_is_exported(&id, arguments.member_name));
             (selected, is_exported, resolved_definition)
         };
 
@@ -198,8 +199,7 @@ impl InferCtx<'_> {
         let Type::Function(_) = &method_ty else {
             return None;
         };
-        let is_exported =
-            self.promoted_method_is_exported(&member.declaring_type, args.member_name);
+        let is_exported = self.method_is_exported(&member.declaring_type, args.member_name);
         if !is_exported {
             self.sink
                 .push(diagnostics::infer::private_method_expression(*args.span));
@@ -214,20 +214,6 @@ impl InferCtx<'_> {
                 instantiation,
             },
         ))
-    }
-
-    fn promoted_method_is_exported(&self, declaring_type: &Symbol, member_name: &str) -> bool {
-        let store = self.store;
-        let type_package = store
-            .package_for_qualified_name(declaring_type)
-            .unwrap_or(declaring_type.as_str());
-        if type_package != self.cursor.package_id() {
-            return true;
-        }
-        store
-            .get_method(declaring_type, member_name)
-            .map(|method| method.visibility.is_public())
-            .unwrap_or(false)
     }
 
     fn resolve_and_check_instance_method(
@@ -320,13 +306,7 @@ impl InferCtx<'_> {
         }
 
         let resolved = store.unaliased(receiver_type).into_type();
-        let owner = match resolved.strip_refs() {
-            Type::Nominal { id, .. } => id,
-            Type::Simple(kind) => Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name()),
-            Type::Compound { kind, .. } => Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name()),
-            Type::Array { .. } => Symbol::from_parts(PRELUDE_PACKAGE_ID, "Array"),
-            _ => return None,
-        };
+        let owner = method_lookup_key(&resolved.strip_refs())?;
         if store.get_interface(&owner).is_some() {
             return self.interface_method_name(&resolved.strip_refs(), method_name);
         }
@@ -494,20 +474,17 @@ impl InferCtx<'_> {
     pub(super) fn as_static_method(&mut self, arguments: &DotAccess) -> Option<Expression> {
         let store = self.store;
         let owner_ty = store.unaliased(&arguments.deref_ty).into_type();
-        let id = match &owner_ty {
-            Type::Nominal { id, .. } => {
-                if let Some(def) = store.get_definition(id)
-                    && matches!(def.body, DefinitionBody::Enum { .. })
-                    && !self.is_type_level_receiver(arguments.expression)
-                {
-                    return None;
-                }
-                id.clone()
-            }
-            Type::Simple(kind) => Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name()),
-            Type::Compound { kind, .. } => Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name()),
-            _ => return None,
-        };
+        if let Type::Nominal { id, .. } = &owner_ty
+            && let Some(def) = store.get_definition(id)
+            && matches!(def.body, DefinitionBody::Enum { .. })
+            && !self.is_type_level_receiver(arguments.expression)
+        {
+            return None;
+        }
+        if matches!(owner_ty, Type::Array { .. }) {
+            return None;
+        }
+        let id = method_lookup_key(&owner_ty)?;
 
         if self
             .method_of_type(store, &arguments.deref_ty, arguments.member_name)
@@ -578,9 +555,7 @@ impl InferCtx<'_> {
 
         self.unify_member_expectation(arguments, &method_ty);
 
-        let type_package = store.package_for_qualified_name(&id).unwrap_or(&id);
-        let is_cross_package = type_package != self.cursor.package_id();
-        let is_exported = is_public || is_cross_package;
+        let is_exported = is_public || self.other_package(&id).is_some();
         Some(arguments.build_dot_access(
             method_ty,
             DotAccessResolution::StaticMethod {
@@ -589,23 +564,5 @@ impl InferCtx<'_> {
                 instantiation,
             },
         ))
-    }
-
-    fn method_is_exported(&self, deref_ty: &Type, member_name: &str) -> bool {
-        let store = self.store;
-        let Type::Nominal { id, .. } = deref_ty.strip_refs() else {
-            return false;
-        };
-        let type_package = store.package_for_qualified_name(&id).unwrap_or(&id);
-        let is_cross_package = type_package != self.cursor.package_id();
-
-        if is_cross_package {
-            return true;
-        }
-
-        store
-            .get_method(&id, member_name)
-            .map(|method| method.visibility.is_public())
-            .unwrap_or(false)
     }
 }

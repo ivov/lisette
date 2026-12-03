@@ -1,6 +1,6 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
-use crate::infer::core::unify::{UnifyError, contains_type_variable};
+use crate::infer::core::unify::UnifyError;
 use crate::task::EnvResolve;
 use Type::{Function, Nominal};
 use diagnostics::LisetteDiagnostic;
@@ -470,7 +470,7 @@ impl InferCtx<'_> {
                 ..
             }
         );
-        if !read_only_container || !contains_type_variable(&expectation.expected_ty) {
+        if !read_only_container || !expectation.expected_ty.has_variables() {
             return None;
         }
         let remedy = if callee_label == "`Map.from()`" {

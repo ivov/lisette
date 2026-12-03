@@ -1,6 +1,6 @@
 use crate::inspect::comparison::{MinMaxOp, prelude_min_max};
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::Expression;
 use syntax::types::SimpleKind;
 
@@ -9,7 +9,7 @@ use super::helpers::{
     signed_integer_literal,
 };
 
-pub(crate) fn check_unnecessary_min_or_max(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some(call) = prelude_min_max(expression) else {
         return;
     };
@@ -27,10 +27,17 @@ pub(crate) fn check_unnecessary_min_or_max(expression: &Expression, state: &File
         call.left
     } else if let Some((value_operand, literal)) = split_one_literal(call.left, call.right)
         && let Some(kind) = value_operand.get_type().as_simple()
-        && (match call.op {
-            MinMaxOp::Min => integer_max(kind),
-            MinMaxOp::Max => integer_min(kind),
-        }) == Some(literal)
+        && let Some((min, max)) = kind.integer_range()
+        && match call.op {
+            MinMaxOp::Min => {
+                literal == max
+                    && !matches!(
+                        kind,
+                        SimpleKind::Int | SimpleKind::Uint | SimpleKind::Uintptr
+                    )
+            }
+            MinMaxOp::Max => literal == min && kind != SimpleKind::Int,
+        }
     {
         value_operand
     } else {
@@ -41,10 +48,7 @@ pub(crate) fn check_unnecessary_min_or_max(expression: &Expression, state: &File
     let mut diagnostic = diagnostics::lint::unnecessary_min_or_max(&span, op);
     if let Some(text) = expression_text(state.source(), survivor) {
         let replacement = as_tight_operand(text, survivor);
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(span, replacement));
     }
     state.sink.push(diagnostic);
 }
@@ -61,31 +65,4 @@ fn split_one_literal<'a>(
         (Some(value), None) => Some((right, value)),
         _ => None,
     }
-}
-
-fn integer_min(kind: SimpleKind) -> Option<i128> {
-    use SimpleKind::*;
-    Some(match kind {
-        Int8 => i8::MIN as i128,
-        Int16 => i16::MIN as i128,
-        Int32 | Rune => i32::MIN as i128,
-        Int64 => i64::MIN as i128,
-        Uint8 | Byte | Uint16 | Uint32 | Uint64 | Uint | Uintptr => 0,
-        _ => return None,
-    })
-}
-
-fn integer_max(kind: SimpleKind) -> Option<i128> {
-    use SimpleKind::*;
-    Some(match kind {
-        Int8 => i8::MAX as i128,
-        Int16 => i16::MAX as i128,
-        Int32 | Rune => i32::MAX as i128,
-        Int64 => i64::MAX as i128,
-        Uint8 | Byte => u8::MAX as i128,
-        Uint16 => u16::MAX as i128,
-        Uint32 => u32::MAX as i128,
-        Uint64 => u64::MAX as i128,
-        _ => return None,
-    })
 }

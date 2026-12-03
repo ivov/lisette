@@ -4,7 +4,7 @@ use crate::inspect::walk::FileVisitState;
 
 const MUTATING_METHODS: &[&str] = &["Set", "Add", "Del"];
 
-pub(crate) fn check_lost_query_mutation(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
         expression: callee,
         span,

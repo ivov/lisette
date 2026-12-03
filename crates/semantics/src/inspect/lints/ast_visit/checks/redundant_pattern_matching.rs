@@ -1,24 +1,14 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
 use syntax::types::unqualified_name;
 
-use super::helpers::{as_tight_operand, bool_literal, expression_text};
+use super::helpers::{as_tight_operand, bool_literal, expression_text, two_arm_match};
 
-pub(crate) fn check_redundant_pattern_matching(expression: &Expression, state: &FileVisitState) {
-    let Expression::Match {
-        subject,
-        arms,
-        span,
-        ..
-    } = expression
-    else {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Some((subject, first, second, span)) = two_arm_match(expression) else {
         return;
     };
-
-    if arms.len() != 2 {
-        return;
-    }
 
     let subject_ty = subject.get_type();
     let is_option = subject_ty.is_option();
@@ -28,7 +18,7 @@ pub(crate) fn check_redundant_pattern_matching(expression: &Expression, state: &
     }
 
     let (Some((first_variant, first_bool)), Some((second_variant, second_bool))) =
-        (arm_variant_bool(&arms[0]), arm_variant_bool(&arms[1]))
+        (arm_variant_bool(first), arm_variant_bool(second))
     else {
         return;
     };
@@ -60,10 +50,7 @@ pub(crate) fn check_redundant_pattern_matching(expression: &Expression, state: &
         diagnostics::lint::redundant_pattern_matching(&match_keyword_span, predicate);
     if let Some(subject_text) = expression_text(state.source(), subject) {
         let replacement = format!("{}.{predicate}()", as_tight_operand(subject_text, subject));
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

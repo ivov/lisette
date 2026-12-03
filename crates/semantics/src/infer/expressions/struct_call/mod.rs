@@ -16,7 +16,6 @@ use syntax::types::{SubstitutionMap, Type, substitute};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSource};
-use crate::model::store::Store;
 
 mod fields;
 mod variants;
@@ -88,10 +87,7 @@ impl InferCtx<'_> {
         };
         let store = self.store;
 
-        if let Some(resolved) = self
-            .as_struct(store, &literal)
-            .or_else(|| self.as_alias_struct(store, &literal.name))
-        {
+        if let Some(resolved) = self.as_struct(&literal) {
             return self.infer_struct_call_for_struct(literal, resolved, expected_ty);
         }
 
@@ -134,8 +130,8 @@ impl InferCtx<'_> {
         }
 
         if let Some(resolved) = self
-            .as_alias_variant(store, &literal.name)
-            .or_else(|| self.as_variant(store, &literal.name))
+            .as_alias_variant(&literal.name)
+            .or_else(|| self.as_variant(&literal.name))
         {
             return self.infer_struct_call_for_enum_variant(literal, resolved, expected_ty);
         }
@@ -183,79 +179,20 @@ impl InferCtx<'_> {
         }
     }
 
-    fn as_struct(&mut self, store: &Store, literal: &StructLiteral) -> Option<ResolvedStruct> {
-        let qualified_name = self.lookup_qualified_name(store, &literal.name)?;
-        let Definition {
-            ty: struct_ty,
-            body:
-                DefinitionBody::Struct {
-                    fields: struct_fields,
-                    ..
-                },
-            ..
-        } = store.get_definition(&qualified_name)?
-        else {
-            return None;
-        };
-        let struct_ty = struct_ty.clone();
-        let struct_fields = struct_fields.clone();
-
+    fn as_struct(&mut self, literal: &StructLiteral) -> Option<ResolvedStruct> {
+        let store = self.store;
+        let named = self.named_struct(&literal.name)?;
         self.track_name_usage(
             store,
-            &qualified_name,
+            &named.written_name,
             &literal.span,
             literal.name.len() as u32,
         );
         Some(ResolvedStruct {
-            qualified_name,
-            ty: struct_ty,
-            fields: struct_fields,
-            alias_underlying: None,
-        })
-    }
-
-    fn as_alias_struct(&self, store: &Store, name: &str) -> Option<ResolvedStruct> {
-        let qualified_name = self.lookup_qualified_name(store, name)?;
-        let Definition {
-            ty: alias_ty,
-            body: DefinitionBody::TypeAlias { alias, .. },
-            ..
-        } = store.get_definition(&qualified_name)?
-        else {
-            return None;
-        };
-        let alias_ty = alias_ty.clone();
-        let is_opaque = matches!(alias, AliasKind::Opaque(_));
-
-        let underlying = (!is_opaque).then(|| store.unaliased(&alias_ty).into_type());
-        let Some(Type::Nominal { id: struct_id, .. }) = &underlying else {
-            return None;
-        };
-        let Definition {
-            ty: struct_ty,
-            body:
-                DefinitionBody::Struct {
-                    fields: struct_fields,
-                    ..
-                },
-            ..
-        } = store.get_definition(struct_id)?
-        else {
-            return None;
-        };
-        let struct_ty = struct_ty.clone();
-        let struct_fields = struct_fields.clone();
-        let struct_id_str: EcoString = struct_id.into();
-        let alias_underlying = if matches!(&alias_ty, Type::Forall { .. }) {
-            None
-        } else {
-            underlying
-        };
-        Some(ResolvedStruct {
-            qualified_name: struct_id_str,
-            ty: struct_ty,
-            fields: struct_fields,
-            alias_underlying,
+            qualified_name: named.struct_name,
+            ty: named.definition.ty.clone(),
+            fields: named.fields.clone(),
+            alias_underlying: named.alias_underlying,
         })
     }
 

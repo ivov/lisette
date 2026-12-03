@@ -4,7 +4,7 @@ use syntax::types::Type;
 
 use super::helpers::{is_bare_identifier, method_call, unary_lambda, wrapped_single_arg};
 
-pub(crate) fn check_map_or_none(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((receiver, args, span)) = method_call(expression, "map_or") else {
         return;
     };

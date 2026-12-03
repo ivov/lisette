@@ -43,7 +43,7 @@ fn is_function_type(ty: &Type) -> bool {
     }
 }
 
-pub(super) fn check_deprecated_usages<'a>(
+pub(super) fn check<'a>(
     usages: impl Iterator<Item = &'a Usage>,
     index: &FxHashMap<Span, String>,
     sink: &LocalSink,

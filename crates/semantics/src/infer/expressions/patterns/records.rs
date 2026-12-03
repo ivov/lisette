@@ -1,5 +1,4 @@
 use crate::infer::core::context::InferCtx;
-use crate::model::store::Store;
 use crate::task::EnvResolve;
 use syntax::EcoString;
 use syntax::ast::{
@@ -9,23 +8,42 @@ use syntax::ast::{
 use syntax::program::{Definition, DefinitionBody, FieldKey};
 use syntax::types::{Type, substitute};
 
-impl InferCtx<'_> {
-    pub(super) fn resolve_struct_definition(&self, identifier: &str) -> Option<&Definition> {
+pub(crate) struct NamedStruct<'s> {
+    pub(crate) written_name: EcoString,
+    pub(crate) struct_name: EcoString,
+    pub(crate) definition: &'s Definition,
+    pub(crate) fields: &'s StructFields,
+    pub(crate) alias_underlying: Option<Type>,
+}
+
+impl<'a> InferCtx<'a> {
+    pub(crate) fn named_struct(&self, identifier: &str) -> Option<NamedStruct<'a>> {
         let store = self.store;
-        let qualified_name = self.lookup_qualified_name(store, identifier)?;
-        let definition = store.get_definition(&qualified_name)?;
-        match &definition.body {
-            DefinitionBody::Struct { .. } => Some(definition),
+        let written_name = self.lookup_qualified_name(store, identifier)?;
+        let written = store.get_definition(&written_name)?;
+        let (struct_name, alias_underlying) = match &written.body {
+            DefinitionBody::Struct { .. } => (written_name.clone(), None),
             DefinitionBody::TypeAlias { .. } => {
-                let underlying = store.unaliased(&definition.ty).into_type();
-                let Type::Nominal { id, .. } = underlying else {
+                let underlying = store.unaliased(&written.ty).into_type();
+                let Type::Nominal { id, .. } = &underlying else {
                     return None;
                 };
-                let target = store.get_definition(&id)?;
-                matches!(target.body, DefinitionBody::Struct { .. }).then_some(target)
+                let is_generic = matches!(written.ty, Type::Forall { .. });
+                (id.into(), (!is_generic).then_some(underlying))
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        let definition = store.get_definition(&struct_name)?;
+        let DefinitionBody::Struct { fields, .. } = &definition.body else {
+            return None;
+        };
+        Some(NamedStruct {
+            written_name,
+            struct_name,
+            definition,
+            fields,
+            alias_underlying,
+        })
     }
 
     pub(super) fn reject_unresolved_struct_pattern(
@@ -119,37 +137,15 @@ impl InferCtx<'_> {
         inferred
     }
 
-    fn lookup_struct_pattern_definition<'s>(
-        &self,
-        store: &'s Store,
-        identifier: &str,
-    ) -> Option<(EcoString, &'s Type, &'s StructFields)> {
-        let qualified_name = self.lookup_qualified_name(store, identifier)?;
-        let qualified_name = store
-            .unaliased_name(&qualified_name)
-            .map_or(qualified_name, Into::into);
-        let Definition {
-            ty,
-            body: DefinitionBody::Struct { fields, .. },
-            ..
-        } = store.get_definition(&qualified_name)?
-        else {
-            return None;
-        };
-        Some((qualified_name, ty, fields))
-    }
-
     fn check_private_pattern_field(
         &mut self,
         field: &StructFieldPattern,
         definition: &StructFieldDefinition,
         qualified_name: &str,
     ) {
-        let struct_package = self
-            .store
-            .package_for_qualified_name(qualified_name)
-            .unwrap_or(qualified_name);
-        if struct_package != self.cursor.package_id() && !definition.visibility.is_public() {
+        if let Some(struct_package) = self.other_package(qualified_name)
+            && !definition.visibility.is_public()
+        {
             self.sink.push(diagnostics::infer::private_field_access(
                 &field.name,
                 qualified_name,
@@ -187,9 +183,7 @@ impl InferCtx<'_> {
             return result;
         }
 
-        let Some((qualified_name, struct_forall_ty, struct_fields)) =
-            self.lookup_struct_pattern_definition(store, identifier)
-        else {
+        let Some(named) = self.named_struct(identifier) else {
             return self
                 .try_infer_enum_struct_variant(&pattern, &expected_ty, kind)
                 .unwrap_or_else(|| {
@@ -203,9 +197,11 @@ impl InferCtx<'_> {
                 });
         };
 
-        self.track_name_usage(store, &qualified_name, &span, identifier.len() as u32);
+        self.track_name_usage(store, &named.written_name, &span, identifier.len() as u32);
+        let qualified_name = named.struct_name;
+        let struct_fields = named.fields;
 
-        let (struct_ty, map) = self.instantiate(struct_forall_ty);
+        let (struct_ty, map) = self.instantiate(&named.definition.ty);
 
         self.unify(
             &expected_ty.resolve_in(&self.env).shallow_demoted(),

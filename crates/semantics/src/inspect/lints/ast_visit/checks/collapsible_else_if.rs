@@ -1,10 +1,11 @@
+use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Span};
 
 use super::helpers::replacement_drops_comment;
 
-pub(crate) fn check_collapsible_else_if(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
         consequence,
         alternative,
@@ -36,9 +37,7 @@ pub(crate) fn check_collapsible_else_if(expression: &Expression, state: &FileVis
     let inner_if_keyword_span = Span::new(inner_span.file_id, inner_span.byte_offset, 2);
     let mut diagnostic = diagnostics::lint::collapsible_else_if(&inner_if_keyword_span);
     let alternative_span = alternative.get_span();
-    if let Some(inner_text) = state
-        .source()
-        .get(inner_span.byte_offset as usize..inner_span.end() as usize)
+    if let Some(inner_text) = span_text(state.source(), *inner_span)
         && !replacement_drops_comment(state.source(), alternative_span, inner_text)
     {
         diagnostic = diagnostic.with_fix(Fix::new(

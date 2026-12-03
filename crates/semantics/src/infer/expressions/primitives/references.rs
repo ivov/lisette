@@ -116,7 +116,7 @@ impl InferCtx<'_> {
                 .add_overused_reference(span, operand.get_var_name());
             ReferenceKind::Collapsed
         } else if matches!(resolved_inner.unwrap_forall(), Type::Nominal { .. })
-            && store.is_interface(&store.unaliased(&resolved_inner).into_type())
+            && store.interface_of(&resolved_inner).is_some()
         {
             let reported = self.sink.report(diagnostics::infer::ref_of_interface_value(
                 &resolved_inner,

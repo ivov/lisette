@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{Expression, Literal};
 
 use super::helpers::expression_text;
 
-pub(crate) fn check_redundant_trim_guard(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let (Expression::Block { items, .. }
     | Expression::TryBlock { items, .. }
     | Expression::RecoverBlock { items, .. }) = expression
@@ -91,12 +91,8 @@ fn check_trim_guard(statement: &Expression, state: &FileVisitState) {
     }
 
     state.sink.push(
-        diagnostics::lint::redundant_trim_guard(span, namespace, is_prefix, replacement).with_fix(
-            Fix::new(
-                format!("Replace with `{replacement}`"),
-                Edit::replacement(*span, replacement.to_string()),
-            ),
-        ),
+        diagnostics::lint::redundant_trim_guard(span, namespace, is_prefix, replacement)
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }
 

@@ -1,12 +1,12 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::Expression;
 
 use super::helpers::{
     as_tight_operand, cannot_panic_or_mutate, expression_text, parameter_free_closure_body,
 };
 
-pub(crate) fn check_unnecessary_lazy_evaluations(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
         expression: callee,
         args,
@@ -83,10 +83,7 @@ pub(crate) fn check_unnecessary_lazy_evaluations(expression: &Expression, state:
             "{}.{eager}({call_args})",
             as_tight_operand(receiver_text, receiver)
         );
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(expression.get_span(), replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(expression.get_span(), replacement));
     }
     state.sink.push(diagnostic);
 }

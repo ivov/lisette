@@ -3,7 +3,7 @@ use syntax::ast::{Expression, Literal, Span};
 
 const MATCH_FUNCTIONS: &[&str] = &["Match", "MatchString", "MatchReader"];
 
-pub(crate) fn check_regexp_in_loop(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     match expression {
         Expression::Loop { body, .. } | Expression::For { body, .. } => {
             check_per_iteration_code(body, state)

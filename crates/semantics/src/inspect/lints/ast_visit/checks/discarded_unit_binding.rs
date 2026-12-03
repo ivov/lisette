@@ -3,7 +3,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, LetMode, Pattern, Span};
 
-pub(crate) fn check_discarded_unit_binding(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Let {
         binding,
         value,

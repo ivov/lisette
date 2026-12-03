@@ -3,30 +3,19 @@ use syntax::ast::{Expression, MatchArm, Span};
 
 use super::helpers::{
     contains_jump_or_defer, enum_variant_binding, is_eager_safe, is_none_pattern,
-    wrapped_single_arg, wraps_binding,
+    unguarded_two_arm_match, wrapped_single_arg, wraps_binding,
 };
 
-pub(crate) fn check_manual_ok_or(expression: &Expression, state: &FileVisitState) {
-    let Expression::Match {
-        subject,
-        arms,
-        span,
-        ..
-    } = expression
-    else {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Some((subject, first, second, span)) = unguarded_two_arm_match(expression) else {
         return;
     };
-
-    if arms.len() != 2 || arms.iter().any(MatchArm::has_guard) {
-        return;
-    }
 
     if !subject.get_type().is_option() || !expression.get_type().is_result() {
         return;
     }
 
-    let Some(err_value) = err_arg(&arms[0], &arms[1]).or_else(|| err_arg(&arms[1], &arms[0]))
-    else {
+    let Some(err_value) = err_arg(first, second).or_else(|| err_arg(second, first)) else {
         return;
     };
 

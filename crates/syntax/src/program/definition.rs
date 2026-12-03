@@ -1122,7 +1122,7 @@ where
     collect(ty, lookup, &mut FxHashSet::default())
 }
 
-fn method_lookup_key(ty: &Type) -> Option<Symbol> {
+pub fn method_lookup_key(ty: &Type) -> Option<Symbol> {
     match ty {
         Type::Nominal { id, .. } => Some(id.clone()),
         Type::Compound { kind, .. } => {

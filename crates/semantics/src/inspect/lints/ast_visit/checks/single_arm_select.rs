@@ -3,7 +3,7 @@ use syntax::ast::{Expression, SelectArm, Span};
 
 use super::helpers::expression_text;
 
-pub(crate) fn check_single_arm_select(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Select { arms, span, .. } = expression else {
         return;
     };

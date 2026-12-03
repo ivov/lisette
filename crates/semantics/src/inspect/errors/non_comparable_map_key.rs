@@ -68,7 +68,8 @@ fn check_map_key_comparable(
     let unaliased = state.unalias(ty);
     let reported = if let Some((CompoundKind::Map, args)) = unaliased.as_compound()
         && let Some(key_ty) = args.first()
-        && let Some(reason) = never_comparable_reason(&TypeEnv::default(), state.store, key_ty)
+        && let Some(reason) =
+            never_comparable_reason(&TypeEnv::default(), state.store, key_ty, &mut |_| false)
     {
         state.sink.push(diagnostics::infer::non_comparable_map_key(
             key_ty, reason, span,

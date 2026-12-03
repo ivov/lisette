@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, Pattern, Span};
 
-pub(crate) fn check_match_single_binding(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Match { arms, span, .. } = expression else {
         return;
     };

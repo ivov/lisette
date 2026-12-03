@@ -8,7 +8,7 @@ use crate::task::{BoundMapKey, WrittenTypeArguments};
 use crate::types::bounds::children_outside_forall;
 
 impl Declarer<'_> {
-    pub(super) fn convert_generic_bounds(
+    pub(crate) fn convert_generic_bounds(
         &mut self,
         store: &Store,
         generics: &mut [Generic],
@@ -29,27 +29,6 @@ impl Declarer<'_> {
                 self.record_written_types_in(store, bound, generic.span);
             }
         }
-    }
-
-    pub(super) fn put_generic_bounds_in_scope(&mut self, generics: &[Generic]) {
-        for generic in generics {
-            for bound in generic
-                .resolved_bounds()
-                .expect("generic bounds were resolved before recording")
-            {
-                self.put_parameter_bound_in_scope(&generic.name, bound.clone());
-            }
-        }
-    }
-
-    pub(crate) fn with_converted_generic_bounds(
-        &mut self,
-        store: &Store,
-        mut generics: Vec<Generic>,
-        span: &Span,
-    ) -> Vec<Generic> {
-        self.convert_generic_bounds(store, &mut generics, span);
-        generics
     }
 
     pub(super) fn record_written_type_arguments(

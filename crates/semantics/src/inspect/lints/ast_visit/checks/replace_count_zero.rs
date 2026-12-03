@@ -2,7 +2,7 @@ use super::helpers::{expression_text, is_zero_literal, method_call};
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::Expression;
 
-pub(crate) fn check_replace_count_zero(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((namespace, [subject, old, new, count], span)) = method_call(expression, "Replace")
     else {
         return;

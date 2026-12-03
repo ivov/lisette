@@ -158,28 +158,6 @@ macro_rules! apply_pattern_checks {
 
 pub(super) use apply_pattern_checks;
 
-pub(super) fn walk_ast_with_checks<'a, E, P>(
-    ast: &'a [Expression],
-    state: &mut FileVisitState<'a>,
-    expression_checks: E,
-    pattern_checks: P,
-) where
-    E: Fn(&Expression, &mut FileVisitState<'a>, FunctionRole<'a>),
-    P: Fn(&Pattern, &mut FileVisitState<'a>, PatternRole),
-{
-    walk_ast_with_exit(
-        ast,
-        state,
-        &mut |expression, role, state| {
-            expression_checks(expression, state, role);
-        },
-        &mut |pattern, role, state| {
-            pattern_checks(pattern, state, role);
-        },
-        &mut |_, _, _| {},
-    );
-}
-
 pub(super) fn walk_ast<'a, E, P>(
     ast: &'a [Expression],
     expression_visitor: &mut E,

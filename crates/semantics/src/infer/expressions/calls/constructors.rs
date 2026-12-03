@@ -21,7 +21,7 @@ impl InferCtx<'_> {
     ) -> bool {
         let is_constructor = callee
             .get_var_name()
-            .is_some_and(|name| self.enum_of_variant(self.store, &name).is_some());
+            .is_some_and(|name| self.enum_of_variant(&name).is_some());
         is_constructor
             && parameters
                 .iter()

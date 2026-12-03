@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression};
 
-use super::helpers::{as_tight_operand, bool_literal, expression_text, negated_operator_text};
+use super::helpers::{as_tight_operand, bool_literal, expression_text, negated_comparison};
 
-pub(crate) fn check_unnecessary_bool(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
         condition,
         consequence,
@@ -42,10 +42,7 @@ pub(crate) fn check_unnecessary_bool(expression: &Expression, state: &FileVisitS
         negated_condition(state.source(), condition, state)
     };
     if let Some(replacement) = replacement {
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }
@@ -61,7 +58,7 @@ fn negated_condition(
         right,
         ..
     } = condition
-        && let Some(negated) = negated_operator_text(*operator)
+        && let Some(negated) = negated_comparison(*operator)
         && flip_preserves_nan(*operator, left, right, state)
     {
         let lhs = expression_text(source, left)?;

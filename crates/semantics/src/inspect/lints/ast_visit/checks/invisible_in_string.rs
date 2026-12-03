@@ -1,10 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, FormatStringPart, Literal, Pattern};
 
-pub(crate) fn check_invisible_in_string_expression(
-    expression: &Expression,
-    state: &FileVisitState,
-) {
+pub(crate) fn check_expression(expression: &Expression, state: &FileVisitState) {
     let Expression::Literal { literal, span, .. } = expression else {
         return;
     };
@@ -23,7 +20,7 @@ pub(crate) fn check_invisible_in_string_expression(
     }
 }
 
-pub(crate) fn check_invisible_in_string_pattern(pattern: &Pattern, state: &FileVisitState) {
+pub(crate) fn check_pattern(pattern: &Pattern, state: &FileVisitState) {
     let Pattern::Literal {
         literal: Literal::String { value, .. },
         span,

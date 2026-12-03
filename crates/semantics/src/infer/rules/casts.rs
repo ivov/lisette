@@ -176,31 +176,7 @@ impl InferCtx<'_> {
             _ => {}
         }
     }
-}
 
-fn is_uintptr_scalar_conversion(store: &Store, source: &Type, target: &Type) -> bool {
-    let castable = |ty: &Type| {
-        store.has_underlying_numeric_type(ty)
-            || store.underlying_simple_kind(ty) == Some(SimpleKind::Uintptr)
-    };
-    let either_uintptr = store.underlying_simple_kind(source) == Some(SimpleKind::Uintptr)
-        || store.underlying_simple_kind(target) == Some(SimpleKind::Uintptr);
-    either_uintptr && castable(source) && castable(target)
-}
-
-fn unwrap_parens_and_negation(expression: &Expression) -> &Expression {
-    match expression {
-        Expression::Paren { expression, .. } => unwrap_parens_and_negation(expression),
-        Expression::Unary {
-            operator: UnaryOperator::Negative,
-            expression,
-            ..
-        } => unwrap_parens_and_negation(expression),
-        _ => expression,
-    }
-}
-
-impl InferCtx<'_> {
     fn cast_keeps_writability(&self, source: &Type, target: &Type) -> bool {
         let source = self.store.peel_underlying(&source.resolve_in(&self.env));
         let target = self.store.peel_underlying(&target.resolve_in(&self.env));
@@ -257,5 +233,27 @@ impl InferCtx<'_> {
             ) => self.cast_keeps_writability(source_element, target_element),
             _ => true,
         }
+    }
+}
+
+fn is_uintptr_scalar_conversion(store: &Store, source: &Type, target: &Type) -> bool {
+    let castable = |ty: &Type| {
+        store.has_underlying_numeric_type(ty)
+            || store.underlying_simple_kind(ty) == Some(SimpleKind::Uintptr)
+    };
+    let either_uintptr = store.underlying_simple_kind(source) == Some(SimpleKind::Uintptr)
+        || store.underlying_simple_kind(target) == Some(SimpleKind::Uintptr);
+    either_uintptr && castable(source) && castable(target)
+}
+
+fn unwrap_parens_and_negation(expression: &Expression) -> &Expression {
+    match expression {
+        Expression::Paren { expression, .. } => unwrap_parens_and_negation(expression),
+        Expression::Unary {
+            operator: UnaryOperator::Negative,
+            expression,
+            ..
+        } => unwrap_parens_and_negation(expression),
+        _ => expression,
     }
 }

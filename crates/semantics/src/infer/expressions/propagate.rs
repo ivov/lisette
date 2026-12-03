@@ -1,7 +1,8 @@
+use crate::declare::prelude_type;
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::task::EnvResolve;
 use crate::task::scopes::{RecoverBlockContext, TryBlockContext, TryCarrier, TryUsage};
-use syntax::ast::{Expression, ExpressionId, Span};
+use syntax::ast::{Expression, Span};
 use syntax::program::ValueUseKey;
 use syntax::types::{ErrorReported, Type};
 
@@ -32,15 +33,24 @@ impl InferCtx<'_> {
         let id = self.fresh_expression_id();
         let tried_ty = self.new_type_var();
         let new_expression = self.infer_expression(*expression, &tried_ty);
-        if let Some(reported) = recover_error {
-            let ty = self.unify_with_error(expected_ty, span, reported);
-            return Expression::Propagate {
-                id,
-                expression: new_expression.into(),
-                ty,
-                span,
-            };
+        let ty = match recover_error {
+            Some(reported) => self.unify_with_error(expected_ty, span, reported),
+            None => self.propagated_type(&new_expression, span, expected_ty),
+        };
+        Expression::Propagate {
+            id,
+            expression: new_expression.into(),
+            ty,
+            span,
         }
+    }
+
+    fn propagated_type(
+        &mut self,
+        new_expression: &Expression,
+        span: Span,
+        expected_ty: &Type,
+    ) -> Type {
         let resolved_tried_ty = self.unaliased_resolved(&new_expression.get_type());
 
         if resolved_tried_ty.is_partial() {
@@ -77,22 +87,16 @@ impl InferCtx<'_> {
                     .push(diagnostics::infer::mixed_carriers_in_try_block(span));
             }
 
-            let ty = self.infer_propagate_in_try_block(
-                &new_expression,
+            return self.infer_propagate_in_try_block(
+                new_expression,
                 &resolved_tried_ty,
                 &try_types,
                 span,
                 expected_ty,
             );
-            return Expression::Propagate {
-                id,
-                expression: new_expression.into(),
-                ty,
-                span,
-            };
         }
 
-        self.infer_propagate_in_function(id, new_expression, &resolved_tried_ty, span, expected_ty)
+        self.infer_propagate_in_function(new_expression, &resolved_tried_ty, span, expected_ty)
     }
 
     fn unify_with_error(
@@ -135,13 +139,11 @@ impl InferCtx<'_> {
 
     fn infer_propagate_in_function(
         &mut self,
-        id: ExpressionId,
-        new_expression: Expression,
+        new_expression: &Expression,
         tried_ty: &Type,
         span: Span,
         expected_ty: &Type,
-    ) -> Expression {
-        let store = self.store;
+    ) -> Type {
         let fn_return_ty = self
             .scopes
             .lookup_fn_return_type()
@@ -153,7 +155,7 @@ impl InferCtx<'_> {
                 )
             });
 
-        let ty = if let Type::Error(reported) = tried_ty {
+        if let Type::Error(reported) = tried_ty {
             self.unify_with_error(expected_ty, span, *reported)
         } else if tried_ty.is_result() {
             let ok_ty = tried_ty.ok_type();
@@ -161,7 +163,7 @@ impl InferCtx<'_> {
 
             if resolved_fn_return.is_result() {
                 self.check_propagated_error(
-                    &new_expression,
+                    new_expression,
                     &resolved_fn_return.err_type(),
                     &tried_ty.err_type(),
                     &span,
@@ -182,7 +184,7 @@ impl InferCtx<'_> {
 
             if resolved_fn_return.is_option() {
                 let new_some = self.new_type_var();
-                let expected_return = self.declarer().type_option(store, new_some);
+                let expected_return = Type::option_of(new_some);
                 self.unify(&expected_return, &resolved_fn_return, &span);
             } else {
                 self.sink.push(diagnostics::infer::try_return_type_mismatch(
@@ -204,13 +206,6 @@ impl InferCtx<'_> {
                 .sink
                 .report(diagnostics::infer::try_requires_result_or_option(span));
             self.unify_with_error(expected_ty, span, reported)
-        };
-
-        Expression::Propagate {
-            id,
-            expression: new_expression.into(),
-            ty,
-            span,
         }
     }
 
@@ -252,13 +247,12 @@ impl InferCtx<'_> {
         span: Span,
         expected_ty: &Type,
     ) -> Expression {
-        let store = self.store;
         if items.is_empty() {
             self.sink
                 .push(diagnostics::infer::try_block_empty(try_keyword_span));
             let unit_ty = Type::unit();
             let err_ty = self.new_type_var();
-            let block_ty = self.declarer().type_result(store, unit_ty, err_ty);
+            let block_ty = prelude_type("Result", vec![unit_ty, err_ty]);
             self.unify(expected_ty, &block_ty, &span);
             return Expression::TryBlock {
                 id: self.fresh_expression_id(),
@@ -320,13 +314,11 @@ impl InferCtx<'_> {
         self.unify_ok_with_unit_after_statement(last_item, &ok_ty, &span);
 
         let block_ty = match usage {
-            TryUsage::Carrier(TryCarrier::Result) => {
-                self.declarer().type_result(store, ok_ty, err_ty)
-            }
-            TryUsage::Carrier(TryCarrier::Option) => self.declarer().type_option(store, ok_ty),
+            TryUsage::Carrier(TryCarrier::Result) => prelude_type("Result", vec![ok_ty, err_ty]),
+            TryUsage::Carrier(TryCarrier::Option) => Type::option_of(ok_ty),
             TryUsage::Unused | TryUsage::Unknown => {
                 let new_err_ty = self.new_type_var();
-                self.declarer().type_result(store, ok_ty, new_err_ty)
+                prelude_type("Result", vec![ok_ty, new_err_ty])
             }
         };
 
@@ -347,7 +339,6 @@ impl InferCtx<'_> {
         span: Span,
         expected_ty: &Type,
     ) -> Expression {
-        let store = self.store;
         let inner_ty = self.new_type_var();
 
         if items.is_empty() {
@@ -355,8 +346,8 @@ impl InferCtx<'_> {
                 recover_keyword_span,
             ));
             let unit_ty = Type::unit();
-            let panic_value_ty = self.declarer().type_panic_value(store);
-            let block_ty = self.declarer().type_result(store, unit_ty, panic_value_ty);
+            let panic_value_ty = prelude_type("PanicValue", vec![]);
+            let block_ty = prelude_type("Result", vec![unit_ty, panic_value_ty]);
             self.unify(expected_ty, &block_ty, &span);
             return Expression::RecoverBlock {
                 id: self.fresh_expression_id(),
@@ -387,8 +378,8 @@ impl InferCtx<'_> {
         let last_item = new_items.last().expect("block must have at least one item");
         self.unify_ok_with_unit_after_statement(last_item, &inner_ty, &span);
 
-        let panic_value_ty = self.declarer().type_panic_value(store);
-        let block_ty = self.declarer().type_result(store, inner_ty, panic_value_ty);
+        let panic_value_ty = prelude_type("PanicValue", vec![]);
+        let block_ty = prelude_type("Result", vec![inner_ty, panic_value_ty]);
 
         self.unify(expected_ty, &block_ty, &recover_keyword_span);
 

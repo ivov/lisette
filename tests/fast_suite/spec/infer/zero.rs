@@ -285,6 +285,15 @@ fn map_bracket_read_sees_the_receiver_declared_bound() {
 }
 
 #[test]
+fn map_bracket_read_sees_the_receiver_bound_when_one_parameter_fills_two_positions() {
+    infer(
+        "struct Pair<A: Zeroable, B> { items: Map<string, A>, other: B }\n\
+         impl<T> Pair<T, T> {\n  fn pick(self, key: string) -> T { self.items[key] }\n}",
+    )
+    .assert_no_errors();
+}
+
+#[test]
 fn zero_deferred_in_another_package_keeps_that_package() {
     let mut fs = MockFileSystem::new();
     fs.add_file(

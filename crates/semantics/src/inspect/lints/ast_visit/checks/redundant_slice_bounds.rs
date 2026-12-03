@@ -2,10 +2,10 @@ use super::helpers::{
     expression_text, expressions_equivalent, is_repeatable, is_zero_literal, method_call,
 };
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::Expression;
 
-pub(crate) fn check_redundant_slice_bounds(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::IndexedAccess {
         expression: receiver,
         index,
@@ -74,10 +74,8 @@ pub(crate) fn check_redundant_slice_bounds(expression: &Expression, state: &File
 
     let brackets = span.after(receiver.get_span());
     state.sink.push(
-        diagnostics::lint::redundant_slice_bounds(&brackets, &replacement).with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement.clone()),
-        )),
+        diagnostics::lint::redundant_slice_bounds(&brackets, &replacement)
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }
 

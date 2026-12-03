@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use stdlib::{Target, get_go_stdlib_typedef};
 
 use crate::driver::cache::disk;
-use crate::driver::cache::types::CachedDefinition;
-use crate::driver::cache::{CACHE_FORMAT_VERSION, COMPILER_BUILD_HASH, GO_STDLIB_HASH};
+use crate::driver::cache::types::{CachedDefinition, cached_definitions};
+use crate::driver::cache::{GO_STDLIB_HASH, GlobalCacheStamp};
 use crate::model::store::Store;
 use std::fs;
 use syntax::program::{File, GO_IMPORT_PREFIX, strip_go_prefix};
@@ -15,9 +15,7 @@ use syntax::types::Symbol;
 
 #[derive(Serialize, Deserialize)]
 struct GoStdlibHeader {
-    version: u32,
-    content_hash: u64,
-    compiler_version: u64,
+    stamp: GlobalCacheStamp,
     block_ranges: FxHashMap<String, (usize, usize)>,
 }
 
@@ -48,10 +46,7 @@ impl GoStdlibCache {
         let blocks_start = HEADER_LENGTH_SIZE.checked_add(header_length)?;
         let header: GoStdlibHeader =
             bincode::deserialize(bytes.get(HEADER_LENGTH_SIZE..blocks_start)?).ok()?;
-        if header.version != CACHE_FORMAT_VERSION
-            || header.content_hash != GO_STDLIB_HASH
-            || header.compiler_version != COMPILER_BUILD_HASH
-        {
+        if header.stamp != GlobalCacheStamp::current(GO_STDLIB_HASH) {
             return None;
         }
         let packages = header
@@ -72,9 +67,7 @@ impl GoStdlibCache {
             offset += block.len();
         }
         let header = bincode::serialize(&GoStdlibHeader {
-            version: CACHE_FORMAT_VERSION,
-            content_hash: GO_STDLIB_HASH,
-            compiler_version: COMPILER_BUILD_HASH,
+            stamp: GlobalCacheStamp::current(GO_STDLIB_HASH),
             block_ranges,
         })
         .ok()?;
@@ -131,16 +124,7 @@ pub(crate) fn save_go_stdlib_cache(
         let Some(package) = store.get_package(package_id) else {
             continue;
         };
-        let definitions: FxHashMap<String, CachedDefinition> = package
-            .definitions
-            .iter()
-            .map(|(name, definition)| {
-                (
-                    name.to_string(),
-                    CachedDefinition::from_definition(definition, &empty_file_map),
-                )
-            })
-            .collect();
+        let definitions = cached_definitions(package.definitions.iter(), &empty_file_map);
 
         let unsupported_go_symbols = package
             .unsupported_go_symbols

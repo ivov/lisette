@@ -27,7 +27,7 @@ use semantics::ExternalTestFileRejection;
 use std::fs;
 use syntax::ast::Span;
 use syntax::program::SourceFileKind;
-use syntax::program::{File, PRELUDE_PREFIX};
+use syntax::program::{File, method_lookup_key};
 use syntax::types;
 
 pub(crate) enum AnalysisError {
@@ -87,18 +87,15 @@ fn tree_has_compiled_source(dir: &Path) -> bool {
 /// Extract the constructor type name, unwrapping `Ref<T>` and peeling aliases.
 pub(crate) fn type_name(ty: &Type, snapshot: &AnalysisSnapshot) -> Option<String> {
     let resolved = types::unalias(ty, |id| snapshot.definitions().get(id));
-    match &resolved {
-        Type::Nominal { id, .. } => Some(id.to_string()),
-        Type::Compound {
-            kind: CompoundKind::Ref,
-            args,
-            ..
-        } => args.first().and_then(|ty| type_name(ty, snapshot)),
-        Type::Compound { kind, .. } => Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name())),
-        Type::Simple(kind) => Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name())),
-        Type::Array { .. } => Some("prelude.Array".to_string()),
-        _ => None,
+    if let Type::Compound {
+        kind: CompoundKind::Ref,
+        args,
+        ..
+    } = &resolved
+    {
+        return args.first().and_then(|ty| type_name(ty, snapshot));
     }
+    method_lookup_key(&resolved).map(|key| key.to_string())
 }
 
 pub(crate) fn offset_in_span(offset: u32, span: &Span) -> bool {

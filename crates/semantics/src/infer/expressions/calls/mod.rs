@@ -13,7 +13,7 @@ use crate::types::relate;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span, UnaryOperator};
 use syntax::program::{
     AliasKind, DefinitionBody, DotAccessResolution, MethodName, NativeTypeKind, PRELUDE_PREFIX,
-    ReceiverCoercion,
+    ReceiverCoercion, method_lookup_key,
 };
 use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type, unqualified_name};
 
@@ -587,12 +587,10 @@ impl InferCtx<'_> {
         else {
             return None;
         };
-        let target_id = match target {
-            Type::Nominal { id, .. } => id.to_string(),
-            Type::Simple(kind) => format!("{PRELUDE_PREFIX}{}", kind.leaf_name()),
-            Type::Compound { kind, .. } => format!("{PRELUDE_PREFIX}{}", kind.leaf_name()),
-            _ => return None,
-        };
+        if matches!(target, Type::Array { .. }) {
+            return None;
+        }
+        let target_id = method_lookup_key(target)?.to_string();
         if !generics.is_empty() || target_id == owner_id {
             return None;
         }
@@ -704,14 +702,7 @@ impl InferCtx<'_> {
                         .and_then(|binding| binding.as_let())
                         .is_some_and(|inference| inference.mutability.was_demoted())
                 {
-                    let store = self.store;
-                    self.report_disallowed_mutation(
-                        store,
-                        &name,
-                        arg.get_span(),
-                        false,
-                        Some(&callee),
-                    );
+                    self.report_disallowed_mutation(&name, arg.get_span(), false, Some(&callee));
                     let demoted_expected = self.store.demoted(&resolved_expected);
                     return self.with_value_context(|s| s.infer_expression(arg, &demoted_expected));
                 }

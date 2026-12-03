@@ -5,7 +5,7 @@ use syntax::ast::{
     Annotation, CallTypeArguments, Expression, IdentifierResolution, Literal, Span, UnaryOperator,
 };
 use syntax::program::{CallOperation, NativeTypeKind};
-use syntax::types::{SubstitutionMap, Type};
+use syntax::types::{CompoundKind, SubstitutionMap, Type};
 
 pub(super) struct ArrayFromCall {
     pub(super) callee_span: Span,
@@ -121,7 +121,10 @@ impl InferCtx<'_> {
 
         let array_ty = match resolved {
             Some((elem, len)) => {
-                let array_ty = self.declarer().type_array(len, elem);
+                let array_ty = Type::Array {
+                    length: len,
+                    element: Box::new(elem),
+                };
                 let from_package = self.cursor.package_id().to_string();
                 if let Err(no_zero) = self.has_zero(&array_ty, &from_package, MapZero::Built) {
                     self.sink.push(diagnostics::infer::array_new_no_zero(
@@ -227,7 +230,7 @@ impl InferCtx<'_> {
             .enumerate()
             .map(|(index, arg)| {
                 let want = match (index, &element_ty) {
-                    (0, Some(elem)) => self.declarer().type_slice(elem.clone()),
+                    (0, Some(elem)) => Type::compound(CompoundKind::Slice, vec![elem.clone()]),
                     _ => self.new_type_var(),
                 };
                 self.with_value_context(|s| s.infer_expression(arg, &want))
@@ -236,8 +239,11 @@ impl InferCtx<'_> {
 
         let call_ty = match resolved {
             Some((elem, len)) => {
-                let array_ty = self.declarer().type_array(len, elem);
-                self.declarer().type_option(store, array_ty)
+                let array_ty = Type::Array {
+                    length: len,
+                    element: Box::new(elem),
+                };
+                Type::option_of(array_ty)
             }
             None => Type::Error(
                 self.sink

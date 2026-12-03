@@ -32,9 +32,9 @@ pub use input::{
 };
 pub use inspect::{LintMode, UnusedItemReporting, run_inspection};
 pub use model::PARALLEL_THRESHOLD;
-pub use model::facts::{BindingFact, Usage, UsageIndex};
+pub use model::facts::{BindingFact, UsageIndex};
 pub use model::store::Store;
 pub use settle::freeze::{ObligationReport, report_obligations_and_split_facts};
 pub use settle::post_inference_bounds::check_post_inference_bounds;
 pub use task::TaskState;
-pub use types::promotion::{MemberKind, SelectorResolution, promoted_members};
+pub use types::promotion::{MemberKind, promoted_members};

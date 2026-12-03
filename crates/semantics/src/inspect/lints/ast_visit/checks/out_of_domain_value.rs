@@ -5,7 +5,7 @@ use syntax::types::{SimpleKind, Type};
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use crate::model::store::{ClosedDomain, ClosedMember, DomainValue, Store};
 
-pub(crate) fn check_out_of_domain_value(expression: &Expression, state: &mut FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &mut FileVisitState) {
     match expression {
         Expression::Literal {
             literal, ty, span, ..

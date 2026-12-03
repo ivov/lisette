@@ -16,7 +16,7 @@ const DUPLICATE_ARGUMENT_TARGETS: &[(&str, &str, usize, usize)] = &[
     ("go:strings", "ReplaceAll", 1, 2),
 ];
 
-pub(crate) fn check_duplicate_arguments(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
         expression: callee,
         args,

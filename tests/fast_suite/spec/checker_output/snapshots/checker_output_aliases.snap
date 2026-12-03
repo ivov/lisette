@@ -111,6 +111,7 @@ Usage { usage_span: @4:14+5, definition_span: @prelude.d.lis }
 Usage { usage_span: @4:20+6, definition_span: @prelude.d.lis }
 Usage { usage_span: @5:14+3, definition_span: @prelude.d.lis }
 Usage { usage_span: @7:14+4, definition_span: @3:6+4 }
+Usage { usage_span: @8:3+4, definition_span: @3:6+4 }
 Usage { usage_span: @8:10+1, definition_span: @1:18+1 }
 Usage { usage_span: @8:16+1, definition_span: @1:24+1 }
 Usage { usage_span: @11:16+4, definition_span: @3:6+4 }

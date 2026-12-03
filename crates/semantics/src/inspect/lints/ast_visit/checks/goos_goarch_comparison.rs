@@ -28,7 +28,7 @@ impl RuntimeConst {
     }
 }
 
-pub(crate) fn check_goos_goarch_comparison(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,

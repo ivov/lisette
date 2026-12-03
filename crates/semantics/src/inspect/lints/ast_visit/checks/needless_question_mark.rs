@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::Expression;
 
 use super::helpers::{expression_text, wrapped_single_arg};
 
-pub(crate) fn check_needless_question_mark(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     match expression {
         Expression::Function { body, .. } => {
             if let Some(body) = body.definition() {
@@ -87,10 +87,7 @@ fn check_rewrapped_propagation(value: &Expression, state: &FileVisitState) {
     let span = value.get_span();
     let mut diagnostic = diagnostics::lint::needless_question_mark(&span, wrapper);
     if let Some(inner_text) = expression_text(state.source(), inner) {
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{inner_text}`"),
-            Edit::replacement(span, inner_text),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(span, inner_text));
     }
     state.sink.push(diagnostic);
 }

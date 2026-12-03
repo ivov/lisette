@@ -4,7 +4,6 @@ use crate::infer::expressions::operators::InferredOperand;
 use crate::infer::expressions::primitives::is_placeholder_identifier;
 use crate::infer::expressions::primitives::references::contains_stored_reference_to;
 use crate::infer::rules::places::Writability;
-use crate::model::store::Store;
 use crate::task::EnvResolve;
 use syntax::ast::{BinaryOperator, Expression, Span};
 use syntax::types::Type;
@@ -21,7 +20,6 @@ impl InferCtx<'_> {
             return self.infer_underscore_assignment(target, value, compound_operator, span);
         }
 
-        let store = self.store;
         let target_ty = self.new_type_var();
         let is_simple_target = matches!(&*target, Expression::Identifier { .. });
         let new_target = if is_simple_target {
@@ -42,7 +40,7 @@ impl InferCtx<'_> {
         {
             let peeled = self.unaliased_resolved(&target_ty);
             if peeled.is_ref() && peeled.is_writable() {
-                self.report_disallowed_mutation(store, &var_name, span, false, None);
+                self.report_disallowed_mutation(&var_name, span, false, None);
                 if let Some(binding_id) = self.scopes.lookup_binding_id(&var_name) {
                     self.facts.mark_used(binding_id);
                 }
@@ -160,13 +158,13 @@ impl InferCtx<'_> {
 
     pub(crate) fn report_disallowed_mutation(
         &mut self,
-        store: &Store,
         var_name: &str,
         span: Span,
         rhs_is_ref: bool,
         writing_callee: Option<&str>,
     ) {
         use diagnostics::infer::MutationHint;
+        let store = self.store;
         let binding_id = self.scopes.lookup_binding_id(var_name);
         if let Some(id) = binding_id
             && !self.reported_immutable.insert(id)

@@ -1,16 +1,15 @@
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Span, StructSpread};
-use syntax::program::is_go_import;
 use syntax::types::Type;
 
-use super::helpers::{cannot_panic_or_mutate, is_repeatable, struct_field_names};
-use crate::inspect::lints::span_edit::list_item_deletion;
+use super::helpers::{cannot_panic_or_mutate, is_go_imported, is_repeatable, struct_field_names};
+use crate::inspect::lints::span_edit::{list_item_deletion, span_text};
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
 use crate::types::relate::identical;
 use diagnostics::{Edit, Fix};
 
-pub(crate) fn check_needless_update(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::StructCall {
         name,
         field_assignments,
@@ -45,10 +44,7 @@ pub(crate) fn check_needless_update(expression: &Expression, state: &FileVisitSt
 
     let base_span = base.get_span();
     let span = spread_span(state.source(), base_span);
-    let base_text = state
-        .source()
-        .get(base_span.byte_offset as usize..base_span.end() as usize)
-        .unwrap_or("");
+    let base_text = span_text(state.source(), base_span).unwrap_or("");
     let deletion = list_item_deletion(state.source(), span);
     state.sink.push(
         diagnostics::lint::needless_update(&span, base_text).with_fix(Fix::new(
@@ -56,10 +52,6 @@ pub(crate) fn check_needless_update(expression: &Expression, state: &FileVisitSt
             Edit::deletion(deletion),
         )),
     );
-}
-
-fn is_go_imported(ty: &Type) -> bool {
-    matches!(ty.strip_refs(), Type::Nominal { id, .. } if is_go_import(&id))
 }
 
 fn same_nominal_type(left: &Type, right: &Type, store: &Store) -> bool {

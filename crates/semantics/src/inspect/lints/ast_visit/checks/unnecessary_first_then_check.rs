@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::Expression;
 
 use super::helpers::{is_zero_literal, method_call};
 
-pub(crate) fn check_unnecessary_first_then_check(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
         expression: callee,
         args,
@@ -54,9 +54,7 @@ pub(crate) fn check_unnecessary_first_then_check(expression: &Expression, state:
     };
 
     state.sink.push(
-        diagnostics::lint::unnecessary_first_then_check(span, &replacement).with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement.clone()),
-        )),
+        diagnostics::lint::unnecessary_first_then_check(span, &replacement)
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }

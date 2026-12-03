@@ -101,7 +101,6 @@ pub(super) fn compute_roots(
     project_kind: ProjectKind,
     compile_phase: CompilePhase,
     discovered: &DiscoveredPackages,
-    entry_package: String,
 ) -> Roots {
     let include_test_roots = compile_phase.includes_tests();
     match project_kind {
@@ -121,7 +120,7 @@ pub(super) fn compute_roots(
                 );
             }
             Roots {
-                primary: vec![entry_package.into()],
+                primary: vec![ENTRY_PACKAGE_ID.into()],
                 additional,
             }
         }
@@ -134,7 +133,7 @@ pub(super) fn compute_roots(
                         .map(|package_id| package_id.as_str().into()),
                 );
             }
-            additional.push(entry_package.into());
+            additional.push(ENTRY_PACKAGE_ID.into());
             Roots {
                 primary: discovered
                     .production_packages()

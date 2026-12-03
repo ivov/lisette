@@ -13,7 +13,7 @@ use crate::inspect::lints::package_level::reference_graph::{
 use super::equality::insert_equals_references;
 use super::types::walk_annotation;
 use super::{
-    AliasMap, insert_item_reference, qualified_type_name, referenced_item_name, starts_uppercase,
+    AliasMap, insert_item_reference, qualified_type_name, referenced_item_name,
     unqualified_type_name, walk_expression,
 };
 
@@ -118,7 +118,7 @@ pub(super) fn walk_struct_call(
     let first = segments.next().unwrap_or("");
     let second = segments.next();
     let third = segments.next();
-    if !starts_uppercase(first) {
+    if !first.starts_with(char::is_uppercase) {
         insert_item_reference(graph, enclosing_item, alias_map, package, first);
     } else {
         insert_item_reference(
@@ -130,10 +130,14 @@ pub(super) fn walk_struct_call(
         );
     }
     match (second, third) {
-        (Some(second), _) if starts_uppercase(first) && starts_uppercase(second) => {
+        (Some(second), _)
+            if first.starts_with(char::is_uppercase) && second.starts_with(char::is_uppercase) =>
+        {
             graph.mark_enum_variant_used(EnumVariantId::new(first, second));
         }
-        (Some(second), Some(third)) if starts_uppercase(second) && starts_uppercase(third) => {
+        (Some(second), Some(third))
+            if second.starts_with(char::is_uppercase) && third.starts_with(char::is_uppercase) =>
+        {
             graph.mark_enum_variant_used(EnumVariantId::new(second, third));
         }
         _ => {}

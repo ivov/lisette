@@ -4,7 +4,7 @@ use syntax::ast::{Expression, Span, UnaryOperator};
 
 use super::helpers::expression_text;
 
-pub(crate) fn check_double_negation(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Unary {
         operator,
         expression: operand,

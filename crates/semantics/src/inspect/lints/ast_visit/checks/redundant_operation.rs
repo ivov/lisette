@@ -1,5 +1,5 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::Type;
 
@@ -18,7 +18,7 @@ enum Side {
     Right,
 }
 
-pub(crate) fn check_redundant_operation(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,
@@ -49,18 +49,13 @@ pub(crate) fn check_redundant_operation(expression: &Expression, state: &FileVis
             return;
         }
         state.sink.push(
-            diagnostics::lint::redundant_operation(span, Some(value)).with_fix(Fix::new(
-                format!("Replace with `{value}`"),
-                Edit::replacement(*span, value),
-            )),
+            diagnostics::lint::redundant_operation(span, Some(value))
+                .with_fix(Fix::replace_with(*span, value)),
         );
     } else {
         let mut diagnostic = diagnostics::lint::redundant_operation(span, None);
         if let Some(text) = expression_text(state.source(), other_with_parens) {
-            diagnostic = diagnostic.with_fix(Fix::new(
-                format!("Replace with `{text}`"),
-                Edit::replacement(*span, text),
-            ));
+            diagnostic = diagnostic.with_fix(Fix::replace_with(*span, text));
         }
         state.sink.push(diagnostic);
     }

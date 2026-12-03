@@ -1,7 +1,10 @@
-use crate::inspect::comparison::{RangeLimit, fitting_integer_literal_comparison, tighter_limit};
+use crate::inspect::comparison::{
+    ComparisonConstraint, RangeLimit, claim_and_collect_chain, comparison_constraint,
+    fitting_integer_literal_comparison, negated_comparison, tighter_limit,
+};
 use crate::inspect::equivalence::{expressions_equivalent, is_repeatable, is_stable_boolean};
 use crate::inspect::walk::{ClaimKind, FileVisitState};
-use syntax::ast::{BinaryOperator, Expression, Span};
+use syntax::ast::{BinaryOperator, Expression};
 
 pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
     let Expression::Binary {
@@ -18,7 +21,14 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
     }
 
     let mut disjuncts = Vec::new();
-    claim_and_collect_disjuncts(expression, root_span, &mut disjuncts, state);
+    claim_and_collect_chain(
+        expression,
+        BinaryOperator::Or,
+        root_span,
+        ClaimKind::AlwaysTrueDisjunction,
+        &mut disjuncts,
+        state,
+    );
 
     let mut false_sets: Vec<FalseSet> = Vec::new();
     let mut always_true = false;
@@ -28,7 +38,14 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
             false_sets.clear();
             continue;
         }
-        if let Some((operand, range, constraint)) = falsifying_constraint(disjunct) {
+        if let Some((operand, operator, literal)) = fitting_integer_literal_comparison(disjunct)
+            && let Some(range) = operand
+                .get_type()
+                .as_simple()
+                .and_then(|kind| kind.integer_range())
+            && let Some(constraint) = negated_comparison(operator)
+                .and_then(|negated| comparison_constraint(negated, literal))
+        {
             match false_sets
                 .iter_mut()
                 .find(|set| expressions_equivalent(set.operand, operand))
@@ -54,76 +71,6 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
     }
 }
 
-fn claim_and_collect_disjuncts<'a>(
-    expression: &'a Expression,
-    root_span: &Span,
-    disjuncts: &mut Vec<&'a Expression>,
-    state: &mut FileVisitState,
-) {
-    match expression.unwrap_parens() {
-        Expression::Binary {
-            operator: BinaryOperator::Or,
-            left,
-            right,
-            span,
-            ..
-        } => {
-            if span != root_span {
-                state.claim(ClaimKind::AlwaysTrueDisjunction, *span);
-            }
-            claim_and_collect_disjuncts(left, root_span, disjuncts, state);
-            claim_and_collect_disjuncts(right, root_span, disjuncts, state);
-        }
-        other => disjuncts.push(other),
-    }
-}
-
-enum FalseConstraint {
-    Bounded {
-        low: Option<RangeLimit>,
-        high: Option<RangeLimit>,
-    },
-    Excluded(i128),
-}
-
-fn falsifying_constraint(
-    expression: &Expression,
-) -> Option<(&Expression, (i128, i128), FalseConstraint)> {
-    use BinaryOperator::*;
-    let (operand, operator, literal) = fitting_integer_literal_comparison(expression)?;
-    let range = operand
-        .get_type()
-        .as_simple()
-        .and_then(|kind| kind.integer_range())?;
-
-    let constraint = match operator {
-        LessThan => FalseConstraint::Bounded {
-            low: Some(RangeLimit::new(literal, true)),
-            high: None,
-        },
-        LessThanOrEqual => FalseConstraint::Bounded {
-            low: Some(RangeLimit::new(literal, false)),
-            high: None,
-        },
-        GreaterThan => FalseConstraint::Bounded {
-            low: None,
-            high: Some(RangeLimit::new(literal, true)),
-        },
-        GreaterThanOrEqual => FalseConstraint::Bounded {
-            low: None,
-            high: Some(RangeLimit::new(literal, false)),
-        },
-        Equal => FalseConstraint::Excluded(literal),
-        NotEqual => FalseConstraint::Bounded {
-            low: Some(RangeLimit::new(literal, true)),
-            high: Some(RangeLimit::new(literal, true)),
-        },
-        _ => return None,
-    };
-
-    Some((operand, range, constraint))
-}
-
 struct FalseSet<'a> {
     operand: &'a Expression,
     low: RangeLimit,
@@ -141,13 +88,13 @@ impl<'a> FalseSet<'a> {
         }
     }
 
-    fn add(&mut self, constraint: FalseConstraint) {
+    fn add(&mut self, constraint: ComparisonConstraint) {
         match constraint {
-            FalseConstraint::Bounded { low, high } => {
+            ComparisonConstraint::Bounded { low, high } => {
                 self.low = tighter_limit(Some(self.low), low, |a, b| a > b).unwrap_or(self.low);
                 self.high = tighter_limit(Some(self.high), high, |a, b| a < b).unwrap_or(self.high);
             }
-            FalseConstraint::Excluded(value) => self.excluded.push(value),
+            ComparisonConstraint::Excluded(value) => self.excluded.push(value),
         }
     }
 

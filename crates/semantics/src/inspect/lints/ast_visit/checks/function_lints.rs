@@ -4,20 +4,20 @@ use syntax::program::resolved_callee;
 
 use super::{exit_after_defer, unconditional_recursion, waitgroup};
 
-pub(crate) fn check_function_lints(
+pub(crate) fn check(
     expression: &Expression,
     state: &FileVisitState,
     role: FunctionRole<'_>,
     body_contents: FunctionBodyContents,
 ) {
     if body_contents.has_task && body_contents.has_waitgroup_call {
-        waitgroup::check_waitgroup(expression, state);
+        waitgroup::check(expression, state);
     }
     if body_contents.has_defer && body_contents.has_exit_call {
-        exit_after_defer::check_exit_after_defer(expression, state);
+        exit_after_defer::check(expression, state);
     }
     if body_contents.has_self_call {
-        unconditional_recursion::check_unconditional_recursion(expression, state, role);
+        unconditional_recursion::check(expression, state, role);
     }
 }
 

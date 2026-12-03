@@ -47,8 +47,8 @@ use crate::driver::package_graph::{
 };
 use crate::driver::prelude::{parse_and_declare_prelude, parse_and_declare_test_prelude};
 use crate::input::loader::{DiscoveredPackages, Loader};
-use crate::model::PARALLEL_THRESHOLD;
 use crate::model::store::{ENTRY_FILE_ID, Store};
+use crate::model::{PARALLEL_THRESHOLD, map_above_threshold};
 use crate::settle::freeze::{FrozenFacts, ObligationReport, report_obligations_and_split_facts};
 use crate::task::{TaskOutput, TaskState};
 use syntax::ENTRY_PACKAGE_ID;
@@ -228,7 +228,7 @@ pub fn run_inference(mut input: AnalyzeInput) -> InferenceOutput {
     let sink = LocalSink::new();
     let include_tests = input.compile_phase.includes_tests();
 
-    store.init_entry_package();
+    store.add_package(ENTRY_PACKAGE_ID);
     let entry = declare_entry_file(&mut store, &sink, input.entry.take(), include_tests);
     if store
         .get_file(ENTRY_FILE_ID)
@@ -368,25 +368,19 @@ fn build_project_graph(
     input: &AnalyzeInput,
     include_tests: bool,
 ) -> (PackageGraphResult, Vec<String>) {
-    let entry_package = ENTRY_PACKAGE_ID.to_string();
     let discovered = if input.scope.has_project_root() {
         input.loader.discover_packages()
     } else {
         DiscoveredPackages::default()
     };
 
-    let roots = compute_roots(
-        input.project_kind,
-        input.compile_phase,
-        &discovered,
-        entry_package,
-    );
+    let roots = compute_roots(input.project_kind, input.compile_phase, &discovered);
 
     let graph_result = build_package_graph(
         store,
         roots,
         PackageGraphOptions {
-            loader: Some(input.loader),
+            loader: input.loader,
             sink,
             scope: &input.scope,
             project_kind: input.project_kind,

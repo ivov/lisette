@@ -1,3 +1,4 @@
+use crate::declare::prelude_type;
 use crate::infer::core::aliasing;
 use crate::infer::core::aliasing::{PlaceKey, render_place};
 use crate::task::EnvResolve;
@@ -553,7 +554,6 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn infer_substring_range_arg(&mut self, arg: &Expression) {
-        let store = self.store;
         let arg_ty = arg.get_type().resolve_in(&self.env);
         let arg_span = arg.get_span();
         let int_ty = Type::int();
@@ -563,7 +563,7 @@ impl InferCtx<'_> {
                 self.unify(&int_ty, inner, &arg_span);
             }
         } else {
-            let expected = self.declarer().type_range(store, int_ty);
+            let expected = prelude_type("Range", vec![int_ty]);
             self.unify(&expected, &arg_ty, &arg_span);
         }
         let resolved = arg.get_type().resolve_in(&self.env);

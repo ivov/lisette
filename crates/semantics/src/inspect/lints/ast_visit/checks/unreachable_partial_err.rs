@@ -3,7 +3,7 @@ use syntax::ast::{ConstructorPatternResolution, Expression, Pattern};
 use syntax::program::{CallOperation, CalleeName, resolved_callee};
 use syntax::types::unqualified_name;
 
-pub(crate) fn check_unreachable_partial_err(expression: &Expression, state: &FileVisitState<'_>) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {
     let Expression::IfLet {
         scrutinee,
         pattern:

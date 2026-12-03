@@ -2,30 +2,22 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
 use syntax::types::unqualified_name;
 
-use super::helpers::{enum_variant_binding, is_bare_identifier, wraps_binding};
+use super::helpers::{
+    enum_variant_binding, is_bare_identifier, unguarded_two_arm_match, wraps_binding,
+};
 
-pub(crate) fn check_manual_ok_err(expression: &Expression, state: &FileVisitState) {
-    let Expression::Match {
-        subject,
-        arms,
-        span,
-        ..
-    } = expression
-    else {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Some((subject, first, second, span)) = unguarded_two_arm_match(expression) else {
         return;
     };
-
-    if arms.len() != 2 || arms.iter().any(MatchArm::has_guard) {
-        return;
-    }
 
     if !subject.get_type().is_result() || !expression.get_type().is_option() {
         return;
     }
 
-    let method = if arms_keep_and_discard(&arms[0], &arms[1], "Ok", "Err") {
+    let method = if arms_keep_and_discard(first, second, "Ok", "Err") {
         "ok"
-    } else if arms_keep_and_discard(&arms[0], &arms[1], "Err", "Ok") {
+    } else if arms_keep_and_discard(first, second, "Err", "Ok") {
         "err"
     } else {
         return;

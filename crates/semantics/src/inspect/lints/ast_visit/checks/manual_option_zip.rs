@@ -1,5 +1,5 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::Expression;
 use syntax::types::Type;
 
@@ -8,7 +8,7 @@ use super::helpers::{
     lambda_is_annotated, mentions_identifier, method_call, reads_as_method_call, unary_lambda,
 };
 
-pub(crate) fn check_manual_option_zip(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((outer_receiver, outer_args, span)) = method_call(expression, "and_then") else {
         return;
     };
@@ -83,10 +83,7 @@ pub(crate) fn check_manual_option_zip(expression: &Expression, state: &FileVisit
             "{}.zip({other_text})",
             as_tight_operand(receiver_text, outer_receiver)
         );
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

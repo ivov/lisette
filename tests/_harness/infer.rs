@@ -72,7 +72,7 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
         &mut store,
         roots,
         PackageGraphOptions {
-            loader: Some(&fs),
+            loader: &fs,
             sink: &sink,
             scope: &semantics::AnalysisScope::Project(PathBuf::new()),
             locator: &locator,

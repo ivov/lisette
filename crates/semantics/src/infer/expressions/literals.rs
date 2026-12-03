@@ -1,11 +1,10 @@
-use crate::model::store::Store;
 use crate::task::EnvResolve;
 use syntax::ast::{Expression, FormatStringPart, Literal, Span};
-use syntax::constant::ConstantSource;
 use syntax::lex::interpolation_holes;
 use syntax::types::{CompoundKind, SimpleKind, Type};
 
 use crate::infer::core::context::InferCtx;
+use crate::infer::expressions::operators::literals::{LiteralKind, literal_can_adapt_to};
 use crate::model::facts::obligations::EmptySliceLiteralObligation;
 
 impl InferCtx<'_> {
@@ -15,110 +14,14 @@ impl InferCtx<'_> {
         expected_ty: &Type,
         span: Span,
     ) -> Expression {
-        let store = self.store;
         let (literal, ty) = match literal {
-            Literal::Boolean(boolean) => {
-                let resolved = expected_ty.resolve_in(&self.env);
-                let ty = if is_newtype_of(&resolved, store, SimpleKind::Bool) {
-                    resolved.clone()
-                } else {
-                    let bool_ty = Type::bool();
-                    self.unify(expected_ty, &bool_ty, &span);
-                    bool_ty
-                };
-
-                (Literal::Boolean(boolean), ty)
-            }
-
-            Literal::Integer { value, text } => {
-                let resolved = expected_ty.resolve_in(&self.env);
-                let ty = if let Some(numeric) = store.literal_adaptation_target(&resolved) {
-                    let is_pre_negated = text.as_deref().is_some_and(|t| t.starts_with('-'));
-                    if is_pre_negated && !self.is_inside_constant_expression() {
-                        self.check_negative_magnitude_overflow(
-                            value.wrapping_neg(),
-                            &numeric,
-                            span,
-                        );
-                    }
-                    resolved.clone()
-                } else {
-                    let int_ty = Type::int();
-                    self.unify(expected_ty, &int_ty, &span);
-                    int_ty
-                };
-
-                (Literal::Integer { value, text }, ty)
-            }
-
-            Literal::Float { value, text } => {
-                let resolved = expected_ty.resolve_in(&self.env);
-                let ty = if let Some(numeric) = store.literal_adaptation_target(&resolved)
-                    && (numeric.is_float() || numeric.is_complex())
-                {
-                    resolved.clone()
-                } else {
-                    let float_ty = Type::Simple(SimpleKind::Float64);
-                    self.unify(expected_ty, &float_ty, &span);
-                    float_ty
-                };
-
-                (Literal::Float { value, text }, ty)
-            }
-
-            Literal::Imaginary(coef) => {
-                let resolved = expected_ty.resolve_in(&self.env);
-                let ty = if let Some(numeric) = store.literal_adaptation_target(&resolved)
-                    && numeric.is_complex()
-                {
-                    resolved.clone()
-                } else {
-                    let complex_ty = Type::Simple(SimpleKind::Complex128);
-                    self.unify(expected_ty, &complex_ty, &span);
-                    complex_ty
-                };
-
-                (Literal::Imaginary(coef), ty)
-            }
-
-            Literal::String { value, raw } => {
-                let resolved = expected_ty.resolve_in(&self.env);
-                let ty = if is_newtype_of(&resolved, store, SimpleKind::String) {
-                    resolved.clone()
-                } else {
-                    let string_ty = Type::string();
-                    self.unify(expected_ty, &string_ty, &span);
-                    string_ty
-                };
-
-                if !raw
-                    && !self.is_in_pattern()
-                    && let Some(names) = interpolation_holes(&value)
-                    && names.iter().all(|name| self.hole_would_interpolate(name))
-                {
-                    self.facts
-                        .add_unprefixed_fstring(span, names[0].to_string());
-                }
-
-                (Literal::String { value, raw }, ty)
-            }
-
-            Literal::Char(char) => {
-                let resolved = expected_ty.resolve_in(&self.env);
-                let ty = if store.literal_adaptation_target(&resolved).is_some() {
-                    resolved.clone()
-                } else {
-                    let char_ty = Type::Simple(SimpleKind::Rune);
-                    self.unify(expected_ty, &char_ty, &span);
-                    char_ty
-                };
-
-                (Literal::Char(char), ty)
-            }
-
             Literal::Slice(elements) => self.infer_slice_literal(elements, expected_ty, span),
             Literal::FormatString(parts) => {
                 self.infer_format_string_literal(parts, expected_ty, span)
+            }
+            literal => {
+                let ty = self.infer_scalar_literal(&literal, expected_ty, span);
+                (literal, ty)
             }
         };
         Expression::Literal {
@@ -127,6 +30,46 @@ impl InferCtx<'_> {
             ty,
             span,
         }
+    }
+
+    fn infer_scalar_literal(&mut self, literal: &Literal, expected_ty: &Type, span: Span) -> Type {
+        let store = self.store;
+        let (kind, default_ty) = match literal {
+            Literal::Boolean(_) => (LiteralKind::Boolean, Type::bool()),
+            Literal::Integer { .. } => (LiteralKind::Integer, Type::int()),
+            Literal::Char(_) => (LiteralKind::Integer, Type::Simple(SimpleKind::Rune)),
+            Literal::Float { .. } => (LiteralKind::Float, Type::Simple(SimpleKind::Float64)),
+            Literal::Imaginary(_) => (LiteralKind::Imaginary, Type::Simple(SimpleKind::Complex128)),
+            Literal::String { .. } => (LiteralKind::String, Type::string()),
+            Literal::Slice(_) | Literal::FormatString(_) => {
+                unreachable!("infer_scalar_literal called with a slice or format string")
+            }
+        };
+        let resolved = expected_ty.resolve_in(&self.env);
+        let ty = if literal_can_adapt_to(&kind, &resolved, store) {
+            if let Literal::Integer { value, text } = literal
+                && text.as_deref().is_some_and(|t| t.starts_with('-'))
+                && !self.is_inside_constant_expression()
+                && let Some(numeric) = store.literal_adaptation_target(&resolved)
+            {
+                self.check_negative_magnitude_overflow(value.wrapping_neg(), &numeric, span);
+            }
+            resolved
+        } else {
+            self.unify(expected_ty, &default_ty, &span);
+            default_ty
+        };
+
+        if let Literal::String { value, raw: false } = literal
+            && !self.is_in_pattern()
+            && let Some(names) = interpolation_holes(value)
+            && names.iter().all(|name| self.hole_would_interpolate(name))
+        {
+            self.facts
+                .add_unprefixed_fstring(span, names[0].to_string());
+        }
+
+        ty
     }
 
     fn infer_slice_literal(
@@ -161,7 +104,10 @@ impl InferCtx<'_> {
             })
             .collect();
         let ty = if let Type::Array { length, .. } = &resolved {
-            self.declarer().type_array(*length, element_expected_ty)
+            Type::Array {
+                length: *length,
+                element: Box::new(element_expected_ty),
+            }
         } else {
             Type::qualified_compound(CompoundKind::Slice, vec![element_expected_ty], true)
         };
@@ -254,11 +200,4 @@ fn fstring_inner_needs_parens(expression: &Expression) -> bool {
         Expression::Call { .. } => expression.is_piped_call(),
         _ => true,
     }
-}
-
-fn is_newtype_of(ty: &Type, store: &Store, kind: SimpleKind) -> bool {
-    let peeled = store.unaliased(ty).into_type();
-    matches!(&peeled, Type::Nominal { id, .. }
-        if store.is_newtype(id.as_str())
-            && store.underlying_simple_kind(&peeled) == Some(kind))
 }

@@ -455,7 +455,7 @@ where
                         vec![types::writable_ref_pointee(outer, &lookup)],
                         true,
                     ),
-                    (true, false) => ref_of(outer),
+                    (true, false) => Type::compound(CompoundKind::Ref, vec![outer.clone()]),
                     (false, true) => outer.clone().make_writable(),
                     (false, false) => outer.clone(),
                 };
@@ -555,10 +555,6 @@ fn receiver_type(method_ty: &Type) -> Option<&Type> {
         Type::Function(f) => f.params.first().map(|param| &param.ty),
         _ => None,
     }
-}
-
-fn ref_of(ty: &Type) -> Type {
-    Type::compound(CompoundKind::Ref, vec![ty.clone()])
 }
 
 fn declaring_generics<'d, F>(id: &str, lookup: F) -> &'d [Generic]

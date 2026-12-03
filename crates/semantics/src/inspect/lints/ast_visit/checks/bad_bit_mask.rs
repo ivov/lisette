@@ -2,7 +2,7 @@ use crate::inspect::comparison::{MaskComparison, MaskOp, mask_comparison};
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression};
 
-pub(crate) fn check_bad_bit_mask(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary { span, .. } = expression else {
         return;
     };

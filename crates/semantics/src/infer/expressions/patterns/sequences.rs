@@ -18,7 +18,6 @@ impl InferCtx<'_> {
         else {
             unreachable!("infer_array_pattern called with non-Slice pattern");
         };
-        let store = self.store;
         let inferred_prefix: Vec<_> = prefix
             .into_iter()
             .map(|p| self.infer_pattern_inner(p, element_ty.clone(), kind, false))
@@ -40,32 +39,16 @@ impl InferCtx<'_> {
                 ));
         }
 
-        let rest = if let RestPattern::Bind { name, span, .. } = rest {
-            let remaining = length.saturating_sub(inferred_prefix.len() as u64);
-            let rest_ty = if let Type::Error(reported) = element_ty.shallow_resolve_in(&self.env) {
-                Type::Error(reported)
-            } else {
-                self.declarer().type_array(remaining, element_ty.clone())
-            };
-            let in_typedef_file = self.in_typedef_file(store);
-            let binding = self.bind_name_in_scope(
-                name.to_string(),
-                span,
-                rest_ty,
-                kind,
-                BindingOrigin::Name {
-                    in_typedef_file,
-                    shorthand_field: false,
-                },
-            );
-            RestPattern::Bind {
-                name,
-                span,
-                binding: Some(binding),
-            }
-        } else {
-            rest
-        };
+        let remaining = length.saturating_sub(inferred_prefix.len() as u64);
+        let rest = self.infer_rest_pattern(
+            rest,
+            &element_ty,
+            kind,
+            Type::Array {
+                length: remaining,
+                element: Box::new(element_ty.clone()),
+            },
+        );
 
         Pattern::Slice {
             prefix: inferred_prefix,
@@ -91,12 +74,11 @@ impl InferCtx<'_> {
         else {
             unreachable!("infer_slice_pattern called with non-Slice pattern");
         };
-        let store = self.store;
         let element_ty = match resolved_ty.as_compound() {
             Some((CompoundKind::Slice, args)) if args.len() == 1 => args[0].clone(),
             _ => {
                 let element_ty = self.new_type_var();
-                let slice_ty = self.declarer().type_slice(element_ty.clone());
+                let slice_ty = Type::compound(CompoundKind::Slice, vec![element_ty.clone()]);
                 self.unify(&expected_ty, &slice_ty, &span);
                 element_ty
             }
@@ -107,31 +89,12 @@ impl InferCtx<'_> {
             .map(|p| self.infer_pattern_inner(p, element_ty.clone(), kind, false))
             .collect();
 
-        let rest = if let RestPattern::Bind { name, span, .. } = rest {
-            let rest_ty = if let Type::Error(reported) = element_ty.shallow_resolve_in(&self.env) {
-                Type::Error(reported)
-            } else {
-                self.declarer().type_slice(element_ty.clone())
-            };
-            let in_typedef_file = self.in_typedef_file(store);
-            let binding = self.bind_name_in_scope(
-                name.to_string(),
-                span,
-                rest_ty,
-                kind,
-                BindingOrigin::Name {
-                    in_typedef_file,
-                    shorthand_field: false,
-                },
-            );
-            RestPattern::Bind {
-                name,
-                span,
-                binding: Some(binding),
-            }
-        } else {
-            rest
-        };
+        let rest = self.infer_rest_pattern(
+            rest,
+            &element_ty,
+            kind,
+            Type::compound(CompoundKind::Slice, vec![element_ty.clone()]),
+        );
 
         Pattern::Slice {
             prefix: inferred_prefix,
@@ -140,6 +103,39 @@ impl InferCtx<'_> {
                 element_type: element_ty,
             },
             span,
+        }
+    }
+
+    fn infer_rest_pattern(
+        &mut self,
+        rest: RestPattern,
+        element_ty: &Type,
+        kind: BindingKind,
+        rest_ty: Type,
+    ) -> RestPattern {
+        let RestPattern::Bind { name, span, .. } = rest else {
+            return rest;
+        };
+        let rest_ty = if let Type::Error(reported) = element_ty.shallow_resolve_in(&self.env) {
+            Type::Error(reported)
+        } else {
+            rest_ty
+        };
+        let in_typedef_file = self.in_typedef_file(self.store);
+        let binding = self.bind_name_in_scope(
+            name.to_string(),
+            span,
+            rest_ty,
+            kind,
+            BindingOrigin::Name {
+                in_typedef_file,
+                shorthand_field: false,
+            },
+        );
+        RestPattern::Bind {
+            name,
+            span,
+            binding: Some(binding),
         }
     }
 }

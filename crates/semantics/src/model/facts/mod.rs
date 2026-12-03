@@ -47,6 +47,7 @@ impl BindingIdAllocator {
     }
 }
 
+#[derive(Debug, Default)]
 pub(crate) struct FactParts {
     pub(crate) bindings: DenseMap<BindingId, BindingFact>,
     pub(crate) usages: UsageFacts,
@@ -69,70 +70,94 @@ pub(crate) struct FactParts {
     pub(crate) lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
 }
 
+impl FactParts {
+    fn merge(&mut self, other: FactParts) {
+        let FactParts {
+            bindings,
+            usages,
+            checked_bodies,
+            selections,
+            dead_code,
+            overused_references,
+            always_failing_try_blocks,
+            expression_only_fstrings,
+            redundant_pipeline_placeholders,
+            unprefixed_fstrings,
+            interface_satisfied_methods,
+            suggested_names,
+            pattern_error_spans,
+            pattern_positions,
+            rejected_binary_spans,
+            function_spans,
+            files_with_unspellable_types,
+            lambdas_in_go_function_slots,
+        } = other;
+
+        self.bindings.extend(bindings);
+        self.dead_code.extend(dead_code);
+        self.overused_references.extend(overused_references);
+        self.always_failing_try_blocks
+            .extend(always_failing_try_blocks);
+        self.expression_only_fstrings
+            .extend(expression_only_fstrings);
+        self.redundant_pipeline_placeholders
+            .extend(redundant_pipeline_placeholders);
+        self.unprefixed_fstrings.extend(unprefixed_fstrings);
+        self.pattern_error_spans.extend(pattern_error_spans);
+        self.pattern_positions.merge(pattern_positions);
+        self.rejected_binary_spans.extend(rejected_binary_spans);
+        self.function_spans.extend(function_spans);
+        self.files_with_unspellable_types
+            .extend(files_with_unspellable_types);
+        self.lambdas_in_go_function_slots
+            .extend(lambdas_in_go_function_slots);
+
+        self.usages.merge(usages);
+        self.checked_bodies.merge(checked_bodies);
+        self.selections.operations.extend(selections.operations);
+        self.selections.equalities.extend(selections.equalities);
+
+        for (package_id, methods) in interface_satisfied_methods {
+            let existing_methods = self
+                .interface_satisfied_methods
+                .entry(package_id)
+                .or_default();
+            for (method_name, satisfactions) in methods {
+                existing_methods
+                    .entry(method_name)
+                    .or_default()
+                    .merge(satisfactions);
+            }
+        }
+
+        for (package_id, names) in suggested_names {
+            self.suggested_names
+                .entry(package_id)
+                .or_default()
+                .extend(names);
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Facts {
     allocator: Arc<BindingIdAllocator>,
-
-    bindings: DenseMap<BindingId, BindingFact>,
-    usages: UsageFacts,
     conformances: ConformanceIndex,
-    checked_bodies: CheckedBodiesBuilder,
-    selections: Selections,
-
     value_uses: ValueUseObligations,
-
-    dead_code: Vec<DeadCodeFact>,
-    overused_references: Vec<OverusedReferenceFact>,
-    always_failing_try_blocks: Vec<Span>,
-    expression_only_fstrings: Vec<ExpressionOnlyFstringFact>,
-    redundant_pipeline_placeholders: Vec<Span>,
-    unprefixed_fstrings: Vec<UnprefixedFstringFact>,
-    interface_satisfied_methods: FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>>,
-
-    suggested_names: FxHashMap<String, FxHashSet<String>>,
-
     package_obligations: PackageObligations,
-
-    pattern_error_spans: FxHashSet<Span>,
-
     pattern_scrutinees: Vec<(Span, Type)>,
-    pattern_positions: PatternPositions,
-
-    rejected_binary_spans: FxHashSet<Span>,
-
-    function_spans: Vec<Span>,
-
-    files_with_unspellable_types: FxHashSet<u32>,
-
-    lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
+    parts: FactParts,
 }
 
 impl Facts {
     pub(crate) fn new(allocator: Arc<BindingIdAllocator>) -> Self {
         Self {
             allocator,
-            bindings: Default::default(),
-            dead_code: Vec::new(),
-            overused_references: Vec::new(),
-            always_failing_try_blocks: Vec::new(),
-            expression_only_fstrings: Vec::new(),
-            redundant_pipeline_placeholders: Vec::new(),
-            unprefixed_fstrings: Vec::new(),
-            package_obligations: PackageObligations::default(),
-            pattern_error_spans: FxHashSet::default(),
-            pattern_scrutinees: Vec::new(),
-            pattern_positions: PatternPositions::default(),
-            rejected_binary_spans: FxHashSet::default(),
-            function_spans: Vec::new(),
-            files_with_unspellable_types: FxHashSet::default(),
-            lambdas_in_go_function_slots: FxHashSet::default(),
-            usages: UsageFacts::default(),
             conformances: ConformanceIndex::default(),
-            checked_bodies: CheckedBodiesBuilder::default(),
-            selections: Selections::default(),
             value_uses: ValueUseObligations::default(),
-            interface_satisfied_methods: FxHashMap::default(),
-            suggested_names: FxHashMap::default(),
+            package_obligations: PackageObligations::default(),
+            pattern_scrutinees: Vec::new(),
+            parts: FactParts::default(),
         }
     }
 
@@ -153,7 +178,7 @@ impl Facts {
         shadows: Option<Span>,
     ) -> BindingId {
         let id = self.allocator.reserve();
-        self.bindings.insert(
+        self.parts.bindings.insert(
             id,
             BindingFact {
                 name,
@@ -170,23 +195,23 @@ impl Facts {
     }
 
     pub(crate) fn record_hidden_binding(&mut self, id: BindingId, hidden: BindingId) {
-        if let Some(fact) = self.bindings.get_mut(&id) {
+        if let Some(fact) = self.parts.bindings.get_mut(&id) {
             fact.hides = Some(hidden);
         }
     }
 
     pub(crate) fn binding_span(&self, id: BindingId) -> Option<Span> {
-        self.bindings.get(&id).map(|fact| fact.span)
+        self.parts.bindings.get(&id).map(|fact| fact.span)
     }
 
     pub(crate) fn mark_used(&mut self, id: BindingId) {
-        if let Some(fact) = self.bindings.get_mut(&id) {
+        if let Some(fact) = self.parts.bindings.get_mut(&id) {
             fact.used = true;
         }
     }
 
     pub(crate) fn mark_mutated_directly(&mut self, id: BindingId) {
-        if let Some(fact) = self.bindings.get_mut(&id) {
+        if let Some(fact) = self.parts.bindings.get_mut(&id) {
             fact.mutation = Some(fact.mutation.map_or(BindingMutation::Direct, |mutation| {
                 mutation.merged_with(BindingMutation::Direct)
             }));
@@ -194,7 +219,7 @@ impl Facts {
     }
 
     pub(crate) fn mark_written_through(&mut self, id: BindingId) {
-        if let Some(fact) = self.bindings.get_mut(&id) {
+        if let Some(fact) = self.parts.bindings.get_mut(&id) {
             fact.mutation = Some(
                 fact.mutation
                     .map_or(BindingMutation::ThroughReference, |mutation| {
@@ -205,7 +230,7 @@ impl Facts {
     }
 
     pub(crate) fn mark_alias_mutated(&mut self, id: BindingId) {
-        if let Some(fact) = self.bindings.get_mut(&id) {
+        if let Some(fact) = self.parts.bindings.get_mut(&id) {
             fact.mutation = Some(
                 fact.mutation
                     .map_or(BindingMutation::ThroughAlias, |mutation| {
@@ -216,7 +241,7 @@ impl Facts {
     }
 
     pub(crate) fn add_function_span(&mut self, span: Span) {
-        self.function_spans.push(span);
+        self.parts.function_spans.push(span);
     }
 
     pub(crate) fn binding_checkpoint(&self) -> BindingId {
@@ -224,104 +249,88 @@ impl Facts {
     }
 
     pub(crate) fn remove_bindings_from(&mut self, checkpoint: BindingId) {
-        self.bindings.retain(|id, _| *id < checkpoint);
+        self.parts.bindings.retain(|id, _| *id < checkpoint);
     }
 
     pub(crate) fn add_dead_code(&mut self, span: Span, cause: DeadCodeCause) {
-        self.dead_code.push(DeadCodeFact { span, cause });
+        self.parts.dead_code.push(DeadCodeFact { span, cause });
     }
 
     pub(crate) fn add_overused_reference(&mut self, span: Span, name: Option<String>) {
-        self.overused_references
+        self.parts
+            .overused_references
             .push(OverusedReferenceFact { span, name });
     }
 
     pub(crate) fn add_always_failing_try_block(&mut self, span: Span) {
-        self.always_failing_try_blocks.push(span);
+        self.parts.always_failing_try_blocks.push(span);
     }
 
     pub(crate) fn add_expression_only_fstring(&mut self, span: Span, needs_parens: bool) {
-        self.expression_only_fstrings
+        self.parts
+            .expression_only_fstrings
             .push(ExpressionOnlyFstringFact { span, needs_parens });
     }
 
     pub(crate) fn add_redundant_pipeline_placeholder(&mut self, span: Span) {
-        self.redundant_pipeline_placeholders.push(span);
+        self.parts.redundant_pipeline_placeholders.push(span);
     }
 
     pub(crate) fn add_unprefixed_fstring(&mut self, span: Span, first_hole_name: String) {
-        self.unprefixed_fstrings.push(UnprefixedFstringFact {
+        self.parts.unprefixed_fstrings.push(UnprefixedFstringFact {
             span,
             first_hole_name,
         });
     }
 
     pub(crate) fn add_usage(&mut self, usage_span: Span, definition_span: Span) {
-        self.usages.insert(Usage {
+        self.parts.usages.insert(Usage {
             usage_span,
             definition_span,
         });
     }
 
     pub(crate) fn link_methods(&mut self, implementing: Span, required: Span) {
-        self.usages.link_methods(implementing, required);
+        self.parts.usages.link_methods(implementing, required);
     }
 
     pub(crate) fn add_suggested_name(&mut self, package_id: String, name: String) {
-        self.suggested_names
+        self.parts
+            .suggested_names
             .entry(package_id)
             .or_default()
             .insert(name);
     }
 
     pub(crate) fn copy_bindings(&mut self, from: &Facts, ids: impl IntoIterator<Item = BindingId>) {
-        self.bindings.extend(
+        self.parts.bindings.extend(
             ids.into_iter()
-                .filter_map(|id| from.bindings.get(&id).map(|fact| (id, fact.clone()))),
+                .filter_map(|id| from.parts.bindings.get(&id).map(|fact| (id, fact.clone()))),
         );
     }
 
     pub(crate) fn binding(&self, id: BindingId) -> Option<&BindingFact> {
-        self.bindings.get(&id)
+        self.parts.bindings.get(&id)
     }
 
     pub(crate) fn into_parts(self) -> FactParts {
-        FactParts {
-            bindings: self.bindings,
-            usages: self.usages,
-            checked_bodies: self.checked_bodies,
-            selections: self.selections,
-            dead_code: self.dead_code,
-            overused_references: self.overused_references,
-            always_failing_try_blocks: self.always_failing_try_blocks,
-            expression_only_fstrings: self.expression_only_fstrings,
-            redundant_pipeline_placeholders: self.redundant_pipeline_placeholders,
-            unprefixed_fstrings: self.unprefixed_fstrings,
-            interface_satisfied_methods: self.interface_satisfied_methods,
-            suggested_names: self.suggested_names,
-            pattern_error_spans: self.pattern_error_spans,
-            pattern_positions: self.pattern_positions,
-            rejected_binary_spans: self.rejected_binary_spans,
-            function_spans: self.function_spans,
-            files_with_unspellable_types: self.files_with_unspellable_types,
-            lambdas_in_go_function_slots: self.lambdas_in_go_function_slots,
-        }
+        self.parts
     }
 
     pub(crate) fn mark_file_with_unspellable_types(&mut self, file_id: u32) {
-        self.files_with_unspellable_types.insert(file_id);
+        self.parts.files_with_unspellable_types.insert(file_id);
     }
 
     pub(crate) fn files_with_unspellable_types(&self) -> &FxHashSet<u32> {
-        &self.files_with_unspellable_types
+        &self.parts.files_with_unspellable_types
     }
 
     pub(crate) fn add_rejected_binary_span(&mut self, span: Span) {
-        self.rejected_binary_spans.insert(span);
+        self.parts.rejected_binary_spans.insert(span);
     }
 
     pub(crate) fn add_pattern_error_span(&mut self, span: Span) {
-        self.pattern_error_spans.insert(span);
+        self.parts.pattern_error_spans.insert(span);
     }
 
     pub(crate) fn add_pattern_scrutinee(&mut self, pattern: Span, scrutinee: Type) {
@@ -336,7 +345,9 @@ impl Facts {
         for (pattern, mut scrutinee) in mem::take(&mut self.pattern_scrutinees) {
             resolve(&mut scrutinee);
             if let Some(interface) = store.interface_of(&scrutinee) {
-                self.pattern_positions.insert_interface(pattern, interface);
+                self.parts
+                    .pattern_positions
+                    .insert_interface(pattern, interface);
             }
         }
     }
@@ -398,11 +409,13 @@ impl Facts {
     }
 
     pub(crate) fn add_range_kind(&mut self, range: ExpressionId, kind: RangeKind) {
-        self.checked_bodies.insert_range_kind(range, kind);
+        self.parts.checked_bodies.insert_range_kind(range, kind);
     }
 
     pub(crate) fn add_iterable_kind(&mut self, for_loop: ExpressionId, kind: IterableKind) {
-        self.checked_bodies.insert_iterable_kind(for_loop, kind);
+        self.parts
+            .checked_bodies
+            .insert_iterable_kind(for_loop, kind);
     }
 
     pub(crate) fn add_receiver_generics(
@@ -410,12 +423,13 @@ impl Facts {
         impl_block: ExpressionId,
         generics: Vec<(EcoString, Vec<Type>)>,
     ) {
-        self.checked_bodies
+        self.parts
+            .checked_bodies
             .insert_receiver_generics(impl_block, generics);
     }
 
     pub(crate) fn merge_checked_bodies(&mut self, bodies: CheckedBodiesBuilder) {
-        self.checked_bodies.merge(bodies);
+        self.parts.checked_bodies.merge(bodies);
     }
 
     pub(crate) fn add_selected_equality(
@@ -423,7 +437,7 @@ impl Facts {
         expression: ExpressionId,
         recipe: EqualityRecipe,
     ) {
-        self.selections.equalities.insert(expression, recipe);
+        self.parts.selections.equalities.insert(expression, recipe);
     }
 
     pub(crate) fn add_selected_operation(
@@ -431,14 +445,14 @@ impl Facts {
         callee: ExpressionId,
         operation: CallOperation,
     ) {
-        self.selections.operations.insert(callee, operation);
+        self.parts.selections.operations.insert(callee, operation);
     }
 
     pub(crate) fn add_lambdas_in_go_function_slots(
         &mut self,
         lambdas: impl IntoIterator<Item = ExpressionId>,
     ) {
-        self.lambdas_in_go_function_slots.extend(lambdas);
+        self.parts.lambdas_in_go_function_slots.extend(lambdas);
     }
 
     pub(crate) fn add_value_use(&mut self, obligation: ValueUseObligation) {
@@ -525,7 +539,8 @@ impl Facts {
         impl_type_name: String,
         matches_by_source_name: bool,
     ) {
-        self.interface_satisfied_methods
+        self.parts
+            .interface_satisfied_methods
             .entry(package_id)
             .or_default()
             .entry(method_name)
@@ -541,77 +556,18 @@ impl Facts {
 
         let Facts {
             allocator: _,
-            bindings,
-            dead_code,
-            overused_references,
-            always_failing_try_blocks,
-            expression_only_fstrings,
-            redundant_pipeline_placeholders,
-            unprefixed_fstrings,
-            package_obligations,
-            pattern_error_spans,
-            pattern_scrutinees,
-            pattern_positions,
-            rejected_binary_spans,
-            function_spans,
-            files_with_unspellable_types,
-            lambdas_in_go_function_slots,
-            usages,
-            interface_satisfied_methods,
             conformances,
-            checked_bodies,
-            selections,
             value_uses,
-            suggested_names,
+            package_obligations,
+            pattern_scrutinees,
+            parts,
         } = other;
 
-        self.bindings.extend(bindings);
-        self.dead_code.extend(dead_code);
-        self.overused_references.extend(overused_references);
-        self.always_failing_try_blocks
-            .extend(always_failing_try_blocks);
-        self.expression_only_fstrings
-            .extend(expression_only_fstrings);
-        self.redundant_pipeline_placeholders
-            .extend(redundant_pipeline_placeholders);
-        self.unprefixed_fstrings.extend(unprefixed_fstrings);
-        self.package_obligations.merge(package_obligations);
-        self.pattern_error_spans.extend(pattern_error_spans);
-        self.pattern_scrutinees.extend(pattern_scrutinees);
-        self.pattern_positions.merge(pattern_positions);
-        self.rejected_binary_spans.extend(rejected_binary_spans);
-        self.function_spans.extend(function_spans);
-        self.files_with_unspellable_types
-            .extend(files_with_unspellable_types);
-        self.lambdas_in_go_function_slots
-            .extend(lambdas_in_go_function_slots);
-
-        self.usages.merge(usages);
         self.conformances.merge(conformances);
-        self.checked_bodies.merge(checked_bodies);
-        self.selections.operations.extend(selections.operations);
-        self.selections.equalities.extend(selections.equalities);
         self.value_uses.merge(value_uses);
-
-        for (package_id, methods) in interface_satisfied_methods {
-            let existing_methods = self
-                .interface_satisfied_methods
-                .entry(package_id)
-                .or_default();
-            for (method_name, satisfactions) in methods {
-                existing_methods
-                    .entry(method_name)
-                    .or_default()
-                    .merge(satisfactions);
-            }
-        }
-
-        for (package_id, names) in suggested_names {
-            self.suggested_names
-                .entry(package_id)
-                .or_default()
-                .extend(names);
-        }
+        self.package_obligations.merge(package_obligations);
+        self.pattern_scrutinees.extend(pattern_scrutinees);
+        self.parts.merge(parts);
     }
 }
 

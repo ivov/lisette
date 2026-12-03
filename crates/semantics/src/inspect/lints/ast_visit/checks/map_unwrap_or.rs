@@ -3,7 +3,7 @@ use syntax::ast::Expression;
 
 use super::helpers::{is_eager_safe, is_eager_safe_mapper, method_call};
 
-pub(crate) fn check_map_unwrap_or(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((map_call, args, span)) = method_call(expression, "unwrap_or") else {
         return;
     };

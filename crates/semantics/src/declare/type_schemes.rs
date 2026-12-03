@@ -1,4 +1,5 @@
 use crate::declare::*;
+use syntax::program::{Method, MethodOrigin};
 
 pub(super) fn enum_variant_constructor_type(
     enum_variant: &EnumVariant,
@@ -22,10 +23,7 @@ pub(super) fn enum_variant_constructor_type(
         return enum_ty.clone();
     }
 
-    let return_type = match enum_ty {
-        Type::Forall { body, .. } => body.as_ref().clone(),
-        _ => enum_ty.clone(),
-    };
+    let return_type = enum_ty.unwrap_forall().clone();
 
     let fn_ty = Type::function(
         enum_variant
@@ -37,13 +35,63 @@ pub(super) fn enum_variant_constructor_type(
         return_type.into(),
     );
 
+    forall_over_generics(generics, fn_ty)
+}
+
+pub(crate) fn forall_over_generics(generics: &[Generic], body: Type) -> Type {
     if generics.is_empty() {
-        fn_ty
+        body
     } else {
         Type::Forall {
             vars: generics.iter().map(|g| g.name.clone()).collect(),
-            body: Box::new(fn_ty),
+            body: Box::new(body),
         }
+    }
+}
+
+pub(super) fn insert_synthesized_method(
+    store: &mut Store,
+    package_id: &str,
+    qualified: &Symbol,
+    name: &str,
+    method_type: impl FnOnce(Type, &[Generic]) -> Type,
+) {
+    let Some(scheme) = store.get_type(qualified.as_str()) else {
+        return;
+    };
+    let receiver_ty = scheme.unwrap_forall().clone();
+    let Some(definition) = store.get_definition(qualified.as_str()) else {
+        return;
+    };
+    let (DefinitionBody::Struct { generics, .. } | DefinitionBody::Enum { generics, .. }) =
+        &definition.body
+    else {
+        return;
+    };
+    let method_ty = method_type(receiver_ty, generics);
+    let visibility = definition.visibility;
+    let name_span = definition.name_span;
+
+    let package = store.edit_package(package_id).expect("package must exist");
+    if let Some(methods) = package
+        .definitions
+        .get_mut(qualified.as_str())
+        .and_then(Definition::methods_mut)
+    {
+        methods.insert(
+            name.into(),
+            Method {
+                source_name: name.into(),
+                ty: method_ty,
+                visibility,
+                origin: MethodOrigin::Synthesized,
+                name_span,
+                doc: None,
+                allowed_lints: vec![],
+                go_hints: vec![],
+                superseded_by: None,
+            },
+        );
     }
 }
 

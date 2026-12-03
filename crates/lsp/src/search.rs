@@ -127,7 +127,7 @@ impl SharedState {
                     .collect(),
             },
             PackageGraphOptions {
-                loader: Some(&loader),
+                loader: &loader,
                 sink: &sink,
                 scope: &AnalysisScope::Project(config.root().to_path_buf()),
                 locator: &locator,

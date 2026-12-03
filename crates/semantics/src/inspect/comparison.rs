@@ -1,5 +1,6 @@
+use crate::inspect::walk::{ClaimKind, FileVisitState};
 use crate::model::store::Store;
-use syntax::ast::{BinaryOperator, Expression, IdentifierResolution, UnaryOperator};
+use syntax::ast::{BinaryOperator, Expression, IdentifierResolution, Span, UnaryOperator};
 use syntax::types::SimpleKind;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -33,10 +34,7 @@ pub(super) fn mask_comparison(expression: &Expression, store: &Store) -> Option<
     let Expression::Binary { operator, .. } = expression else {
         return None;
     };
-    if !matches!(
-        operator,
-        Equal | NotEqual | LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual
-    ) {
+    if !operator.is_comparison() {
         return None;
     }
 
@@ -179,17 +177,83 @@ pub(super) fn swap_comparison_sides(operator: BinaryOperator) -> BinaryOperator 
     }
 }
 
-pub(super) fn negated_operator_text(operator: BinaryOperator) -> Option<&'static str> {
+pub(super) fn negated_comparison(operator: BinaryOperator) -> Option<BinaryOperator> {
     use BinaryOperator::*;
     Some(match operator {
-        Equal => "!=",
-        NotEqual => "==",
-        LessThan => ">=",
-        LessThanOrEqual => ">",
-        GreaterThan => "<=",
-        GreaterThanOrEqual => "<",
+        Equal => NotEqual,
+        NotEqual => Equal,
+        LessThan => GreaterThanOrEqual,
+        LessThanOrEqual => GreaterThan,
+        GreaterThan => LessThanOrEqual,
+        GreaterThanOrEqual => LessThan,
         _ => return None,
     })
+}
+
+pub(super) enum ComparisonConstraint {
+    Bounded {
+        low: Option<RangeLimit>,
+        high: Option<RangeLimit>,
+    },
+    Excluded(i128),
+}
+
+pub(super) fn comparison_constraint(
+    operator: BinaryOperator,
+    literal: i128,
+) -> Option<ComparisonConstraint> {
+    use BinaryOperator::*;
+    let limit = |inclusive| Some(RangeLimit::new(literal, inclusive));
+    Some(match operator {
+        LessThan => ComparisonConstraint::Bounded {
+            low: None,
+            high: limit(false),
+        },
+        LessThanOrEqual => ComparisonConstraint::Bounded {
+            low: None,
+            high: limit(true),
+        },
+        GreaterThan => ComparisonConstraint::Bounded {
+            low: limit(false),
+            high: None,
+        },
+        GreaterThanOrEqual => ComparisonConstraint::Bounded {
+            low: limit(true),
+            high: None,
+        },
+        Equal => ComparisonConstraint::Bounded {
+            low: limit(true),
+            high: limit(true),
+        },
+        NotEqual => ComparisonConstraint::Excluded(literal),
+        _ => return None,
+    })
+}
+
+pub(super) fn claim_and_collect_chain<'a>(
+    expression: &'a Expression,
+    chain_operator: BinaryOperator,
+    root_span: &Span,
+    kind: ClaimKind,
+    operands: &mut Vec<&'a Expression>,
+    state: &mut FileVisitState,
+) {
+    match expression.unwrap_parens() {
+        Expression::Binary {
+            operator,
+            left,
+            right,
+            span,
+            ..
+        } if *operator == chain_operator => {
+            if span != root_span {
+                state.claim(kind, *span);
+            }
+            claim_and_collect_chain(left, chain_operator, root_span, kind, operands, state);
+            claim_and_collect_chain(right, chain_operator, root_span, kind, operands, state);
+        }
+        other => operands.push(other),
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

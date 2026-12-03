@@ -156,15 +156,6 @@ impl LocalSink {
         self.diagnostics.borrow_mut().extend(diagnostics);
     }
 
-    pub fn merge(sinks: Vec<LocalSink>) -> Vec<LisetteDiagnostic> {
-        let mut all: Vec<LisetteDiagnostic> = sinks
-            .into_iter()
-            .flat_map(LocalSink::into_diagnostics)
-            .collect();
-        all.sort_by(LisetteDiagnostic::sort_key);
-        without_repeats(all)
-    }
-
     pub fn absorb(&self, sinks: Vec<LocalSink>) {
         let mut all = Vec::new();
         for sink in sinks {

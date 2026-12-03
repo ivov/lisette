@@ -18,8 +18,8 @@ use crate::driver::cache::{EmitStamp, save_package_cache};
 use crate::driver::package_graph::DependencyGraph;
 use crate::driver::{InferenceOutput, run_inference};
 use crate::input::AnalyzeInput;
-use crate::model::PARALLEL_THRESHOLD;
 use crate::model::facts::{BindingFact, UsageIndex};
+use crate::model::map_above_threshold;
 use crate::model::store::ENTRY_FILE_ID;
 use crate::settle::freeze::RetainedFacts;
 
@@ -295,12 +295,7 @@ fn save_package_caches(
             );
         }
     };
-    if compiled_packages.len() < PARALLEL_THRESHOLD {
-        compiled_packages.iter().for_each(save);
-    } else {
-        use rayon::prelude::*;
-        compiled_packages.par_iter().for_each(save);
-    }
+    map_above_threshold(compiled_packages.len(), compiled_packages, save)
 }
 
 fn take_files_and_definitions(

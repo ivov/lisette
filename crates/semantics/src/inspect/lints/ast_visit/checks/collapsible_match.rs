@@ -1,10 +1,11 @@
+use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use diagnostics::{Edit, Fix};
-use syntax::ast::{Expression, MatchArm, Pattern, Span};
+use syntax::ast::{Expression, Pattern, Span};
 
 use super::helpers::{
     expression_text, expressions_equivalent, is_bare_identifier, is_catch_all, mentions_identifier,
-    replacement_drops_comment, unwrap_block,
+    replacement_drops_comment, unguarded_two_arm_match, unwrap_block,
 };
 
 struct TwoArm<'a> {
@@ -18,26 +19,18 @@ struct TwoArm<'a> {
 }
 
 fn as_two_arm(expression: &Expression) -> Option<TwoArm<'_>> {
-    match expression {
-        Expression::Match {
+    if let Some((subject, first, second, span)) = unguarded_two_arm_match(expression) {
+        return Some(TwoArm {
             subject,
-            arms,
-            span,
-            ..
-        } => {
-            if arms.len() != 2 || arms.iter().any(MatchArm::has_guard) {
-                return None;
-            }
-            Some(TwoArm {
-                subject: subject.as_ref(),
-                matched_pattern: &arms[0].pattern,
-                matched_body: arms[0].expression.as_ref(),
-                fallback_is_wildcard: matches!(arms[1].pattern, Pattern::WildCard { .. }),
-                fallback_body: Some(arms[1].expression.as_ref()),
-                keyword_len: 5,
-                span: *span,
-            })
-        }
+            matched_pattern: &first.pattern,
+            matched_body: &first.expression,
+            fallback_is_wildcard: matches!(second.pattern, Pattern::WildCard { .. }),
+            fallback_body: Some(&second.expression),
+            keyword_len: 5,
+            span: *span,
+        });
+    }
+    match expression {
         Expression::IfLet {
             scrutinee,
             pattern,
@@ -58,7 +51,7 @@ fn as_two_arm(expression: &Expression) -> Option<TwoArm<'_>> {
     }
 }
 
-pub(crate) fn check_collapsible_match(expression: &Expression, state: &mut FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &mut FileVisitState) {
     let Some(outer) = as_two_arm(expression) else {
         return;
     };
@@ -139,8 +132,7 @@ fn merge_fix(source: &str, outer: &TwoArm, inner: &TwoArm) -> Option<Fix> {
     let outer_pattern_span = outer.matched_pattern.get_span();
     let binding_span = binding.get_span();
     let inner_pattern_span = inner.matched_pattern.get_span();
-    let inner_pattern_text =
-        source.get(inner_pattern_span.byte_offset as usize..inner_pattern_span.end() as usize)?;
+    let inner_pattern_text = span_text(source, inner_pattern_span)?;
     let before =
         source.get(outer_pattern_span.byte_offset as usize..binding_span.byte_offset as usize)?;
     let after = source.get(binding_span.end() as usize..outer_pattern_span.end() as usize)?;

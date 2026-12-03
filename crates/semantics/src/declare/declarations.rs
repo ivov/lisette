@@ -1,10 +1,21 @@
+use crate::declare::types::canonical_type;
 use crate::declare::*;
 use syntax::program::{PRELUDE_PACKAGE_ID, ValueKind};
-use syntax::types::CompoundKind;
 use syntax::types::SELF_TYPE_NAME;
-use syntax::types::SimpleKind;
 
 impl Declarer<'_> {
+    pub(super) fn placeholder_visibility(
+        &self,
+        store: &Store,
+        qualified_name: &Symbol,
+    ) -> Visibility {
+        self.current_package(store)
+            .definitions
+            .get(qualified_name.as_str())
+            .map(|definition| definition.visibility)
+            .unwrap_or(Visibility::Private)
+    }
+
     pub(super) fn collect_package_type_placeholders(
         &self,
         store: &Store,
@@ -81,51 +92,17 @@ impl Declarer<'_> {
                 };
 
             let qualified_name = Symbol::from_parts(package_id, name);
-            let args: Vec<Type> = generics
-                .iter()
-                .map(|g| Type::Parameter(g.name.clone()))
-                .collect();
-
-            let canonical_ty = if package_id == PRELUDE_PACKAGE_ID {
-                if let Some(simple) = SimpleKind::from_name(name) {
-                    debug_assert!(args.is_empty(), "simple kinds have no generics");
-                    Type::Simple(simple)
-                } else if let Some(compound) = CompoundKind::from_name(name) {
-                    Type::Compound {
-                        kind: compound,
-                        args: args.into(),
-                        writable: false,
-                    }
-                } else {
-                    Type::Nominal {
-                        id: qualified_name.clone(),
-                        params: args.into(),
-                        writable: false,
-                    }
-                }
-            } else {
-                Type::Nominal {
-                    id: qualified_name.clone(),
-                    params: args.into(),
-                    writable: false,
-                }
-            };
-
-            let ty = if generics.is_empty() {
-                canonical_ty
-            } else {
-                Type::Forall {
-                    vars: generics.iter().map(|g| g.name.clone()).collect(),
-                    body: Box::new(canonical_ty),
-                }
-            };
+            let ty = canonical_type(
+                name,
+                &qualified_name,
+                generics,
+                package_id == PRELUDE_PACKAGE_ID,
+            );
 
             let item_visibility = if has_go_flag(attributes, "unexported") {
                 Visibility::Private
-            } else if syntactic_visibility == SyntacticVisibility::Public || in_typedef_file {
-                Visibility::Public
             } else {
-                Visibility::Private
+                declared_visibility(syntactic_visibility, in_typedef_file)
             };
 
             entries.push((

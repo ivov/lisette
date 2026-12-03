@@ -10,7 +10,7 @@ pub use definition::{
     DefinitionBody, EnumVariants, Interface, InterfaceInstance, InterfaceRequirement, Method,
     MethodOrigin, Methods, TypeAttribute, ValueKind, constructor_fields,
     interface_declares_any_method, interface_instances, interface_requirements, method_for_type,
-    methods_for_type, type_has_any_method,
+    method_lookup_key, methods_for_type, type_has_any_method,
 };
 pub use emit_input::{
     BindingMutation, EmitBindings, EmitInput, EqualityIndex, ImportKey, TestFunction, TestIndex,

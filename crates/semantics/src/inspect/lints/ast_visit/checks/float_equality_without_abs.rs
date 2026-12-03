@@ -3,7 +3,7 @@ use syntax::ast::{BinaryOperator, Expression, Literal};
 
 use super::helpers::is_float_operand;
 
-pub(crate) fn check_float_equality_without_abs(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,

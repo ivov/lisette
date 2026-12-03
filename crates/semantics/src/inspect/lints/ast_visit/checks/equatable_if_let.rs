@@ -1,12 +1,13 @@
+use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::FileVisitState;
 use crate::task::TypeEnv;
 use crate::types::comparability::not_comparable_reason;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{Expression, Pattern, Span};
 
 use super::helpers::{enum_has_multiple_variants, expression_text, replacement_drops_comment};
 
-pub(crate) fn check_equatable_if_let(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::IfLet {
         pattern,
         scrutinee,
@@ -41,15 +42,17 @@ pub(crate) fn check_equatable_if_let(expression: &Expression, state: &FileVisitS
         return;
     }
 
-    if not_comparable_reason(&TypeEnv::default(), state.store, &subject_ty).is_some() {
+    if not_comparable_reason(&TypeEnv::default(), state.store, &subject_ty, &mut |_| {
+        false
+    })
+    .is_some()
+    {
         return;
     }
 
     let pattern_span = pattern.get_span();
     let (Some(pattern_text), Some(subject_text)) = (
-        state
-            .source()
-            .get(pattern_span.byte_offset as usize..pattern_span.end() as usize),
+        span_text(state.source(), pattern_span),
         expression_text(state.source(), scrutinee),
     ) else {
         return;
@@ -65,10 +68,7 @@ pub(crate) fn check_equatable_if_let(expression: &Expression, state: &FileVisitS
     let mut diagnostic =
         diagnostics::lint::equatable_if_let(&if_keyword_span, pattern_text, subject_text);
     if !replacement_drops_comment(state.source(), condition_span, &replacement) {
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(condition_span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(condition_span, replacement));
     }
     state.sink.push(diagnostic);
 }

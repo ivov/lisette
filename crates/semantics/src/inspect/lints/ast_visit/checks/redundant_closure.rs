@@ -1,4 +1,4 @@
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{Expression, IdentifierResolution, Pattern};
 use syntax::program::{CallOperation, DotAccessResolution};
 use syntax::types::Type;
@@ -7,7 +7,7 @@ use super::helpers::lambda_is_annotated;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use crate::settle::freeze::FrozenFacts;
 
-pub(crate) fn check_redundant_closure(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Lambda {
         params,
         body,
@@ -73,10 +73,7 @@ pub(crate) fn check_redundant_closure(expression: &Expression, state: &FileVisit
 
     let mut diagnostic = diagnostics::lint::redundant_closure(span, &callee_name);
     if !lambda_is_annotated(expression) {
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{callee_name}`"),
-            Edit::replacement(*span, callee_name.clone()),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, callee_name));
     }
     state.sink.push(diagnostic);
 }

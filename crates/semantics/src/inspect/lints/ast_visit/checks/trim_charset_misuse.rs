@@ -4,7 +4,7 @@ use syntax::ast::{Expression, Literal};
 
 const CUTSET_FUNCTIONS: &[&str] = &["Trim", "TrimLeft", "TrimRight"];
 
-pub(crate) fn check_trim_charset_misuse(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
         expression: callee,
         args,

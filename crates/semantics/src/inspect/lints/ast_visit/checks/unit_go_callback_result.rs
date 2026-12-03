@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::Expression;
 use syntax::program::{ValueUseKey, resolved_callee};
 
-pub(crate) fn check_unit_go_callback_result(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     match expression {
         Expression::Lambda { .. } if slot_is_go_function_type(expression, state) => {
             check_unit_lambda_result(expression, state);
@@ -40,10 +40,8 @@ fn check_unit_lambda_result(expression: &Expression, state: &FileVisitState) {
     let Some(return_ty) = ty.get_function_ret() else {
         return;
     };
-    let returns_interface_or_unknown = state.store.resolves_to_unknown(return_ty)
-        || state
-            .store
-            .is_interface(&state.store.unaliased(return_ty).into_type());
+    let returns_interface_or_unknown =
+        state.store.resolves_to_unknown(return_ty) || state.store.interface_of(return_ty).is_some();
     if !returns_interface_or_unknown {
         return;
     }

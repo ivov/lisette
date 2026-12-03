@@ -45,7 +45,7 @@ fn graph_options<'a>(
     scope: &'a AnalysisScope,
 ) -> PackageGraphOptions<'a> {
     PackageGraphOptions {
-        loader: Some(loader),
+        loader,
         sink,
         scope,
         locator,

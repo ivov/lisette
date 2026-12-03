@@ -4,7 +4,7 @@ use syntax::ast::{BinaryOperator, Expression, Span};
 
 use super::helpers::{expression_text, replacement_drops_comment};
 
-pub(crate) fn check_collapsible_if(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
         condition,
         consequence,

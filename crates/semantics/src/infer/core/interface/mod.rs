@@ -172,7 +172,8 @@ impl InferCtx<'_> {
         }
         let requires_methods = !requirements.is_empty();
         let resolved = ty.resolve_in(&self.env);
-        let (core, behind_ref) = self.store.peel_refs_and_aliases(&resolved);
+        let core = self.store.receiver_shape(&resolved);
+        let behind_ref = self.store.is_reference(&resolved);
         if behind_ref && self.store.is_interface(&core) && requires_methods {
             self.sink
                 .push(diagnostics::infer::ref_to_interface_does_not_implement(

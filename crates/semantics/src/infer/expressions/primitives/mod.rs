@@ -1,6 +1,5 @@
 use crate::infer::core::aliasing;
 use crate::model::facts::obligations::StatementTailObligation;
-use crate::model::store::Store;
 use crate::task::EnvResolve;
 use syntax::EcoString;
 use syntax::ast::{BindingId, DeadCodeCause, Expression, IdentifierResolution, Span};
@@ -23,23 +22,7 @@ impl InferCtx<'_> {
         is_subexpression: bool,
     ) -> Expression {
         if !is_subexpression {
-            match &*expression {
-                Expression::Return { span: s, .. } => {
-                    self.sink
-                        .push(diagnostics::infer::control_flow_in_expression("return", *s));
-                }
-                Expression::Break { span: s, .. } => {
-                    self.sink
-                        .push(diagnostics::infer::control_flow_in_expression("break", *s));
-                }
-                Expression::Continue { span: s, .. } => {
-                    self.sink
-                        .push(diagnostics::infer::control_flow_in_expression(
-                            "continue", *s,
-                        ));
-                }
-                _ => {}
-            }
+            self.check_jump_in_expression(&expression);
         }
 
         let new_expression = self.infer_expression_kind(*expression, expected_ty, is_subexpression);
@@ -232,7 +215,8 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn enum_of_variant(&self, store: &Store, value: &str) -> Option<EcoString> {
+    pub(crate) fn enum_of_variant(&self, value: &str) -> Option<EcoString> {
+        let store = self.store;
         let (type_part, variant_name) = value.rsplit_once('.')?;
         let qualified = self.lookup_qualified_name(store, type_part)?;
         store

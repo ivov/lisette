@@ -4057,6 +4057,19 @@ fn test() {
 }
 
 #[test]
+fn infer_struct_pattern_names_go_variable() {
+    let input = r#"
+import "go:image"
+
+fn test(p: image.Point) -> int {
+  let image.ZP { X, Y } = p
+  X + Y
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_propagate_in_function_returning_unit() {
     let input = r#"
 fn test() {
@@ -5456,6 +5469,17 @@ fn infer_range_index_on_non_slice() {
     let input = r#"
 fn test(m: Map<string, int>) {
   m[0..3]
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_task_in_range_index_on_non_slice() {
+    let input = r#"
+fn f() {}
+fn test(m: Map<int, int>) {
+  m[(task f())..]
 }
 "#;
     assert_infer_error_snapshot!(input);

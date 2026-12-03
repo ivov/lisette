@@ -14,15 +14,6 @@ pub(super) enum UninferredKind {
     Value,
 }
 
-fn collect_all_variables(ty: &Type, variables: &mut Vec<TypeVarId>) {
-    if let Type::Var { id, .. } = ty {
-        variables.push(*id);
-    }
-    for child in ty.children() {
-        collect_all_variables(child, variables);
-    }
-}
-
 pub(super) fn has_unhinted_variable_or_uninferred(ty: &Type) -> bool {
     matches!(ty, Type::Var { hint: None, .. } | Type::Uninferred)
         || ty
@@ -43,7 +34,7 @@ impl ValueUseChecker<'_> {
             return;
         }
         let mut variables = Vec::new();
-        collect_all_variables(ty, &mut variables);
+        ty.collect_variables(&mut variables);
         if !variables.is_empty() {
             self.uninferred.push(Uninferred {
                 span,

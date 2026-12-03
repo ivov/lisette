@@ -3,13 +3,12 @@ mod redundant_import_alias;
 mod reference_graph;
 mod reference_walk;
 
-use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 use std::sync::Arc;
 
 use crate::inspect::UnusedItemReporting;
 use crate::inspect::lints::span_edit::statement_deletion;
-use crate::model::PARALLEL_THRESHOLD;
+use crate::model::map_above_threshold;
 use crate::model::store::Store;
 use crate::settle::freeze::FrozenFacts;
 use diagnostics::LisetteDiagnostic;
@@ -26,7 +25,7 @@ use redundant_import_alias::check_redundant_aliases;
 use reference_graph::{
     EnumVariantId, ItemKind, MemberKind, PackageItemId, ReferenceGraph, RootStatus, StructFieldId,
 };
-use reference_walk::{AliasMap, starts_uppercase, walk_expression};
+use reference_walk::{AliasMap, walk_expression};
 use syntax::attributes;
 use syntax::attributes::SERIALIZATION_KEYS;
 
@@ -48,47 +47,27 @@ pub(crate) fn run(
         .collect();
     packages.sort_unstable_by(|a, b| a.id.cmp(&b.id));
 
-    let mut unused = UnusedImports::default();
-
-    if packages.len() < PARALLEL_THRESHOLD {
+    let outputs: Vec<_> = map_above_threshold(packages.len(), &packages, |package| {
         let sink = LocalSink::new();
-        for package in &packages {
-            check_package_lints(
-                package,
-                facts,
-                store,
-                unused_item_reporting,
-                &mut unused,
-                &sink,
-            );
-        }
-        return (sink.into_diagnostics(), unused);
-    }
+        let mut unused = UnusedImports::default();
+        check_package_lints(
+            package,
+            facts,
+            store,
+            unused_item_reporting,
+            &mut unused,
+            &sink,
+        );
+        (sink, unused)
+    });
 
-    type WorkerOutput = (LocalSink, UnusedImports);
-    let outputs: Vec<WorkerOutput> = packages
-        .par_iter()
-        .map(|package| {
-            let local_sink = LocalSink::new();
-            let mut local_unused = UnusedImports::default();
-            check_package_lints(
-                package,
-                facts,
-                store,
-                unused_item_reporting,
-                &mut local_unused,
-                &local_sink,
-            );
-            (local_sink, local_unused)
-        })
-        .collect();
-
-    let mut worker_sinks = Vec::with_capacity(outputs.len());
-    for (worker_sink, worker_unused) in outputs {
-        worker_sinks.push(worker_sink);
-        unused.merge(worker_unused);
+    let mut diagnostics = Vec::new();
+    let mut unused = UnusedImports::default();
+    for (sink, package_unused) in outputs {
+        diagnostics.extend(sink.into_diagnostics());
+        unused.merge(package_unused);
     }
-    (LocalSink::merge(worker_sinks), unused)
+    (diagnostics, unused)
 }
 
 fn check_package_lints(
@@ -395,7 +374,7 @@ fn function_root_status(
 
 fn method_root_status(name: &str, visibility: Visibility) -> RootStatus {
     if visibility == Visibility::Public
-        || starts_uppercase(name)
+        || name.starts_with(char::is_uppercase)
         || matches!(name, "string" | "goString" | "error")
     {
         RootStatus::Root

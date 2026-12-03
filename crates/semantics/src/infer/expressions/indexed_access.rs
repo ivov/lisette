@@ -205,12 +205,18 @@ impl InferCtx<'_> {
         let element_ty = self.new_type_var();
 
         let (expected_index_ty, expected_collection_ty) = match collection_kind {
-            CollectionKind::Slice => (Type::int(), self.declarer().type_slice(element_ty.clone())),
+            CollectionKind::Slice => (
+                Type::int(),
+                Type::compound(CompoundKind::Slice, vec![element_ty.clone()]),
+            ),
             CollectionKind::Array => {
                 let len = collection_ty.array_len().unwrap_or(0);
                 (
                     Type::int(),
-                    self.declarer().type_array(len, element_ty.clone()),
+                    Type::Array {
+                        length: len,
+                        element: Box::new(element_ty.clone()),
+                    },
                 )
             }
             CollectionKind::Map => {
@@ -225,7 +231,7 @@ impl InferCtx<'_> {
                 let key_ty = &type_params[0];
                 (
                     key_ty.clone(),
-                    self.declarer().type_map(key_ty.clone(), element_ty.clone()),
+                    Type::compound(CompoundKind::Map, vec![key_ty.clone(), element_ty.clone()]),
                 )
             }
             CollectionKind::String => {
@@ -375,7 +381,7 @@ impl InferCtx<'_> {
         error_ty: Type,
         span: Span,
     ) -> Expression {
-        let index = self.infer_range_bounds_only(range);
+        let index = self.infer_slice_range_bounds(range);
         let operands = IndexedOperands {
             collection,
             index,
@@ -385,74 +391,25 @@ impl InferCtx<'_> {
     }
 
     fn infer_slice_range_bounds(&mut self, range: Box<Expression>) -> Expression {
-        let store = self.store;
-        match *range {
-            Expression::Range {
-                start,
-                end,
-                inclusive,
-                span: range_span,
-                ..
-            } => {
-                let int_ty = Type::int();
-
-                let (new_start, new_end) = self.with_value_context(|s| {
-                    let start =
-                        start.map(|expression| Box::new(s.infer_expression(*expression, &int_ty)));
-                    let end =
-                        end.map(|expression| Box::new(s.infer_expression(*expression, &int_ty)));
-                    (start, end)
-                });
-
-                let range_ty = match (&new_start, &new_end) {
-                    (Some(_), Some(_)) if inclusive => {
-                        self.declarer().type_range_inclusive(store, int_ty)
-                    }
-                    (Some(_), Some(_)) => self.declarer().type_range(store, int_ty),
-                    (Some(_), None) => self.declarer().type_range_from(store, int_ty),
-                    (None, Some(_)) if inclusive => {
-                        self.declarer().type_range_to_inclusive(store, int_ty)
-                    }
-                    (None, Some(_)) => self.declarer().type_range_to(store, int_ty),
-                    (None, None) => self.new_type_var(),
-                };
-
-                Expression::Range {
-                    id: self.fresh_expression_id(),
-                    start: new_start,
-                    end: new_end,
-                    inclusive,
-                    ty: range_ty,
-                    span: range_span,
-                }
-            }
-            _ => unreachable!("infer_slice_range_access called with non-range expression"),
-        }
-    }
-
-    fn infer_range_bounds_only(&mut self, range: Box<Expression>) -> Expression {
-        match *range {
-            Expression::Range {
-                start,
-                end,
-                inclusive,
-                span,
-                ..
-            } => {
-                let int_ty = Type::int();
-                let new_start = start.map(|s| Box::new(self.infer_expression(*s, &int_ty)));
-                let new_end = end.map(|e| Box::new(self.infer_expression(*e, &int_ty)));
-
-                Expression::Range {
-                    id: self.fresh_expression_id(),
-                    start: new_start,
-                    end: new_end,
-                    inclusive,
-                    ty: self.new_type_var(),
-                    span,
-                }
-            }
-            other => other,
+        let Expression::Range {
+            start,
+            end,
+            inclusive,
+            span,
+            ..
+        } = *range
+        else {
+            unreachable!("infer_slice_range_bounds called with non-range expression");
+        };
+        let (start, end, range_ty) = self.infer_range_bounds(start, end, inclusive, &Type::int());
+        let range_ty = range_ty.unwrap_or_else(|| self.new_type_var());
+        Expression::Range {
+            id: self.fresh_expression_id(),
+            start,
+            end,
+            inclusive,
+            ty: range_ty,
+            span,
         }
     }
 }

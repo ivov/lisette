@@ -11,14 +11,8 @@ pub(super) fn go_method_hashes(
     dependencies: &DependencyGraph,
     package_ids: &[&str],
 ) -> FxHashMap<String, GoMethodHashes> {
-    let mut reachable: FxHashSet<&str> = FxHashSet::default();
-    let mut to_walk: Vec<&str> = package_ids.to_vec();
-    to_walk.push(PRELUDE_PACKAGE_ID);
-    while let Some(id) = to_walk.pop() {
-        if reachable.insert(id) {
-            to_walk.extend(dependencies.dependencies(id).map(PackageId::as_str));
-        }
-    }
+    let reachable =
+        dependencies.reachable_from(package_ids.iter().copied().chain([PRELUDE_PACKAGE_ID]));
     let policy = store.go_method_policy();
     let own = reachable
         .into_par_iter()
@@ -91,18 +85,12 @@ fn reachable_go_method_hashes(
     package_ids
         .iter()
         .map(|package_id| {
-            let mut reachable = FxHashSet::default();
-            let mut to_walk = vec![package_id.to_string(), PRELUDE_PACKAGE_ID.to_string()];
-            while let Some(id) = to_walk.pop() {
-                if reachable.insert(id.clone()) {
-                    to_walk.extend(dependencies.dependencies(&id).map(ToString::to_string));
-                }
-            }
+            let reachable = dependencies.reachable_from([*package_id, PRELUDE_PACKAGE_ID]);
             let relevant = policy.for_definitions(
                 store
                     .packages()
                     .iter()
-                    .filter(|(id, _)| reachable.contains(*id))
+                    .filter(|(id, _)| reachable.contains(id.as_str()))
                     .flat_map(|(_, package)| package.definitions.iter()),
             );
             (package_id.to_string(), policy_hashes(&relevant))

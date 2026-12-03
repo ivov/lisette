@@ -1,7 +1,6 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::struct_call::fields::index_by_name;
 use crate::infer::expressions::struct_call::{LiteralFields, LiteralTarget, StructLiteral};
-use crate::model::store::Store;
 use crate::task::EnvResolve;
 use syntax::ast::{EnumFieldDefinition, Expression, StructSpread};
 use syntax::program::{AliasKind, Definition, DefinitionBody};
@@ -15,11 +14,8 @@ pub(super) struct ResolvedVariant {
 }
 
 impl InferCtx<'_> {
-    pub(super) fn as_alias_variant(
-        &mut self,
-        store: &Store,
-        name: &str,
-    ) -> Option<ResolvedVariant> {
+    pub(super) fn as_alias_variant(&mut self, name: &str) -> Option<ResolvedVariant> {
+        let store = self.store;
         let (type_part, variant_name) = name.rsplit_once('.')?;
         let qualified_name = self.lookup_qualified_name(store, type_part)?;
         let Definition {
@@ -70,7 +66,8 @@ impl InferCtx<'_> {
         })
     }
 
-    pub(super) fn as_variant(&mut self, store: &Store, name: &str) -> Option<ResolvedVariant> {
+    pub(super) fn as_variant(&mut self, name: &str) -> Option<ResolvedVariant> {
+        let store = self.store;
         let ty = self.lookup_type(store, name)?;
         let (value_constructor_type, map) = self.instantiate(&ty);
 

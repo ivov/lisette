@@ -4,7 +4,7 @@ use semantics::promoted_members;
 use syntax::ast::{Expression, IdentifierResolution};
 use syntax::attributes::{AttributeInfo, AttributeTarget, attributes_for};
 use syntax::lex::{Lexer, Token, TokenKind as Tk};
-use syntax::program::{DefinitionBody, PRELUDE_PACKAGE_ID, PRELUDE_PREFIX};
+use syntax::program::{DefinitionBody, PRELUDE_PACKAGE_ID, method_lookup_key};
 use syntax::types::Type;
 use syntax::types::TypeList;
 
@@ -446,12 +446,10 @@ fn alias_target(type_id: &str, snapshot: &AnalysisSnapshot) -> Option<String> {
         return None;
     }
     let target = types::unalias(&def.ty, |id| snapshot.definitions().get(id));
-    let target = match target {
-        Type::Nominal { id, .. } => id.to_string(),
-        Type::Simple(kind) => format!("{PRELUDE_PREFIX}{}", kind.leaf_name()),
-        Type::Compound { kind, .. } => format!("{PRELUDE_PREFIX}{}", kind.leaf_name()),
-        _ => return None,
-    };
+    if matches!(target, Type::Array { .. }) {
+        return None;
+    }
+    let target = method_lookup_key(&target)?.to_string();
     (target != type_id).then_some(target)
 }
 

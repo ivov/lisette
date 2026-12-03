@@ -1,3 +1,4 @@
+use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
 use syntax::types::{Type, unqualified_name};
@@ -5,31 +6,15 @@ use syntax::types::{Type, unqualified_name};
 use crate::inspect::is_trivial_expression;
 use crate::model::store::Store;
 
-use super::helpers::is_catch_all;
+use super::helpers::{is_catch_all, unguarded_two_arm_match};
 
-pub(crate) fn check_match_as_if_let(expression: &Expression, state: &FileVisitState) {
-    let Expression::Match {
-        subject,
-        arms,
-        span,
-        ..
-    } = expression
-    else {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Some((subject, first, second, span)) = unguarded_two_arm_match(expression) else {
         return;
     };
 
-    if arms.len() != 2 {
-        return;
-    }
-
     let match_keyword_span = Span::new(span.file_id, span.byte_offset, 5);
     if state.is_claimed(ClaimKind::CollapsibleMatch, &match_keyword_span) {
-        return;
-    }
-
-    let (first, second) = (&arms[0], &arms[1]);
-
-    if first.has_guard() || second.has_guard() {
         return;
     }
 
@@ -48,10 +33,7 @@ pub(crate) fn check_match_as_if_let(expression: &Expression, state: &FileVisitSt
     }
 
     let pattern_span = matched_arm.pattern.get_span();
-    let Some(pattern_text) = state
-        .source()
-        .get(pattern_span.byte_offset as usize..pattern_span.end() as usize)
-    else {
+    let Some(pattern_text) = span_text(state.source(), pattern_span) else {
         return;
     };
 

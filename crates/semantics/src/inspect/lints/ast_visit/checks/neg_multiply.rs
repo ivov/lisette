@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression, UnaryOperator};
 
 use super::helpers::{expression_text, signed_integer_literal};
 
-pub(crate) fn check_neg_multiply(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator: BinaryOperator::Multiplication,
         left,
@@ -60,9 +60,6 @@ pub(crate) fn check_neg_multiply(expression: &Expression, state: &FileVisitState
 
     let replacement = format!("-{text}");
     state.sink.push(
-        diagnostics::lint::neg_multiply(span, text).with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement.clone()),
-        )),
+        diagnostics::lint::neg_multiply(span, text).with_fix(Fix::replace_with(*span, replacement)),
     );
 }

@@ -1,11 +1,14 @@
-use crate::inspect::comparison::{RangeLimit, fitting_integer_literal_comparison, tighter_limit};
+use crate::inspect::comparison::{
+    ComparisonConstraint, RangeLimit, comparison_constraint, fitting_integer_literal_comparison,
+    tighter_limit,
+};
 use crate::inspect::equivalence::is_repeatable;
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::expressions_equivalent;
 
-pub(crate) fn check_redundant_comparison(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,
@@ -51,44 +54,18 @@ pub(crate) fn check_redundant_comparison(expression: &Expression, state: &FileVi
         .push(diagnostics::lint::redundant_comparison(&redundant_span));
 }
 
-#[derive(Clone, Copy)]
-struct Interval {
-    low: Option<RangeLimit>,
-    high: Option<RangeLimit>,
-}
+type Interval = (Option<RangeLimit>, Option<RangeLimit>);
 
 fn comparison_interval(expression: &Expression) -> Option<(&Expression, Interval)> {
-    use BinaryOperator::*;
-    let (operand, operator, limit) = fitting_integer_literal_comparison(expression)?;
-
-    let interval = match operator {
-        LessThan => Interval {
-            low: None,
-            high: Some(RangeLimit::new(limit, false)),
-        },
-        LessThanOrEqual => Interval {
-            low: None,
-            high: Some(RangeLimit::new(limit, true)),
-        },
-        GreaterThan => Interval {
-            low: Some(RangeLimit::new(limit, false)),
-            high: None,
-        },
-        GreaterThanOrEqual => Interval {
-            low: Some(RangeLimit::new(limit, true)),
-            high: None,
-        },
-        Equal => Interval {
-            low: Some(RangeLimit::new(limit, true)),
-            high: Some(RangeLimit::new(limit, true)),
-        },
-        _ => return None,
+    let (operand, operator, literal) = fitting_integer_literal_comparison(expression)?;
+    let ComparisonConstraint::Bounded { low, high } = comparison_constraint(operator, literal)?
+    else {
+        return None;
     };
-
-    Some((operand, interval))
+    Some((operand, (low, high)))
 }
 
-fn is_subset(inner: Interval, outer: Interval) -> bool {
-    tighter_limit(inner.low, outer.low, |x, y| x > y) == inner.low
-        && tighter_limit(inner.high, outer.high, |x, y| x < y) == inner.high
+fn is_subset((inner_low, inner_high): Interval, (outer_low, outer_high): Interval) -> bool {
+    tighter_limit(inner_low, outer_low, |x, y| x > y) == inner_low
+        && tighter_limit(inner_high, outer_high, |x, y| x < y) == inner_high
 }

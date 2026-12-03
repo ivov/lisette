@@ -1,9 +1,9 @@
 use super::helpers::{expression_text, is_one_literal, method_call};
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{Expression, UnaryOperator};
 
-pub(crate) fn check_manual_replace_all(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((namespace, [input, old, new, count], span)) = method_call(expression, "Replace")
     else {
         return;
@@ -30,10 +30,7 @@ pub(crate) fn check_manual_replace_all(expression: &Expression, state: &FileVisi
 
     state.sink.push(
         diagnostics::lint::manual_replace_all(span, namespace_text, input_text, old_text, new_text)
-            .with_fix(Fix::new(
-                format!("Replace with `{replacement}`"),
-                Edit::replacement(*span, replacement.clone()),
-            )),
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }
 

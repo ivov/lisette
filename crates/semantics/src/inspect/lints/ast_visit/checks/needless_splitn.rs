@@ -1,9 +1,9 @@
 use super::helpers::{expression_text, signed_integer_literal};
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::Expression;
 
-pub(crate) fn check_needless_splitn(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
         expression: callee,
         args,
@@ -54,9 +54,6 @@ pub(crate) fn check_needless_splitn(expression: &Expression, state: &FileVisitSt
     let replacement = format!("{namespace_text}.{replacement_method}({subject_text}, {sep_text})");
     state.sink.push(
         diagnostics::lint::needless_splitn(span, member.as_str(), &original, &replacement)
-            .with_fix(Fix::new(
-                format!("Replace with `{replacement}`"),
-                Edit::replacement(*span, replacement.clone()),
-            )),
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }

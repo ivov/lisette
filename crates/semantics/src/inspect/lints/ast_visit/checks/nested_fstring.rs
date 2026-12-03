@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 
-pub(crate) fn check_nested_fstring(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Literal {
         literal: Literal::FormatString(parts),
         ..

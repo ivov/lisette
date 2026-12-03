@@ -2,18 +2,10 @@ use diagnostics::LocalSink;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 use syntax::types::Type;
 
-use crate::inspect::walk::walk_ast;
+use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
 
-pub(crate) fn run(items: &[Expression], store: &Store, sink: &LocalSink) {
-    walk_ast(
-        items,
-        &mut |expression, _| check_format_string(expression, store, sink),
-        &mut |_, _| {},
-    );
-}
-
-fn check_format_string(expression: &Expression, store: &Store, sink: &LocalSink) {
+pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     if let Expression::Literal {
         literal: Literal::FormatString(parts),
         ..
@@ -21,7 +13,7 @@ fn check_format_string(expression: &Expression, store: &Store, sink: &LocalSink)
     {
         for part in parts {
             if let FormatStringPart::Expression(interpolated) = part {
-                check_interpolation(interpolated, store, sink);
+                check_interpolation(interpolated, state.store, state.sink);
             }
         }
     }

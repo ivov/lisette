@@ -3,7 +3,7 @@ use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{expression_text, expressions_equivalent, is_repeatable};
 
-pub(crate) fn check_duplicate_logical_operand(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,

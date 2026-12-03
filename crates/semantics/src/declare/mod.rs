@@ -1,5 +1,6 @@
 mod attributes;
 mod builtins;
+pub(crate) use builtins::prelude_type;
 pub(super) mod const_cycles;
 mod convert;
 pub(crate) use convert::VarArgsPosition;
@@ -23,7 +24,10 @@ use attributes::*;
 use rustc_hash::FxHashMap;
 use std::mem;
 use std::ops::{Deref, DerefMut};
-use type_schemes::{enum_variant_constructor_type, wrap_with_impl_generics};
+pub(crate) use type_schemes::forall_over_generics;
+use type_schemes::{
+    enum_variant_constructor_type, insert_synthesized_method, wrap_with_impl_generics,
+};
 
 use crate::declare::go_imports::{GoImportSite, report_unless_found};
 use syntax::ast::{
@@ -61,38 +65,6 @@ pub(super) struct PredeclaredPackage {
 
 pub struct Declarer<'a> {
     state: &'a mut TaskState,
-}
-
-impl<'a> Declarer<'a> {
-    pub fn new(state: &'a mut TaskState) -> Self {
-        Self { state }
-    }
-
-    fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.scopes.push();
-        let result = f(self);
-        self.scopes.pop();
-        result
-    }
-
-    fn with_file_context_mut<T>(
-        &mut self,
-        store: &mut Store,
-        context: FileContext<'_>,
-        f: impl FnOnce(&mut Self, &mut Store) -> T,
-    ) -> T {
-        let saved = self.enter_file_context(&*store, context);
-        let result = f(self, store);
-        self.exit_file_context(saved);
-        result
-    }
-
-    fn without_diagnostics<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let diagnostics_before = self.sink.checkpoint();
-        let result = f(self);
-        self.sink.rollback(diagnostics_before);
-        result
-    }
 }
 
 impl Deref for Declarer<'_> {
@@ -190,7 +162,37 @@ pub struct DeclaredPackage {
     pub(super) files: Vec<DeclarationFile>,
 }
 
-impl Declarer<'_> {
+impl<'a> Declarer<'a> {
+    pub fn new(state: &'a mut TaskState) -> Self {
+        Self { state }
+    }
+
+    fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.scopes.push();
+        let result = f(self);
+        self.scopes.pop();
+        result
+    }
+
+    fn with_file_context_mut<T>(
+        &mut self,
+        store: &mut Store,
+        context: FileContext<'_>,
+        f: impl FnOnce(&mut Self, &mut Store) -> T,
+    ) -> T {
+        let saved = self.enter_file_context(&*store, context);
+        let result = f(self, store);
+        self.exit_file_context(saved);
+        result
+    }
+
+    fn without_diagnostics<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let diagnostics_before = self.sink.checkpoint();
+        let result = f(self);
+        self.sink.rollback(diagnostics_before);
+        result
+    }
+
     fn declare_items(&mut self, store: &mut Store, package: &mut PredeclaredPackage) {
         package.for_each_file(self, store, |this, store, items| {
             this.declare_constants(store, items);
@@ -299,6 +301,14 @@ impl Declarer<'_> {
 
         self.collect_package_tests(store, &id, &files);
         DeclaredPackage { id, files }
+    }
+}
+
+fn declared_visibility(syntactic: SyntacticVisibility, in_typedef_file: bool) -> Visibility {
+    if syntactic == SyntacticVisibility::Public || in_typedef_file {
+        Visibility::Public
+    } else {
+        Visibility::Private
     }
 }
 

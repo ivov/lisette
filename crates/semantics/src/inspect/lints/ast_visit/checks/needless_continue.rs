@@ -3,7 +3,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Span};
 
-pub(crate) fn check_needless_continue(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let (Expression::Loop { body, .. }
     | Expression::While { body, .. }
     | Expression::WhileLet { body, .. }

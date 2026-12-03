@@ -105,21 +105,15 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn check_return_in_try_block(&mut self, span: Span) {
+    pub(crate) fn check_return_in_block(&mut self, span: Span) {
         if self.scopes.lookup_try_block_context().is_some() {
             self.sink
                 .push(diagnostics::infer::return_in_try_block(span));
         }
-    }
-
-    pub(crate) fn check_return_in_recover_block(&mut self, span: Span) {
         if self.scopes.lookup_recover_block_context().is_some() {
             self.sink
                 .push(diagnostics::infer::return_in_recover_block(span));
         }
-    }
-
-    pub(crate) fn check_return_in_defer_block(&mut self, span: Span) {
         if self.is_inside_defer_block() {
             self.sink
                 .push(diagnostics::infer::return_in_defer_block(span));

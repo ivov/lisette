@@ -6,7 +6,7 @@ use crate::inspect::walk::FileVisitState;
 
 use super::helpers::{is_zero_literal, swap_comparison_sides};
 
-pub(crate) fn check_non_negative_comparison(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,
@@ -19,10 +19,7 @@ pub(crate) fn check_non_negative_comparison(expression: &Expression, state: &Fil
     };
 
     use BinaryOperator::*;
-    if !matches!(
-        operator,
-        Equal | NotEqual | LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual
-    ) {
+    if !operator.is_comparison() {
         return;
     }
 

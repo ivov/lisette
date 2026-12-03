@@ -42,27 +42,23 @@ impl InferCtx<'_> {
                     "return", span,
                 ));
         }
-        self.check_return_in_try_block(span);
-        self.check_return_in_recover_block(span);
-        self.check_return_in_defer_block(span);
-        match &*expression {
-            Expression::Break { span: s, .. } => {
-                self.sink
-                    .push(diagnostics::infer::control_flow_in_expression("break", *s));
-            }
-            Expression::Continue { span: s, .. } => {
-                self.sink
-                    .push(diagnostics::infer::control_flow_in_expression(
-                        "continue", *s,
-                    ));
-            }
-            Expression::Return { span: s, .. } => {
-                self.sink
-                    .push(diagnostics::infer::control_flow_in_expression("return", *s));
-            }
-            _ => {}
-        }
+        self.check_return_in_block(span);
+        self.check_jump_in_expression(&expression);
         self.infer_return(expression, span)
+    }
+
+    pub(super) fn check_jump_in_expression(&mut self, expression: &Expression) {
+        let keyword = match expression {
+            Expression::Return { .. } => "return",
+            Expression::Break { .. } => "break",
+            Expression::Continue { .. } => "continue",
+            _ => return,
+        };
+        self.sink
+            .push(diagnostics::infer::control_flow_in_expression(
+                keyword,
+                expression.get_span(),
+            ));
     }
 
     fn infer_return(&mut self, expression: Box<Expression>, span: Span) -> Expression {

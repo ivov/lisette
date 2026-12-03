@@ -1,5 +1,6 @@
 use rustc_hash::FxHashSet;
 
+use crate::inspect::lints::span_edit::span_text;
 use crate::model::store::Store;
 use crate::settle::freeze::FrozenFacts;
 use diagnostics::LisetteDiagnostic;
@@ -50,7 +51,7 @@ fn mut_keyword_deletion(store: &Store, name: Span) -> Option<Span> {
 
 fn fstring_inner(store: &Store, span: Span) -> Option<&str> {
     let source = &store.get_file(span.file_id)?.source;
-    let text = source.get(span.byte_offset as usize..span.end() as usize)?;
+    let text = span_text(source, span)?;
     let inner = text.strip_prefix("f\"")?.strip_suffix('"')?.trim();
     Some(inner.strip_prefix('{')?.strip_suffix('}')?.trim())
 }
@@ -272,10 +273,7 @@ fn collect_expression_only_fstrings(
             } else {
                 inner.to_string()
             };
-            diagnostic = diagnostic.with_fix(Fix::new(
-                format!("Replace with `{replacement}`"),
-                Edit::replacement(fact.span, replacement),
-            ));
+            diagnostic = diagnostic.with_fix(Fix::replace_with(fact.span, replacement));
         }
         out.push(diagnostic);
     }

@@ -42,7 +42,8 @@ impl Declarer<'_> {
 
         for (generic, bounds) in impl_generics.iter().zip(&bounds_by_position) {
             for bound in bounds {
-                self.put_parameter_bound_in_scope(&generic.name, bound.clone());
+                self.scopes
+                    .insert_parameter_bound(&generic.name, bound.clone());
             }
         }
         bounds_by_position

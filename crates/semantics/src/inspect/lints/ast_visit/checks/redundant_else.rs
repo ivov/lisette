@@ -3,7 +3,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Pattern, Span};
 
-pub(crate) fn check_redundant_else(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Block { items, .. } = expression else {
         return;
     };

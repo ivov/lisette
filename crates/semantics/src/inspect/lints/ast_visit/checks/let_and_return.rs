@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{Expression, Pattern};
 
 use super::helpers::expression_text;
 
-pub(crate) fn check_let_and_return(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Block { items, .. } = expression else {
         return;
     };
@@ -51,10 +51,7 @@ pub(crate) fn check_let_and_return(expression: &Expression, state: &FileVisitSta
     let mut diagnostic = diagnostics::lint::let_and_return(span);
     if let Some(value_text) = expression_text(state.source(), bound_value) {
         let edit_span = span.merge(tail.get_span());
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{value_text}`"),
-            Edit::replacement(edit_span, value_text.to_string()),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(edit_span, value_text));
     }
     state.sink.push(diagnostic);
 }

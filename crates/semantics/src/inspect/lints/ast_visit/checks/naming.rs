@@ -6,7 +6,7 @@ use syntax::casing::{is_snake_case, to_pascal_case, to_snake_case};
 
 use super::helpers::first_param_is_self;
 
-pub(crate) fn check_expression_naming<'a>(
+pub(crate) fn check_expression<'a>(
     expression: &Expression,
     state: &FileVisitState<'a>,
     role: FunctionRole<'a>,
@@ -127,7 +127,7 @@ fn check_type_declaration_names(
     }
 }
 
-pub(crate) fn check_pattern_naming(pattern: &Pattern, state: &FileVisitState, role: PatternRole) {
+pub(crate) fn check_pattern(pattern: &Pattern, state: &FileVisitState, role: PatternRole) {
     if state.is_typedef_file() {
         return;
     }
@@ -183,7 +183,7 @@ fn is_exempt_from_snake_case(
     if is_public {
         to_pascal_case(&to_snake_case(name)) != to_pascal_case(name)
     } else {
-        name.chars().next().is_some_and(char::is_uppercase)
+        name.starts_with(char::is_uppercase)
     }
 }
 

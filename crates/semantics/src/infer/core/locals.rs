@@ -69,16 +69,12 @@ impl InferCtx<'_> {
             return;
         }
 
-        let const_ty = self.without_diagnostics(|this| {
-            if let Some(annotation) = annotation {
-                this.declarer().convert_to_type(store, annotation, span)
-            } else {
-                expression
-                    .value()
-                    .and_then(|value| this.type_from_literal_expression(value))
-                    .unwrap_or_else(|| this.new_type_var())
-            }
-        });
+        let const_ty = self.declarer().declared_const_type(
+            store,
+            annotation.as_ref(),
+            expression.value(),
+            span,
+        );
 
         let id = self.facts.add_binding(
             identifier.to_string(),

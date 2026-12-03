@@ -135,7 +135,7 @@ impl InferCtx<'_> {
             direct
         } else {
             let resolved_id = self.nongeneric_alias_target(&qualified_root)?;
-            if self.is_enum_variant_of(&resolved_id, member) {
+            if store.variant_of(&resolved_id, member).is_some() {
                 return None;
             }
             let short_name = unqualified_name(&resolved_id);
@@ -184,15 +184,5 @@ impl InferCtx<'_> {
             }
             _ => None,
         }
-    }
-
-    fn is_enum_variant_of(&self, type_id: &str, member: &str) -> bool {
-        let store = self.store;
-        store
-            .get_definition(type_id)
-            .is_some_and(|definition| match &definition.body {
-                DefinitionBody::Enum { variants, .. } => variants.contains_name(member),
-                _ => false,
-            })
     }
 }

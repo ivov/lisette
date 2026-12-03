@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression, UnaryOperator};
 
 use super::helpers::expression_text;
 
-pub(crate) fn check_negated_equality(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Unary {
         operator: UnaryOperator::Not,
         expression: operand,
@@ -38,10 +38,7 @@ pub(crate) fn check_negated_equality(expression: &Expression, state: &FileVisitS
         expression_text(state.source(), right),
     ) {
         let replacement = format!("{lhs} {flipped} {rhs}");
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
     }
 
     state.sink.push(diagnostic);

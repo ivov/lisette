@@ -1,5 +1,5 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::Expression;
 
 use super::helpers::{
@@ -7,7 +7,7 @@ use super::helpers::{
     reads_as_method_call, unary_lambda, wrapped_single_arg,
 };
 
-pub(crate) fn check_bind_instead_of_map(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((receiver, args, span)) = method_call(expression, "and_then") else {
         return;
     };
@@ -51,10 +51,7 @@ pub(crate) fn check_bind_instead_of_map(expression: &Expression, state: &FileVis
             "{}.map(|{param}| {wrapped_text})",
             as_tight_operand(receiver_text, receiver)
         );
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

@@ -1,9 +1,9 @@
 use super::helpers::{as_tight_operand, expression_text, method_call};
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{Expression, Literal};
 
-pub(crate) fn check_redundant_sprintf(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((namespace, [format, value], span)) = method_call(expression, "Sprintf") else {
         return;
     };
@@ -40,9 +40,7 @@ pub(crate) fn check_redundant_sprintf(expression: &Expression, state: &FileVisit
 
     let replacement = as_tight_operand(value_text, value);
     state.sink.push(
-        diagnostics::lint::redundant_sprintf(span, namespace_text, value_text).with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement),
-        )),
+        diagnostics::lint::redundant_sprintf(span, namespace_text, value_text)
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }

@@ -3,16 +3,17 @@ use rustc_hash::FxHashSet;
 use std::slice;
 use syntax::ast::{
     BinaryOperator, Binding, BindingId, Expression, FormatStringPart, IdentifierResolution,
-    Literal, Pattern, Span, UnaryOperator,
+    Literal, MatchArm, Pattern, Span, UnaryOperator,
 };
-use syntax::program::DefinitionBody;
+use syntax::program::{DefinitionBody, is_go_import};
 use syntax::types::{SimpleKind, Type, unqualified_name};
 
+use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::walk_ast;
 use crate::model::store::Store;
 
 pub(super) use crate::inspect::comparison::{
-    negated_operator_text, signed_integer_literal, swap_comparison_sides,
+    negated_comparison, signed_integer_literal, swap_comparison_sides,
 };
 pub(super) use crate::inspect::equivalence::{expressions_equivalent, is_repeatable};
 
@@ -207,12 +208,11 @@ fn literal_cannot_panic_or_mutate(literal: &Literal, store: &Store) -> bool {
 }
 
 pub(super) fn expression_text<'a>(source: &'a str, expression: &Expression) -> Option<&'a str> {
-    let span = expression.get_span();
-    source.get(span.byte_offset as usize..span.end() as usize)
+    span_text(source, expression.get_span())
 }
 
 pub(super) fn replacement_drops_comment(source: &str, span: Span, replacement: &str) -> bool {
-    let Some(original) = source.get(span.byte_offset as usize..span.end() as usize) else {
+    let Some(original) = span_text(source, span) else {
         return false;
     };
     original.matches("//").count() > replacement.matches("//").count()
@@ -366,6 +366,63 @@ pub(super) fn wraps_binding(body: &Expression, variant: &str, binding: &str) -> 
 pub(super) fn is_none_pattern(pattern: &Pattern) -> bool {
     matches!(pattern, Pattern::EnumVariant { identifier, fields, rest, .. }
         if unqualified_name(identifier) == "None" && fields.is_empty() && !*rest)
+}
+
+pub(super) fn two_arm_match(
+    expression: &Expression,
+) -> Option<(&Expression, &MatchArm, &MatchArm, &Span)> {
+    let Expression::Match {
+        subject,
+        arms,
+        span,
+        ..
+    } = expression
+    else {
+        return None;
+    };
+    let [first, second] = arms.as_slice() else {
+        return None;
+    };
+    Some((subject, first, second, span))
+}
+
+pub(super) fn unguarded_two_arm_match(
+    expression: &Expression,
+) -> Option<(&Expression, &MatchArm, &MatchArm, &Span)> {
+    two_arm_match(expression)
+        .filter(|(_, first, second, _)| !first.has_guard() && !second.has_guard())
+}
+
+pub(super) fn success_and_failure_variants(ty: &Type) -> Option<(&'static str, &'static str)> {
+    if ty.is_option() {
+        Some(("Some", "None"))
+    } else if ty.is_result() {
+        Some(("Ok", "Err"))
+    } else {
+        None
+    }
+}
+
+pub(super) fn failure_default<'a>(
+    arm: &'a MatchArm,
+    failure_variant: &str,
+) -> Option<&'a Expression> {
+    let Pattern::EnumVariant {
+        identifier, fields, ..
+    } = &arm.pattern
+    else {
+        return None;
+    };
+    (!arm.has_guard()
+        && unqualified_name(identifier) == failure_variant
+        && fields
+            .iter()
+            .all(|field| matches!(field, Pattern::WildCard { .. })))
+    .then(|| arm.expression.unwrap_parens())
+}
+
+pub(super) fn is_go_imported(ty: &Type) -> bool {
+    matches!(ty.strip_refs(), Type::Nominal { id, .. } if is_go_import(&id))
 }
 
 pub(super) fn enum_has_multiple_variants(ty: &Type, store: &Store) -> bool {

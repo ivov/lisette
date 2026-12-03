@@ -809,6 +809,32 @@ fn code(e: Event, o: Option<Event>) -> int {
 }
 
 #[test]
+fn rename_struct_through_type_alias_edits_literal_and_pattern() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(
+        TEST_URI,
+        "\
+struct Point { x: int }
+type P = Point
+fn main() {
+  let p = P { x: 1 }
+  let P { x } = p
+  let _ = x
+}",
+    );
+
+    let renamed_alias = edited_columns(client.rename(TEST_URI, 1, 5, "Q"));
+    assert_eq!(renamed_alias, vec![(1, 5), (3, 10), (4, 6)]);
+
+    let renamed_struct = edited_columns(client.rename(TEST_URI, 0, 7, "Spot"));
+    assert!(!renamed_struct.contains(&(3, 10)));
+    assert!(!renamed_struct.contains(&(4, 6)));
+
+    client.shutdown();
+}
+
+#[test]
 fn rename_from_later_or_pattern_alias_and_rest_binding() {
     let mut client = TestClient::new();
     client.initialize();

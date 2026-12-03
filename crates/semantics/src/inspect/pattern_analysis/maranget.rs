@@ -10,8 +10,7 @@ use super::normalized_pattern::{
     Constructor, NormalizedPattern, Row, TagId, TypeName, Union, UnionTable,
 };
 use super::pattern_matrix::{
-    HeadIndex, ScrutineeSignature, get_scrutinee_signature, specialize_by_constructor,
-    specialize_by_wildcard,
+    HeadIndex, ScrutineeSignature, get_scrutinee_signature, specialize_by_wildcard,
 };
 
 enum FirstColumnCase<'u> {
@@ -162,7 +161,9 @@ fn find_witnesses(rows: &[Row], unions: &UnionTable) -> Vec<Row> {
             }
             FirstColumnCase::AllConstructors { type_name, union } if union.len() == 1 => {
                 let Constructor { arity, tag_id } = &union[0];
-                rows = Cow::Owned(specialize_by_constructor(&rows, tag_id, *arity));
+                rows = Cow::Owned(
+                    HeadIndex::new(&rows).specialize_by_constructor(&rows, tag_id, *arity),
+                );
                 frames.push(WitnessFrame::Constructor {
                     type_name,
                     tag_id: tag_id.clone(),

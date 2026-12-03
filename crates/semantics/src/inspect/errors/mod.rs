@@ -37,7 +37,6 @@ mod unconstrained_type_param;
 
 use super::pattern_analysis;
 use diagnostics::{LisetteDiagnostic, LocalSink};
-use rayon::prelude::*;
 use syntax::program::{File, Package};
 
 use crate::inspect::walk::FileVisitState;
@@ -45,7 +44,7 @@ use crate::model::store::Store;
 use crate::settle::freeze::FrozenFacts;
 
 use super::{LintMode, sorted_source_files};
-use crate::model::PARALLEL_THRESHOLD;
+use crate::model::map_above_threshold;
 
 pub(crate) fn run_all(
     store: &Store,
@@ -53,7 +52,6 @@ pub(crate) fn run_all(
     lint_mode: LintMode,
 ) -> (Vec<LisetteDiagnostic>, Vec<LisetteDiagnostic>) {
     let sink = LocalSink::new();
-    let pattern_lint_sink = LocalSink::new();
 
     let mut package_ids: Vec<&str> = store.packages().keys().map(String::as_str).collect();
     package_ids.sort_unstable();
@@ -62,57 +60,31 @@ pub(crate) fn run_all(
     }
     instantiation_cycle::run(store, &sink);
 
-    let work = sorted_source_files(store);
-
     let pattern_error_spans = facts.pattern_error_spans();
-
-    if work.len() < PARALLEL_THRESHOLD {
+    let files = sorted_source_files(store);
+    let file_sinks: Vec<_> = map_above_threshold(files.len(), &files, |(package, file)| {
+        let local_sink = LocalSink::new();
+        let local_pattern_lint_sink = LocalSink::new();
         let mut pattern_ctx = pattern_analysis::PatternAnalysisContext::new(
             store,
             pattern_error_spans,
             facts.pattern_positions(),
-            &sink,
+            &local_sink,
             match lint_mode {
                 LintMode::Skip => None,
-                LintMode::Run => Some(&pattern_lint_sink),
+                LintMode::Run => Some(&local_pattern_lint_sink),
             },
         );
-        for (package, file) in &work {
-            run_file_checks(package, file, store, facts, &mut pattern_ctx);
-        }
-        return (
-            sink.into_diagnostics(),
-            pattern_lint_sink.into_diagnostics(),
-        );
-    }
-
-    let worker_sinks: Vec<(LocalSink, LocalSink)> = work
-        .par_iter()
-        .map(|(package, file)| {
-            let local_sink = LocalSink::new();
-            let local_pattern_lint_sink = LocalSink::new();
-            let mut pattern_ctx = pattern_analysis::PatternAnalysisContext::new(
-                store,
-                pattern_error_spans,
-                facts.pattern_positions(),
-                &local_sink,
-                match lint_mode {
-                    LintMode::Skip => None,
-                    LintMode::Run => Some(&local_pattern_lint_sink),
-                },
-            );
-            run_file_checks(package, file, store, facts, &mut pattern_ctx);
-            drop(pattern_ctx);
-            (local_sink, local_pattern_lint_sink)
-        })
-        .collect();
-
-    let (worker_sinks, worker_pattern_lint_sinks): (Vec<_>, Vec<_>) =
-        worker_sinks.into_iter().unzip();
+        run_file_checks(package, file, store, facts, &mut pattern_ctx);
+        drop(pattern_ctx);
+        (local_sink, local_pattern_lint_sink)
+    });
     let mut diagnostics = sink.into_diagnostics();
-    diagnostics.extend(LocalSink::merge(worker_sinks));
-    let mut pattern_lints = pattern_lint_sink.into_diagnostics();
-    pattern_lints.extend(LocalSink::merge(worker_pattern_lint_sinks));
+    let mut pattern_lints = Vec::new();
+    for (file_sink, pattern_lint_sink) in file_sinks {
+        diagnostics.extend(file_sink.into_diagnostics());
+        pattern_lints.extend(pattern_lint_sink.into_diagnostics());
+    }
     (diagnostics, pattern_lints)
 }
 
@@ -126,10 +98,8 @@ fn run_file_checks(
     let sink = pattern_ctx.sink();
     let mut state = FileVisitState::new(store, facts, package, file, sink);
     ast_visit::run(&file.items, &mut state);
-    interpolation_without_stringer::run(&file.items, store, sink);
 
     prelude_shadowing::run(&file.items, store, sink);
-    unconstrained_type_param::run(&file.items, sink);
     type_argument_constraints::run(&file.items, store, sink);
     native_value_usage::run(&file.items, &package.id, store, sink);
     json_non_serializable_field::run(&file.items, sink);

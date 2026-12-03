@@ -4,8 +4,8 @@ use syntax::EcoString;
 use syntax::ast::{Annotation, Binding, BindingKind, Expression, Pattern, Span};
 use syntax::types::{CompoundKind, FunctionParameter, Type};
 
-use crate::declare::VarArgsPosition;
 use crate::declare::test_functions::normalize_test_params;
+use crate::declare::{VarArgsPosition, forall_over_generics};
 use crate::infer::core::context::{InferCtx, UseContext};
 use crate::infer::rules::never::Nesting;
 
@@ -53,7 +53,7 @@ impl InferCtx<'_> {
             attributes,
             name,
             name_span,
-            generics,
+            mut generics,
             params,
             return_annotation,
             visibility,
@@ -72,9 +72,8 @@ impl InferCtx<'_> {
 
         let (generics, new_params, return_ty, base_fn_ty, new_body) = self.with_scope(|this| {
             this.put_type_parameters_in_scope(&generics);
-            let generics = this
-                .declarer()
-                .with_converted_generic_bounds(store, generics, &span);
+            this.declarer()
+                .convert_generic_bounds(store, &mut generics, &span);
             let bounds = resolved_generic_bounds(&generics);
 
             let resolved_expected = expected_ty.resolve_in(&this.env);
@@ -127,15 +126,9 @@ impl InferCtx<'_> {
             (generics, new_params, return_ty, base_fn_ty, new_body)
         });
 
-        let fn_ty = if generics.is_empty() {
-            base_fn_ty
-        } else {
-            let fn_forall_ty = Type::Forall {
-                vars: generics.iter().map(|g| g.name.clone()).collect(),
-                body: Box::new(base_fn_ty),
-            };
-            self.instantiate(&fn_forall_ty).0
-        };
+        let fn_ty = self
+            .instantiate(&forall_over_generics(&generics, base_fn_ty))
+            .0;
 
         self.unify(expected_ty, &fn_ty, &span);
 

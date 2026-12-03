@@ -1,7 +1,7 @@
 use crate::driver::ScannedFile;
 use crate::input::loader as semantics_loader;
 use crate::input::loader::Loader;
-use crate::model::PARALLEL_THRESHOLD;
+use crate::model::map_above_threshold;
 use crate::model::store::Store;
 use diagnostics::LocalSink;
 use rustc_hash::FxHashMap;
@@ -19,29 +19,14 @@ struct ScanJob {
 pub(super) fn batch_scan_packages(
     packages: &[PackageId],
     store: &mut Store,
-    loader: Option<&dyn Loader>,
+    loader: &dyn Loader,
     sink: &LocalSink,
     include_tests: bool,
     has_project_root: bool,
 ) -> FxHashMap<PackageId, Vec<ScannedFile>> {
-    let Some(loader) = loader else {
-        return FxHashMap::default();
-    };
-
     let to_read: Vec<&PackageId> = packages.iter().filter(|m| !store.has(m)).collect();
     let folders: Vec<(&PackageId, Vec<(String, semantics_loader::FileContent)>)> =
-        if to_read.len() < PARALLEL_THRESHOLD {
-            to_read
-                .into_iter()
-                .map(|m| (m, read_folder(loader, m)))
-                .collect()
-        } else {
-            use rayon::prelude::*;
-            to_read
-                .into_par_iter()
-                .map(|m| (m, read_folder(loader, m)))
-                .collect()
-        };
+        map_above_threshold(to_read.len(), to_read, |m| (m, read_folder(loader, m)));
 
     let mut jobs: Vec<ScanJob> = Vec::new();
     for (package_id, entries) in folders {
@@ -88,12 +73,8 @@ pub(super) fn batch_scan_packages(
         }
     }
 
-    let scanned: Vec<(PackageId, ScannedFile)> = if jobs.len() < PARALLEL_THRESHOLD {
-        jobs.into_iter().map(scan_file_imports).collect()
-    } else {
-        use rayon::prelude::*;
-        jobs.into_par_iter().map(scan_file_imports).collect()
-    };
+    let scanned: Vec<(PackageId, ScannedFile)> =
+        map_above_threshold(jobs.len(), jobs, scan_file_imports);
 
     let mut grouped: FxHashMap<PackageId, Vec<ScannedFile>> = FxHashMap::default();
     for (package_id, file) in scanned {

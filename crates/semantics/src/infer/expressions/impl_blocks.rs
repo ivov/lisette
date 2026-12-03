@@ -3,6 +3,7 @@ use syntax::ast::{Annotation, Expression, Generic, ParentInterface, Span};
 use syntax::program::Definition;
 use syntax::types::Type;
 
+use crate::declare::forall_over_generics;
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::patterns::clear_bindings;
 
@@ -12,15 +13,14 @@ impl InferCtx<'_> {
         annotation: Annotation,
         methods: Vec<Expression>,
         receiver_name: EcoString,
-        generics: Vec<Generic>,
+        mut generics: Vec<Generic>,
         span: Span,
     ) -> Expression {
         let store = self.store;
         let (generics, impl_ty, new_methods) = self.with_scope(|this| {
             this.put_type_parameters_in_scope(&generics);
-            let generics = this
-                .declarer()
-                .with_converted_generic_bounds(store, generics, &span);
+            this.declarer()
+                .convert_generic_bounds(store, &mut generics, &span);
 
             this.declarer()
                 .recover_undeclared_impl_type_parameters(&annotation);
@@ -47,13 +47,8 @@ impl InferCtx<'_> {
                     .and_then(Definition::constructor_type)
             {
                 ctor_ty
-            } else if generics.is_empty() {
-                impl_ty.clone()
             } else {
-                Type::Forall {
-                    vars: generics.iter().map(|g| g.name.clone()).collect(),
-                    body: Box::new(impl_ty.clone()),
-                }
+                forall_over_generics(&generics, impl_ty.clone())
             };
             this.scopes
                 .current_mut()
@@ -92,7 +87,7 @@ impl InferCtx<'_> {
             attributes,
             name,
             name_span,
-            generics,
+            mut generics,
             method_signatures,
             parents,
             visibility,
@@ -105,9 +100,8 @@ impl InferCtx<'_> {
 
         let (generics, new_method_signatures, new_parents) = self.with_scope(|this| {
             this.put_type_parameters_in_scope(&generics);
-            let generics = this
-                .declarer()
-                .with_converted_generic_bounds(store, generics, &span);
+            this.declarer()
+                .convert_generic_bounds(store, &mut generics, &span);
 
             let mut new_method_signatures: Vec<Expression> = this.with_temporary_bindings(|this| {
                 method_signatures
@@ -162,7 +156,7 @@ impl InferCtx<'_> {
         if parent_ty.is_error() {
             return;
         }
-        let (core, _) = self.store.peel_refs_and_aliases(parent_ty);
+        let core = self.store.receiver_shape(parent_ty);
         if self.store.is_interface(&core) {
             return;
         }

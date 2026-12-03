@@ -1,7 +1,7 @@
-use syntax::ast::{Expression, Pattern};
+use syntax::ast::Expression;
 
 use crate::inspect::walk::{
-    FileVisitState, FunctionRole, PatternRole, apply_expression_checks, walk_ast_with_checks,
+    FileVisitState, FunctionRole, apply_expression_checks, walk_ast_with_exit,
 };
 
 use super::{
@@ -9,15 +9,16 @@ use super::{
     constant_overflow, convert_nan_to_int, decimal_file_mode, division_by_zero,
     duplicate_binding_in_pattern, duplicate_map_keys, empty_infinite_loop, empty_range,
     enum_variant_constructor_value, impossible_comparison, index_out_of_bounds,
-    irrefutable_patterns, map_field_chain_assignment, min_max, nan_comparison, newtype,
-    non_comparable_map_key, pub_type_not_exportable, receivers, repeated_if_condition, shift_count,
-    stringer_signature_mismatch, unchanging_loop_condition,
+    interpolation_without_stringer, irrefutable_patterns, map_field_chain_assignment, min_max,
+    nan_comparison, newtype, non_comparable_map_key, pub_type_not_exportable, receivers,
+    repeated_if_condition, shift_count, stringer_signature_mismatch, unchanging_loop_condition,
+    unconstrained_type_param,
 };
 
 fn run_expression_checks(
     expression: &Expression,
-    state: &mut FileVisitState<'_>,
     _role: FunctionRole<'_>,
+    state: &mut FileVisitState<'_>,
 ) {
     state.insert_local_constant(expression);
     apply_expression_checks!(
@@ -81,11 +82,17 @@ fn run_expression_checks(
         ),
         (unchanging_loop_condition::check, &[While]),
         (constant_not_screaming_snake_case::check, &[Const]),
+        (interpolation_without_stringer::check, &[Literal]),
+        (unconstrained_type_param::check, &[Call]),
     );
 }
 
-fn ignore_patterns(_: &Pattern, _: &mut FileVisitState<'_>, _: PatternRole) {}
-
 pub(crate) fn run<'a>(items: &'a [Expression], state: &mut FileVisitState<'a>) {
-    walk_ast_with_checks(items, state, run_expression_checks, ignore_patterns);
+    walk_ast_with_exit(
+        items,
+        state,
+        &mut run_expression_checks,
+        &mut |_, _, _| {},
+        &mut |_, _, _| {},
+    );
 }

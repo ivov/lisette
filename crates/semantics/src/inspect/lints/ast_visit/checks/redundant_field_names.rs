@@ -4,7 +4,7 @@ use super::helpers::struct_field_names;
 use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
 
-pub(crate) fn check_redundant_field_names(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::StructCall {
         name,
         field_assignments,

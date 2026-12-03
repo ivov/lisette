@@ -3,30 +3,20 @@ use syntax::ast::{Expression, MatchArm, Span};
 
 use super::helpers::{
     contains_jump_or_defer, enum_variant_binding, is_bare_identifier, is_none_pattern,
-    wrapped_single_arg, wraps_binding,
+    unguarded_two_arm_match, wrapped_single_arg, wraps_binding,
 };
 
-pub(crate) fn check_manual_map(expression: &Expression, state: &FileVisitState) {
-    let Expression::Match {
-        subject,
-        arms,
-        span,
-        ..
-    } = expression
-    else {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Some((subject, first, second, span)) = unguarded_two_arm_match(expression) else {
         return;
     };
-
-    if arms.len() != 2 || arms.iter().any(MatchArm::has_guard) {
-        return;
-    }
 
     let subject_ty = subject.get_type();
     let result_ty = expression.get_type();
     let is_manual_map = if subject_ty.is_option() && result_ty.is_option() {
-        is_option_map_arms(&arms[0], &arms[1])
+        is_option_map_arms(first, second)
     } else if subject_ty.is_result() && result_ty.is_result() {
-        is_result_map_arms(&arms[0], &arms[1])
+        is_result_map_arms(first, second)
     } else {
         false
     };

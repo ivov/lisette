@@ -1,15 +1,16 @@
 use syntax::EcoString;
 use syntax::ast::{EnumVariant, Generic, Span, StructFields, VariantFields};
-use syntax::program::{Definition, DefinitionBody, EqualityRecipe};
+use syntax::program::{DefinitionBody, EqualityRecipe};
 use syntax::types::{FunctionParameter, Symbol, Type};
 
-use crate::declare::{Declarer, resolved_generic_bounds, wrap_with_impl_generics};
+use crate::declare::{
+    Declarer, insert_synthesized_method, resolved_generic_bounds, wrap_with_impl_generics,
+};
 use crate::model::store::Store;
 use crate::task::state::{DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget};
 use crate::types::comparability::BuiltinBound;
 use crate::types::comparability::{not_equatable_reason, select_equality};
 use std::mem;
-use syntax::program::Method;
 use syntax::program::MethodOrigin;
 use syntax::types;
 
@@ -108,7 +109,23 @@ impl Declarer<'_> {
             EqualsMethodKind::None => {}
         }
 
-        self.synthesize_equals(store, &context.package_id, &qualified);
+        insert_synthesized_method(
+            store,
+            &context.package_id,
+            &qualified,
+            "equals",
+            |receiver_ty, generics| {
+                let fn_ty = Type::function(
+                    vec![
+                        FunctionParameter::new(receiver_ty.clone()),
+                        FunctionParameter::new(receiver_ty),
+                    ],
+                    Default::default(),
+                    Box::new(Type::bool()),
+                );
+                wrap_with_impl_generics(&fn_ty, generics, &resolved_generic_bounds(generics))
+            },
+        );
         Some(qualified)
     }
 
@@ -252,57 +269,6 @@ impl Declarer<'_> {
                 .insert_synthesized_fields(id.to_string(), fields);
         }
     }
-
-    fn synthesize_equals(&mut self, store: &mut Store, package_id: &str, qualified: &Symbol) {
-        let Some(scheme) = store.get_type(qualified.as_str()).cloned() else {
-            return;
-        };
-        let Some(definition) = store.get_definition(qualified.as_str()) else {
-            return;
-        };
-        let Some(generics) = type_generics(definition) else {
-            return;
-        };
-        let visibility = definition.visibility;
-        let name_span = definition.name_span;
-
-        let receiver_ty = match scheme {
-            Type::Forall { body, .. } => *body,
-            other => other,
-        };
-        let fn_ty = Type::function(
-            vec![
-                FunctionParameter::new(receiver_ty.clone()),
-                FunctionParameter::new(receiver_ty),
-            ],
-            Default::default(),
-            Box::new(Type::bool()),
-        );
-        let impl_bounds = resolved_generic_bounds(&generics);
-        let method_ty = wrap_with_impl_generics(&fn_ty, &generics, &impl_bounds);
-
-        let package = store.edit_package(package_id).expect("package must exist");
-        if let Some(methods) = package
-            .definitions
-            .get_mut(qualified.as_str())
-            .and_then(Definition::methods_mut)
-        {
-            methods.insert(
-                "equals".into(),
-                Method {
-                    source_name: "equals".into(),
-                    ty: method_ty,
-                    visibility,
-                    origin: MethodOrigin::Synthesized,
-                    name_span,
-                    doc: None,
-                    allowed_lints: vec![],
-                    go_hints: vec![],
-                    superseded_by: None,
-                },
-            );
-        }
-    }
 }
 
 fn is_tuple_struct(store: &Store, qualified: &Symbol) -> bool {
@@ -346,15 +312,6 @@ fn classify_equals_method(store: &Store, qualified: &Symbol) -> EqualsMethodKind
         EqualsMethodKind::Specialized
     } else {
         EqualsMethodKind::Conflict
-    }
-}
-
-fn type_generics(definition: &Definition) -> Option<Vec<Generic>> {
-    match &definition.body {
-        DefinitionBody::Struct { generics, .. } | DefinitionBody::Enum { generics, .. } => {
-            Some(generics.clone())
-        }
-        _ => None,
     }
 }
 

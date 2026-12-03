@@ -3,7 +3,7 @@ use syntax::ast::Expression;
 
 use super::helpers::{cannot_panic_or_mutate, expressions_equivalent, is_empty_block};
 
-pub(crate) fn check_identical_if_branches(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
         condition,
         consequence,

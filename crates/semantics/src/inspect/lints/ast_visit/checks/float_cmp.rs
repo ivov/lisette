@@ -4,7 +4,7 @@ use syntax::program::resolved_definition_name;
 
 use super::helpers::{expressions_equivalent, is_float_operand, is_repeatable};
 
-pub(crate) fn check_float_cmp(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,

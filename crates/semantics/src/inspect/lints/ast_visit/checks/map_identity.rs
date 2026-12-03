@@ -4,7 +4,7 @@ use syntax::ast::Expression;
 
 use super::helpers::{expression_text, is_identity_lambda, method_call};
 
-pub(crate) fn check_map_identity(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((receiver, args, span)) = method_call(expression, "map") else {
         return;
     };

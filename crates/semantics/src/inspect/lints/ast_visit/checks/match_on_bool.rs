@@ -3,7 +3,7 @@ use syntax::ast::{Expression, Literal, Pattern, Span};
 
 use super::helpers::expressions_equivalent;
 
-pub(crate) fn check_match_on_bool(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Match { arms, span, .. } = expression else {
         return;
     };

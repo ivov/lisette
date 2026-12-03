@@ -3,7 +3,7 @@ use diagnostics::LocalSink;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Span};
 
-pub(crate) fn check_unnecessary_return(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Function { body, .. } = expression else {
         return;
     };

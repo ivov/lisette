@@ -1,10 +1,10 @@
 use crate::inspect::walk::{ClaimKind, FileVisitState};
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::Expression;
 
 use super::helpers::{contains_jump_or_defer, expression_text, is_postfix_tight};
 
-pub(crate) fn check_redundant_closure_call(expression: &Expression, state: &mut FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &mut FileVisitState) {
     let Expression::Call {
         expression: callee,
         args,
@@ -46,10 +46,7 @@ pub(crate) fn check_redundant_closure_call(expression: &Expression, state: &mut 
         && let Some(inner) = inlinable_value(body)
         && let Some(text) = expression_text(state.source(), inner)
     {
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{text}`"),
-            Edit::replacement(*span, text.to_string()),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, text));
     }
     state.sink.push(diagnostic);
 }

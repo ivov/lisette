@@ -3,7 +3,7 @@ use syntax::ast::{BinaryOperator, Expression, UnaryOperator};
 
 use super::helpers::{cannot_panic_or_mutate, expressions_equivalent};
 
-pub(crate) fn check_negated_logical_operand(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,

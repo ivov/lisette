@@ -3,8 +3,8 @@ use std::cell::RefCell;
 use crate::infer::core::context::InferCtx;
 use crate::task::EnvResolve;
 use crate::types::comparability::{
-    BuiltinBound, is_interface_or_unknown, not_comparable_reason,
-    not_comparable_reason_with_bounds, not_equatable_reason, type_has_usable_equals,
+    BuiltinBound, is_interface_or_unknown, not_comparable_reason, not_equatable_reason,
+    type_has_usable_equals,
 };
 use syntax::ast::{Expression, Generic, Span, StructFields};
 use syntax::program::{DefinitionBody, is_go_import};
@@ -19,11 +19,10 @@ fn dedup_sorted(mut names: Vec<String>) -> Vec<String> {
 impl InferCtx<'_> {
     fn parameters_missing_comparable_bound(&self, ty: &Type) -> Vec<String> {
         let mut missing = Vec::new();
-        let remaining =
-            not_comparable_reason_with_bounds(&self.env, self.store, ty, &mut |parameter| {
-                self.record_unbounded(parameter, &mut missing);
-                true
-            });
+        let remaining = not_comparable_reason(&self.env, self.store, ty, &mut |parameter| {
+            self.record_unbounded(parameter, &mut missing);
+            true
+        });
         if remaining.is_some() {
             return Vec::new();
         }
@@ -58,7 +57,7 @@ impl InferCtx<'_> {
 
     fn is_comparable_with_param_bounds(&self, ty: &Type) -> bool {
         let resolved = ty.resolve_in(&self.env);
-        not_comparable_reason_with_bounds(&self.env, self.store, &resolved, &mut |parameter| {
+        not_comparable_reason(&self.env, self.store, &resolved, &mut |parameter| {
             self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable)
         })
         .is_none()
@@ -78,7 +77,8 @@ impl InferCtx<'_> {
         if self.is_comparable_with_param_bounds(&resolved) {
             return true;
         }
-        let Some(reason) = not_comparable_reason(&self.env, store, &resolved) else {
+        let Some(reason) = not_comparable_reason(&self.env, store, &resolved, &mut |_| false)
+        else {
             return true;
         };
         let bound_fix = self.parameters_missing_comparable_bound(&resolved);

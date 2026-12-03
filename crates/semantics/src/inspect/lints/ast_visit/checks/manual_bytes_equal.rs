@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{expression_text, is_zero_literal, method_call};
 
-pub(crate) fn check_manual_bytes_equal(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,
@@ -44,10 +44,7 @@ pub(crate) fn check_manual_bytes_equal(expression: &Expression, state: &FileVisi
 
     state.sink.push(
         diagnostics::lint::manual_bytes_equal(span, negated, namespace_text, left_text, right_text)
-            .with_fix(Fix::new(
-                format!("Replace with `{replacement}`"),
-                Edit::replacement(*span, replacement.clone()),
-            )),
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }
 

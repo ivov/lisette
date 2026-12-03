@@ -4,7 +4,7 @@ use syntax::ast::Expression;
 
 use super::helpers::expression_text;
 
-pub(crate) fn check_excess_parens_on_condition(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let (condition, keyword) = match expression {
         Expression::If { condition, .. } => (condition.as_ref(), "if"),
         Expression::While { condition, .. } => (condition.as_ref(), "while"),

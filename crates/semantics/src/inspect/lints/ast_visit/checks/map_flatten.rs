@@ -3,7 +3,7 @@ use syntax::ast::Expression;
 
 use super::helpers::method_call;
 
-pub(crate) fn check_map_flatten(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((map_call, args, span)) = method_call(expression, "flatten") else {
         return;
     };

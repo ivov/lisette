@@ -9,8 +9,7 @@ use diagnostics::LocalSink;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, RefCell};
 use syntax::ast::{
-    Binding, BindingId, EnumFieldDefinition, Expression, ExpressionId, IdentifierResolution, Span,
-    StructFieldDefinition, VariantFields,
+    Binding, BindingId, Expression, ExpressionId, IdentifierResolution, Span, VariantFields,
 };
 use syntax::collections::DenseMap;
 use syntax::program::{
@@ -212,20 +211,12 @@ impl<'a> FreezeFolder<'a> {
         self.freeze_pattern(&mut binding.pattern);
     }
 
-    fn freeze_struct_field(&self, field: &mut StructFieldDefinition) {
-        self.freeze_ty(&mut field.ty);
-    }
-
-    fn freeze_enum_field(&self, field: &mut EnumFieldDefinition) {
-        self.freeze_ty(&mut field.ty);
-    }
-
     fn freeze_variant_fields(&self, vf: &mut VariantFields) {
         match vf {
             VariantFields::Unit => {}
             VariantFields::Tuple(fields) | VariantFields::Struct(fields) => {
                 for f in fields {
-                    self.freeze_enum_field(f);
+                    self.freeze_ty(&mut f.ty);
                 }
             }
         }
@@ -323,7 +314,7 @@ impl<'a> FreezeFolder<'a> {
 
             Expression::Struct { fields, .. } => {
                 for f in fields {
-                    self.freeze_struct_field(f);
+                    self.freeze_ty(&mut f.ty);
                 }
             }
 
@@ -371,24 +362,7 @@ pub struct RetainedFacts {
 }
 
 pub struct FrozenFacts {
-    bindings: DenseMap<BindingId, BindingFact>,
-    usages: UsageFacts,
-    checked_bodies: CheckedBodiesBuilder,
-    selections: Selections,
-    dead_code: Vec<DeadCodeFact>,
-    overused_references: Vec<OverusedReferenceFact>,
-    always_failing_try_blocks: Vec<Span>,
-    expression_only_fstrings: Vec<ExpressionOnlyFstringFact>,
-    redundant_pipeline_placeholders: Vec<Span>,
-    unprefixed_fstrings: Vec<UnprefixedFstringFact>,
-    interface_satisfied_methods: FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>>,
-    suggested_names: FxHashMap<String, FxHashSet<String>>,
-    pattern_error_spans: FxHashSet<Span>,
-    pattern_positions: PatternPositions,
-    rejected_binary_spans: FxHashSet<Span>,
-    function_spans: Vec<Span>,
-    files_with_unspellable_types: FxHashSet<u32>,
-    lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
+    parts: FactParts,
 }
 
 pub fn report_obligations_and_split_facts(
@@ -400,100 +374,62 @@ pub fn report_obligations_and_split_facts(
     if matches!(unresolved, ObligationReport::Report) {
         report_failed_package_obligations(store, facts.package_obligations(), sink);
     }
-    let FactParts {
-        bindings,
-        usages,
-        checked_bodies,
-        selections,
-        dead_code,
-        overused_references,
-        always_failing_try_blocks,
-        expression_only_fstrings,
-        redundant_pipeline_placeholders,
-        unprefixed_fstrings,
-        interface_satisfied_methods,
-        suggested_names,
-        pattern_error_spans,
-        pattern_positions,
-        rejected_binary_spans,
-        function_spans,
-        files_with_unspellable_types,
-        lambdas_in_go_function_slots,
-    } = facts.into_parts();
+    let parts = facts.into_parts();
     if cfg!(debug_assertions) && !sink.has_errors() {
-        verify_frozen_program(store, &selections, &usages, sink);
+        verify_frozen_program(store, &parts.selections, &parts.usages, sink);
     }
-    FrozenFacts {
-        bindings,
-        usages,
-        checked_bodies,
-        selections,
-        dead_code,
-        overused_references,
-        always_failing_try_blocks,
-        expression_only_fstrings,
-        redundant_pipeline_placeholders,
-        unprefixed_fstrings,
-        interface_satisfied_methods,
-        suggested_names,
-        pattern_error_spans,
-        pattern_positions,
-        rejected_binary_spans,
-        function_spans,
-        files_with_unspellable_types,
-        lambdas_in_go_function_slots,
-    }
+    FrozenFacts { parts }
 }
 
 impl FrozenFacts {
     pub fn bindings(&self) -> &DenseMap<BindingId, BindingFact> {
-        &self.bindings
+        &self.parts.bindings
     }
 
     pub fn emit_bindings(&self) -> EmitBindings {
         let mut bindings = EmitBindings::default();
-        for (&id, binding) in &self.bindings {
+        for (&id, binding) in &self.parts.bindings {
             bindings.record(id, binding.mutation, binding.hides);
         }
         bindings
     }
 
     pub fn usages(&self) -> &UsageFacts {
-        &self.usages
+        &self.parts.usages
     }
 
     pub(crate) fn selections(&self) -> &Selections {
-        &self.selections
+        &self.parts.selections
     }
 
     pub fn dead_code(&self) -> &[DeadCodeFact] {
-        &self.dead_code
+        &self.parts.dead_code
     }
 
     pub fn overused_references(&self) -> &[OverusedReferenceFact] {
-        &self.overused_references
+        &self.parts.overused_references
     }
 
     pub fn always_failing_try_blocks(&self) -> &[Span] {
-        &self.always_failing_try_blocks
+        &self.parts.always_failing_try_blocks
     }
 
     pub fn expression_only_fstrings(&self) -> &[ExpressionOnlyFstringFact] {
-        &self.expression_only_fstrings
+        &self.parts.expression_only_fstrings
     }
 
     pub fn redundant_pipeline_placeholders(&self) -> &[Span] {
-        &self.redundant_pipeline_placeholders
+        &self.parts.redundant_pipeline_placeholders
     }
 
     pub fn unprefixed_fstrings(&self) -> &[UnprefixedFstringFact] {
-        &self.unprefixed_fstrings
+        &self.parts.unprefixed_fstrings
     }
 
     pub fn interface_satisfied_methods(
         &self,
     ) -> &FxHashMap<String, FxHashMap<String, InterfaceSatisfactions>> {
-        &self.interface_satisfied_methods
+        &self.parts.interface_satisfied_methods
     }
 
     pub(crate) fn method_spelling_pinned_by_interface(
@@ -502,51 +438,52 @@ impl FrozenFacts {
         method_name: &str,
         type_name: &str,
     ) -> bool {
-        self.interface_satisfied_methods
+        self.parts
+            .interface_satisfied_methods
             .get(package_id)
             .and_then(|methods| methods.get(method_name))
             .is_some_and(|satisfactions| satisfactions.matches_by_source_name(type_name))
     }
 
     pub fn suggested_names(&self) -> &FxHashMap<String, FxHashSet<String>> {
-        &self.suggested_names
+        &self.parts.suggested_names
     }
 
     pub fn checked_bodies(&self) -> &CheckedBodiesBuilder {
-        &self.checked_bodies
+        &self.parts.checked_bodies
     }
 
     pub fn pattern_error_spans(&self) -> &FxHashSet<Span> {
-        &self.pattern_error_spans
+        &self.parts.pattern_error_spans
     }
 
     pub fn pattern_positions(&self) -> &PatternPositions {
-        &self.pattern_positions
+        &self.parts.pattern_positions
     }
 
     pub fn rejected_binary_spans(&self) -> &FxHashSet<Span> {
-        &self.rejected_binary_spans
+        &self.parts.rejected_binary_spans
     }
 
     pub fn function_spans(&self) -> &[Span] {
-        &self.function_spans
+        &self.parts.function_spans
     }
 
     pub fn files_with_unspellable_types(&self) -> &FxHashSet<u32> {
-        &self.files_with_unspellable_types
+        &self.parts.files_with_unspellable_types
     }
 
     pub fn lambdas_in_go_function_slots(&self) -> &FxHashSet<ExpressionId> {
-        &self.lambdas_in_go_function_slots
+        &self.parts.lambdas_in_go_function_slots
     }
 
     pub fn into_retained(self) -> RetainedFacts {
         RetainedFacts {
-            bindings: self.bindings,
-            usages: self.usages.freeze(),
-            checked_bodies: self.checked_bodies.publish(),
-            files_with_unspellable_types: self.files_with_unspellable_types,
-            pattern_positions: self.pattern_positions,
+            bindings: self.parts.bindings,
+            usages: self.parts.usages.freeze(),
+            checked_bodies: self.parts.checked_bodies.publish(),
+            files_with_unspellable_types: self.parts.files_with_unspellable_types,
+            pattern_positions: self.parts.pattern_positions,
         }
     }
 }

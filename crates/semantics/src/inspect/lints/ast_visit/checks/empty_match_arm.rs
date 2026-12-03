@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::Expression;
 
-pub(crate) fn check_empty_match_arm(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Match { arms, .. } = expression else {
         return;
     };

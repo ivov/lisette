@@ -2,13 +2,9 @@ use diagnostics::LocalSink;
 use syntax::ast::{Expression, Span};
 use syntax::types::Type;
 
-pub(crate) fn run(items: &[Expression], sink: &LocalSink) {
-    for item in items {
-        check_calls(item, sink);
-    }
-}
+use crate::inspect::walk::FileVisitState;
 
-fn check_calls(expression: &Expression, sink: &LocalSink) {
+pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     if let Expression::Call {
         expression: callee,
         span,
@@ -17,13 +13,14 @@ fn check_calls(expression: &Expression, sink: &LocalSink) {
     {
         let callee_ty = callee.get_type();
         if !callee_ty.get_bounds().is_empty() {
-            check_unconstrained_type_params(&callee_ty, callee_name(callee).as_deref(), span, sink);
+            check_unconstrained_type_params(
+                &callee_ty,
+                callee_name(callee).as_deref(),
+                span,
+                state.sink,
+            );
         }
     }
-
-    expression.for_each_child(|child| {
-        check_calls(child, sink);
-    });
 }
 
 fn callee_name(callee: &Expression) -> Option<String> {

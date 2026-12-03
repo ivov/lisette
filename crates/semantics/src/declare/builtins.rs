@@ -1,100 +1,19 @@
 use crate::declare::Declarer;
 use crate::task::EnvResolve;
-use syntax::program::is_go_import;
-use syntax::types::{CompoundKind, Symbol, Type, TypeList};
+use syntax::program::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::types::{Symbol, Type};
 
 use crate::model::store::Store;
 
+pub(crate) fn prelude_type(name: &str, params: Vec<Type>) -> Type {
+    Type::Nominal {
+        id: Symbol::from_parts(PRELUDE_PACKAGE_ID, name),
+        params: params.into(),
+        writable: false,
+    }
+}
+
 impl Declarer<'_> {
-    fn builtin_qualified_name(&mut self, store: &Store, type_name: &str) -> Symbol {
-        self.lookup_qualified_name(store, type_name)
-            .map(Symbol::from_raw)
-            .unwrap_or_else(|| panic!("Builtin type {type_name} not found in store"))
-    }
-
-    pub(crate) fn type_slice(&mut self, element_type: Type) -> Type {
-        Type::compound(CompoundKind::Slice, vec![element_type])
-    }
-
-    pub(crate) fn type_array(&mut self, length: u64, element_type: Type) -> Type {
-        Type::Array {
-            length,
-            element: Box::new(element_type),
-        }
-    }
-
-    pub(crate) fn type_reference(&mut self, inner_type: Type) -> Type {
-        Type::compound(CompoundKind::Ref, vec![inner_type])
-    }
-
-    pub(crate) fn type_map(&mut self, key_type: Type, value_type: Type) -> Type {
-        Type::compound(CompoundKind::Map, vec![key_type, value_type])
-    }
-
-    pub(crate) fn type_result(&mut self, store: &Store, ok_type: Type, error_type: Type) -> Type {
-        Type::Nominal {
-            id: self.builtin_qualified_name(store, "Result"),
-            params: vec![ok_type, error_type].into(),
-            writable: false,
-        }
-    }
-
-    pub(crate) fn type_option(&mut self, store: &Store, some_type: Type) -> Type {
-        Type::Nominal {
-            id: self.builtin_qualified_name(store, "Option"),
-            params: vec![some_type].into(),
-            writable: false,
-        }
-    }
-
-    pub(crate) fn type_panic_value(&mut self, store: &Store) -> Type {
-        Type::Nominal {
-            id: self.builtin_qualified_name(store, "PanicValue"),
-            params: TypeList::new(),
-            writable: false,
-        }
-    }
-
-    pub(crate) fn type_range(&mut self, store: &Store, element_type: Type) -> Type {
-        Type::Nominal {
-            id: self.builtin_qualified_name(store, "Range"),
-            params: vec![element_type].into(),
-            writable: false,
-        }
-    }
-
-    pub(crate) fn type_range_inclusive(&mut self, store: &Store, element_type: Type) -> Type {
-        Type::Nominal {
-            id: self.builtin_qualified_name(store, "RangeInclusive"),
-            params: vec![element_type].into(),
-            writable: false,
-        }
-    }
-
-    pub(crate) fn type_range_from(&mut self, store: &Store, element_type: Type) -> Type {
-        Type::Nominal {
-            id: self.builtin_qualified_name(store, "RangeFrom"),
-            params: vec![element_type].into(),
-            writable: false,
-        }
-    }
-
-    pub(crate) fn type_range_to(&mut self, store: &Store, element_type: Type) -> Type {
-        Type::Nominal {
-            id: self.builtin_qualified_name(store, "RangeTo"),
-            params: vec![element_type].into(),
-            writable: false,
-        }
-    }
-
-    pub(crate) fn type_range_to_inclusive(&mut self, store: &Store, element_type: Type) -> Type {
-        Type::Nominal {
-            id: self.builtin_qualified_name(store, "RangeToInclusive"),
-            params: vec![element_type].into(),
-            writable: false,
-        }
-    }
-
     pub(crate) fn wraps_interface_or_go_type(&self, store: &Store, ty: &Type) -> bool {
         let resolved = ty.resolve_in(&self.env);
         let Type::Nominal { id, params, .. } = &resolved else {

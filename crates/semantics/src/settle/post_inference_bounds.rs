@@ -43,7 +43,9 @@ fn with_available_bounds(
     for (parameter, bounds) in available_bounds {
         state.scopes.insert_type_param(parameter, span);
         for bound in bounds {
-            state.put_parameter_bound_in_scope(parameter, bound.clone());
+            state
+                .scopes
+                .insert_parameter_bound(parameter, bound.clone());
         }
     }
     f(state);

@@ -4,7 +4,7 @@ use syntax::types::SimpleKind;
 
 use super::helpers::{expressions_equivalent, is_repeatable};
 
-pub(crate) fn check_manual_min_max(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
         condition,
         consequence,

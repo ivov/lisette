@@ -5,7 +5,7 @@ use syntax::program::CallOperation;
 
 use super::helpers::contains_jump_or_defer;
 
-pub(crate) fn check_or_fn_call(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
         expression: callee,
         args,
@@ -106,16 +106,15 @@ fn is_value_constructor(callee: &Expression, operation: Option<&CallOperation>) 
 
 fn has_uppercase_leaf_name(callee: &Expression) -> bool {
     match callee.unwrap_parens() {
-        Expression::Identifier { value, .. } => starts_uppercase(value),
+        Expression::Identifier { value, .. } => value.starts_with(char::is_uppercase),
         Expression::DotAccess {
             expression: receiver,
             member,
             ..
-        } => starts_uppercase(member) && receiver.get_type().as_import_namespace().is_none(),
+        } => {
+            member.starts_with(char::is_uppercase)
+                && receiver.get_type().as_import_namespace().is_none()
+        }
         _ => false,
     }
-}
-
-fn starts_uppercase(name: &str) -> bool {
-    name.chars().next().is_some_and(char::is_uppercase)
 }

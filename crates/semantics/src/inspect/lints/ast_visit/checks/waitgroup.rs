@@ -10,7 +10,7 @@ enum TaskPlacement {
     InsideTask,
 }
 
-pub(super) fn check_waitgroup(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let body = match expression {
         Expression::Function { body, .. } => {
             let Some(body) = body.definition() else {

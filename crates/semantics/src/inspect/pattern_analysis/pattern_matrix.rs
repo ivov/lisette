@@ -55,12 +55,6 @@ impl HeadIndex {
     }
 }
 
-pub(super) fn specialize_by_constructor(rows: &[Row], tag_id: &TagId, arity: usize) -> Vec<Row> {
-    rows.iter()
-        .filter_map(|row| specialize_row(row, tag_id, arity))
-        .collect()
-}
-
 fn specialize_row(row: &Row, tag_id: &TagId, arity: usize) -> Option<Row> {
     match row.first()? {
         NormalizedPattern::Constructor { tag, args, .. } if tag == tag_id => {

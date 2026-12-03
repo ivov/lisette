@@ -2,25 +2,14 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, Span};
 
 use super::helpers::{
-    contains_jump_or_defer, enum_variant_binding, is_bare_identifier, is_catch_all, wraps_binding,
+    contains_jump_or_defer, enum_variant_binding, is_bare_identifier, is_catch_all, two_arm_match,
+    wraps_binding,
 };
 
-pub(crate) fn check_manual_filter(expression: &Expression, state: &FileVisitState) {
-    let Expression::Match {
-        subject,
-        arms,
-        span,
-        ..
-    } = expression
-    else {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Some((subject, keep, dismiss, span)) = two_arm_match(expression) else {
         return;
     };
-
-    if arms.len() != 2 {
-        return;
-    }
-
-    let (keep, dismiss) = (&arms[0], &arms[1]);
 
     let Some(guard) = keep.guard.as_deref() else {
         return;

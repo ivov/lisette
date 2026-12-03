@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, Literal};
 
-pub(crate) fn check_match_on_literal(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Match { subject, .. } = expression else {
         return;
     };

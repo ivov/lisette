@@ -1,8 +1,8 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{Pattern, collect_pattern_bindings};
 
-pub(crate) fn check_wildcard_in_or_patterns(pattern: &Pattern, state: &FileVisitState) {
+pub(crate) fn check(pattern: &Pattern, state: &FileVisitState) {
     let Pattern::Or { patterns, span } = pattern else {
         return;
     };
@@ -23,7 +23,6 @@ pub(crate) fn check_wildcard_in_or_patterns(pattern: &Pattern, state: &FileVisit
     }
 
     state.sink.push(
-        diagnostics::lint::wildcard_in_or_patterns(span)
-            .with_fix(Fix::new("Replace with `_`", Edit::replacement(*span, "_"))),
+        diagnostics::lint::wildcard_in_or_patterns(span).with_fix(Fix::replace_with(*span, "_")),
     );
 }

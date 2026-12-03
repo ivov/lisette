@@ -4,7 +4,7 @@ use Type::{Function, Nominal};
 use syntax::ast::Span;
 use syntax::constant::ConstantSource;
 use syntax::program::is_go_import;
-use syntax::types::{Bound, ErrorReported, Type, TypeVarId};
+use syntax::types::{Bound, ErrorReported, Type};
 
 use crate::infer::core::context::InferCtx;
 
@@ -45,7 +45,7 @@ impl InferCtx<'_> {
 
     pub(crate) fn close_with_error(&mut self, ty: &Type, reported: ErrorReported) {
         let mut open = Vec::new();
-        collect_open_variables(&ty.resolve_in(&self.env), &mut open);
+        ty.resolve_in(&self.env).collect_variables(&mut open);
         for id in open {
             if let Type::Var { .. } = self.env.shallow_resolve(&Type::Var { id, hint: None }) {
                 self.env.bind(id, Type::Error(reported));
@@ -377,10 +377,8 @@ impl InferCtx<'_> {
         };
 
         if symbol1 != symbol2 {
-            let aliases_interface = |ty: &Type| {
-                self.is_transparent_alias(ty)
-                    && store.is_interface(&store.unaliased(ty).into_type())
-            };
+            let aliases_interface =
+                |ty: &Type| self.is_transparent_alias(ty) && store.interface_of(ty).is_some();
             if (aliases_interface(expected_ty) || aliases_interface(actual_ty))
                 && self
                     .try_unify(
@@ -648,17 +646,4 @@ impl InferCtx<'_> {
 pub(crate) enum BoundSite<'a> {
     Call { callee_name: Option<&'a str> },
     FunctionValue,
-}
-
-pub(crate) fn contains_type_variable(ty: &Type) -> bool {
-    matches!(ty, Type::Var { .. }) || ty.children().into_iter().any(contains_type_variable)
-}
-
-fn collect_open_variables(ty: &Type, open: &mut Vec<TypeVarId>) {
-    if let Type::Var { id, .. } = ty {
-        open.push(*id);
-    }
-    for child in ty.children() {
-        collect_open_variables(child, open);
-    }
 }

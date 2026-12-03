@@ -7,9 +7,7 @@ use rustc_hash::FxHashMap;
 use syntax::ast::{EnumFieldDefinition, EnumVariant, Expression, Generic, Span, VariantFields};
 use syntax::go_names;
 use syntax::go_names::EnumFieldShape;
-use syntax::program::{
-    Definition, DefinitionBody, Methods, PRELUDE_PACKAGE_ID, ValueKind, Visibility,
-};
+use syntax::program::{Definition, DefinitionBody, Methods, PRELUDE_PACKAGE_ID, ValueKind};
 use syntax::types::Type;
 
 struct EnumFieldSlot<'a> {
@@ -55,12 +53,7 @@ impl Declarer<'_> {
 
         let default_variant = self.resolve_default_variant(&*store, &new_variants);
 
-        let visibility = self
-            .current_package(&*store)
-            .definitions
-            .get(qualified_name.as_str())
-            .map(|definition| definition.visibility)
-            .unwrap_or(Visibility::Private);
+        let visibility = self.placeholder_visibility(&*store, &qualified_name);
 
         self.define_package_item(
             store,

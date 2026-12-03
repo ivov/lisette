@@ -72,12 +72,10 @@ impl InferCtx<'_> {
 
         self.facts.add_usage(*args.span, field.name_span);
 
-        let struct_package = store
-            .package_for_qualified_name(&struct_name)
-            .unwrap_or(&struct_name);
-        let is_cross_package = struct_package != self.cursor.package_id();
-
-        if is_cross_package && !field_is_pub {
+        let struct_package = self.other_package(&struct_name);
+        if let Some(struct_package) = struct_package
+            && !field_is_pub
+        {
             self.sink.push(diagnostics::infer::private_field_access(
                 args.member_name,
                 qualified_name,
@@ -93,7 +91,7 @@ impl InferCtx<'_> {
         self.unify(&args.deref_ty.shallow_demoted(), &struct_ty, args.span);
         self.unify(args.expected_ty, &field_ty, args.span);
 
-        let is_exported = field_is_pub || is_cross_package;
+        let is_exported = field_is_pub || struct_package.is_some();
         let resolution = if struct_kind == StructKind::Tuple {
             DotAccessResolution::TupleStructField { index, is_newtype }
         } else {
@@ -161,11 +159,10 @@ impl InferCtx<'_> {
             None => visibility.is_public(),
         };
 
-        let declaring_package = store
-            .package_for_qualified_name(member.declaring_type.as_str())
-            .unwrap_or_else(|| member.declaring_type.as_str());
-        let is_cross_package = declaring_package != self.cursor.package_id();
-        if is_cross_package && !visibility.is_public() {
+        let declaring_package = self.other_package(&member.declaring_type);
+        if let Some(declaring_package) = declaring_package
+            && !visibility.is_public()
+        {
             self.sink.push(diagnostics::infer::private_field_access(
                 args.member_name,
                 qualified_name.as_str(),
@@ -179,7 +176,7 @@ impl InferCtx<'_> {
         Some(args.build_dot_access(
             field_ty,
             DotAccessResolution::StructField {
-                is_exported: emits_exported_name || is_cross_package,
+                is_exported: emits_exported_name || declaring_package.is_some(),
                 declaring_type: Some(member.declaring_type),
             },
         ))
@@ -306,16 +303,7 @@ impl InferCtx<'_> {
             return None;
         };
 
-        let definition = store.get_definition(&id)?;
-
-        let is_enum_variant = match &definition.body {
-            DefinitionBody::Enum { variants, .. } => variants.contains_name(args.member_name),
-            _ => return None,
-        };
-
-        if !is_enum_variant {
-            return None;
-        }
+        store.variant_of(&id, args.member_name)?;
 
         let variant_qualified_name = id.with_segment(args.member_name);
         let variant_definition = store.get_definition(&variant_qualified_name)?;

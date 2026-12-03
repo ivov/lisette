@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::Expression;
 
 use super::helpers::{bool_literal, expression_text, expressions_equivalent};
 
-pub(crate) fn check_needless_bool_assign(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
         condition,
         consequence,
@@ -53,10 +53,7 @@ pub(crate) fn check_needless_bool_assign(expression: &Expression, state: &FileVi
 
     state.sink.push(
         diagnostics::lint::needless_bool_assign(span, target_text, condition_text, needs_negation)
-            .with_fix(Fix::new(
-                format!("Replace with `{replacement}`"),
-                Edit::replacement(*span, replacement.clone()),
-            )),
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }
 

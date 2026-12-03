@@ -1871,6 +1871,19 @@ impl Type {
         }
     }
 
+    pub fn has_variables(&self) -> bool {
+        self.is_variable() || self.children().into_iter().any(Type::has_variables)
+    }
+
+    pub fn collect_variables(&self, out: &mut Vec<TypeVarId>) {
+        if let Type::Var { id, .. } = self {
+            out.push(*id);
+        }
+        for child in self.children() {
+            child.collect_variables(out);
+        }
+    }
+
     pub fn has_unbound_variables(&self) -> bool {
         match self {
             Type::Var { hint, .. } => hint.is_some(),

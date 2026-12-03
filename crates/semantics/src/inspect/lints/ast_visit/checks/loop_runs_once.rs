@@ -2,7 +2,7 @@ use super::helpers::{LoopJumps, reaches_loop_jump};
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, Span};
 
-pub(crate) fn check_loop_runs_once(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let (body, span, keyword_len) = match expression {
         Expression::Loop { body, span, .. } => (body.as_ref(), span, 4),
         Expression::While { body, span, .. } | Expression::WhileLet { body, span, .. } => {

@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::Expression;
 
-pub(super) fn check_exit_after_defer(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let body = match expression {
         Expression::Function { body, .. } => {
             let Some(body) = body.definition() else {

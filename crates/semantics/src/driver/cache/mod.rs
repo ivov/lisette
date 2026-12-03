@@ -24,7 +24,7 @@ use crate::model::store::Store;
 use crate::settle::unresolved::first_unresolved_definition;
 use syntax::ENTRY_PACKAGE_ID;
 use syntax::types::Symbol;
-use types::CachedDefinition;
+use types::{CachedDefinition, cached_definitions};
 
 const CACHE_FORMAT_VERSION: u32 = 1;
 
@@ -35,6 +35,23 @@ const STDLIB_HASH: u64 = stdlib::STDLIB_CONTENT_HASH;
 const PRELUDE_HASH: u64 = stdlib::PRELUDE_CONTENT_HASH;
 
 const GO_STDLIB_HASH: u64 = stdlib::GO_STD_CONTENT_HASH;
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+struct GlobalCacheStamp {
+    version: u32,
+    content_hash: u64,
+    compiler_version: u64,
+}
+
+impl GlobalCacheStamp {
+    fn current(content_hash: u64) -> Self {
+        Self {
+            version: CACHE_FORMAT_VERSION,
+            content_hash,
+            compiler_version: COMPILER_BUILD_HASH,
+        }
+    }
+}
 
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
@@ -428,35 +445,19 @@ pub(super) fn save_package_cache(
                 source: f.source.clone(),
             })
             .collect(),
-        definitions: extract_cached_definitions(store, &compiled.package_id, &file_id_to_index),
+        definitions: cached_definitions(
+            package
+                .definitions
+                .iter()
+                .filter(|(_, definition)| !store.is_test_definition(definition)),
+            &file_id_to_index,
+        ),
         emit_stamp: None,
         go_method_check_hash: compiled.go_method_check_hash,
     };
 
     let path = cache_path(project_root, &compiled.package_id, target);
     disk::write(&path, &interface)
-}
-
-fn extract_cached_definitions(
-    store: &Store,
-    package_id: &str,
-    file_id_to_index: &FxHashMap<u32, u32>,
-) -> FxHashMap<String, CachedDefinition> {
-    let Some(package) = store.get_package(package_id) else {
-        return FxHashMap::default();
-    };
-
-    package
-        .definitions
-        .iter()
-        .filter(|(_, definition)| !store.is_test_definition(definition))
-        .map(|(name, definition)| {
-            (
-                name.to_string(),
-                CachedDefinition::from_definition(definition, file_id_to_index),
-            )
-        })
-        .collect()
 }
 
 pub(super) fn build_cached_package(
@@ -525,17 +526,8 @@ pub fn apply_emit_stamps(
     use rayon::prelude::*;
     updates.par_iter().try_for_each(|(stamp, value)| {
         let path = cache_path(project_root, &stamp.package_id, target);
-        let mut interface: PackageInterface = match disk::read(&path) {
-            Ok(interface) => interface,
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::NotFound | io::ErrorKind::InvalidData
-                ) =>
-            {
-                return Ok(());
-            }
-            Err(error) => return Err(error),
+        let Some(mut interface) = read_interface_if_valid(&path)? else {
+            return Ok(());
         };
         interface.emit_stamp = *value;
         disk::write(&path, &interface)
@@ -565,17 +557,8 @@ pub fn clear_emit_stamps(project_root: &Path, target: Target) -> io::Result<()> 
         if path.extension().is_none_or(|ext| ext != "cache") {
             continue;
         }
-        let mut interface: PackageInterface = match disk::read(&path) {
-            Ok(interface) => interface,
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::NotFound | io::ErrorKind::InvalidData
-                ) =>
-            {
-                continue;
-            }
-            Err(error) => return Err(error),
+        let Some(mut interface) = read_interface_if_valid(&path)? else {
+            continue;
         };
         if interface.emit_stamp.is_none() {
             continue;
@@ -584,6 +567,21 @@ pub fn clear_emit_stamps(project_root: &Path, target: Target) -> io::Result<()> 
         disk::write(&path, &interface)?;
     }
     Ok(())
+}
+
+fn read_interface_if_valid(path: &Path) -> io::Result<Option<PackageInterface>> {
+    match disk::read(path) {
+        Ok(interface) => Ok(Some(interface)),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::InvalidData
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 pub(super) fn is_cache_disabled() -> bool {

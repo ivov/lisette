@@ -8,7 +8,7 @@ use crate::inspect::walk::FileVisitState;
 
 const JSON_KEY: &str = "json";
 
-pub(crate) fn check_ineffective_omitempty(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Struct {
         attributes, fields, ..
     } = expression

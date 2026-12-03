@@ -231,17 +231,9 @@ fn hash_package_sources(
     files: &FxHashMap<String, Vec<ScannedFile>>,
 ) -> FxHashMap<String, PackageSourceHashes> {
     let mut source_hashes: FxHashMap<String, PackageSourceHashes> =
-        if files.len() < PARALLEL_THRESHOLD {
-            files
-                .iter()
-                .map(|(id, files)| (id.clone(), package_source_hashes(scanned_sources(files))))
-                .collect()
-        } else {
-            files
-                .par_iter()
-                .map(|(id, files)| (id.clone(), package_source_hashes(scanned_sources(files))))
-                .collect()
-        };
+        map_above_threshold(files.len(), files, |(id, files)| {
+            (id.clone(), package_source_hashes(scanned_sources(files)))
+        });
 
     let entry_files: Vec<&File> = store
         .get_package(ENTRY_PACKAGE_ID)
@@ -492,10 +484,11 @@ impl PackageBatch {
                 recover_target,
                 artifact.rewrites_root_import,
             );
-            let predeclared =
-                Declarer::new(state).predeclare_package(store, package_id, PackageSource::Lisette);
-            self.declared
-                .push(Declarer::new(state).declare_predeclared_package(store, predeclared));
+            self.declared.push(Declarer::new(state).declare_package(
+                store,
+                package_id,
+                PackageSource::Lisette,
+            ));
             rebuilt_artifacts = true;
             self.cached_packages.remove(package_id);
             self.compiled_packages.push(artifact.pending.package);
@@ -589,17 +582,9 @@ fn parse_and_store_packages(
     recover_target: &RecoverTarget,
 ) -> bool {
     let file_count: usize = unparsed.iter().map(|package| package.files.len()).sum();
-    let parsed: Vec<ParsedPackage> = if file_count < PARALLEL_THRESHOLD {
-        unparsed
-            .into_iter()
-            .map(|package| package.parse(recover_target))
-            .collect()
-    } else {
-        unparsed
-            .into_par_iter()
-            .map(|package| package.parse(recover_target))
-            .collect()
-    };
+    let parsed: Vec<ParsedPackage> = map_above_threshold(file_count, unparsed, |package| {
+        package.parse(recover_target)
+    });
 
     let mut has_parse_errors = false;
     for package in parsed {

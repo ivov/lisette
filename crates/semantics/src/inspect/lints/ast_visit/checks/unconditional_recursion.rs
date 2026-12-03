@@ -4,11 +4,7 @@ use syntax::ast::{BinaryOperator, Expression, LetMode, MatchArm, Span};
 use syntax::program::resolved_callee;
 use syntax::types::{Symbol, Type};
 
-pub(super) fn check_unconditional_recursion(
-    expression: &Expression,
-    state: &FileVisitState,
-    role: FunctionRole,
-) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState, role: FunctionRole) {
     let Expression::Function { name, body, .. } = expression else {
         return;
     };

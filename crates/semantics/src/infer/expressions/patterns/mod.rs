@@ -8,7 +8,6 @@ use syntax::types::{CompoundKind, ErrorReported, Symbol, Type, unqualified_name}
 use crate::task::EnvResolve;
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::core::unify::contains_type_variable;
 use crate::model::facts::BindingOrigin;
 
 mod or_patterns;
@@ -58,7 +57,7 @@ impl InferCtx<'_> {
             return inferred;
         };
         let narrowed = narrowed.resolve_in(&self.env);
-        if !contains_type_variable(&narrowed) || self.sink.has_errors_since(&checkpoint) {
+        if !narrowed.has_variables() || self.sink.has_errors_since(&checkpoint) {
             return inferred;
         }
         self.sink

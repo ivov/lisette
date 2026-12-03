@@ -4,7 +4,7 @@ use syntax::ast::{BinaryOperator, Expression};
 
 const CASE_FUNCTIONS: &[&str] = &["ToLower", "ToUpper"];
 
-pub(crate) fn check_manual_equal_fold(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,

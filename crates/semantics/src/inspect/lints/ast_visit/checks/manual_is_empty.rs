@@ -1,11 +1,11 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::{CompoundKind, Type};
 
 use super::helpers::{is_zero_literal, method_call, swap_comparison_sides};
 
-pub(crate) fn check_manual_is_empty(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,
@@ -18,10 +18,7 @@ pub(crate) fn check_manual_is_empty(expression: &Expression, state: &FileVisitSt
     };
 
     use BinaryOperator::*;
-    if !matches!(
-        operator,
-        Equal | NotEqual | LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual
-    ) {
+    if !operator.is_comparison() {
         return;
     }
 
@@ -51,10 +48,8 @@ pub(crate) fn check_manual_is_empty(expression: &Expression, state: &FileVisitSt
     let replacement = format!("{receiver_text}.is_empty()");
 
     state.sink.push(
-        diagnostics::lint::manual_is_empty(span, &replacement).with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement.clone()),
-        )),
+        diagnostics::lint::manual_is_empty(span, &replacement)
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }
 

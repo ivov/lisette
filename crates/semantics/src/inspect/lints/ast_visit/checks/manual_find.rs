@@ -5,12 +5,12 @@ use super::helpers::{
 use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
 use crate::model::store::Store;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use std::slice;
 use syntax::ast::{Expression, Span};
 use syntax::program::{CallOperation, NativeTypeKind};
 
-pub(crate) fn check_manual_find(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((span, filter_call, index)) =
         single_arg_native_slice_call(expression, "get", state.facts.selections())
     else {
@@ -46,10 +46,7 @@ pub(crate) fn check_manual_find(expression: &Expression, state: &FileVisitState)
             "{}.find({predicate_text})",
             as_tight_operand(receiver_text, receiver)
         );
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

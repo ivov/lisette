@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BindingId, Expression, IdentifierResolution};
 
-pub(crate) fn check_unnecessary_range_loop(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::For {
         binding,
         iterable,

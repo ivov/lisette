@@ -116,6 +116,20 @@ impl DependencyGraph {
             .flat_map(FxHashMap::keys)
     }
 
+    pub(super) fn reachable_from<'a>(
+        &'a self,
+        roots: impl IntoIterator<Item = &'a str>,
+    ) -> FxHashSet<&'a str> {
+        let mut reachable = FxHashSet::default();
+        let mut to_walk: Vec<&str> = roots.into_iter().collect();
+        while let Some(id) = to_walk.pop() {
+            if reachable.insert(id) {
+                to_walk.extend(self.dependencies(id).map(PackageId::as_str));
+            }
+        }
+        reachable
+    }
+
     fn imports(&self, package_id: &str) -> impl Iterator<Item = (&PackageId, Span)> {
         self.edges
             .get(package_id)
@@ -240,7 +254,7 @@ pub struct Roots {
 }
 
 pub struct PackageGraphOptions<'a> {
-    pub loader: Option<&'a dyn Loader>,
+    pub loader: &'a dyn Loader,
     pub sink: &'a LocalSink,
     pub scope: &'a AnalysisScope,
     pub locator: &'a TypedefLocator,
@@ -286,7 +300,7 @@ pub fn build_package_graph(
 
 struct PackageGraphWalker<'a> {
     store: &'a mut Store,
-    loader: Option<&'a dyn Loader>,
+    loader: &'a dyn Loader,
     sink: &'a LocalSink,
     scope: &'a AnalysisScope,
     locator: &'a TypedefLocator,
@@ -419,10 +433,7 @@ impl<'a> PackageGraphWalker<'a> {
 
         let src_prefix_hint = package_id
             .strip_prefix("src/")
-            .filter(|stripped| {
-                self.loader
-                    .is_some_and(|loader| !loader.scan_folder(stripped).is_empty())
-            })
+            .filter(|stripped| !self.loader.scan_folder(stripped).is_empty())
             .map(String::from);
 
         if let Some(stripped) = src_prefix_hint {

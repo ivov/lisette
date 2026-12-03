@@ -4,7 +4,7 @@ use syntax::ast::Expression;
 
 use super::helpers::{expression_text, expressions_equivalent, is_repeatable};
 
-pub(crate) fn check_manual_compound_assignment(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Assignment {
         target,
         value,

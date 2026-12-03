@@ -4276,6 +4276,18 @@ fn main() {
 }
 
 #[test]
+fn type_limit_comparison_rune_gt_max() {
+    assert_lint_snapshot!(
+        r#"
+fn main() {
+  let r: rune = 'a'
+  let _ = r > 2147483647
+}
+"#
+    );
+}
+
+#[test]
 fn type_limit_comparison_below_max_no_warning() {
     assert_no_lint_warnings!(
         r#"
@@ -4332,18 +4344,6 @@ fn main() {
   let _ = n <= 100
   let m: uint = 5
   let _ = m <= 100
-}
-"#
-    );
-}
-
-#[test]
-fn type_limit_comparison_rune_no_warning() {
-    assert_no_lint_warnings!(
-        r#"
-fn main() {
-  let r: rune = 'x'
-  let _ = r <= 2147483647
 }
 "#
     );

@@ -1,6 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use std::slice;
 use syntax::ast::{Expression, Span};
 
@@ -9,10 +9,7 @@ use super::helpers::{
     reads_as_method_call, wrapped_single_arg,
 };
 
-pub(crate) fn check_unnecessary_map_on_constructor(
-    expression: &Expression,
-    state: &FileVisitState,
-) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if let Some((receiver, args, span)) = method_call(expression, "map") {
         let [mapper] = args else {
             return;
@@ -74,10 +71,7 @@ fn report_map_on_constructor(
             "{variant}({}({payload_text}))",
             as_tight_operand(mapper_text, mapper)
         );
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

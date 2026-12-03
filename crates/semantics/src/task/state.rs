@@ -5,7 +5,6 @@ use crate::task::*;
 use syntax::EcoString;
 use syntax::ast::Span;
 use syntax::program::TestFunction;
-use syntax::types::SimpleKind;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Cursor {
@@ -323,22 +322,6 @@ impl TaskState {
         Type::Var {
             id,
             hint: Some(hint),
-        }
-    }
-
-    pub(crate) fn type_from_literal_expression(&mut self, expression: &Expression) -> Option<Type> {
-        use syntax::ast::{Expression, Literal};
-        match expression {
-            Expression::Literal { literal, .. } => match literal {
-                Literal::Integer { .. } => Some(Type::int()),
-                Literal::Float { .. } => Some(Type::Simple(SimpleKind::Float64)),
-                Literal::Boolean(_) => Some(Type::bool()),
-                Literal::String { .. } => Some(Type::string()),
-                Literal::Char(_) => Some(Type::Simple(SimpleKind::Rune)),
-                _ => None,
-            },
-            Expression::Unary { expression, .. } => self.type_from_literal_expression(expression),
-            _ => None,
         }
     }
 

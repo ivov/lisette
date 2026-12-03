@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, Pattern};
 use syntax::types::Type;
 
-pub(crate) fn check_lost_cancel(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Let { binding, value, .. } = expression else {
         return;
     };

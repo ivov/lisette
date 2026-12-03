@@ -56,7 +56,7 @@ fn is_literal_operation(expression: &Expression) -> bool {
     }
 }
 
-pub(super) enum LiteralKind {
+pub(crate) enum LiteralKind {
     Integer,
     IntegerExpression,
     Float,
@@ -176,7 +176,7 @@ pub(super) fn operand_literal_kind(operator: BinaryOperator, operand: &Expressio
     }
 }
 
-pub(super) fn literal_can_adapt_to(kind: &LiteralKind, target: &Type, store: &Store) -> bool {
+pub(crate) fn literal_can_adapt_to(kind: &LiteralKind, target: &Type, store: &Store) -> bool {
     let named_backed_by = |k: SimpleKind| {
         matches!(target, Type::Nominal { .. }) && store.underlying_simple_kind(target) == Some(k)
     };

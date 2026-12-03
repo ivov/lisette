@@ -5,7 +5,6 @@ use syntax::program::{CallOperation, DotAccessResolution, EqualityRecipe};
 
 use crate::model::facts::{Selections, UsageFacts};
 use crate::model::store::Store;
-use crate::settle::unresolved::mentions_type_variable;
 use crate::task::internal_error::report_internal_error;
 
 struct Verifier<'a> {
@@ -45,7 +44,7 @@ pub(super) fn verify_frozen_program(
     }
     for operation in selections.operations.values() {
         if let CallOperation::BoundMethod { bound, .. } = operation
-            && mentions_type_variable(bound)
+            && bound.has_variables()
         {
             report_internal_error(sink, None, "a selected bound method holds a type variable");
         }
@@ -137,7 +136,7 @@ impl Verifier<'_> {
 
 fn verify_equality(recipe: &EqualityRecipe, sink: &LocalSink) {
     if let EqualityRecipe::Slice(Some(element)) | EqualityRecipe::Map(Some(element)) = recipe {
-        if mentions_type_variable(&element.ty) {
+        if element.ty.has_variables() {
             report_internal_error(sink, None, "a selected equality holds a type variable");
         }
         verify_equality(&element.recipe, sink);

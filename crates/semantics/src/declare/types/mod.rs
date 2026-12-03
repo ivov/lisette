@@ -1,11 +1,9 @@
-use crate::declare::Declarer;
 use crate::declare::types::embeds::embed_field_visibility;
+use crate::declare::{Declarer, forall_over_generics};
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Generic, Span, StructFieldDefinition, StructFields};
 use syntax::containment::{EnumPayloads, definition_contains_by_value, newtype_contains_itself};
-use syntax::program::{
-    AliasKind, Definition, DefinitionBody, PRELUDE_PACKAGE_ID, Visibility, is_go_import,
-};
+use syntax::program::{AliasKind, Definition, DefinitionBody, PRELUDE_PACKAGE_ID, is_go_import};
 use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
 use syntax::walk::{Visit, Walk};
 
@@ -64,12 +62,7 @@ impl Declarer<'_> {
             (generics.clone(), new_fields)
         });
 
-        let visibility = self
-            .current_package(&*store)
-            .definitions
-            .get(qualified_name.as_str())
-            .map(|definition| definition.visibility)
-            .unwrap_or(Visibility::Private);
+        let visibility = self.placeholder_visibility(&*store, &qualified_name);
 
         self.define_package_item(
             store,
@@ -175,15 +168,14 @@ impl Declarer<'_> {
                     .push(diagnostics::infer::opaque_type_outside_typedef(*span));
             }
 
-            let visibility = self
-                .current_package(&*store)
-                .definitions
-                .get(qualified_name.as_str())
-                .map(|definition| definition.visibility)
-                .unwrap_or(Visibility::Private);
+            let visibility = self.placeholder_visibility(&*store, &qualified_name);
 
-            let in_prelude = self.cursor.package_id() == PRELUDE_PACKAGE_ID;
-            let alias_ty = opaque_alias_type(name, &qualified_name, &generics, in_prelude);
+            let alias_ty = if name == "Never" && generics.is_empty() {
+                Type::Never
+            } else {
+                let in_prelude = self.cursor.package_id() == PRELUDE_PACKAGE_ID;
+                canonical_type(name, &qualified_name, &generics, in_prelude)
+            };
 
             self.define_package_item(
                 store,
@@ -220,14 +212,9 @@ impl Declarer<'_> {
             body_ty
         };
 
-        let alias_ty = generic_alias_type(&generics, alias_reference(&qualified_name, &generics));
+        let alias_ty = forall_over_generics(&generics, alias_reference(&qualified_name, &generics));
 
-        let visibility = self
-            .current_package(&*store)
-            .definitions
-            .get(qualified_name.as_str())
-            .map(|definition| definition.visibility)
-            .unwrap_or(Visibility::Private);
+        let visibility = self.placeholder_visibility(&*store, &qualified_name);
 
         self.define_package_item(
             store,
@@ -260,15 +247,12 @@ impl Declarer<'_> {
     }
 }
 
-fn opaque_alias_type(
+pub(in crate::declare) fn canonical_type(
     name: &str,
     qualified_name: &Symbol,
     generics: &[Generic],
     in_prelude: bool,
 ) -> Type {
-    if name == "Never" && generics.is_empty() {
-        return Type::Never;
-    }
     let canonical_ty = if in_prelude && let Some(simple) = SimpleKind::from_name(name) {
         Type::Simple(simple)
     } else if in_prelude && let Some(compound) = CompoundKind::from_name(name) {
@@ -280,7 +264,7 @@ fn opaque_alias_type(
     } else {
         alias_reference(qualified_name, generics)
     };
-    generic_alias_type(generics, canonical_ty)
+    forall_over_generics(generics, canonical_ty)
 }
 
 fn alias_reference(qualified_name: &Symbol, generics: &[Generic]) -> Type {
@@ -296,17 +280,6 @@ fn type_parameters(generics: &[Generic]) -> Vec<Type> {
         .iter()
         .map(|g| Type::Parameter(g.name.clone()))
         .collect()
-}
-
-fn generic_alias_type(generics: &[Generic], body: Type) -> Type {
-    if generics.is_empty() {
-        body
-    } else {
-        Type::Forall {
-            vars: generics.iter().map(|g| g.name.clone()).collect(),
-            body: Box::new(body),
-        }
-    }
 }
 
 fn alias_body_reaches<'s>(

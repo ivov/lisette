@@ -4,7 +4,7 @@ use syntax::casing::to_snake_case;
 
 use super::helpers::first_param_is_self;
 
-pub(crate) fn check_self_named_constructors(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if state.is_typedef_file() {
         return;
     }

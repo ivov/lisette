@@ -18,7 +18,7 @@ const PRINTF_FORMAT_ARG_INDEX: &[(&str, &str, usize)] = &[
     ("go:log", "Printf", 0),
 ];
 
-pub(crate) fn check_printf_verb_mismatch(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
         expression: callee,
         args,

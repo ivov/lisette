@@ -3,7 +3,7 @@ use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{is_zero_literal, swap_comparison_sides};
 
-pub(crate) fn check_unsigned_comparison(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,
@@ -16,10 +16,7 @@ pub(crate) fn check_unsigned_comparison(expression: &Expression, state: &FileVis
     };
 
     use BinaryOperator::*;
-    if !matches!(
-        operator,
-        Equal | NotEqual | LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual
-    ) {
+    if !operator.is_comparison() {
         return;
     }
 

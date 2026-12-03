@@ -288,7 +288,7 @@ impl InferCtx<'_> {
         let (iter_seq, resolved_iterable_ty) =
             match types::peel_to_iter_seq(&resolved_unpeeled, |id| store.get_definition(id)) {
                 Some((kind, seq)) => (Some(kind), seq),
-                None => (None, store.peel_refs_and_aliases(&resolved_unpeeled).0),
+                None => (None, store.receiver_shape(&resolved_unpeeled)),
             };
 
         let iterable_error = match resolved_iterable_ty {

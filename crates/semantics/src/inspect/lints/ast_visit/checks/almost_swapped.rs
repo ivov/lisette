@@ -3,7 +3,7 @@ use syntax::ast::{BindingId, Expression};
 
 use super::helpers::binding_identifier;
 
-pub(crate) fn check_almost_swapped(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let (Expression::Block { items, .. }
     | Expression::TryBlock { items, .. }
     | Expression::RecoverBlock { items, .. }) = expression

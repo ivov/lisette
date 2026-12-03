@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::bool_literal;
 
-pub(crate) fn check_bool_literal_comparison(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,
@@ -44,9 +44,7 @@ pub(crate) fn check_bool_literal_comparison(expression: &Expression, state: &Fil
     };
 
     state.sink.push(
-        diagnostics::lint::bool_literal_comparison(span, &replacement).with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement.clone()),
-        )),
+        diagnostics::lint::bool_literal_comparison(span, &replacement)
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }

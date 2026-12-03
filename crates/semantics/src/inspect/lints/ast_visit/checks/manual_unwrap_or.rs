@@ -2,36 +2,26 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
 use syntax::types::unqualified_name;
 
-use super::helpers::{contains_jump_or_defer, is_eager_safe};
+use super::helpers::{
+    contains_jump_or_defer, failure_default, is_eager_safe, success_and_failure_variants,
+    two_arm_match,
+};
 
-pub(crate) fn check_manual_unwrap_or(expression: &Expression, state: &FileVisitState) {
-    let Expression::Match {
-        subject,
-        arms,
-        span,
-        ..
-    } = expression
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Some((subject, first, second, span)) = two_arm_match(expression) else {
+        return;
+    };
+
+    let Some((success_variant, failure_variant)) =
+        success_and_failure_variants(&subject.get_type())
     else {
         return;
     };
 
-    if arms.len() != 2 {
-        return;
-    }
-
-    let subject_ty = subject.get_type();
-    let (success_variant, failure_variant) = if subject_ty.is_option() {
-        ("Some", "None")
-    } else if subject_ty.is_result() {
-        ("Ok", "Err")
-    } else {
-        return;
-    };
-
-    let default = if is_success_arm(&arms[0], success_variant) {
-        failure_default(&arms[1], failure_variant)
-    } else if is_success_arm(&arms[1], success_variant) {
-        failure_default(&arms[0], failure_variant)
+    let default = if is_success_arm(first, success_variant) {
+        failure_default(second, failure_variant)
+    } else if is_success_arm(second, success_variant) {
+        failure_default(first, failure_variant)
     } else {
         return;
     };
@@ -88,15 +78,4 @@ fn is_success_arm(arm: &MatchArm, success_variant: &str) -> bool {
         return false;
     };
     value == bound
-}
-
-fn failure_default<'a>(arm: &'a MatchArm, failure_variant: &str) -> Option<&'a Expression> {
-    let fields = unguarded_variant_fields(arm, failure_variant)?;
-    if !fields
-        .iter()
-        .all(|field| matches!(field, Pattern::WildCard { .. }))
-    {
-        return None;
-    }
-    Some(arm.expression.unwrap_parens())
 }

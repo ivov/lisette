@@ -1,12 +1,12 @@
 use crate::inspect::comparison::operands_fit_one_type;
 use crate::inspect::equivalence::is_repeatable;
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{expression_text, expressions_equivalent};
 
-pub(crate) fn check_double_comparison(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator,
         left,
@@ -49,10 +49,7 @@ pub(crate) fn check_double_comparison(expression: &Expression, state: &FileVisit
         expression_text(state.source(), left_rhs),
     ) {
         let replacement = format!("{lhs} {combined} {rhs}");
-        diagnostic = diagnostic.with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement),
-        ));
+        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }
@@ -65,7 +62,6 @@ fn is_known_non_float(expression: &Expression, state: &FileVisitState<'_>) -> bo
 }
 
 fn as_comparison(expression: &Expression) -> Option<(BinaryOperator, &Expression, &Expression)> {
-    use BinaryOperator::*;
     let Expression::Binary {
         operator,
         left,
@@ -75,10 +71,7 @@ fn as_comparison(expression: &Expression) -> Option<(BinaryOperator, &Expression
     else {
         return None;
     };
-    if !matches!(
-        operator,
-        LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual | Equal | NotEqual
-    ) {
+    if !operator.is_comparison() {
         return None;
     }
     let left = left.unwrap_parens();

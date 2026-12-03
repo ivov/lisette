@@ -1,42 +1,31 @@
 use crate::inspect::walk::{FileVisitState, walk_ast};
 use syntax::ast::{Expression, MatchArm, Pattern, RestPattern, Span};
-use syntax::types::unqualified_name;
 
-use super::helpers::{contains_jump_or_defer, enum_variant_binding, is_eager_safe, unwrap_block};
+use super::helpers::{
+    contains_jump_or_defer, enum_variant_binding, failure_default, is_eager_safe,
+    success_and_failure_variants, unguarded_two_arm_match, unwrap_block,
+};
 use std::slice;
 
-pub(crate) fn check_manual_map_or(expression: &Expression, state: &FileVisitState) {
-    let Expression::Match {
-        subject,
-        arms,
-        span,
-        ..
-    } = expression
-    else {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Some((subject, first, second, span)) = unguarded_two_arm_match(expression) else {
         return;
     };
 
-    if arms.len() != 2 || arms.iter().any(MatchArm::has_guard) {
-        return;
-    }
-
-    let subject_ty = subject.get_type();
     let result_ty = expression.get_type();
     if result_ty.is_unit() || result_ty.is_option() || result_ty.is_result() {
         return;
     }
-    let (success_variant, failure_variant) = if subject_ty.is_option() {
-        ("Some", "None")
-    } else if subject_ty.is_result() {
-        ("Ok", "Err")
-    } else {
+    let Some((success_variant, failure_variant)) =
+        success_and_failure_variants(&subject.get_type())
+    else {
         return;
     };
 
-    let (success_arm, default) = if is_mapped_success_arm(&arms[0], success_variant) {
-        (&arms[0], failure_default(&arms[1], failure_variant))
-    } else if is_mapped_success_arm(&arms[1], success_variant) {
-        (&arms[1], failure_default(&arms[0], failure_variant))
+    let (success_arm, default) = if is_mapped_success_arm(first, success_variant) {
+        (first, failure_default(second, failure_variant))
+    } else if is_mapped_success_arm(second, success_variant) {
+        (second, failure_default(first, failure_variant))
     } else {
         return;
     };
@@ -77,25 +66,6 @@ fn is_mapped_success_arm(arm: &MatchArm, success_variant: &str) -> bool {
         return false;
     }
     maps_binding(mapped, binding) && !contains_jump_or_defer(mapped)
-}
-
-fn failure_default<'a>(arm: &'a MatchArm, failure_variant: &str) -> Option<&'a Expression> {
-    let Pattern::EnumVariant {
-        identifier, fields, ..
-    } = &arm.pattern
-    else {
-        return None;
-    };
-    if unqualified_name(identifier) != failure_variant {
-        return None;
-    }
-    if !fields
-        .iter()
-        .all(|field| matches!(field, Pattern::WildCard { .. }))
-    {
-        return None;
-    }
-    Some(arm.expression.unwrap_parens())
 }
 
 fn maps_binding(body: &Expression, binding: &str) -> bool {

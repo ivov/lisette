@@ -1,13 +1,9 @@
 use syntax::ast::Span;
-use syntax::program::{Definition, DefinitionBody};
 use syntax::types::{FunctionParameter, Symbol, Type};
 
-use crate::declare::{Declarer, wrap_with_impl_generics};
+use crate::declare::{Declarer, insert_synthesized_method, wrap_with_impl_generics};
 use crate::model::store::Store;
 use crate::task::state::{DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget};
-use syntax::ast::Generic;
-use syntax::program::Method;
-use syntax::program::MethodOrigin;
 
 impl Declarer<'_> {
     pub(super) fn derive_display(
@@ -63,22 +59,10 @@ impl Declarer<'_> {
         attribute_span: &Span,
         qualified: &Symbol,
     ) {
-        let Some(scheme) = store.get_type(qualified.as_str()).cloned() else {
-            return;
-        };
-        let Some(definition) = store.get_definition(qualified.as_str()) else {
-            return;
-        };
-        let Some(generics) = type_generics(definition) else {
-            return;
-        };
-        let visibility = definition.visibility;
-        let name_span = definition.name_span;
-
-        if let Some(user_ty) = definition
-            .methods()
-            .and_then(|methods| methods.get("to_string"))
-            .cloned()
+        if let Some(definition) = store.get_definition(qualified.as_str())
+            && let Some(user_ty) = definition
+                .methods()
+                .and_then(|methods| methods.get("to_string"))
         {
             if definition.is_ufcs_method("to_string") {
                 self.sink
@@ -95,46 +79,19 @@ impl Declarer<'_> {
             }
         }
 
-        let receiver_ty = match scheme {
-            Type::Forall { body, .. } => *body,
-            other => other,
-        };
-        let fn_ty = Type::function(
-            vec![FunctionParameter::new(receiver_ty)],
-            Default::default(),
-            Box::new(Type::string()),
+        insert_synthesized_method(
+            store,
+            package_id,
+            qualified,
+            "to_string",
+            |receiver_ty, generics| {
+                let fn_ty = Type::function(
+                    vec![FunctionParameter::new(receiver_ty)],
+                    Default::default(),
+                    Box::new(Type::string()),
+                );
+                wrap_with_impl_generics(&fn_ty, generics, &[])
+            },
         );
-        let method_ty = wrap_with_impl_generics(&fn_ty, &generics, &[]);
-
-        let package = store.edit_package(package_id).expect("package must exist");
-        if let Some(methods) = package
-            .definitions
-            .get_mut(qualified.as_str())
-            .and_then(Definition::methods_mut)
-        {
-            methods.insert(
-                "to_string".into(),
-                Method {
-                    source_name: "to_string".into(),
-                    ty: method_ty,
-                    visibility,
-                    origin: MethodOrigin::Synthesized,
-                    name_span,
-                    doc: None,
-                    allowed_lints: vec![],
-                    go_hints: vec![],
-                    superseded_by: None,
-                },
-            );
-        }
-    }
-}
-
-fn type_generics(definition: &Definition) -> Option<Vec<Generic>> {
-    match &definition.body {
-        DefinitionBody::Struct { generics, .. } | DefinitionBody::Enum { generics, .. } => {
-            Some(generics.clone())
-        }
-        _ => None,
     }
 }

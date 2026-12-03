@@ -4,7 +4,7 @@ use crate::model::facts::Selections;
 use syntax::ast::{BindingId, Expression, IdentifierResolution, Literal, Pattern, Span};
 use syntax::program::{CallOperation, NativeTypeKind};
 
-pub(crate) fn check_append_to_zero_filled(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let selections = state.facts.selections();
     if let Some(receiver) = growing_append_receiver(expression, selections)
         && let Some(make) = zero_filled_make_call(receiver.unwrap_parens(), selections)

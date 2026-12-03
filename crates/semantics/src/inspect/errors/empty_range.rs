@@ -1,5 +1,6 @@
+use crate::inspect::comparison::signed_integer_literal;
 use crate::inspect::walk::FileVisitState;
-use syntax::ast::{Expression, UnaryOperator};
+use syntax::ast::Expression;
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     if let Expression::Range {
@@ -14,19 +15,4 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     {
         state.sink.push(diagnostics::infer::empty_range(span));
     }
-}
-
-fn signed_integer_literal(expression: &Expression) -> Option<i128> {
-    if let Some(value) = expression.as_integer() {
-        return Some(value as i128);
-    }
-    if let Expression::Unary {
-        operator: UnaryOperator::Negative,
-        expression,
-        ..
-    } = expression
-    {
-        return expression.as_integer().map(|value| -(value as i128));
-    }
-    None
 }

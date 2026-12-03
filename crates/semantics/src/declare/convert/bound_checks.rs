@@ -2,10 +2,7 @@ use crate::declare::Declarer;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::task::scopes::MapKeyObligation;
-use crate::types::comparability::{
-    BuiltinBound, never_comparable_reason, never_comparable_reason_with_bounds,
-    not_comparable_reason_with_bounds,
-};
+use crate::types::comparability::{BuiltinBound, never_comparable_reason, not_comparable_reason};
 use crate::types::zero::{self, MapZero, NoZeroReason};
 use syntax::EcoString;
 use syntax::ast::{Annotation, Span, StructFields};
@@ -73,7 +70,7 @@ impl Declarer<'_> {
             return;
         }
 
-        if let Some(reason) = never_comparable_reason(&self.env, store, &resolved) {
+        if let Some(reason) = never_comparable_reason(&self.env, store, &resolved, &mut |_| false) {
             self.sink.push(diagnostics::infer::non_comparable_map_key(
                 &resolved, reason, span,
             ));
@@ -89,13 +86,12 @@ impl Declarer<'_> {
     fn check_missing_map_key_bounds(&mut self, store: &Store, key_ty: &Type, span: Span) {
         let mut missing = Vec::new();
         let resolved = key_ty.resolve_in(&self.env);
-        let _ =
-            never_comparable_reason_with_bounds(&self.env, store, &resolved, &mut |parameter| {
-                if !self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable) {
-                    missing.push(parameter.to_string());
-                }
-                true
-            });
+        let _ = never_comparable_reason(&self.env, store, &resolved, &mut |parameter| {
+            if !self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable) {
+                missing.push(parameter.to_string());
+            }
+            true
+        });
         missing.sort_unstable();
         missing.dedup();
         for parameter in missing {
@@ -147,19 +143,14 @@ impl Declarer<'_> {
         match required {
             BuiltinBound::Comparable => {
                 let mut missing_parameter = None;
-                let reason = not_comparable_reason_with_bounds(
-                    &self.env,
-                    store,
-                    &resolved,
-                    &mut |parameter| {
-                        let satisfied =
-                            self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable);
-                        if !satisfied && missing_parameter.is_none() {
-                            missing_parameter = Some(parameter.to_string());
-                        }
-                        satisfied
-                    },
-                );
+                let reason = not_comparable_reason(&self.env, store, &resolved, &mut |parameter| {
+                    let satisfied =
+                        self.type_param_satisfies_bound(parameter, BuiltinBound::Comparable);
+                    if !satisfied && missing_parameter.is_none() {
+                        missing_parameter = Some(parameter.to_string());
+                    }
+                    satisfied
+                });
                 if let Some(parameter) = missing_parameter {
                     self.sink.push(diagnostics::infer::missing_bound_on_param(
                         &parameter,

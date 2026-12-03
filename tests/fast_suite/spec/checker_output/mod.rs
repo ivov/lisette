@@ -19,6 +19,7 @@ macro_rules! checker_output_test {
 }
 
 checker_output_test!(aliases);
+checker_output_test!(literals_through_aliases);
 checker_output_test!(bounds);
 checker_output_test!(calls);
 checker_output_test!(go_interop);

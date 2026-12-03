@@ -70,8 +70,13 @@ impl TaskState {
         }
     }
 
-    pub(super) fn put_parameter_bound_in_scope(&mut self, parameter: &str, bound: Type) {
-        self.scopes.insert_parameter_bound(parameter, bound);
+    pub(super) fn put_generic_bounds_in_scope(&mut self, generics: &[Generic]) {
+        for generic in generics {
+            for bound in generic.resolved_bounds().into_iter().flatten() {
+                self.scopes
+                    .insert_parameter_bound(&generic.name, bound.clone());
+            }
+        }
     }
 
     pub(super) fn type_param_satisfies_bound(&self, parameter: &str, target: BuiltinBound) -> bool {

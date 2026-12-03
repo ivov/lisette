@@ -3,7 +3,7 @@ use syntax::ast::{Binding, Expression, Pattern};
 
 use super::helpers::bool_literal;
 
-pub(crate) fn check_infallible_assertion(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if !state.is_test() || !establishes_test_context(expression) {
         return;
     }

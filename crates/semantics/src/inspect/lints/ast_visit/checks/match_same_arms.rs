@@ -1,4 +1,4 @@
-use crate::inspect::lints::span_edit::match_arm_deletion;
+use crate::inspect::lints::span_edit::{match_arm_deletion, span_text};
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
 use diagnostics::{Edit, Fix};
@@ -10,7 +10,7 @@ use syntax::types::unqualified_name;
 
 use super::helpers::{expressions_equivalent, is_empty_block};
 
-pub(crate) fn check_match_same_arms(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Match { arms, .. } = expression else {
         return;
     };
@@ -55,12 +55,8 @@ pub(crate) fn check_match_same_arms(expression: &Expression, state: &FileVisitSt
         let earlier_span = earlier.pattern.get_span();
         let later_span = later.pattern.get_span();
         let (Some(earlier_text), Some(later_text)) = (
-            state
-                .source()
-                .get(earlier_span.byte_offset as usize..earlier_span.end() as usize),
-            state
-                .source()
-                .get(later_span.byte_offset as usize..later_span.end() as usize),
+            span_text(state.source(), earlier_span),
+            span_text(state.source(), later_span),
         ) else {
             continue;
         };

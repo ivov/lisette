@@ -5,7 +5,7 @@ use crate::model::store::Store;
 use syntax::ast::Expression;
 use syntax::program::{CallOperation, Definition, PRELUDE_PACKAGE_ID, resolved_definition_name};
 
-pub(crate) fn check_task_argument_call(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Task {
         expression: operand,
         ..

@@ -231,10 +231,6 @@ fn qualified_type_name(ty: &Type, alias_map: &AliasMap) -> Option<Symbol> {
     }
 }
 
-pub(super) fn starts_uppercase(text: &str) -> bool {
-    text.chars().next().is_some_and(|c| c.is_uppercase())
-}
-
 fn referenced_item_name(name: &str) -> &str {
     let mut segments = name.split('.');
     let first = segments.next().unwrap_or("");
@@ -242,7 +238,7 @@ fn referenced_item_name(name: &str) -> &str {
         return first;
     };
     let Some(_third) = segments.next() else {
-        return if starts_uppercase(second) {
+        return if second.starts_with(char::is_uppercase) {
             first
         } else {
             second
@@ -252,7 +248,7 @@ fn referenced_item_name(name: &str) -> &str {
         return second;
     }
     name.split('.')
-        .find(|p| starts_uppercase(p))
+        .find(|p| p.starts_with(char::is_uppercase))
         .or_else(|| name.split('.').next_back())
         .unwrap_or("")
 }

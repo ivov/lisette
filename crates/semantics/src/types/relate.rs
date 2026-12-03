@@ -66,7 +66,7 @@ pub(crate) fn relation(store: &Store, source: &Type, slot: &Type) -> Relation {
                 &unaliased_slot.ok_type(),
             )))
         }
-        _ if store.is_interface(&unaliased_slot) || store.resolves_to_unknown(&unaliased_slot) => {
+        _ if store.interface_of(slot).is_some() || store.resolves_to_unknown(&unaliased_slot) => {
             Relation::Interface {
                 source: source.clone(),
                 slot: slot.clone(),

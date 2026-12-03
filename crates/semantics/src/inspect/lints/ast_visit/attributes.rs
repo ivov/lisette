@@ -5,10 +5,7 @@ use syntax::ast::{Attribute, AttributeArg, Expression, StructFieldDefinition};
 use syntax::attributes;
 use syntax::attributes::is_serialization_key;
 
-pub(super) fn check_function_and_type_alias_attributes(
-    expression: &Expression,
-    state: &FileVisitState,
-) {
+pub(super) fn check_function_and_type_alias(expression: &Expression, state: &FileVisitState) {
     let attributes = match expression {
         Expression::Function { attributes, .. } | Expression::TypeAlias { attributes, .. } => {
             attributes
@@ -22,7 +19,7 @@ pub(super) fn check_function_and_type_alias_attributes(
     check_misplaced_default(attributes, state.sink);
 }
 
-pub(super) fn check_enum_attributes(expression: &Expression, state: &FileVisitState) {
+pub(super) fn check_enum(expression: &Expression, state: &FileVisitState) {
     let Expression::Enum {
         attributes,
         variants,
@@ -64,7 +61,7 @@ fn check_misplaced_default(attributes: &[Attribute], sink: &LocalSink) {
     }
 }
 
-pub(super) fn check_struct_attributes(expression: &Expression, state: &FileVisitState) {
+pub(super) fn check_struct(expression: &Expression, state: &FileVisitState) {
     let sink = state.sink;
     let Expression::Struct {
         attributes: struct_attributes,

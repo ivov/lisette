@@ -4,7 +4,7 @@ use crate::driver::packages::{
 };
 use crate::driver::path::DisplayPathBase;
 use crate::driver::*;
-use rayon::prelude::*;
+use std::sync::Arc;
 
 pub(super) struct CacheablePackage {
     pub(super) pending: CompiledPendingPackage,
@@ -70,11 +70,8 @@ pub(super) fn load_cacheable_packages(
         let compiled = &c.pending.package;
         try_load_cache(compiled, project_root, target)
     };
-    let loaded: Vec<Option<PackageInterface>> = if candidates.len() < PARALLEL_THRESHOLD {
-        candidates.iter().map(load).collect()
-    } else {
-        candidates.par_iter().map(load).collect()
-    };
+    let loaded: Vec<Option<PackageInterface>> =
+        map_above_threshold(candidates.len(), &candidates, load);
 
     let mut result = CacheLoad::default();
     let mut build_jobs: Vec<CacheBuildJob> = Vec::new();
@@ -121,15 +118,11 @@ pub(super) fn load_cacheable_packages(
             &root_base,
         )
     };
-    let built: Vec<Package> = if build_jobs.len() < PARALLEL_THRESHOLD {
-        build_jobs.into_iter().map(build).collect()
-    } else {
-        build_jobs.into_par_iter().map(build).collect()
-    };
+    let built: Vec<Package> = map_above_threshold(build_jobs.len(), build_jobs, build);
 
     for package in built {
         let package_id = package.id.clone();
-        store.insert_prebuilt_package(package);
+        store.insert_shared_package(Arc::new(package));
         result.cached.insert(package_id);
     }
 

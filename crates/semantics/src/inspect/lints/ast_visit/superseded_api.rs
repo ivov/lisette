@@ -31,7 +31,7 @@ pub(super) fn successors_by_span(store: &Store) -> FxHashMap<Span, String> {
     index
 }
 
-pub(super) fn check_superseded_usages<'a>(
+pub(super) fn check<'a>(
     usages: impl Iterator<Item = &'a Usage>,
     index: &FxHashMap<Span, String>,
     sink: &LocalSink,

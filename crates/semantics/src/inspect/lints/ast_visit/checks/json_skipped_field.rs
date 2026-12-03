@@ -12,7 +12,7 @@ const JSON_PACKAGE: &str = "go:encoding/json";
 const MARSHALERS: &[&str] = &["MarshalJSON", "MarshalText"];
 const UNMARSHALERS: &[&str] = &["UnmarshalJSON", "UnmarshalText"];
 
-pub(crate) fn check_json_skipped_field(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
         expression: callee,
         args,

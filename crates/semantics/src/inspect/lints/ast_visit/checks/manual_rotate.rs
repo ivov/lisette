@@ -3,7 +3,7 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::SimpleKind;
 
-pub(crate) fn check_manual_rotate(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Binary {
         operator: BinaryOperator::BitwiseOr,
         left,

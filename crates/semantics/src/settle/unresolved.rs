@@ -85,12 +85,8 @@ pub(crate) fn first_unresolved_definition<'a>(
         .get_package(package_id)?
         .definitions
         .iter()
-        .find(|(_, definition)| mentions_type_variable(&definition.ty))
+        .find(|(_, definition)| definition.ty.has_variables())
         .map(|(name, _)| name.as_str())
-}
-
-pub(crate) fn mentions_type_variable(ty: &Type) -> bool {
-    ty.is_variable() || ty.children().into_iter().any(mentions_type_variable)
 }
 
 pub(super) fn report_failed_package_obligations(

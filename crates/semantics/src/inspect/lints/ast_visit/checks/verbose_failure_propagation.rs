@@ -1,40 +1,35 @@
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
 use crate::types::relate::identical;
-use syntax::ast::{Expression, MatchArm, Pattern, Span};
-use syntax::types::{Type, unqualified_name};
+use syntax::ast::{Expression, Pattern, Span};
+use syntax::types::Type;
 
-use super::helpers::enum_variant_binding;
+use super::helpers::{
+    enum_variant_binding, is_bare_identifier, is_none_pattern, unguarded_two_arm_match,
+    unwrap_block, wraps_binding,
+};
 
 type Arm<'a> = (&'a Pattern, &'a Expression);
 
-pub(crate) fn check_verbose_failure_propagation(expression: &Expression, state: &FileVisitState) {
-    let (is_verbose, span, keyword_len) = match expression {
-        Expression::Match {
-            subject,
-            arms,
-            span,
-            ..
-        } => {
-            if arms.len() != 2 || arms.iter().any(MatchArm::has_guard) {
-                return;
-            }
-            let first_arm = (&arms[0].pattern, arms[0].expression.as_ref());
-            let second_arm = (&arms[1].pattern, arms[1].expression.as_ref());
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let (is_verbose, span, keyword_len) =
+        if let Some((subject, first, second, span)) = unguarded_two_arm_match(expression) {
+            let first_arm = (&first.pattern, first.expression.as_ref());
+            let second_arm = (&second.pattern, second.expression.as_ref());
             (
                 is_verbose_propagation(subject, first_arm, second_arm, state.store),
                 span,
                 5,
             )
-        }
-        Expression::IfLet {
+        } else if let Expression::IfLet {
             scrutinee,
             pattern,
             consequence,
             alternative,
             span,
             ..
-        } => {
+        } = expression
+        {
             let Some(alternative) = alternative.expression() else {
                 return;
             };
@@ -48,9 +43,9 @@ pub(crate) fn check_verbose_failure_propagation(expression: &Expression, state: 
                 span,
                 2,
             )
-        }
-        _ => return,
-    };
+        } else {
+            return;
+        };
 
     if is_verbose {
         let keyword_span = Span::new(span.file_id, span.byte_offset, keyword_len);
@@ -83,9 +78,10 @@ fn is_verbose_option_propagation(arm_a: Arm, arm_b: Arm) -> bool {
         let Some(name) = enum_variant_binding(some_arm.0, "Some") else {
             return false;
         };
-        is_none_or_wildcard(fail_arm.0)
-            && body_is_identifier(some_arm.1, name)
-            && body_is_return_none(fail_arm.1)
+        (matches!(fail_arm.0, Pattern::WildCard { .. }) || is_none_pattern(fail_arm.0))
+            && is_bare_identifier(unwrap_block(some_arm.1), name)
+            && matches!(unwrap_block(fail_arm.1), Expression::Return { expression, .. }
+                if is_bare_identifier(expression, "None"))
     };
     try_pair(arm_a, arm_b) || try_pair(arm_b, arm_a)
 }
@@ -98,89 +94,19 @@ fn is_verbose_result_propagation(subject_ty: &Type, arm_a: Arm, arm_b: Arm, stor
         let Some(err_name) = enum_variant_binding(err_arm.0, "Err") else {
             return false;
         };
-        if !body_is_identifier(ok_arm.1, ok_name) {
+        if !is_bare_identifier(unwrap_block(ok_arm.1), ok_name) {
             return false;
         }
-        let Some(returned) = returned_err_of_binding(err_arm.1, err_name) else {
+        let Expression::Return { expression, .. } = unwrap_block(err_arm.1) else {
             return false;
         };
-        err_types_match(subject_ty, &returned.get_type(), store)
+        let returned = expression.unwrap_parens();
+        wraps_binding(returned, "Err", err_name)
+            && err_types_match(subject_ty, &returned.get_type(), store)
     };
     try_pair(arm_a, arm_b) || try_pair(arm_b, arm_a)
 }
 
 fn err_types_match(subject_ty: &Type, returned_ty: &Type, store: &Store) -> bool {
     returned_ty.is_result() && identical(store, &subject_ty.err_type(), &returned_ty.err_type())
-}
-
-fn is_none_or_wildcard(pattern: &Pattern) -> bool {
-    match pattern {
-        Pattern::WildCard { .. } => true,
-        Pattern::EnumVariant {
-            identifier,
-            fields,
-            rest,
-            ..
-        } => unqualified_name(identifier) == "None" && fields.is_empty() && !*rest,
-        _ => false,
-    }
-}
-
-fn body_is_identifier(expression: &Expression, name: &str) -> bool {
-    match expression.unwrap_parens() {
-        Expression::Identifier { value, .. } => value.as_str() == name,
-        Expression::Block { items, .. } => items.len() == 1 && body_is_identifier(&items[0], name),
-        _ => false,
-    }
-}
-
-fn body_is_return_none(expression: &Expression) -> bool {
-    match expression.unwrap_parens() {
-        Expression::Return {
-            expression: inner, ..
-        } => matches!(inner.unwrap_parens(), Expression::Identifier { value, .. }
-            if value.as_str() == "None"),
-        Expression::Block { items, .. } => items.len() == 1 && body_is_return_none(&items[0]),
-        _ => false,
-    }
-}
-
-fn returned_err_of_binding<'a>(
-    expression: &'a Expression,
-    binding: &str,
-) -> Option<&'a Expression> {
-    match expression.unwrap_parens() {
-        Expression::Return {
-            expression: inner, ..
-        } => {
-            let inner = inner.unwrap_parens();
-            is_err_of_binding(inner, binding).then_some(inner)
-        }
-        Expression::Block { items, .. } if items.len() == 1 => {
-            returned_err_of_binding(&items[0], binding)
-        }
-        _ => None,
-    }
-}
-
-fn is_err_of_binding(expression: &Expression, binding: &str) -> bool {
-    let Expression::Call {
-        expression: callee,
-        args,
-        ..
-    } = expression.unwrap_parens()
-    else {
-        return false;
-    };
-    if args.len() != 1 {
-        return false;
-    }
-    let Expression::Identifier { value, .. } = callee.unwrap_parens() else {
-        return false;
-    };
-    if unqualified_name(value) != "Err" {
-        return false;
-    }
-    matches!(args[0].unwrap_parens(), Expression::Identifier { value, .. }
-        if value.as_str() == binding)
 }

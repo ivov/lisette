@@ -12,10 +12,8 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     } = expression
     {
         use BinaryOperator::*;
-        if matches!(
-            operator,
-            Equal | NotEqual | LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual
-        ) && (is_math_nan_call(left.unwrap_parens()) || is_math_nan_call(right.unwrap_parens()))
+        if operator.is_comparison()
+            && (is_math_nan_call(left.unwrap_parens()) || is_math_nan_call(right.unwrap_parens()))
         {
             let always_true = matches!(operator, NotEqual);
             state

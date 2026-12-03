@@ -1,33 +1,23 @@
 use crate::inspect::walk::FileVisitState;
-use diagnostics::{Edit, Fix};
+use diagnostics::Fix;
 use syntax::ast::{Expression, MatchArm, Span};
 
 use super::helpers::{
     as_tight_operand, enum_variant_binding, expression_text, is_bare_identifier, is_none_pattern,
-    wraps_binding,
+    unguarded_two_arm_match, wraps_binding,
 };
 
-pub(crate) fn check_needless_match(expression: &Expression, state: &FileVisitState) {
-    let Expression::Match {
-        subject,
-        arms,
-        span,
-        ..
-    } = expression
-    else {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Some((subject, first, second, span)) = unguarded_two_arm_match(expression) else {
         return;
     };
-
-    if arms.len() != 2 || arms.iter().any(MatchArm::has_guard) {
-        return;
-    }
 
     let subject_ty = subject.get_type();
     let result_ty = expression.get_type();
     let reconstructs = if subject_ty.is_option() && result_ty.is_option() {
-        arms_rebuild_option(&arms[0], &arms[1])
+        arms_rebuild_option(first, second)
     } else if subject_ty.is_result() && result_ty.is_result() {
-        arms_rebuild_result(&arms[0], &arms[1])
+        arms_rebuild_result(first, second)
     } else {
         return;
     };
@@ -47,10 +37,8 @@ pub(crate) fn check_needless_match(expression: &Expression, state: &FileVisitSta
     let match_keyword_span = Span::new(span.file_id, span.byte_offset, 5);
     let replacement = as_tight_operand(subject_text, subject);
     state.sink.push(
-        diagnostics::lint::needless_match(&match_keyword_span, subject_text).with_fix(Fix::new(
-            format!("Replace with `{replacement}`"),
-            Edit::replacement(*span, replacement),
-        )),
+        diagnostics::lint::needless_match(&match_keyword_span, subject_text)
+            .with_fix(Fix::replace_with(*span, replacement)),
     );
 }
 

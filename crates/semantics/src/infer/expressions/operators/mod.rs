@@ -1,3 +1,4 @@
+use crate::declare::prelude_type;
 use crate::infer::expressions::operators::literals::{
     LiteralKind, is_integer_literal_operand, is_numeric_constant_operand, is_numeric_literal,
     literal_can_adapt_to, operand_literal_kind, scaled_imaginary,
@@ -10,7 +11,7 @@ use crate::task::EnvResolve;
 use crate::types::relate;
 use syntax::ast::{BinaryOperator, Expression, Span, UnaryOperator};
 use syntax::program::OperandConversion;
-use syntax::types::{NumericFamily, SimpleKind, Type};
+use syntax::types::{CompoundKind, NumericFamily, SimpleKind, Type};
 
 use BinaryOperator::*;
 use UnaryOperator::*;
@@ -125,7 +126,7 @@ impl InferCtx<'_> {
             }
             Deref => {
                 let inner_ty = self.new_type_var();
-                let ref_ty = self.declarer().type_reference(inner_ty.clone());
+                let ref_ty = Type::compound(CompoundKind::Ref, vec![inner_ty.clone()]);
                 self.unify(&ref_ty, &operand_expected_ty, &span);
                 inner_ty
             }
@@ -665,33 +666,15 @@ impl InferCtx<'_> {
         span: Span,
         expected_ty: &Type,
     ) -> Expression {
-        let store = self.store;
         let element_ty = self.new_type_var();
-
-        let (new_start, new_end) = self.with_value_context(|s| {
-            let start =
-                start.map(|expression| Box::new(s.infer_expression(*expression, &element_ty)));
-            let end = end.map(|expression| Box::new(s.infer_expression(*expression, &element_ty)));
-            (start, end)
+        let (new_start, new_end, range_ty) =
+            self.infer_range_bounds(start, end, inclusive, &element_ty);
+        let range_ty = range_ty.unwrap_or_else(|| {
+            self.sink
+                .push(diagnostics::infer::range_full_not_valid_expression(span));
+            let error_ty = self.new_type_var();
+            prelude_type("Range", vec![error_ty])
         });
-
-        let range_ty = match (&new_start, &new_end, inclusive) {
-            (Some(_), Some(_), false) => self.declarer().type_range(store, element_ty.clone()),
-            (Some(_), Some(_), true) => self
-                .declarer()
-                .type_range_inclusive(store, element_ty.clone()),
-            (Some(_), None, _) => self.declarer().type_range_from(store, element_ty.clone()),
-            (None, Some(_), false) => self.declarer().type_range_to(store, element_ty.clone()),
-            (None, Some(_), true) => self
-                .declarer()
-                .type_range_to_inclusive(store, element_ty.clone()),
-            (None, None, _) => {
-                self.sink
-                    .push(diagnostics::infer::range_full_not_valid_expression(span));
-                let error_ty = self.new_type_var();
-                self.declarer().type_range(store, error_ty)
-            }
-        };
 
         self.unify(expected_ty, &range_ty, &span);
 
@@ -703,5 +686,38 @@ impl InferCtx<'_> {
             ty: range_ty,
             span,
         }
+    }
+
+    pub(super) fn infer_range_bounds(
+        &mut self,
+        start: Option<Box<Expression>>,
+        end: Option<Box<Expression>>,
+        inclusive: bool,
+        element_ty: &Type,
+    ) -> (
+        Option<Box<Expression>>,
+        Option<Box<Expression>>,
+        Option<Type>,
+    ) {
+        let (start, end) = self.with_value_context(|s| {
+            let start =
+                start.map(|expression| Box::new(s.infer_expression(*expression, element_ty)));
+            let end = end.map(|expression| Box::new(s.infer_expression(*expression, element_ty)));
+            (start, end)
+        });
+
+        let name = match (&start, &end, inclusive) {
+            (Some(_), Some(_), false) => "Range",
+            (Some(_), Some(_), true) => "RangeInclusive",
+            (Some(_), None, _) => "RangeFrom",
+            (None, Some(_), false) => "RangeTo",
+            (None, Some(_), true) => "RangeToInclusive",
+            (None, None, _) => return (start, end, None),
+        };
+        (
+            start,
+            end,
+            Some(prelude_type(name, vec![element_ty.clone()])),
+        )
     }
 }

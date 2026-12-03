@@ -3,6 +3,7 @@ use syntax::ast::{Literal, UnaryOperator};
 use syntax::attributes;
 use syntax::constant;
 use syntax::program::{ConstantValue, ValueKind};
+use syntax::types::SimpleKind;
 
 fn canonical_const_value(expression: &Expression) -> Option<ConstantValue> {
     literal_const_value(expression).or_else(|| {
@@ -54,17 +55,35 @@ fn literal_const_value(expression: &Expression) -> Option<ConstantValue> {
     }
 }
 
+fn literal_type(expression: &Expression) -> Option<Type> {
+    match expression {
+        Expression::Literal { literal, .. } => match literal {
+            Literal::Integer { .. } => Some(Type::int()),
+            Literal::Float { .. } => Some(Type::Simple(SimpleKind::Float64)),
+            Literal::Boolean(_) => Some(Type::bool()),
+            Literal::String { .. } => Some(Type::string()),
+            Literal::Char(_) => Some(Type::Simple(SimpleKind::Rune)),
+            _ => None,
+        },
+        Expression::Unary { expression, .. } => literal_type(expression),
+        _ => None,
+    }
+}
+
 impl Declarer<'_> {
-    fn compute_item_visibility(
-        &self,
+    pub(crate) fn declared_const_type(
+        &mut self,
         store: &Store,
-        syntactic: &SyntacticVisibility,
-    ) -> Visibility {
-        if *syntactic == SyntacticVisibility::Public || self.in_typedef_file(store) {
-            Visibility::Public
-        } else {
-            Visibility::Private
-        }
+        annotation: Option<&Annotation>,
+        value: Option<&Expression>,
+        span: &Span,
+    ) -> Type {
+        self.without_diagnostics(|this| match annotation {
+            Some(annotation) => this.convert_to_type(store, annotation, span),
+            None => value
+                .and_then(literal_type)
+                .unwrap_or_else(|| this.new_type_var()),
+        })
     }
 
     pub(super) fn declare_constants(&mut self, store: &mut Store, items: &[Expression]) {
@@ -128,7 +147,8 @@ impl Declarer<'_> {
             this.convert_function_signature(store, generics, params, return_annotation, span)
         });
 
-        let item_visibility = self.compute_item_visibility(&*store, syntactic_visibility);
+        let item_visibility =
+            declared_visibility(*syntactic_visibility, self.in_typedef_file(&*store));
 
         self.define_package_item(
             store,
@@ -198,18 +218,11 @@ impl Declarer<'_> {
 
         let qualified_name = self.qualify_name(identifier);
 
-        let const_ty = self.without_diagnostics(|this| {
-            if let Some(annotation) = maybe_annotation {
-                this.convert_to_type(store, annotation, span)
-            } else {
-                expression
-                    .value()
-                    .and_then(|value| this.type_from_literal_expression(value))
-                    .unwrap_or_else(|| this.new_type_var())
-            }
-        });
+        let const_ty =
+            self.declared_const_type(store, maybe_annotation.as_ref(), expression.value(), span);
 
-        let item_visibility = self.compute_item_visibility(&*store, syntactic_visibility);
+        let item_visibility =
+            declared_visibility(*syntactic_visibility, self.in_typedef_file(&*store));
 
         let kind = match expression.value().and_then(canonical_const_value) {
             Some(value) => ValueKind::Constant(value),
@@ -268,7 +281,8 @@ impl Declarer<'_> {
         let qualified_name = self.qualify_name(name);
         let var_ty = self.convert_to_type(&*store, annotation, span);
 
-        let item_visibility = self.compute_item_visibility(&*store, syntactic_visibility);
+        let item_visibility =
+            declared_visibility(*syntactic_visibility, self.in_typedef_file(&*store));
 
         self.define_package_item(
             store,
@@ -365,15 +379,7 @@ impl Declarer<'_> {
             .collect();
 
         let base_fn_ty = Type::function(function_params, bounds, return_ty.into());
-
-        if generics.is_empty() {
-            base_fn_ty
-        } else {
-            Type::Forall {
-                vars: generics.iter().map(|g| g.name.clone()).collect(),
-                body: Box::new(base_fn_ty),
-            }
-        }
+        forall_over_generics(&generics, base_fn_ty)
     }
 }
 

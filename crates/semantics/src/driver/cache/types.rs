@@ -17,10 +17,7 @@ impl CachedDefinition {
         &self.0
     }
 
-    pub(super) fn from_definition(
-        definition: &Definition,
-        file_id_to_index: &FxHashMap<u32, u32>,
-    ) -> Self {
+    fn from_definition(definition: &Definition, file_id_to_index: &FxHashMap<u32, u32>) -> Self {
         debug_assert!(
             definition
                 .body
@@ -55,6 +52,20 @@ impl CachedDefinition {
         });
         definition
     }
+}
+
+pub(super) fn cached_definitions<'a>(
+    definitions: impl Iterator<Item = (&'a Symbol, &'a Definition)>,
+    file_id_to_index: &FxHashMap<u32, u32>,
+) -> FxHashMap<String, CachedDefinition> {
+    definitions
+        .map(|(name, definition)| {
+            (
+                name.to_string(),
+                CachedDefinition::from_definition(definition, file_id_to_index),
+            )
+        })
+        .collect()
 }
 
 fn remap_definition_spans(definition: &mut Definition, remap: &mut impl FnMut(&mut Span)) {

@@ -5,7 +5,7 @@ use syntax::ast::collect_pattern_bindings;
 
 use super::helpers::{cannot_panic_or_mutate, expressions_equivalent, is_empty_block};
 
-pub(crate) fn check_identical_match_arms(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Match {
         subject,
         arms,

@@ -3,10 +3,7 @@ use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Literal, Pattern, Span};
 use syntax::lex::interpolation_holes;
 
-pub(crate) fn check_unnecessary_raw_string_expression(
-    expression: &Expression,
-    state: &FileVisitState,
-) {
+pub(crate) fn check_expression(expression: &Expression, state: &FileVisitState) {
     let Expression::Literal {
         literal: Literal::String { value, raw: true },
         span,
@@ -25,7 +22,7 @@ pub(crate) fn check_unnecessary_raw_string_expression(
     }
 }
 
-pub(crate) fn check_unnecessary_raw_string_pattern(pattern: &Pattern, state: &FileVisitState) {
+pub(crate) fn check_pattern(pattern: &Pattern, state: &FileVisitState) {
     let Pattern::Literal {
         literal: Literal::String { value, raw: true },
         span,

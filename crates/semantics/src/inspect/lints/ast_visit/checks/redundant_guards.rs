@@ -6,7 +6,7 @@ use syntax::ast::{collect_pattern_bindings, outermost_or_patterns};
 
 use super::helpers::{expression_text, is_float_operand, mentions_identifier};
 
-pub(crate) fn check_redundant_guards(expression: &Expression, state: &FileVisitState) {
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Match { arms, .. } = expression else {
         return;
     };

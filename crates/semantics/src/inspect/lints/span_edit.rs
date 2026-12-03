@@ -1,5 +1,9 @@
 use syntax::ast::Span;
 
+pub(super) fn span_text(source: &str, span: Span) -> Option<&str> {
+    source.get(span.byte_offset as usize..span.end() as usize)
+}
+
 pub(super) fn statement_deletion(source: &str, stmt: Span) -> Span {
     line_aware_deletion(source, stmt, b';')
 }

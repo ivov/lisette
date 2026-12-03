@@ -308,9 +308,7 @@ impl InferCtx<'_> {
             _ => false,
         }
     }
-}
 
-impl InferCtx<'_> {
     pub(super) fn binding_for_place<'a>(
         &self,
         place: &'a Expression,
@@ -553,32 +551,7 @@ impl InferCtx<'_> {
             declaration_span,
         })
     }
-}
 
-fn writable_layers(ty: Type, layers: usize) -> Type {
-    match ty {
-        Type::Compound { kind, args, .. } if layers > 1 && kind.accepts_write_qualifier() => {
-            let index = if kind == CompoundKind::Map { 1 } else { 0 };
-            let mut args = args.to_vec();
-            if let Some(element) = args.get_mut(index) {
-                *element = writable_layers(element.clone(), layers - 1);
-            }
-            Type::qualified_compound(kind, args, true)
-        }
-        other => other.make_writable(),
-    }
-}
-
-fn element_place(name: &str, container: &Expression, element_base: &Expression) -> String {
-    let container_place = aliasing::render_place(container.unwrap_parens());
-    let element = aliasing::render_place(element_base);
-    match element.strip_prefix(&container_place) {
-        Some(index) => format!("{name}{index}"),
-        None => element,
-    }
-}
-
-impl InferCtx<'_> {
     fn write_base_place(&self, target: &Expression) -> String {
         self.write_base(target)
             .map(aliasing::render_place)
@@ -611,8 +584,7 @@ impl InferCtx<'_> {
                 true
             }
             Writability::ImmutableBinding { name } => {
-                let store = self.store;
-                self.report_disallowed_mutation(store, &name, span, rhs_is_ref, None);
+                self.report_disallowed_mutation(&name, span, rhs_is_ref, None);
                 true
             }
         }
@@ -633,13 +605,13 @@ impl InferCtx<'_> {
                 .map(|ty| self.unaliased_resolved(&ty))
                 .is_some_and(|ty| ty.is_ref() && ty.is_writable());
         if receiver_needs_mut {
-            self.report_disallowed_mutation(store, "self", span, false, None);
+            self.report_disallowed_mutation("self", span, false, None);
         } else if root_binding
             .and_then(|id| self.binding_mut_facts.get(&id))
             .and_then(|binding| binding.as_let())
             .is_some_and(|inference| inference.mutability.was_demoted())
         {
-            self.report_disallowed_mutation(store, &root.expect("rooted"), span, false, None);
+            self.report_disallowed_mutation(&root.expect("rooted"), span, false, None);
         } else if let Some(id) = root_binding.filter(|id| {
             self.binding_mut_facts
                 .get(id)
@@ -668,9 +640,7 @@ impl InferCtx<'_> {
             ));
         }
     }
-}
 
-impl InferCtx<'_> {
     fn root_write_types(&self, target: &Expression, governing: &Type) -> (String, String) {
         let root_type = self
             .binding_for_place(target)
@@ -726,6 +696,29 @@ impl InferCtx<'_> {
                     name,
                 }),
         }
+    }
+}
+
+fn writable_layers(ty: Type, layers: usize) -> Type {
+    match ty {
+        Type::Compound { kind, args, .. } if layers > 1 && kind.accepts_write_qualifier() => {
+            let index = if kind == CompoundKind::Map { 1 } else { 0 };
+            let mut args = args.to_vec();
+            if let Some(element) = args.get_mut(index) {
+                *element = writable_layers(element.clone(), layers - 1);
+            }
+            Type::qualified_compound(kind, args, true)
+        }
+        other => other.make_writable(),
+    }
+}
+
+fn element_place(name: &str, container: &Expression, element_base: &Expression) -> String {
+    let container_place = aliasing::render_place(container.unwrap_parens());
+    let element = aliasing::render_place(element_base);
+    match element.strip_prefix(&container_place) {
+        Some(index) => format!("{name}{index}"),
+        None => element,
     }
 }
 
