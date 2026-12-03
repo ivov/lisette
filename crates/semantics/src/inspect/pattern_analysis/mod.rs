@@ -26,9 +26,8 @@ use syntax::ast::{
 use syntax::program::PatternPositions;
 use syntax::types::{Type, unqualified_name};
 
-use maranget::is_useful;
+use maranget::{is_useful, useful_rows};
 use normalize::normalize_arm;
-use pattern_matrix::HeadIndex;
 
 pub(super) struct PatternAnalysisContext<'a, 'sink> {
     store: &'a Store,
@@ -353,63 +352,47 @@ fn check_redundancy_with_guards(
     cache: &mut InhabitanceCache,
     sink: &LocalSink,
 ) -> bool {
-    let mut matrix: Vec<Row> = vec![];
-    let mut head_index = HeadIndex::default();
-    let mut matrix_arm_indices: Vec<usize> = vec![];
+    let TestedMatch {
+        matrix,
+        guarded,
+        row_arm_indices,
+        arms: tested_arms,
+    } = test_arms(arms, pattern_error_spans, unions, normalization_ctx, cache);
+    let useful = useful_rows(&matrix, &guarded, unions);
     let mut found_redundant = false;
 
-    for (index, arm) in arms.iter().enumerate() {
-        if pattern_error_spans.contains(&arm.pattern.get_span()) {
-            continue;
-        }
-
-        let earlier_rows_len = matrix.len();
-        let mut rows: Vec<TestedRow> = vec![];
-
-        for expansion in expand_or_patterns(&arm.pattern, &|_| true) {
-            let rejected = has_rejected_pattern(&expansion.pattern, pattern_error_spans)
-                || expansion
-                    .choices
-                    .iter()
-                    .any(|choice| pattern_error_spans.contains(&choice.or_span));
-            if rejected {
-                rows.push(TestedRow {
-                    choices: expansion.choices,
-                    normalized_row: None,
-                    is_useful: true,
-                });
-                continue;
+    for TestedArm {
+        index,
+        arm,
+        first_matrix_index,
+        mut rows,
+    } in tested_arms
+    {
+        for row in &mut rows {
+            if let Some(matrix_index) = row.matrix_index {
+                row.is_useful = useful[matrix_index];
             }
-
-            let row = vec![normalize_pattern(
-                &expansion.pattern,
-                unions,
-                normalization_ctx,
-                cache,
-            )];
-            let useful = is_useful(&matrix, Some(&head_index), &row, unions);
-            if !arm.has_guard() {
-                head_index.push(matrix.len(), &row);
-                matrix.push(row.clone());
-                matrix_arm_indices.push(index);
-            }
-            rows.push(TestedRow {
-                choices: expansion.choices,
-                normalized_row: Some(row),
-                is_useful: useful,
-            });
         }
-
-        let earlier_rows = &matrix[..earlier_rows_len];
-        let earlier_indices = &matrix_arm_indices[..earlier_rows_len];
+        let earlier_unguarded = || -> (Vec<Row>, Vec<usize>) {
+            (0..first_matrix_index)
+                .filter(|&matrix_index| !guarded[matrix_index])
+                .map(|matrix_index| (matrix[matrix_index].clone(), row_arm_indices[matrix_index]))
+                .unzip()
+        };
+        let tested_row = |row: &TestedRow| {
+            row.matrix_index
+                .map(|matrix_index| &matrix[matrix_index])
+                .expect("a useless row is tested")
+        };
 
         if rows.iter().all(|row| !row.is_useful) {
-            let first_row = rows[0]
-                .normalized_row
-                .as_ref()
-                .expect("a useless row is tested");
-            let help =
-                covered_by_earlier_arm_help(earlier_rows, earlier_indices, first_row, unions);
+            let (earlier_rows, earlier_indices) = earlier_unguarded();
+            let help = covered_by_earlier_arm_help(
+                &earlier_rows,
+                &earlier_indices,
+                tested_row(&rows[0]),
+                unions,
+            );
             sink.push(diagnostics::pattern::redundant_arm(
                 arm.pattern.get_span(),
                 format!("arm #{} is unreachable", index + 1),
@@ -425,13 +408,14 @@ fn check_redundancy_with_guards(
                             .iter()
                             .any(|choice| choice.alternative_span == alternative_span)
                     })
-                    .and_then(|row| row.normalized_row.as_ref())
+                    .map(tested_row)
                     .expect("a useless row is tested");
-                let help = if is_useful(earlier_rows, None, first_row, unions) {
+                let (earlier_rows, earlier_indices) = earlier_unguarded();
+                let help = if is_useful(&earlier_rows, first_row, unions) {
                     "This alternative is unreachable because it is already covered by an earlier alternative in the same arm"
                         .to_string()
                 } else {
-                    covered_by_earlier_arm_help(earlier_rows, earlier_indices, first_row, unions)
+                    covered_by_earlier_arm_help(&earlier_rows, &earlier_indices, first_row, unions)
                 };
                 sink.push(diagnostics::pattern::redundant_arm(
                     alternative_span,
@@ -446,9 +430,86 @@ fn check_redundancy_with_guards(
     !found_redundant
 }
 
+fn test_arms<'a>(
+    arms: &'a [MatchArm],
+    pattern_error_spans: &FxHashSet<Span>,
+    unions: &mut UnionTable,
+    normalization_ctx: &NormalizationContext,
+    cache: &mut InhabitanceCache,
+) -> TestedMatch<'a> {
+    let mut tested = TestedMatch {
+        matrix: vec![],
+        guarded: vec![],
+        row_arm_indices: vec![],
+        arms: vec![],
+    };
+
+    for (index, arm) in arms.iter().enumerate() {
+        if pattern_error_spans.contains(&arm.pattern.get_span()) {
+            continue;
+        }
+
+        let first_matrix_index = tested.matrix.len();
+        let mut rows: Vec<TestedRow> = vec![];
+
+        for expansion in expand_or_patterns(&arm.pattern, &|_| true) {
+            let rejected = has_rejected_pattern(&expansion.pattern, pattern_error_spans)
+                || expansion
+                    .choices
+                    .iter()
+                    .any(|choice| pattern_error_spans.contains(&choice.or_span));
+            if rejected {
+                rows.push(TestedRow {
+                    choices: expansion.choices,
+                    matrix_index: None,
+                    is_useful: true,
+                });
+                continue;
+            }
+
+            rows.push(TestedRow {
+                choices: expansion.choices,
+                matrix_index: Some(tested.matrix.len()),
+                is_useful: false,
+            });
+            tested.matrix.push(vec![normalize_pattern(
+                &expansion.pattern,
+                unions,
+                normalization_ctx,
+                cache,
+            )]);
+            tested.guarded.push(arm.has_guard());
+            tested.row_arm_indices.push(index);
+        }
+
+        tested.arms.push(TestedArm {
+            index,
+            arm,
+            first_matrix_index,
+            rows,
+        });
+    }
+
+    tested
+}
+
+struct TestedMatch<'a> {
+    matrix: Vec<Row>,
+    guarded: Vec<bool>,
+    row_arm_indices: Vec<usize>,
+    arms: Vec<TestedArm<'a>>,
+}
+
+struct TestedArm<'a> {
+    index: usize,
+    arm: &'a MatchArm,
+    first_matrix_index: usize,
+    rows: Vec<TestedRow>,
+}
+
 struct TestedRow {
     choices: Vec<OrChoice>,
-    normalized_row: Option<Row>,
+    matrix_index: Option<usize>,
     is_useful: bool,
 }
 
@@ -492,7 +553,7 @@ fn covered_by_earlier_arm_help(
     let covering = earlier_rows
         .iter()
         .zip(earlier_indices)
-        .find(|(earlier, _)| !is_useful(slice::from_ref(*earlier), None, row, unions));
+        .find(|(earlier, _)| !is_useful(slice::from_ref(*earlier), row, unions));
 
     if let Some((covering_row, covering_index)) = covering {
         let covering_pattern = covering_row

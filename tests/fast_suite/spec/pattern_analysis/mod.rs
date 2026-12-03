@@ -2456,3 +2456,64 @@ fn pair(p: Pair) -> int {
     .assert_infer_code_count("recursive_type", 1)
     .assert_infer_code_count("non_exhaustive", 2);
 }
+
+fn wide_struct_source(
+    field_count: usize,
+    pattern: impl Fn(usize) -> String,
+    fallback_arm: &str,
+) -> String {
+    let fields: Vec<String> = (0..field_count).map(|i| format!("f{i}: int")).collect();
+    let values: Vec<String> = (0..field_count).map(|i| format!("f{i}: {i}")).collect();
+    let patterns: Vec<String> = (0..field_count).map(pattern).collect();
+    format!(
+        "struct Wide {{ {} }}\n\nfn test() -> int {{\n  let w = Wide {{ {} }}\n  match w {{\n    Wide {{ {} }} => 1,\n{fallback_arm}  }}\n}}\n",
+        fields.join(", "),
+        values.join(", "),
+        patterns.join(", "),
+    )
+}
+
+#[test]
+fn wide_struct_pattern_that_binds_every_field_is_checked() {
+    infer(&wide_struct_source(4000, |i| format!("f{i}: _"), "")).assert_no_errors();
+}
+
+#[test]
+fn wide_struct_pattern_with_a_literal_in_every_field_is_checked() {
+    infer(&wide_struct_source(
+        4000,
+        |i| format!("f{i}: {i}"),
+        "    _ => 2,\n",
+    ))
+    .assert_no_errors();
+}
+
+#[test]
+fn redundant_arm_after_enum_in_second_tuple_column() {
+    let result = infer(
+        r#"
+enum Op { A, B, C }
+
+fn test(flag: bool, op: Op) -> int {
+  match (flag, op) {
+    (_, Op.A) => 1,
+    (true, Op.B) if flag => 2,
+    (_, Op.B) => 3,
+    (_, Op.C) => 4,
+    (false, Op.B) => 5,
+  }
+}
+"#,
+    );
+    let redundant: Vec<String> = result
+        .errors
+        .iter()
+        .filter(|error| error.code_str() == Some("infer.redundant_arm"))
+        .map(|error| format!("{error:?}"))
+        .collect();
+    assert_eq!(redundant.len(), 1, "{:?}", result.errors);
+    assert!(
+        redundant[0].contains("arm #5 is unreachable"),
+        "{redundant:?}"
+    );
+}

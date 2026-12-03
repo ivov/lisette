@@ -1,8 +1,5 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use syntax::ast::Literal;
-
-use super::escape::{equals_target, runtime_bytes};
 use super::normalized_pattern::{NormalizedPattern, Row, TagId, TypeName, Union, UnionTable};
 
 pub(super) enum ScrutineeSignature<'u> {
@@ -29,7 +26,7 @@ impl HeadIndex {
         index
     }
 
-    pub(super) fn push(&mut self, row_index: usize, row: &Row) {
+    fn push(&mut self, row_index: usize, row: &Row) {
         match row.first() {
             Some(NormalizedPattern::Constructor { tag, .. }) => self
                 .rows_by_tag
@@ -93,39 +90,6 @@ pub(super) fn specialize_by_wildcard(rows: &[Row]) -> Vec<Row> {
         .collect()
 }
 
-pub(super) fn specialize_by_literal(rows: &[Row], literal: &Literal) -> Vec<Row> {
-    let target_bytes = runtime_bytes(literal);
-    rows.iter()
-        .filter_map(|row| {
-            let first = row.first()?;
-            match first {
-                NormalizedPattern::Literal(lit)
-                    if equals_target(lit, literal, target_bytes.as_deref()) =>
-                {
-                    Some(row[1..].to_vec())
-                }
-                NormalizedPattern::Wildcard => Some(row[1..].to_vec()),
-                _ => None,
-            }
-        })
-        .collect()
-}
-
-pub(super) fn specialize_by_unevaluated_const(rows: &[Row], qualified_name: &str) -> Vec<Row> {
-    rows.iter()
-        .filter_map(|row| {
-            let first = row.first()?;
-            match first {
-                NormalizedPattern::UnevaluatedConst(name) if name == qualified_name => {
-                    Some(row[1..].to_vec())
-                }
-                NormalizedPattern::Wildcard => Some(row[1..].to_vec()),
-                _ => None,
-            }
-        })
-        .collect()
-}
-
 pub(super) fn get_scrutinee_signature<'u>(
     rows: &[Row],
     unions: &'u UnionTable,
@@ -158,14 +122,5 @@ pub(super) fn get_scrutinee_signature<'u>(
             seen_tags,
         }),
         _ => Some(ScrutineeSignature::WildcardsOrLiterals),
-    }
-}
-
-pub(super) fn is_complete(rows: &[Row], unions: &UnionTable) -> bool {
-    match get_scrutinee_signature(rows, unions) {
-        Some(ScrutineeSignature::Constructors {
-            union, seen_tags, ..
-        }) => seen_tags.len() == union.len(),
-        _ => false,
     }
 }
