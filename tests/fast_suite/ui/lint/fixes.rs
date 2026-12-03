@@ -166,6 +166,23 @@ fn main() {
 }
 
 #[test]
+fn fix_redundant_sprintf_wraps_binary_argument() {
+    assert_fix_snapshot!(
+        r#"
+import "go:fmt"
+
+fn size(a: string, b: string) -> int {
+  fmt.Sprintf("%s", a + b).length()
+}
+
+fn main() {
+  let _ = size("x", "y")
+}
+"#
+    );
+}
+
+#[test]
 fn fix_printf_non_constant_format() {
     assert_fix_snapshot!(
         r#"
