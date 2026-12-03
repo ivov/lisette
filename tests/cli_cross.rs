@@ -363,3 +363,84 @@ fn an_unlisted_target_fails_at_the_flag() {
         assert!(!text.contains("unknown_go_stdlib_package"), "{text}");
     }
 }
+
+#[cfg(unix)]
+fn host_cache_file(project: &Path, package: &str) -> PathBuf {
+    project
+        .join("target/.lisette/cache")
+        .join(stdlib::Target::host().cache_segment())
+        .join(format!("{package}.cache"))
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cross_emit_keeps_host_stamps_until_the_host_emits_again() {
+    if !go_available() || windows_host() {
+        eprintln!("skipping cli_cross: `go` not found, or the host is windows");
+        return;
+    }
+
+    let tmp = tempfile::tempdir().unwrap();
+    let project = scaffold_with_package(tmp.path());
+    let host = lis(&project, &["emit"]);
+    assert!(host.status.success(), "{}", combined(&host));
+    let host_cache = host_cache_file(&project, "util");
+    let host_bytes = fs::read(&host_cache).unwrap();
+
+    let cross = lis(&project, &["emit", "--target", "windows/amd64"]);
+    assert!(cross.status.success(), "{}", combined(&cross));
+    assert_eq!(
+        fs::read(&host_cache).unwrap(),
+        host_bytes,
+        "a cross emit must not touch the host cache"
+    );
+
+    plant_foreign_go(&project);
+    let back = lis(&project, &["emit"]);
+    assert!(back.status.success(), "{}", combined(&back));
+    assert!(
+        !planted_go_survives(&project),
+        "the host emit must not reuse Go from the cross emit"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_warm_emit_finds_go_for_a_file_with_lis_inside_its_name() {
+    if !go_available() {
+        eprintln!("skipping cli_cross: `go` not found");
+        return;
+    }
+
+    let tmp = tempfile::tempdir().unwrap();
+    let project = scaffold(tmp.path(), "dotted", CACHED_MAIN);
+    fs::create_dir_all(project.join("src/util")).unwrap();
+    fs::write(project.join("src/util/util.lister.lis"), CACHED_UTIL).unwrap();
+    let first = lis(&project, &["emit"]);
+    assert!(first.status.success(), "{}", combined(&first));
+
+    let go = project.join("target/util/util.lister.go");
+    let mut source = fs::read_to_string(&go).unwrap();
+    source.push_str("\n// PLANTED\n");
+    fs::write(&go, source).unwrap();
+    let manifest = project.join("target/.lisette/emit-manifest");
+    let rewritten: String = fs::read_to_string(&manifest)
+        .unwrap()
+        .lines()
+        .map(|line| match line.strip_prefix("util/util.lister.go\t") {
+            Some(rest) => {
+                let tail = rest.split_once('\t').map(|(_, tail)| tail).unwrap_or("");
+                format!("util/util.lister.go\t0000000000000000\t{tail}\n")
+            }
+            None => format!("{line}\n"),
+        })
+        .collect();
+    fs::write(&manifest, rewritten).unwrap();
+
+    let warm = lis(&project, &["emit"]);
+    assert!(warm.status.success(), "{}", combined(&warm));
+    assert!(
+        fs::read_to_string(&go).unwrap().contains("PLANTED"),
+        "a warm emit must reuse the Go it already wrote"
+    );
+}

@@ -340,3 +340,20 @@ fn main() {
         ]
     );
 }
+
+#[test]
+fn error_argument_poisons_array_element_parameter() {
+    infer(
+        r#"
+fn first<T>(a: Array<T, 2>) -> T {
+  a[0]
+}
+fn main() {
+  let v = first(missing())
+  let _ = v
+}
+"#,
+    )
+    .assert_resolve_code_once("name_not_found")
+    .assert_error_count(1);
+}

@@ -25,3 +25,4 @@ checker_output_test!(go_interop);
 checker_output_test!(never);
 checker_output_test!(patterns);
 checker_output_test!(writability);
+checker_output_test!(rebind_then_write_through);

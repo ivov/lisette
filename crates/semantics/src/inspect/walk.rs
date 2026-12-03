@@ -357,30 +357,3 @@ fn walk_pattern<'a, C, F: FnMut(&'a Pattern, PatternRole, &mut C)>(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::facts::Facts;
-    use crate::settle::freeze::{ObligationReport, report_obligations_and_split_facts};
-
-    #[test]
-    fn claims_only_suppress_their_own_diagnostic_family() {
-        let store = Store::new();
-        let sink = LocalSink::new();
-        let facts = report_obligations_and_split_facts(
-            Facts::new(Default::default()),
-            &store,
-            &sink,
-            ObligationReport::Skip,
-        );
-        let package = Package::new("main");
-        let file = File::new_cached("main", "main.lis", "main.lis", "", 0);
-        let mut state = FileVisitState::new(&store, &facts, &package, &file, &sink);
-        let span = Span::new(0, 0, 1);
-
-        state.claim(ClaimKind::MinMax, span);
-
-        assert!(!state.is_claimed(ClaimKind::MapKey, &span));
-    }
-}

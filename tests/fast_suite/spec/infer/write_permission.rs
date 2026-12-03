@@ -3064,3 +3064,14 @@ fn main() {{ let mut s = S {{ t: Tree.Leaf(1), xs: [1] }}; f(s.xs, s) }}
         }
     });
 }
+
+#[test]
+fn writable_generic_alias_keeps_writable_type_argument_accepted() {
+    infer(
+        r#"type Rows<T> = Slice<T>
+fn f(r: mut Rows<mut Slice<int>>) {
+  r[0][0] = 1
+}"#,
+    )
+    .assert_no_errors();
+}

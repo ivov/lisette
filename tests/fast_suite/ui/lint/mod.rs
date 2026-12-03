@@ -67,6 +67,33 @@ fn main() { let _ = 1 |> id? |> (2 |> add) }
 }
 
 #[test]
+fn unused_method_reported_after_rejected_branch_join() {
+    let warnings = lint(
+        r#"
+interface Named {
+  fn name() -> string
+}
+struct Dog {}
+impl Dog {
+  fn name(self) -> string { "d" }
+}
+fn pick(n: Named, flag: bool) {
+  let _ = if flag { (Dog {}, 1) } else { (n, "a") }
+}
+fn main() {
+  let _ = pick
+}
+"#,
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.code_str() == Some("lint.unused_function")),
+        "{warnings:?}"
+    );
+}
+
+#[test]
 fn unused_function_silent_when_suggested_for_unknown_name() {
     let source = r#"
 struct Point { x: int }
@@ -30133,5 +30160,105 @@ fn main() {
   done()
 }
 "#
+    );
+}
+
+#[test]
+fn allow_does_not_suppress_lint_at_same_offset_in_another_file() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        "#[allow(unused_function)]\nfn allowed_helper() {\n  let _ = 1\n  let _ = 2\n}\n\nfn main() {}\n",
+    );
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "other.lis",
+        &format!("{}fn warned_helper() {{}}\n", "\n".repeat(28)),
+    );
+    let result = compile_check(fs);
+    let unused_functions = result
+        .lints()
+        .iter()
+        .filter(|d| d.code_str() == Some("lint.unused_function"))
+        .count();
+    assert_eq!(unused_functions, 1, "{:?}", result.lints());
+}
+
+#[test]
+fn unused_self_recursive_function_is_reported() {
+    let diagnostics = lint(
+        r#"
+fn countdown(n: int) -> int {
+  if n == 0 { 0 } else { countdown(n - 1) }
+}
+
+fn main() {}
+"#,
+    );
+    let unused_functions = diagnostics
+        .iter()
+        .filter(|d| d.code_str() == Some("lint.unused_function"))
+        .count();
+    assert_eq!(unused_functions, 1, "{diagnostics:?}");
+}
+
+#[test]
+fn min_max_fires_inside_constant_expression() {
+    let diagnostics = lint(
+        r#"
+const K: int = 1
+
+fn main() {
+  let _ = min(3, max(5, K)) + 0
+}
+"#,
+    );
+    let min_max = diagnostics
+        .iter()
+        .filter(|d| d.code_str() == Some("infer.min_max"))
+        .count();
+    assert_eq!(min_max, 1, "{diagnostics:?}");
+}
+
+#[test]
+fn out_of_domain_user_constant_does_not_widen_library_domain() {
+    let diagnostics = lint(
+        r#"
+import "go:time"
+
+const FUNDAY: time.Weekday = 9
+
+fn main() {
+  let w: time.Weekday = 9
+  let _ = w
+  let _ = FUNDAY
+}
+"#,
+    );
+    let out_of_domain = diagnostics
+        .iter()
+        .filter(|d| d.code_str() == Some("lint.out_of_domain_value"))
+        .count();
+    assert_eq!(out_of_domain, 2, "{diagnostics:?}");
+}
+
+#[test]
+fn out_of_domain_tagged_type_without_members_no_warning() {
+    let typedef = r#"
+#[go(closed_domain)]
+pub struct Level(string)
+
+pub fn At(x: Level) -> Level
+"#;
+    assert_no_lint_warnings!(
+        r#"
+import "go:example.com/dom"
+
+fn main() {
+  let _ = dom.At("medium")
+}
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }

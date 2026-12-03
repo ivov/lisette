@@ -620,3 +620,221 @@ fn cancelled_analysis_checks_no_bodies_and_saves_no_cache() {
     assert!(clean.errors().is_empty(), "{:?}", clean.errors());
     assert!(has_dependency_cache(root.path()));
 }
+
+fn check_project(root: &Path, loader: &MemoryLoader, source: &str) -> Analysis {
+    analyze_project(
+        root,
+        loader,
+        source,
+        CompilePhase::Check,
+        RecoverTarget::None,
+    )
+}
+
+#[test]
+fn dependency_test_file_edits_keep_dependents_cached() {
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file("base", "base.lis", "pub fn amount() -> int { 1 }\n");
+    loader.add_file(
+        "base",
+        "base.test.lis",
+        "#[test]\nfn check_amount() { let _ = amount() }\n",
+    );
+    loader.add_file(
+        "dependency",
+        "value.lis",
+        "import \"base\"\npub fn value(input: int) -> int { input + base.amount() }\n",
+    );
+    check_project(root.path(), &loader, MAIN);
+    loader.add_file(
+        "base",
+        "base.test.lis",
+        "#[test]\nfn check_amount() { let _ = amount() + 1 }\n",
+    );
+    let edited = check_project(root.path(), &loader, MAIN);
+    assert!(edited.errors().is_empty(), "{:?}", edited.errors());
+    assert!(!edited.emit_input.cached_packages.contains("base"));
+    assert!(edited.emit_input.cached_packages.contains("dependency"));
+}
+
+#[test]
+fn indirect_dependency_changes_invalidate_cached_packages() {
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file(
+        "base",
+        "base.lis",
+        "pub struct Box { pub v: int }\npub fn new() -> Box { Box { v: 1 } }\n",
+    );
+    loader.add_file(
+        "middle",
+        "middle.lis",
+        "import \"base\"\npub fn make() -> base.Box { base.new() }\n",
+    );
+    loader.add_file(
+        "dependency",
+        "value.lis",
+        "import \"middle\"\npub fn value(input: int) -> int { input + middle.make().v }\n",
+    );
+    let cold = check_project(root.path(), &loader, MAIN);
+    assert!(cold.errors().is_empty(), "{:?}", cold.errors());
+    loader.add_file(
+        "base",
+        "base.lis",
+        "pub struct Box { pub v: string }\npub fn new() -> Box { Box { v: \"x\" } }\n",
+    );
+    let changed = check_project(root.path(), &loader, MAIN);
+    assert!(!changed.emit_input.cached_packages.contains("dependency"));
+    assert!(
+        changed
+            .errors()
+            .iter()
+            .any(|diagnostic| diagnostic.code_str() == Some("infer.type_mismatch")),
+        "{:?}",
+        changed.errors()
+    );
+}
+
+#[test]
+fn public_package_cache_serves_every_compilation_mode() {
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file(
+        "dependency",
+        "value.lis",
+        "pub fn value(input: int) -> int { input + 1 }\n",
+    );
+    let emit = analyze_project(
+        root.path(),
+        &loader,
+        MAIN,
+        CompilePhase::Emit,
+        RecoverTarget::None,
+    );
+    assert!(emit.errors().is_empty(), "{:?}", emit.errors());
+    let check = check_project(root.path(), &loader, MAIN);
+    assert!(check.emit_input.cached_packages.contains("dependency"));
+}
+
+#[test]
+fn source_changes_invalidate_a_cache_written_in_another_mode() {
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file(
+        "dependency",
+        "value.lis",
+        "pub fn value(input: int) -> int { input + 1 }\n",
+    );
+    let emit = analyze_project(
+        root.path(),
+        &loader,
+        MAIN,
+        CompilePhase::Emit,
+        RecoverTarget::None,
+    );
+    assert!(emit.errors().is_empty(), "{:?}", emit.errors());
+    loader.add_file(
+        "dependency",
+        "value.lis",
+        "pub fn value(input: int) -> string { input + 1 }\n",
+    );
+    let check = check_project(root.path(), &loader, MAIN);
+    assert!(!check.emit_input.cached_packages.contains("dependency"));
+    assert!(!check.errors().is_empty());
+}
+
+#[test]
+fn go_dependency_version_changes_invalidate_cached_importers() {
+    use deps::GoDependency;
+    use std::collections::BTreeMap;
+
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file(
+        "dependency",
+        "value.lis",
+        "import \"go:example.com/native\"\npub fn value(input: int) -> int { input }\npub fn version() -> string { native.VERSION }\n",
+    );
+    let locator_at = |version: &str, declaration: &str| {
+        let typedef = deps::typedef_cache_dir(root.path())
+            .join(stdlib::Target::host().cache_segment())
+            .join(format!("example.com/native@{version}"));
+        fs::create_dir_all(&typedef).unwrap();
+        fs::write(typedef.join("native.d.lis"), declaration).unwrap();
+        TypedefLocator::new(
+            BTreeMap::from([(
+                "example.com/native".into(),
+                GoDependency::Remote {
+                    version: version.into(),
+                    via: None,
+                },
+            )]),
+            Some(root.path().to_path_buf()),
+            stdlib::Target::host(),
+        )
+    };
+    let run = |locator: &TypedefLocator| {
+        analyze(AnalyzeInput {
+            cancellation: Default::default(),
+            load_siblings: false,
+            scope: AnalysisScope::Project(root.path().to_path_buf()),
+            loader: &loader,
+            entry: Some(EntryFile::new(
+                MAIN.into(),
+                "main.lis".into(),
+                "main.lis".into(),
+            )),
+            compile_phase: CompilePhase::Check,
+            project_kind: ProjectKind::Binary,
+            locator,
+            go_module: "example.com/cache",
+            disable_cache: false,
+            recover_target: RecoverTarget::None,
+        })
+    };
+    let first = run(&locator_at("v1.0.0", "pub const VERSION: string\n"));
+    assert!(first.errors().is_empty(), "{:?}", first.errors());
+    let upgraded = run(&locator_at("v1.1.0", "pub const VERSION: int\n"));
+    assert!(!upgraded.emit_input.cached_packages.contains("dependency"));
+    assert!(!upgraded.errors().is_empty());
+}
+
+#[test]
+fn display_paths_do_not_invalidate_the_package_cache() {
+    let root = tempfile::tempdir().unwrap();
+    let source = "pub fn value(input: int) -> int { input }\n";
+    let mut cli = MemoryLoader::new();
+    cli.add_file_with_display(
+        "dependency",
+        "value.lis",
+        "src/dependency/value.lis",
+        source,
+    );
+    let mut editor = MemoryLoader::new();
+    editor.add_file_with_display("dependency", "value.lis", "value.lis", source);
+    check_project(root.path(), &cli, MAIN);
+    let warm = check_project(root.path(), &editor, MAIN);
+    assert!(warm.emit_input.cached_packages.contains("dependency"));
+}
+
+#[test]
+fn nested_and_underscored_packages_get_separate_cache_files() {
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file("foo/bar", "bar.lis", "pub fn value() -> int { 1 }\n");
+    loader.add_file("foo_bar", "bar.lis", "pub fn value() -> string { \"x\" }\n");
+    let main = "import \"foo/bar\"\nimport \"foo_bar\"\nfn main() { let _: int = bar.value(); let _: string = foo_bar.value() }\n";
+    let cold = check_project(root.path(), &loader, main);
+    assert!(cold.errors().is_empty(), "{:?}", cold.errors());
+    let cache = root
+        .path()
+        .join("target/.lisette/cache")
+        .join(stdlib::Target::host().cache_segment());
+    assert!(cache.join("foo_sbar.cache").is_file());
+    assert!(cache.join("foo__bar.cache").is_file());
+    let warm = check_project(root.path(), &loader, main);
+    assert!(warm.errors().is_empty(), "{:?}", warm.errors());
+    assert!(warm.emit_input.cached_packages.contains("foo/bar"));
+    assert!(warm.emit_input.cached_packages.contains("foo_bar"));
+}

@@ -16,9 +16,6 @@ use syntax::types::{
 use crate::model::store::Store;
 use crate::types::sealing::is_seal_key;
 
-#[cfg(test)]
-mod tests;
-
 pub(crate) struct MethodSelection {
     pub(crate) method: Method,
     pub(crate) bound: Option<Type>,

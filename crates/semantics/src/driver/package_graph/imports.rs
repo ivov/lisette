@@ -16,8 +16,8 @@ use syntax::program::{
 
 #[derive(Clone)]
 pub(super) struct ClassifiedImport {
-    pub(super) import: FileImport,
-    pub(super) kind: DependencyKind,
+    import: FileImport,
+    kind: DependencyKind,
 }
 
 fn dependency_kind(is_test: bool) -> DependencyKind {

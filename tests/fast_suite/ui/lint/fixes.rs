@@ -1701,3 +1701,29 @@ fn main() {
 "#
     );
 }
+
+#[test]
+fn fix_needless_update_with_trailing_comma() {
+    assert_fix_snapshot!(
+        r#"
+struct Config { debug: bool, port: int }
+
+fn read(c: Config) -> int { if c.debug { c.port } else { 0 } }
+
+fn rebuild(base: Config) -> Config {
+  Config { debug: true, port: 80, ..base, }
+}
+"#
+    );
+}
+
+#[test]
+fn fix_redundant_rebinding_sharing_a_line() {
+    assert_fix_snapshot!(
+        r#"
+fn main() {
+  let a = 5; let a = a; let _ = a
+}
+"#
+    );
+}

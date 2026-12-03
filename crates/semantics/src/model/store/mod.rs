@@ -20,10 +20,6 @@ use syntax::ENTRY_PACKAGE_ID;
 
 mod unalias;
 
-#[cfg(test)]
-mod clone_tests;
-#[cfg(test)]
-mod type_query_tests;
 pub(crate) const ENTRY_FILE_ID: u32 = 0;
 pub(crate) const PRELUDE_FILE_ID: u32 = 1;
 

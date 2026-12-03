@@ -16352,3 +16352,118 @@ fn main() {
     );
     client.shutdown();
 }
+
+#[test]
+fn definitions_in_a_cached_dependency_keep_their_locations() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let dependency = "pub struct Item<T: Comparable> {\n  pub value: T,\n}\n\nimpl<T: Comparable> Item<T> {\n  pub fn get(self) -> T { self.value }\n}\n";
+    let main = "import \"dependency\"\nfn main() {\n  let item = dependency.Item { value: 1 }\n  let _ = item.get() + item.value\n}\n";
+    project_with(
+        root,
+        &[
+            ("src/dependency/item.lis", dependency),
+            ("src/main.lis", main),
+        ],
+    );
+    let main_uri = uri_of(root, "src/main.lis");
+    let cache = root
+        .join("target/.lisette/cache")
+        .join(stdlib::Target::host().cache_segment())
+        .join("dependency.cache");
+    let mut cold = TestClient::new();
+    cold.initialize_with_root(root);
+    cold.open(&main_uri, main);
+    cold.await_diagnostics_for(&main_uri);
+    cold.shutdown();
+    assert!(cache.exists());
+
+    let mut client = TestClient::new();
+    client.initialize_with_root(root);
+    client.open(&main_uri, main);
+    client.await_diagnostics_for(&main_uri);
+    let mut target = |line: u32, character: u32| {
+        let response = client.goto_definition(&main_uri, line, character).unwrap();
+        let location = definition_location(&response).unwrap();
+        assert!(location.uri.path().ends_with("src/dependency/item.lis"));
+        definition_target_text(&location)
+    };
+    let targets = [target(2, 24), target(3, 15), target(3, 29)];
+    assert_eq!(
+        targets.map(|text| text.split_whitespace().next().unwrap().to_string()),
+        ["Item<T:", "get(self)", "value:"].map(String::from)
+    );
+    client.shutdown();
+}
+
+#[test]
+fn reference_search_skips_packages_that_only_share_a_dependency() {
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let (model, line, character) = cursor(
+        "import \"support\"\npub struct Task { pub ~id: int }\npub fn base() -> int { support.one() }",
+    );
+    project_with(
+        root,
+        &[
+            ("src/support/support.lis", "pub fn one() -> int { 1 }"),
+            ("src/models/model.lis", &model),
+            (
+                "src/main.lis",
+                "import \"models\"\nfn main() { let value = models.Task { id: 1 }; let _ = value.id }",
+            ),
+            (
+                "src/unrelated/other.lis",
+                "import \"support\"\npub fn broken() -> int { unknown + support.one() }",
+            ),
+        ],
+    );
+    let counter = Arc::new(lsp_harness::BuildCounter::default());
+    let mut client = TestClient::with_bindgen_setup(Some(counter.clone()));
+    client.initialize_with_root(root);
+    let uri = uri_of(root, "src/models/model.lis");
+    client.open(&uri, &model);
+    assert!(client.hover(&uri, line, character).is_some());
+    let before = counter.0.load(Ordering::SeqCst);
+    let references = client.references(&uri, line, character, true).unwrap();
+    assert_eq!(references.len(), 3, "{references:?}");
+    assert_eq!(counter.0.load(Ordering::SeqCst) - before, 1);
+    client.shutdown();
+}
+
+#[test]
+fn reference_search_finishes_when_importers_form_a_cycle() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let (model, line, character) = cursor("pub struct Task { pub ~id: int }");
+    project_with(
+        root,
+        &[
+            ("src/models/model.lis", &model),
+            (
+                "src/alpha/alpha.lis",
+                "import \"models\"\nimport \"beta\"\npub fn make() -> int { let value = models.Task { id: 1 }; value.id }",
+            ),
+            (
+                "src/beta/beta.lis",
+                "import \"alpha\"\npub fn again() -> int { alpha.make() }",
+            ),
+            (
+                "src/main.lis",
+                "import \"alpha\"\nfn main() { let _ = alpha.make() }",
+            ),
+        ],
+    );
+    let mut client = TestClient::new();
+    client.initialize_with_root(root);
+    let uri = uri_of(root, "src/models/model.lis");
+    client.open(&uri, &model);
+    assert!(client.hover(&uri, line, character).is_some());
+
+    let references = client.references(&uri, line, character, true);
+    assert!(references.is_some_and(|locations| !locations.is_empty()));
+    client.shutdown();
+}

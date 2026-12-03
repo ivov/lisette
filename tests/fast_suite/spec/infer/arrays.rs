@@ -918,3 +918,21 @@ fn default_variant_in_typedef_is_rejected() {
     )
     .assert_error_contains("#[default]` in a typedef");
 }
+
+#[test]
+fn array_size_from_let_shadowing_local_const_is_not_a_constant() {
+    infer(
+        r#"
+fn main() {
+  const n: int = 2
+  {
+    let n = 3
+    let xs: Array<int, n> = [1, 2, 3]
+    let _ = xs
+  }
+}
+"#,
+    )
+    .assert_infer_code_once("constant_not_screaming_snake_case")
+    .assert_infer_code_once("array_size_not_constant");
+}

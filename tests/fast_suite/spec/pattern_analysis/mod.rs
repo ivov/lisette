@@ -2283,3 +2283,176 @@ fn classify(s: string) -> int {
 "#;
     infer(input).assert_redundancy_error();
 }
+
+#[test]
+fn test_redundant_string_pattern_capital_unicode_escape_vs_literal() {
+    let input = r#"
+fn classify(s: string) -> int {
+  match s {
+    "A" => 1,
+    "\U00000041" => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 1);
+}
+
+#[test]
+fn test_escaped_backslash_is_not_a_capital_unicode_escape() {
+    let input = r#"
+fn classify(s: string) -> int {
+  match s {
+    "\\U00000041" => 1,
+    "\U00000041" => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn test_redundant_string_pattern_newline_hex_and_octal_spellings() {
+    let input = r#"
+fn classify(s: string) -> int {
+  match s {
+    "\n" => 1,
+    "\x0A" => 2,
+    "\012" => 3,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 2);
+}
+
+#[test]
+fn test_distinct_string_patterns_are_not_redundant() {
+    let input = r#"
+fn classify(s: string) -> int {
+  match s {
+    "a" => 1,
+    "b" => 2,
+    "\n" => 3,
+    "n" => 4,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn test_redundant_string_pattern_multibyte_unicode_escape_vs_literal() {
+    let input = r#"
+fn classify(s: string) -> int {
+  match s {
+    "😀" => 1,
+    "\u{1F600}" => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 1);
+}
+
+#[test]
+fn test_redundant_integer_pattern_binary_vs_octal() {
+    let input = r#"
+fn classify(x: int) -> int {
+  match x {
+    0b1 => 1,
+    0o1 => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 1);
+}
+
+#[test]
+fn test_redundant_rune_pattern_integer_vs_char() {
+    let input = r#"
+fn classify(r: rune) -> int {
+  match r {
+    97 => 1,
+    'a' => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 1);
+}
+
+#[test]
+fn test_distinct_rune_patterns_are_not_redundant() {
+    let input = r#"
+fn by_code(r: rune) -> int {
+  match r {
+    'b' => 1,
+    97 => 2,
+    _ => 0,
+  }
+}
+
+fn by_char(r: rune) -> int {
+  match r {
+    'a' => 1,
+    'b' => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn test_redundant_char_pattern_newline_spellings() {
+    let input = r#"
+fn classify(r: rune) -> int {
+  match r {
+    '\n' => 1,
+    '\u{000A}' => 2,
+    '\012' => 3,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 2);
+}
+
+#[test]
+fn test_integer_and_string_patterns_are_not_redundant() {
+    let input = r#"
+fn classify(x: int) -> int {
+  match x {
+    1 => 1,
+    "1" => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input)
+        .assert_infer_code_count("type_mismatch", 1)
+        .assert_infer_code_count("redundant_arm", 0);
+}
+
+#[test]
+fn recursive_struct_variant_still_needs_a_match_arm() {
+    infer(
+        r#"
+struct Loop { next: Loop }
+enum Choice { Stuck(Loop), Fine(int) }
+enum Pair { Mixed(Choice, Loop), Plain }
+fn pick(c: Choice) -> int {
+  match c { Choice.Fine(n) => n }
+}
+fn pair(p: Pair) -> int {
+  match p { Pair.Plain => 0 }
+}
+"#,
+    )
+    .assert_infer_code_count("recursive_type", 1)
+    .assert_infer_code_count("non_exhaustive", 2);
+}

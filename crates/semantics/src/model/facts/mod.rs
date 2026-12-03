@@ -27,8 +27,6 @@ use crate::model::store::Store;
 
 pub(crate) mod interface_satisfactions;
 pub(crate) mod obligations;
-#[cfg(test)]
-mod tests;
 
 #[derive(Debug, Default)]
 pub(crate) struct BindingIdAllocator {

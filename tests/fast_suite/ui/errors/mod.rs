@@ -18483,3 +18483,14 @@ fn main() {
 "#;
     assert_infer_error_snapshot!(input);
 }
+
+#[test]
+fn infer_self_application_is_an_infinite_type() {
+    let input = r#"
+fn test() {
+  let f = |x| x(x)
+  let _ = f
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}

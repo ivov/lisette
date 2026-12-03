@@ -1665,3 +1665,24 @@ fn generic_container_still_invariant_over_interface_argument() {
         "#
     );
 }
+
+#[test]
+fn try_block_detects_mixed_carriers_after_unresolved_operand() {
+    infer(
+        r#"
+fn get_result() -> Result<int, string> { Ok(1) }
+fn get_option() -> Option<int> { Some(2) }
+fn main() {
+  let r = try {
+    let z = missing()?
+    let a = get_result()?
+    let b = get_option()?
+    a + b + z
+  }
+  let _ = r
+}
+"#,
+    )
+    .assert_resolve_code_once("name_not_found")
+    .assert_infer_code_once("try_block_mixed_carriers");
+}

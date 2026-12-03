@@ -4971,3 +4971,650 @@ fn main() {
     assert!(output.status.success(), "{stdout}\n{stderr}");
     assert_eq!(stdout.trim(), "9\n9\nboom");
 }
+
+fn toolchain_env() -> Vec<(String, String)> {
+    let real_home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
+    let mut vars: Vec<(String, String)> = [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")]
+        .into_iter()
+        .map(|(key, default)| {
+            let value = env::var_os(key)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| real_home.join(default));
+            (key.to_string(), value.display().to_string())
+        })
+        .collect();
+    if let Ok(output) = Command::new("go")
+        .args(["env", "GOCACHE", "GOMODCACHE", "GOPATH"])
+        .output()
+    {
+        vars.extend(
+            ["GOCACHE", "GOMODCACHE", "GOPATH"]
+                .into_iter()
+                .zip(String::from_utf8_lossy(&output.stdout).lines())
+                .map(|(key, value)| (key.to_string(), value.to_string())),
+        );
+    }
+    vars
+}
+
+fn lis_with_home(home: &Path, project: &Path, args: &[&str]) -> Output {
+    Command::new("cargo")
+        .args(["run", "--quiet", "--manifest-path"])
+        .arg(repo().join("Cargo.toml"))
+        .args(["-p", "lisette", "--"])
+        .args(args)
+        .arg(project)
+        .envs(toolchain_env())
+        .env("HOME", home)
+        .env("NO_COLOR", "1")
+        .output()
+        .expect("failed to invoke lisette")
+}
+
+fn cache_project(root: &Path, name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let project = root.join("proj");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(
+        project.join("lisette.toml"),
+        format!("[project]\nname = \"{name}\"\nversion = \"0.1.0\"\n"),
+    )
+    .unwrap();
+    for (relative, source) in files {
+        let path = project.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    }
+    project
+}
+
+fn report(output: &Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    )
+}
+
+#[test]
+fn cached_go_variable_stays_assignable() {
+    let scratch = tempfile::tempdir().unwrap();
+    let home = scratch.path().join("home");
+    let project = cache_project(
+        scratch.path(),
+        "govar",
+        &[(
+            "src/main.lis",
+            "import \"go:bufio\"\nimport \"go:fmt\"\n\nfn main() {\n  bufio.ErrAdvanceTooFar = fmt.Errorf(\"x\")\n}\n",
+        )],
+    );
+    for run in ["cold", "warm"] {
+        let output = lis_with_home(&home, &project, &["check"]);
+        assert!(output.status.success(), "{run}: {}", report(&output));
+    }
+}
+
+#[test]
+fn cached_private_function_stays_private() {
+    let scratch = tempfile::tempdir().unwrap();
+    let home = scratch.path().join("home");
+    let project = cache_project(
+        scratch.path(),
+        "privatecache",
+        &[
+            (
+                "src/dep/dep.lis",
+                "pub fn shown() -> int { hidden() }\nfn hidden() -> int { 2 }\n",
+            ),
+            (
+                "src/main.lis",
+                "import \"dep\"\n\nfn main() {\n  let _ = dep.shown()\n}\n",
+            ),
+        ],
+    );
+    let first = lis_with_home(&home, &project, &["check"]);
+    assert!(first.status.success(), "{}", report(&first));
+    fs::write(
+        project.join("src/main.lis"),
+        "import \"dep\"\n\nfn main() {\n  let _ = dep.hidden()\n}\n",
+    )
+    .unwrap();
+    let second = lis_with_home(&home, &project, &["check"]);
+    assert!(!second.status.success(), "{}", report(&second));
+    assert!(report(&second).contains("hidden"), "{}", report(&second));
+}
+
+#[test]
+fn cached_diagnostics_keep_their_display_paths() {
+    let scratch = tempfile::tempdir().unwrap();
+    let home = scratch.path().join("home");
+    let project = cache_project(
+        scratch.path(),
+        "displaypaths",
+        &[
+            (
+                "src/geometry/geometry.lis",
+                "pub fn area(side: int) -> int {\n  let mut unused = side\n  side * side\n}\n",
+            ),
+            (
+                "tests/api.test.lis",
+                "import \"geometry\"\n\n#[test]\nfn area_is_square() {\n  let mut unused = geometry.area(2)\n}\n",
+            ),
+            (
+                "src/main.lis",
+                "import \"geometry\"\n\nfn main() {\n  let _ = geometry.area(2)\n}\n",
+            ),
+        ],
+    );
+    let diagnostics = || {
+        let output = lis_with_home(&home, &project, &["check"]);
+        report(&output)
+            .lines()
+            .filter(|line| !line.contains(" warnings · "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let cold = diagnostics();
+    assert!(
+        cold.contains("src/geometry/geometry.lis") && cold.contains("tests/api.test.lis"),
+        "{cold}"
+    );
+    assert_eq!(diagnostics(), cold);
+}
+
+#[test]
+fn renamed_module_reemits_import_paths() {
+    if !go_available() {
+        eprintln!("skipping renamed_module_reemits_import_paths: `go` not found");
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let home = scratch.path().join("home");
+    let project = cache_project(
+        scratch.path(),
+        "example.com/old",
+        &[
+            ("src/b/b.lis", "pub fn one() -> int { 1 }\n"),
+            (
+                "src/a/a.lis",
+                "import \"b\"\n\npub fn two() -> int { b.one() + 1 }\n",
+            ),
+            (
+                "src/main.lis",
+                "import \"go:fmt\"\nimport \"a\"\n\nfn main() {\n  fmt.Println(a.two())\n}\n",
+            ),
+        ],
+    );
+    let first = lis_with_home(&home, &project, &["emit"]);
+    assert!(first.status.success(), "{}", report(&first));
+    fs::write(
+        project.join("lisette.toml"),
+        "[project]\nname = \"example.com/new\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let renamed = lis_with_home(&home, &project, &["emit"]);
+    assert!(renamed.status.success(), "{}", report(&renamed));
+    let go = fs::read_to_string(project.join("target/a/a.go")).unwrap();
+    assert!(go.contains("\"example.com/new/b\""), "{go}");
+}
+
+#[test]
+fn sourcemap_emit_is_not_reused_by_a_plain_emit() {
+    if !go_available() {
+        eprintln!("skipping sourcemap_emit_is_not_reused_by_a_plain_emit: `go` not found");
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let home = scratch.path().join("home");
+    let project = cache_project(
+        scratch.path(),
+        "sourcemaps",
+        &[
+            (
+                "src/util/util.lis",
+                "pub fn twice(n: int) -> int { n * 2 }\n",
+            ),
+            (
+                "src/main.lis",
+                "import \"go:fmt\"\nimport \"util\"\n\nfn main() {\n  fmt.Println(util.twice(21))\n}\n",
+            ),
+        ],
+    );
+    let go = project.join("target/util/util.go");
+    for args in [&["emit"][..], &["emit", "--sourcemap"]] {
+        let output = lis_with_home(&home, &project, args);
+        assert!(output.status.success(), "{}", report(&output));
+    }
+    assert!(fs::read_to_string(&go).unwrap().contains("//line "));
+    let plain = lis_with_home(&home, &project, &["emit"]);
+    assert!(plain.status.success(), "{}", report(&plain));
+    let source = fs::read_to_string(&go).unwrap();
+    assert!(!source.contains("//line "), "{source}");
+}
+
+#[test]
+fn uncached_package_does_not_fail_emit_stamps() {
+    if !go_available() {
+        eprintln!("skipping uncached_package_does_not_fail_emit_stamps: `go` not found");
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let home = scratch.path().join("home");
+    let project = cache_project(
+        scratch.path(),
+        "uncached",
+        &[
+            (
+                "src/dep/dep.lis",
+                "struct Secret {}\npub fn expose(_: Secret) {}\npub fn value() -> int { 1 }\n",
+            ),
+            (
+                "src/main.lis",
+                "import \"go:fmt\"\nimport \"dep\"\n\nfn main() {\n  fmt.Println(dep.value())\n}\n",
+            ),
+        ],
+    );
+    for args in [&["emit"][..], &["emit", "--sourcemap"]] {
+        let output = lis_with_home(&home, &project, args);
+        assert!(output.status.success(), "{}", report(&output));
+        assert!(
+            !report(&output).contains("emit stamps"),
+            "{}",
+            report(&output)
+        );
+    }
+    let cache_dir = project
+        .join("target/.lisette/cache")
+        .join(stdlib::Target::host().cache_segment());
+    assert!(!cache_dir.join("dep.cache").exists());
+}
+
+#[test]
+fn global_caches_use_stable_names_and_prune_hashed_ones() {
+    let scratch = tempfile::tempdir().unwrap();
+    let home = scratch.path().join("home");
+    let global = home.join(".lisette/cache");
+    fs::create_dir_all(&global).unwrap();
+    let legacy_prelude = global.join("prelude_defs_4330e9_compiler_f709f8.bin");
+    let legacy_stdlib = global.join("stdlib_defs_151b6b_compiler_f709f8_darwin_arm64.bin");
+    let other_target = global.join("stdlib_defs_windows_amd64.bin");
+    for path in [&legacy_prelude, &legacy_stdlib, &other_target] {
+        fs::write(path, b"x").unwrap();
+    }
+    let project = cache_project(
+        scratch.path(),
+        "globalcache",
+        &[(
+            "src/main.lis",
+            "import \"go:strings\"\n\nfn main() {\n  let _ = strings.TrimSpace(\" x \")\n}\n",
+        )],
+    );
+    let host = lis_with_home(&home, &project, &["check"]);
+    assert!(host.status.success(), "{}", report(&host));
+    let linux = lis_with_home(&home, &project, &["check", "--target", "linux/amd64"]);
+    assert!(linux.status.success(), "{}", report(&linux));
+    let host_file = format!("stdlib_defs_{}.bin", stdlib::Target::host().cache_segment());
+    assert_eq!(
+        [
+            global.join("prelude_defs.bin").is_file(),
+            global.join(host_file).is_file(),
+            global.join("stdlib_defs_linux_amd64.bin").is_file(),
+            legacy_prelude.exists(),
+            legacy_stdlib.exists(),
+            fs::read(&other_target).unwrap() == b"x",
+        ],
+        [true, true, true, false, false, true]
+    );
+}
+
+#[test]
+fn cached_go_stdlib_keeps_unsupported_symbol_hints() {
+    let scratch = tempfile::tempdir().unwrap();
+    let home = scratch.path().join("home");
+    let project = cache_project(
+        scratch.path(),
+        "unsupportedhint",
+        &[(
+            "src/main.lis",
+            "import \"go:errors\"\n\nfn main() {\n  let _ = errors.As\n}\n",
+        )],
+    );
+    for run in ["cold", "warm"] {
+        let output = lis_with_home(&home, &project, &["check"]);
+        assert!(!output.status.success(), "{run}: {}", report(&output));
+        assert!(
+            report(&output).contains("errors.AsType"),
+            "{run}: {}",
+            report(&output)
+        );
+    }
+}
+
+fn write_mistyped_script(path: &Path) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, "fn main() {\n  let _x: int = \"s\"\n}\n").unwrap();
+}
+
+#[cfg(unix)]
+fn lis_from_deleted_cwd(args: &[&str]) -> Output {
+    let scratch = tempfile::tempdir().unwrap();
+    let gone = scratch.path().join("gone");
+    fs::create_dir(&gone).unwrap();
+    Command::new("sh")
+        .arg("-c")
+        .arg("cd \"$1\" && rmdir \"$1\" && shift && exec \"$@\"")
+        .arg("sh")
+        .arg(&gone)
+        .arg(_harness::lis_binary())
+        .args(args)
+        .env("NO_COLOR", "1")
+        .output()
+        .expect("failed to invoke lisette")
+}
+
+#[test]
+fn script_diagnostics_name_the_file_relative_to_the_cwd() {
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = scratch.path();
+    write_mistyped_script(&dir.join("scripts/bad.lis"));
+    write_mistyped_script(&dir.join("bad.lis"));
+
+    for (script, shown) in [
+        (dir.join("scripts/bad.lis"), "[scripts/bad.lis:"),
+        (dir.join("bad.lis"), "[bad.lis:"),
+    ] {
+        let out = combined(&lis_in(dir, &["check", script.to_str().unwrap()]));
+        assert!(out.contains(shown), "expected `{shown}`: {out}");
+    }
+}
+
+#[test]
+fn script_diagnostics_outside_the_cwd_name_the_file_as_given() {
+    let scratch = tempfile::tempdir().unwrap();
+    let script = scratch.path().join("scripts/bad.lis");
+    write_mistyped_script(&script);
+    let elsewhere = tempfile::tempdir().unwrap();
+
+    let out = combined(&lis_in(
+        elsewhere.path(),
+        &["check", script.to_str().unwrap()],
+    ));
+    assert!(out.contains(&format!("[{}:", script.display())), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn script_diagnostics_through_a_symlink_name_the_file_relative_to_the_cwd() {
+    let scratch = tempfile::tempdir().unwrap();
+    let real = scratch.path().join("real");
+    write_mistyped_script(&real.join("scripts/bad.lis"));
+    let link = scratch.path().join("link");
+    symlink(&real, &link).unwrap();
+
+    let script = link.join("scripts/bad.lis");
+    let out = combined(&lis_in(&real, &["check", script.to_str().unwrap()]));
+    assert!(out.contains("[scripts/bad.lis:"), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn script_diagnostics_from_a_deleted_cwd_name_the_file_as_given() {
+    let scratch = tempfile::tempdir().unwrap();
+    let script = scratch.path().join("bad.lis");
+    write_mistyped_script(&script);
+
+    let out = combined(&lis_from_deleted_cwd(&["check", script.to_str().unwrap()]));
+    assert!(out.contains(&format!("[{}:", script.display())), "{out}");
+}
+
+fn scaffold_display_project(root: &Path) -> PathBuf {
+    let project = root.join("proj");
+    fs::create_dir_all(project.join("src/package_x")).unwrap();
+    fs::write(
+        project.join("lisette.toml"),
+        "[project]\nname = \"paths\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/main.lis"),
+        "import \"package_x\"\n\nfn main() {\n  helper()\n  package_x.run()\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/helpers.lis"),
+        "fn helper() {\n  let _x: int = \"s\"\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/package_x/lib.lis"),
+        "pub fn run() {\n  let _y: int = \"s\"\n}\n",
+    )
+    .unwrap();
+    project
+}
+
+#[test]
+fn project_diagnostics_name_files_relative_to_the_cwd() {
+    let scratch = tempfile::tempdir().unwrap();
+    let project = scaffold_display_project(scratch.path());
+
+    let from_project = combined(&lis_in(&project, &["check", "."]));
+    for shown in ["[src/helpers.lis:", "[src/package_x/lib.lis:"] {
+        assert!(
+            from_project.contains(shown),
+            "expected `{shown}`: {from_project}"
+        );
+    }
+
+    let from_parent = combined(&lis_in(scratch.path(), &["check", "proj"]));
+    for shown in ["[proj/src/helpers.lis:", "[proj/src/package_x/lib.lis:"] {
+        assert!(
+            from_parent.contains(shown),
+            "expected `{shown}`: {from_parent}"
+        );
+    }
+}
+
+#[test]
+fn external_test_diagnostics_name_files_relative_to_the_cwd() {
+    let scratch = tempfile::tempdir().unwrap();
+    let project = scaffold_display_project(scratch.path());
+    fs::create_dir_all(project.join("tests")).unwrap();
+    fs::write(
+        project.join("tests/api.test.lis"),
+        "#[test]\nfn t() {\n  let _z: int = \"s\"\n}\n",
+    )
+    .unwrap();
+
+    let out = combined(&lis_in(&project, &["check", "."]));
+    assert!(out.contains("[tests/api.test.lis:"), "{out}");
+}
+
+#[test]
+fn project_diagnostics_outside_the_cwd_name_files_by_absolute_path() {
+    let scratch = tempfile::tempdir().unwrap();
+    let project = scaffold_display_project(scratch.path());
+    let elsewhere = tempfile::tempdir().unwrap();
+
+    let out = combined(&lis_in(
+        elsewhere.path(),
+        &["check", project.to_str().unwrap()],
+    ));
+    let canonical = project.canonicalize().unwrap();
+    for file in ["src/helpers.lis", "src/package_x/lib.lis"] {
+        let shown = format!("[{}:", canonical.join(file).display());
+        assert!(out.contains(&shown), "expected `{shown}`: {out}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn project_diagnostics_through_a_symlink_name_files_relative_to_the_cwd() {
+    let scratch = tempfile::tempdir().unwrap();
+    let real = scratch.path().join("real");
+    scaffold_display_project(&real);
+    let link = scratch.path().join("link");
+    symlink(&real, &link).unwrap();
+
+    let project = link.join("proj");
+    let out = combined(&lis_in(&real, &["check", project.to_str().unwrap()]));
+    for shown in ["[proj/src/helpers.lis:", "[proj/src/package_x/lib.lis:"] {
+        assert!(out.contains(shown), "expected `{shown}`: {out}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn project_diagnostics_from_a_deleted_cwd_name_files_by_file_name() {
+    let scratch = tempfile::tempdir().unwrap();
+    let project = scaffold_display_project(scratch.path());
+
+    let out = combined(&lis_from_deleted_cwd(&["check", project.to_str().unwrap()]));
+    for shown in ["[helpers.lis:", "[lib.lis:"] {
+        assert!(out.contains(shown), "expected `{shown}`: {out}");
+    }
+}
+
+#[test]
+fn an_advisory_alone_neither_fails_check_nor_blocks_run() {
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = scratch.path();
+    let negated = "  if !(a == b) {\n    fmt.Println(\"differ\")\n  }\n";
+    fs::write(
+        dir.join("advice.lis"),
+        format!("import \"go:fmt\"\n\nfn main() {{\n  let a = 1\n  let b = 2\n{negated}}}\n"),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("mixed.lis"),
+        format!(
+            "import \"go:fmt\"\n\nfn main() {{\n  let a = 1\n  let b = 2\n  let unused = 3\n{negated}  let _x: int = \"s\"\n}}\n"
+        ),
+    )
+    .unwrap();
+
+    let advice = lis_in(dir, &["check", "advice.lis"]);
+    let out = combined(&advice);
+    assert!(advice.status.success(), "{out}");
+    assert!(out.contains("1 advisory · 1 file"), "{out}");
+
+    let mixed = lis_in(dir, &["check", "mixed.lis"]);
+    let out = combined(&mixed);
+    assert!(!mixed.status.success(), "{out}");
+    assert!(out.contains("1 error · 1 warning · 1 advisory"), "{out}");
+
+    if !go_available() {
+        return;
+    }
+    let run = lis_in(dir, &["run", "advice.lis"]);
+    assert!(run.status.success(), "{}", combined(&run));
+    assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "differ");
+}
+
+#[test]
+fn a_script_with_a_parse_error_reports_only_the_parse_error() {
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = scratch.path();
+    fs::write(
+        dir.join("broken.lis"),
+        "fn main() {\n  let _x: int = \"s\"\n}\nfn incomplete(\n",
+    )
+    .unwrap();
+
+    let out = combined(&lis_in(dir, &["check", "broken.lis"]));
+    assert!(out.contains("parse.unexpected_token"), "{out}");
+    assert!(!out.contains("infer.type_mismatch"), "{out}");
+    assert!(out.contains("1 error · 1 file"), "{out}");
+}
+
+#[test]
+fn loose_directory_check_skips_typedef_files() {
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = scratch.path();
+    write_mistyped_script(&dir.join("a.lis"));
+    fs::write(dir.join("types.d.lis"), "pub fn helper() -> int\n").unwrap();
+
+    let out = combined(&lis_in(dir, &["check", "."]));
+    assert!(out.contains("[a.lis:"), "{out}");
+    assert!(!out.contains("types.d.lis"), "{out}");
+}
+
+#[test]
+fn cached_serialized_struct_keeps_its_exported_field_names() {
+    if !go_available() {
+        eprintln!(
+            "skipping cached_serialized_struct_keeps_its_exported_field_names: `go` not found"
+        );
+        return;
+    }
+
+    let scratch = tempfile::tempdir().unwrap();
+    let project = scratch.path().join("proj");
+    fs::create_dir_all(project.join("src/dep")).unwrap();
+    fs::write(
+        project.join("lisette.toml"),
+        "[project]\nname = \"sercache\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/dep/dep.lis"),
+        "#[json]\npub struct FieldSide { get_item: string }\n\npub fn make_field_side() -> FieldSide {\n  FieldSide { get_item: \"f\" }\n}\n\npub struct MethodSide {}\n\nimpl MethodSide {\n  #[allow(non_snake_case_function)]\n  pub fn getItem(self) -> string {\n    \"m\"\n  }\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/main.lis"),
+        "import \"dep\"\n\nfn main() {\n  let _ = dep.make_field_side()\n  let _ = dep.MethodSide {}\n}\n",
+    )
+    .unwrap();
+    let first = lis(&project, "build");
+    assert!(first.status.success(), "{}", combined(&first));
+
+    fs::write(
+        project.join("src/main.lis"),
+        "import \"dep\"\n\nstruct Outer { embed dep.FieldSide, embed dep.MethodSide }\n\npub interface Getter {\n  #[allow(non_snake_case_function)]\n  fn GetItem() -> string\n}\n\nfn use_it(_g: Getter) {}\n\nfn main() {\n  use_it(Outer { FieldSide: dep.make_field_side(), MethodSide: dep.MethodSide {} })\n}\n",
+    )
+    .unwrap();
+    let out = combined(&lis(&project, "build"));
+    assert!(out.contains("infer.interface_not_implemented"), "{out}");
+}
+
+#[test]
+fn corrupt_package_cache_is_rebuilt() {
+    if !go_available() {
+        eprintln!("skipping corrupt_package_cache_is_rebuilt: `go` not found");
+        return;
+    }
+
+    let scratch = tempfile::tempdir().unwrap();
+    let project = scratch.path().join("proj");
+    fs::create_dir_all(project.join("src/dep")).unwrap();
+    fs::write(
+        project.join("lisette.toml"),
+        "[project]\nname = \"corruptcache\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/dep/dep.lis"),
+        "pub fn answer() -> int {\n  42\n}\n",
+    )
+    .unwrap();
+    let main = |n: u8| {
+        format!(
+            "import \"dep\"\nimport \"go:fmt\"\n\nfn main() {{\n  fmt.Println(dep.answer() + {n})\n}}\n"
+        )
+    };
+    fs::write(project.join("src/main.lis"), main(0)).unwrap();
+    let first = lis(&project, "build");
+    assert!(first.status.success(), "{}", combined(&first));
+
+    let cache = fs::read_dir(project.join("target/.lisette/cache"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path().join("dep.cache"))
+        .find(|path| path.exists())
+        .expect("first build should cache `dep`");
+    fs::write(&cache, b"not a cache file").unwrap();
+
+    fs::write(project.join("src/main.lis"), main(1)).unwrap();
+    let run = lis(&project, "run");
+    assert!(run.status.success(), "{}", combined(&run));
+    assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), "43");
+}

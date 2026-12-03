@@ -641,3 +641,116 @@ fn type_mismatch_through_root_shows_source_spelling() {
         "the internal id must not leak: {out}"
     );
 }
+
+#[test]
+fn test_file_import_of_tests_namespace_is_rejected() {
+    for name in ["tests", "tests/integration"] {
+        let (_dir, project) = scaffold_binary_with_math("exttestimport");
+        fs::create_dir_all(project.join("tests/integration")).unwrap();
+        let passing = "#[test]\nfn t() {\n  assert 1 == 1\n}\n";
+        fs::write(project.join("tests/arithmetic.test.lis"), passing).unwrap();
+        fs::write(project.join("tests/integration/flow.test.lis"), passing).unwrap();
+        fs::write(
+            project.join("src/math/math.test.lis"),
+            format!("import \"{name}\"\n\n#[test]\nfn t() {{\n  assert add(1, 1) == 2\n}}\n"),
+        )
+        .unwrap();
+
+        let check = lis(&project, &["check"]);
+        let out = combined(&check);
+        assert!(!check.status.success(), "`{name}`: expected failure: {out}");
+        assert!(out.contains("reserved package name"), "`{name}`: {out}");
+    }
+}
+
+#[test]
+fn nested_external_test_imports_root() {
+    let (_dir, project) = scaffold_geo_library();
+    fs::create_dir_all(project.join("tests/integration")).unwrap();
+    fs::write(
+        project.join("tests/integration/api.test.lis"),
+        "import \"root\"\n\n#[test]\nfn value() {\n  assert root.distance(2, 9) == 7\n}\n",
+    )
+    .unwrap();
+
+    let check = lis(&project, &["check"]);
+    assert!(check.status.success(), "{}", combined(&check));
+}
+
+#[test]
+fn packages_named_like_the_tests_directory_are_ordinary_packages() {
+    let (_dir, project) = scaffold("extlookalike");
+    for (dir, body) in [
+        ("src/testsuite", "pub fn a() -> int { 1 }\n"),
+        ("src/tests_helper", "pub fn b() -> int { 2 }\n"),
+        ("src/math/tests", "pub fn c() -> int { 3 }\n"),
+    ] {
+        fs::create_dir_all(project.join(dir)).unwrap();
+        fs::write(project.join(dir).join("lib.lis"), body).unwrap();
+    }
+    fs::write(
+        project.join("src/main.lis"),
+        "import \"testsuite\"\nimport \"tests_helper\"\nimport \"math/tests\"\n\nfn main() {\n  let _ = testsuite.a() + tests_helper.b() + tests.c()\n}\n",
+    )
+    .unwrap();
+
+    let check = lis(&project, &["check"]);
+    assert!(check.status.success(), "{}", combined(&check));
+}
+
+#[test]
+fn library_with_only_test_files_has_no_sources() {
+    let (_dir, project) = scaffold("example.com/acme/onlytests");
+    fs::write(
+        project.join("src/geo.test.lis"),
+        "#[test]\nfn t() {\n  assert 1 == 1\n}\n",
+    )
+    .unwrap();
+
+    let check = lis(&project, &["check"]);
+    let out = combined(&check);
+    assert!(!check.status.success(), "expected failure: {out}");
+    assert!(out.contains("No Lisette sources"), "got: {out}");
+}
+
+#[test]
+fn misnamed_test_file_in_src_is_rejected() {
+    let (_dir, project) = scaffold_binary_with_math("extsrcmisnamed");
+    fs::write(
+        project.join("src/math/math_test.lis"),
+        "#[test]\nfn t() {\n  assert add(1, 1) == 2\n}\n",
+    )
+    .unwrap();
+
+    let check = lis(&project, &["check"]);
+    let out = combined(&check);
+    assert!(!check.status.success(), "expected failure: {out}");
+    assert!(out.contains("resolve.wrong_test_file_suffix"), "got: {out}");
+}
+
+#[test]
+fn build_skips_internal_test_files_that_check_reads() {
+    if !go_available() {
+        eprintln!("skipping: `go` not found");
+        return;
+    }
+    let (_dir, project) = scaffold_binary_with_math("extskiptests");
+    let mistyped = "#[test]\nfn t() {\n  let _x: int = \"s\"\n}\n";
+    fs::write(project.join("src/main.test.lis"), mistyped).unwrap();
+    fs::write(project.join("src/math/math.test.lis"), mistyped).unwrap();
+    fs::write(
+        project.join("src/main.lis"),
+        "import \"math\"\n\nfn main() {\n  let _ = math.add(1, 2)\n}\n",
+    )
+    .unwrap();
+
+    let check = lis(&project, &["check"]);
+    let out = combined(&check);
+    assert!(!check.status.success(), "expected failure: {out}");
+    for file in ["main.test.lis:", "math.test.lis:"] {
+        assert!(out.contains(file), "check must read `{file}`: {out}");
+    }
+
+    let build = lis(&project, &["build"]);
+    assert!(build.status.success(), "build failed: {}", combined(&build));
+}

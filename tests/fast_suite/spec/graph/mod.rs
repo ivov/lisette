@@ -1382,3 +1382,85 @@ fn kahn_reports_cycle_when_two_imported_packages_are_missing() {
 
     assert_eq!(cycles.len(), 1);
 }
+
+fn reports_missing_gorilla_mux_typedef(files: &[(&str, &str)]) -> bool {
+    let mut fs = MockFileSystem::new();
+    for (name, source) in files {
+        fs.add_file("main", name, source);
+    }
+    let mut go_deps = BTreeMap::new();
+    go_deps.insert(
+        "github.com/gorilla/mux".to_string(),
+        deps::GoDependency::Remote {
+            version: "v1.8.0".to_string(),
+            via: None,
+        },
+    );
+    let resolver = deps::TypedefLocator::new(go_deps, None, stdlib::Target::host());
+    let sink = LocalSink::new();
+    let _result = build_package_graph(
+        &mut Store::new(),
+        roots("main"),
+        graph_options(&fs, &sink, &resolver, &PROJECT_SCOPE),
+    );
+    has_diagnostic_code(&sink, "resolve.missing_go_typedef")
+}
+
+#[test]
+fn blank_go_import_needs_only_the_module_declaration() {
+    assert!(!reports_missing_gorilla_mux_typedef(&[(
+        "main.lis",
+        "import _ \"go:github.com/gorilla/mux\"\n",
+    )]));
+}
+
+#[test]
+fn referenced_go_import_needs_its_typedef_whatever_the_file_order() {
+    let blank = "import _ \"go:github.com/gorilla/mux\"\n";
+    let referenced = "import \"go:github.com/gorilla/mux\"\n";
+    for files in [
+        [("a.lis", blank), ("b.lis", referenced)],
+        [("a.lis", referenced), ("b.lis", blank)],
+    ] {
+        assert!(reports_missing_gorilla_mux_typedef(&files), "{files:?}");
+    }
+}
+
+#[test]
+fn go_package_referenced_by_any_importer_is_declared() {
+    use semantics::analyze;
+    use semantics::{AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
+
+    for (entry, helper) in [
+        (
+            "import _ \"go:strings\"\nimport \"helper\"\n\nfn main() {\n  let _ = helper.shout(\"a\")\n}\n",
+            "import \"go:strings\"\npub fn shout(s: string) -> string { strings.ToUpper(s) }\n",
+        ),
+        (
+            "import \"go:strings\"\nimport \"helper\"\n\nfn main() {\n  let _ = helper.shout(strings.ToLower(\"B\"))\n}\n",
+            "import _ \"go:strings\"\npub fn shout(s: string) -> string { s }\n",
+        ),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let mut loader = MockFileSystem::new();
+        loader.add_file("helper", "helper.lis", helper);
+        let analysis = analyze(AnalyzeInput {
+            cancellation: Default::default(),
+            load_siblings: false,
+            scope: AnalysisScope::Project(root.path().to_path_buf()),
+            loader: &loader,
+            entry: Some(EntryFile::new(
+                entry.to_string(),
+                "main.lis".into(),
+                "main.lis".into(),
+            )),
+            compile_phase: CompilePhase::Check,
+            project_kind: ProjectKind::Binary,
+            locator: &deps::TypedefLocator::default(),
+            go_module: "",
+            disable_cache: true,
+            recover_target: RecoverTarget::None,
+        });
+        assert!(analysis.errors().is_empty(), "{:?}", analysis.errors());
+    }
+}

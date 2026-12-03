@@ -158,35 +158,3 @@ pub(super) fn find_unreachable_packages(
     unreachable.sort();
     unreachable
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn strict_entry_parsing_rejects_partial_ast() {
-        let parsed = ParseMode::Strict.parse("fn valid() {}\nfn incomplete(", ENTRY_FILE_ID);
-
-        assert!(parsed.ast.is_empty() && parsed.status == FileParseStatus::Failed);
-    }
-
-    #[test]
-    fn recovering_entry_parsing_keeps_partial_ast() {
-        let parsed = ParseMode::Recover.parse("fn valid() {}\nfn incomplete(", ENTRY_FILE_ID);
-
-        assert!(!parsed.ast.is_empty() && parsed.status == FileParseStatus::Recovered);
-    }
-
-    #[test]
-    fn recovering_entry_parsing_still_rejects_lex_errors() {
-        let parsed = ParseMode::Recover.parse("fn main() { \"unterminated }", ENTRY_FILE_ID);
-
-        assert!(
-            parsed.status == FileParseStatus::Failed
-                && parsed
-                    .errors
-                    .first()
-                    .is_some_and(|error| error.code.starts_with("lex."))
-        );
-    }
-}

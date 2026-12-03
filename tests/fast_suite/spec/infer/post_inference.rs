@@ -1465,3 +1465,70 @@ fn main() {
     )
     .assert_infer_code_once("interface_not_implemented");
 }
+
+#[test]
+fn outer_bound_returns_after_method_shadows_its_parameter() {
+    infer(
+        r#"
+interface Display { fn show() -> string }
+struct Owner<T: Display> { value: T }
+struct Box<T: Display> { value: T }
+
+impl<T: Display> Owner<T> {
+  fn replace<T>(value: T) {
+    let _ = value
+  }
+
+  fn keep(self) {
+    let boxed = Box { value: self.value }
+    let _ = boxed
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn redeclared_method_parameter_does_not_replace_outer_bound() {
+    infer(
+        r#"
+interface Display { fn show() -> string }
+interface Other { fn other() -> int }
+struct Owner<T: Display> { value: T }
+struct Box<T: Display> { value: T }
+
+impl<T: Display> Owner<T> {
+  fn replace<T: Other, T>(value: T) {
+    let _ = value
+  }
+
+  fn keep(self) {
+    let boxed = Box { value: self.value }
+    let _ = boxed
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn unshadowed_impl_parameter_keeps_its_bound_in_shadowing_method() {
+    infer(
+        r#"
+interface Display { fn show() -> string }
+struct Owner<T: Display, U: Display> { value: T, other: U }
+struct Box<T: Display> { value: T }
+
+impl<T: Display, U: Display> Owner<T, U> {
+  fn replace<T>(self, value: T) {
+    let boxed = Box { value: self.other }
+    let _ = boxed
+    let _ = value
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}

@@ -96,13 +96,3 @@ pub(crate) fn declare_cached_prelude(store: &mut Store, cached: PreludeCache) {
         );
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cache_file_name_is_stable() {
-        assert_eq!(cache_file_name(), "prelude_defs.bin");
-    }
-}

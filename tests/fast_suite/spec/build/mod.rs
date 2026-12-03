@@ -10965,3 +10965,123 @@ fn method_named_main_is_not_entry_function() {
     let codes = entry_codes(&compile_check_script(fs));
     assert!(codes.is_empty(), "{codes:?}");
 }
+
+fn parallel_wave_project(package_source: impl Fn(&str) -> String) -> MockFileSystem {
+    let packages = ["alpha", "beta", "gamma", "delta"];
+    let mut fs = MockFileSystem::new();
+    for package in packages {
+        fs.add_file(package, "lib.lis", &package_source(package));
+    }
+    let imports: String = packages
+        .iter()
+        .map(|package| format!("import \"{package}\"\n"))
+        .collect();
+    let calls: String = packages
+        .iter()
+        .map(|package| format!("  let _ = {package}.run()\n"))
+        .collect();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        &format!("{imports}\nfn main() {{\n{calls}}}\n"),
+    );
+    fs
+}
+
+fn diagnostic_count(analysis: &semantics::Analysis, code: &str) -> usize {
+    analysis
+        .diagnostics()
+        .iter()
+        .filter(|d| d.code_str() == Some(code))
+        .count()
+}
+
+#[test]
+fn parallel_inference_keeps_bindings_of_every_package() {
+    let fs = parallel_wave_project(|package| {
+        format!("pub fn run() -> int {{\n  let unused_{package} = 1\n  2\n}}\n")
+    });
+    let analysis = compile_check(fs);
+    assert_eq!(
+        diagnostic_count(&analysis, "lint.unused_variable"),
+        4,
+        "{:?}",
+        analysis.diagnostics().iter().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn parallel_inference_keeps_list_facts_of_every_package() {
+    let fs = parallel_wave_project(|_| {
+        "pub fn run() -> Result<int, string> {\n  let r: Result<int, string> = try {\n    Err(\"no\")?\n  }\n  r\n}\n"
+            .to_string()
+    });
+    let analysis = compile_check(fs);
+    assert_eq!(
+        diagnostic_count(&analysis, "lint.try_block_no_success_path"),
+        4,
+        "{:?}",
+        analysis.diagnostics().iter().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn parallel_inference_reports_uninferred_values_of_every_package() {
+    let fs = parallel_wave_project(|package| {
+        if package == "alpha" || package == "gamma" {
+            "pub fn run() {\n  let _ = Slice.new()\n}\n".to_string()
+        } else {
+            "pub fn run() {\n  let _x = []\n}\n".to_string()
+        }
+    });
+    let analysis = compile_check(fs);
+    assert_eq!(
+        (
+            diagnostic_count(&analysis, "infer.missing_type_argument"),
+            diagnostic_count(&analysis, "infer.type_not_inferred"),
+        ),
+        (2, 2),
+        "{:?}",
+        analysis.diagnostics().iter().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn parallel_inference_reports_uninferred_bounded_references_of_every_package() {
+    let fs = parallel_wave_project(|_| {
+        "fn largest<T: Comparable>(a: T, b: T) -> T {\n  if a == b { a } else { b }\n}\n\npub fn run() {\n  let _f = largest\n}\n"
+            .to_string()
+    });
+    let analysis = compile_check(fs);
+    assert_eq!(
+        diagnostic_count(&analysis, "infer.cannot_infer_bounded_function_reference"),
+        4,
+        "{:?}",
+        analysis.diagnostics().iter().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn parallel_inference_keeps_equals_methods_used_by_every_package() {
+    let mut fs = parallel_wave_project(|package| {
+        let ty = &package[..1].to_uppercase();
+        format!("import \"base\"\n\npub fn run() -> base.Eq {{\n  base.{ty} {{}}\n}}\n")
+    });
+    let types = ["A", "B", "G", "D"];
+    let structs: String = types
+        .iter()
+        .map(|ty| format!("pub struct {ty} {{}}\n\nimpl {ty} {{\n  fn equals(self, other: int) -> bool {{\n    other == 0\n  }}\n}}\n\n"))
+        .collect();
+    fs.add_file(
+        "base",
+        "lib.lis",
+        &format!("pub interface Eq {{\n  fn equals(other: int) -> bool\n}}\n\n{structs}"),
+    );
+    let analysis = compile_check(fs);
+    assert_eq!(
+        diagnostic_count(&analysis, "lint.unused_function"),
+        0,
+        "{:?}",
+        analysis.diagnostics().iter().collect::<Vec<_>>()
+    );
+}

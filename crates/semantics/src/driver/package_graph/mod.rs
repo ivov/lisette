@@ -23,8 +23,6 @@ use syntax::program;
 
 mod imports;
 mod scan;
-#[cfg(test)]
-mod tests;
 
 fn root_import_target(name: &str, importer: &str, kind: ProjectKind) -> Option<&'static str> {
     (name == syntax::ROOT_IMPORT

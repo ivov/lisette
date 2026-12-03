@@ -18,8 +18,6 @@ use std::mem;
 pub(crate) mod bindings;
 pub(crate) mod expectation;
 pub(crate) mod file_obligations;
-#[cfg(test)]
-mod tests;
 
 pub(crate) struct UnificationAttempt<'context, 'state> {
     context: &'context mut InferCtx<'state>,

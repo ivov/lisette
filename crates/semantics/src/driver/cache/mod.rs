@@ -26,9 +26,6 @@ use syntax::ENTRY_PACKAGE_ID;
 use syntax::types::Symbol;
 use types::CachedDefinition;
 
-#[cfg(test)]
-mod tests;
-
 const CACHE_FORMAT_VERSION: u32 = 1;
 
 const COMPILER_BUILD_HASH: u64 = include!(concat!(env!("OUT_DIR"), "/compiler_build_hash.rs"));

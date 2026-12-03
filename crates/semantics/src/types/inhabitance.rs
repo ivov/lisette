@@ -171,26 +171,3 @@ pub(crate) fn is_struct_inhabited(
         is_inhabited(&field_ty, store, cache)
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn nested_walks_remain_provisional_until_their_own_result_is_finalized() {
-        let mut cache = InhabitanceCache::new();
-        assert_eq!(cache.lookup(&Type::int()), None);
-        let outer = cache.begin(Type::int());
-        let inner = cache.begin(Type::string());
-        assert_eq!(cache.lookup(&Type::int()), Some(true));
-        assert_eq!(cache.lookup(&Type::string()), Some(true));
-
-        cache.finish(inner, false);
-        assert_eq!(cache.lookup(&Type::int()), Some(true));
-        assert_eq!(cache.lookup(&Type::string()), Some(false));
-        cache.finish(outer, true);
-
-        assert_eq!(cache.lookup(&Type::int()), Some(true));
-        assert_eq!(cache.lookup(&Type::string()), Some(false));
-    }
-}

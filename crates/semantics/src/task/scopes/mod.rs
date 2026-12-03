@@ -5,9 +5,6 @@ use syntax::ast::{BindingId, Span};
 use syntax::collections::FlatMap;
 use syntax::types::Type;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TryCarrier {
     Result,
