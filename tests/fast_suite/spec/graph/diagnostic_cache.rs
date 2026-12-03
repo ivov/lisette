@@ -230,7 +230,7 @@ fn cached_diagnostics_follow_compilation_mode_and_unused_item_policy() {
         CompilePhase::Check,
         RecoverTarget::None,
     );
-    assert!(!check.emit_input.cached_packages.contains("dependency"));
+    assert!(check.emit_input.cached_packages.contains("dependency"));
     assert!(
         check
             .lints()
@@ -715,6 +715,55 @@ fn public_package_cache_serves_every_compilation_mode() {
     assert!(emit.errors().is_empty(), "{:?}", emit.errors());
     let check = check_project(root.path(), &loader, MAIN);
     assert!(check.emit_input.cached_packages.contains("dependency"));
+}
+
+#[test]
+fn a_cache_written_in_another_mode_keeps_the_unused_warnings_of_this_mode() {
+    let cases = [
+        (
+            "lint.unused_function",
+            "pub struct Total { pub value: int }\nimpl Total {\n  fn helper(self) -> int { self.value }\n}\npub fn value(input: int) -> int { input }\n",
+        ),
+        (
+            "lint.unused_import",
+            "import \"other\"\npub fn value(input: int) -> int { input }\n",
+        ),
+    ];
+    for (code, source) in cases {
+        let mut loader = MemoryLoader::new();
+        loader.add_file("dependency", "value.lis", source);
+        loader.add_file("other", "other.lis", "pub fn other() -> int { 1 }\n");
+        let analyze_in =
+            |root: &Path, phase| analyze_project(root, &loader, MAIN, phase, RecoverTarget::None);
+        for (first, second) in [
+            (CompilePhase::Emit, CompilePhase::Check),
+            (CompilePhase::Check, CompilePhase::Emit),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            analyze_in(root.path(), first);
+            let warm = analyze_in(root.path(), second);
+            assert_eq!(
+                warm.emit_input.cached_packages.contains("dependency"),
+                second == CompilePhase::Check,
+                "{code}: {first:?} then {second:?}"
+            );
+            let cold_root = tempfile::tempdir().unwrap();
+            let cold = analyze_in(cold_root.path(), second);
+            assert_eq!(
+                cold.lints()
+                    .iter()
+                    .any(|diagnostic| diagnostic.code_str() == Some(code)),
+                second == CompilePhase::Check,
+                "{code}: {:?}",
+                cold.lints()
+            );
+            assert_eq!(
+                diagnostics(&cold),
+                diagnostics(&warm),
+                "{code}: {first:?} then {second:?}"
+            );
+        }
+    }
 }
 
 #[test]

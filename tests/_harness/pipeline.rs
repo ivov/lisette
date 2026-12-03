@@ -219,13 +219,7 @@ impl CompiledTest {
                 &state.sink,
                 semantics::ObligationReport::Report,
             );
-            semantics::run_inspection(
-                &store,
-                &facts,
-                &state.sink,
-                semantics::LintMode::Skip,
-                semantics::UnusedItemReporting::Report,
-            );
+            semantics::run_inspection(&store, &facts, &state.sink, semantics::LintMode::Skip);
 
             if wrapped && !go_test_mode {
                 let has_hoisted = typed_ast.len() > 1

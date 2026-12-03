@@ -156,13 +156,7 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
             &state.sink,
             semantics::ObligationReport::Report,
         );
-        semantics::run_inspection(
-            &store,
-            &facts,
-            &state.sink,
-            semantics::LintMode::Skip,
-            semantics::UnusedItemReporting::Report,
-        );
+        semantics::run_inspection(&store, &facts, &state.sink, semantics::LintMode::Skip);
 
         sink.extend(state.sink.into_diagnostics());
         ast

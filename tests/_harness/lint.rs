@@ -31,13 +31,7 @@ pub fn lint_with_go_typedefs(source: &str, typedefs: &[(&str, &str)]) -> Vec<Lis
         semantics::ObligationReport::Report,
     );
 
-    semantics::run_inspection(
-        &store,
-        &facts,
-        &state.sink,
-        semantics::LintMode::Run,
-        semantics::UnusedItemReporting::Report,
-    );
+    semantics::run_inspection(&store, &facts, &state.sink, semantics::LintMode::Run);
 
     // Deferred inference errors surface when the facts settle, after the
     // checkpoint, mixed in with the error-severity lint diagnostics the tests assert on.

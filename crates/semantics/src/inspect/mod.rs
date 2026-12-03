@@ -13,18 +13,14 @@ mod lints;
 mod pattern_analysis;
 mod walk;
 
+pub(crate) use lints::package_level::is_unused_item_lint;
+
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LintMode {
     Skip,
     Run,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnusedItemReporting {
-    Report,
-    Suppress,
 }
 
 fn sorted_source_files(store: &Store) -> Vec<(&Package, &File)> {
@@ -60,7 +56,6 @@ pub fn run_inspection(
     facts: &FrozenFacts,
     sink: &LocalSink,
     lint_mode: LintMode,
-    unused_item_reporting: UnusedItemReporting,
 ) -> UnusedImports {
     let ((error_diagnostics, pattern_lints), lint_outputs) = rayon::join(
         || errors::run_all(store, facts, lint_mode),
@@ -73,7 +68,7 @@ pub fn run_inspection(
                         || {
                             rayon::join(
                                 || lints::ast_visit::run(store, facts),
-                                || lints::package_level::run(store, facts, unused_item_reporting),
+                                || lints::package_level::run(store, facts),
                             )
                         },
                     );

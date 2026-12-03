@@ -6,14 +6,13 @@ mod reference_walk;
 use rustc_hash::FxHashSet;
 use std::sync::Arc;
 
-use crate::inspect::UnusedItemReporting;
 use crate::inspect::lints::span_edit::statement_deletion;
 use crate::model::map_above_threshold;
 use crate::model::store::Store;
 use crate::settle::freeze::FrozenFacts;
-use diagnostics::LisetteDiagnostic;
 use diagnostics::LocalSink;
 use diagnostics::{Edit, Fix};
+use diagnostics::{Lint, LisetteDiagnostic};
 use syntax::ast::{Attribute, AttributeArg, Expression, Span, StructFieldDefinition, Visibility};
 use syntax::program::EqualityIndex;
 use syntax::program::File;
@@ -34,11 +33,7 @@ struct PackageLintResult {
     unused_import_spans: FxHashSet<Span>,
 }
 
-pub(crate) fn run(
-    store: &Store,
-    facts: &FrozenFacts,
-    unused_item_reporting: UnusedItemReporting,
-) -> (Vec<LisetteDiagnostic>, UnusedImports) {
+pub(crate) fn run(store: &Store, facts: &FrozenFacts) -> (Vec<LisetteDiagnostic>, UnusedImports) {
     let mut packages: Vec<&Package> = store
         .packages()
         .values()
@@ -50,14 +45,7 @@ pub(crate) fn run(
     let outputs: Vec<_> = map_above_threshold(packages.len(), &packages, |package| {
         let sink = LocalSink::new();
         let mut unused = UnusedImports::default();
-        check_package_lints(
-            package,
-            facts,
-            store,
-            unused_item_reporting,
-            &mut unused,
-            &sink,
-        );
+        check_package_lints(package, facts, store, &mut unused, &sink);
         (sink, unused)
     });
 
@@ -74,11 +62,10 @@ fn check_package_lints(
     package: &Package,
     facts: &FrozenFacts,
     store: &Store,
-    unused_item_reporting: UnusedItemReporting,
     unused: &mut UnusedImports,
     sink: &LocalSink,
 ) {
-    let result = package_lint_result(package, facts, store, unused_item_reporting);
+    let result = package_lint_result(package, facts, store);
     for file in package.files.values() {
         for import in file.imports() {
             if result.unused_import_spans.contains(&import.name_span) {
@@ -98,13 +85,7 @@ fn check_package_lints(
     sink.extend(diagnostics);
 }
 
-fn package_lint_result(
-    package: &Package,
-    facts: &FrozenFacts,
-    store: &Store,
-    unused_item_reporting: UnusedItemReporting,
-) -> PackageLintResult {
-    let report_unused_items = unused_item_reporting == UnusedItemReporting::Report;
+fn package_lint_result(package: &Package, facts: &FrozenFacts, store: &Store) -> PackageLintResult {
     let files = &package.files;
     let equality_index = &store.equality_index;
     let mut diagnostics = Vec::new();
@@ -147,9 +128,6 @@ fn package_lint_result(
         if matches!(item.kind, ItemKind::Import { .. }) {
             unused_import_spans.insert(item.span);
         }
-        if !report_unused_items {
-            continue;
-        }
         let mut diagnostic = unused_item_diagnostic(item.kind, &item.span);
         if let ItemKind::Import { statement_span } = item.kind
             && let Some(file) = files.get(&statement_span.file_id)
@@ -167,13 +145,11 @@ fn package_lint_result(
 
     check_internal_type_leak(package, files, &mut diagnostics);
 
-    if report_unused_items {
-        for (kind, span) in graph.unused_members() {
-            diagnostics.push(match kind {
-                MemberKind::StructField => diagnostics::lint::unused_field(span),
-                MemberKind::EnumVariant => diagnostics::lint::unused_variant(span),
-            });
-        }
+    for (kind, span) in graph.unused_members() {
+        diagnostics.push(match kind {
+            MemberKind::StructField => diagnostics::lint::unused_field(span),
+            MemberKind::EnumVariant => diagnostics::lint::unused_variant(span),
+        });
     }
 
     PackageLintResult {
@@ -425,6 +401,21 @@ fn has_serialization_attr(attributes: &[Attribute]) -> bool {
             };
         }
         false
+    })
+}
+
+pub(crate) fn is_unused_item_lint(diagnostic: &LisetteDiagnostic) -> bool {
+    diagnostic.lint_name().is_some_and(|name| {
+        [
+            Lint::unused_import,
+            Lint::unused_type,
+            Lint::unused_function,
+            Lint::unused_constant,
+            Lint::unused_struct_field,
+            Lint::unused_enum_variant,
+        ]
+        .iter()
+        .any(|lint| lint.name() == name)
     })
 }
 

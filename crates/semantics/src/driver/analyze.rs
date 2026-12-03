@@ -116,11 +116,7 @@ impl Analysis {
 
 pub fn analyze(input: AnalyzeInput) -> Analysis {
     let target = input.locator.target();
-    let unused_item_reporting = if input.compile_phase.includes_tests() {
-        inspect::UnusedItemReporting::Report
-    } else {
-        inspect::UnusedItemReporting::Suppress
-    };
+    let reports_unused_items = input.compile_phase.includes_tests();
     let cancellation = input.cancellation.clone();
     let InferenceOutput {
         dependencies,
@@ -141,7 +137,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
     let unused_imports = if has_pre_check_errors || cancellation.is_cancelled() {
         UnusedImports::default()
     } else {
-        inspect::run_inspection(&store, &facts, &sink, lint_mode, unused_item_reporting)
+        inspect::run_inspection(&store, &facts, &sink, lint_mode)
     };
     let interface_satisfactions =
         cached_interface_satisfactions(&compiled_packages, facts.interface_satisfied_methods());
@@ -183,6 +179,9 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
             &all_diagnostics,
             &interface_satisfactions,
         );
+    }
+    if !reports_unused_items {
+        all_diagnostics.retain(|diagnostic| !inspect::is_unused_item_lint(diagnostic));
     }
 
     let go_method_policy = store.go_method_policy().clone();

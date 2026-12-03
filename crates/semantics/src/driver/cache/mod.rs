@@ -370,11 +370,7 @@ pub(super) fn try_load_cache(
     let differs_only_in_mode = interface.key.differs_only_in_mode(&compiled.key);
     let mode_independent = differs_only_in_mode
         && interface.key.diagnostic_mode.library == compiled.key.diagnostic_mode.library
-        && interface.files.iter().all(|file| !is_test_file(&file.name))
-        && interface
-            .definitions
-            .values()
-            .all(|definition| definition.as_definition().visibility.is_public());
+        && interface.files.iter().all(|file| !is_test_file(&file.name));
     if interface.key != compiled.key && !mode_independent {
         if !differs_only_in_mode {
             let _ = fs::remove_file(&path);

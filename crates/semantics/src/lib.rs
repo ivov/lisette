@@ -30,7 +30,7 @@ pub use input::{
     AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, GoTypedef, ProjectKind,
     RecoverTarget,
 };
-pub use inspect::{LintMode, UnusedItemReporting, run_inspection};
+pub use inspect::{LintMode, run_inspection};
 pub use model::PARALLEL_THRESHOLD;
 pub use model::facts::{BindingFact, UsageIndex};
 pub use model::store::Store;
