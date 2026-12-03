@@ -3026,7 +3026,7 @@ fn main() {
 }
 
 #[test]
-fn needless_splitn() {
+fn unnecessary_splitn() {
     assert_lint_snapshot!(
         r#"
 import "go:strings"
@@ -3040,7 +3040,7 @@ fn main() {
 }
 
 #[test]
-fn needless_split_after_n() {
+fn unnecessary_splitn_split_after_n() {
     assert_lint_snapshot!(
         r#"
 import "go:strings"
@@ -3054,7 +3054,7 @@ fn main() {
 }
 
 #[test]
-fn needless_splitn_aliased_import() {
+fn unnecessary_splitn_aliased_import() {
     assert_lint_snapshot!(
         r#"
 import mystr "go:strings"
@@ -3068,7 +3068,7 @@ fn main() {
 }
 
 #[test]
-fn needless_splitn_positive_count_no_warning() {
+fn unnecessary_splitn_positive_count_no_warning() {
     assert_no_lint_warnings!(
         r#"
 import "go:strings"
@@ -3082,7 +3082,7 @@ fn main() {
 }
 
 #[test]
-fn needless_splitn_zero_count_no_warning() {
+fn unnecessary_splitn_zero_count_no_warning() {
     assert_no_lint_warnings!(
         r#"
 import "go:strings"
@@ -3096,7 +3096,7 @@ fn main() {
 }
 
 #[test]
-fn needless_splitn_user_type_no_warning() {
+fn unnecessary_splitn_user_type_no_warning() {
     assert_no_lint_warnings!(
         r#"
 struct Splitter {}
@@ -8733,7 +8733,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_for() {
+fn unnecessary_continue_for() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8747,7 +8747,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_while() {
+fn unnecessary_continue_while() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8762,7 +8762,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_while_let() {
+fn unnecessary_continue_while_let() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8778,7 +8778,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_loop() {
+fn unnecessary_continue_loop() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8796,7 +8796,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_comment_keeps_warning() {
+fn unnecessary_continue_comment_keeps_warning() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8810,7 +8810,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_nested_loop_fires_on_inner() {
+fn unnecessary_continue_nested_loop_fires_on_inner() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8827,7 +8827,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_nested_if_no_warning() {
+fn unnecessary_continue_nested_if_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -8843,7 +8843,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_fires_in_test_file() {
+fn unnecessary_continue_fires_in_test_file() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,
@@ -8861,7 +8861,7 @@ fn needless_continue_fires_in_test_file() {
         result
             .lints()
             .iter()
-            .any(|d| d.code_str() == Some("lint.needless_continue")),
+            .any(|d| d.code_str() == Some("lint.unnecessary_continue")),
         "the lint must also cover `.test.lis` files: {:?}",
         result.lints()
     );
@@ -24324,7 +24324,7 @@ fn main() {
 }
 
 #[test]
-fn needless_match_option() {
+fn unnecessary_match_option() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -24339,7 +24339,7 @@ fn main() {
 }
 
 #[test]
-fn needless_match_result() {
+fn unnecessary_match_result() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -24354,7 +24354,7 @@ fn main() {
 }
 
 #[test]
-fn needless_match_reversed_arms() {
+fn unnecessary_match_reversed_arms() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -24369,7 +24369,7 @@ fn main() {
 }
 
 #[test]
-fn needless_match_custom_enum_no_warning() {
+fn unnecessary_match_custom_enum_no_warning() {
     assert_no_lint_warnings!(
         r#"
 enum Maybe { Yes(int), Nope }
@@ -24386,7 +24386,7 @@ fn main() {
 }
 
 #[test]
-fn needless_match_partial_reconstruction_no_warning() {
+fn unnecessary_match_partial_reconstruction_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -24486,7 +24486,7 @@ fn main() {
 }
 
 #[test]
-fn bind_instead_of_map_option() {
+fn and_then_instead_of_map_option() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -24498,7 +24498,7 @@ fn main() {
 }
 
 #[test]
-fn bind_instead_of_map_result() {
+fn and_then_instead_of_map_result() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -24510,7 +24510,7 @@ fn main() {
 }
 
 #[test]
-fn bind_instead_of_map_conditional_no_warning() {
+fn and_then_instead_of_map_conditional_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -24522,7 +24522,7 @@ fn main() {
 }
 
 #[test]
-fn bind_instead_of_map_propagating_wrapped_value_no_warning() {
+fn and_then_instead_of_map_propagating_wrapped_value_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn fallible(x: int) -> Option<int> {
@@ -25145,7 +25145,7 @@ fn main() {
 }
 
 #[test]
-fn needless_question_mark_option() {
+fn unnecessary_question_mark_option() {
     assert_lint_snapshot!(
         r#"
 fn consume() -> Option<int> {
@@ -25161,7 +25161,7 @@ fn main() {
 }
 
 #[test]
-fn needless_question_mark_result() {
+fn unnecessary_question_mark_result() {
     assert_lint_snapshot!(
         r#"
 fn consume() -> Result<int, string> {
@@ -25177,7 +25177,7 @@ fn main() {
 }
 
 #[test]
-fn needless_question_mark_return() {
+fn unnecessary_question_mark_return() {
     assert_lint_snapshot!(
         r#"
 fn consume(flag: bool) -> Option<int> {
@@ -25196,7 +25196,7 @@ fn main() {
 }
 
 #[test]
-fn needless_question_mark_not_in_tail_no_warning() {
+fn unnecessary_question_mark_not_in_tail_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn consume() -> Option<int> {
@@ -25213,7 +25213,7 @@ fn main() {
 }
 
 #[test]
-fn needless_question_mark_transformed_operand_no_warning() {
+fn unnecessary_question_mark_transformed_operand_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn consume() -> Option<int> {
@@ -26054,7 +26054,7 @@ pub fn test(n: int) -> int {
 }
 
 #[test]
-fn match_same_arms_enum() {
+fn duplicate_match_arms_enum() {
     assert_lint_snapshot!(
         r#"
 pub enum Sig { A, B, C }
@@ -26071,7 +26071,7 @@ pub fn test(s: Sig) -> int {
 }
 
 #[test]
-fn match_same_arms_literals() {
+fn duplicate_match_arms_literals() {
     assert_lint_snapshot!(
         r#"
 pub fn test(n: int) -> int {
@@ -26087,7 +26087,7 @@ pub fn test(n: int) -> int {
 }
 
 #[test]
-fn match_same_arms_data_variant() {
+fn duplicate_match_arms_data_variant() {
     assert_lint_snapshot!(
         r#"
 pub fn test(o: Option<int>) -> int {
@@ -26103,7 +26103,7 @@ pub fn test(o: Option<int>) -> int {
 }
 
 #[test]
-fn match_same_arms_distinct_bodies_no_warning() {
+fn duplicate_match_arms_distinct_bodies_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn test(n: int) -> int {
@@ -26118,7 +26118,7 @@ pub fn test(n: int) -> int {
 }
 
 #[test]
-fn match_same_arms_binding_no_warning() {
+fn duplicate_match_arms_binding_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn test(o: Option<int>) -> int {
@@ -26133,7 +26133,7 @@ pub fn test(o: Option<int>) -> int {
 }
 
 #[test]
-fn match_same_arms_guarded_no_warning() {
+fn duplicate_match_arms_guarded_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn test(n: int, flag: bool) -> int {
@@ -26149,7 +26149,7 @@ pub fn test(n: int, flag: bool) -> int {
 }
 
 #[test]
-fn match_same_arms_guarded_intervening_no_warning() {
+fn duplicate_match_arms_guarded_intervening_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn test(n: int) -> int {
@@ -26165,7 +26165,7 @@ pub fn test(n: int) -> int {
 }
 
 #[test]
-fn match_same_arms_opaque_const_intervening_does_not_merge() {
+fn duplicate_match_arms_opaque_const_intervening_does_not_merge() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         "codes",
@@ -26200,14 +26200,14 @@ pub fn f(c: int) -> int {
     );
     let codes: Vec<&str> = result.lints().iter().filter_map(|l| l.code_str()).collect();
     assert!(
-        !codes.contains(&"lint.match_same_arms"),
+        !codes.contains(&"lint.duplicate_match_arms"),
         "codes.A and codes.B share the value BASE, so merging codes.C | codes.B over \
          codes.A would change c == BASE from 20 to 10: {codes:?}"
     );
 }
 
 #[test]
-fn match_same_arms_qualified_and_bare_variant_no_warning() {
+fn duplicate_match_arms_qualified_and_bare_variant_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub enum Sig { A, B, C }
@@ -26225,7 +26225,7 @@ pub fn f(s: Sig, flag: bool) -> int {
 }
 
 #[test]
-fn match_same_arms_as_binding_arm_does_not_merge() {
+fn duplicate_match_arms_as_binding_arm_does_not_merge() {
     let mut fs = MockFileSystem::new();
     let source = r#"
 pub fn f(o: Option<int>) -> int {
@@ -26247,14 +26247,14 @@ pub fn f(o: Option<int>) -> int {
     );
     let codes: Vec<&str> = result.lints().iter().filter_map(|l| l.code_str()).collect();
     assert!(
-        !codes.contains(&"lint.match_same_arms"),
+        !codes.contains(&"lint.duplicate_match_arms"),
         "merging `Some(2)` into the `Some(0) as x` arm would yield the malformed \
          `Some(0) as x | Some(2)`: {codes:?}"
     );
 }
 
 #[test]
-fn needless_bool_assign() {
+fn unnecessary_bool_assignment() {
     assert_lint_snapshot!(
         r#"
 pub fn f(c: bool) -> bool {
@@ -26271,7 +26271,7 @@ pub fn f(c: bool) -> bool {
 }
 
 #[test]
-fn needless_bool_assign_negated() {
+fn unnecessary_bool_assignment_negated() {
     assert_lint_snapshot!(
         r#"
 pub fn f(c: bool) -> bool {
@@ -26288,7 +26288,7 @@ pub fn f(c: bool) -> bool {
 }
 
 #[test]
-fn needless_bool_assign_comparison_condition() {
+fn unnecessary_bool_assignment_comparison_condition() {
     assert_lint_snapshot!(
         r#"
 pub fn f(a: bool, b: bool) -> bool {
@@ -26305,7 +26305,7 @@ pub fn f(a: bool, b: bool) -> bool {
 }
 
 #[test]
-fn needless_bool_assign_different_targets_no_warning() {
+fn unnecessary_bool_assignment_different_targets_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn f(c: bool) -> bool {
@@ -26323,7 +26323,7 @@ pub fn f(c: bool) -> bool {
 }
 
 #[test]
-fn needless_bool_assign_non_bool_values_no_warning() {
+fn unnecessary_bool_assignment_non_bool_values_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn f(c: bool) -> int {
@@ -26340,7 +26340,7 @@ pub fn f(c: bool) -> int {
 }
 
 #[test]
-fn needless_bool_assign_field_target_no_warning() {
+fn unnecessary_bool_assignment_field_target_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub struct Box {
@@ -26963,7 +26963,7 @@ fn main() {
 }
 
 #[test]
-fn needless_update() {
+fn unnecessary_update() {
     assert_lint_snapshot!(
         r#"
 struct Config { debug: bool, port: int }
@@ -26982,7 +26982,7 @@ fn main() {
 }
 
 #[test]
-fn needless_update_enum_variant() {
+fn unnecessary_update_enum_variant() {
     assert_lint_snapshot!(
         r#"
 enum Shape {
@@ -27005,7 +27005,7 @@ fn main() {
 }
 
 #[test]
-fn needless_update_partial_spread_no_warning() {
+fn unnecessary_update_partial_spread_no_warning() {
     assert_no_lint_warnings!(
         r#"
 struct Config { debug: bool, port: int }
@@ -27024,7 +27024,7 @@ fn main() {
 }
 
 #[test]
-fn needless_update_side_effecting_base_no_warning() {
+fn unnecessary_update_side_effecting_base_no_warning() {
     assert_no_lint_warnings!(
         r#"
 struct Config { debug: bool, port: int }
@@ -27047,7 +27047,7 @@ fn main() {
 }
 
 #[test]
-fn needless_update_autofill_no_warning() {
+fn unnecessary_update_autofill_no_warning() {
     assert_no_lint_warnings!(
         r#"
 struct Config { debug: bool, port: int }

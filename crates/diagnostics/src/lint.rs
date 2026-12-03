@@ -344,9 +344,9 @@ pub fn redundant_field_names(span: &Span, name: &str) -> LisetteDiagnostic {
         .with_help(format!("Replace `{name}: {name}` with `{name}`"))
 }
 
-pub fn needless_update(span: &Span, base: &str) -> LisetteDiagnostic {
-    LisetteDiagnostic::info("Needless struct update")
-        .with_lint(Lint::needless_update)
+pub fn unnecessary_update(span: &Span, base: &str) -> LisetteDiagnostic {
+    LisetteDiagnostic::info("Unnecessary struct update")
+        .with_lint(Lint::unnecessary_update)
         .with_span_label(span, "has no effect")
         .with_help(format!("Remove `..{base}`"))
 }
@@ -716,9 +716,9 @@ pub fn unit_lambda_into_go_interface_result(span: &Span, result: &str) -> Lisett
         )
 }
 
-pub fn needless_continue(span: &Span) -> LisetteDiagnostic {
-    LisetteDiagnostic::info("Needless `continue`")
-        .with_lint(Lint::needless_continue)
+pub fn unnecessary_continue(span: &Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::info("Unnecessary `continue`")
+        .with_lint(Lint::unnecessary_continue)
         .with_span_label(span, "redundant")
         .with_help("Remove the `continue`. The loop already continues once its body ends")
 }
@@ -778,7 +778,7 @@ pub fn redundant_else(span: &Span) -> LisetteDiagnostic {
         )
 }
 
-pub fn needless_bool_assign(
+pub fn unnecessary_bool_assignment(
     span: &Span,
     target: &str,
     condition: &str,
@@ -789,8 +789,8 @@ pub fn needless_bool_assign(
     } else {
         format!("Replace the `if` with `{target} = {condition}`")
     };
-    LisetteDiagnostic::info("Needless boolean assignment")
-        .with_lint(Lint::needless_bool_assign)
+    LisetteDiagnostic::info("Unnecessary boolean assignment")
+        .with_lint(Lint::unnecessary_bool_assignment)
         .with_span_label(span, "can be simpler")
         .with_help(help)
 }
@@ -827,9 +827,9 @@ pub fn identical_match_arms(span: &Span) -> LisetteDiagnostic {
         )
 }
 
-pub fn match_same_arms(span: &Span, earlier: &str) -> LisetteDiagnostic {
+pub fn duplicate_match_arms(span: &Span, earlier: &str) -> LisetteDiagnostic {
     LisetteDiagnostic::info("Duplicate match arm")
-        .with_lint(Lint::match_same_arms)
+        .with_lint(Lint::duplicate_match_arms)
         .with_span_label(span, "same body as an earlier arm")
         .with_help(format!("Merge this arm into the `{earlier}` arm with `|`"))
 }
@@ -925,9 +925,9 @@ pub fn manual_ok_err(span: &Span, method: &str) -> LisetteDiagnostic {
         .with_help(format!("Replace this `match` with `.{method}()`"))
 }
 
-pub fn needless_match(span: &Span, subject: &str) -> LisetteDiagnostic {
-    LisetteDiagnostic::info("Needless `match`")
-        .with_lint(Lint::needless_match)
+pub fn unnecessary_match(span: &Span, subject: &str) -> LisetteDiagnostic {
+    LisetteDiagnostic::info("Unnecessary `match`")
+        .with_lint(Lint::unnecessary_match)
         .with_span_label(span, "unnecessary")
         .with_help(format!(
             "Replace this `match` with `{subject}`. Every arm rebuilds the subject unchanged"
@@ -941,9 +941,9 @@ pub fn map_unwrap_or(span: &Span) -> LisetteDiagnostic {
         .with_help("Replace `.map(f).unwrap_or(d)` with `.map_or(d, f)`")
 }
 
-pub fn bind_instead_of_map(span: &Span, wrapper: &str) -> LisetteDiagnostic {
+pub fn and_then_instead_of_map(span: &Span, wrapper: &str) -> LisetteDiagnostic {
     LisetteDiagnostic::info("Manual `map`")
-        .with_lint(Lint::bind_instead_of_map)
+        .with_lint(Lint::and_then_instead_of_map)
         .with_span_label(span, "can be simpler")
         .with_help(format!(
             "Replace `.and_then(|x| {wrapper}(y))` with `.map(|x| y)`"
@@ -1014,9 +1014,9 @@ pub fn or_fn_call(span: &Span, eager: &str, lazy: &str) -> LisetteDiagnostic {
         ))
 }
 
-pub fn needless_question_mark(span: &Span, wrapper: &str) -> LisetteDiagnostic {
-    LisetteDiagnostic::info(format!("Needless `?` in `{wrapper}`"))
-        .with_lint(Lint::needless_question_mark)
+pub fn unnecessary_question_mark(span: &Span, wrapper: &str) -> LisetteDiagnostic {
+    LisetteDiagnostic::info(format!("Unnecessary `?` in `{wrapper}`"))
+        .with_lint(Lint::unnecessary_question_mark)
         .with_span_label(span, "can be simpler")
         .with_help(format!("Replace `{wrapper}(x?)` with `x`"))
 }
@@ -1767,14 +1767,14 @@ pub fn replace_count_zero(
         ))
 }
 
-pub fn needless_splitn(
+pub fn unnecessary_splitn(
     span: &Span,
     member: &str,
     original: &str,
     replacement: &str,
 ) -> LisetteDiagnostic {
-    LisetteDiagnostic::info(format!("Needless `{member}`"))
-        .with_lint(Lint::needless_splitn)
+    LisetteDiagnostic::info(format!("Unnecessary `{member}`"))
+        .with_lint(Lint::unnecessary_splitn)
         .with_span_label(span, "splits with no limit")
         .with_help(format!(
             "Use `{replacement}`. `{original}` splits with no limit"
@@ -1782,7 +1782,7 @@ pub fn needless_splitn(
 }
 
 pub fn eager_split_in_loop(span: &Span, original: &str, replacement: &str) -> LisetteDiagnostic {
-    LisetteDiagnostic::info("Needless slice")
+    LisetteDiagnostic::info("Unnecessary slice")
         .with_lint(Lint::eager_split_in_loop)
         .with_span_label(span, "only this loop reads it")
         .with_help(format!(

@@ -391,7 +391,7 @@ fn main() {
 }
 
 #[test]
-fn fix_needless_bool_assign() {
+fn fix_unnecessary_bool_assignment() {
     assert_fix_snapshot!(
         r#"
 pub fn f(c: bool) -> bool {
@@ -563,7 +563,7 @@ pub fn f(o: Option<int>) -> int {
 }
 
 #[test]
-fn fix_needless_question_mark() {
+fn fix_unnecessary_question_mark() {
     assert_fix_snapshot!(
         r#"
 fn consume() -> Option<int> {
@@ -586,7 +586,7 @@ fn negate(x: int) -> int {
 }
 
 #[test]
-fn fix_needless_splitn() {
+fn fix_unnecessary_splitn() {
     assert_fix_snapshot!(
         r#"
 import "go:strings"
@@ -813,7 +813,7 @@ fn main() {
 }
 
 #[test]
-fn fix_needless_update() {
+fn fix_unnecessary_update() {
     assert_fix_snapshot!(
         r#"
 struct Config { debug: bool, port: int }
@@ -936,7 +936,7 @@ pub fn f(o: Option<int>) -> Flag {
 }
 
 #[test]
-fn needless_match_interface_adaptation_no_warning() {
+fn unnecessary_match_interface_adaptation_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub interface Face { fn tag() -> int }
@@ -973,7 +973,7 @@ pub fn f(r: Result<int, string>) -> bool {
 }
 
 #[test]
-fn fix_needless_match_option() {
+fn fix_unnecessary_match_option() {
     assert_fix_snapshot!(
         r#"
 pub fn f(o: Option<int>) -> Option<int> {
@@ -984,7 +984,7 @@ pub fn f(o: Option<int>) -> Option<int> {
 }
 
 #[test]
-fn fix_needless_match_result() {
+fn fix_unnecessary_match_result() {
     assert_fix_snapshot!(
         r#"
 pub fn f(r: Result<int, string>) -> Result<int, string> {
@@ -1142,7 +1142,7 @@ pub fn f(o: Option<int>) -> Option<int> {
 }
 
 #[test]
-fn bind_instead_of_map_with_param_annotation_has_no_fix() {
+fn and_then_instead_of_map_with_param_annotation_has_no_fix() {
     assert_no_fix!(
         r#"
 pub fn g(o: Option<int>) -> Option<int> {
@@ -1201,7 +1201,7 @@ pub fn f(a: Option<int>, b: Option<string>) -> Option<(int, string)> {
 }
 
 #[test]
-fn bind_instead_of_map_with_return_annotation_has_no_fix() {
+fn and_then_instead_of_map_with_return_annotation_has_no_fix() {
     assert_no_fix!(
         r#"
 pub fn f(o: Option<int>) -> Option<int> {
@@ -1212,7 +1212,7 @@ pub fn f(o: Option<int>) -> Option<int> {
 }
 
 #[test]
-fn fix_bind_instead_of_map() {
+fn fix_and_then_instead_of_map() {
     assert_fix_snapshot!(
         r#"
 pub fn f(o: Option<int>) -> Option<int> {
@@ -1391,7 +1391,7 @@ pub fn f(n: int) -> int {
 }
 
 #[test]
-fn fix_match_same_arms() {
+fn fix_duplicate_match_arms() {
     assert_fix_snapshot!(
         r#"
 pub fn f(n: int) -> string {
@@ -1680,7 +1680,7 @@ fn main() {
 }
 
 #[test]
-fn fix_needless_continue() {
+fn fix_unnecessary_continue() {
     assert_fix_snapshot!(
         r#"
 fn main() {
@@ -1694,7 +1694,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_with_comment_has_no_fix() {
+fn unnecessary_continue_with_comment_has_no_fix() {
     assert_no_fix!(
         r#"
 fn main() {
@@ -1753,7 +1753,7 @@ fn main() {
 }
 
 #[test]
-fn fix_needless_update_with_trailing_comma() {
+fn fix_unnecessary_update_with_trailing_comma() {
     assert_fix_snapshot!(
         r#"
 struct Config { debug: bool, port: int }
