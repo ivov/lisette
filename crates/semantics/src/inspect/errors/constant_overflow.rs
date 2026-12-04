@@ -177,7 +177,5 @@ fn is_checker_rejected_cast(expression: &Expression, state: &FileVisitState) -> 
         .store
         .underlying_simple_kind(ty)
         .is_some_and(|kind| kind.integer_range().is_some());
-    (target_is_integer && is_float_literal(operand))
-        || (state.store.has_underlying_rune(&operand.get_type())
-            && state.store.has_underlying_byte(ty))
+    target_is_integer && is_float_literal(operand)
 }

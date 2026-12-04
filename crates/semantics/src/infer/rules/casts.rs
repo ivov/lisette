@@ -1,12 +1,16 @@
 use crate::task::EnvResolve;
 use diagnostics::infer::InvalidCastKind;
-use syntax::ast::{Expression, Span};
-use syntax::types::{CompoundKind, SimpleKind, Type};
+use syntax::ast::{
+    Expression, Literal, Span, StructFieldDefinition, StructFieldKind, StructFields, StructKind,
+    UnaryOperator, Visibility,
+};
+use syntax::program::DefinitionBody;
+use syntax::types::{self, CompoundKind, SimpleKind, SubstitutionMap, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::store::Store;
-use syntax::ast::Literal;
-use syntax::ast::UnaryOperator;
+use crate::types::comparability::BuiltinBound;
+use crate::types::relate::identical;
 
 impl InferCtx<'_> {
     pub(crate) fn check_valid_cast(
@@ -43,65 +47,7 @@ impl InferCtx<'_> {
             return;
         }
 
-        let has_complex_underlying = |ty: &Type| {
-            store
-                .underlying_numeric_type(ty)
-                .is_some_and(|underlying| store.unaliased(&underlying).is_complex())
-        };
-        if has_complex_underlying(&source_ty) || has_complex_underlying(&target_ty) {
-            self.sink.push(diagnostics::infer::invalid_cast(
-                raw_source_ty,
-                raw_target_ty,
-                InvalidCastKind::Complex,
-                span,
-            ));
-            return;
-        }
-
-        if store.has_underlying_rune(&source_ty) && store.has_underlying_byte(&target_ty) {
-            self.sink.push(diagnostics::infer::invalid_cast(
-                raw_source_ty,
-                raw_target_ty,
-                InvalidCastKind::RuneToByte,
-                span,
-            ));
-            return;
-        }
-
-        if store.has_underlying_numeric_type(&source_ty)
-            && store.has_underlying_numeric_type(&target_ty)
-        {
-            return;
-        }
-
-        if is_uintptr_scalar_conversion(store, &source_ty, &target_ty) {
-            return;
-        }
-
-        if store.unaliased(&source_ty) == store.unaliased(&target_ty) {
-            return;
-        }
-
-        let source_is_string = store.unaliased(&source_ty).is_string();
-        let target_is_string = store.unaliased(&target_ty).is_string();
-
-        if store.has_underlying_rune(&source_ty) && target_is_string {
-            return;
-        }
-
-        if (source_is_string && store.has_byte_or_rune_slice_underlying(&target_ty))
-            || (target_is_string && store.has_byte_or_rune_slice_underlying(&source_ty))
-        {
-            return;
-        }
-
-        if is_byte_slice(store, &source_ty) && is_byte_slice(store, &target_ty) {
-            return;
-        }
-
-        if store.unalias_deep(&store.peel_underlying(&source_ty))
-            == store.unalias_deep(&store.peel_underlying(&target_ty))
-        {
+        if self.converts(&source_ty, &target_ty) {
             return;
         }
 
@@ -113,16 +59,55 @@ impl InferCtx<'_> {
             return;
         }
 
+        let kind = if has_underlying_complex(store, &source_ty)
+            || has_underlying_complex(store, &target_ty)
+        {
+            InvalidCastKind::Complex
+        } else if store.has_underlying_byte(&source_ty) && has_underlying_string(store, &target_ty)
+        {
+            InvalidCastKind::ByteToString
+        } else {
+            InvalidCastKind::Other
+        };
         self.sink.push(diagnostics::infer::invalid_cast(
             raw_source_ty,
             raw_target_ty,
-            if store.has_underlying_byte(&source_ty) && target_is_string {
-                InvalidCastKind::ByteToString
-            } else {
-                InvalidCastKind::Other
-            },
+            kind,
             span,
         ));
+    }
+
+    fn converts(&self, source: &Type, target: &Type) -> bool {
+        let store = self.store;
+        if identical(store, source, target) || store.resolves_to_unknown(target) {
+            return true;
+        }
+        let source_underlying = store.peel_underlying(source);
+        let target_underlying = store.peel_underlying(target);
+        identical(store, &source_underlying, &target_underlying)
+            || same_struct_fields(store, &source_underlying, &target_underlying)
+            || pointer_bases_match(store, source, target)
+            || numeric_conversion(store, source, target)
+            || string_conversion(store, source, target)
+            || slice_to_array(store, &source_underlying, &target_underlying)
+            || self.type_parameter_converts(source, target)
+    }
+
+    fn type_parameter_converts(&self, source: &Type, target: &Type) -> bool {
+        let type_set = |ty: &Type| match ty {
+            Type::Parameter(name)
+                if self.type_param_satisfies_bound(name, BuiltinBound::Ordered) =>
+            {
+                Some(ORDERED_TYPE_SET.map(Type::Simple))
+            }
+            _ => None,
+        };
+        match (type_set(source), type_set(target)) {
+            (Some(_), Some(_)) => false,
+            (Some(sources), None) => sources.iter().all(|source| self.converts(source, target)),
+            (None, Some(targets)) => targets.iter().all(|target| self.converts(source, target)),
+            (None, None) => false,
+        }
     }
 
     pub(crate) fn check_redundant_cast(
@@ -241,22 +226,118 @@ impl InferCtx<'_> {
     }
 }
 
-fn is_uintptr_scalar_conversion(store: &Store, source: &Type, target: &Type) -> bool {
-    let castable = |ty: &Type| {
+const ORDERED_TYPE_SET: [SimpleKind; 4] = [
+    SimpleKind::Int,
+    SimpleKind::Uintptr,
+    SimpleKind::Float64,
+    SimpleKind::String,
+];
+
+fn has_underlying_string(store: &Store, ty: &Type) -> bool {
+    store.underlying_simple_kind(ty) == Some(SimpleKind::String)
+}
+
+fn has_underlying_complex(store: &Store, ty: &Type) -> bool {
+    store
+        .underlying_numeric_type(ty)
+        .is_some_and(|underlying| store.unaliased(&underlying).is_complex())
+}
+
+fn numeric_conversion(store: &Store, source: &Type, target: &Type) -> bool {
+    let numeric = |ty: &Type| {
         store.has_underlying_numeric_type(ty)
             || store.underlying_simple_kind(ty) == Some(SimpleKind::Uintptr)
     };
-    let either_uintptr = store.underlying_simple_kind(source) == Some(SimpleKind::Uintptr)
-        || store.underlying_simple_kind(target) == Some(SimpleKind::Uintptr);
-    either_uintptr && castable(source) && castable(target)
+    numeric(source)
+        && numeric(target)
+        && has_underlying_complex(store, source) == has_underlying_complex(store, target)
 }
 
-fn is_byte_slice(store: &Store, ty: &Type) -> bool {
-    matches!(
-        store.unaliased(ty).as_compound(),
-        Some((CompoundKind::Slice, [element]))
-            if matches!(store.unaliased(element).as_simple(), Some(SimpleKind::Byte | SimpleKind::Uint8))
-    )
+fn string_conversion(store: &Store, source: &Type, target: &Type) -> bool {
+    let source_is_string = has_underlying_string(store, source);
+    let target_is_string = has_underlying_string(store, target);
+    (target_is_string
+        && (store.has_underlying_rune(source) || store.has_byte_or_rune_slice_underlying(source)))
+        || (source_is_string && store.has_byte_or_rune_slice_underlying(target))
+}
+
+fn pointer_bases_match(store: &Store, source: &Type, target: &Type) -> bool {
+    let base = |ty: &Type| match store.unaliased(ty).as_compound() {
+        Some((CompoundKind::Ref, [base])) => Some(store.peel_underlying(base)),
+        _ => None,
+    };
+    match (base(source), base(target)) {
+        (Some(source), Some(target)) => {
+            identical(store, &source, &target) || same_struct_fields(store, &source, &target)
+        }
+        _ => false,
+    }
+}
+
+fn slice_to_array(store: &Store, source: &Type, target: &Type) -> bool {
+    let source = store.unaliased(source);
+    let Some((CompoundKind::Slice, [element])) = source.as_compound() else {
+        return false;
+    };
+    let array_element = |ty: &Type| match store.unaliased(ty).into_type() {
+        Type::Array { element, .. } => Some(*element),
+        _ => None,
+    };
+    let target_element =
+        array_element(target).or_else(|| match store.unaliased(target).as_compound() {
+            Some((CompoundKind::Ref, [base])) => array_element(&store.peel_underlying(base)),
+            _ => None,
+        });
+    target_element.is_some_and(|target_element| identical(store, element, &target_element))
+}
+
+fn same_struct_fields(store: &Store, left: &Type, right: &Type) -> bool {
+    let fields = |ty: &Type| -> Option<(&StructFields, SubstitutionMap, Option<String>)> {
+        let Type::Nominal { id, params, .. } = ty else {
+            return None;
+        };
+        let definition = store.get_definition(id)?;
+        let DefinitionBody::Struct {
+            fields, generics, ..
+        } = &definition.body
+        else {
+            return None;
+        };
+        if definition.is_newtype() {
+            return None;
+        }
+        let substitutions: SubstitutionMap = generics
+            .iter()
+            .zip(params)
+            .map(|(generic, param)| (generic.name.clone(), param.clone()))
+            .collect();
+        let module = id.rsplit_once('.').map(|(module, _)| module.to_string());
+        Some((fields, substitutions, module))
+    };
+    let (Some((left_fields, left_map, left_module)), Some((right_fields, right_map, right_module))) =
+        (fields(left), fields(right))
+    else {
+        return false;
+    };
+    let tuple = left_fields.kind() == StructKind::Tuple;
+    let exported = |field: &StructFieldDefinition| tuple || field.visibility == Visibility::Public;
+    left_fields.kind() == right_fields.kind()
+        && left_fields.len() == right_fields.len()
+        && left_fields
+            .iter()
+            .zip(right_fields.iter())
+            .all(|(left, right)| {
+                left.name == right.name
+                    && exported(left) == exported(right)
+                    && (exported(left) || left_module == right_module)
+                    && matches!(left.kind, StructFieldKind::Embedded)
+                        == matches!(right.kind, StructFieldKind::Embedded)
+                    && identical(
+                        store,
+                        &types::substitute(&left.ty, &left_map),
+                        &types::substitute(&right.ty, &right_map),
+                    )
+            })
 }
 
 fn unwrap_parens_and_negation(expression: &Expression) -> &Expression {

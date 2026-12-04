@@ -16444,17 +16444,6 @@ fn main() {
 }
 
 #[test]
-fn constant_cast_overflow_rune_to_byte_no_warning() {
-    assert_no_lint_warnings!(
-        r#"
-fn main() {
-  let _ = '中' as uint8
-}
-"#
-    );
-}
-
-#[test]
 fn constant_cast_overflow_cast_in_arithmetic_no_warning() {
     assert_no_lint_warnings!(
         r#"

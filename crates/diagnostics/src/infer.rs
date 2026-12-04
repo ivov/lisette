@@ -4297,7 +4297,6 @@ pub fn continue_in_defer_block(span: Span) -> LisetteDiagnostic {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InvalidCastKind {
     Complex,
-    RuneToByte,
     ByteToString,
     Other,
 }
@@ -4322,13 +4321,11 @@ pub fn invalid_cast(
     } else if source_ty.is_string() {
         "Use `strconv.Atoi()` to parse. Strings cannot be converted to numbers and require explicit parsing.".into()
     } else if kind == InvalidCastKind::Complex {
-        "Use `real(c)` or `imaginary(c)` to extract components. Complex numbers cannot be converted directly.".into()
-    } else if kind == InvalidCastKind::RuneToByte {
-        "Use an intermediate variable to convert via int first: `let n = r as int; n as byte`. A rune (int32) is wider than a byte (uint8) and may not fit".into()
+        "Use `real(c)` or `imaginary(c)` to extract components. A complex number converts only to another complex type.".into()
     } else if kind == InvalidCastKind::ByteToString {
         "Use `[b] as string` to preserve the byte (may be invalid UTF-8), or convert through a rune to encode as a codepoint: `let r = b as rune; r as string`. A byte has two readings as a string".into()
     } else {
-        "Conversions are supported between numeric types, between string and byte/rune slices, from rune to string, and from concrete types to interfaces.".into()
+        "Conversions are supported between types with the same underlying type, between numeric types, between string and byte/rune slices, from rune to string, from a slice to an array, and from concrete types to interfaces.".into()
     };
 
     LisetteDiagnostic::error("Invalid conversion")

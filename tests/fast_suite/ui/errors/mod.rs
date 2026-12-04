@@ -10822,43 +10822,6 @@ fn test() -> complex128 {
 }
 
 #[test]
-fn infer_invalid_cast_rune_to_byte() {
-    let input = r#"
-fn test() -> byte {
-  let r: rune = 'A';
-  r as byte
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn infer_invalid_cast_custom_rune_to_byte() {
-    let input = r#"
-type MyRune = rune
-
-fn test() -> byte {
-  let r: MyRune = 'A';
-  r as byte
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn infer_invalid_cast_rune_to_custom_byte() {
-    let input = r#"
-type MyByte = byte
-
-fn test() -> MyByte {
-  let r: rune = 'A';
-  r as MyByte
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
 fn infer_invalid_cast_byte_to_string() {
     let input = r#"
 fn test() -> string {

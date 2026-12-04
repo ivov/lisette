@@ -7629,6 +7629,207 @@ fn main() {
 }
 
 #[test]
+fn cast_to_unknown_accepted() {
+    infer(
+        r#"
+fn main() {
+  let n = 1
+  let _ = n as Unknown
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_between_newtype_of_string_and_byte_or_rune_slice_accepted() {
+    infer(
+        r#"
+struct Name(string)
+
+fn main() {
+  let n = Name("yo")
+  let _ = n as Slice<byte>
+  let _ = n as Slice<rune>
+  let _ = [104 as byte, 105] as Name
+  let _ = ['h', 'i'] as Name
+  let _ = 'x' as Name
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_between_pointers_with_identical_underlying_base_types_accepted() {
+    infer(
+        r#"
+struct N(int)
+
+fn main() {
+  let n = N(1)
+  let r = &n as Ref<int>
+  let _ = r as Ref<N>
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_between_structs_with_same_fields_accepted() {
+    infer(
+        r#"
+struct P { x: int, pub y: string }
+struct Q { x: int, pub y: string }
+
+fn main() {
+  let _ = P { x: 1, y: "a" } as Q
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_between_structs_with_different_field_visibility_rejected() {
+    infer(
+        r#"
+struct P { x: int }
+struct Q { pub x: int }
+
+fn main() {
+  let _ = P { x: 1 } as Q
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_between_structs_with_different_field_names_rejected() {
+    infer(
+        r#"
+struct P { x: int }
+struct Q { y: int }
+
+fn main() {
+  let _ = P { x: 1 } as Q
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_from_slice_to_array_with_same_element_type_accepted() {
+    infer(
+        r#"
+fn main() {
+  let s = [1, 2]
+  let _ = s as Array<int, 2>
+  let _ = s as Ref<Array<int, 2>>
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_from_slice_to_array_with_different_element_type_rejected() {
+    infer(
+        r#"
+fn main() {
+  let s = [1, 2]
+  let _ = s as Array<int64, 2>
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_from_rune_to_ordered_type_parameter_accepted() {
+    infer(
+        r#"
+fn widen<T: Ordered>(r: rune) -> T {
+  r as T
+}
+
+fn main() {
+  let _: string = widen('a')
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_from_int_to_ordered_type_parameter_rejected() {
+    infer(
+        r#"
+fn widen<T: Ordered>(n: int) -> T {
+  n as T
+}
+
+fn main() {
+  let _: int64 = widen(1)
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_from_rune_to_byte_accepted() {
+    infer(
+        r#"
+type MyRune = rune
+type MyByte = byte
+
+fn main() {
+  let r: rune = 'A'
+  let m: MyRune = 'A'
+  let _ = r as byte
+  let _ = r as uint8
+  let _ = m as byte
+  let _ = r as MyByte
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_of_rune_constant_past_byte_range_rejected() {
+    infer(
+        r#"
+const R = '\u{10FFFF}'
+
+fn main() {
+  let _ = '\u{10FFFF}' as byte
+  let _ = R as uint8
+}
+"#,
+    )
+    .assert_infer_code_count("constant_conversion_overflow", 2);
+}
+
+#[test]
+fn cast_between_complex_types_accepted() {
+    infer(
+        r#"
+fn main() {
+  let c: complex128 = 1.0 + 2.0i
+  let d = c as complex64
+  let _ = d as complex128
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
 fn assign_to_imported_pub_var_succeeds() {
     infer_with_go_typedefs(
         r#"

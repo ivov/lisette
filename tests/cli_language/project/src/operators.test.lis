@@ -1,3 +1,4 @@
+import "go:fmt"
 import "go:time"
 
 #[test]
@@ -245,6 +246,77 @@ fn cast_int64_to_duration() {
   let nanos: int64 = 5000000000
   let d: time.Duration = nanos as time.Duration
   assert d == 5 * time.Second
+}
+
+struct CastName(string)
+struct CastCount(int)
+struct CastPoint { x: int, pub y: int }
+struct CastPair { x: int, pub y: int }
+
+fn cast_from_rune<T: Ordered>(r: rune) -> T {
+  r as T
+}
+
+#[test]
+fn cast_to_unknown() {
+  let u = 7 as Unknown
+  assert fmt.Sprint(u) == "7"
+}
+
+#[test]
+fn cast_newtype_of_string_to_and_from_slices() {
+  let name = CastName("hi")
+  let bytes = name as Slice<byte>
+  assert bytes.length() == 2
+  let back = bytes as CastName
+  assert back.0 == "hi"
+  let runes = name as Slice<rune>
+  assert runes[0] == 'h'
+  let letter = 'x' as CastName
+  assert letter.0 == "x"
+}
+
+#[test]
+fn cast_pointer_to_identical_underlying_base() {
+  let count = CastCount(5)
+  let r = &count as Ref<int>
+  assert r.* == 5
+}
+
+#[test]
+fn cast_struct_with_same_fields() {
+  let point = CastPoint { x: 1, y: 2 }
+  assert point.x == 1
+  let pair = point as CastPair
+  assert pair.x == 1 && pair.y == 2
+}
+
+#[test]
+fn cast_slice_to_array() {
+  let items = [1, 2]
+  let array = items as Array<int, 2>
+  assert array[1] == 2
+}
+
+#[test]
+fn cast_rune_to_ordered_type_parameter() {
+  let s: string = cast_from_rune('h')
+  assert s == "h"
+  let n: int64 = cast_from_rune('h')
+  assert n == 104
+}
+
+#[test]
+fn cast_rune_to_byte_truncates() {
+  let r: rune = 300
+  assert r as byte == 44
+}
+
+#[test]
+fn cast_between_complex_types() {
+  let c: complex128 = 1.5 + 2i
+  let narrow = c as complex64
+  assert narrow as complex128 == c
 }
 
 struct BitwiseBox { v: int }
