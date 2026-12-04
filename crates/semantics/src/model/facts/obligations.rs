@@ -1,15 +1,19 @@
+use rustc_hash::FxHashMap;
 use syntax::EcoString;
 use syntax::ast::{ExpressionId, Span};
 use syntax::program::{
     CallOperation, CheckedCallee, CheckedStructLiteral, ConformanceWitness, FieldKey,
     FieldSelection, OperandConversion, ReceiverCoercion, ValueUseKey,
 };
-use syntax::types::Type;
+use syntax::types::{CompoundKind, Type};
 
 #[derive(Debug, Default)]
 pub(crate) struct ValueUseObligations {
-    pub(crate) uses: Vec<ValueUseObligation>,
-    pub(crate) callees: Vec<(ValueUseKey, CheckedCallee)>,
+    pub(crate) uses: FxHashMap<ValueUseKey, ValueUseObligation>,
+    pub(crate) suppliers: FxHashMap<ExpressionId, Vec<ValueUseKey>>,
+    pub(crate) failure_targets: Vec<(ValueUseKey, Type, Type)>,
+    pub(crate) equalities: Vec<EqualityObligation>,
+    pub(crate) callees: FxHashMap<ValueUseKey, CalleeObligation>,
     pub(crate) receiver_coercions: Vec<(ValueUseKey, ReceiverCoercion)>,
     pub(crate) selected_witnesses: Vec<ConformanceWitness>,
     pub(crate) implicit_units: Vec<(ExpressionId, ExpressionId)>,
@@ -20,10 +24,28 @@ pub(crate) struct ValueUseObligations {
 }
 
 impl ValueUseObligations {
+    pub(super) fn add_callee(&mut self, key: ValueUseKey, callee: CalleeObligation) {
+        if callee.call_label.is_some()
+            || !self
+                .callees
+                .get(&key)
+                .is_some_and(|existing| existing.call_label.is_some())
+        {
+            self.callees.insert(key, callee);
+        }
+    }
+
     pub(super) fn merge(&mut self, other: Self) {
+        self.failure_targets.extend(other.failure_targets);
+        self.equalities.extend(other.equalities);
         self.rejected_values.extend(other.rejected_values);
         self.uses.extend(other.uses);
-        self.callees.extend(other.callees);
+        for (owner, values) in other.suppliers {
+            self.suppliers.entry(owner).or_default().extend(values);
+        }
+        for (key, callee) in other.callees {
+            self.add_callee(key, callee);
+        }
         self.receiver_coercions.extend(other.receiver_coercions);
         self.selected_witnesses.extend(other.selected_witnesses);
         self.implicit_units.extend(other.implicit_units);
@@ -33,16 +55,22 @@ impl ValueUseObligations {
     }
 
     pub(super) fn walk_types_mut(&mut self, mut visitor: impl FnMut(&mut Type)) {
-        for obligation in &mut self.uses {
-            if let Some(source) = &mut obligation.source {
-                visitor(source);
-            }
+        for equality in &mut self.equalities {
+            visitor(&mut equality.ty);
+        }
+        for (_, source, target) in &mut self.failure_targets {
+            visitor(source);
+            visitor(target);
+        }
+        for obligation in self.uses.values_mut() {
+            visitor(&mut obligation.source);
             visitor(&mut obligation.slot);
             for witness in &mut obligation.witnesses {
                 witness.visit_types_mut(&mut visitor);
             }
         }
-        for (_, callee) in &mut self.callees {
+        for obligation in self.callees.values_mut() {
+            let callee = &mut obligation.selected;
             callee.type_arguments.types_mut().for_each(&mut visitor);
             if let CallOperation::BoundMethod { bound, requirement } = &mut callee.operation {
                 visitor(bound);
@@ -64,12 +92,49 @@ impl ValueUseObligations {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct EqualityObligation {
+    pub(crate) expression: ExpressionId,
+    pub(crate) ty: Type,
+    pub(crate) kind: EqualityUse,
+}
+
+#[derive(Debug)]
+pub(crate) enum EqualityUse {
+    Collection(CompoundKind),
+    Assertion,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct CalleeObligation {
+    pub(crate) selected: CheckedCallee,
+    pub(crate) call_label: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct ValueUseObligation {
     pub(crate) key: ValueUseKey,
-    pub(crate) source: Option<Type>,
+    pub(crate) source: Type,
     pub(crate) slot: Type,
     pub(crate) witnesses: Vec<ConformanceWitness>,
+    pub(crate) span: Span,
+    pub(crate) mode: ValueUseMode,
+    pub(crate) source_kind: ValueSourceKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ValueUseMode {
+    Convert,
+    Discard,
+    Unadapted,
+    AsSource,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ValueSourceKind {
+    Value,
+    Closure,
+    FallibleBlock,
 }
 
 #[derive(Debug, Default)]

@@ -1,11 +1,12 @@
 use crate::infer::core::aliasing::PlaceKey;
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
+use crate::infer::core::obligations::callee_label;
 use crate::infer::expressions::call_effects::CallKind;
 use crate::infer::expressions::calls::arrays::ArrayFromCall;
 use crate::infer::expressions::calls::callee_type::{CallSignature, VariadicParameter};
 use crate::infer::expressions::calls::constructors::MissingConstructorCall;
 use crate::infer::expressions::calls::conversions::TypeConversionCall;
-use crate::infer::rules::callee::{self, TypeConversion, callee_label};
+use crate::infer::rules::callee::{self, TypeConversion};
 use crate::infer::rules::names::uninferable_type_params;
 use crate::model::facts::obligations::{GenericCallObligation, SliceMakeObligation};
 use crate::task::EnvResolve;
@@ -410,6 +411,7 @@ impl InferCtx<'_> {
         self.check_call_by_kind(&site, &return_ty, &call_ty, &new_args);
 
         if let Some(operation) = self.select_call_operation(&site.callee, site.call_kind) {
+            self.record_native_equality(&site.callee, &operation, &new_args);
             let callee_type_arguments =
                 self.call_type_arguments(&site.callee, &site.type_arguments, &declared_callee_ty);
             self.record_callee(&site.callee, operation, callee_type_arguments);
@@ -518,6 +520,16 @@ impl InferCtx<'_> {
         call_ty: &Type,
         args: &[Expression],
     ) {
+        if site.call_kind == CallKind::TupleStructConstructor
+            && let Type::Nominal { id, .. } = self.unaliased_resolved(call_ty)
+        {
+            let name = site
+                .callee
+                .unwrap_parens()
+                .as_dotted_path()
+                .unwrap_or_else(|| id.to_string());
+            self.record_construction_obligations(&name, call_ty, None, site.span);
+        }
         if site.call_kind == CallKind::AssertType {
             self.check_assert_type_target(return_ty, site.span);
             self.check_assert_type_has_values(return_ty, site.span);

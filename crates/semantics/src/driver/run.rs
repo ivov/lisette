@@ -7,7 +7,6 @@ use crate::input::Cancellation;
 use crate::model::store::Store;
 use crate::settle::constant_values;
 use crate::settle::freeze::FreezeFolder;
-use crate::settle::instantiation_bounds::record_instantiation_obligations;
 use crate::settle::map_reads::check_map_bracket_reads;
 use crate::settle::sibling_aliasing::check_reference_sibling_aliasing;
 use crate::settle::unresolved::copy_constant_types_to_definitions;
@@ -117,7 +116,6 @@ fn infer_file(
                 items
             };
 
-            record_instantiation_obligations(context, &frozen_items);
             check_value_uses(context, &frozen_items, file_id);
 
             InferredFile {

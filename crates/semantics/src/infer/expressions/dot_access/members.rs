@@ -282,7 +282,7 @@ impl InferCtx<'_> {
             && !self.is_dot_access_base()
             && (expected.is_variable() || expected.is_unknown())
         {
-            self.function_values_without_context.insert(*args.span);
+            self.record_function_value_obligations(args.member_name, &member_ty, *args.span);
         }
 
         self.unify(&args.deref_ty, &package_ty, args.span);

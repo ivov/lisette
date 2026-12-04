@@ -51,16 +51,3 @@ pub(crate) fn type_conversion(
         current = target;
     }
 }
-
-pub(crate) fn callee_label(expr: &Expression) -> String {
-    match expr {
-        Expression::Identifier { value, .. } => format!("`{}()`", value),
-        Expression::DotAccess {
-            expression, member, ..
-        } => match expression.as_ref() {
-            Expression::Identifier { value, .. } => format!("`{}.{}()`", value, member),
-            _ => "the function".to_string(),
-        },
-        _ => "the function".to_string(),
-    }
-}

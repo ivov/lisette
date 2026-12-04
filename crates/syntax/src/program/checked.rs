@@ -29,8 +29,12 @@ enum ValueUseRole {
 impl ValueUseKey {
     /// The value of `expression` where it goes into its slot.
     pub fn value(expression: &Expression) -> Self {
+        Self::value_id(expression.unwrap_parens().id())
+    }
+
+    pub fn value_id(expression: ExpressionId) -> Self {
         Self {
-            expression: expression.unwrap_parens().id(),
+            expression,
             role: ValueUseRole::Value,
         }
     }
@@ -533,7 +537,7 @@ impl CheckedBodiesBuilder {
         self.insert_forwarded_failure_id(operand.unwrap_parens().id());
     }
 
-    fn insert_forwarded_failure_id(&mut self, operand: ExpressionId) {
+    pub fn insert_forwarded_failure_id(&mut self, operand: ExpressionId) {
         let inserted = self
             .records
             .file_mut(operand.file_id())

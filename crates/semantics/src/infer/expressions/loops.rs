@@ -5,6 +5,7 @@ use std::mem;
 use crate::infer::core::context::{InferCtx, LoopContext};
 use crate::task::EnvResolve;
 use syntax::ast::{Binding, BindingId, BindingKind, Expression, Pattern, Span};
+use syntax::program::ValueUseKey;
 use syntax::types::{self, IterSeqKind, IterableKind, SimpleKind, Type};
 
 use crate::infer::core::position::Position;
@@ -41,9 +42,15 @@ impl InferCtx<'_> {
             self.unify(&break_ty, expected_ty, &span);
         }
 
-        let new_body = self.with_loop(LoopContext::Value(break_ty.clone()), |this| {
-            this.infer_root_expression(*body, Position::Statement)
-        });
+        let id = self.fresh_expression_id();
+        self.facts.add_value_suppliers(id, Vec::new());
+        let new_body = self.with_loop(
+            LoopContext::Value {
+                ty: break_ty.clone(),
+                result: id,
+            },
+            |this| this.infer_root_expression(*body, Position::Statement),
+        );
 
         let loop_type = if breaks { break_ty } else { Type::Never };
 
@@ -52,7 +59,7 @@ impl InferCtx<'_> {
         }
 
         Expression::Loop {
-            id: self.fresh_expression_id(),
+            id,
             body: new_body.into(),
             ty: loop_type,
             span,
@@ -98,6 +105,7 @@ impl InferCtx<'_> {
 
         let scrutinee_ty = self.new_type_var();
         let new_scrutinee = self.infer_expression(*scrutinee, &scrutinee_ty);
+        self.require_unadapted_value(&new_scrutinee);
 
         let resolved_scrutinee_ty = scrutinee_ty.resolve_in(&self.env);
         self.check_subject_matchable(&resolved_scrutinee_ty, &new_scrutinee.get_span());
@@ -134,6 +142,7 @@ impl InferCtx<'_> {
 
         let iterable_ty = self.new_type_var();
         let new_iterable = self.infer_expression(*iterable, &iterable_ty);
+        self.require_unadapted_value(&new_iterable);
 
         let (element_ty, iterable_kind) = self.infer_for_element_type(&iterable_ty, &new_iterable);
         let requires_tuple_destructuring = iterable_kind.yields_key_value();
@@ -417,6 +426,10 @@ impl InferCtx<'_> {
             };
 
             let inferred = self.with_value_context(|s| s.infer_expression(*val, &break_ty));
+            if let Some(result) = self.loop_result() {
+                self.facts
+                    .add_value_suppliers(result, vec![ValueUseKey::value(&inferred)]);
+            }
             Some(Box::new(inferred))
         } else {
             if let Some(break_ty) = self.loop_break_type().cloned() {

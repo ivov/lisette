@@ -1,13 +1,14 @@
 use std::cell::RefCell;
 
 use crate::infer::core::context::InferCtx;
+use crate::model::facts::obligations::EqualityUse;
 use crate::task::EnvResolve;
 use crate::types::comparability::{
     BuiltinBound, is_interface_or_unknown, not_comparable_reason, not_equatable_reason,
     type_has_usable_equals,
 };
-use syntax::ast::{Expression, Generic, Span, StructFields};
-use syntax::program::{DefinitionBody, is_go_import};
+use syntax::ast::{Expression, ExpressionId, Generic, Span, StructFields};
+use syntax::program::{CallOperation, DefinitionBody, NativeTypeKind, is_go_import};
 use syntax::types::{CompoundKind, Type, substitute};
 
 fn dedup_sorted(mut names: Vec<String>) -> Vec<String> {
@@ -17,6 +18,53 @@ fn dedup_sorted(mut names: Vec<String>) -> Vec<String> {
 }
 
 impl InferCtx<'_> {
+    pub(super) fn record_native_equality(
+        &mut self,
+        callee: &Expression,
+        operation: &CallOperation,
+        args: &[Expression],
+    ) {
+        let CallOperation::Native { kind, method } = operation else {
+            return;
+        };
+        let collection = match (method.as_str(), kind) {
+            ("equals" | "contains", NativeTypeKind::Slice) => CompoundKind::Slice,
+            ("equals", NativeTypeKind::Map) => CompoundKind::Map,
+            _ => return,
+        };
+        let callee = callee.unwrap_parens();
+        let receiver = match callee {
+            Expression::DotAccess { expression, .. } => Some(expression.as_ref()),
+            _ => args.first(),
+        };
+        if let Some(receiver) = receiver {
+            self.facts.add_equality_obligation(
+                callee.id(),
+                receiver.get_type(),
+                EqualityUse::Collection(collection),
+            );
+        }
+    }
+
+    pub(super) fn record_assert_equality(&mut self, id: ExpressionId, operand: &Expression) {
+        if let Expression::Call {
+            expression: callee,
+            args,
+            ..
+        } = operand.unwrap_parens()
+            && let Expression::DotAccess {
+                expression: receiver,
+                member,
+                ..
+            } = callee.unwrap_parens()
+            && member == "equals"
+            && args.len() == 1
+        {
+            self.facts
+                .add_equality_obligation(id, receiver.get_type(), EqualityUse::Assertion);
+        }
+    }
+
     fn parameters_missing_comparable_bound(&self, ty: &Type) -> Vec<String> {
         let mut missing = Vec::new();
         let remaining = not_comparable_reason(&self.env, self.store, ty, &mut |parameter| {

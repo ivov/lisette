@@ -28,6 +28,7 @@ impl InferCtx<'_> {
 
             self.with_expectation(expectation, |s| s.unify(&bool_ty, &cond_ty, &span));
         }
+        self.require_unadapted_value(&inferred);
         inferred
     }
 
@@ -153,8 +154,10 @@ impl InferCtx<'_> {
         let unit_ty = Type::unit();
         self.unify(expected_ty, &unit_ty, &span);
 
+        let id = self.fresh_expression_id();
+        self.record_assert_equality(id, &new_expression);
         Expression::Assert {
-            id: self.fresh_expression_id(),
+            id,
             expression: new_expression.into(),
             ty: unit_ty,
             span,
@@ -202,7 +205,7 @@ impl InferCtx<'_> {
             this.with_scope(|this| {
                 let task_unit = Type::unit();
                 this.scopes.mark_lambda_scope();
-                this.scopes.set_fn_return_type(task_unit);
+                this.scopes.set_fn_return_type(task_unit, true);
                 let new_expression =
                     this.infer_expression_at(*expression, &task_ty, Nesting::Value);
                 this.declarer().check_map_key_obligations(store);

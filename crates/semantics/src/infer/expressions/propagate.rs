@@ -36,6 +36,26 @@ impl InferCtx<'_> {
             Some(reported) => self.unify_with_error(expected_ty, span, reported),
             None => self.propagated_type(&new_expression, span, expected_ty),
         };
+        let operand_ty = self.unaliased_resolved(&new_expression.get_type());
+        let failure_target = if let Some(context) = self.scopes.lookup_try_block_context() {
+            Some(if operand_ty.is_result() {
+                prelude_type(
+                    "Result",
+                    vec![context.ok_ty.clone(), context.err_ty.clone()],
+                )
+            } else {
+                Type::option_of(context.ok_ty.clone())
+            })
+        } else {
+            self.scopes.lookup_fn_return_type().cloned()
+        };
+        if let Some(target) = failure_target {
+            self.facts.add_failure_target(
+                ValueUseKey::value(&new_expression),
+                new_expression.get_type(),
+                target,
+            );
+        }
         Expression::Propagate {
             id,
             expression: new_expression.into(),
@@ -223,6 +243,7 @@ impl InferCtx<'_> {
             operand_err.clone(),
             declared_err.clone(),
             witnesses,
+            *span,
         );
         match unified {
             Ok(()) | Err(UnifyError::AlreadyReported) => {}

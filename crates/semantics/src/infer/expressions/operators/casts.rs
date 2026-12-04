@@ -54,6 +54,7 @@ impl InferCtx<'_> {
             source_ty.clone(),
             target_ty.clone(),
             witnesses,
+            span,
         );
 
         if is_integer_type(&target_ty, &self.env, self.store) && is_float_literal(&new_expression) {

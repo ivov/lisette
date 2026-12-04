@@ -157,8 +157,11 @@ impl InferCtx<'_> {
                 });
         }
 
+        let id = self.fresh_expression_id();
+        self.facts
+            .add_value_suppliers(id, new_arms.iter().flat_map(select_arm_values).collect());
         Expression::Select {
-            id: self.fresh_expression_id(),
+            id,
             arms: new_arms,
             ty: result_ty,
             span,
@@ -175,6 +178,7 @@ impl InferCtx<'_> {
         let receive_ty = self.new_type_var();
         let new_receive_expression = self.infer_expression(*receive_expression, &receive_ty);
 
+        self.require_unadapted_value(&new_receive_expression);
         self.check_complex_select_expression(&new_receive_expression);
 
         let element_ty = if self.is_channel_receive_call(&new_receive_expression) {
@@ -248,6 +252,7 @@ impl InferCtx<'_> {
         let send_ty = self.new_type_var();
         let new_send_expression = self.infer_expression(*send_expression, &send_ty);
 
+        self.require_unadapted_value(&new_send_expression);
         self.check_complex_select_expression(&new_send_expression);
 
         if !self.is_channel_send_call(&new_send_expression)
@@ -275,6 +280,7 @@ impl InferCtx<'_> {
         let receive_ty = self.new_type_var();
         let new_receive_expression = self.infer_expression(*receive_expression, &receive_ty);
 
+        self.require_unadapted_value(&new_receive_expression);
         self.check_complex_select_expression(&new_receive_expression);
 
         if !self.is_channel_receive_call(&new_receive_expression) {
@@ -310,6 +316,7 @@ impl InferCtx<'_> {
                     let bool_ty = Type::bool();
                     let new_guard = match_arm.guard.map(|guard| {
                         let guard_expression = this.infer_expression(*guard, &bool_ty);
+                        this.require_unadapted_value(&guard_expression);
                         Box::new(guard_expression)
                     });
 

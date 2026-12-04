@@ -359,6 +359,16 @@ impl InferCtx<'_> {
 
         let range_expression = self.infer_slice_range_bounds(range);
         self.record_value_use(&range_expression, &range_expression.get_type(), Vec::new());
+        if matches!(
+            &range_expression,
+            Expression::Range {
+                start: None,
+                end: None,
+                ..
+            }
+        ) {
+            self.discard_value(&range_expression);
+        }
 
         let result_ty = Type::qualified_compound(
             CompoundKind::Slice,

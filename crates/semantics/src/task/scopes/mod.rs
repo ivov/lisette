@@ -101,13 +101,15 @@ enum FunctionContext {
 #[derive(Debug, Clone)]
 struct FunctionBodyContext {
     return_type: Type,
+    return_type_is_declared: bool,
     map_key_obligations: Vec<MapKeyObligation>,
 }
 
 impl FunctionBodyContext {
-    fn new(return_type: Type) -> Self {
+    fn new(return_type: Type, return_type_is_declared: bool) -> Self {
         Self {
             return_type,
+            return_type_is_declared,
             map_key_obligations: Vec::new(),
         }
     }
@@ -339,12 +341,12 @@ impl Scopes {
         *function = Some(FunctionContext::LambdaPendingReturn);
     }
 
-    pub(crate) fn set_fn_return_type(&mut self, ty: Type) {
+    pub(crate) fn set_fn_return_type(&mut self, ty: Type, is_declared: bool) {
         let function = &mut self.current_mut().function;
         *function = Some(match function.take() {
-            None => FunctionContext::Named(FunctionBodyContext::new(ty)),
+            None => FunctionContext::Named(FunctionBodyContext::new(ty, is_declared)),
             Some(FunctionContext::LambdaPendingReturn) => {
-                FunctionContext::Lambda(FunctionBodyContext::new(ty))
+                FunctionContext::Lambda(FunctionBodyContext::new(ty, is_declared))
             }
             Some(FunctionContext::Lambda(_) | FunctionContext::Named(_)) => {
                 panic!("a function return type can be set only once")
@@ -430,6 +432,20 @@ impl Scopes {
             }
         }
         None
+    }
+
+    pub(crate) fn lookup_declared_return_type(&self) -> Option<&Type> {
+        let function = self
+            .stack
+            .iter()
+            .rev()
+            .find_map(|scope| scope.function.as_ref())?;
+        match function {
+            FunctionContext::LambdaPendingReturn => None,
+            FunctionContext::Lambda(body) | FunctionContext::Named(body) => {
+                body.return_type_is_declared.then_some(&body.return_type)
+            }
+        }
     }
 
     pub(crate) fn record_map_key_obligation(&mut self, check: MapKeyObligation) {

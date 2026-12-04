@@ -4,7 +4,6 @@ use syntax::program::{CalleeName, CheckedCallee};
 use syntax::types::Type;
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::rules::callee::callee_label;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::types::inhabitance::{InhabitanceCache, is_inhabited};
@@ -59,7 +58,7 @@ impl InferCtx<'_> {
 
 pub(crate) fn type_argument_without_values(
     store: &Store,
-    callee: &Expression,
+    callee_label: &str,
     checked: &CheckedCallee,
     declared: Option<&Type>,
 ) -> Option<LisetteDiagnostic> {
@@ -71,7 +70,7 @@ pub(crate) fn type_argument_without_values(
             .find(|argument| !has_values(store, argument))?;
         return Some(diagnostics::infer::go_type_argument_without_values(
             argument,
-            &callee_label(callee),
+            callee_label,
             checked.span,
         ));
     }

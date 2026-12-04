@@ -301,8 +301,18 @@ impl InferCtx<'_> {
             self.sink
                 .push(diagnostics::infer::propagate_in_condition(span));
         }
+        let id = self.fresh_expression_id();
+        if let Some(alternative) = &new_alternative {
+            self.facts.add_value_suppliers(
+                id,
+                vec![
+                    ValueUseKey::value(&new_consequence),
+                    ValueUseKey::value(alternative),
+                ],
+            );
+        }
         Expression::If {
-            id: self.fresh_expression_id(),
+            id,
             condition: new_condition.into(),
             consequence: new_consequence.into(),
             alternative: new_alternative.map(Box::new),
@@ -321,8 +331,16 @@ impl InferCtx<'_> {
         let (new_subject, new_arms, result_ty) =
             self.infer_match_arms(subject, arms, MatchArmsKind::Match, span, expected_ty);
 
+        let id = self.fresh_expression_id();
+        self.facts.add_value_suppliers(
+            id,
+            new_arms
+                .iter()
+                .map(|arm| ValueUseKey::value(&arm.expression))
+                .collect(),
+        );
         Expression::Match {
-            id: self.fresh_expression_id(),
+            id,
             subject: new_subject.into(),
             arms: new_arms,
             ty: result_ty,
@@ -388,6 +406,15 @@ impl InferCtx<'_> {
         let pattern_arm = new_arms.pop().expect("if-let has a pattern arm");
 
         let id = self.fresh_expression_id();
+        if else_span.is_some() {
+            self.facts.add_value_suppliers(
+                id,
+                vec![
+                    ValueUseKey::value(&pattern_arm.expression),
+                    ValueUseKey::value(&wildcard_arm.expression),
+                ],
+            );
+        }
         if else_span.is_none() {
             self.facts
                 .add_implicit_unit(id, wildcard_arm.expression.id());
@@ -422,6 +449,7 @@ impl InferCtx<'_> {
         let result_ty = self.new_type_var();
         let subject_ty = self.new_type_var();
         let new_subject = self.infer_expression(*subject, &subject_ty);
+        self.require_unadapted_value(&new_subject);
 
         let resolved_subject_ty = new_subject.get_type().resolve_in(&self.env);
         self.check_subject_matchable(&resolved_subject_ty, &new_subject.get_span());

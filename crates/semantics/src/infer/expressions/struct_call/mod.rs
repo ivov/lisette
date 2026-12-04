@@ -203,7 +203,7 @@ impl InferCtx<'_> {
         target: ResolvedStruct,
         expected_ty: &Type,
     ) -> Expression {
-        let declared_ty = expected_ty.resolve_in(&self.env);
+        let (struct_call_ty, map) = self.instantiate_struct_target(&target, expected_ty, &literal);
         let StructLiteral {
             name: struct_name,
             fields: field_assignments,
@@ -214,7 +214,6 @@ impl InferCtx<'_> {
         let qualified_name = &target.qualified_name;
         let struct_fields = &target.fields;
         let store = self.store;
-        let (struct_call_ty, map) = self.instantiate_struct_target(&target, expected_ty, span);
         let via_alias = target.alias_underlying.is_some();
 
         let new_spread = self.infer_struct_spread(spread, &struct_call_ty);
@@ -291,7 +290,6 @@ impl InferCtx<'_> {
 
         let final_expected = self.unaliased_resolved(expected_ty);
         self.unify(&final_expected, &struct_call_ty, &span);
-        self.mark_construction_typed_by_context(&struct_call_ty, &declared_ty, span);
 
         let id = self.fresh_expression_id();
         self.record_struct_literal(
@@ -318,8 +316,10 @@ impl InferCtx<'_> {
         &mut self,
         target: &ResolvedStruct,
         expected_ty: &Type,
-        span: Span,
+        literal: &StructLiteral,
     ) -> (Type, SubstitutionMap) {
+        let span = literal.span;
+        let declared_ty = expected_ty.resolve_in(&self.env);
         let (struct_call_ty, map) = self.instantiate(&target.ty);
 
         if let Some(underlying) = &target.alias_underlying {
@@ -334,6 +334,12 @@ impl InferCtx<'_> {
                 this.try_unify(&peeled_expected, &struct_call_ty, &span)
             });
         }
+        self.record_construction_obligations(
+            &literal.name,
+            &struct_call_ty,
+            Some(&declared_ty),
+            span,
+        );
         (struct_call_ty, map)
     }
 

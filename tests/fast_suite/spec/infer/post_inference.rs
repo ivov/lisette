@@ -1359,6 +1359,84 @@ fn main() {
 }
 
 #[test]
+fn deferred_construction_bound_checks_a_type_learned_from_assignment() {
+    infer(
+        r#"
+struct Holder<T: error> { value: Option<T> }
+
+fn main() {
+  let mut holder = Holder { value: None }
+  holder.value = Some(1)
+}
+"#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("interface_not_implemented");
+}
+
+#[test]
+fn deferred_construction_bound_does_not_use_an_outer_function_return_annotation() {
+    infer(
+        r#"
+struct Holder<T: error> { value: T }
+
+fn build<T>(value: T) -> Option<Holder<T>> {
+  let make = || Holder { value }
+  let _ = make
+  None
+}
+"#,
+    )
+    .assert_error_count(2)
+    .assert_infer_code_once("missing_transitive_bound")
+    .assert_infer_code_once("missing_bound_on_param");
+}
+
+#[test]
+fn deferred_instantiation_bounds_capture_inherited_impl_bounds_inside_a_closure() {
+    infer(
+        r#"
+struct Owner<T: error> { value: T }
+struct Holder<T: error> { value: T }
+struct Wrap<T: error>(T)
+enum Choice<T: error> { One(T), Named { value: T } }
+fn keep<T: error>(value: T) -> T { value }
+
+impl<T> Owner<T> {
+  fn build(self) {
+    let make = || {
+      let f = keep
+      let value = f(self.value)
+      let _ = Holder { value }
+      let _ = Wrap(value)
+      let _ = Choice.One(value)
+      let _ = Choice.Named { value }
+    }
+    make()
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn deferred_function_bound_from_a_speculative_initializer_is_reported_once() {
+    infer(
+        r#"
+struct Holder { values: mut Slice<Unknown> }
+fn bounded<T: Comparable>(value: T) -> T { value }
+
+fn main() {
+  let _ = Holder { values: [bounded] }
+}
+"#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("cannot_infer_bounded_function_reference");
+}
+
+#[test]
 fn closure_with_untyped_parameter_in_untyped_slice_is_not_inferred() {
     infer(
         r#"

@@ -1,9 +1,9 @@
 use crate::infer::core::aliasing;
-use crate::model::facts::obligations::StatementTailObligation;
+use crate::model::facts::obligations::{StatementTailObligation, ValueUseMode};
 use crate::task::EnvResolve;
 use syntax::EcoString;
 use syntax::ast::{BindingId, DeadCodeCause, Expression, IdentifierResolution, Span};
-use syntax::program::MethodName;
+use syntax::program::{MethodName, ValueUseKey};
 use syntax::types::{CompoundKind, Symbol, Type};
 
 use crate::infer::core::context::{InferCtx, UseContext};
@@ -78,8 +78,16 @@ impl InferCtx<'_> {
             (new_items, block_ty)
         });
 
+        let id = self.fresh_expression_id();
+        let suppliers = new_items
+            .last()
+            .filter(|last| !is_statement_only(last))
+            .map(ValueUseKey::value)
+            .into_iter()
+            .collect();
+        self.facts.add_value_suppliers(id, suppliers);
         Expression::Block {
-            id: self.fresh_expression_id(),
+            id,
             items: new_items,
             ty: block_ty,
             span,
@@ -192,10 +200,16 @@ impl InferCtx<'_> {
             && !self.is_assignment_target_context()
             && (expected.is_variable() || expected.is_unknown())
         {
-            self.function_values_without_context.insert(span);
+            self.record_function_value_obligations(&value, &identifier_ty, span);
         }
 
         self.unify(expected_ty, &identifier_ty, &span);
+
+        if let Some(enum_id) = self.enum_of_variant(&value) {
+            let resolved = identifier_ty.resolve_in(&self.env);
+            let constructed = resolved.get_function_ret().unwrap_or(&resolved);
+            self.record_construction_obligations(&enum_id, constructed, None, span);
+        }
 
         let resolution = match target {
             NameTarget::Binding(id) => IdentifierResolution::Binding(id),
@@ -248,6 +262,8 @@ impl InferCtx<'_> {
             .collect();
 
         for (element, expected) in inferred_elements.iter().zip(expected_elements.iter()) {
+            self.facts
+                .set_value_use_mode(ValueUseKey::value(element), ValueUseMode::AsSource);
             if aliasing::place_root_name(element.unwrap_parens()).is_some()
                 && self.store.demotion_changes(&expected.resolve_in(&self.env))
             {

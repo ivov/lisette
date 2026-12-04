@@ -1,16 +1,17 @@
-use syntax::ast::{Expression, ExpressionId};
+use syntax::ast::{Expression, ExpressionId, Span};
 use syntax::program::{
     CallOperation, CalleeName, CheckedCallee, ConformanceWitness, Definition, DefinitionBody,
     DotAccessResolution, FieldKey, FieldSelection, InterfaceRequirement, MethodName,
     NativeOperation, ReceiverCoercion, ValueUseKey, constructor_fields, resolved_callee,
-    supplying_requirement,
+    resolved_instantiation, supplying_requirement,
 };
 use syntax::types::{SubstitutionMap, Symbol, Type, build_substitution_map};
 
 use crate::infer::core::context::InferCtx;
-use crate::model::facts::obligations::ValueUseObligation;
+use crate::model::facts::obligations::{ValueSourceKind, ValueUseMode, ValueUseObligation};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
+use crate::task::internal_error::report_internal_error;
 use crate::types::promotion;
 
 impl InferCtx<'_> {
@@ -67,12 +68,35 @@ impl InferCtx<'_> {
         slot: &Type,
         witnesses: Vec<ConformanceWitness>,
     ) {
-        self.facts.add_value_use(ValueUseObligation {
+        let expression = expression.unwrap_parens();
+        let recorded = self.facts.add_value_use(ValueUseObligation {
             key: ValueUseKey::value(expression),
-            source: None,
+            source: expression.get_type(),
             slot: slot.clone(),
             witnesses,
+            span: expression.get_span(),
+            mode: ValueUseMode::Convert,
+            source_kind: match expression {
+                Expression::Lambda { .. } => ValueSourceKind::Closure,
+                Expression::TryBlock { .. } | Expression::RecoverBlock { .. } => {
+                    ValueSourceKind::FallibleBlock
+                }
+                _ => ValueSourceKind::Value,
+            },
         });
+        if let Err(key) = recorded {
+            report_internal_error(
+                &self.sink,
+                None,
+                &format!("two obligations share the key {key:?}"),
+            );
+        }
+        if matches!(
+            expression,
+            Expression::Identifier { .. } | Expression::DotAccess { .. }
+        ) {
+            self.record_function_value(expression);
+        }
     }
 
     pub(crate) fn record_value_use_with_source(
@@ -81,13 +105,34 @@ impl InferCtx<'_> {
         source: Type,
         slot: Type,
         witnesses: Vec<ConformanceWitness>,
+        span: Span,
     ) {
-        self.facts.add_value_use(ValueUseObligation {
+        let recorded = self.facts.add_value_use(ValueUseObligation {
             key,
-            source: Some(source),
+            source,
             slot,
             witnesses,
+            span,
+            mode: ValueUseMode::Convert,
+            source_kind: ValueSourceKind::Value,
         });
+        if let Err(key) = recorded {
+            report_internal_error(
+                &self.sink,
+                None,
+                &format!("two obligations share the key {key:?}"),
+            );
+        }
+    }
+
+    pub(crate) fn discard_value(&mut self, expression: &Expression) {
+        self.facts
+            .set_value_use_mode(ValueUseKey::value(expression), ValueUseMode::Discard);
+    }
+
+    pub(crate) fn require_unadapted_value(&mut self, expression: &Expression) {
+        self.facts
+            .set_value_use_mode(ValueUseKey::value(expression), ValueUseMode::Unadapted);
     }
 
     pub(crate) fn record_callee(
@@ -122,7 +167,41 @@ impl InferCtx<'_> {
                 interface_method,
                 span: callee.get_span(),
             },
+            Some(callee_label(callee)),
         );
+    }
+
+    fn record_function_value(&mut self, expression: &Expression) {
+        let ty = expression.get_type().resolve_in(&self.env);
+        if !ty.is_variable()
+            && self
+                .store
+                .resolve_to_function_type(ty.unwrap_forall())
+                .is_none()
+        {
+            return;
+        }
+        let name = resolved_callee(expression).map(|name| unaliased_callee(self.store, name));
+        let selected = CheckedCallee {
+            operation: name
+                .as_ref()
+                .and_then(CalleeName::method)
+                .map_or(CallOperation::Function, |method| {
+                    method_value_operation(self.store, method)
+                }),
+            name,
+            type_arguments: resolved_instantiation(expression)
+                .cloned()
+                .unwrap_or_default(),
+            copies_storage: false,
+            binds_receiver: false,
+            interface_method: supplying_interface_method(self.store, expression, |ty| {
+                ty.resolve_in(&self.env)
+            }),
+            span: expression.get_span(),
+        };
+        self.facts
+            .add_callee(ValueUseKey::value(expression), selected, None);
     }
 
     pub(crate) fn record_receiver_coercion(
@@ -238,4 +317,41 @@ fn declares_receiver(store: &Store, method: &MethodName) -> bool {
         !matches!(declaration.body, DefinitionBody::Interface { .. })
             && store.get_method(owner, member).is_some()
     })
+}
+
+fn method_value_operation(store: &Store, method: &MethodName) -> CallOperation {
+    let (owner, member) = (method.owner.as_str(), method.name.as_str());
+    let Some(method) = store.get_method(owner, member) else {
+        return CallOperation::Function;
+    };
+    let takes_receiver = method
+        .ty
+        .unwrap_forall()
+        .get_function_params()
+        .and_then(<[_]>::first)
+        .is_some_and(|receiver| {
+            matches!(receiver.ty.strip_refs(), Type::Nominal { id, .. } if id.as_str() == owner)
+        });
+    if !takes_receiver {
+        CallOperation::Function
+    } else if store.is_ufcs_method(owner, member) {
+        CallOperation::UfcsFunction
+    } else {
+        CallOperation::ReceiverMethod {
+            is_public: method.visibility.is_public(),
+        }
+    }
+}
+
+pub(crate) fn callee_label(expr: &Expression) -> String {
+    match expr {
+        Expression::Identifier { value, .. } => format!("`{}()`", value),
+        Expression::DotAccess {
+            expression, member, ..
+        } => match expression.as_ref() {
+            Expression::Identifier { value, .. } => format!("`{}.{}()`", value, member),
+            _ => "the function".to_string(),
+        },
+        _ => "the function".to_string(),
+    }
 }

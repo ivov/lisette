@@ -30,6 +30,7 @@ impl InferCtx<'_> {
             self.infer_expression(*target, &target_ty)
         };
 
+        self.require_unadapted_value(&new_target);
         if let Some(kind) = non_addressable_assignment_root(&new_target, &self.env, self.store) {
             self.sink
                 .push(diagnostics::infer::non_addressable_assignment(kind, span));

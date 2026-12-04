@@ -163,8 +163,6 @@ impl InferCtx<'_> {
             ));
         }
 
-        self.mark_construction_typed_by_context(&enum_ty, &declared_ty, span);
-
         self.mark_writable_initializer_uses(
             variant_fields
                 .iter()
@@ -185,6 +183,10 @@ impl InferCtx<'_> {
         };
 
         self.unify(expected_ty, &enum_ty, &span);
+
+        if let Type::Nominal { id, .. } = self.unaliased_resolved(&enum_ty) {
+            self.record_construction_obligations(&id, &enum_ty, Some(&declared_ty), span);
+        }
 
         let id = self.fresh_expression_id();
         self.record_struct_literal(

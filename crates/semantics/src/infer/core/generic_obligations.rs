@@ -1,4 +1,5 @@
 use crate::model::facts::obligations::{GenericBoundObligation, GenericBoundOrigin};
+use crate::task::EnvResolve;
 use syntax::ast::Span;
 use syntax::types::{Bound, Type, unqualified_name};
 
@@ -20,40 +21,33 @@ impl InferCtx<'_> {
         self.record_generic_bound_obligation(applied_function_bound(bound), &origin, span);
     }
 
-    pub(crate) fn mark_construction_typed_by_context(
-        &mut self,
-        constructed_ty: &Type,
-        declared_ty: &Type,
-        span: Span,
-    ) {
-        let declared = self.store.unaliased(declared_ty).into_type();
-        let constructed = self.store.unaliased(constructed_ty).into_type();
-        if declared.get_qualified_id().is_some()
-            && declared.get_qualified_id() == constructed.get_qualified_id()
-            && !declared.has_unbound_variables()
-        {
-            self.constructions_typed_by_context.insert(span);
-        }
-    }
-
     pub(crate) fn record_construction_obligations(
         &mut self,
         written_name: &str,
         constructed_ty: &Type,
+        declared_ty: Option<&Type>,
         span: Span,
     ) {
-        if self.constructions_typed_by_context.contains(&span) {
-            return;
+        let constructed_ty = constructed_ty.resolve_in(&self.env);
+        if let Some(declared_ty) = declared_ty {
+            let declared = self.store.unaliased(declared_ty).into_type();
+            let constructed = self.store.unaliased(&constructed_ty).into_type();
+            if declared.get_qualified_id().is_some()
+                && declared.get_qualified_id() == constructed.get_qualified_id()
+                && !declared.has_unbound_variables()
+            {
+                return;
+            }
         }
         let has_equals_method = constructed_ty
             .get_qualified_id()
             .is_some_and(|id| self.store.definition_has_equals_method(id));
         let origin = GenericBoundOrigin::Construction {
             name: unqualified_name(written_name).into(),
-            enclosing_return_type: self.scopes.lookup_fn_return_type().cloned(),
+            enclosing_return_type: self.scopes.lookup_declared_return_type().cloned(),
             has_equals_method,
         };
-        for bound in type_applied_bounds(self.store, constructed_ty) {
+        for bound in type_applied_bounds(self.store, &constructed_ty) {
             self.record_generic_bound_obligation(bound, &origin, span);
         }
     }
@@ -68,7 +62,7 @@ impl InferCtx<'_> {
             name: unqualified_name(written_name).into(),
             is_call: false,
         };
-        for bound in function_ty.get_bounds() {
+        for bound in function_ty.resolve_in(&self.env).get_bounds() {
             self.record_generic_bound_obligation(applied_function_bound(bound), &origin, span);
         }
     }

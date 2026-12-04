@@ -51,7 +51,11 @@ impl InferCtx<'_> {
                 } else {
                     self.new_type_var()
                 };
-                self.infer_expression_at(expression, &slot, Nesting::Root)
+                {
+                    let inferred = self.infer_expression_at(expression, &slot, Nesting::Root);
+                    self.discard_value(&inferred);
+                    inferred
+                }
             }
         }
     }

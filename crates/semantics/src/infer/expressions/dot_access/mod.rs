@@ -183,6 +183,7 @@ impl<'a> InferCtx<'a> {
         args: &DotAccess<'_>,
         expression: Expression,
     ) -> Expression {
+        self.require_unadapted_value(args.expression);
         let member = args.member_name;
         let span = *args.span;
         if matches!(&expression, Expression::DotAccess { resolution, .. } if resolution.is_field_read())

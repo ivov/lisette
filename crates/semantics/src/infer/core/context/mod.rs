@@ -49,7 +49,7 @@ pub(crate) enum UseContext {
 #[derive(Debug, Clone)]
 pub(crate) enum LoopContext {
     Statement,
-    Value(Type),
+    Value { ty: Type, result: ExpressionId },
 }
 
 #[derive(Debug, Clone)]
@@ -137,8 +137,6 @@ pub(crate) struct InferCtx<'a> {
     pub(crate) binding_mut_facts: FxHashMap<BindingId, BindingMutFacts>,
     pub(crate) reported_read_only_writes: FxHashSet<(BindingId, super::aliasing::PlaceKey)>,
     pub(crate) read_only_constructions: FxHashMap<Span, Vec<diagnostics::infer::ReadOnlyComponent>>,
-    pub(super) constructions_typed_by_context: FxHashSet<Span>,
-    pub(crate) function_values_without_context: FxHashSet<Span>,
     traversal: TraversalContext,
     generated_expressions: Cell<u32>,
 }
@@ -158,8 +156,6 @@ impl<'a> InferCtx<'a> {
             binding_mut_facts: FxHashMap::default(),
             reported_read_only_writes: FxHashSet::default(),
             read_only_constructions: FxHashMap::default(),
-            constructions_typed_by_context: FxHashSet::default(),
-            function_values_without_context: FxHashSet::default(),
             traversal: TraversalContext {
                 loops: LoopFrames::default(),
                 in_rejected_go_builtin_args: false,
@@ -213,8 +209,15 @@ impl<'a> InferCtx<'a> {
 
     pub(crate) fn loop_break_type(&self) -> Option<&Type> {
         match self.traversal.loops.current().last() {
-            Some(LoopContext::Value(ty)) => Some(ty),
+            Some(LoopContext::Value { ty, .. }) => Some(ty),
             Some(LoopContext::Statement) | None => None,
+        }
+    }
+
+    pub(crate) fn loop_result(&self) -> Option<ExpressionId> {
+        match self.traversal.loops.current().last() {
+            Some(LoopContext::Value { result, .. }) => Some(*result),
+            _ => None,
         }
     }
 
@@ -409,8 +412,6 @@ impl<'a> InferCtx<'a> {
             binding_mut_facts,
             reported_read_only_writes,
             read_only_constructions,
-            constructions_typed_by_context,
-            function_values_without_context,
             traversal,
             generated_expressions: _,
         } = self;
@@ -460,8 +461,6 @@ impl<'a> InferCtx<'a> {
             reported_immutable.clone(),
             reported_read_only_writes.clone(),
             read_only_constructions.clone(),
-            constructions_typed_by_context.clone(),
-            function_values_without_context.clone(),
             traversal.clone(),
         );
 
@@ -493,8 +492,6 @@ impl<'a> InferCtx<'a> {
                     self.reported_immutable,
                     self.reported_read_only_writes,
                     self.read_only_constructions,
-                    self.constructions_typed_by_context,
-                    self.function_values_without_context,
                     self.traversal,
                 ) = saved_context;
             }
