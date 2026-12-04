@@ -2517,3 +2517,55 @@ fn test(flag: bool, op: Op) -> int {
         "{redundant:?}"
     );
 }
+
+fn assert_incomplete_match_reported(statement: &str) {
+    let source = format!(
+        "struct S {{ a: int, f: fn() -> int }}\n\nfn test(o: Option<int>) {{\n  let mut x = 0\n  let mut ys = [1, 2]\n  let mut t = S {{ a: 1, f: || 1 }}\n  {statement}\n  let _ = (x, ys, t)\n}}\n"
+    );
+    infer(&source).assert_infer_code("non_exhaustive");
+}
+
+#[test]
+fn incomplete_match_in_assigned_value() {
+    assert_incomplete_match_reported("x = match o { Some(v) => v }");
+}
+
+#[test]
+fn incomplete_match_in_compound_assigned_value() {
+    assert_incomplete_match_reported("x += match o { Some(v) => v }");
+}
+
+#[test]
+fn incomplete_match_in_value_assigned_to_field() {
+    assert_incomplete_match_reported("t.a = match o { Some(v) => v }");
+}
+
+#[test]
+fn incomplete_match_in_value_assigned_to_index() {
+    assert_incomplete_match_reported("ys[0] = match o { Some(v) => v }");
+}
+
+#[test]
+fn incomplete_match_in_assignment_target_index() {
+    assert_incomplete_match_reported("ys[(|| match o { Some(v) => v })()] = 5");
+}
+
+#[test]
+fn incomplete_match_in_struct_field_value() {
+    assert_incomplete_match_reported("let _ = S { a: 1, f: || match o { Some(v) => v } }");
+}
+
+#[test]
+fn incomplete_match_in_format_string_part() {
+    assert_incomplete_match_reported("let _ = f\"{(|| match o { Some(v) => v })()}\"");
+}
+
+#[test]
+fn incomplete_match_in_slice_element() {
+    assert_incomplete_match_reported("let _ = [(|| match o { Some(v) => v })()]");
+}
+
+#[test]
+fn incomplete_match_in_struct_spread() {
+    assert_incomplete_match_reported("let _ = S { a: 2, ..(|| match o { Some(_) => t })() }");
+}

@@ -20,8 +20,8 @@ use diagnostics::{IssueKind, LocalSink};
 use std::slice;
 use syntax::ast::MatchArm;
 use syntax::ast::{
-    ConstructorPatternResolution, Expression, IfLetAlternative, Literal, OrChoice, Pattern,
-    SelectArm, Span, expand_or_patterns, outermost_or_patterns,
+    ConstructorPatternResolution, Expression, IfLetAlternative, OrChoice, Pattern, SelectArm, Span,
+    expand_or_patterns, outermost_or_patterns,
 };
 use syntax::program::PatternPositions;
 use syntax::types::{Type, unqualified_name};
@@ -74,14 +74,6 @@ impl<'a, 'sink> PatternAnalysisContext<'a, 'sink> {
 pub(super) fn check(expression: &Expression, ctx: &mut PatternAnalysisContext) {
     let sink = ctx.sink;
     match expression {
-        Expression::Literal { literal, .. } => {
-            if let Literal::Slice(expressions) = literal {
-                for element in expressions {
-                    check(element, ctx);
-                }
-            }
-        }
-
         Expression::Function { params, body, .. } => {
             for param in params {
                 if !check_refutability(&param.pattern, &param.ty, ctx) {
@@ -121,13 +113,6 @@ pub(super) fn check(expression: &Expression, ctx: &mut PatternAnalysisContext) {
         }
 
         Expression::Match { .. } => check_match(expression, ctx),
-
-        Expression::StructCall { spread, .. } => {
-            if let Some(expression) = spread.as_expression() {
-                check(expression, ctx);
-            }
-        }
-        Expression::Assignment { .. } => {}
 
         Expression::Interface { .. } => {}
 
