@@ -27,6 +27,7 @@ impl InferCtx<'_> {
             true,
             call.callee.get_span(),
         ));
+
         let error_ty = Type::Error(reported);
         let new_args: Vec<Expression> = call
             .args
@@ -67,6 +68,7 @@ impl InferCtx<'_> {
             type_arguments,
             span,
         } = call;
+
         let callee_type_arguments =
             resolved_instantiation(callee_expression.unwrap_value_wrappers())
                 .cloned()
@@ -95,6 +97,7 @@ impl InferCtx<'_> {
                     span,
                 ))
             };
+
             let error_ty = Type::Error(reported);
             let new_args: Vec<Expression> = args
                 .into_iter()

@@ -103,6 +103,7 @@ impl UsageIndex {
                 } else {
                     continue;
                 };
+
                 if !group.contains(&other) {
                     group.push(other);
                 }

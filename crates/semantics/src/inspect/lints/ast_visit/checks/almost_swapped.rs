@@ -35,6 +35,7 @@ fn check_swapped_pair(first: &Expression, second: &Expression, state: &FileVisit
     ) else {
         return false;
     };
+
     let (Some(second_to), Some(second_from)) = (
         binding_identifier(second_target),
         binding_identifier(second_value),

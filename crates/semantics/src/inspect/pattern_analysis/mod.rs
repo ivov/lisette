@@ -343,6 +343,7 @@ fn check_redundancy_with_guards(
         row_arm_indices,
         arms: tested_arms,
     } = test_arms(arms, pattern_error_spans, unions, normalization_ctx, cache);
+
     let useful = useful_rows(&matrix, &guarded, unions);
     let mut found_redundant = false;
 
@@ -364,6 +365,7 @@ fn check_redundancy_with_guards(
                 .map(|matrix_index| (matrix[matrix_index].clone(), row_arm_indices[matrix_index]))
                 .unzip()
         };
+
         let tested_row = |row: &TestedRow| {
             row.matrix_index
                 .map(|matrix_index| &matrix[matrix_index])
@@ -378,6 +380,7 @@ fn check_redundancy_with_guards(
                 tested_row(&rows[0]),
                 unions,
             );
+
             sink.push(diagnostics::pattern::redundant_arm(
                 arm.pattern.get_span(),
                 format!("arm #{} is unreachable", index + 1),
@@ -402,6 +405,7 @@ fn check_redundancy_with_guards(
                 } else {
                     covered_by_earlier_arm_help(&earlier_rows, &earlier_indices, first_row, unions)
                 };
+
                 sink.push(diagnostics::pattern::redundant_arm(
                     alternative_span,
                     "this alternative is unreachable".to_string(),
@@ -715,6 +719,7 @@ fn type_pattern_on_interface(pattern: &Pattern, witness: &str) -> Option<(String
         }
         _ => return None,
     };
+
     let type_pattern = match as_name {
         Some(as_name) => format!("{} as {}", type_pattern, as_name),
         None => type_pattern,

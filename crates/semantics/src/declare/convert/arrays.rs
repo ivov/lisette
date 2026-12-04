@@ -124,6 +124,7 @@ impl Declarer<'_> {
             self.sink.push(error);
             return None;
         };
+
         let Some(definition) = store.get_definition(&qualified_name) else {
             self.sink
                 .push(diagnostics::infer::array_size_unknown_constant(name, span));
@@ -151,6 +152,7 @@ impl Declarer<'_> {
                 ));
             return None;
         };
+
         let value = *value;
 
         let Some(kind) = store.underlying_simple_kind(&definition.ty.resolve_in(&self.env)) else {

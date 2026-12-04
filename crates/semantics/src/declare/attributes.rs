@@ -123,6 +123,7 @@ pub(super) fn collect_struct_and_alias_attributes(
             "constraint" => TypeAttribute::Constraint,
             _ => continue,
         };
+
         map.insert(attribute);
     }
     map

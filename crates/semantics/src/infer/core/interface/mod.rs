@@ -81,6 +81,7 @@ impl InferCtx<'_> {
                 _ => return false,
             }
         };
+
         if !is_go_import(&owner) {
             return false;
         }
@@ -192,6 +193,7 @@ impl InferCtx<'_> {
             },
             other => other.clone(),
         };
+
         let pair = (owner(&resolved), owner(&interface_ty));
 
         let Some((violations, reported_violations, checked_methods)) = self
@@ -205,6 +207,7 @@ impl InferCtx<'_> {
                     reported_violations: 0,
                     methods: Vec::new(),
                 };
+
                 this.check_interface_requirements(&mut check, &requirements, methods);
                 (check.violations, check.reported_violations, check.methods)
             })
@@ -286,6 +289,7 @@ impl InferCtx<'_> {
         } else {
             None
         };
+
         let type_name = resolved
             .display_name()
             .map_or_else(|| resolved.to_string(), |name| name.to_string());
@@ -326,6 +330,7 @@ impl InferCtx<'_> {
                 *span,
             )
         };
+
         self.sink.push(diagnostic);
     }
 

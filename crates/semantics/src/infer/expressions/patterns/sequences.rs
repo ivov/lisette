@@ -132,6 +132,7 @@ impl InferCtx<'_> {
                 shorthand_field: false,
             },
         );
+
         RestPattern::Bind {
             name,
             span,

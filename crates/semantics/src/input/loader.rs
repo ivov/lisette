@@ -1,4 +1,5 @@
 use rustc_hash::FxHashMap;
+use syntax::ROOT_IMPORT;
 use syntax::parse::ParseResult;
 use syntax::program::{SourceFileKind, is_test_file};
 
@@ -89,8 +90,6 @@ pub fn is_typedef_file(name: &str) -> bool {
 }
 
 pub const EXTERNAL_TESTS_DIR: &str = "tests";
-
-use syntax::ROOT_IMPORT;
 
 pub fn is_external_test_package(package_id: &str) -> bool {
     package_id == EXTERNAL_TESTS_DIR

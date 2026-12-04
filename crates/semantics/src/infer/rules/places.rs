@@ -252,6 +252,7 @@ impl InferCtx<'_> {
                         .converted_go_field_type(owner, member, resolution)
                         .map(|_| GoSlotKind::Field)?,
                 };
+
                 Some(ConvertedGoSlot { kind, name: member })
             }
             Expression::IndexedAccess { expression, .. } => self.converted_go_slot(expression),

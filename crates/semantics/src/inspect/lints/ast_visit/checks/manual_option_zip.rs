@@ -66,6 +66,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     ) else {
         return;
     };
+
     if *result_inner_ty != Type::Tuple(vec![first_ty.clone(), second_ty.clone()]) {
         return;
     }

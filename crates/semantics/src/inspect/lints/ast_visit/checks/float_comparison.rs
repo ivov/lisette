@@ -71,6 +71,7 @@ fn is_float_zero(expression: &Expression) -> bool {
         } => expression.unwrap_parens(),
         other => other,
     };
+
     match inner {
         Expression::Literal {
             literal: Literal::Integer { value: 0, .. },

@@ -225,6 +225,7 @@ impl<'a> Graph<'a> {
                     None => (parameter_vertices, generics),
                 }
             };
+
             bodies.extend(self.insert_signature(method, impl_generics, parameter_vertices));
         }
     }
@@ -353,6 +354,7 @@ impl<'a> Graph<'a> {
                 }
                 _ => None,
             };
+
             if let Some((definition, instantiation)) = reference {
                 let definition: &str = &definition;
                 let span = call_span.unwrap_or_else(|| expression.get_span());
@@ -387,6 +389,7 @@ impl<'a> Graph<'a> {
                 } => Some((callee.as_ref(), *span)),
                 _ => None,
             };
+
             let first_child = stack.len();
             expression.for_each_child(|child| {
                 let call_span = callee.filter(|(callee, _)| ptr::eq(*callee, child));
@@ -697,6 +700,7 @@ fn embeds_itself(store: &Store, name: &Symbol) -> bool {
             .filter_map(Type::get_qualified_id)
             .collect::<Vec<_>>()
     };
+
     let mut stack = parents(name);
     let mut walked = FxHashSet::default();
     while let Some(parent) = stack.pop() {

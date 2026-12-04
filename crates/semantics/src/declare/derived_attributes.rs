@@ -48,6 +48,7 @@ impl Declarer<'_> {
             equality,
             iterate,
         } = candidates;
+
         for candidate in &iterate {
             self.derive_iterate_variants(store, &context, candidate);
         }
@@ -73,6 +74,7 @@ fn collect_derived_attributes(
         equality: Vec::new(),
         iterate: Vec::new(),
     };
+
     for item in items {
         match item {
             Expression::Struct {
@@ -157,6 +159,7 @@ fn collect_item_derived_attributes(
                 target,
             })
     };
+
     if let Some(attribute) = collect("display", target.clone()) {
         out.display.push(attribute);
     }

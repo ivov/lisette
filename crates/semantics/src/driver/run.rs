@@ -50,6 +50,7 @@ pub(super) fn infer_declared_package(
             .expect("declared file must remain in the store")
             .is_d_lis()
     });
+
     let items_per_file: Vec<&[Expression]> = files.iter().map(|f| f.items.as_slice()).collect();
     check_const_cycles(state, store, &items_per_file);
 
@@ -115,6 +116,7 @@ fn infer_file(
                 }
                 items
             };
+
             record_instantiation_obligations(context, &frozen_items);
             check_value_uses(context, &frozen_items, file_id);
 

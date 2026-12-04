@@ -203,6 +203,7 @@ impl<'a> ComparabilityCheck<'a> {
             }
             _ => &[],
         };
+
         let sub_map = generics
             .iter()
             .map(|g| g.name.clone())
@@ -319,6 +320,7 @@ fn nominal_reaches_definition(
                 .any(|param| reaches_definition(env, store, param, target, walk));
         }
     };
+
     field_types.iter().any(|(field_ty, generics)| {
         let sub_map = generics
             .iter()
@@ -372,6 +374,7 @@ pub(crate) fn select_equality(
             })
         })
     };
+
     if peeled.is_ref() {
         return EqualityRecipe::Operator;
     }

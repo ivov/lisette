@@ -169,6 +169,7 @@ fn boolean_simplification_of(
         let value = bool_literal(left)?;
         (Side::Right, boolean_outcome(value, is_and))
     };
+
     let other = match non_literal_side {
         Side::Left => left,
         Side::Right => right,

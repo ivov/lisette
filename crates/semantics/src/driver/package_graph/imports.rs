@@ -169,6 +169,7 @@ pub(super) fn check_imports_and_collect_dependencies(
         locator,
         ..
     } = ctx;
+
     let unresolvable = check_go_import_paths(&file_imports, sink);
 
     let mut imports = FxHashMap::default();
@@ -289,6 +290,7 @@ fn collect_root_import(
         project_kind,
         ..
     } = ctx;
+
     let file_import = &classified.import;
     if let Some(ImportAlias::Blank(span)) = &file_import.alias {
         sink.push(diagnostics::infer::blank_import_non_go(*span));
@@ -333,6 +335,7 @@ fn check_go_import(go_pkg: &str, pending: Dependency, ctx: ImportCheckInputs<'_>
         locator,
         ..
     } = ctx;
+
     match pending.usage {
         ImportUse::Referenced => {
             let result = locator.find_typedef_content(go_pkg);

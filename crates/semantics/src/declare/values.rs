@@ -369,6 +369,7 @@ impl Declarer<'_> {
                 };
                 (param_types, return_ty)
             });
+
             (generics.to_vec(), bounds, param_types, return_ty)
         });
 

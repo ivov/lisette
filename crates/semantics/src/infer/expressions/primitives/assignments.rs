@@ -145,6 +145,7 @@ impl InferCtx<'_> {
                 &value_expected,
                 span,
             );
+
             let Expression::Binary { right, .. } = inferred.expression else {
                 unreachable!("infer_binary_with_left always returns a binary")
             };
@@ -193,6 +194,7 @@ impl InferCtx<'_> {
         } else {
             None
         };
+
         let binding_kind = binding_id
             .and_then(|id| self.facts.binding(id))
             .map(|b| b.kind);
@@ -214,6 +216,7 @@ impl InferCtx<'_> {
                 .map(MutationHint::Pointer)
                 .or(writing_callee.map(MutationHint::WritingCallee)),
         );
+
         if !is_const
             && pointer_type.is_none()
             && let Some(id) = binding_id

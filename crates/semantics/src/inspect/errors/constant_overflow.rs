@@ -37,6 +37,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
         Ok(_) => return,
         Err(error) => error,
     };
+
     report_constant_error(error, expression, &ty, state);
 }
 
@@ -93,6 +94,7 @@ fn report_constant_error(
                 ));
                 return;
             };
+
             let at_root = span == expression.get_span();
             let type_name = if at_root {
                 ty.to_string()
@@ -125,6 +127,7 @@ fn report_constant_error(
         ConstantError::TooLarge { span } => diagnostics::infer::constant_too_large(span),
         ConstantError::DivisionByZero { .. } | ConstantError::ShiftCount { .. } => return,
     };
+
     state.sink.push(diagnostic);
 }
 

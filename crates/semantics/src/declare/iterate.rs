@@ -58,6 +58,7 @@ impl Declarer<'_> {
             ),
             None => (false, Visibility::Private),
         };
+
         if existing_span.is_some() || has_instance_variants {
             self.sink
                 .push(diagnostics::attribute::iterate_variants_conflict(

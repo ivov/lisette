@@ -252,6 +252,7 @@ impl<'a> InferCtx<'a> {
                 &names,
                 span,
             ));
+
             self.unify(args.expected_ty, &Type::Error(reported), &span);
             return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
         }
@@ -338,6 +339,7 @@ impl<'a> InferCtx<'a> {
             } if !resolution.reads_receiver() => operand,
             receiver => receiver.into(),
         };
+
         Expression::DotAccess {
             id,
             expression: receiver,

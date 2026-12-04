@@ -54,6 +54,7 @@ impl InferCtx<'_> {
             }
             None => diagnostics::infer::float_literal_overflow(kind.leaf_name(), span),
         };
+
         self.sink.push(diagnostic);
     }
 

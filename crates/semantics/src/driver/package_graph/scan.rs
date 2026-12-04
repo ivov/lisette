@@ -101,5 +101,6 @@ fn scan_file_imports(job: ScanJob) -> (PackageId, ScannedFile) {
         display_path: job.display_path,
         source: job.source,
     };
+
     (job.package_id, file)
 }

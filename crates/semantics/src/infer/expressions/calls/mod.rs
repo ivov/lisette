@@ -77,6 +77,7 @@ impl InferCtx<'_> {
                 ..
             }
         );
+
         let is_constructor = !names_a_method
             && callee_expression.get_var_name().is_some_and(|name| {
                 name.rsplit('.')
@@ -142,6 +143,7 @@ impl InferCtx<'_> {
             spread,
             type_args,
         } = call;
+
         let diagnostic = match path {
             "Array.new" => {
                 return self.infer_array_new_call(&expression, args, type_args, span, expected_ty);
@@ -154,17 +156,20 @@ impl InferCtx<'_> {
                     type_args,
                     span,
                 };
+
                 return self.infer_array_from_call(call, expected_ty);
             }
             "Map.make" => diagnostics::infer::map_no_make_constructor(span),
             _ => diagnostics::infer::channel_no_make_constructor(span),
         };
+
         let call = MissingConstructorCall {
             expression,
             args,
             spread,
             type_args,
         };
+
         self.reject_missing_constructor(diagnostic, call, span)
     }
 
@@ -241,6 +246,7 @@ impl InferCtx<'_> {
                 spread,
                 type_args,
             };
+
             return self.infer_builtin_constructor_call(path, call, span, expected_ty);
         }
 
@@ -251,6 +257,7 @@ impl InferCtx<'_> {
             type_args: &type_args,
             span,
         };
+
         if let Some(call) = self.infer_as_method_call(qualified, expected_ty) {
             return call;
         }
@@ -276,6 +283,7 @@ impl InferCtx<'_> {
                 type_arguments,
                 span,
             };
+
             return match conversion {
                 TypeConversion::GoFunction(underlying_fn) => {
                     self.infer_type_conversion_call(call, &underlying_fn, expected_ty)
@@ -301,6 +309,7 @@ impl InferCtx<'_> {
             type_arguments,
             span,
         };
+
         self.infer_site_call(site, args, spread, signature, expected_ty)
     }
 
@@ -318,6 +327,7 @@ impl InferCtx<'_> {
             return_type: return_ty,
             bounds,
         } = signature;
+
         let store = self.store;
         let span = site.span;
         let variadic_parameter = variadic.as_ref().map(|variadic| &variadic.parameter);
@@ -327,6 +337,7 @@ impl InferCtx<'_> {
             &parameters,
             variadic.as_ref().map(|variadic| variadic.first_index),
         );
+
         if spread.is_none() || variadic.is_some() {
             self.check_call_arity(&parameters, &new_args, &site.callee, &span);
         }
@@ -443,6 +454,7 @@ impl InferCtx<'_> {
         } else {
             self.infer_call_arguments(args, parameters, variadic_start, callee)
         };
+
         (new_args, substring_range_idx)
     }
 
@@ -534,6 +546,7 @@ impl InferCtx<'_> {
             type_args,
             span,
         } = qualified;
+
         let (receiver, rest) = args.split_first()?;
         let path = callee.unwrap_parens().as_dotted_path()?;
         let (owner, member) = path.rsplit_once('.')?;
@@ -561,12 +574,14 @@ impl InferCtx<'_> {
             ty: Type::uninferred(),
             span,
         };
+
         let inferred = self.attempt(|this| {
             let (inferred, reported) =
                 this.tracking_diagnostics(|this| this.infer_call(call, expected_ty));
             (!reported && calls_method_as_written(&inferred, &definition, receiver))
                 .then_some(inferred)
         })?;
+
         if let Some((owner_span, owner_name_len)) = owner_name_span(callee) {
             let store = self.store;
             self.track_name_usage(store, &qualified_owner, &owner_span, owner_name_len);
@@ -643,6 +658,7 @@ impl InferCtx<'_> {
                     self.sink
                         .report(diagnostics::infer::spread_on_non_variadic(span))
                 };
+
                 self.with_value_context(|s| {
                     s.infer_expression(*spread_expr, &Type::Error(reported))
                 })
@@ -719,6 +735,7 @@ impl InferCtx<'_> {
                         .then(|| self.value_write_context(&arg))
                         .flatten(),
                 };
+
                 self.with_expectation(expectation, |s| {
                     s.with_value_context(|s| s.infer_expression(arg, &expected_ty))
                 })

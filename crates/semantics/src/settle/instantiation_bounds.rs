@@ -41,6 +41,7 @@ fn walk_instantiations(ctx: &mut InferCtx<'_>, expression: &Expression) {
                     ),
                 },
             };
+
             ctx.with_scope(|ctx| {
                 ctx.scopes.mark_lambda_scope();
                 ctx.scopes.set_fn_return_type(return_type);

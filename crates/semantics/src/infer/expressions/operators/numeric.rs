@@ -60,6 +60,7 @@ impl InferCtx<'_> {
                 .and_then(|numeric| numeric.as_simple())
                 .and_then(SimpleKind::numeric_bits)
         };
+
         let (Some(plain_bits), Some(alias_bits)) = (bits(plain), bits(alias)) else {
             return false;
         };

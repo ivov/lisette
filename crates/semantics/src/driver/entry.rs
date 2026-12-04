@@ -54,6 +54,7 @@ pub(super) fn declare_entry_file(
         entry.source,
         result,
     );
+
     store.store_file(file);
 
     EntryDeclaration {
@@ -92,6 +93,7 @@ pub(super) fn load_sibling_files(
             content.source,
             result,
         );
+
         sink.extend_parse_errors(errors);
         store.store_file(file);
     }
@@ -112,6 +114,7 @@ pub(super) fn compute_roots(
                     .collect(),
                 CompilePhase::Emit | CompilePhase::Test => Vec::new(),
             };
+
             if include_test_roots {
                 additional.extend(
                     discovered

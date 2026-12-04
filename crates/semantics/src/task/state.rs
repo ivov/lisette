@@ -141,6 +141,7 @@ impl PendingWork {
             array_size_obligations,
             interface_conflict_obligations,
         } = other;
+
         self.equality_attributes.extend(equality_attributes);
         self.written_type_arguments.extend(written_type_arguments);
         self.bound_map_keys.extend(bound_map_keys);
@@ -159,6 +160,7 @@ impl PendingWork {
             array_size_obligations: _,
             interface_conflict_obligations: _,
         } = self;
+
         for written in written_type_arguments {
             for argument in &mut written.arguments {
                 env.resolve_in_place(argument);
@@ -289,6 +291,7 @@ impl TaskState {
             pending,
             keeps_all_checked_bodies: _,
         } = self;
+
         TaskOutput {
             facts,
             pending,

@@ -274,6 +274,7 @@ impl InferCtx<'_> {
                         writable,
                     }
                 });
+
                 (params, variadic, return_type)
             }
             None if callee_ty.is_variable() => {
@@ -300,6 +301,7 @@ impl InferCtx<'_> {
                     self.store.underlying_type(&callee_ty).is_some(),
                     callee_expression.get_span(),
                 ));
+
                 let parameters = (0..arg_count)
                     .map(|_| FunctionParameter::new(Type::Error(reported)))
                     .collect();
@@ -364,6 +366,7 @@ impl InferCtx<'_> {
                     })
                 })
             });
+
             self.check_bound(
                 bound,
                 &span,

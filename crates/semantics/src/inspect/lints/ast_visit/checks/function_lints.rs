@@ -41,6 +41,7 @@ fn recursive_target_fingerprint(
         ),
         FunctionRole::InterfaceMethod { .. } => return None,
     };
+
     Some((length, hash))
 }
 

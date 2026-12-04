@@ -76,6 +76,7 @@ impl Declarer<'_> {
                     available_bounds: self.visible_parameter_bounds(),
                     in_typedef_file: self.in_typedef_file(store),
                 };
+
                 self.pending.bound_map_keys.push(map_key);
             }
             _ => {}

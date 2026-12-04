@@ -24,6 +24,7 @@ impl InferCtx<'_> {
                 (literal, ty)
             }
         };
+
         Expression::Literal {
             id: self.fresh_expression_id(),
             literal,
@@ -45,6 +46,7 @@ impl InferCtx<'_> {
                 unreachable!("infer_scalar_literal called with a slice or format string")
             }
         };
+
         let resolved = expected_ty.resolve_in(&self.env);
         let ty = if literal_can_adapt_to(&kind, &resolved, store) {
             if let Literal::Integer { value, text } = literal
@@ -111,6 +113,7 @@ impl InferCtx<'_> {
         } else {
             Type::qualified_compound(CompoundKind::Slice, vec![element_expected_ty], true)
         };
+
         let unified = self.unify(expected_ty, &ty, &span);
         if !matches!(resolved, Type::Array { .. }) && new_elements.is_empty() && unified {
             let package_id = self.cursor.package_id().to_string();

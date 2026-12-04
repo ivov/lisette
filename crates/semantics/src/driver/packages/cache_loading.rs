@@ -37,6 +37,7 @@ impl<'a> SharedCacheKeyInputs<'a> {
             cancellation: _,
             stale_packages: _,
         } = input;
+
         Self {
             target: locator.target(),
             third_party_typedef_stamp: locator.third_party_stamp(),
@@ -88,6 +89,7 @@ pub(super) fn load_cacheable_packages(
             });
             continue;
         };
+
         let file_id_base = store.reserve_file_ids(interface.files.len() as u32);
         result
             .diagnostics
@@ -125,6 +127,7 @@ pub(super) fn load_cacheable_packages(
             &root_base,
         )
     };
+
     let built: Vec<Package> = map_above_threshold(build_jobs.len(), build_jobs, build);
 
     for package in built {

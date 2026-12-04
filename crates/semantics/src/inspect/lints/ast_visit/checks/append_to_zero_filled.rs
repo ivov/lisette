@@ -78,6 +78,7 @@ fn zero_filled_make_call(expression: &Expression, selections: &Selections) -> Op
         } if *value > 0 => Some(*value),
         _ => None,
     };
+
     let element_type_name = ty
         .get_type_params()
         .and_then(|params| params.first())

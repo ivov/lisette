@@ -1,4 +1,7 @@
+mod position;
+
 use crate::model::store::Store;
+use position::{Position, ValueContext};
 use std::slice;
 use syntax::ast::{
     ConstructorPatternResolution, Literal, MatchArm, Pattern, RecordPatternResolution,
@@ -27,10 +30,6 @@ fn type_name_with_args(name: &str, type_args: &[Type]) -> TypeName {
         format!("{}<{}>", name, args).into()
     }
 }
-
-mod position;
-
-use position::{Position, ValueContext};
 
 pub(super) struct NormalizationContext<'a> {
     store: &'a Store,
@@ -87,6 +86,7 @@ fn normalize_on_interface(
             None => return Wildcard,
         },
     };
+
     let Type::Nominal { id, params, .. } = interface else {
         unreachable!("an interface position has a nominal type")
     };

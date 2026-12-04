@@ -66,6 +66,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         }
         return;
     };
+
     let Some(operands) = format_operands(&constant_format) else {
         return;
     };
@@ -135,6 +136,7 @@ fn check_non_constant_format(
         argument_text,
         &suggestion,
     );
+
     let diagnostic = if call.is_piped_call() {
         diagnostic
     } else {
@@ -143,6 +145,7 @@ fn check_non_constant_format(
             Edit::replacement(format_span, replacement),
         ))
     };
+
     state.sink.push(diagnostic);
 }
 

@@ -378,6 +378,7 @@ impl<'a> InferCtx<'a> {
             self.sink.rollback(diagnostics);
             SpeculationOutcome::Rollback
         };
+
         self.env.end_speculation(speculation, outcome);
         result
     }
@@ -413,6 +414,7 @@ impl<'a> InferCtx<'a> {
             traversal,
             generated_expressions: _,
         } = self;
+
         let TaskState {
             env: _,
             scopes,
@@ -440,6 +442,7 @@ impl<'a> InferCtx<'a> {
             pending: mem::take(pending),
             keeps_all_checked_bodies: *keeps_all_checked_bodies,
         };
+
         let diagnostics = state.sink.checkpoint();
         let local_bindings = state
             .scopes
@@ -461,6 +464,7 @@ impl<'a> InferCtx<'a> {
             function_values_without_context.clone(),
             traversal.clone(),
         );
+
         let speculation = self.env.begin_speculation();
         let (value, outcome) = f(self);
         match outcome {

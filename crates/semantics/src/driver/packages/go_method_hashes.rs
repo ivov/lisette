@@ -24,6 +24,7 @@ pub(super) fn go_method_hashes(
                         .flat_map(|package| package.definitions.iter()),
                 ),
             );
+
             (package_id, own)
         })
         .collect();
@@ -92,6 +93,7 @@ fn reachable_go_method_hashes(
                     .filter(|(id, _)| reachable.contains(id.as_str()))
                     .flat_map(|(_, package)| package.definitions.iter()),
             );
+
             (package_id.to_string(), policy_hashes(&relevant))
         })
         .collect()

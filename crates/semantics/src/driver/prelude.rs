@@ -17,6 +17,7 @@ pub fn parse_and_declare_prelude(store: &mut Store, sink: &LocalSink) {
         LIS_PRELUDE_SOURCE.to_string(),
         result,
     );
+
     sink.extend_parse_errors(errors);
     file.source_path = deps::prelude_typedef_path();
     file.file_comment = None;
@@ -46,6 +47,7 @@ pub fn parse_and_declare_test_prelude(store: &mut Store, sink: &LocalSink) {
         LIS_TEST_PRELUDE_SOURCE.to_string(),
         result,
     );
+
     sink.extend_parse_errors(errors);
     file.file_comment = None;
     store.add_package(TEST_PRELUDE_PACKAGE_ID);

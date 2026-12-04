@@ -74,6 +74,7 @@ impl InferCtx<'_> {
                 | Expression::For { .. } => Type::unit(),
                 _ => last.get_type(),
             };
+
             (new_items, block_ty)
         });
 
@@ -125,6 +126,7 @@ impl InferCtx<'_> {
             let name_span = store.get_method(&owner, method)?.name_span;
             Some((MethodName::new(Symbol::from_raw(owner), method), name_span))
         };
+
         let target = if let Some(id) = binding_id {
             NameTarget::Binding(id)
         } else if let Some(qualified) = self.lookup_qualified_name(store, &value) {
@@ -137,6 +139,7 @@ impl InferCtx<'_> {
                 NameTarget::Method(method)
             })
         };
+
         let qualified = match &target {
             NameTarget::Definition(qualified) => Some(qualified),
             NameTarget::Binding(_) | NameTarget::Method(_) | NameTarget::Unresolved => None,
@@ -167,6 +170,7 @@ impl InferCtx<'_> {
                 } else {
                     self.report_name_not_found(&value, span, expected_ty)
                 };
+
                 Type::Error(reported)
             }
         };

@@ -182,6 +182,7 @@ fn find_witnesses(rows: &[Row], unions: &UnionTable) -> Vec<Row> {
             }
         }
     };
+
     witnesses
         .into_iter()
         .map(|witness| {
@@ -381,6 +382,7 @@ fn column_heads<'m>(matrix: &'m Matrix, unions: &UnionTable) -> ColumnHeads<'m> 
                         .find(|constructor| constructor.tag_id == *tag)
                         .map(|constructor| constructor.arity)
                 });
+
                 if declared_arity.is_some_and(|arity| arity != Some(args.len())) {
                     isolated.push(position);
                     continue;
@@ -393,6 +395,7 @@ fn column_heads<'m>(matrix: &'m Matrix, unions: &UnionTable) -> ColumnHeads<'m> 
                     });
                     tags.len() - 1
                 });
+
                 tags[slot].positions.push(position);
             }
             LiteralPattern(literal) => {

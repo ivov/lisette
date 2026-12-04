@@ -49,6 +49,7 @@ impl InferCtx<'_> {
             kind,
             false,
         );
+
         let bindings = collect_pattern_bindings(&first);
         let binding_types: FxHashMap<String, Type> = bindings
             .iter()
@@ -122,6 +123,7 @@ impl InferCtx<'_> {
                 } else {
                     this.report_or_pattern_mismatch(&first.bindings, &alt_bindings, span)
                 };
+
                 (alt, only_in_alt)
             })
         })
@@ -147,6 +149,7 @@ impl InferCtx<'_> {
             &missing_in_alt,
             &missing_in_first,
         );
+
         self.sink
             .push(diagnostics::infer::or_pattern_binding_mismatch(
                 error_span.unwrap_or(span),

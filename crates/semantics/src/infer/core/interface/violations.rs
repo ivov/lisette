@@ -155,6 +155,7 @@ impl InferCtx<'_> {
                 interface_is_public,
                 receiver_id: receiver_id.as_ref().map(|id| id.as_str()),
             };
+
             let selected = self.select_impl_method(&site, method_name);
             let (impl_method_name, symbol_method) = match selected {
                 SelectedMethod::Found(name, method) => (name, method),
@@ -234,6 +235,7 @@ impl InferCtx<'_> {
                     | DefinitionBody::TypeAlias { generics, .. } => generics,
                     _ => return None,
                 };
+
                 Some(generics.iter().map(|g| g.name.to_string()).collect())
             })
             .unwrap_or_default()
@@ -289,6 +291,7 @@ impl InferCtx<'_> {
             }
             return;
         };
+
         let promotion::MemberKind::Method(selected_method) = &member.kind else {
             return;
         };

@@ -24,6 +24,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         Remainder => "is always `0`, unless the operand is `0`, which panics",
         _ => return,
     };
+
     let left = left.unwrap_parens();
     let right = right.unwrap_parens();
     if !expressions_equivalent(left, right) {

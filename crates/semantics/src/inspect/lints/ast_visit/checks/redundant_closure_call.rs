@@ -61,5 +61,6 @@ fn inlinable_value(body: &Expression) -> Option<&Expression> {
         }
         other => other,
     };
+
     is_postfix_tight(inner).then_some(inner)
 }

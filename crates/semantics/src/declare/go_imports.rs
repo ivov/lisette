@@ -32,6 +32,7 @@ pub(crate) fn report_unless_found(
         replace_importer,
         transitive_importer,
     } = *site;
+
     let span = name_span.unwrap_or_else(|| Span::new(0, 0, 0));
     match result {
         TypedefLocatorResult::Found { .. } => return true,
@@ -121,6 +122,7 @@ pub(crate) fn report_unless_declared(
         transitive_importer,
         ..
     } = *site;
+
     let span = name_span.unwrap_or_else(|| Span::new(0, 0, 0));
     match status {
         DeclarationStatus::Stdlib

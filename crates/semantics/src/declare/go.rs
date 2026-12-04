@@ -64,6 +64,7 @@ impl Declarer<'_> {
             source.to_string(),
             build_result,
         );
+
         file.source_path = cache_path;
 
         let imports = file.imports();

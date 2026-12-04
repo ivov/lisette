@@ -85,6 +85,7 @@ impl InferCtx<'_> {
             spread,
             span,
         };
+
         let store = self.store;
 
         if let Some(resolved) = self.as_struct(&literal) {
@@ -209,6 +210,7 @@ impl InferCtx<'_> {
             spread,
             span,
         } = literal;
+
         let qualified_name = &target.qualified_name;
         let struct_fields = &target.fields;
         let store = self.store;
@@ -412,6 +414,7 @@ impl InferCtx<'_> {
                 spread_span,
             ),
         };
+
         self.sink.push(diag);
     }
 

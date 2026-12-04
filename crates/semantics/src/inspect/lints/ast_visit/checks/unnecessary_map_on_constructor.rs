@@ -25,6 +25,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         } else {
             return;
         };
+
         let receiver_ty = receiver.get_type();
         let wrapper_matches_type = match variant {
             "Some" => receiver_ty.is_option(),

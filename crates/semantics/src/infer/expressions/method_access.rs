@@ -115,6 +115,7 @@ impl InferCtx<'_> {
                 instantiation: instantiation.clone(),
             },
         );
+
         let operation = match selected.bound {
             Some(bound) => match self.interface_requirement(&bound, arguments.member_name) {
                 Some(requirement) => CallOperation::BoundMethod {
@@ -132,6 +133,7 @@ impl InferCtx<'_> {
             },
             None => CallOperation::Function,
         };
+
         self.record_callee(&dot_access, operation, instantiation);
         Some(dot_access)
     }
@@ -413,6 +415,7 @@ impl InferCtx<'_> {
                             .then(|| self.initializer_write_context(receiver_expression))
                             .flatten(),
                     };
+
                     self.with_expectation(expectation, |s| s.unify(&inner, &actual_ty, span));
                 }
             }
@@ -432,6 +435,7 @@ impl InferCtx<'_> {
                         .then(|| self.initializer_write_context(receiver_expression))
                         .flatten(),
                 };
+
                 self.with_expectation(expectation, |s| s.unify(&receiver_ty, &actual_ty, span));
             }
             (false, false) => {

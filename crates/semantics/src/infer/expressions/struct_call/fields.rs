@@ -54,6 +54,7 @@ impl InferCtx<'_> {
                         self.new_type_var()
                     }
                 };
+
                 let new_value = self
                     .with_value_context(|s| s.infer_expression((*field.value).clone(), &field_ty));
                 StructFieldAssignment {
@@ -136,6 +137,7 @@ impl InferCtx<'_> {
                     diagnostics::infer::FieldNoZeroCause::Type
                 }
             };
+
             self.sink.push(diagnostics::infer::field_no_zero(
                 owner_name,
                 name,

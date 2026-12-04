@@ -251,6 +251,7 @@ fn arity_difference<'a>(expected: &'a Type, actual: &'a Type) -> Option<(&'a Typ
         (Function(a), Function(b)) => a.params.len() != b.params.len(),
         _ => false,
     };
+
     if differs {
         return Some((expected, actual));
     }
@@ -406,6 +407,7 @@ impl InferCtx<'_> {
             }) => diagnostic.with_span_label(call_span, format!("returns `{actual_name}`")),
             _ => diagnostic,
         };
+
         let help = match (context, requirement) {
             (None, Some(requirement)) => {
                 diagnostics::infer::needs_writable_argument_help(&actual_name, &requirement)
@@ -414,6 +416,7 @@ impl InferCtx<'_> {
                 diagnostics::infer::needs_writable_help(&expected_name, &actual_name, context)
             }
         };
+
         diagnostic.with_help(help)
     }
 
@@ -470,6 +473,7 @@ impl InferCtx<'_> {
                 ..
             }
         );
+
         if !read_only_container || !expectation.expected_ty.has_variables() {
             return None;
         }

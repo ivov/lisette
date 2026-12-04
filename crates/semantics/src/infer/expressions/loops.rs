@@ -261,6 +261,7 @@ impl InferCtx<'_> {
                     .iter()
                     .any(|nested_loop| nested_loop.contains(read) && nested_loop.contains(write))
         };
+
         let dead_write = writes
             .iter()
             .find(|write| !reads.iter().any(|read| observes(read, write)));
@@ -414,6 +415,7 @@ impl InferCtx<'_> {
                         .delay_error("a `break` value outside a loop has no diagnostic"),
                 ),
             };
+
             let inferred = self.with_value_context(|s| s.infer_expression(*val, &break_ty));
             Some(Box::new(inferred))
         } else {

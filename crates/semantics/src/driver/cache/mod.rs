@@ -88,6 +88,7 @@ impl CacheKey {
             third_party_typedef_stamp,
             is_library,
         } = inputs;
+
         Self {
             format_version: CACHE_FORMAT_VERSION,
             compiler_build: COMPILER_BUILD_HASH,
@@ -380,6 +381,7 @@ pub(super) fn build_cached_package(
             &cached_file.source,
             file_id,
         );
+
         package.files.insert(file_id, file);
     }
 

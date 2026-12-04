@@ -360,6 +360,7 @@ impl InferCtx<'_> {
                 else_span,
             } => (*expression, Some(else_span)),
         };
+
         let kind = if else_span.is_none() {
             MatchArmsKind::IfLetWithoutElse
         } else {
@@ -467,6 +468,7 @@ impl InferCtx<'_> {
                         expected_ty: result_ty.clone(),
                         write_context: None,
                     });
+
                     let new_expression =
                         this.infer_arm_expression(*a.expression, position, expectation);
 

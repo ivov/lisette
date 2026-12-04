@@ -123,6 +123,7 @@ impl Declarer<'_> {
                     Default::default(),
                     Box::new(Type::bool()),
                 );
+
                 wrap_with_impl_generics(&fn_ty, generics, &resolved_generic_bounds(generics))
             },
         );
@@ -198,6 +199,7 @@ impl Declarer<'_> {
                     &|name| this.type_param_is_equatable(store, name),
                     &|name| this.type_param_satisfies_bound(name, BuiltinBound::Comparable),
                 );
+
                 let Some(reason) = reason else { continue };
                 let unbound = first_unbound_parameter(field_ty, &|name| {
                     !this.type_param_is_equatable(store, name)
@@ -211,6 +213,7 @@ impl Declarer<'_> {
                         type_name, field_name, field_span, reason,
                     ),
                 };
+
                 this.sink.push(diagnostic);
             }
         });
@@ -294,6 +297,7 @@ fn classify_equals_method(store: &Store, qualified: &Symbol) -> EqualsMethodKind
         } => (methods, generics.len()),
         _ => return EqualsMethodKind::None,
     };
+
     let Some(method_ty) = methods.get("equals") else {
         return EqualsMethodKind::None;
     };

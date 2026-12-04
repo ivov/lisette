@@ -459,8 +459,10 @@ where
                     (false, true) => outer.clone().make_writable(),
                     (false, false) => outer.clone(),
                 };
+
                 method.ty.with_replaced_first_param(&replacement)
             };
+
             MemberKind::Method(method.with_type(method_ty))
         }
     };

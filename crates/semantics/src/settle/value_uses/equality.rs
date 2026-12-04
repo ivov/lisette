@@ -37,6 +37,7 @@ pub(super) fn select_equalities(
                     ("contains", NativeTypeKind::Slice) => receiver_type.is_slice(),
                     _ => false,
                 };
+
                 if compares {
                     selected.push((callee.id(), select(&receiver_type)));
                 }

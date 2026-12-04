@@ -59,6 +59,7 @@ fn check_unconstrained_type_params(
                 .any(|p| p.ty.contains_type(&bound.generic))
                 || function.return_type.contains_type(&bound.generic)
         });
+
         sink.push(diagnostics::infer::unconstrained_type_param(
             &bound.param_name,
             &example,

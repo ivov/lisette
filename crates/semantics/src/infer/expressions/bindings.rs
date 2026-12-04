@@ -36,6 +36,7 @@ impl InferCtx<'_> {
                     IdentifierResolution::Method { .. } => false,
                     IdentifierResolution::Unresolved => true,
                 };
+
                 (!is_constant).then(|| ConstInitReject::RuntimeValue(value.clone(), *span))
             }
             Expression::Binary { left, right, .. } => self

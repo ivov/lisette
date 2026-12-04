@@ -76,6 +76,7 @@ fn remap_definition_spans(definition: &mut Definition, remap: &mut impl FnMut(&m
         doc: _,
         body,
     } = definition;
+
     if let Some(span) = name_span {
         remap(span);
     }
@@ -198,6 +199,7 @@ fn remap_methods<'a>(
             go_hints: _,
             superseded_by: _,
         } = method;
+
         if let Some(span) = name_span {
             remap(span);
         }
@@ -212,6 +214,7 @@ fn remap_variant(variant: &mut EnumVariant, remap: &mut impl FnMut(&mut Span)) {
         name_span,
         fields,
     } = variant;
+
     remap(name_span);
     for attribute in attributes {
         remap(&mut attribute.span);
@@ -226,6 +229,7 @@ fn remap_variant(variant: &mut EnumVariant, remap: &mut impl FnMut(&mut Span)) {
                     annotation,
                     ty: _,
                 } = field;
+
                 remap(name_span);
                 remap_annotation(annotation, remap);
             }
@@ -243,6 +247,7 @@ fn remap_struct_field(field: &mut StructFieldDefinition, remap: &mut impl FnMut(
         ty: _,
         kind,
     } = field;
+
     remap(name_span);
     remap_annotation(annotation, remap);
     if let StructFieldKind::Named { attributes } = kind {
@@ -264,6 +269,7 @@ fn remap_interface(interface: &mut Interface, remap: &mut impl FnMut(&mut Span))
         methods,
         attributes: _,
     } = interface;
+
     remap_generics(generics, remap);
     remap_methods(methods.values_mut(), remap);
 }

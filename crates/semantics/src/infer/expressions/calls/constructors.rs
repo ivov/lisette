@@ -72,6 +72,7 @@ impl InferCtx<'_> {
                 NativeTypeKind::Slice | NativeTypeKind::Map | NativeTypeKind::EnumeratedSlice
             )
         };
+
         let receiver = match (call_kind, callee.unwrap_parens()) {
             (
                 CallKind::NativeMethod(kind),
@@ -86,6 +87,7 @@ impl InferCtx<'_> {
             }
             _ => return None,
         };
+
         let receiver_ty = self
             .store
             .receiver_shape(&receiver.get_type().resolve_in(&self.env));

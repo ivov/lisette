@@ -70,6 +70,7 @@ impl InferCtx<'_> {
             }
             inferred
         });
+
         if nesting == Nesting::Operand {
             self.check_never_operand(&inferred);
         }
@@ -446,6 +447,7 @@ impl InferCtx<'_> {
                         .map(Expression::get_span);
                     (placeholders.next().is_some(), placeholders.next())
                 };
+
                 if let Some(repeated) = repeated {
                     self.sink
                         .push(diagnostics::infer::repeated_pipeline_placeholder(repeated));
@@ -582,6 +584,7 @@ fn pipeline_target_parts(target: Expression) -> RejectedPipeline {
         callee @ (Expression::Identifier { .. } | Expression::DotAccess { .. }) => callee,
         _ => return Vec::new(),
     };
+
     if stray_placeholder(&callee).is_some() {
         return Vec::new();
     }

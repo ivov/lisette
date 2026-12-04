@@ -162,6 +162,7 @@ impl InferCtx<'_> {
                 .map_or_else(|| value.clone(), |(_, method)| method.into()),
             _ => Default::default(),
         };
+
         let local = matches!(
             callee,
             Expression::Identifier {
@@ -169,6 +170,7 @@ impl InferCtx<'_> {
                 ..
             }
         );
+
         let declared_by_go = resolved_callee(callee).is_some_and(|name| name.is_go());
         let selected_by_access =
             || (!is_instance_method_access(callee)).then_some(CallOperation::Function);
@@ -192,6 +194,7 @@ impl InferCtx<'_> {
             CallKind::MethodByTypePath { is_public } => CallOperation::ReceiverMethod { is_public },
             CallKind::Regular => return selected_by_access(),
         };
+
         Some(operation)
     }
 
@@ -243,6 +246,7 @@ impl InferCtx<'_> {
                             }
                             _ => None,
                         };
+
                         underlying_key.and_then(|k| store.get_own_methods(&k)?.get(method).cloned())
                     })
                 }
@@ -406,6 +410,7 @@ impl InferCtx<'_> {
                         &mut Default::default(),
                     )
             });
+
             let aliased_arguments = places.iter().enumerate().filter_map(|(j, other)| {
                 let other = other.as_ref()?;
                 (writable_position
@@ -417,6 +422,7 @@ impl InferCtx<'_> {
                     ))
                 .then_some(other)
             });
+
             let aliased: Vec<&PlaceKey> = aliased_receiver
                 .into_iter()
                 .chain(aliased_arguments)
@@ -503,6 +509,7 @@ impl InferCtx<'_> {
                         DefinitionBody::Value { .. } => false,
                     }
                 });
+
                 on_path.backtrack();
                 shares
             }
@@ -540,6 +547,7 @@ impl InferCtx<'_> {
             } => definition.as_ref().map(Symbol::as_str),
             _ => None,
         };
+
         definition.is_some_and(|name| {
             !matches!(
                 self.store
@@ -597,6 +605,7 @@ impl InferCtx<'_> {
                 .is_some_and(|(_, method)| method == "substring"),
             _ => false,
         };
+
         if !is_substring {
             return None;
         }

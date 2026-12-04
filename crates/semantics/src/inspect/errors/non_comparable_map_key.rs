@@ -17,6 +17,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
             })
         )
     };
+
     match expression {
         Expression::Let { binding, value, .. } => {
             if binding.annotation.is_some()
@@ -56,6 +57,7 @@ fn check_map_key_comparable(
         }
         _ => None,
     };
+
     if let Some(id) = &alias_head
         && !expanding.insert(id.clone())
     {

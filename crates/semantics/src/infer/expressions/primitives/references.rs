@@ -56,6 +56,7 @@ pub(super) fn contains_stored_reference_to(expression: &Expression, var_name: &s
                     contains_stored_reference_to(expr, var_name)
                 }
             };
+
             args.iter().any(check) || spread.as_deref().is_some_and(check)
         }
         Expression::Literal {
@@ -181,6 +182,7 @@ impl InferCtx<'_> {
             witnesses,
             kind,
         } = checked;
+
         let ty = match kind {
             ReferenceKind::Collapsed => {
                 self.facts.add_selected_witnesses(witnesses);
@@ -213,6 +215,7 @@ impl InferCtx<'_> {
                 ty
             }
         };
+
         self.record_value_use(&operand, &operand_ty, witnesses);
         Expression::Reference {
             id: self.fresh_expression_id(),

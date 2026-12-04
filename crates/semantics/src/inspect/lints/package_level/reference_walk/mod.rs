@@ -244,6 +244,7 @@ fn referenced_item_name(name: &str) -> &str {
             second
         };
     };
+
     if segments.next().is_none() {
         return second;
     }

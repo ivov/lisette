@@ -134,9 +134,11 @@ impl<'a> FreezeFolder<'a> {
                     .is_some_and(|definition| definition.is_type_alias()),
                 is_unspellable: self.is_unspellable_name(id),
             };
+
             self.named_types.borrow_mut().insert(id.clone(), named);
             named
         });
+
         if named.is_unspellable {
             self.mentions_unspellable_type.set(true);
         }
@@ -153,6 +155,7 @@ impl<'a> FreezeFolder<'a> {
                 .map(|(_, name)| (&id[..id.len() - name.len() - 1], name)),
             None => id.split_once('.'),
         };
+
         let Some((package, name)) = split else {
             return false;
         };

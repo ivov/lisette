@@ -183,6 +183,7 @@ impl Declarer<'_> {
                 is_impl_target: false,
             },
         );
+
         store.normalized_annotation_type(&ty, &mut FxHashMap::default())
     }
 
@@ -204,6 +205,7 @@ impl Declarer<'_> {
                 is_impl_target: false,
             },
         );
+
         store.normalized_annotation_type(&ty, &mut FxHashMap::default())
     }
 
@@ -226,6 +228,7 @@ impl Declarer<'_> {
                 is_impl_target: false,
             },
         );
+
         store.normalized_annotation_type(&ty, &mut FxHashMap::default())
     }
 
@@ -247,6 +250,7 @@ impl Declarer<'_> {
                 is_impl_target: true,
             },
         );
+
         store.normalized_annotation_type(&ty, &mut FxHashMap::default())
     }
 
@@ -466,6 +470,7 @@ impl Declarer<'_> {
             mode,
             ..
         } = conversion;
+
         if mode.is_impl_target {
             return Type::Error(
                 self.sink
@@ -480,6 +485,7 @@ impl Declarer<'_> {
                     .report(diagnostics::infer::self_type_not_supported(annotation_span)),
             );
         };
+
         if !params.is_empty() {
             return Type::Error(
                 self.sink
@@ -515,6 +521,7 @@ impl Declarer<'_> {
             contents_span,
             ..
         } = conversion;
+
         if !params.is_empty() {
             self.sink.push(diagnostics::infer::type_param_with_args(
                 params.len(),
@@ -583,6 +590,7 @@ impl Declarer<'_> {
             mode,
             ..
         } = conversion;
+
         let (generics, body) = match ty {
             Type::Forall { vars, body } => (vars, *body),
             other => (vec![], other),
@@ -604,6 +612,7 @@ impl Declarer<'_> {
             }),
             ..mode.nested()
         };
+
         let argument_types: Vec<Type> = params
             .iter()
             .map(|arg| self.convert_with_mode(store, arg, span, argument_mode))
@@ -619,6 +628,7 @@ impl Declarer<'_> {
                     *span,
                 ))
         });
+
         if mode.type_argument_checks.checks_this_level() && qualified_name != "prelude.Map" {
             self.record_written_type_arguments(qualified_name, &argument_types, annotation_span);
         }

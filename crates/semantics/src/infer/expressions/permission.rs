@@ -212,6 +212,7 @@ impl InferCtx<'_> {
             identifier @ Expression::Identifier { .. } => identifier,
             _ => return false,
         };
+
         let callee = callee.clone();
         self.with_rollback(|this| {
             let callee_ty = this.new_type_var();
@@ -256,6 +257,7 @@ impl InferCtx<'_> {
                     .zip(value)
                     .all(|(d, v)| self.value_provides_declared_permissions(d, v))
         };
+
         match (&declared, &value) {
             (
                 Type::Compound {
@@ -538,6 +540,7 @@ impl InferCtx<'_> {
                 declared_end.saturating_sub(field.name_span.byte_offset),
             )
         });
+
         let name = if tuple_name.is_some() {
             format!(".{member}")
         } else {

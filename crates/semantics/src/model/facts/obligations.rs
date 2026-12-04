@@ -90,6 +90,7 @@ impl PackageObligations {
             empty_slice_literals,
             slice_makes,
         } = other;
+
         self.generic_calls.extend(generic_calls);
         self.generic_bounds.extend(generic_bounds);
         self.empty_collections.extend(empty_collections);
@@ -105,6 +106,7 @@ impl PackageObligations {
             empty_slice_literals,
             slice_makes,
         } = self;
+
         for check in generic_calls {
             visitor(&mut check.ty);
         }
@@ -116,6 +118,7 @@ impl PackageObligations {
                 available_bounds,
                 ..
             } = obligation;
+
             visitor(argument);
             visitor(required);
             if let GenericBoundOrigin::Construction {

@@ -18,6 +18,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
         } => (*operator, None, value.as_ref(), value.get_span()),
         _ => return,
     };
+
     if !matches!(
         operator,
         BinaryOperator::Division | BinaryOperator::Remainder

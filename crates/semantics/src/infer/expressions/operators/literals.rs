@@ -225,6 +225,7 @@ impl InferCtx<'_> {
             } => true,
             _ => false,
         };
+
         is_operation
             && is_integer_adaptation_target(&expected_ty.resolve_in(&self.env), self.store)
             && (self.is_inside_constant_expression() || folds_to_integer(expression))

@@ -266,6 +266,7 @@ impl InferCtx<'_> {
                 return Err(error);
             }
         };
+
         self.in_invariant_position(|this| {
             this.in_writability_invariant(expected_writable, |this| {
                 this.unify_pairs(a1.iter().zip(a2.iter()), span)
@@ -552,6 +553,7 @@ impl InferCtx<'_> {
                     span,
                 )
             });
+
             let return_type_result = this.try_unify(&f1.return_type, &f2.return_type, span);
             (params_result, return_type_result)
         });

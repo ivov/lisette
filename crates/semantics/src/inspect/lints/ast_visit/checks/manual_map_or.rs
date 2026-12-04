@@ -29,6 +29,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     } else {
         return;
     };
+
     let Some(default) = default else {
         return;
     };

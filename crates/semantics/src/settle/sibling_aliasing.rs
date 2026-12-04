@@ -194,6 +194,7 @@ fn argument_grants_write(ctx: &InferCtx<'_>, function: &Type, index: usize) -> b
             _ => return true,
         }
     };
+
     ctx.store
         .parameter_grants_write(&parameter.ty.resolve_in(&ctx.env))
 }

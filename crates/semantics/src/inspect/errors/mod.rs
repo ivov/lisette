@@ -75,10 +75,12 @@ pub(crate) fn run_all(
                 LintMode::Run => Some(&local_pattern_lint_sink),
             },
         );
+
         run_file_checks(package, file, store, facts, &mut pattern_ctx);
         drop(pattern_ctx);
         (local_sink, local_pattern_lint_sink)
     });
+
     let mut diagnostics = sink.into_diagnostics();
     let mut pattern_lints = Vec::new();
     for (file_sink, pattern_lint_sink) in file_sinks {

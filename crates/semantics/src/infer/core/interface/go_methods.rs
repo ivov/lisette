@@ -75,6 +75,7 @@ impl InferCtx<'_> {
         ) else {
             return false;
         };
+
         let provided = go_return_form(declared, lookup);
         let required = go_return_form(required, lookup);
         if required == GoReturnForm::NullableOption
@@ -118,6 +119,7 @@ impl InferCtx<'_> {
         ) else {
             return false;
         };
+
         let is_parameter =
             |ty: &Type| matches!(store.unaliased(ty).into_type(), Type::Parameter(_));
         let go_return = store.unaliased(&go.return_type).into_type();

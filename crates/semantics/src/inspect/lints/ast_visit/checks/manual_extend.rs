@@ -85,6 +85,7 @@ fn fresh_slice_declaration<'a>(
         }
         _ => false,
     };
+
     if !is_fresh {
         return None;
     }

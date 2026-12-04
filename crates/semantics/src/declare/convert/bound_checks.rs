@@ -92,6 +92,7 @@ impl Declarer<'_> {
             }
             true
         });
+
         missing.sort_unstable();
         missing.dedup();
         for parameter in missing {
@@ -151,6 +152,7 @@ impl Declarer<'_> {
                     }
                     satisfied
                 });
+
                 if let Some(parameter) = missing_parameter {
                     self.sink.push(diagnostics::infer::missing_bound_on_param(
                         &parameter,
@@ -205,12 +207,14 @@ impl Declarer<'_> {
                 }
                 _ => None,
             };
+
             let cause = match (&no_zero.reason, &struct_name) {
                 (NoZeroReason::NilMap, Some(struct_name)) => {
                     diagnostics::infer::NotZeroableCause::NilMapField { struct_name }
                 }
                 _ => no_zero.cause(),
             };
+
             self.sink.push(diagnostics::infer::not_zeroable_bound(
                 &no_zero.leaf_ty.stringify(),
                 &chain,

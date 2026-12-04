@@ -63,6 +63,7 @@ pub(crate) fn declare_cached_prelude(store: &mut Store, cached: PreludeCache) {
         stdlib::LIS_PRELUDE_SOURCE,
         PRELUDE_FILE_ID,
     );
+
     file.source_path = deps::prelude_typedef_path();
     store.store_file(file);
 

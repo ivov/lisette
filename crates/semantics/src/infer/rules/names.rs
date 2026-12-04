@@ -59,6 +59,7 @@ impl InferCtx<'_> {
             DefinitionBody::Enum { .. } | DefinitionBody::Interface { .. } => None,
             _ => return None,
         };
+
         Some(match kind {
             Some(StructKind::Record) => diagnostics::infer::record_struct_value(name, span),
             Some(StructKind::Tuple) => diagnostics::infer::native_constructor_value(name, span),

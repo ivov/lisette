@@ -144,6 +144,7 @@ pub(crate) fn check_pattern(pattern: &Pattern, state: &FileVisitState, role: Pat
         } => (name, span),
         _ => return,
     };
+
     let code = match role {
         PatternRole::Parameter => Lint::non_snake_case_parameter,
         PatternRole::Binding | PatternRole::GuardedArm => Lint::non_snake_case_variable,
@@ -167,6 +168,7 @@ fn is_exempt_from_snake_case(
         ),
         FunctionRole::Free => (false, false, None),
     };
+
     if !is_method {
         return false;
     }

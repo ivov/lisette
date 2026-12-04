@@ -203,6 +203,7 @@ impl Store {
             unsupported_go_symbols,
             uninferred_exports,
         } = Arc::make_mut(self.packages.get_mut(package_id)?);
+
         Some(PackageContentsMut {
             definitions,
             unsupported_go_symbols,
@@ -233,6 +234,7 @@ impl Store {
                 .flat_map(|package| package.definitions.iter()),
             |id| self.get_definition(id),
         );
+
         self.go_method_policy = policy;
     }
 

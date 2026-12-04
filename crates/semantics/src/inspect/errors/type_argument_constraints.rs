@@ -71,6 +71,7 @@ fn check_instantiations<'a>(
         } => Some((callee.as_ref(), *span)),
         _ => None,
     };
+
     expression.for_each_child(|child| {
         let call_span = callee
             .filter(|(callee, _)| ptr::eq(*callee, child))
@@ -146,6 +147,7 @@ fn satisfies(
             .iter()
             .any(|term| includes(store, term, &argument));
     };
+
     let is_ordered = enclosing_generics
         .iter()
         .rev()

@@ -69,6 +69,7 @@ impl InferCtx<'_> {
                 _ => false,
             }
         };
+
         let operand_expected_ty = if propagate_to_operand {
             expected_ty.clone()
         } else {
@@ -131,6 +132,7 @@ impl InferCtx<'_> {
                 inner_ty
             }
         };
+
         let expression_ty = if let Some(reported) = self.sink.error_since(&checkpoint) {
             Type::Error(reported)
         } else {
@@ -357,6 +359,7 @@ impl InferCtx<'_> {
             },
             span,
         );
+
         let reported = self.sink.error_since(&checkpoint);
         let expression_ty = if let Some(reported) = reported {
             self.facts.add_rejected_binary_span(span);
@@ -381,6 +384,7 @@ impl InferCtx<'_> {
             ty: expression_ty.clone(),
             span,
         };
+
         InferredOperand::new(expression, expression_ty)
     }
 
@@ -426,6 +430,7 @@ impl InferCtx<'_> {
                 unreachable!("pipeline expressions are lowered before binary inference")
             }
         };
+
         if let Some(conversion) = conversion
             && self.reject_narrowing_conversion(conversion, &resolved.left, &resolved.right, span)
         {
@@ -706,6 +711,7 @@ impl InferCtx<'_> {
             (None, Some(_), true) => "RangeToInclusive",
             (None, None, _) => return (start, end, None),
         };
+
         (
             start,
             end,

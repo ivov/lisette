@@ -150,6 +150,7 @@ fn signature_to_match(ty: &Type, clear_parameter_permissions: bool) -> Type {
     } else {
         function.params.clone()
     };
+
     function.rebuild(parameters, vec![], function.return_type.clone())
 }
 
@@ -191,6 +192,7 @@ impl InferCtx<'_> {
             },
             _ => None,
         };
+
         let impl_method_without_receiver = Self::function_without_receiver(&instantiated_method);
 
         let impl_for_unify = impl_with_lifted_nullable_return(

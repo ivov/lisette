@@ -279,6 +279,7 @@ pub fn build_package_graph(
         include_tests,
         project_kind,
     } = options;
+
     let mut builder = PackageGraphWalker {
         store,
         loader,
@@ -292,6 +293,7 @@ pub fn build_package_graph(
         files: FxHashMap::default(),
         import_spans: FxHashMap::default(),
     };
+
     builder.walk(primary);
     let primary_reachable = builder.walked.clone();
     builder.walk(additional);
@@ -371,6 +373,7 @@ impl<'a> PackageGraphWalker<'a> {
                 .map(|file| (file.id, file.source.as_str()))
                 .collect()
         };
+
         check_dependency_blocks(&sources, self.scope, self.sink);
         let root_has_production = self
             .files

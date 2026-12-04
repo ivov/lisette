@@ -467,6 +467,7 @@ impl TaskState {
                     import.name_span,
                 ),
             };
+
             if reserved {
                 self.sink
                     .push(diagnostics::infer::reserved_import_alias(&effective, span));

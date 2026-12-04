@@ -148,6 +148,7 @@ impl InferCtx<'_> {
                 .into_iter()
                 .find(|candidate| self.lookup_type(store, candidate).is_some())?
         };
+
         self.track_name_usage(store, &qualified_root, &span, root.len() as u32);
 
         Some(self.infer_expression_kind(

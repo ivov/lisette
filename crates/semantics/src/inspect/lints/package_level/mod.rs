@@ -325,6 +325,7 @@ fn insert_struct(
         has_display_attr: attributes.iter().any(|a| a.name == "display"),
         synthesizes_equals: equality_index.is_synthesized(&qualified_name),
     };
+
     for struct_field in fields {
         if is_field_tracked(struct_field, &exemptions) {
             graph.insert_struct_field(
@@ -426,5 +427,6 @@ fn unused_item_diagnostic(kind: ItemKind, span: &Span) -> LisetteDiagnostic {
         ItemKind::Function => diagnostics::lint::unused_function,
         ItemKind::Constant => diagnostics::lint::unused_constant,
     };
+
     diagnostic_fn(span)
 }

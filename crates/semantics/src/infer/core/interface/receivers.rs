@@ -72,6 +72,7 @@ impl InferCtx<'_> {
                 parameter_hint,
             )
         };
+
         self.sink.push(diagnostic);
         Err(vec![])
     }
@@ -121,6 +122,7 @@ impl InferCtx<'_> {
                     requirement.name.as_str(),
                     &|candidate| self.conformance_candidate(ty, candidate),
                 )?;
+
                 let func = match method_ty {
                     Type::Forall { body, .. } => body.as_ref(),
                     other => other,

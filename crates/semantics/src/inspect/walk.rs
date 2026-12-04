@@ -273,6 +273,7 @@ fn walk_node<'a, C, E, P, X>(
         },
         _ => FunctionRole::Free,
     };
+
     expression.for_each_child(|child| {
         walk_node(
             child,

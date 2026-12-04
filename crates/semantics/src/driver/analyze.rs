@@ -133,6 +133,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
         entry_parse_errors,
         stale_packages: _,
     } = run_inference_with_current_caches(&input);
+
     let lint_mode = lint_mode_for_entry(&store);
 
     let unused_imports = if has_pre_check_errors || cancellation.is_cancelled() {
@@ -252,6 +253,7 @@ fn sort_and_dedup_diagnostics(
             .and_then(|file_id| store.get_file(file_id))
             .map(|file| (file.package_id.as_str(), file.name.as_str()))
     };
+
     diagnostics.sort_by(|a, b| {
         file_order(a)
             .cmp(&file_order(b))
@@ -276,6 +278,7 @@ fn drop_unnecessary_mut_after_permission_errors(diagnostics: &mut Vec<LisetteDia
                 )
             )
     });
+
     if has_permission_errors {
         diagnostics.retain(|diagnostic| diagnostic.code_str() != Some("lint.unnecessary_mut"));
     }
@@ -323,6 +326,7 @@ fn save_package_caches(
             );
         }
     };
+
     map_above_threshold(compiled_packages.len(), compiled_packages, save)
 }
 

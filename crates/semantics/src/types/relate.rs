@@ -100,6 +100,7 @@ pub(crate) fn identical(store: &Store, left: &Type, right: &Type) -> bool {
                 .zip(rights)
                 .all(|(left, right)| identical(store, left, right))
     };
+
     match (&left, &right) {
         (Type::Simple(left), Type::Simple(right)) => {
             left == right || simple_kinds_are_go_aliases(*left, *right)

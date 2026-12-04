@@ -93,6 +93,7 @@ impl InferCtx<'_> {
                         shorthand_field: is_struct_field,
                     },
                 );
+
                 Pattern::Identifier {
                     identifier,
                     span,
@@ -226,6 +227,7 @@ impl InferCtx<'_> {
                     inner_kind,
                     is_struct_field,
                 );
+
                 let alias_ty = inner.get_type().unwrap_or_else(|| expected_ty.clone());
                 let binding = self.bind_name_in_scope(
                     name.to_string(),
@@ -236,6 +238,7 @@ impl InferCtx<'_> {
                         shorthand_field: is_struct_field,
                     },
                 );
+
                 Pattern::AsBinding {
                     pattern: Box::new(inner),
                     name,

@@ -26,6 +26,7 @@ impl Declarer<'_> {
                 enum_name, type_name
             )
         };
+
         Some(("enum variant", Some(help)))
     }
 
@@ -64,6 +65,7 @@ impl Declarer<'_> {
             } else {
                 format!("Use `{}` for the enum type", enum_name)
             };
+
             if enum_id == "prelude.Result" && variant_name == "Err" {
                 help.push_str(". If you meant an error type, use `error`");
             }

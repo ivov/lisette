@@ -112,6 +112,7 @@ impl InferCtx<'_> {
                     })
                     .collect()
             });
+
             for signature in &mut new_method_signatures {
                 if let Expression::Function { params, .. } = signature {
                     params

@@ -188,6 +188,7 @@ impl Declarer<'_> {
                 } => ("alias", name, name_span),
                 _ => continue,
             };
+
             if name == SELF_TYPE_NAME {
                 self.sink
                     .push(diagnostics::infer::self_type_is_reserved(kind, *name_span));

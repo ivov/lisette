@@ -279,6 +279,7 @@ impl InferCtx<'_> {
                 expected_ty: body_ty.clone(),
                 write_context: None,
             };
+
             return self.with_expectation(expectation, |s| {
                 s.infer_expression_at(*body, body_ty, Nesting::Value)
             });
@@ -342,6 +343,7 @@ impl InferCtx<'_> {
                     }
                     _ => binding_ty.clone(),
                 };
+
                 let new_pattern =
                     self.infer_pattern(binding.pattern, body_ty, BindingKind::Parameter);
 

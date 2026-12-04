@@ -165,6 +165,7 @@ impl Declarer<'_> {
                         impl_receiver: None,
                     },
                 };
+
                 package
                     .definitions
                     .insert(qualified_variant_name, definition.clone());

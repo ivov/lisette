@@ -83,6 +83,7 @@ fn is_verbose_option_propagation(arm_a: Arm, arm_b: Arm) -> bool {
             && matches!(unwrap_block(fail_arm.1), Expression::Return { expression, .. }
                 if is_bare_identifier(expression, "None"))
     };
+
     try_pair(arm_a, arm_b) || try_pair(arm_b, arm_a)
 }
 
@@ -104,6 +105,7 @@ fn is_verbose_result_propagation(subject_ty: &Type, arm_a: Arm, arm_b: Arm, stor
         wraps_binding(returned, "Err", err_name)
             && err_types_match(subject_ty, &returned.get_type(), store)
     };
+
     try_pair(arm_a, arm_b) || try_pair(arm_b, arm_a)
 }
 

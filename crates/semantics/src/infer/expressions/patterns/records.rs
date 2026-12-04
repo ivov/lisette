@@ -33,6 +33,7 @@ impl<'a> InferCtx<'a> {
             }
             _ => return None,
         };
+
         let definition = store.get_definition(&struct_name)?;
         let DefinitionBody::Struct { fields, .. } = &definition.body else {
             return None;
@@ -107,6 +108,7 @@ impl<'a> InferCtx<'a> {
                         false,
                     )))
                 });
+
                 StructFieldPattern {
                     name: field.name.clone(),
                     name_span: field.name_span,

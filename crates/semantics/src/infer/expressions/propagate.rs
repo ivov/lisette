@@ -67,6 +67,7 @@ impl InferCtx<'_> {
             } else {
                 None
             };
+
             let has_mismatch = ctx.usage.update_carrier_and_detect_mismatch(observed);
             let try_types = TryBlockTypes {
                 ok: ctx.ok_ty.clone(),
@@ -418,6 +419,7 @@ impl InferCtx<'_> {
             expected_ty: ok_ty.clone(),
             write_context: None,
         };
+
         self.with_expectation(expectation, |this| {
             this.infer_block_items(items, Position::Value(&ok_ty))
         })

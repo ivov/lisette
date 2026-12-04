@@ -218,6 +218,7 @@ fn load_prelude_and_cache_state<'a>(
         parse_and_declare_prelude(store, sink);
         PreludeCacheState::Miss
     };
+
     CacheState::Enabled {
         project_root,
         prelude,
@@ -267,6 +268,7 @@ pub fn run_inference(input: &AnalyzeInput, stale_packages: &FxHashSet<String>) -
         cache_disabled,
         input.scope.project_root(),
     );
+
     parse_and_declare_test_prelude(&mut store, &sink);
 
     let cache_root = cache.project_root().map(Path::to_path_buf);
@@ -276,6 +278,7 @@ pub fn run_inference(input: &AnalyzeInput, stale_packages: &FxHashSet<String>) -
         dependencies,
         ..
     } = graph_result;
+
     let package_output = infer_all_packages(
         &mut store,
         PackageInferenceInput {
@@ -317,6 +320,7 @@ pub fn run_inference(input: &AnalyzeInput, stale_packages: &FxHashSet<String>) -
             ObligationReport::Report
         },
     );
+
     InferenceOutput {
         dependencies: dependencies_complete.then_some(package_output.dependencies),
         store,
@@ -356,6 +360,7 @@ fn failed_entry_output(
         &state.sink,
         ObligationReport::Skip,
     );
+
     InferenceOutput {
         dependencies: None,
         store,

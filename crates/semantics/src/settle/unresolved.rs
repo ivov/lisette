@@ -101,6 +101,7 @@ pub(super) fn report_failed_package_obligations(
         empty_slice_literals,
         slice_makes,
     } = checks;
+
     let mut reported_vars: FxHashSet<(String, TypeVarId)> = FxHashSet::default();
     let mut collected = Vec::new();
     let mut record_new_variables = |ty: &Type, package_id: &str| {
@@ -112,6 +113,7 @@ pub(super) fn report_failed_package_obligations(
         }
         is_new
     };
+
     for obligation in generic_bounds {
         if obligation.argument.has_unbound_variables()
             && record_new_variables(&obligation.argument, &obligation.package_id)
@@ -137,6 +139,7 @@ pub(super) fn report_failed_package_obligations(
                     )
                 }
             };
+
             sink.push(diagnostic);
         }
     }

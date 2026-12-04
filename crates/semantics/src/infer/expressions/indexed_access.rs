@@ -228,6 +228,7 @@ impl InferCtx<'_> {
                     self.unify(expected_ty, &error_ty, &span);
                     return self.build_indexed_access(operands, error_ty);
                 };
+
                 let key_ty = &type_params[0];
                 (
                     key_ty.clone(),
@@ -341,6 +342,7 @@ impl InferCtx<'_> {
                     collection_expression.get_span(),
                 )
             };
+
             let reported = self.sink.report(diagnostic);
             return self.reject_slice_range_access(
                 collection_expression,

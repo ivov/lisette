@@ -181,6 +181,7 @@ fn collect_test_candidates(
                 ));
                 return;
             };
+
             if !generics.is_empty()
                 || !are_supported_test_params(params, context_shadowed)
                 || !is_supported_return(return_annotation)

@@ -113,6 +113,7 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
                         }),
                         _ => None,
                     };
+
                     Declarer::new(state).check_builtin_bound_argument(
                         store,
                         &argument,
@@ -215,6 +216,7 @@ fn written_type_argument_bounds(
                     .map_or(position.span, |(_, span)| *span),
                 _ => position.span,
             };
+
             obligations.push(GenericBoundObligation {
                 argument: applied.argument,
                 required: applied.required,

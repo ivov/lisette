@@ -94,6 +94,7 @@ impl InferCtx<'_> {
             method_name,
             &|name| self.conformance_candidate(site.ty, name),
         );
+
         let ufcs_probe = match &selected {
             Some((name, _)) => name.as_str(),
             None => method_name,
@@ -123,6 +124,7 @@ impl InferCtx<'_> {
             method_name,
             &|name| self.conformance_candidate(site.ty, name),
         )?;
+
         let impl_name = impl_name.to_string();
         let impl_method = impl_method.clone();
         let signature = self.check_method_signature(site, method_name, method_ty, &impl_method);

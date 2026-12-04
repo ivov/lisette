@@ -141,6 +141,7 @@ pub(crate) fn save_go_stdlib_cache(
         }) else {
             return;
         };
+
         encoded.push((package_id, block));
     }
 

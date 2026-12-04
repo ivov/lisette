@@ -40,6 +40,7 @@ fn is_option_map_arms(arm_a: &MatchArm, arm_b: &MatchArm) -> bool {
             && is_bare_identifier(&none_arm.expression, "None")
             && is_mapped(&some_arm.expression, "Some", binding)
     };
+
     try_pair(arm_a, arm_b) || try_pair(arm_b, arm_a)
 }
 
@@ -54,6 +55,7 @@ fn is_result_map_arms(arm_a: &MatchArm, arm_b: &MatchArm) -> bool {
         wraps_binding(&err_arm.expression, "Err", err_binding)
             && is_mapped(&ok_arm.expression, "Ok", ok_binding)
     };
+
     try_pair(arm_a, arm_b) || try_pair(arm_b, arm_a)
 }
 

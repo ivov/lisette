@@ -105,6 +105,7 @@ impl PredeclaredPackage {
                     imports,
                 },
             };
+
             declarer.with_file_context_mut(store, context, |declarer, store| {
                 phase(declarer, store, &mut file.items)
             });

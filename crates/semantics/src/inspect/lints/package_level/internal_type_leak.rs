@@ -22,6 +22,7 @@ pub(super) fn check_internal_type_leak(
             .iter()
             .map(|(qualified_name, _)| item_name(qualified_name)),
     );
+
     for (qualified_name, definition) in public_definitions {
         let item_name = item_name(qualified_name);
         let annotation = function_annotations.get(item_name).copied();
@@ -32,6 +33,7 @@ pub(super) fn check_internal_type_leak(
             fallback_span: definition.name_span,
             diagnostics,
         };
+
         checker.check_type(&definition.ty, annotation);
     }
 }
@@ -110,6 +112,7 @@ impl InternalTypeLeakChecker<'_> {
                     }
                     _ => None,
                 };
+
                 for param in &function.params {
                     self.check_type(&param.ty, None);
                 }

@@ -230,6 +230,7 @@ impl ZeroWalk<'_> {
             } => ancestor_id.as_str() == id.as_str() && type_node_count(ancestor) <= size,
             _ => false,
         });
+
         if is_recursion {
             return Ok(());
         }
@@ -324,6 +325,7 @@ impl ZeroWalk<'_> {
                     } else {
                         NoZeroReason::NoZeroForType
                     };
+
                     return Err(NoZero {
                         chain: vec![],
                         reason,

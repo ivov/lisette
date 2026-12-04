@@ -82,6 +82,7 @@ fn check_index(receiver: &Expression, index: &Expression, brackets: &Span, state
         ) => i128::try_from(elements.len()).ok(),
         _ => None,
     };
+
     if check_constant_index(constant_index(index, state), length, brackets, state) {
         return;
     }

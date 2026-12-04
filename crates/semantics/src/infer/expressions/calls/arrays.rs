@@ -63,6 +63,7 @@ impl InferCtx<'_> {
             }
             _ => None,
         };
+
         if let Some((what, arg)) = sized
             && is_negative_integer_literal(arg)
         {
@@ -189,6 +190,7 @@ impl InferCtx<'_> {
             type_args,
             span,
         } = call;
+
         let store = self.store;
 
         let resolved = if type_args.is_empty() {

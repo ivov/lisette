@@ -36,6 +36,7 @@ pub(super) fn walk_pattern(
                     }
                     _ => None,
                 };
+
                 walk_identifier(
                     package,
                     identifier,

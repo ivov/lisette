@@ -153,6 +153,7 @@ pub(super) fn walk_struct_call(
         }
         StructSpread::Autofill { .. } => Some(ty.clone()),
     };
+
     if let Some(ty_name) = spread_ty.and_then(|ty| qualified_type_name(&ty, alias_map)) {
         mark_unassigned_fields_used(package, graph, &ty_name, field_assignments);
     }

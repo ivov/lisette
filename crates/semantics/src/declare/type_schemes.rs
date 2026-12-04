@@ -127,6 +127,7 @@ pub(super) fn wrap_with_impl_generics(
                 ),
                 _ => *body.clone(),
             };
+
             Type::Forall {
                 vars: impl_variables
                     .into_iter()

@@ -87,6 +87,7 @@ fn allowed_lint_names(expression: &Expression) -> FxHashSet<LintName> {
         | Expression::TypeAlias { attributes, .. } => attributes,
         _ => return FxHashSet::default(),
     };
+
     attributes
         .iter()
         .filter(|attribute| attribute.name == "allow")

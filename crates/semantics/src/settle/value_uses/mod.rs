@@ -41,6 +41,7 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
         field_selections,
         rejected_values,
     } = ctx.facts.take_value_uses();
+
     let mut checker = ValueUseChecker {
         store: ctx.store,
         obligations: FxHashMap::with_capacity_and_hasher(obligations.len(), Default::default()),
@@ -61,6 +62,7 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
             || ctx.facts.files_with_unspellable_types().contains(&file_id),
         error_depth: 0,
     };
+
     for obligation in obligations {
         let key = obligation.key;
         if checker.obligations.insert(key, obligation).is_some() {
@@ -84,6 +86,7 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
         keeps_uses,
         ..
     } = checker;
+
     for (if_let, unit) in implicit_units {
         bodies.insert_implicit_unit(if_let, unit);
     }
@@ -273,6 +276,7 @@ impl ValueUseChecker<'_> {
                 (None, Vec::new())
             }
         };
+
         let is_inherited = inherited.is_some();
         let Some(slot) = inherited.or(recorded) else {
             self.check_child_uses(expression, &Type::ignored());
@@ -310,6 +314,7 @@ impl ValueUseChecker<'_> {
             &witnesses,
             false,
         );
+
         let converts = adaptation.converts();
         self.mark_delegation_converts(is_inherited, converts);
         self.check_child_uses(expression, &use_slot);
@@ -515,6 +520,7 @@ impl ValueUseChecker<'_> {
             interface_method: supplying_interface_method(self.store, expression, Type::clone),
             span: expression.get_span(),
         };
+
         self.bodies.insert_callee(key, checked);
     }
 
@@ -557,6 +563,7 @@ impl ValueUseChecker<'_> {
                 }
             }
         };
+
         self.keep_checked_use(slot, Adaptation::Receiver(change), receiver);
         self.check_child_uses(receiver, &source);
     }

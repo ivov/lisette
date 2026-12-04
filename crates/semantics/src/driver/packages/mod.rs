@@ -188,6 +188,7 @@ pub(super) fn infer_all_packages(
         input.recover_target,
         dependencies,
     );
+
     packages.cached_packages.extend(cache_load.cached);
 
     let stamps = packages.stamp_artifacts(
@@ -197,6 +198,7 @@ pub(super) fn infer_all_packages(
         shared_key_inputs.go_module,
         input.compile_phase,
     );
+
     packages.reuse_or_rebuild_artifacts(
         &mut state,
         store,
@@ -302,6 +304,7 @@ impl PackagePlanner<'_, '_> {
                     }
                     None => PendingPackage::Entry { topo_rank },
                 };
+
                 self.unparsed.push(UnparsedPackage {
                     files,
                     rewrites_root_import,
@@ -365,6 +368,7 @@ impl PackagePlanner<'_, '_> {
                 CacheLoad::default()
             }
         };
+
         self.unparsed.append(&mut cache_load.missed);
         (cache_load, self.unparsed)
     }
@@ -641,6 +645,7 @@ fn parse_and_store_uninferred_packages(
         } else {
             UninferredExports::Unreadable
         };
+
         store.store_uninferred_package(&package_id, files, exports);
     }
 }

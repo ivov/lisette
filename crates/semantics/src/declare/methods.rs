@@ -52,6 +52,7 @@ fn static_method_definition(method: Method, receiver_ty: &Type) -> Definition {
         superseded_by,
         ..
     } = method;
+
     Definition {
         visibility,
         ty,
@@ -275,6 +276,7 @@ impl Declarer<'_> {
             ));
             return None;
         };
+
         let package_id = self.cursor.package_id().to_string();
         let in_typedef_file = self.in_typedef_file(&*store);
 
@@ -387,6 +389,7 @@ impl Declarer<'_> {
             return_annotation,
             fn_span,
         );
+
         let qualified_name = format!("{}.{}", receiver.type_name, fn_name);
         let package_qualified_name = Symbol::from_parts(receiver.package_id, &qualified_name);
         let is_instance_method = fn_params.first().is_some_and(|p| {
@@ -431,6 +434,7 @@ impl Declarer<'_> {
             go_hints,
             superseded_by: extract_go_superseded_by(fn_attrs),
         };
+
         if is_instance_method {
             self.declare_instance_method(store, receiver, &method_key, *fn_name_span, method);
             return None;
@@ -561,6 +565,7 @@ impl Declarer<'_> {
             return_annotation,
             method_span,
         );
+
         let fn_ty = fn_ty.unwrap_forall().clone();
 
         let self_receiver_span = method_params.first().and_then(|p| match &p.pattern {
@@ -569,6 +574,7 @@ impl Declarer<'_> {
             } if identifier == "self" => Some(*span),
             _ => None,
         });
+
         if let Some(self_span) = self_receiver_span {
             self_receiver_spans.push(self_span);
         }
@@ -729,6 +735,7 @@ impl Declarer<'_> {
                     .and_then(|parent_id| self.detect_interface_cycle(store, parent_id, walk))
             })
         });
+
         walk.leave();
         cycle
     }

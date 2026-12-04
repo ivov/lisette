@@ -109,12 +109,14 @@ impl InferCtx<'_> {
             spread,
             span,
         } = literal;
+
         let ResolvedVariant {
             fields: variant_fields,
             substitutions: map,
             ty: enum_ty,
             via_alias,
         } = target;
+
         let store = self.store;
         let resolved_enum = enum_ty.resolve_in(&self.env);
         if let Type::Nominal { id, .. } = &resolved_enum {

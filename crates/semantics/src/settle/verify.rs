@@ -35,6 +35,7 @@ pub(super) fn verify_frozen_program(
             .collect(),
         sink,
     };
+
     for package in store.packages().values() {
         for file in package.files.values().filter(|file| !file.is_d_lis()) {
             for item in &file.items {
@@ -92,6 +93,7 @@ impl Verifier<'_> {
             } => (*span, self.member_definition_span(resolution)),
             _ => return,
         };
+
         let Some(definition_span) = definition_span else {
             return;
         };

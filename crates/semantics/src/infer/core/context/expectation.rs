@@ -71,6 +71,7 @@ impl Expectation {
                     .to_string()
             }
         };
+
         Some(help)
     }
 
@@ -113,8 +114,10 @@ fn ordinal(n: usize) -> String {
                 (_, 3) => "rd",
                 _ => "th",
             };
+
             return format!("{n}{suffix}");
         }
     };
+
     word.to_string()
 }

@@ -25,6 +25,7 @@ impl InferCtx<'_> {
                 expected_ty: bool_ty.clone(),
                 write_context: None,
             };
+
             self.with_expectation(expectation, |s| s.unify(&bool_ty, &cond_ty, &span));
         }
         inferred
@@ -54,6 +55,7 @@ impl InferCtx<'_> {
             Expression::Continue { .. } => "continue",
             _ => return,
         };
+
         self.sink
             .push(diagnostics::infer::control_flow_in_expression(
                 keyword,
@@ -114,6 +116,7 @@ impl InferCtx<'_> {
         } else {
             self.infer_expression_at(*expression, &defer_ty, Nesting::Value)
         };
+
         self.check_deferred_never(&new_expression);
 
         if let Some(propagate_span) = Self::find_propagate(&new_expression) {

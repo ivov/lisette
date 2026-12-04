@@ -13,6 +13,7 @@ pub(crate) fn check_expression(expression: &Expression, state: &FileVisitState) 
         }),
         _ => None,
     };
+
     if let Some((codepoint, name, is_bidi)) = found {
         state.sink.push(diagnostics::lint::invisible_in_string(
             span, codepoint, name, is_bidi,

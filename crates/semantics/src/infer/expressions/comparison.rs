@@ -43,6 +43,7 @@ impl InferCtx<'_> {
             &collect,
             &collect,
         );
+
         if remaining.is_some() {
             return Vec::new();
         }
@@ -173,6 +174,7 @@ impl InferCtx<'_> {
             ),
             _ => return false,
         };
+
         let sub_map = generics
             .iter()
             .map(|g| g.name.clone())

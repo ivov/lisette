@@ -264,6 +264,7 @@ pub(in crate::declare) fn canonical_type(
     } else {
         alias_reference(qualified_name, generics)
     };
+
     forall_over_generics(generics, canonical_ty)
 }
 
@@ -304,6 +305,7 @@ fn alias_body_reaches<'s>(
                 }) => alias_body_reaches(store, target, alias_id, walk),
                 _ => false,
             };
+
             walk.leave();
             if reaches {
                 return true;

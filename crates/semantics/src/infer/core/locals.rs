@@ -86,6 +86,7 @@ impl InferCtx<'_> {
             },
             None,
         );
+
         *binding = Some(id);
         self.scopes
             .current_mut()
