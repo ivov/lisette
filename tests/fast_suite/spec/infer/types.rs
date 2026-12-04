@@ -1976,6 +1976,24 @@ fn main() {
 }
 
 #[test]
+fn one_letter_type_in_impl_target_resolves_to_declared_type() {
+    infer(
+        r#"
+struct P { x: int }
+struct Box<T> { x: T }
+impl Box<P> {
+  fn get(self) -> P { self.x }
+}
+fn main() {
+  let b = Box { x: P { x: 1 } }
+  let _ = b.get().x
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
 fn generic_impl_satisfies_generic_interface_for_matching_instantiation() {
     infer(
         r#"

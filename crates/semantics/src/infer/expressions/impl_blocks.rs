@@ -23,7 +23,7 @@ impl InferCtx<'_> {
                 .convert_generic_bounds(store, &mut generics, &span);
 
             this.declarer()
-                .recover_undeclared_impl_type_parameters(&annotation);
+                .recover_undeclared_impl_type_parameters(store, &annotation);
             let impl_ty = this
                 .declarer()
                 .convert_receiver_to_type(store, &annotation, &span);

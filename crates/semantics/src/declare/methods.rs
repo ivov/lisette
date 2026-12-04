@@ -262,7 +262,7 @@ impl Declarer<'_> {
         self.convert_generic_bounds(&*store, generics, span);
         let impl_bounds = resolved_generic_bounds(generics);
 
-        self.recover_undeclared_impl_type_parameters(annotation);
+        self.recover_undeclared_impl_type_parameters(&*store, annotation);
         self.reject_writable_impl_target(annotation);
         let receiver_ty = self
             .convert_receiver_to_type(&*store, annotation, span)

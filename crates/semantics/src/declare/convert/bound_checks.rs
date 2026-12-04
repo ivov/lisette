@@ -10,7 +10,11 @@ use syntax::program::DefinitionBody;
 use syntax::types::Type;
 
 impl Declarer<'_> {
-    pub(crate) fn recover_undeclared_impl_type_parameters(&mut self, annotation: &Annotation) {
+    pub(crate) fn recover_undeclared_impl_type_parameters(
+        &mut self,
+        store: &Store,
+        annotation: &Annotation,
+    ) {
         let Annotation::Constructor {
             name: receiver_name,
             params,
@@ -37,6 +41,7 @@ impl Declarer<'_> {
                     && name.len() == 1
                     && name.chars().next().is_some_and(|c| c.is_uppercase())
                     && !self.scopes.has_type_param(name)
+                    && self.resolve_type_name(store, name).is_none()
                 {
                     Some((name.to_string(), *param_span))
                 } else {
