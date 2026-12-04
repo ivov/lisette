@@ -3,13 +3,12 @@ use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::task::EnvResolve;
 use crate::task::scopes::{RecoverBlockContext, TryBlockContext, TryCarrier, TryUsage};
 use syntax::ast::{Expression, Span};
-use syntax::program::ValueUseKey;
+use syntax::program::{ValueUseKey, prelude_constructor};
 use syntax::types::{ErrorReported, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::position::Position;
 use crate::infer::core::unify::UnifyError;
-use crate::infer::rules::always_fails;
 
 struct TryBlockTypes {
     ok: Type,
@@ -423,4 +422,26 @@ impl InferCtx<'_> {
             this.infer_block_items(items, Position::Value(&ok_ty))
         })
     }
+
+    pub(super) fn check_failure_propagation_in_subexpression(
+        &mut self,
+        inner: &Expression,
+        span: Span,
+    ) {
+        if always_fails(inner) {
+            self.sink
+                .push(diagnostics::infer::failure_propagation_in_expression(span));
+        }
+    }
+}
+
+fn always_fails(expression: &Expression) -> bool {
+    let constructor = match expression {
+        Expression::Call { expression, .. } => expression.as_ref(),
+        expression => expression,
+    };
+    matches!(
+        prelude_constructor(constructor),
+        Some(("prelude.Option", "None") | ("prelude.Result", "Err"))
+    )
 }

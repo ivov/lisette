@@ -1,12 +1,13 @@
 use syntax::ast::{Expression, UnaryOperator};
-use syntax::program::{DotAccessResolution, is_go_import};
+use syntax::program::{
+    DefinitionBody, DotAccessResolution, SlotOrigin, ValueKind, go_boundary_converts_container,
+    is_go_import,
+};
 use syntax::types::{CompoundKind, Type};
 
 use crate::infer::core::context::InferCtx;
+use crate::model::store::Store;
 use crate::task::EnvResolve;
-use crate::types::go_slot::{
-    converted_go_field, converts_at_go_boundary, is_converted_go_variable,
-};
 
 pub(crate) enum GoSlotKind {
     Field,
@@ -287,4 +288,37 @@ impl InferCtx<'_> {
         let name = owner.unwrap_parens().get_var_name()?;
         Some(self.scopes.lookup_value(&name)?.resolve_in(&self.env))
     }
+}
+
+fn converts_at_go_boundary(store: &Store, declared: &Type) -> bool {
+    go_boundary_converts_container(declared, SlotOrigin::GoField, |id| store.get_definition(id))
+}
+
+fn converted_go_field<'a>(store: &'a Store, owner: &str, field: &str) -> Option<&'a Type> {
+    if !is_go_import(owner) {
+        return None;
+    }
+    store
+        .fields_of(owner)?
+        .iter()
+        .find(|candidate| candidate.name == field)
+        .map(|candidate| &candidate.ty)
+        .filter(|declared| converts_at_go_boundary(store, declared))
+}
+
+fn is_converted_go_variable(store: &Store, qualified_name: &str) -> bool {
+    if !is_go_import(qualified_name) {
+        return false;
+    }
+    store
+        .get_definition(qualified_name)
+        .is_some_and(|definition| {
+            matches!(
+                definition.body,
+                DefinitionBody::Value {
+                    kind: ValueKind::Variable,
+                    ..
+                }
+            ) && converts_at_go_boundary(store, &definition.ty)
+        })
 }
