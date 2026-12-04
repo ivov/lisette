@@ -3801,3 +3801,22 @@ fn literal_at_start_of_operator_chain_adapts_to_named_operand() {
     )
     .assert_no_errors();
 }
+
+#[test]
+fn full_range_is_not_an_expression() {
+    let errors = checker_errors("fn main() {\n  let r = ..\n  let _ = r\n}\n", &[]);
+    assert!(
+        has_code(&errors, "infer.range_full_not_expression"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn int_divided_by_alias_of_narrower_type_is_rejected() {
+    let source = "type Small = int8\n\nfn main() {\n  let n: int = 7\n  let c: Small = 2\n  let _ = n / c\n}\n";
+    let errors = checker_errors(source, &[]);
+    assert!(
+        has_code(&errors, "infer.invalid_division_order"),
+        "{errors:?}"
+    );
+}

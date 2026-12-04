@@ -1,3 +1,5 @@
+use crate::_harness::infer::checker_errors;
+use crate::_harness::infer::has_code;
 use crate::assert_infer_error_snapshot;
 use crate::spec::infer::*;
 
@@ -1685,4 +1687,13 @@ fn main() {
     )
     .assert_resolve_code_once("name_not_found")
     .assert_infer_code_once("try_block_mixed_carriers");
+}
+
+#[test]
+fn try_in_constant_initializer_is_outside_a_function() {
+    let errors = checker_errors("const C: int = Some(1)?\n\nfn main() {}\n", &[]);
+    assert!(
+        has_code(&errors, "infer.try_outside_function"),
+        "{errors:?}"
+    );
 }

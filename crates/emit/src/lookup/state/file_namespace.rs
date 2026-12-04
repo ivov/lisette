@@ -77,8 +77,7 @@ impl FileNamespace {
     }
 
     pub(crate) fn finish(self) -> (Vec<OutputImport>, Vec<LisetteDiagnostic>) {
-        let (imports, mut diagnostics) = self.imports.finish(&self.requirements);
-        diagnostics.extend(self.rejections.into_diagnostics());
-        (imports, diagnostics)
+        let imports = self.imports.finish(&self.requirements);
+        (imports, self.rejections.into_diagnostics())
     }
 }

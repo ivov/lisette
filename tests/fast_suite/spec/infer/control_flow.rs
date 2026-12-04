@@ -1,4 +1,5 @@
 use crate::_harness::infer::checker_errors;
+use crate::_harness::infer::has_code;
 use crate::spec::infer::*;
 
 #[test]
@@ -3627,4 +3628,62 @@ fn types_holding_never_in_native_calls_allowed() {
         "#,
     )
     .assert_no_errors();
+}
+
+#[test]
+fn return_in_constant_initializer_is_outside_a_function() {
+    let errors = checker_errors("const C: int = return 1\n\nfn main() {}\n", &[]);
+    assert!(
+        has_code(&errors, "infer.return_outside_function"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn match_on_unknown_is_rejected() {
+    let source = "fn main() {\n  let u: Unknown = 1\n  let _ = match u {\n    _ => 1,\n  }\n}\n";
+    let errors = checker_errors(source, &[]);
+    assert!(
+        has_code(&errors, "infer.cannot_match_on_unknown"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn select_receive_arm_with_some_as_binding_is_rejected() {
+    let source = r#"
+fn main() {
+  let ch = Channel.new<int>()
+  select {
+    let Some(v) as w = ch.receive() => { let _ = v; let _ = w },
+    _ => {},
+  }
+}
+"#;
+    let errors = checker_errors(source, &[]);
+    assert!(
+        has_code(&errors, "infer.select_some_as_not_supported"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn select_match_arm_with_some_as_binding_is_rejected() {
+    let source = r#"
+fn main() {
+  let ch = Channel.new<int>()
+  select {
+    match ch.receive() {
+      Some(v) as w => { let _ = v; let _ = w },
+      None => {},
+    },
+    _ => {},
+  }
+}
+"#;
+    let errors = checker_errors(source, &[]);
+    assert!(
+        has_code(&errors, "infer.select_some_as_not_supported"),
+        "{errors:?}"
+    );
 }

@@ -1,5 +1,4 @@
 use crate::LisetteDiagnostic;
-use crate::pattern;
 use syntax::ast::Span;
 
 pub fn go_name_collision(
@@ -74,33 +73,5 @@ pub fn reserved_go_qualifier(name: &str, span: &Span) -> LisetteDiagnostic {
             "Rename the type. `{}` is the qualifier of a Go package that generated \
              code may import implicitly.",
             name
-        ))
-}
-
-pub fn go_import_collision(
-    alias: &str,
-    first: &str,
-    second: &str,
-    rest: &[&str],
-) -> LisetteDiagnostic {
-    let mut sorted = vec![first, second];
-    sorted.extend_from_slice(rest);
-    sorted.sort();
-
-    let packages: Vec<String> = sorted.iter().map(|p| format!("`go:{}`", p)).collect();
-    let suggestion_target = sorted[sorted.len() - 1];
-
-    LisetteDiagnostic::error("Go import collision")
-        .with_emit_code("go_import_collision")
-        .with_help(format!(
-            "Add an alias to at least one of {} in your source: \
-             `import my_{} \"go:{}\"`. \
-             Otherwise they {} default to `{}` in generated code. \
-             One of these may have been pulled in transitively by a typedef.",
-            pattern::join_and(&packages),
-            alias,
-            suggestion_target,
-            if packages.len() == 2 { "both" } else { "all" },
-            alias,
         ))
 }

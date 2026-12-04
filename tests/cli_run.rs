@@ -5777,3 +5777,33 @@ fn member_of_missing_package_reports_only_the_missing_package() {
 fn member_of_missing_package_beside_three_packages_reports_only_the_missing_package() {
     assert_only_missing_package(&check_member_of_missing_package(&["aa", "bb", "cc"]));
 }
+
+#[test]
+fn check_warns_about_a_package_that_nothing_imports() {
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let project = scratch.path().join("proj");
+    fs::create_dir_all(project.join("src/orphan")).unwrap();
+    fs::write(
+        project.join("lisette.toml"),
+        "[project]\nname = \"orphancheck\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(project.join("src/main.lis"), "fn main() {}\n").unwrap();
+    fs::write(
+        project.join("src/orphan/orphan.lis"),
+        "pub fn ping() -> int { 1 }\n",
+    )
+    .unwrap();
+
+    let output = lis(&project, "check");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.status.success(), "{combined}");
+    assert!(
+        combined.contains("resolve.unreachable_package"),
+        "{combined}"
+    );
+}

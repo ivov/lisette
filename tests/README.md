@@ -40,7 +40,7 @@ These tests check Lis-emitted Go via the Go toolchain: `go build`, `go vet`, `go
 
 - `go_emit` checks that the Go of the `fast_suite` programs builds and passes its tests. It also checks generated programs with type conversions, e.g. a struct where Go expects an `error`. A program with no test, or one that cannot run, only needs to type-check.
 - `go_equivalents` checks equivalent copies of the emit snapshot programs, e.g. with extra parens or type aliases.
-- `go_rejections` checks with `go/types` that `lis check` rejects exactly the programs that Go rejects, for small programs about constants, operators, interfaces and embedded types. When `lis check` rejects a program, Go checks a Go version of the same program.
+- `go_rejections` checks with `go/types` that `lis check` rejects exactly the programs that Go rejects, for small programs about constants, operators, interfaces, embedded types, generic bounds and conversions. When `lis check` rejects a program, Go checks a Go version of the same program.
 
 `fuzz_`
 
@@ -53,4 +53,4 @@ These tests change programs at random for a fixed time.
 The `go_` and `fuzz_` tests use lists of program names, one per line, with a `#` note.
 
 - `go_emit/typecheck_only.txt` lists emit snapshot programs that cannot run, e.g. programs that block forever. `go_emit` only type-checks them, and `fuzz_emit` does not use them.
-- Each `failing*.txt` lists programs that fail because of an open bug. When you fix the bug, delete them, or the test fails.
+- Each `failing*.txt` lists programs that fail because of an open bug. When you fix the bug, delete them, or the test fails. In `go_rejections`, a note can also name a Lisette rule that rejects a program that Go accepts.

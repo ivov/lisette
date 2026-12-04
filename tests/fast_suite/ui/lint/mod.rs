@@ -13538,6 +13538,31 @@ pub fn test(opt: Option<int>) {
 }
 
 #[test]
+fn redundant_let_assert() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        "import \"util\"\n\nfn main() {\n  let _ = util.value()\n}\n",
+    );
+    fs.add_file("util", "util.lis", "pub fn value() -> int { 1 }\n");
+    fs.add_file(
+        "util",
+        "util.test.lis",
+        "#[test]\nfn checks() {\n  let assert n = value()\n  assert n == 1\n}\n",
+    );
+    let result = compile_check(fs);
+    assert!(
+        result
+            .lints()
+            .iter()
+            .any(|d| d.code_str() == Some("lint.redundant_let_assert")),
+        "{:?}",
+        result.lints()
+    );
+}
+
+#[test]
 fn enum_variant_used_in_while_let_pattern() {
     assert_no_lint_warnings!(
         r#"

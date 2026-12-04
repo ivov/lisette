@@ -4,10 +4,14 @@
 #[allow(dead_code, unused_imports)]
 mod _harness;
 
+#[path = "go_rejections/bounds.rs"]
+mod bounds;
 #[path = "go_rejections/constant_contexts.rs"]
 mod constant_contexts;
 #[path = "go_rejections/constants.rs"]
 mod constants;
+#[path = "go_rejections/conversions.rs"]
+mod conversions;
 #[path = "go_rejections/embedded_types/mod.rs"]
 mod embedded_types;
 #[path = "go_rejections/interfaces.rs"]
@@ -250,4 +254,14 @@ fn operators_match_go() {
 #[test]
 fn interfaces_match_go() {
     run_family(&interfaces::FAMILY, interfaces::cases);
+}
+
+#[test]
+fn bounds_match_go() {
+    run_family(&bounds::FAMILY, bounds::cases);
+}
+
+#[test]
+fn conversions_match_go() {
+    run_family(&conversions::FAMILY, conversions::cases);
 }

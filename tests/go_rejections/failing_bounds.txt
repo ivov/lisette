@@ -1,0 +1,11 @@
+# Case ids of the bounds family where Lisette and Go disagree, one per line, with an optional `#` note.
+# The test fails when a listed case passes, so remove each id that a fix closes.
+ARI/Comparable/receiver # checker/bug-alias-of-ref-in-impl-target.md
+E/Comparable/receiver # checker/bug-one-letter-type-in-impl-target.md
+I/Comparable/receiver # checker/bug-one-letter-type-in-impl-target.md
+I/I/receiver # checker/bug-one-letter-type-in-impl-target.md
+N/Comparable/receiver # checker/bug-one-letter-type-in-impl-target.md
+N/Ordered/receiver # checker/bug-one-letter-type-in-impl-target.md
+P/Comparable/receiver # checker/bug-one-letter-type-in-impl-target.md
+S/Comparable/receiver # checker/bug-one-letter-type-in-impl-target.md
+S/I/receiver # checker/bug-one-letter-type-in-impl-target.md

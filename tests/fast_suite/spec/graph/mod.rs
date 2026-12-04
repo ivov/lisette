@@ -776,6 +776,224 @@ fn graph_import_of_entry_package_is_rejected() {
     assert!(has_diagnostic_code(&sink, "resolve.cannot_import_entry"));
 }
 
+fn graph_sink(
+    fs: &MockFileSystem,
+    locator: &deps::TypedefLocator,
+    scope: &AnalysisScope,
+) -> LocalSink {
+    let mut store = Store::new();
+    let sink = LocalSink::new();
+    let _result = build_package_graph(
+        &mut store,
+        roots("main"),
+        graph_options(fs, &sink, locator, scope),
+    );
+    sink
+}
+
+fn remote_locator(module: &str, project_root: Option<&Path>) -> deps::TypedefLocator {
+    let mut go_deps = BTreeMap::new();
+    go_deps.insert(
+        module.to_string(),
+        deps::GoDependency::Remote {
+            version: "v1.0.0".to_string(),
+            via: None,
+        },
+    );
+    deps::TypedefLocator::new(
+        go_deps,
+        project_root.map(Path::to_path_buf),
+        stdlib::Target::host(),
+    )
+}
+
+#[test]
+fn graph_empty_go_import_path_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file("main", "main.lis", r#"import "go:""#);
+
+    let sink = graph_sink(&fs, &default_resolver(), &PROJECT_SCOPE);
+
+    assert!(has_diagnostic_code(&sink, "resolve.empty_import_path"));
+}
+
+#[test]
+fn graph_invalid_go_package_path_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file("main", "main.lis", r#"import "go:example.com/../a""#);
+
+    let sink = graph_sink(&fs, &default_resolver(), &PROJECT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.invalid_go_package_path"
+    ));
+}
+
+#[test]
+fn graph_dependency_table_in_project_file_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        "main",
+        "main.lis",
+        "// [dependencies.go]\n// \"example.com/lib\" = \"v1.0.0\"\n\nfn main() {}\n",
+    );
+
+    let sink = graph_sink(&fs, &default_resolver(), &PROJECT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.dependency_table_in_project"
+    ));
+}
+
+#[test]
+fn graph_second_dependency_table_in_script_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        "main",
+        "main.lis",
+        "// [dependencies.go]\n// \"example.com/a\" = \"v1.0.0\"\n\n// [dependencies.go]\n// \"example.com/b\" = \"v1.0.0\"\n\nfn main() {}\n",
+    );
+
+    let sink = graph_sink(&fs, &default_resolver(), &SCRIPT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.duplicate_dependency_table"
+    ));
+}
+
+#[test]
+fn graph_malformed_dependency_table_in_script_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        "main",
+        "main.lis",
+        "// [dependencies.go]\n// \"example.com/a\" = \n\nfn main() {}\n",
+    );
+
+    let sink = graph_sink(&fs, &default_resolver(), &SCRIPT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.invalid_dependency_table"
+    ));
+}
+
+#[test]
+fn graph_project_import_of_external_tests_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file("main", "main.lis", "import \"tests\"\n\nfn main() {}\n");
+    fs.add_file("tests", "math.test.lis", "#[test]\nfn t() {}\n");
+
+    let sink = graph_sink(&fs, &default_resolver(), &PROJECT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.cannot_import_external_tests"
+    ));
+}
+
+#[test]
+fn graph_non_test_file_under_external_tests_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file("main", "main.lis", "fn main() {}\n");
+    fs.add_file("tests", "helper.lis", "pub fn shared() {}\n");
+    let mut store = Store::new();
+    let sink = LocalSink::new();
+    let _result = build_package_graph(
+        &mut store,
+        Roots {
+            primary: vec!["main".into()],
+            additional: vec!["tests".into()],
+        },
+        graph_options(&fs, &sink, &default_resolver(), &PROJECT_SCOPE),
+    );
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.non_test_file_under_tests"
+    ));
+}
+
+#[test]
+fn graph_internal_package_of_declared_module_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        "main",
+        "main.lis",
+        r#"import "go:example.com/lib/internal/core""#,
+    );
+
+    let sink = graph_sink(
+        &fs,
+        &remote_locator("example.com/lib", None),
+        &PROJECT_SCOPE,
+    );
+
+    assert!(has_diagnostic_code(&sink, "resolve.internal_go_package"));
+}
+
+#[test]
+fn graph_stdlib_package_missing_on_target_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file("main", "main.lis", r#"import "go:log/syslog""#);
+    let locator = deps::TypedefLocator::new(
+        BTreeMap::new(),
+        None,
+        stdlib::Target::new("windows", "amd64"),
+    );
+
+    let sink = graph_sink(&fs, &locator, &PROJECT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.go_stdlib_unavailable_on_target"
+    ));
+}
+
+#[test]
+fn script_go_dependency_of_declared_module_is_undeclared() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache_dir = host_module_cache_dir(tmp.path(), "example.com/lib@v1.0.0");
+    fs::create_dir_all(&cache_dir).unwrap();
+    fs::write(
+        cache_dir.join("lib.d.lis"),
+        "import \"go:example.com/other\"\n\npub fn Make() -> other.Thing\n",
+    )
+    .unwrap();
+    let fs = MockFileSystem::new();
+    let source = "import \"go:example.com/lib\"\n\nfn main() {\n  let _ = lib.Make()\n}\n";
+
+    let output = semantics::analyze(semantics::AnalyzeInput {
+        cancellation: Default::default(),
+        load_siblings: false,
+        scope: SCRIPT_SCOPE,
+        loader: &fs,
+        entry: Some(semantics::EntryFile::new(
+            source.to_string(),
+            "main.lis".to_string(),
+            "main.lis".to_string(),
+        )),
+        compile_phase: semantics::CompilePhase::Check,
+        project_kind: semantics::ProjectKind::Binary,
+        locator: &remote_locator("example.com/lib", Some(tmp.path())),
+        go_module: "",
+        disable_cache: true,
+        recover_target: semantics::RecoverTarget::None,
+    });
+
+    assert!(
+        output
+            .errors()
+            .iter()
+            .any(|e| e.code_str() == Some("resolve.script_transitive_go_dependency")),
+        "{:?}",
+        output.errors()
+    );
+}
+
 #[test]
 fn graph_declared_dep_missing_typedef() {
     use BTreeMap;

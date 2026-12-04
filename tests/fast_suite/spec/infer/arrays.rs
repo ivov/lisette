@@ -908,18 +908,6 @@ fn generic_enum_may_mark_a_payload_less_variant() {
 }
 
 #[test]
-fn default_variant_in_typedef_is_rejected() {
-    infer_with_go_typedefs(
-        "import \"go:example.com/gen\"\nfn f() { let _ = gen.Mode.Fast }\n",
-        &[(
-            "go:example.com/gen",
-            "pub enum Mode { #[default] Fast, Slow }\n",
-        )],
-    )
-    .assert_error_contains("#[default]` in a typedef");
-}
-
-#[test]
 fn array_size_from_let_shadowing_local_const_is_not_a_constant() {
     infer(
         r#"

@@ -13792,3 +13792,36 @@ fn main() {
     )
     .assert_resolve_code_once("self_type_not_supported");
 }
+
+#[test]
+fn default_variant_in_typedef_is_reported() {
+    let typedef = r#"
+pub enum Mode {
+  #[default]
+  Fast,
+  Slow,
+}
+
+pub fn Current() -> Mode
+"#;
+    let source = "import \"go:example.com/pick\"\nfn main() { let _ = pick.Current() }\n";
+    let errors = checker_errors(source, &[("go:example.com/pick", typedef)]);
+    assert!(
+        has_code(&errors, "attribute.default_variant_in_typedef"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn invalid_go_type_recipe_is_reported() {
+    let typedef = r#"
+#[go(collapsed_type_params, "!!")]
+pub fn Bad<T>(t: T) -> int
+"#;
+    let source = "import \"go:example.com/pick\"\nfn main() { let _ = pick.Bad(1) }\n";
+    let errors = checker_errors(source, &[("go:example.com/pick", typedef)]);
+    assert!(
+        has_code(&errors, "attribute.invalid_go_type_recipe"),
+        "{errors:?}"
+    );
+}
