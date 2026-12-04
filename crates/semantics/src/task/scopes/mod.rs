@@ -1,6 +1,7 @@
 use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::mem;
+use std::sync::Arc;
 use syntax::ast::{BindingId, Span};
 use syntax::collections::FlatMap;
 use syntax::types::Type;
@@ -231,7 +232,7 @@ impl Scope {
 
 #[derive(Clone)]
 pub(crate) struct Scopes {
-    stack: Vec<Scope>,
+    stack: Vec<Arc<Scope>>,
 }
 
 impl Default for Scopes {
@@ -243,7 +244,7 @@ impl Default for Scopes {
 impl Scopes {
     pub(super) fn new() -> Self {
         Scopes {
-            stack: vec![Scope::new()],
+            stack: vec![Arc::new(Scope::new())],
         }
     }
 
@@ -252,13 +253,15 @@ impl Scopes {
     }
 
     pub(crate) fn current_mut(&mut self) -> &mut Scope {
-        self.stack
-            .last_mut()
-            .expect("scope stack must not be empty")
+        Arc::make_mut(
+            self.stack
+                .last_mut()
+                .expect("scope stack must not be empty"),
+        )
     }
 
     pub(crate) fn push(&mut self) {
-        self.stack.push(Scope::new());
+        self.stack.push(Arc::new(Scope::new()));
     }
 
     pub(crate) fn pop(&mut self) {
@@ -449,12 +452,10 @@ impl Scopes {
     }
 
     pub(crate) fn record_map_key_obligation(&mut self, check: MapKeyObligation) {
-        if let Some(body) = self
-            .stack
-            .iter_mut()
-            .rev()
-            .find_map(|scope| scope.function.as_mut()?.body_mut())
-        {
+        if let Some(body) = self.stack.iter_mut().rev().find_map(|scope| {
+            scope.fn_return_type()?;
+            Arc::make_mut(scope).function.as_mut()?.body_mut()
+        }) {
             body.map_key_obligations.push(check);
         }
     }
@@ -487,12 +488,14 @@ impl Scopes {
 
     pub(crate) fn lookup_try_block_context_mut(&mut self) -> Option<&mut TryBlockContext> {
         let start = self.propagation_scope_start();
-        self.stack[start..].iter_mut().rev().find_map(|scope| {
-            match &mut scope.propagation_context {
-                PropagationContext::Try(context) => Some(context),
-                PropagationContext::None | PropagationContext::Recover(_) => None,
-            }
-        })
+        let scope = self.stack[start..]
+            .iter_mut()
+            .rev()
+            .find(|scope| matches!(scope.propagation_context, PropagationContext::Try(_)))?;
+        match &mut Arc::make_mut(scope).propagation_context {
+            PropagationContext::Try(context) => Some(context),
+            PropagationContext::None | PropagationContext::Recover(_) => None,
+        }
     }
 
     pub(crate) fn lookup_recover_block_context(&self) -> Option<&RecoverBlockContext> {
