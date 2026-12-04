@@ -56,7 +56,7 @@ fn literal_const_value(expression: &Expression) -> Option<ConstantValue> {
 }
 
 fn literal_type(expression: &Expression) -> Option<Type> {
-    match expression {
+    match expression.unwrap_parens() {
         Expression::Literal { literal, .. } => match literal {
             Literal::Integer { .. } => Some(Type::int()),
             Literal::Float { .. } => Some(Type::Simple(SimpleKind::Float64)),

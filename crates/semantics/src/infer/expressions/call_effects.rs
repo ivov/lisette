@@ -582,6 +582,7 @@ impl InferCtx<'_> {
         callee: &Expression,
         parameters: &[FunctionParameter],
     ) -> Option<usize> {
+        let callee = callee.unwrap_parens();
         if !matches!(
             call_kind,
             CallKind::NativeMethod(NativeTypeKind::String)

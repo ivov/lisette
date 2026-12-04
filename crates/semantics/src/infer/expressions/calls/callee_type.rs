@@ -38,7 +38,7 @@ fn receiver_inferred_prefix_count(body: &Type, vars: &[EcoString]) -> usize {
 
 impl InferCtx<'_> {
     pub(super) fn type_param_names_of(&self, expression: &Expression) -> Vec<String> {
-        if let Expression::Identifier { value, .. } = expression
+        if let Expression::Identifier { value, .. } = expression.unwrap_parens()
             && let Some(ty) = self.scopes.lookup_value(value)
         {
             return match ty {
@@ -62,6 +62,7 @@ impl InferCtx<'_> {
 
     pub(super) fn declared_callee_type(&self, expression: &Expression) -> Type {
         let store = self.store;
+        let expression = expression.unwrap_parens();
         match expression {
             Expression::Identifier { value, .. } => self
                 .lookup_type(store, value)
@@ -110,6 +111,7 @@ impl InferCtx<'_> {
         callee_expression: &Expression,
         span: &Span,
     ) -> (Type, CallTypeArguments) {
+        let callee_expression = callee_expression.unwrap_parens();
         let store = self.store;
         let Type::Forall { vars, body } = forall_ty else {
             if !type_args.is_empty() && !forall_ty.resolve_in(&self.env).is_error() {
@@ -340,7 +342,7 @@ impl InferCtx<'_> {
         if bounds.is_empty() {
             return;
         }
-        let signature = self.declared_callee_type(callee.unwrap_parens());
+        let signature = self.declared_callee_type(callee);
         for bound in bounds {
             let resolved_ty = bound.generic.resolve_in(&self.env);
             let span = args

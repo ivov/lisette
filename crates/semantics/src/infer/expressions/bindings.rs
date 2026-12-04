@@ -258,7 +258,7 @@ impl InferCtx<'_> {
 
     fn infer_let_value(&mut self, value: Expression, ty: &Type) -> Expression {
         let checkpoint = self.sink.checkpoint();
-        let whole_value_is_name = value.as_dotted_path().is_some();
+        let whole_value_is_name = value.unwrap_parens().as_dotted_path().is_some();
         let new_value = self.with_whole_let_value(whole_value_is_name, |state| {
             state.with_value_context(|state| state.infer_expression_at(value, ty, Nesting::Value))
         });
@@ -362,7 +362,7 @@ fn never_let_exit(value: &Expression) -> Option<(NeverLetExit, Span)> {
             span,
             ..
         } => {
-            let name = match callee.as_ref() {
+            let name = match callee.unwrap_parens() {
                 Expression::Identifier { value, .. } => Some(value.to_string()),
                 _ => None,
             };

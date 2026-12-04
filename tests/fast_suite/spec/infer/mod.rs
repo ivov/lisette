@@ -14,6 +14,7 @@ mod expressions;
 mod functions;
 mod names;
 mod opaque_handle;
+mod parentheses;
 mod places;
 mod poisoning;
 mod post_inference;

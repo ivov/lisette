@@ -436,8 +436,8 @@ impl InferCtx<'_> {
 }
 
 fn always_fails(expression: &Expression) -> bool {
-    let constructor = match expression {
-        Expression::Call { expression, .. } => expression.as_ref(),
+    let constructor = match expression.unwrap_parens() {
+        Expression::Call { expression, .. } => expression.unwrap_parens(),
         expression => expression,
     };
     matches!(

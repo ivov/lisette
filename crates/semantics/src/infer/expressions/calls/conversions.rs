@@ -132,6 +132,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn is_rejected_go_type_builtin(&self, callee: &Expression) -> bool {
+        let callee = callee.unwrap_parens();
         matches!(callee, Expression::Identifier { value, .. } if matches!(value.as_str(), "new" | "make"))
             && callee.get_type().resolve_in(&self.env).is_error()
     }

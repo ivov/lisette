@@ -1872,7 +1872,7 @@ pub enum Expression {
 
 impl Expression {
     pub fn imaginary_coefficient(&self) -> Option<f64> {
-        match self {
+        match self.unwrap_parens() {
             Expression::Literal {
                 literal: Literal::Imaginary(coefficient),
                 ..
@@ -2970,7 +2970,7 @@ impl Expression {
 
     pub fn is_empty_collection(&self) -> bool {
         matches!(
-            self,
+            self.unwrap_parens(),
             Expression::Literal {
                 literal: Literal::Slice(elements),
                 ..
