@@ -1,0 +1,1 @@
+additional_cargo_test_args = ["--package=tests", "--test=fast_suite", "--test=fast_lsp"]

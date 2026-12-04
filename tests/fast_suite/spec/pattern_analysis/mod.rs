@@ -782,6 +782,27 @@ fn test(e: Either<Void, int>) -> int {
 }
 
 #[test]
+fn test_alias_of_never_payload_exhaustive() {
+    let input = r#"
+enum Void {}
+
+type Nothing = Void
+
+enum E {
+  A(int),
+  B(Nothing),
+}
+
+fn test(e: E) -> int {
+  match e {
+    E.A(n) => n,
+  }
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
 fn test_custom_enum_with_never_field() {
     let input = r#"
 enum Command<E> {

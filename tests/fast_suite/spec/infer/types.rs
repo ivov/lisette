@@ -11916,6 +11916,29 @@ fn promoted_field_selector_shadows_promoted_method() {
 }
 
 #[test]
+fn shallowest_field_claiming_go_selector_shadows_promoted_method() {
+    infer(
+        r#"
+    pub struct Deep { pub get_item: string }
+    pub struct Mid { embed Deep }
+    pub struct MethodSide {}
+    impl MethodSide {
+      pub fn getItem(self) -> string { "m" }
+    }
+    struct Outer { pub get_item: string, embed MethodSide, embed Mid }
+    pub interface Getter {
+      fn GetItem() -> string
+    }
+    fn use_it(_g: Getter) {}
+    fn main() {
+      use_it(Outer { get_item: "f", MethodSide: MethodSide {}, Mid: Mid { Deep: Deep { get_item: "d" } } })
+    }
+        "#,
+    )
+    .assert_infer_code("interface_not_implemented");
+}
+
+#[test]
 fn serialized_field_export_shadows_promoted_method() {
     infer(
         r#"
