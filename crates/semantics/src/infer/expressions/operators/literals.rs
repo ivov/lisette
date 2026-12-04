@@ -291,7 +291,7 @@ impl InferCtx<'_> {
         let kind =
             literal_arithmetic_kind(left_operand)?.max(literal_arithmetic_kind(right_operand)?);
         let literal_kind = match kind {
-            LiteralArithmeticKind::Integer => return None,
+            LiteralArithmeticKind::Integer => return self.literal_tree_target().cloned(),
             LiteralArithmeticKind::Float => LiteralKind::Float,
             LiteralArithmeticKind::Imaginary => LiteralKind::Imaginary,
         };
@@ -322,7 +322,9 @@ impl InferCtx<'_> {
             stack.push((op, right, s));
             current = *left;
         }
-        let first = self.with_value_context(|s| s.infer_expression(current, target_ty));
+        let first = self.with_literal_tree_target(target_ty, |s| {
+            s.with_value_context(|s| s.infer_expression(current, target_ty))
+        });
         let mut left = InferredOperand::new(first, target_ty.clone());
         while let Some((op, right, s)) = stack.pop() {
             let result_ty = if stack.is_empty() {
@@ -330,7 +332,9 @@ impl InferCtx<'_> {
             } else {
                 target_ty
             };
-            let right = self.with_value_context(|s| s.infer_expression(*right, target_ty));
+            let right = self.with_literal_tree_target(target_ty, |s| {
+                s.with_value_context(|s| s.infer_expression(*right, target_ty))
+            });
             let right = InferredOperand::new(right, target_ty.clone());
             left = self.finish_binary(op, left, right, result_ty, s);
             if !stack.is_empty() {

@@ -505,6 +505,21 @@ fn constant_expression_does_not_adapt_to_float() {
 }
 
 #[test]
+fn integer_operation_on_right_of_float_literal_adapts_to_float() {
+    infer("{ let x: float64 = 2.5 + 2 * 2; x }").assert_no_errors();
+}
+
+#[test]
+fn integer_operation_in_parentheses_before_float_literal_adapts_to_float() {
+    infer("{ let x: float64 = (2 + 2) + 2.5; x }").assert_no_errors();
+}
+
+#[test]
+fn negated_integer_operation_in_float_literal_chain_adapts_to_float() {
+    infer("{ let x: float32 = 0.5 - -(2 * 3); x }").assert_no_errors();
+}
+
+#[test]
 fn custom_enum_variant_constructor_must_be_qualified() {
     infer(
         r#"{

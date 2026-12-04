@@ -3793,3 +3793,11 @@ fn struct_literal_check_scales_with_field_count() {
         "struct literal check no longer scales approximately linearly"
     );
 }
+
+#[test]
+fn literal_at_start_of_operator_chain_adapts_to_named_operand() {
+    infer(
+        "import \"go:encoding/json\"\n\nfn test(n: json.Number) -> json.Number { \"2\" + n + n }",
+    )
+    .assert_no_errors();
+}

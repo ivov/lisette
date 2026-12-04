@@ -124,6 +124,7 @@ struct TraversalContext {
     dot_access_base: bool,
     in_pattern: bool,
     whole_let_value: bool,
+    literal_tree_target: Option<Type>,
     expectation: Option<Expectation>,
 }
 
@@ -170,6 +171,7 @@ impl<'a> InferCtx<'a> {
                 dot_access_base: false,
                 in_pattern: false,
                 whole_let_value: false,
+                literal_tree_target: None,
                 expectation: None,
             },
             generated_expressions: Cell::new(0),
@@ -329,6 +331,21 @@ impl<'a> InferCtx<'a> {
         let previous = mem::replace(&mut self.traversal.whole_let_value, whole_let_value);
         let result = f(self);
         self.traversal.whole_let_value = previous;
+        result
+    }
+
+    pub(crate) fn literal_tree_target(&self) -> Option<&Type> {
+        self.traversal.literal_tree_target.as_ref()
+    }
+
+    pub(crate) fn with_literal_tree_target<T>(
+        &mut self,
+        target: &Type,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let previous = self.traversal.literal_tree_target.replace(target.clone());
+        let result = f(self);
+        self.traversal.literal_tree_target = previous;
         result
     }
 

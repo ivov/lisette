@@ -211,24 +211,17 @@ impl InferCtx<'_> {
                 stack.push((op, right, s));
                 current = *left;
             }
-            let mut left = if is_numeric_constant_operand(&current) {
-                let (op, right, s) = stack.pop().expect("a chain has an operation");
-                let result_ty = if stack.is_empty() {
-                    expected_ty.clone()
-                } else {
-                    self.new_type_var()
-                };
-                let inferred =
-                    self.infer_single_binary(op, Box::new(current), right, &result_ty, s);
-                if !stack.is_empty() {
-                    self.record_value_use(&inferred, &result_ty, Vec::new());
-                }
-                InferredOperand::new(inferred, result_ty)
+            let (op, right, s) = stack.pop().expect("a chain has an operation");
+            let result_ty = if stack.is_empty() {
+                expected_ty.clone()
             } else {
-                let left_ty = self.new_type_var();
-                let left_inferred = self.infer_expression(current, &left_ty);
-                InferredOperand::new(left_inferred, left_ty)
+                self.new_type_var()
             };
+            let inferred = self.infer_single_binary(op, Box::new(current), right, &result_ty, s);
+            if !stack.is_empty() {
+                self.record_value_use(&inferred, &result_ty, Vec::new());
+            }
+            let mut left = InferredOperand::new(inferred, result_ty);
             while let Some((op, right, s)) = stack.pop() {
                 let result_ty = if stack.is_empty() {
                     expected_ty.clone()
@@ -301,30 +294,29 @@ impl InferCtx<'_> {
         }
 
         let left_literal_kind = operand_literal_kind(operator, &left_operand);
-        let right_literal_kind = operand_literal_kind(operator, &right_operand);
         let is_left_literal = !matches!(left_literal_kind, LiteralKind::None);
-        let is_right_literal = !matches!(right_literal_kind, LiteralKind::None);
+        let is_right_literal = !matches!(
+            operand_literal_kind(operator, &right_operand),
+            LiteralKind::None
+        );
+
+        if !is_left_literal || is_right_literal {
+            let left =
+                self.with_value_context(|s| s.infer_expression(*left_operand, &left_operand_ty));
+            let left = InferredOperand::new(left, left_operand_ty);
+            return self
+                .infer_binary_with_left(operator, left, right_operand, expected_ty, span)
+                .expression;
+        }
 
         let (new_left_operand, new_right_operand) = self.with_value_context(|s| {
-            if is_left_literal && !is_right_literal {
-                let right = s.infer_expression(*right_operand, &right_operand_ty);
-                let right_resolved = right_operand_ty.resolve_in(&s.env);
-                if literal_can_adapt_to(&left_literal_kind, &right_resolved, self.store) {
-                    let _ = s.try_unify(&left_operand_ty, &right_resolved, &span);
-                }
-                let left = s.infer_expression(*left_operand, &left_operand_ty);
-                (left, right)
-            } else {
-                let left = s.infer_expression(*left_operand, &left_operand_ty);
-                let left_resolved = left_operand_ty.resolve_in(&s.env);
-                if is_right_literal
-                    && literal_can_adapt_to(&right_literal_kind, &left_resolved, self.store)
-                {
-                    let _ = s.try_unify(&right_operand_ty, &left_resolved, &span);
-                }
-                let right = s.infer_expression(*right_operand, &right_operand_ty);
-                (left, right)
+            let right = s.infer_expression(*right_operand, &right_operand_ty);
+            let right_resolved = right_operand_ty.resolve_in(&s.env);
+            if literal_can_adapt_to(&left_literal_kind, &right_resolved, self.store) {
+                let _ = s.try_unify(&left_operand_ty, &right_resolved, &span);
             }
+            let left = s.infer_expression(*left_operand, &left_operand_ty);
+            (left, right)
         });
 
         let left = InferredOperand::new(new_left_operand, left_operand_ty);
