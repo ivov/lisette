@@ -1,4 +1,3 @@
-use crate::infer::core::aliasing;
 use crate::infer::core::context::bindings::{BindingMutFacts, LoopElementMutFacts};
 use std::mem;
 
@@ -182,7 +181,8 @@ impl InferCtx<'_> {
                 .get_identifier()
                 .and_then(|name| this.scopes.lookup_binding_id(&name));
             if let Some(binding_id) = element_binding_id {
-                let collection = aliasing::place_root_name(new_iterable.unwrap_parens())
+                let collection = this
+                    .place_root_name(new_iterable.unwrap_parens())
                     .map(|root| root.to_string());
                 this.binding_mut_facts.insert(
                     binding_id,

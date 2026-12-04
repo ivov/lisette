@@ -94,12 +94,13 @@ fn infer_file(
                 .collect();
 
             check_reference_sibling_aliasing(context, &inferred_items);
-            check_map_bracket_reads(context, &inferred_items);
             let FileObligations {
                 branch_obligations,
                 select_exhaustiveness,
                 statement_tails,
+                map_reads,
             } = context.file_obligations.discharge();
+            check_map_bracket_reads(context, map_reads);
             context.check_branch_obligations(branch_obligations);
             context.check_select_exhaustiveness(select_exhaustiveness);
             context.check_statement_tails(statement_tails);

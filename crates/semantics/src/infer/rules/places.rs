@@ -1,111 +1,285 @@
-use syntax::ast::{Expression, UnaryOperator};
+use crate::infer::core::access::{
+    AccessOperation, ConvertedGoSlot, GoSlotKind, ResolvedAccess, Writability,
+};
+use crate::infer::core::aliasing::{PlaceKey, index_key};
+use crate::infer::core::context::file_obligations::MapReadObligation;
+use syntax::EcoString;
+use syntax::ast::{Expression, IdentifierResolution, Span, UnaryOperator};
 use syntax::program::{
     DefinitionBody, DotAccessResolution, SlotOrigin, ValueKind, go_boundary_converts_container,
     is_go_import,
 };
-use syntax::types::{CompoundKind, Type};
+use syntax::types::{CompoundKind, Type, peel_to_range_type};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 
-pub(crate) enum GoSlotKind {
-    Field,
-    Variable,
-}
-
-impl GoSlotKind {
-    pub(crate) fn noun(&self) -> &'static str {
-        match self {
-            Self::Field => "field",
-            Self::Variable => "variable",
-        }
-    }
-}
-
-pub(crate) struct ConvertedGoSlot<'a> {
-    pub(crate) kind: GoSlotKind,
-    pub(crate) name: &'a str,
-}
-
-pub(crate) enum Writability {
-    Writable { binding: Option<String> },
-    ThroughReadOnly { governing: Type },
-    ImmutableBinding { name: String },
-    NotAPlace,
-}
-
-impl Writability {
-    fn through(governing: Type) -> Self {
-        if governing.is_writable() || governing.is_error() {
-            Self::Writable { binding: None }
-        } else {
-            Self::ThroughReadOnly { governing }
-        }
-    }
-
-    pub(crate) fn permits_write(&self) -> bool {
-        matches!(self, Self::Writable { .. })
-    }
-}
-
 impl InferCtx<'_> {
-    pub(crate) fn writable(&self, place: &Expression) -> Writability {
-        match place.unwrap_parens() {
-            Expression::Identifier { value, .. } => {
-                if self.imports.namespace(value).is_some() {
-                    Writability::NotAPlace
-                } else if self.scopes.is_mutable_binding(value) {
-                    Writability::Writable {
-                        binding: Some(value.to_string()),
-                    }
-                } else {
-                    Writability::ImmutableBinding {
-                        name: value.to_string(),
-                    }
-                }
+    pub(crate) fn record_access(&mut self, expression: &Expression, operation: AccessOperation) {
+        if self.accesses.contains_key(&expression.id()) {
+            return;
+        }
+        let access = match expression {
+            Expression::Identifier {
+                value, resolution, ..
+            } => self.binding_access(value, resolution),
+            Expression::DotAccess {
+                expression: owner,
+                member,
+                resolution,
+                ..
+            } if self.resolved_access(owner).is_some() => {
+                self.field_access(owner, member, resolution)
             }
+            Expression::DotAccess { ty, .. } if ty.is_error() => ResolvedAccess::default(),
             Expression::IndexedAccess {
-                expression: base, ..
-            } => match self.indexed_container_type(base) {
-                Some(_)
-                    if self.converted_go_place_type(base).is_some_and(|declared| {
-                        self.store.unaliased(&declared).into_type().is_writable()
-                    }) =>
-                {
-                    Writability::Writable { binding: None }
-                }
-                Some(governing) => Writability::through(governing),
-                None => self.writable(base),
-            },
+                expression: owner,
+                index,
+                span,
+                ..
+            } => self.index_access(owner, index, *span, operation),
             Expression::Unary {
                 operator: UnaryOperator::Deref,
-                expression: base,
+                expression: owner,
                 ..
-            } => Writability::through(self.unaliased_resolved(&base.get_type())),
-            Expression::DotAccess {
-                expression: base, ..
             } => {
-                let base_ty = self.unaliased_resolved(&base.get_type());
-                if base_ty.is_ref() {
-                    Writability::through(self.innermost_ref(base_ty))
-                } else {
-                    self.writable(base)
+                let base = self.access(owner);
+                let owner_ty = self.unaliased_resolved(&owner.get_type());
+                ResolvedAccess {
+                    place: base
+                        .place
+                        .clone()
+                        .map(|place| PlaceKey::Dereference(Box::new(place))),
+                    root: base.root.clone(),
+                    write: Writability::through(owner_ty.clone()),
+                    through_reference: owner_ty.is_ref() || base.through_reference,
+                    ..ResolvedAccess::default()
                 }
             }
-            _ => Writability::NotAPlace,
+            Expression::DotAccess { .. } => ResolvedAccess {
+                borrow_error: Some("expression"),
+                ..ResolvedAccess::default()
+            },
+            _ => return,
+        };
+        self.accesses.insert(expression.id(), access);
+        self.access_order.push(expression.id());
+    }
+
+    fn binding_access(
+        &self,
+        value: &EcoString,
+        resolution: &IdentifierResolution,
+    ) -> ResolvedAccess {
+        let binding = match resolution {
+            IdentifierResolution::Binding(id) => Some(*id),
+            _ => self.scopes.lookup_binding_id(value),
+        };
+        ResolvedAccess {
+            place: match resolution {
+                IdentifierResolution::Binding(id) => Some(PlaceKey::Binding(*id)),
+                IdentifierResolution::Definition { name, .. } => {
+                    self.definition_place(name.as_str())
+                }
+                IdentifierResolution::Method { .. } | IdentifierResolution::Unresolved => None,
+            },
+            root: Some((value.clone(), binding)),
+            write: if self.imports.namespace(value).is_some() {
+                Writability::NotAPlace
+            } else if self.scopes.is_mutable_binding(value) {
+                Writability::Writable {
+                    binding: Some(value.to_string()),
+                }
+            } else {
+                Writability::ImmutableBinding {
+                    name: value.to_string(),
+                }
+            },
+            restriction: self.is_const_var(self.store, value).then_some("constant"),
+            ..ResolvedAccess::default()
         }
     }
 
-    fn indexed_container_type(&self, base: &Expression) -> Option<Type> {
-        let base_ty = self.unaliased_resolved(&base.get_type());
-        match &base_ty {
-            Type::Compound {
-                kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map,
+    fn definition_place(&self, name: &str) -> Option<PlaceKey> {
+        matches!(
+            self.store
+                .get_definition(name)
+                .map(|definition| &definition.body),
+            Some(DefinitionBody::Value {
+                kind: ValueKind::Variable,
                 ..
-            } => Some(base_ty),
+            })
+        )
+        .then(|| PlaceKey::Definition(name.into()))
+    }
+
+    fn field_access(
+        &self,
+        owner: &Expression,
+        member: &EcoString,
+        resolution: &DotAccessResolution,
+    ) -> ResolvedAccess {
+        let base = self.access(owner);
+        let owner_ty = self.unaliased_resolved(&owner.get_type());
+        let declared = self.converted_go_field_type(owner, member, resolution);
+        let restriction = match resolution {
+            DotAccessResolution::PackageMember {
+                definition: Some(id),
+                ..
+            } => self.store.get_definition(id).and_then(|definition| {
+                if definition.is_const() {
+                    Some("constant")
+                } else if definition.is_read_only() {
+                    Some("read-only Go variable")
+                } else {
+                    None
+                }
+            }),
             _ => None,
+        };
+        let converted_slot = match resolution {
+            DotAccessResolution::PackageMember {
+                definition: Some(id),
+                ..
+            } => is_converted_go_variable(self.store, id).then_some(GoSlotKind::Variable),
+            _ => declared.map(|_| GoSlotKind::Field),
         }
+        .map(|kind| ConvertedGoSlot {
+            kind,
+            name: member.clone(),
+        });
+        ResolvedAccess {
+            place: match resolution {
+                DotAccessResolution::PackageMember { definition, .. } => definition
+                    .as_ref()
+                    .and_then(|name| self.definition_place(name.as_str())),
+                DotAccessResolution::EnumVariant { .. }
+                | DotAccessResolution::StaticMethod { .. }
+                | DotAccessResolution::InstanceMethodValue { .. } => None,
+                _ => base
+                    .place
+                    .clone()
+                    .map(|place| PlaceKey::Field(Box::new(place), member.clone())),
+            },
+            root: base.root.clone(),
+            write: if owner_ty.is_ref() {
+                Writability::through(self.innermost_ref(owner_ty.clone()))
+            } else {
+                base.write.clone()
+            },
+            borrow_error: if base.temporary
+                && (!owner_ty.is_ref()
+                    || matches!(owner.unwrap_parens(), Expression::StructCall { .. }))
+            {
+                Some("field access on non-addressable value")
+            } else {
+                base.borrow_error
+            },
+            restriction,
+            assignment_error: restriction.or_else(|| {
+                if matches!(owner.unwrap_parens(), Expression::Call { .. }) && owner_ty.is_ref() {
+                    None
+                } else {
+                    base.assignment_error
+                }
+            }),
+            converted_slot,
+            converted_type: declared.and_then(|ty| {
+                self.owner_value_type(owner)
+                    .map(|owner| self.component_type_through_owner(ty, &owner))
+            }),
+            through_reference: owner_ty.is_ref() || base.through_reference,
+            map_field: base.map_element || base.map_field,
+            ..ResolvedAccess::default()
+        }
+    }
+
+    fn index_access(
+        &mut self,
+        owner: &Expression,
+        index: &Expression,
+        span: Span,
+        operation: AccessOperation,
+    ) -> ResolvedAccess {
+        let owner_ty = self.unaliased_resolved(&owner.get_type());
+        let base = self.access(owner);
+        let range = matches!(index.unwrap_parens(), Expression::Range { .. })
+            || peel_to_range_type(&index.get_type(), |id| self.store.get_definition(id)).is_some();
+        let map_element = owner_ty.is_map();
+        let converted_type = base.converted_type.as_ref().and_then(|ty| {
+            match self.store.unaliased(ty).into_type() {
+                Type::Compound {
+                    kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice,
+                    args,
+                    ..
+                } => args.first().cloned(),
+                Type::Compound {
+                    kind: CompoundKind::Map,
+                    args,
+                    ..
+                } => args.get(1).cloned(),
+                Type::Array { element, .. } => Some(*element),
+                _ => None,
+            }
+        });
+        let access = ResolvedAccess {
+            place: base.place.clone().map(|place| {
+                PlaceKey::Index(
+                    Box::new(place),
+                    Box::new(index_key(index, |e| self.place_key(e))),
+                )
+            }),
+            root: base.root.clone(),
+            write: match owner_ty.as_compound().map(|(kind, _)| kind) {
+                Some(CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map) => {
+                    if base
+                        .converted_type
+                        .as_ref()
+                        .is_some_and(|ty| self.store.unaliased(ty).into_type().is_writable())
+                    {
+                        Writability::Writable { binding: None }
+                    } else {
+                        Writability::through(owner_ty.clone())
+                    }
+                }
+                _ => base.write.clone(),
+            },
+            borrow_error: if range {
+                Some("sub-slice expression")
+            } else if map_element {
+                Some("map index expression")
+            } else if owner_ty.as_compound().map(|(kind, _)| kind) == Some(CompoundKind::Slice) {
+                None
+            } else if matches!(owner.unwrap_parens(), Expression::Call { .. }) {
+                Some("index access on function call")
+            } else {
+                base.borrow_error
+            },
+            assignment_error: if matches!(owner_ty, Type::Array { .. }) {
+                base.borrow_error.or(base.assignment_error)
+            } else {
+                None
+            },
+            converted_slot: base.converted_slot.clone(),
+            converted_type,
+            through_reference: owner_ty.is_ref() || base.through_reference,
+            map_element,
+            ..ResolvedAccess::default()
+        };
+        if operation != AccessOperation::Store && (map_element || owner_ty.is_variable()) {
+            let obligation = MapReadObligation {
+                collection: owner.get_type(),
+                receiver: owner.root_identifier().unwrap_or("m").into(),
+                span,
+                bounds: self.visible_parameter_bounds(),
+            };
+            self.file_obligations
+                .obligations_mut()
+                .map_reads
+                .push(obligation);
+        }
+        access
     }
 
     fn innermost_ref(&self, ref_ty: Type) -> Type {
@@ -196,70 +370,6 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn converted_go_place_type(&self, place: &Expression) -> Option<Type> {
-        match place.unwrap_parens() {
-            Expression::DotAccess {
-                expression: owner,
-                member,
-                resolution,
-                ..
-            } => {
-                let declared = self.converted_go_field_type(owner, member, resolution)?;
-                Some(self.component_type_through_owner(declared, &self.owner_value_type(owner)?))
-            }
-            Expression::IndexedAccess { expression, .. } => {
-                match self
-                    .store
-                    .unaliased(&self.converted_go_place_type(expression)?)
-                    .into_type()
-                {
-                    Type::Compound {
-                        kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice,
-                        args,
-                        ..
-                    } => args.first().cloned(),
-                    Type::Compound {
-                        kind: CompoundKind::Map,
-                        args,
-                        ..
-                    } => args.get(1).cloned(),
-                    Type::Array { element, .. } => Some(*element),
-                    _ => None,
-                }
-            }
-            _ => None,
-        }
-    }
-
-    pub(crate) fn converted_go_slot<'a>(
-        &self,
-        place: &'a Expression,
-    ) -> Option<ConvertedGoSlot<'a>> {
-        match place.unwrap_parens() {
-            Expression::DotAccess {
-                expression: owner,
-                member,
-                resolution,
-                ..
-            } => {
-                let kind = match resolution {
-                    DotAccessResolution::PackageMember {
-                        definition: Some(definition),
-                        ..
-                    } => is_converted_go_variable(self.store, definition)
-                        .then_some(GoSlotKind::Variable)?,
-                    _ => self
-                        .converted_go_field_type(owner, member, resolution)
-                        .map(|_| GoSlotKind::Field)?,
-                };
-
-                Some(ConvertedGoSlot { kind, name: member })
-            }
-            Expression::IndexedAccess { expression, .. } => self.converted_go_slot(expression),
-            _ => None,
-        }
-    }
-
     fn converted_go_field_type(
         &self,
         owner: &Expression,
@@ -322,4 +432,56 @@ fn is_converted_go_variable(store: &Store, qualified_name: &str) -> bool {
                 }
             ) && converts_at_go_boundary(store, &definition.ty)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::task::TaskState;
+    use syntax::ast::ExpressionId;
+
+    #[test]
+    fn nested_speculation_preserves_only_committed_accesses() {
+        let expressions: Vec<_> = (0..4)
+            .map(|index| Expression::Identifier {
+                id: ExpressionId::parsed(0, index),
+                value: format!("value_{index}").into(),
+                ty: Type::int(),
+                span: Span::new(0, index, 1),
+                resolution: IdentifierResolution::Unresolved,
+            })
+            .collect();
+        for committed in [true, false] {
+            let store = Store::new();
+            let mut state = TaskState::for_package("main");
+            let mut ctx = InferCtx::new(&mut state, &store);
+            ctx.record_access(&expressions[0], AccessOperation::Read);
+
+            let result = ctx.attempt(|ctx| {
+                ctx.record_access(&expressions[0], AccessOperation::Read);
+                ctx.record_access(&expressions[1], AccessOperation::Read);
+                assert_eq!(
+                    ctx.attempt(|ctx| {
+                        ctx.record_access(&expressions[2], AccessOperation::Read);
+                        Some(())
+                    }),
+                    Some(())
+                );
+                ctx.with_rollback(|ctx| {
+                    ctx.record_access(&expressions[3], AccessOperation::Read);
+                    assert_eq!(ctx.accesses.len(), 4);
+                });
+                assert_eq!(ctx.accesses.len(), 3);
+                assert!(!ctx.accesses.contains_key(&expressions[3].id()));
+                committed.then_some(())
+            });
+
+            assert_eq!(result, committed.then_some(()));
+            assert!(ctx.accesses.contains_key(&expressions[0].id()));
+            for expression in &expressions[1..3] {
+                assert_eq!(ctx.accesses.contains_key(&expression.id()), committed);
+            }
+            assert!(!ctx.accesses.contains_key(&expressions[3].id()));
+        }
+    }
 }

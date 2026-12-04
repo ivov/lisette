@@ -1,3 +1,4 @@
+use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::infer::expressions::call_effects::CallKind;
 use crate::task::EnvResolve;
@@ -112,10 +113,20 @@ impl InferCtx<'_> {
         let defer_ty = self.new_type_var();
         let new_expression = if is_block {
             self.in_defer_block(|this| {
-                this.infer_expression_at(*expression, &defer_ty, Nesting::Value)
+                this.infer_expression_at(
+                    *expression,
+                    &defer_ty,
+                    Nesting::Value,
+                    AccessOperation::Read,
+                )
             })
         } else {
-            self.infer_expression_at(*expression, &defer_ty, Nesting::Value)
+            self.infer_expression_at(
+                *expression,
+                &defer_ty,
+                Nesting::Value,
+                AccessOperation::Read,
+            )
         };
 
         self.check_deferred_never(&new_expression);
@@ -206,8 +217,12 @@ impl InferCtx<'_> {
                 let task_unit = Type::unit();
                 this.scopes.mark_lambda_scope();
                 this.scopes.set_fn_return_type(task_unit, true);
-                let new_expression =
-                    this.infer_expression_at(*expression, &task_ty, Nesting::Value);
+                let new_expression = this.infer_expression_at(
+                    *expression,
+                    &task_ty,
+                    Nesting::Value,
+                    AccessOperation::Read,
+                );
                 this.declarer().check_map_key_obligations(store);
                 new_expression
             })

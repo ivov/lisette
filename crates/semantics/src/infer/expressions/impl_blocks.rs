@@ -28,17 +28,10 @@ impl InferCtx<'_> {
                 .declarer()
                 .convert_receiver_to_type(store, &annotation, &span);
 
-            if let Type::Nominal { id, .. } = &impl_ty
-                && this
-                    .declarer()
-                    .receiver_parameters_are_impl_generics(&impl_ty, &generics)
-            {
-                let receiver_qualified = id.clone();
-                this.declarer().put_receiver_type_bounds_in_scope(
-                    store,
-                    &receiver_qualified,
-                    &generics,
-                );
+            for (name, bounds) in store.receiver_generic_bounds(&impl_ty) {
+                for bound in bounds {
+                    this.scopes.insert_parameter_bound(&name, bound);
+                }
             }
 
             let receiver_ty = if let Type::Nominal { id, .. } = &impl_ty

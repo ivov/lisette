@@ -9,10 +9,9 @@ use super::{
     constant_overflow, convert_nan_to_int, decimal_file_mode, division_by_zero,
     duplicate_binding_in_pattern, duplicate_map_keys, empty_infinite_loop, empty_range,
     enum_variant_constructor_value, impossible_comparison, index_out_of_bounds,
-    interpolation_without_stringer, irrefutable_patterns, map_field_chain_assignment, min_max,
-    nan_comparison, newtype, non_comparable_map_key, pub_type_not_exportable, receivers,
-    repeated_if_condition, shift_count, stringer_signature_mismatch, unchanging_loop_condition,
-    unconstrained_type_param,
+    interpolation_without_stringer, irrefutable_patterns, min_max, nan_comparison, newtype,
+    non_comparable_map_key, pub_type_not_exportable, receivers, repeated_if_condition, shift_count,
+    stringer_signature_mismatch, unchanging_loop_condition, unconstrained_type_param,
 };
 
 fn run_expression_checks(
@@ -75,7 +74,6 @@ fn run_expression_checks(
         (non_comparable_map_key::check, &[Let, TypeAlias, Call]),
         (duplicate_map_keys::check, &[Call]),
         (newtype::check, &[Assignment, Reference]),
-        (map_field_chain_assignment::check, &[Assignment]),
         (
             enum_variant_constructor_value::check,
             &[Identifier, DotAccess]

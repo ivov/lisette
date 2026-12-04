@@ -1,4 +1,4 @@
-use crate::infer::core::addressability::{non_addressable_kind, unwritable_package_value};
+use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::InferCtx;
 use crate::task::EnvResolve;
 use syntax::ast::{Expression, Literal, Span, UnaryOperator};
@@ -103,7 +103,8 @@ impl InferCtx<'_> {
         let operand_ty = self.new_type_var();
         let (operand, witnesses) = self.selecting_witnesses(|this| {
             this.without_dot_access_base(|this| {
-                let operand = this.infer_expression_kind(operand, &operand_ty, true);
+                let operand =
+                    this.infer_expression_kind(operand, &operand_ty, true, AccessOperation::Borrow);
                 if let Type::Error(reported) = operand.get_type().resolve_in(&this.env) {
                     this.unify(&operand_ty, &Type::Error(reported), &operand.get_span());
                 }
@@ -125,21 +126,17 @@ impl InferCtx<'_> {
             ));
             ReferenceKind::Failed(Type::Error(reported), reported)
         } else {
-            let writable = match operand.unwrap_parens() {
-                Expression::StructCall { .. } | Expression::Call { .. } => true,
-                other => self.writable(other).permits_write(),
-            };
+            let access = self.access(&operand);
+            let writable = access.temporary || access.write.permits_write();
             let ref_ty =
                 Type::qualified_compound(CompoundKind::Ref, vec![operand_ty.clone()], writable);
-            let restricted = unwritable_package_value(&operand, store);
-            let is_const = matches!(operand.unwrap_parens(), Expression::Identifier { value, .. }
-                if self.is_const_var(store, value));
-            if let Some(kind) = non_addressable_kind(&operand, &self.env, self.store) {
+            let restricted = access.restriction;
+            if let Some(kind) = access.borrow_error {
                 let reported = self
                     .sink
                     .report(diagnostics::infer::non_addressable_expression(kind, span));
                 ReferenceKind::Failed(ref_ty, reported)
-            } else if restricted == Some("constant") || is_const {
+            } else if restricted == Some("constant") {
                 let reported = self
                     .sink
                     .report(diagnostics::infer::non_addressable_const(span));
@@ -149,12 +146,12 @@ impl InferCtx<'_> {
                     .sink
                     .report(diagnostics::infer::non_addressable_expression(kind, span));
                 ReferenceKind::Failed(ref_ty, reported)
-            } else if let Some(slot) = self.converted_go_slot(&operand) {
+            } else if let Some(slot) = &access.converted_slot {
                 let reported = self
                     .sink
                     .report(diagnostics::infer::converted_go_slot_reference(
                         slot.kind.noun(),
-                        slot.name,
+                        &slot.name,
                         span,
                     ));
                 ReferenceKind::Failed(Type::Error(reported), reported)
@@ -199,9 +196,7 @@ impl InferCtx<'_> {
                         self.read_only_constructions.remove(&span);
                     }
                 }
-                if let Some(var_name) = operand.get_var_name()
-                    && let Some(binding_id) = self.scopes.lookup_binding_id(&var_name)
-                {
+                if let Some((var_name, Some(binding_id))) = self.access(&operand).root.clone() {
                     self.facts.mark_alias_mutated(binding_id);
                     if ref_ty.is_writable() && expected_ty.resolve_in(&self.env).is_writable() {
                         self.insert_loop_copy_write(&var_name, span);
@@ -238,24 +233,8 @@ impl InferCtx<'_> {
     ) -> Expression {
         let (expression, witnesses) =
             self.selecting_witnesses(|this| this.finish_reference(checked, span, slot));
+        self.record_access(&expression, AccessOperation::Borrow);
         self.record_value_use(&expression, slot, witnesses);
         expression
-    }
-
-    pub(super) fn writes_through_reference(&self, target: &Expression) -> bool {
-        match target {
-            Expression::Paren { expression, .. } => self.writes_through_reference(expression),
-            Expression::DotAccess { expression, .. }
-            | Expression::IndexedAccess { expression, .. }
-            | Expression::Unary {
-                operator: UnaryOperator::Deref,
-                expression,
-                ..
-            } => {
-                self.unaliased_resolved(&expression.get_type()).is_ref()
-                    || self.writes_through_reference(expression)
-            }
-            _ => false,
-        }
     }
 }

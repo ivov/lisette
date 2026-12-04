@@ -1,9 +1,9 @@
-use crate::infer::core::addressability::non_addressable_assignment_root;
+use crate::infer::core::access::{AccessOperation, Writability};
 use crate::infer::core::context::{InferCtx, UseContext};
 use crate::infer::expressions::operators::InferredOperand;
 use crate::infer::expressions::primitives::is_placeholder_identifier;
 use crate::infer::expressions::primitives::references::contains_stored_reference_to;
-use crate::infer::rules::places::Writability;
+use crate::infer::rules::never::Nesting;
 use crate::task::EnvResolve;
 use syntax::ast::{BinaryOperator, Expression, Span};
 use syntax::types::Type;
@@ -22,22 +22,32 @@ impl InferCtx<'_> {
 
         let target_ty = self.new_type_var();
         let is_simple_target = matches!(&*target, Expression::Identifier { .. });
+        let operation = if compound_operator.is_some() {
+            AccessOperation::Update
+        } else {
+            AccessOperation::Store
+        };
         let new_target = if is_simple_target {
             self.with_use_context(UseContext::AssignmentTarget, |state| {
-                state.infer_expression(*target, &target_ty)
+                state.infer_expression_at(*target, &target_ty, Nesting::Operand, operation)
             })
         } else {
-            self.infer_expression(*target, &target_ty)
+            self.infer_expression_at(*target, &target_ty, Nesting::Operand, operation)
         };
 
         self.require_unadapted_value(&new_target);
-        if let Some(kind) = non_addressable_assignment_root(&new_target, &self.env, self.store) {
+        if self.access(&new_target).map_field {
+            self.sink
+                .push(diagnostics::infer::map_field_chain_assignment(span));
+        }
+        if let Some(kind) = self.access(&new_target).assignment_error {
             self.sink
                 .push(diagnostics::infer::non_addressable_assignment(kind, span));
         }
 
         if compound_operator.is_some()
-            && let Writability::ImmutableBinding { name: var_name } = self.writable(&new_target)
+            && let Writability::ImmutableBinding { name: var_name } =
+                self.access(&new_target).write.clone()
         {
             let peeled = self.unaliased_resolved(&target_ty);
             if peeled.is_ref() && peeled.is_writable() {
@@ -64,12 +74,12 @@ impl InferCtx<'_> {
         let (new_value, value_ty) =
             self.infer_assignment_value(&new_target, &target_ty, value, compound_operator, span);
 
-        if let Some(var_name) = new_target.get_var_name() {
-            if let Some(binding_id) = self.scopes.lookup_binding_id(&var_name) {
+        if let Some((var_name, binding)) = self.access(&new_target).root.clone() {
+            if let Some(binding_id) = binding {
                 if compound_operator.is_some() {
                     self.facts.mark_used(binding_id);
                 }
-                if self.writes_through_reference(&new_target) {
+                if self.access(&new_target).through_reference {
                     self.facts.mark_written_through(binding_id);
                 } else if self.scopes.binding_crosses_function_boundary(&var_name) {
                     self.facts.mark_alias_mutated(binding_id);

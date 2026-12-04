@@ -1,3 +1,4 @@
+use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::task::{EnvResolve, resolved_generic_bounds};
 use syntax::EcoString;
@@ -282,11 +283,11 @@ impl InferCtx<'_> {
             };
 
             return self.with_expectation(expectation, |s| {
-                s.infer_expression_at(*body, body_ty, Nesting::Value)
+                s.infer_expression_at(*body, body_ty, Nesting::Value, AccessOperation::Read)
             });
         }
 
-        self.infer_expression_at(*body, body_ty, Nesting::Value)
+        self.infer_expression_at(*body, body_ty, Nesting::Value, AccessOperation::Read)
     }
 
     fn infer_function_params(

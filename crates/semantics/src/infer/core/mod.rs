@@ -1,4 +1,4 @@
-pub(super) mod addressability;
+pub(crate) mod access;
 pub(crate) mod aliasing;
 pub(crate) mod context;
 mod generic_obligations;

@@ -19,7 +19,6 @@ mod interpolation_without_stringer;
 mod irrefutable_patterns;
 mod json_method_override;
 mod json_non_serializable_field;
-mod map_field_chain_assignment;
 mod min_max;
 mod nan_comparison;
 mod native_value_usage;

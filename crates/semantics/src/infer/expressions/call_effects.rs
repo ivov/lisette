@@ -1,11 +1,9 @@
 use crate::declare::prelude_type;
-use crate::infer::core::aliasing;
 use crate::infer::core::aliasing::{PlaceKey, render_place};
 use crate::task::EnvResolve;
 use syntax::ast::{CallTypeArguments, Expression, IdentifierResolution, StructFields};
 use syntax::program::{
     CallOperation, Definition, DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PREFIX,
-    ValueKind,
 };
 use syntax::program::{resolved_callee, resolved_instantiation};
 use syntax::types::{
@@ -53,7 +51,7 @@ impl InferCtx<'_> {
         {
             return None;
         }
-        aliasing::place_key(receiver.unwrap_parens())
+        self.place_key(receiver)
     }
 
     pub(crate) fn classify_call(&self, callee: &Expression) -> CallKind {
@@ -352,14 +350,7 @@ impl InferCtx<'_> {
     ) {
         let places: Vec<Option<PlaceKey>> = arguments
             .iter()
-            .map(|argument| {
-                let argument = argument.unwrap_parens();
-                if self.names_no_storage(argument) {
-                    None
-                } else {
-                    aliasing::place_key(argument)
-                }
-            })
+            .map(|argument| self.place_key(argument))
             .collect();
 
         let parameter_at = |i: usize| {
@@ -522,43 +513,6 @@ impl InferCtx<'_> {
             | Type::Error(_)
             | Type::ReceiverPlaceholder => false,
         }
-    }
-
-    fn names_no_storage(&self, arg: &Expression) -> bool {
-        let definition = match arg {
-            Expression::Identifier {
-                resolution: IdentifierResolution::Definition { name, .. },
-                ..
-            } => Some(name.as_str()),
-            Expression::Identifier {
-                resolution: IdentifierResolution::Method { .. },
-                ..
-            } => return true,
-            Expression::DotAccess {
-                resolution:
-                    DotAccessResolution::EnumVariant { .. }
-                    | DotAccessResolution::StaticMethod { .. }
-                    | DotAccessResolution::InstanceMethodValue { .. },
-                ..
-            } => return true,
-            Expression::DotAccess {
-                resolution: DotAccessResolution::PackageMember { definition, .. },
-                ..
-            } => definition.as_ref().map(Symbol::as_str),
-            _ => None,
-        };
-
-        definition.is_some_and(|name| {
-            !matches!(
-                self.store
-                    .get_definition(name)
-                    .map(|definition| &definition.body),
-                Some(DefinitionBody::Value {
-                    kind: ValueKind::Variable,
-                    ..
-                })
-            )
-        })
     }
 
     pub(super) fn infer_substring_range_arg(&mut self, arg: &Expression) {

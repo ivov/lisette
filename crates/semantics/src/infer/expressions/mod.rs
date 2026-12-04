@@ -1,3 +1,4 @@
+use crate::infer::core::access::AccessOperation;
 use crate::task::EnvResolve;
 pub(crate) mod bindings;
 mod branches;
@@ -33,7 +34,12 @@ use crate::infer::rules::never::Nesting;
 
 impl InferCtx<'_> {
     fn infer_expression(&mut self, expression: Expression, expected_ty: &Type) -> Expression {
-        self.infer_expression_at(expression, expected_ty, Nesting::Operand)
+        self.infer_expression_at(
+            expression,
+            expected_ty,
+            Nesting::Operand,
+            AccessOperation::Read,
+        )
     }
 
     pub(crate) fn infer_root_expression(
@@ -42,9 +48,12 @@ impl InferCtx<'_> {
         position: Position<'_>,
     ) -> Expression {
         match position {
-            Position::Value(expected_ty) => {
-                self.infer_expression_at(expression, expected_ty, Nesting::Root)
-            }
+            Position::Value(expected_ty) => self.infer_expression_at(
+                expression,
+                expected_ty,
+                Nesting::Root,
+                AccessOperation::Read,
+            ),
             Position::Statement => {
                 let slot = if discards_value(&expression) {
                     Type::ignored()
@@ -52,7 +61,12 @@ impl InferCtx<'_> {
                     self.new_type_var()
                 };
                 {
-                    let inferred = self.infer_expression_at(expression, &slot, Nesting::Root);
+                    let inferred = self.infer_expression_at(
+                        expression,
+                        &slot,
+                        Nesting::Root,
+                        AccessOperation::Read,
+                    );
                     self.discard_value(&inferred);
                     inferred
                 }
@@ -65,10 +79,15 @@ impl InferCtx<'_> {
         expression: Expression,
         expected_ty: &Type,
         nesting: Nesting,
+        operation: AccessOperation,
     ) -> Expression {
         let (inferred, witnesses) = self.selecting_witnesses(|this| {
-            let inferred =
-                this.infer_expression_kind(expression, expected_ty, nesting.is_subexpression());
+            let inferred = this.infer_expression_kind(
+                expression,
+                expected_ty,
+                nesting.is_subexpression(),
+                operation,
+            );
             if let Type::Error(reported) = inferred.get_type().resolve_in(&this.env) {
                 this.unify(expected_ty, &Type::Error(reported), &inferred.get_span());
             }
@@ -88,6 +107,7 @@ impl InferCtx<'_> {
         expression: Expression,
         expected_ty: &Type,
         is_subexpression: bool,
+        operation: AccessOperation,
     ) -> Expression {
         if self.is_dot_access_base()
             && !matches!(
@@ -98,11 +118,11 @@ impl InferCtx<'_> {
             )
         {
             return self.without_dot_access_base(|state| {
-                state.infer_expression_kind(expression, expected_ty, is_subexpression)
+                state.infer_expression_kind(expression, expected_ty, is_subexpression, operation)
             });
         }
 
-        match expression {
+        let inferred = match expression {
             Expression::Literal { literal, span, .. } => {
                 self.infer_literal(literal, expected_ty, span)
             }
@@ -226,7 +246,9 @@ impl InferCtx<'_> {
                 span,
                 ..
             } => match self.lower_pipeline(*left, *right, span) {
-                Ok(lowered) => self.infer_expression_kind(lowered, expected_ty, is_subexpression),
+                Ok(lowered) => {
+                    self.infer_expression_kind(lowered, expected_ty, is_subexpression, operation)
+                }
                 Err(rejected) => self.infer_rejected_pipeline(rejected, expected_ty, span),
             },
 
@@ -246,7 +268,7 @@ impl InferCtx<'_> {
 
             Expression::Paren {
                 expression, span, ..
-            } => self.infer_paren(expression, span, expected_ty, is_subexpression),
+            } => self.infer_paren(expression, span, expected_ty, is_subexpression, operation),
 
             Expression::Unary {
                 operator,
@@ -353,7 +375,9 @@ impl InferCtx<'_> {
                 self.infer_break(value, span, is_subexpression)
             }
             Expression::Continue { span, .. } => self.infer_continue(span, is_subexpression),
-        }
+        };
+        self.record_access(&inferred, operation);
+        inferred
     }
 
     fn lower_pipeline(

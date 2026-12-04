@@ -1,4 +1,4 @@
-use crate::infer::core::aliasing;
+use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::bindings::{BindingMutFacts, LetMutFacts, LetMutFix};
 use crate::task::EnvResolve;
 use diagnostics::infer::NeverLetExit;
@@ -193,8 +193,7 @@ impl InferCtx<'_> {
 
         if mutable
             && binding_ty.resolve_in(&self.env).is_writable()
-            && let Some(root) = aliasing::place_root_name(new_value.unwrap_parens())
-            && let Some(binding_id) = self.scopes.lookup_binding_id(&root)
+            && let Some((binding_id, _)) = self.binding_for_place(&new_value)
         {
             self.facts.mark_alias_mutated(binding_id);
         }
@@ -261,7 +260,9 @@ impl InferCtx<'_> {
         let checkpoint = self.sink.checkpoint();
         let whole_value_is_name = value.unwrap_parens().as_dotted_path().is_some();
         let new_value = self.with_whole_let_value(whole_value_is_name, |state| {
-            state.with_value_context(|state| state.infer_expression_at(value, ty, Nesting::Value))
+            state.with_value_context(|state| {
+                state.infer_expression_at(value, ty, Nesting::Value, AccessOperation::Read)
+            })
         });
         if new_value.get_type().resolve_in(&self.env).is_never()
             && !self.sink.has_errors_since(&checkpoint)
@@ -282,7 +283,12 @@ impl InferCtx<'_> {
         span: &Span,
     ) -> Expression {
         let else_ty = self.new_type_var();
-        let new_else = self.infer_expression_at(else_expression, &else_ty, Nesting::Value);
+        let new_else = self.infer_expression_at(
+            else_expression,
+            &else_ty,
+            Nesting::Value,
+            AccessOperation::Read,
+        );
 
         let resolved_else_ty = else_ty.resolve_in(&self.env);
         if new_else.diverges().is_none() && !resolved_else_ty.is_never() {

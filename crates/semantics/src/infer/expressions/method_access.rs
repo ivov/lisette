@@ -11,7 +11,6 @@ use syntax::types::{
     FunctionParameter, SubstitutionMap, Symbol, Type, substitute, unqualified_name,
 };
 
-use crate::infer::core::addressability::non_addressable_kind;
 use crate::infer::core::context::InferCtx;
 use crate::task::internal_error::report_internal_error;
 use crate::types::promotion::{self, MethodSelection, SelectorResolution};
@@ -376,8 +375,7 @@ impl InferCtx<'_> {
 
         match (receiver_is_ref, actual_is_ref) {
             (true, false) => {
-                if let Some(kind) = non_addressable_kind(receiver_expression, &self.env, self.store)
-                {
+                if let Some(kind) = self.access(receiver_expression).borrow_error {
                     self.sink
                         .push(diagnostics::infer::cannot_auto_address_receiver(
                             kind,
@@ -386,11 +384,11 @@ impl InferCtx<'_> {
                             &actual_ty,
                             *span,
                         ));
-                } else if let Some(slot) = self.converted_go_slot(receiver_expression) {
+                } else if let Some(slot) = &self.access(receiver_expression).converted_slot {
                     self.sink
                         .push(diagnostics::infer::converted_go_slot_reference(
                             slot.kind.noun(),
-                            slot.name,
+                            &slot.name,
                             receiver_expression.get_span(),
                         ));
                 } else {
@@ -451,9 +449,7 @@ impl InferCtx<'_> {
         receiver_expression: &Expression,
         span: &Span,
     ) -> bool {
-        if let Some(var_name) = receiver_expression.get_var_name()
-            && let Some(binding_id) = self.scopes.lookup_binding_id(&var_name)
-        {
+        if let Some((binding_id, _)) = self.binding_for_place(receiver_expression) {
             self.facts.mark_alias_mutated(binding_id);
         }
         self.check_place_writable(receiver_expression, *span, false)

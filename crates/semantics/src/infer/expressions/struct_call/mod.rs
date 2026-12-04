@@ -1,4 +1,3 @@
-use crate::infer::core::aliasing;
 use crate::infer::expressions::struct_call::fields::index_by_name;
 use crate::types::{relate, zero};
 use rustc_hash::FxHashSet;
@@ -460,8 +459,7 @@ impl InferCtx<'_> {
         let assignments = index_by_name(assignments, |a| a.name.as_str());
         for name in mut_field_names {
             if let Some(assignment) = assignments.get(name.as_str())
-                && let Some(root) = aliasing::place_root_name(assignment.value.unwrap_parens())
-                && let Some(binding_id) = self.scopes.lookup_binding_id(&root)
+                && let Some((binding_id, _)) = self.binding_for_place(&assignment.value)
             {
                 self.facts.mark_alias_mutated(binding_id);
             }

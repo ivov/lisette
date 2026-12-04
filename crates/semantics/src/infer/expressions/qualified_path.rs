@@ -1,3 +1,4 @@
+use crate::infer::core::access::AccessOperation;
 use ecow::EcoString;
 use syntax::ast::{Expression, IdentifierResolution, Span};
 use syntax::program::{
@@ -161,6 +162,7 @@ impl InferCtx<'_> {
             },
             expected_ty,
             true,
+            AccessOperation::Read,
         ))
     }
 

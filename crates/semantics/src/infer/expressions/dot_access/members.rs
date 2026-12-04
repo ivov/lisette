@@ -1,3 +1,4 @@
+use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::dot_access::DotAccess;
 use crate::input::loader;
@@ -89,8 +90,6 @@ impl InferCtx<'_> {
         self.record_field_selection(FieldKey::Access(args.id), &field.ty, &struct_ty);
 
         self.unify(&args.deref_ty.shallow_demoted(), &struct_ty, args.span);
-        self.unify(args.expected_ty, &field_ty, args.span);
-
         let is_exported = field_is_pub || struct_package.is_some();
         let resolution = if struct_kind == StructKind::Tuple {
             DotAccessResolution::TupleStructField { index, is_newtype }
@@ -101,7 +100,7 @@ impl InferCtx<'_> {
             }
         };
 
-        Some(args.build_dot_access(field_ty, resolution))
+        Some(self.finish_field_access(args, field_ty, resolution))
     }
 
     pub(super) fn as_promoted_field(&mut self, args: &DotAccess) -> Option<Expression> {
@@ -171,9 +170,8 @@ impl InferCtx<'_> {
             ));
         }
 
-        self.unify(args.expected_ty, &field_ty, args.span);
-
-        Some(args.build_dot_access(
+        Some(self.finish_field_access(
+            args,
             field_ty,
             DotAccessResolution::StructField {
                 is_exported: emits_exported_name || declaring_package.is_some(),
@@ -195,9 +193,32 @@ impl InferCtx<'_> {
         }
 
         let element_ty = elements[index].clone();
-        self.unify(args.expected_ty, &element_ty, args.span);
+        Some(self.finish_field_access(
+            args,
+            element_ty,
+            DotAccessResolution::TupleElement { index },
+        ))
+    }
 
-        Some(args.build_dot_access(element_ty, DotAccessResolution::TupleElement { index }))
+    fn finish_field_access(
+        &mut self,
+        args: &DotAccess,
+        ty: Type,
+        resolution: DotAccessResolution,
+    ) -> Expression {
+        let expression = self.normalize_receiver(args.build_dot_access(ty.clone(), resolution));
+        self.record_access(&expression, AccessOperation::Read);
+        if let Some(mut expectation) = self.expectation_at(args.span).cloned() {
+            expectation.write_context = self
+                .value_write_context(&expression)
+                .or(expectation.write_context);
+            self.with_expectation(expectation, |this| {
+                this.unify(args.expected_ty, &ty, args.span)
+            });
+        } else {
+            self.unify(args.expected_ty, &ty, args.span);
+        }
+        expression
     }
 
     pub(super) fn as_package_member(&mut self, args: &DotAccess) -> Option<Expression> {

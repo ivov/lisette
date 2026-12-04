@@ -308,3 +308,17 @@ fn zero_deferred_in_another_package_keeps_that_package() {
     );
     infer_package("main", fs).assert_no_errors();
 }
+
+#[test]
+fn map_read_in_a_closure_keeps_the_inherited_receiver_bound() {
+    infer(
+        "struct Store<T: Zeroable> { items: Map<int, T> }\n\
+         impl<U> Store<U> {\n\
+           fn pick(self) -> U {\n\
+             let read = || { self.items[0] }\n\
+             read()\n\
+           }\n\
+         }",
+    )
+    .assert_no_errors();
+}

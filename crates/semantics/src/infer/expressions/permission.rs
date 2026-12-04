@@ -1,14 +1,13 @@
 use crate::infer::core::aliasing;
 use diagnostics::infer::{ReadOnlyComponent, ReadOnlyComponentKind, WriteContext};
 use syntax::ast::{
-    BindingId, Expression, IdentifierResolution, Literal, Span, StructFieldDefinition,
-    UnaryOperator, tuple_field_name,
+    BindingId, Expression, Literal, Span, StructFieldDefinition, UnaryOperator, tuple_field_name,
 };
 use syntax::types::{CompoundKind, Type};
 
+use crate::infer::core::access::Writability;
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::bindings::ValueSource;
-use crate::infer::rules::places::Writability;
 use crate::task::EnvResolve;
 
 pub(super) enum ConstructionGrant {
@@ -312,21 +311,18 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn binding_for_place<'a>(
-        &self,
+        &'a self,
         place: &'a Expression,
     ) -> Option<(BindingId, &'a str)> {
-        let Expression::Identifier {
-            value, resolution, ..
-        } = aliasing::place_root(place.unwrap_parens())?
-        else {
+        let place = place.unwrap_parens();
+        if let Some(access) = self.accesses.get(&place.id()) {
+            let (name, binding) = access.root.as_ref()?;
+            return Some(((*binding)?, name.as_str()));
+        }
+        let Expression::Identifier { value, .. } = place.unwrap_parens() else {
             return None;
         };
-        let binding = match resolution {
-            IdentifierResolution::Binding(id) => Some(*id),
-            IdentifierResolution::Definition { .. } | IdentifierResolution::Method { .. } => None,
-            IdentifierResolution::Unresolved => self.scopes.lookup_binding_id(value),
-        }?;
-        Some((binding, value.as_str()))
+        Some((self.scopes.lookup_binding_id(value)?, value.as_str()))
     }
 
     fn write_context(&self, target: &Expression) -> Option<WriteContext> {
@@ -451,7 +447,7 @@ impl InferCtx<'_> {
         };
         let declared = self
             .store
-            .unaliased(&self.converted_go_place_type(place)?)
+            .unaliased(&self.accesses.get(&place.id())?.converted_type.clone()?)
             .into_type();
         declared.is_writable().then(|| WriteContext::GoFieldCopy {
             place: aliasing::render_place(place),
@@ -478,7 +474,7 @@ impl InferCtx<'_> {
     fn read_only_write_key(&self, target: &Expression) -> Option<(BindingId, aliasing::PlaceKey)> {
         let owner = self.write_base(target)?;
         let (binding_id, _) = self.binding_for_place(owner)?;
-        Some((binding_id, aliasing::place_key(owner)?))
+        Some((binding_id, self.place_key(owner)?))
     }
 
     fn element_write_declaration(
@@ -574,7 +570,7 @@ impl InferCtx<'_> {
         span: Span,
         rhs_is_ref: bool,
     ) -> bool {
-        match self.writable(place) {
+        match self.access(place).write.clone() {
             Writability::Writable {
                 binding: Some(name),
             } => {
@@ -600,7 +596,7 @@ impl InferCtx<'_> {
         span: Span,
     ) {
         let store = self.store;
-        let root = aliasing::place_root_name(target.unwrap_parens());
+        let root = self.place_root_name(target);
         let root_binding = self.binding_for_place(target).map(|(binding, _)| binding);
         let receiver_needs_mut = root.as_deref() == Some("self")
             && !self
@@ -688,7 +684,8 @@ impl InferCtx<'_> {
                 callee: rendered_callee_path(call),
                 span: call.get_span(),
             }),
-            place => aliasing::place_root_name(place)
+            place => self
+                .place_root_name(place)
                 .filter(|root| root != name)
                 .map(|name| ValueSource::Place {
                     ty: self

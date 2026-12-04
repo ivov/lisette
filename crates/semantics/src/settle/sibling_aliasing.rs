@@ -2,7 +2,7 @@ use syntax::EcoString;
 use syntax::ast::{Expression, Span};
 use syntax::types::{CompoundKind, Type};
 
-use crate::infer::core::aliasing::{PlaceKey, place_key, render_place};
+use crate::infer::core::aliasing::{PlaceKey, render_place};
 use crate::infer::core::context::InferCtx;
 use crate::task::EnvResolve;
 
@@ -97,7 +97,7 @@ fn collect_accesses(
     accesses: &mut PlaceAccesses,
 ) {
     let expression = expression.unwrap_parens();
-    if let Some(place) = place_key(expression) {
+    if let Some(place) = ctx.place_key(expression) {
         if !inside_ref {
             accesses.reads.push(PlaceAccess {
                 place,
@@ -114,7 +114,7 @@ fn collect_accesses(
         Expression::Reference {
             expression, span, ..
         } => {
-            if let Some(place) = place_key(expression) {
+            if let Some(place) = ctx.place_key(expression) {
                 accesses.references.push(PlaceAccess {
                     place,
                     name: render_place(expression).into(),

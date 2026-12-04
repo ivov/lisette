@@ -1,3 +1,4 @@
+use crate::infer::core::access::ResolvedAccess;
 use crate::infer::core::context::bindings::BindingMutFacts;
 use crate::infer::core::context::expectation::Expectation;
 use crate::infer::core::context::file_obligations::FileObligationState;
@@ -132,6 +133,8 @@ pub(crate) struct InferCtx<'a> {
     pub(crate) state: &'a mut TaskState,
     pub(crate) store: &'a Store,
     pub(crate) file_obligations: FileObligationState,
+    pub(crate) accesses: FxHashMap<ExpressionId, ResolvedAccess>,
+    pub(crate) access_order: Vec<ExpressionId>,
     pub(super) satisfactions_in_progress: FxHashSet<(Type, Type)>,
     pub(crate) reported_immutable: FxHashSet<BindingId>,
     pub(crate) binding_mut_facts: FxHashMap<BindingId, BindingMutFacts>,
@@ -151,6 +154,8 @@ impl<'a> InferCtx<'a> {
             state,
             store,
             file_obligations: FileObligationState::default(),
+            accesses: FxHashMap::default(),
+            access_order: Vec::new(),
             satisfactions_in_progress: FxHashSet::default(),
             reported_immutable: FxHashSet::default(),
             binding_mut_facts: FxHashMap::default(),
@@ -298,7 +303,7 @@ impl<'a> InferCtx<'a> {
         result
     }
 
-    pub(super) fn expectation_at(&self, span: &Span) -> Option<&Expectation> {
+    pub(crate) fn expectation_at(&self, span: &Span) -> Option<&Expectation> {
         self.traversal
             .expectation
             .as_ref()
@@ -407,6 +412,8 @@ impl<'a> InferCtx<'a> {
             state,
             store: _,
             file_obligations,
+            accesses: _,
+            access_order,
             satisfactions_in_progress,
             reported_immutable,
             binding_mut_facts,
@@ -456,6 +463,7 @@ impl<'a> InferCtx<'a> {
             .collect();
         let saved_binding_inference = mem::replace(binding_mut_facts, local_bindings);
         let file_checkpoint = file_obligations.checkpoint();
+        let access_checkpoint = access_order.len();
         let saved_context = (
             satisfactions_in_progress.clone(),
             reported_immutable.clone(),
@@ -487,6 +495,9 @@ impl<'a> InferCtx<'a> {
                 *self.state = saved_task;
                 self.binding_mut_facts = saved_binding_inference;
                 self.file_obligations.rollback(file_checkpoint);
+                for id in self.access_order.drain(access_checkpoint..) {
+                    self.accesses.remove(&id);
+                }
                 (
                     self.satisfactions_in_progress,
                     self.reported_immutable,

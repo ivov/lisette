@@ -1,4 +1,4 @@
-use crate::infer::core::aliasing;
+use crate::infer::core::access::AccessOperation;
 use crate::model::facts::obligations::{StatementTailObligation, ValueUseMode};
 use crate::task::EnvResolve;
 use syntax::EcoString;
@@ -20,12 +20,14 @@ impl InferCtx<'_> {
         span: Span,
         expected_ty: &Type,
         is_subexpression: bool,
+        operation: AccessOperation,
     ) -> Expression {
         if !is_subexpression {
             self.check_jump_in_expression(&expression);
         }
 
-        let new_expression = self.infer_expression_kind(*expression, expected_ty, is_subexpression);
+        let new_expression =
+            self.infer_expression_kind(*expression, expected_ty, is_subexpression, operation);
         let new_ty = new_expression.get_type();
 
         Expression::Paren {
@@ -264,9 +266,7 @@ impl InferCtx<'_> {
         for (element, expected) in inferred_elements.iter().zip(expected_elements.iter()) {
             self.facts
                 .set_value_use_mode(ValueUseKey::value(element), ValueUseMode::AsSource);
-            if aliasing::place_root_name(element.unwrap_parens()).is_some()
-                && self.store.demotion_changes(&expected.resolve_in(&self.env))
-            {
+            if self.store.demotion_changes(&expected.resolve_in(&self.env)) {
                 self.mark_place_root_mutated(element);
             }
         }

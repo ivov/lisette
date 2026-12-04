@@ -224,3 +224,41 @@ fn references_to_converted_go_slots() {
         }
     }
 }
+
+#[test]
+fn map_operations_read_only_when_the_slot_value_is_needed() {
+    let cases = [
+        ("m[0] = &value", false),
+        ("let _ = m[0]", true),
+        ("let _ = &m[0]", true),
+        ("m[0].* = 1", true),
+        ("m[0] += 1", true),
+    ];
+    for (operation, reads) in cases {
+        let result = infer(&format!(
+            "fn f(m: mut Map<int, mut Ref<int>>) {{ let mut value = 0\n {operation} }}"
+        ));
+        if reads {
+            let result = result.assert_infer_code_once("map_read_no_zero");
+            if operation == "m[0] += 1" {
+                result.assert_infer_code_once("type_mismatch");
+            }
+        } else {
+            result.assert_no_errors();
+        }
+    }
+}
+
+#[test]
+fn map_read_obligations_follow_later_inference_and_survive_speculation_once() {
+    infer(
+        "struct Box<T> { value: T }\n\
+         fn f(value: Ref<int>) {\n\
+           let mut m = Map.new()\n\
+           let mut b = Box { value: m[0] }\n\
+           m[1] = value\n\
+           b.value = value\n\
+         }",
+    )
+    .assert_infer_code_once("map_read_no_zero");
+}

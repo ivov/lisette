@@ -1,29 +1,5 @@
 use syntax::EcoString;
-use syntax::ast::{
-    BinaryOperator, BindingId, Expression, IdentifierResolution, Literal, Span, UnaryOperator,
-};
-
-pub(crate) fn place_root(expression: &Expression) -> Option<&Expression> {
-    match expression {
-        Expression::Identifier { .. } => Some(expression),
-        Expression::DotAccess {
-            expression: inner, ..
-        }
-        | Expression::IndexedAccess {
-            expression: inner, ..
-        }
-        | Expression::Unary {
-            operator: UnaryOperator::Deref,
-            expression: inner,
-            ..
-        } => place_root(inner.unwrap_parens()),
-        _ => None,
-    }
-}
-
-pub(crate) fn place_root_name(expression: &Expression) -> Option<String> {
-    place_root(expression)?.get_var_name()
-}
+use syntax::ast::{BinaryOperator, BindingId, Expression, Literal, Span, UnaryOperator};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum PlaceKey {
@@ -212,38 +188,11 @@ impl Interval<'_> {
     }
 }
 
-pub(crate) fn place_key(expression: &Expression) -> Option<PlaceKey> {
-    Some(match expression.unwrap_parens() {
-        Expression::Identifier { resolution, .. } => match resolution {
-            IdentifierResolution::Binding(id) => PlaceKey::Binding(*id),
-            IdentifierResolution::Definition { name, .. } => {
-                PlaceKey::Definition(name.as_eco().clone())
-            }
-            IdentifierResolution::Method { method, .. } => {
-                PlaceKey::Definition(method.to_string().into())
-            }
-            IdentifierResolution::Unresolved => return None,
-        },
-        Expression::DotAccess {
-            expression, member, ..
-        } => PlaceKey::Field(Box::new(place_key(expression)?), member.clone()),
-        Expression::IndexedAccess {
-            expression, index, ..
-        } => PlaceKey::Index(
-            Box::new(place_key(expression)?),
-            Box::new(index_key(index)?),
-        ),
-        Expression::Unary {
-            operator: UnaryOperator::Deref,
-            expression,
-            ..
-        } => PlaceKey::Dereference(Box::new(place_key(expression)?)),
-        _ => return None,
-    })
-}
-
-fn index_key(expression: &Expression) -> Option<IndexKey> {
-    Some(match expression.unwrap_parens() {
+pub(crate) fn index_key(
+    expression: &Expression,
+    place: impl Fn(&Expression) -> Option<PlaceKey> + Copy,
+) -> IndexKey {
+    match expression.unwrap_parens() {
         Expression::Literal {
             literal: Literal::Integer { value, .. },
             ..
@@ -262,11 +211,12 @@ fn index_key(expression: &Expression) -> Option<IndexKey> {
             inclusive,
             ..
         } => {
-            let endpoint = |value: &Option<Box<Expression>>| match value {
-                Some(value) => Some(Some(Box::new(index_key(value)?))),
-                None => Some(None),
+            let endpoint = |value: &Option<Box<Expression>>| {
+                value
+                    .as_ref()
+                    .map(|value| Box::new(index_key(value, place)))
             };
-            IndexKey::Range(endpoint(start)?, endpoint(end)?, *inclusive)
+            IndexKey::Range(endpoint(start), endpoint(end), *inclusive)
         }
         Expression::Binary {
             operator,
@@ -275,21 +225,21 @@ fn index_key(expression: &Expression) -> Option<IndexKey> {
             ..
         } => IndexKey::Binary(
             *operator,
-            Box::new(index_key(left)?),
-            Box::new(index_key(right)?),
+            Box::new(index_key(left, place)),
+            Box::new(index_key(right, place)),
         ),
         Expression::Unary {
             operator,
             expression,
             ..
         } if *operator != UnaryOperator::Deref => {
-            IndexKey::Unary(operator.clone(), Box::new(index_key(expression)?))
+            IndexKey::Unary(operator.clone(), Box::new(index_key(expression, place)))
         }
-        other => match place_key(other) {
+        other => match place(other) {
             Some(place) => IndexKey::Place(place),
             None => IndexKey::Unknown(other.get_span()),
         },
-    })
+    }
 }
 
 pub(crate) fn render_place(expression: &Expression) -> String {
