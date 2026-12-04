@@ -1517,6 +1517,20 @@ fn main() {
 }
 
 #[test]
+fn complex_number_with_float_alias_multiplication() {
+    let input = r#"
+type Real = float64
+
+fn test() {
+  let a: Real = 1.5
+  let c = a * 2i
+  if c != 3i { panic("1.5 times 2i should be 3i") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn propagate_rebind_uses_old_binding_in_rhs() {
     let input = r#"
 import "go:strconv"

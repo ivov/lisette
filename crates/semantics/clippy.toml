@@ -4,3 +4,27 @@ too-many-lines-threshold = 100
 absolute-paths-max-segments = 2
 absolute-paths-allowed-crates = ["diagnostics"]
 allow-unwrap-in-tests = true
+disallowed-methods = [
+  { path = "lisette_syntax::types::Type::is_string", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_boolean", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_numeric", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_float", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_complex", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_rune", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_unsigned_int", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_byte_slice", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_slice", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_map", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_channel", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_ref", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_option", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_result", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_partial", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_tuple", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_unit", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_value_and_bool", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_simple", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::as_simple", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::as_compound", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+  { path = "lisette_syntax::types::Type::is_native", reason = "read the type behind its aliases: call this on Store::unaliased(ty), or ask Store::underlying_* about the underlying type" },
+]

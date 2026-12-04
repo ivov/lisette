@@ -1,7 +1,7 @@
 use diagnostics::{Lint, LisetteDiagnostic, UnusedExpressionKind};
 use syntax::ast::{Expression, SelectArm, Span, UnaryOperator};
 use syntax::program::{CallOperation, NativeTypeKind};
-use syntax::types::Type;
+use syntax::types::Unaliased;
 
 use crate::model::facts::Selections;
 use diagnostics::infer::MismatchedTailKind;
@@ -140,7 +140,7 @@ fn check_unused_leaf(
         return;
     }
     let is_literal = is_literal_or_negated_literal(leaf);
-    let ty = lookup.store.unaliased(&leaf.get_type()).into_type();
+    let ty = lookup.store.unaliased(&leaf.get_type());
     let mut allowed_lints = callee_allowed_lints(leaf, lookup.package_id, lookup.store);
     if is_channel_send(leaf, lookup.store) {
         allowed_lints.push(Lint::unused_value.name().to_string());
@@ -197,15 +197,16 @@ fn check_discarded_tail(
 ) {
     let unwrapped = item.unwrap_parens();
     let reported_ty = get_call_return_type(unwrapped).unwrap_or_else(|| unwrapped.get_type());
-    let unaliased_ty = lookup.store.unaliased(&reported_ty).into_type();
+    let unaliased = lookup.store.unaliased(&reported_ty);
+    let unaliased_ty = unaliased.ty();
 
-    let kind = if unaliased_ty.is_result() {
+    let kind = if unaliased.is_result() {
         MismatchedTailKind::Result
-    } else if unaliased_ty.is_option() {
+    } else if unaliased.is_option() {
         MismatchedTailKind::Option
-    } else if unaliased_ty.is_partial() {
+    } else if unaliased.is_partial() {
         MismatchedTailKind::Partial
-    } else if unaliased_ty.is_unit()
+    } else if unaliased.is_unit()
         || unaliased_ty.is_ignored()
         || unaliased_ty.is_never()
         || unaliased_ty.is_variable()
@@ -232,7 +233,7 @@ fn check_discarded_tail(
 
 fn check_unused_value(
     span: Span,
-    ty: &Type,
+    ty: &Unaliased,
     is_literal: bool,
     allowed_lints: &[String],
     diagnostics: &mut Vec<LisetteDiagnostic>,
@@ -246,10 +247,10 @@ fn check_unused_value(
     } else if ty.is_partial() {
         Some(UnusedExpressionKind::Partial)
     } else if !ty.is_unit()
-        && !ty.is_variable()
-        && !ty.is_placeholder()
-        && !ty.is_never()
-        && !ty.is_error()
+        && !ty.ty().is_variable()
+        && !ty.ty().is_placeholder()
+        && !ty.ty().is_never()
+        && !ty.ty().is_error()
     {
         Some(UnusedExpressionKind::Value)
     } else {

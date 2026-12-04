@@ -38,9 +38,11 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
             false_sets.clear();
             continue;
         }
-        if let Some((operand, operator, literal)) = fitting_integer_literal_comparison(disjunct)
-            && let Some(range) = operand
-                .get_type()
+        if let Some((operand, operator, literal)) =
+            fitting_integer_literal_comparison(state.store, disjunct)
+            && let Some(range) = state
+                .store
+                .unaliased(&operand.get_type())
                 .as_simple()
                 .and_then(|kind| kind.integer_range())
             && let Some(constraint) = negated_comparison(operator)
@@ -57,7 +59,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
                     false_sets.push(set);
                 }
             }
-        } else if !is_stable_boolean(disjunct) {
+        } else if !is_stable_boolean(state.store, disjunct) {
             always_true |= false_sets.iter().any(|set| set.is_empty());
             false_sets.clear();
         }

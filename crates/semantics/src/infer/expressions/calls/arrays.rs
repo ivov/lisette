@@ -85,7 +85,7 @@ impl InferCtx<'_> {
         let store = self.store;
 
         let resolved = if type_args.is_empty() {
-            let peeled = self.unaliased_resolved(expected_ty);
+            let peeled = self.unaliased_resolved(expected_ty).into_type();
             match peeled {
                 Type::Array { length, element } => Some((element.as_ref().clone(), length)),
                 _ => {
@@ -294,8 +294,8 @@ impl InferCtx<'_> {
         if !peeled.is_option() {
             return None;
         }
-        let inner = peeled.get_type_params()?.first()?;
-        match self.unaliased_resolved(inner) {
+        let inner = peeled.ty().get_type_params()?.first()?;
+        match self.unaliased_resolved(inner).into_type() {
             Type::Array { length, element } => Some((element.as_ref().clone(), length)),
             _ => None,
         }

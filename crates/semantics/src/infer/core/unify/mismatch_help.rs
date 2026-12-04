@@ -1,11 +1,13 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::infer::core::unify::UnifyError;
+use crate::model::store::Store;
 use crate::task::EnvResolve;
+use crate::types::relate::identical;
 use Type::{Function, Nominal};
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::Span;
-use syntax::types::{Bound, Type};
+use syntax::types::{Bound, Type, Unaliased};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ClosureAdapter {
@@ -31,7 +33,8 @@ enum Widening {
 }
 
 impl WideningContainer {
-    fn of(ty: &Type) -> Option<Self> {
+    fn of(store: &Store, ty: &Type) -> Option<Self> {
+        let ty = store.unaliased(ty);
         if ty.is_slice() {
             Some(Self::Slice)
         } else if ty.is_option() {
@@ -59,16 +62,16 @@ impl WideningContainer {
     }
 }
 
-fn result_error_help_applies(expected: &Type, actual: &Type) -> bool {
-    expected.is_result()
+fn result_error_help_applies(store: &Store, expected: &Type, actual: &Type) -> bool {
+    store.unaliased(expected).is_result()
         && expected
             .get_type_params()
             .and_then(|params| params.get(1))
-            .is_some_and(|error_type| error_type == actual)
+            .is_some_and(|error_type| identical(store, error_type, actual))
 }
 
-fn array_to_slice_help_applies(expected: &Type, actual: &Type) -> bool {
-    if !expected.is_slice() {
+fn array_to_slice_help_applies(store: &Store, expected: &Type, actual: &Type) -> bool {
+    if !store.unaliased(expected).is_slice() {
         return false;
     }
     let Type::Array { element, .. } = actual else {
@@ -81,11 +84,11 @@ fn array_to_slice_help_applies(expected: &Type, actual: &Type) -> bool {
     expected_element == element.as_ref()
 }
 
-fn slice_to_array_help_applies(expected: &Type, actual: &Type) -> bool {
+fn slice_to_array_help_applies(store: &Store, expected: &Type, actual: &Type) -> bool {
     let Type::Array { element, .. } = expected else {
         return false;
     };
-    if !actual.is_slice() {
+    if !store.unaliased(actual).is_slice() {
         return false;
     }
     actual
@@ -372,7 +375,7 @@ impl InferCtx<'_> {
                 &expected_name,
                 &actual_name,
                 &actual.strip_refs().to_string(),
-                actual.is_ref(),
+                self.store.unaliased(actual).is_ref(),
                 components,
             );
         }
@@ -525,53 +528,61 @@ impl InferCtx<'_> {
             );
         }
 
-        if expected.is_ref() && expected.inner().as_ref() == Some(actual) {
+        let expected_shape = self.store.unaliased(expected);
+        let actual_shape = self.store.unaliased(actual);
+        let expected = expected_shape.ty();
+        let actual = actual_shape.ty();
+
+        if self.points_at(&expected_shape, actual) {
             return "Add `&` to create a reference".to_string();
         }
 
-        if actual.is_ref() && actual.inner().as_ref() == Some(expected) {
+        if self.points_at(&actual_shape, expected) {
             return "Dereference with `.*`, e.g. `value.*`".to_string();
         }
 
-        if expected.wraps(Type::is_option, actual)
+        let is_option = |ty: &Type| self.store.unaliased(ty).is_option();
+        let is_result = |ty: &Type| self.store.unaliased(ty).is_result();
+        let is_slice = |ty: &Type| self.store.unaliased(ty).is_slice();
+        if expected.wraps(is_option, actual)
             || self.option_of_interface_help_applies(expected, actual)
         {
             return "Wrap the value: `Some(...)`".to_string();
         }
 
-        if actual.wraps(Type::is_option, expected) {
+        if actual.wraps(is_option, expected) {
             return "Unwrap the inner value with `?` or using `match`".to_string();
         }
 
-        if expected.wraps(Type::is_result, actual) {
+        if expected.wraps(is_result, actual) {
             return "Wrap the value: `Ok(...)`".to_string();
         }
 
-        if result_error_help_applies(expected, actual) {
+        if result_error_help_applies(self.store, expected, actual) {
             return "Wrap the value: `Err(...)`".to_string();
         }
 
-        if actual.wraps(Type::is_result, expected) {
+        if actual.wraps(is_result, expected) {
             return "Unwrap the inner value with `?` or using `match`".to_string();
         }
 
-        if array_to_slice_help_applies(expected, actual) {
+        if array_to_slice_help_applies(self.store, expected, actual) {
             return format!(
                 "Call `.to_slice()` to copy the elements into a new slice, or change the receiving type to `{actual_name}`"
             );
         }
 
-        if slice_to_array_help_applies(expected, actual) {
+        if slice_to_array_help_applies(self.store, expected, actual) {
             return format!(
                 "Copy the elements with `Array.from(...)`, which yields `Option<{expected_name}>`, or change the receiving type to `{actual_name}`"
             );
         }
 
-        if actual.wraps(Type::is_slice, expected) {
+        if actual.wraps(is_slice, expected) {
             return "Index into the slice, e.g. `items[0]`".to_string();
         }
 
-        if expected.wraps(Type::is_slice, actual) {
+        if expected.wraps(is_slice, actual) {
             return "Wrap the value in a slice literal".to_string();
         }
 
@@ -591,7 +602,7 @@ impl InferCtx<'_> {
         }
 
         if let Some(Function(function)) = self.store.resolve_to_function_type(expected)
-            && function.return_type.as_ref() == actual
+            && identical(self.store, &function.return_type, actual)
         {
             return "Remove the `()` so that the type matches".to_string();
         }
@@ -630,7 +641,7 @@ impl InferCtx<'_> {
         actual_name: &str,
     ) -> String {
         use syntax::types::CompoundKind::{Map, Slice};
-        match expected.as_compound() {
+        match self.store.unaliased(expected).as_compound() {
             Some((Map, [key, value])) if self.store.resolves_to_unknown(value) => {
                 format!(
                     "Build the map at `Map<{0}, {1}>`, e.g. `Map.from<{0}, {1}>([(k, v)])`",
@@ -662,8 +673,8 @@ impl InferCtx<'_> {
         actual: &Type,
         expected_name: &str,
     ) -> Option<String> {
-        let container = WideningContainer::of(expected)?;
-        if WideningContainer::of(actual) != Some(container) {
+        let container = WideningContainer::of(self.store, expected)?;
+        if WideningContainer::of(self.store, actual) != Some(container) {
             return None;
         }
 
@@ -698,9 +709,17 @@ impl InferCtx<'_> {
         })
     }
 
+    fn points_at(&self, reference: &Unaliased, target: &Type) -> bool {
+        reference.is_ref()
+            && reference
+                .ty()
+                .inner()
+                .is_some_and(|inner| identical(self.store, &inner, target))
+    }
+
     fn option_of_interface_help_applies(&self, expected: &Type, actual: &Type) -> bool {
-        expected.is_option()
-            && !actual.is_option()
+        self.store.unaliased(expected).is_option()
+            && !self.store.unaliased(actual).is_option()
             && expected
                 .get_type_params()
                 .and_then(|params| params.first())

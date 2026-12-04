@@ -3,7 +3,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{BindingId, Expression, MatchArm, Pattern, SelectArm, Span};
 use syntax::constant::{self, Constant, ConstantSource};
 use syntax::program::{Definition, File, Package};
-use syntax::types::Type;
+use syntax::types::{Type, Unaliased};
 
 use crate::model::store::Store;
 use crate::settle::freeze::FrozenFacts;
@@ -51,10 +51,8 @@ impl<'a> FileVisitState<'a> {
         }
     }
 
-    pub(super) fn unalias(&mut self, ty: &Type) -> Type {
-        self.store
-            .unaliased_cached(ty, &mut self.unaliased_cache)
-            .into_type()
+    pub(super) fn unaliased(&mut self, ty: &Type) -> Unaliased {
+        self.store.unaliased_cached(ty, &mut self.unaliased_cache)
     }
 
     pub(super) fn insert_local_constant(&mut self, expression: &Expression) {

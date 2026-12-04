@@ -88,14 +88,15 @@ impl InferCtx<'_> {
         let collection_expression =
             self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
 
-        let resolved_collection_ty = self.unaliased_resolved(&collection_ty_var);
+        let unaliased_collection_ty = self.unaliased_resolved(&collection_ty_var);
 
-        let index_expected_ty = match resolved_collection_ty.as_compound() {
+        let index_expected_ty = match unaliased_collection_ty.as_compound() {
             Some((CompoundKind::Map, args)) => {
                 args.first().cloned().unwrap_or_else(|| self.new_type_var())
             }
             _ => self.new_type_var(),
         };
+        let resolved_collection_ty = unaliased_collection_ty.into_type();
 
         let index_expression =
             self.with_value_context(|s| s.infer_expression(*index, &index_expected_ty));
@@ -274,7 +275,7 @@ impl InferCtx<'_> {
         let collection_ty_var = self.new_type_var();
         let collection_expression =
             self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
-        let resolved_collection_ty = self.unaliased_resolved(&collection_ty_var);
+        let resolved_collection_ty = self.unaliased_resolved(&collection_ty_var).into_type();
 
         let receiver = collection_expression.root_identifier().unwrap_or("s");
         let type_name = resolved_collection_ty
@@ -307,7 +308,7 @@ impl InferCtx<'_> {
         let collection_ty_var = self.new_type_var();
         let collection_expression =
             self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
-        let resolved_collection_ty = self.unaliased_resolved(&collection_ty_var);
+        let resolved_collection_ty = self.unaliased_resolved(&collection_ty_var).into_type();
 
         if let Type::Error(reported) = resolved_collection_ty {
             self.unify(expected_ty, &Type::Error(reported), &span);

@@ -207,8 +207,8 @@ impl InferCtx<'_> {
                 return_ty.clone().into(),
             );
 
-            let relax_body_to_unit =
-                return_annotation == Annotation::Unknown && return_ty.is_unit();
+            let relax_body_to_unit = return_annotation == Annotation::Unknown
+                && self.store.unaliased(&return_ty).is_unit();
             let body_ty = if relax_body_to_unit {
                 Type::ignored()
             } else {
@@ -336,7 +336,12 @@ impl InferCtx<'_> {
                 });
 
                 let body_ty = match binding_ty.get_type_params() {
-                    Some([element]) if binding_ty.is_native(CompoundKind::VarArgs) => {
+                    Some([element])
+                        if self
+                            .store
+                            .unaliased(&binding_ty)
+                            .is_native(CompoundKind::VarArgs) =>
+                    {
                         Type::qualified_compound(
                             CompoundKind::Slice,
                             vec![element.clone()],

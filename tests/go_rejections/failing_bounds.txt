@@ -1,3 +1,0 @@
-# Case ids of the bounds family where Lisette and Go disagree, one per line, with an optional `#` note.
-# The test fails when a listed case passes, so remove each id that a fix closes.
-ARI/Comparable/receiver # checker/bug-alias-of-ref-in-impl-target.md

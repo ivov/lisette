@@ -241,11 +241,11 @@ impl InferCtx<'_> {
         declared: &Type,
         value: &Type,
     ) -> bool {
-        let declared = self.unaliased_resolved(declared);
+        let declared = self.unaliased_resolved(declared).into_type();
         if !self.store.demotion_changes(&declared) {
             return true;
         }
-        let value = self.unaliased_resolved(value);
+        let value = self.unaliased_resolved(value).into_type();
         if value.is_error() || matches!(value, Type::Never) {
             return true;
         }
@@ -411,7 +411,7 @@ impl InferCtx<'_> {
         let inference = self.binding_mut_facts.get(&binding_id)?.as_let()?;
         match inference.source.as_ref()? {
             ValueSource::Place { name: source, ty } => {
-                let source_writable = self.unaliased_resolved(ty).is_writable();
+                let source_writable = self.unaliased_resolved(ty).into_type().is_writable();
                 if inference.annotated && source_writable {
                     return Some(WriteContext::ReadOnlyAnnotation(name.to_string()));
                 }
@@ -447,15 +447,17 @@ impl InferCtx<'_> {
         };
         let declared = self
             .store
-            .unaliased(&self.accesses.get(&place.id())?.converted_type.clone()?)
-            .into_type();
-        declared.is_writable().then(|| WriteContext::GoFieldCopy {
-            place: aliasing::render_place(place),
-            index: match declared.as_compound() {
-                Some((CompoundKind::Map, _)) => "k",
-                _ => "i",
-            },
-        })
+            .unaliased(&self.accesses.get(&place.id())?.converted_type.clone()?);
+        declared
+            .ty()
+            .is_writable()
+            .then(|| WriteContext::GoFieldCopy {
+                place: aliasing::render_place(place),
+                index: match declared.as_compound() {
+                    Some((CompoundKind::Map, _)) => "k",
+                    _ => "i",
+                },
+            })
     }
 
     fn write_base<'e>(&self, target: &'e Expression) -> Option<&'e Expression> {
@@ -496,7 +498,7 @@ impl InferCtx<'_> {
             return None;
         };
         let container_ty = self.unaliased_resolved(&container.get_type());
-        if !container_ty.is_writable() {
+        if !container_ty.ty().is_writable() {
             return None;
         }
         let Expression::DotAccess {
@@ -602,7 +604,7 @@ impl InferCtx<'_> {
             && !self
                 .lookup_type(store, "self")
                 .map(|ty| self.unaliased_resolved(&ty))
-                .is_some_and(|ty| ty.is_ref() && ty.is_writable());
+                .is_some_and(|ty| ty.is_ref() && ty.ty().is_writable());
         if receiver_needs_mut {
             self.report_disallowed_mutation("self", span, false, None);
         } else if root_binding

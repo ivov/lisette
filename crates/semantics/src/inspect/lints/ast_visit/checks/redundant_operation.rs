@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use crate::model::store::Store;
 use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::Type;
@@ -34,7 +35,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let unwrapped_right = right.unwrap_parens();
 
     let Some((non_literal_side, outcome)) =
-        simplification_of(*operator, unwrapped_left, unwrapped_right)
+        simplification_of(state.store, *operator, unwrapped_left, unwrapped_right)
     else {
         return;
     };
@@ -62,6 +63,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 }
 
 fn simplification_of(
+    store: &Store,
     operator: BinaryOperator,
     left: &Expression,
     right: &Expression,
@@ -69,7 +71,7 @@ fn simplification_of(
     use BinaryOperator::*;
 
     if let And | Or = operator {
-        return boolean_simplification_of(operator, left, right);
+        return boolean_simplification_of(store, operator, left, right);
     }
 
     let (non_literal_side, outcome) = match operator {
@@ -151,13 +153,14 @@ fn simplification_of(
         Side::Left => left,
         Side::Right => right,
     };
-    if !is_integer(&other.get_type()) {
+    if !is_integer(store, &other.get_type()) {
         return None;
     }
     Some((non_literal_side, outcome))
 }
 
 fn boolean_simplification_of(
+    store: &Store,
     operator: BinaryOperator,
     left: &Expression,
     right: &Expression,
@@ -174,7 +177,7 @@ fn boolean_simplification_of(
         Side::Left => left,
         Side::Right => right,
     };
-    if !other.get_type().is_boolean() {
+    if !store.unaliased(&other.get_type()).is_boolean() {
         return None;
     }
     Some((non_literal_side, outcome))
@@ -190,6 +193,9 @@ fn boolean_outcome(literal: bool, is_and: bool) -> Outcome {
     }
 }
 
-fn is_integer(ty: &Type) -> bool {
-    ty.as_simple().is_some_and(|kind| kind.is_integer())
+fn is_integer(store: &Store, ty: &Type) -> bool {
+    store
+        .unaliased(ty)
+        .as_simple()
+        .is_some_and(|kind| kind.is_integer())
 }

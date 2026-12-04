@@ -781,7 +781,7 @@ fn check_select_payload(
     let [payload] = fields.as_slice() else {
         return;
     };
-    let received = receive_expression.get_type();
+    let received = ctx.store.unaliased(&receive_expression.get_type());
     if unqualified_name(identifier) != "Some"
         || !received.is_option()
         || has_rejected_pattern(pattern, ctx.pattern_error_spans)
@@ -790,7 +790,7 @@ fn check_select_payload(
     }
     if !is_pattern_irrefutable(
         payload,
-        &received.ok_type(),
+        &received.ty().ok_type(),
         ctx.store,
         ctx.pattern_positions,
     ) {

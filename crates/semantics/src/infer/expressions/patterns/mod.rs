@@ -124,7 +124,7 @@ impl InferCtx<'_> {
             }
 
             Pattern::Tuple { elements, span } => {
-                let peeled = self.unaliased_resolved(&expected_ty);
+                let peeled = self.unaliased_resolved(&expected_ty).into_type();
                 let element_types: Vec<Type> = match &peeled {
                     Type::Tuple(types) if types.len() == elements.len() => types.clone(),
                     Type::Tuple(types) => {
@@ -174,7 +174,7 @@ impl InferCtx<'_> {
 
             pattern @ Pattern::Slice { .. } => {
                 let resolved_ty = self.unaliased_resolved(&expected_ty);
-                if let Type::Array { length, element } = &resolved_ty {
+                if let Type::Array { length, element } = resolved_ty.ty() {
                     let (length, element_ty) = (*length, element.as_ref().clone());
                     self.infer_array_pattern(pattern, length, element_ty, kind)
                 } else {
@@ -448,7 +448,7 @@ impl InferCtx<'_> {
             expected_ty.clone()
         } else {
             let (const_ty, _) = self.instantiate(definition_ty);
-            let unify_expected = self.unaliased_resolved(expected_ty);
+            let unify_expected = self.unaliased_resolved(expected_ty).into_type();
             self.unify(&unify_expected, &const_ty, &span);
             const_ty.resolve_in(&self.env)
         };

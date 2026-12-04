@@ -4,6 +4,8 @@
 #[allow(dead_code, unused_imports)]
 mod _harness;
 
+#[path = "go_rejections/aliases.rs"]
+mod aliases;
 #[path = "go_rejections/bounds.rs"]
 mod bounds;
 #[path = "go_rejections/constant_contexts.rs"]
@@ -225,6 +227,90 @@ fn run_family(family: &Family, generate: fn() -> Vec<Case>) {
         .assert_matches(&ids, &failures, true);
 }
 
+/// Go treats an alias as identical to the type that it names, so a case and its alias variant must get the same answer.
+fn run_alias_family(family: &Family, generate: fn() -> Vec<Case>) {
+    if !go_available() {
+        eprintln!("skipping {} with aliases: `go` not found", family.name);
+        return;
+    }
+    let started = Instant::now();
+    let pairs: Vec<(Case, Vec<(String, String)>)> = generate()
+        .into_iter()
+        .filter_map(|case| {
+            let variant = aliases::alias_variant(&case.files)?;
+            Some((case, variant))
+        })
+        .collect();
+    assert!(!pairs.is_empty(), "{}: no alias variants", family.name);
+
+    let module = repo_root()
+        .join("target/go_rejections")
+        .join(format!("{}_aliases", family.name));
+    fresh_dir(&module);
+    write_go_mod(&module, &prelude_dir(), &read_go_toolchain().unwrap()).unwrap();
+
+    let compiled: Vec<(Compiled, Compiled)> = pairs
+        .par_iter()
+        .map(|(case, variant)| (compile_case(&case.files), compile_case(variant)))
+        .collect();
+    for (index, (_, variant)) in compiled.iter().enumerate() {
+        if let Compiled::Accepted(go) = variant {
+            write_package(&module, &format!("v{index:05}"), go);
+        }
+    }
+    let go_errors = type_check_module(&module);
+
+    let mut ids = BTreeSet::new();
+    let mut failures = BTreeMap::new();
+    for (index, ((case, _), (original, variant))) in pairs.iter().zip(compiled).enumerate() {
+        if matches!(original, Compiled::Failed(_)) {
+            continue;
+        }
+        ids.insert(case.id.clone());
+        let go_error = go_errors
+            .iter()
+            .find(|(package, _)| package.split('/').next() == Some(format!("v{index:05}").as_str()))
+            .map(|(_, errors)| errors[0].clone());
+        let failure = match (original, variant) {
+            (_, Compiled::Failed(message)) => Some(message),
+            (Compiled::Accepted(_), Compiled::Accepted(_)) => {
+                go_error.map(|error| format!("Go rejects the alias variant: {error}"))
+            }
+            (Compiled::Accepted(_), Compiled::Rejected(code)) => {
+                Some(format!("Lisette rejects the alias variant with {code}"))
+            }
+            (Compiled::Rejected(code), Compiled::Accepted(_)) => Some(format!(
+                "Lisette rejects with {code} and accepts the alias variant, {}",
+                match go_error {
+                    Some(error) => format!("which Go rejects: {error}"),
+                    None => "which Go accepts".to_string(),
+                }
+            )),
+            (Compiled::Rejected(code), Compiled::Rejected(variant_code)) => (code != variant_code)
+                .then(|| {
+                    format!("Lisette rejects with {code}, the alias variant with {variant_code}")
+                }),
+            (Compiled::Failed(_), _) => unreachable!(),
+        };
+        if let Some(reason) = failure {
+            failures.insert(case.id.clone(), reason);
+        }
+    }
+
+    eprintln!(
+        "{} with aliases: {} cases in {:.1}s, {} differ",
+        family.name,
+        ids.len(),
+        started.elapsed().as_secs_f64(),
+        failures.len(),
+    );
+    FailingList::read(&format!(
+        "go_rejections/failing_{}_aliases.txt",
+        family.name
+    ))
+    .assert_matches(&ids, &failures, true);
+}
+
 /// Writes one Go program in its own directory and points its module paths at that directory.
 fn write_package(module: &Path, directory: &str, files: &GoFiles) {
     let root = module.join(directory);
@@ -264,4 +350,34 @@ fn bounds_match_go() {
 #[test]
 fn conversions_match_go() {
     run_family(&conversions::FAMILY, conversions::cases);
+}
+
+#[test]
+fn constants_with_aliases_match_go() {
+    run_alias_family(&constants::FAMILY, constants::cases);
+}
+
+#[test]
+fn constant_contexts_with_aliases_match_go() {
+    run_alias_family(&constant_contexts::FAMILY, constant_contexts::cases);
+}
+
+#[test]
+fn operators_with_aliases_match_go() {
+    run_alias_family(&operators::FAMILY, operators::cases);
+}
+
+#[test]
+fn interfaces_with_aliases_match_go() {
+    run_alias_family(&interfaces::FAMILY, interfaces::cases);
+}
+
+#[test]
+fn bounds_with_aliases_match_go() {
+    run_alias_family(&bounds::FAMILY, bounds::cases);
+}
+
+#[test]
+fn conversions_with_aliases_match_go() {
+    run_alias_family(&conversions::FAMILY, conversions::cases);
 }

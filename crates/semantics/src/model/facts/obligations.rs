@@ -3,7 +3,7 @@ use syntax::EcoString;
 use syntax::ast::{ExpressionId, Span};
 use syntax::program::{
     CallOperation, CheckedCallee, CheckedStructLiteral, ConformanceWitness, FieldKey,
-    FieldSelection, OperandConversion, ReceiverCoercion, ValueUseKey,
+    FieldSelection, ReceiverCoercion, ValueUseKey,
 };
 use syntax::types::{CompoundKind, Type};
 
@@ -17,7 +17,6 @@ pub(crate) struct ValueUseObligations {
     pub(crate) receiver_coercions: Vec<(ValueUseKey, ReceiverCoercion)>,
     pub(crate) selected_witnesses: Vec<ConformanceWitness>,
     pub(crate) implicit_units: Vec<(ExpressionId, ExpressionId)>,
-    pub(crate) operand_conversions: Vec<(ExpressionId, OperandConversion)>,
     pub(crate) struct_literals: Vec<(ExpressionId, CheckedStructLiteral)>,
     pub(crate) field_selections: Vec<(FieldKey, FieldSelection)>,
     pub(crate) rejected_values: Vec<Span>,
@@ -49,7 +48,6 @@ impl ValueUseObligations {
         self.receiver_coercions.extend(other.receiver_coercions);
         self.selected_witnesses.extend(other.selected_witnesses);
         self.implicit_units.extend(other.implicit_units);
-        self.operand_conversions.extend(other.operand_conversions);
         self.struct_literals.extend(other.struct_literals);
         self.field_selections.extend(other.field_selections);
     }

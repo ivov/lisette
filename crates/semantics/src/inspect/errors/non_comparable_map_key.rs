@@ -67,7 +67,7 @@ fn check_map_key_comparable(
             .iter()
             .any(|child| check_map_key_comparable(state, child, span, expanding));
     }
-    let unaliased = state.unalias(ty);
+    let unaliased = state.unaliased(ty);
     let reported = if let Some((CompoundKind::Map, args)) = unaliased.as_compound()
         && let Some(key_ty) = args.first()
         && let Some(reason) =
@@ -79,6 +79,7 @@ fn check_map_key_comparable(
         true
     } else {
         unaliased
+            .ty()
             .children()
             .any(|child| check_map_key_comparable(state, child, span, expanding))
     };

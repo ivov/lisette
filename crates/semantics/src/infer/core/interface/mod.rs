@@ -1,5 +1,4 @@
 use crate::infer::core::interface::violations::blocked_by_type_parameter_permission;
-use rustc_hash::FxHashMap;
 
 use crate::task::EnvResolve;
 use crate::types::promotion;
@@ -106,7 +105,7 @@ impl InferCtx<'_> {
             return;
         }
         let store = self.store;
-        let resolved = self.unaliased_resolved(ty);
+        let resolved = self.unaliased_resolved(ty).into_type();
         if resolved.contains_error() || bound.contains_error() {
             return;
         }
@@ -280,11 +279,12 @@ impl InferCtx<'_> {
                 ));
             return;
         }
-        let wrapper = if resolved.is_result() {
+        let unaliased = self.store.unaliased(&resolved);
+        let wrapper = if unaliased.is_result() {
             Some(diagnostics::infer::WrapperKind::Result)
-        } else if resolved.is_option() {
+        } else if unaliased.is_option() {
             Some(diagnostics::infer::WrapperKind::Option)
-        } else if resolved.is_partial() {
+        } else if unaliased.is_partial() {
             Some(diagnostics::infer::WrapperKind::Partial)
         } else {
             None
@@ -341,10 +341,7 @@ impl InferCtx<'_> {
                 .filter(|earlier| earlier.name == requirement.name)
                 .any(|earlier| {
                     self.store
-                        .normalized_annotation_type(&earlier.ty, &mut FxHashMap::default())
-                        != self
-                            .store
-                            .normalized_annotation_type(&requirement.ty, &mut FxHashMap::default())
+                        .method_signatures_conflict(&earlier.ty, &requirement.ty)
                 })
         })
     }

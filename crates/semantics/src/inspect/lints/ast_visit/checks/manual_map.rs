@@ -11,8 +11,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let subject_ty = subject.get_type();
-    let result_ty = expression.get_type();
+    let subject_ty = state.store.unaliased(&subject.get_type());
+    let result_ty = state.store.unaliased(&expression.get_type());
     let is_manual_map = if subject_ty.is_option() && result_ty.is_option() {
         is_option_map_arms(first, second)
     } else if subject_ty.is_result() && result_ty.is_result() {

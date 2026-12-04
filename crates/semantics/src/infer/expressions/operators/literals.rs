@@ -148,6 +148,7 @@ fn is_literal_arithmetic_operator(operator: BinaryOperator) -> bool {
 }
 
 pub(super) fn scaled_imaginary(
+    store: &Store,
     operator: &BinaryOperator,
     operands: &BinaryOperands<'_>,
     resolved_left: &Type,
@@ -158,9 +159,9 @@ pub(super) fn scaled_imaginary(
     }
     match types::scaled_imaginary(
         operands.left.imaginary_coefficient,
-        resolved_left,
+        store.unaliased(resolved_left).is_float(),
         operands.right.imaginary_coefficient,
-        resolved_right,
+        store.unaliased(resolved_right).is_float(),
     )? {
         ScaledImaginary::FloatLeft(coefficient) => Some((resolved_left.clone(), coefficient)),
         ScaledImaginary::FloatRight(coefficient) => Some((resolved_right.clone(), coefficient)),
@@ -185,10 +186,13 @@ pub(crate) fn literal_can_adapt_to(kind: &LiteralKind, target: &Type, store: &St
         LiteralKind::IntegerExpression => is_integer_adaptation_target(target, store),
         LiteralKind::Float => store
             .literal_adaptation_target(target)
-            .is_some_and(|underlying| underlying.is_float() || underlying.is_complex()),
+            .is_some_and(|underlying| {
+                let underlying = store.unaliased(&underlying);
+                underlying.is_float() || underlying.is_complex()
+            }),
         LiteralKind::Imaginary => store
             .literal_adaptation_target(target)
-            .is_some_and(|underlying| underlying.is_complex()),
+            .is_some_and(|underlying| store.unaliased(&underlying).is_complex()),
         LiteralKind::String => named_backed_by(SimpleKind::String),
         LiteralKind::Boolean => named_backed_by(SimpleKind::Bool),
         LiteralKind::None => false,

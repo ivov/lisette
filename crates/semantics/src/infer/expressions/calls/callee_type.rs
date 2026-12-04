@@ -234,7 +234,9 @@ impl InferCtx<'_> {
             let f = Arc::make_mut(f);
             let receiver_param = f.remove_receiver();
             let receiver_ty_stripped = receiver_ty.strip_refs();
-            let receiver_target = if receiver_param.is_ref() && !receiver_ty.is_ref() {
+            let receiver_target = if self.store.unaliased(&receiver_param).is_ref()
+                && !self.store.unaliased(&receiver_ty).is_ref()
+            {
                 receiver_param.inner()
             } else {
                 Some(receiver_param)
@@ -354,7 +356,7 @@ impl InferCtx<'_> {
                 .unwrap_or_else(|| *fallback_span);
             let parameter_hint = signature.as_function_type().and_then(|function| {
                 function.params.iter().find_map(|parameter| {
-                    let ty = self.store.unaliased(&parameter.ty).into_type();
+                    let ty = self.store.unaliased(&parameter.ty);
                     matches!(
                         ty.as_compound(),
                         Some((CompoundKind::Ref, [Type::Parameter(name)]))

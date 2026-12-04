@@ -22,19 +22,21 @@ pub(crate) fn relation(store: &Store, source: &Type, slot: &Type) -> Relation {
     if identical(store, source, slot) {
         return Relation::Identical;
     }
-    let unaliased_source = store.unaliased(source).into_type();
-    let unaliased_slot = store.unaliased(slot).into_type();
-    if is_newtype_over(store, &unaliased_slot, source) {
+    let source_view = store.unaliased(source);
+    let slot_view = store.unaliased(slot);
+    let unaliased_source = source_view.ty();
+    let unaliased_slot = slot_view.ty();
+    if is_newtype_over(store, unaliased_slot, source) {
         return Relation::Newtype;
     }
-    if is_newtype_over(store, &unaliased_source, slot) {
+    if is_newtype_over(store, unaliased_source, slot) {
         return if matches!(unaliased_slot, Type::Tuple(_)) {
             Relation::Newtype
         } else {
             Relation::Assignable
         };
     }
-    match (&unaliased_source, &unaliased_slot) {
+    match (unaliased_source, unaliased_slot) {
         (Type::Tuple(sources), Type::Tuple(slots)) if sources.len() == slots.len() => {
             Relation::Tuple(
                 sources
@@ -56,17 +58,17 @@ pub(crate) fn relation(store: &Store, source: &Type, slot: &Type) -> Relation {
         ) if source_length == slot_length => {
             Relation::Array(Box::new(relation(store, source_element, slot_element)))
         }
-        _ if unaliased_slot.is_option()
-            && !unaliased_source.is_option()
-            && is_go_package_interface(store, &unaliased_source) =>
+        _ if slot_view.is_option()
+            && !source_view.is_option()
+            && is_go_package_interface(store, unaliased_source) =>
         {
             Relation::ImplicitSome(Box::new(relation(
                 store,
-                &unaliased_source,
+                unaliased_source,
                 &unaliased_slot.ok_type(),
             )))
         }
-        _ if store.interface_of(slot).is_some() || store.resolves_to_unknown(&unaliased_slot) => {
+        _ if store.interface_of(slot).is_some() || store.resolves_to_unknown(unaliased_slot) => {
             Relation::Interface {
                 source: source.clone(),
                 slot: slot.clone(),

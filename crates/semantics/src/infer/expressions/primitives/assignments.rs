@@ -50,12 +50,13 @@ impl InferCtx<'_> {
                 self.access(&new_target).write.clone()
         {
             let peeled = self.unaliased_resolved(&target_ty);
-            if peeled.is_ref() && peeled.is_writable() {
+            if peeled.is_ref() && peeled.ty().is_writable() {
                 self.report_disallowed_mutation(&var_name, span, false, None);
                 if let Some(binding_id) = self.scopes.lookup_binding_id(&var_name) {
                     self.facts.mark_used(binding_id);
                 }
                 let inner = peeled
+                    .ty()
                     .inner()
                     .map(|ty| ty.resolve_in(&self.env))
                     .unwrap_or_else(|| self.new_type_var());
@@ -214,8 +215,8 @@ impl InferCtx<'_> {
             .then(|| self.lookup_type(store, var_name))
             .flatten()
             .map(|ty| self.unaliased_resolved(&ty))
-            .filter(|ty| ty.is_ref() && ty.is_writable())
-            .map(|ty| ty.to_string());
+            .filter(|ty| ty.is_ref() && ty.ty().is_writable())
+            .map(|ty| ty.ty().to_string());
         let mut diagnostic = diagnostics::infer::disallowed_mutation(
             var_name,
             span,

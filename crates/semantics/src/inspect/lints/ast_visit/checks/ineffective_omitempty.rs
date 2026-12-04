@@ -185,7 +185,7 @@ fn never_empty_type(
     ty: &Type,
     omitzero: Option<bool>,
 ) -> Option<NeverEmptyType> {
-    if omitzero != Some(false) && state.store.unaliased(ty).into_type().is_option() {
+    if omitzero != Some(false) && state.store.unaliased(ty).is_option() {
         return None;
     }
     match state.store.peel_underlying(ty) {

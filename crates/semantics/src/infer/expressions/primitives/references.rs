@@ -113,7 +113,7 @@ impl InferCtx<'_> {
         });
 
         let resolved_inner = operand_ty.resolve_in(&self.env);
-        let kind = if resolved_inner.is_ref() {
+        let kind = if self.store.unaliased(&resolved_inner).is_ref() {
             self.facts
                 .add_overused_reference(span, operand.get_var_name());
             ReferenceKind::Collapsed

@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use crate::types::relate::identical;
 use diagnostics::Fix;
 use syntax::ast::Expression;
 
@@ -72,15 +73,16 @@ fn check_rewrapped_propagation(value: &Expression, state: &FileVisitState) {
     };
 
     let wrapped_ty = value.get_type();
+    let wrapped_shape = state.store.unaliased(&wrapped_ty);
     let wrapper_matches_type = match wrapper {
-        "Some" => wrapped_ty.is_option(),
-        _ => wrapped_ty.is_result(),
+        "Some" => wrapped_shape.is_option(),
+        _ => wrapped_shape.is_result(),
     };
     if !wrapper_matches_type {
         return;
     }
 
-    if wrapped_ty != inner.get_type() {
+    if !identical(state.store, &wrapped_ty, &inner.get_type()) {
         return;
     }
 

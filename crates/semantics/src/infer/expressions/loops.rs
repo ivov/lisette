@@ -202,7 +202,7 @@ impl InferCtx<'_> {
                 mut_span: binding.mut_span,
             };
 
-            if requires_tuple_destructuring && element_ty.is_tuple() {
+            if requires_tuple_destructuring && self.store.unaliased(&element_ty).is_tuple() {
                 match &new_binding.pattern {
                     Pattern::Tuple { .. } => (),
                     Pattern::WildCard { .. } => (),

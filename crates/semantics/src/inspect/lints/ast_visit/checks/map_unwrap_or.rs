@@ -26,7 +26,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let receiver_ty = map_receiver.get_type();
+    let receiver_ty = state.store.unaliased(&map_receiver.get_type());
     if !receiver_ty.is_option() && !receiver_ty.is_result() {
         return;
     }

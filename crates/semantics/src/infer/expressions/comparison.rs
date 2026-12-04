@@ -239,10 +239,11 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn check_container_equatable(&mut self, receiver_ty: &Type, span: Span) {
-        let receiver = self.store.unaliased(receiver_ty).into_type();
-        if !receiver.is_slice() && !receiver.is_map() {
+        let unaliased = self.store.unaliased(receiver_ty);
+        if !unaliased.is_slice() && !unaliased.is_map() {
             return;
         }
+        let receiver = unaliased.into_type();
         if let Some(reason) = self.not_equatable_reason(&receiver) {
             let bound_fix = self.params_missing_comparable_bound_for_equals(&receiver);
             if bound_fix.is_empty() {

@@ -71,7 +71,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
         return;
     }
 
-    if let Some(kind) = left.get_type().as_simple()
+    if let Some(kind) = state.store.unaliased(&left.get_type()).as_simple()
         && let Some(bit_width) = fixed_bit_width(kind)
         && amount >= i128::from(bit_width)
     {

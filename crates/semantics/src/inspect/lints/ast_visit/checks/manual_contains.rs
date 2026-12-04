@@ -42,7 +42,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if !receiver.get_type().is_slice() {
+    if !state.store.unaliased(&receiver.get_type()).is_slice() {
         return;
     }
 

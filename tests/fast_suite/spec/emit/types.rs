@@ -1473,18 +1473,6 @@ type UserId = int
 }
 
 #[test]
-fn numeric_alias_operand_converts_only_from_another_number_type() {
-    let input = r#"
-type Score = int
-
-fn total(a: Score, b: int, c: int32) -> Score {
-  a + b + c
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn type_alias_with_generic() {
     let input = r#"
 type IntBox = Box<int>
@@ -5342,6 +5330,43 @@ interface B<K: Comparable> {
 }
 
 fn main() { let _ = 0 }
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn embedded_interfaces_that_name_a_method_result_through_an_alias_accept_an_implementation() {
+    let input = r#"
+type Count = int
+
+interface A {
+  fn size() -> Count
+}
+
+interface B {
+  fn size() -> int
+}
+
+interface AB {
+  embed A
+  embed B
+}
+
+struct Bag { n: int }
+
+impl Bag {
+  fn size(self) -> int {
+    self.n
+  }
+}
+
+fn show(x: AB) -> int {
+  x.size()
+}
+
+fn test() {
+  if show(Bag { n: 3 }) != 3 { panic("a bag of 3 should have size 3") }
+}
 "#;
     assert_emit_snapshot!(input);
 }

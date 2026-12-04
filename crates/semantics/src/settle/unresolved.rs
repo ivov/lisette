@@ -191,7 +191,7 @@ fn report_slice_makes_without_zero(
     sink: &LocalSink,
 ) {
     for obligation in slice_makes {
-        let slice_ty = store.unaliased(&obligation.ty).into_type();
+        let slice_ty = store.unaliased(&obligation.ty);
         let Some((CompoundKind::Slice, args)) = slice_ty.as_compound() else {
             continue;
         };

@@ -36,7 +36,6 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
         receiver_coercions,
         selected_witnesses: _,
         implicit_units,
-        operand_conversions,
         struct_literals,
         field_selections,
         rejected_values,
@@ -92,9 +91,6 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
 
     for (if_let, unit) in implicit_units {
         bodies.insert_implicit_unit(if_let, unit);
-    }
-    for (binary, conversion) in operand_conversions {
-        bodies.insert_operand_conversion(binary, conversion);
     }
     for (literal, record) in struct_literals {
         bodies.insert_struct_literal(literal, record);

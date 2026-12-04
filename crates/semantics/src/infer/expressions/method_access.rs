@@ -154,8 +154,8 @@ impl InferCtx<'_> {
         actual_ty: &Type,
         args: &DotAccess,
     ) -> Option<BindingId> {
-        if !receiver.is_ref()
-            || !actual_ty.resolve_in(&self.env).is_ref()
+        if !self.store.unaliased(receiver).is_ref()
+            || !self.unaliased_resolved(actual_ty).is_ref()
             || self.method_is_promoted(&args.deref_ty, args.member_name)
         {
             return None;
@@ -367,8 +367,8 @@ impl InferCtx<'_> {
     ) -> Option<ReceiverCoercion> {
         let receiver_ty = receiver_ty.resolve_in(&self.env);
         let actual_ty = actual_ty.resolve_in(&self.env);
-        let receiver_is_ref = receiver_ty.is_ref();
-        let actual_is_ref = actual_ty.is_ref();
+        let receiver_is_ref = self.store.unaliased(&receiver_ty).is_ref();
+        let actual_is_ref = self.store.unaliased(&actual_ty).is_ref();
 
         let mut coercion = None;
         let mut reported_mutation = false;

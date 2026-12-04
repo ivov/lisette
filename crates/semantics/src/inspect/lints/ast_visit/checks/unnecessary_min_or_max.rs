@@ -26,7 +26,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let survivor = if expressions_equivalent(call.left, call.right) && is_repeatable(call.left) {
         call.left
     } else if let Some((value_operand, literal)) = split_one_literal(call.left, call.right)
-        && let Some(kind) = value_operand.get_type().as_simple()
+        && let Some(kind) = state.store.unaliased(&value_operand.get_type()).as_simple()
         && let Some((min, max)) = kind.integer_range()
         && match call.op {
             MinMaxOp::Min => {

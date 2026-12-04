@@ -4416,7 +4416,7 @@ fn test() -> bool {
 }
 
 #[test]
-fn numeric_alias_with_narrower_number_accepted() {
+fn numeric_alias_with_narrower_number_rejected() {
     infer(
         r#"
 type Big = int64
@@ -4428,7 +4428,7 @@ fn test() -> Big {
 }
 "#,
     )
-    .assert_no_errors();
+    .assert_infer_code("type_mismatch");
 }
 
 #[test]
@@ -7497,7 +7497,7 @@ fn distinct_aliases_unify_inside_nested_option() {
 type T1 = int
 type T2 = int
 
-fn make() -> T2 { 1 as T2 }
+fn make() -> T2 { 1 }
 
 fn main() {
   let _: Option<Option<T1>> = Some(Some(make()))
@@ -7514,7 +7514,7 @@ fn distinct_aliases_unify_inside_map_value() {
 type T1 = int
 type T2 = int
 
-fn make() -> T2 { 1 as T2 }
+fn make() -> T2 { 1 }
 
 fn main() {
   let _: Map<string, T1> = Map.from([("a", make())])

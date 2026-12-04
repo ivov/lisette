@@ -10,7 +10,6 @@ use crate::infer::expressions::primitives::references::{ReferenceKind, into_refe
 use crate::task::EnvResolve;
 use crate::types::relate;
 use syntax::ast::{BinaryOperator, Expression, Span, UnaryOperator};
-use syntax::program::OperandConversion;
 use syntax::types::{CompoundKind, NumericFamily, SimpleKind, Type};
 
 use BinaryOperator::*;
@@ -63,7 +62,8 @@ impl InferCtx<'_> {
             let resolved = expected_ty.resolve_in(&self.env);
             match operator {
                 Negative => {
-                    resolved.is_numeric() || self.store.has_underlying_numeric_type(&resolved)
+                    self.store.unaliased(&resolved).is_numeric()
+                        || self.store.has_underlying_numeric_type(&resolved)
                 }
                 Not => self.store.underlying_simple_kind(&resolved) == Some(SimpleKind::Bool),
                 _ => false,
@@ -102,7 +102,7 @@ impl InferCtx<'_> {
             }
             Not => {
                 let resolved = operand_expected_ty.resolve_in(&self.env);
-                if !resolved.is_boolean()
+                if !self.store.unaliased(&resolved).is_boolean()
                     && self.store.underlying_simple_kind(&resolved) == Some(SimpleKind::Bool)
                 {
                     operand_expected_ty.clone()
@@ -151,7 +151,9 @@ impl InferCtx<'_> {
     }
 
     fn check_negation(&mut self, operand: &Expression, resolved: &Type, span: Span) {
-        if !resolved.is_numeric() && self.store.underlying_numeric_type(resolved).is_none() {
+        if !self.store.unaliased(resolved).is_numeric()
+            && self.store.underlying_numeric_type(resolved).is_none()
+        {
             if !resolved.is_error() {
                 self.sink.push(diagnostics::infer::not_numeric(
                     resolved,
@@ -166,7 +168,7 @@ impl InferCtx<'_> {
         let unsigned = self
             .store
             .unaliased(resolved)
-            .simple_kind()
+            .as_simple()
             .is_some_and(SimpleKind::is_unsigned_int);
         if unsigned && !is_numeric_literal(operand) {
             let type_name = resolved
@@ -343,7 +345,7 @@ impl InferCtx<'_> {
         }
 
         let checkpoint = self.sink.checkpoint();
-        let (expression_ty, conversion) = self.infer_binary_result_type(
+        let expression_ty = self.infer_binary_result_type(
             &operator,
             BinaryOperands {
                 left: BinaryOperand {
@@ -371,11 +373,6 @@ impl InferCtx<'_> {
         self.unify(expected_ty, &expression_ty, &span);
 
         let id = self.fresh_expression_id();
-        if reported.is_none()
-            && let Some(conversion) = conversion
-        {
-            self.facts.add_operand_conversion(id, conversion);
-        }
         let expression = Expression::Binary {
             id,
             operator,
@@ -393,7 +390,7 @@ impl InferCtx<'_> {
         operator: &BinaryOperator,
         operands: BinaryOperands<'_>,
         span: Span,
-    ) -> (Type, Option<OperandConversion>) {
+    ) -> Type {
         let left = operands.left.ty.resolve_in(&self.env);
         let right = operands.right.ty.resolve_in(&self.env);
         let resolved = ResolvedOperands {
@@ -401,19 +398,16 @@ impl InferCtx<'_> {
             left,
             right,
         };
-        let (ty, conversion) = match operator {
-            Equal | NotEqual => (
-                Type::bool(),
-                self.infer_equality_conversion(operator, &operands, &resolved, span),
-            ),
-            And | Or => (
-                self.infer_logical_type(operator, &operands, &resolved, span),
-                None,
-            ),
-            LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual => (
-                Type::bool(),
-                self.infer_ordering_conversion(operator, &operands, &resolved, span),
-            ),
+        match operator {
+            Equal | NotEqual => {
+                self.check_equality_operands(operator, &operands, &resolved, span);
+                Type::bool()
+            }
+            And | Or => self.infer_logical_type(operator, &operands, &resolved, span),
+            LessThan | LessThanOrEqual | GreaterThan | GreaterThanOrEqual => {
+                self.check_ordering_operands(operator, &operands, &resolved, span);
+                Type::bool()
+            }
             Addition => self.infer_addition_type(operator, &operands, &resolved, span),
             Subtraction | Multiplication | Division | Remainder => {
                 self.infer_arithmetic_type(operator, &operands, &resolved, span)
@@ -424,37 +418,25 @@ impl InferCtx<'_> {
             ShiftLeft | ShiftRight => {
                 self.check_integer_operand(operator, operands.left.ty, &operands.left.span);
                 self.check_integer_operand(operator, operands.right.ty, &operands.right.span);
-                (operands.left.ty.clone(), None)
+                operands.left.ty.clone()
             }
             Pipeline => {
                 unreachable!("pipeline expressions are lowered before binary inference")
             }
-        };
-
-        if let Some(conversion) = conversion
-            && self.reject_narrowing_conversion(conversion, &resolved.left, &resolved.right, span)
-        {
-            return (ty, None);
         }
-        (ty, conversion)
     }
 
-    fn infer_equality_conversion(
+    fn check_equality_operands(
         &mut self,
         operator: &BinaryOperator,
         operands: &BinaryOperands<'_>,
         resolved: &ResolvedOperands,
         span: Span,
-    ) -> Option<OperandConversion> {
+    ) {
         let left_operand_ty = operands.left.ty;
         let right_operand_ty = operands.right.ty;
-        let mut conversion = None;
         if !self.report_named_type_mismatch(&resolved.left, &resolved.right, span) {
-            if self.share_numeric_alias(&resolved.left, &resolved.right) {
-                conversion = self.plain_operand_conversion(&resolved.left, &resolved.right);
-            } else {
-                self.unify_binary_operands(operator, left_operand_ty, right_operand_ty, &span);
-            }
+            self.unify_binary_operands(operator, left_operand_ty, right_operand_ty, &span);
         }
         let operands_match = relate::identical(
             self.store,
@@ -464,7 +446,6 @@ impl InferCtx<'_> {
         if self.check_comparable(left_operand_ty, &operands.left.span, operands_match) {
             self.check_comparable(right_operand_ty, &operands.right.span, operands_match);
         }
-        conversion
     }
 
     fn infer_logical_type(
@@ -491,22 +472,15 @@ impl InferCtx<'_> {
         }
     }
 
-    fn infer_ordering_conversion(
+    fn check_ordering_operands(
         &mut self,
         operator: &BinaryOperator,
         operands: &BinaryOperands<'_>,
         resolved: &ResolvedOperands,
         span: Span,
-    ) -> Option<OperandConversion> {
+    ) {
         if self.report_named_type_mismatch(&resolved.left, &resolved.right, span) {
-            return None;
-        }
-
-        if self.share_numeric_alias(&resolved.left, &resolved.right)
-            && self.store.is_orderable(&resolved.left)
-            && self.store.is_orderable(&resolved.right)
-        {
-            return self.plain_operand_conversion(&resolved.left, &resolved.right);
+            return;
         }
         let (_, mismatched) = self.tracking_diagnostics(|this| {
             this.unify_binary_operands(operator, operands.left.ty, operands.right.ty, &span);
@@ -514,7 +488,6 @@ impl InferCtx<'_> {
         if !mismatched {
             self.check_orderable_operand(operands.left.ty, &operands.left.span);
         }
-        None
     }
 
     fn infer_addition_type(
@@ -523,16 +496,16 @@ impl InferCtx<'_> {
         operands: &BinaryOperands<'_>,
         resolved: &ResolvedOperands,
         span: Span,
-    ) -> (Type, Option<OperandConversion>) {
+    ) -> Type {
         let left_operand_ty = operands.left.ty;
         let right_operand_ty = operands.right.ty;
         if let Some(result) =
-            self.try_operation_with_numeric_alias(operator, &resolved.left, &resolved.right, &span)
+            self.try_operation_with_named_numeric(operator, &resolved.left, &resolved.right, &span)
         {
             return result;
         }
         if self.report_named_type_mismatch(&resolved.left, &resolved.right, span) {
-            return (left_operand_ty.clone(), None);
+            return left_operand_ty.clone();
         }
         let is_string_like =
             |ty: &Type| self.store.underlying_simple_kind(ty) == Some(SimpleKind::String);
@@ -551,7 +524,7 @@ impl InferCtx<'_> {
         if left_ok && right_ok {
             self.unify_binary_operands(operator, left_operand_ty, right_operand_ty, &span);
         }
-        (left_operand_ty.clone(), None)
+        left_operand_ty.clone()
     }
 
     fn infer_arithmetic_type(
@@ -560,7 +533,7 @@ impl InferCtx<'_> {
         operands: &BinaryOperands<'_>,
         resolved: &ResolvedOperands,
         span: Span,
-    ) -> (Type, Option<OperandConversion>) {
+    ) -> Type {
         if matches!(operator, Remainder)
             && let Some(family) = [&resolved.left, &resolved.right]
                 .into_iter()
@@ -574,20 +547,28 @@ impl InferCtx<'_> {
         }
 
         if let Some(result) =
-            self.try_operation_with_numeric_alias(operator, &resolved.left, &resolved.right, &span)
+            self.try_operation_with_named_numeric(operator, &resolved.left, &resolved.right, &span)
         {
             return result;
         }
-        if let Some((float_ty, coefficient)) =
-            scaled_imaginary(operator, operands, &resolved.left, &resolved.right)
-        {
+        if let Some((float_ty, coefficient)) = scaled_imaginary(
+            self.store,
+            operator,
+            operands,
+            &resolved.left,
+            &resolved.right,
+        ) {
             self.check_float_literal_overflow(coefficient, &float_ty, span);
-            let kind = if float_ty.is_simple(SimpleKind::Float32) {
+            let kind = if self
+                .store
+                .unaliased(&float_ty)
+                .is_simple(SimpleKind::Float32)
+            {
                 SimpleKind::Complex64
             } else {
                 SimpleKind::Complex128
             };
-            return (Type::Simple(kind), None);
+            return Type::Simple(kind);
         }
         let left_ok = self.check_numeric_operand(operator, operands.left.ty, &operands.left.span);
         let right_ok = if resolved.identical {
@@ -598,7 +579,7 @@ impl InferCtx<'_> {
         if left_ok && right_ok {
             self.unify_binary_operands(operator, operands.left.ty, operands.right.ty, &span);
         }
-        (operands.left.ty.clone(), None)
+        operands.left.ty.clone()
     }
 
     fn infer_bitwise_type(
@@ -607,9 +588,9 @@ impl InferCtx<'_> {
         operands: &BinaryOperands<'_>,
         resolved: &ResolvedOperands,
         span: Span,
-    ) -> (Type, Option<OperandConversion>) {
+    ) -> Type {
         if let Some(result) =
-            self.try_operation_with_numeric_alias(operator, &resolved.left, &resolved.right, &span)
+            self.try_operation_with_named_numeric(operator, &resolved.left, &resolved.right, &span)
         {
             return result;
         }
@@ -622,7 +603,7 @@ impl InferCtx<'_> {
         if left_ok && right_ok {
             self.unify_binary_operands(operator, operands.left.ty, operands.right.ty, &span);
         }
-        (operands.left.ty.clone(), None)
+        operands.left.ty.clone()
     }
 
     fn unify_binary_operands(

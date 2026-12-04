@@ -593,12 +593,9 @@ fn cast_of_a_constant_through_an_alias_keeps_the_conversion() {
     let input = r#"
 type Count = int
 
-fn pinned() -> Count {
-  1 as Count
-}
-
 fn test() {
-  if pinned() != 1 { panic("a pinned constant should keep its value") }
+  let pinned = 1 as Count
+  if pinned != 1 { panic("a pinned constant should keep its value") }
 }
 "#;
     assert_emit_snapshot!(input);

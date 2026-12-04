@@ -72,9 +72,9 @@ impl<'a> FreezeFolder<'a> {
 
     fn normalize_ref_aliases(&self, ty: &Type) -> Type {
         if matches!(ty, Type::Nominal { .. }) {
-            let peeled = self.unaliased(ty).into_type();
+            let peeled = self.unaliased(ty);
             if peeled.is_ref() {
-                return self.normalize_ref_aliases(&peeled);
+                return self.normalize_ref_aliases(peeled.ty());
             }
         }
         ty.map_children(|child| self.normalize_ref_aliases(child))
@@ -85,8 +85,9 @@ impl<'a> FreezeFolder<'a> {
         match ty {
             Type::Nominal { id, .. } => {
                 if self.note_named_type(id) {
-                    let target = self.unaliased(ty).into_type();
+                    let target = self.unaliased(ty);
                     mentions_ref_alias = target.is_ref();
+                    let target = target.into_type();
                     if self.looks_for_unspellable_types() {
                         self.note_alias_target(&target, &mut vec![id.clone()]);
                     }

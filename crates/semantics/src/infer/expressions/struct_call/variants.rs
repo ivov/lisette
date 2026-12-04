@@ -184,7 +184,7 @@ impl InferCtx<'_> {
 
         self.unify(expected_ty, &enum_ty, &span);
 
-        if let Type::Nominal { id, .. } = self.unaliased_resolved(&enum_ty) {
+        if let Type::Nominal { id, .. } = self.unaliased_resolved(&enum_ty).into_type() {
             self.record_construction_obligations(&id, &enum_ty, Some(&declared_ty), span);
         }
 

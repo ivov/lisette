@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use crate::model::store::Store;
 use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::{CompoundKind, Type};
@@ -33,7 +34,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    if !type_has_is_empty(&receiver.get_type()) {
+    if !type_has_is_empty(state.store, &receiver.get_type()) {
         return;
     }
 
@@ -58,11 +59,12 @@ fn length_call_receiver(expression: &Expression) -> Option<&Expression> {
     args.is_empty().then_some(receiver)
 }
 
-fn type_has_is_empty(ty: &Type) -> bool {
+fn type_has_is_empty(store: &Store, ty: &Type) -> bool {
+    let ty = store.unaliased(ty);
     ty.is_string()
         || ty.is_slice()
         || ty.is_map()
         || ty.is_channel()
         || ty.is_native(CompoundKind::Sender)
-        || ty.is_receiver()
+        || ty.ty().is_receiver()
 }

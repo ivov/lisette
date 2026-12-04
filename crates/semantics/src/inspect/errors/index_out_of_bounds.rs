@@ -44,11 +44,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
                 ..
             } = callee.unwrap_parens()
                 && member == "byte_at"
-                && state
-                    .store
-                    .unaliased(&receiver.get_type())
-                    .into_type()
-                    .is_string()
+                && state.store.unaliased(&receiver.get_type()).is_string()
                 && let [index] = args.as_slice()
             {
                 let length = constant_length(receiver, state);
@@ -66,12 +62,12 @@ struct SliceBounds<'a> {
 }
 
 fn check_index(receiver: &Expression, index: &Expression, brackets: &Span, state: &FileVisitState) {
-    let receiver_ty = state.store.unaliased(&receiver.get_type()).into_type();
-    let indexable = matches!(receiver_ty, Type::Array { .. }) || receiver_ty.is_slice();
+    let receiver_ty = state.store.unaliased(&receiver.get_type());
+    let indexable = receiver_ty.is_array() || receiver_ty.is_slice();
     if !indexable {
         return;
     }
-    let length = match (&receiver_ty, receiver.unwrap_parens()) {
+    let length = match (receiver_ty.ty(), receiver.unwrap_parens()) {
         (Type::Array { length, .. }, _) => Some(i128::from(*length)),
         (
             _,
@@ -142,10 +138,10 @@ fn check_slice_bounds(
     brackets: &Span,
     state: &FileVisitState,
 ) {
-    let receiver_ty = state.store.unaliased(&receiver.get_type()).into_type();
-    let length = match &receiver_ty {
+    let receiver_ty = state.store.unaliased(&receiver.get_type());
+    let length = match receiver_ty.ty() {
         Type::Array { length, .. } => Some(i128::from(*length)),
-        ty if ty.is_string() => constant_length(receiver, state),
+        _ if receiver_ty.is_string() => constant_length(receiver, state),
         _ => None,
     };
     let start = bounds.start.and_then(|start| constant_index(start, state));

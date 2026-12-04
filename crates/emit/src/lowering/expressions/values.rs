@@ -574,10 +574,7 @@ impl Planner<'_> {
                 left,
                 right,
                 ..
-            } => {
-                let conversion = self.facts.checked(expression).operand_conversion();
-                self.plan_binary(operator, left, right, conversion, ctx)
-            }
+            } => self.plan_binary(operator, left, right, ctx),
             Expression::Unary {
                 operator,
                 expression,

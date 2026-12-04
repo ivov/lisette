@@ -5,6 +5,7 @@ use syntax::types::{Symbol, Type, TypeList, build_substitution_map, substitute, 
 
 use crate::model::store::Store;
 use crate::types::comparability::BuiltinBound;
+use crate::types::relate::identical;
 
 #[derive(Debug, Clone)]
 pub(crate) struct AppliedGenericBound {
@@ -146,10 +147,9 @@ pub(crate) fn bound_implied(
 }
 
 fn bound_satisfies(store: &Store, start: &Type, target: &Type) -> bool {
-    let target = store.unaliased(target).into_type();
     interface_instances(start, |id| store.get_definition(id))
         .into_iter()
-        .any(|current| current.ty == target)
+        .any(|current| identical(store, &current.ty, target))
 }
 
 fn interface_requires_methods(store: &Store, id: &str) -> bool {

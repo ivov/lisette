@@ -19,7 +19,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if !map_receiver.get_type().is_option() {
+    if !state.store.unaliased(&map_receiver.get_type()).is_option() {
         return;
     }
 

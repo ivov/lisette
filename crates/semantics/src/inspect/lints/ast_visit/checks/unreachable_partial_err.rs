@@ -41,11 +41,11 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {
     let Some(go_callee) = resolved_callee(callee).filter(CalleeName::is_go) else {
         return;
     };
-    let unaliased = state.store.unaliased(ty).into_type();
+    let unaliased = state.store.unaliased(ty);
     if !unaliased.is_partial() {
         return;
     }
-    let ok_ty = unaliased.ok_type();
+    let ok_ty = unaliased.ty().ok_type();
     let underlying = state.store.peel_underlying(&ok_ty);
     if underlying.contains_type_parameter()
         || underlying.is_variable()

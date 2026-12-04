@@ -4,6 +4,8 @@ use super::helpers::{
 };
 use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
+use crate::model::store::Store;
+use crate::types::relate::identical;
 use diagnostics::Fix;
 use syntax::ast::{BindingId, Expression, Literal, Pattern, Span};
 use syntax::program::{CallOperation, NativeTypeKind};
@@ -23,12 +25,14 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     for (index, item) in items.iter().enumerate() {
-        let Some(accumulator) = fresh_slice_declaration(item, state.facts.selections()) else {
+        let Some(accumulator) =
+            fresh_slice_declaration(item, state.store, state.facts.selections())
+        else {
             continue;
         };
         for later in &items[index + 1..] {
             if let Some((span, iterable)) =
-                extending_loop(later, &accumulator, state.facts.selections())
+                extending_loop(later, &accumulator, state.store, state.facts.selections())
             {
                 report_manual_extend(span, accumulator.name, iterable, state);
                 break;
@@ -47,6 +51,7 @@ struct Accumulator<'a> {
 
 fn fresh_slice_declaration<'a>(
     item: &'a Expression,
+    store: &Store,
     selections: &Selections,
 ) -> Option<Accumulator<'a>> {
     let Expression::Let { binding, value, .. } = item else {
@@ -68,7 +73,7 @@ fn fresh_slice_declaration<'a>(
             literal: Literal::Slice(_),
             ty,
             ..
-        } => ty.is_slice(),
+        } => store.unaliased(ty).is_slice(),
         call @ Expression::Call {
             expression: callee,
             args,
@@ -98,6 +103,7 @@ fn fresh_slice_declaration<'a>(
 fn extending_loop<'a>(
     item: &'a Expression,
     accumulator: &Accumulator,
+    store: &Store,
     selections: &Selections,
 ) -> Option<(Span, &'a str)> {
     let Expression::For {
@@ -112,7 +118,10 @@ fn extending_loop<'a>(
     };
 
     let iterable = binding_identifier(iterable)?;
-    if iterable.id == accumulator.id || !iterable.ty.is_slice() || iterable.ty.contains_error() {
+    if iterable.id == accumulator.id
+        || !store.unaliased(iterable.ty).is_slice()
+        || iterable.ty.contains_error()
+    {
         return None;
     }
 
@@ -173,7 +182,7 @@ fn extending_loop<'a>(
         return None;
     }
 
-    if receiver.ty.demoted() != iterable.ty.demoted() {
+    if !identical(store, &receiver.ty.demoted(), &iterable.ty.demoted()) {
         return None;
     }
 

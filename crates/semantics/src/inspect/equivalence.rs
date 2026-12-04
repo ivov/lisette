@@ -1,7 +1,8 @@
+use crate::model::store::Store;
 use syntax::ast::{Expression, UnaryOperator};
 
-pub(super) fn is_stable_boolean(expression: &Expression) -> bool {
-    if !expression.get_type().is_boolean() {
+pub(super) fn is_stable_boolean(store: &Store, expression: &Expression) -> bool {
+    if !store.unaliased(&expression.get_type()).is_boolean() {
         return false;
     }
     match expression.unwrap_parens() {
@@ -12,7 +13,7 @@ pub(super) fn is_stable_boolean(expression: &Expression) -> bool {
             operator: UnaryOperator::Not,
             expression: inner,
             ..
-        } => is_stable_boolean(inner),
+        } => is_stable_boolean(store, inner),
         _ => false,
     }
 }

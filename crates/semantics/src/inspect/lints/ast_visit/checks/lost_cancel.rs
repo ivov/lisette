@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use crate::model::store::Store;
 use syntax::ast::{Expression, Pattern};
 use syntax::types::Type;
 
@@ -49,7 +50,7 @@ fn check_slot(pattern: &Pattern, ty: &Type, state: &FileVisitState) {
 }
 
 fn contains_cancel_func(ty: &Type, state: &FileVisitState<'_>) -> bool {
-    is_cancel_func(ty)
+    is_cancel_func(state.store, ty)
         || matches!(ty, Type::Tuple(elements) if elements.iter().any(|ty| contains_cancel_func(ty, state)))
         || state
             .store
@@ -57,14 +58,14 @@ fn contains_cancel_func(ty: &Type, state: &FileVisitState<'_>) -> bool {
             .is_some_and(|underlying| contains_cancel_func(&underlying, state))
 }
 
-fn is_cancel_func(ty: &Type) -> bool {
+fn is_cancel_func(store: &Store, ty: &Type) -> bool {
     fn is_cancel_id(id: Option<&str>) -> bool {
         matches!(
             id,
             Some("go:context.CancelFunc" | "go:context.CancelCauseFunc")
         )
     }
-    if ty.is_ref() {
+    if store.unaliased(ty).is_ref() {
         is_cancel_id(ty.strip_refs().get_qualified_id())
     } else {
         is_cancel_id(ty.get_qualified_id())

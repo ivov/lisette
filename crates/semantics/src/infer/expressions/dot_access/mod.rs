@@ -44,8 +44,9 @@ impl DotAccess<'_> {
 
 impl<'a> InferCtx<'a> {
     fn normalize_aliased_ref(&self, ty: Type) -> Type {
-        if !ty.is_ref() && self.store.is_reference(&ty) {
-            self.store.unaliased(&ty).into_type()
+        let unaliased = self.store.unaliased(&ty);
+        if unaliased.is_ref() {
+            unaliased.into_type()
         } else {
             ty
         }
@@ -207,8 +208,8 @@ impl<'a> InferCtx<'a> {
                 ));
         }
         if matches!(member, "append" | "reserve")
-            && args.expression_ty.is_ref()
-            && args.deref_ty.is_slice()
+            && self.store.unaliased(args.expression_ty).is_ref()
+            && self.store.unaliased(&args.deref_ty).is_slice()
         {
             self.sink
                 .push(diagnostics::infer::ref_slice_growth(member, span));
@@ -258,24 +259,24 @@ impl<'a> InferCtx<'a> {
             return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
         }
 
-        let display_ty = self.store.unaliased(args.expression_ty).into_type();
-        if let Type::Tuple(elements) = &display_ty
+        let display_ty = self.store.unaliased(args.expression_ty);
+        if let Type::Tuple(elements) = display_ty.ty()
             && display_ty.is_value_and_bool()
             && self.has_member(&Type::option_of(elements[0].clone()), member)
         {
             let reported = self
                 .sink
                 .report(diagnostics::infer::option_member_on_value_and_bool(
-                    &display_ty,
+                    display_ty.ty(),
                     member,
                     span,
                 ));
             return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
         }
         let available_members = self.get_available_member_names(args.expression_ty);
-        let unwrap_hint = self.compute_unwrap_hint(&display_ty, member);
+        let unwrap_hint = self.compute_unwrap_hint(display_ty.ty(), member);
         let reported = self.sink.report(diagnostics::infer::member_not_found(
-            &display_ty,
+            display_ty.ty(),
             member,
             span,
             if available_members.is_empty() {
@@ -352,12 +353,12 @@ impl<'a> InferCtx<'a> {
     }
 
     fn is_single_reference(&self, ty: &Type) -> bool {
-        let ty = self.normalize_aliased_ref(ty.resolve_in(&self.env));
+        let ty = self.store.unaliased(&ty.resolve_in(&self.env));
         ty.is_ref()
-            && !ty.inner().is_some_and(|inner| {
-                self.normalize_aliased_ref(inner.resolve_in(&self.env))
-                    .is_ref()
-            })
+            && !ty
+                .ty()
+                .inner()
+                .is_some_and(|inner| self.store.unaliased(&inner.resolve_in(&self.env)).is_ref())
     }
 
     pub(super) fn other_package<'n>(&self, qualified_name: &'n str) -> Option<&'n str>
@@ -449,9 +450,10 @@ impl<'a> InferCtx<'a> {
         ty: &Type,
         member: &str,
     ) -> Option<diagnostics::infer::UnwrapHint> {
-        let wrapper = if ty.is_option() {
+        let unaliased = self.store.unaliased(ty);
+        let wrapper = if unaliased.is_option() {
             diagnostics::infer::UnwrapWrapper::Option
-        } else if ty.is_result() {
+        } else if unaliased.is_result() {
             diagnostics::infer::UnwrapWrapper::Result
         } else {
             return None;

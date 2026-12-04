@@ -2328,39 +2328,6 @@ pub fn named_primitive_needs_cast(
         .with_help(format!("Convert with `as`, e.g. `value as {}`", named_ty))
 }
 
-pub fn invalid_division_order(
-    operator: &BinaryOperator,
-    left_ty: &Type,
-    right_ty: &Type,
-    span: Span,
-) -> LisetteDiagnostic {
-    let (op_symbol, help_msg) = match operator {
-        BinaryOperator::Division => (
-            "/",
-            format!(
-                "To divide by `{}`, the dividend (left operand) must also be `{}`",
-                right_ty, right_ty
-            ),
-        ),
-        BinaryOperator::Remainder => (
-            "%",
-            format!(
-                "To take the remainder by `{}`, the dividend (left operand) must also be `{}`",
-                right_ty, right_ty
-            ),
-        ),
-        _ => unreachable!(),
-    };
-
-    LisetteDiagnostic::error("Invalid operation")
-        .with_infer_code("invalid_division_order")
-        .with_span_label(
-            &span,
-            format!("cannot compute `{}` {} `{}`", left_ty, op_symbol, right_ty),
-        )
-        .with_help(help_msg)
-}
-
 pub fn branch_type_mismatch(
     branch_ty: &Type,
     branch_span: Span,

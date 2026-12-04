@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use crate::types::relate::identical;
 use diagnostics::{Edit, Fix};
 use syntax::ast::Expression;
 
@@ -16,11 +17,12 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     let receiver_ty = receiver.get_type();
-    if !receiver_ty.is_option() && !receiver_ty.is_result() {
+    let receiver_shape = state.store.unaliased(&receiver_ty);
+    if !receiver_shape.is_option() && !receiver_shape.is_result() {
         return;
     }
 
-    if receiver_ty != expression.get_type() {
+    if !identical(state.store, &receiver_ty, &expression.get_type()) {
         return;
     }
 

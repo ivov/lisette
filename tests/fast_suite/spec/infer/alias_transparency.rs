@@ -246,3 +246,76 @@ fn test() {
     )
     .assert_no_errors();
 }
+
+#[test]
+fn a_method_takes_self_when_the_impl_target_holds_an_alias_of_a_reference() {
+    infer(
+        r#"
+type IntRef = Ref<int>
+
+struct Box<T> { x: T }
+
+impl Box<IntRef> {
+  fn get(self) -> IntRef {
+    self.x
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn embedded_interfaces_agree_on_a_method_that_returns_an_alias() {
+    infer(
+        r#"
+type Count = int
+
+interface A {
+  fn size() -> Count
+}
+
+interface B {
+  fn size() -> int
+}
+
+interface AB {
+  embed A
+  embed B
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn a_number_divides_by_an_alias_of_its_type() {
+    infer(
+        r#"
+type Count = int
+type Ratio = float64
+
+fn test(n: int, c: Count, x: float64, r: Ratio) {
+  let _ = n / c
+  let _ = n % c
+  let _ = x / r
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn an_alias_of_string_converts_like_string() {
+    infer(
+        r#"
+type Text = string
+
+fn test(t: Text) {
+  let _ = t as Slice<byte>
+  let _ = 'x' as Text
+}
+"#,
+    )
+    .assert_no_errors();
+}

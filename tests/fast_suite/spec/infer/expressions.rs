@@ -3815,8 +3815,5 @@ fn full_range_is_not_an_expression() {
 fn int_divided_by_alias_of_narrower_type_is_rejected() {
     let source = "type Small = int8\n\nfn main() {\n  let n: int = 7\n  let c: Small = 2\n  let _ = n / c\n}\n";
     let errors = checker_errors(source, &[]);
-    assert!(
-        has_code(&errors, "infer.invalid_division_order"),
-        "{errors:?}"
-    );
+    assert!(has_code(&errors, "infer.type_mismatch"), "{errors:?}");
 }

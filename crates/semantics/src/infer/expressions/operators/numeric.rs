@@ -6,7 +6,6 @@ use crate::types::relate;
 use BinaryOperator::*;
 use syntax::ast::{BinaryOperator, Span};
 use syntax::constant::ConstantSource;
-use syntax::program::OperandConversion;
 use syntax::types::{SimpleKind, Type};
 
 pub(super) fn is_integer_type(ty: &Type, env: &TypeEnv, store: &Store) -> bool {
@@ -22,83 +21,23 @@ pub(super) fn is_integer_adaptation_target(ty: &Type, store: &Store) -> bool {
         .is_some_and(|kind| kind.integer_range().is_some())
 }
 
-fn operand_needs_conversion(operand: &Type, alias: &Type, store: &Store) -> bool {
-    !relate::identical(store, operand, alias)
-}
-
 fn is_newtype_through_aliases(ty: &Type, store: &Store) -> bool {
     matches!(store.unaliased(ty).into_type(), Type::Nominal { id, .. } if store.is_newtype(id.as_str()))
 }
 
 fn is_plain_numeric_primitive(ty: &Type, store: &Store) -> bool {
-    ty.is_numeric() && !store.is_aliased_numeric_type(ty)
+    store.unaliased(ty).is_numeric() && !store.is_named_numeric_type(ty)
 }
 
 fn is_plain_primitive_of_backing(defined_ty: &Type, other: &Type, store: &Store) -> bool {
     match store.underlying_simple_kind(defined_ty) {
-        Some(SimpleKind::String) => other.is_string(),
-        Some(SimpleKind::Bool) => other.is_boolean(),
+        Some(SimpleKind::String) => store.unaliased(other).is_string(),
+        Some(SimpleKind::Bool) => store.unaliased(other).is_boolean(),
         _ => is_plain_numeric_primitive(other, store),
     }
 }
 
 impl InferCtx<'_> {
-    pub(super) fn reject_narrowing_conversion(
-        &mut self,
-        conversion: OperandConversion,
-        left: &Type,
-        right: &Type,
-        span: Span,
-    ) -> bool {
-        let (plain, alias) = match conversion {
-            OperandConversion::Left => (left, right),
-            OperandConversion::Right => (right, left),
-        };
-        let bits = |ty: &Type| {
-            self.store
-                .underlying_numeric_type(ty)
-                .and_then(|numeric| numeric.as_simple())
-                .and_then(SimpleKind::numeric_bits)
-        };
-
-        let (Some(plain_bits), Some(alias_bits)) = (bits(plain), bits(alias)) else {
-            return false;
-        };
-        if plain_bits <= alias_bits {
-            return false;
-        }
-        self.sink
-            .push(diagnostics::infer::named_primitive_needs_cast(
-                plain, alias, span,
-            ));
-        true
-    }
-
-    pub(super) fn plain_operand_conversion(
-        &self,
-        left: &Type,
-        right: &Type,
-    ) -> Option<OperandConversion> {
-        if relate::identical(self.store, left, right) {
-            return None;
-        }
-        if self.store.is_aliased_numeric_type(left) {
-            operand_needs_conversion(right, left, self.store).then_some(OperandConversion::Right)
-        } else {
-            operand_needs_conversion(left, right, self.store).then_some(OperandConversion::Left)
-        }
-    }
-
-    pub(super) fn share_numeric_alias(&self, left: &Type, right: &Type) -> bool {
-        if relate::identical(self.store, left, right) {
-            self.store.is_aliased_numeric_type(left)
-        } else {
-            self.store.is_numeric_compatible_with(left, right)
-                && (self.store.is_aliased_numeric_type(left)
-                    ^ self.store.is_aliased_numeric_type(right))
-        }
-    }
-
     pub(super) fn check_numeric_operand(
         &mut self,
         operator: &BinaryOperator,
@@ -114,7 +53,7 @@ impl InferCtx<'_> {
                 .push(diagnostics::infer::not_orderable(&resolved_ty, *span));
             return false;
         }
-        if !resolved_ty.is_numeric() {
+        if !self.store.unaliased(&resolved_ty).is_numeric() {
             self.sink.push(diagnostics::infer::not_numeric_for_binary(
                 operator,
                 &resolved_ty,
@@ -207,21 +146,16 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn try_operation_with_numeric_alias(
+    pub(super) fn try_operation_with_named_numeric(
         &mut self,
         operator: &BinaryOperator,
         left_ty: &Type,
         right_ty: &Type,
         span: &Span,
-    ) -> Option<(Type, Option<OperandConversion>)> {
+    ) -> Option<Type> {
         let store = self.store;
-        let left_underlying = store.underlying_numeric_type(left_ty);
-        let right_underlying = store.underlying_numeric_type(right_ty);
-
-        let (left_underlying, right_underlying) = match (left_underlying, right_underlying) {
-            (Some(l), Some(r)) => (l, r),
-            _ => return None,
-        };
+        let left_underlying = store.underlying_numeric_type(left_ty)?;
+        let right_underlying = store.underlying_numeric_type(right_ty)?;
 
         let left_family = left_underlying.numeric_family()?;
         let right_family = right_underlying.numeric_family()?;
@@ -238,54 +172,33 @@ impl InferCtx<'_> {
             return None;
         }
 
-        let left_is_aliased = store.is_aliased_numeric_type(left_ty);
-        let right_is_aliased = store.is_aliased_numeric_type(right_ty);
+        let left_is_named = store.is_named_numeric_type(left_ty);
+        let right_is_named = store.is_named_numeric_type(right_ty);
 
-        match (left_is_aliased, right_is_aliased) {
+        match (left_is_named, right_is_named) {
             (false, false) => None,
-
-            (true, true) if relate::identical(store, left_ty, right_ty) => {
-                Some((left_ty.clone(), None))
-            }
-
             (true, true) => {
-                self.sink.push(diagnostics::infer::incompatible_named_types(
-                    &left_underlying,
-                    *span,
-                ));
-                Some((left_ty.clone(), None))
-            }
-
-            (true, false) => {
-                if is_newtype_through_aliases(left_ty, store) {
-                    self.sink
-                        .push(diagnostics::infer::named_primitive_needs_cast(
-                            right_ty, left_ty, *span,
-                        ));
+                if !relate::identical(store, left_ty, right_ty) {
+                    self.sink.push(diagnostics::infer::incompatible_named_types(
+                        &left_underlying,
+                        *span,
+                    ));
                 }
-                Some((
-                    left_ty.clone(),
-                    operand_needs_conversion(right_ty, left_ty, store)
-                        .then_some(OperandConversion::Right),
-                ))
+                Some(left_ty.clone())
+            }
+            (true, false) => {
+                self.sink
+                    .push(diagnostics::infer::named_primitive_needs_cast(
+                        right_ty, left_ty, *span,
+                    ));
+                Some(left_ty.clone())
             }
             (false, true) => {
-                if is_newtype_through_aliases(right_ty, store) {
-                    self.sink
-                        .push(diagnostics::infer::named_primitive_needs_cast(
-                            left_ty, right_ty, *span,
-                        ));
-                } else if matches!(operator, Division | Remainder) {
-                    self.sink.push(diagnostics::infer::invalid_division_order(
-                        operator, left_ty, right_ty, *span,
+                self.sink
+                    .push(diagnostics::infer::named_primitive_needs_cast(
+                        left_ty, right_ty, *span,
                     ));
-                    return None;
-                }
-                Some((
-                    right_ty.clone(),
-                    operand_needs_conversion(left_ty, right_ty, store)
-                        .then_some(OperandConversion::Left),
-                ))
+                Some(right_ty.clone())
             }
         }
     }

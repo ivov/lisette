@@ -26,9 +26,9 @@ impl InferCtx<'_> {
         parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
     ) -> Result<(), Vec<InterfaceViolation>> {
         let store = self.store;
-        let peeled = store.unaliased(ty).into_type();
+        let peeled = store.unaliased(ty);
         let value_is_ref = peeled.is_ref();
-        if value_is_ref && peeled.is_writable() {
+        if value_is_ref && peeled.ty().is_writable() {
             return Ok(());
         }
         let interface_ty = store.unaliased(interface_ty).into_type();
@@ -131,7 +131,9 @@ impl InferCtx<'_> {
                     return None;
                 };
                 let receiver = &f.params.first()?.ty;
-                if !receiver.is_ref() || self.method_in_value_method_set(ty, impl_name) {
+                if !self.store.unaliased(receiver).is_ref()
+                    || self.method_in_value_method_set(ty, impl_name)
+                {
                     return None;
                 }
                 Some((impl_name.to_string(), receiver.is_writable()))

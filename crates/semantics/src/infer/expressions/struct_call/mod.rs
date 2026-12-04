@@ -287,7 +287,7 @@ impl InferCtx<'_> {
             span,
         );
 
-        let final_expected = self.unaliased_resolved(expected_ty);
+        let final_expected = self.unaliased_resolved(expected_ty).into_type();
         self.unify(&final_expected, &struct_call_ty, &span);
 
         let id = self.fresh_expression_id();
@@ -325,7 +325,7 @@ impl InferCtx<'_> {
             self.unify(&struct_call_ty, underlying, &span);
         }
 
-        let peeled_expected = self.unaliased_resolved(expected_ty);
+        let peeled_expected = self.unaliased_resolved(expected_ty).into_type();
         if relate::same_definition(&peeled_expected, &struct_call_ty)
             && !self.store.contains_unknown(&peeled_expected)
         {

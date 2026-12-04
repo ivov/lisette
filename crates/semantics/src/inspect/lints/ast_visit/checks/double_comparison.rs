@@ -1,6 +1,7 @@
 use crate::inspect::comparison::operands_fit_one_type;
 use crate::inspect::equivalence::is_repeatable;
 use crate::inspect::walk::FileVisitState;
+use crate::model::store::Store;
 use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression};
 
@@ -23,10 +24,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let Some((left_op, left_lhs, left_rhs)) = as_comparison(left) else {
+    let Some((left_op, left_lhs, left_rhs)) = as_comparison(state.store, left) else {
         return;
     };
-    let Some((right_op, right_lhs, right_rhs)) = as_comparison(right) else {
+    let Some((right_op, right_lhs, right_rhs)) = as_comparison(state.store, right) else {
         return;
     };
 
@@ -61,7 +62,10 @@ fn is_known_non_float(expression: &Expression, state: &FileVisitState<'_>) -> bo
         .is_some_and(|kind| !kind.is_float())
 }
 
-fn as_comparison(expression: &Expression) -> Option<(BinaryOperator, &Expression, &Expression)> {
+fn as_comparison<'a>(
+    store: &Store,
+    expression: &'a Expression,
+) -> Option<(BinaryOperator, &'a Expression, &'a Expression)> {
     let Expression::Binary {
         operator,
         left,
@@ -76,7 +80,7 @@ fn as_comparison(expression: &Expression) -> Option<(BinaryOperator, &Expression
     }
     let left = left.unwrap_parens();
     let right = right.unwrap_parens();
-    if !operands_fit_one_type(left, right) {
+    if !operands_fit_one_type(store, left, right) {
         return None;
     }
     Some((*operator, left, right))

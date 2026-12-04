@@ -1,6 +1,6 @@
 use crate::inspect::walk::FileVisitState;
+use crate::types::relate::identical;
 use syntax::ast::Expression;
-use syntax::types::Type;
 
 use super::helpers::{is_bare_identifier, method_call, unary_lambda, wrapped_single_arg};
 
@@ -12,30 +12,36 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    if !is_bare_identifier(default, "None") || !default.get_type().is_option() {
+    if !is_bare_identifier(default, "None")
+        || !state.store.unaliased(&default.get_type()).is_option()
+    {
         return;
     }
 
-    let receiver_ty = receiver.get_type();
+    let receiver_ty = state.store.unaliased(&receiver.get_type());
     if receiver_ty.is_option() {
         if mapper
             .get_type()
             .get_function_ret()
-            .is_some_and(Type::is_option)
+            .is_some_and(|returned| state.store.unaliased(returned).is_option())
         {
             state
                 .sink
                 .push(diagnostics::lint::map_or_none(span, "and_then"));
         }
     } else if receiver_ty.is_result() && returns_some(mapper) {
-        let result_ty = expression.get_type();
+        let result_ty = state.store.unaliased(&expression.get_type());
         let ok_ty = receiver_ty
+            .ty()
             .get_type_params()
             .and_then(|params| params.first());
         let result_inner_ty = result_ty
+            .ty()
             .get_type_params()
             .and_then(|params| params.first());
-        if ok_ty.is_some() && ok_ty == result_inner_ty {
+        if let (Some(ok_ty), Some(result_inner_ty)) = (ok_ty, result_inner_ty)
+            && identical(state.store, ok_ty, result_inner_ty)
+        {
             state.sink.push(diagnostics::lint::map_or_none(span, "ok"));
         }
     }

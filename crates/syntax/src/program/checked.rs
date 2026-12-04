@@ -213,15 +213,6 @@ pub enum CallOperation {
     Unavailable,
 }
 
-/// The operand of a binary expression that converts to the type of the other operand, as the checker accepted it.
-///
-/// The checker accepts a numeric alias with a plain number of the same numeric family, and the plain operand converts to the alias.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OperandConversion {
-    Left,
-    Right,
-}
-
 /// How a program tests two values of one type for equality, as the checker selected it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EqualityRecipe {
@@ -340,8 +331,6 @@ struct FileBodies {
     equalities: FxHashMap<ExpressionId, EqualityRecipe>,
     /// The unit value of each `if let` with no `else`, keyed by the `if let`.
     implicit_units: FxHashMap<ExpressionId, ExpressionId>,
-    /// Keyed by the binary expression whose operand converts.
-    operand_conversions: FxHashMap<ExpressionId, OperandConversion>,
     struct_literals: FxHashMap<ExpressionId, CheckedStructLiteral>,
     field_selections: FxHashMap<FieldKey, FieldSelection>,
     iterable_kinds: FxHashMap<ExpressionId, IterableKind>,
@@ -425,7 +414,6 @@ impl CheckedBodies {
             push(&mut lines, "callee", &file.callees);
             push(&mut lines, "equality", &file.equalities);
             push(&mut lines, "implicit_unit", &file.implicit_units);
-            push(&mut lines, "operand_conversion", &file.operand_conversions);
             push(&mut lines, "struct_literal", &file.struct_literals);
             push(&mut lines, "field_selection", &file.field_selections);
             push(&mut lines, "iterable_kind", &file.iterable_kinds);
@@ -485,19 +473,6 @@ impl CheckedBodiesBuilder {
             &mut self.records.file_mut(if_let.file_id()).implicit_units,
             if_let,
             unit,
-        );
-    }
-
-    /// Record that the operand `conversion` of the binary expression `binary` converts to the type of the other operand.
-    pub fn insert_operand_conversion(
-        &mut self,
-        binary: ExpressionId,
-        conversion: OperandConversion,
-    ) {
-        insert_unique(
-            &mut self.records.file_mut(binary.file_id()).operand_conversions,
-            binary,
-            conversion,
         );
     }
 
@@ -584,7 +559,6 @@ impl CheckedBodiesBuilder {
             callees,
             equalities,
             implicit_units,
-            operand_conversions,
             struct_literals,
             field_selections,
             iterable_kinds,
@@ -603,9 +577,6 @@ impl CheckedBodiesBuilder {
         }
         for (if_let, unit) in implicit_units {
             self.insert_implicit_unit(if_let, unit);
-        }
-        for (binary, conversion) in operand_conversions {
-            self.insert_operand_conversion(binary, conversion);
         }
         for (literal, record) in struct_literals {
             self.insert_struct_literal(literal, record);
@@ -703,14 +674,6 @@ impl<'a> CheckedExpression<'_, 'a> {
     pub fn implicit_unit(&self) -> Option<ExpressionId> {
         self.table()?
             .implicit_units
-            .get(&self.expression.id())
-            .copied()
-    }
-
-    /// The operand of this binary expression that converts to the type of the other operand, or None when no operand converts.
-    pub fn operand_conversion(&self) -> Option<OperandConversion> {
-        self.table()?
-            .operand_conversions
             .get(&self.expression.id())
             .copied()
     }

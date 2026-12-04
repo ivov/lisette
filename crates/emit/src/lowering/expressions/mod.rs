@@ -8,4 +8,4 @@ pub(in crate::lowering) mod tuple_literal;
 pub(in crate::lowering) mod values;
 mod zero_values;
 
-pub(in crate::lowering) use operators::{BinaryOperand, flip_comparison};
+pub(in crate::lowering) use operators::flip_comparison;

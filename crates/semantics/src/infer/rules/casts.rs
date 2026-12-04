@@ -1,7 +1,7 @@
 use crate::task::EnvResolve;
 use diagnostics::infer::InvalidCastKind;
 use syntax::ast::{Expression, Span};
-use syntax::types::{SimpleKind, Type};
+use syntax::types::{CompoundKind, SimpleKind, Type};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::store::Store;
@@ -46,7 +46,7 @@ impl InferCtx<'_> {
         let has_complex_underlying = |ty: &Type| {
             store
                 .underlying_numeric_type(ty)
-                .is_some_and(|underlying| underlying.is_complex())
+                .is_some_and(|underlying| store.unaliased(&underlying).is_complex())
         };
         if has_complex_underlying(&source_ty) || has_complex_underlying(&target_ty) {
             self.sink.push(diagnostics::infer::invalid_cast(
@@ -82,17 +82,20 @@ impl InferCtx<'_> {
             return;
         }
 
-        if store.has_underlying_rune(&source_ty) && target_ty.is_string() {
+        let source_is_string = store.unaliased(&source_ty).is_string();
+        let target_is_string = store.unaliased(&target_ty).is_string();
+
+        if store.has_underlying_rune(&source_ty) && target_is_string {
             return;
         }
 
-        if (source_ty.is_string() && store.has_byte_or_rune_slice_underlying(&target_ty))
-            || (target_ty.is_string() && store.has_byte_or_rune_slice_underlying(&source_ty))
+        if (source_is_string && store.has_byte_or_rune_slice_underlying(&target_ty))
+            || (target_is_string && store.has_byte_or_rune_slice_underlying(&source_ty))
         {
             return;
         }
 
-        if source_ty.is_byte_slice() && target_ty.is_byte_slice() {
+        if is_byte_slice(store, &source_ty) && is_byte_slice(store, &target_ty) {
             return;
         }
 
@@ -113,7 +116,7 @@ impl InferCtx<'_> {
         self.sink.push(diagnostics::infer::invalid_cast(
             raw_source_ty,
             raw_target_ty,
-            if store.has_underlying_byte(&source_ty) && target_ty.is_string() {
+            if store.has_underlying_byte(&source_ty) && target_is_string {
                 InvalidCastKind::ByteToString
             } else {
                 InvalidCastKind::Other
@@ -162,14 +165,16 @@ impl InferCtx<'_> {
             Expression::Literal {
                 literal: Literal::Integer { .. },
                 ..
-            } if target_resolved.is_numeric() && !target_resolved.is_rune() => {
+            } if self.store.unaliased(&target_resolved).is_numeric()
+                && !self.store.unaliased(&target_resolved).is_rune() =>
+            {
                 self.sink
                     .push(diagnostics::infer::redundant_cast(&target_resolved, span));
             }
             Expression::Literal {
                 literal: Literal::Float { .. },
                 ..
-            } if target_resolved.is_float() => {
+            } if self.store.unaliased(&target_resolved).is_float() => {
                 self.sink
                     .push(diagnostics::infer::redundant_cast(&target_resolved, span));
             }
@@ -244,6 +249,14 @@ fn is_uintptr_scalar_conversion(store: &Store, source: &Type, target: &Type) -> 
     let either_uintptr = store.underlying_simple_kind(source) == Some(SimpleKind::Uintptr)
         || store.underlying_simple_kind(target) == Some(SimpleKind::Uintptr);
     either_uintptr && castable(source) && castable(target)
+}
+
+fn is_byte_slice(store: &Store, ty: &Type) -> bool {
+    matches!(
+        store.unaliased(ty).as_compound(),
+        Some((CompoundKind::Slice, [element]))
+            if matches!(store.unaliased(element).as_simple(), Some(SimpleKind::Byte | SimpleKind::Uint8))
+    )
 }
 
 fn unwrap_parens_and_negation(expression: &Expression) -> &Expression {

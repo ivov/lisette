@@ -54,7 +54,7 @@ impl InferCtx<'_> {
             other => (other, vec![]),
         };
 
-        let unify_expected = self.unaliased_resolved(&expected_ty);
+        let unify_expected = self.unaliased_resolved(&expected_ty).into_type();
         self.unify(&unify_expected.shallow_demoted(), &pattern_ty, &span);
 
         let new_fields: Vec<_> = fields
@@ -249,7 +249,9 @@ impl InferCtx<'_> {
         }
 
         let resolved_ty = expected_ty.resolve_in(&self.env);
-        if matches!(identifier, "Some" | "None") && resolved_ty.is_value_and_bool() {
+        if matches!(identifier, "Some" | "None")
+            && self.store.unaliased(&resolved_ty).is_value_and_bool()
+        {
             self.sink
                 .push(diagnostics::infer::option_pattern_on_value_and_bool(
                     &resolved_ty,
@@ -387,7 +389,7 @@ impl InferCtx<'_> {
 
     fn peel_to_enum(&self, ty: &Type) -> Option<Type> {
         let store = self.store;
-        let resolved = self.unaliased_resolved(ty);
+        let resolved = self.unaliased_resolved(ty).into_type();
         match &resolved {
             Type::Nominal { id, .. } if store.variants_of(id.as_str()).is_some() => Some(resolved),
             _ => None,
@@ -455,7 +457,7 @@ impl InferCtx<'_> {
             _ => return None,
         };
 
-        let unify_expected = self.unaliased_resolved(expected_ty);
+        let unify_expected = self.unaliased_resolved(expected_ty).into_type();
         self.unify(&unify_expected.shallow_demoted(), &pattern_ty, span);
 
         let resolved_ty = pattern_ty.resolve_in(&self.env);

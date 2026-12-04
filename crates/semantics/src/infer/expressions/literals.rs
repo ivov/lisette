@@ -81,7 +81,7 @@ impl InferCtx<'_> {
         span: Span,
     ) -> (Literal, Type) {
         let resolved = self.unaliased_resolved(expected_ty);
-        let element_expected_ty = if let Type::Array { length, element } = &resolved {
+        let element_expected_ty = if let Type::Array { length, element } = resolved.ty() {
             if elements.len() as u64 != *length {
                 self.sink
                     .push(diagnostics::infer::array_literal_length_mismatch(
@@ -93,6 +93,7 @@ impl InferCtx<'_> {
             element.as_ref().clone()
         } else if resolved.is_slice() {
             resolved
+                .ty()
                 .inner()
                 .unwrap_or_else(|| self.new_type_var_with_hint("T"))
         } else {
@@ -105,7 +106,7 @@ impl InferCtx<'_> {
                 self.with_value_context(|this| this.infer_expression(element, &element_expected_ty))
             })
             .collect();
-        let ty = if let Type::Array { length, .. } = &resolved {
+        let ty = if let Type::Array { length, .. } = resolved.ty() {
             Type::Array {
                 length: *length,
                 element: Box::new(element_expected_ty),
@@ -115,7 +116,7 @@ impl InferCtx<'_> {
         };
 
         let unified = self.unify(expected_ty, &ty, &span);
-        if !matches!(resolved, Type::Array { .. }) && new_elements.is_empty() && unified {
+        if !matches!(resolved.ty(), Type::Array { .. }) && new_elements.is_empty() && unified {
             let package_id = self.cursor.package_id().to_string();
             self.facts
                 .add_empty_slice_literal_obligation(EmptySliceLiteralObligation {
@@ -150,7 +151,7 @@ impl InferCtx<'_> {
 
         if is_single_expression
             && let Some(FormatStringPart::Expression(expression)) = new_parts.first()
-            && expression.get_type().resolve_in(&self.env).is_string()
+            && self.unaliased_resolved(&expression.get_type()).is_string()
         {
             self.facts
                 .add_expression_only_fstring(span, fstring_inner_needs_parens(expression));

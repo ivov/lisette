@@ -1,67 +1,67 @@
 # Case ids of the constants family where Lisette and Go disagree, one per line, with an optional `#` note.
 # The test fails when a listed case passes, so remove each id that a fix closes.
-binary_untyped/NF/'a'/<</'a' # too strict: folded constant checked against int, not the target type
-binary_untyped/NF/127/<</64 # too strict: folded constant checked against int, not the target type
-binary_untyped/complex128/'a'/<</64 # too strict: folded constant checked against int, not the target type
-binary_untyped/complex128/1/<</'a' # too strict: folded constant checked against int, not the target type
-binary_untyped/float32/-1/<</64 # too strict: folded constant checked against int, not the target type
-complement_let/NF/18446744073709551615 # too strict: folded constant checked against int, not the target type
-complement_let/NF/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-complement_let/NF/9223372036854775808 # too strict: folded constant checked against int, not the target type
-complement_let/complex128/18446744073709551615 # too strict: folded constant checked against int, not the target type
-complement_let/complex128/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-complement_let/complex128/9223372036854775808 # too strict: folded constant checked against int, not the target type
-complement_let/complex64/18446744073709551615 # too strict: folded constant checked against int, not the target type
-complement_let/complex64/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-complement_let/complex64/9223372036854775808 # too strict: folded constant checked against int, not the target type
-complement_let/float32/18446744073709551615 # too strict: folded constant checked against int, not the target type
-complement_let/float32/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-complement_let/float32/9223372036854775808 # too strict: folded constant checked against int, not the target type
-complement_let/float64/18446744073709551615 # too strict: folded constant checked against int, not the target type
-complement_let/float64/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-complement_let/float64/9223372036854775808 # too strict: folded constant checked against int, not the target type
-constant_cast/complex128/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/complex128/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-constant_cast/complex128/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/complex64/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/complex64/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-constant_cast/complex64/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/float32/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/float32/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-constant_cast/float32/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/float64/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/float64/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-constant_cast/float64/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/string/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/string/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-constant_cast/string/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/uint/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/uint/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/uint64/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/uint64/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/uintptr/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_cast/uintptr/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/NF/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/NF/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-constant_let/NF/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/complex128/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/complex128/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-constant_let/complex128/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/complex64/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/complex64/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-constant_let/complex64/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/float32/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/float32/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-constant_let/float32/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/float64/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/float64/18446744073709551616 # checker/bug-integer-literal-past-uint64-rejected.md
-constant_let/float64/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/uint/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/uint/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/uint64/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/uint64/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/uintptr/18446744073709551615 # too strict: an untyped constant past int64 is rejected where Go converts it
-constant_let/uintptr/9223372036854775808 # too strict: an untyped constant past int64 is rejected where Go converts it
+binary_untyped/NF/'a'/<</'a' # checker/bug-constant-range-checked-against-int.md
+binary_untyped/NF/127/<</64 # checker/bug-constant-range-checked-against-int.md
+binary_untyped/complex128/'a'/<</64 # checker/bug-constant-range-checked-against-int.md
+binary_untyped/complex128/1/<</'a' # checker/bug-constant-range-checked-against-int.md
+binary_untyped/float32/-1/<</64 # checker/bug-constant-range-checked-against-int.md
+complement_let/NF/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+complement_let/NF/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+complement_let/NF/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+complement_let/complex128/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+complement_let/complex128/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+complement_let/complex128/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+complement_let/complex64/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+complement_let/complex64/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+complement_let/complex64/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+complement_let/float32/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+complement_let/float32/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+complement_let/float32/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+complement_let/float64/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+complement_let/float64/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+complement_let/float64/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_cast/complex128/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_cast/complex128/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+constant_cast/complex128/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_cast/complex64/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_cast/complex64/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+constant_cast/complex64/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_cast/float32/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_cast/float32/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+constant_cast/float32/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_cast/float64/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_cast/float64/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+constant_cast/float64/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_cast/string/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_cast/string/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+constant_cast/string/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_cast/uint/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_cast/uint/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_cast/uint64/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_cast/uint64/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_cast/uintptr/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_cast/uintptr/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_let/NF/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_let/NF/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+constant_let/NF/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_let/complex128/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_let/complex128/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+constant_let/complex128/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_let/complex64/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_let/complex64/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+constant_let/complex64/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_let/float32/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_let/float32/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+constant_let/float32/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_let/float64/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_let/float64/18446744073709551616 # checker/bug-constant-range-checked-against-int.md
+constant_let/float64/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_let/uint/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_let/uint/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_let/uint64/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_let/uint64/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
+constant_let/uintptr/18446744073709551615 # checker/bug-constant-range-checked-against-int.md
+constant_let/uintptr/9223372036854775808 # checker/bug-constant-range-checked-against-int.md
 shift_cast/AU/'a'/int=3 # checker/bug-shift-of-untyped-float-constant-rejected.md
 shift_cast/AU/'a'/int=70 # checker/bug-shift-of-untyped-float-constant-rejected.md
 shift_cast/AU/'a'/uint=3 # checker/bug-shift-of-untyped-float-constant-rejected.md

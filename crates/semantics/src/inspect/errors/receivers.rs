@@ -1,4 +1,6 @@
 use crate::inspect::walk::FileVisitState;
+use crate::model::store::Store;
+use crate::types::relate::identical;
 use diagnostics::LocalSink;
 use syntax::ast::{Expression, Pattern};
 use syntax::types::Type;
@@ -11,12 +13,12 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     } = expression
     {
         for method in methods {
-            check_method_receiver(method, impl_ty, state.sink);
+            check_method_receiver(method, impl_ty, state.store, state.sink);
         }
     }
 }
 
-fn check_method_receiver(method: &Expression, impl_ty: &Type, sink: &LocalSink) {
+fn check_method_receiver(method: &Expression, impl_ty: &Type, store: &Store, sink: &LocalSink) {
     let Expression::Function { params, .. } = method else {
         return;
     };
@@ -30,8 +32,9 @@ fn check_method_receiver(method: &Expression, impl_ty: &Type, sink: &LocalSink) 
         return;
     };
 
-    let receiver_ty = first_param.ty.strip_refs();
-    let types_match = receiver_ty.shallow_demoted() == impl_ty.strip_refs().shallow_demoted();
+    let receiver_ty = store.unaliased(&first_param.ty).into_type().strip_refs();
+    let impl_ty_without_refs = store.unaliased(impl_ty).into_type().strip_refs();
+    let types_match = identical(store, &receiver_ty, &impl_ty_without_refs);
 
     if types_match && identifier != "self" {
         sink.push(diagnostics::infer::receiver_must_be_named_self(
@@ -47,7 +50,7 @@ fn check_method_receiver(method: &Expression, impl_ty: &Type, sink: &LocalSink) 
             .unwrap_or(*span);
         sink.push(diagnostics::infer::receiver_type_mismatch(
             &impl_ty.stringify(),
-            &receiver_ty.stringify(),
+            &first_param.ty.strip_refs().stringify(),
             annotation_span,
         ));
     }

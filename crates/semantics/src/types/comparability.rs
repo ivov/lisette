@@ -98,8 +98,8 @@ impl<'a> ComparabilityCheck<'a> {
         let env = self.env;
         let store = self.store;
         let definite_only = self.definite_only;
-        let resolved = store.unaliased(ty).into_type();
-        let ty = &resolved;
+        let unaliased = store.unaliased(ty);
+        let ty = unaliased.ty();
 
         if let Some(definition) = store.unaliased_definition(ty) {
             if definition.is_incomparable() {
@@ -123,14 +123,14 @@ impl<'a> ComparabilityCheck<'a> {
             return Some("functions");
         }
 
-        if ty.is_slice() {
+        if unaliased.is_slice() {
             return Some("slices");
         }
-        if ty.is_map() {
+        if unaliased.is_map() {
             return Some("maps");
         }
 
-        if ty.is_ref() || ty.is_channel() {
+        if unaliased.is_ref() || unaliased.is_channel() {
             return None;
         }
 
@@ -363,7 +363,8 @@ pub(crate) fn select_equality(
     package: &str,
     generics: &[Generic],
 ) -> EqualityRecipe {
-    let peeled = store.unaliased(ty).into_type();
+    let unaliased = store.unaliased(ty);
+    let peeled = unaliased.ty();
     let element = |element: Option<Type>| {
         let element = element?;
         let recipe = select_equality(store, &element, package, generics);
@@ -375,19 +376,19 @@ pub(crate) fn select_equality(
         })
     };
 
-    if peeled.is_ref() {
+    if unaliased.is_ref() {
         return EqualityRecipe::Operator;
     }
-    if peeled.is_slice() {
+    if unaliased.is_slice() {
         return EqualityRecipe::Slice(element(peeled.inner()));
     }
-    if peeled.is_map() {
-        let value = peeled
+    if unaliased.is_map() {
+        let value = unaliased
             .as_compound()
             .and_then(|(_, arguments)| arguments.get(1).cloned());
         return EqualityRecipe::Map(element(value));
     }
-    if let Type::Parameter(name) = &peeled {
+    if let Type::Parameter(name) = peeled {
         let declares_equals = generics
             .iter()
             .find(|generic| generic.name == *name)
@@ -408,7 +409,7 @@ pub(crate) fn select_equality(
         };
     }
     match peeled.nominal_id() {
-        Some(id) if type_has_usable_equals(store, &peeled, package) => EqualityRecipe::Method {
+        Some(id) if type_has_usable_equals(store, peeled, package) => EqualityRecipe::Method {
             owner: Some(id.clone()),
         },
         _ => EqualityRecipe::Operator,
@@ -431,18 +432,19 @@ pub(crate) fn not_equatable_reason(
     equatable_param: &dyn Fn(&str) -> bool,
     comparable_param: &dyn Fn(&str) -> bool,
 ) -> Option<&'static str> {
-    let resolved = store.unaliased(&env.resolve(ty)).into_type();
+    let unaliased = store.unaliased(&env.resolve(ty));
+    let resolved = unaliased.ty();
 
-    if let Type::Parameter(name) = &resolved
+    if let Type::Parameter(name) = resolved
         && equatable_param(name)
     {
         return None;
     }
-    if type_has_usable_equals(store, &resolved, current_package) {
+    if type_has_usable_equals(store, resolved, current_package) {
         return None;
     }
 
-    let Some(reason) = not_comparable_reason(env, store, &resolved, &mut |_| false) else {
+    let Some(reason) = not_comparable_reason(env, store, resolved, &mut |_| false) else {
         let id = resolved.get_qualified_id()?;
         return store
             .equality_index
@@ -450,7 +452,7 @@ pub(crate) fn not_equatable_reason(
             .then_some("a type whose `equals` is not a method");
     };
 
-    match resolved.as_compound() {
+    match unaliased.as_compound() {
         Some((CompoundKind::Slice, args)) => not_equatable_reason(
             env,
             store,

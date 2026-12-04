@@ -122,7 +122,7 @@ impl InferCtx<'_> {
 
         let is_parameter =
             |ty: &Type| matches!(store.unaliased(ty).into_type(), Type::Parameter(_));
-        let go_return = store.unaliased(&go.return_type).into_type();
+        let go_return = store.unaliased(&go.return_type);
         let return_differs = is_parameter(&declared.return_type)
             && (go_return.is_result()
                 || go_return.is_option()
@@ -135,7 +135,7 @@ impl InferCtx<'_> {
                 .skip(1)
                 .zip(&go.params)
                 .any(|(declared, go)| {
-                    is_parameter(&declared.ty) && store.unaliased(&go.ty).into_type().is_option()
+                    is_parameter(&declared.ty) && store.unaliased(&go.ty).is_option()
                 })
     }
 

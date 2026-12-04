@@ -3,10 +3,10 @@ use crate::model::store::Store;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Span, StructFields};
 use syntax::program::{Definition, DefinitionBody, Visibility, is_go_import};
-use syntax::types::Type;
+use syntax::types::{CompoundKind, Type};
 
-fn is_embeddable_nominal(ty: &Type) -> bool {
-    matches!(ty, Type::Nominal { .. }) && !ty.is_option()
+fn is_embeddable_nominal(store: &Store, ty: &Type) -> bool {
+    matches!(ty, Type::Nominal { .. }) && !store.unaliased(ty).is_option()
 }
 
 fn is_imported_nominal(ty: &Type) -> bool {
@@ -55,12 +55,14 @@ fn is_faithful_imported_graph(store: &Store, ty: &Type, seen: &mut FxHashSet<Str
 }
 
 fn embed_promotion_target(store: &Store, ty: &Type) -> Type {
-    let mut target = ty.clone();
+    let mut target = store.unaliased(ty);
     while target.is_option() || target.is_ref() {
-        let Some(inner) = target.inner() else { break };
-        target = store.unaliased(&inner).into_type();
+        let Some(inner) = target.ty().inner() else {
+            break;
+        };
+        target = store.unaliased(&inner);
     }
-    target
+    target.into_type()
 }
 
 fn is_unsupported_local_target(store: &Store, ty: &Type) -> bool {
@@ -104,8 +106,14 @@ fn is_pointer_backed_newtype(store: &Store, ty: &Type) -> bool {
 
 pub(super) fn embed_field_visibility(store: &Store, field_ty: &Type) -> Visibility {
     let mut target = field_ty.clone();
-    while target.is_option() || target.is_ref() {
-        let Some(inner) = target.inner() else { break };
+    loop {
+        let unaliased = store.unaliased(&target);
+        if !unaliased.is_option() && !unaliased.is_ref() {
+            break;
+        }
+        let Some(inner) = unaliased.ty().inner() else {
+            break;
+        };
         target = inner;
     }
     let public = matches!(&target, Type::Nominal { id, .. }
@@ -140,9 +148,12 @@ impl Declarer<'_> {
 
     fn check_embed_target(&mut self, store: &Store, ty: &Type, span: Span) {
         let display = ty.to_string();
-        let resolved = store.unaliased(ty).into_type();
+        let unaliased = store.unaliased(ty);
+        let resolved_is_option = unaliased.is_option();
+        let resolved_is_ref = unaliased.is_ref();
+        let resolved = unaliased.into_type();
 
-        if resolved.is_option() {
+        if resolved_is_option {
             self.sink.push(diagnostics::embed::option_target(span));
             return;
         }
@@ -156,17 +167,23 @@ impl Declarer<'_> {
             return;
         }
 
-        if resolved.is_ref() {
+        if resolved_is_ref {
             match resolved
                 .inner()
                 .map(|inner| store.unaliased(&inner).into_type())
             {
-                Some(inner) if inner.is_ref() => {
+                Some(inner) if store.unaliased(&inner).is_ref() => {
                     self.sink
                         .push(diagnostics::embed::nested_ref(&display, span));
                 }
                 Some(inner) if store.is_interface(&inner) => {
-                    if !ty.is_ref() {
+                    if !matches!(
+                        ty,
+                        Type::Compound {
+                            kind: CompoundKind::Ref,
+                            ..
+                        }
+                    ) {
                         self.sink
                             .push(diagnostics::embed::pointer_to_interface(&display, span));
                     }
@@ -180,7 +197,8 @@ impl Declarer<'_> {
                         .push(diagnostics::embed::defined_type(&display, span));
                 }
                 Some(inner)
-                    if is_embeddable_nominal(&inner) && has_selector_surface(store, &inner) => {}
+                    if is_embeddable_nominal(store, &inner)
+                        && has_selector_surface(store, &inner) => {}
                 _ => self
                     .sink
                     .push(diagnostics::embed::no_surface(&display, span)),
@@ -200,7 +218,7 @@ impl Declarer<'_> {
             return;
         }
 
-        if !is_embeddable_nominal(&resolved) || !has_selector_surface(store, &resolved) {
+        if !is_embeddable_nominal(store, &resolved) || !has_selector_surface(store, &resolved) {
             self.sink
                 .push(diagnostics::embed::no_surface(&display, span));
         }

@@ -259,16 +259,88 @@ impl Unaliased {
         self.0.as_compound().map(|(kind, _)| kind)
     }
 
-    pub fn simple_kind(&self) -> Option<SimpleKind> {
+    pub fn as_simple(&self) -> Option<SimpleKind> {
         self.0.as_simple()
     }
 
     pub fn is_simple(&self, kind: SimpleKind) -> bool {
-        self.simple_kind() == Some(kind)
+        self.as_simple() == Some(kind)
     }
 
     pub fn is_array(&self) -> bool {
         matches!(self.0, Type::Array { .. })
+    }
+
+    pub fn as_compound(&self) -> Option<(CompoundKind, &[Type])> {
+        self.0.as_compound()
+    }
+
+    pub fn is_native(&self, kind: CompoundKind) -> bool {
+        self.0.is_native(kind)
+    }
+
+    pub fn is_string(&self) -> bool {
+        self.0.is_string()
+    }
+
+    pub fn is_boolean(&self) -> bool {
+        self.0.is_boolean()
+    }
+
+    pub fn is_numeric(&self) -> bool {
+        self.0.is_numeric()
+    }
+
+    pub fn is_float(&self) -> bool {
+        self.0.is_float()
+    }
+
+    pub fn is_complex(&self) -> bool {
+        self.0.is_complex()
+    }
+
+    pub fn is_rune(&self) -> bool {
+        self.0.is_rune()
+    }
+
+    pub fn is_slice(&self) -> bool {
+        self.0.is_slice()
+    }
+
+    pub fn is_map(&self) -> bool {
+        self.0.is_map()
+    }
+
+    pub fn is_channel(&self) -> bool {
+        self.0.is_channel()
+    }
+
+    pub fn is_ref(&self) -> bool {
+        self.0.is_ref()
+    }
+
+    pub fn is_option(&self) -> bool {
+        self.0.is_option()
+    }
+
+    pub fn is_result(&self) -> bool {
+        self.0.is_result()
+    }
+
+    pub fn is_partial(&self) -> bool {
+        self.0.is_partial()
+    }
+
+    pub fn is_tuple(&self) -> bool {
+        self.0.is_tuple()
+    }
+
+    pub fn is_unit(&self) -> bool {
+        self.0.is_unit()
+    }
+
+    pub fn is_value_and_bool(&self) -> bool {
+        self.0.is_value_and_bool()
     }
 
     pub fn range_kind(&self) -> Option<RangeKind> {
@@ -1134,16 +1206,16 @@ pub enum ScaledImaginary {
 
 pub fn scaled_imaginary(
     left_coefficient: Option<f64>,
-    left_ty: &Type,
+    left_is_float: bool,
     right_coefficient: Option<f64>,
-    right_ty: &Type,
+    right_is_float: bool,
 ) -> Option<ScaledImaginary> {
     if let Some(coefficient) = right_coefficient
-        && left_ty.is_float()
+        && left_is_float
     {
         Some(ScaledImaginary::FloatLeft(coefficient))
     } else if let Some(coefficient) = left_coefficient
-        && right_ty.is_float()
+        && right_is_float
     {
         Some(ScaledImaginary::FloatRight(coefficient))
     } else {
@@ -1796,14 +1868,6 @@ impl Type {
         self.is_slice_of_simple(SimpleKind::Byte) || self.is_slice_of_simple(SimpleKind::Uint8)
     }
 
-    fn is_rune_slice(&self) -> bool {
-        self.is_slice_of_simple(SimpleKind::Rune)
-    }
-
-    fn is_byte_or_rune_slice(&self) -> bool {
-        self.is_byte_slice() || self.is_rune_slice()
-    }
-
     pub fn as_simple(&self) -> Option<SimpleKind> {
         match self {
             Type::Simple(kind) => Some(*kind),
@@ -2360,7 +2424,7 @@ where
     if matches!(resolved, Type::Function(_)) {
         return Some(resolved);
     }
-    underlying_type(ty, &lookup).filter(|underlying| matches!(underlying, Type::Function(_)))
+    underlying_type(&resolved, &lookup).filter(|underlying| matches!(underlying, Type::Function(_)))
 }
 
 pub fn contains_unknown<'d, F>(ty: &Type, lookup: F) -> bool
@@ -2596,21 +2660,28 @@ where
     }
 }
 
-pub fn is_aliased_numeric_type<'d, F>(ty: &Type, lookup: F) -> bool
+pub fn is_named_numeric_type<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    matches!(ty.unwrap_forall(), Type::Nominal { .. })
-        && underlying_type(ty, &lookup).is_some()
-        && !ty.is_numeric()
-        && underlying_numeric_type(ty, lookup).is_some()
+    let ty = unalias(ty, &lookup);
+    matches!(ty, Type::Nominal { .. })
+        && underlying_type(&ty, &lookup).is_some()
+        && underlying_numeric_type(&ty, lookup).is_some()
 }
 
 pub fn has_byte_or_rune_slice_underlying<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_underlying(ty, lookup).is_byte_or_rune_slice()
+    let peeled = peel_underlying(ty, &lookup);
+    let Some((CompoundKind::Slice, [element])) = peeled.as_compound() else {
+        return false;
+    };
+    matches!(
+        unalias(element, &lookup).as_simple(),
+        Some(SimpleKind::Byte | SimpleKind::Uint8 | SimpleKind::Rune)
+    )
 }
 
 pub fn is_orderable<'d, F>(ty: &Type, lookup: F) -> bool

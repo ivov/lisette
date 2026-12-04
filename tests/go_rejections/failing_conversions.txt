@@ -2,127 +2,118 @@
 # The test fails when a listed case passes, so remove each id that a fix closes.
 argument/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
 argument/Option<int>/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
-cast/(int,int)/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/(int,int)/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
-cast/AFn/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/AFn/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/AI/AS # Lisette policy: of the integer types, only `rune` converts to a string
 cast/AI/NS # Lisette policy: of the integer types, only `rune` converts to a string
-cast/AI/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/AI/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/AI/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/AI/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/AI/string # Lisette policy: of the integer types, only `rune` converts to a string
-cast/AR/Ref<N> # too strict: pointers to types with the same underlying type do not convert
-cast/AR/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/AS/ASB # checker/bug-string-alias-to-byte-slice-cast.md
-cast/AS/NSB # checker/bug-string-alias-to-byte-slice-cast.md
-cast/AS/Slice<byte> # checker/bug-string-alias-to-byte-slice-cast.md
-cast/AS/Slice<rune> # checker/bug-string-alias-to-byte-slice-cast.md
-cast/AS/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/ASB/AS # checker/bug-string-alias-to-byte-slice-cast.md
-cast/ASB/NS # checker/bug-string-alias-to-byte-slice-cast.md
-cast/ASB/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/Array<int,2>/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/E/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/I/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/Map<string,int>/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/AR/Ref<N> # checker/bug-cast-not-go-conversion-rule.md
+cast/AR/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/AS/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/ASB/NS # checker/bug-cast-not-go-conversion-rule.md
+cast/ASB/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/Array<int,2>/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/E/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/I/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/Map<string,int>/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/N/AS # Lisette policy: of the integer types, only `rune` converts to a string
 cast/N/NS # Lisette policy: of the integer types, only `rune` converts to a string
-cast/N/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/N/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/N/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/N/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/N/string # Lisette policy: of the integer types, only `rune` converts to a string
-cast/NF/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/NFn/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/NS/ASB # checker/bug-string-alias-to-byte-slice-cast.md
-cast/NS/NSB # checker/bug-string-alias-to-byte-slice-cast.md
-cast/NS/Slice<byte> # checker/bug-string-alias-to-byte-slice-cast.md
-cast/NS/Slice<rune> # checker/bug-string-alias-to-byte-slice-cast.md
-cast/NS/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/NSB/AS # checker/bug-string-alias-to-byte-slice-cast.md
-cast/NSB/NS # checker/bug-string-alias-to-byte-slice-cast.md
-cast/NSB/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/Option<int>/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/NF/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/NFn/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/NS/ASB # checker/bug-cast-not-go-conversion-rule.md
+cast/NS/NSB # checker/bug-cast-not-go-conversion-rule.md
+cast/NS/Slice<byte> # checker/bug-cast-not-go-conversion-rule.md
+cast/NS/Slice<rune> # checker/bug-cast-not-go-conversion-rule.md
+cast/NS/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/NSB/NS # checker/bug-cast-not-go-conversion-rule.md
+cast/NSB/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/Option<int>/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/Option<int>/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
-cast/P/PQ # too strict: structs with the same fields do not convert
-cast/P/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/PQ/P # too strict: structs with the same fields do not convert
-cast/PQ/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/Ref<N>/AR # too strict: pointers to types with the same underlying type do not convert
-cast/Ref<N>/Ref<int> # too strict: pointers to types with the same underlying type do not convert
-cast/Ref<N>/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/Ref<P>/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/Ref<int>/Ref<N> # too strict: pointers to types with the same underlying type do not convert
-cast/Ref<int>/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/Slice<byte>/AS # checker/bug-string-alias-to-byte-slice-cast.md
-cast/Slice<byte>/NS # checker/bug-string-alias-to-byte-slice-cast.md
-cast/Slice<byte>/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/Slice<int>/Array<int,2> # too strict: a slice does not convert to an array
-cast/Slice<int>/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/Slice<rune>/AS # checker/bug-string-alias-to-byte-slice-cast.md
-cast/Slice<rune>/NS # checker/bug-string-alias-to-byte-slice-cast.md
-cast/Slice<rune>/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/T/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/T:Ordered/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/bool/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/P/PQ # checker/bug-cast-not-go-conversion-rule.md
+cast/P/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/PQ/P # checker/bug-cast-not-go-conversion-rule.md
+cast/PQ/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/Ref<N>/AR # checker/bug-cast-not-go-conversion-rule.md
+cast/Ref<N>/Ref<int> # checker/bug-cast-not-go-conversion-rule.md
+cast/Ref<N>/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/Ref<P>/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/Ref<int>/Ref<N> # checker/bug-cast-not-go-conversion-rule.md
+cast/Ref<int>/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/Slice<byte>/NS # checker/bug-cast-not-go-conversion-rule.md
+cast/Slice<byte>/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/Slice<int>/Array<int,2> # checker/bug-cast-not-go-conversion-rule.md
+cast/Slice<int>/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/Slice<rune>/NS # checker/bug-cast-not-go-conversion-rule.md
+cast/Slice<rune>/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/T/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/T:Ordered/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/bool/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/byte/AS # Lisette policy: of the integer types, only `rune` converts to a string
 cast/byte/NS # Lisette policy: of the integer types, only `rune` converts to a string
-cast/byte/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/byte/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/byte/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/byte/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/byte/string # Lisette policy: of the integer types, only `rune` converts to a string
-cast/complex128/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/complex128/complex128 # Lisette policy: complex numbers do not convert
-cast/complex128/complex64 # Lisette policy: complex numbers do not convert
-cast/complex64/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/complex64/complex128 # Lisette policy: complex numbers do not convert
-cast/complex64/complex64 # Lisette policy: complex numbers do not convert
-cast/error/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/float32/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/float64/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/fmt.Stringer/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/fn()->int/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/fn(http.ResponseWriter,Ref<http.Request>)/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/http.HandlerFunc/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/complex128/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/complex128/complex128 # checker/bug-cast-not-go-conversion-rule.md
+cast/complex128/complex64 # checker/bug-cast-not-go-conversion-rule.md
+cast/complex64/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/complex64/complex128 # checker/bug-cast-not-go-conversion-rule.md
+cast/complex64/complex64 # checker/bug-cast-not-go-conversion-rule.md
+cast/error/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/float32/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/float64/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/fmt.Stringer/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/fn()->int/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/fn(http.ResponseWriter,Ref<http.Request>)/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/http.HandlerFunc/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/int/AS # Lisette policy: of the integer types, only `rune` converts to a string
 cast/int/NS # Lisette policy: of the integer types, only `rune` converts to a string
-cast/int/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/int/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/int/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/int/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/int/string # Lisette policy: of the integer types, only `rune` converts to a string
 cast/int64/AS # Lisette policy: of the integer types, only `rune` converts to a string
 cast/int64/NS # Lisette policy: of the integer types, only `rune` converts to a string
-cast/int64/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/int64/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/int64/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/int64/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/int64/string # Lisette policy: of the integer types, only `rune` converts to a string
 cast/int8/AS # Lisette policy: of the integer types, only `rune` converts to a string
 cast/int8/NS # Lisette policy: of the integer types, only `rune` converts to a string
-cast/int8/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/int8/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/int8/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/int8/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/int8/string # Lisette policy: of the integer types, only `rune` converts to a string
-cast/rune/AS # checker/bug-string-alias-to-byte-slice-cast.md
-cast/rune/NS # checker/bug-string-alias-to-byte-slice-cast.md
-cast/rune/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/rune/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/rune/byte # Lisette policy: `rune` does not convert to `byte`, because it can truncate (#318)
-cast/rune/uint8 # Lisette policy: `rune` does not convert to `byte`, because it can truncate (#318)
-cast/sort.IntSlice/Array<int,2> # too strict: a slice does not convert to an array
-cast/sort.IntSlice/Unknown # checker/bug-cast-to-unknown-rejected.md
-cast/string/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/rune/NS # checker/bug-cast-not-go-conversion-rule.md
+cast/rune/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/rune/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/rune/byte # checker/bug-cast-not-go-conversion-rule.md
+cast/rune/uint8 # checker/bug-cast-not-go-conversion-rule.md
+cast/sort.IntSlice/Array<int,2> # checker/bug-cast-not-go-conversion-rule.md
+cast/sort.IntSlice/Unknown # checker/bug-cast-not-go-conversion-rule.md
+cast/string/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/time.Duration/AS # Lisette policy: of the integer types, only `rune` converts to a string
 cast/time.Duration/NS # Lisette policy: of the integer types, only `rune` converts to a string
-cast/time.Duration/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/time.Duration/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/time.Duration/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/time.Duration/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/time.Duration/string # Lisette policy: of the integer types, only `rune` converts to a string
 cast/uint/AS # Lisette policy: of the integer types, only `rune` converts to a string
 cast/uint/NS # Lisette policy: of the integer types, only `rune` converts to a string
-cast/uint/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/uint/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/uint/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/uint/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/uint/string # Lisette policy: of the integer types, only `rune` converts to a string
 cast/uint8/AS # Lisette policy: of the integer types, only `rune` converts to a string
 cast/uint8/NS # Lisette policy: of the integer types, only `rune` converts to a string
-cast/uint8/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/uint8/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/uint8/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/uint8/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/uint8/string # Lisette policy: of the integer types, only `rune` converts to a string
 cast/uintptr/AS # Lisette policy: of the integer types, only `rune` converts to a string
 cast/uintptr/NS # Lisette policy: of the integer types, only `rune` converts to a string
-cast/uintptr/T:Ordered # too strict: a conversion to or from a type parameter bound by `Ordered` is not modeled
-cast/uintptr/Unknown # checker/bug-cast-to-unknown-rejected.md
+cast/uintptr/T:Ordered # checker/bug-cast-not-go-conversion-rule.md
+cast/uintptr/Unknown # checker/bug-cast-not-go-conversion-rule.md
 cast/uintptr/string # Lisette policy: of the integer types, only `rune` converts to a string
 let/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
 let/Option<int>/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have

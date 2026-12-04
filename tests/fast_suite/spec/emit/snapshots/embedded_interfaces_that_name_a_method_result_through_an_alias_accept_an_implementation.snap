@@ -1,0 +1,69 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  type Count = int
+  
+  interface A {
+    fn size() -> Count
+  }
+  
+  interface B {
+    fn size() -> int
+  }
+  
+  interface AB {
+    embed A
+    embed B
+  }
+  
+  struct Bag { n: int }
+  
+  impl Bag {
+    fn size(self) -> int {
+      self.n
+    }
+  }
+  
+  fn show(x: AB) -> int {
+    x.size()
+  }
+  
+  fn test() {
+    if show(Bag { n: 3 }) != 3 { panic("a bag of 3 should have size 3") }
+  }
+---
+package main
+
+type Count = int
+
+type A interface {
+	size() Count
+}
+
+type B interface {
+	size() int
+}
+
+type AB interface {
+	A
+	B
+}
+
+type Bag struct {
+	n int
+}
+
+func (b Bag) size() int {
+	return b.n
+}
+
+func show(x AB) int {
+	return x.size()
+}
+
+func test() {
+	if show(Bag{n: 3}) != 3 {
+		panic("a bag of 3 should have size 3")
+	}
+}

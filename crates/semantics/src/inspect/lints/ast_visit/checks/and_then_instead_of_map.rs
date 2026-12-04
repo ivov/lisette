@@ -30,7 +30,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let receiver_ty = receiver.get_type();
+    let receiver_ty = state.store.unaliased(&receiver.get_type());
     let receiver_matches_wrapper = match wrapper {
         "Some" => receiver_ty.is_option(),
         _ => receiver_ty.is_result(),

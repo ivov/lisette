@@ -118,7 +118,7 @@ impl InferCtx<'_> {
                 .unwrap_forall()
                 .get_function_params()
                 .and_then(|parameters| parameters.first())
-                .is_some_and(|receiver| receiver.ty.is_ref()),
+                .is_some_and(|receiver| store.unaliased(&receiver.ty).is_ref()),
             signature: symbol_method.clone(),
             declared_signature: symbol_method.clone(),
             instantiated_declared_signature: symbol_method.unwrap_forall().clone(),
@@ -350,7 +350,7 @@ impl InferCtx<'_> {
                 .unwrap_forall()
                 .get_function_params()
                 .and_then(|parameters| parameters.first())
-                .is_some_and(|receiver| receiver.ty.is_ref()),
+                .is_some_and(|receiver| store.unaliased(&receiver.ty).is_ref()),
             signature: symbol_method.clone(),
             declared_signature,
             instantiated_declared_signature,

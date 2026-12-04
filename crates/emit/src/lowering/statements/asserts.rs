@@ -1,8 +1,8 @@
 use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lowering::expressions::flip_comparison;
 use crate::lowering::expressions::operand_order::SequencedArray;
 use crate::lowering::expressions::operators::flip_preserves_nan;
-use crate::lowering::expressions::{BinaryOperand, flip_comparison};
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
@@ -17,7 +17,7 @@ use crate::target::names::go_name::{self, GeneratedPackage};
 use crate::target::names::packages::PackageUse;
 use crate::target::types::go_type::GoType;
 use syntax::ast::{BinaryOperator, Expression, Span, UnaryOperator};
-use syntax::program::{EqualityRecipe, OperandConversion};
+use syntax::program::EqualityRecipe;
 
 pub(in crate::lowering) fn testkit_operand_type() -> GoType {
     GoType::named(
@@ -113,8 +113,7 @@ impl Planner<'_> {
         } = operand
             && is_assert_relation(operator)
         {
-            let conversion = self.facts.checked(operand).operand_conversion();
-            return self.lower_relation_assert(operator, left, right, conversion, statements);
+            return self.lower_relation_assert(operator, left, right, statements);
         }
         if let Some(recipe) = self.facts.checked(expression).equality()
             && let Some((recv, arg)) = equals_decomposition(operand)
@@ -166,7 +165,6 @@ impl Planner<'_> {
         operator: &BinaryOperator,
         left: &Expression,
         right: &Expression,
-        conversion: Option<OperandConversion>,
         statements: &mut Vec<Statement>,
     ) -> Option<AssertShape> {
         let (lhs, rhs) =
@@ -175,12 +173,7 @@ impl Planner<'_> {
             .filter(|_| flip_preserves_nan(&self.facts, operator, left, right));
         let operands = paired_operands(lhs.value.expression()?, rhs.value.expression()?);
         let (condition_setup, condition) = self
-            .plan_lowered_binary(
-                flipped.as_ref().unwrap_or(operator),
-                (&lhs.operand, lhs.value),
-                (&rhs.operand, rhs.value),
-                conversion,
-            )
+            .plan_lowered_binary(flipped.as_ref().unwrap_or(operator), lhs.value, rhs.value)
             .into_parts();
 
         statements.extend(condition_setup);
@@ -289,10 +282,7 @@ impl Planner<'_> {
         let (setup, plan) = plan.split_setup();
         statements.extend(setup);
         let Some(go_type) = temp_type else {
-            return AssertOperand {
-                operand: BinaryOperand::of(expression),
-                value: plan,
-            };
+            return AssertOperand { value: plan };
         };
 
         let (_, value) = plan.into_parts();
@@ -314,10 +304,6 @@ impl Planner<'_> {
             },
         );
         AssertOperand {
-            operand: BinaryOperand {
-                ty: expression.get_type(),
-                is_literal: false,
-            },
             value: ValuePlan::captured(Vec::new(), name),
         }
     }
@@ -356,7 +342,6 @@ struct AssertShape {
 }
 
 struct AssertOperand {
-    operand: BinaryOperand,
     value: ValuePlan,
 }
 

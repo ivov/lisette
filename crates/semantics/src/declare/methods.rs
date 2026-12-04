@@ -687,14 +687,15 @@ impl Declarer<'_> {
             let mut seen: FxHashMap<String, (Type, String)> = FxHashMap::default();
             for requirement in interface_requirements(interface_ty, |id| store.get_definition(id)) {
                 let source = unqualified_name(&requirement.declaring_interface);
-                let ty =
-                    store.normalized_annotation_type(&requirement.ty, &mut FxHashMap::default());
                 let Some((existing_ty, existing_source)) = seen.get(requirement.name.as_str())
                 else {
-                    seen.insert(requirement.name.to_string(), (ty, source.to_string()));
+                    seen.insert(
+                        requirement.name.to_string(),
+                        (requirement.ty.clone(), source.to_string()),
+                    );
                     continue;
                 };
-                if existing_ty != &ty {
+                if store.method_signatures_conflict(existing_ty, &requirement.ty) {
                     self.sink
                         .push(diagnostics::infer::interface_method_conflict(
                             &obligation.name,

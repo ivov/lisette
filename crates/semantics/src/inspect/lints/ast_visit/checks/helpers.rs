@@ -393,7 +393,11 @@ pub(super) fn unguarded_two_arm_match(
         .filter(|(_, first, second, _)| !first.has_guard() && !second.has_guard())
 }
 
-pub(super) fn success_and_failure_variants(ty: &Type) -> Option<(&'static str, &'static str)> {
+pub(super) fn success_and_failure_variants(
+    store: &Store,
+    ty: &Type,
+) -> Option<(&'static str, &'static str)> {
+    let ty = store.unaliased(ty);
     if ty.is_option() {
         Some(("Some", "None"))
     } else if ty.is_result() {

@@ -280,7 +280,8 @@ impl InferCtx<'_> {
     }
 
     fn should_unify_refs(&self, expected_ty: &Type, actual_ty: &Type) -> bool {
-        let either_is_ref = expected_ty.is_ref() || actual_ty.is_ref();
+        let either_is_ref =
+            self.store.unaliased(expected_ty).is_ref() || self.store.unaliased(actual_ty).is_ref();
         let both_concrete = !expected_ty.is_variable() && !actual_ty.is_variable();
         let neither_is_interface =
             !self.store.is_interface(expected_ty) && !self.store.is_interface(actual_ty);
@@ -325,7 +326,10 @@ impl InferCtx<'_> {
         actual_ty: &Type,
         span: &Span,
     ) -> Result<(), UnifyError> {
-        match (expected_ty.is_ref(), actual_ty.is_ref()) {
+        match (
+            self.store.unaliased(expected_ty).is_ref(),
+            self.store.unaliased(actual_ty).is_ref(),
+        ) {
             (true, true) => {
                 let expected_writable =
                     self.check_writability(expected_ty.is_writable(), actual_ty.is_writable())?;
@@ -405,7 +409,17 @@ impl InferCtx<'_> {
             {
                 return Ok(());
             }
-            return self.try_coerce_or_satisfy_interface(expected_ty, actual_ty, span);
+            let result = self.try_coerce_or_satisfy_interface(expected_ty, actual_ty, span);
+            if matches!(result, Err(UnifyError::TypeMismatch))
+                && (self.is_transparent_alias(expected_ty) || self.is_transparent_alias(actual_ty))
+            {
+                self.try_unify(
+                    &store.unaliased(expected_ty).into_type(),
+                    &store.unaliased(actual_ty).into_type(),
+                    span,
+                )?;
+            }
+            return result;
         }
 
         if params1.len() != params2.len() {
@@ -613,7 +627,7 @@ impl InferCtx<'_> {
         site: BoundSite<'_>,
         parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
     ) {
-        let resolved_ty = self.unaliased_resolved(&bound.generic);
+        let resolved_ty = self.unaliased_resolved(&bound.generic).into_type();
         if resolved_ty.is_variable() {
             match site {
                 BoundSite::Call { callee_name } => {
@@ -625,7 +639,7 @@ impl InferCtx<'_> {
             }
             return;
         }
-        let required = self.unaliased_resolved(&bound.ty);
+        let required = self.unaliased_resolved(&bound.ty).into_type();
         if resolved_ty.contains_error() || required.contains_error() {
             return;
         }

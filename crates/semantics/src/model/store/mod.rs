@@ -391,8 +391,8 @@ impl Store {
         types::is_numeric_compatible_with(left, right, |id| self.get_definition(id))
     }
 
-    pub(crate) fn is_aliased_numeric_type(&self, ty: &Type) -> bool {
-        types::is_aliased_numeric_type(ty, |id| self.get_definition(id))
+    pub(crate) fn is_named_numeric_type(&self, ty: &Type) -> bool {
+        types::is_named_numeric_type(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn has_underlying_numeric_type(&self, ty: &Type) -> bool {
@@ -401,12 +401,14 @@ impl Store {
 
     pub(crate) fn has_underlying_rune(&self, ty: &Type) -> bool {
         self.underlying_numeric_type(ty)
-            .is_some_and(|ty| ty.is_rune())
+            .is_some_and(|ty| self.unaliased(&ty).is_rune())
     }
 
     pub(crate) fn has_underlying_byte(&self, ty: &Type) -> bool {
-        self.underlying_numeric_type(ty)
-            .is_some_and(|ty| ty.is_simple(SimpleKind::Byte) || ty.is_simple(SimpleKind::Uint8))
+        self.underlying_numeric_type(ty).is_some_and(|ty| {
+            let ty = self.unaliased(&ty);
+            ty.is_simple(SimpleKind::Byte) || ty.is_simple(SimpleKind::Uint8)
+        })
     }
 
     pub(crate) fn has_byte_or_rune_slice_underlying(&self, ty: &Type) -> bool {
@@ -547,6 +549,12 @@ impl Store {
         mapped
     }
 
+    pub(crate) fn method_signatures_conflict(&self, left: &Type, right: &Type) -> bool {
+        let comparable = |ty: &Type| {
+            self.unalias_deep(&self.normalized_annotation_type(ty, &mut FxHashMap::default()))
+        };
+        comparable(left) != comparable(right)
+    }
     pub(crate) fn resolve_to_function_type(&self, ty: &Type) -> Option<Type> {
         types::resolve_to_function_type(ty, |id| self.get_definition(id))
     }

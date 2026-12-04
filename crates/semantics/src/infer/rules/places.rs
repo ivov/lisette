@@ -52,7 +52,7 @@ impl InferCtx<'_> {
                         .clone()
                         .map(|place| PlaceKey::Dereference(Box::new(place))),
                     root: base.root.clone(),
-                    write: Writability::through(owner_ty.clone()),
+                    write: Writability::through(owner_ty.ty().clone()),
                     through_reference: owner_ty.is_ref() || base.through_reference,
                     ..ResolvedAccess::default()
                 }
@@ -164,7 +164,7 @@ impl InferCtx<'_> {
             },
             root: base.root.clone(),
             write: if owner_ty.is_ref() {
-                Writability::through(self.innermost_ref(owner_ty.clone()))
+                Writability::through(self.innermost_ref(owner_ty.ty().clone()))
             } else {
                 base.write.clone()
             },
@@ -240,7 +240,7 @@ impl InferCtx<'_> {
                     {
                         Writability::Writable { binding: None }
                     } else {
-                        Writability::through(owner_ty.clone())
+                        Writability::through(owner_ty.ty().clone())
                     }
                 }
                 _ => base.write.clone(),
@@ -256,7 +256,7 @@ impl InferCtx<'_> {
             } else {
                 base.borrow_error
             },
-            assignment_error: if matches!(owner_ty, Type::Array { .. }) {
+            assignment_error: if matches!(owner_ty.ty(), Type::Array { .. }) {
                 base.borrow_error.or(base.assignment_error)
             } else {
                 None
@@ -267,7 +267,7 @@ impl InferCtx<'_> {
             map_element,
             ..ResolvedAccess::default()
         };
-        if operation != AccessOperation::Store && (map_element || owner_ty.is_variable()) {
+        if operation != AccessOperation::Store && (map_element || owner_ty.ty().is_variable()) {
             let obligation = MapReadObligation {
                 collection: owner.get_type(),
                 receiver: owner.root_identifier().unwrap_or("m").into(),
@@ -290,7 +290,7 @@ impl InferCtx<'_> {
                 None => return current,
             };
             if inner.is_ref() {
-                current = inner;
+                current = inner.into_type();
             } else {
                 return current;
             }
@@ -298,7 +298,7 @@ impl InferCtx<'_> {
     }
 
     pub(crate) fn owner_grants_write(&self, receiver_ty: &Type) -> bool {
-        let resolved = self.unaliased_resolved(receiver_ty);
+        let resolved = self.unaliased_resolved(receiver_ty).into_type();
         match &resolved {
             Type::Compound {
                 kind: CompoundKind::Ref,
@@ -309,7 +309,7 @@ impl InferCtx<'_> {
                     return false;
                 }
                 match innermost.inner() {
-                    Some(inner) => match self.unaliased_resolved(&inner) {
+                    Some(inner) => match self.unaliased_resolved(&inner).into_type() {
                         Type::Nominal { writable, .. } => writable,
                         _ => true,
                     },

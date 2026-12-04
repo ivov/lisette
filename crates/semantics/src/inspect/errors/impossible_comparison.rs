@@ -38,7 +38,8 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
             satisfying_sets.clear();
             continue;
         }
-        if let Some((operand, operator, literal)) = fitting_integer_literal_comparison(conjunct)
+        if let Some((operand, operator, literal)) =
+            fitting_integer_literal_comparison(state.store, conjunct)
             && let Some(constraint) = comparison_constraint(operator, literal)
         {
             match satisfying_sets
@@ -52,7 +53,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
                     satisfying_sets.push(set);
                 }
             }
-        } else if !is_stable_boolean(conjunct) {
+        } else if !is_stable_boolean(state.store, conjunct) {
             impossible |= satisfying_sets.iter().any(|set| set.is_empty());
             satisfying_sets.clear();
         }

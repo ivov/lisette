@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use crate::types::relate::identical;
 use syntax::ast::{BindingId, Expression};
 
 use super::helpers::binding_identifier;
@@ -54,7 +55,7 @@ fn check_swapped_pair(first: &Expression, second: &Expression, state: &FileVisit
         return false;
     }
 
-    if first_to.ty != first_from.ty {
+    if !identical(state.store, first_to.ty, first_from.ty) {
         return false;
     }
 

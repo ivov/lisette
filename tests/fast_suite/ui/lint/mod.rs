@@ -3351,6 +3351,20 @@ fn main() {
 fn manual_rotate_named_type_no_warning() {
     assert_no_lint_warnings!(
         r#"
+struct Word(uint32)
+
+fn main() {
+  let x: Word = 7
+  let _ = (x << 5) | (x >> 27)
+}
+"#
+    );
+}
+
+#[test]
+fn manual_rotate_alias_of_unsigned() {
+    assert_lint_snapshot!(
+        r#"
 type Word = uint32
 
 fn main() {
@@ -18531,8 +18545,8 @@ fn main() {
 }
 
 #[test]
-fn printf_verb_type_alias_no_warning() {
-    assert_no_lint_warnings!(
+fn printf_verb_type_alias_checks_like_its_target() {
+    assert_lint_snapshot!(
         r#"
 import "go:fmt"
 

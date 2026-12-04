@@ -1,3 +1,5 @@
+use crate::model::store::Store;
+use crate::types::relate::identical;
 use diagnostics::Fix;
 use syntax::ast::{Expression, IdentifierResolution, Pattern};
 use syntax::program::{CallOperation, DotAccessResolution};
@@ -62,7 +64,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let callee = callee.unwrap_parens();
     let callee_ty = callee.get_type();
 
-    if !signatures_match(lambda_ty, &callee_ty) {
+    if !signatures_match(state.store, lambda_ty, &callee_ty) {
         return;
     }
 
@@ -78,7 +80,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     state.sink.push(diagnostic);
 }
 
-fn signatures_match(lambda_ty: &Type, callee_ty: &Type) -> bool {
+fn signatures_match(store: &Store, lambda_ty: &Type, callee_ty: &Type) -> bool {
     let (lambda_positions, callee_positions) = (
         lambda_ty.unwrap_forall().children(),
         callee_ty.unwrap_forall().children(),
@@ -88,7 +90,7 @@ fn signatures_match(lambda_ty: &Type, callee_ty: &Type) -> bool {
         && lambda_positions
             .zip(callee_positions)
             .all(|(closure_ty, callee_ty)| {
-                closure_ty == callee_ty
+                identical(store, closure_ty, callee_ty)
                     || is_type_variable_or_parameter(closure_ty)
                     || is_type_variable_or_parameter(callee_ty)
             })

@@ -10,7 +10,7 @@ use syntax::collections::DenseMap;
 use syntax::program::{
     BindingMutation, CallOperation, CheckedBodiesBuilder, CheckedCallee, CheckedStructLiteral,
     ConformanceIndex, ConformanceWitness, Definition, EqualityRecipe, FieldKey, FieldSelection,
-    OperandConversion, PatternPositions, ReceiverCoercion, ValueUseKey,
+    PatternPositions, ReceiverCoercion, ValueUseKey,
 };
 mod usages;
 pub(crate) use usages::UsageFacts;
@@ -526,16 +526,6 @@ impl Facts {
 
     pub(crate) fn add_implicit_unit(&mut self, if_let: ExpressionId, unit: ExpressionId) {
         self.value_uses.implicit_units.push((if_let, unit));
-    }
-
-    pub(crate) fn add_operand_conversion(
-        &mut self,
-        binary: ExpressionId,
-        conversion: OperandConversion,
-    ) {
-        self.value_uses
-            .operand_conversions
-            .push((binary, conversion));
     }
 
     pub(crate) fn add_struct_literal(

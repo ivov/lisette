@@ -1,4 +1,5 @@
 use crate::model::facts::Selections;
+use crate::model::store::Store;
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;
 use syntax::ast::{Expression, Literal, Span};
@@ -8,7 +9,8 @@ use syntax::program::{CallOperation, NativeTypeKind};
 use crate::inspect::walk::FileVisitState;
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
-    let Some(entries) = map_from_call_entries(expression, state.facts.selections()) else {
+    let Some(entries) = map_from_call_entries(expression, state.store, state.facts.selections())
+    else {
         return;
     };
 
@@ -41,6 +43,7 @@ enum LiteralKey<'a> {
 
 fn map_from_call_entries<'e>(
     expression: &'e Expression,
+    store: &Store,
     selections: &Selections,
 ) -> Option<&'e [Expression]> {
     let Expression::Call {
@@ -66,7 +69,7 @@ fn map_from_call_entries<'e>(
     let Expression::Identifier { value, .. } = callee.unwrap_parens() else {
         return None;
     };
-    if value != "Map.from" || !ty.is_map() {
+    if value != "Map.from" || !store.unaliased(ty).is_map() {
         return None;
     }
 

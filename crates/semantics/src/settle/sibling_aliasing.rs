@@ -190,7 +190,11 @@ fn argument_grants_write(ctx: &InferCtx<'_>, function: &Type, index: usize) -> b
         &parameters[index]
     } else {
         match parameters.last() {
-            Some(last) if matches!(last.ty.as_compound(), Some((CompoundKind::VarArgs, _))) => last,
+            Some(last)
+                if ctx.store.unaliased(&last.ty).compound_kind() == Some(CompoundKind::VarArgs) =>
+            {
+                last
+            }
             _ => return true,
         }
     };

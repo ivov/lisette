@@ -46,7 +46,7 @@ impl InferCtx<'_> {
     ) {
         for check in checks {
             let resolved = check.result_ty.resolve_in(&self.env);
-            if !resolved.is_unit() && !resolved.is_variable() {
+            if !self.store.unaliased(&resolved).is_unit() && !resolved.is_variable() {
                 self.sink
                     .push(diagnostics::infer::non_exhaustive_select_expression(
                         check.span,

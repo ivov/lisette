@@ -16,7 +16,7 @@ use syntax::program::{
     AliasKind, DefinitionBody, DotAccessResolution, MethodName, NativeTypeKind, PRELUDE_PREFIX,
     ReceiverCoercion, method_lookup_key,
 };
-use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type, unqualified_name};
+use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type, Unaliased, unqualified_name};
 
 use crate::infer::core::context::{InferCtx, UseContext};
 use crate::task::scopes::MapKeyObligation;
@@ -198,7 +198,7 @@ impl InferCtx<'_> {
     fn record_call_map_key_obligation(
         &mut self,
         call_kind: CallKind,
-        resolved_return: &Type,
+        resolved_return: &Unaliased,
         expected_is_map: bool,
         span: Span,
     ) {
@@ -393,12 +393,12 @@ impl InferCtx<'_> {
             &site,
             &declared_callee_ty,
             &return_ty,
-            &resolved_return,
+            resolved_return.ty(),
             unfilled_variadic,
         );
 
         let call_ty = if !expected_ty.is_variable()
-            && relate::same_definition(&resolved_expected, &resolved_return)
+            && relate::same_definition(resolved_expected.ty(), resolved_return.ty())
             && self
                 .declarer()
                 .wraps_interface_or_go_type(store, expected_ty)
@@ -521,7 +521,7 @@ impl InferCtx<'_> {
         args: &[Expression],
     ) {
         if site.call_kind == CallKind::TupleStructConstructor
-            && let Type::Nominal { id, .. } = self.unaliased_resolved(call_ty)
+            && let Type::Nominal { id, .. } = self.unaliased_resolved(call_ty).into_type()
         {
             let name = site
                 .callee
@@ -647,11 +647,13 @@ impl InferCtx<'_> {
                 }
                 let param_ty = variadic.parameter.ty.resolve_in(&self.env);
                 if !variadic.writable && param_ty.is_writable() {
-                    let actual = self.unaliased_resolved(&inferred.get_type());
+                    let actual = self.unaliased_resolved(&inferred.get_type()).into_type();
                     let element_writable = actual
                         .get_type_params()
                         .and_then(|params| params.first().cloned())
-                        .is_some_and(|element| self.unaliased_resolved(&element).is_writable());
+                        .is_some_and(|element| {
+                            self.unaliased_resolved(&element).into_type().is_writable()
+                        });
                     if !element_writable && !actual.is_error() {
                         self.sink.push(diagnostics::infer::spread_needs_writable(
                             &param_ty.to_string(),
@@ -720,7 +722,7 @@ impl InferCtx<'_> {
                 if variadic_start.is_some_and(|start| i >= start) {
                     return self.with_value_context(|s| s.infer_expression(arg, &expected_ty));
                 }
-                let resolved_expected = self.unaliased_resolved(&expected_ty);
+                let resolved_expected = self.unaliased_resolved(&expected_ty).into_type();
                 if resolved_expected.is_writable()
                     && let Some(name) = arg.get_var_name()
                     && self
@@ -778,7 +780,7 @@ impl InferCtx<'_> {
             return;
         };
 
-        let inner_ty = inner.get_type().resolve_in(&self.env);
+        let inner_ty = self.unaliased_resolved(&inner.get_type());
         if !inner_ty.is_slice() {
             return;
         }

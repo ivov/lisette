@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use crate::types::relate::identical;
 use diagnostics::Fix;
 use syntax::ast::{Expression, MatchArm, Span};
 
@@ -14,9 +15,11 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     let subject_ty = subject.get_type();
     let result_ty = expression.get_type();
-    let reconstructs = if subject_ty.is_option() && result_ty.is_option() {
+    let subject_shape = state.store.unaliased(&subject_ty);
+    let result_shape = state.store.unaliased(&result_ty);
+    let reconstructs = if subject_shape.is_option() && result_shape.is_option() {
         arms_rebuild_option(first, second)
-    } else if subject_ty.is_result() && result_ty.is_result() {
+    } else if subject_shape.is_result() && result_shape.is_result() {
         arms_rebuild_result(first, second)
     } else {
         return;
@@ -26,7 +29,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if subject_ty != result_ty {
+    if !identical(state.store, &subject_ty, &result_ty) {
         return;
     }
 

@@ -9,7 +9,7 @@ use syntax::program::{
     Definition, DefinitionBody, Method, Methods, is_go_import, method_for_type, methods_for_type,
 };
 use syntax::types::{
-    self, CompoundKind, SubstitutionMap, Symbol, Type, build_named_substitution_map,
+    self, CompoundKind, SubstitutionMap, Symbol, Type, Unaliased, build_named_substitution_map,
     build_substitution_map, substitute,
 };
 
@@ -236,7 +236,7 @@ where
                     continue;
                 }
                 let field_ty = instantiate_field(&entry.ty, &field.ty, lookup);
-                let resolved_field = types::unalias(&field_ty, lookup);
+                let resolved_field = types::unaliased(&field_ty, lookup);
                 let (target, is_pointer) = deref_once(&resolved_field);
                 if let Some(child) = nominal_entry(
                     target,
@@ -448,7 +448,7 @@ where
             let method_ty = if entry.depth == 0 {
                 method.ty.clone()
             } else {
-                let pointer = !entry.indirect && method_has_pointer_receiver(&method.ty);
+                let pointer = !entry.indirect && method_has_pointer_receiver(&method.ty, lookup);
                 let replacement = match (pointer, receiver_writable) {
                     (true, true) => Type::qualified_compound(
                         CompoundKind::Ref,
@@ -536,16 +536,19 @@ fn merge_repeated_types(list: Vec<Entry>) -> Vec<Entry> {
     result
 }
 
-fn deref_once(ty: &Type) -> (Type, bool) {
-    if let Some(inner) = ty.inner().filter(|_| ty.is_ref()) {
+fn deref_once(ty: &Unaliased) -> (Type, bool) {
+    if let Some(inner) = ty.ty().inner().filter(|_| ty.is_ref()) {
         (inner, true)
     } else {
-        (ty.clone(), false)
+        (ty.ty().clone(), false)
     }
 }
 
-fn method_has_pointer_receiver(method_ty: &Type) -> bool {
-    matches!(receiver_type(method_ty), Some(ty) if ty.is_ref())
+fn method_has_pointer_receiver<'d, F>(method_ty: &Type, lookup: F) -> bool
+where
+    F: Fn(&str) -> Option<&'d Definition>,
+{
+    receiver_type(method_ty).is_some_and(|ty| types::unaliased(ty, lookup).is_ref())
 }
 
 fn receiver_type(method_ty: &Type) -> Option<&Type> {

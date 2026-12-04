@@ -2,7 +2,7 @@ use crate::infer::core::context::InferCtx;
 use crate::model::facts::BindingOrigin;
 use crate::task::EnvResolve;
 use syntax::ast::{BindingKind, Pattern, RestPattern, SequencePatternResolution};
-use syntax::types::{CompoundKind, Type};
+use syntax::types::{CompoundKind, Type, Unaliased};
 
 impl InferCtx<'_> {
     pub(super) fn infer_array_pattern(
@@ -64,7 +64,7 @@ impl InferCtx<'_> {
     pub(super) fn infer_slice_pattern(
         &mut self,
         pattern: Pattern,
-        resolved_ty: Type,
+        resolved_ty: Unaliased,
         expected_ty: Type,
         kind: BindingKind,
     ) -> Pattern {

@@ -46,7 +46,7 @@ impl InferCtx<'_> {
     ) -> Expression {
         if items.is_empty() {
             let unit_ty = Type::unit();
-            let resolved = expected_ty.resolve_in(&self.env);
+            let resolved = self.unaliased_resolved(expected_ty);
             if let Some((CompoundKind::Map, args)) = resolved.as_compound()
                 && args.len() == 2
             {
@@ -290,7 +290,10 @@ impl InferCtx<'_> {
             let expected = check.expected_ty.resolve_in(&self.env);
             if expected.is_variable() {
                 self.unify(&check.expected_ty, &Type::unit(), &check.span);
-            } else if !expected.is_unit() && !expected.is_ignored() && !expected.is_error() {
+            } else if !self.store.unaliased(&expected).is_unit()
+                && !expected.is_ignored()
+                && !expected.is_error()
+            {
                 let reported = self
                     .sink
                     .report(diagnostics::infer::statement_as_tail(check.span, &expected));
@@ -332,7 +335,7 @@ impl InferCtx<'_> {
                             expected_ty: last_item_expected_ty.clone(),
                             span: item_span,
                         });
-                } else if !expected.is_unit() && !expected.is_error() {
+                } else if !self.store.unaliased(&expected).is_unit() && !expected.is_error() {
                     let reported = self
                         .sink
                         .report(diagnostics::infer::statement_as_tail(item_span, &expected));

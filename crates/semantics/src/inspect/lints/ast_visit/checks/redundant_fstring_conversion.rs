@@ -1,5 +1,6 @@
 use super::helpers::expression_text;
 use crate::inspect::walk::FileVisitState;
+use crate::model::store::Store;
 use diagnostics::Fix;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 use syntax::types::SimpleKind;
@@ -22,7 +23,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             continue;
         };
         let call = value.unwrap_parens();
-        let Some((method, arg)) = redundant_conversion(call) else {
+        let Some((method, arg)) = redundant_conversion(state.store, call) else {
             continue;
         };
         let Some(arg_text) = expression_text(state.source(), arg) else {
@@ -35,7 +36,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 }
 
-fn redundant_conversion(call: &Expression) -> Option<(&'static str, &Expression)> {
+fn redundant_conversion<'a>(
+    store: &Store,
+    call: &'a Expression,
+) -> Option<(&'static str, &'a Expression)> {
     let Expression::Call {
         expression: callee,
         args,
@@ -65,7 +69,7 @@ fn redundant_conversion(call: &Expression) -> Option<(&'static str, &Expression)
 
     let namespace_ty = namespace.get_type();
     let namespace = namespace_ty.as_import_namespace();
-    let arg_ty = arg.get_type();
+    let arg_ty = store.unaliased(&arg.get_type());
 
     match (namespace, member.as_str()) {
         (Some("go:strconv"), "Itoa") if arg_ty.is_simple(SimpleKind::Int) => Some(("Itoa", arg)),
