@@ -11,8 +11,9 @@ use crate::ast::{
 };
 use crate::lex::Token;
 use crate::lex::TokenKind::{self, *};
-use crate::program::DotAccessResolution;
+use crate::program::{DotAccessResolution, suggested_import_alias, unaliased_binding_name};
 use crate::types::Type;
+use std::collections::HashMap;
 use std::string;
 
 #[derive(Clone, Copy)]
@@ -1368,6 +1369,24 @@ impl<'source> Parser<'source> {
 
         let name: EcoString = unquoted.into();
         let name_span = Span::new(self.file_id, name_token.byte_offset, name_token.byte_length);
+
+        if alias.is_none() {
+            let unknown_package_names = HashMap::<string::String, string::String>::new();
+            let package_name = unaliased_binding_name(unquoted, &unknown_package_names);
+            if TokenKind::from_keyword(package_name).is_some() {
+                self.track_coded_error_at(
+                    name_span,
+                    "Keyword as package name",
+                    "keyword_package_name",
+                    format!("package name `{package_name}` is a keyword"),
+                    format!(
+                        "Add an alias: `import {} \"{unquoted}\"`",
+                        suggested_import_alias(unquoted, package_name)
+                    ),
+                );
+                self.stream.read_keyword_as_qualifier(package_name);
+            }
+        }
 
         Expression::PackageImport {
             id: self.next_expression_id(),

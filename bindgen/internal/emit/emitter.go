@@ -142,7 +142,8 @@ func (e *Emitter) EmitImports(externalPkgs convert.ExternalPkgs, reserveSelfName
 // name collision (e.g. `html/template` vs `text/template`) the path with
 // the fewest segments keeps the bare name (lex tiebreaker); the rest get a
 // synthesized alias by widening the trailing-segment window until unique
-// against bare names and previously-synthesized aliases. selfName is reserved
+// against bare names and previously-synthesized aliases. A package whose name
+// is a Lisette keyword also gets a synthesized alias. selfName is reserved
 // so an import sharing the current package's name cannot claim the bare prefix,
 // which self-qualified references (`pkg.Type`) rely on.
 func computePkgAliases(externalPkgs convert.ExternalPkgs, selfName string) map[string]string {
@@ -160,7 +161,7 @@ func computePkgAliases(externalPkgs convert.ExternalPkgs, selfName string) map[s
 
 	for name, paths := range byName {
 		slices.SortFunc(paths, compareByDepth)
-		if taken[name] {
+		if taken[name] || convert.ReservedKeywords[name] {
 			pending = append(pending, paths...)
 			continue
 		}

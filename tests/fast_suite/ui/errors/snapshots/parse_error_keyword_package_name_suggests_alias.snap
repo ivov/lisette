@@ -1,0 +1,11 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Keyword as package name
+   ╭─[test.lis:2:8]
+ 1 │ 
+ 2 │ import "go:github.com/stretchr/testify/assert"
+   ·        ───────────────────┬───────────────────
+   ·                           ╰── package name `assert` is a keyword
+   ╰────
+  help: Add an alias: `import testify_assert "go:github.com/stretchr/testify/assert"` · code: [parse.keyword_package_name]

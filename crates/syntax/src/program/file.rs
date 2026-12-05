@@ -115,6 +115,28 @@ pub fn go_import_default_name(import_path: &str) -> &str {
     last
 }
 
+pub fn suggested_import_alias(import_path: &str, name: &str) -> String {
+    let path = strip_go_prefix(import_path).unwrap_or(import_path);
+    let mut alias = match path.rsplit_once('/') {
+        Some((head, last)) => {
+            let parent = head.rsplit_once('/').map_or(head, |(_, parent)| parent);
+            format!("{}_{}", alias_segment(parent), alias_segment(last))
+        }
+        None => format!("{}_pkg", alias_segment(path)),
+    };
+    if alias == name {
+        alias.push_str("_pkg");
+    }
+    alias
+}
+
+fn alias_segment(segment: &str) -> String {
+    segment
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
+}
+
 fn is_major_version_segment(segment: &str) -> bool {
     segment
         .strip_prefix('v')
