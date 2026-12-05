@@ -4,11 +4,11 @@ use std::process::Command;
 
 use deps::TypedefLocator;
 use emit::{EmitOptions, Planner};
-use passes::analyze;
-use semantics::loader::MemoryLoader;
-use semantics::store::ENTRY_PACKAGE_ID;
+use semantics::MemoryLoader;
+use semantics::analyze;
 use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 use stdlib::PRELUDE_GO_MODULE;
+use syntax::ENTRY_PACKAGE_ID;
 
 use super::PrintedQuestion;
 use super::go_answerer::{GoAnswer, GoAnswers};
@@ -181,6 +181,7 @@ fn emit_and_write(
     let mut loader = MemoryLoader::new();
     loader.add_file(ENTRY_PACKAGE_ID, "main.lis", &lisette);
     let mut output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: true,
         scope: AnalysisScope::Directory,
         loader: &loader,
@@ -196,7 +197,7 @@ fn emit_and_write(
         disable_cache: true,
         recover_target: semantics::RecoverTarget::None,
     });
-    if output.has_parse_errors() {
+    if output.entry_has_parse_errors() {
         return Ok(Emit::NotRunnable(vec!["parse".to_string()]));
     }
     if !output.errors().is_empty() {

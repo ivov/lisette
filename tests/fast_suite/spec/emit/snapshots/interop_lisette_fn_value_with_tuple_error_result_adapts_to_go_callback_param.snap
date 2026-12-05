@@ -52,7 +52,7 @@ func splitWords(data []byte, atEof bool) (lisette.Tuple2[int, []byte], error) {
 
 func count(input string, split bufio.SplitFunc) int {
 	scanner := bufio.NewScanner(strings.NewReader(input))
-	scanner.Split(bufio.SplitFunc(split))
+	scanner.Split(split)
 	n := 0
 	for scanner.Scan() {
 		n++

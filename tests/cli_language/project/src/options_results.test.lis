@@ -2,7 +2,7 @@ import "go:fmt"
 import "go:errors"
 
 #[test]
-#[allow(float_cmp)]
+#[allow(float_comparison)]
 fn option_some_keeps_a_literal_at_its_annotated_type() {
   // `Some(1)` inferring `Option[int]` fails to compile at the call below.
   let widened: Option<float64> = Some(1)
@@ -25,7 +25,7 @@ fn option_some_keeps_a_literal_at_its_newtype() {
 }
 
 #[test]
-#[allow(float_cmp)]
+#[allow(float_comparison)]
 fn option_some_keeps_a_constant_builtin_result_at_its_type() {
   let widened: Option<float64> = Some(min(1, 2))
   assert halved_option(widened) == 0.25

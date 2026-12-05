@@ -22,7 +22,7 @@ pub interface Hook {
   fn Run(n: mut Ref<Node>)
 }
 
-pub type HookFunc = fn(mut Ref<Node>) -> ()
+pub struct HookFunc(fn(mut Ref<Node>) -> ())
 
 pub interface Inspector {
   fn Inspect(n: Ref<Node>)
@@ -88,7 +88,7 @@ pub interface Visitor {
   fn Visit(n: mut Ref<Node>)
 }
 
-pub type VisitorFunc = fn(mut Ref<Node>) -> ()
+pub struct VisitorFunc(fn(mut Ref<Node>) -> ())
 
 #[go(hidden_embed)]
 pub struct Wrapped {

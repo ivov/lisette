@@ -2,14 +2,14 @@ use rustc_hash::FxHashMap;
 
 use syntax::EcoString;
 use syntax::ast::Generic;
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 pub(crate) fn extract_type_mapping(
     generic: &Type,
     concrete: &Type,
     mapping: &mut FxHashMap<String, Type>,
 ) {
-    if let Type::Parameter(name) = generic {
+    if let TypeKind::Parameter(name) = generic.kind() {
         mapping
             .entry(name.to_string())
             .or_insert_with(|| concrete.clone());
@@ -25,8 +25,8 @@ pub(crate) fn extract_type_mapping(
         return;
     }
 
-    match (generic, concrete) {
-        (Type::Function(generic_function), Type::Function(concrete_function)) => {
+    match (generic.kind(), concrete.kind()) {
+        (TypeKind::Function(generic_function), TypeKind::Function(concrete_function)) => {
             for (generic, c) in generic_function
                 .params
                 .iter()
@@ -40,17 +40,17 @@ pub(crate) fn extract_type_mapping(
                 mapping,
             );
         }
-        (Type::Tuple(generic_elements), Type::Tuple(concrete_elements)) => {
+        (TypeKind::Tuple(generic_elements), TypeKind::Tuple(concrete_elements)) => {
             for (generic, c) in generic_elements.iter().zip(concrete_elements.iter()) {
                 extract_type_mapping(generic, c, mapping);
             }
         }
         (
-            Type::Array {
+            TypeKind::Array {
                 element: generic_element,
                 ..
             },
-            Type::Array {
+            TypeKind::Array {
                 element: concrete_element,
                 ..
             },

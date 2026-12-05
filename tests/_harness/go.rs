@@ -5,8 +5,8 @@ use std::process::Command;
 
 use diagnostics::LisetteDiagnostic;
 use emit::{EmitOptions, OutputFile, Planner};
-use passes::analyze;
-use semantics::loader::Loader;
+use semantics::Loader;
+use semantics::analyze;
 use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
 use stdlib::PRELUDE_GO_MODULE;
 use stdlib::{Target, get_go_stdlib_typedef};
@@ -103,6 +103,7 @@ pub fn compile_go_test(input: &str, package_name: &str) -> Result<EmittedTest, C
         go_package_names: result.go_package_names,
         go_package_ids: result.go_package_ids,
         files_with_unspellable_types: result.files_with_unspellable_types,
+        pattern_positions: result.pattern_positions,
         go_method_policy: result.go_method_policy,
         ..Default::default()
     };
@@ -451,6 +452,7 @@ pub fn emit_program(
     locator: &deps::TypedefLocator,
 ) -> EmittedProgram {
     let mut analysis = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: !matches!(&scope, AnalysisScope::Script { .. }),
         scope,
         loader,

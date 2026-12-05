@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Missing bound on type parameter
+    ╭─[test.lis:16:13]
+ 15 │ 
+ 16 │ pub fn wrap<T>(item: T) -> Wrapper<T> {
+    ·             ┬
+    ·             ╰── must satisfy `Displayable`
+ 17 │   Wrapper { inner: item }
+    ╰────
+  help: Add the bound: `T: Displayable`. `Wrapper` requires its type argument to satisfy `Displayable` · code: [infer.missing_transitive_bound]

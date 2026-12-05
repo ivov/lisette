@@ -1,5 +1,5 @@
 use crate::program::Definition;
-use crate::types::{self, SimpleKind, Type};
+use crate::types::{SimpleKind, Type, TypeKind, is_rune};
 
 pub const UNIT_DISPLAY: &str = "()";
 
@@ -16,15 +16,17 @@ pub enum DisplayForm {
 }
 
 impl DisplayForm {
-    pub fn of<'d>(ty: &Type, definition: impl Fn(&str) -> Option<&'d Definition>) -> Self {
+    pub fn of<'d>(ty: &Type, lookup: impl Fn(&str) -> Option<&'d Definition>) -> Self {
         if is_raw_function_type(ty) {
             return DisplayForm::Function;
         }
-        if types::resolves_to_unit(ty, &definition) {
+        if ty.is_unit() {
             return DisplayForm::Unit;
         }
-        match types::simple_kind(ty, &definition) {
-            Some(SimpleKind::Rune) => DisplayForm::Char,
+        if is_rune(ty, lookup) {
+            return DisplayForm::Char;
+        }
+        match ty.as_simple() {
             Some(SimpleKind::String) => DisplayForm::String,
             Some(SimpleKind::Bool) => DisplayForm::Bool,
             Some(k) if k.is_integer() => DisplayForm::Integer,
@@ -48,21 +50,19 @@ impl DisplayForm {
 }
 
 fn is_raw_function_type(ty: &Type) -> bool {
-    match ty {
-        Type::Function(_) => true,
-        Type::Forall { body, .. } => is_raw_function_type(body),
-        Type::Simple(_)
-        | Type::Compound { .. }
-        | Type::Nominal { .. }
-        | Type::ImportNamespace(_)
-        | Type::Var { .. }
-        | Type::Uninferred
-        | Type::Ignored
-        | Type::Parameter(_)
-        | Type::Never
-        | Type::Tuple(_)
-        | Type::Array { .. }
-        | Type::Error
-        | Type::ReceiverPlaceholder => false,
+    match ty.kind() {
+        TypeKind::Function(_) => true,
+        TypeKind::Simple(_)
+        | TypeKind::Compound { .. }
+        | TypeKind::Nominal { .. }
+        | TypeKind::ImportNamespace(_)
+        | TypeKind::Var { .. }
+        | TypeKind::Uninferred
+        | TypeKind::Parameter(_)
+        | TypeKind::Never
+        | TypeKind::Tuple(_)
+        | TypeKind::Array { .. }
+        | TypeKind::Error(_)
+        | TypeKind::ReceiverPlaceholder => false,
     }
 }

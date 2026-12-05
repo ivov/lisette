@@ -21,7 +21,11 @@ impl AdapterRegistry {
         self.adapters
             .iter()
             .rev()
-            .find(|adapter| adapter.key.as_ref() == Some(&key))
+            .find(|adapter| {
+                adapter.key.as_ref().is_some_and(|(source, target)| {
+                    source.same_spelling_as(&key.0) && target.same_spelling_as(&key.1)
+                })
+            })
             .map(|adapter| adapter.name.as_str())
     }
 

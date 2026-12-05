@@ -4,11 +4,12 @@ use syntax::ast::{
     RecordPatternResolution, Span,
 };
 use syntax::program::File;
-use syntax::program::{DefinitionBody, PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, is_go_import};
+use syntax::program::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, is_go_import};
 use syntax::types::unqualified_name;
 
 use crate::analysis::find_package_by_alias;
 use crate::offset_in_span;
+use crate::patterns::record_pattern_field;
 use crate::snapshot::AnalysisSnapshot;
 use crate::type_name;
 
@@ -87,7 +88,7 @@ pub(crate) fn resolve_dot_access_definition(
     };
 
     let resolve_by_type = || {
-        type_name(&expression.get_type(), snapshot).and_then(|type_id| {
+        type_name(&expression.get_type()).and_then(|type_id| {
             let name = format!("{}.{}", type_id, member);
             try_lookup(&name).or_else(|| find_struct_field_span(&type_id, member, snapshot))
         })
@@ -125,7 +126,7 @@ pub(crate) fn resolve_dot_access_definition(
         }
     } else if let Expression::Identifier {
         value, resolution, ..
-    } = expression.unwrap_parens()
+    } = expression
         && !matches!(resolution, IdentifierResolution::Binding(_))
     {
         if let Some(package_name) = find_package_by_alias(
@@ -296,6 +297,7 @@ pub(crate) fn resolve_enum_in_pattern(
             fields,
             span,
             resolution,
+            ty,
             ..
         } => {
             if let Some(field) = fields
@@ -306,7 +308,8 @@ pub(crate) fn resolve_enum_in_pattern(
                 {
                     return Some(result);
                 }
-                let definition_span = record_pattern_field_span(snapshot, resolution, &field.name);
+                let definition_span = record_pattern_field(snapshot, resolution, ty, &field.name)
+                    .map(|field| field.name_span);
                 if field.value.get_span() == field.name_span {
                     return definition_span;
                 }
@@ -341,43 +344,6 @@ pub(crate) fn resolve_enum_in_pattern(
         }
 
         _ => None,
-    }
-}
-
-pub(crate) fn record_pattern_field_span(
-    snapshot: &AnalysisSnapshot,
-    resolution: &RecordPatternResolution,
-    field_name: &str,
-) -> Option<Span> {
-    match resolution {
-        RecordPatternResolution::Struct { struct_name } => {
-            let DefinitionBody::Struct { fields, .. } =
-                &snapshot.definitions().get(struct_name.as_str())?.body
-            else {
-                return None;
-            };
-            fields
-                .iter()
-                .find(|field| field.name == field_name)
-                .map(|field| field.name_span)
-        }
-        RecordPatternResolution::EnumVariant {
-            enum_name,
-            variant_name,
-        } => {
-            let DefinitionBody::Enum { variants, .. } =
-                &snapshot.definitions().get(enum_name.as_str())?.body
-            else {
-                return None;
-            };
-            variants
-                .by_name(unqualified_name(variant_name))?
-                .fields
-                .iter()
-                .find(|field| field.name == field_name)
-                .map(|field| field.name_span)
-        }
-        RecordPatternResolution::Unresolved => None,
     }
 }
 

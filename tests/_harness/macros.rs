@@ -171,7 +171,10 @@ macro_rules! assert_emit_snapshot_with_go_typedefs {
 #[macro_export]
 macro_rules! assert_lint_snapshot {
     ($source:expr) => {
-        let warnings = $crate::_harness::lint::lint($source);
+        $crate::assert_lint_snapshot!($source, &[]);
+    };
+    ($source:expr, $typedefs:expr) => {
+        let warnings = $crate::_harness::lint::lint_with_go_typedefs($source, $typedefs);
         if warnings.is_empty() {
             panic!("Expected lint warnings but none were produced");
         }
@@ -225,7 +228,10 @@ macro_rules! assert_no_fix {
 #[macro_export]
 macro_rules! assert_no_lint_warnings {
     ($source:expr) => {
-        let warnings = $crate::_harness::lint::lint($source);
+        $crate::assert_no_lint_warnings!($source, &[]);
+    };
+    ($source:expr, $typedefs:expr) => {
+        let warnings = $crate::_harness::lint::lint_with_go_typedefs($source, $typedefs);
         if !warnings.is_empty() {
             let warnings_str: Vec<String> = warnings.iter().map(|w| format!("{:?}", w)).collect();
             panic!(

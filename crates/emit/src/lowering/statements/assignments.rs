@@ -1,6 +1,6 @@
 use crate::Planner;
-use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::queries::is_order_sensitive;
+use crate::lookup::facts::queries::native_kind;
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lookup::state::bindings::BindingValue;
 use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
@@ -68,7 +68,7 @@ impl Planner<'_> {
         value: &Expression,
         compound_operator: Option<&BinaryOperator>,
     ) -> Vec<Statement> {
-        if self.facts.is_never(&value.get_type()) {
+        if value.get_type().is_never() {
             let mut statements = self.lower_target_operands(target);
             statements.extend(self.lower_never_value(value));
             return statements;
@@ -133,7 +133,7 @@ impl Planner<'_> {
     }
 
     fn lower_target_operands(&mut self, target: &Expression) -> Vec<Statement> {
-        match Place::of(&self.facts, target) {
+        match Place::of(target) {
             Place::Name { .. } => Vec::new(),
             Place::Field(DotAccessSite {
                 receiver: inner, ..
@@ -224,7 +224,7 @@ impl Planner<'_> {
         expression: &Expression,
         ordering: PlaceOrdering,
     ) -> GoExpression {
-        match Place::of(&self.facts, expression) {
+        match Place::of(expression) {
             Place::Name { value, resolution } => self.plan_identifier_place(value, resolution),
             Place::Field(site) => self.plan_dot_place(setup, site, ordering),
             Place::Index { base, index } => self.plan_indexed_place(setup, base, index, ordering),
@@ -285,12 +285,10 @@ impl Planner<'_> {
         }
         let elided_deref = base
             .deref_inner()
-            .filter(|inner| !self.facts.points_to_ref(&inner.get_type()));
+            .filter(|inner| !inner.get_type().points_to_ref());
         let base_value = if let Some(inner) = elided_deref {
             self.place_operand(setup, inner, "ref", ordering)
-        } else if reads_through_reference(&self.facts, base)
-            || !Place::of(&self.facts, base).is_place()
-        {
+        } else if reads_through_reference(base) || !Place::of(base).is_place() {
             self.place_operand(setup, base, "ref", ordering)
         } else {
             self.plan_place(setup, base, ordering)
@@ -322,7 +320,7 @@ impl Planner<'_> {
     ) -> GoExpression {
         let base_expression = if let Some(inner) = base.deref_inner() {
             GoExpression::dereference(self.place_operand(setup, inner, "ref", ordering))
-        } else if Place::of(&self.facts, base).is_place() {
+        } else if Place::of(base).is_place() {
             self.plan_place(setup, base, ordering)
         } else {
             self.place_operand(setup, base, "base", ordering)
@@ -360,7 +358,7 @@ impl Planner<'_> {
         base: &Expression,
         expression: GoExpression,
     ) -> GoExpression {
-        let pinned = if self.facts.native_kind(&base.get_type()) != Some(NativeTypeKind::Array) {
+        let pinned = if native_kind(&base.get_type()) != Some(NativeTypeKind::Array) {
             expression
         } else if let GoExpressionNode::Dereference(pointer) = expression.node() {
             expression.peeled(pointer)
@@ -493,22 +491,22 @@ fn is_compound_eligible(operator: &BinaryOperator) -> bool {
     )
 }
 
-fn reads_through_reference(facts: &EmitFacts<'_>, base: &Expression) -> bool {
-    matches!(base, Expression::Identifier { .. }) && facts.is_reference(&base.get_type())
+fn reads_through_reference(base: &Expression) -> bool {
+    matches!(base, Expression::Identifier { .. }) && base.get_type().is_ref()
 }
 
-pub(in crate::lowering) fn is_lvalue_chain(facts: &EmitFacts<'_>, expression: &Expression) -> bool {
-    match Place::of(facts, expression) {
+pub(in crate::lowering) fn is_lvalue_chain(expression: &Expression) -> bool {
+    match Place::of(expression) {
         Place::Name { .. } | Place::Deref { .. } | Place::ReferenceCall => true,
-        Place::Field(site) => !site.reads_newtype() && is_lvalue_chain(facts, site.receiver),
-        Place::Index { base, .. } => is_lvalue_chain(facts, base),
+        Place::Field(site) => !site.reads_newtype() && is_lvalue_chain(site.receiver),
+        Place::Index { base, .. } => is_lvalue_chain(base),
         Place::Value => false,
     }
 }
 
 impl PlannerQueries<'_, '_> {
     fn go_place_layout(&self, target: &Expression) -> Option<ValueLayout> {
-        match Place::of(self.facts, target) {
+        match Place::of(target) {
             Place::Field(site) => self.facts.field_slot_layout(
                 &site.receiver.get_type(),
                 self.facts.checked(target).field_selection(),

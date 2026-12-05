@@ -1,0 +1,53 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:fmt"
+  import "go:net/http"
+  
+  type Handler = http.HandlerFunc
+  type Route = Handler
+  
+  fn main() {
+    let h = |_w: http.ResponseWriter, _r: Ref<http.Request>| {
+      let _ = fmt.Println("hi")
+    }
+    let a = Handler(h)
+    let b = Route(h)
+    fmt.Printf("%T %T\n", a, b)
+  }
+---
+package main
+
+import (
+	"fmt"
+	"net/http"
+)
+
+type Handler = http.HandlerFunc
+
+type Route = Handler
+
+func main() {
+	h := func(_ http.ResponseWriter, _ *http.Request) struct{} {
+		fmt.Println("hi")
+		return struct{}{}
+	}
+	cb := h
+	var adapted func(http.ResponseWriter, *http.Request)
+	if cb != nil {
+		adapted = func(arg0 http.ResponseWriter, arg1 *http.Request) {
+			cb(arg0, arg1)
+		}
+	}
+	a := Handler(adapted)
+	cb2 := h
+	var adapted2 func(http.ResponseWriter, *http.Request)
+	if cb2 != nil {
+		adapted2 = func(arg0 http.ResponseWriter, arg1 *http.Request) {
+			cb2(arg0, arg1)
+		}
+	}
+	b := Route(adapted2)
+	fmt.Printf("%T %T\n", a, b)
+}

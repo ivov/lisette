@@ -233,7 +233,7 @@ impl<'a> Planner<'a> {
         } = literal;
         if self
             .facts
-            .same_types(&self.facts.tuple_or_type_arguments(ty), slot_types)
+            .same_types(&ty.tuple_or_type_arguments(), slot_types)
         {
             return TupleElementPlacement::default();
         }
@@ -244,7 +244,7 @@ impl<'a> Planner<'a> {
         let slot = &self.facts.checked(tuple).value_use().slot;
         TupleElementPlacement {
             adaptations,
-            semantic: self.facts.tuple_or_type_arguments(slot),
+            semantic: slot.tuple_or_type_arguments(),
         }
     }
 

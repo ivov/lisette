@@ -1,0 +1,34 @@
+enum Shape {
+  Circle(float64),
+  Rect { width: float64, height: float64 },
+  Empty,
+}
+
+struct Pair { left: int, right: int }
+
+fn area(shape: Shape) -> float64 {
+  match shape {
+    Shape.Circle(r) => r * r * 3.0,
+    Shape.Rect { width, height } => width * height,
+    Shape.Empty => 0.0,
+  }
+}
+
+fn describe(value: Option<int>) -> string {
+  match value {
+    Some(n) if n > 0 => "positive",
+    Some(_) => "other",
+    None => "none",
+  }
+}
+
+fn main() {
+  let Pair { left, right } = Pair { left: 1, right: 2 }
+  let (a, b) = (left, right)
+  if let Some(n) = Some(a) {
+    let _ = n
+  }
+  let x = area(Shape.Rect { width: 1.0, height: 2.0 })
+  let y = describe(Some(b))
+  let _ = (x, y)
+}

@@ -645,7 +645,7 @@ fn main() {
 }
         "#,
     )
-    .assert_infer_code("missing_constraint_on_return_type");
+    .assert_infer_code("missing_transitive_bound");
 }
 
 #[test]
@@ -1213,7 +1213,7 @@ fn main() {
 }
 "#,
     )
-    .assert_infer_code_once("missing_constraint_on_return_type");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]
@@ -1232,7 +1232,7 @@ fn main() {
 }
 "#,
     )
-    .assert_infer_code_once("missing_constraint_on_return_type");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]
@@ -1252,7 +1252,7 @@ fn main() {
 }
 "#,
     )
-    .assert_infer_code_once("missing_constraint_on_return_type");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]
@@ -1356,4 +1356,257 @@ fn main() {
         "#,
     )
     .assert_infer_code_count("interface_not_implemented", 2);
+}
+
+#[test]
+fn deferred_construction_bound_checks_a_type_learned_from_assignment() {
+    infer(
+        r#"
+struct Holder<T: error> { value: Option<T> }
+
+fn main() {
+  let mut holder = Holder { value: None }
+  holder.value = Some(1)
+}
+"#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("interface_not_implemented");
+}
+
+#[test]
+fn deferred_construction_bound_does_not_use_an_outer_function_return_annotation() {
+    infer(
+        r#"
+struct Holder<T: error> { value: T }
+
+fn build<T>(value: T) -> Option<Holder<T>> {
+  let make = || Holder { value }
+  let _ = make
+  None
+}
+"#,
+    )
+    .assert_error_count(2)
+    .assert_infer_code_once("missing_transitive_bound")
+    .assert_infer_code_once("missing_bound_on_param");
+}
+
+#[test]
+fn deferred_instantiation_bounds_capture_inherited_impl_bounds_inside_a_closure() {
+    infer(
+        r#"
+struct Owner<T: error> { value: T }
+struct Holder<T: error> { value: T }
+struct Wrap<T: error>(T)
+enum Choice<T: error> { One(T), Named { value: T } }
+fn keep<T: error>(value: T) -> T { value }
+
+impl<T> Owner<T> {
+  fn build(self) {
+    let make = || {
+      let f = keep
+      let value = f(self.value)
+      let _ = Holder { value }
+      let _ = Wrap(value)
+      let _ = Choice.One(value)
+      let _ = Choice.Named { value }
+    }
+    make()
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn deferred_function_bound_from_a_speculative_initializer_is_reported_once() {
+    infer(
+        r#"
+struct Holder { values: mut Slice<Unknown> }
+fn bounded<T: Comparable>(value: T) -> T { value }
+
+fn main() {
+  let _ = Holder { values: [bounded] }
+}
+"#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("cannot_infer_bounded_function_reference");
+}
+
+#[test]
+fn closure_with_untyped_parameter_in_untyped_slice_is_not_inferred() {
+    infer(
+        r#"
+fn main() {
+  let mut s = Slice.new()
+  s = s.append(|x| x)
+  let _ = s
+}
+        "#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("type_not_inferred");
+}
+
+#[test]
+fn closure_with_untyped_parameter_in_untyped_map_is_not_inferred() {
+    infer(
+        r#"
+fn main() {
+  let mut m = Map.new()
+  m["k"] = |x| x
+  let _ = m
+}
+        "#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("type_not_inferred");
+}
+
+#[test]
+fn closure_with_untyped_parameter_assigned_into_new_map_is_not_inferred() {
+    infer(
+        r#"
+fn main() {
+  Map.new()["square"] = |x| x * x
+}
+        "#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("type_not_inferred");
+}
+
+#[test]
+fn unknown_type_argument_violating_interface_bound_errors() {
+    infer(
+        r#"
+import "go:fmt"
+
+enum Shown<T: fmt.Stringer> {
+  Nothing,
+  Thing(T),
+}
+
+fn main() {
+  let s = Shown.Nothing
+  match s {
+    Shown.Nothing => fmt.Println("nothing"),
+    Shown.Thing(t) => fmt.Println(t),
+  }
+}
+        "#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("interface_not_implemented");
+}
+
+#[test]
+fn unknown_type_argument_of_call_variant_violating_interface_bound_errors() {
+    infer(
+        r#"
+import "go:fmt"
+
+enum Pick<T, E: fmt.Stringer> {
+  Good(T),
+  Bad(E),
+}
+
+fn main() {
+  let p = Pick.Good(1)
+  match p {
+    Pick.Good(v) => fmt.Println(v),
+    Pick.Bad(e) => fmt.Println(e),
+  }
+}
+        "#,
+    )
+    .assert_error_count(1)
+    .assert_infer_code_once("interface_not_implemented");
+}
+
+#[test]
+fn annotated_unknown_type_argument_violating_interface_bound_errors() {
+    infer(
+        r#"
+import "go:fmt"
+
+struct Shown<T: fmt.Stringer> {}
+
+fn main() {
+  let s: Shown<Unknown> = Shown {}
+  let _ = s
+}
+        "#,
+    )
+    .assert_infer_code_once("interface_not_implemented");
+}
+
+#[test]
+fn outer_bound_returns_after_method_shadows_its_parameter() {
+    infer(
+        r#"
+interface Display { fn show() -> string }
+struct Owner<T: Display> { value: T }
+struct Box<T: Display> { value: T }
+
+impl<T: Display> Owner<T> {
+  fn replace<T>(value: T) {
+    let _ = value
+  }
+
+  fn keep(self) {
+    let boxed = Box { value: self.value }
+    let _ = boxed
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn redeclared_method_parameter_does_not_replace_outer_bound() {
+    infer(
+        r#"
+interface Display { fn show() -> string }
+interface Other { fn other() -> int }
+struct Owner<T: Display> { value: T }
+struct Box<T: Display> { value: T }
+
+impl<T: Display> Owner<T> {
+  fn replace<T: Other, T>(value: T) {
+    let _ = value
+  }
+
+  fn keep(self) {
+    let boxed = Box { value: self.value }
+    let _ = boxed
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn unshadowed_impl_parameter_keeps_its_bound_in_shadowing_method() {
+    infer(
+        r#"
+interface Display { fn show() -> string }
+struct Owner<T: Display, U: Display> { value: T, other: U }
+struct Box<T: Display> { value: T }
+
+impl<T: Display, U: Display> Owner<T, U> {
+  fn replace<T>(self, value: T) {
+    let boxed = Box { value: self.other }
+    let _ = boxed
+    let _ = value
+  }
+}
+"#,
+    )
+    .assert_no_errors();
 }

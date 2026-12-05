@@ -1,6 +1,6 @@
 use std::iter::successors;
 
-use syntax::ast::{Expression, Pattern, SelectArm, Span};
+use syntax::ast::{Expression, Pattern, Span};
 
 use crate::offset_in_span;
 
@@ -29,36 +29,14 @@ pub(crate) fn shorthand_field_at(items: &[Expression], span: Span) -> Option<&st
             .iter()
             .find(|field| field.name_span == span && field.value.get_span() == span)
             .map(|field| field.name.as_str()),
-        _ => expression_patterns(expression)
-            .into_iter()
-            .find_map(|pattern| pattern_shorthand_field_at(pattern, span)),
+        _ => {
+            let mut field = None;
+            expression.introduced_patterns(|pattern, _| {
+                field = field.or_else(|| pattern_shorthand_field_at(pattern, span));
+            });
+            field
+        }
     })
-}
-
-fn expression_patterns(expression: &Expression) -> Vec<&Pattern> {
-    match expression {
-        Expression::Let { binding, .. } | Expression::For { binding, .. } => {
-            vec![&binding.pattern]
-        }
-        Expression::Function { params, .. } | Expression::Lambda { params, .. } => {
-            params.iter().map(|binding| &binding.pattern).collect()
-        }
-        Expression::Match { arms, .. } => arms.iter().map(|arm| &arm.pattern).collect(),
-        Expression::IfLet { pattern, .. } | Expression::WhileLet { pattern, .. } => {
-            vec![pattern]
-        }
-        Expression::Select { arms, .. } => arms
-            .iter()
-            .flat_map(|arm| match arm {
-                SelectArm::Receive { binding, .. } => vec![binding.as_ref()],
-                SelectArm::MatchReceive { arms, .. } => {
-                    arms.iter().map(|arm| &arm.pattern).collect()
-                }
-                SelectArm::Send { .. } | SelectArm::WildCard { .. } => vec![],
-            })
-            .collect(),
-        _ => vec![],
-    }
 }
 
 fn pattern_shorthand_field_at(pattern: &Pattern, span: Span) -> Option<&str> {

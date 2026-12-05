@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use crate::protocol::{Client, Url};
 use deps::BindgenSetup;
+use semantics::Cancellation;
 
 use crate::imports::PackageIndex;
 use crate::position::LineIndex;
@@ -41,12 +42,24 @@ impl SharedState {
 
 /// Under one lock so a build installs against a document set that cannot
 /// shift underneath it.
-#[derive(Default)]
 pub(crate) struct Workspace {
     pub(crate) documents: HashMap<Url, DocumentState>,
     analyses: HashMap<AnalysisKey, SharedAnalysis>,
     generation: u64,
+    cancellation: Cancellation,
     prepare_dependencies: bool,
+}
+
+impl Default for Workspace {
+    fn default() -> Self {
+        Self {
+            documents: HashMap::default(),
+            analyses: HashMap::default(),
+            generation: 0,
+            cancellation: Cancellation::new(),
+            prepare_dependencies: false,
+        }
+    }
 }
 
 /// What an analysis is determined by, and so what it can be shared across.
@@ -73,6 +86,16 @@ struct SharedAnalysis {
 impl Workspace {
     pub(crate) fn generation(&self) -> u64 {
         self.generation
+    }
+
+    pub(crate) fn cancellation(&self) -> Cancellation {
+        self.cancellation.clone()
+    }
+
+    fn advance_generation(&mut self) {
+        self.generation += 1;
+        self.cancellation.cancel();
+        self.cancellation = Cancellation::new();
     }
 
     pub(crate) fn prepare_dependencies(&self) -> bool {
@@ -134,7 +157,7 @@ impl Workspace {
     }
 
     pub(crate) fn invalidate_all(&mut self) {
-        self.generation += 1;
+        self.advance_generation();
         self.prepare_dependencies = false;
         for analysis in self.analyses.values_mut() {
             analysis.current = None;
@@ -143,7 +166,7 @@ impl Workspace {
 
     pub(crate) fn invalidate_package(&mut self, changed: Option<&AnalysisKey>) {
         // Reject older builds even when unrelated snapshots survive.
-        self.generation += 1;
+        self.advance_generation();
         self.prepare_dependencies = false;
         self.invalidate_affected(changed, None);
     }
@@ -155,7 +178,7 @@ impl Workspace {
         changed: Option<&AnalysisKey>,
     ) {
         if self.invalidate_affected(changed, Some((uri, content))) {
-            self.generation += 1;
+            self.advance_generation();
         }
     }
 
@@ -362,6 +385,7 @@ mod tests {
             &[("main.lis", MAIN), ("util.lis", UTIL)],
         );
         let generation = workspace.generation();
+        let cancellation = workspace.cancellation();
 
         workspace.invalidate_unseen(&uri("util.lis"), UTIL, Some(&key()));
 
@@ -371,6 +395,7 @@ mod tests {
                 .is_some_and(|current| Arc::ptr_eq(&current, &snapshot))
         );
         assert_eq!(workspace.generation(), generation);
+        assert!(!cancellation.is_cancelled());
     }
 
     #[test]
@@ -487,10 +512,13 @@ mod tests {
         let mut workspace = Workspace::default();
         workspace.ensure(&key());
         let generation = workspace.generation();
+        let cancellation = workspace.cancellation();
 
         workspace.invalidate_all();
 
         assert_ne!(workspace.generation(), generation);
+        assert!(cancellation.is_cancelled());
+        assert!(!workspace.cancellation().is_cancelled());
     }
 
     #[test]

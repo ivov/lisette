@@ -132,7 +132,7 @@ impl Planner<'_> {
     ) -> LoweredBlock {
         let mut statements: Vec<Statement> = Vec::new();
 
-        if self.facts.is_never(&subject.get_type()) {
+        if subject.get_type().is_never() {
             for arm in arms {
                 for dropped in arm.guard.iter().chain(iter::once(&arm.expression)) {
                     self.conversions.record_dropped_code(dropped.get_span());
@@ -222,7 +222,7 @@ impl Planner<'_> {
             return None;
         }
         let none_body = none_body?;
-        let payload_ty = self.facts.ok_payload(&subject.get_type());
+        let payload_ty = subject.get_type().ok_type();
         let bound: BoundValue = fuse.bind(self, CommaOkValueSlot::Temp);
         let value = bound.payload()?;
         let then_body =

@@ -1,3 +1,4 @@
+use semantics::EXTERNAL_TESTS_DIR;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -5,7 +6,6 @@ use std::path::{Path, PathBuf};
 use crate::lock::{acquire_mutation_lock, acquire_target_lock};
 use crate::{cli_error, error};
 use lisette::fs;
-use semantics::loader;
 use std::env;
 use std::fs::create_dir_all;
 
@@ -143,7 +143,7 @@ pub(crate) fn resolve_file_target(file: &Path) -> FileTarget {
                 FileTarget::ProjectPackage { root }
             }
         }
-        Some(loader::EXTERNAL_TESTS_DIR) => FileTarget::ProjectPackage { root },
+        Some(EXTERNAL_TESTS_DIR) => FileTarget::ProjectPackage { root },
         _ => outside,
     }
 }

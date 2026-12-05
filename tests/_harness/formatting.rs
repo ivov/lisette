@@ -1,7 +1,7 @@
 use std::fmt::Debug;
 
 use diagnostics::{IndexedSource, LisetteDiagnostic};
-use passes::Analysis;
+use semantics::Analysis;
 use syntax::ParseError;
 
 pub fn format_diagnostic_for_snapshot(

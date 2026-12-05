@@ -262,6 +262,7 @@ pub struct EmitInput {
     pub go_package_names: FxHashMap<String, String>,
     pub go_package_ids: FxHashSet<String>,
     pub files_with_unspellable_types: FxHashSet<u32>,
+    pub pattern_positions: super::PatternPositions,
     pub go_method_policy: GoMethodPolicy,
 }
 

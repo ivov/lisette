@@ -1,3 +1,4 @@
+use crate::lookup::facts::emit_facts::is_lowered_result_type;
 use crate::lowering::calls::call_plan::is_prelude_dispatch;
 use crate::lowering::definitions::interface_adapter::{MethodUse, requirement_go_return_abi};
 use crate::lowering::planner::queries::PlannerQueries;
@@ -92,7 +93,7 @@ pub(in crate::lowering) fn go_callable_return_abi(
         .callable_return_abi(qualified_name)
         .cloned()
         .map_or_else(
-            || facts.unlowered_return_abi(declared_return),
+            || CallableReturnAbi::unlowered(declared_return),
             CallableReturnAbi::Lowered,
         )
 }
@@ -118,7 +119,7 @@ pub(in crate::lowering) fn return_abi(
         }
         ReturnSlot::Go { hints } => go_return_abi(return_ty, hints, facts.type_query_lookup())
             .map_or_else(
-                || facts.unlowered_return_abi(return_ty),
+                || CallableReturnAbi::unlowered(return_ty),
                 CallableReturnAbi::Lowered,
             ),
     }
@@ -131,7 +132,7 @@ impl PlannerQueries<'_, '_> {
     ) -> CallableReturnAbi {
         let abi = self.callee_return_abi_by_origin(&signature);
         debug_assert!(
-            !abi.is_lowered() || self.facts.is_lowered_result_type(signature.return_type),
+            !abi.is_lowered() || is_lowered_result_type(signature.return_type),
             "a lowered call result wraps into its tagged Lisette value"
         );
         abi
@@ -155,7 +156,7 @@ impl PlannerQueries<'_, '_> {
         }
         self.lisette_callee_return_abi(signature)
             .unwrap_or_else(|| {
-                self.facts.unlowered_return_abi(
+                CallableReturnAbi::unlowered(
                     signature.declared_return.unwrap_or(signature.return_type),
                 )
             })
@@ -166,7 +167,7 @@ impl PlannerQueries<'_, '_> {
         signature: &CalleeSignature<'_, '_>,
     ) -> Option<CallableReturnAbi> {
         if let Some(requirement) = self.go_bound_requirement(signature.callee) {
-            let declared_return = &requirement.method.ty.as_function_type()?.return_type;
+            let declared_return = &requirement.method.ty.body.as_function_type()?.return_type;
             let abi = requirement_go_return_abi(self.facts, &requirement, declared_return);
             return abi.is_lowered().then_some(abi);
         }

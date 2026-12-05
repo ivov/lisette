@@ -29,8 +29,12 @@ enum ValueUseRole {
 impl ValueUseKey {
     /// The value of `expression` where it goes into its slot.
     pub fn value(expression: &Expression) -> Self {
+        Self::value_id(expression.id())
+    }
+
+    pub fn value_id(expression: ExpressionId) -> Self {
         Self {
-            expression: expression.unwrap_parens().id(),
+            expression,
             role: ValueUseRole::Value,
         }
     }
@@ -38,7 +42,7 @@ impl ValueUseKey {
     /// The error that the `?` applied to `operand` returns from its function or `try` block.
     pub fn propagated_error(operand: &Expression) -> Self {
         Self {
-            expression: operand.unwrap_parens().id(),
+            expression: operand.id(),
             role: ValueUseRole::PropagatedError,
         }
     }
@@ -204,17 +208,9 @@ pub enum CallOperation {
     },
     AssertType,
     Zero,
+    TypeConversion,
     /// No operation, because inference rejected the call before it could select one.
     Unavailable,
-}
-
-/// The operand of a binary expression that converts to the type of the other operand, as the checker accepted it.
-///
-/// The checker accepts a numeric alias with a plain number of the same numeric family, and the plain operand converts to the alias.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OperandConversion {
-    Left,
-    Right,
 }
 
 /// How a program tests two values of one type for equality, as the checker selected it.
@@ -271,6 +267,37 @@ impl FieldKey {
     }
 }
 
+pub enum PatternPosition<'a> {
+    Interface(&'a Type),
+    Value,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PatternPositions {
+    interfaces: FxHashMap<Span, Type>,
+}
+
+impl PatternPositions {
+    pub fn insert_interface(&mut self, pattern: Span, interface: Type) {
+        self.interfaces.insert(pattern, interface);
+    }
+
+    pub fn merge(&mut self, other: Self) {
+        self.interfaces.extend(other.interfaces);
+    }
+
+    pub fn interfaces(&self) -> impl Iterator<Item = (&Span, &Type)> {
+        self.interfaces.iter()
+    }
+
+    pub fn position(&self, pattern: Span) -> PatternPosition<'_> {
+        match self.interfaces.get(&pattern) {
+            Some(interface) => PatternPosition::Interface(interface),
+            None => PatternPosition::Value,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FieldSelection {
     pub owner: Symbol,
@@ -304,8 +331,6 @@ struct FileBodies {
     equalities: FxHashMap<ExpressionId, EqualityRecipe>,
     /// The unit value of each `if let` with no `else`, keyed by the `if let`.
     implicit_units: FxHashMap<ExpressionId, ExpressionId>,
-    /// Keyed by the binary expression whose operand converts.
-    operand_conversions: FxHashMap<ExpressionId, OperandConversion>,
     struct_literals: FxHashMap<ExpressionId, CheckedStructLiteral>,
     field_selections: FxHashMap<FieldKey, FieldSelection>,
     iterable_kinds: FxHashMap<ExpressionId, IterableKind>,
@@ -369,6 +394,39 @@ impl CheckedBodies {
             bodies: self,
         }
     }
+
+    pub fn debug_lines(&self) -> Vec<String> {
+        fn push<K: Debug, V: Debug>(
+            lines: &mut Vec<String>,
+            label: &str,
+            entries: impl IntoIterator<Item = (K, V)>,
+        ) {
+            lines.extend(
+                entries
+                    .into_iter()
+                    .map(|(key, value)| format!("{label} {key:?} {value:?}")),
+            );
+        }
+
+        let mut lines = Vec::new();
+        for file in self.files.values() {
+            push(&mut lines, "use", &file.uses);
+            push(&mut lines, "callee", &file.callees);
+            push(&mut lines, "equality", &file.equalities);
+            push(&mut lines, "implicit_unit", &file.implicit_units);
+            push(&mut lines, "struct_literal", &file.struct_literals);
+            push(&mut lines, "field_selection", &file.field_selections);
+            push(&mut lines, "iterable_kind", &file.iterable_kinds);
+            push(&mut lines, "range_kind", &file.range_kinds);
+            push(
+                &mut lines,
+                "forwarded_failure",
+                file.forwarded_failures.iter().map(|id| (id, ())),
+            );
+            push(&mut lines, "receiver_generics", &file.receiver_generics);
+        }
+        lines
+    }
 }
 
 /// The records that the checker collects while it checks bodies, which only it changes before it publishes them.
@@ -418,19 +476,6 @@ impl CheckedBodiesBuilder {
         );
     }
 
-    /// Record that the operand `conversion` of the binary expression `binary` converts to the type of the other operand.
-    pub fn insert_operand_conversion(
-        &mut self,
-        binary: ExpressionId,
-        conversion: OperandConversion,
-    ) {
-        insert_unique(
-            &mut self.records.file_mut(binary.file_id()).operand_conversions,
-            binary,
-            conversion,
-        );
-    }
-
     pub fn insert_struct_literal(&mut self, literal: ExpressionId, record: CheckedStructLiteral) {
         insert_unique(
             &mut self.records.file_mut(literal.file_id()).struct_literals,
@@ -463,11 +508,7 @@ impl CheckedBodiesBuilder {
         );
     }
 
-    pub fn insert_forwarded_failure(&mut self, operand: &Expression) {
-        self.insert_forwarded_failure_id(operand.unwrap_parens().id());
-    }
-
-    fn insert_forwarded_failure_id(&mut self, operand: ExpressionId) {
+    pub fn insert_forwarded_failure_id(&mut self, operand: ExpressionId) {
         let inserted = self
             .records
             .file_mut(operand.file_id())
@@ -514,7 +555,6 @@ impl CheckedBodiesBuilder {
             callees,
             equalities,
             implicit_units,
-            operand_conversions,
             struct_literals,
             field_selections,
             iterable_kinds,
@@ -533,9 +573,6 @@ impl CheckedBodiesBuilder {
         }
         for (if_let, unit) in implicit_units {
             self.insert_implicit_unit(if_let, unit);
-        }
-        for (binary, conversion) in operand_conversions {
-            self.insert_operand_conversion(binary, conversion);
         }
         for (literal, record) in struct_literals {
             self.insert_struct_literal(literal, record);
@@ -633,14 +670,6 @@ impl<'a> CheckedExpression<'_, 'a> {
     pub fn implicit_unit(&self) -> Option<ExpressionId> {
         self.table()?
             .implicit_units
-            .get(&self.expression.id())
-            .copied()
-    }
-
-    /// The operand of this binary expression that converts to the type of the other operand, or None when no operand converts.
-    pub fn operand_conversion(&self) -> Option<OperandConversion> {
-        self.table()?
-            .operand_conversions
             .get(&self.expression.id())
             .copied()
     }

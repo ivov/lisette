@@ -1,0 +1,274 @@
+use rustc_hash::FxHashMap;
+use syntax::EcoString;
+use syntax::ast::{ExpressionId, Span};
+use syntax::program::{
+    CallOperation, CheckedCallee, CheckedStructLiteral, ConformanceWitness, FieldKey,
+    FieldSelection, ReceiverCoercion, ValueUseKey,
+};
+use syntax::types::{CompoundKind, Type};
+
+#[derive(Debug, Default)]
+pub(crate) struct ValueUseObligations {
+    pub(crate) uses: FxHashMap<ValueUseKey, ValueUseObligation>,
+    pub(crate) suppliers: FxHashMap<ExpressionId, Vec<ValueUseKey>>,
+    pub(crate) failure_targets: Vec<(ValueUseKey, Type, Type)>,
+    pub(crate) equalities: Vec<EqualityObligation>,
+    pub(crate) callees: FxHashMap<ValueUseKey, CalleeObligation>,
+    pub(crate) receiver_coercions: Vec<(ValueUseKey, ReceiverCoercion)>,
+    pub(crate) selected_witnesses: Vec<ConformanceWitness>,
+    pub(crate) implicit_units: Vec<(ExpressionId, ExpressionId)>,
+    pub(crate) struct_literals: Vec<(ExpressionId, CheckedStructLiteral)>,
+    pub(crate) field_selections: Vec<(FieldKey, FieldSelection)>,
+    pub(crate) rejected_values: Vec<Span>,
+}
+
+impl ValueUseObligations {
+    pub(super) fn add_callee(&mut self, key: ValueUseKey, callee: CalleeObligation) {
+        if callee.call_label.is_some()
+            || !self
+                .callees
+                .get(&key)
+                .is_some_and(|existing| existing.call_label.is_some())
+        {
+            self.callees.insert(key, callee);
+        }
+    }
+
+    pub(super) fn merge(&mut self, other: Self) {
+        self.failure_targets.extend(other.failure_targets);
+        self.equalities.extend(other.equalities);
+        self.rejected_values.extend(other.rejected_values);
+        self.uses.extend(other.uses);
+        for (owner, values) in other.suppliers {
+            self.suppliers.entry(owner).or_default().extend(values);
+        }
+        for (key, callee) in other.callees {
+            self.add_callee(key, callee);
+        }
+        self.receiver_coercions.extend(other.receiver_coercions);
+        self.selected_witnesses.extend(other.selected_witnesses);
+        self.implicit_units.extend(other.implicit_units);
+        self.struct_literals.extend(other.struct_literals);
+        self.field_selections.extend(other.field_selections);
+    }
+
+    pub(super) fn walk_types_mut(&mut self, mut visitor: impl FnMut(&mut Type)) {
+        for equality in &mut self.equalities {
+            visitor(&mut equality.ty);
+        }
+        for (_, source, target) in &mut self.failure_targets {
+            visitor(source);
+            visitor(target);
+        }
+        for obligation in self.uses.values_mut() {
+            visitor(&mut obligation.source);
+            visitor(&mut obligation.slot);
+            for witness in &mut obligation.witnesses {
+                witness.visit_types_mut(&mut visitor);
+            }
+        }
+        for obligation in self.callees.values_mut() {
+            let callee = &mut obligation.selected;
+            callee.type_arguments.types_mut().for_each(&mut visitor);
+            if let CallOperation::BoundMethod { bound, requirement } = &mut callee.operation {
+                visitor(bound);
+                visitor(&mut requirement.ty);
+            }
+            if let Some(requirement) = &mut callee.interface_method {
+                visitor(&mut requirement.ty);
+            }
+        }
+        for (_, literal) in &mut self.struct_literals {
+            for (_, ty) in &mut literal.unset_fields {
+                visitor(ty);
+            }
+        }
+        for (_, selection) in &mut self.field_selections {
+            visitor(&mut selection.declared_ty);
+            selection.substitutions.types_mut().for_each(&mut visitor);
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct EqualityObligation {
+    pub(crate) expression: ExpressionId,
+    pub(crate) ty: Type,
+    pub(crate) kind: EqualityUse,
+}
+
+#[derive(Debug)]
+pub(crate) enum EqualityUse {
+    Collection(CompoundKind),
+    Assertion,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct CalleeObligation {
+    pub(crate) selected: CheckedCallee,
+    pub(crate) call_label: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ValueUseObligation {
+    pub(crate) key: ValueUseKey,
+    pub(crate) source: Type,
+    pub(crate) slot: Type,
+    pub(crate) witnesses: Vec<ConformanceWitness>,
+    pub(crate) span: Span,
+    pub(crate) mode: ValueUseMode,
+    pub(crate) source_kind: ValueSourceKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ValueUseMode {
+    Convert,
+    Discard,
+    Unadapted,
+    AsSource,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ValueSourceKind {
+    Value,
+    Closure,
+    FallibleBlock,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct PackageObligations {
+    pub(crate) generic_calls: Vec<GenericCallObligation>,
+    pub(crate) generic_bounds: Vec<GenericBoundObligation>,
+    pub(crate) empty_collections: Vec<EmptyCollectionObligation>,
+    pub(crate) empty_slice_literals: Vec<EmptySliceLiteralObligation>,
+    pub(crate) slice_makes: Vec<SliceMakeObligation>,
+}
+
+impl PackageObligations {
+    pub(super) fn merge(&mut self, other: Self) {
+        let Self {
+            generic_calls,
+            generic_bounds,
+            empty_collections,
+            empty_slice_literals,
+            slice_makes,
+        } = other;
+
+        self.generic_calls.extend(generic_calls);
+        self.generic_bounds.extend(generic_bounds);
+        self.empty_collections.extend(empty_collections);
+        self.empty_slice_literals.extend(empty_slice_literals);
+        self.slice_makes.extend(slice_makes);
+    }
+
+    pub(super) fn walk_types_mut(&mut self, mut visitor: impl FnMut(&mut Type)) {
+        let Self {
+            generic_calls,
+            generic_bounds,
+            empty_collections,
+            empty_slice_literals,
+            slice_makes,
+        } = self;
+
+        for check in generic_calls {
+            visitor(&mut check.ty);
+        }
+        for obligation in generic_bounds {
+            let GenericBoundObligation {
+                argument,
+                required,
+                origin,
+                available_bounds,
+                ..
+            } = obligation;
+
+            visitor(argument);
+            visitor(required);
+            if let GenericBoundOrigin::Construction {
+                enclosing_return_type: Some(return_type),
+                ..
+            } = origin
+            {
+                visitor(return_type);
+            }
+            for (_, bounds) in available_bounds {
+                for bound in bounds {
+                    visitor(bound);
+                }
+            }
+        }
+        for check in empty_collections {
+            visitor(&mut check.ty);
+        }
+        for check in empty_slice_literals {
+            visitor(&mut check.ty);
+        }
+        for check in slice_makes {
+            visitor(&mut check.ty);
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GenericCallObligation {
+    pub(crate) ty: Type,
+    pub(crate) span: Span,
+    pub(crate) package_id: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GenericBoundObligation {
+    pub(crate) argument: Type,
+    pub(crate) required: Type,
+    pub(crate) span: Span,
+    pub(crate) package_id: String,
+    pub(crate) param_name: EcoString,
+    pub(crate) available_bounds: Vec<(EcoString, Vec<Type>)>,
+    pub(crate) origin: GenericBoundOrigin,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum GenericBoundOrigin {
+    Construction {
+        name: EcoString,
+        enclosing_return_type: Option<Type>,
+        has_equals_method: bool,
+    },
+    FunctionReference {
+        name: EcoString,
+        is_call: bool,
+    },
+    Written {
+        name: EcoString,
+        has_equals_method: bool,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct EmptyCollectionObligation {
+    pub(crate) name: String,
+    pub(crate) ty: Type,
+    pub(crate) span: Span,
+    pub(crate) package_id: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct EmptySliceLiteralObligation {
+    pub(crate) ty: Type,
+    pub(crate) span: Span,
+    pub(crate) package_id: String,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct SliceMakeObligation {
+    pub(crate) ty: Type,
+    pub(crate) span: Span,
+    pub(crate) package_id: String,
+    pub(crate) param_bounds: Vec<(EcoString, Vec<Type>)>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct StatementTailObligation {
+    pub(crate) expected_ty: Type,
+    pub(crate) span: Span,
+}

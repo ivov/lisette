@@ -1,0 +1,419 @@
+use crate::task::EnvResolve;
+use syntax::ast::{Expression, Span};
+use syntax::types::{CompoundKind, RangeKind, SimpleKind, Type, TypeKind};
+
+use crate::infer::core::context::InferCtx;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CollectionKind {
+    Slice,
+    Array,
+    Map,
+    String,
+    NotIndexable,
+}
+
+struct IndexedOperands {
+    collection: Expression,
+    index: Expression,
+    span: Span,
+}
+
+impl CollectionKind {
+    fn of(peeled: &Type) -> Option<Self> {
+        Some(match peeled.kind() {
+            TypeKind::Compound {
+                kind: CompoundKind::Ref,
+                args,
+                ..
+            } => return Self::of(args.first()?),
+            TypeKind::Array { .. } => Self::Array,
+            TypeKind::Simple(SimpleKind::String) => Self::String,
+            TypeKind::Compound {
+                kind: CompoundKind::Slice,
+                ..
+            } => Self::Slice,
+            TypeKind::Compound {
+                kind: CompoundKind::Map,
+                ..
+            } => Self::Map,
+            TypeKind::Simple(_)
+            | TypeKind::Compound { .. }
+            | TypeKind::Nominal { .. }
+            | TypeKind::ImportNamespace(_) => Self::NotIndexable,
+            _ => return None,
+        })
+    }
+}
+
+impl InferCtx<'_> {
+    fn check_slice_index_type(
+        &mut self,
+        kind: CollectionKind,
+        index_ty: &Type,
+        span: Span,
+    ) -> bool {
+        if kind != CollectionKind::Slice || index_ty.is_variable() || index_ty.is_error() {
+            return true;
+        }
+        let index = match index_ty.as_compound() {
+            Some((CompoundKind::Ref, [pointee])) => pointee,
+            _ => index_ty,
+        };
+        if index.as_simple() == Some(SimpleKind::Int) {
+            return true;
+        }
+        self.sink
+            .push(diagnostics::infer::slice_index_type_mismatch(
+                index_ty, span,
+            ));
+        false
+    }
+
+    pub(super) fn infer_indexed_access(
+        &mut self,
+        expression: Box<Expression>,
+        index: Box<Expression>,
+        span: Span,
+        expected_ty: &Type,
+    ) -> Expression {
+        if index.is_range() {
+            return self.infer_slice_range_access(expression, index, span, expected_ty);
+        }
+
+        let collection_ty_var = self.new_type_var();
+        let collection_expression =
+            self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
+
+        let unaliased_collection_ty = collection_ty_var.resolve_in(&self.env);
+
+        let index_expected_ty = match unaliased_collection_ty.as_compound() {
+            Some((CompoundKind::Map, args)) => {
+                args.first().cloned().unwrap_or_else(|| self.new_type_var())
+            }
+            _ => self.new_type_var(),
+        };
+
+        let index_expression =
+            self.with_value_context(|s| s.infer_expression(*index, &index_expected_ty));
+
+        let resolved_index_ty = index_expected_ty.resolve_in(&self.env);
+
+        let operands = IndexedOperands {
+            collection: collection_expression,
+            index: index_expression,
+            span,
+        };
+
+        if let TypeKind::Error(reported) = unaliased_collection_ty.kind() {
+            self.unify(expected_ty, &Type::error(*reported), &span);
+            return self.build_indexed_access(operands, Type::error(*reported));
+        }
+
+        let Some(collection_kind) = CollectionKind::of(&unaliased_collection_ty) else {
+            let reported = self.sink.report(diagnostics::infer::type_must_be_known(
+                operands.collection.get_span(),
+            ));
+            return self.build_indexed_access(operands, Type::error(reported));
+        };
+
+        match (resolved_index_ty.range_type(), collection_kind) {
+            (Some(_), CollectionKind::String) => {
+                let receiver = operands.collection.root_identifier().unwrap_or("s");
+                let reported = self
+                    .sink
+                    .report(diagnostics::infer::string_not_sliceable(span, receiver));
+                return self.build_indexed_access(operands, Type::error(reported));
+            }
+            (Some(peeled), CollectionKind::Slice) => {
+                return self.infer_range_typed_slice_access(
+                    operands,
+                    &peeled,
+                    &unaliased_collection_ty,
+                    expected_ty,
+                );
+            }
+            _ => {}
+        }
+
+        self.infer_element_access(
+            operands,
+            collection_kind,
+            &unaliased_collection_ty,
+            &resolved_index_ty,
+            expected_ty,
+        )
+    }
+
+    fn build_indexed_access(&mut self, operands: IndexedOperands, ty: Type) -> Expression {
+        Expression::IndexedAccess {
+            id: self.fresh_expression_id(),
+            expression: operands.collection.into(),
+            index: operands.index.into(),
+            ty,
+            span: operands.span,
+            from_colon_syntax: false,
+        }
+    }
+
+    fn infer_range_typed_slice_access(
+        &mut self,
+        operands: IndexedOperands,
+        peeled: &Type,
+        collection_ty: &Type,
+        expected_ty: &Type,
+    ) -> Expression {
+        let span = operands.span;
+        if let Some(kind) = RangeKind::of(peeled) {
+            self.facts.add_range_kind(operands.index.id(), kind);
+        }
+        if let Some(bound_ty) = peeled.get_type_params().and_then(|p| p.first()) {
+            let int_ty = Type::int();
+            self.unify(&int_ty, bound_ty, &span);
+        }
+
+        let element_ty = collection_ty
+            .get_type_params()
+            .and_then(|params| params.first().cloned())
+            .unwrap_or_else(|| self.new_type_var());
+        let result_ty = Type::qualified_compound(
+            CompoundKind::Slice,
+            vec![element_ty],
+            collection_ty.is_writable(),
+        );
+        self.unify(expected_ty, &result_ty, &span);
+
+        self.build_indexed_access(operands, result_ty)
+    }
+
+    fn infer_element_access(
+        &mut self,
+        operands: IndexedOperands,
+        collection_kind: CollectionKind,
+        collection_ty: &Type,
+        index_ty: &Type,
+        expected_ty: &Type,
+    ) -> Expression {
+        let span = operands.span;
+        let element_ty = self.new_type_var();
+
+        let (expected_index_ty, expected_collection_ty) = match collection_kind {
+            CollectionKind::Slice => (
+                Type::int(),
+                Type::compound(CompoundKind::Slice, vec![element_ty.clone()]),
+            ),
+            CollectionKind::Array => {
+                let len = collection_ty.array_len().unwrap_or(0);
+                (
+                    Type::int(),
+                    TypeKind::Array {
+                        length: len,
+                        element: Box::new(element_ty.clone()),
+                    }
+                    .into(),
+                )
+            }
+            CollectionKind::Map => {
+                let Some(type_params) = collection_ty.get_type_params() else {
+                    let error_ty = Type::error(
+                        self.sink
+                            .delay_error("a map without type arguments has no diagnostic"),
+                    );
+                    self.unify(expected_ty, &error_ty, &span);
+                    return self.build_indexed_access(operands, error_ty);
+                };
+
+                let key_ty = &type_params[0];
+                (
+                    key_ty.clone(),
+                    Type::compound(CompoundKind::Map, vec![key_ty.clone(), element_ty.clone()]),
+                )
+            }
+            CollectionKind::String => {
+                let receiver = operands.collection.root_identifier().unwrap_or("s");
+                let reported = self.sink.report(diagnostics::infer::string_not_indexable(
+                    operands.collection.get_span(),
+                    receiver,
+                ));
+                return self.build_indexed_access(operands, Type::error(reported));
+            }
+            CollectionKind::NotIndexable => {
+                let reported = self.sink.report(diagnostics::infer::not_indexable(
+                    collection_ty,
+                    operands.collection.get_span(),
+                ));
+                return self.build_indexed_access(operands, Type::error(reported));
+            }
+        };
+
+        self.unify(&expected_collection_ty, collection_ty, &span);
+
+        let index_ok =
+            self.check_slice_index_type(collection_kind, index_ty, operands.index.get_span());
+
+        if index_ok {
+            self.unify(&expected_index_ty, index_ty, &span);
+        }
+        self.unify(expected_ty, &element_ty, &span);
+
+        self.build_indexed_access(operands, element_ty)
+    }
+
+    pub(super) fn infer_colon_subscript(
+        &mut self,
+        expression: Box<Expression>,
+        index: Box<Expression>,
+        span: Span,
+    ) -> Expression {
+        let collection_ty_var = self.new_type_var();
+        let collection_expression =
+            self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
+        let resolved_collection_ty = collection_ty_var.resolve_in(&self.env);
+
+        let receiver = collection_expression.root_identifier().unwrap_or("s");
+        let type_name = resolved_collection_ty
+            .display_name()
+            .map(|name| name.to_string());
+        let reported = self.sink.report(diagnostics::infer::colon_in_subscript(
+            span,
+            receiver,
+            type_name.as_deref(),
+        ));
+
+        Expression::IndexedAccess {
+            id: self.fresh_expression_id(),
+            expression: collection_expression.into(),
+            index,
+            ty: Type::error(reported),
+            span,
+            from_colon_syntax: true,
+        }
+    }
+
+    fn infer_slice_range_access(
+        &mut self,
+        expression: Box<Expression>,
+        range: Box<Expression>,
+        span: Span,
+        expected_ty: &Type,
+    ) -> Expression {
+        let collection_ty_var = self.new_type_var();
+        let collection_expression =
+            self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
+        let resolved_collection_ty = collection_ty_var.resolve_in(&self.env);
+
+        if let TypeKind::Error(reported) = resolved_collection_ty.kind() {
+            self.unify(expected_ty, &Type::error(*reported), &span);
+            return self.reject_slice_range_access(
+                collection_expression,
+                range,
+                Type::error(*reported),
+                span,
+            );
+        }
+
+        let Some(collection_kind) = CollectionKind::of(&resolved_collection_ty) else {
+            let reported = self.sink.report(diagnostics::infer::type_must_be_known(
+                collection_expression.get_span(),
+            ));
+            return self.reject_slice_range_access(
+                collection_expression,
+                range,
+                Type::error(reported),
+                span,
+            );
+        };
+
+        if collection_kind != CollectionKind::Slice {
+            let diagnostic = if collection_kind == CollectionKind::String {
+                let receiver = collection_expression.root_identifier().unwrap_or("s");
+                diagnostics::infer::string_not_sliceable(span, receiver)
+            } else {
+                diagnostics::infer::only_slices_indexable_by_range(
+                    &resolved_collection_ty,
+                    collection_expression.get_span(),
+                )
+            };
+
+            let reported = self.sink.report(diagnostic);
+            return self.reject_slice_range_access(
+                collection_expression,
+                range,
+                Type::error(reported),
+                span,
+            );
+        }
+
+        let element_ty = resolved_collection_ty
+            .get_type_params()
+            .and_then(|params| params.first().cloned())
+            .unwrap_or_else(|| self.new_type_var());
+
+        let range_expression = self.infer_slice_range_bounds(range);
+        self.record_value_use(&range_expression, &range_expression.get_type(), Vec::new());
+        if matches!(
+            &range_expression,
+            Expression::Range {
+                start: None,
+                end: None,
+                ..
+            }
+        ) {
+            self.discard_value(&range_expression);
+        }
+
+        let result_ty = Type::qualified_compound(
+            CompoundKind::Slice,
+            vec![element_ty],
+            resolved_collection_ty.is_writable(),
+        );
+
+        self.unify(expected_ty, &result_ty, &span);
+
+        let operands = IndexedOperands {
+            collection: collection_expression,
+            index: range_expression,
+            span,
+        };
+        self.build_indexed_access(operands, result_ty)
+    }
+
+    fn reject_slice_range_access(
+        &mut self,
+        collection: Expression,
+        range: Box<Expression>,
+        error_ty: Type,
+        span: Span,
+    ) -> Expression {
+        let index = self.infer_slice_range_bounds(range);
+        let operands = IndexedOperands {
+            collection,
+            index,
+            span,
+        };
+        self.build_indexed_access(operands, error_ty)
+    }
+
+    fn infer_slice_range_bounds(&mut self, range: Box<Expression>) -> Expression {
+        let Expression::Range {
+            start,
+            end,
+            inclusive,
+            span,
+            ..
+        } = *range
+        else {
+            unreachable!("infer_slice_range_bounds called with non-range expression");
+        };
+        let (start, end, range_ty) = self.infer_range_bounds(start, end, inclusive, &Type::int());
+        let range_ty = range_ty.unwrap_or_else(|| self.new_type_var());
+        Expression::Range {
+            id: self.fresh_expression_id(),
+            start,
+            end,
+            inclusive,
+            ty: range_ty,
+            span,
+        }
+    }
+}

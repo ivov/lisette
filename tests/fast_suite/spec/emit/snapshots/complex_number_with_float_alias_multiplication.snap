@@ -1,0 +1,23 @@
+---
+source: tests/fast_suite/spec/emit/result_option_patterns.rs
+description: |
+  
+  type Real = float64
+  
+  fn test() {
+    let a: Real = 1.5
+    let c = a * 2i
+    if c != 3i { panic("1.5 times 2i should be 3i") }
+  }
+---
+package main
+
+type Real = float64
+
+func test() {
+	a := 1.5
+	c := complex(0, a*2)
+	if c != 3i {
+		panic("1.5 times 2i should be 3i")
+	}
+}

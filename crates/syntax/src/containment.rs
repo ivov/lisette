@@ -2,7 +2,10 @@ use rustc_hash::FxHashSet;
 
 use crate::program::{AliasKind, strip_prelude_prefix};
 use crate::program::{Definition, DefinitionBody};
-use crate::types::{CompoundKind, Type, peel_alias};
+use crate::types::{CompoundKind, Type, TypeKind};
+use crate::walk::{Visit, Walk};
+
+type WrapKey = (String, usize, usize);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum EnumPayloads {
@@ -21,7 +24,7 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     let severed = FxHashSet::default();
-    let mut wrap_checking = FxHashSet::default();
+    let mut wrap_checking = Walk::default();
     ContainmentWalk {
         lookup: &lookup,
         enum_payloads: EnumPayloads::Traverse,
@@ -40,7 +43,7 @@ pub fn definition_contains_by_value<'d, F>(
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let mut wrap_checking = FxHashSet::default();
+    let mut wrap_checking = Walk::default();
     ContainmentWalk {
         lookup: &lookup,
         enum_payloads,
@@ -49,9 +52,61 @@ where
     .definition_contains(
         current_id,
         target_id,
-        &mut FxHashSet::default(),
+        &mut Walk::default(),
         &mut wrap_checking,
     )
+}
+
+pub fn newtype_contains_itself<'d, F>(
+    newtype_id: &str,
+    severed: &FxHashSet<String>,
+    lookup: F,
+) -> bool
+where
+    F: Fn(&str) -> Option<&'d Definition>,
+{
+    let Some(field) = lookup(newtype_id).and_then(Definition::newtype_field) else {
+        return false;
+    };
+    newtype_body_contains(field, newtype_id, severed, &lookup, &mut Walk::default())
+}
+
+fn newtype_body_contains<'d, F>(
+    ty: &Type,
+    newtype_id: &str,
+    severed: &FxHashSet<String>,
+    lookup: &F,
+    walk: &mut Walk<String>,
+) -> bool
+where
+    F: Fn(&str) -> Option<&'d Definition>,
+{
+    let peeled = ty.without_spelling();
+    let TypeKind::Nominal { id, params, .. } = peeled.kind() else {
+        return peeled
+            .children()
+            .any(|child| newtype_body_contains(child, newtype_id, severed, lookup, walk));
+    };
+    if id == newtype_id {
+        return true;
+    }
+    if peeled.is_option() || peeled.is_result() || peeled.is_partial() {
+        return params
+            .iter()
+            .any(|param| newtype_body_contains(param, newtype_id, severed, lookup, walk));
+    }
+    if severed.contains(id.as_str()) {
+        return false;
+    }
+    let Some(field) = lookup(id.as_str()).and_then(Definition::newtype_field) else {
+        return false;
+    };
+    let Visit::First = walk.enter(id.to_string()) else {
+        return false;
+    };
+    let contains = newtype_body_contains(field, newtype_id, severed, lookup, walk);
+    walk.leave();
+    contains
 }
 
 struct ContainmentWalk<'w, F> {
@@ -65,12 +120,12 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         &self,
         ty: &Type,
         target_id: &str,
-        visited: &mut FxHashSet<String>,
-        wrap_checking: &mut FxHashSet<(String, usize, usize)>,
+        visited: &mut Walk<String>,
+        wrap_checking: &mut Walk<WrapKey>,
     ) -> bool {
-        let peeled = peel_alias(ty, self.lookup);
-        match &peeled {
-            Type::Nominal { id, params, .. } => {
+        let peeled = ty.without_spelling();
+        match peeled.kind() {
+            TypeKind::Nominal { id, params, .. } => {
                 if is_indirection_type(id.as_str()) {
                     return false;
                 }
@@ -83,7 +138,7 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
                     if self.argument_stored_inline(
                         id.as_str(),
                         position,
-                        &mut FxHashSet::default(),
+                        &mut Walk::default(),
                         wrap_checking,
                     ) && self.type_contains(param, target_id, visited, wrap_checking)
                     {
@@ -93,10 +148,10 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
 
                 self.definition_contains(id.as_str(), target_id, visited, wrap_checking)
             }
-            Type::Tuple(elements) => elements
+            TypeKind::Tuple(elements) => elements
                 .iter()
                 .any(|e| self.type_contains(e, target_id, visited, wrap_checking)),
-            Type::Array { element, .. } => {
+            TypeKind::Array { element, .. } => {
                 self.type_contains(element, target_id, visited, wrap_checking)
             }
             _ => false,
@@ -107,16 +162,16 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         &self,
         current_id: &str,
         target_id: &str,
-        visited: &mut FxHashSet<String>,
-        wrap_checking: &mut FxHashSet<(String, usize, usize)>,
+        visited: &mut Walk<String>,
+        wrap_checking: &mut Walk<WrapKey>,
     ) -> bool {
         if self.severed.contains(current_id) {
             return false;
         }
-        if !visited.insert(current_id.to_string()) {
+        let Visit::First = visited.enter(current_id.to_string()) else {
             return false;
-        }
-        match (self.lookup)(current_id).map(|d| &d.body) {
+        };
+        let contains = match (self.lookup)(current_id).map(|d| &d.body) {
             Some(DefinitionBody::Struct { fields, .. }) => fields
                 .iter()
                 .any(|field| self.type_contains(&field.ty, target_id, visited, wrap_checking)),
@@ -129,19 +184,34 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
                     .any(|field| self.type_contains(&field.ty, target_id, visited, wrap_checking))
             }
             _ => false,
-        }
+        };
+        visited.leave();
+        contains
     }
 
     fn argument_stored_inline(
         &self,
         id: &str,
         position: usize,
-        checking: &mut FxHashSet<(String, usize)>,
-        wrap_checking: &mut FxHashSet<(String, usize, usize)>,
+        checking: &mut Walk<(String, usize)>,
+        wrap_checking: &mut Walk<WrapKey>,
     ) -> bool {
-        if !checking.insert((id.to_string(), position)) {
+        let Visit::First = checking.enter((id.to_string(), position)) else {
             return false;
-        }
+        };
+        let stored_inline =
+            self.definition_stores_argument_inline(id, position, checking, wrap_checking);
+        checking.leave();
+        stored_inline
+    }
+
+    fn definition_stores_argument_inline(
+        &self,
+        id: &str,
+        position: usize,
+        checking: &mut Walk<(String, usize)>,
+        wrap_checking: &mut Walk<WrapKey>,
+    ) -> bool {
         let Some(definition) = (self.lookup)(id) else {
             return true;
         };
@@ -206,20 +276,19 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         variant: usize,
         field: usize,
         payload: &Type,
-        wrap_checking: &mut FxHashSet<(String, usize, usize)>,
+        wrap_checking: &mut Walk<WrapKey>,
     ) -> bool {
-        let key = (enum_id.to_string(), variant, field);
-        if !wrap_checking.insert(key.clone()) {
+        let Visit::First = wrap_checking.enter((enum_id.to_string(), variant, field)) else {
             return false;
-        }
+        };
         let severed = FxHashSet::default();
         let wrapped = ContainmentWalk {
             lookup: self.lookup,
             enum_payloads: EnumPayloads::Traverse,
             severed: &severed,
         }
-        .type_contains(payload, enum_id, &mut FxHashSet::default(), wrap_checking);
-        wrap_checking.remove(&key);
+        .type_contains(payload, enum_id, &mut Walk::default(), wrap_checking);
+        wrap_checking.backtrack();
         wrapped
     }
 
@@ -227,12 +296,12 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         &self,
         ty: &Type,
         parameter: &str,
-        checking: &mut FxHashSet<(String, usize)>,
-        wrap_checking: &mut FxHashSet<(String, usize, usize)>,
+        checking: &mut Walk<(String, usize)>,
+        wrap_checking: &mut Walk<WrapKey>,
     ) -> bool {
-        match ty {
-            Type::Parameter(name) => name == parameter,
-            Type::Nominal { id, params, .. } => {
+        match ty.kind() {
+            TypeKind::Parameter(name) => name == parameter,
+            TypeKind::Nominal { id, params, .. } => {
                 if is_indirection_type(id.as_str()) {
                     return false;
                 }
@@ -246,10 +315,10 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
                         )
                 })
             }
-            Type::Tuple(elements) => elements
+            TypeKind::Tuple(elements) => elements
                 .iter()
                 .any(|e| self.parameter_stored_inline(e, parameter, checking, wrap_checking)),
-            Type::Array { element, .. } => {
+            TypeKind::Array { element, .. } => {
                 self.parameter_stored_inline(element, parameter, checking, wrap_checking)
             }
             _ => false,

@@ -1,3 +1,4 @@
+use crate::lookup::facts::emit_facts::receiver_array_length;
 use crate::lookup::facts::member_slot::MemberSlot;
 use crate::lowering::calls::predicates::Polarity;
 use crate::lowering::definitions::interface_adapter::MethodUse;
@@ -169,6 +170,7 @@ impl<'a> Planner<'a> {
                 | CallOperation::TupleStructConstructor {
                     is_newtype: true, ..
                 }
+                | CallOperation::TypeConversion
                 | CallOperation::Unavailable,
             ) => {}
         }
@@ -187,7 +189,7 @@ impl<'a> Planner<'a> {
         let is_constructor = matches!(context.form, NativeCallForm::Constructor);
         let reads_length = !is_constructor && matches!(context.method, "length" | "capacity");
         if reads_length
-            && let Some(length) = self.facts.receiver_array_length(&receiver.get_type())
+            && let Some(length) = receiver_array_length(&receiver.get_type())
             && !is_constant_go_len(&result.value)
         {
             result.setup.push(discard(result.value));
@@ -202,7 +204,7 @@ impl<'a> Planner<'a> {
                 NativeTypeKind::Channel | NativeTypeKind::Sender | NativeTypeKind::Receiver
             )
             && self.queries().place_read_stability(receiver).is_fixed()
-            && !self.facts.is_reference(&receiver.get_type());
+            && !receiver.get_type().is_ref();
 
         if let GoExpressionNode::Identifier(name) = result.value.node()
             && result

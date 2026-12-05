@@ -142,7 +142,6 @@ impl CoercionPlan {
         to: &Type,
         slot: Option<&ValueLayout>,
     ) -> Self {
-        let facts = &planner.facts;
         match adaptation {
             Adaptation::Interface(conversion) => {
                 match (planner.interface_adapter(conversion), slot) {
@@ -153,7 +152,7 @@ impl CoercionPlan {
             }
             Adaptation::Newtype => Self::WrapNewtype { ty: to.clone() },
             Adaptation::ImplicitSome { payload } => {
-                let payload_type = facts.ok_payload(to);
+                let payload_type = to.ok_type();
                 let payload = Self::adapted(planner, payload, from, &payload_type, None);
                 let layout = slot
                     .cloned()
@@ -174,10 +173,10 @@ impl CoercionPlan {
                 }
             }
             Adaptation::Tuple(elements) => Self::adapted_tuple(planner, elements, from, to),
-            Adaptation::Array(element) => match (facts.array_parts(from), facts.array_parts(to)) {
+            Adaptation::Array(element) => match (from.array_parts(), to.array_parts()) {
                 (Some((_, source)), Some((_, slot))) => Self::RebuildArray {
                     array_type: to.clone(),
-                    element: Box::new(Self::adapted_element(planner, element, &source, &slot)),
+                    element: Box::new(Self::adapted_element(planner, element, source, slot)),
                 },
                 _ => panic!("internal error: an array adaptation does not fit `{from}` to `{to}`"),
             },
@@ -219,15 +218,14 @@ impl CoercionPlan {
         from: &Type,
         to: &Type,
     ) -> Self {
-        let facts = &planner.facts;
-        match (facts.tuple_elements(from), facts.tuple_elements(to)) {
+        match (from.tuple_elements(), to.tuple_elements()) {
             (Some(sources), Some(slots)) => Self::RebuildTuple {
                 elements: elements
                     .iter()
-                    .zip(sources.iter().zip(&slots))
+                    .zip(sources.iter().zip(slots))
                     .map(|(element, (from, to))| Self::adapted_element(planner, element, from, to))
                     .collect(),
-                slot_types: slots,
+                slot_types: slots.to_vec(),
             },
             _ => panic!("internal error: a tuple adaptation does not fit `{from}` to `{to}`"),
         }
@@ -258,9 +256,9 @@ impl CoercionPlan {
         from: &Type,
         to: &Type,
     ) -> Self {
-        if from == to {
+        if from.same_spelling_as(to) {
             Self::Identity
-        } else if planner.facts.is_interface_or_unknown(to) {
+        } else if planner.facts.is_interface(to) || to.is_unknown() {
             if planner.facts.resolve_to_function_type(from).is_some() {
                 Self::change(
                     planner,
@@ -470,7 +468,7 @@ impl PlannerQueries<'_, '_> {
                     layout,
                 },
                 Plain(slot),
-            ) if self.facts.is_interface_or_unknown(slot) => {
+            ) if self.facts.is_interface(slot) || slot.is_unknown() => {
                 self.any_slot_layout_change(function_type, layout)
             }
             _ => self.container_layout_change(source, target),
@@ -569,7 +567,7 @@ impl PlannerQueries<'_, '_> {
                 (source_value.as_ref(), target_value.as_ref()),
             ),
             (_, ValueLayout::Plain(target_type))
-                if self.facts.is_interface_or_unknown(target_type) =>
+                if self.facts.is_interface(target_type) || target_type.is_unknown() =>
             {
                 LayoutChange::Identity
             }
@@ -736,21 +734,19 @@ impl PlannerQueries<'_, '_> {
 
     fn aggregate_rebuild(&self, from: &Type, to: &Type) -> Option<CoercionPlan> {
         if let (Some((from_length, from_element)), Some((to_length, to_element))) =
-            (self.facts.array_parts(from), self.facts.array_parts(to))
+            (from.array_parts(), to.array_parts())
         {
             if from_length != to_length {
                 return None;
             }
-            let element = self.widening_element_plan(&from_element, &to_element)?;
+            let element = self.widening_element_plan(from_element, to_element)?;
             return Some(CoercionPlan::RebuildArray {
                 array_type: to.clone(),
                 element: Box::new(element),
             });
         }
-        let (Some(from_elements), Some(to_elements)) = (
-            self.facts.tuple_elements(from),
-            self.facts.tuple_elements(to),
-        ) else {
+        let (Some(from_elements), Some(to_elements)) = (from.tuple_elements(), to.tuple_elements())
+        else {
             return None;
         };
 
@@ -759,7 +755,7 @@ impl PlannerQueries<'_, '_> {
         }
         let elements: Vec<Option<CoercionPlan>> = from_elements
             .iter()
-            .zip(&to_elements)
+            .zip(to_elements)
             .map(|(from, to)| self.widening_element_plan(from, to))
             .collect();
         if elements.iter().all(Option::is_none) {
@@ -770,7 +766,7 @@ impl PlannerQueries<'_, '_> {
                 .into_iter()
                 .map(|element| element.unwrap_or(CoercionPlan::Identity))
                 .collect(),
-            slot_types: to_elements,
+            slot_types: to_elements.to_vec(),
         })
     }
 
@@ -781,6 +777,6 @@ impl PlannerQueries<'_, '_> {
         } else {
             change
         };
-        (from != to && plan.changes_layout()).then_some(plan)
+        (!from.same_spelling_as(to) && plan.changes_layout()).then_some(plan)
     }
 }

@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·                ╰── enum types are not runtime values
  6 │ }
    ╰────
-  help: Use a type alias instead: `type Alias = utils.Color` · code: [infer.let_binding_enum_type]
+  help: `utils.Color` is a type, not a value. To store a variant, write `utils.Color.RGB`. To give the type a second name, write `type C = utils.Color` · code: [infer.let_binding_enum_type]

@@ -1,0 +1,489 @@
+use rustc_hash::FxHashSet;
+
+use crate::model::store::Store;
+use syntax::ast::{Annotation, Generic};
+use syntax::program::{AliasKind, ElementEquality, EqualityRecipe, is_go_import};
+use syntax::program::{Definition, DefinitionBody, Visibility, interface_requirements};
+use syntax::types::{CompoundKind, Type, TypeKind, substitute};
+use syntax::walk::{Visit, Walk};
+
+pub(crate) trait Resolve {
+    fn resolve(&self, ty: &Type) -> Type;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BuiltinBound {
+    Ordered,
+    Comparable,
+    Zeroable,
+}
+
+impl BuiltinBound {
+    pub(crate) fn from_qualified_id(qualified: &str) -> Option<Self> {
+        match qualified {
+            "go:cmp.Ordered" | "prelude.Ordered" => Some(Self::Ordered),
+            "prelude.Comparable" => Some(Self::Comparable),
+            "prelude.Zeroable" => Some(Self::Zeroable),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Ordered => "cmp.Ordered",
+            Self::Comparable => "Comparable",
+            Self::Zeroable => "Zeroable",
+        }
+    }
+
+    pub(crate) fn satisfies(self, target: Self) -> bool {
+        self == target || (self == Self::Ordered && target == Self::Comparable)
+    }
+}
+
+const RECURSIVE_TYPES: &str = "recursive types";
+const GO_HIDDEN_FIELDS: &str = "Go types with incomparable hidden fields";
+
+fn nested_reason(inner: &'static str, wrapper: &'static str) -> &'static str {
+    if inner == RECURSIVE_TYPES {
+        RECURSIVE_TYPES
+    } else {
+        wrapper
+    }
+}
+
+pub(crate) fn not_comparable_reason(
+    env: &dyn Resolve,
+    store: &Store,
+    ty: &Type,
+    comparable_parameter: &mut dyn FnMut(&str) -> bool,
+) -> Option<&'static str> {
+    ComparabilityCheck::new(env, store, false, comparable_parameter).reason(ty)
+}
+
+pub(crate) fn never_comparable_reason(
+    env: &dyn Resolve,
+    store: &Store,
+    ty: &Type,
+    comparable_parameter: &mut dyn FnMut(&str) -> bool,
+) -> Option<&'static str> {
+    ComparabilityCheck::new(env, store, true, comparable_parameter).reason(ty)
+}
+
+struct ComparabilityCheck<'a> {
+    env: &'a dyn Resolve,
+    store: &'a Store,
+    on_path: FxHashSet<Type>,
+    definite_only: bool,
+    comparable_parameter: &'a mut dyn FnMut(&str) -> bool,
+}
+
+impl<'a> ComparabilityCheck<'a> {
+    fn new(
+        env: &'a dyn Resolve,
+        store: &'a Store,
+        definite_only: bool,
+        comparable_parameter: &'a mut dyn FnMut(&str) -> bool,
+    ) -> Self {
+        Self {
+            env,
+            store,
+            on_path: FxHashSet::default(),
+            definite_only,
+            comparable_parameter,
+        }
+    }
+
+    fn reason(&mut self, ty: &Type) -> Option<&'static str> {
+        let env = self.env;
+        let store = self.store;
+        let definite_only = self.definite_only;
+
+        if let Some(definition) = store.nominal_definition(ty) {
+            if definition.is_incomparable() {
+                return Some(GO_HIDDEN_FIELDS);
+            }
+            let arguments = ty.get_type_params().unwrap_or_default();
+            for (position, argument) in arguments.iter().enumerate() {
+                if definition.requires_comparable_argument(position)
+                    && let Some(inner) = self.reason(&env.resolve(argument))
+                {
+                    return Some(nested_reason(inner, GO_HIDDEN_FIELDS));
+                }
+            }
+        }
+
+        if is_opaque_go_handle(store, ty) {
+            return (!definite_only).then_some("opaque Go handles");
+        }
+
+        if ty.is_function() {
+            return Some("functions");
+        }
+
+        if ty.is_slice() {
+            return Some("slices");
+        }
+        if ty.is_map() {
+            return Some("maps");
+        }
+
+        if ty.is_ref() || ty.is_channel() {
+            return None;
+        }
+
+        if ty.is_variable() {
+            return None;
+        }
+
+        if ty.is_unknown() {
+            return (!definite_only).then_some("interface values");
+        }
+
+        if let Some(underlying) = store.newtype_underlying(ty) {
+            return self.reason(&underlying);
+        }
+
+        if let TypeKind::Parameter(parameter) = ty.kind() {
+            if (self.comparable_parameter)(parameter) {
+                return None;
+            }
+            return (!definite_only).then_some("type parameters");
+        }
+
+        if let Some(name) = ty.get_qualified_id()
+            && let Some(definition) = store.get_definition(name)
+        {
+            if definition_reaches_itself(env, store, name) {
+                return Some(RECURSIVE_TYPES);
+            }
+
+            if !self.on_path.insert(ty.clone()) {
+                return Some(RECURSIVE_TYPES);
+            }
+
+            if let Some(reason) = self.definition_reason(ty, definition) {
+                return Some(reason);
+            }
+
+            self.on_path.remove(ty);
+        }
+
+        if let TypeKind::Tuple(elems) = ty.kind() {
+            for e in elems {
+                if let Some(inner) = self.reason(&env.resolve(e)) {
+                    return Some(nested_reason(
+                        inner,
+                        "a tuple containing non-comparable elements",
+                    ));
+                }
+            }
+        }
+
+        if let TypeKind::Array { element, .. } = ty.kind()
+            && let Some(inner) = self.reason(&env.resolve(element))
+        {
+            return Some(nested_reason(
+                inner,
+                "an array containing non-comparable elements",
+            ));
+        }
+
+        None
+    }
+
+    fn definition_reason(&mut self, ty: &Type, definition: &Definition) -> Option<&'static str> {
+        let env = self.env;
+        let type_args = ty.get_type_params().unwrap_or_default();
+        let generics = match &definition.body {
+            DefinitionBody::Struct { generics, .. } | DefinitionBody::Enum { generics, .. } => {
+                generics.as_slice()
+            }
+            _ => &[],
+        };
+
+        let sub_map = generics
+            .iter()
+            .map(|g| g.name.clone())
+            .zip(type_args.iter().cloned())
+            .collect();
+
+        match &definition.body {
+            DefinitionBody::Struct { fields, .. } => {
+                for f in fields {
+                    let field_ty = substitute(&env.resolve(&f.ty), &sub_map);
+                    if let Some(inner) = self.reason(&field_ty) {
+                        return Some(nested_reason(
+                            inner,
+                            "a struct containing non-comparable fields",
+                        ));
+                    }
+                }
+            }
+            DefinitionBody::Enum { variants, .. } => {
+                for f in variants.into_iter().flat_map(|v| v.fields.iter()) {
+                    let field_ty = substitute(&env.resolve(&f.ty), &sub_map);
+                    if let Some(inner) = self.reason(&field_ty) {
+                        return Some(nested_reason(
+                            inner,
+                            "an enum containing non-comparable fields",
+                        ));
+                    }
+                }
+            }
+            DefinitionBody::Interface { .. } if !self.definite_only => {
+                return Some("interface values");
+            }
+            _ => {}
+        }
+        None
+    }
+}
+
+const REACHES_DEPTH_LIMIT: usize = 256;
+
+fn definition_reaches_itself(env: &dyn Resolve, store: &Store, target: &str) -> bool {
+    let Some(definition) = store.get_definition(target) else {
+        return false;
+    };
+    let mut walk = Walk::default();
+    let mut field_reaches =
+        |field_ty: &Type| reaches_definition(env, store, &env.resolve(field_ty), target, &mut walk);
+    match &definition.body {
+        DefinitionBody::Struct { fields, .. } => fields.iter().any(|f| field_reaches(&f.ty)),
+        DefinitionBody::Enum { variants, .. } => variants
+            .iter()
+            .flat_map(|v| v.fields.iter())
+            .any(|f| field_reaches(&f.ty)),
+        _ => false,
+    }
+}
+
+fn reaches_definition(
+    env: &dyn Resolve,
+    store: &Store,
+    ty: &Type,
+    target: &str,
+    walk: &mut Walk<Type>,
+) -> bool {
+    if walk.path().len() > REACHES_DEPTH_LIMIT {
+        return false;
+    }
+    match ty.kind() {
+        TypeKind::Nominal { id, params, .. } => {
+            if id.as_str() == target {
+                return true;
+            }
+            let Visit::First = walk.enter(ty.clone()) else {
+                return false;
+            };
+            let reaches = nominal_reaches_definition(env, store, id, params, target, walk);
+            walk.leave();
+            reaches
+        }
+        TypeKind::Tuple(elements) => elements
+            .iter()
+            .any(|element| reaches_definition(env, store, &env.resolve(element), target, walk)),
+        _ => false,
+    }
+}
+
+fn nominal_reaches_definition(
+    env: &dyn Resolve,
+    store: &Store,
+    id: &str,
+    params: &[Type],
+    target: &str,
+    walk: &mut Walk<Type>,
+) -> bool {
+    let field_types: Vec<(Type, &[Generic])> = match store.get_definition(id).map(|d| &d.body) {
+        Some(DefinitionBody::Struct {
+            generics, fields, ..
+        }) => fields
+            .iter()
+            .map(|f| (f.ty.clone(), generics.as_slice()))
+            .collect(),
+        Some(DefinitionBody::Enum {
+            generics, variants, ..
+        }) => variants
+            .iter()
+            .flat_map(|v| v.fields.iter())
+            .map(|f| (f.ty.clone(), generics.as_slice()))
+            .collect(),
+        Some(_) => return false,
+        None => {
+            return params
+                .iter()
+                .any(|param| reaches_definition(env, store, param, target, walk));
+        }
+    };
+
+    field_types.iter().any(|(field_ty, generics)| {
+        let sub_map = generics
+            .iter()
+            .map(|g| g.name.clone())
+            .zip(params.iter().cloned())
+            .collect();
+        let substituted = substitute(&env.resolve(field_ty), &sub_map);
+        reaches_definition(env, store, &substituted, target, walk)
+    })
+}
+
+fn is_opaque_go_handle(store: &Store, ty: &Type) -> bool {
+    let Some(id) = ty.get_qualified_id() else {
+        return false;
+    };
+    if !is_go_import(id) {
+        return false;
+    }
+    let Some(definition) = store.get_definition(id) else {
+        return false;
+    };
+    definition.visibility == Visibility::Private
+        && matches!(
+            &definition.body,
+            DefinitionBody::TypeAlias {
+                alias: AliasKind::Opaque(Annotation::Opaque { .. }),
+                ..
+            }
+        )
+}
+
+pub(crate) fn select_equality(
+    store: &Store,
+    ty: &Type,
+    package: &str,
+    generics: &[Generic],
+) -> EqualityRecipe {
+    let element = |element: Option<Type>| {
+        let element = element?;
+        let recipe = select_equality(store, &element, package, generics);
+        (recipe != EqualityRecipe::Operator).then(|| {
+            Box::new(ElementEquality {
+                ty: element,
+                recipe,
+            })
+        })
+    };
+
+    if ty.is_ref() {
+        return EqualityRecipe::Operator;
+    }
+    if ty.is_slice() {
+        return EqualityRecipe::Slice(element(ty.inner()));
+    }
+    if ty.is_map() {
+        let value = ty
+            .as_compound()
+            .and_then(|(_, arguments)| arguments.get(1).cloned());
+        return EqualityRecipe::Map(element(value));
+    }
+    if let TypeKind::Parameter(name) = ty.kind() {
+        let declares_equals = generics
+            .iter()
+            .find(|generic| generic.name == *name)
+            .and_then(Generic::resolved_bounds)
+            .is_some_and(|mut bounds| {
+                bounds.any(|bound| interface_bound_guarantees_equals(store, &bound.clone(), name))
+            });
+        return if declares_equals {
+            EqualityRecipe::Method { owner: None }
+        } else {
+            EqualityRecipe::Operator
+        };
+    }
+    match ty.nominal_id() {
+        Some(id) if type_has_usable_equals(store, ty, package) => EqualityRecipe::Method {
+            owner: Some(id.clone()),
+        },
+        _ => EqualityRecipe::Operator,
+    }
+}
+
+pub(crate) fn type_has_usable_equals(store: &Store, ty: &Type, current_package: &str) -> bool {
+    let Some(qualified) = ty.get_qualified_id() else {
+        return false;
+    };
+    store.equality_index.usable_from(qualified, current_package)
+}
+
+pub(crate) fn not_equatable_reason(
+    env: &dyn Resolve,
+    store: &Store,
+    ty: &Type,
+    current_package: &str,
+    equatable_param: &dyn Fn(&str) -> bool,
+    comparable_param: &dyn Fn(&str) -> bool,
+) -> Option<&'static str> {
+    let resolved = &env.resolve(ty);
+
+    if let TypeKind::Parameter(name) = resolved.kind()
+        && equatable_param(name)
+    {
+        return None;
+    }
+    if type_has_usable_equals(store, resolved, current_package) {
+        return None;
+    }
+
+    let Some(reason) = not_comparable_reason(env, store, resolved, &mut |_| false) else {
+        let id = resolved.get_qualified_id()?;
+        return store
+            .equality_index
+            .is_ufcs_lowered_from(id, current_package)
+            .then_some("a type whose `equals` is not a method");
+    };
+
+    match resolved.as_compound() {
+        Some((CompoundKind::Slice, args)) => not_equatable_reason(
+            env,
+            store,
+            args.first()?,
+            current_package,
+            equatable_param,
+            comparable_param,
+        ),
+        Some((CompoundKind::Map, args)) => {
+            if map_key_not_comparable(env, store, args.first()?, comparable_param) {
+                return None;
+            }
+            not_equatable_reason(
+                env,
+                store,
+                args.get(1)?,
+                current_package,
+                equatable_param,
+                comparable_param,
+            )
+        }
+        _ => Some(reason),
+    }
+}
+
+fn map_key_not_comparable(
+    env: &dyn Resolve,
+    store: &Store,
+    key: &Type,
+    comparable_param: &dyn Fn(&str) -> bool,
+) -> bool {
+    let resolved = env.resolve(key);
+    not_comparable_reason(env, store, &resolved, &mut |parameter| {
+        comparable_param(parameter)
+    })
+    .is_some()
+}
+
+pub(crate) fn interface_bound_guarantees_equals(
+    store: &Store,
+    bound: &Type,
+    param_name: &str,
+) -> bool {
+    interface_requirements(bound, |id| store.get_definition(id))
+        .into_iter()
+        .any(|requirement| {
+            requirement.name == "equals"
+                && requirement
+                    .ty
+                    .is_equals_bound_signature(param_name, |ty| ty.clone())
+        })
+}

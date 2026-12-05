@@ -28,7 +28,7 @@ import (
 )
 
 func replace(slot *doc.Filter, next doc.Filter) {
-	*slot = (func(string) bool)(next)
+	*slot = next
 }
 
 func returned(slot *ast.Filter) *doc.Filter {

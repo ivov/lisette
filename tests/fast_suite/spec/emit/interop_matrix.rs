@@ -4125,6 +4125,42 @@ fn main() {
 }
 
 #[test]
+fn go_variable_of_named_function_type_called_directly() {
+    let input = r#"
+import "go:fmt"
+import h "go:example.com/h"
+
+fn main() {
+  let r = h.Primary("x")
+  let n = h.Find("k")
+  fmt.Println(r.is_ok(), n.is_some())
+}
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/h", NAMED_FUNC_VAR_TYPEDEF)]);
+}
+
+#[test]
+fn conversion_through_aliases_of_go_named_function_type() {
+    let input = r#"
+import "go:fmt"
+import "go:net/http"
+
+type Handler = http.HandlerFunc
+type Route = Handler
+
+fn main() {
+  let h = |_w: http.ResponseWriter, _r: Ref<http.Request>| {
+    let _ = fmt.Println("hi")
+  }
+  let a = Handler(h)
+  let b = Route(h)
+  fmt.Printf("%T %T\n", a, b)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn interop_lisette_fn_values_into_go_variadic_any_keep_go_results() {
     let input = r#"
 import "go:fmt"

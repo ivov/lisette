@@ -31,6 +31,7 @@ type ConvertResult struct {
 	SkipNote    *SkipReason
 	IsInterface bool // true when this type should be emitted as `pub interface`
 	IsTypeAlias bool // true for Go type aliases (type X = Y)
+	OwnsMethods bool
 	CommaOk     bool // true when return is from (T, bool) comma-ok with nilable T
 	// CollapsedTypeParamRecipe is non-empty when a type param was collapsed into
 	// its shape (`S ~[]E` -> `Slice<E>`), so the Lisette type-param list no

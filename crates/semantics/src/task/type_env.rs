@@ -1,0 +1,269 @@
+use std::num::NonZeroU32;
+
+use crate::types::comparability::Resolve;
+use syntax::types::FunctionParameter;
+use syntax::types::{Bound, Type, TypeKind, TypeVarId};
+
+#[derive(Debug, Clone, Copy)]
+struct BoundIndex(NonZeroU32);
+
+type VariableBinding = Option<BoundIndex>;
+
+const _: () = assert!(size_of::<VariableBinding>() == 4);
+
+pub(crate) struct TypeEnv {
+    entries: Vec<VariableBinding>,
+    bound: Vec<Type>,
+    undo: Vec<(TypeVarId, VariableBinding)>,
+    speculation_depth: usize,
+}
+
+#[must_use]
+pub(crate) struct Speculation {
+    depth: usize,
+    undo_start: usize,
+    bound_start: usize,
+}
+
+pub(crate) enum SpeculationOutcome {
+    Commit,
+    Rollback,
+}
+
+impl Default for TypeEnv {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TypeEnv {
+    pub(super) fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+            bound: Vec::new(),
+            undo: Vec::new(),
+            speculation_depth: 0,
+        }
+    }
+
+    pub(super) fn fresh(&mut self) -> TypeVarId {
+        let id = TypeVarId::new(self.entries.len() as u32);
+        self.entries.push(None);
+        id
+    }
+
+    fn entry_index(id: TypeVarId) -> usize {
+        id.index() as usize
+    }
+
+    pub(crate) fn bind(&mut self, id: TypeVarId, ty: Type) {
+        let entry = Self::entry_index(id);
+        let bound_index = u32::try_from(self.bound.len()).expect("too many type bindings");
+        let binding = BoundIndex(
+            NonZeroU32::new(bound_index.checked_add(1).expect("too many type bindings"))
+                .expect("binding indices start at one"),
+        );
+        self.bound.push(ty);
+        let old = self.entries[entry].replace(binding);
+        if self.speculation_depth != 0 {
+            self.undo.push((id, old));
+        }
+    }
+
+    fn binding(&self, id: TypeVarId) -> Option<&Type> {
+        self.entries[Self::entry_index(id)]
+            .map(|bound_index| &self.bound[(bound_index.0.get() - 1) as usize])
+    }
+
+    pub(crate) fn shallow_resolve(&self, ty: &Type) -> Type {
+        self.chase(ty).clone()
+    }
+
+    fn chase<'a>(&'a self, mut ty: &'a Type) -> &'a Type {
+        while let TypeKind::Var { id, .. } = ty.kind()
+            && let Some(bound) = self.binding(*id)
+        {
+            ty = bound;
+        }
+        ty
+    }
+
+    pub(crate) fn resolve(&self, ty: &Type) -> Type {
+        self.resolve_changed(ty).unwrap_or_else(|| ty.clone())
+    }
+
+    pub(crate) fn resolve_in_place(&self, ty: &mut Type) -> bool {
+        if let Some(resolved) = self.resolve_changed(ty) {
+            *ty = resolved;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn resolve_changed(&self, ty: &Type) -> Option<Type> {
+        let resolved = self.resolve_structure_changed(ty)?;
+        Some(ty.carry_spelling(resolved, |argument| self.resolve(argument)))
+    }
+
+    fn resolve_structure_changed(&self, ty: &Type) -> Option<Type> {
+        match ty.kind() {
+            TypeKind::Var { id, .. } => self
+                .binding(*id)
+                .map(|bound| self.resolve(self.chase(bound))),
+            TypeKind::Nominal {
+                id,
+                params,
+                writable,
+            } => self.resolve_slice(params).map(|params| {
+                TypeKind::Nominal {
+                    id: id.clone(),
+                    params: params.into(),
+                    writable: *writable,
+                }
+                .into()
+            }),
+            TypeKind::Compound {
+                kind,
+                args,
+                writable,
+            } => self
+                .resolve_slice(args)
+                .map(|args| Type::qualified_compound(*kind, args, *writable)),
+            TypeKind::Function(f) => {
+                let new_params = self.resolve_function_params(&f.params);
+                let new_return = self.resolve_changed(&f.return_type).map(Box::new);
+                let new_bounds = self.resolve_bounds(&f.bounds);
+                if new_params.is_none() && new_return.is_none() && new_bounds.is_none() {
+                    return None;
+                }
+                Some(f.rebuild(
+                    new_params.unwrap_or_else(|| f.params.clone()),
+                    new_bounds.unwrap_or_else(|| f.bounds.clone()),
+                    new_return.unwrap_or_else(|| f.return_type.clone()),
+                ))
+            }
+            TypeKind::Tuple(elements) => self.resolve_slice(elements).map(Type::tuple),
+            TypeKind::Array { length, element } => self.resolve_changed(element).map(|element| {
+                TypeKind::Array {
+                    length: *length,
+                    element: Box::new(element),
+                }
+                .into()
+            }),
+            _ => None,
+        }
+    }
+
+    fn resolve_slice(&self, items: &[Type]) -> Option<Vec<Type>> {
+        map_changed(items, |item| self.resolve_changed(item))
+    }
+
+    fn resolve_function_params(
+        &self,
+        params: &[FunctionParameter],
+    ) -> Option<Vec<FunctionParameter>> {
+        map_changed(params, |param| {
+            self.resolve_changed(&param.ty)
+                .map(|ty| param.with_type(ty))
+        })
+    }
+
+    fn resolve_bounds(&self, bounds: &[Bound]) -> Option<Vec<Bound>> {
+        map_changed(bounds, |bound| {
+            let generic = self.resolve_changed(&bound.generic);
+            let ty = self.resolve_changed(&bound.ty);
+            (generic.is_some() || ty.is_some()).then(|| Bound {
+                param_name: bound.param_name.clone(),
+                generic: generic.unwrap_or_else(|| bound.generic.clone()),
+                ty: ty.unwrap_or_else(|| bound.ty.clone()),
+            })
+        })
+    }
+
+    pub(crate) fn occurs(&self, id: TypeVarId, ty: &Type) -> bool {
+        match ty.kind() {
+            TypeKind::Var { id: other, .. } => {
+                if *other == id {
+                    return true;
+                }
+                match self.binding(*other) {
+                    None => false,
+                    Some(bound) => self.occurs(id, bound),
+                }
+            }
+            _ => ty
+                .children()
+                .into_iter()
+                .any(|child| self.occurs(id, child)),
+        }
+    }
+
+    pub(crate) fn begin_speculation(&mut self) -> Speculation {
+        self.speculation_depth += 1;
+        Speculation {
+            depth: self.speculation_depth,
+            undo_start: self.undo.len(),
+            bound_start: self.bound.len(),
+        }
+    }
+
+    pub(crate) fn end_speculation(
+        &mut self,
+        speculation: Speculation,
+        outcome: SpeculationOutcome,
+    ) {
+        assert_eq!(
+            speculation.depth, self.speculation_depth,
+            "speculations must finish in nesting order"
+        );
+        self.speculation_depth -= 1;
+        match outcome {
+            SpeculationOutcome::Rollback => {
+                for (id, original) in self.undo.drain(speculation.undo_start..).rev() {
+                    self.entries[Self::entry_index(id)] = original;
+                }
+                self.bound.truncate(speculation.bound_start);
+            }
+            SpeculationOutcome::Commit => {
+                if self.speculation_depth == 0 {
+                    self.undo.clear();
+                }
+            }
+        }
+    }
+}
+
+fn map_changed<T: Clone>(items: &[T], mut f: impl FnMut(&T) -> Option<T>) -> Option<Vec<T>> {
+    let mut changed: Option<Vec<T>> = None;
+    for (index, item) in items.iter().enumerate() {
+        if let Some(value) = f(item) {
+            changed
+                .get_or_insert_with(|| items[..index].to_vec())
+                .push(value);
+        } else if let Some(changed) = &mut changed {
+            changed.push(item.clone());
+        }
+    }
+    changed
+}
+
+pub(crate) trait EnvResolve {
+    fn resolve_in(&self, env: &TypeEnv) -> Type;
+    fn shallow_resolve_in(&self, env: &TypeEnv) -> Type;
+}
+
+impl Resolve for TypeEnv {
+    fn resolve(&self, ty: &Type) -> Type {
+        TypeEnv::resolve(self, ty)
+    }
+}
+
+impl EnvResolve for Type {
+    fn resolve_in(&self, env: &TypeEnv) -> Type {
+        env.resolve(self)
+    }
+    fn shallow_resolve_in(&self, env: &TypeEnv) -> Type {
+        env.shallow_resolve(self)
+    }
+}

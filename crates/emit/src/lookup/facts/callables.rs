@@ -1,5 +1,5 @@
 use syntax::program::{Definition, GoHint, GoTypeRecipe, Method, Visibility};
-use syntax::types::Type;
+use syntax::types::TypeScheme;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum CallableDeclaration<'a> {
@@ -8,7 +8,7 @@ pub(crate) enum CallableDeclaration<'a> {
 }
 
 impl<'a> CallableDeclaration<'a> {
-    pub(crate) fn ty(self) -> &'a Type {
+    pub(crate) fn ty(self) -> &'a TypeScheme {
         match self {
             Self::Definition(definition) => &definition.ty,
             Self::Method(method) => &method.ty,

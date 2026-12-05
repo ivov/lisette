@@ -1018,7 +1018,7 @@ impl Planner<'_> {
     ) -> PatternInfo {
         let mut info = PatternInfo::new();
         self.collect_checks_and_bindings(
-            &Place::new(&self.facts, AccessPath::root(), subject_ty),
+            &Place::new(&self.facts, AccessPath::root(), pattern),
             pattern,
             subject_ty,
             Some(&self.facts.value_layout(subject_ty, SlotOrigin::Lisette)),

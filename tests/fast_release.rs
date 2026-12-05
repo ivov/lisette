@@ -4,6 +4,7 @@ use std::process::Command;
 use serde::Deserialize;
 use std::env;
 use std::fs;
+use std::path::PathBuf;
 use stdlib::Target;
 use toml_edit::de as toml_de;
 
@@ -148,5 +149,69 @@ fn released_platforms_resolve_go_stdlib_packages() {
         failures.is_empty(),
         "every platform in dist-workspace.toml needs a GOOS/GOARCH mapping in `go_target` and Go stdlib typedefs. For a missing typedef, add the target to `_supported-targets` in the justfile, then run `just generate-stdlib-typedefs $(just _stdlib-typedef-version)`:\n{}",
         failures.join("\n")
+    );
+}
+
+#[test]
+fn error_tokens_come_from_reported_diagnostics() {
+    let crates = concat!(env!("CARGO_MANIFEST_DIR"), "/../crates");
+    let mut callers = BTreeSet::new();
+    let mut pending = vec![PathBuf::from(crates)];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|name| name != "target") {
+                    pending.push(path);
+                }
+                continue;
+            }
+            if path.extension().is_none_or(|extension| extension != "rs")
+                || path.to_string_lossy().ends_with("tests.rs")
+            {
+                continue;
+            }
+            let source = fs::read_to_string(&path).unwrap();
+            let outside_tests = source
+                .split("#[cfg(test)]\nmod tests")
+                .next()
+                .unwrap_or_default();
+            if outside_tests.contains("ErrorReported::unchecked") {
+                let relative = path.strip_prefix(crates).unwrap();
+                callers.insert(relative.to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    let expected: BTreeSet<String> = ["diagnostics/src/sink.rs", "syntax/src/parse/mod.rs"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(
+        callers, expected,
+        "only the diagnostic sink and the parser can create an `ErrorReported` token"
+    );
+}
+
+#[test]
+fn operators_compare_types_only_through_relate() {
+    let directory = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/semantics/src/infer/expressions/operators"
+    );
+    let comparisons = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+        .flat_map(|source| {
+            source
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .map(|line| line.matches(" == ").count() + line.matches(" != ").count())
+                .collect::<Vec<_>>()
+        })
+        .sum::<usize>();
+    assert_eq!(
+        comparisons, 10,
+        "a new `==` or `!=` in `operators`: compare two types with `relate::identical`, and update this count only for a comparison of other values"
     );
 }

@@ -1,0 +1,267 @@
+use rustc_hash::FxHashMap;
+use syntax::ROOT_IMPORT;
+use syntax::parse::ParseResult;
+use syntax::program::{SourceFileKind, is_test_file};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParseMode {
+    Strict,
+    Recover,
+}
+
+impl ParseMode {
+    pub(crate) fn parse(self, source: &str, file_id: u32) -> ParseResult {
+        match self {
+            Self::Strict => syntax::build_ast(source, file_id),
+            Self::Recover => syntax::build_ast_recovering(source, file_id),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FileContent {
+    pub source: String,
+    pub(crate) display_path: String,
+}
+
+impl FileContent {
+    pub fn new(source: impl Into<String>, display_path: impl Into<String>) -> Self {
+        Self {
+            source: source.into(),
+            display_path: display_path.into(),
+        }
+    }
+}
+
+pub type Files = FxHashMap<String, FileContent>;
+
+fn counts_for_internal_test_root(name: &str) -> bool {
+    match SourceFileKind::of(name) {
+        SourceFileKind::Production | SourceFileKind::MisnamedTest | SourceFileKind::Typedef => true,
+        SourceFileKind::Test | SourceFileKind::Other => false,
+    }
+}
+
+pub fn is_production_package_file(name: &str) -> bool {
+    match SourceFileKind::of(name) {
+        SourceFileKind::Production | SourceFileKind::MisnamedTest => true,
+        SourceFileKind::Test | SourceFileKind::Typedef | SourceFileKind::Other => false,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PackageFileAction {
+    Load,
+    Skip,
+    Reject(FileRejection),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FileRejection {
+    WrongTestSuffix,
+    TypedefInProject,
+}
+
+impl FileRejection {
+    pub(crate) fn diagnostic(self, display_path: &str) -> diagnostics::LisetteDiagnostic {
+        match self {
+            Self::WrongTestSuffix => {
+                diagnostics::package_graph::wrong_test_file_suffix(display_path)
+            }
+            Self::TypedefInProject => {
+                diagnostics::package_graph::typedef_file_in_project(display_path)
+            }
+        }
+    }
+}
+
+pub(crate) fn package_file_action(name: &str, include_tests: bool) -> PackageFileAction {
+    match SourceFileKind::of(name) {
+        SourceFileKind::Production => PackageFileAction::Load,
+        SourceFileKind::Test if include_tests => PackageFileAction::Load,
+        SourceFileKind::Test | SourceFileKind::Other => PackageFileAction::Skip,
+        SourceFileKind::MisnamedTest => PackageFileAction::Reject(FileRejection::WrongTestSuffix),
+        SourceFileKind::Typedef => PackageFileAction::Reject(FileRejection::TypedefInProject),
+    }
+}
+
+pub fn is_typedef_file(name: &str) -> bool {
+    SourceFileKind::of(name) == SourceFileKind::Typedef
+}
+
+pub const EXTERNAL_TESTS_DIR: &str = "tests";
+
+pub fn is_external_test_package(package_id: &str) -> bool {
+    package_id == EXTERNAL_TESTS_DIR
+        || package_id
+            .strip_prefix(EXTERNAL_TESTS_DIR)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+pub(crate) fn import_display_name(package_id: &str) -> &str {
+    if package_id == syntax::ENTRY_PACKAGE_ID {
+        ROOT_IMPORT
+    } else {
+        package_id
+    }
+}
+
+pub enum ExternalTestFileRejection {
+    WrongSuffix,
+    NotATestFile,
+}
+
+pub fn external_test_file_rejection(name: &str) -> Option<ExternalTestFileRejection> {
+    match SourceFileKind::of(name) {
+        SourceFileKind::Test => None,
+        SourceFileKind::MisnamedTest => Some(ExternalTestFileRejection::WrongSuffix),
+        SourceFileKind::Production | SourceFileKind::Typedef | SourceFileKind::Other => {
+            Some(ExternalTestFileRejection::NotATestFile)
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum DiscoveredPackageContents {
+    Production,
+    Tests,
+    ProductionAndTests,
+}
+
+impl DiscoveredPackageContents {
+    fn merge(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Production, Self::Tests) | (Self::Tests, Self::Production) => {
+                Self::ProductionAndTests
+            }
+            (Self::ProductionAndTests, _) | (_, Self::ProductionAndTests) => {
+                Self::ProductionAndTests
+            }
+            (Self::Production, Self::Production) | (Self::Tests, Self::Tests) => self,
+        }
+    }
+
+    fn has_production(self) -> bool {
+        matches!(self, Self::Production | Self::ProductionAndTests)
+    }
+
+    fn has_tests(self) -> bool {
+        matches!(self, Self::Tests | Self::ProductionAndTests)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct DiscoveredPackages {
+    packages: FxHashMap<String, DiscoveredPackageContents>,
+}
+
+impl DiscoveredPackages {
+    pub fn add_production(&mut self, package_id: String, has_internal_tests: bool) {
+        let contents = if has_internal_tests {
+            DiscoveredPackageContents::ProductionAndTests
+        } else {
+            DiscoveredPackageContents::Production
+        };
+        self.add(package_id, contents);
+    }
+
+    pub fn add_test_root(&mut self, package_id: String) {
+        self.add(package_id, DiscoveredPackageContents::Tests);
+    }
+
+    fn add(&mut self, package_id: String, incoming: DiscoveredPackageContents) {
+        self.packages
+            .entry(package_id)
+            .and_modify(|existing| *existing = existing.merge(incoming))
+            .or_insert(incoming);
+    }
+
+    pub fn production_packages(&self) -> impl Iterator<Item = &String> {
+        self.packages
+            .iter()
+            .filter_map(|(package_id, kind)| kind.has_production().then_some(package_id))
+    }
+
+    pub fn internal_test_roots(&self) -> impl Iterator<Item = &String> {
+        self.packages.iter().filter_map(|(package_id, kind)| {
+            (kind.has_tests() && !is_external_test_package(package_id)).then_some(package_id)
+        })
+    }
+
+    pub fn external_test_roots(&self) -> impl Iterator<Item = &String> {
+        self.packages.iter().filter_map(|(package_id, kind)| {
+            (kind.has_tests() && is_external_test_package(package_id)).then_some(package_id)
+        })
+    }
+
+    pub fn test_roots(&self) -> impl Iterator<Item = &String> {
+        self.packages
+            .iter()
+            .filter_map(|(package_id, kind)| kind.has_tests().then_some(package_id))
+    }
+}
+
+pub trait Loader: Sync {
+    fn scan_folder(&self, folder: &str) -> Files;
+
+    fn discover_packages(&self) -> DiscoveredPackages {
+        DiscoveredPackages::default()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct MemoryLoader {
+    folders: FxHashMap<String, Files>,
+}
+
+impl MemoryLoader {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add_file(&mut self, folder: &str, filename: &str, content: &str) {
+        self.add_file_with_display(folder, filename, filename, content);
+    }
+
+    pub fn add_file_with_display(
+        &mut self,
+        folder: &str,
+        filename: &str,
+        display_path: &str,
+        content: &str,
+    ) {
+        self.folders.entry(folder.to_string()).or_default().insert(
+            filename.to_string(),
+            FileContent::new(content.to_string(), display_path.to_string()),
+        );
+    }
+}
+
+impl Loader for MemoryLoader {
+    fn scan_folder(&self, folder: &str) -> Files {
+        self.folders.get(folder).cloned().unwrap_or_default()
+    }
+
+    fn discover_packages(&self) -> DiscoveredPackages {
+        let mut discovered = DiscoveredPackages::default();
+        for (package_id, files) in &self.folders {
+            let has_tests = files.keys().any(|name| is_test_file(name));
+            if is_external_test_package(package_id) {
+                if has_tests {
+                    discovered.add_test_root(package_id.clone());
+                }
+                continue;
+            }
+
+            let has_production = files.keys().any(|name| is_production_package_file(name));
+            let is_internal_test_root =
+                has_tests && files.keys().any(|name| counts_for_internal_test_root(name));
+            if has_production {
+                discovered.add_production(package_id.clone(), is_internal_test_root);
+            } else if is_internal_test_root {
+                discovered.add_test_root(package_id.clone());
+            }
+        }
+        discovered
+    }
+}

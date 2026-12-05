@@ -1,0 +1,343 @@
+use ecow::EcoString;
+use syntax::ast::StructFieldDefinition;
+use syntax::ast::StructFields;
+use syntax::display::type_display_name;
+use syntax::program::Definition;
+use syntax::program::DefinitionBody;
+use syntax::program::{AliasKind, is_go_import};
+use syntax::types::{
+    CompoundKind, SimpleKind, SubstitutionMap, Symbol, Type, TypeKind, TypeScheme,
+    build_named_substitution_map, substitute,
+};
+use syntax::walk::{Visit, Walk};
+
+use crate::model::store::Store;
+
+#[derive(Debug, Clone)]
+pub(crate) struct NoZero {
+    pub(crate) chain: Vec<EcoString>,
+    pub(crate) reason: NoZeroReason,
+    pub(crate) leaf_ty: Box<Type>,
+}
+
+impl NoZero {
+    fn leaf(reason: NoZeroReason, ty: &Type) -> Self {
+        Self {
+            chain: vec![],
+            reason,
+            leaf_ty: Box::new(ty.clone()),
+        }
+    }
+
+    fn within(mut self, segment: EcoString) -> Self {
+        self.chain.insert(0, segment);
+        self
+    }
+
+    pub(crate) fn hidden_go_state(&self) -> Option<&str> {
+        match &self.reason {
+            NoZeroReason::HiddenGoState { go_type } => Some(go_type),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn cause(&self) -> diagnostics::infer::NotZeroableCause<'_> {
+        match &self.reason {
+            NoZeroReason::HiddenGoState { go_type } => {
+                diagnostics::infer::NotZeroableCause::HiddenGoState { go_type }
+            }
+            NoZeroReason::EnumWithoutDefault => {
+                diagnostics::infer::NotZeroableCause::EnumWithoutDefault
+            }
+            NoZeroReason::PrivateField {
+                struct_name,
+                field,
+                owning_package,
+            } => diagnostics::infer::NotZeroableCause::PrivateField {
+                struct_name,
+                field,
+                owning_package,
+            },
+            NoZeroReason::NoZeroForType
+            | NoZeroReason::NilMap
+            | NoZeroReason::TypeParameterNotZeroable => diagnostics::infer::NotZeroableCause::Type,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum NoZeroReason {
+    NoZeroForType,
+    PrivateField {
+        struct_name: EcoString,
+        field: EcoString,
+        owning_package: EcoString,
+    },
+    HiddenGoState {
+        go_type: EcoString,
+    },
+    NilMap,
+    TypeParameterNotZeroable,
+    EnumWithoutDefault,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MapZero {
+    Built,
+    Nil,
+}
+
+pub(crate) fn has_zero(
+    store: &Store,
+    ty: &Type,
+    from_package: &str,
+    map_zero: MapZero,
+) -> Result<(), NoZero> {
+    has_zero_in_scope(store, ty, from_package, map_zero, &[])
+}
+
+pub(crate) fn has_zero_in_scope(
+    store: &Store,
+    ty: &Type,
+    from_package: &str,
+    map_zero: MapZero,
+    param_bounds: &[(EcoString, Vec<Type>)],
+) -> Result<(), NoZero> {
+    ZeroWalk {
+        store,
+        from_package,
+        map_zero,
+        param_bounds,
+        ancestors: Walk::default(),
+    }
+    .walk(ty)
+}
+
+struct ZeroWalk<'a> {
+    store: &'a Store,
+    from_package: &'a str,
+    map_zero: MapZero,
+    param_bounds: &'a [(EcoString, Vec<Type>)],
+    ancestors: Walk<Type>,
+}
+
+impl ZeroWalk<'_> {
+    const MAX_ZERO_DEPTH: usize = 256;
+
+    fn parameter_is_zeroable(&self, name: &str) -> bool {
+        self.param_bounds
+            .iter()
+            .filter(|(parameter, _)| parameter == name)
+            .any(|(_, bounds)| {
+                bounds
+                    .iter()
+                    .any(|bound| bound.get_qualified_id() == Some("prelude.Zeroable"))
+            })
+    }
+
+    fn walk(&mut self, ty: &Type) -> Result<(), NoZero> {
+        match ty.kind() {
+            TypeKind::Simple(kind) => match kind {
+                SimpleKind::Bool
+                | SimpleKind::String
+                | SimpleKind::Int
+                | SimpleKind::Int8
+                | SimpleKind::Int16
+                | SimpleKind::Int32
+                | SimpleKind::Int64
+                | SimpleKind::Uint
+                | SimpleKind::Uint8
+                | SimpleKind::Uint16
+                | SimpleKind::Uint32
+                | SimpleKind::Uint64
+                | SimpleKind::Uintptr
+                | SimpleKind::Float32
+                | SimpleKind::Float64
+                | SimpleKind::Complex64
+                | SimpleKind::Complex128
+                | SimpleKind::Unit => Ok(()),
+            },
+            TypeKind::Compound { kind, .. } => match kind {
+                CompoundKind::Map => match self.map_zero {
+                    MapZero::Built => Ok(()),
+                    MapZero::Nil => Err(NoZero::leaf(NoZeroReason::NilMap, ty)),
+                },
+                CompoundKind::Slice | CompoundKind::EnumeratedSlice => Ok(()),
+                CompoundKind::Ref
+                | CompoundKind::Channel
+                | CompoundKind::Sender
+                | CompoundKind::Receiver
+                | CompoundKind::VarArgs => Err(NoZero::leaf(NoZeroReason::NoZeroForType, ty)),
+            },
+            TypeKind::Tuple(elements) => {
+                for (i, e) in elements.iter().enumerate() {
+                    self.walk(e)
+                        .map_err(|nz| nz.within(EcoString::from(i.to_string())))?;
+                }
+                Ok(())
+            }
+            TypeKind::Array { length, element } => {
+                if *length == 0 {
+                    Ok(())
+                } else {
+                    self.walk(element)
+                }
+            }
+            TypeKind::Function(_) => Err(NoZero::leaf(NoZeroReason::NoZeroForType, ty)),
+            TypeKind::Nominal { id, params, .. } => {
+                if id.as_str() == "prelude.Option" {
+                    return Ok(());
+                }
+                self.walk_nominal(id, params, ty)
+            }
+            TypeKind::Parameter(name) if self.parameter_is_zeroable(name) => Ok(()),
+            TypeKind::Parameter(_) => Err(NoZero::leaf(NoZeroReason::TypeParameterNotZeroable, ty)),
+            TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::ReceiverPlaceholder
+            | TypeKind::Never
+            | TypeKind::Error(_)
+            | TypeKind::ImportNamespace(_) => Err(NoZero::leaf(NoZeroReason::NoZeroForType, ty)),
+        }
+    }
+
+    fn walk_nominal(
+        &mut self,
+        id: &Symbol,
+        params: &[Type],
+        original_ty: &Type,
+    ) -> Result<(), NoZero> {
+        let size = type_node_count(original_ty);
+        let is_recursion = self
+            .ancestors
+            .path()
+            .iter()
+            .any(|ancestor| match ancestor.kind() {
+                TypeKind::Nominal {
+                    id: ancestor_id, ..
+                } => ancestor_id.as_str() == id.as_str() && type_node_count(ancestor) <= size,
+                _ => false,
+            });
+
+        if is_recursion {
+            return Ok(());
+        }
+        if self.ancestors.path().len() >= Self::MAX_ZERO_DEPTH {
+            return Err(NoZero::leaf(NoZeroReason::NoZeroForType, original_ty));
+        }
+        let Visit::First = self.ancestors.enter(original_ty.clone()) else {
+            return Ok(());
+        };
+        let result = self.walk_nominal_definition(id, params, original_ty);
+        self.ancestors.backtrack();
+        result
+    }
+
+    fn walk_nominal_definition(
+        &mut self,
+        id: &Symbol,
+        params: &[Type],
+        original_ty: &Type,
+    ) -> Result<(), NoZero> {
+        let Some(def) = self.store.get_definition(id.as_str()) else {
+            return Err(NoZero::leaf(NoZeroReason::NoZeroForType, original_ty));
+        };
+
+        match &def.body {
+            DefinitionBody::Struct { fields, .. } => {
+                let is_go_struct = is_go_import(id);
+                if is_go_struct && go_struct_denies_zero(def, fields) {
+                    return Err(NoZero::leaf(
+                        NoZeroReason::HiddenGoState {
+                            go_type: type_display_name(id).into(),
+                        },
+                        original_ty,
+                    ));
+                }
+                let def_ty = &def.ty;
+                let map = build_substitution(def_ty, params);
+                let struct_package = self
+                    .store
+                    .package_for_qualified_name(id.as_str())
+                    .unwrap_or(self.from_package);
+                let struct_is_foreign = struct_package != self.from_package;
+
+                let struct_name: EcoString = id.last_segment().into();
+                for f in fields {
+                    if is_go_struct && is_hidden_embed_field(f) {
+                        continue;
+                    }
+                    if struct_is_foreign && !f.visibility.is_public() && !is_go_struct {
+                        return Err(NoZero::leaf(
+                            NoZeroReason::PrivateField {
+                                struct_name: struct_name.clone(),
+                                field: f.name.clone(),
+                                owning_package: EcoString::from(struct_package),
+                            },
+                            &f.ty,
+                        )
+                        .within(f.name.clone()));
+                    }
+                    let resolved = if map.is_empty() {
+                        f.ty.clone()
+                    } else {
+                        substitute(&f.ty, &map)
+                    };
+                    self.walk(&resolved)
+                        .map_err(|nz| nz.within(f.name.clone()))?;
+                }
+                Ok(())
+            }
+            DefinitionBody::TypeAlias {
+                alias: AliasKind::Opaque(_),
+                ..
+            } => {
+                if def.is_zero_safe() {
+                    return Ok(());
+                }
+                let reason = if is_go_import(id) {
+                    NoZeroReason::HiddenGoState {
+                        go_type: type_display_name(id).into(),
+                    }
+                } else {
+                    NoZeroReason::NoZeroForType
+                };
+                Err(NoZero::leaf(reason, original_ty))
+            }
+            DefinitionBody::Enum {
+                default_variant: Some(_),
+                ..
+            } => Ok(()),
+            DefinitionBody::Enum { .. } => {
+                Err(NoZero::leaf(NoZeroReason::EnumWithoutDefault, original_ty))
+            }
+            _ => Err(NoZero::leaf(NoZeroReason::NoZeroForType, original_ty)),
+        }
+    }
+}
+
+fn type_node_count(ty: &Type) -> usize {
+    1 + ty.children().map(type_node_count).sum::<usize>()
+}
+
+pub(crate) fn go_struct_denies_zero(def: &Definition, fields: &StructFields) -> bool {
+    if def.is_zero_unsafe() {
+        return true;
+    }
+    if def.is_zero_safe() {
+        return false;
+    }
+    let has_hidden_state = def.has_hidden_fields() || fields.iter().any(is_hidden_embed_field);
+    has_hidden_state && !fields.iter().any(|f| f.visibility.is_public())
+}
+
+pub(crate) fn is_hidden_embed_field(field: &StructFieldDefinition) -> bool {
+    field.is_embedded() && !field.visibility.is_public()
+}
+
+pub(crate) fn build_substitution(def_ty: &TypeScheme, params: &[Type]) -> SubstitutionMap {
+    if def_ty.is_generic() && def_ty.vars.len() == params.len() {
+        return build_named_substitution_map(&def_ty.vars, params);
+    }
+    SubstitutionMap::default()
+}

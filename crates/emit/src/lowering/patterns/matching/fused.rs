@@ -206,7 +206,7 @@ impl<'p> Planner<'p> {
         if !fuse.carries_payload() {
             return None;
         }
-        let payload_ty = self.facts.ok_payload(&subject.get_type());
+        let payload_ty = subject.get_type().ok_type();
         let (ok_arms, err_arm, err_payload) = self.split_nested_result_arms(arms, &payload_ty)?;
         let err_name = err_payload.and_then(field_binding).flatten();
         let value_name = self.fresh_local("ret");
@@ -295,7 +295,7 @@ impl<'p> Planner<'p> {
         let err_name = simple_payload_binding(err_arm)?;
         let (both_value, both_err) = partial_both_bindings(both_arm)?;
 
-        let ok_ty = self.facts.ok_payload(&subject.get_type());
+        let ok_ty = subject.get_type().ok_type();
         let ok_value = self.partial_ok_value(&ok_ty);
 
         let (mut statements, call) = self
@@ -462,7 +462,7 @@ impl<'p> Planner<'p> {
             return None;
         }
         let arms = classify_selective_partial_arms(arms)?;
-        let ok_ty = self.facts.ok_payload(&subject.get_type());
+        let ok_ty = subject.get_type().ok_type();
         let nil_guard = partial_ok_nil_guard(&self.facts, &ok_ty);
         let (mut statements, call) = self
             .plan_call_with_plan(plan, None, ExpressionContext::value())
@@ -1020,7 +1020,7 @@ impl<'p> PlannerQueries<'_, 'p> {
             plan.resolved.abi.result.lowered(),
             Some(LoweredReturnAbi::Partial { .. })
         ) && self.call_result_keeps_layout(plan, plan.site.ty)
-            && !self.facts.has_tuple_payload(plan.site.ty)
+            && !plan.site.ty.ok_type().is_tuple()
     }
 
     fn partial_outcome_arms<'s, 'a>(

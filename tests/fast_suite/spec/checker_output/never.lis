@@ -1,0 +1,28 @@
+fn fail(message: string) -> Never {
+  panic(message)
+}
+
+fn pick(flag: bool) -> int {
+  if flag {
+    return 1
+  }
+  fail("no")
+}
+
+fn search(values: Slice<int>) -> Option<int> {
+  for value in values {
+    if value > 2 {
+      return Some(value)
+    }
+  }
+  None
+}
+
+fn main() {
+  let a = pick(true)
+  let b = search([1, 2, 3])
+  let c = loop {
+    break 5
+  }
+  let _ = (a, b, c)
+}

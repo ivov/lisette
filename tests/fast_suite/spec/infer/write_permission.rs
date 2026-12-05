@@ -893,21 +893,95 @@ fn receiver_aliased_with_argument_refused() {
     .assert_infer_code("aliased_writable_argument");
 }
 
-#[test]
-fn computed_indexes_are_not_assumed_aliased() {
-    infer(
-        r#"fn touch(a: mut Slice<int>, b: Slice<int>) {
+const TOUCH: &str = "fn touch(a: mut Slice<int>, b: Slice<int>) {
   a[0] = 99
   let _ = b
 }
-fn main() {
+";
+
+#[test]
+fn indices_that_may_be_equal_refused() {
+    for (first, second) in [
+        ("i", "j"),
+        ("i + 1", "j + 1"),
+        ("i", "k"),
+        ("pick()", "0"),
+        ("pick()", "pick()"),
+        ("i", "i * 1"),
+    ] {
+        let source = format!(
+            "{TOUCH}
+fn pick() -> int {{
+  0
+}}
+
+fn main() {{
   let mut rows = [[1], [2], [3]]
   let i = 0
   let j = 1
-  touch(rows[i + 1], rows[j + 1])
-}"#,
-    )
-    .assert_no_errors();
+  let k = i + 1
+  touch(rows[{first}], rows[{second}])
+}}"
+        );
+        infer(&source).assert_infer_code("aliased_writable_argument");
+    }
+}
+
+#[test]
+fn indices_that_differ_accepted() {
+    for (first, second) in [
+        ("0", "1"),
+        ("i", "i + 1"),
+        ("i + 1", "i"),
+        ("i", "1 + i"),
+        ("i", "i - 1"),
+        ("i + 1", "i + 2"),
+    ] {
+        let source = format!(
+            "{TOUCH}
+fn main() {{
+  let mut rows = [[1], [2], [3]]
+  let i = 1
+  touch(rows[{first}], rows[{second}])
+}}"
+        );
+        infer(&source).assert_no_errors();
+    }
+}
+
+#[test]
+fn ranges_that_may_overlap_refused() {
+    for (first, second) in [("0..2", "1..3"), ("i..", "j.."), ("..i + 1", "i..")] {
+        let source = format!(
+            "{TOUCH}
+fn main() {{
+  let mut items = [1, 2, 3, 4]
+  let i = 1
+  let j = 2
+  touch(items[{first}], items[{second}])
+}}"
+        );
+        infer(&source).assert_infer_code("aliased_writable_argument");
+    }
+}
+
+#[test]
+fn ranges_that_differ_accepted() {
+    for (first, second) in [
+        ("0..1", "1..2"),
+        ("i..i + 1", "i + 1.."),
+        ("..=i", "i + 1.."),
+    ] {
+        let source = format!(
+            "{TOUCH}
+fn main() {{
+  let mut items = [1, 2, 3, 4]
+  let i = 1
+  touch(items[{first}], items[{second}])
+}}"
+        );
+        infer(&source).assert_no_errors();
+    }
 }
 
 #[test]
@@ -2722,6 +2796,20 @@ fn reset(attr: mut Ref<lib.Attr>) {
 }
 
 #[test]
+fn write_through_failed_reference_reports_once() {
+    let input = r#"interface Shape {
+  fn area() -> int
+}
+
+fn replace(shape: Shape, other: Shape) {
+  let mut r = &shape
+  r.* = other
+}
+"#;
+    infer(input).assert_infer_code_once("ref_of_interface");
+}
+
+#[test]
 fn go_pointer_slice_field_reference_write_refused() {
     let input = r#"import "go:example.com/lib"
 
@@ -2731,8 +2819,7 @@ fn reset(attr: mut Ref<lib.Attr>) {
 }
 "#;
     infer_with_go_typedefs(input, &[("go:example.com/lib", GO_POINTER_SLICE_TYPEDEF)])
-        .assert_infer_code_once("write_through_read_only")
-        .assert_error_contains("Each read of `attr.Files` copies it out of a Go field");
+        .assert_infer_code_once("converted_go_slot_reference");
 }
 
 #[test]
@@ -2976,4 +3063,15 @@ fn main() {{ let mut s = S {{ t: Tree.Leaf(1), xs: [1] }}; f(s.xs, s) }}
             assert!(has_code(&errors, "infer.instantiation_cycle"), "{errors:?}");
         }
     });
+}
+
+#[test]
+fn writable_generic_alias_keeps_writable_type_argument_accepted() {
+    infer(
+        r#"type Rows<T> = Slice<T>
+fn f(r: mut Rows<mut Slice<int>>) {
+  r[0][0] = 1
+}"#,
+    )
+    .assert_no_errors();
 }

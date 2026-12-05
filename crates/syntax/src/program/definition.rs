@@ -12,17 +12,16 @@ use crate::ast::{
     Annotation, EnumVariant, Generic, Literal, Span, StructFieldDefinition, StructFields,
     Visibility,
 };
-use crate::types;
 use crate::types::{
-    FunctionParameter, Symbol, Type, build_substitution_map, peel_alias, substitute,
-    type_args_match_params, unqualified_name,
+    FunctionParameter, Symbol, Type, TypeKind, TypeList, TypeScheme, build_substitution_map,
+    substitute, type_args_match_params, unqualified_name,
 };
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Definition {
     pub visibility: Visibility,
-    pub ty: Type,
+    pub ty: TypeScheme,
     pub name_span: Option<Span>,
     pub doc: Option<String>,
     pub body: DefinitionBody,
@@ -208,6 +207,19 @@ impl AliasKind {
 }
 
 impl DefinitionBody {
+    pub fn value(kind: ValueKind) -> Self {
+        Self::Value {
+            kind,
+            allowed_lints: vec![],
+            go_hints: vec![],
+            go_name: None,
+            go_type_param_recipe: None,
+            go_type_terms: vec![],
+            superseded_by: None,
+            impl_receiver: None,
+        }
+    }
+
     pub fn generics(&self) -> Option<&[Generic]> {
         match self {
             Self::TypeAlias { generics, .. }
@@ -245,18 +257,25 @@ impl Definition {
         }
     }
 
-    pub fn is_pointer_backed_newtype<'d, F>(&self, lookup: F) -> bool
-    where
-        F: Fn(&str) -> Option<&'d Definition>,
-    {
+    pub fn is_pointer_backed_newtype(&self) -> bool {
         self.is_newtype()
             && matches!(
                 &self.body,
                 DefinitionBody::Struct {
                     fields: StructFields::Tuple(fields),
                     ..
-                } if peel_alias(&fields[0].ty, lookup).is_ref()
+                } if fields[0].ty.is_ref()
             )
+    }
+
+    pub fn alias_target(&self) -> Option<&Type> {
+        match &self.body {
+            DefinitionBody::TypeAlias {
+                alias: AliasKind::Transparent { target, .. },
+                ..
+            } => Some(target),
+            _ => None,
+        }
     }
 
     pub fn instantiate_alias_target(&self, params: &[Type], writable: bool) -> Option<Type> {
@@ -276,18 +295,7 @@ impl Definition {
         }
     }
 
-    pub fn instantiate_underlying<'d, F>(
-        &self,
-        params: &[Type],
-        writable: bool,
-        lookup: &F,
-    ) -> Option<Type>
-    where
-        F: Fn(&str) -> Option<&'d Definition>,
-    {
-        if let Some(target) = self.instantiate_alias_target(params, writable) {
-            return Some(target);
-        }
+    pub fn newtype_underlying(&self, writable: bool) -> Option<Type> {
         match &self.body {
             DefinitionBody::Struct {
                 fields: StructFields::Tuple(fields),
@@ -295,7 +303,7 @@ impl Definition {
             } if self.is_newtype() => Some(if writable {
                 fields[0].ty.clone()
             } else {
-                types::demoted(&fields[0].ty, lookup)
+                fields[0].ty.demoted()
             }),
             _ => None,
         }
@@ -306,7 +314,7 @@ impl Definition {
     /// The constructor is derived from the struct's resolved fields and type
     /// rather than stored separately, so it cannot become stale when either
     /// source changes.
-    pub fn constructor_type(&self) -> Option<Type> {
+    pub fn constructor_type(&self) -> Option<TypeScheme> {
         let DefinitionBody::Struct {
             fields: StructFields::Tuple(fields),
             generics,
@@ -316,37 +324,22 @@ impl Definition {
             return None;
         };
 
-        let return_type = self.ty.unwrap_forall().clone();
         let function = Type::function(
             fields
                 .iter()
                 .map(|field| FunctionParameter::new(field.ty.clone()))
                 .collect(),
             Default::default(),
-            return_type.into(),
+            self.ty.body.clone().into(),
         );
 
-        Some(if generics.is_empty() {
-            function
-        } else {
-            Type::Forall {
-                vars: generics
-                    .iter()
-                    .map(|generic| generic.name.clone())
-                    .collect(),
-                body: Box::new(function),
-            }
+        Some(TypeScheme {
+            vars: generics
+                .iter()
+                .map(|generic| generic.name.clone())
+                .collect(),
+            body: function,
         })
-    }
-
-    pub fn is_transparent_type_alias(&self) -> bool {
-        matches!(
-            self.body,
-            DefinitionBody::TypeAlias {
-                alias: AliasKind::Transparent { .. },
-                ..
-            }
-        )
     }
 
     pub fn allowed_lints(&self) -> &[String] {
@@ -565,26 +558,27 @@ impl Definition {
 
     pub fn is_value(&self, qualified_name: &str) -> bool {
         matches!(self.body, DefinitionBody::Value { .. })
-            && self.ty.unwrap_forall().get_qualified_id() != Some(qualified_name)
+            && self.ty.body.get_qualified_id() != Some(qualified_name)
     }
 }
 
-fn is_ufcs_method_type(method_ty: &Type, base_generics_count: usize) -> bool {
-    let Type::Forall { vars, body } = method_ty else {
+fn is_ufcs_method_type(method_ty: &TypeScheme, base_generics_count: usize) -> bool {
+    let TypeScheme { vars, body } = method_ty;
+    if vars.is_empty() {
         return base_generics_count > 0;
-    };
+    }
 
     if vars.len() > base_generics_count {
         return true;
     }
 
-    if let Type::Function(function) = body.as_ref()
+    if let TypeKind::Function(function) = body.kind()
         && let Some(receiver) = function.params.first()
-        && let Type::Nominal {
+        && let TypeKind::Nominal {
             params: receiver_params,
             ..
-        } = receiver.ty.strip_refs()
-        && !type_args_match_params(&receiver_params, vars.iter())
+        } = receiver.ty.strip_refs().kind()
+        && !type_args_match_params(receiver_params, vars.iter())
     {
         return true;
     }
@@ -603,7 +597,7 @@ pub enum MethodOrigin {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Method {
     pub source_name: EcoString,
-    pub ty: Type,
+    pub ty: TypeScheme,
     pub visibility: Visibility,
     pub origin: MethodOrigin,
     pub name_span: Option<Span>,
@@ -614,33 +608,13 @@ pub struct Method {
 }
 
 impl Method {
-    pub fn with_type(&self, ty: Type) -> Self {
+    pub fn with_type(&self, ty: TypeScheme) -> Self {
         Self { ty, ..self.clone() }
     }
 
-    fn with_receiver_placeholder(self) -> Self {
-        let Self {
-            source_name,
-            ty,
-            visibility,
-            origin,
-            name_span,
-            doc,
-            allowed_lints,
-            go_hints,
-            superseded_by,
-        } = self;
-        Self {
-            source_name,
-            ty: ty.with_receiver_placeholder(),
-            visibility,
-            origin,
-            name_span,
-            doc,
-            allowed_lints,
-            go_hints,
-            superseded_by,
-        }
+    fn with_receiver_placeholder(mut self) -> Self {
+        self.ty.body = self.ty.body.with_receiver_placeholder();
+        self
     }
 }
 
@@ -747,8 +721,8 @@ where
     ) where
         F: Copy + Fn(&str) -> Option<&'d Definition>,
     {
-        let resolved = peel_alias(interface_ty, lookup);
-        let Type::Nominal { id, params, .. } = &resolved else {
+        let resolved = interface_ty.without_spelling();
+        let TypeKind::Nominal { id, params, .. } = resolved.kind() else {
             return;
         };
         if !visited.insert(resolved.clone()) || !visiting.insert(id.clone()) {
@@ -794,6 +768,7 @@ where
 
 pub struct ConstructorField<'d> {
     pub name: &'d EcoString,
+    pub name_span: Span,
     pub declared_ty: &'d Type,
     pub ty: Type,
 }
@@ -815,11 +790,11 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     let definition = lookup(owner)?;
-    let type_args = match peel_alias(ty, &lookup) {
-        Type::Nominal { params, .. } => params,
-        _ => Vec::new(),
+    let type_args = match ty.without_spelling().into_kind() {
+        TypeKind::Nominal { params, .. } => params,
+        _ => TypeList::new(),
     };
-    let (generics, declared): (&'d [Generic], Vec<(&'d EcoString, &'d Type)>) =
+    let (generics, declared): (&'d [Generic], Vec<(&'d EcoString, Span, &'d Type)>) =
         match (&definition.body, variant) {
             (
                 DefinitionBody::Struct {
@@ -830,7 +805,7 @@ where
                 generics,
                 fields
                     .iter()
-                    .map(|field| (&field.name, &field.ty))
+                    .map(|field| (&field.name, field.name_span, &field.ty))
                     .collect(),
             ),
             (
@@ -845,7 +820,7 @@ where
                     variant
                         .fields
                         .iter()
-                        .map(|field| (&field.name, &field.ty))
+                        .map(|field| (&field.name, field.name_span, &field.ty))
                         .collect(),
                 )
             }
@@ -854,8 +829,9 @@ where
     let map = build_substitution_map(generics, &type_args);
     let fields = declared
         .into_iter()
-        .map(|(name, declared_ty)| ConstructorField {
+        .map(|(name, name_span, declared_ty)| ConstructorField {
             name,
+            name_span,
             declared_ty,
             ty: substitute(declared_ty, &map),
         })
@@ -863,7 +839,7 @@ where
     Some(ConstructorFields {
         definition,
         generics,
-        type_args,
+        type_args: type_args.to_vec(),
         fields,
     })
 }
@@ -890,17 +866,17 @@ where
 {
     let mut requirements = Vec::new();
     for instance in interface_instances(interface_ty, lookup) {
-        let Type::Nominal { id, params, .. } = instance.ty else {
+        let TypeKind::Nominal { id, params, .. } = instance.ty.kind() else {
             continue;
         };
         let Some(Definition {
             body: DefinitionBody::Interface { definition },
             ..
-        }) = lookup(&id)
+        }) = lookup(id)
         else {
             continue;
         };
-        let map = build_substitution_map(&definition.generics, &params);
+        let map = build_substitution_map(&definition.generics, params);
         requirements.extend(
             definition
                 .methods
@@ -910,7 +886,7 @@ where
                     parent_of: instance.parent_of.clone(),
                     name: name.clone(),
                     method: method.clone(),
-                    ty: substitute(&method.ty, &map),
+                    ty: substitute(&method.ty.body, &map),
                 }),
         );
     }
@@ -954,7 +930,7 @@ where
                         requirement.name,
                         requirement
                             .method
-                            .with_type(requirement.ty)
+                            .with_type(TypeScheme::mono(requirement.ty))
                             .with_receiver_placeholder(),
                     )
                 })
@@ -968,21 +944,10 @@ where
                 .collect();
         }
 
-        let mut methods = lookup(&qualified_name)
+        lookup(&qualified_name)
             .and_then(Definition::methods)
             .cloned()
-            .unwrap_or_default();
-
-        if lookup(&qualified_name).is_some_and(Definition::is_transparent_type_alias) {
-            let underlying = peel_alias(&stripped, lookup);
-            if underlying != stripped {
-                for (name, method) in collect(&underlying, trait_bounds, lookup, visited) {
-                    methods.insert_if_absent(name, method);
-                }
-            }
-        }
-
-        methods
+            .unwrap_or_default()
     }
 
     collect(ty, trait_bounds, lookup, &mut FxHashSet::default())
@@ -996,11 +961,11 @@ where
     interface_instances(interface_ty, lookup)
         .into_iter()
         .any(|instance| {
-            let Type::Nominal { id, .. } = instance.ty else {
+            let TypeKind::Nominal { id, .. } = instance.ty.kind() else {
                 return false;
             };
             matches!(
-                lookup(&id),
+                lookup(id),
                 Some(Definition {
                     body: DefinitionBody::Interface { definition },
                     ..
@@ -1044,7 +1009,7 @@ where
                 .map(|requirement| {
                     requirement
                         .method
-                        .with_type(requirement.ty)
+                        .with_type(TypeScheme::mono(requirement.ty))
                         .with_receiver_placeholder()
                 });
         }
@@ -1060,20 +1025,10 @@ where
             return found;
         }
 
-        let own = lookup(&qualified_name)
+        lookup(&qualified_name)
             .and_then(Definition::methods)
             .and_then(|methods| methods.get(wanted))
-            .cloned();
-
-        if lookup(&qualified_name).is_some_and(Definition::is_transparent_type_alias) {
-            let underlying = peel_alias(&stripped, lookup);
-            if underlying != stripped {
-                let inherited = collect(&underlying, trait_bounds, lookup, visited, wanted);
-                return own.or(inherited);
-            }
-        }
-
-        own
+            .cloned()
     }
 
     collect(ty, trait_bounds, lookup, &mut FxHashSet::default(), wanted)
@@ -1109,27 +1064,20 @@ where
             return true;
         }
 
-        if lookup(&qualified_name).is_some_and(Definition::is_transparent_type_alias) {
-            let underlying = peel_alias(&stripped, lookup);
-            if underlying != stripped {
-                return collect(&underlying, lookup, visited);
-            }
-        }
-
         false
     }
 
     collect(ty, lookup, &mut FxHashSet::default())
 }
 
-fn method_lookup_key(ty: &Type) -> Option<Symbol> {
-    match ty {
-        Type::Nominal { id, .. } => Some(id.clone()),
-        Type::Compound { kind, .. } => {
+pub fn method_lookup_key(ty: &Type) -> Option<Symbol> {
+    match ty.kind() {
+        TypeKind::Nominal { id, .. } => Some(id.clone()),
+        TypeKind::Compound { kind, .. } => {
             Some(Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name()))
         }
-        Type::Simple(kind) => Some(Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name())),
-        Type::Array { .. } => Some(Symbol::from_parts(PRELUDE_PACKAGE_ID, "Array")),
+        TypeKind::Simple(kind) => Some(Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name())),
+        TypeKind::Array { .. } => Some(Symbol::from_parts(PRELUDE_PACKAGE_ID, "Array")),
         _ => None,
     }
 }
@@ -1178,29 +1126,32 @@ mod tests {
     }
 
     fn receiver(params: Vec<Type>) -> Type {
-        Type::Nominal {
+        TypeKind::Nominal {
             id: Symbol::from_raw("m.Box"),
-            params,
+            params: params.into(),
             writable: false,
         }
+        .into()
     }
 
-    fn method(vars: &[&str], receiver: Type) -> Type {
-        let function = Type::function(
-            vec![FunctionParameter::new(receiver)],
-            Default::default(),
-            Box::new(Type::unit()),
-        );
-        Type::Forall {
+    fn method(vars: &[&str], receiver: Type) -> TypeScheme {
+        TypeScheme {
             vars: vars.iter().map(|name| EcoString::from(*name)).collect(),
-            body: Box::new(function),
+            body: Type::function(
+                vec![FunctionParameter::new(receiver)],
+                Default::default(),
+                Box::new(Type::unit()),
+            ),
         }
     }
 
-    fn definition(method_ty: Type) -> Definition {
+    fn definition(method_ty: TypeScheme) -> Definition {
         Definition {
             visibility: Visibility::Public,
-            ty: receiver(vec![Type::Parameter("T".into())]),
+            ty: TypeScheme {
+                vars: vec!["T".into()],
+                body: receiver(vec![Type::parameter("T".into())]),
+            },
             name_span: None,
             doc: None,
             body: DefinitionBody::Struct {
@@ -1227,7 +1178,7 @@ mod tests {
 
     #[test]
     fn full_generic_receiver_is_a_selector_method() {
-        let definition = definition(method(&["T"], receiver(vec![Type::Parameter("T".into())])));
+        let definition = definition(method(&["T"], receiver(vec![Type::parameter("T".into())])));
 
         assert!(!definition.is_ufcs_method("map"));
     }
@@ -1236,7 +1187,7 @@ mod tests {
     fn extra_method_generic_requires_ufcs() {
         let definition = definition(method(
             &["T", "U"],
-            receiver(vec![Type::Parameter("T".into())]),
+            receiver(vec![Type::parameter("T".into())]),
         ));
 
         assert!(definition.is_ufcs_method("map"));
@@ -1250,11 +1201,12 @@ mod tests {
     }
 
     fn nominal(id: &str) -> Type {
-        Type::Nominal {
+        TypeKind::Nominal {
             id: Symbol::from_raw(id),
-            params: vec![],
+            params: TypeList::new(),
             writable: false,
         }
+        .into()
     }
 
     fn named_method(name: &str, return_type: Type) -> (EcoString, Method) {
@@ -1267,7 +1219,7 @@ mod tests {
             name.into(),
             Method {
                 source_name: name.into(),
-                ty,
+                ty: TypeScheme::mono(ty),
                 visibility: Visibility::Public,
                 origin: MethodOrigin::Declared,
                 name_span: None,
@@ -1279,25 +1231,10 @@ mod tests {
         )
     }
 
-    fn struct_definition(id: &str, methods: Methods) -> Definition {
-        Definition {
-            visibility: Visibility::Public,
-            ty: nominal(id),
-            name_span: None,
-            doc: None,
-            body: DefinitionBody::Struct {
-                generics: vec![],
-                fields: StructFields::Record(vec![]),
-                methods,
-                attributes: Attributes::default(),
-            },
-        }
-    }
-
     fn interface_definition(id: &str, parents: Vec<Type>, methods: Methods) -> Definition {
         Definition {
             visibility: Visibility::Public,
-            ty: nominal(id),
+            ty: TypeScheme::mono(nominal(id)),
             name_span: None,
             doc: None,
             body: DefinitionBody::Interface {
@@ -1307,24 +1244,6 @@ mod tests {
                     methods,
                     attributes: Attributes::default(),
                 },
-            },
-        }
-    }
-
-    fn alias_definition(id: &str, target: Type, methods: Methods) -> Definition {
-        Definition {
-            visibility: Visibility::Public,
-            ty: nominal(id),
-            name_span: None,
-            doc: None,
-            body: DefinitionBody::TypeAlias {
-                generics: vec![],
-                alias: AliasKind::Transparent {
-                    annotation: Annotation::Unknown,
-                    target,
-                },
-                methods,
-                attributes: Attributes::default(),
             },
         }
     }
@@ -1407,7 +1326,7 @@ mod tests {
     fn generic_interface_definition(id: &str, methods: Methods) -> Definition {
         Definition {
             visibility: Visibility::Public,
-            ty: nominal(id),
+            ty: TypeScheme::mono(nominal(id)),
             name_span: None,
             doc: None,
             body: DefinitionBody::Interface {
@@ -1422,11 +1341,12 @@ mod tests {
     }
 
     fn instantiated(id: &str, argument: Type) -> Type {
-        Type::Nominal {
+        TypeKind::Nominal {
             id: Symbol::from_raw(id),
-            params: vec![argument],
+            params: vec![argument].into(),
             writable: false,
         }
+        .into()
     }
 
     #[test]
@@ -1435,7 +1355,7 @@ mod tests {
             "m.Boxed",
             generic_interface_definition(
                 "m.Boxed",
-                Methods::from_iter([named_method("run", Type::Parameter("T".into()))]),
+                Methods::from_iter([named_method("run", Type::parameter("T".into()))]),
             ),
         )]);
         let trait_bounds = FxHashMap::from_iter([(
@@ -1455,65 +1375,6 @@ mod tests {
         let trait_bounds = FxHashMap::from_iter([(Symbol::from_raw("m.T"), vec![nominal("m.T")])]);
 
         assert_narrow_matches_broad(&table, &trait_bounds, &nominal("m.T"), "run");
-    }
-
-    #[test]
-    fn an_alias_method_shadows_the_underlying_type_method() {
-        let table = table(vec![
-            (
-                "m.Alias",
-                alias_definition(
-                    "m.Alias",
-                    nominal("m.Target"),
-                    Methods::from_iter([named_method("run", Type::int())]),
-                ),
-            ),
-            (
-                "m.Target",
-                struct_definition(
-                    "m.Target",
-                    Methods::from_iter([named_method("run", Type::string())]),
-                ),
-            ),
-        ]);
-
-        assert_narrow_matches_broad(&table, &FxHashMap::default(), &nominal("m.Alias"), "run");
-    }
-
-    #[test]
-    fn an_alias_inherits_the_underlying_type_methods() {
-        let table = table(vec![
-            (
-                "m.Alias",
-                alias_definition("m.Alias", nominal("m.Target"), Methods::default()),
-            ),
-            (
-                "m.Target",
-                struct_definition(
-                    "m.Target",
-                    Methods::from_iter([named_method("run", Type::string())]),
-                ),
-            ),
-        ]);
-
-        assert_narrow_matches_broad(&table, &FxHashMap::default(), &nominal("m.Alias"), "run");
-        assert!(type_has_any_method(&nominal("m.Alias"), |id| table.get(id)));
-    }
-
-    #[test]
-    fn an_alias_to_a_type_without_methods_has_no_method() {
-        let table = table(vec![
-            (
-                "m.Alias",
-                alias_definition("m.Alias", nominal("m.Target"), Methods::default()),
-            ),
-            (
-                "m.Target",
-                struct_definition("m.Target", Methods::default()),
-            ),
-        ]);
-
-        assert!(!type_has_any_method(&nominal("m.Alias"), |id| table.get(id)));
     }
 
     #[test]

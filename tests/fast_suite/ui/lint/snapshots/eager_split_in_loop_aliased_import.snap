@@ -1,7 +1,7 @@
 ---
 source: tests/fast_suite/ui/lint/mod.rs
 ---
-  ● Needless slice
+  ● Unnecessary slice
    ╭─[test.lis:6:15]
  5 │   let mut n = 0
  6 │   for part in mystr.Split(s, ",") {

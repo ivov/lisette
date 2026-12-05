@@ -1,0 +1,6 @@
+too-many-arguments-threshold = 6
+excessive-nesting-threshold = 5
+too-many-lines-threshold = 100
+absolute-paths-max-segments = 2
+absolute-paths-allowed-crates = ["diagnostics"]
+allow-unwrap-in-tests = true

@@ -35,16 +35,12 @@ fn program() -> InferenceResult {
 
 fn named(result: &InferenceResult, name: &str) -> Type {
     let suffix = format!(".{name}");
-    let id = result
+    result
         .definitions
-        .keys()
-        .find(|id| id.ends_with(&suffix))
-        .unwrap_or_else(|| panic!("the program defines {name}"));
-    Type::Nominal {
-        id: id.clone(),
-        params: Vec::new(),
-        writable: false,
-    }
+        .iter()
+        .find(|(id, _)| id.ends_with(&suffix))
+        .map(|(_, definition)| definition.ty.body.clone())
+        .unwrap_or_else(|| panic!("the program defines {name}"))
 }
 
 type ShapeQuery<'a> = (&'a str, Option<&'a str>, &'a dyn Fn(&Type) -> bool);
@@ -59,37 +55,27 @@ fn each_shape_query_sees_through_an_alias_but_not_through_a_reference_to_it() {
     let lookup = lookup(&result);
     let ty = |name: &str| named(&result, name);
     let queries: [ShapeQuery<'_>; 11] = [
-        ("UnitAlias", Some("UnitRef"), &|t| {
-            types::resolves_to_unit(t, &lookup)
-        }),
-        ("OptionAlias", Some("OptionRef"), &|t| {
-            types::is_option(t, &lookup)
-        }),
+        ("UnitAlias", Some("UnitRef"), &|t| t.is_unit()),
+        ("OptionAlias", Some("OptionRef"), &|t| t.is_option()),
         ("ResultAlias", Some("ResultRef"), &|t| {
-            types::is_option_or_result(t, &lookup)
+            t.is_option_or_result()
         }),
-        ("PartialAlias", Some("PartialRef"), &|t| {
-            types::is_partial(t, &lookup)
-        }),
+        ("PartialAlias", Some("PartialRef"), &|t| t.is_partial()),
+        ("PairAlias", Some("PairRef"), &|t| t.is_tuple()),
         ("PairAlias", Some("PairRef"), &|t| {
-            types::is_tuple(t, &lookup)
-        }),
-        ("PairAlias", Some("PairRef"), &|t| {
-            types::tuple_element_types(t, &lookup).len() == 2
+            t.tuple_or_type_arguments().len() == 2
         }),
         ("ShapeAlias", Some("ShapeRef"), &|t| {
             types::is_lisette_enum(t, &lookup)
         }),
-        ("ErrorAlias", None, &|t| types::is_prelude_error(t, &lookup)),
+        ("ErrorAlias", None, &|t| t.is_prelude_error()),
         ("NamedAlias", None, &|t| {
             types::as_interface(t, &lookup).is_some()
         }),
         ("FnAlias", Some("FnRef"), &|t| {
             types::resolve_to_function_type(t, &lookup).is_some()
         }),
-        ("ResultAlias", None, &|t| {
-            types::err_payload(t, &lookup).is_string()
-        }),
+        ("ResultAlias", None, &|t| t.err_type().is_string()),
     ];
     for (alias, reference, query) in queries {
         assert!(query(&ty(alias)), "{alias}");
@@ -97,23 +83,19 @@ fn each_shape_query_sees_through_an_alias_but_not_through_a_reference_to_it() {
             assert!(!query(&ty(reference)), "{reference}");
         }
     }
-    assert!(
-        types::ok_payload(&ty("OptionAlias"), &lookup) == Type::int(),
-        "OptionAlias"
-    );
+    assert!(ty("OptionAlias").ok_type() == Type::int(), "OptionAlias");
 }
 
 #[test]
 fn reference_queries_see_through_an_alias_of_a_reference_to_an_alias() {
     let result = program();
-    let lookup = lookup(&result);
     let ty = |name: &str| named(&result, name);
-    assert!(types::is_reference(&ty("SliceRef"), &lookup));
-    assert!(!types::is_reference(&ty("SliceAlias"), &lookup));
-    assert!(types::points_to_ref(&ty("SliceRefRef"), &lookup));
-    assert!(!types::points_to_ref(&ty("SliceRef"), &lookup));
+    assert!(ty("SliceRef").is_ref());
+    assert!(!ty("SliceAlias").is_ref());
+    assert!(ty("SliceRefRef").points_to_ref());
+    assert!(!ty("SliceRef").points_to_ref());
     for name in ["SliceAlias", "SliceRef", "SliceRefRef"] {
-        let shape = types::receiver_shape(&ty(name), &lookup);
+        let shape = ty(name).receiver_shape();
         assert!(shape.is_slice(), "{name}: {shape:?}");
     }
 }

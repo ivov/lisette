@@ -1,5 +1,7 @@
 mod emit_layers;
 mod package_namespace;
+mod semantics_layers;
+mod use_paths;
 
 use crate::_harness::build::{
     compile_check, compile_check_project, compile_check_script, compile_check_with_locator,
@@ -10,7 +12,7 @@ use crate::_harness::filesystem::MockFileSystem;
 use crate::_harness::infer::{has_code, infer};
 use crate::assert_build_snapshot;
 use semantics::CompilePhase;
-use semantics::store::ENTRY_PACKAGE_ID;
+use syntax::ENTRY_PACKAGE_ID;
 
 #[test]
 fn enum_layout_import_aliases_belong_to_each_file() {
@@ -4162,7 +4164,7 @@ fn main() {
 }
 
 #[test]
-fn value_method_set_hint_ignored_outside_go_typedefs() {
+fn value_method_set_hint_rejected_outside_go_typedefs() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,
@@ -4188,13 +4190,15 @@ fn main() {
 "#,
     );
     let result = compile_check(fs);
+    let codes: Vec<_> = result
+        .errors()
+        .iter()
+        .filter_map(|e| e.code_str())
+        .collect();
     assert!(
-        result
-            .errors()
-            .iter()
-            .any(|e| e.code_str() == Some("infer.interface_not_implemented")),
-        "Expected interface_not_implemented error, got: {:?}",
-        result.errors()
+        codes.contains(&"attribute.go_hint_outside_typedef")
+            && codes.contains(&"infer.interface_not_implemented"),
+        "Expected the hint and the interface to be rejected, got: {codes:?}"
     );
 }
 
@@ -9134,35 +9138,6 @@ fn main() {
 }
 
 #[test]
-fn private_test_interface_does_not_flag_production_method() {
-    let mut fs = MockFileSystem::new();
-    fs.add_file(
-        ENTRY_PACKAGE_ID,
-        "main.lis",
-        "struct Circle {\n  radius: float64,\n}\n\nimpl Circle {\n  pub fn area(self) -> float64 { self.radius }\n}\n\nfn main() {}",
-    );
-    fs.add_file(
-        ENTRY_PACKAGE_ID,
-        "shapes.test.lis",
-        "interface Shape {\n  fn area() -> float64\n}",
-    );
-
-    let result = compile_check(fs);
-
-    assert!(
-        !result.errors().iter().any(|d| d
-            .code_str()
-            .is_some_and(|c| c.contains("non_pub_interface_pub_impl"))),
-        "a private interface in a test file must not flag a production public method, got: {:?}",
-        result
-            .errors()
-            .iter()
-            .filter_map(|d| d.code_str().map(str::to_string))
-            .collect::<Vec<_>>()
-    );
-}
-
-#[test]
 fn underscore_test_suffix_rejected_as_entry_file() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
@@ -10033,73 +10008,6 @@ fn assert_in_test_context_helper_emits_without_panic() {
 }
 
 #[test]
-fn assert_relation_applies_numeric_alias_cast() {
-    let mut fs = MockFileSystem::new();
-    fs.add_file(
-        ENTRY_PACKAGE_ID,
-        "main.lis",
-        "import \"math\"\n\nfn main() {\n  let _ = math.add(1, 2)\n}",
-    );
-    fs.add_file(
-        "math",
-        "core.lis",
-        "pub type Score = int\n\npub fn add(a: int, b: int) -> int { a + b }",
-    );
-    fs.add_file(
-        "math",
-        "core.test.lis",
-        "#[test]\nfn cmp() {\n  let s: Score = 3\n  let n: int32 = 3\n  assert s == n\n}",
-    );
-
-    let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
-    assert!(
-        go.contains("Score("),
-        "a numeric-alias comparison in `assert` must apply the cast, got:\n{go}"
-    );
-}
-
-#[test]
-fn assert_relation_casts_a_bound_operand_but_not_a_literal() {
-    let mut fs = MockFileSystem::new();
-    fs.add_file(
-        ENTRY_PACKAGE_ID,
-        "main.lis",
-        "import \"math\"\n\nfn main() {\n  let _ = math.add(1, 2)\n}",
-    );
-    fs.add_file(
-        "math",
-        "core.lis",
-        "pub type Score = int\n\npub fn add(a: int32, b: int32) -> int32 { a + b }",
-    );
-    fs.add_file(
-        "math",
-        "core.test.lis",
-        "#[test]\nfn cmp() {\n  let s: Score = 3\n  assert s == 3\n  assert s == add(1, 2)\n}",
-    );
-
-    let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
-    assert!(
-        go.contains("if s != 3 {"),
-        "a literal operand must compare without a cast, got:\n{go}"
-    );
-    assert!(
-        go.contains("assertRight := Add(1, 2)")
-            && go.contains("if assertLeft != Score(assertRight) {"),
-        "a bound operand must be cast to the alias, got:\n{go}"
-    );
-}
-
-#[test]
 fn assert_relation_types_untyped_literal_operand() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
@@ -10897,7 +10805,7 @@ fn main() {
     );
 }
 
-fn entry_codes(analysis: &passes::Analysis) -> Vec<String> {
+fn entry_codes(analysis: &semantics::Analysis) -> Vec<String> {
     analysis
         .errors()
         .iter()
@@ -10960,4 +10868,124 @@ fn method_named_main_is_not_entry_function() {
     );
     let codes = entry_codes(&compile_check_script(fs));
     assert!(codes.is_empty(), "{codes:?}");
+}
+
+fn parallel_wave_project(package_source: impl Fn(&str) -> String) -> MockFileSystem {
+    let packages = ["alpha", "beta", "gamma", "delta"];
+    let mut fs = MockFileSystem::new();
+    for package in packages {
+        fs.add_file(package, "lib.lis", &package_source(package));
+    }
+    let imports: String = packages
+        .iter()
+        .map(|package| format!("import \"{package}\"\n"))
+        .collect();
+    let calls: String = packages
+        .iter()
+        .map(|package| format!("  let _ = {package}.run()\n"))
+        .collect();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        &format!("{imports}\nfn main() {{\n{calls}}}\n"),
+    );
+    fs
+}
+
+fn diagnostic_count(analysis: &semantics::Analysis, code: &str) -> usize {
+    analysis
+        .diagnostics()
+        .iter()
+        .filter(|d| d.code_str() == Some(code))
+        .count()
+}
+
+#[test]
+fn parallel_inference_keeps_bindings_of_every_package() {
+    let fs = parallel_wave_project(|package| {
+        format!("pub fn run() -> int {{\n  let unused_{package} = 1\n  2\n}}\n")
+    });
+    let analysis = compile_check(fs);
+    assert_eq!(
+        diagnostic_count(&analysis, "lint.unused_variable"),
+        4,
+        "{:?}",
+        analysis.diagnostics().iter().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn parallel_inference_keeps_list_facts_of_every_package() {
+    let fs = parallel_wave_project(|_| {
+        "pub fn run() -> Result<int, string> {\n  let r: Result<int, string> = try {\n    Err(\"no\")?\n  }\n  r\n}\n"
+            .to_string()
+    });
+    let analysis = compile_check(fs);
+    assert_eq!(
+        diagnostic_count(&analysis, "lint.try_block_no_success_path"),
+        4,
+        "{:?}",
+        analysis.diagnostics().iter().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn parallel_inference_reports_uninferred_values_of_every_package() {
+    let fs = parallel_wave_project(|package| {
+        if package == "alpha" || package == "gamma" {
+            "pub fn run() {\n  let _ = Slice.new()\n}\n".to_string()
+        } else {
+            "pub fn run() {\n  let _x = []\n}\n".to_string()
+        }
+    });
+    let analysis = compile_check(fs);
+    assert_eq!(
+        (
+            diagnostic_count(&analysis, "infer.missing_type_argument"),
+            diagnostic_count(&analysis, "infer.type_not_inferred"),
+        ),
+        (2, 2),
+        "{:?}",
+        analysis.diagnostics().iter().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn parallel_inference_reports_uninferred_bounded_references_of_every_package() {
+    let fs = parallel_wave_project(|_| {
+        "fn largest<T: Comparable>(a: T, b: T) -> T {\n  if a == b { a } else { b }\n}\n\npub fn run() {\n  let _f = largest\n}\n"
+            .to_string()
+    });
+    let analysis = compile_check(fs);
+    assert_eq!(
+        diagnostic_count(&analysis, "infer.cannot_infer_bounded_function_reference"),
+        4,
+        "{:?}",
+        analysis.diagnostics().iter().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn parallel_inference_keeps_equals_methods_used_by_every_package() {
+    let mut fs = parallel_wave_project(|package| {
+        let ty = &package[..1].to_uppercase();
+        format!("import \"base\"\n\npub fn run() -> base.Eq {{\n  base.{ty} {{}}\n}}\n")
+    });
+    let types = ["A", "B", "G", "D"];
+    let structs: String = types
+        .iter()
+        .map(|ty| format!("pub struct {ty} {{}}\n\nimpl {ty} {{\n  fn equals(self, other: int) -> bool {{\n    other == 0\n  }}\n}}\n\n"))
+        .collect();
+    fs.add_file(
+        "base",
+        "lib.lis",
+        &format!("pub interface Eq {{\n  fn equals(other: int) -> bool\n}}\n\n{structs}"),
+    );
+    let analysis = compile_check(fs);
+    assert_eq!(
+        diagnostic_count(&analysis, "lint.unused_function"),
+        0,
+        "{:?}",
+        analysis.diagnostics().iter().collect::<Vec<_>>()
+    );
 }

@@ -65,7 +65,7 @@ func (s Source) fetch(arg0 bool) (int, error) {
 	return res.OkVal, res.ErrVal
 }
 
-func capture[T Child](source T, fail bool) Answer {
+func capture[T Face](source T, fail bool) Answer {
 	fetch := source.fetch_
 	return fetch(fail)
 }

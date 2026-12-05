@@ -782,6 +782,27 @@ fn test(e: Either<Void, int>) -> int {
 }
 
 #[test]
+fn test_alias_of_never_payload_exhaustive() {
+    let input = r#"
+enum Void {}
+
+type Nothing = Void
+
+enum E {
+  A(int),
+  B(Nothing),
+}
+
+fn test(e: E) -> int {
+  match e {
+    E.A(n) => n,
+  }
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
 fn test_custom_enum_with_never_field() {
     let input = r#"
 enum Command<E> {
@@ -2282,4 +2303,290 @@ fn classify(s: string) -> int {
 }
 "#;
     infer(input).assert_redundancy_error();
+}
+
+#[test]
+fn test_redundant_string_pattern_capital_unicode_escape_vs_literal() {
+    let input = r#"
+fn classify(s: string) -> int {
+  match s {
+    "A" => 1,
+    "\U00000041" => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 1);
+}
+
+#[test]
+fn test_escaped_backslash_is_not_a_capital_unicode_escape() {
+    let input = r#"
+fn classify(s: string) -> int {
+  match s {
+    "\\U00000041" => 1,
+    "\U00000041" => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn test_redundant_string_pattern_newline_hex_and_octal_spellings() {
+    let input = r#"
+fn classify(s: string) -> int {
+  match s {
+    "\n" => 1,
+    "\x0A" => 2,
+    "\012" => 3,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 2);
+}
+
+#[test]
+fn test_distinct_string_patterns_are_not_redundant() {
+    let input = r#"
+fn classify(s: string) -> int {
+  match s {
+    "a" => 1,
+    "b" => 2,
+    "\n" => 3,
+    "n" => 4,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn test_redundant_string_pattern_multibyte_unicode_escape_vs_literal() {
+    let input = r#"
+fn classify(s: string) -> int {
+  match s {
+    "😀" => 1,
+    "\u{1F600}" => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 1);
+}
+
+#[test]
+fn test_redundant_integer_pattern_binary_vs_octal() {
+    let input = r#"
+fn classify(x: int) -> int {
+  match x {
+    0b1 => 1,
+    0o1 => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 1);
+}
+
+#[test]
+fn test_redundant_rune_pattern_integer_vs_char() {
+    let input = r#"
+fn classify(r: rune) -> int {
+  match r {
+    97 => 1,
+    'a' => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 1);
+}
+
+#[test]
+fn test_distinct_rune_patterns_are_not_redundant() {
+    let input = r#"
+fn by_code(r: rune) -> int {
+  match r {
+    'b' => 1,
+    97 => 2,
+    _ => 0,
+  }
+}
+
+fn by_char(r: rune) -> int {
+  match r {
+    'a' => 1,
+    'b' => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn test_redundant_char_pattern_newline_spellings() {
+    let input = r#"
+fn classify(r: rune) -> int {
+  match r {
+    '\n' => 1,
+    '\u{000A}' => 2,
+    '\012' => 3,
+    _ => 0,
+  }
+}
+"#;
+    infer(input).assert_infer_code_count("redundant_arm", 2);
+}
+
+#[test]
+fn test_integer_and_string_patterns_are_not_redundant() {
+    let input = r#"
+fn classify(x: int) -> int {
+  match x {
+    1 => 1,
+    "1" => 2,
+    _ => 0,
+  }
+}
+"#;
+    infer(input)
+        .assert_infer_code_count("type_mismatch", 1)
+        .assert_infer_code_count("redundant_arm", 0);
+}
+
+#[test]
+fn recursive_struct_variant_still_needs_a_match_arm() {
+    infer(
+        r#"
+struct Loop { next: Loop }
+enum Choice { Stuck(Loop), Fine(int) }
+enum Pair { Mixed(Choice, Loop), Plain }
+fn pick(c: Choice) -> int {
+  match c { Choice.Fine(n) => n }
+}
+fn pair(p: Pair) -> int {
+  match p { Pair.Plain => 0 }
+}
+"#,
+    )
+    .assert_infer_code_count("recursive_type", 1)
+    .assert_infer_code_count("non_exhaustive", 2);
+}
+
+fn wide_struct_source(
+    field_count: usize,
+    pattern: impl Fn(usize) -> String,
+    fallback_arm: &str,
+) -> String {
+    let fields: Vec<String> = (0..field_count).map(|i| format!("f{i}: int")).collect();
+    let values: Vec<String> = (0..field_count).map(|i| format!("f{i}: {i}")).collect();
+    let patterns: Vec<String> = (0..field_count).map(pattern).collect();
+    format!(
+        "struct Wide {{ {} }}\n\nfn test() -> int {{\n  let w = Wide {{ {} }}\n  match w {{\n    Wide {{ {} }} => 1,\n{fallback_arm}  }}\n}}\n",
+        fields.join(", "),
+        values.join(", "),
+        patterns.join(", "),
+    )
+}
+
+#[test]
+fn wide_struct_pattern_that_binds_every_field_is_checked() {
+    infer(&wide_struct_source(4000, |i| format!("f{i}: _"), "")).assert_no_errors();
+}
+
+#[test]
+fn wide_struct_pattern_with_a_literal_in_every_field_is_checked() {
+    infer(&wide_struct_source(
+        4000,
+        |i| format!("f{i}: {i}"),
+        "    _ => 2,\n",
+    ))
+    .assert_no_errors();
+}
+
+#[test]
+fn redundant_arm_after_enum_in_second_tuple_column() {
+    let result = infer(
+        r#"
+enum Op { A, B, C }
+
+fn test(flag: bool, op: Op) -> int {
+  match (flag, op) {
+    (_, Op.A) => 1,
+    (true, Op.B) if flag => 2,
+    (_, Op.B) => 3,
+    (_, Op.C) => 4,
+    (false, Op.B) => 5,
+  }
+}
+"#,
+    );
+    let redundant: Vec<String> = result
+        .errors
+        .iter()
+        .filter(|error| error.code_str() == Some("infer.redundant_arm"))
+        .map(|error| format!("{error:?}"))
+        .collect();
+    assert_eq!(redundant.len(), 1, "{:?}", result.errors);
+    assert!(
+        redundant[0].contains("arm #5 is unreachable"),
+        "{redundant:?}"
+    );
+}
+
+fn assert_incomplete_match_reported(statement: &str) {
+    let source = format!(
+        "struct S {{ a: int, f: fn() -> int }}\n\nfn test(o: Option<int>) {{\n  let mut x = 0\n  let mut ys = [1, 2]\n  let mut t = S {{ a: 1, f: || 1 }}\n  {statement}\n  let _ = (x, ys, t)\n}}\n"
+    );
+    infer(&source).assert_infer_code("non_exhaustive");
+}
+
+#[test]
+fn incomplete_match_in_assigned_value() {
+    assert_incomplete_match_reported("x = match o { Some(v) => v }");
+}
+
+#[test]
+fn incomplete_match_in_compound_assigned_value() {
+    assert_incomplete_match_reported("x += match o { Some(v) => v }");
+}
+
+#[test]
+fn incomplete_match_in_value_assigned_to_field() {
+    assert_incomplete_match_reported("t.a = match o { Some(v) => v }");
+}
+
+#[test]
+fn incomplete_match_in_value_assigned_to_index() {
+    assert_incomplete_match_reported("ys[0] = match o { Some(v) => v }");
+}
+
+#[test]
+fn incomplete_match_in_assignment_target_index() {
+    assert_incomplete_match_reported("ys[(|| match o { Some(v) => v })()] = 5");
+}
+
+#[test]
+fn incomplete_match_in_struct_field_value() {
+    assert_incomplete_match_reported("let _ = S { a: 1, f: || match o { Some(v) => v } }");
+}
+
+#[test]
+fn incomplete_match_in_format_string_part() {
+    assert_incomplete_match_reported("let _ = f\"{(|| match o { Some(v) => v })()}\"");
+}
+
+#[test]
+fn incomplete_match_in_slice_element() {
+    assert_incomplete_match_reported("let _ = [(|| match o { Some(v) => v })()]");
+}
+
+#[test]
+fn incomplete_match_in_struct_spread() {
+    assert_incomplete_match_reported("let _ = S { a: 2, ..(|| match o { Some(_) => t })() }");
 }

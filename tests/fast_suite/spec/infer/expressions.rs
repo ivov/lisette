@@ -3766,3 +3766,54 @@ fn float32_constant_just_below_overflow_accepted() {
     infer("{ let x: float32 = 3.4028235677973367e38; x }")
         .assert_infer_code("float_literal_overflow");
 }
+
+#[test]
+#[ignore = "scaling benchmark; run alone with --ignored --nocapture"]
+fn struct_literal_check_scales_with_field_count() {
+    use std::time::{Duration, Instant};
+    fn measure(count: usize) -> Duration {
+        let fields: Vec<String> = (0..count).map(|i| format!("f{i}: int")).collect();
+        let values: Vec<String> = (0..count).map(|i| format!("f{i}: {i}")).collect();
+        let source = format!(
+            "struct Wide {{ {} }}\nfn main() {{\n  let w = Wide {{ {} }}\n  let _ = w\n}}\n",
+            fields.join(", "),
+            values.join(", "),
+        );
+        let start = Instant::now();
+        let errors = checker_errors(&source, &[]);
+        assert!(errors.is_empty(), "{errors:?}");
+        start.elapsed()
+    }
+    let _warmup = measure(100);
+    let small = (0..3).map(|_| measure(2000)).min().unwrap();
+    let large = (0..3).map(|_| measure(8000)).min().unwrap();
+    eprintln!("2000 fields: {small:?}; 8000 fields: {large:?}");
+    assert!(
+        large < small * 6,
+        "struct literal check no longer scales approximately linearly"
+    );
+}
+
+#[test]
+fn literal_at_start_of_operator_chain_adapts_to_named_operand() {
+    infer(
+        "import \"go:encoding/json\"\n\nfn test(n: json.Number) -> json.Number { \"2\" + n + n }",
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn full_range_is_not_an_expression() {
+    let errors = checker_errors("fn main() {\n  let r = ..\n  let _ = r\n}\n", &[]);
+    assert!(
+        has_code(&errors, "infer.range_full_not_expression"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn int_divided_by_alias_of_narrower_type_is_rejected() {
+    let source = "type Small = int8\n\nfn main() {\n  let n: int = 7\n  let c: Small = 2\n  let _ = n / c\n}\n";
+    let errors = checker_errors(source, &[]);
+    assert!(has_code(&errors, "infer.type_mismatch"), "{errors:?}");
+}

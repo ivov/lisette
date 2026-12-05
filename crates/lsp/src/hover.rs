@@ -30,7 +30,7 @@ pub(crate) fn resolve_declaration_hover(
         let definition = snapshot.definitions().get(qualified.as_str())?;
         let ty = definition
             .instantiate_alias_target(&[], false)
-            .unwrap_or_else(|| definition.ty.clone());
+            .unwrap_or_else(|| definition.ty.body.clone());
         Some((ty, name_span))
     };
 
@@ -118,7 +118,7 @@ fn resolve_constructor_name_hover(
         let definition = snapshot.definitions().get(qualified.as_str())?;
         let simple_offset = span.byte_offset + dot_pos as u32 + 1;
         let simple_span = Span::new(span.file_id, simple_offset, simple.len() as u32);
-        return Some((definition.ty.clone(), simple_span));
+        return Some((definition.ty.body.clone(), simple_span));
     }
 
     let first = &name[..dot_pos];
@@ -135,7 +135,7 @@ fn lookup_type_by_name(name: &str, file: &File, snapshot: &AnalysisSnapshot) -> 
     ];
     for qualified in &candidates {
         if let Some(def) = snapshot.definitions().get(qualified.as_str()) {
-            return Some(def.ty.clone());
+            return Some(def.ty.body.clone());
         }
     }
     for import in file.imports() {
@@ -144,7 +144,7 @@ fn lookup_type_by_name(name: &str, file: &File, snapshot: &AnalysisSnapshot) -> 
         }
         let qualified = format!("{}.{}", import.name, name);
         if let Some(def) = snapshot.definitions().get(qualified.as_str()) {
-            return Some(def.ty.clone());
+            return Some(def.ty.body.clone());
         }
     }
     None
@@ -155,7 +155,7 @@ pub(crate) fn get_hover_type_and_span(
     snapshot: &AnalysisSnapshot,
     expression: &Expression,
     offset: u32,
-) -> (Type, Span) {
+) -> Option<(Type, Span)> {
     fn get_binding_type(
         snapshot: &AnalysisSnapshot,
         binding: &Binding,
@@ -167,14 +167,14 @@ pub(crate) fn get_hover_type_and_span(
     match expression {
         Expression::Let { binding, .. } | Expression::For { binding, .. } => {
             if let Some(result) = get_binding_type(snapshot, binding, offset) {
-                return result;
+                return Some(result);
             }
         }
 
         Expression::Function { params, .. } | Expression::Lambda { params, .. } => {
             for param in params {
                 if let Some(result) = get_binding_type(snapshot, param, offset) {
-                    return result;
+                    return Some(result);
                 }
             }
         }
@@ -184,7 +184,7 @@ pub(crate) fn get_hover_type_and_span(
                 if let Some(result) =
                     get_pattern_element_type(snapshot, &arm.pattern, &subject.get_type(), offset)
                 {
-                    return result;
+                    return Some(result);
                 }
             }
         }
@@ -196,10 +196,10 @@ pub(crate) fn get_hover_type_and_span(
                 if let Some(result) =
                     get_pattern_element_type(snapshot, pattern, &scrutinee.get_type(), offset)
                 {
-                    return result;
+                    return Some(result);
                 }
                 let ty = pattern.get_type().unwrap_or_else(|| scrutinee.get_type());
-                return (ty, pattern.get_span());
+                return Some((ty, pattern.get_span()));
             }
         }
 
@@ -210,10 +210,10 @@ pub(crate) fn get_hover_type_and_span(
                 if let Some(result) =
                     get_pattern_element_type(snapshot, pattern, &scrutinee.get_type(), offset)
                 {
-                    return result;
+                    return Some(result);
                 }
                 let ty = pattern.get_type().unwrap_or_else(|| scrutinee.get_type());
-                return (ty, pattern.get_span());
+                return Some((ty, pattern.get_span()));
             }
         }
 
@@ -224,20 +224,22 @@ pub(crate) fn get_hover_type_and_span(
                 .iter()
                 .find(|fa| offset_in_span(offset, &fa.name_span))
             {
-                return (fa.value.get_type(), fa.name_span);
+                return Some((fa.value.get_type(), fa.name_span));
             }
         }
 
         Expression::Struct { fields, .. } => {
             if let Some(field) = fields.iter().find(|f| offset_in_span(offset, &f.name_span)) {
-                return (field.ty.clone(), field.name_span);
+                return Some((field.ty.clone(), field.name_span));
             }
         }
 
         _ => {}
     }
 
-    (expression.get_type(), expression.get_span())
+    expression
+        .value_type()
+        .map(|ty| (ty, expression.get_span()))
 }
 
 /// Extract the doc comment from an AST expression at a given offset.
@@ -289,7 +291,7 @@ fn resolve_dot_access_doc(
     file: &File,
     snapshot: &AnalysisSnapshot,
 ) -> Option<String> {
-    if let Some(type_id) = type_name(&expression.get_type(), snapshot) {
+    if let Some(type_id) = type_name(&expression.get_type()) {
         let qualified = format!("{}.{}", type_id, member);
         if let Some(def) = snapshot.definitions().get(qualified.as_str())
             && let Some(doc) = &def.doc
@@ -299,7 +301,7 @@ fn resolve_dot_access_doc(
     }
 
     let root = get_root_expression(expression);
-    let alias = match root.unwrap_parens() {
+    let alias = match root {
         Expression::Identifier {
             value, resolution, ..
         } if !matches!(resolution, IdentifierResolution::Binding(_)) => value.as_str(),
@@ -364,7 +366,7 @@ pub(crate) fn get_hover_doc(
             ty,
             ..
         } => {
-            let type_id = type_name(ty, snapshot)?;
+            let type_id = type_name(ty)?;
 
             if let Some(fa) = field_assignments
                 .iter()

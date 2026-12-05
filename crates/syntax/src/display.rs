@@ -5,7 +5,7 @@ use crate::ast::Annotation;
 use crate::program::is_internal_package_id;
 use crate::program::{go_import_default_name, is_go_import, strip_go_prefix};
 use crate::types::SimpleKind;
-use crate::types::{Symbol, Type};
+use crate::types::{Symbol, Type, TypeKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Qualifier {
@@ -46,8 +46,21 @@ impl Type {
     }
 
     fn stringify_body(&self, qualifier: Qualifier) -> String {
-        match self {
-            Type::Nominal {
+        if let Some(spelling) = self.spelling() {
+            let name = qualified_name(&spelling.alias, qualifier);
+            if spelling.args.is_empty() {
+                return name.into_owned();
+            }
+            let args = spelling
+                .args
+                .iter()
+                .map(|argument| argument.stringify_as(qualifier))
+                .collect::<Vec<_>>()
+                .join(", ");
+            return format!("{name}<{args}>");
+        }
+        match self.kind() {
+            TypeKind::Nominal {
                 id, params: args, ..
             } => {
                 let args_formatted = args
@@ -85,16 +98,14 @@ impl Type {
                 format!("{}<{}>", name, args_formatted)
             }
 
-            Type::Var { id, hint } => match hint {
+            TypeKind::Var { id, hint } => match hint {
                 Some(name) => format!("?{}", name),
                 None => format!("?{}", id.index()),
             },
 
-            Type::Uninferred => "?uninferred".to_string(),
+            TypeKind::Uninferred => "?uninferred".to_string(),
 
-            Type::Ignored => "?ignored".to_string(),
-
-            Type::Function(f) => {
+            TypeKind::Function(f) => {
                 let args_formatted = f
                     .params
                     .iter()
@@ -107,15 +118,11 @@ impl Type {
                 format!("fn ({}) -> {}", args_formatted, ret_formatted)
             }
 
-            Type::Forall { .. } => {
-                unreachable!("Forall types are always instantiated before display")
-            }
+            TypeKind::Parameter(name) => name.to_string(),
 
-            Type::Parameter(name) => name.to_string(),
+            TypeKind::Never => "Never".to_string(),
 
-            Type::Never => "Never".to_string(),
-
-            Type::Tuple(elements) => {
+            TypeKind::Tuple(elements) => {
                 let formatted = elements
                     .iter()
                     .map(|e| e.stringify_as(qualifier))
@@ -124,29 +131,31 @@ impl Type {
                 format!("({})", formatted)
             }
 
-            Type::Array { length, element } => {
+            TypeKind::Array { length, element } => {
                 format!("Array<{}, {}>", element.stringify_as(qualifier), length)
             }
 
-            Type::Error => "<error>".to_string(),
+            TypeKind::Error(_) => "<error>".to_string(),
 
-            Type::ImportNamespace(package_id) if package_id.as_str() == crate::ENTRY_PACKAGE_ID => {
+            TypeKind::ImportNamespace(package_id)
+                if package_id.as_str() == crate::ENTRY_PACKAGE_ID =>
+            {
                 crate::ROOT_IMPORT.to_string()
             }
 
-            Type::ImportNamespace(package_id) => {
+            TypeKind::ImportNamespace(package_id) => {
                 let path = strip_go_prefix(package_id).unwrap_or(package_id);
                 path.rsplit('/').next().unwrap_or(package_id).to_string()
             }
 
-            Type::ReceiverPlaceholder => "self".to_string(),
+            TypeKind::ReceiverPlaceholder => "self".to_string(),
 
-            Type::Simple(kind) => match kind {
+            TypeKind::Simple(kind) => match kind {
                 SimpleKind::Unit => "()".to_string(),
                 _ => kind.leaf_name().to_string(),
             },
 
-            Type::Compound { kind, args, .. } => {
+            TypeKind::Compound { kind, args, .. } => {
                 let args_formatted = args
                     .iter()
                     .map(|a| a.stringify_as(qualifier))

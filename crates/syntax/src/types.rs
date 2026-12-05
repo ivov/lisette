@@ -207,82 +207,25 @@ impl IterableKind {
         if let Some(range) = RangeKind::of(ty) {
             return Some(Self::Range(range));
         }
-        Some(match ty {
-            Type::Simple(SimpleKind::String) => Self::String,
-            Type::Array { .. } => Self::Array,
-            Type::Compound { kind, .. } => match kind {
+        Some(match ty.kind() {
+            TypeKind::Simple(SimpleKind::String) => Self::String,
+            TypeKind::Array { .. } => Self::Array,
+            TypeKind::Compound { kind, .. } => match kind {
                 CompoundKind::Slice => Self::Slice,
                 CompoundKind::EnumeratedSlice => Self::EnumeratedSlice,
                 CompoundKind::Channel | CompoundKind::Receiver => Self::Channel,
                 CompoundKind::Map => Self::Map,
                 _ => Self::NotIterable,
             },
-            Type::Simple(_) | Type::Nominal { .. } | Type::ImportNamespace(_) => Self::NotIterable,
+            TypeKind::Simple(_) | TypeKind::Nominal { .. } | TypeKind::ImportNamespace(_) => {
+                Self::NotIterable
+            }
             _ => return None,
         })
     }
 
     pub fn yields_key_value(self) -> bool {
         matches!(self, Self::Map | Self::EnumeratedSlice | Self::Seq2)
-    }
-}
-
-pub fn peel_to_range_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let peeled = peel_alias(ty, lookup);
-    RangeKind::of(&peeled).is_some().then_some(peeled)
-}
-
-/// A `Ref` stays a `Ref`: a predicate calls `pointee` to look behind it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct AliasPeeled(Type);
-
-pub fn peel_alias_view<'d, F>(ty: &Type, lookup: F) -> AliasPeeled
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    AliasPeeled(peel_alias(ty, lookup))
-}
-
-impl AliasPeeled {
-    pub fn ty(&self) -> &Type {
-        &self.0
-    }
-
-    pub fn into_type(self) -> Type {
-        self.0
-    }
-
-    pub fn compound_kind(&self) -> Option<CompoundKind> {
-        self.0.as_compound().map(|(kind, _)| kind)
-    }
-
-    pub fn simple_kind(&self) -> Option<SimpleKind> {
-        self.0.as_simple()
-    }
-
-    pub fn is_simple(&self, kind: SimpleKind) -> bool {
-        self.simple_kind() == Some(kind)
-    }
-
-    pub fn is_array(&self) -> bool {
-        matches!(self.0, Type::Array { .. })
-    }
-
-    pub fn range_kind(&self) -> Option<RangeKind> {
-        RangeKind::of(&self.0)
-    }
-
-    pub fn pointee<'d, F>(&self, lookup: F) -> Option<AliasPeeled>
-    where
-        F: Fn(&str) -> Option<&'d Definition>,
-    {
-        match self.0.as_compound()? {
-            (CompoundKind::Ref, [inner]) => Some(peel_alias_view(inner, lookup)),
-            _ => None,
-        }
     }
 }
 
@@ -317,10 +260,6 @@ impl SubstitutionMap {
         }
         self.0.push((name, ty));
         None
-    }
-
-    fn keys(&self) -> impl Iterator<Item = &EcoString> {
-        self.0.iter().map(|(name, _)| name)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&EcoString, &Type)> {
@@ -375,25 +314,35 @@ pub fn type_args_match_params<'a>(
         && args
             .iter()
             .zip(params)
-            .all(|(arg, param)| matches!(arg, Type::Parameter(name) if name == param))
+            .all(|(arg, param)| matches!(arg.kind(), TypeKind::Parameter(name) if name == param))
 }
 
 pub fn substitute(ty: &Type, map: &SubstitutionMap) -> Type {
     if map.is_empty() {
         return ty.clone();
     }
-    match ty {
-        Type::Parameter(name) => map.get(name).cloned().unwrap_or_else(|| ty.clone()),
-        Type::Nominal {
+    if let TypeKind::Parameter(name) = ty.kind() {
+        return map.get(name).cloned().unwrap_or_else(|| ty.clone());
+    }
+    ty.carry_spelling(substitute_structure(ty, map), |argument| {
+        substitute(argument, map)
+    })
+}
+
+fn substitute_structure(ty: &Type, map: &SubstitutionMap) -> Type {
+    match ty.kind() {
+        TypeKind::Parameter(_) => ty.clone(),
+        TypeKind::Nominal {
             id,
             params,
             writable,
-        } => Type::Nominal {
+        } => TypeKind::Nominal {
             id: id.clone(),
             params: params.iter().map(|p| substitute(p, map)).collect(),
             writable: *writable,
-        },
-        Type::Function(f) => f.rebuild(
+        }
+        .into(),
+        TypeKind::Function(f) => f.rebuild(
             f.params
                 .iter()
                 .map(|param| param.with_type(substitute(&param.ty, map)))
@@ -408,30 +357,16 @@ pub fn substitute(ty: &Type, map: &SubstitutionMap) -> Type {
                 .collect(),
             Box::new(substitute(&f.return_type, map)),
         ),
-        Type::Var { .. } | Type::Uninferred | Type::Ignored | Type::Error => ty.clone(),
-        Type::Forall { vars, body } => {
-            let has_overlap = map.keys().any(|k| vars.contains(k));
-            let substituted_body = if has_overlap {
-                let filtered_map: SubstitutionMap = map
-                    .iter()
-                    .filter(|(k, _)| !vars.contains(*k))
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                substitute(body, &filtered_map)
-            } else {
-                substitute(body, map)
-            };
-            Type::Forall {
-                vars: vars.clone(),
-                body: Box::new(substituted_body),
-            }
+        TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::Error(_) => ty.clone(),
+        TypeKind::Tuple(elements) => {
+            Type::tuple(elements.iter().map(|e| substitute(e, map)).collect())
         }
-        Type::Tuple(elements) => Type::Tuple(elements.iter().map(|e| substitute(e, map)).collect()),
-        Type::Array { length, element } => Type::Array {
+        TypeKind::Array { length, element } => TypeKind::Array {
             length: *length,
             element: Box::new(substitute(element, map)),
-        },
-        Type::Compound {
+        }
+        .into(),
+        TypeKind::Compound {
             kind,
             args,
             writable,
@@ -440,9 +375,10 @@ pub fn substitute(ty: &Type, map: &SubstitutionMap) -> Type {
             args.iter().map(|a| substitute(a, map)).collect(),
             *writable,
         ),
-        Type::Simple(_) | Type::Never | Type::ImportNamespace(_) | Type::ReceiverPlaceholder => {
-            ty.clone()
-        }
+        TypeKind::Simple(_)
+        | TypeKind::Never
+        | TypeKind::ImportNamespace(_)
+        | TypeKind::ReceiverPlaceholder => ty.clone(),
     }
 }
 
@@ -509,7 +445,7 @@ impl FunctionType {
         if !stripped.params.is_empty() {
             stripped.remove_receiver();
         }
-        Type::Function(Arc::new(stripped))
+        TypeKind::Function(Arc::new(stripped)).into()
     }
 
     pub fn rebuild(
@@ -543,14 +479,211 @@ impl fmt::Debug for TypeVarId {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ErrorReported(());
+
+impl ErrorReported {
+    #[doc(hidden)]
+    pub fn unchecked() -> Self {
+        Self(())
+    }
+}
+
 #[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Type {
+pub struct Type {
+    kind: TypeKind,
+    spelling: Option<Arc<Spelling>>,
+}
+
+const RUNE_ALIAS: &str = "prelude.rune";
+
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Spelling {
+    pub alias: Symbol,
+    pub args: TypeList,
+}
+
+impl Type {
+    pub fn kind(&self) -> &TypeKind {
+        &self.kind
+    }
+
+    pub fn into_kind(self) -> TypeKind {
+        self.kind
+    }
+
+    pub fn kind_mut(&mut self) -> &mut TypeKind {
+        self.spelling = None;
+        &mut self.kind
+    }
+
+    pub fn spelling(&self) -> Option<&Spelling> {
+        self.spelling.as_deref()
+    }
+
+    pub fn spelled(kind: TypeKind, spelling: Spelling) -> Self {
+        Self {
+            kind,
+            spelling: Some(Arc::new(spelling)),
+        }
+    }
+
+    pub fn same_spelling_as(&self, other: &Type) -> bool {
+        self == other && self.spellings_match(other)
+    }
+
+    fn spellings_match(&self, other: &Type) -> bool {
+        match (self.spelling(), other.spelling()) {
+            (Some(left), Some(right)) => {
+                left.alias == right.alias
+                    && left.args.len() == right.args.len()
+                    && left
+                        .args
+                        .iter()
+                        .zip(right.args.iter())
+                        .all(|(left, right)| left.same_spelling_as(right))
+            }
+            (None, None) => self
+                .children()
+                .zip(other.children())
+                .all(|(left, right)| left.spellings_match(right)),
+            (Some(_), None) | (None, Some(_)) => false,
+        }
+    }
+
+    pub fn written_alias(&self) -> Option<Type> {
+        let spelling = self.spelling()?;
+        Some(
+            TypeKind::Nominal {
+                id: spelling.alias.clone(),
+                params: spelling.args.clone(),
+                writable: self.is_writable(),
+            }
+            .into(),
+        )
+    }
+
+    pub fn without_spelling(&self) -> Type {
+        self.kind.clone().into()
+    }
+
+    pub fn carry_spelling(&self, target: Type, map: impl FnMut(&Type) -> Type) -> Type {
+        match &self.spelling {
+            None => target,
+            Some(_) => self.rebuilt(target.kind, map),
+        }
+    }
+
+    pub fn edit_kind_keeping_spelling(mut self, edit: impl FnOnce(&mut TypeKind)) -> Type {
+        edit(&mut self.kind);
+        self
+    }
+
+    fn rebuilt(&self, kind: TypeKind, mut map: impl FnMut(&Type) -> Type) -> Type {
+        let spelling = self.spelling.as_ref().map(|spelling| {
+            Arc::new(Spelling {
+                alias: spelling.alias.clone(),
+                args: spelling.args.iter().map(&mut map).collect(),
+            })
+        });
+        Type { kind, spelling }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct TypeScheme {
+    pub vars: Vec<EcoString>,
+    pub body: Type,
+}
+
+impl TypeScheme {
+    pub fn mono(body: Type) -> Self {
+        Self {
+            vars: Vec::new(),
+            body,
+        }
+    }
+
+    pub fn is_generic(&self) -> bool {
+        !self.vars.is_empty()
+    }
+
+    pub fn equals_receiver_vars(
+        &self,
+        owner_id: &str,
+        arity: usize,
+        peel: impl Fn(&Type) -> Type,
+    ) -> Option<Vec<EcoString>> {
+        if !self.body.is_equals_signature(&peel) || self.vars.len() != arity {
+            return None;
+        }
+        let TypeKind::Function(f) = self.body.kind() else {
+            return None;
+        };
+        let TypeKind::Nominal { id, params, .. } = peel(&f.params[0].ty).into_kind() else {
+            return None;
+        };
+        if id.as_str() != owner_id || params.len() != arity {
+            return None;
+        }
+        let mut vars = Vec::with_capacity(arity);
+        for param in params.iter().cloned() {
+            let TypeKind::Parameter(name) = param.into_kind() else {
+                return None;
+            };
+            if vars.contains(&name) {
+                return None;
+            }
+            vars.push(name);
+        }
+        if !self.vars.iter().all(|v| vars.contains(v)) {
+            return None;
+        }
+        Some(vars)
+    }
+}
+
+impl From<TypeKind> for Type {
+    fn from(kind: TypeKind) -> Self {
+        Self {
+            kind,
+            spelling: None,
+        }
+    }
+}
+
+impl PartialEq for Type {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind
+    }
+}
+
+impl Eq for Type {}
+
+impl Hash for Type {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.kind.hash(state);
+    }
+}
+
+impl fmt::Debug for Type {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        self.kind.fmt(f)
+    }
+}
+
+#[derive(Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum TypeKind {
     Simple(SimpleKind),
 
     Compound {
         kind: CompoundKind,
-        args: Vec<Type>,
+        args: TypeList,
         /// Write permission through this reference. Only `Slice`, `Map`,
         /// and `Ref` can carry it.
         writable: bool,
@@ -558,7 +691,7 @@ pub enum Type {
 
     Nominal {
         id: Symbol,
-        params: Vec<Type>,
+        params: TypeList,
         writable: bool,
     },
 
@@ -580,14 +713,6 @@ pub enum Type {
     /// Placeholder on syntax that has not entered type inference yet.
     Uninferred,
 
-    /// Expected type for an expression whose value is intentionally discarded.
-    Ignored,
-
-    Forall {
-        vars: Vec<EcoString>,
-        body: Box<Type>,
-    },
-
     Parameter(EcoString),
 
     Never,
@@ -603,13 +728,81 @@ pub enum Type {
 
     /// Poison type returned after an error has been reported.
     /// Unifies with everything silently, preventing cascading diagnostics.
-    Error,
+    Error(ErrorReported),
 
     /// Sentinel occupying the receiver slot of an interface method type.
     /// Unifies silently so an implementing type's receiver does not conflict
     /// with the abstract method shape. Previously encoded as
     /// `Constructor { id: "**nominal.__receiver__" }`.
     ReceiverPlaceholder,
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
+pub struct TypeList(Option<Arc<[Type]>>);
+
+impl TypeList {
+    pub const fn new() -> Self {
+        Self(None)
+    }
+
+    pub fn as_slice(&self) -> &[Type] {
+        self.0.as_deref().unwrap_or_default()
+    }
+}
+
+impl Deref for TypeList {
+    type Target = [Type];
+
+    fn deref(&self) -> &[Type] {
+        self.as_slice()
+    }
+}
+
+impl fmt::Debug for TypeList {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        self.as_slice().fmt(f)
+    }
+}
+
+impl From<Vec<Type>> for TypeList {
+    fn from(items: Vec<Type>) -> Self {
+        Self((!items.is_empty()).then(|| Arc::from(items)))
+    }
+}
+
+impl From<&[Type]> for TypeList {
+    fn from(items: &[Type]) -> Self {
+        Self((!items.is_empty()).then(|| Arc::from(items)))
+    }
+}
+
+impl FromIterator<Type> for TypeList {
+    fn from_iter<I: IntoIterator<Item = Type>>(iter: I) -> Self {
+        Self::from(iter.into_iter().collect::<Vec<_>>())
+    }
+}
+
+impl<'a> IntoIterator for &'a TypeList {
+    type Item = &'a Type;
+    type IntoIter = slice::Iter<'a, Type>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_slice().iter()
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for TypeList {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.as_slice().serialize(serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for TypeList {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Vec::<Type>::deserialize(deserializer).map(Self::from)
+    }
 }
 
 struct TypePlaceholder(&'static str);
@@ -620,10 +813,10 @@ impl fmt::Debug for TypePlaceholder {
     }
 }
 
-impl fmt::Debug for Type {
+impl fmt::Debug for TypeKind {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
-            Type::Nominal {
+            TypeKind::Nominal {
                 id,
                 params,
                 writable,
@@ -635,14 +828,14 @@ impl fmt::Debug for Type {
                 }
                 s.finish()
             }
-            Type::Function(f_ty) => {
+            TypeKind::Function(f_ty) => {
                 let mut s = f.debug_struct("Function");
                 s.field("params", &f_ty.params)
                     .field("bounds", &f_ty.bounds)
                     .field("return_type", &f_ty.return_type)
                     .finish()
             }
-            Type::Var { id, hint } => {
+            TypeKind::Var { id, hint } => {
                 let mut s = f.debug_struct("Var");
                 s.field("id", id);
                 if let Some(h) = hint {
@@ -650,34 +843,25 @@ impl fmt::Debug for Type {
                 }
                 s.finish()
             }
-            Type::Uninferred => f
+            TypeKind::Uninferred => f
                 .debug_struct("Var")
                 .field("id", &TypePlaceholder("uninferred"))
                 .finish(),
-            Type::Ignored => f
-                .debug_struct("Var")
-                .field("id", &TypePlaceholder("ignored"))
-                .finish(),
-            Type::Forall { vars, body } => f
-                .debug_struct("Forall")
-                .field("vars", vars)
-                .field("body", body)
-                .finish(),
-            Type::Parameter(name) => f.debug_tuple("Parameter").field(name).finish(),
-            Type::Never => write!(f, "Never"),
-            Type::Tuple(elements) => f.debug_tuple("Tuple").field(elements).finish(),
-            Type::Array { length, element } => f
+            TypeKind::Parameter(name) => f.debug_tuple("Parameter").field(name).finish(),
+            TypeKind::Never => write!(f, "Never"),
+            TypeKind::Tuple(elements) => f.debug_tuple("Tuple").field(elements).finish(),
+            TypeKind::Array { length, element } => f
                 .debug_struct("Array")
                 .field("length", length)
                 .field("element", element)
                 .finish(),
-            Type::Error => write!(f, "Error"),
-            Type::ImportNamespace(package_id) => {
+            TypeKind::Error(_) => write!(f, "Error"),
+            TypeKind::ImportNamespace(package_id) => {
                 f.debug_tuple("ImportNamespace").field(package_id).finish()
             }
-            Type::ReceiverPlaceholder => write!(f, "ReceiverPlaceholder"),
-            Type::Simple(kind) => f.debug_tuple("Simple").field(kind).finish(),
-            Type::Compound {
+            TypeKind::ReceiverPlaceholder => write!(f, "ReceiverPlaceholder"),
+            TypeKind::Simple(kind) => f.debug_tuple("Simple").field(kind).finish(),
+            TypeKind::Compound {
                 kind,
                 args,
                 writable,
@@ -693,59 +877,48 @@ impl fmt::Debug for Type {
     }
 }
 
-impl PartialEq for Type {
+impl PartialEq for TypeKind {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (
-                Type::Nominal {
+                TypeKind::Nominal {
                     id: id1,
                     params: params1,
                     writable: w1,
                 },
-                Type::Nominal {
+                TypeKind::Nominal {
                     id: id2,
                     params: params2,
                     writable: w2,
                 },
             ) => id1 == id2 && params1 == params2 && w1 == w2,
-            (Type::Function(f1), Type::Function(f2)) => f1 == f2,
-            (Type::Var { id: id1, .. }, Type::Var { id: id2, .. }) => id1 == id2,
-            (Type::Uninferred, Type::Uninferred)
-            | (Type::Ignored, Type::Ignored)
-            | (Type::Error, Type::Error) => true,
+            (TypeKind::Function(f1), TypeKind::Function(f2)) => f1 == f2,
+            (TypeKind::Var { id: id1, .. }, TypeKind::Var { id: id2, .. }) => id1 == id2,
+            (TypeKind::Uninferred, TypeKind::Uninferred)
+            | (TypeKind::Error(_), TypeKind::Error(_)) => true,
+            (TypeKind::Parameter(name1), TypeKind::Parameter(name2)) => name1 == name2,
+            (TypeKind::Never, TypeKind::Never) => true,
+            (TypeKind::Tuple(elems1), TypeKind::Tuple(elems2)) => elems1 == elems2,
             (
-                Type::Forall {
-                    vars: vars1,
-                    body: body1,
-                },
-                Type::Forall {
-                    vars: vars2,
-                    body: body2,
-                },
-            ) => vars1 == vars2 && body1 == body2,
-            (Type::Parameter(name1), Type::Parameter(name2)) => name1 == name2,
-            (Type::Never, Type::Never) => true,
-            (Type::Tuple(elems1), Type::Tuple(elems2)) => elems1 == elems2,
-            (
-                Type::Array {
+                TypeKind::Array {
                     length: length1,
                     element: element1,
                 },
-                Type::Array {
+                TypeKind::Array {
                     length: length2,
                     element: element2,
                 },
             ) => length1 == length2 && element1 == element2,
-            (Type::ImportNamespace(m1), Type::ImportNamespace(m2)) => m1 == m2,
-            (Type::ReceiverPlaceholder, Type::ReceiverPlaceholder) => true,
-            (Type::Simple(k1), Type::Simple(k2)) => k1 == k2,
+            (TypeKind::ImportNamespace(m1), TypeKind::ImportNamespace(m2)) => m1 == m2,
+            (TypeKind::ReceiverPlaceholder, TypeKind::ReceiverPlaceholder) => true,
+            (TypeKind::Simple(k1), TypeKind::Simple(k2)) => k1 == k2,
             (
-                Type::Compound {
+                TypeKind::Compound {
                     kind: k1,
                     args: a1,
                     writable: w1,
                 },
-                Type::Compound {
+                TypeKind::Compound {
                     kind: k2,
                     args: a2,
                     writable: w2,
@@ -756,14 +929,14 @@ impl PartialEq for Type {
     }
 }
 
-impl Eq for Type {}
+impl Eq for TypeKind {}
 
-impl Hash for Type {
+impl Hash for TypeKind {
     fn hash<H: Hasher>(&self, state: &mut H) {
         mem::discriminant(self).hash(state);
         match self {
-            Type::Simple(kind) => kind.hash(state),
-            Type::Compound {
+            TypeKind::Simple(kind) => kind.hash(state),
+            TypeKind::Compound {
                 kind,
                 args,
                 writable,
@@ -772,7 +945,7 @@ impl Hash for Type {
                 args.hash(state);
                 writable.hash(state);
             }
-            Type::Nominal {
+            TypeKind::Nominal {
                 id,
                 params,
                 writable,
@@ -781,8 +954,8 @@ impl Hash for Type {
                 params.hash(state);
                 writable.hash(state);
             }
-            Type::ImportNamespace(package_id) => package_id.hash(state),
-            Type::Function(function) => {
+            TypeKind::ImportNamespace(package_id) => package_id.hash(state),
+            TypeKind::Function(function) => {
                 function.params.len().hash(state);
                 for parameter in &function.params {
                     parameter.ty.hash(state);
@@ -795,29 +968,40 @@ impl Hash for Type {
                 }
                 function.return_type.hash(state);
             }
-            Type::Var { id, .. } => id.hash(state),
-            Type::Forall { vars, body } => {
-                vars.hash(state);
-                body.hash(state);
-            }
-            Type::Parameter(name) => name.hash(state),
-            Type::Tuple(elements) => elements.hash(state),
-            Type::Array { length, element } => {
+            TypeKind::Var { id, .. } => id.hash(state),
+            TypeKind::Parameter(name) => name.hash(state),
+            TypeKind::Tuple(elements) => elements.hash(state),
+            TypeKind::Array { length, element } => {
                 length.hash(state);
                 element.hash(state);
             }
-            Type::Uninferred
-            | Type::Ignored
-            | Type::Never
-            | Type::Error
-            | Type::ReceiverPlaceholder => {}
+            TypeKind::Uninferred
+            | TypeKind::Never
+            | TypeKind::Error(_)
+            | TypeKind::ReceiverPlaceholder => {}
         }
     }
 }
 
 impl Type {
-    fn simple(kind: SimpleKind) -> Type {
-        Self::Simple(kind)
+    pub fn simple(kind: SimpleKind) -> Type {
+        TypeKind::Simple(kind).into()
+    }
+
+    pub fn never() -> Type {
+        TypeKind::Never.into()
+    }
+
+    pub fn error(reported: ErrorReported) -> Type {
+        TypeKind::Error(reported).into()
+    }
+
+    pub fn parameter(name: EcoString) -> Type {
+        TypeKind::Parameter(name).into()
+    }
+
+    pub fn tuple(elements: Vec<Type>) -> Type {
+        TypeKind::Tuple(elements).into()
     }
 
     pub fn compound(kind: CompoundKind, args: Vec<Type>) -> Type {
@@ -837,31 +1021,32 @@ impl Type {
         } else {
             args
         };
-        Self::Compound {
+        TypeKind::Compound {
             kind,
-            args,
+            args: args.into(),
             writable,
         }
+        .into()
     }
 
     /// Whether a write permission appears anywhere in this type.
     pub fn contains_write_permission(&self) -> bool {
-        match self {
-            Type::Compound { args, writable, .. } => {
+        match self.kind() {
+            TypeKind::Compound { args, writable, .. } => {
                 *writable || args.iter().any(Type::contains_write_permission)
             }
-            Type::Nominal {
+            TypeKind::Nominal {
                 params, writable, ..
             } => *writable || params.iter().any(Type::contains_write_permission),
-            Type::Tuple(elements) => elements.iter().any(Type::contains_write_permission),
-            Type::Array { element, .. } => element.contains_write_permission(),
+            TypeKind::Tuple(elements) => elements.iter().any(Type::contains_write_permission),
+            TypeKind::Array { element, .. } => element.contains_write_permission(),
             _ => false,
         }
     }
 
     /// Whether a type parameter appears anywhere in this type.
     pub fn contains_type_parameter(&self) -> bool {
-        matches!(self, Type::Parameter(_))
+        self.is_type_parameter()
             || self
                 .children()
                 .into_iter()
@@ -870,137 +1055,144 @@ impl Type {
 
     pub fn is_writable(&self) -> bool {
         matches!(
-            self,
-            Type::Compound { writable: true, .. } | Type::Nominal { writable: true, .. }
+            self.kind(),
+            TypeKind::Compound { writable: true, .. } | TypeKind::Nominal { writable: true, .. }
         )
     }
 
     pub fn make_writable(self) -> Type {
-        match self {
-            Type::Compound { kind, args, .. } if kind.accepts_write_qualifier() => {
-                Type::qualified_compound(kind, args, true)
+        let spelling = self.spelling;
+        let kind = match self.kind {
+            TypeKind::Compound { kind, args, .. } if kind.accepts_write_qualifier() => {
+                Type::qualified_compound(kind, args.to_vec(), true).kind
             }
-            Type::Nominal { id, params, .. } => Type::Nominal {
+            TypeKind::Nominal { id, params, .. } => TypeKind::Nominal {
                 id,
                 params,
                 writable: true,
             },
             other => other,
-        }
+        };
+        Type { kind, spelling }
     }
 
     /// A deep clone's type: fresh writable storage at every built-in
     /// container layer, nominal elements copied shallowly.
     pub fn writable_clone_result(&self) -> Type {
-        match self {
-            Type::Compound { kind, args, .. }
+        match self.kind() {
+            TypeKind::Compound { kind, args, .. }
                 if matches!(kind, CompoundKind::Slice | CompoundKind::EnumeratedSlice) =>
             {
-                let element = args
-                    .first()
-                    .map(Type::writable_clone_result)
-                    .unwrap_or(Type::Error);
-                Type::qualified_compound(*kind, vec![element], true)
+                let [element] = args.as_slice() else {
+                    return self.clone();
+                };
+                let result =
+                    Type::qualified_compound(*kind, vec![element.writable_clone_result()], true);
+                self.carry_spelling(result, Type::writable_clone_result)
             }
-            Type::Compound {
+            TypeKind::Compound {
                 kind: CompoundKind::Map,
                 args,
                 ..
             } => {
-                let key = args.first().cloned().unwrap_or(Type::Error);
-                let value = args
-                    .get(1)
-                    .map(Type::writable_clone_result)
-                    .unwrap_or(Type::Error);
-                Type::qualified_compound(CompoundKind::Map, vec![key, value], true)
+                let [key, value] = args.as_slice() else {
+                    return self.clone();
+                };
+                Type::qualified_compound(
+                    CompoundKind::Map,
+                    vec![key.clone(), value.writable_clone_result()],
+                    true,
+                )
             }
-            Type::Tuple(elements) => {
-                Type::Tuple(elements.iter().map(Type::writable_clone_result).collect())
+            TypeKind::Tuple(elements) => {
+                Type::tuple(elements.iter().map(Type::writable_clone_result).collect())
             }
-            other => other.clone(),
+            _ => self.clone(),
         }
     }
 
     /// This type with its own write permission removed, type arguments untouched.
     pub fn shallow_demoted(&self) -> Type {
-        match self {
-            Type::Compound {
+        let kind = match self.kind() {
+            TypeKind::Compound {
                 kind,
                 args,
                 writable: _,
-            } => Type::Compound {
+            } => TypeKind::Compound {
                 kind: *kind,
                 args: args.clone(),
                 writable: false,
             },
-            Type::Nominal {
+            TypeKind::Nominal {
                 id,
                 params,
                 writable: _,
-            } => Type::Nominal {
+            } => TypeKind::Nominal {
                 id: id.clone(),
                 params: params.clone(),
                 writable: false,
             },
-            other => other.clone(),
-        }
+            _ => return self.clone(),
+        };
+        self.rebuilt(kind, Type::clone)
     }
 
     /// Whether `demoted` would return a different type. Must mirror `demoted`.
     pub fn demotion_changes(&self) -> bool {
-        match self {
-            Type::Compound { args, writable, .. } => {
+        match self.kind() {
+            TypeKind::Compound { args, writable, .. } => {
                 *writable || args.iter().any(Type::demotion_changes)
             }
-            Type::Nominal {
+            TypeKind::Nominal {
                 params, writable, ..
             } => *writable || params.iter().any(Type::demotion_changes),
-            Type::Tuple(elements) => elements.iter().any(Type::demotion_changes),
-            Type::Array { element, .. } => element.demotion_changes(),
-            Type::Function(f) => f.return_type.demotion_changes(),
-            Type::Forall { body, .. } => body.demotion_changes(),
+            TypeKind::Tuple(elements) => elements.iter().any(Type::demotion_changes),
+            TypeKind::Array { element, .. } => element.demotion_changes(),
+            TypeKind::Function(f) => f.return_type.demotion_changes(),
             _ => false,
         }
     }
 
     pub fn demoted(&self) -> Type {
-        match self {
-            Type::Compound {
+        let kind = match self.kind() {
+            TypeKind::Compound {
                 kind,
                 args,
                 writable: _,
-            } => Type::Compound {
+            } => TypeKind::Compound {
                 kind: *kind,
                 args: args.iter().map(Type::demoted).collect(),
                 writable: false,
             },
-            Type::Nominal {
+            TypeKind::Nominal {
                 id,
                 params,
                 writable: _,
-            } => Type::Nominal {
+            } => TypeKind::Nominal {
                 id: id.clone(),
                 params: params.iter().map(Type::demoted).collect(),
                 writable: false,
             },
-            Type::Tuple(elements) => Type::Tuple(elements.iter().map(Type::demoted).collect()),
-            Type::Array { length, element } => Type::Array {
+            TypeKind::Tuple(elements) => {
+                TypeKind::Tuple(elements.iter().map(Type::demoted).collect())
+            }
+            TypeKind::Array { length, element } => TypeKind::Array {
                 length: *length,
                 element: Box::new(element.demoted()),
             },
             // A read-only owner hands out a function whose result is read-only.
             // Parameters are contravariant, so they keep their permission.
-            Type::Function(f) => f.rebuild(
-                f.params.clone(),
-                f.bounds.clone(),
-                Box::new(f.return_type.demoted()),
-            ),
-            Type::Forall { vars, body } => Type::Forall {
-                vars: vars.clone(),
-                body: Box::new(body.demoted()),
-            },
-            _ => self.clone(),
-        }
+            TypeKind::Function(f) => {
+                f.rebuild(
+                    f.params.clone(),
+                    f.bounds.clone(),
+                    Box::new(f.return_type.demoted()),
+                )
+                .kind
+            }
+            _ => return self.clone(),
+        };
+        self.rebuilt(kind, Type::demoted)
     }
 
     pub fn function(
@@ -1008,15 +1200,26 @@ impl Type {
         bounds: Vec<Bound>,
         return_type: Box<Type>,
     ) -> Type {
-        Type::Function(Arc::new(FunctionType {
+        TypeKind::Function(Arc::new(FunctionType {
             params,
             bounds,
             return_type,
         }))
+        .into()
     }
 
     pub fn int() -> Type {
         Self::simple(SimpleKind::Int)
+    }
+
+    pub fn rune() -> Type {
+        Self::spelled(
+            TypeKind::Simple(SimpleKind::Int32),
+            Spelling {
+                alias: Symbol::from_raw(RUNE_ALIAS),
+                args: TypeList::new(),
+            },
+        )
     }
 
     pub fn string() -> Type {
@@ -1032,11 +1235,12 @@ impl Type {
     }
 
     pub fn test_context() -> Type {
-        Type::Nominal {
+        TypeKind::Nominal {
             id: Symbol::from_raw(TEST_CONTEXT_ID),
-            params: vec![],
+            params: TypeList::new(),
             writable: false,
         }
+        .into()
     }
 
     pub fn is_test_context(&self) -> bool {
@@ -1054,16 +1258,16 @@ pub enum ScaledImaginary {
 
 pub fn scaled_imaginary(
     left_coefficient: Option<f64>,
-    left_ty: &Type,
+    left_is_float: bool,
     right_coefficient: Option<f64>,
-    right_ty: &Type,
+    right_is_float: bool,
 ) -> Option<ScaledImaginary> {
     if let Some(coefficient) = right_coefficient
-        && left_ty.is_float()
+        && left_is_float
     {
         Some(ScaledImaginary::FloatLeft(coefficient))
     } else if let Some(coefficient) = left_coefficient
-        && right_ty.is_float()
+        && right_is_float
     {
         Some(ScaledImaginary::FloatRight(coefficient))
     } else {
@@ -1073,21 +1277,17 @@ pub fn scaled_imaginary(
 
 impl Type {
     pub fn uninferred() -> Self {
-        Self::Uninferred
+        TypeKind::Uninferred.into()
     }
 
     pub fn is_uninferred(&self) -> bool {
-        matches!(self, Self::Uninferred)
-    }
-
-    pub fn ignored() -> Self {
-        Self::Ignored
+        matches!(self.kind(), TypeKind::Uninferred)
     }
 
     pub fn get_type_params(&self) -> Option<&[Type]> {
-        match self {
-            Type::Nominal { params, .. } => Some(params),
-            Type::Compound { args, .. } => Some(args),
+        match self.kind() {
+            TypeKind::Nominal { params, .. } => Some(params),
+            TypeKind::Compound { args, .. } => Some(args),
             _ => None,
         }
     }
@@ -1098,26 +1298,26 @@ impl Type {
     }
 
     pub fn map_children(&self, mut map: impl FnMut(&Type) -> Type) -> Type {
-        match self {
-            Self::Nominal {
+        let kind = match self.kind() {
+            TypeKind::Nominal {
                 id,
                 params: parameters,
                 writable,
-            } => Self::Nominal {
+            } => TypeKind::Nominal {
                 id: id.clone(),
                 params: parameters.iter().map(&mut map).collect(),
                 writable: *writable,
             },
-            Self::Compound {
+            TypeKind::Compound {
                 kind,
                 args: arguments,
                 writable,
-            } => Self::Compound {
+            } => TypeKind::Compound {
                 kind: *kind,
                 args: arguments.iter().map(&mut map).collect(),
                 writable: *writable,
             },
-            Self::Function(function) => {
+            TypeKind::Function(function) => {
                 let parameters = function
                     .params
                     .iter()
@@ -1132,40 +1332,42 @@ impl Type {
                         ty: map(&bound.ty),
                     })
                     .collect();
-                function.rebuild(parameters, bounds, Box::new(map(&function.return_type)))
+                function
+                    .rebuild(parameters, bounds, Box::new(map(&function.return_type)))
+                    .kind
             }
-            Self::Tuple(elements) => Self::Tuple(elements.iter().map(&mut map).collect()),
-            Self::Array { element, length } => Self::Array {
+            TypeKind::Tuple(elements) => TypeKind::Tuple(elements.iter().map(&mut map).collect()),
+            TypeKind::Array { element, length } => TypeKind::Array {
                 element: Box::new(map(element)),
                 length: *length,
             },
-            Self::Forall { vars, body } => Self::Forall {
-                vars: vars.clone(),
-                body: Box::new(map(body)),
-            },
-            Self::Simple(_)
-            | Self::ImportNamespace(_)
-            | Self::Var { .. }
-            | Self::Uninferred
-            | Self::Ignored
-            | Self::Parameter(_)
-            | Self::Never
-            | Self::Error
-            | Self::ReceiverPlaceholder => self.clone(),
-        }
+            TypeKind::Simple(_)
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::Parameter(_)
+            | TypeKind::Never
+            | TypeKind::Error(_)
+            | TypeKind::ReceiverPlaceholder => {
+                if self.spelling.is_none() {
+                    return self.clone();
+                }
+                self.kind.clone()
+            }
+        };
+        self.rebuilt(kind, map)
     }
 
     /// Direct child types, for read-only walks. Excludes `Function.bounds`.
     pub fn children(&self) -> TypeChildren<'_> {
-        match self {
-            Type::Nominal { params, .. } => TypeChildren::Types(params.iter()),
-            Type::Compound { args, .. } => TypeChildren::Types(args.iter()),
-            Type::Function(f) => {
+        match self.kind() {
+            TypeKind::Nominal { params, .. } => TypeChildren::Types(params.iter()),
+            TypeKind::Compound { args, .. } => TypeChildren::Types(args.iter()),
+            TypeKind::Function(f) => {
                 TypeChildren::Function(f.params.iter(), Some(f.return_type.as_ref()))
             }
-            Type::Tuple(elements) => TypeChildren::Types(elements.iter()),
-            Type::Array { element, .. } => TypeChildren::One(Some(element)),
-            Type::Forall { body, .. } => TypeChildren::One(Some(body)),
+            TypeKind::Tuple(elements) => TypeChildren::Types(elements.iter()),
+            TypeKind::Array { element, .. } => TypeChildren::One(Some(element)),
             _ => TypeChildren::One(None),
         }
     }
@@ -1308,12 +1510,10 @@ pub enum SimpleKind {
     Uint32,
     Uint64,
     Uintptr,
-    Byte,
     Float32,
     Float64,
     Complex64,
     Complex128,
-    Rune,
     Bool,
     String,
     Unit,
@@ -1333,12 +1533,10 @@ impl SimpleKind {
             SimpleKind::Uint32 => "uint32",
             SimpleKind::Uint64 => "uint64",
             SimpleKind::Uintptr => "uintptr",
-            SimpleKind::Byte => "byte",
             SimpleKind::Float32 => "float32",
             SimpleKind::Float64 => "float64",
             SimpleKind::Complex64 => "complex64",
             SimpleKind::Complex128 => "complex128",
-            SimpleKind::Rune => "rune",
             SimpleKind::Bool => "bool",
             SimpleKind::String => "string",
             SimpleKind::Unit => "Unit",
@@ -1358,12 +1556,12 @@ impl SimpleKind {
             "uint32" => SimpleKind::Uint32,
             "uint64" => SimpleKind::Uint64,
             "uintptr" => SimpleKind::Uintptr,
-            "byte" => SimpleKind::Byte,
+            "byte" => SimpleKind::Uint8,
             "float32" => SimpleKind::Float32,
             "float64" => SimpleKind::Float64,
             "complex64" => SimpleKind::Complex64,
             "complex128" => SimpleKind::Complex128,
-            "rune" => SimpleKind::Rune,
+            "rune" => SimpleKind::Int32,
             "bool" => SimpleKind::Bool,
             "string" => SimpleKind::String,
             "Unit" => SimpleKind::Unit,
@@ -1387,26 +1585,13 @@ impl SimpleKind {
         Some(match self {
             Int8 => (i8::MIN as i128, i8::MAX as i128),
             Int16 => (i16::MIN as i128, i16::MAX as i128),
-            Int32 | Rune => (i32::MIN as i128, i32::MAX as i128),
+            Int32 => (i32::MIN as i128, i32::MAX as i128),
             Int | Int64 => (i64::MIN as i128, i64::MAX as i128),
-            Uint8 | Byte => (0, u8::MAX as i128),
+            Uint8 => (0, u8::MAX as i128),
             Uint16 => (0, u16::MAX as i128),
             Uint32 => (0, u32::MAX as i128),
             Uint | Uint64 | Uintptr => (0, u64::MAX as i128),
             _ => return None,
-        })
-    }
-
-    /// The bits that a value of this numeric kind takes, with `int` and `uint` taking 64 as on 64-bit targets.
-    pub fn numeric_bits(self) -> Option<u32> {
-        use SimpleKind::*;
-        Some(match self {
-            Int8 | Uint8 | Byte => 8,
-            Int16 | Uint16 => 16,
-            Int32 | Rune | Uint32 | Float32 => 32,
-            Int | Int64 | Uint | Uint64 | Uintptr | Float64 | Complex64 => 64,
-            Complex128 => 128,
-            Bool | String | Unit => return None,
         })
     }
 
@@ -1417,8 +1602,7 @@ impl SimpleKind {
     pub fn is_unsigned_int(self) -> bool {
         matches!(
             self,
-            SimpleKind::Byte
-                | SimpleKind::Uint
+            SimpleKind::Uint
                 | SimpleKind::Uint8
                 | SimpleKind::Uint16
                 | SimpleKind::Uint32
@@ -1434,7 +1618,6 @@ impl SimpleKind {
         match self {
             SimpleKind::Int | SimpleKind::Int64 => "int64",
             SimpleKind::Uint | SimpleKind::Uint64 | SimpleKind::Uintptr => "uint64",
-            SimpleKind::Byte | SimpleKind::Uint8 => "uint8",
             kind => kind.leaf_name(),
         }
     }
@@ -1447,7 +1630,6 @@ impl SimpleKind {
                 | SimpleKind::Int16
                 | SimpleKind::Int32
                 | SimpleKind::Int64
-                | SimpleKind::Rune
         )
     }
 
@@ -1476,35 +1658,27 @@ impl SimpleKind {
 
 impl Type {
     pub fn get_function_ret(&self) -> Option<&Type> {
-        match self {
-            Type::Function(f) => Some(&f.return_type),
+        match self.kind() {
+            TypeKind::Function(f) => Some(&f.return_type),
             _ => None,
         }
     }
 
     pub fn is_stringer_signature(&self, peel: impl Fn(&Type) -> Type) -> bool {
-        let func = match self {
-            Type::Forall { body, .. } => body.as_ref(),
-            other => other,
-        };
         matches!(
-            func,
-            Type::Function(f)
+            self.kind(),
+            TypeKind::Function(f)
                 if f.params.len() == 1
-                    && matches!(peel(&f.return_type), Type::Simple(SimpleKind::String))
+                    && matches!(peel(&f.return_type).kind(), TypeKind::Simple(SimpleKind::String))
         )
     }
 
     pub fn is_equals_signature(&self, peel: impl Fn(&Type) -> Type) -> bool {
-        let func = match self {
-            Type::Forall { body, .. } => body.as_ref(),
-            other => other,
-        };
         matches!(
-            func,
-            Type::Function(f)
+            self.kind(),
+            TypeKind::Function(f)
                 if f.params.len() == 2
-                    && matches!(peel(&f.return_type), Type::Simple(SimpleKind::Bool))
+                    && matches!(peel(&f.return_type).kind(), TypeKind::Simple(SimpleKind::Bool))
                     && peel(&f.params[0].ty) == peel(&f.params[1].ty)
                     && !peel(&f.params[0].ty).is_ref()
         )
@@ -1515,65 +1689,20 @@ impl Type {
         param_name: &str,
         peel: impl Fn(&Type) -> Type,
     ) -> bool {
-        let func = match self {
-            Type::Forall { body, .. } => body.as_ref(),
-            other => other,
-        };
         matches!(
-            func,
-            Type::Function(f)
+            self.kind(),
+            TypeKind::Function(f)
                 if f.params.len() == 1
                     && peel(&f.return_type).is_boolean()
-                    && matches!(&f.params[0].ty, Type::Parameter(name) if name.as_str() == param_name)
+                    && matches!(f.params[0].ty.kind(), TypeKind::Parameter(name) if name.as_str() == param_name)
         )
     }
 
-    pub fn equals_receiver_vars(
-        &self,
-        owner_id: &str,
-        arity: usize,
-        peel: impl Fn(&Type) -> Type,
-    ) -> Option<Vec<EcoString>> {
-        if !self.is_equals_signature(&peel) {
-            return None;
-        }
-        let (quantified, func): (&[EcoString], &Type) = match self {
-            Type::Forall { vars, body } => (vars, body.as_ref()),
-            other => (&[], other),
-        };
-        if quantified.len() != arity {
-            return None;
-        }
-        let Type::Function(f) = func else {
-            return None;
-        };
-        let Type::Nominal { id, params, .. } = peel(&f.params[0].ty) else {
-            return None;
-        };
-        if id.as_str() != owner_id || params.len() != arity {
-            return None;
-        }
-        let mut vars = Vec::with_capacity(arity);
-        for param in params {
-            let Type::Parameter(name) = param else {
-                return None;
-            };
-            if vars.contains(&name) {
-                return None;
-            }
-            vars.push(name);
-        }
-        if !quantified.iter().all(|v| vars.contains(v)) {
-            return None;
-        }
-        Some(vars)
-    }
-
     pub fn has_name(&self, name: &str) -> bool {
-        match self {
-            Type::Nominal { id, .. } => id.last_segment() == name,
-            Type::Simple(kind) => kind.leaf_name() == name,
-            Type::Compound { kind, .. } => kind.leaf_name() == name,
+        match self.kind() {
+            TypeKind::Nominal { id, .. } => id.last_segment() == name,
+            TypeKind::Simple(kind) => kind.leaf_name() == name,
+            TypeKind::Compound { kind, .. } => kind.leaf_name() == name,
             _ => false,
         }
     }
@@ -1583,8 +1712,8 @@ impl Type {
     }
 
     pub fn nominal_id(&self) -> Option<&Symbol> {
-        match self {
-            Type::Nominal { id, .. } => Some(id),
+        match self.kind() {
+            TypeKind::Nominal { id, .. } => Some(id),
             _ => None,
         }
     }
@@ -1602,19 +1731,20 @@ impl Type {
     }
 
     pub fn is_value_and_bool(&self) -> bool {
-        matches!(self, Type::Tuple(elements) if elements.len() == 2 && elements[1].is_boolean())
+        matches!(self.kind(), TypeKind::Tuple(elements) if elements.len() == 2 && elements[1].is_boolean())
     }
 
     pub fn option_of(inner: Type) -> Type {
-        Type::Nominal {
+        TypeKind::Nominal {
             id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Option"),
-            params: vec![inner],
+            params: vec![inner].into(),
             writable: false,
         }
+        .into()
     }
 
     fn has_qualified_id(&self, qualified_id: &str) -> bool {
-        matches!(self, Type::Nominal { id, .. } if id.as_str() == qualified_id)
+        matches!(self.kind(), TypeKind::Nominal { id, .. } if id.as_str() == qualified_id)
     }
 
     pub fn is_unit(&self) -> bool {
@@ -1622,33 +1752,63 @@ impl Type {
     }
 
     pub fn tuple_arity(&self) -> Option<usize> {
-        match self {
-            Type::Tuple(elements) => Some(elements.len()),
+        match self.kind() {
+            TypeKind::Tuple(elements) => Some(elements.len()),
             _ => None,
         }
     }
 
     pub fn is_tuple(&self) -> bool {
-        matches!(self, Type::Tuple(_))
+        matches!(self.kind(), TypeKind::Tuple(_))
+    }
+
+    pub fn is_function(&self) -> bool {
+        matches!(self.kind(), TypeKind::Function(_))
+    }
+
+    pub fn is_nominal(&self) -> bool {
+        matches!(self.kind(), TypeKind::Nominal { .. })
+    }
+
+    pub fn is_type_parameter(&self) -> bool {
+        matches!(self.kind(), TypeKind::Parameter(_))
+    }
+
+    pub fn is_array(&self) -> bool {
+        matches!(self.kind(), TypeKind::Array { .. })
+    }
+
+    pub fn tuple_elements(&self) -> Option<&[Type]> {
+        match self.kind() {
+            TypeKind::Tuple(elements) => Some(elements),
+            _ => None,
+        }
+    }
+
+    pub fn array_parts(&self) -> Option<(u64, &Type)> {
+        match self.kind() {
+            TypeKind::Array { length, element } => Some((*length, element)),
+            _ => None,
+        }
     }
 
     pub fn array_len(&self) -> Option<u64> {
-        match self {
-            Type::Array { length, .. } => Some(*length),
+        match self.kind() {
+            TypeKind::Array { length, .. } => Some(*length),
             _ => None,
         }
     }
 
     pub fn as_import_namespace(&self) -> Option<&str> {
-        match self {
-            Type::ImportNamespace(package_id) => Some(package_id),
+        match self.kind() {
+            TypeKind::ImportNamespace(package_id) => Some(package_id),
             _ => None,
         }
     }
 
     pub fn as_compound(&self) -> Option<(CompoundKind, &[Type])> {
-        match self {
-            Type::Compound { kind, args, .. } => Some((*kind, args.as_slice())),
+        match self.kind() {
+            TypeKind::Compound { kind, args, .. } => Some((*kind, args.as_slice())),
             _ => None,
         }
     }
@@ -1674,7 +1834,7 @@ impl Type {
     }
 
     pub fn is_receiver_placeholder(&self) -> bool {
-        matches!(self, Type::ReceiverPlaceholder)
+        matches!(self.kind(), TypeKind::ReceiverPlaceholder)
     }
 
     pub fn is_unknown(&self) -> bool {
@@ -1683,14 +1843,6 @@ impl Type {
 
     pub fn is_receiver(&self) -> bool {
         self.is_native(CompoundKind::Receiver)
-    }
-
-    pub fn is_ignored(&self) -> bool {
-        matches!(self, Type::Ignored)
-    }
-
-    pub fn is_placeholder(&self) -> bool {
-        matches!(self, Type::Uninferred | Type::Ignored)
     }
 
     pub fn is_variadic(&self) -> Option<Type> {
@@ -1705,28 +1857,9 @@ impl Type {
         self.is_simple(SimpleKind::String)
     }
 
-    fn is_slice_of_simple(&self, element: SimpleKind) -> bool {
-        match self.as_compound() {
-            Some((CompoundKind::Slice, [elem])) => elem.is_simple(element),
-            _ => false,
-        }
-    }
-
-    pub fn is_byte_slice(&self) -> bool {
-        self.is_slice_of_simple(SimpleKind::Byte) || self.is_slice_of_simple(SimpleKind::Uint8)
-    }
-
-    fn is_rune_slice(&self) -> bool {
-        self.is_slice_of_simple(SimpleKind::Rune)
-    }
-
-    fn is_byte_or_rune_slice(&self) -> bool {
-        self.is_byte_slice() || self.is_rune_slice()
-    }
-
     pub fn as_simple(&self) -> Option<SimpleKind> {
-        match self {
-            Type::Simple(kind) => Some(*kind),
+        match self.kind() {
+            TypeKind::Simple(kind) => Some(*kind),
             _ => None,
         }
     }
@@ -1739,24 +1872,23 @@ impl Type {
         self.is_simple(SimpleKind::Bool)
     }
 
-    pub fn is_rune(&self) -> bool {
-        self.is_simple(SimpleKind::Rune)
-    }
-
     pub fn is_float(&self) -> bool {
         self.as_simple().is_some_and(SimpleKind::is_float)
     }
 
     pub fn is_variable(&self) -> bool {
-        matches!(self, Type::Var { .. })
+        matches!(self.kind(), TypeKind::Var { .. })
     }
 
     /// A transparent alias over this keeps its name, wrapped in a `Nominal`
     /// that unification peels back to it.
     pub fn is_structural_alias_body(&self) -> bool {
         matches!(
-            self,
-            Type::Simple(_) | Type::Compound { .. } | Type::Array { .. } | Type::Tuple(_)
+            self.kind(),
+            TypeKind::Simple(_)
+                | TypeKind::Compound { .. }
+                | TypeKind::Array { .. }
+                | TypeKind::Tuple(_)
         )
     }
 
@@ -1773,26 +1905,46 @@ impl Type {
     }
 
     pub fn is_never(&self) -> bool {
-        matches!(self, Type::Never)
+        matches!(self.kind(), TypeKind::Never)
     }
 
     pub fn is_error(&self) -> bool {
-        matches!(self, Type::Error)
+        matches!(self.kind(), TypeKind::Error(_))
     }
 
     pub fn contains_error(&self) -> bool {
-        self.is_error() || self.children().into_iter().any(Type::contains_error)
+        self.reported_error().is_some()
+    }
+
+    pub fn reported_error(&self) -> Option<ErrorReported> {
+        match self.kind() {
+            TypeKind::Error(reported) => Some(*reported),
+            _ => self.children().into_iter().find_map(Type::reported_error),
+        }
+    }
+
+    pub fn has_variables(&self) -> bool {
+        self.is_variable() || self.children().into_iter().any(Type::has_variables)
+    }
+
+    pub fn collect_variables(&self, out: &mut Vec<TypeVarId>) {
+        if let TypeKind::Var { id, .. } = self.kind() {
+            out.push(*id);
+        }
+        for child in self.children() {
+            child.collect_variables(out);
+        }
     }
 
     pub fn has_unbound_variables(&self) -> bool {
-        match self {
-            Type::Var { hint, .. } => hint.is_some(),
+        match self.kind() {
+            TypeKind::Var { hint, .. } => hint.is_some(),
             _ => self.children().into_iter().any(Type::has_unbound_variables),
         }
     }
 
     pub fn collect_unbound_variables(&self, out: &mut Vec<TypeVarId>) {
-        if let Type::Var { id, hint: Some(_) } = self {
+        if let TypeKind::Var { id, hint: Some(_) } = self.kind() {
             out.push(*id);
         }
         for child in self.children() {
@@ -1805,14 +1957,14 @@ impl Type {
             return;
         }
 
-        match self {
-            Type::Nominal { id, params, .. } => {
+        match self.kind() {
+            TypeKind::Nominal { id, params, .. } => {
                 names.remove(id.last_segment());
                 for param in params {
                     param.remove_found_type_names(names);
                 }
             }
-            Type::Function(f) => {
+            TypeKind::Function(f) => {
                 for param in &f.params {
                     param.ty.remove_found_type_names(names);
                 }
@@ -1822,58 +1974,57 @@ impl Type {
                     bound.ty.remove_found_type_names(names);
                 }
             }
-            Type::Forall { body, .. } => {
-                body.remove_found_type_names(names);
-            }
-            Type::Var { .. } => {}
-            Type::Parameter(name) => {
+            TypeKind::Var { .. } => {}
+            TypeKind::Parameter(name) => {
                 names.remove(name);
             }
-            Type::Tuple(elements) => {
+            TypeKind::Tuple(elements) => {
                 for element in elements {
                     element.remove_found_type_names(names);
                 }
             }
-            Type::Compound { kind, args, .. } => {
+            TypeKind::Compound { kind, args, .. } => {
                 names.remove(kind.leaf_name());
                 for arg in args {
                     arg.remove_found_type_names(names);
                 }
             }
-            Type::Array { element, .. } => {
+            TypeKind::Array { element, .. } => {
                 names.remove("Array");
                 element.remove_found_type_names(names);
             }
-            Type::Simple(kind) => {
+            TypeKind::Simple(kind) => {
                 names.remove(kind.leaf_name());
             }
-            Type::Never
-            | Type::Uninferred
-            | Type::Ignored
-            | Type::Error
-            | Type::ImportNamespace(_)
-            | Type::ReceiverPlaceholder => {}
+            TypeKind::Never
+            | TypeKind::Uninferred
+            | TypeKind::Error(_)
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::ReceiverPlaceholder => {}
         }
     }
 }
 
 impl Type {
     pub fn display_name(&self) -> Option<DisplayName<'_>> {
-        match self {
-            Type::Simple(kind) => Some(DisplayName(kind.leaf_name())),
-            Type::Compound { kind, args, .. } => match kind {
+        if let Some(spelling) = self.spelling() {
+            return Some(DisplayName(spelling.alias.last_segment()));
+        }
+        match self.kind() {
+            TypeKind::Simple(kind) => Some(DisplayName(kind.leaf_name())),
+            TypeKind::Compound { kind, args, .. } => match kind {
                 CompoundKind::Ref => args.first().and_then(|inner| inner.display_name()),
                 _ => Some(DisplayName(kind.leaf_name())),
             },
-            Type::Nominal { id, .. } => Some(DisplayName(id.last_segment())),
-            Type::ImportNamespace(_) => self.namespace_name().map(DisplayName),
-            Type::Array { .. } => Some(DisplayName("Array")),
+            TypeKind::Nominal { id, .. } => Some(DisplayName(id.last_segment())),
+            TypeKind::ImportNamespace(_) => self.namespace_name().map(DisplayName),
+            TypeKind::Array { .. } => Some(DisplayName("Array")),
             _ => None,
         }
     }
 
     pub fn namespace_name(&self) -> Option<&str> {
-        let Type::ImportNamespace(package_id) = self else {
+        let TypeKind::ImportNamespace(package_id) = self.kind() else {
             return None;
         };
         let path = strip_go_prefix(package_id).unwrap_or(package_id);
@@ -1889,22 +2040,22 @@ impl Type {
     }
 
     pub fn get_function_params(&self) -> Option<&[FunctionParameter]> {
-        match self {
-            Type::Function(f) => Some(&f.params),
+        match self.kind() {
+            TypeKind::Function(f) => Some(&f.params),
             _ => None,
         }
     }
 
     pub fn param_count(&self) -> usize {
-        match self {
-            Type::Function(f) => f.params.len(),
+        match self.kind() {
+            TypeKind::Function(f) => f.params.len(),
             _ => 0,
         }
     }
 
     pub fn with_replaced_first_param(&self, new_first: &Type) -> Type {
-        match self {
-            Type::Function(f) => {
+        match self.kind() {
+            TypeKind::Function(f) => {
                 if f.params.is_empty() {
                     return self.clone();
                 }
@@ -1912,18 +2063,13 @@ impl Type {
                 new_params[0] = new_params[0].with_type(new_first.clone());
                 f.rebuild(new_params, f.bounds.clone(), f.return_type.clone())
             }
-            Type::Forall { vars, body } => Type::Forall {
-                vars: vars.clone(),
-                body: Box::new(body.with_replaced_first_param(new_first)),
-            },
             _ => self.clone(),
         }
     }
 
     pub fn get_bounds(&self) -> &[Bound] {
-        match self {
-            Type::Function(f) => &f.bounds,
-            Type::Forall { body, .. } => body.get_bounds(),
+        match self.kind() {
+            TypeKind::Function(f) => &f.bounds,
             _ => &[],
         }
     }
@@ -1933,10 +2079,12 @@ impl Type {
         while current.is_ref() {
             current = current.get_type_params()?.first()?;
         }
-        match current {
-            Type::Nominal { id, .. } => Some(id.clone()),
-            Type::Simple(kind) => Some(Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name())),
-            Type::Compound { kind, .. } => {
+        match current.kind() {
+            TypeKind::Nominal { id, .. } => Some(id.clone()),
+            TypeKind::Simple(kind) => {
+                Some(Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name()))
+            }
+            TypeKind::Compound { kind, .. } => {
                 Some(Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name()))
             }
             _ => None,
@@ -1968,12 +2116,37 @@ impl Type {
     }
 }
 
-/// Resolve transparent aliases from their canonical definition targets. The
-/// cycle guard defends against invalid external definitions and recovery types.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum IterSeqKind {
     Seq,
     Seq2,
+}
+
+pub fn is_rune<'d, F>(ty: &Type, lookup: F) -> bool
+where
+    F: Fn(&str) -> Option<&'d Definition>,
+{
+    let mut current = ty.clone();
+    let mut seen: Vec<Symbol> = Vec::new();
+    while current.is_simple(SimpleKind::Int32) {
+        let Some(spelling) = current.spelling() else {
+            return false;
+        };
+        if spelling.alias.as_str() == RUNE_ALIAS {
+            return true;
+        }
+        if seen.contains(&spelling.alias) {
+            return false;
+        }
+        seen.push(spelling.alias.clone());
+        let Some(next) = lookup(spelling.alias.as_str()).and_then(|alias| {
+            alias.instantiate_alias_target(&spelling.args, current.is_writable())
+        }) else {
+            return false;
+        };
+        current = next.clone();
+    }
+    false
 }
 
 pub fn peel_to_iter_seq<'d, F>(ty: &Type, lookup: F) -> Option<(IterSeqKind, Type)>
@@ -1983,254 +2156,65 @@ where
     let mut current = ty.clone();
     let mut seen: Vec<Symbol> = Vec::new();
     loop {
-        let Type::Nominal {
-            id,
-            params,
-            writable,
-        } = &current
-        else {
-            return None;
-        };
-        match id.as_str() {
+        let spelling = current.spelling()?;
+        match spelling.alias.as_str() {
             "go:iter.Seq" => return Some((IterSeqKind::Seq, current)),
             "go:iter.Seq2" => return Some((IterSeqKind::Seq2, current)),
             _ => {}
         }
-        if seen.contains(id) {
+        if seen.contains(&spelling.alias) {
             return None;
         }
-        seen.push(id.clone());
-        let next = lookup(id.as_str())?.instantiate_alias_target(params, *writable)?;
-        current = next.unwrap_forall().strip_refs();
+        seen.push(spelling.alias.clone());
+        let next = lookup(spelling.alias.as_str())?
+            .instantiate_alias_target(&spelling.args, current.is_writable())?;
+        current = next.strip_refs();
     }
 }
 
-pub fn peel_alias<'d, F>(ty: &Type, lookup: F) -> Type
+/// Return the field type of a newtype occurrence, demoted when the occurrence
+/// is read-only.
+pub fn newtype_underlying<'d, F>(ty: &Type, lookup: F) -> Option<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let mut current = ty.unwrap_forall().clone();
-    let mut seen: FxHashSet<Type> = FxHashSet::default();
-    while let Type::Nominal {
-        id,
-        params,
-        writable,
-    } = &current
-    {
-        let writable = *writable;
-        let Some(target) = lookup(id.as_str())
-            .and_then(|definition| definition.instantiate_alias_target(params, writable))
-        else {
-            break;
-        };
-        if !seen.insert(current.clone()) {
-            break;
-        }
-        current = target.unwrap_forall().clone();
-    }
-    current
-}
-
-pub fn peel_alias_cached<'d, F>(ty: &Type, lookup: F, cache: &mut FxHashMap<Type, Type>) -> Type
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let mut current = ty.unwrap_forall().clone();
-    let mut chain: Vec<Type> = Vec::new();
-    let mut seen: FxHashSet<Type> = FxHashSet::default();
-    let peeled = loop {
-        if let Some(peeled) = cache.get(&current) {
-            break peeled.clone();
-        }
-        let Type::Nominal {
-            id,
-            params,
-            writable,
-        } = &current
-        else {
-            break current;
-        };
-        let Some(target) = lookup(id.as_str())
-            .and_then(|definition| definition.instantiate_alias_target(params, *writable))
-        else {
-            break current;
-        };
-        if !seen.insert(current.clone()) {
-            return current;
-        }
-        chain.push(current);
-        current = target.unwrap_forall().clone();
-    };
-    for link in chain {
-        cache.insert(link, peeled.clone());
-    }
-    peeled
-}
-
-pub fn receiver_shape<'d, F>(ty: &Type, lookup: F) -> Type
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let mut current = peel_alias(ty, &lookup);
-    let mut seen: FxHashSet<Symbol> = FxHashSet::default();
-    while current.is_ref() {
-        let stripped = current.strip_refs();
-        if let Type::Nominal { id, .. } = stripped.unwrap_forall()
-            && !seen.insert(id.clone())
-        {
-            return stripped;
-        }
-        current = peel_alias(&stripped, &lookup);
-    }
-    current
-}
-
-/// Return the immediate underlying type of a nominal occurrence, instantiated
-/// with that occurrence's type arguments.
-pub fn underlying_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let Type::Nominal {
-        id,
-        params,
-        writable,
-    } = ty.unwrap_forall()
-    else {
+    let TypeKind::Nominal { id, writable, .. } = ty.kind() else {
         return None;
     };
-    lookup(id.as_str())?.instantiate_underlying(params, *writable, &lookup)
+    lookup(id.as_str())?.newtype_underlying(*writable)
 }
 
-/// Follow transparent aliases and newtype fields to their canonical
-/// representation. The cycle guard also makes this safe for recovery types
-/// built from invalid recursive declarations.
-pub fn peel_underlying<'d, F>(ty: &Type, lookup: F) -> Type
+/// Follow newtype fields to their canonical representation. The cycle guard
+/// also makes this safe for recovery types built from invalid recursive
+/// declarations.
+pub fn underlying_type<'d, F>(ty: &Type, lookup: F) -> Type
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let mut current = ty.unwrap_forall().clone();
+    let mut current = ty.clone();
     let mut seen: FxHashSet<Symbol> = FxHashSet::default();
-    while let Type::Nominal {
-        id,
-        params,
-        writable,
-    } = &current
-    {
+    while let TypeKind::Nominal { id, writable, .. } = current.kind() {
         let writable = *writable;
         if !seen.insert(id.clone()) {
             break;
         }
-        let Some(underlying) = lookup(id.as_str())
-            .and_then(|definition| definition.instantiate_underlying(params, writable, &lookup))
+        let Some(underlying) =
+            lookup(id.as_str()).and_then(|definition| definition.newtype_underlying(writable))
         else {
             break;
         };
-        current = underlying.unwrap_forall().clone();
+        current = underlying.clone();
     }
     current
 }
 
-pub fn resolves_to_unknown<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    peel_alias(ty, lookup).is_unknown()
-}
-
-pub fn resolves_to_unit<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    peel_alias(ty, lookup).is_unit()
-}
-
 pub const PRELUDE_ERROR_ID: &str = "prelude.error";
-
-pub fn is_reference<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    peel_alias(ty, lookup).is_ref()
-}
-
-pub fn points_to_ref<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let peeled = peel_alias(ty, &lookup);
-    peeled.is_ref()
-        && peeled
-            .inner()
-            .is_some_and(|inner| peel_alias(&inner, &lookup).is_ref())
-}
-
-pub fn is_option<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    peel_alias(ty, lookup).is_option()
-}
-
-pub fn is_partial<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    peel_alias(ty, lookup).is_partial()
-}
-
-pub fn is_tuple<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    matches!(peel_alias(ty, lookup), Type::Tuple(_))
-}
-
-pub fn ok_payload<'d, F>(ty: &Type, lookup: F) -> Type
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    peel_alias(ty, lookup).ok_type()
-}
-
-pub fn err_payload<'d, F>(ty: &Type, lookup: F) -> Type
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    peel_alias(ty, lookup).err_type()
-}
-
-pub fn is_option_or_result<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let peeled = peel_alias(ty, lookup);
-    peeled.is_option() || peeled.is_result()
-}
-
-pub fn tuple_element_types<'d, F>(ty: &Type, lookup: F) -> Vec<Type>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    match peel_alias(ty, lookup) {
-        Type::Tuple(elements) => elements,
-        Type::Nominal { params, .. } => params,
-        _ => Vec::new(),
-    }
-}
-
-pub fn is_prelude_error<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    matches!(peel_alias(ty, lookup), Type::Nominal { id, .. } if id.as_str() == PRELUDE_ERROR_ID)
-}
 
 pub fn as_interface<'d, F>(ty: &Type, lookup: F) -> Option<Symbol>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let Type::Nominal { id, .. } = peel_alias(ty, &lookup) else {
+    let TypeKind::Nominal { id, .. } = ty.without_spelling().into_kind() else {
         return None;
     };
     matches!(
@@ -2244,8 +2228,8 @@ pub fn is_lisette_enum<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    matches!(peel_alias(ty, &lookup), Type::Nominal { id, .. }
-    if !is_go_import(&id)
+    matches!(ty.without_spelling().kind(), TypeKind::Nominal { id, .. }
+    if !is_go_import(id)
         && matches!(
             lookup(id.as_str()).map(|definition| &definition.body),
             Some(DefinitionBody::Enum { .. })
@@ -2256,160 +2240,33 @@ pub fn resolve_to_function_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let resolved = peel_alias(ty, &lookup);
-    if matches!(resolved, Type::Function(_)) {
+    let resolved = ty.without_spelling();
+    if resolved.is_function() {
         return Some(resolved);
     }
-    underlying_type(ty, &lookup).filter(|underlying| matches!(underlying, Type::Function(_)))
+    newtype_underlying(&resolved, &lookup).filter(|underlying| underlying.is_function())
 }
 
-pub fn contains_unknown<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    fn contains<'d, F>(ty: &Type, lookup: &F) -> bool
-    where
-        F: Fn(&str) -> Option<&'d Definition>,
-    {
-        let peeled = peel_alias(ty, lookup);
-        peeled.is_unknown()
-            || peeled
-                .children()
-                .into_iter()
-                .any(|child| contains(child, lookup))
-    }
-
-    contains(ty, &lookup)
+pub fn contains_unknown(ty: &Type) -> bool {
+    ty.is_unknown() || ty.children().into_iter().any(contains_unknown)
 }
 
-pub fn contains_write_permission<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    fn contains<'d, F>(ty: &Type, lookup: &F) -> bool
-    where
-        F: Fn(&str) -> Option<&'d Definition>,
-    {
-        let peeled = peel_alias(ty, lookup);
-        peeled.is_writable()
-            || peeled
-                .children()
-                .into_iter()
-                .any(|child| contains(child, lookup))
-    }
-
-    contains(ty, &lookup)
+pub fn contains_write_permission(ty: &Type) -> bool {
+    ty.is_writable() || ty.children().into_iter().any(contains_write_permission)
 }
 
 /// Whether a parameter of this type grants the callee write permission over
 /// the argument's storage.
-pub fn parameter_grants_write<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    fn grants<'d, F>(ty: &Type, lookup: &F) -> bool
-    where
-        F: Fn(&str) -> Option<&'d Definition>,
-    {
-        match peel_alias(ty, lookup) {
-            Type::Compound { args, writable, .. } => {
-                writable || args.iter().any(|arg| grants(arg, lookup))
-            }
-            Type::Nominal {
-                params, writable, ..
-            } => writable || params.iter().any(|param| grants(param, lookup)),
-            Type::Tuple(elements) => elements.iter().any(|element| grants(element, lookup)),
-            Type::Array { element, .. } => grants(&element, lookup),
-            _ => false,
+pub fn parameter_grants_write(ty: &Type) -> bool {
+    match ty.kind() {
+        TypeKind::Compound { args, writable, .. } => {
+            *writable || args.iter().any(parameter_grants_write)
         }
-    }
-
-    grants(ty, &lookup)
-}
-
-/// Alias-aware demotion. An occurrence whose alias hides permission demotes
-/// by expansion to the demoted underlying type.
-pub fn demoted<'d, F>(ty: &Type, lookup: &F) -> Type
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    match ty {
-        Type::Nominal {
-            id,
-            params,
-            writable: _,
-        } => {
-            let cleared = Type::Nominal {
-                id: id.clone(),
-                params: params.iter().map(|param| demoted(param, lookup)).collect(),
-                writable: false,
-            };
-            let peeled = peel_alias(&cleared, lookup);
-            if peeled != cleared && demotion_changes(&peeled, lookup) {
-                demoted(&peeled, lookup)
-            } else {
-                cleared
-            }
-        }
-        Type::Compound {
-            kind,
-            args,
-            writable: _,
-        } => Type::Compound {
-            kind: *kind,
-            args: args.iter().map(|arg| demoted(arg, lookup)).collect(),
-            writable: false,
-        },
-        Type::Tuple(elements) => Type::Tuple(
-            elements
-                .iter()
-                .map(|element| demoted(element, lookup))
-                .collect(),
-        ),
-        Type::Array { length, element } => Type::Array {
-            length: *length,
-            element: Box::new(demoted(element, lookup)),
-        },
-        Type::Function(f) => f.rebuild(
-            f.params.clone(),
-            f.bounds.clone(),
-            Box::new(demoted(&f.return_type, lookup)),
-        ),
-        Type::Forall { vars, body } => Type::Forall {
-            vars: vars.clone(),
-            body: Box::new(demoted(body, lookup)),
-        },
-        _ => ty.clone(),
-    }
-}
-
-/// Whether `demoted` returns a different type. Must mirror `demoted`.
-pub fn demotion_changes<'d, F>(ty: &Type, lookup: &F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    match ty {
-        Type::Nominal {
+        TypeKind::Nominal {
             params, writable, ..
-        } => {
-            if *writable {
-                return true;
-            }
-            let peeled = peel_alias(ty, lookup);
-            if peeled != *ty {
-                return demotion_changes(&peeled, lookup);
-            }
-            params.iter().any(|param| demotion_changes(param, lookup))
-        }
-        Type::Compound { args, writable, .. } => {
-            *writable || args.iter().any(|arg| demotion_changes(arg, lookup))
-        }
-        Type::Tuple(elements) => elements
-            .iter()
-            .any(|element| demotion_changes(element, lookup)),
-        Type::Array { element, .. } => demotion_changes(element, lookup),
-        Type::Function(f) => demotion_changes(&f.return_type, lookup),
-        Type::Forall { body, .. } => demotion_changes(body, lookup),
+        } => *writable || params.iter().any(parameter_grants_write),
+        TypeKind::Tuple(elements) => elements.iter().any(parameter_grants_write),
+        TypeKind::Array { element, .. } => parameter_grants_write(element),
         _ => false,
     }
 }
@@ -2423,14 +2280,14 @@ where
         Some(DefinitionBody::Struct { fields, .. }) => fields
             .as_slice()
             .iter()
-            .any(|field| demotion_changes(&field.ty, lookup)),
+            .any(|field| field.ty.demotion_changes()),
         Some(DefinitionBody::Enum { variants, .. }) => variants
             .iter()
             .flat_map(|variant| match &variant.fields {
                 VariantFields::Unit => [].as_slice(),
                 VariantFields::Tuple(fields) | VariantFields::Struct(fields) => fields,
             })
-            .any(|field| demotion_changes(&field.ty, lookup)),
+            .any(|field| field.ty.demotion_changes()),
         _ => false,
     }
 }
@@ -2440,8 +2297,8 @@ pub fn writable_ref_pointee<'d, F>(pointee: &Type, lookup: &F) -> Type
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    match peel_alias(pointee, lookup) {
-        Type::Nominal {
+    match pointee.without_spelling().kind() {
+        TypeKind::Nominal {
             id,
             writable: false,
             ..
@@ -2450,25 +2307,18 @@ where
     }
 }
 
-pub fn simple_kind<'d, F>(ty: &Type, lookup: F) -> Option<SimpleKind>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    peel_alias(ty, lookup).as_simple()
-}
-
 pub fn underlying_simple_kind<'d, F>(ty: &Type, lookup: F) -> Option<SimpleKind>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_underlying(ty, lookup).as_simple()
+    underlying_type(ty, lookup).as_simple()
 }
 
 pub fn underlying_numeric_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let underlying = peel_underlying(ty, lookup);
+    let underlying = underlying_type(ty, lookup);
     underlying.is_numeric().then_some(underlying)
 }
 
@@ -2477,9 +2327,8 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     underlying_numeric_type(ty, &lookup).or_else(|| {
-        (matches!(ty.unwrap_forall(), Type::Nominal { .. })
-            && underlying_simple_kind(ty, &lookup) == Some(SimpleKind::Uintptr))
-        .then_some(Type::Simple(SimpleKind::Uintptr))
+        (ty.is_nominal() && underlying_simple_kind(ty, &lookup) == Some(SimpleKind::Uintptr))
+            .then_some(Type::simple(SimpleKind::Uintptr))
     })
 }
 
@@ -2496,21 +2345,28 @@ where
     }
 }
 
-pub fn is_aliased_numeric_type<'d, F>(ty: &Type, lookup: F) -> bool
+pub fn is_named_numeric_type<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    matches!(ty.unwrap_forall(), Type::Nominal { .. })
-        && underlying_type(ty, &lookup).is_some()
-        && !ty.is_numeric()
-        && underlying_numeric_type(ty, lookup).is_some()
+    let ty = ty.without_spelling();
+    ty.is_nominal()
+        && newtype_underlying(&ty, &lookup).is_some()
+        && underlying_numeric_type(&ty, lookup).is_some()
 }
 
 pub fn has_byte_or_rune_slice_underlying<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_underlying(ty, lookup).is_byte_or_rune_slice()
+    let peeled = underlying_type(ty, &lookup);
+    let Some((CompoundKind::Slice, [element])) = peeled.as_compound() else {
+        return false;
+    };
+    matches!(
+        element.without_spelling().as_simple(),
+        Some(SimpleKind::Uint8 | SimpleKind::Int32)
+    )
 }
 
 pub fn is_orderable<'d, F>(ty: &Type, lookup: F) -> bool
@@ -2530,7 +2386,7 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     let Some(kind) = underlying_simple_kind(ty, lookup) else {
-        return matches!(ty.unwrap_forall(), Type::Parameter(_));
+        return ty.is_type_parameter();
     };
     matches!(
         kind,
@@ -2545,8 +2401,6 @@ where
             | SimpleKind::Uint32
             | SimpleKind::Uint64
             | SimpleKind::Uintptr
-            | SimpleKind::Byte
-            | SimpleKind::Rune
             | SimpleKind::Float32
             | SimpleKind::Float64
             | SimpleKind::String
@@ -2563,8 +2417,8 @@ pub enum GoNilForm {
 }
 
 pub fn go_nil_form<'a>(ty: &Type, lookup: impl Fn(&str) -> Option<&'a Definition>) -> GoNilForm {
-    let core = peel_underlying(ty, &lookup);
-    if let Type::Nominal { id, .. } = &core {
+    let core = underlying_type(ty, &lookup);
+    if let TypeKind::Nominal { id, .. } = core.kind() {
         return if matches!(lookup(id.as_str()), Some(d) if matches!(d.body, DefinitionBody::Interface { .. }))
         {
             GoNilForm::Interface
@@ -2573,7 +2427,7 @@ pub fn go_nil_form<'a>(ty: &Type, lookup: impl Fn(&str) -> Option<&'a Definition
         };
     }
     let pointer = core.is_ref()
-        || matches!(core, Type::Function(_))
+        || core.is_function()
         || core.is_map()
         || core.is_channel()
         || core.is_native(CompoundKind::Sender)
@@ -2594,39 +2448,13 @@ pub fn partial_ok_is_nilable<'a>(
     ty: &Type,
     lookup: impl Fn(&str) -> Option<&'a Definition>,
 ) -> bool {
-    is_nilable_go_type(ty, &lookup) || peel_alias(ty, &lookup).is_slice()
-}
-
-/// Walk an alias chain by id alone (for example during Go-name resolution).
-pub fn peel_alias_id<F>(id: &str, next_alias: F) -> String
-where
-    F: Fn(&str) -> Option<String>,
-{
-    let mut current = id.to_string();
-    let mut seen: Vec<String> = Vec::new();
-    loop {
-        if seen.iter().any(|s| s == &current) {
-            return current;
-        }
-        let Some(next) = next_alias(&current) else {
-            return current;
-        };
-        seen.push(current);
-        current = next;
-    }
+    is_nilable_go_type(ty, &lookup) || ty.without_spelling().is_slice()
 }
 
 impl Type {
-    pub fn unwrap_forall(&self) -> &Type {
-        match self {
-            Type::Forall { body, .. } => body.as_ref(),
-            other => other,
-        }
-    }
-
     pub fn as_function_type(&self) -> Option<&FunctionType> {
-        match self.unwrap_forall() {
-            Type::Function(f) => Some(f),
+        match self.kind() {
+            TypeKind::Function(f) => Some(f),
             _ => None,
         }
     }
@@ -2646,11 +2474,42 @@ impl Type {
         self.clone()
     }
 
+    pub fn receiver_shape(&self) -> Type {
+        self.strip_refs().without_spelling()
+    }
+
+    pub fn points_to_ref(&self) -> bool {
+        self.is_ref() && self.inner().is_some_and(|inner| inner.is_ref())
+    }
+
+    pub fn is_option_or_result(&self) -> bool {
+        self.is_option() || self.is_result()
+    }
+
+    pub fn tuple_or_type_arguments(&self) -> Vec<Type> {
+        match self.kind() {
+            TypeKind::Tuple(elements) => elements.clone(),
+            TypeKind::Nominal { params, .. } => params.to_vec(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn is_prelude_error(&self) -> bool {
+        matches!(self.kind(), TypeKind::Nominal { id, .. } if id.as_str() == PRELUDE_ERROR_ID)
+    }
+
+    pub fn range_type(&self) -> Option<Type> {
+        RangeKind::of(self)
+            .is_some()
+            .then(|| self.without_spelling())
+    }
+
     pub fn with_receiver_placeholder(self) -> Type {
-        match self {
-            Type::Function(f) => {
-                let f = Arc::try_unwrap(f).unwrap_or_else(|arc| (*arc).clone());
-                let mut new_params = vec![FunctionParameter::new(Type::ReceiverPlaceholder)];
+        match self.kind() {
+            TypeKind::Function(f) => {
+                let f = FunctionType::clone(f);
+                let mut new_params =
+                    vec![FunctionParameter::new(TypeKind::ReceiverPlaceholder.into())];
                 new_params.extend(f.params);
 
                 Type::function(new_params, f.bounds, f.return_type)
@@ -2673,21 +2532,27 @@ impl Type {
     }
 
     fn remove_vars_impl(ty: &Type, vars: &mut FxHashMap<u32, EcoString>) -> Type {
-        match ty {
-            Type::Nominal {
+        let structure = Self::remove_vars_structure(ty, vars);
+        ty.carry_spelling(structure, |argument| Self::remove_vars_impl(argument, vars))
+    }
+
+    fn remove_vars_structure(ty: &Type, vars: &mut FxHashMap<u32, EcoString>) -> Type {
+        match ty.kind() {
+            TypeKind::Nominal {
                 id: name,
                 params: args,
                 writable,
-            } => Type::Nominal {
+            } => TypeKind::Nominal {
                 id: name.clone(),
                 params: args
                     .iter()
                     .map(|a| Self::remove_vars_impl(a, vars))
                     .collect(),
                 writable: *writable,
-            },
+            }
+            .into(),
 
-            Type::Function(f) => Type::function(
+            TypeKind::Function(f) => Type::function(
                 f.params
                     .iter()
                     .map(|param| param.with_type(Self::remove_vars_impl(&param.ty, vars)))
@@ -2703,48 +2568,48 @@ impl Type {
                 Self::remove_vars_impl(&f.return_type, vars).into(),
             ),
 
-            Type::Var { id, hint } => match vars.get(&id.index()) {
-                Some(g) => Type::Parameter(g.clone()),
+            TypeKind::Var { id, hint } => match vars.get(&id.index()) {
+                Some(g) => Type::parameter(g.clone()),
                 None => {
                     let name: EcoString = hint
                         .clone()
                         .unwrap_or_else(|| alpha_index(vars.len()).into());
 
                     vars.insert(id.index(), name.clone());
-                    Type::Parameter(name)
+                    Type::parameter(name)
                 }
             },
 
-            Type::Forall { body, .. } => Self::remove_vars_impl(body, vars),
-            Type::Tuple(elements) => Type::Tuple(
+            TypeKind::Tuple(elements) => Type::tuple(
                 elements
                     .iter()
                     .map(|e| Self::remove_vars_impl(e, vars))
                     .collect(),
             ),
-            Type::Compound {
+            TypeKind::Compound {
                 kind,
                 args,
                 writable,
-            } => Type::Compound {
+            } => TypeKind::Compound {
                 kind: *kind,
                 writable: *writable,
                 args: args
                     .iter()
                     .map(|a| Self::remove_vars_impl(a, vars))
                     .collect(),
-            },
-            Type::Array { length, element } => Type::Array {
+            }
+            .into(),
+            TypeKind::Array { length, element } => TypeKind::Array {
                 length: *length,
                 element: Box::new(Self::remove_vars_impl(element, vars)),
-            },
-            Type::Simple(_) | Type::Parameter(_) => ty.clone(),
-            Type::Never
-            | Type::Uninferred
-            | Type::Ignored
-            | Type::Error
-            | Type::ImportNamespace(_)
-            | Type::ReceiverPlaceholder => ty.clone(),
+            }
+            .into(),
+            TypeKind::Simple(_) | TypeKind::Parameter(_) => ty.clone(),
+            TypeKind::Never
+            | TypeKind::Uninferred
+            | TypeKind::Error(_)
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::ReceiverPlaceholder => ty.clone(),
         }
     }
 
@@ -2782,17 +2647,17 @@ pub fn method_receiver_substitution(
     let receiver = receiver_ty.strip_refs();
     let concrete = concrete_ty.strip_refs();
     let (
-        Type::Nominal {
+        TypeKind::Nominal {
             id: receiver_id,
             params: receiver_params,
             ..
         },
-        Type::Nominal {
+        TypeKind::Nominal {
             id: concrete_id,
             params: concrete_params,
             ..
         },
-    ) = (&receiver, &concrete)
+    ) = (receiver.kind(), concrete.kind())
     else {
         return None;
     };
@@ -2804,7 +2669,7 @@ pub fn method_receiver_substitution(
         .iter()
         .zip(concrete_params)
         .map(|(receiver_param, concrete_param)| {
-            let Type::Parameter(name) = receiver_param else {
+            let TypeKind::Parameter(name) = receiver_param.kind() else {
                 return None;
             };
             Some((name.clone(), concrete_param.clone()))
@@ -2827,13 +2692,19 @@ mod tests {
 
     #[test]
     fn error_type_equals_itself() {
-        let nominal_over_error = || Type::Nominal {
-            id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Option"),
-            params: vec![Type::Error],
-            writable: false,
+        let nominal_over_error = || -> Type {
+            TypeKind::Nominal {
+                id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Option"),
+                params: vec![Type::error(ErrorReported::unchecked())].into(),
+                writable: false,
+            }
+            .into()
         };
 
-        assert_eq!(Type::Error, Type::Error);
+        assert_eq!(
+            TypeKind::Error(ErrorReported::unchecked()),
+            TypeKind::Error(ErrorReported::unchecked())
+        );
         assert_eq!(nominal_over_error(), nominal_over_error());
     }
 
@@ -2877,30 +2748,37 @@ mod tests {
 
     #[test]
     fn equal_type_variables_have_equal_hashes() {
-        let named = Type::Var {
+        let named: Type = TypeKind::Var {
             id: TypeVarId::new(1),
             hint: Some("value".into()),
-        };
-        let unnamed = Type::Var {
+        }
+        .into();
+        let unnamed: Type = TypeKind::Var {
             id: TypeVarId::new(1),
             hint: None,
-        };
+        }
+        .into();
 
         assert_eq!(hash(&named), hash(&unnamed));
     }
 
     #[test]
     fn signature_queries_ignore_function_bound_types() {
-        let variable = Type::Var {
+        let variable: Type = TypeKind::Var {
             id: TypeVarId::new(1),
             hint: Some("value".into()),
-        };
+        }
+        .into();
         let signature = Type::function(
             vec![FunctionParameter::new(Type::int())],
             vec![Bound {
                 param_name: "T".into(),
                 generic: variable.clone(),
-                ty: Type::Tuple(vec![variable.clone(), Type::Error]),
+                ty: TypeKind::Tuple(vec![
+                    variable.clone(),
+                    Type::error(ErrorReported::unchecked()),
+                ])
+                .into(),
             }],
             Box::new(Type::bool()),
         );
@@ -2910,41 +2788,8 @@ mod tests {
         assert!(!signature.contains_error());
         assert!(!signature.has_unbound_variables());
         assert!(!signature.contains_type(&variable));
-        assert!(!signature.contains_type(&Type::Error));
+        assert!(!signature.contains_type(&Type::error(ErrorReported::unchecked())));
         assert!(variables.is_empty());
-    }
-
-    #[test]
-    fn unbound_variables_preserve_occurrence_order_through_quantified_signatures() {
-        let first = Type::Var {
-            id: TypeVarId::new(1),
-            hint: Some("first".into()),
-        };
-        let second = Type::Var {
-            id: TypeVarId::new(2),
-            hint: Some("second".into()),
-        };
-        let signature = Type::Forall {
-            vars: vec!["T".into()],
-            body: Box::new(Type::function(
-                vec![
-                    FunctionParameter::new(Type::Tuple(vec![first.clone(), second.clone()])),
-                    FunctionParameter::new(unhinted_var(3)),
-                ],
-                vec![],
-                Box::new(first),
-            )),
-        };
-        let mut variables = Vec::new();
-        signature.collect_unbound_variables(&mut variables);
-
-        assert_eq!(
-            variables,
-            vec![TypeVarId::new(1), TypeVarId::new(2), TypeVarId::new(1)],
-        );
-        assert!(signature.has_unbound_variables());
-        assert!(signature.contains_type(&second));
-        assert!(signature.contains_type(&signature));
     }
 
     #[test]
@@ -2952,14 +2797,17 @@ mod tests {
         let signature = Type::function(
             vec![FunctionParameter::new(Type::int())],
             vec![],
-            Box::new(Type::Array {
-                length: 1,
-                element: Box::new(Type::Error),
-            }),
+            Box::new(
+                TypeKind::Array {
+                    length: 1,
+                    element: Box::new(Type::error(ErrorReported::unchecked())),
+                }
+                .into(),
+            ),
         );
 
         assert!(signature.contains_error());
-        assert!(signature.contains_type(&Type::Error));
+        assert!(signature.contains_type(&Type::error(ErrorReported::unchecked())));
     }
 
     #[test]
@@ -2984,10 +2832,11 @@ mod tests {
     }
 
     fn unhinted_var(id: u32) -> Type {
-        Type::Var {
+        TypeKind::Var {
             id: TypeVarId::new(id),
             hint: None,
         }
+        .into()
     }
 
     #[test]
@@ -3004,7 +2853,7 @@ mod tests {
         let (resolved, generics) = Type::remove_vars(&[&func]);
 
         assert_eq!(generics.len(), 7);
-        let Type::Function(f) = &resolved[0] else {
+        let TypeKind::Function(f) = resolved[0].kind() else {
             panic!("expected function type");
         };
         let names: Vec<_> = f
@@ -3012,8 +2861,8 @@ mod tests {
             .iter()
             .map(|param| &param.ty)
             .chain(iter::once(f.return_type.as_ref()))
-            .map(|p| match p {
-                Type::Parameter(name) => name.to_string(),
+            .map(|p| match p.kind() {
+                TypeKind::Parameter(name) => name.to_string(),
                 other => panic!("expected parameter, got {:?}", other),
             })
             .collect();
@@ -3026,7 +2875,7 @@ mod tests {
         let func = Type::function(
             params.iter().cloned().map(FunctionParameter::new).collect(),
             vec![],
-            Box::new(Type::Simple(SimpleKind::Unit)),
+            Box::new(Type::simple(SimpleKind::Unit)),
         );
         let (_, generics) = Type::remove_vars(&[&func]);
         assert_eq!(generics.len(), 30);

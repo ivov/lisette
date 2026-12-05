@@ -9,8 +9,8 @@ use crate::lowering::definitions::interface_adapter::MethodUse;
 use crate::lowering::planner::queries::PlannerQueries;
 use syntax::ast::Expression;
 use syntax::program::SlotOrigin;
-use syntax::program::{CallOperation, CalleeName, CheckedCallee, resolved_callee};
-use syntax::types::{CompoundKind, FunctionParameter, Type};
+use syntax::program::{CallOperation, CalleeName, CheckedCallee, is_go_import, resolved_callee};
+use syntax::types::{CompoundKind, FunctionParameter, Type, TypeScheme};
 
 #[derive(Debug)]
 pub(in crate::lowering) struct CallPlan<'a, 'e> {
@@ -36,7 +36,7 @@ pub(in crate::lowering) struct ResolvedCallee<'a> {
 }
 
 impl ResolvedCallee<'_> {
-    pub(in crate::lowering) fn declared_type(&self) -> Option<&Type> {
+    pub(in crate::lowering) fn declared_type(&self) -> Option<&TypeScheme> {
         self.declaration.map(CallableDeclaration::ty)
     }
 
@@ -138,7 +138,6 @@ fn callee_return_slot<'r>(
             SlotOrigin::of_go_declaration(
                 SlotOrigin::GoReturn,
                 declared_return.unwrap_or(return_type),
-                facts.type_query_lookup(),
             ),
             declared_return,
         ),
@@ -208,11 +207,11 @@ impl<'a> PlannerQueries<'_, 'a> {
         let declaration = id.as_ref().map(|id| self.facts.callable(id));
         let alias_declaration = self.facts.function_alias_declaration(callee_ty);
         let declared_type = declaration
-            .map(CallableDeclaration::ty)
+            .map(|declaration| &declaration.ty().body)
             .or(alias_declaration.as_ref());
         let instantiated = self
             .facts
-            .resolve_to_function_type(callee_ty.unwrap_forall())
+            .resolve_to_function_type(callee_ty)
             .expect("a callee must have a function type");
         let instantiated_function = instantiated
             .as_function_type()
@@ -220,22 +219,24 @@ impl<'a> PlannerQueries<'_, 'a> {
         let declared_function = declared_type.and_then(Type::as_function_type);
         let declared_params = declared_function.map(|function| function.params.as_slice());
         let declared_return = declared_function.map(|function| function.return_type.as_ref());
-        let (params, return_type) =
-            match self.go_named_function_type_param(callee_ty, declaration, id.as_ref()) {
-                Some(param) => (vec![param], callee_ty),
-                None => (
-                    self.build_param_abi(
-                        &instantiated,
-                        ParamAbiSource {
-                            declared: declared_params,
-                            receiver_offset,
-                            callee_id: id.as_ref(),
-                            origin,
-                        },
-                    ),
-                    instantiated_function.return_type.as_ref(),
+        let converts = method_use == MethodUse::Call
+            && self.facts.checked(function).callee().operation == CallOperation::TypeConversion;
+        let (params, return_type) = if converts {
+            (vec![self.conversion_param(callee_ty)], callee_ty)
+        } else {
+            (
+                self.build_param_abi(
+                    &instantiated,
+                    ParamAbiSource {
+                        declared: declared_params,
+                        receiver_offset,
+                        callee_id: id.as_ref(),
+                        origin,
+                    },
                 ),
-            };
+                instantiated_function.return_type.as_ref(),
+            )
+        };
         let abi = self.callable_abi(
             params,
             CalleeSignature {
@@ -260,24 +261,8 @@ impl<'a> PlannerQueries<'_, 'a> {
         }
     }
 
-    fn go_named_function_type_param(
-        &self,
-        callee_ty: &Type,
-        declaration: Option<CallableDeclaration<'_>>,
-        id: Option<&CalleeName>,
-    ) -> Option<CallableParamAbi> {
-        if !declaration.is_some_and(CallableDeclaration::is_type_definition)
-            || !self.facts.is_go_named_function_type(callee_ty)
-        {
-            return None;
-        }
-        let Type::Nominal { id: type_id, .. } = callee_ty.unwrap_forall() else {
-            return None;
-        };
-        if id.and_then(CalleeName::definition) != Some(type_id) {
-            return None;
-        }
-        Some(CallableParamAbi {
+    fn conversion_param(&self, callee_ty: &Type) -> CallableParamAbi {
+        CallableParamAbi {
             instantiated: callee_ty.clone(),
             declared: None,
             origin: SlotOrigin::Lisette,
@@ -287,7 +272,7 @@ impl<'a> PlannerQueries<'_, 'a> {
                 .underlying()
                 .clone(),
             variadic: None,
-        })
+        }
     }
 
     fn callable_abi(
@@ -323,7 +308,7 @@ impl<'a> PlannerQueries<'_, 'a> {
         expression: &Expression,
     ) -> Option<ResolvedCallee<'a>> {
         self.facts
-            .resolve_to_function_type(expression.get_type().unwrap_forall())?;
+            .resolve_to_function_type(&expression.get_type())?;
         let origin = if self.is_go_callable(expression) {
             CallableOrigin::GoInterop
         } else {
@@ -340,11 +325,25 @@ impl<'a> PlannerQueries<'_, 'a> {
 
     pub(in crate::lowering) fn is_go_callable(&self, expression: &Expression) -> bool {
         resolved_callee(expression).is_some_and(|name| name.is_go())
+            || self.constructs_go_newtype(expression)
             || self.go_bound_requirement(expression).is_some()
             || self
                 .facts
                 .function_type_origin(&expression.get_type(), SlotOrigin::Lisette)
                 .declared_by_go()
+    }
+
+    fn constructs_go_newtype(&self, expression: &Expression) -> bool {
+        matches!(
+            self.facts.checked(expression).function_value(),
+            Some(CheckedCallee {
+                operation: CallOperation::TupleStructConstructor {
+                    owner,
+                    is_newtype: true,
+                },
+                ..
+            }) if is_go_import(owner)
+        )
     }
 
     pub(in crate::lowering) fn call_target_is_go(&self, expression: &Expression) -> bool {
@@ -413,7 +412,6 @@ impl<'a> PlannerQueries<'_, 'a> {
                     SlotOrigin::of_go_declaration(
                         SlotOrigin::GoParameter,
                         declared.as_ref().unwrap_or(instantiated),
-                        self.facts.type_query_lookup(),
                     )
                 } else {
                     SlotOrigin::Lisette

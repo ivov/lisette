@@ -1,5 +1,6 @@
 use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::queries::reads_value_member;
 use crate::lookup::facts::value_layout::{FunctionLayout, ValueLayout};
 use crate::lookup::state::bindings::BindingValue;
 use crate::lowering::abi::coercion_plan::{CoercionPlan, LayoutChange};
@@ -20,7 +21,7 @@ use syntax::ast::Expression;
 use syntax::constant;
 use syntax::program::{DefinitionBody, DotAccessResolution, ReceiverCoercion};
 use syntax::program::{SlotOrigin, is_go_import};
-use syntax::types::{Symbol, Type};
+use syntax::types::{Symbol, Type, TypeKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum NullableField {
@@ -273,14 +274,18 @@ impl Planner<'_> {
     ) -> ValuePlan {
         let elided_deref = expression
             .deref_inner()
-            .filter(|inner| !self.facts.points_to_ref(&inner.get_type()));
+            .filter(|inner| !inner.get_type().points_to_ref());
         let (operand, had_explicit_deref) = if let Some(inner) = elided_deref {
             (self.plan_operand(inner, ctx), true)
         } else {
             (self.plan_operand(expression, ctx), false)
         };
         let receiver = elided_deref.unwrap_or(expression);
-        let needs_deref = self.facts.is_ref_to_type_parameter(&receiver.get_type());
+        let receiver_ty = receiver.get_type();
+        let needs_deref = receiver_ty.is_ref()
+            && receiver_ty
+                .inner()
+                .is_some_and(|inner| inner.is_type_parameter());
         operand.map_expression(|setup, base| {
             if needs_deref {
                 return GoExpression::dereference(base);
@@ -310,7 +315,7 @@ fn dot_member_stability(
 
     if expression_ty.as_import_namespace().is_some() && package_member_is_fixed(facts, resolution) {
         Stability::Fixed
-    } else if facts.reads_value_member(resolution, expression, expression_ty) {
+    } else if reads_value_member(resolution, expression, expression_ty) {
         base_stability
     } else {
         Stability::Observable
@@ -364,7 +369,7 @@ impl PlannerQueries<'_, '_> {
         }
         self.facts.prelude_receiver_method_layouts(
             &receiver.get_type(),
-            callee.declared_type()?.as_function_type()?,
+            callee.declared_type()?.body.as_function_type()?,
             callee
                 .instantiated
                 .as_function_type()
@@ -478,9 +483,9 @@ impl PlannerQueries<'_, '_> {
         expression_ty: &Type,
         base: &GoExpression,
     ) -> Option<GoExpression> {
-        let field_ty = self.facts.newtype_underlying(expression_ty)?;
+        let field_ty = self.facts.newtype_field_type(expression_ty)?;
         let go_type = self.go_type(&field_ty);
-        let operand = if self.facts.is_reference(expression_ty) {
+        let operand = if expression_ty.is_ref() {
             GoExpression::dereference(base.clone())
         } else {
             base.clone()
@@ -550,12 +555,12 @@ impl PlannerQueries<'_, '_> {
     ) -> Option<GoExpression> {
         let make_fn = self.variant_make_reference(definition)?;
 
-        match result_ty {
-            Type::Function(f) => {
-                let Type::Nominal {
+        match result_ty.kind() {
+            TypeKind::Function(f) => {
+                let TypeKind::Nominal {
                     params: return_type_arguments,
                     ..
-                } = f.return_type.as_ref()
+                } = f.return_type.as_ref().kind()
                 else {
                     return None;
                 };
@@ -567,22 +572,20 @@ impl PlannerQueries<'_, '_> {
                 );
                 Some(GoExpression::instantiation(make_fn, type_args))
             }
-            Type::Nominal { .. } => {
+            TypeKind::Nominal { .. } => {
                 Some(self.unit_variant_value(definition, make_fn, result_ty, ctx))
             }
-            Type::Simple(_)
-            | Type::Compound { .. }
-            | Type::ImportNamespace(_)
-            | Type::Var { .. }
-            | Type::Uninferred
-            | Type::Ignored
-            | Type::Forall { .. }
-            | Type::Parameter(_)
-            | Type::Never
-            | Type::Tuple(_)
-            | Type::Array { .. }
-            | Type::Error
-            | Type::ReceiverPlaceholder => None,
+            TypeKind::Simple(_)
+            | TypeKind::Compound { .. }
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::Parameter(_)
+            | TypeKind::Never
+            | TypeKind::Tuple(_)
+            | TypeKind::Array { .. }
+            | TypeKind::Error(_)
+            | TypeKind::ReceiverPlaceholder => None,
         }
     }
 

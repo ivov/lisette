@@ -1,0 +1,32 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Type mismatch
+   ╭─[test.lis:4:3]
+ 3 │ fn test(m: Map<int, int>) {
+ 4 │   m[(task f())..]
+   ·   ┬
+   ·   ╰── expected `Slice`, found `Map<int, int>`
+ 5 │ }
+   ╰────
+  help: Range indexing only works on `Slice` · code: [infer.range_index_not_slice]
+
+  ✕ Invalid `task`
+   ╭─[test.lis:4:6]
+ 3 │ fn test(m: Map<int, int>) {
+ 4 │   m[(task f())..]
+   ·      ────┬───
+   ·          ╰── produces no value
+ 5 │ }
+   ╰────
+  help: Move `task` to its own statement · code: [infer.task_in_expression_position]
+
+  ✕ Type mismatch
+   ╭─[test.lis:4:6]
+ 3 │ fn test(m: Map<int, int>) {
+ 4 │   m[(task f())..]
+   ·      ────┬───
+   ·          ╰── expected `int`, found `()`
+ 5 │ }
+   ╰────
+  help: Change the type annotation to `()` or convert the value to `int` · code: [infer.type_mismatch]

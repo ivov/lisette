@@ -26,9 +26,8 @@ impl Default for FunctionValueAbiTarget {
 
 fn result_is_type_parameter(declared: &Type) -> bool {
     declared
-        .unwrap_forall()
         .as_function_type()
-        .is_some_and(|function| matches!(function.return_type.as_ref(), Type::Parameter(_)))
+        .is_some_and(|function| function.return_type.is_type_parameter())
 }
 
 #[derive(Clone, Copy, Debug, Default)]

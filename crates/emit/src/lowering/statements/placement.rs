@@ -1,5 +1,7 @@
 use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::emit_facts::has_no_go_value;
+use crate::lookup::facts::emit_facts::produces_no_go_value;
 use crate::lookup::facts::queries::is_scalar_literal;
 use crate::lookup::state::enclosing::LoopSlot;
 use crate::lowering::abi::slot_conversion::SlotTarget;
@@ -441,10 +443,10 @@ impl<'p> Planner<'p> {
         }
 
         let value_ty = value.get_type();
-        if self.facts.is_never(&value_ty) {
+        if value_ty.is_never() {
             return self.lower_never_value(value);
         }
-        if self.facts.produces_no_go_value(value) {
+        if produces_no_go_value(value) {
             return self.lower_valueless_discard(value);
         }
 
@@ -510,7 +512,7 @@ impl<'p> Planner<'p> {
         target: &GoExpression,
         target_ty: &Type,
     ) -> Vec<Statement> {
-        if self.facts.is_option_or_result(&expression.get_type()) {
+        if expression.get_type().is_option_or_result() {
             return self.lower_option_result_assignment(target, target_ty, expression);
         }
 
@@ -548,7 +550,7 @@ impl<'p> Planner<'p> {
         target_ty: &Type,
         expression: &Expression,
     ) -> Vec<Statement> {
-        let Some(fallible) = self.facts.fallible(target_ty) else {
+        let Some(fallible) = Fallible::from_type(target_ty) else {
             return self.lower_plain_assign(target, target_ty, expression);
         };
 
@@ -649,7 +651,7 @@ impl<'p> Planner<'p> {
             slice::from_ref(expression)
         };
         let Some((last, rest)) = items.split_last() else {
-            if !self.facts.resolves_to_unit(target_ty) {
+            if !target_ty.is_unit() {
                 return self.lower_unit_into(expression, None, target, target_ty);
             }
             return Vec::new();
@@ -699,7 +701,7 @@ impl<'p> Planner<'p> {
                 self.unit_value(Some(last), Some(target_ty)),
             )];
         }
-        if self.facts.resolves_to_unit(target_ty)
+        if target_ty.is_unit()
             && let Some(statements) = self.try_lower_nested_into(last, target, target_ty)
         {
             return statements;
@@ -755,7 +757,7 @@ impl<'p> Planner<'p> {
         let site = CallSite::of(last)?;
         let (growth, receiver) = slice_growth_method(&self.facts, site.callee)?;
 
-        let (value, mut statements) = if is_lvalue_chain(&self.facts, receiver) {
+        let (value, mut statements) = if is_lvalue_chain(receiver) {
             self.lower_slice_growth_in_place(target, site, growth, receiver)
         } else {
             let (setup, value) = self
@@ -830,7 +832,7 @@ impl<'p> Planner<'p> {
             .map(|site| self.queries().plan_call(site));
         let wrap_to_any = plan
             .as_ref()
-            .is_some_and(|plan| plan.resolved.abi.spread_wraps_to_any(&self.facts, spread));
+            .is_some_and(|plan| plan.resolved.abi.spread_wraps_to_any(spread));
         let combine = plan.and_then(|plan| plan.resolved.abi.variadic_combine(0));
         let sequenced = self.sequence_with_spread_values(
             operands,
@@ -852,7 +854,7 @@ impl<'p> Planner<'p> {
         ty: &Type,
     ) -> ValuePlan {
         if let Expression::Block { .. } = expression {
-            if self.facts.has_no_go_value(ty) || matches!(ty, Type::Forall { .. }) {
+            if has_no_go_value(ty) {
                 return ValuePlan::without_value(self.lower_block_as_body(expression).statements);
             }
             let slot = self
@@ -945,7 +947,7 @@ fn renders_nothing(statement: &Statement) -> bool {
 
 impl<'p> PlannerQueries<'_, 'p> {
     pub(in crate::lowering) fn is_unit_call(&self, expression: &Expression) -> bool {
-        self.facts.resolves_to_unit(&expression.get_type())
+        expression.get_type().is_unit()
             && self
                 .facts
                 .call_operation(expression)

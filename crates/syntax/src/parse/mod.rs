@@ -4,7 +4,7 @@ use crate::constant;
 use crate::lex;
 use crate::lex::TokenKind::*;
 use crate::lex::{Token, TokenKind};
-use crate::types::Type;
+use crate::types::{ErrorReported, Type};
 use std::borrow::Cow;
 use std::ops::{Deref, DerefMut};
 use std::string;
@@ -1503,7 +1503,7 @@ impl<'source> Parser<'source> {
     fn error_expression(&mut self, span: Span) -> ast::Expression {
         ast::Expression::Unit {
             id: self.next_expression_id(),
-            ty: Type::Error,
+            ty: Type::error(ErrorReported::unchecked()),
             span,
         }
     }

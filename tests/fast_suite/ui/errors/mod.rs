@@ -15,7 +15,7 @@ use syntax::ast::StructFields;
 use syntax::ast::Visibility;
 use syntax::parse::ParseResult;
 
-use semantics::store::ENTRY_PACKAGE_ID;
+use syntax::ENTRY_PACKAGE_ID;
 
 #[test]
 fn resolve_underscore_read() {
@@ -2896,11 +2896,24 @@ fn test(contents: Slice<byte>) {
 #[test]
 fn infer_type_conversion_arity() {
     let input = r#"
-type Transformer = fn(int) -> int
+import "go:context"
 
 fn test() {
-  let f = |x: int| x * 2
-  let _ = Transformer(f, f)
+  let f = || {}
+  let _ = context.CancelFunc(f, f)
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_function_alias_call_suggests_as_cast() {
+    let input = r#"
+type Transformer = fn(int) -> int
+
+fn test() -> Transformer {
+  let double = |x: int| x * 2
+  Transformer(double)
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -4038,6 +4051,19 @@ fn infer_struct_not_found() {
     let input = r#"
 fn test() {
   let p = UnknownStruct { x: 1, y: 2 };
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_struct_pattern_names_go_variable() {
+    let input = r#"
+import "go:image"
+
+fn test(p: image.Point) -> int {
+  let image.ZP { X, Y } = p
+  X + Y
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -5449,6 +5475,17 @@ fn test(m: Map<string, int>) {
 }
 
 #[test]
+fn infer_task_in_range_index_on_non_slice() {
+    let input = r#"
+fn f() {}
+fn test(m: Map<int, int>) {
+  m[(task f())..]
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_array_range_index_suggests_to_slice() {
     let input = r#"
 fn test() {
@@ -6263,6 +6300,27 @@ fn print_length<T: HasLength>(item: T) -> int {
 
 fn main() -> int {
   print_length([1, 2, 3])
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_unknown_type_fails_interface_bound() {
+    let input = r#"
+import "go:fmt"
+
+enum Shown<T: fmt.Stringer> {
+  Nothing,
+  Thing(T),
+}
+
+fn main() {
+  let s = Shown.Nothing
+  match s {
+    Shown.Nothing => fmt.Println("nothing"),
+    Shown.Thing(t) => fmt.Println(t),
+  }
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -10186,6 +10244,7 @@ fn parse_use_instead_of_import() {
     let input = r#"
 use fmt
 "#;
+
     assert_parse_error_snapshot!(input);
 }
 
@@ -10758,43 +10817,6 @@ fn infer_invalid_cast_int_to_complex() {
 fn test() -> complex128 {
   let x: int = 42;
   x as complex128
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn infer_invalid_cast_rune_to_byte() {
-    let input = r#"
-fn test() -> byte {
-  let r: rune = 'A';
-  r as byte
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn infer_invalid_cast_custom_rune_to_byte() {
-    let input = r#"
-type MyRune = rune
-
-fn test() -> byte {
-  let r: MyRune = 'A';
-  r as byte
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn infer_invalid_cast_rune_to_custom_byte() {
-    let input = r#"
-type MyByte = byte
-
-fn test() -> MyByte {
-  let r: rune = 'A';
-  r as MyByte
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -11825,6 +11847,84 @@ struct Foo<T: Bar<E>, E> { value: T }
 }
 
 #[test]
+fn infer_missing_transitive_bound_in_let_annotation() {
+    let input = r#"
+interface Show {
+  fn show() -> string
+}
+
+struct B<T: Show> {
+  x: T,
+}
+
+fn f<U>() -> bool {
+  let x: Option<B<U>> = None
+  x.is_none()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_cannot_infer_struct_type_argument_names_bound_arguments() {
+    let input = r#"
+interface Parent<E> {
+  fn parent() -> E
+}
+
+struct S<T: Parent<string>> {}
+
+fn main() {
+  let s = S {}
+  let _ = s
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_non_comparable_map_key_in_generic_bound() {
+    let input = r#"
+interface J<V> {
+  fn j() -> V
+}
+
+fn f<X: J<Map<Slice<int>, int>>>() {}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_unknown_bound_gives_no_missing_bound() {
+    let input = r#"
+interface Show {
+  fn show() -> string
+}
+
+struct B<T: Show> {
+  x: T,
+}
+
+fn f<U: Nope>(b: B<U>) {
+  let _ = b
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_not_comparable_bound_in_alias_body() {
+    let input = r#"
+struct K<T: Comparable> {
+  x: T,
+}
+
+type A = Option<K<Slice<int>>>
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_missing_transitive_bound_user_interface() {
     let input = r#"
 interface Shower {
@@ -12207,7 +12307,7 @@ fn main() {}
 }
 
 // A user impl on the built-in `Array` (literal size) must be rejected like a
-// foreign type, not ICE on the bare `Type::Array` receiver.
+// foreign type, not ICE on the bare `TypeKind::Array` receiver.
 #[test]
 fn infer_impl_on_builtin_array() {
     let mut fs = MockFileSystem::new();
@@ -12244,60 +12344,6 @@ fn main() {}
 
     let result = infer_package("main", fs);
     assert_multipackage_infer_error_snapshot!(result, source);
-}
-
-#[test]
-fn infer_non_pub_interface_with_pub_implementations() {
-    let mut fs = MockFileSystem::new();
-
-    let source = r#"
-interface Shape {
-  fn area() -> float64
-  fn name() -> string
-}
-
-struct Circle {
-  radius: float64
-}
-
-impl Circle {
-  pub fn area(self) -> float64 {
-    3.14159 * self.radius * self.radius
-  }
-  pub fn name(self) -> string {
-    "Circle"
-  }
-}
-
-fn main() {}
-"#;
-    fs.add_file("main", "main.lis", source);
-
-    let result = infer_package("main", fs);
-    assert_multipackage_infer_error_snapshot!(result, source);
-}
-
-#[test]
-fn infer_non_pub_interface_with_private_implementations() {
-    let input = r#"
-import "go:fmt"
-
-interface Greeter {
-  fn greet() -> string
-}
-
-struct Hello { name: string }
-impl Hello {
-  fn greet(self) -> string { f"hello {self.name}" }
-}
-
-fn main() {
-  let h = Hello { name: "world" }
-  fmt.Println(h.greet())
-}
-"#;
-    let result = infer(input);
-    result.assert_no_errors();
 }
 
 #[test]
@@ -12398,7 +12444,7 @@ fn main() {
 }
 
 #[test]
-fn infer_missing_constraint_on_generic_return_type() {
+fn infer_missing_transitive_bound_on_generic_return_type() {
     let input = r#"
 interface Displayable {
   fn display() -> string
@@ -12426,7 +12472,7 @@ fn main() {
 }
 
 #[test]
-fn infer_missing_constraint_duplicate_bounds_deduped() {
+fn infer_missing_transitive_bound_duplicate_bounds_deduped() {
     let input = r#"
 pub interface Summable {
   fn value() -> int
@@ -12472,16 +12518,6 @@ struct Node {
 fn main() {
   let mut x = Node { next: None }
   x = Node { next: Some(&x) }
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn infer_panic_in_expression_position() {
-    let input = r#"
-fn main() {
-  let x: int = panic("boom")
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -13152,6 +13188,85 @@ const A = B
 const B = A
 "#;
     assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_recursive_newtype_suggests_named_field() {
+    let input = r#"
+struct Items(Slice<Items>)
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_reference_to_converted_go_field() {
+    let typedef = r#"
+pub struct Node {
+  pub Name: string,
+}
+
+pub struct Holder {
+  pub Found: Option<Ref<Node>>,
+}
+"#;
+    let input = r#"
+import "go:example.com/lib"
+
+fn clear(slot: mut Ref<Option<Ref<lib.Node>>>) {
+  slot.* = None
+}
+
+fn main() {
+  let mut holder = lib.Holder { .. }
+  clear(&holder.Found)
+}
+"#;
+    assert_infer_error_snapshot!(input, &[("go:example.com/lib", typedef)]);
+}
+
+#[test]
+fn infer_reference_to_converted_go_variable() {
+    let typedef = r#"
+pub struct Node {
+  pub Name: string,
+}
+
+pub var Current: Option<Ref<Node>>
+"#;
+    let input = r#"
+import "go:example.com/lib"
+
+fn clear(slot: mut Ref<Option<Ref<lib.Node>>>) {
+  slot.* = None
+}
+
+fn main() {
+  clear(&lib.Current)
+}
+"#;
+    assert_infer_error_snapshot!(input, &[("go:example.com/lib", typedef)]);
+}
+
+#[test]
+fn infer_receiver_reference_to_converted_go_field() {
+    let typedef = r#"
+pub struct Node {
+  pub Name: string,
+}
+
+pub struct Holder {
+  pub Found: Option<Ref<Node>>,
+}
+"#;
+    let input = r#"
+import "go:example.com/lib"
+
+fn main() {
+  let mut holder = lib.Holder { .. }
+  let _ = holder.Found.take()
+}
+"#;
+    assert_infer_error_snapshot!(input, &[("go:example.com/lib", typedef)]);
 }
 
 #[test]
@@ -13978,6 +14093,22 @@ struct Coord { x: int, y: int }
 fn main() {
   let c = Coord
   let _ = c
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_bare_enum_without_unit_variant_as_value_names_only_the_alias_fix() {
+    let input = r#"
+enum Shape {
+  Circle(float64),
+  Square(float64),
+}
+
+fn main() {
+  let s = Shape
+  let _ = s
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -14950,34 +15081,6 @@ struct Foo { value: int }
 
 impl Foo {
   fn equals(self, other: Foo) -> Flag { 1 }
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn equality_conflicts_with_unexported_equals() {
-    let input = r#"
-#[equality]
-struct Point { x: int }
-
-impl Point {
-  #[go(unexported)]
-  fn equals(self, other: Point) -> bool { false }
-}
-"#;
-    assert_infer_error_snapshot!(input);
-}
-
-#[test]
-fn equality_conflicts_with_unexported_wrong_signature_equals() {
-    let input = r#"
-#[equality]
-struct Point { x: int }
-
-impl Point {
-  #[go(unexported)]
-  fn equals(self, other: int) -> bool { false }
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -16079,10 +16182,10 @@ fn test(rest: Slice<string>) -> Result<string, error> {
 #[test]
 fn infer_spread_on_type_conversion() {
     let input = r#"
-type Callback = fn(string) -> int
+import "go:net/http"
 
-fn test(rest: Slice<fn(string) -> int>) {
-  Callback(rest...)
+fn test(rest: Slice<fn(http.ResponseWriter, Ref<http.Request>)>) {
+  let _ = http.HandlerFunc(rest...)
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -17201,6 +17304,31 @@ enum Twice {
 }
 
 #[test]
+fn attribute_go_hint_outside_typedef() {
+    let input = r#"
+#[json]
+#[go(anon_struct)]
+struct Point {
+  x: int,
+  y: int,
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn attribute_go_hint_outside_typedef_on_field() {
+    let input = r#"
+struct Login {
+  user: string,
+  #[go(hidden_embed)]
+  password: string,
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn default_takes_no_arguments() {
     let input = r#"
 enum Args {
@@ -17808,6 +17936,24 @@ fn main() { let mut xs = [1]; touch((xs), (xs)) }
 }
 
 #[test]
+fn infer_indices_that_may_be_equal_name_the_offset_fix() {
+    let input = r#"
+fn touch(a: mut Slice<int>, b: Slice<int>) {
+  a[0] = 2
+  let _ = b[0]
+}
+
+fn main() {
+  let mut rows = [[1], [2]]
+  let i = 0
+  let j = 0
+  touch(rows[i], rows[j])
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_parenthesized_reference_names_the_reference_and_read() {
     let input = r#"
 struct Inner { n: int }
@@ -18204,6 +18350,80 @@ fn every_if_let_branch(o: Option<int>) -> int {
 fn in_slice_literal(c: bool) -> int {
   let xs = [if c { return 1 } else { return 2 }, 5]
   xs[0]
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_never_call_in_expression() {
+    let input = r#"
+fn fail() -> Never { panic("f") }
+fn take(x: int) -> int { x }
+
+fn main() {
+  let _ = take(fail())
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_defer_never_returns() {
+    let input = r#"
+fn fail() -> Never { panic("stopped") }
+
+fn main() {
+  defer fail()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_assert_type_without_values() {
+    let input = r#"
+fn check(v: Unknown) -> bool {
+  assert_type<Never>(v).is_some()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_never_callback_result() {
+    let input = r#"
+fn fail(_x: int) -> Never { panic("boom") }
+
+fn main() {
+  let o: Option<int> = None
+  let _ = o.map(fail)
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_go_type_argument_without_values() {
+    let input = r#"
+import "go:cmp"
+
+struct S { x: Never }
+
+fn main() {
+  let s: S = cmp.Or()
+  let _ = s
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_self_application_is_an_infinite_type() {
+    let input = r#"
+fn test() {
+  let f = |x| x(x)
+  let _ = f
 }
 "#;
     assert_infer_error_snapshot!(input);

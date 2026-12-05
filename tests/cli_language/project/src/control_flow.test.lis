@@ -1,3 +1,5 @@
+import "go:fmt"
+
 #[test]
 fn if_true() {
   let result = if true { 100 } else { 0 }
@@ -23,6 +25,26 @@ fn if_nested() {
   let y = 10
   let result = if x > 0 { if y > 5 { 100 } else { 50 } } else { 0 }
   assert result == 100
+}
+
+#[test]
+fn match_at_end_of_if_body() {
+  let mut flag = false
+  let n = 2
+  if n > 0 {
+    match n {
+      1 => { fmt.Println("one") },
+      _ => { flag = true },
+    }
+  }
+  assert flag
+}
+
+#[test]
+fn match_with_assignment_arm() {
+  let mut a = 0
+  let _ = match 1 { _ => a = 1 }
+  assert a == 1
 }
 
 #[test]

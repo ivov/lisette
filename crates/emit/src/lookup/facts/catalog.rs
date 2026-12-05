@@ -2,7 +2,7 @@ use crate::lookup::facts::definition_key::type_query_lookup;
 use rustc_hash::FxHashMap;
 use syntax::program::{CalleeName, GoHint, MethodName, is_go_import};
 use syntax::program::{Definition, DefinitionBody, ValueKind};
-use syntax::types::{Symbol, Type};
+use syntax::types::{Symbol, Type, TypeKind};
 
 use crate::target::types::return_abi::LoweredReturnAbi;
 use crate::target::types::return_abi::go_return_abi;
@@ -38,7 +38,7 @@ impl GoAbiCatalog {
             catalog.register_callable(
                 definitions,
                 CalleeName::Definition(qualified_name.clone()),
-                &definition.ty,
+                &definition.ty.body,
                 definition.go_hints(),
             );
             if let Some(methods) = definition.methods() {
@@ -49,13 +49,13 @@ impl GoAbiCatalog {
                             qualified_name.clone(),
                             &method.source_name,
                         )),
-                        &method.ty,
+                        &method.ty.body,
                         &method.go_hints,
                     );
                 }
             }
-            catalog.register_fields(definitions, qualified_name, definition);
-            catalog.register_variable(definitions, qualified_name, definition);
+            catalog.register_fields(qualified_name, definition);
+            catalog.register_variable(qualified_name, definition);
         }
         catalog
     }
@@ -103,28 +103,20 @@ impl GoAbiCatalog {
         ty: &Type,
         go_hints: &[GoHint],
     ) {
-        let Type::Function(function) = ty.unwrap_forall() else {
+        let TypeKind::Function(function) = ty.kind() else {
             return;
         };
         let parameters = function
             .params
             .iter()
             .map(|parameter| GoSlotDescriptor {
-                origin: SlotOrigin::of_go_declaration(
-                    SlotOrigin::GoParameter,
-                    &parameter.ty,
-                    type_query_lookup(definitions),
-                ),
+                origin: SlotOrigin::of_go_declaration(SlotOrigin::GoParameter, &parameter.ty),
                 declared_type: parameter.ty.clone(),
             })
             .collect();
 
         let return_slot = GoSlotDescriptor {
-            origin: SlotOrigin::of_go_declaration(
-                SlotOrigin::GoReturn,
-                &function.return_type,
-                type_query_lookup(definitions),
-            ),
+            origin: SlotOrigin::of_go_declaration(SlotOrigin::GoReturn, &function.return_type),
             declared_type: (*function.return_type).clone(),
         };
 
@@ -143,12 +135,7 @@ impl GoAbiCatalog {
         );
     }
 
-    fn register_fields(
-        &mut self,
-        definitions: &FxHashMap<Symbol, Definition>,
-        qualified_name: &str,
-        definition: &Definition,
-    ) {
+    fn register_fields(&mut self, qualified_name: &str, definition: &Definition) {
         let DefinitionBody::Struct { fields, .. } = &definition.body else {
             return;
         };
@@ -157,23 +144,14 @@ impl GoAbiCatalog {
             slots.insert(
                 field.name.to_string(),
                 GoSlotDescriptor {
-                    origin: SlotOrigin::of_go_declaration(
-                        SlotOrigin::GoField,
-                        &field.ty,
-                        type_query_lookup(definitions),
-                    ),
+                    origin: SlotOrigin::of_go_declaration(SlotOrigin::GoField, &field.ty),
                     declared_type: field.ty.clone(),
                 },
             );
         }
     }
 
-    fn register_variable(
-        &mut self,
-        definitions: &FxHashMap<Symbol, Definition>,
-        qualified_name: &str,
-        definition: &Definition,
-    ) {
+    fn register_variable(&mut self, qualified_name: &str, definition: &Definition) {
         let DefinitionBody::Value {
             kind: ValueKind::Variable,
             ..
@@ -182,18 +160,14 @@ impl GoAbiCatalog {
             return;
         };
 
-        if matches!(definition.ty.unwrap_forall(), Type::Function(_)) {
+        if definition.ty.body.is_function() {
             return;
         }
         self.variables.insert(
             qualified_name.to_string(),
             GoSlotDescriptor {
-                origin: SlotOrigin::of_go_declaration(
-                    SlotOrigin::GoField,
-                    &definition.ty,
-                    type_query_lookup(definitions),
-                ),
-                declared_type: definition.ty.clone(),
+                origin: SlotOrigin::of_go_declaration(SlotOrigin::GoField, &definition.ty.body),
+                declared_type: definition.ty.body.clone(),
             },
         );
     }

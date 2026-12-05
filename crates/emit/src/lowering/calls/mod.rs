@@ -26,7 +26,7 @@ use crate::lowering::value_plans::context::ExpressionContext;
 use crate::target::ir::values::CaptureBoundary;
 use syntax::ast::Expression;
 use syntax::program::{CallOperation, NativeTypeKind};
-use syntax::types::Type;
+use syntax::types::{Type, TypeScheme};
 
 #[derive(Clone, Copy)]
 pub(super) enum NativeCallForm<'a> {
@@ -69,7 +69,7 @@ pub(in crate::lowering) struct NativeCallContext<'a> {
     pub args: &'a [Expression],
     pub spread: Option<&'a Expression>,
     pub writes_type_arguments: bool,
-    pub declared_type: Option<&'a Type>,
+    pub declared_type: Option<&'a TypeScheme>,
     pub abi: CallableAbi,
     pub call_ty: Option<&'a Type>,
     pub native_type: NativeTypeKind,

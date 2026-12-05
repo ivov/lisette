@@ -1,9 +1,19 @@
-use crate::LisetteDiagnostic;
+use crate::{Lint, LisetteDiagnostic};
 use std::fmt::Display;
 use std::mem;
 use syntax::ast::{Annotation, BinaryOperator, BindingKind, Span};
 use syntax::program::strip_go_prefix;
-use syntax::types::{FunctionParameter, SELF_TYPE_NAME, SimpleKind, Type};
+use syntax::types::{FunctionParameter, SELF_TYPE_NAME, SimpleKind, Type, TypeKind};
+
+pub fn internal_error(detail: &str, span: Option<&Span>) -> LisetteDiagnostic {
+    let diagnostic = LisetteDiagnostic::error("Internal compiler error")
+        .with_infer_code("internal_error")
+        .with_help(format!("Lisette has a bug: {detail}. Please report it"));
+    match span {
+        Some(span) => diagnostic.with_span_primary_label(span, "the compiler failed here"),
+        None => diagnostic,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MismatchedTailKind {
@@ -14,12 +24,12 @@ pub enum MismatchedTailKind {
 }
 
 impl MismatchedTailKind {
-    pub fn allow_alias(&self) -> &'static str {
+    pub fn allow_alias(&self) -> Lint {
         match self {
-            Self::Result => "unused_result",
-            Self::Option => "unused_option",
-            Self::Partial => "unused_partial",
-            Self::Value => "unused_value",
+            Self::Result => Lint::unused_result,
+            Self::Option => Lint::unused_option,
+            Self::Partial => Lint::unused_partial,
+            Self::Value => Lint::unused_value,
         }
     }
 }
@@ -135,7 +145,7 @@ pub fn statement_as_tail(span: Span, expected: &Type) -> LisetteDiagnostic {
         .with_infer_code("statement_as_tail")
         .with_span_label(&span, "produces `()`");
 
-    if matches!(expected, Type::Function(_)) {
+    if expected.is_function() {
         return diagnostic.with_help(
             "The block must produce a function, but it ends in a statement. \
              End the block with a function, or write a closure, e.g. `|| { ... }`",
@@ -775,17 +785,35 @@ pub fn spread_needs_writable(element_ty: &str, actual_ty: &str, span: Span) -> L
         ))
 }
 
-pub fn aliased_writable_argument(place: &str, span: Span) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("Aliased writable argument")
-        .with_infer_code("aliased_writable_argument")
-        .with_span_label(
-            &span,
-            format!("`{place}` is passed writably and again in the same call"),
-        )
-        .with_help(format!(
-            "Pass `{place}.clone()` in one position. \
-             The callee's other view of `{place}` would change under it"
-        ))
+pub fn aliased_writable_argument(
+    place: &str,
+    span: Span,
+    indices_may_differ: bool,
+) -> LisetteDiagnostic {
+    let diagnostic = LisetteDiagnostic::error("Aliased writable argument")
+        .with_infer_code("aliased_writable_argument");
+    if indices_may_differ {
+        diagnostic
+            .with_span_label(
+                &span,
+                format!("`{place}` and another index in the same call can name the same element"),
+            )
+            .with_help(
+                "The two indices can be equal when the program runs. \
+                 Write one index as a constant offset of the other, such as `i` and `i + 1`, \
+                 or pass a `.clone()` of the read-only argument",
+            )
+    } else {
+        diagnostic
+            .with_span_label(
+                &span,
+                format!("`{place}` is passed writably and again in the same call"),
+            )
+            .with_help(format!(
+                "Pass `{place}.clone()` in one position. \
+                 The callee's other view of `{place}` would change under it"
+            ))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -1329,13 +1357,13 @@ pub fn const_pattern_outside_match_arm(name: &str, span: Span) -> LisetteDiagnos
 pub fn arity_mismatch(
     expected: &[Type],
     actual: &[Type],
-    generic_params: &[String],
+    type_parameter_names: &[String],
     is_constructor: bool,
     variant_hint: Option<&str>,
     span: Span,
 ) -> LisetteDiagnostic {
-    let expected_str = if !generic_params.is_empty() {
-        generic_params.join(", ")
+    let expected_str = if !type_parameter_names.is_empty() {
+        type_parameter_names.join(", ")
     } else {
         expected
             .iter()
@@ -1395,7 +1423,7 @@ pub fn generics_arity_mismatch(
 ) -> LisetteDiagnostic {
     let expected: Vec<Type> = expected_generic_params
         .iter()
-        .map(|param| Type::Parameter(param.as_str().into()))
+        .map(|param| Type::parameter(param.as_str().into()))
         .collect();
 
     let expected_str = expected
@@ -1623,7 +1651,7 @@ pub fn private_field_in_autofill(
 
 pub enum FieldNoZeroCause<'a> {
     Type,
-    TypeParameterUnbounded,
+    TypeParameterNotZeroable,
     EnumWithoutDefault,
     PrivateField {
         struct_name: &'a str,
@@ -1671,7 +1699,7 @@ pub fn field_no_zero(
              state hidden from Lisette, so it has no zero value.",
             go_type, path, go_type
         ),
-        FieldNoZeroCause::TypeParameterUnbounded => format!(
+        FieldNoZeroCause::TypeParameterNotZeroable => format!(
             "Add the bound `<{}: Zeroable>`, provide an explicit value, or wrap the \
              field type in `Option<T>`. Field `{}` is the type parameter `{}`, which has \
              no zero value unless it is bounded.",
@@ -1731,7 +1759,7 @@ pub fn map_read_no_zero(
                  panics on write, so this bracket read is disallowed"
             ),
         ),
-        MapReadNoZeroCause::NoZero if matches!(value_ty, Type::Parameter(_)) => (
+        MapReadNoZeroCause::NoZero if value_ty.is_type_parameter() => (
             "No zero value for missing key",
             format!("`{value_ty}` is not guaranteed to have a zero value"),
             format!(
@@ -2298,39 +2326,6 @@ pub fn named_primitive_needs_cast(
             format!("cannot compute `{}` with `{}`", primitive_ty, named_ty),
         )
         .with_help(format!("Convert with `as`, e.g. `value as {}`", named_ty))
-}
-
-pub fn invalid_division_order(
-    operator: &BinaryOperator,
-    left_ty: &Type,
-    right_ty: &Type,
-    span: Span,
-) -> LisetteDiagnostic {
-    let (op_symbol, help_msg) = match operator {
-        BinaryOperator::Division => (
-            "/",
-            format!(
-                "To divide by `{}`, the dividend (left operand) must also be `{}`",
-                right_ty, right_ty
-            ),
-        ),
-        BinaryOperator::Remainder => (
-            "%",
-            format!(
-                "To take the remainder by `{}`, the dividend (left operand) must also be `{}`",
-                right_ty, right_ty
-            ),
-        ),
-        _ => unreachable!(),
-    };
-
-    LisetteDiagnostic::error("Invalid operation")
-        .with_infer_code("invalid_division_order")
-        .with_span_label(
-            &span,
-            format!("cannot compute `{}` {} `{}`", left_ty, op_symbol, right_ty),
-        )
-        .with_help(help_msg)
 }
 
 pub fn branch_type_mismatch(
@@ -2992,17 +2987,15 @@ pub fn assert_without_test_context(span: Span) -> LisetteDiagnostic {
 
 pub fn not_callable(
     ty: &Type,
-    callee_name: Option<&str>,
+    names_type: bool,
     arg_name: Option<&str>,
     has_underlying_type: bool,
     span: Span,
 ) -> LisetteDiagnostic {
-    // The help echoes what the user wrote, so it compares the spelling of the callee.
     let type_name = ty.display_name().map(|name| name.to_string());
-    let is_type_call = callee_name.is_some() && type_name.as_deref() == callee_name;
     let is_cast_target = has_underlying_type || ty.as_simple().is_some();
 
-    let help = if is_type_call && is_cast_target {
+    let help = if names_type && is_cast_target {
         let subject = arg_name.unwrap_or("value");
         format!(
             "Use `{} as {}` to convert between types",
@@ -3013,9 +3006,15 @@ pub fn not_callable(
         "Only functions can be called with `()`".to_string()
     };
 
+    let label = if names_type {
+        format!("`{}` is a type", ty)
+    } else {
+        format!("expected function, found `{}`", ty)
+    };
+
     LisetteDiagnostic::error("Not callable")
         .with_infer_code("not_callable")
-        .with_span_label(&span, format!("expected function, found `{}`", ty))
+        .with_span_label(&span, label)
         .with_help(help)
 }
 
@@ -3161,7 +3160,8 @@ fn count_word(count: usize) -> String {
 }
 
 fn change_sentence(method: &LabelledMethod<'_>) -> String {
-    let (Type::Function(expected), Type::Function(actual)) = (method.expected, method.actual)
+    let (TypeKind::Function(expected), TypeKind::Function(actual)) =
+        (method.expected.kind(), method.actual.kind())
     else {
         return format!("Change `{}` to `{}`", method.name, method.expected);
     };
@@ -3217,7 +3217,7 @@ fn change_sentence(method: &LabelledMethod<'_>) -> String {
 }
 
 fn declaration(name: &str, signature: &Type, receiver: Option<&str>) -> String {
-    let Type::Function(function) = signature else {
+    let TypeKind::Function(function) = signature.kind() else {
         return format!("{}: {}", name, signature);
     };
 
@@ -3461,6 +3461,18 @@ pub fn builtin_type_cannot_implement_interface(
         .with_help(format!(
             "Wrap the value in a struct that implements `{interface_name}`. Built-in types \
              have no Go methods, so they cannot satisfy interfaces."
+        ))
+}
+
+pub fn unknown_cannot_implement_interface(interface_name: &str, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Interface not implemented")
+        .with_infer_code("interface_not_implemented")
+        .with_span_label(
+            &span,
+            format!("`Unknown` cannot implement `{interface_name}`"),
+        )
+        .with_help(format!(
+            "`Unknown` has no methods. Use a type that implements `{interface_name}`"
         ))
 }
 
@@ -3764,7 +3776,7 @@ pub fn only_slices_indexable_by_range(ty: &Type, span: Span) -> LisetteDiagnosti
         .with_infer_code("range_index_not_slice")
         .with_span_label(&span, format!("expected `Slice`, found `{}`", ty));
 
-    if matches!(ty, Type::Array { .. }) {
+    if ty.is_array() {
         diagnostic.with_help(
             "Call `.to_slice()` to copy the elements into a new slice before range indexing",
         )
@@ -3884,6 +3896,16 @@ pub fn non_addressable_expression(expression_kind: &str, span: Span) -> LisetteD
         .with_infer_code("non_addressable_expression")
         .with_span_label(&span, format!("cannot take address of {}", expression_kind))
         .with_help("Assign the value to a variable first, then take its address")
+}
+
+pub fn converted_go_slot_reference(kind: &str, name: &str, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error(format!("Cannot reference Go {kind}"))
+        .with_infer_code("converted_go_slot_reference")
+        .with_span_label(&span, format!("Go stores `{name}` in another form"))
+        .with_help(format!(
+            "A reference to `{name}` points to a converted copy, so a write through it does not reach the {kind}. \
+             Copy `{name}` into a local, change the local, and assign the local back to `{name}`"
+        ))
 }
 
 pub fn non_addressable_const(span: Span) -> LisetteDiagnostic {
@@ -4276,7 +4298,6 @@ pub fn continue_in_defer_block(span: Span) -> LisetteDiagnostic {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InvalidCastKind {
     Complex,
-    RuneToByte,
     ByteToString,
     Other,
 }
@@ -4301,13 +4322,11 @@ pub fn invalid_cast(
     } else if source_ty.is_string() {
         "Use `strconv.Atoi()` to parse. Strings cannot be converted to numbers and require explicit parsing.".into()
     } else if kind == InvalidCastKind::Complex {
-        "Use `real(c)` or `imaginary(c)` to extract components. Complex numbers cannot be converted directly.".into()
-    } else if kind == InvalidCastKind::RuneToByte {
-        "Use an intermediate variable to convert via int first: `let n = r as int; n as byte`. A rune (int32) is wider than a byte (uint8) and may not fit".into()
+        "Use `real(c)` or `imaginary(c)` to extract components. A complex number converts only to another complex type.".into()
     } else if kind == InvalidCastKind::ByteToString {
         "Use `[b] as string` to preserve the byte (may be invalid UTF-8), or convert through a rune to encode as a codepoint: `let r = b as rune; r as string`. A byte has two readings as a string".into()
     } else {
-        "Conversions are supported between numeric types, between string and byte/rune slices, from rune to string, and from concrete types to interfaces.".into()
+        "Conversions are supported between types with the same underlying type, between numeric types, between string and byte/rune slices, from rune to string, from a slice to an array, and from concrete types to interfaces.".into()
     };
 
     LisetteDiagnostic::error("Invalid conversion")
@@ -4684,6 +4703,16 @@ pub fn recursive_type(type_name: &str, span: Span) -> LisetteDiagnostic {
         ))
 }
 
+pub fn recursive_newtype(type_name: &str, field_ty: &Type, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Recursive newtype")
+        .with_infer_code("recursive_newtype")
+        .with_span_label(&span, format!("`{}` contains itself", type_name))
+        .with_help(format!(
+            "A newtype cannot contain itself. Use a struct with a named field instead: `struct {} {{ value: {} }}`",
+            type_name, field_ty
+        ))
+}
+
 pub fn interface_self_embedding(interface_name: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Recursive interface embedding")
         .with_infer_code("interface_cycle")
@@ -4807,50 +4836,6 @@ pub fn pub_type_not_exportable(name: &str, suggested: &str, span: Span) -> Liset
         ))
 }
 
-pub fn non_pub_interface_with_pub_impl(
-    interface_name: &str,
-    struct_name: &str,
-    span: Span,
-) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("Visibility mismatch in interface implementation")
-        .with_infer_code("non_pub_interface_pub_impl")
-        .with_span_label(
-            &span,
-            "has public methods, but interface is private",
-        )
-        .with_help(format!(
-            "Make the interface `pub`, or remove `pub` from the struct methods. `{}` implements public methods for the private interface `{}`",
-            struct_name, interface_name
-        ))
-}
-
-pub fn missing_constraint_on_generic_return_type(
-    fn_name: &str,
-    param_name: &str,
-    constraint: &Type,
-    span: Span,
-) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("Missing constraint on generic return type")
-        .with_infer_code("missing_constraint_on_return_type")
-        .with_span_label(
-            &span,
-            format!("expected `{}` to be constrained", param_name),
-        )
-        .with_help(
-            format!(
-                "Constrain the generic: `{}<{}: {}>()`",
-                fn_name, param_name, constraint
-            ) + ". The function returns a type that requires this constraint",
-        )
-}
-
-pub fn panic_in_expression_position(span: Span) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("`panic()` used as a value")
-        .with_infer_code("panic_in_expression_position")
-        .with_span_label(&span, "disallowed")
-        .with_help("`panic()` can only be used in statement position, not assigned to a variable or passed as an argument")
-}
-
 pub fn specialized_impl_cannot_satisfy_interface(
     struct_name: &str,
     interface_name: &str,
@@ -4944,16 +4929,6 @@ pub fn type_used_as_value(name: &str, span: Span) -> LisetteDiagnostic {
         .with_help(format!("`{name}` refers to a type, not a value"))
 }
 
-pub fn namespace_alias_used_as_value(span: Span) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("Cannot use a package or enum-type alias as a value")
-        .with_infer_code("namespace_alias_used_as_value")
-        .with_span_label(
-            &span,
-            "this alias refers to a type or package, not a runtime value",
-        )
-        .with_help("Access a member instead, e.g. `alias.VariantName`")
-}
-
 pub fn package_namespace_used_as_value(name: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Cannot use a package namespace as a value")
         .with_infer_code("package_namespace_used_as_value")
@@ -4961,12 +4936,20 @@ pub fn package_namespace_used_as_value(name: &str, span: Span) -> LisetteDiagnos
         .with_help(format!("Access a member instead, e.g. `{name}.Member`"))
 }
 
-pub fn let_binding_enum_type(type_name: &str, span: Span) -> LisetteDiagnostic {
+pub fn let_binding_enum_type(
+    type_name: &str,
+    unit_variant: Option<&str>,
+    span: Span,
+) -> LisetteDiagnostic {
+    let store_variant = unit_variant
+        .map(|variant| format!(" To store a variant, write `{type_name}.{variant}`."))
+        .unwrap_or_default();
     LisetteDiagnostic::error("Cannot bind an enum type to a variable")
         .with_infer_code("let_binding_enum_type")
         .with_span_label(&span, "enum types are not runtime values")
         .with_help(format!(
-            "Use a type alias instead: `type Alias = {type_name}`"
+            "`{type_name}` is a type, not a value.{store_variant} \
+             To give the type a second name, write `type C = {type_name}`"
         ))
 }
 
@@ -5035,8 +5018,51 @@ pub fn failure_propagation_in_expression(span: Span) -> LisetteDiagnostic {
 pub fn never_call_in_expression(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Never-returning call in expression position")
         .with_infer_code("never_call_in_expression")
-        .with_span_label(&span, "`panic` never returns and cannot produce a value")
-        .with_help("Use `panic(...)` as a statement instead")
+        .with_span_label(&span, "this call never returns")
+        .with_help("A call that never returns has no value to pass on. Make the call a statement")
+}
+
+pub fn defer_never_returns(span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Deferred call never returns")
+        .with_infer_code("defer_never_returns")
+        .with_span_label(&span, "never returns")
+        .with_help(
+            "A deferred call runs as the function exits, and this call stops that exit. \
+             Call it as a statement where the function must stop",
+        )
+}
+
+pub fn assert_type_without_values(target: &Type, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Type assertion never matches")
+        .with_infer_code("assert_type_without_values")
+        .with_span_label(&span, "always gives `None`")
+        .with_help(format!(
+            "No value has the type `{target}`, so the assertion cannot match. Remove it"
+        ))
+}
+
+pub fn go_type_argument_without_values(
+    target: &Type,
+    callee: &str,
+    span: Span,
+) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Type with no values")
+        .with_infer_code("go_type_argument_without_values")
+        .with_span_label(&span, format!("`{target}` has no values"))
+        .with_help(format!(
+            "{callee} can make a zero value of `{target}`, but no value of `{target}` exists. \
+             Call it with a type that has values"
+        ))
+}
+
+pub fn never_callback_result(method: &str, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Callback never returns")
+        .with_infer_code("never_callback_result")
+        .with_span_label(&span, format!("`{method}` needs a value from the callback"))
+        .with_help(format!(
+            "The callback never returns, so `{method}` has no value to wrap. \
+             Call the function in a `match` arm instead"
+        ))
 }
 
 pub enum NeverLetExit {

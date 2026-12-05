@@ -149,18 +149,15 @@ fn integer_operators_reject_a_reference_to_an_integer() {
 fn reference_alias_array_elements_resolve_to_ref() {
     use crate::_harness::infer::infer;
     use syntax::ast::Expression;
-    use syntax::types::Type;
+    use syntax::types::TypeKind;
     let result =
         infer("type IntRef = Ref<int>; fn refs(xs: Array<IntRef, 2>) -> Array<IntRef, 2> { xs }")
             .assert_no_errors();
 
     let mut seen = false;
     for_each_expression(&result.ast, |expression| {
-        if let Expression::Identifier {
-            value,
-            ty: Type::Array { element, .. },
-            ..
-        } = expression
+        if let Expression::Identifier { value, ty, .. } = expression
+            && let TypeKind::Array { element, .. } = ty.kind()
             && value == "xs"
         {
             assert!(
@@ -174,7 +171,7 @@ fn reference_alias_array_elements_resolve_to_ref() {
 }
 
 #[test]
-fn go_function_alias_preserves_its_declared_method_owner() {
+fn go_function_newtype_satisfies_an_interface_through_its_methods() {
     infer_with_go_typedefs(
         r#"import "go:example.com/handler"
 fn accepts(h: handler.Handler) { h.handle() }
@@ -184,12 +181,29 @@ fn main() { let h = handler.HandlerFunc(|| {}); accepts(h) }
             "go:example.com/handler",
             r#"
 pub interface Handler { fn handle() }
-pub type HandlerFunc = fn()
+pub struct HandlerFunc(fn())
 impl HandlerFunc { pub fn handle(self) }
 "#,
         )],
     )
     .assert_no_errors();
+}
+
+#[test]
+fn typedef_impl_on_a_transparent_alias_is_rejected() {
+    infer_with_go_typedefs(
+        r#"import "go:example.com/handler"
+fn main() {}
+"#,
+        &[(
+            "go:example.com/handler",
+            r#"
+pub type HandlerFunc = fn()
+impl HandlerFunc { pub fn handle(self) }
+"#,
+        )],
+    )
+    .assert_infer_code_once("impl_on_type_alias");
 }
 
 #[test]
@@ -241,6 +255,79 @@ fn pick(c: CounterRef) -> CounterRef { c }
 fn test() {
   let mut c = Counter { n: 1 }
   pick(&c).n = 5
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn a_method_takes_self_when_the_impl_target_holds_an_alias_of_a_reference() {
+    infer(
+        r#"
+type IntRef = Ref<int>
+
+struct Box<T> { x: T }
+
+impl Box<IntRef> {
+  fn get(self) -> IntRef {
+    self.x
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn embedded_interfaces_agree_on_a_method_that_returns_an_alias() {
+    infer(
+        r#"
+type Count = int
+
+interface A {
+  fn size() -> Count
+}
+
+interface B {
+  fn size() -> int
+}
+
+interface AB {
+  embed A
+  embed B
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn a_number_divides_by_an_alias_of_its_type() {
+    infer(
+        r#"
+type Count = int
+type Ratio = float64
+
+fn test(n: int, c: Count, x: float64, r: Ratio) {
+  let _ = n / c
+  let _ = n % c
+  let _ = x / r
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn an_alias_of_string_converts_like_string() {
+    infer(
+        r#"
+type Text = string
+
+fn test(t: Text) {
+  let _ = t as Slice<byte>
+  let _ = 'x' as Text
 }
 "#,
     )

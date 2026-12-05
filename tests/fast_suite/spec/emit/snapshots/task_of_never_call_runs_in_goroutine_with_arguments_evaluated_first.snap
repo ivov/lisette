@@ -1,0 +1,37 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: |
+  
+  import "go:fmt"
+  
+  fn forever(label: string) -> Never {
+    loop { fmt.Println(label) }
+  }
+  
+  fn label(n: int) -> string { f"worker {n}" }
+  
+  fn main() {
+    task forever(label(1))
+    task panic(label(2))
+    fmt.Println("main goes on")
+  }
+---
+package main
+
+import "fmt"
+
+func forever(label2 string) {
+	for {
+		fmt.Println(label2)
+	}
+}
+
+func label(n int) string {
+	return fmt.Sprintf("worker %d", n)
+}
+
+func main() {
+	go forever(label(1))
+	go panic(label(2))
+	fmt.Println("main goes on")
+}

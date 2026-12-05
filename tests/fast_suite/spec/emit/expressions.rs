@@ -6799,58 +6799,6 @@ fn test() {
 }
 
 #[test]
-fn a_diverging_assignment_still_evaluates_its_target() {
-    let input = r#"
-fn die() -> Never {
-  panic("boom")
-}
-
-fn test() {
-  let mut count = 0
-  let next = || -> int {
-    count += 1
-    0
-  }
-  let mut xs = [0, 0]
-  let r = recover { xs[next()] = die() }
-  if r.is_ok() { panic("die did not panic") }
-  if count != 1 { panic(f"the index ran {count} times") }
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn a_diverging_slice_element_panics_at_run_time() {
-    let input = r#"
-fn die() -> Never {
-  panic("boom")
-}
-
-fn test() {
-  let r = recover { let xs = [1, die()]; xs.length() }
-  if r.is_ok() { panic("die did not panic") }
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn a_diverging_map_entry_panics_at_run_time() {
-    let input = r#"
-fn die() -> Never {
-  panic("boom")
-}
-
-fn test() {
-  let r = recover { let m = Map.from([("a", 1), ("b", die())]); m.length() }
-  if r.is_ok() { panic("die did not panic") }
-}
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
 fn typed_go_constant_cast_to_int_keeps_the_conversion() {
     let input = r#"
 import "go:crypto/tls"
@@ -7054,29 +7002,6 @@ fn test(c: bool) -> (Unknown, Unknown, Unknown, Unknown) {
     break if c {} else { () }
   }
   (empty, paren, no_else, arms)
-}
-
-fn main() { }
-"#;
-    assert_emit_snapshot!(input);
-}
-
-#[test]
-fn code_after_diverging_argument_is_dropped() {
-    let input = r#"import "go:fmt"
-struct Item { id: int, change: fn() }
-impl Item { fn equals(self, other: Item) -> bool { self.change(); self.id == other.id } }
-fn pair(a: int, b: bool) -> string { f"{a} {b}" }
-fn run() {
-    let mut values = [1]
-    let item = Item { id: 3, change: || { values[0] = 9 } }
-    let items = [item]
-    fmt.Println(pair(values[0], items.contains(item)))
-    fmt.Println(values[0])
-    values[0] = 1
-    let needle = || { panic("the first arm should return one") }
-    fmt.Println(pair(values[0], values.contains(needle())))
-    fmt.Println(values[0])
 }
 
 fn main() { }

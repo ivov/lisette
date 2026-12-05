@@ -4,9 +4,9 @@ use std::{fs, io};
 
 use deps::TypedefLocator;
 use diagnostics::LocalSink;
-use semantics::package_graph::{PackageGraphOptions, Roots, build_package_graph};
-use semantics::store::Store;
+use semantics::Store;
 use semantics::{AnalysisScope, ProjectKind};
+use semantics::{PackageGraphOptions, Roots, build_package_graph};
 use syntax::ast::Span;
 use syntax::program::is_internal_package_id;
 
@@ -127,7 +127,7 @@ impl SharedState {
                     .collect(),
             },
             PackageGraphOptions {
-                loader: Some(&loader),
+                loader: &loader,
                 sink: &sink,
                 scope: &AnalysisScope::Project(config.root().to_path_buf()),
                 locator: &locator,

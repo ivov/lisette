@@ -8,7 +8,7 @@ use syntax::program::DefinitionBody;
 use syntax::program::GoOptionRepresentation;
 use syntax::program::SlotOrigin;
 use syntax::program::{GO_IMPORT_PREFIX, NativeTypeKind, strip_go_prefix, strip_prelude_prefix};
-use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
+use syntax::types::{CompoundKind, SimpleKind, Symbol, Type, TypeKind};
 
 impl ValueLayout {
     pub(in crate::lowering) fn go_type(&self, planner: &PlannerQueries<'_, '_>) -> GoType {
@@ -89,8 +89,8 @@ impl FunctionLayout {
         GoType::function(&parameters, result.as_ref())
     }
 
-    fn result_err_type(&self, planner: &PlannerQueries<'_, '_>) -> Type {
-        planner.facts.err_payload(self.result_layout.logical_type())
+    fn result_err_type(&self) -> Type {
+        self.result_layout.logical_type().err_type()
     }
 
     pub(in crate::lowering) fn result_go_type(
@@ -105,10 +105,10 @@ impl FunctionLayout {
             ReturnLayout::Value(slot)
             | ReturnLayout::Nullable(slot)
             | ReturnLayout::Sentinel { payload: slot, .. } => slot.go_type(planner),
-            ReturnLayout::BareError => planner.go_type(&self.result_err_type(planner)),
+            ReturnLayout::BareError => planner.go_type(&self.result_err_type()),
             ReturnLayout::Result(payload) | ReturnLayout::Partial(payload) => {
                 let mut slots = go_types(payload.slots());
-                slots.push(planner.go_type(&self.result_err_type(planner)));
+                slots.push(planner.go_type(&self.result_err_type()));
                 GoType::result_list(&slots)
             }
             ReturnLayout::CommaOk(payload) => {
@@ -124,23 +124,21 @@ impl FunctionLayout {
 impl PlannerQueries<'_, '_> {
     pub(in crate::lowering) fn plain_literal_go_type(&self, ty: &Type) -> Option<GoType> {
         let layout = self.facts.target_value_layout(ty);
-        match layout.logical_type() {
-            Type::Simple(_) => {}
-            Type::Nominal { params, .. } if params.is_empty() => {}
-            Type::Compound { .. }
-            | Type::Nominal { .. }
-            | Type::ImportNamespace(_)
-            | Type::Function(_)
-            | Type::Var { .. }
-            | Type::Uninferred
-            | Type::Ignored
-            | Type::Forall { .. }
-            | Type::Parameter(_)
-            | Type::Never
-            | Type::Tuple(_)
-            | Type::Array { .. }
-            | Type::Error
-            | Type::ReceiverPlaceholder => return None,
+        match layout.logical_type().kind() {
+            TypeKind::Simple(_) => {}
+            TypeKind::Nominal { params, .. } if params.is_empty() => {}
+            TypeKind::Compound { .. }
+            | TypeKind::Nominal { .. }
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::Function(_)
+            | TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::Parameter(_)
+            | TypeKind::Never
+            | TypeKind::Tuple(_)
+            | TypeKind::Array { .. }
+            | TypeKind::Error(_)
+            | TypeKind::ReceiverPlaceholder => return None,
         }
         Some(layout.go_type(self))
     }
@@ -149,6 +147,14 @@ impl PlannerQueries<'_, '_> {
         self.facts
             .value_layout(ty, SlotOrigin::Lisette)
             .go_type(self)
+    }
+
+    pub(in crate::lowering) fn receiver_go_type(&self, receiver: &Type) -> GoType {
+        self.go_type(
+            &receiver
+                .without_spelling()
+                .map_children(Type::without_spelling),
+        )
     }
 
     pub(in crate::lowering) fn return_go_type(
@@ -230,27 +236,30 @@ impl PlannerQueries<'_, '_> {
     }
 
     fn leaf_go_type(&self, ty: &Type) -> GoType {
-        match ty {
-            Type::Nominal {
+        if let Some(spelling) = ty.spelling() {
+            return self.constructor_go_type(&spelling.alias, &spelling.args, ty);
+        }
+        match ty.kind() {
+            TypeKind::Nominal {
                 id,
                 params: parameters,
                 ..
             } => self.constructor_go_type(id, parameters, ty),
-            Type::Simple(SimpleKind::Unit) | Type::Never => GoType::structure(Vec::new()),
-            Type::Simple(kind) => GoType::new(kind.leaf_name().to_string()),
-            Type::Compound {
+            TypeKind::Simple(SimpleKind::Unit) | TypeKind::Never => GoType::structure(Vec::new()),
+            TypeKind::Simple(kind) => GoType::new(kind.leaf_name().to_string()),
+            TypeKind::Compound {
                 kind,
                 args: arguments,
                 ..
             } => self.compound_go_type(*kind, arguments, ty),
-            Type::Var { .. } => GoType::any(),
-            Type::Uninferred | Type::Ignored | Type::Forall { .. } | Type::ReceiverPlaceholder => {
+            TypeKind::Var { .. } => GoType::any(),
+            TypeKind::Uninferred | TypeKind::ReceiverPlaceholder => {
                 panic!("internal error: {ty:?} has no Go type")
             }
-            Type::Parameter(name) => GoType::new(self.names.generic_go_name(name).into_owned()),
-            Type::Error => self.reject_untyped_position("an error type"),
-            Type::ImportNamespace(_) => self.reject_untyped_position("a package name"),
-            Type::Function(_) | Type::Tuple(_) | Type::Array { .. } => {
+            TypeKind::Parameter(name) => GoType::new(self.names.generic_go_name(name).into_owned()),
+            TypeKind::Error(_) => self.reject_untyped_position("an error type"),
+            TypeKind::ImportNamespace(_) => self.reject_untyped_position("a package name"),
+            TypeKind::Function(_) | TypeKind::Tuple(_) | TypeKind::Array { .. } => {
                 unreachable!("the value layout renders a structural type")
             }
         }

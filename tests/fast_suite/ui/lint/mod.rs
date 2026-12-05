@@ -7,7 +7,7 @@ use crate::_harness::formatting::format_result_diagnostic_for_snapshot;
 use crate::_harness::infer::infer;
 use crate::_harness::lint::lint;
 use crate::{assert_diagnostic_count, assert_lint_snapshot, assert_no_lint_warnings};
-use semantics::store::ENTRY_PACKAGE_ID;
+use syntax::ENTRY_PACKAGE_ID;
 
 #[test]
 fn unused_variable() {
@@ -64,6 +64,33 @@ fn main() { let _ = 1 |> id? |> (2 |> add) }
             .any(|error| error.code_str() == Some("parse.propagate_in_pipeline"))
     );
     assert_no_lint_warnings!(source);
+}
+
+#[test]
+fn unused_method_reported_after_rejected_branch_join() {
+    let warnings = lint(
+        r#"
+interface Named {
+  fn name() -> string
+}
+struct Dog {}
+impl Dog {
+  fn name(self) -> string { "d" }
+}
+fn pick(n: Named, flag: bool) {
+  let _ = if flag { (Dog {}, 1) } else { (n, "a") }
+}
+fn main() {
+  let _ = pick
+}
+"#,
+    );
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.code_str() == Some("lint.unused_function")),
+        "{warnings:?}"
+    );
 }
 
 #[test]
@@ -1593,7 +1620,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_bitand() {
+fn misrefactored_compound_assignment_bitand() {
     assert_lint_snapshot!(
         r#"
 fn scale(b: int) {
@@ -1610,7 +1637,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_bitor_target_on_right() {
+fn misrefactored_compound_assignment_bitor_target_on_right() {
     assert_lint_snapshot!(
         r#"
 fn combine(b: int) {
@@ -1627,7 +1654,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_field() {
+fn misrefactored_compound_assignment_field() {
     assert_lint_snapshot!(
         r#"
 struct Counter { count: int }
@@ -1644,7 +1671,7 @@ fn main() {
 // `+`, `*`, and `^` are commutative but not idempotent: `a op (a op b) != a op b`
 // in general, so a rewrite to `a op= b` would silently change the computed value.
 #[test]
-fn misrefactored_assign_op_addition_no_warning() {
+fn misrefactored_compound_assignment_addition_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn add(b: int) {
@@ -1661,7 +1688,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_multiplication_no_warning() {
+fn misrefactored_compound_assignment_multiplication_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn scale(b: int) {
@@ -1678,7 +1705,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_xor_no_warning() {
+fn misrefactored_compound_assignment_xor_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn toggle(b: int) {
@@ -1695,7 +1722,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_subtraction_target_on_left_no_warning() {
+fn misrefactored_compound_assignment_subtraction_target_on_left_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn sub(b: int) {
@@ -1712,7 +1739,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_simple_no_warning() {
+fn misrefactored_compound_assignment_simple_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn add(b: int) {
@@ -1729,7 +1756,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_mixed_operator_no_warning() {
+fn misrefactored_compound_assignment_mixed_operator_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn add(b: int) {
@@ -1746,7 +1773,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_distinct_operands_no_warning() {
+fn misrefactored_compound_assignment_distinct_operands_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn add(b: int, c: int) {
@@ -1763,7 +1790,7 @@ fn main() {
 }
 
 #[test]
-fn misrefactored_assign_op_noncommutative_target_on_right_no_warning() {
+fn misrefactored_compound_assignment_noncommutative_target_on_right_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn sub(b: int) {
@@ -1780,7 +1807,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_literal_right() {
+fn multiply_by_minus_one_literal_right() {
     assert_lint_snapshot!(
         r#"
 fn negate(x: int) -> int {
@@ -1795,7 +1822,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_literal_left() {
+fn multiply_by_minus_one_literal_left() {
     assert_lint_snapshot!(
         r#"
 fn negate(x: int) -> int {
@@ -1810,7 +1837,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_float() {
+fn multiply_by_minus_one_float() {
     assert_lint_snapshot!(
         r#"
 fn negate(f: float64) -> float64 {
@@ -1825,7 +1852,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_parenthesized() {
+fn multiply_by_minus_one_parenthesized() {
     assert_lint_snapshot!(
         r#"
 fn negate(x: int, y: int) -> int {
@@ -1840,7 +1867,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_compound_assignment_no_warning() {
+fn multiply_by_minus_one_compound_assignment_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -1853,7 +1880,7 @@ fn main() {
 }
 
 #[test]
-fn neg_multiply_other_factor_no_warning() {
+fn multiply_by_minus_one_other_factor_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn scale(x: int) -> int {
@@ -2999,7 +3026,7 @@ fn main() {
 }
 
 #[test]
-fn needless_splitn() {
+fn unnecessary_splitn() {
     assert_lint_snapshot!(
         r#"
 import "go:strings"
@@ -3013,7 +3040,7 @@ fn main() {
 }
 
 #[test]
-fn needless_split_after_n() {
+fn unnecessary_splitn_split_after_n() {
     assert_lint_snapshot!(
         r#"
 import "go:strings"
@@ -3027,7 +3054,7 @@ fn main() {
 }
 
 #[test]
-fn needless_splitn_aliased_import() {
+fn unnecessary_splitn_aliased_import() {
     assert_lint_snapshot!(
         r#"
 import mystr "go:strings"
@@ -3041,7 +3068,7 @@ fn main() {
 }
 
 #[test]
-fn needless_splitn_positive_count_no_warning() {
+fn unnecessary_splitn_positive_count_no_warning() {
     assert_no_lint_warnings!(
         r#"
 import "go:strings"
@@ -3055,7 +3082,7 @@ fn main() {
 }
 
 #[test]
-fn needless_splitn_zero_count_no_warning() {
+fn unnecessary_splitn_zero_count_no_warning() {
     assert_no_lint_warnings!(
         r#"
 import "go:strings"
@@ -3069,7 +3096,7 @@ fn main() {
 }
 
 #[test]
-fn needless_splitn_user_type_no_warning() {
+fn unnecessary_splitn_user_type_no_warning() {
     assert_no_lint_warnings!(
         r#"
 struct Splitter {}
@@ -3323,6 +3350,20 @@ fn main() {
 #[test]
 fn manual_rotate_named_type_no_warning() {
     assert_no_lint_warnings!(
+        r#"
+struct Word(uint32)
+
+fn main() {
+  let x: Word = 7
+  let _ = (x << 5) | (x >> 27)
+}
+"#
+    );
+}
+
+#[test]
+fn manual_rotate_alias_of_unsigned() {
+    assert_lint_snapshot!(
         r#"
 type Word = uint32
 
@@ -4249,6 +4290,18 @@ fn main() {
 }
 
 #[test]
+fn type_limit_comparison_rune_gt_max() {
+    assert_lint_snapshot!(
+        r#"
+fn main() {
+  let r: rune = 'a'
+  let _ = r > 2147483647
+}
+"#
+    );
+}
+
+#[test]
 fn type_limit_comparison_below_max_no_warning() {
     assert_no_lint_warnings!(
         r#"
@@ -4305,18 +4358,6 @@ fn main() {
   let _ = n <= 100
   let m: uint = 5
   let _ = m <= 100
-}
-"#
-    );
-}
-
-#[test]
-fn type_limit_comparison_rune_no_warning() {
-    assert_no_lint_warnings!(
-        r#"
-fn main() {
-  let r: rune = 'x'
-  let _ = r <= 2147483647
 }
 "#
     );
@@ -4589,6 +4630,19 @@ fn ident(n: int) -> int { n }
 fn main() {
   let x = 5
   let _ = ident(x) * 0
+}
+"#
+    );
+}
+
+#[test]
+fn redundant_operation_format_string_with_call_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+fn tick() -> string { "x" }
+
+fn main() {
+  let _ = f"a{tick()}" == "ax" && false
 }
 "#
     );
@@ -6105,7 +6159,7 @@ fn main() {
 }
 
 /// Float operands are out of scope for the comparison-chain lints (PR 1), even
-/// though `float_cmp` legitimately flags the `==`/`!=` operands on its own.
+/// though `float_comparison` legitimately flags the `==`/`!=` operands on its own.
 fn assert_no_chain_comparison_lints(source: &str) {
     let diagnostics = lint(source);
     let codes: Vec<&str> = diagnostics.iter().filter_map(|d| d.code_str()).collect();
@@ -7461,6 +7515,20 @@ fn main() {
 }
 
 #[test]
+fn identical_if_branches_format_string_with_call_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+fn tick() -> string { "x" }
+
+fn main() {
+  let x = if f"a{tick()}" == "ax" { 1 } else { 1 };
+  let _ = x
+}
+"#
+    );
+}
+
+#[test]
 fn collapsible_if() {
     assert_lint_snapshot!(
         r#"
@@ -7923,6 +7991,21 @@ pub fn pick(n: int) -> int {
   match 10 / n {
     0 => 42,
     _ => 42,
+  }
+}
+"#
+    );
+}
+
+#[test]
+fn identical_if_branches_dividing_condition_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+pub fn pick(n: int, c: bool) -> int {
+  if c && 10 / n > 0 {
+    1
+  } else {
+    1
   }
 }
 "#
@@ -8664,7 +8747,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_for() {
+fn unnecessary_continue_for() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8678,7 +8761,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_while() {
+fn unnecessary_continue_while() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8693,7 +8776,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_while_let() {
+fn unnecessary_continue_while_let() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8709,7 +8792,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_loop() {
+fn unnecessary_continue_loop() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8727,7 +8810,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_comment_keeps_warning() {
+fn unnecessary_continue_comment_keeps_warning() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8741,7 +8824,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_nested_loop_fires_on_inner() {
+fn unnecessary_continue_nested_loop_fires_on_inner() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -8758,7 +8841,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_nested_if_no_warning() {
+fn unnecessary_continue_nested_if_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -8774,7 +8857,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_fires_in_test_file() {
+fn unnecessary_continue_fires_in_test_file() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,
@@ -8792,7 +8875,7 @@ fn needless_continue_fires_in_test_file() {
         result
             .lints()
             .iter()
-            .any(|d| d.code_str() == Some("lint.needless_continue")),
+            .any(|d| d.code_str() == Some("lint.unnecessary_continue")),
         "the lint must also cover `.test.lis` files: {:?}",
         result.lints()
     );
@@ -9209,6 +9292,58 @@ struct PrivateOutput {
 
 pub fn make_handler(seed: int) -> fn() -> PrivateOutput {
   || PrivateOutput { _result: seed }
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn public_alias_over_private_type_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+struct Config {
+  addr: string,
+}
+
+pub type ServerOption = fn(mut Ref<Config>) -> ()
+
+pub fn with_addr(addr: string) -> ServerOption {
+  |c| {
+    c.addr = addr
+  }
+}
+
+pub fn apply(options: Slice<ServerOption>) -> string {
+  let mut config = Config { addr: "" }
+  for option in options {
+    option(&config)
+  }
+  config.addr
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_names_the_private_alias() {
+    assert_lint_snapshot!(
+        r#"
+struct Secret {
+  _value: int,
+}
+
+type Hidden = Secret
+
+pub fn leak() -> Hidden {
+  Secret { _value: 1 }
 }
 
 fn main() {
@@ -13469,6 +13604,31 @@ pub fn test(opt: Option<int>) {
 }
 
 #[test]
+fn redundant_let_assert() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        "import \"util\"\n\nfn main() {\n  let _ = util.value()\n}\n",
+    );
+    fs.add_file("util", "util.lis", "pub fn value() -> int { 1 }\n");
+    fs.add_file(
+        "util",
+        "util.test.lis",
+        "#[test]\nfn checks() {\n  let assert n = value()\n  assert n == 1\n}\n",
+    );
+    let result = compile_check(fs);
+    assert!(
+        result
+            .lints()
+            .iter()
+            .any(|d| d.code_str() == Some("lint.redundant_let_assert")),
+        "{:?}",
+        result.lints()
+    );
+}
+
+#[test]
 fn enum_variant_used_in_while_let_pattern() {
     assert_no_lint_warnings!(
         r#"
@@ -13619,6 +13779,42 @@ fn unknown_attribute_on_enum() {
 enum Color {
   Red,
   Green,
+}
+"#
+    );
+}
+
+#[test]
+fn unknown_lint_in_allow_suggests_close_name() {
+    assert_lint_snapshot!(
+        r#"
+#[allow(unused_valu)]
+fn get() -> int {
+  1
+}
+"#
+    );
+}
+
+#[test]
+fn unknown_lint_in_allow_without_close_name() {
+    assert_lint_snapshot!(
+        r#"
+#[allow(unused_struct_field, nonsense_lint)]
+pub struct User {
+  name: string,
+}
+"#
+    );
+}
+
+#[test]
+fn known_lint_in_allow_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+#[allow(unused_value)]
+pub fn get() -> int {
+  1
 }
 "#
     );
@@ -16300,17 +16496,6 @@ fn main() {
 }
 
 #[test]
-fn constant_cast_overflow_rune_to_byte_no_warning() {
-    assert_no_lint_warnings!(
-        r#"
-fn main() {
-  let _ = '中' as uint8
-}
-"#
-    );
-}
-
-#[test]
 fn constant_cast_overflow_cast_in_arithmetic_no_warning() {
     assert_no_lint_warnings!(
         r#"
@@ -18401,8 +18586,8 @@ fn main() {
 }
 
 #[test]
-fn printf_verb_type_alias_no_warning() {
-    assert_no_lint_warnings!(
+fn printf_verb_type_alias_checks_like_its_target() {
+    assert_lint_snapshot!(
         r#"
 import "go:fmt"
 
@@ -19745,7 +19930,7 @@ fn main() {
 }
 
 #[test]
-fn allow_suppresses_ast_walk_lint() {
+fn allow_suppresses_ast_visit_lint() {
     assert_no_lint_warnings!(
         r#"
 #[allow(self_comparison)]
@@ -19758,7 +19943,7 @@ fn main() {
 }
 
 #[test]
-fn allow_suppresses_nested_ast_walk_lint() {
+fn allow_suppresses_nested_ast_visit_lint() {
     assert_no_lint_warnings!(
         r#"
 #[allow(self_comparison)]
@@ -20857,20 +21042,24 @@ fn main() {
 
 #[test]
 fn out_of_domain_closed_string_domain() {
-    assert_lint_snapshot!(
-        r#"
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct Level(string)
 
 pub const LOW: Level = "low"
 pub const HIGH: Level = "high"
 
-pub fn at(l: Level) -> Level { l }
+pub fn At(x: Level) -> Level
+"#;
+    assert_lint_snapshot!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at("medium")
+  let _ = dom.At("medium")
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
@@ -20987,29 +21176,30 @@ fn main() {
 
 #[test]
 fn out_of_domain_sparse_integer_domain() {
-    assert_lint_snapshot!(
-        r#"
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct Lvl(int)
 
 pub const LOW: Lvl = 1
 pub const HIGH: Lvl = 3
 
-pub fn at(l: Lvl) -> Lvl { l }
+pub fn At(x: Lvl) -> Lvl
+"#;
+    assert_lint_snapshot!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(2)
+  let _ = dom.At(2)
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_negative_member_no_false_positive() {
-    assert_no_lint_warnings!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct Sign(int)
 
@@ -21017,22 +21207,23 @@ pub const NEG: Sign = -1
 pub const ZERO: Sign = 0
 pub const POS: Sign = 1
 
-pub fn at(s: Sign) -> Sign { s }
+pub fn At(x: Sign) -> Sign
+"#;
+    assert_no_lint_warnings!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(-1)
-  fmt.Println(NEG, ZERO, POS)
+  let _ = dom.At(-1)
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_negative_member_domain() {
-    assert_lint_snapshot!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct Sign(int)
 
@@ -21040,102 +21231,110 @@ pub const NEG: Sign = -1
 pub const ZERO: Sign = 0
 pub const POS: Sign = 1
 
-pub fn at(s: Sign) -> Sign { s }
+pub fn At(x: Sign) -> Sign
+"#;
+    assert_lint_snapshot!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(2)
-  fmt.Println(NEG, ZERO, POS)
+  let _ = dom.At(2)
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_float_domain_not_linted() {
-    assert_no_lint_warnings!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct F(float64)
 
 pub const ZERO: F = 0.0
 pub const ONE: F = 1.0
 
-pub fn at(x: F) -> F { x }
+pub fn At(x: F) -> F
+"#;
+    assert_no_lint_warnings!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(2.5)
-  fmt.Println(ZERO, ONE)
+  let _ = dom.At(2.5)
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_uintptr_domain() {
-    assert_lint_snapshot!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct P(uintptr)
 
 pub const A: P = 1
 pub const B: P = 2
 
-pub fn at(p: P) -> P { p }
+pub fn At(x: P) -> P
+"#;
+    assert_lint_snapshot!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(3)
-  fmt.Println(A, B)
+  let _ = dom.At(3)
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_rune_escape_member_no_warning() {
-    assert_no_lint_warnings!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct R(rune)
 
 pub const BEL: R = '\a'
 pub const TAB: R = '\t'
 
-pub fn at(r: R) -> R { r }
+pub fn At(x: R) -> R
+"#;
+    assert_no_lint_warnings!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at(7)
-  let _ = at('\a')
-  fmt.Println(BEL, TAB)
+  let _ = dom.At(7)
+  let _ = dom.At('\a')
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
 #[test]
 fn out_of_domain_rune_escape_domain() {
-    assert_lint_snapshot!(
-        r#"
-import "go:fmt"
-
+    let typedef = r#"
 #[go(closed_domain)]
 pub struct R(rune)
 
 pub const BEL: R = '\a'
 pub const TAB: R = '\t'
 
-pub fn at(r: R) -> R { r }
+pub fn At(x: R) -> R
+"#;
+    assert_lint_snapshot!(
+        r#"
+import "go:example.com/dom"
 
 fn main() {
-  let _ = at('\b')
-  fmt.Println(BEL, TAB)
+  let _ = dom.At('\b')
 }
-"#
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }
 
@@ -22875,7 +23074,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_equal() {
+fn float_comparison_equal() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -22888,7 +23087,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_not_equal() {
+fn float_comparison_not_equal() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -22901,7 +23100,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_literal() {
+fn float_comparison_literal() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -22913,7 +23112,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_float32() {
+fn float_comparison_float32() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -22926,7 +23125,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_zero_no_diagnostic() {
+fn float_comparison_zero_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -22938,7 +23137,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_integer_zero_no_diagnostic() {
+fn float_comparison_integer_zero_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -22950,7 +23149,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_infinity_no_diagnostic() {
+fn float_comparison_infinity_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 import "go:math"
@@ -22963,7 +23162,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_self_no_diagnostic() {
+fn float_comparison_self_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -22975,7 +23174,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_integer_no_diagnostic() {
+fn float_comparison_integer_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -22988,7 +23187,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_defers_nan_to_nan_comparison() {
+fn float_comparison_defers_nan_to_nan_comparison() {
     let diagnostics = lint(
         r#"
 import "go:math"
@@ -23004,8 +23203,8 @@ fn main() {
         "nan_comparison must own the NaN comparison: {codes:?}"
     );
     assert!(
-        !codes.contains(&"lint.float_cmp"),
-        "float_cmp must not double-report on a NaN comparison: {codes:?}"
+        !codes.contains(&"lint.float_comparison"),
+        "float_comparison must not double-report on a NaN comparison: {codes:?}"
     );
 }
 
@@ -23123,7 +23322,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_repeated_call() {
+fn float_comparison_repeated_call() {
     assert_lint_snapshot!(
         r#"
 fn value() -> float64 { 1.0 }
@@ -23135,7 +23334,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_alias() {
+fn float_comparison_alias() {
     assert_lint_snapshot!(
         r#"
 type Score = float64
@@ -23149,7 +23348,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_newtype() {
+fn float_comparison_newtype() {
     assert_lint_snapshot!(
         r#"
 struct Distance(float64)
@@ -23163,7 +23362,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_negative_zero_no_diagnostic() {
+fn float_comparison_negative_zero_no_diagnostic() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -23176,7 +23375,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_distinct_newtypes_no_diagnostic() {
+fn float_comparison_distinct_newtypes_no_diagnostic() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,
@@ -23197,7 +23396,7 @@ fn main() {
             .lints()
             .iter()
             .any(|d| d.plain_message() == "Exact float comparison"),
-        "float_cmp must not fire on a checker-rejected newtype comparison: {:?}",
+        "float_comparison must not fire on a checker-rejected newtype comparison: {:?}",
         result.lints()
     );
 }
@@ -23294,7 +23493,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_distinct_aliases() {
+fn float_comparison_distinct_aliases() {
     assert_lint_snapshot!(
         r#"
 type A = float64
@@ -23309,7 +23508,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_alias_chain() {
+fn float_comparison_alias_chain() {
     assert_lint_snapshot!(
         r#"
 type A = float64
@@ -23381,7 +23580,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_alias_to_newtype_no_diagnostic() {
+fn float_comparison_alias_to_newtype_no_diagnostic() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,
@@ -23408,7 +23607,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_newtype_alias_symmetric() {
+fn float_comparison_newtype_alias_symmetric() {
     let diagnostics = lint(
         r#"
 struct Distance(float64)
@@ -23423,7 +23622,7 @@ fn main() {
     );
     let count = diagnostics
         .iter()
-        .filter(|d| d.code_str() == Some("lint.float_cmp"))
+        .filter(|d| d.code_str() == Some("lint.float_comparison"))
         .count();
     assert_eq!(
         count, 2,
@@ -23432,7 +23631,7 @@ fn main() {
 }
 
 #[test]
-fn float_cmp_plain_vs_newtype_no_diagnostic() {
+fn float_comparison_plain_vs_newtype_no_diagnostic() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,
@@ -24205,7 +24404,7 @@ fn main() {
 }
 
 #[test]
-fn needless_match_option() {
+fn unnecessary_match_option() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -24220,7 +24419,7 @@ fn main() {
 }
 
 #[test]
-fn needless_match_result() {
+fn unnecessary_match_result() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -24235,7 +24434,7 @@ fn main() {
 }
 
 #[test]
-fn needless_match_reversed_arms() {
+fn unnecessary_match_reversed_arms() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -24250,7 +24449,7 @@ fn main() {
 }
 
 #[test]
-fn needless_match_custom_enum_no_warning() {
+fn unnecessary_match_custom_enum_no_warning() {
     assert_no_lint_warnings!(
         r#"
 enum Maybe { Yes(int), Nope }
@@ -24267,7 +24466,7 @@ fn main() {
 }
 
 #[test]
-fn needless_match_partial_reconstruction_no_warning() {
+fn unnecessary_match_partial_reconstruction_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -24367,7 +24566,7 @@ fn main() {
 }
 
 #[test]
-fn bind_instead_of_map_option() {
+fn and_then_instead_of_map_option() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -24379,7 +24578,7 @@ fn main() {
 }
 
 #[test]
-fn bind_instead_of_map_result() {
+fn and_then_instead_of_map_result() {
     assert_lint_snapshot!(
         r#"
 fn main() {
@@ -24391,7 +24590,7 @@ fn main() {
 }
 
 #[test]
-fn bind_instead_of_map_conditional_no_warning() {
+fn and_then_instead_of_map_conditional_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn main() {
@@ -24403,7 +24602,7 @@ fn main() {
 }
 
 #[test]
-fn bind_instead_of_map_propagating_wrapped_value_no_warning() {
+fn and_then_instead_of_map_propagating_wrapped_value_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn fallible(x: int) -> Option<int> {
@@ -25026,7 +25225,7 @@ fn main() {
 }
 
 #[test]
-fn needless_question_mark_option() {
+fn unnecessary_question_mark_option() {
     assert_lint_snapshot!(
         r#"
 fn consume() -> Option<int> {
@@ -25042,7 +25241,7 @@ fn main() {
 }
 
 #[test]
-fn needless_question_mark_result() {
+fn unnecessary_question_mark_result() {
     assert_lint_snapshot!(
         r#"
 fn consume() -> Result<int, string> {
@@ -25058,7 +25257,7 @@ fn main() {
 }
 
 #[test]
-fn needless_question_mark_return() {
+fn unnecessary_question_mark_return() {
     assert_lint_snapshot!(
         r#"
 fn consume(flag: bool) -> Option<int> {
@@ -25077,7 +25276,7 @@ fn main() {
 }
 
 #[test]
-fn needless_question_mark_not_in_tail_no_warning() {
+fn unnecessary_question_mark_not_in_tail_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn consume() -> Option<int> {
@@ -25094,7 +25293,7 @@ fn main() {
 }
 
 #[test]
-fn needless_question_mark_transformed_operand_no_warning() {
+fn unnecessary_question_mark_transformed_operand_no_warning() {
     assert_no_lint_warnings!(
         r#"
 fn consume() -> Option<int> {
@@ -25935,7 +26134,7 @@ pub fn test(n: int) -> int {
 }
 
 #[test]
-fn match_same_arms_enum() {
+fn duplicate_match_arms_enum() {
     assert_lint_snapshot!(
         r#"
 pub enum Sig { A, B, C }
@@ -25952,7 +26151,7 @@ pub fn test(s: Sig) -> int {
 }
 
 #[test]
-fn match_same_arms_literals() {
+fn duplicate_match_arms_literals() {
     assert_lint_snapshot!(
         r#"
 pub fn test(n: int) -> int {
@@ -25968,7 +26167,7 @@ pub fn test(n: int) -> int {
 }
 
 #[test]
-fn match_same_arms_data_variant() {
+fn duplicate_match_arms_data_variant() {
     assert_lint_snapshot!(
         r#"
 pub fn test(o: Option<int>) -> int {
@@ -25984,7 +26183,7 @@ pub fn test(o: Option<int>) -> int {
 }
 
 #[test]
-fn match_same_arms_distinct_bodies_no_warning() {
+fn duplicate_match_arms_distinct_bodies_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn test(n: int) -> int {
@@ -25999,7 +26198,7 @@ pub fn test(n: int) -> int {
 }
 
 #[test]
-fn match_same_arms_binding_no_warning() {
+fn duplicate_match_arms_binding_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn test(o: Option<int>) -> int {
@@ -26014,7 +26213,7 @@ pub fn test(o: Option<int>) -> int {
 }
 
 #[test]
-fn match_same_arms_guarded_no_warning() {
+fn duplicate_match_arms_guarded_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn test(n: int, flag: bool) -> int {
@@ -26030,7 +26229,7 @@ pub fn test(n: int, flag: bool) -> int {
 }
 
 #[test]
-fn match_same_arms_guarded_intervening_no_warning() {
+fn duplicate_match_arms_guarded_intervening_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn test(n: int) -> int {
@@ -26046,7 +26245,7 @@ pub fn test(n: int) -> int {
 }
 
 #[test]
-fn match_same_arms_opaque_const_intervening_does_not_merge() {
+fn duplicate_match_arms_opaque_const_intervening_does_not_merge() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         "codes",
@@ -26081,14 +26280,14 @@ pub fn f(c: int) -> int {
     );
     let codes: Vec<&str> = result.lints().iter().filter_map(|l| l.code_str()).collect();
     assert!(
-        !codes.contains(&"lint.match_same_arms"),
+        !codes.contains(&"lint.duplicate_match_arms"),
         "codes.A and codes.B share the value BASE, so merging codes.C | codes.B over \
          codes.A would change c == BASE from 20 to 10: {codes:?}"
     );
 }
 
 #[test]
-fn match_same_arms_qualified_and_bare_variant_no_warning() {
+fn duplicate_match_arms_qualified_and_bare_variant_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub enum Sig { A, B, C }
@@ -26106,7 +26305,7 @@ pub fn f(s: Sig, flag: bool) -> int {
 }
 
 #[test]
-fn match_same_arms_as_binding_arm_does_not_merge() {
+fn duplicate_match_arms_as_binding_arm_does_not_merge() {
     let mut fs = MockFileSystem::new();
     let source = r#"
 pub fn f(o: Option<int>) -> int {
@@ -26128,14 +26327,14 @@ pub fn f(o: Option<int>) -> int {
     );
     let codes: Vec<&str> = result.lints().iter().filter_map(|l| l.code_str()).collect();
     assert!(
-        !codes.contains(&"lint.match_same_arms"),
+        !codes.contains(&"lint.duplicate_match_arms"),
         "merging `Some(2)` into the `Some(0) as x` arm would yield the malformed \
          `Some(0) as x | Some(2)`: {codes:?}"
     );
 }
 
 #[test]
-fn needless_bool_assign() {
+fn unnecessary_bool_assignment() {
     assert_lint_snapshot!(
         r#"
 pub fn f(c: bool) -> bool {
@@ -26152,7 +26351,7 @@ pub fn f(c: bool) -> bool {
 }
 
 #[test]
-fn needless_bool_assign_negated() {
+fn unnecessary_bool_assignment_negated() {
     assert_lint_snapshot!(
         r#"
 pub fn f(c: bool) -> bool {
@@ -26169,7 +26368,7 @@ pub fn f(c: bool) -> bool {
 }
 
 #[test]
-fn needless_bool_assign_comparison_condition() {
+fn unnecessary_bool_assignment_comparison_condition() {
     assert_lint_snapshot!(
         r#"
 pub fn f(a: bool, b: bool) -> bool {
@@ -26186,7 +26385,7 @@ pub fn f(a: bool, b: bool) -> bool {
 }
 
 #[test]
-fn needless_bool_assign_different_targets_no_warning() {
+fn unnecessary_bool_assignment_different_targets_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn f(c: bool) -> bool {
@@ -26204,7 +26403,7 @@ pub fn f(c: bool) -> bool {
 }
 
 #[test]
-fn needless_bool_assign_non_bool_values_no_warning() {
+fn unnecessary_bool_assignment_non_bool_values_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub fn f(c: bool) -> int {
@@ -26221,7 +26420,7 @@ pub fn f(c: bool) -> int {
 }
 
 #[test]
-fn needless_bool_assign_field_target_no_warning() {
+fn unnecessary_bool_assignment_field_target_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub struct Box {
@@ -26825,8 +27024,8 @@ fn main() {
 }
 
 #[test]
-fn redundant_field_names_parenthesized_no_warning() {
-    assert_no_lint_warnings!(
+fn redundant_field_names_parenthesized() {
+    assert_lint_snapshot!(
         r#"
 struct Point { x: int, y: int }
 
@@ -26844,7 +27043,7 @@ fn main() {
 }
 
 #[test]
-fn needless_update() {
+fn unnecessary_update() {
     assert_lint_snapshot!(
         r#"
 struct Config { debug: bool, port: int }
@@ -26863,7 +27062,7 @@ fn main() {
 }
 
 #[test]
-fn needless_update_enum_variant() {
+fn unnecessary_update_enum_variant() {
     assert_lint_snapshot!(
         r#"
 enum Shape {
@@ -26886,7 +27085,7 @@ fn main() {
 }
 
 #[test]
-fn needless_update_partial_spread_no_warning() {
+fn unnecessary_update_partial_spread_no_warning() {
     assert_no_lint_warnings!(
         r#"
 struct Config { debug: bool, port: int }
@@ -26905,7 +27104,7 @@ fn main() {
 }
 
 #[test]
-fn needless_update_side_effecting_base_no_warning() {
+fn unnecessary_update_side_effecting_base_no_warning() {
     assert_no_lint_warnings!(
         r#"
 struct Config { debug: bool, port: int }
@@ -26928,7 +27127,7 @@ fn main() {
 }
 
 #[test]
-fn needless_update_autofill_no_warning() {
+fn unnecessary_update_autofill_no_warning() {
     assert_no_lint_warnings!(
         r#"
 struct Config { debug: bool, port: int }
@@ -29642,23 +29841,25 @@ fn task_function_type_conversion_is_transparent() {
         ENTRY_PACKAGE_ID,
         "main.lis",
         r#"
-type Callback = fn() -> int
+import "go:net/http"
 
 fn work() -> int {
   7
 }
 
-fn make() -> fn() -> int {
-  || 9
+fn make() -> fn(http.ResponseWriter, Ref<http.Request>) {
+  |_w, _r| {}
 }
 
-fn consume(cb: Callback) {
-  let _ = cb()
+fn consume(cb: http.HandlerFunc) {
+  let _ = cb
 }
 
 fn main() {
-  task consume(Callback(|| work() + 1))
-  task consume(Callback(make()))
+  task consume(http.HandlerFunc(|_w, _r| {
+    let _ = work()
+  }))
+  task consume(http.HandlerFunc(make()))
 }
 "#,
     );
@@ -30117,5 +30318,105 @@ fn main() {
   done()
 }
 "#
+    );
+}
+
+#[test]
+fn allow_does_not_suppress_lint_at_same_offset_in_another_file() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        "#[allow(unused_function)]\nfn allowed_helper() {\n  let _ = 1\n  let _ = 2\n}\n\nfn main() {}\n",
+    );
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "other.lis",
+        &format!("{}fn warned_helper() {{}}\n", "\n".repeat(28)),
+    );
+    let result = compile_check(fs);
+    let unused_functions = result
+        .lints()
+        .iter()
+        .filter(|d| d.code_str() == Some("lint.unused_function"))
+        .count();
+    assert_eq!(unused_functions, 1, "{:?}", result.lints());
+}
+
+#[test]
+fn unused_self_recursive_function_is_reported() {
+    let diagnostics = lint(
+        r#"
+fn countdown(n: int) -> int {
+  if n == 0 { 0 } else { countdown(n - 1) }
+}
+
+fn main() {}
+"#,
+    );
+    let unused_functions = diagnostics
+        .iter()
+        .filter(|d| d.code_str() == Some("lint.unused_function"))
+        .count();
+    assert_eq!(unused_functions, 1, "{diagnostics:?}");
+}
+
+#[test]
+fn min_max_fires_inside_constant_expression() {
+    let diagnostics = lint(
+        r#"
+const K: int = 1
+
+fn main() {
+  let _ = min(3, max(5, K)) + 0
+}
+"#,
+    );
+    let min_max = diagnostics
+        .iter()
+        .filter(|d| d.code_str() == Some("infer.min_max"))
+        .count();
+    assert_eq!(min_max, 1, "{diagnostics:?}");
+}
+
+#[test]
+fn out_of_domain_user_constant_does_not_widen_library_domain() {
+    let diagnostics = lint(
+        r#"
+import "go:time"
+
+const FUNDAY: time.Weekday = 9
+
+fn main() {
+  let w: time.Weekday = 9
+  let _ = w
+  let _ = FUNDAY
+}
+"#,
+    );
+    let out_of_domain = diagnostics
+        .iter()
+        .filter(|d| d.code_str() == Some("lint.out_of_domain_value"))
+        .count();
+    assert_eq!(out_of_domain, 2, "{diagnostics:?}");
+}
+
+#[test]
+fn out_of_domain_tagged_type_without_members_no_warning() {
+    let typedef = r#"
+#[go(closed_domain)]
+pub struct Level(string)
+
+pub fn At(x: Level) -> Level
+"#;
+    assert_no_lint_warnings!(
+        r#"
+import "go:example.com/dom"
+
+fn main() {
+  let _ = dom.At("medium")
+}
+"#,
+        &[("go:example.com/dom", typedef)]
     );
 }

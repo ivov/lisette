@@ -45,6 +45,6 @@ func walker(n int) filepath.WalkFunc {
 }
 
 func main() {
-	w := walker(1)
-	filepath.Walk(".", filepath.WalkFunc(w))
+	var w filepath.WalkFunc = walker(1)
+	filepath.Walk(".", w)
 }

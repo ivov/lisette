@@ -1,3 +1,5 @@
+use crate::_harness::infer::checker_errors;
+use crate::_harness::infer::has_code;
 use crate::assert_infer_error_snapshot;
 use crate::spec::infer::*;
 
@@ -619,7 +621,7 @@ fn panic_in_let_binding_rejected() {
     }
         "#,
     )
-    .assert_infer_code("never_call_in_expression");
+    .assert_infer_code("never_let_value");
 }
 
 #[test]
@@ -1663,5 +1665,35 @@ fn generic_container_still_invariant_over_interface_argument() {
       take_box(boxed)
     }
         "#
+    );
+}
+
+#[test]
+fn try_block_detects_mixed_carriers_after_unresolved_operand() {
+    infer(
+        r#"
+fn get_result() -> Result<int, string> { Ok(1) }
+fn get_option() -> Option<int> { Some(2) }
+fn main() {
+  let r = try {
+    let z = missing()?
+    let a = get_result()?
+    let b = get_option()?
+    a + b + z
+  }
+  let _ = r
+}
+"#,
+    )
+    .assert_resolve_code_once("name_not_found")
+    .assert_infer_code_once("try_block_mixed_carriers");
+}
+
+#[test]
+fn try_in_constant_initializer_is_outside_a_function() {
+    let errors = checker_errors("const C: int = Some(1)?\n\nfn main() {}\n", &[]);
+    assert!(
+        has_code(&errors, "infer.try_outside_function"),
+        "{errors:?}"
     );
 }

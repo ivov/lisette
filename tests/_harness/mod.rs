@@ -1,5 +1,6 @@
 pub mod build;
 pub mod builders;
+pub mod checker_output;
 pub mod emit;
 pub mod filesystem;
 pub mod formatting;
@@ -36,10 +37,12 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use diagnostics::LocalSink;
-use semantics::prelude::{parse_and_register_prelude, parse_and_register_test_prelude};
-use semantics::store::Store;
+use semantics::Store;
+use semantics::{parse_and_declare_prelude, parse_and_declare_test_prelude};
 use syntax::program::{Definition, DefinitionBody, Visibility};
-use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type};
+use syntax::types::{
+    CompoundKind, FunctionParameter, Symbol, Type, TypeKind, TypeList, TypeScheme,
+};
 
 pub fn new_test_store() -> Store {
     static TEMPLATE: OnceLock<Store> = OnceLock::new();
@@ -48,8 +51,8 @@ pub fn new_test_store() -> Store {
         .get_or_init(|| {
             let mut store = Store::new();
             let sink = LocalSink::new();
-            parse_and_register_prelude(&mut store, &sink);
-            parse_and_register_test_prelude(&mut store, &sink);
+            parse_and_declare_prelude(&mut store, &sink);
+            parse_and_declare_test_prelude(&mut store, &sink);
             register_test_builtins(&mut store);
             store
         })
@@ -66,37 +69,31 @@ fn register_test_builtins(store: &mut Store) {
             Symbol::from_raw(format!("{PRELUDE_PREFIX}{name}")),
             Definition {
                 visibility: Visibility::Public,
-                ty: Type::function(
+                ty: TypeScheme::mono(Type::function(
                     params.into_iter().map(FunctionParameter::new).collect(),
                     vec![],
                     Box::new(return_type),
-                ),
+                )),
                 name_span: None,
                 doc: None,
-                body: DefinitionBody::Value {
-                    kind: ValueKind::Runtime,
-                    allowed_lints: vec![],
-                    go_hints: vec![],
-                    go_name: None,
-                    go_type_param_recipe: None,
-                    go_type_terms: vec![],
-                    superseded_by: None,
-                    impl_receiver: None,
-                },
+                body: DefinitionBody::value(ValueKind::Runtime),
             },
         );
     };
 
-    let unknown = Type::Nominal {
+    let unknown = TypeKind::Nominal {
         id: Symbol::from_raw("prelude.Unknown"),
-        params: vec![],
+        params: TypeList::new(),
         writable: false,
     };
-    let unknown_map = Type::compound(CompoundKind::Map, vec![string_type(), unknown.clone()]);
-    let unknown_slice = slice_type(unknown.clone());
+    let unknown_map = Type::compound(
+        CompoundKind::Map,
+        vec![string_type(), unknown.clone().into()],
+    );
+    let unknown_slice = slice_type(unknown.clone().into());
 
-    define("get_unknown", vec![], unknown.clone());
-    define("takes_unknown", vec![unknown], Type::unit());
+    define("get_unknown", vec![], unknown.clone().into());
+    define("takes_unknown", vec![unknown.into()], Type::unit());
     define("get_unknown_map", vec![], unknown_map.clone());
     define("takes_unknown_map", vec![unknown_map], Type::unit());
     define("takes_unknown_slice", vec![unknown_slice], Type::unit());

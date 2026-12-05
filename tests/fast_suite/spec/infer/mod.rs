@@ -7,11 +7,15 @@ pub use crate::_harness::{
 mod alias_transparency;
 mod arrays;
 mod basics;
+mod bounds;
 mod control_flow;
 mod equality;
 mod expressions;
 mod functions;
+mod names;
 mod opaque_handle;
+mod parentheses;
+mod places;
 mod poisoning;
 mod post_inference;
 mod recover;

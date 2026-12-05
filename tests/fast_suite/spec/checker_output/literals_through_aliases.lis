@@ -1,0 +1,10 @@
+type Name = string
+type Flag = bool
+type Count = int
+
+fn main() {
+  let name: Name = "a"
+  let flag: Flag = true
+  let count: Count = 1
+  let _ = (name, flag, count)
+}

@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Cannot reference Go variable
+    ╭─[test.lis:9:9]
+  8 │ fn main() {
+  9 │   clear(&lib.Current)
+    ·         ──────┬─────
+    ·               ╰── Go stores `Current` in another form
+ 10 │ }
+    ╰────
+  help: A reference to `Current` points to a converted copy, so a write through it does not reach the variable. Copy `Current` into a local, change the local, and assign the local back to `Current` · code: [infer.converted_go_slot_reference]

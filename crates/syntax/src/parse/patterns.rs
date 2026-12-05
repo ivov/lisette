@@ -1,4 +1,5 @@
 use ecow::EcoString;
+use rustc_hash::FxHashMap;
 
 use super::strings::cook_string_contents;
 use super::{MAX_TUPLE_ARITY, ParamMode, ParseError, Parser};
@@ -472,7 +473,7 @@ impl<'source> Parser<'source> {
         self.ensure(LeftCurlyBrace);
 
         let mut fields = Vec::new();
-        let mut seen_fields: Vec<(EcoString, Span)> = Vec::new();
+        let mut seen_fields: FxHashMap<EcoString, Span> = FxHashMap::default();
         let mut rest = false;
 
         while self.is_not(RightCurlyBrace) {
@@ -496,7 +497,7 @@ impl<'source> Parser<'source> {
             let field_name = self.read_identifier();
             let field_name_span = self.span_from_offset(field_start.byte_offset);
 
-            if let Some((_, first_span)) = seen_fields.iter().find(|(n, _)| n == &field_name) {
+            if let Some(first_span) = seen_fields.get(&field_name) {
                 self.error_duplicate_field_in_pattern(&field_name, *first_span, field_name_span);
             }
 
@@ -515,7 +516,9 @@ impl<'source> Parser<'source> {
                 }
             };
 
-            seen_fields.push((field_name.clone(), field_name_span));
+            seen_fields
+                .entry(field_name.clone())
+                .or_insert(field_name_span);
             fields.push(StructFieldPattern {
                 name: field_name,
                 name_span: field_name_span,

@@ -1,0 +1,83 @@
+use super::helpers::expression_text;
+use crate::inspect::walk::FileVisitState;
+use diagnostics::Fix;
+use syntax::ast::{Expression, FormatStringPart, Literal};
+use syntax::types::{SimpleKind, is_rune};
+
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Expression::Literal {
+        literal: Literal::FormatString(parts),
+        ..
+    } = expression
+    else {
+        return;
+    };
+
+    if parts.len() < 2 {
+        return;
+    }
+
+    for part in parts {
+        let FormatStringPart::Expression(value) = part else {
+            continue;
+        };
+        let Some((method, arg)) = redundant_conversion(value, state) else {
+            continue;
+        };
+        let Some(arg_text) = expression_text(state.source(), arg) else {
+            continue;
+        };
+        state.sink.push(
+            diagnostics::lint::redundant_fstring_conversion(&value.get_span(), method, arg_text)
+                .with_fix(Fix::replace_with(value.get_span(), arg_text)),
+        );
+    }
+}
+
+fn redundant_conversion<'e>(
+    call: &'e Expression,
+    state: &FileVisitState,
+) -> Option<(&'static str, &'e Expression)> {
+    let Expression::Call {
+        expression: callee,
+        args,
+        spread,
+        ..
+    } = call
+    else {
+        return None;
+    };
+
+    if spread.is_some() {
+        return None;
+    }
+
+    let [arg] = args.as_slice() else {
+        return None;
+    };
+
+    let Expression::DotAccess {
+        expression: namespace,
+        member,
+        ..
+    } = callee.as_ref()
+    else {
+        return None;
+    };
+
+    let namespace_ty = namespace.get_type();
+    let namespace = namespace_ty.as_import_namespace();
+    let arg_ty = &arg.get_type();
+
+    match (namespace, member.as_str()) {
+        (Some("go:strconv"), "Itoa") if arg_ty.is_simple(SimpleKind::Int) => Some(("Itoa", arg)),
+        (Some("go:strconv"), "FormatBool") if arg_ty.is_boolean() => Some(("FormatBool", arg)),
+        (Some("go:fmt"), "Sprint")
+            if arg_ty.as_simple().is_some()
+                && !is_rune(arg_ty, |id| state.store.get_definition(id)) =>
+        {
+            Some(("Sprint", arg))
+        }
+        _ => None,
+    }
+}

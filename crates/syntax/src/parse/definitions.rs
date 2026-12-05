@@ -358,7 +358,7 @@ impl<'source> Parser<'source> {
 
     fn parse_struct_variant_fields(&mut self) -> VariantFields {
         let mut fields = vec![];
-        let mut seen_fields: Vec<(EcoString, Span)> = vec![];
+        let mut seen_fields: FxHashMap<EcoString, Span> = FxHashMap::default();
 
         loop {
             if self.at_eof()
@@ -378,10 +378,10 @@ impl<'source> Parser<'source> {
                 Annotation::Unknown
             };
 
-            if let Some((_, first_span)) = seen_fields.iter().find(|(n, _)| n == &name) {
+            if let Some(first_span) = seen_fields.get(&name) {
                 self.error_duplicate_struct_field(&name, *first_span, name_span);
             } else {
-                seen_fields.push((name.clone(), name_span));
+                seen_fields.insert(name.clone(), name_span);
             }
 
             let field = EnumFieldDefinition {
@@ -421,7 +421,7 @@ impl<'source> Parser<'source> {
 
     fn parse_named_struct(&mut self, header: DefinitionHeader<'source>) -> Expression {
         let mut fields = vec![];
-        let mut seen_fields: Vec<(EcoString, Span)> = vec![];
+        let mut seen_fields: FxHashMap<EcoString, Span> = FxHashMap::default();
 
         self.ensure(LeftCurlyBrace);
 
@@ -431,10 +431,10 @@ impl<'source> Parser<'source> {
             let field_attributes = self.parse_attributes();
             let field_doc = self.collect_doc_comments().map(|(text, _)| text);
             if let Some(field) = self.parse_struct_field_with_doc(field_doc, field_attributes) {
-                if let Some((_, first_span)) = seen_fields.iter().find(|(n, _)| n == &field.name) {
+                if let Some(first_span) = seen_fields.get(&field.name) {
                     self.error_duplicate_struct_field(&field.name, *first_span, field.name_span);
                 } else {
-                    seen_fields.push((field.name.clone(), field.name_span));
+                    seen_fields.insert(field.name.clone(), field.name_span);
                 }
                 fields.push(field);
             }

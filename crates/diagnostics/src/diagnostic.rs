@@ -2,6 +2,7 @@ use owo_colors::OwoColorize;
 use std::fmt;
 use std::sync::Arc;
 
+use crate::Lint;
 use crate::graphical::FrameLabel;
 use std::cmp::Ordering;
 use std::error::Error;
@@ -354,14 +355,14 @@ impl LisetteDiagnostic {
         self
     }
 
-    pub(crate) fn with_lint_code(mut self, code: &str) -> Self {
+    pub(crate) fn with_lint(mut self, lint: Lint) -> Self {
         debug_assert!(
             matches!(self.severity, Severity::Warning | Severity::Advice),
-            "with_lint_code requires Warning or Advice severity (got {:?}); \
+            "with_lint requires Warning or Advice severity (got {:?}); \
              use a phase-specific code constructor for errors",
             self.severity,
         );
-        self.code = Some(format!("lint.{code}"));
+        self.code = Some(format!("lint.{}", lint.name()));
         self
     }
 
@@ -500,6 +501,10 @@ impl LisetteDiagnostic {
             .iter()
             .map(|label| (label.span.file_id, label.span.byte_offset as usize))
             .collect()
+    }
+
+    pub(crate) fn label_spans(&self) -> impl Iterator<Item = Span> + '_ {
+        self.labels.iter().map(|label| label.span)
     }
 
     fn location_label(&self) -> Option<&Label> {

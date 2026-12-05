@@ -776,10 +776,10 @@ pub(in crate::lowering) fn partial_ok_nil_guard(
 }
 
 fn nullable_option_nil_guard(facts: &EmitFacts<'_>, option_ty: &Type) -> Option<NilGuard> {
-    if !facts.is_option(option_ty) {
+    if !option_ty.is_option() {
         return None;
     }
-    nil_guard(facts, &facts.ok_payload(option_ty))
+    nil_guard(facts, &option_ty.ok_type())
 }
 
 pub(in crate::lowering) fn option_nil_guard(facts: &EmitFacts<'_>, option_ty: &Type) -> NilGuard {
@@ -843,7 +843,7 @@ impl PlannerQueries<'_, '_> {
 
     fn go_result_nil_guard(&self, producer: ResultProducer, result_ty: &Type) -> Option<NilGuard> {
         match producer {
-            ResultProducer::Go => self.result_nil_guard(&self.facts.ok_payload(result_ty)),
+            ResultProducer::Go => self.result_nil_guard(&result_ty.ok_type()),
             ResultProducer::Lisette => None,
         }
     }
@@ -854,9 +854,7 @@ impl PlannerQueries<'_, '_> {
                 .facts
                 .is_reference_underneath(ok_ty)
                 .then_some(NilGuard::Pointer),
-            NilGuard::Interface => {
-                (!self.facts.is_prelude_error(ok_ty)).then_some(NilGuard::Interface)
-            }
+            NilGuard::Interface => (!ok_ty.is_prelude_error()).then_some(NilGuard::Interface),
             NilGuard::Sentinel(_) => None,
         }
     }
@@ -874,7 +872,7 @@ impl PlannerQueries<'_, '_> {
         let ok_ty = fallible.ok_ty();
         let err_is_error = fallible
             .err_ty()
-            .is_some_and(|err_ty| self.facts.is_prelude_error(err_ty));
+            .is_some_and(|err_ty| err_ty.is_prelude_error());
         if !err_is_error
             || payload_changes.is_some()
             || (layout.is_flattened() && ok_ty.is_tuple())

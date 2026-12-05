@@ -2,12 +2,87 @@ use crate::_harness::infer::for_each_expression;
 use crate::_harness::pipeline::{InferenceResult, TestPipeline};
 use syntax::ast::{Expression, Pattern};
 use syntax::program::{Adaptation, CallOperation, InterfaceConversion};
-use syntax::types::{IterableKind, RangeKind, peel_alias, unqualified_name};
+use syntax::types::{IterableKind, RangeKind, unqualified_name};
 
 fn check(source: &str) -> InferenceResult {
     let result = TestPipeline::new(source).compile().run_inference();
     assert!(result.errors.is_empty(), "{:?}", result.errors);
     result
+}
+
+#[test]
+fn a_later_return_type_reaches_values_through_nested_branches_and_a_loop() {
+    let result = check(
+        r#"
+interface Reader { fn read() -> int }
+struct First {}
+struct Second {}
+impl First { fn read(self) -> int { 1 } }
+impl Second { fn read(self) -> int { 2 } }
+
+fn pick(flag: bool) -> Reader {
+  let selected = loop {
+    let _ = loop { break 0 }
+    break if flag {
+      First {}
+    } else {
+      match flag {
+        true => First {},
+        false => Second {},
+      }
+    }
+  }
+  selected
+}
+"#,
+    );
+    let mut converted = 0;
+    for_each_expression(&result.ast, |expression| {
+        if matches!(expression, Expression::StructCall { .. }) {
+            let checked = result.checked_bodies.occurrence(expression).value_use();
+            let Adaptation::Interface(conversion) = &checked.adaptation else {
+                panic!("each branch value must convert to Reader");
+            };
+            assert!(conversion.witness.is_some());
+            assert!(checked.slot.to_string().ends_with("Reader"));
+            converted += 1;
+        }
+    });
+    assert_eq!(converted, 3);
+}
+
+#[test]
+fn a_branch_result_and_its_propagated_error_have_separate_conversions() {
+    let result = check(
+        r#"
+struct Failure {}
+impl Failure { fn Error(self) -> string { "failed" } }
+
+fn run(flag: bool) -> Result<int, error> {
+  let value = (if flag {
+    Result.Err(Failure {})
+  } else {
+    Result.Ok(1)
+  })?
+  Result.Ok(value)
+}
+"#,
+    );
+    let conditional = find(&result.ast, &|expression| {
+        matches!(expression, Expression::If { .. })
+    });
+    let checked = result.checked_bodies.occurrence(conditional);
+    assert!(matches!(
+        checked.value_use().adaptation,
+        Adaptation::Delegated { converts: false }
+    ));
+    let propagated = checked
+        .propagated_error()
+        .expect("the propagated error has a conversion");
+    let Adaptation::Interface(conversion) = &propagated.adaptation else {
+        panic!("the concrete failure must convert to error");
+    };
+    assert!(conversion.witness.is_some());
 }
 
 fn find<'a>(items: &'a [Expression], matches: &dyn Fn(&Expression) -> bool) -> &'a Expression {
@@ -346,6 +421,7 @@ fn reader(c: Cell<int>) -> Reader {
     assert_eq!(instantiated.return_type.to_string(), "int");
     let declared = method
         .declared_signature
+        .body
         .as_function_type()
         .expect("a method signature is a function");
     assert_eq!(declared.return_type.to_string(), "T");
@@ -534,8 +610,8 @@ fn total() -> int {
 "#,
     );
     let block = find(&result.ast, &|e| matches!(e, Expression::TryBlock { .. }));
-    let peeled = peel_alias(&block.get_type(), |id| result.definitions.get(id));
-    assert_eq!(peeled.ok_type().to_string(), "int", "{peeled}");
+    let ty = block.get_type();
+    assert_eq!(ty.ok_type().to_string(), "int", "{ty}");
 }
 
 #[test]

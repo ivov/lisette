@@ -1,5 +1,6 @@
 use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::queries::dereference_refs;
 use crate::lookup::facts::queries::go_name_for_binding;
 use crate::lookup::state::enclosing::LoopSlot;
 use crate::lowering::calls::predicates::strip_negations;
@@ -22,7 +23,7 @@ use crate::target::ir::values::{CaptureBoundary, ConstantKind, GoExpression};
 use crate::target::names::go_name;
 use syntax::ast::{Binding, Expression, Literal, Pattern};
 use syntax::program::{CallOperation, NativeTypeKind};
-use syntax::types::{IterableKind, RangeKind, Type};
+use syntax::types::{IterableKind, RangeKind, Type, TypeKind};
 
 fn range_header(
     key: Option<&GoIdentifier>,
@@ -99,9 +100,9 @@ impl Planner<'_> {
         self.with_scope(|this| {
             let mut prologue = Vec::new();
             let iterable_ty = iterable.get_type();
-            let range_var = if this.facts.is_reference(&iterable_ty) {
+            let range_var = if iterable_ty.is_ref() {
                 let reference = this.capture_operand_into(&mut prologue, iterable);
-                let range = this.facts.dereference_refs(&iterable_ty, reference);
+                let range = dereference_refs(&iterable_ty, reference);
                 GoExpression::identifier(this.hoist_temp(&mut prologue, "range", range))
             } else if this.queries().place_read_stability(iterable).is_fixed() {
                 this.capture_operand_into(&mut prologue, iterable)
@@ -150,7 +151,7 @@ impl Planner<'_> {
             let mut prologue = Vec::new();
             let receiver_ty = receiver.get_type();
             let receiver = this.capture_operand_into(&mut prologue, receiver);
-            let receiver = this.facts.dereference_refs(&receiver_ty, receiver);
+            let receiver = dereference_refs(&receiver_ty, receiver);
             let loop_var = this.bind_loop_pattern(&binding.pattern, None);
             let header = range_header(None, Some(&loop_var), receiver);
             let lowered_body = this.lower_block_as_body(body);
@@ -167,9 +168,9 @@ impl Planner<'_> {
         self.with_scope(|this| {
             let mut prologue = Vec::new();
             let receiver_ty = receiver.get_type();
-            let receiver_var = if this.facts.is_reference(&receiver_ty) {
+            let receiver_var = if receiver_ty.is_ref() {
                 let reference = this.capture_operand_into(&mut prologue, receiver);
-                let value = this.facts.dereference_refs(&receiver_ty, reference);
+                let value = dereference_refs(&receiver_ty, reference);
                 GoExpression::identifier(this.hoist_temp(&mut prologue, "s", value))
             } else if this.queries().place_read_stability(receiver).is_fixed() {
                 this.capture_operand_into(&mut prologue, receiver)
@@ -217,7 +218,7 @@ impl Planner<'_> {
     ) -> (Vec<Statement>, GoExpression) {
         let mut prologue = Vec::new();
         let iter_raw = self.capture_operand_into(&mut prologue, iterable);
-        let iter_expression = self.facts.dereference_refs(&iterable.get_type(), iter_raw);
+        let iter_expression = dereference_refs(&iterable.get_type(), iter_raw);
         (prologue, iter_expression)
     }
 
@@ -313,7 +314,7 @@ impl Planner<'_> {
         iter_expression: GoExpression,
         body: &Expression,
     ) -> (LoopHeader, LoweredBlock) {
-        let Type::Tuple(element_tys) = binding_ty else {
+        let TypeKind::Tuple(element_tys) = binding_ty.kind() else {
             panic!("internal error: a map entry binding has the type {binding_ty:?}");
         };
         let [first_ty, second_ty] = element_tys.as_slice() else {

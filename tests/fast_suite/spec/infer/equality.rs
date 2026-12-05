@@ -1,3 +1,4 @@
+use crate::_harness::infer::checker_errors;
 use crate::spec::infer::*;
 
 #[test]
@@ -2054,7 +2055,7 @@ fn generic_reaching_map_key_through_struct_requires_comparable_bound() {
     struct Outer<T> { key: Key<T> }
         "#,
     )
-    .assert_infer_code_once("missing_bound_on_param");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]
@@ -2065,7 +2066,7 @@ fn generic_reaching_map_key_through_function_signature_requires_comparable_bound
     fn use_key<T>(key: Key<T>) {}
         "#,
     )
-    .assert_infer_code_once("missing_bound_on_param");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]
@@ -2078,7 +2079,7 @@ fn generic_using_ordered_type_requires_ordered_bound() {
     struct Outer<T> { value: OrderedValue<T> }
         "#,
     )
-    .assert_infer_code_once("missing_bound_on_param");
+    .assert_infer_code_once("missing_transitive_bound");
 }
 
 #[test]
@@ -3468,4 +3469,29 @@ fn equals_on_a_map_from_a_rejected_bound_reports_the_bound_once() {
         "#,
     )
     .assert_infer_code("not_comparable_bound");
+}
+
+#[test]
+fn recursive_enum_map_key_reports_recursion_before_other_fields() {
+    let source = r#"
+enum L {
+  A(Slice<int>),
+  B(L),
+}
+
+fn main() {
+  let mut m = Map.new<L, int>()
+  m[L.A([1])] = 1
+  let _ = m.length()
+}
+"#;
+    let errors = checker_errors(source, &[]);
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.code_str() == Some("infer.non_comparable_map_key")
+                && e.plain_help()
+                    .is_some_and(|help| help.contains("recursive types"))),
+        "{errors:?}"
+    );
 }

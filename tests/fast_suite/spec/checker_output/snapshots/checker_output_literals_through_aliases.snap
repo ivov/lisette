@@ -1,0 +1,50 @@
+---
+source: tests/fast_suite/spec/checker_output/mod.rs
+---
+== types
+@1:1+18 `type Name = string` : no type
+@2:1+16 `type Flag = bool` : no type
+@3:1+16 `type Count = int` : no type
+@5:1+113 `fn main() {...` : fn () -> ()
+@5:11+103 `{...` : ()
+@6:3+20 `let name: Name = "a"` : ()
+@6:20+3 `"a"` : Name
+@7:3+21 `let flag: Flag = true` : ()
+@7:20+4 `true` : Flag
+@8:3+20 `let count: Count = 1` : ()
+@8:22+1 `1` : Count
+@9:3+27 `let _ = (name, flag, count)` : ()
+@9:11+19 `(name, flag, count)` : (Name, Flag, Count)
+@9:12+4 `name` : Name
+@9:18+4 `flag` : Flag
+@9:24+5 `count` : Count
+== checked
+use ValueUseKey { expression: @5:1+113, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Simple(Unit) }, adaptation: Identity, span: @5:1+113 }
+use ValueUseKey { expression: @5:11+103, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Delegated { converts: false }, span: @5:11+103 }
+use ValueUseKey { expression: @6:3+20, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @6:3+20 }
+use ValueUseKey { expression: @6:20+3, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @6:20+3 }
+use ValueUseKey { expression: @7:3+21, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @7:3+21 }
+use ValueUseKey { expression: @7:20+4, role: Value } CheckedValueUse { slot: Simple(Bool), adaptation: Identity, span: @7:20+4 }
+use ValueUseKey { expression: @8:3+20, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @8:3+20 }
+use ValueUseKey { expression: @8:22+1, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @8:22+1 }
+use ValueUseKey { expression: @9:3+27, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @9:3+27 }
+use ValueUseKey { expression: @9:11+19, role: Value } CheckedValueUse { slot: Tuple([Simple(String), Simple(Bool), Simple(Int)]), adaptation: Identity, span: @9:11+19 }
+use ValueUseKey { expression: @9:12+4, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @9:12+4 }
+use ValueUseKey { expression: @9:18+4, role: Value } CheckedValueUse { slot: Simple(Bool), adaptation: Identity, span: @9:18+4 }
+use ValueUseKey { expression: @9:24+5, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @9:24+5 }
+== bindings
+@6:7+4 name kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+@7:7+4 flag kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+@8:7+5 count kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+== usages
+Usage { usage_span: @1:13+6, definition_span: @prelude.d.lis }
+Usage { usage_span: @2:13+4, definition_span: @prelude.d.lis }
+Usage { usage_span: @3:14+3, definition_span: @prelude.d.lis }
+Usage { usage_span: @6:13+4, definition_span: @1:6+4 }
+Usage { usage_span: @7:13+4, definition_span: @2:6+4 }
+Usage { usage_span: @8:14+5, definition_span: @3:6+5 }
+Usage { usage_span: @9:12+4, definition_span: @6:7+4 }
+Usage { usage_span: @9:18+4, definition_span: @7:7+4 }
+Usage { usage_span: @9:24+5, definition_span: @8:7+5 }
+== function_spans
+@5:1+113

@@ -1,0 +1,53 @@
+use crate::inspect::walk::FileVisitState;
+use syntax::ast::Expression;
+use syntax::program::{ValueUseKey, resolved_callee};
+
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    match expression {
+        Expression::Lambda { .. } if slot_is_go_function_type(expression, state) => {
+            check_unit_lambda_result(expression, state);
+        }
+        Expression::Call {
+            expression: callee,
+            args,
+            ..
+        } if resolved_callee(callee).is_some_and(|callee| callee.is_go()) => {
+            for argument in args {
+                if !slot_is_go_function_type(argument, state) {
+                    check_unit_lambda_result(argument, state);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn slot_is_go_function_type(expression: &Expression, state: &FileVisitState) -> bool {
+    state
+        .facts
+        .lambdas_in_go_function_slots()
+        .contains(&ValueUseKey::value(expression).expression())
+}
+
+fn check_unit_lambda_result(expression: &Expression, state: &FileVisitState) {
+    let Expression::Lambda { body, ty, span, .. } = expression else {
+        return;
+    };
+    if !body.get_type().is_unit() {
+        return;
+    }
+    let Some(return_ty) = ty.get_function_ret() else {
+        return;
+    };
+    let returns_interface_or_unknown =
+        return_ty.is_unknown() || state.store.is_interface(return_ty);
+    if !returns_interface_or_unknown {
+        return;
+    }
+    state
+        .sink
+        .push(diagnostics::lint::unit_lambda_into_go_interface_result(
+            span,
+            &return_ty.to_string(),
+        ));
+}

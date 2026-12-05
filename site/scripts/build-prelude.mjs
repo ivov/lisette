@@ -186,7 +186,7 @@ const NUMERICS = [
   "complex128",
 ];
 
-const TYPE = /^(?:pub\s+)?type\s+(\w+)(?:<(.+)>)?$/;
+const TYPE = /^(?:pub\s+)?type\s+(\w+)(?:<(.+)>)?(?:\s*=.*)?$/;
 const ENUM = /^enum\s+(\w+)(?:<(.+)>)?\s*\{$/;
 const STRUCT = /^(?:pub\s+)?struct\s+(\w+)(?:<(.+)>)?\s*\{(\}?)$/;
 const INTERFACE = /^interface\s+(\w+)(?:<(.+)>)?\s*\{$/;

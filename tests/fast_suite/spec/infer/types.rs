@@ -1976,6 +1976,24 @@ fn main() {
 }
 
 #[test]
+fn one_letter_type_in_impl_target_resolves_to_declared_type() {
+    infer(
+        r#"
+struct P { x: int }
+struct Box<T> { x: T }
+impl Box<P> {
+  fn get(self) -> P { self.x }
+}
+fn main() {
+  let b = Box { x: P { x: 1 } }
+  let _ = b.get().x
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
 fn generic_impl_satisfies_generic_interface_for_matching_instantiation() {
     infer(
         r#"
@@ -2624,7 +2642,7 @@ fn never_in_generic_expected_position_rejects_inhabited() {
 }
 
 #[test]
-fn never_in_generic_actual_position_coerces() {
+fn never_call_as_generic_argument_rejected() {
     infer(
         r#"
     enum MyResult<T, E> {
@@ -2641,7 +2659,7 @@ fn never_in_generic_actual_position_coerces() {
     }
         "#,
     )
-    .assert_no_errors();
+    .assert_infer_code("never_call_in_expression");
 }
 
 #[test]
@@ -4398,7 +4416,7 @@ fn test() -> bool {
 }
 
 #[test]
-fn numeric_alias_with_narrower_number_accepted() {
+fn numeric_alias_with_narrower_number_rejected() {
     infer(
         r#"
 type Big = int64
@@ -4410,7 +4428,7 @@ fn test() -> Big {
 }
 "#,
     )
-    .assert_no_errors();
+    .assert_infer_code("type_mismatch");
 }
 
 #[test]
@@ -4798,6 +4816,37 @@ fn qualified_method_call_keeps_write_permission_check() {
         "#,
     )
     .assert_infer_code("needs_writable");
+}
+
+#[test]
+fn failed_qualified_method_call_undoes_its_branch_joins() {
+    infer(
+        r#"
+    struct Counter {}
+
+    impl Counter {
+      fn pick<T>(self, a: T, b: T) -> T { a }
+    }
+
+    fn main() {
+      let c = Counter {}
+      let flag = true
+      let xs = []
+      let ys = []
+      let _ = Counter.pick(c, if flag { xs } else { ys }, match flag {
+        true => [1],
+        false => ["a"],
+      })
+      let a: Slice<bool> = xs
+      let b: Slice<bool> = ys
+      let _ = a
+      let _ = b
+    }
+        "#,
+    )
+    .assert_infer_code_count("complex_sub_expression", 2)
+    .assert_infer_code_count("type_mismatch", 3)
+    .assert_error_count(5);
 }
 
 #[test]
@@ -6106,6 +6155,93 @@ fn recursive_struct_cycle_reported_once() {
 }
 
 #[test]
+fn recursive_newtype_through_slice_rejected() {
+    infer(
+        r#"
+    struct Items(Slice<Items>)
+
+    fn main() {}
+        "#,
+    )
+    .assert_infer_code("recursive_newtype");
+}
+
+#[test]
+fn recursive_newtype_through_containers_rejected() {
+    for field in [
+        "Ref<A>",
+        "Map<string, A>",
+        "(int, Slice<A>)",
+        "fn(A) -> int",
+        "Option<Slice<A>>",
+        "Result<Slice<A>, string>",
+        "Slice<Option<A>>",
+    ] {
+        infer(&format!("struct A({field})\n\nfn main() {{}}"))
+            .assert_infer_code("recursive_newtype");
+    }
+}
+
+#[test]
+fn recursive_newtype_through_alias_rejected() {
+    infer(
+        r#"
+    type Items = Slice<Tree>
+
+    struct Tree(Items)
+
+    fn main() {}
+        "#,
+    )
+    .assert_infer_code("recursive_newtype");
+}
+
+#[test]
+fn recursive_newtype_cycle_reported_once() {
+    infer(
+        r#"
+    struct A(Slice<B>)
+
+    struct B(A)
+
+    fn main() {}
+        "#,
+    )
+    .assert_infer_code_once("recursive_newtype");
+}
+
+#[test]
+fn recursive_newtype_through_option_reports_infinite_size_only() {
+    infer(
+        r#"
+    struct A(Option<A>)
+
+    fn main() {}
+        "#,
+    )
+    .assert_infer_code_once("recursive_type")
+    .assert_infer_code_count("recursive_newtype", 0);
+}
+
+#[test]
+fn newtype_through_record_struct_allowed() {
+    infer(
+        r#"
+    struct Holder<T> { value: T }
+
+    struct A(Slice<Holder<A>>)
+
+    struct Node { kids: Slice<B> }
+
+    struct B(Node)
+
+    fn main() {}
+        "#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
 fn recursive_enum_direct_self_reference_allowed() {
     infer(
         r#"
@@ -6316,7 +6452,7 @@ impl<T> Pair<Inner<T>, int> {
 }
 "#,
     )
-    .assert_infer_code("missing_bound_on_param");
+    .assert_infer_code("missing_transitive_bound");
 }
 
 #[test]
@@ -7361,7 +7497,7 @@ fn distinct_aliases_unify_inside_nested_option() {
 type T1 = int
 type T2 = int
 
-fn make() -> T2 { 1 as T2 }
+fn make() -> T2 { 1 }
 
 fn main() {
   let _: Option<Option<T1>> = Some(Some(make()))
@@ -7378,7 +7514,7 @@ fn distinct_aliases_unify_inside_map_value() {
 type T1 = int
 type T2 = int
 
-fn make() -> T2 { 1 as T2 }
+fn make() -> T2 { 1 }
 
 fn main() {
   let _: Map<string, T1> = Map.from([("a", make())])
@@ -7490,6 +7626,207 @@ fn main() {
 "#,
     )
     .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_to_unknown_accepted() {
+    infer(
+        r#"
+fn main() {
+  let n = 1
+  let _ = n as Unknown
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_between_newtype_of_string_and_byte_or_rune_slice_accepted() {
+    infer(
+        r#"
+struct Name(string)
+
+fn main() {
+  let n = Name("yo")
+  let _ = n as Slice<byte>
+  let _ = n as Slice<rune>
+  let _ = [104 as byte, 105] as Name
+  let _ = ['h', 'i'] as Name
+  let _ = 'x' as Name
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_between_pointers_with_identical_underlying_base_types_accepted() {
+    infer(
+        r#"
+struct N(int)
+
+fn main() {
+  let n = N(1)
+  let r = &n as Ref<int>
+  let _ = r as Ref<N>
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_between_structs_with_same_fields_accepted() {
+    infer(
+        r#"
+struct P { x: int, pub y: string }
+struct Q { x: int, pub y: string }
+
+fn main() {
+  let _ = P { x: 1, y: "a" } as Q
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_between_structs_with_different_field_visibility_rejected() {
+    infer(
+        r#"
+struct P { x: int }
+struct Q { pub x: int }
+
+fn main() {
+  let _ = P { x: 1 } as Q
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_between_structs_with_different_field_names_rejected() {
+    infer(
+        r#"
+struct P { x: int }
+struct Q { y: int }
+
+fn main() {
+  let _ = P { x: 1 } as Q
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_from_slice_to_array_with_same_element_type_accepted() {
+    infer(
+        r#"
+fn main() {
+  let s = [1, 2]
+  let _ = s as Array<int, 2>
+  let _ = s as Ref<Array<int, 2>>
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_from_slice_to_array_with_different_element_type_rejected() {
+    infer(
+        r#"
+fn main() {
+  let s = [1, 2]
+  let _ = s as Array<int64, 2>
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_from_rune_to_ordered_type_parameter_accepted() {
+    infer(
+        r#"
+fn widen<T: Ordered>(r: rune) -> T {
+  r as T
+}
+
+fn main() {
+  let _: string = widen('a')
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_from_int_to_ordered_type_parameter_rejected() {
+    infer(
+        r#"
+fn widen<T: Ordered>(n: int) -> T {
+  n as T
+}
+
+fn main() {
+  let _: int64 = widen(1)
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_from_rune_to_byte_accepted() {
+    infer(
+        r#"
+type MyRune = rune
+type MyByte = byte
+
+fn main() {
+  let r: rune = 'A'
+  let m: MyRune = 'A'
+  let _ = r as byte
+  let _ = r as uint8
+  let _ = m as byte
+  let _ = r as MyByte
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_of_rune_constant_past_byte_range_rejected() {
+    infer(
+        r#"
+const R = '\u{10FFFF}'
+
+fn main() {
+  let _ = '\u{10FFFF}' as byte
+  let _ = R as uint8
+}
+"#,
+    )
+    .assert_infer_code_count("constant_conversion_overflow", 2);
+}
+
+#[test]
+fn cast_between_complex_types_accepted() {
+    infer(
+        r#"
+fn main() {
+  let c: complex128 = 1.0 + 2.0i
+  let d = c as complex64
+  let _ = d as complex128
+}
+"#,
+    )
+    .assert_no_errors();
 }
 
 #[test]
@@ -8689,6 +9026,29 @@ pub struct Box<T> { pub value: T }
 impl<T> Box<T> { pub fn get(self) -> T { self.value } }
 struct Outer<U> { embed Box<U> }
 fn use_it(o: Outer<int>) -> int { o.get() }
+fn main() {}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn generic_embed_promotes_method_of_impl_with_renamed_param() {
+    infer(
+        r#"
+pub struct Box<T> { pub value: T }
+impl<V> Box<V> { pub fn get(self) -> V { self.value } }
+struct Outer { embed Box<int> }
+fn call(o: Outer) -> int { o.get() }
+fn value(o: Outer) -> int {
+  let g = o.get
+  g()
+}
+fn through_type(o: Outer) -> int { Outer.get(o) }
+fn type_value(o: Outer) -> int {
+  let g = Outer.get
+  g(o)
+}
 fn main() {}
 "#,
     )
@@ -11757,6 +12117,29 @@ fn promoted_field_selector_shadows_promoted_method() {
 }
 
 #[test]
+fn shallowest_field_claiming_go_selector_shadows_promoted_method() {
+    infer(
+        r#"
+    pub struct Deep { pub get_item: string }
+    pub struct Mid { embed Deep }
+    pub struct MethodSide {}
+    impl MethodSide {
+      pub fn getItem(self) -> string { "m" }
+    }
+    struct Outer { pub get_item: string, embed MethodSide, embed Mid }
+    pub interface Getter {
+      fn GetItem() -> string
+    }
+    fn use_it(_g: Getter) {}
+    fn main() {
+      use_it(Outer { get_item: "f", MethodSide: MethodSide {}, Mid: Mid { Deep: Deep { get_item: "d" } } })
+    }
+        "#,
+    )
+    .assert_infer_code("interface_not_implemented");
+}
+
+#[test]
 fn serialized_field_export_shadows_promoted_method() {
     infer(
         r#"
@@ -13445,4 +13828,242 @@ fn main() {
 "#,
     )
     .assert_infer_code("type_mismatch");
+}
+
+#[test]
+fn value_method_through_pointer_embed_satisfies_interface_by_value() {
+    infer(
+        r#"
+pub interface Namer { fn name() -> string }
+struct Inner { pub n: int }
+impl Inner { pub fn name(self) -> string { "inner" } }
+struct Holder { embed Ref<Inner> }
+fn take(x: Namer) -> string { x.name() }
+fn main() {
+  let _ = take(Holder { Inner: &Inner { n: 0 } })
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn pointer_method_through_three_value_embeds_does_not_satisfy_by_value() {
+    infer(
+        r#"
+pub interface Bumper { fn bump() -> int }
+struct N0 { pub n: int }
+impl N0 { pub fn bump(self: Ref<N0>) -> int { self.n } }
+struct N1 { embed N0 }
+struct N2 { embed N1 }
+struct N3 { embed N2 }
+fn take(b: Bumper) -> int { b.bump() }
+fn main() {
+  let _ = take(N3 { N2: N2 { N1: N1 { N0: N0 { n: 0 } } } })
+}
+"#,
+    )
+    .assert_infer_code_once("interface_not_implemented");
+}
+
+#[test]
+fn pointer_embed_mid_path_lets_value_satisfy_pointer_method_interface() {
+    infer(
+        r#"
+pub interface Bumper { fn bump() -> int }
+struct N0 { pub n: int }
+impl N0 { pub fn bump(self: Ref<N0>) -> int { self.n } }
+struct N1 { embed N0 }
+struct N2 { embed Ref<N1> }
+struct N3 { embed N2 }
+fn take(b: Bumper) -> int { b.bump() }
+fn main() {
+  let _ = take(N3 { N2: N2 { N1: &N1 { N0: N0 { n: 0 } } } })
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn value_method_promotes_three_levels_deep() {
+    infer(
+        r#"
+pub interface Namer { fn name() -> string }
+struct N0 { pub n: int }
+impl N0 { pub fn name(self) -> string { "n0" } }
+struct N1 { embed N0 }
+struct N2 { embed N1 }
+struct N3 { embed N2 }
+fn take(x: Namer) -> string { x.name() }
+fn main() {
+  let n3 = N3 { N2: N2 { N1: N1 { N0: N0 { n: 0 } } } }
+  let _ = take(n3)
+  let _: string = n3.name()
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn shallower_embed_shadows_deeper_copy_of_same_type() {
+    infer(
+        r#"
+struct N0 { pub n: int }
+impl N0 { pub fn name(self) -> string { "n0" } }
+struct N1 { embed N0 }
+struct N3 { embed N0, embed N1 }
+fn main() {
+  let n3 = N3 { N0: N0 { n: 0 }, N1: N1 { N0: N0 { n: 1 } } }
+  let _: string = n3.name()
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn own_method_shadows_promoted_method_with_other_return_type() {
+    infer(
+        r#"
+struct Base { pub id: int }
+impl Base { fn name(self) -> int { self.id } }
+struct Outer { embed Base }
+impl Outer { fn name(self) -> string { "outer" } }
+fn use_it(o: Outer) -> string { o.name() }
+fn main() {
+  let _ = use_it(Outer { Base: Base { id: 1 } })
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn embed_cycle_through_ref_resolves_members_in_both_directions() {
+    infer(
+        r#"
+struct N0 { embed Ref<N1> }
+impl N0 { fn a(self) -> int { 1 } }
+struct N1 { embed N0, pub v: int }
+impl N1 { fn bb(self) -> string { "b" } }
+fn f(n0: N0, n1: N1) {
+  let _: int = n0.a()
+  let _: string = n0.bb()
+  let _: int = n1.a()
+  let _ = n0.absent()
+}
+fn main() {}
+"#,
+    )
+    .assert_infer_code_once("member_not_found");
+}
+
+#[test]
+fn diamond_method_is_missing_from_the_method_set() {
+    infer(
+        r#"
+pub interface Namer { fn m() -> string }
+struct A { pub x: int }
+impl A { fn m(self) -> string { "a" } }
+struct B { embed A }
+struct C { embed A }
+struct D { embed B, embed C }
+fn take(x: Namer) -> string { x.m() }
+fn main() {
+  let d = D { B: B { A: A { x: 1 } }, C: C { A: A { x: 2 } } }
+  let _ = take(d)
+}
+"#,
+    )
+    .assert_infer_code_once("interface_not_implemented");
+}
+
+#[test]
+fn specialized_slice_impl_method_is_not_promoted() {
+    infer(
+        r#"
+struct Box<T> { pub value: T }
+impl<V> Box<Slice<V>> { fn weird(self) -> V { self.value[0] } }
+struct Outer { embed Box<int> }
+fn f(o: Outer) -> int { o.weird() }
+fn main() {
+  let _ = f(Outer { Box: Box { value: 1 } })
+}
+"#,
+    )
+    .assert_infer_code_once("member_not_found");
+}
+
+#[test]
+fn go_package_resolves_to_longest_declared_path_prefix() {
+    infer_with_go_typedefs(
+        r#"
+import yaml "go:gopkg.in/yaml"
+import yaml3 "go:gopkg.in/yaml.v3"
+
+fn line(n: yaml3.Node) -> int { n.Line }
+fn other(_o: yaml.Other) {}
+fn main() {}
+"#,
+        &[
+            ("go:gopkg.in/yaml", "pub struct Other {}\n"),
+            ("go:gopkg.in/yaml.v3", "pub struct Node { pub Line: int }\n"),
+        ],
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn impl_receiver_does_not_outlive_its_impl_block() {
+    infer(
+        r#"
+struct S {}
+impl S {
+  fn make() -> Self { S {} }
+}
+fn other() -> Self {
+  S {}
+}
+fn main() {
+  let _ = S.make()
+  let _ = other()
+}
+"#,
+    )
+    .assert_resolve_code_once("self_type_not_supported");
+}
+
+#[test]
+fn default_variant_in_typedef_is_reported() {
+    let typedef = r#"
+pub enum Mode {
+  #[default]
+  Fast,
+  Slow,
+}
+
+pub fn Current() -> Mode
+"#;
+    let source = "import \"go:example.com/pick\"\nfn main() { let _ = pick.Current() }\n";
+    let errors = checker_errors(source, &[("go:example.com/pick", typedef)]);
+    assert!(
+        has_code(&errors, "attribute.default_variant_in_typedef"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn invalid_go_type_recipe_is_reported() {
+    let typedef = r#"
+#[go(collapsed_type_params, "!!")]
+pub fn Bad<T>(t: T) -> int
+"#;
+    let source = "import \"go:example.com/pick\"\nfn main() { let _ = pick.Bad(1) }\n";
+    let errors = checker_errors(source, &[("go:example.com/pick", typedef)]);
+    assert!(
+        has_code(&errors, "attribute.invalid_go_type_recipe"),
+        "{errors:?}"
+    );
 }

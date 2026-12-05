@@ -1,8 +1,10 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use lisette_semantics::checker::TaskState;
-use lisette_semantics::store::Store;
+use lisette_semantics::{
+    Declarer, ObligationReport, PackageSource, Store, TaskState, check_post_inference_bounds,
+    infer_package, parse_and_declare_prelude, report_obligations_and_split_facts,
+};
 use lisette_syntax::program::File;
 use std::sync::OnceLock;
 
@@ -15,7 +17,7 @@ fn prelude_store() -> Store {
         .get_or_init(|| {
             let mut store = Store::new();
             let sink = lisette_diagnostics::LocalSink::new();
-            lisette_semantics::prelude::parse_and_register_prelude(&mut store, &sink);
+            parse_and_declare_prelude(&mut store, &sink);
             store
         })
         .clone()
@@ -32,7 +34,6 @@ fuzz_target!(|data: &[u8]| {
     }
 
     let mut store = prelude_store();
-    store.add_package(PACKAGE_ID);
     let (file, _) = File::from_parse(
         FILE_ID,
         PACKAGE_ID,
@@ -41,11 +42,19 @@ fuzz_target!(|data: &[u8]| {
         source.to_string(),
         ast_result,
     );
-    store.store_file(file);
+    store.store_package(PACKAGE_ID, vec![file]);
 
     let mut checker = TaskState::for_package(PACKAGE_ID);
-    let package = checker.register_package(&mut store, PACKAGE_ID);
-    checker.finalize_registration(&mut store);
-    checker.infer_package(&mut store, package);
-    checker.check_post_inference_bounds(&store);
+    checker.put_prelude_in_scope(&store);
+    let package =
+        Declarer::new(&mut checker).declare_package(&mut store, PACKAGE_ID, PackageSource::Lisette);
+    Declarer::new(&mut checker).finalize_declarations(&mut store);
+    infer_package(&mut checker, &mut store, package);
+    check_post_inference_bounds(&mut checker, &store);
+    report_obligations_and_split_facts(
+        checker.facts,
+        &store,
+        &checker.sink,
+        ObligationReport::Report,
+    );
 });

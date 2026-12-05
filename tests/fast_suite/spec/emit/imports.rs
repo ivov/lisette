@@ -43,7 +43,7 @@ fn import_multiple() {
     let input = r#"
 import "go:io"
 import "go:os"
-import "go:fs"
+import "go:io/fs"
 import "go:fmt"
 
 fn test() {
@@ -119,7 +119,7 @@ fn test() {
   fmt.Print("Named alias import")
 }
 "#;
-    assert_emit_snapshot!(input);
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:github.com/gorilla/mux", "")]);
 }
 
 #[test]

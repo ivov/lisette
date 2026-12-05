@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Go hint outside typedef
+   ╭─[test.lis:3:1]
+ 2 │ #[json]
+ 3 │ #[go(anon_struct)]
+   · ─────────┬────────
+   ·          ╰── allowed only in a `.d.lis` typedef
+ 4 │ struct Point {
+   ╰────
+  help: `lis add` writes this attribute into typedefs to describe Go code. Remove the attribute · code: [attribute.go_hint_outside_typedef]

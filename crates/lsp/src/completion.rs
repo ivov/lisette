@@ -1,10 +1,12 @@
 use crate::protocol::*;
-use semantics::checker::promotion::{self, MemberKind};
+use semantics::MemberKind;
+use semantics::promoted_members;
 use syntax::ast::{Expression, IdentifierResolution};
 use syntax::attributes::{AttributeInfo, AttributeTarget, attributes_for};
 use syntax::lex::{Lexer, Token, TokenKind as Tk};
-use syntax::program::{DefinitionBody, PRELUDE_PACKAGE_ID, PRELUDE_PREFIX};
-use syntax::types::Type;
+use syntax::program::{DefinitionBody, PRELUDE_PACKAGE_ID, method_lookup_key};
+use syntax::types::TypeList;
+use syntax::types::{Type, TypeKind};
 
 use crate::definition::get_root_expression;
 use crate::scope::visible_bindings;
@@ -57,7 +59,7 @@ pub(crate) fn definition_to_completion_kind(definition: &Definition) -> Completi
         DefinitionBody::Interface { .. } => CompletionItemKind::INTERFACE,
         DefinitionBody::TypeAlias { .. } => CompletionItemKind::TYPE_PARAMETER,
         DefinitionBody::Value { .. } => {
-            if matches!(&definition.ty, Type::Function(_) | Type::Forall { .. }) {
+            if definition.ty.body.is_function() {
                 CompletionItemKind::FUNCTION
             } else {
                 CompletionItemKind::CONSTANT
@@ -67,18 +69,18 @@ pub(crate) fn definition_to_completion_kind(definition: &Definition) -> Completi
 }
 
 /// Extract the element type from an array, slice, or map.
-fn element_type_name(ty: &Type, snapshot: &AnalysisSnapshot) -> Option<String> {
+fn element_type_name(ty: &Type) -> Option<String> {
     use syntax::types::CompoundKind;
 
-    if let Type::Array { element, .. } = ty {
-        return type_name(element, snapshot);
+    if let TypeKind::Array { element, .. } = ty.kind() {
+        return type_name(element);
     }
 
     match ty.as_compound()? {
         (CompoundKind::Slice | CompoundKind::EnumeratedSlice, args) => {
-            args.first().and_then(|ty| type_name(ty, snapshot))
+            args.first().and_then(type_name)
         }
-        (CompoundKind::Map, args) => args.get(1).and_then(|ty| type_name(ty, snapshot)),
+        (CompoundKind::Map, args) => args.get(1).and_then(type_name),
         _ => None,
     }
 }
@@ -98,9 +100,9 @@ pub(crate) fn resolve_variable_type(
     let ty = &resolved[0];
 
     if indexed {
-        element_type_name(ty, snapshot)
+        element_type_name(ty)
     } else {
-        type_name(ty, snapshot)
+        type_name(ty)
     }
 }
 
@@ -135,7 +137,7 @@ pub(crate) fn detect_dot_context(
             } if !matches!(resolution, IdentifierResolution::Binding(_))
         ) {
             let ty = expression.get_type();
-            return type_name(&ty, snapshot).map(DotContext::Instance);
+            return type_name(&ty).map(DotContext::Instance);
         }
         return None;
     }
@@ -152,7 +154,7 @@ pub(crate) fn detect_dot_context(
     }
 
     let ty = expression.get_type();
-    if let Some(type_id) = type_name(&ty, snapshot) {
+    if let Some(type_id) = type_name(&ty) {
         return Some(DotContext::Instance(type_id));
     }
 
@@ -176,11 +178,12 @@ pub(crate) fn get_instance_completions(
     let mut items = Vec::new();
     struct_field_completions(type_id, snapshot, same_package, &mut items);
 
-    let ty = Type::Nominal {
+    let ty = TypeKind::Nominal {
         id: types::Symbol::from_raw(type_id),
-        params: vec![],
+        params: TypeList::new(),
         writable: false,
-    };
+    }
+    .into();
     for method in program::methods_for_type(&ty, &Default::default(), |id| {
         snapshot.definitions().get(id)
     })
@@ -190,7 +193,7 @@ pub(crate) fn get_instance_completions(
             items.push(CompletionItem {
                 label: method.source_name.to_string(),
                 kind: Some(CompletionItemKind::METHOD),
-                detail: Some(method.ty.to_string()),
+                detail: Some(method.ty.body.to_string()),
                 ..Default::default()
             });
         }
@@ -210,7 +213,7 @@ fn promoted_member_completions(
     current_package: &str,
     items: &mut Vec<CompletionItem>,
 ) {
-    for (name, member) in promotion::promoted_members(ty, |id| snapshot.definitions().get(id)) {
+    for (name, member) in promoted_members(ty, |id| snapshot.definitions().get(id)) {
         let is_public = match &member.kind {
             MemberKind::Field { visibility, .. } => visibility.is_public(),
             MemberKind::Method(method) => method.visibility.is_public(),
@@ -228,7 +231,7 @@ fn promoted_member_completions(
             MemberKind::Method(method) => CompletionItem {
                 label: method.source_name.to_string(),
                 kind: Some(CompletionItemKind::METHOD),
-                detail: Some(method.ty.to_string()),
+                detail: Some(method.ty.body.to_string()),
                 ..Default::default()
             },
         };
@@ -402,7 +405,7 @@ pub(crate) fn get_type_completions(
             items.push(CompletionItem {
                 label: method_name.to_string(),
                 kind: Some(CompletionItemKind::METHOD),
-                detail: Some(definition.ty.to_string()),
+                detail: Some(definition.ty.body.to_string()),
                 ..Default::default()
             });
         }
@@ -443,13 +446,11 @@ fn alias_target(type_id: &str, snapshot: &AnalysisSnapshot) -> Option<String> {
     if !generics.is_empty() {
         return None;
     }
-    let target = types::peel_alias(&def.ty, |id| snapshot.definitions().get(id));
-    let target = match target {
-        Type::Nominal { id, .. } => id.to_string(),
-        Type::Simple(kind) => format!("{PRELUDE_PREFIX}{}", kind.leaf_name()),
-        Type::Compound { kind, .. } => format!("{PRELUDE_PREFIX}{}", kind.leaf_name()),
-        _ => return None,
-    };
+    let target = def.ty.body.without_spelling();
+    if target.is_array() {
+        return None;
+    }
+    let target = method_lookup_key(&target)?.to_string();
     (target != type_id).then_some(target)
 }
 

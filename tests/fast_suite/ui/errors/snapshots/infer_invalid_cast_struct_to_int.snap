@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·       ╰── cannot convert `MyStruct` to `int`
  7 │ }
    ╰────
-  help: Conversions are supported between numeric types, between string and byte/rune slices, from rune to string, and from concrete types to interfaces · code: [infer.invalid_conversion]
+  help: Conversions are supported between types with the same underlying type, between numeric types, between string and byte/rune slices, from rune to string, from a slice to an array, and from concrete types to interfaces · code: [infer.invalid_conversion]

@@ -166,6 +166,40 @@ fn main() {
 }
 
 #[test]
+fn fix_redundant_sprintf_wraps_binary_argument() {
+    assert_fix_snapshot!(
+        r#"
+import "go:fmt"
+
+fn size(a: string, b: string) -> int {
+  fmt.Sprintf("%s", a + b).length()
+}
+
+fn main() {
+  let _ = size("x", "y")
+}
+"#
+    );
+}
+
+#[test]
+fn fix_redundant_sprintf_keeps_parenthesized_argument() {
+    assert_fix_snapshot!(
+        r#"
+import "go:fmt"
+
+fn size(a: string, b: string) -> int {
+  fmt.Sprintf("%s", (a + b)).length()
+}
+
+fn main() {
+  let _ = size("x", "y")
+}
+"#
+    );
+}
+
+#[test]
 fn fix_printf_non_constant_format() {
     assert_fix_snapshot!(
         r#"
@@ -240,6 +274,21 @@ fn make(x: int) -> Point {
 }
 
 #[test]
+fn fix_redundant_field_names_parenthesized() {
+    assert_fix_snapshot!(
+        r#"
+struct Point { x: int, y: int }
+
+fn read(p: Point) -> int { p.x + p.y }
+
+fn make(x: int) -> Point {
+  Point { x: (x), y: 0 }
+}
+"#
+    );
+}
+
+#[test]
 fn fix_redundant_field_names_multiple() {
     assert_fix_snapshot!(
         r#"
@@ -285,6 +334,39 @@ fn self_comparison_has_no_fix() {
 fn main() {
   let x = 5;
   let _ = x == x
+}
+"#
+    );
+}
+
+#[test]
+fn redundant_operation_keeps_division_multiplied_by_zero() {
+    assert_no_fix!(
+        r#"
+pub fn ratio(a: int, b: int) -> int {
+  0 * (a / b)
+}
+"#
+    );
+}
+
+#[test]
+fn redundant_operation_keeps_remainder_before_or_true() {
+    assert_no_fix!(
+        r#"
+pub fn divides(a: int, b: int) -> bool {
+  a % b == 0 || true
+}
+"#
+    );
+}
+
+#[test]
+fn redundant_operation_keeps_division_before_and_false() {
+    assert_no_fix!(
+        r#"
+pub fn positive(a: int, b: int) -> bool {
+  a / b > 0 && false
 }
 "#
     );
@@ -341,7 +423,7 @@ fn main() {
 }
 
 #[test]
-fn fix_needless_bool_assign() {
+fn fix_unnecessary_bool_assignment() {
     assert_fix_snapshot!(
         r#"
 pub fn f(c: bool) -> bool {
@@ -513,7 +595,7 @@ pub fn f(o: Option<int>) -> int {
 }
 
 #[test]
-fn fix_needless_question_mark() {
+fn fix_unnecessary_question_mark() {
     assert_fix_snapshot!(
         r#"
 fn consume() -> Option<int> {
@@ -525,7 +607,7 @@ fn consume() -> Option<int> {
 }
 
 #[test]
-fn fix_neg_multiply() {
+fn fix_multiply_by_minus_one() {
     assert_fix_snapshot!(
         r#"
 fn negate(x: int) -> int {
@@ -536,7 +618,7 @@ fn negate(x: int) -> int {
 }
 
 #[test]
-fn fix_needless_splitn() {
+fn fix_unnecessary_splitn() {
     assert_fix_snapshot!(
         r#"
 import "go:strings"
@@ -763,7 +845,7 @@ fn main() {
 }
 
 #[test]
-fn fix_needless_update() {
+fn fix_unnecessary_update() {
     assert_fix_snapshot!(
         r#"
 struct Config { debug: bool, port: int }
@@ -886,7 +968,7 @@ pub fn f(o: Option<int>) -> Flag {
 }
 
 #[test]
-fn needless_match_interface_adaptation_no_warning() {
+fn unnecessary_match_interface_adaptation_no_warning() {
     assert_no_lint_warnings!(
         r#"
 pub interface Face { fn tag() -> int }
@@ -923,7 +1005,7 @@ pub fn f(r: Result<int, string>) -> bool {
 }
 
 #[test]
-fn fix_needless_match_option() {
+fn fix_unnecessary_match_option() {
     assert_fix_snapshot!(
         r#"
 pub fn f(o: Option<int>) -> Option<int> {
@@ -934,7 +1016,7 @@ pub fn f(o: Option<int>) -> Option<int> {
 }
 
 #[test]
-fn fix_needless_match_result() {
+fn fix_unnecessary_match_result() {
     assert_fix_snapshot!(
         r#"
 pub fn f(r: Result<int, string>) -> Result<int, string> {
@@ -1092,7 +1174,7 @@ pub fn f(o: Option<int>) -> Option<int> {
 }
 
 #[test]
-fn bind_instead_of_map_with_param_annotation_has_no_fix() {
+fn and_then_instead_of_map_with_param_annotation_has_no_fix() {
     assert_no_fix!(
         r#"
 pub fn g(o: Option<int>) -> Option<int> {
@@ -1151,7 +1233,7 @@ pub fn f(a: Option<int>, b: Option<string>) -> Option<(int, string)> {
 }
 
 #[test]
-fn bind_instead_of_map_with_return_annotation_has_no_fix() {
+fn and_then_instead_of_map_with_return_annotation_has_no_fix() {
     assert_no_fix!(
         r#"
 pub fn f(o: Option<int>) -> Option<int> {
@@ -1162,7 +1244,7 @@ pub fn f(o: Option<int>) -> Option<int> {
 }
 
 #[test]
-fn fix_bind_instead_of_map() {
+fn fix_and_then_instead_of_map() {
     assert_fix_snapshot!(
         r#"
 pub fn f(o: Option<int>) -> Option<int> {
@@ -1341,7 +1423,7 @@ pub fn f(n: int) -> int {
 }
 
 #[test]
-fn fix_match_same_arms() {
+fn fix_duplicate_match_arms() {
     assert_fix_snapshot!(
         r#"
 pub fn f(n: int) -> string {
@@ -1630,7 +1712,7 @@ fn main() {
 }
 
 #[test]
-fn fix_needless_continue() {
+fn fix_unnecessary_continue() {
     assert_fix_snapshot!(
         r#"
 fn main() {
@@ -1644,7 +1726,7 @@ fn main() {
 }
 
 #[test]
-fn needless_continue_with_comment_has_no_fix() {
+fn unnecessary_continue_with_comment_has_no_fix() {
     assert_no_fix!(
         r#"
 fn main() {
@@ -1697,6 +1779,32 @@ import fmt "go:fmt"
 
 fn main() {
   fmt.Println("hi")
+}
+"#
+    );
+}
+
+#[test]
+fn fix_unnecessary_update_with_trailing_comma() {
+    assert_fix_snapshot!(
+        r#"
+struct Config { debug: bool, port: int }
+
+fn read(c: Config) -> int { if c.debug { c.port } else { 0 } }
+
+fn rebuild(base: Config) -> Config {
+  Config { debug: true, port: 80, ..base, }
+}
+"#
+    );
+}
+
+#[test]
+fn fix_redundant_rebinding_sharing_a_line() {
+    assert_fix_snapshot!(
+        r#"
+fn main() {
+  let a = 5; let a = a; let _ = a
 }
 "#
     );

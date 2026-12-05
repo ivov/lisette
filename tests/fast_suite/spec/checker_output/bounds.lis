@@ -1,0 +1,34 @@
+interface Named {
+  fn name() -> string
+}
+
+struct User { login: string }
+
+impl User {
+  fn name(self) -> string {
+    self.login
+  }
+}
+
+fn label<T: Named>(value: T) -> string {
+  value.name()
+}
+
+fn largest<T: Ordered>(values: Slice<T>, fallback: T) -> T {
+  let mut best = fallback
+  for value in values {
+    if value > best {
+      best = value
+    }
+  }
+  best
+}
+
+fn main() {
+  let user = User { login: "ann" }
+  let a = label(user)
+  let b = largest([3, 1, 2], 0)
+  let named: Named = user
+  let c = named.name()
+  let _ = (a, b, c)
+}

@@ -1,4 +1,3 @@
-use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
 use syntax::EcoString;
 use syntax::ast::{Expression, IdentifierResolution, UnaryOperator};
@@ -22,7 +21,7 @@ pub(in crate::lowering) enum Place<'e> {
 }
 
 impl<'e> Place<'e> {
-    pub(in crate::lowering) fn of(facts: &EmitFacts<'_>, expression: &'e Expression) -> Self {
+    pub(in crate::lowering) fn of(expression: &'e Expression) -> Self {
         match expression {
             Expression::Identifier {
                 value, resolution, ..
@@ -55,9 +54,7 @@ impl<'e> Place<'e> {
                     Self::Value
                 }
             },
-            Expression::Call { .. } if facts.is_reference(&expression.get_type()) => {
-                Self::ReferenceCall
-            }
+            Expression::Call { .. } if expression.get_type().is_ref() => Self::ReferenceCall,
             Expression::Call { .. }
             | Expression::Literal { .. }
             | Expression::Lambda { .. }

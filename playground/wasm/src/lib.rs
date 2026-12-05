@@ -6,10 +6,9 @@
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
-use lisette_passes::analyze;
-use lisette_semantics::loader::MemoryLoader;
 use lisette_semantics::{
-    AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget,
+    AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, MemoryLoader, ProjectKind, RecoverTarget,
+    analyze,
 };
 
 // ─── Panic hook ───────────────────────────────────────────────────────────────
@@ -118,6 +117,7 @@ fn run_pipeline(
         go_module: "",
         disable_cache: false,
         recover_target: RecoverTarget::None,
+        cancellation: Default::default(),
     };
 
     let mut analysis = analyze(input);
@@ -126,7 +126,7 @@ fn run_pipeline(
         .iter()
         .map(|diagnostic| convert_lisette_diag(diagnostic, code))
         .collect();
-    if analysis.has_parse_errors() {
+    if analysis.entry_has_parse_errors() {
         return (Vec::new(), diagnostics);
     }
 

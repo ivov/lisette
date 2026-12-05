@@ -1,0 +1,22 @@
+struct Point { x: int, y: int }
+
+fn bump(value: mut Ref<int>) {
+  value.* = value.* + 1
+}
+
+fn move_right(point: mut Ref<Point>) {
+  point.x += 1
+}
+
+fn main() {
+  let mut total = 0
+  bump(&total)
+  let mut point = Point { x: 0, y: 0 }
+  move_right(&point)
+  point.y = 2
+  let mut values = [1, 2, 3]
+  values[0] = 4
+  let mut counts = Map.new<string, int>()
+  counts["a"] = 1
+  let _ = (total, point, values, counts)
+}

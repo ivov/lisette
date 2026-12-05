@@ -5,7 +5,7 @@ use ecow::EcoString;
 use super::{PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
 use crate::ast::Expression;
 use crate::types::Symbol;
-use crate::types::{CompoundKind, SimpleKind, SubstitutionMap, Type};
+use crate::types::{CompoundKind, SimpleKind, SubstitutionMap, Type, TypeKind};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MethodName {
@@ -92,7 +92,7 @@ impl Display for CalleeName {
 }
 
 pub fn resolved_callee(expression: &Expression) -> Option<CalleeName> {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { resolution, .. } => resolution.callee_name(),
         Expression::DotAccess { resolution, .. } => resolution.callee_name(),
         _ => None,
@@ -100,7 +100,7 @@ pub fn resolved_callee(expression: &Expression) -> Option<CalleeName> {
 }
 
 pub fn resolved_definition_name(expression: &Expression) -> Option<&str> {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { resolution, .. } => resolution.definition(),
         Expression::DotAccess { resolution, .. } => resolution.defined_name().map(Symbol::as_str),
         _ => None,
@@ -119,7 +119,7 @@ pub fn prelude_constructor(expression: &Expression) -> Option<(&str, &str)> {
 }
 
 pub fn resolved_instantiation(expression: &Expression) -> Option<&SubstitutionMap> {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { resolution, .. } => resolution.instantiation(),
         Expression::DotAccess { resolution, .. } => resolution.instantiation(),
         _ => None,
@@ -349,8 +349,8 @@ pub enum NativeTypeKind {
 
 impl NativeTypeKind {
     pub fn from_type(ty: &Type) -> Option<Self> {
-        Some(match ty.strip_refs() {
-            Type::Compound { kind, .. } => match kind {
+        Some(match ty.strip_refs().kind() {
+            TypeKind::Compound { kind, .. } => match kind {
                 CompoundKind::Slice => Self::Slice,
                 CompoundKind::EnumeratedSlice => Self::EnumeratedSlice,
                 CompoundKind::Map => Self::Map,
@@ -359,8 +359,8 @@ impl NativeTypeKind {
                 CompoundKind::Receiver => Self::Receiver,
                 CompoundKind::Ref | CompoundKind::VarArgs => return None,
             },
-            Type::Simple(SimpleKind::String) => Self::String,
-            Type::Array { .. } => Self::Array,
+            TypeKind::Simple(SimpleKind::String) => Self::String,
+            TypeKind::Array { .. } => Self::Array,
             _ => return None,
         })
     }

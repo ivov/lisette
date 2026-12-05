@@ -1,0 +1,28 @@
+struct Counter { count: int }
+
+impl Counter {
+  fn new() -> Counter {
+    Counter { count: 0 }
+  }
+
+  fn get(self) -> int {
+    self.count
+  }
+}
+
+struct Meters(float64)
+
+fn apply<T, U>(value: T, f: fn(T) -> U) -> U {
+  f(value)
+}
+
+fn main() {
+  let counter = Counter.new()
+  let a = counter.get()
+  let b = Counter.get(counter)
+  let m = Meters(1.5)
+  let n = a as int64
+  let c = apply(a, |x| x + 1)
+  let d = apply("s", |s: string| s.length())
+  let _ = (b, m, n, c, d)
+}

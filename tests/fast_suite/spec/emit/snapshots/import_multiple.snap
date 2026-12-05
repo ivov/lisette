@@ -4,7 +4,7 @@ description: |
   
   import "go:io"
   import "go:os"
-  import "go:fs"
+  import "go:io/fs"
   import "go:fmt"
   
   fn test() {

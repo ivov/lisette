@@ -39,10 +39,8 @@ use crate::target::types::return_abi::{CallableReturnAbi, LoweredReturnAbi};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::iter::once;
 use syntax::EcoString;
-use syntax::ast::{
-    Binding, Expression, FunctionDefinitionView, Pattern, SelectArm, collect_pattern_bindings,
-};
-use syntax::types::Type;
+use syntax::ast::{Binding, Expression, FunctionDefinitionView, Pattern, collect_pattern_bindings};
+use syntax::types::{Type, TypeKind};
 
 type ParamDestructure<'a> = (GoIdentifier, &'a Pattern, &'a Type);
 
@@ -164,7 +162,7 @@ impl Planner<'_> {
                 .as_function_type()
                 .map(|function| function.return_type.as_ref());
             let unit_result = return_info.body_result() == BodyResult::Value
-                && return_ty.is_some_and(|return_ty| this.facts.resolves_to_unit(return_ty));
+                && return_ty.is_some_and(|return_ty| return_ty.is_unit());
             if unit_result && !body.go_terminates() {
                 let unit = this.unit_value(None, return_ty);
                 body.statements.push(plain_return(unit));
@@ -400,7 +398,7 @@ impl Planner<'_> {
             })
             .collect();
 
-        let go_type = self.queries().go_type(&self_param.ty);
+        let go_type = self.queries().receiver_go_type(&self_param.ty);
         let receiver_var = fresh_receiver_name(go_type.leading_name(), |name| {
             param_names.iter().any(|param| param == name)
                 || self.queries().shadows_declaration(name)
@@ -487,65 +485,8 @@ impl Planner<'_> {
 }
 
 fn collect_binder_names(expression: &Expression, out: &mut Vec<SourceName>) {
-    match expression {
-        Expression::Lambda { params, .. } => {
-            for param in params {
-                push_binder_names(&param.pattern, out);
-            }
-        }
-        Expression::IfLet { pattern, .. } | Expression::WhileLet { pattern, .. } => {
-            push_binder_names(pattern, out)
-        }
-        Expression::Select { arms, .. } => {
-            for arm in arms {
-                match arm {
-                    SelectArm::Receive { binding, .. } => push_binder_names(binding, out),
-                    SelectArm::MatchReceive { arms, .. } => {
-                        for arm in arms {
-                            push_binder_names(&arm.pattern, out);
-                        }
-                    }
-                    SelectArm::Send { .. } | SelectArm::WildCard { .. } => {}
-                }
-            }
-        }
-        Expression::Match { arms, .. } => {
-            for arm in arms {
-                push_binder_names(&arm.pattern, out);
-            }
-        }
-        Expression::Let { binding, .. } | Expression::For { binding, .. } => {
-            push_binder_names(&binding.pattern, out)
-        }
-        Expression::Literal { .. }
-        | Expression::Block { .. }
-        | Expression::Identifier { .. }
-        | Expression::Call { .. }
-        | Expression::If { .. }
-        | Expression::Tuple { .. }
-        | Expression::StructCall { .. }
-        | Expression::DotAccess { .. }
-        | Expression::Assignment { .. }
-        | Expression::Return { .. }
-        | Expression::Propagate { .. }
-        | Expression::TryBlock { .. }
-        | Expression::RecoverBlock { .. }
-        | Expression::Binary { .. }
-        | Expression::Unary { .. }
-        | Expression::Paren { .. }
-        | Expression::Loop { .. }
-        | Expression::While { .. }
-        | Expression::Break { .. }
-        | Expression::Continue { .. }
-        | Expression::Reference { .. }
-        | Expression::IndexedAccess { .. }
-        | Expression::Task { .. }
-        | Expression::Defer { .. }
-        | Expression::Assert { .. }
-        | Expression::Unit { .. }
-        | Expression::Range { .. }
-        | Expression::Cast { .. }
-        | declaration_expression!() => {}
+    if !matches!(expression, Expression::Function { .. }) {
+        expression.introduced_patterns(|pattern, _| push_binder_names(pattern, out));
     }
     for child in expression.children() {
         collect_binder_names(child, out);
@@ -655,7 +596,7 @@ impl PlannerQueries<'_, '_> {
     }
 
     fn lambda_return_info(&self, ty: &Type, ctx: ExpressionContext<'_>) -> LambdaReturnInfo {
-        let Type::Function(function) = ty else {
+        let TypeKind::Function(function) = ty.kind() else {
             return LambdaReturnInfo {
                 signature: None,
                 ctx: ReturnContext::None,

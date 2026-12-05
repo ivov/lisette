@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Struct not found
+   ╭─[test.lis:5:13]
+ 4 │ fn test(p: image.Point) -> int {
+ 5 │   let image.ZP { X, Y } = p
+   ·             ─┬
+   ·              ╰── not declared or imported
+ 6 │   X + Y
+   ╰────
+  help: Define or import this struct · code: [resolve.struct_not_found]

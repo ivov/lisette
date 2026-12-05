@@ -1,6 +1,7 @@
 use super::NativeCallContext;
 use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::emit_facts::prelude_container_arguments;
 use crate::lowering::abi::ReturnSlot;
 use crate::lowering::abi::go_returns::multi_value_return;
 use crate::lowering::abi::return_abi;
@@ -82,9 +83,7 @@ impl Planner<'_> {
             }
             (NativeTypeKind::Slice, "make") => Some(self.plan_slice_make(ctx)),
             (NativeTypeKind::Array, "new") => {
-                let array_ty = ctx
-                    .call_ty
-                    .filter(|ty| self.facts.array_parts(ty).is_some())?;
+                let array_ty = ctx.call_ty.filter(|ty| ty.array_parts().is_some())?;
                 Some(ValuePlan::computed(Vec::new(), self.lisette_zero(array_ty)))
             }
             (NativeTypeKind::Array, "from") => self.try_plan_array_from(ctx),
@@ -131,12 +130,8 @@ impl Planner<'_> {
             .as_function_type()
             .map(|f| f.return_type.as_ref())
             .or(ctx.call_ty)?;
-        let inner = self
-            .facts
-            .prelude_container_arguments(returned)?
-            .into_iter()
-            .next()?;
-        let (length, element) = self.facts.array_parts(&inner)?;
+        let inner = prelude_container_arguments(returned)?.into_iter().next()?;
+        let (length, element) = inner.array_parts()?;
         let argument = ctx.args.first()?;
         let abi = return_abi(&self.facts, returned, ReturnSlot::Function);
         let CallableReturnAbi::Lowered(
@@ -149,7 +144,7 @@ impl Planner<'_> {
         let result_list = self.queries().return_go_type(&abi, returned);
         let none_values = self.lowered_none_values(*option, returned);
 
-        let element_go = self.queries().go_type(&element);
+        let element_go = self.queries().go_type(element);
         let array_go = GoType::array_of(length, &element_go);
 
         let operand = self.plan_operand(argument, ExpressionContext::value());
@@ -176,7 +171,7 @@ impl Planner<'_> {
         let pairs = literal_map_pairs(entries)?;
         let (key_ty, value_ty) = map_entry_types(&self.facts, ctx.function);
         let keys: Vec<_> = pairs.iter().map(|(key, _)| *key).collect();
-        if !keys_checked_as_go_constants(&keys, self.facts.simple_kind(&key_ty)) {
+        if !keys_checked_as_go_constants(&keys, key_ty.as_simple()) {
             return None;
         }
         let value_go_ty = self.queries().go_type(&value_ty);

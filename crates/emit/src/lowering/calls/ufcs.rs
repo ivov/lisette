@@ -1,3 +1,4 @@
+use crate::lookup::facts::emit_facts::receiver_nominal_id;
 use crate::lowering::calls::arguments::CallArgumentsContext;
 use crate::lowering::calls::direct_calls::receiver_type_binding;
 use crate::lowering::calls::type_arguments::{CallArgumentShape, CallTypeArgumentsRequest};
@@ -140,7 +141,7 @@ impl Planner<'_> {
                 operands,
                 spread_operand,
                 SpreadSequenceOptions {
-                    wrap_to_any: callee.abi.spread_wraps_to_any(&self.facts, spread),
+                    wrap_to_any: callee.abi.spread_wraps_to_any(spread),
                     combine: callee.abi.variadic_combine(1),
                     boundary: CaptureBoundary::SiblingSequence,
                 },
@@ -245,9 +246,7 @@ impl PlannerQueries<'_, '_> {
         member: &str,
         type_args_string: Option<GoType>,
     ) -> GoExpression {
-        let qualified_name = self
-            .facts
-            .receiver_nominal_id(receiver_ty)
+        let qualified_name = receiver_nominal_id(receiver_ty)
             .unwrap_or_else(|| unreachable!("UFCS receiver must be a constructor type"));
         let declaration = callee
             .declaration

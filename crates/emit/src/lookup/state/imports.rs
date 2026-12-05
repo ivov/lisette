@@ -1,7 +1,6 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::target::names::go_name;
-use diagnostics::{LisetteDiagnostic, emit as emit_diagnostic};
 use syntax::ast::{ImportAlias, Span};
 use syntax::program::{File, FileImport, ImportKey, strip_go_prefix};
 
@@ -126,10 +125,7 @@ impl ImportPlan {
         })
     }
 
-    pub(crate) fn finish(
-        self,
-        requirements: &PackageRequirements,
-    ) -> (Vec<OutputImport>, Vec<LisetteDiagnostic>) {
+    pub(crate) fn finish(self, requirements: &PackageRequirements) -> Vec<OutputImport> {
         let group = |path: &str| import_group(path, &self.go_module);
         let blank_imports = self
             .imports
@@ -153,8 +149,7 @@ impl ImportPlan {
         let mut entries: Vec<OutputImport> = blank_imports.chain(used_packages).collect();
         entries.sort();
         entries.dedup();
-        let diagnostics = detect_collisions(&entries);
-        (entries, diagnostics)
+        entries
     }
 }
 
@@ -173,34 +168,6 @@ pub(crate) fn generated_qualifier_collisions(entries: &[OutputImport]) -> FxHash
             (go_name::is_generated_qualifier_for_other_path(qualifier, &entry.path)
                 && generated_qualifier_in_use(qualifier))
             .then(|| qualifier.to_string())
-        })
-        .collect()
-}
-
-fn detect_collisions(entries: &[OutputImport]) -> Vec<LisetteDiagnostic> {
-    if entries.len() < 2 {
-        return Vec::new();
-    }
-    let mut groups: FxHashMap<&str, Vec<&str>> = FxHashMap::default();
-    for entry in entries {
-        if let Some(qualifier) = &entry.qualifier {
-            groups
-                .entry(qualifier.as_str())
-                .or_default()
-                .push(entry.path.as_str());
-        }
-    }
-    let mut groups: Vec<_> = groups.into_iter().collect();
-    groups.sort_by(|a, b| a.0.cmp(b.0));
-    groups
-        .into_iter()
-        .filter_map(|(alias, paths)| {
-            let [first, second, rest @ ..] = paths.as_slice() else {
-                return None;
-            };
-            Some(emit_diagnostic::go_import_collision(
-                alias, first, second, rest,
-            ))
         })
         .collect()
 }

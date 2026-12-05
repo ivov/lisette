@@ -1,5 +1,6 @@
 use super::*;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::emit_facts::receiver_tuple_elements;
 use crate::lookup::facts::member_slot::MemberSlot;
 use crate::lookup::facts::queries::go_name_for_binding;
 use crate::lookup::facts::queries::go_name_for_rest_binding;
@@ -11,6 +12,7 @@ use syntax::program::FieldSelection;
 use syntax::program::GoOptionRepresentation;
 use syntax::types::CompoundKind;
 use syntax::types::Symbol;
+use syntax::types::TypeKind;
 
 struct EnumVariantData<'a> {
     identifier: &'a str,
@@ -198,8 +200,8 @@ impl Planner<'_> {
         narrowed
     }
 
-    fn child_place(&self, path: AccessPath, ty: &Type) -> Place {
-        Place::new(&self.facts, path, ty)
+    fn child_place(&self, path: AccessPath, pattern: &Pattern) -> Place {
+        Place::new(&self.facts, path, pattern)
     }
 
     fn narrow(&self, place: &Place, ty: &Type, collector: &mut PatternInfo) -> ConcretePath {
@@ -242,16 +244,14 @@ impl Planner<'_> {
         path_layout: Option<&ValueLayout>,
         collector: &mut PatternInfo,
     ) {
-        let element_tys = self
-            .facts
-            .receiver_tuple_elements(path_ty)
+        let element_tys = receiver_tuple_elements(path_ty)
             .unwrap_or_else(|| unreachable!("tuple pattern on a non-tuple type: {path_ty:?}"));
         let path = self.narrow(place, path_ty, collector);
 
         for (i, element) in elements.iter().enumerate() {
             let field_path = path.tuple_element(&self.facts, path_ty, i);
             self.collect_checks_and_bindings(
-                &self.child_place(field_path, &element_tys[i]),
+                &self.child_place(field_path, element),
                 element,
                 &element_tys[i],
                 path_layout
@@ -287,10 +287,11 @@ impl Planner<'_> {
         };
 
         let slice_ty = match array_length {
-            Some(length) => Type::Array {
+            Some(length) => TypeKind::Array {
                 length,
                 element: Box::new(element_type.clone()),
-            },
+            }
+            .into(),
             None => Type::compound(CompoundKind::Slice, vec![element_type.clone()]),
         };
         let path = self.narrow(place, &slice_ty, collector);
@@ -301,7 +302,7 @@ impl Planner<'_> {
         for (i, element) in prefix.iter().enumerate() {
             let element_path = path.index(i);
             self.collect_checks_and_bindings(
-                &self.child_place(element_path, element_type),
+                &self.child_place(element_path, element),
                 element,
                 element_type,
                 path_layout.and_then(ValueLayout::element),
@@ -342,10 +343,11 @@ impl Planner<'_> {
         path_layout: Option<&ValueLayout>,
     ) -> (AccessPath, Type, Option<ValueLayout>) {
         let sub_length = length.saturating_sub(offset as u64);
-        let sub_ty = Type::Array {
+        let sub_ty: Type = TypeKind::Array {
             length: sub_length,
             element: Box::new(element_type.clone()),
-        };
+        }
+        .into();
         let sub_layout =
             path_layout
                 .and_then(ValueLayout::element)
@@ -584,7 +586,7 @@ impl Planner<'_> {
             };
             let payload_ty = ty.ok_type();
             self.collect_checks_and_bindings(
-                &self.child_place(payload_path, &payload_ty),
+                &self.child_place(payload_path, field),
                 field,
                 &payload_ty,
                 Some(payload),
@@ -622,14 +624,14 @@ impl Planner<'_> {
         variant: &EnumVariantData,
         collector: &mut PatternInfo,
     ) {
-        let Some(underlying_ty) = self.facts.newtype_underlying(variant.ty) else {
+        let Some(underlying_ty) = self.facts.newtype_field_type(variant.ty) else {
             return;
         };
         let go_underlying = self.queries().go_type(&underlying_ty);
         let field_path = path.newtype_cast(go_underlying);
         if let Some(field) = variant.fields.first() {
             self.collect_checks_and_bindings(
-                &self.child_place(field_path, &variant.field_types[0]),
+                &self.child_place(field_path, field),
                 field,
                 &variant.field_types[0],
                 variant.field_layouts.first(),
@@ -647,7 +649,7 @@ impl Planner<'_> {
         for (i, field) in variant.fields.iter().enumerate() {
             let field_path = path.raw_field(go_name::tuple_struct_field(i));
             self.collect_checks_and_bindings(
-                &self.child_place(field_path, &variant.field_types[i]),
+                &self.child_place(field_path, field),
                 field,
                 &variant.field_types[i],
                 variant.field_layouts.get(i),
@@ -676,7 +678,7 @@ impl Planner<'_> {
             .unwrap_or(variant.identifier);
         for (i, field) in variant.fields.iter().enumerate() {
             let field_ty = &variant.field_types[i];
-            let is_unit = self.facts.resolves_to_unit(field_ty) || field_ty.is_never();
+            let is_unit = field_ty.is_unit() || field_ty.is_never();
             let field_path = self.enum_field_path(path, variant.ty, variant_name, i);
 
             if is_unit {
@@ -696,7 +698,7 @@ impl Planner<'_> {
                 }
             } else {
                 self.collect_checks_and_bindings(
-                    &self.child_place(field_path, field_ty),
+                    &self.child_place(field_path, field),
                     field,
                     field_ty,
                     variant.field_layouts.get(i),
@@ -763,7 +765,7 @@ impl Planner<'_> {
                 &field_ty,
             );
             self.collect_checks_and_bindings(
-                &self.child_place(field_path, &field_ty),
+                &self.child_place(field_path, &field.value),
                 &field.value,
                 &field_ty,
                 layout.as_ref(),

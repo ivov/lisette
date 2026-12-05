@@ -32,7 +32,7 @@ use _harness::lists::read_names;
 use _harness::markdown::{backticks_around, code_span};
 use _harness::wrap::wrap;
 use semantics::AnalysisScope;
-use semantics::loader::MemoryLoader;
+use semantics::MemoryLoader;
 
 const SCRIPT_MODULE: &str = "lis-script";
 const FAILING: &str = "fuzz_emit/failing.txt";

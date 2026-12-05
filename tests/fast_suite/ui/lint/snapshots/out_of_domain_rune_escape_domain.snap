@@ -2,11 +2,11 @@
 source: tests/fast_suite/ui/lint/mod.rs
 ---
   ▲ Out-of-domain value
-    ╭─[test.lis:13:14]
- 12 │ fn main() {
- 13 │   let _ = at('\b')
-    ·              ──┬─
-    ·                ╰── out of domain
- 14 │   fmt.Println(BEL, TAB)
-    ╰────
-  help: `R` has a closed domain (`BEL='\a', TAB='\t'`) that excludes this value · code: [lint.out_of_domain_value]
+   ╭─[test.lis:5:18]
+ 4 │ fn main() {
+ 5 │   let _ = dom.At('\b')
+   ·                  ──┬─
+   ·                    ╰── out of domain
+ 6 │ }
+   ╰────
+  help: `dom.R` has a closed domain (`dom.BEL='\a', dom.TAB='\t'`) that excludes this value · code: [lint.out_of_domain_value]

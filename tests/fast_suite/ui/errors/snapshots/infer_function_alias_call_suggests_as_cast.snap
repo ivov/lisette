@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Not callable
+   ╭─[test.lis:6:3]
+ 5 │   let double = |x: int| x * 2
+ 6 │   Transformer(double)
+   ·   ─────┬─────
+   ·        ╰── `Transformer` is a type
+ 7 │ }
+   ╰────
+  help: Use `double as Transformer` to convert between types · code: [infer.not_callable]

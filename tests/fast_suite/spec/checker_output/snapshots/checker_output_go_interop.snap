@@ -1,0 +1,152 @@
+---
+source: tests/fast_suite/spec/checker_output/mod.rs
+---
+== types
+@1:1+19 `import "go:strings"` : no type
+@2:1+19 `import "go:strconv"` : no type
+@3:1+15 `import "go:fmt"` : no type
+@4:1+17 `import "go:bytes"` : no type
+@6:1+94 `fn parse(text: string) -> Result<int, er...` : fn (string) -> Result<int, error>
+@6:46+49 `{...` : Result<int, error>
+@7:3+31 `let value = strconv.Atoi(text)?` : ()
+@7:15+7 `strconv` : strconv
+@7:15+12 `strconv.Atoi` : fn (string) -> Result<int, error>
+@7:15+18 `strconv.Atoi(text)` : Result<int, error>
+@7:15+19 `strconv.Atoi(text)?` : int
+@7:28+4 `text` : string
+@8:3+2 `Ok` : fn (int) -> Result<int, error>
+@8:3+9 `Ok(value)` : Result<int, error>
+@8:6+5 `value` : int
+@11:1+287 `fn main() {...` : fn () -> ()
+@11:11+277 `{...` : ()
+@12:3+32 `let upper = strings.ToUpper("a")` : ()
+@12:15+7 `strings` : strings
+@12:15+15 `strings.ToUpper` : fn (string) -> string
+@12:15+20 `strings.ToUpper("a")` : string
+@12:31+3 `"a"` : string
+@13:3+37 `let parts = strings.Split("a,b", ",")` : ()
+@13:15+7 `strings` : strings
+@13:15+13 `strings.Split` : fn (string, string) -> mut Slice<string>
+@13:15+25 `strings.Split("a,b", ",")` : mut Slice<string>
+@13:29+5 `"a,b"` : string
+@13:36+3 `","` : string
+@14:3+24 `let parsed = parse("12")` : ()
+@14:16+5 `parse` : fn (string) -> Result<int, error>
+@14:16+11 `parse("12")` : Result<int, error>
+@14:22+4 `"12"` : string
+@15:3+31 `let mut buffer = bytes.Buffer{}` : ()
+@15:20+14 `bytes.Buffer{}` : bytes.Buffer
+@16:3+6 `buffer` : bytes.Buffer
+@16:3+18 `buffer.WriteString` : fn (string) -> Partial<int, error>
+@16:3+25 `buffer.WriteString(upper)` : Partial<int, error>
+@16:22+5 `upper` : string
+@17:3+26 `let text = buffer.String()` : ()
+@17:14+6 `buffer` : bytes.Buffer
+@17:14+13 `buffer.String` : fn () -> string
+@17:14+15 `buffer.String()` : string
+@18:3+36 `let stringer: fmt.Stringer = &buffer` : ()
+@18:32+7 `&buffer` : mut Ref<bytes.Buffer>
+@18:33+6 `buffer` : bytes.Buffer
+@19:3+39 `let _ = (parts, parsed, text, stringer)` : ()
+@19:11+31 `(parts, parsed, text, stringer)` : (Slice<string>, Result<int, error>, string, fmt.Stringer)
+@19:12+5 `parts` : Slice<string>
+@19:19+6 `parsed` : Result<int, error>
+@19:27+4 `text` : string
+@19:33+8 `stringer` : fmt.Stringer
+== checked
+callee ValueUseKey { expression: @7:15+12, role: Value } CheckedCallee { operation: Function, name: Some(Definition(Symbol("go:strconv.Atoi"))), type_arguments: SubstitutionMap([]), copies_storage: false, binds_receiver: false, interface_method: None, span: @7:15+12 }
+callee ValueUseKey { expression: @8:3+2, role: Value } CheckedCallee { operation: Function, name: Some(Definition(Symbol("prelude.Ok"))), type_arguments: SubstitutionMap([("T", Simple(Int)), ("E", Nominal { id: Symbol("prelude.error"), params: [] })]), copies_storage: false, binds_receiver: false, interface_method: None, span: @8:3+2 }
+callee ValueUseKey { expression: @12:15+15, role: Value } CheckedCallee { operation: Function, name: Some(Definition(Symbol("go:strings.ToUpper"))), type_arguments: SubstitutionMap([]), copies_storage: false, binds_receiver: false, interface_method: None, span: @12:15+15 }
+callee ValueUseKey { expression: @13:15+13, role: Value } CheckedCallee { operation: Function, name: Some(Definition(Symbol("go:strings.Split"))), type_arguments: SubstitutionMap([]), copies_storage: false, binds_receiver: false, interface_method: None, span: @13:15+13 }
+callee ValueUseKey { expression: @14:16+5, role: Value } CheckedCallee { operation: Function, name: Some(Definition(Symbol("test.parse"))), type_arguments: SubstitutionMap([]), copies_storage: false, binds_receiver: false, interface_method: None, span: @14:16+5 }
+callee ValueUseKey { expression: @16:3+18, role: Value } CheckedCallee { operation: Function, name: Some(Method(MethodName { owner: Symbol("go:bytes.Buffer"), name: "WriteString" })), type_arguments: SubstitutionMap([]), copies_storage: false, binds_receiver: true, interface_method: None, span: @16:3+18 }
+callee ValueUseKey { expression: @17:14+13, role: Value } CheckedCallee { operation: Function, name: Some(Method(MethodName { owner: Symbol("go:bytes.Buffer"), name: "String" })), type_arguments: SubstitutionMap([]), copies_storage: false, binds_receiver: true, interface_method: None, span: @17:14+13 }
+forwarded_failure @7:15+18 ()
+struct_literal @15:20+14 CheckedStructLiteral { unset_fields: [], via_alias: true }
+use ValueUseKey { expression: @6:1+94, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Simple(String), name: Some("text") }], bounds: [], return_type: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] } }, adaptation: Identity, span: @6:1+94 }
+use ValueUseKey { expression: @6:46+49, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] }, adaptation: Delegated { converts: false }, span: @6:46+49 }
+use ValueUseKey { expression: @7:3+31, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @7:3+31 }
+use ValueUseKey { expression: @7:15+7, role: Value } CheckedValueUse { slot: ImportNamespace("go:strconv"), adaptation: Identity, span: @7:15+7 }
+use ValueUseKey { expression: @7:15+12, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Simple(String), name: Some("s") }], bounds: [], return_type: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] } }, adaptation: Identity, span: @7:15+12 }
+use ValueUseKey { expression: @7:15+18, role: PropagatedError } CheckedValueUse { slot: Nominal { id: Symbol("prelude.error"), params: [] }, adaptation: Identity, span: @7:15+19 }
+use ValueUseKey { expression: @7:15+18, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] }, adaptation: Identity, span: @7:15+18 }
+use ValueUseKey { expression: @7:15+19, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @7:15+19 }
+use ValueUseKey { expression: @7:28+4, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @7:28+4 }
+use ValueUseKey { expression: @8:3+2, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Simple(Int), name: None }], bounds: [], return_type: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] } }, adaptation: Identity, span: @8:3+2 }
+use ValueUseKey { expression: @8:3+9, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] }, adaptation: Identity, span: @8:3+9 }
+use ValueUseKey { expression: @8:6+5, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @8:6+5 }
+use ValueUseKey { expression: @11:1+287, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Simple(Unit) }, adaptation: Identity, span: @11:1+287 }
+use ValueUseKey { expression: @11:11+277, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Delegated { converts: false }, span: @11:11+277 }
+use ValueUseKey { expression: @12:3+32, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @12:3+32 }
+use ValueUseKey { expression: @12:15+7, role: Value } CheckedValueUse { slot: ImportNamespace("go:strings"), adaptation: Identity, span: @12:15+7 }
+use ValueUseKey { expression: @12:15+15, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Simple(String), name: Some("s") }], bounds: [], return_type: Simple(String) }, adaptation: Identity, span: @12:15+15 }
+use ValueUseKey { expression: @12:15+20, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @12:15+20 }
+use ValueUseKey { expression: @12:31+3, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @12:31+3 }
+use ValueUseKey { expression: @13:3+37, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @13:3+37 }
+use ValueUseKey { expression: @13:15+7, role: Value } CheckedValueUse { slot: ImportNamespace("go:strings"), adaptation: Identity, span: @13:15+7 }
+use ValueUseKey { expression: @13:15+13, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Simple(String), name: Some("s") }, FunctionParameter { ty: Simple(String), name: Some("sep") }], bounds: [], return_type: Compound { kind: Slice, args: [Simple(String)], writable: true } }, adaptation: Identity, span: @13:15+13 }
+use ValueUseKey { expression: @13:15+25, role: Value } CheckedValueUse { slot: Compound { kind: Slice, args: [Simple(String)], writable: true }, adaptation: Identity, span: @13:15+25 }
+use ValueUseKey { expression: @13:29+5, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @13:29+5 }
+use ValueUseKey { expression: @13:36+3, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @13:36+3 }
+use ValueUseKey { expression: @14:3+24, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @14:3+24 }
+use ValueUseKey { expression: @14:16+5, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Simple(String), name: Some("text") }], bounds: [], return_type: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] } }, adaptation: Identity, span: @14:16+5 }
+use ValueUseKey { expression: @14:16+11, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] }, adaptation: Identity, span: @14:16+11 }
+use ValueUseKey { expression: @14:22+4, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @14:22+4 }
+use ValueUseKey { expression: @15:3+31, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @15:3+31 }
+use ValueUseKey { expression: @15:20+14, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("go:bytes.Buffer"), params: [] }, adaptation: Identity, span: @15:20+14 }
+use ValueUseKey { expression: @16:3+6, role: Value } CheckedValueUse { slot: Compound { kind: Ref, args: [Nominal { id: Symbol("go:bytes.Buffer"), params: [] }] }, adaptation: Receiver(AutoAddress), span: @16:3+6 }
+use ValueUseKey { expression: @16:3+18, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Simple(String), name: Some("s") }], bounds: [], return_type: Nominal { id: Symbol("prelude.Partial"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] } }, adaptation: Identity, span: @16:3+18 }
+use ValueUseKey { expression: @16:3+25, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Partial"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] }, adaptation: Identity, span: @16:3+25 }
+use ValueUseKey { expression: @16:22+5, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @16:22+5 }
+use ValueUseKey { expression: @17:3+26, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @17:3+26 }
+use ValueUseKey { expression: @17:14+6, role: Value } CheckedValueUse { slot: Compound { kind: Ref, args: [Nominal { id: Symbol("go:bytes.Buffer"), params: [] }] }, adaptation: Receiver(AutoAddress), span: @17:14+6 }
+use ValueUseKey { expression: @17:14+13, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Simple(String) }, adaptation: Identity, span: @17:14+13 }
+use ValueUseKey { expression: @17:14+15, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @17:14+15 }
+use ValueUseKey { expression: @18:3+36, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @18:3+36 }
+use ValueUseKey { expression: @18:32+7, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("go:fmt.Stringer"), params: [] }, adaptation: Interface(InterfaceConversion { source: Compound { kind: Ref, args: [Nominal { id: Symbol("go:bytes.Buffer"), params: [] }], writable: true }, target: Nominal { id: Symbol("go:fmt.Stringer"), params: [] }, source_shape: Nominal { id: Symbol("go:bytes.Buffer"), params: [] }, target_interface: Some(Nominal { id: Symbol("go:fmt.Stringer"), params: [] }), witness: Some(ConformanceWitness { receiver: Compound { kind: Ref, args: [Nominal { id: Symbol("go:bytes.Buffer"), params: [] }], writable: true }, interface: Nominal { id: Symbol("go:fmt.Stringer"), params: [] }, methods: [CheckedMethod { required_interface: Symbol("go:fmt.Stringer"), required_name: "String", selected_owner: Symbol("go:bytes.Buffer"), selected_name: "String", selected_requirement: None, signature: TypeScheme { vars: [], body: Function { params: [FunctionParameter { ty: Compound { kind: Ref, args: [Nominal { id: Symbol("go:bytes.Buffer"), params: [] }] }, name: Some("self") }], bounds: [], return_type: Simple(String) } }, declared_signature: TypeScheme { vars: [], body: Function { params: [FunctionParameter { ty: Compound { kind: Ref, args: [Nominal { id: Symbol("go:bytes.Buffer"), params: [] }] }, name: Some("self") }], bounds: [], return_type: Simple(String) } }, instantiated_declared_signature: Function { params: [FunctionParameter { ty: Compound { kind: Ref, args: [Nominal { id: Symbol("go:bytes.Buffer"), params: [] }] }, name: Some("self") }], bounds: [], return_type: Simple(String) }, is_exported: true }] }) }), span: @18:32+7 }
+use ValueUseKey { expression: @18:33+6, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("go:bytes.Buffer"), params: [] }, adaptation: Identity, span: @18:33+6 }
+use ValueUseKey { expression: @19:3+39, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @19:3+39 }
+use ValueUseKey { expression: @19:11+31, role: Value } CheckedValueUse { slot: Tuple([Compound { kind: Slice, args: [Simple(String)] }, Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] }, Simple(String), Nominal { id: Symbol("go:fmt.Stringer"), params: [] }]), adaptation: Identity, span: @19:11+31 }
+use ValueUseKey { expression: @19:12+5, role: Value } CheckedValueUse { slot: Compound { kind: Slice, args: [Simple(String)] }, adaptation: Identity, span: @19:12+5 }
+use ValueUseKey { expression: @19:19+6, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] }, adaptation: Identity, span: @19:19+6 }
+use ValueUseKey { expression: @19:27+4, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @19:27+4 }
+use ValueUseKey { expression: @19:33+8, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("go:fmt.Stringer"), params: [] }, adaptation: Identity, span: @19:33+8 }
+== bindings
+@6:10+4 text kind=Parameter used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+@7:7+5 value kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+@12:7+5 upper kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+@13:7+5 parts kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+@14:7+6 parsed kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+@15:11+6 buffer kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { shorthand_field: false } shadows=None hides=None
+@17:7+4 text kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+@18:7+8 stringer kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+== usages
+Usage { usage_span: @6:16+6, definition_span: @prelude.d.lis }
+Usage { usage_span: @6:27+6, definition_span: @prelude.d.lis }
+Usage { usage_span: @6:34+3, definition_span: @prelude.d.lis }
+Usage { usage_span: @6:39+5, definition_span: @prelude.d.lis }
+Usage { usage_span: @7:15+12, definition_span: @go:strconv.d.lis }
+Usage { usage_span: @7:28+4, definition_span: @6:10+4 }
+Usage { usage_span: @8:3+2, definition_span: @prelude.d.lis }
+Usage { usage_span: @8:6+5, definition_span: @7:7+5 }
+Usage { usage_span: @12:15+15, definition_span: @go:strings.d.lis }
+Usage { usage_span: @13:15+13, definition_span: @go:strings.d.lis }
+Usage { usage_span: @14:16+5, definition_span: @6:4+5 }
+Usage { usage_span: @16:3+6, definition_span: @15:11+6 }
+Usage { usage_span: @16:3+18, definition_span: @go:bytes.d.lis }
+Usage { usage_span: @16:22+5, definition_span: @12:7+5 }
+Usage { usage_span: @17:14+6, definition_span: @15:11+6 }
+Usage { usage_span: @17:14+13, definition_span: @go:bytes.d.lis }
+Usage { usage_span: @18:17+12, definition_span: @go:fmt.d.lis }
+Usage { usage_span: @18:33+6, definition_span: @15:11+6 }
+Usage { usage_span: @19:12+5, definition_span: @13:7+5 }
+Usage { usage_span: @19:19+6, definition_span: @14:7+6 }
+Usage { usage_span: @19:27+4, definition_span: @17:7+4 }
+Usage { usage_span: @19:33+8, definition_span: @18:7+8 }
+== interface_satisfied_methods
+("go:bytes", "String", "Buffer")
+== interface_pattern_positions
+(@18:7+8, Nominal { id: Symbol("go:fmt.Stringer"), params: [] })
+== function_spans
+@6:1+94
+@11:1+287

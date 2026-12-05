@@ -6,9 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock, RwLockWriteGuard};
 
 use crate::protocol::Url;
-use semantics::loader::{
-    DiscoveredPackages, FileContent, Files, Loader, is_production_package_file,
-};
+use semantics::{DiscoveredPackages, FileContent, Files, Loader, is_production_package_file};
 
 use crate::paths::{ENTRY_PACKAGE_ID, package_id_to_dir, source_package_dir, uri_to_package_file};
 use crate::project::{ProjectConfig, find_project_root, resolve_script_root};

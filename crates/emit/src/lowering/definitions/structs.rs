@@ -396,7 +396,7 @@ impl PlannerQueries<'_, '_> {
             None
         } else {
             let configs = interpret_field_attributes(field, attributes);
-            format_tag_string(&field.name, &configs, self.facts.is_option(&field.ty))
+            format_tag_string(&field.name, &configs, field.ty.is_option())
         };
 
         let declaration = FieldDeclaration {

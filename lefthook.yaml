@@ -7,12 +7,21 @@ commit-msg:
         LEN=$(echo -n "$MSG" | wc -c | tr -d ' ')
         [ "$LEN" -le 72 ] || { echo "Commit subject is $LEN chars (max 72)"; exit 1; }
 
+pre-push:
+  commands:
+    clippy:
+      glob: "**/*.{rs,toml}"
+      run: cargo clippy --all-targets -- -D warnings
+
 pre-commit:
   parallel: true
   commands:
     check:
       glob: "**/*.{rs,lis,toml}"
       run: just pre-commit && cargo run -p lisette -- check crates/stdlib/typedefs/
+    cli-cache:
+      glob: "{crates/semantics/src/driver/**/*.rs,crates/cli/src/**/*.rs,tests/cli_run.rs,tests/cli_cross.rs}"
+      run: cargo build -p lisette --locked && cargo test -p tests --locked --test cli_run --test cli_cross -- --format terse
     bindgen:
       glob: "bindgen/**/*.go"
       root: "bindgen"

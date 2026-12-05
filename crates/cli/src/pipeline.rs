@@ -9,12 +9,12 @@ use deps::TypedefLocator;
 use diagnostics::LisetteDiagnostic;
 use emit::{EmitOptions, OutputFile, Planner};
 
-use passes::analyze;
-use semantics::cache::{EmitStamp, discard_package_cache};
+use semantics::analyze;
 use semantics::{AnalyzeInput, EntryFile, RecoverTarget};
+use semantics::{EmitStamp, discard_package_cache};
 
 use semantics::CompilePhase;
-use semantics::loader::Loader;
+use semantics::Loader;
 pub use semantics::{AnalysisScope as CompileScope, ProjectKind};
 use syntax::program::EmitInput;
 pub use syntax::program::TestIndex;
@@ -158,6 +158,7 @@ pub fn compile(
     let sourcemap_base = emit_options.sourcemap_base.clone();
 
     let mut analysis = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: !matches!(&scope, CompileScope::Script { .. }),
         scope,
         loader: fs,
@@ -250,7 +251,7 @@ pub fn compile(
     }
 }
 
-/// A rejected package loses its cache, because check accepts a cache with no emit stamp.
+/// A rejected package loses its cache, so that the next run compiles it and reports the rejection again.
 fn discard_rejected_caches(
     root: &Path,
     target: stdlib::Target,
@@ -538,8 +539,8 @@ mod tests {
             "diagnostics diverge between cold and second warm build"
         );
         assert!(
-            !cache_file(root, "leaky").exists(),
-            "leaky has warnings; cache must not write it"
+            cache_file(root, "leaky").exists(),
+            "leaky has only cacheable warnings; cache must write it"
         );
     }
 
@@ -691,6 +692,7 @@ mod tests {
             .expect("temp project path is valid utf-8");
         let fs_loader = LocalFileSystem::new(working_dir, Some(project_dir));
         let result = analyze(AnalyzeInput {
+            cancellation: Default::default(),
             load_siblings: true,
             scope: CompileScope::Project(project_dir.to_path_buf()),
             loader: &fs_loader,
@@ -790,6 +792,7 @@ mod tests {
             .expect("temp project path is valid utf-8");
         let fs_loader = LocalFileSystem::new(working_dir, Some(project_dir));
         let output = analyze(AnalyzeInput {
+            cancellation: Default::default(),
             load_siblings: true,
             scope: CompileScope::Project(project_dir.to_path_buf()),
             loader: &fs_loader,

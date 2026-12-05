@@ -1,4 +1,4 @@
-use semantics::loader;
+use semantics::{EXTERNAL_TESTS_DIR, is_external_test_package, is_production_package_file};
 use std::fs;
 use std::fs::DirEntry;
 use std::{
@@ -9,14 +9,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use semantics::cache::cache_file_name;
-use semantics::loader::{DiscoveredPackages, FileContent, Files, Loader};
-use semantics::path::DisplayPathBase;
-use semantics::store::ENTRY_PACKAGE_ID;
+use semantics::DisplayPathBase;
+use semantics::cache_file_name;
+use semantics::{DiscoveredPackages, FileContent, Files, Loader};
+use syntax::ENTRY_PACKAGE_ID;
 use syntax::program::SourceFileKind;
 use syntax::program::is_test_file;
 
-pub use semantics::path::relative_to_cwd;
+pub use semantics::relative_to_cwd;
 
 /// Scanned `.lis` files grouped by directory, so a folder scan skips `read_dir`.
 type ScannedTree = HashMap<PathBuf, Vec<PathBuf>>;
@@ -83,7 +83,7 @@ impl LocalFileSystem {
         let Some((project_root, _)) = &self.project_root else {
             return Vec::new();
         };
-        let tests_root = project_root.join(loader::EXTERNAL_TESTS_DIR);
+        let tests_root = project_root.join(EXTERNAL_TESTS_DIR);
         let walked;
         let test_sources = match &self.scanned_test_sources {
             Some(test_sources) => test_sources,
@@ -472,7 +472,7 @@ fn entry_is_dir(entry: &DirEntry, path: &Path) -> bool {
 
 impl Loader for LocalFileSystem {
     fn scan_folder(&self, folder_name: &str) -> Files {
-        if loader::is_external_test_package(folder_name)
+        if is_external_test_package(folder_name)
             && let Some((project_root, display_base)) = &self.project_root
         {
             return self.collect_files(
@@ -539,7 +539,7 @@ impl Loader for LocalFileSystem {
                     contents.has_test = true;
                 } else {
                     contents.has_test_root_file = true;
-                    if loader::is_production_package_file(name) {
+                    if is_production_package_file(name) {
                         contents.has_production = true;
                     }
                 }

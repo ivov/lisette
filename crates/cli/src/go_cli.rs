@@ -541,32 +541,6 @@ fn tidy_marker_path(dir: &Path) -> PathBuf {
     dir.join(".lisette").join("go.mod.tidy")
 }
 
-pub fn emit_target_path(dir: &Path) -> PathBuf {
-    dir.join(".lisette").join("emit.target")
-}
-
-pub fn read_emit_target(dir: &Path) -> Option<String> {
-    fs::read_to_string(emit_target_path(dir))
-        .ok()
-        .map(|text| text.trim().to_string())
-}
-
-pub fn write_emit_target(dir: &Path, target: Target) {
-    let path = emit_target_path(dir);
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let _ = fs::write(&path, format!("{}\n", target));
-}
-
-pub fn clear_emit_target(dir: &Path) -> io::Result<()> {
-    match fs::remove_file(emit_target_path(dir)) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
-    }
-}
-
 pub fn read_tidy_marker(dir: &Path) -> Option<u64> {
     let s = fs::read_to_string(tidy_marker_path(dir)).ok()?;
     u64::from_str_radix(s.trim(), 16).ok()

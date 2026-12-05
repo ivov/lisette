@@ -1,10 +1,15 @@
 use rustc_hash::{FxHashMap, FxHashSet};
-use syntax::program::{CheckedBodies, GoMethodPolicy, is_go_import, strip_go_prefix};
+use syntax::program::{
+    CheckedBodies, GoMethodPolicy, PatternPositions, is_go_import, strip_go_prefix,
+};
 
 use diagnostics::LisetteDiagnostic;
-use semantics::checker::TaskState;
-use semantics::store::Store;
-use semantics::{GoPackageSources, GoTypedef};
+use semantics::Store;
+use semantics::TaskState;
+use semantics::{
+    Declarer, GoPackageSources, GoTypedef, PackageSource, check_post_inference_bounds,
+    infer_package,
+};
 use std::mem;
 use stdlib::{Target, get_go_stdlib_typedef};
 use syntax::{
@@ -24,7 +29,7 @@ pub(super) const TEST_FILE_ID: u32 = 0;
 
 pub(super) struct InferredTestFile {
     pub(super) store: Store,
-    pub(super) checker: TaskState,
+    pub(super) state: TaskState,
 }
 
 /// Runs a synthetic single-file package through the production registration and inference path.
@@ -36,11 +41,11 @@ pub(super) fn infer_test_file(
     let mut store = new_test_store();
     store.add_package(TEST_PACKAGE_ID);
 
-    let mut checker = TaskState::for_package(TEST_PACKAGE_ID);
+    let mut state = TaskState::for_package(TEST_PACKAGE_ID);
     let locator = deps::TypedefLocator::default();
 
     for (name, typedef) in extra_go_typedefs {
-        checker.parse_and_register_go_package(
+        Declarer::new(&mut state).parse_and_declare_go_package(
             &mut store,
             name,
             GoTypedef {
@@ -53,11 +58,17 @@ pub(super) fn infer_test_file(
     }
 
     for item in &ast {
-        if let Expression::PackageImport { name, .. } = item
-            && let Some(go_pkg) = strip_go_prefix(name)
-            && let Some(typedef) = get_go_stdlib_typedef(go_pkg, Target::host())
-        {
-            checker.parse_and_register_go_package(
+        let Expression::PackageImport {
+            name, name_span, ..
+        } = item
+        else {
+            continue;
+        };
+        let Some(go_pkg) = strip_go_prefix(name) else {
+            continue;
+        };
+        if let Some(typedef) = get_go_stdlib_typedef(go_pkg, Target::host()) {
+            Declarer::new(&mut state).parse_and_declare_go_package(
                 &mut store,
                 name,
                 GoTypedef {
@@ -67,6 +78,15 @@ pub(super) fn infer_test_file(
                 None,
                 &mut GoPackageSources::new(&locator),
             );
+        } else if !extra_go_typedefs
+            .iter()
+            .any(|(typedef_name, _)| typedef_name == name)
+        {
+            state
+                .sink
+                .push(diagnostics::package_graph::undeclared_go_import(
+                    go_pkg, *name_span,
+                ));
         }
     }
 
@@ -82,12 +102,16 @@ pub(super) fn infer_test_file(
         file_comment: None,
     });
 
-    let package = checker.register_package(&mut store, TEST_PACKAGE_ID);
-    checker.finalize_registration(&mut store);
-    checker.infer_package(&mut store, package);
-    checker.check_post_inference_bounds(&store);
+    let package = Declarer::new(&mut state).declare_package(
+        &mut store,
+        TEST_PACKAGE_ID,
+        PackageSource::Lisette,
+    );
+    Declarer::new(&mut state).finalize_declarations(&mut store);
+    infer_package(&mut state, &mut store, package);
+    check_post_inference_bounds(&mut state, &store);
 
-    InferredTestFile { store, checker }
+    InferredTestFile { store, state }
 }
 
 pub struct TestPipeline {
@@ -167,10 +191,8 @@ impl CompiledTest {
             go_test_mode,
             extra_go_typedefs,
         } = self;
-        let InferredTestFile {
-            mut store,
-            mut checker,
-        } = infer_test_file(&source, ast, &extra_go_typedefs);
+        let InferredTestFile { mut store, state } =
+            infer_test_file(&source, ast, &extra_go_typedefs);
 
         let (
             typed_ast,
@@ -183,6 +205,7 @@ impl CompiledTest {
             go_package_ids,
             typedef_files,
             files_with_unspellable_types,
+            pattern_positions,
             go_method_policy,
         ) = {
             let mut typed_ast = store
@@ -190,15 +213,13 @@ impl CompiledTest {
                 .expect("inferred test file must remain in the store")
                 .items
                 .clone();
-            {
-                passes::run(
-                    &store,
-                    &checker.facts,
-                    &checker.sink,
-                    passes::LintMode::Skip,
-                    passes::UnusedItemReporting::Report,
-                );
-            }
+            let facts = semantics::report_obligations_and_split_facts(
+                state.facts,
+                &store,
+                &state.sink,
+                semantics::ObligationReport::Report,
+            );
+            semantics::run_inspection(&store, &facts, &state.sink, semantics::LintMode::Skip);
 
             if wrapped && !go_test_mode {
                 let has_hoisted = typed_ast.len() > 1
@@ -226,10 +247,11 @@ impl CompiledTest {
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
 
-            let bindings = passes::emit_bindings(&checker.facts);
-            let files_with_unspellable_types =
-                mem::take(&mut checker.facts.files_with_unspellable_types);
-            let checked_bodies = checker.facts.checked_bodies.publish();
+            let bindings = facts.emit_bindings();
+            let retained = facts.into_retained();
+            let files_with_unspellable_types = retained.files_with_unspellable_types;
+            let pattern_positions = retained.pattern_positions;
+            let checked_bodies = retained.checked_bodies;
 
             let equality_index = mem::take(&mut store.equality_index);
             let go_package_names = store.go_package_names.clone();
@@ -248,7 +270,7 @@ impl CompiledTest {
                 .map(|(id, file)| (*id, file.clone()))
                 .collect();
 
-            let errors = checker.sink.into_diagnostics();
+            let errors = state.sink.into_diagnostics();
             let go_method_policy = store.go_method_policy().clone();
 
             (
@@ -262,6 +284,7 @@ impl CompiledTest {
                 go_package_ids,
                 typedef_files,
                 files_with_unspellable_types,
+                pattern_positions,
                 go_method_policy,
             )
         };
@@ -279,6 +302,7 @@ impl CompiledTest {
             go_package_ids,
             typedef_files,
             files_with_unspellable_types,
+            pattern_positions,
             go_method_policy,
         }
     }
@@ -297,6 +321,7 @@ pub struct InferenceResult {
     pub go_package_ids: FxHashSet<String>,
     pub typedef_files: FxHashMap<u32, File>,
     pub files_with_unspellable_types: FxHashSet<u32>,
+    pub pattern_positions: PatternPositions,
     pub go_method_policy: GoMethodPolicy,
 }
 

@@ -1,0 +1,77 @@
+use crate::inspect::lints::span_edit::span_text;
+use crate::inspect::walk::FileVisitState;
+use crate::task::TypeEnv;
+use crate::types::comparability::not_comparable_reason;
+use diagnostics::Fix;
+use syntax::ast::{Expression, Pattern, Span};
+
+use super::helpers::{enum_has_multiple_variants, expression_text, replacement_drops_comment};
+
+pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
+    let Expression::IfLet {
+        pattern,
+        scrutinee,
+        span,
+        ..
+    } = expression
+    else {
+        return;
+    };
+
+    if !is_qualified_unit_variant_pattern(pattern) {
+        return;
+    }
+
+    if !matches!(
+        scrutinee.as_ref(),
+        Expression::Identifier { .. } | Expression::DotAccess { .. }
+    ) {
+        return;
+    }
+
+    let subject_ty = scrutinee.get_type();
+
+    let pattern_ty = pattern.get_type();
+    if pattern_ty.as_ref() != Some(&subject_ty) {
+        return;
+    }
+
+    if !enum_has_multiple_variants(&subject_ty, state.store) {
+        return;
+    }
+
+    if not_comparable_reason(&TypeEnv::default(), state.store, &subject_ty, &mut |_| {
+        false
+    })
+    .is_some()
+    {
+        return;
+    }
+
+    let pattern_span = pattern.get_span();
+    let (Some(pattern_text), Some(subject_text)) = (
+        span_text(state.source(), pattern_span),
+        expression_text(state.source(), scrutinee),
+    ) else {
+        return;
+    };
+
+    let if_keyword_span = Span::new(span.file_id, span.byte_offset, 2);
+    let condition_span = Span::new(
+        span.file_id,
+        span.byte_offset,
+        scrutinee.get_span().end() - span.byte_offset,
+    );
+    let replacement = format!("if {subject_text} == {pattern_text}");
+    let mut diagnostic =
+        diagnostics::lint::equatable_if_let(&if_keyword_span, pattern_text, subject_text);
+    if !replacement_drops_comment(state.source(), condition_span, &replacement) {
+        diagnostic = diagnostic.with_fix(Fix::replace_with(condition_span, replacement));
+    }
+    state.sink.push(diagnostic);
+}
+
+fn is_qualified_unit_variant_pattern(pattern: &Pattern) -> bool {
+    matches!(pattern, Pattern::EnumVariant { identifier, fields, rest, .. }
+        if !*rest && fields.is_empty() && identifier.contains('.'))
+}

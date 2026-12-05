@@ -1,0 +1,49 @@
+# Case ids of the conversions family where Lisette and Go disagree, one per line, with an optional `#` note.
+# The test fails when a listed case passes, so remove each id that a fix closes.
+# A note that starts with `by design:` marks a difference that Lisette keeps on purpose. It is not open work: do not fix it.
+argument/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
+argument/Option<int>/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
+cast/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
+cast/AI/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/AI/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/AI/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
+cast/AI/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/N/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/N/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/N/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
+cast/N/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/Option<int>/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
+cast/byte/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/byte/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/byte/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
+cast/byte/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
+cast/int/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int64/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int64/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int64/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
+cast/int64/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int8/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int8/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int8/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
+cast/int8/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/time.Duration/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/time.Duration/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/time.Duration/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
+cast/time.Duration/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uint/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uint/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uint/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
+cast/uint/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uint8/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uint8/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uint8/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
+cast/uint8/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uintptr/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uintptr/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uintptr/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
+cast/uintptr/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+let/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
+let/Option<int>/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have

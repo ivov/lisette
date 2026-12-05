@@ -5,10 +5,10 @@
 
 use deps::TypedefLocator;
 use diagnostics::LisetteDiagnostic;
-use passes::analyze;
-use semantics::loader::MemoryLoader;
-use semantics::store::ENTRY_PACKAGE_ID;
+use semantics::MemoryLoader;
+use semantics::analyze;
 use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
+use syntax::ENTRY_PACKAGE_ID;
 
 use super::render_lis::{QuestionSpans, render_lis_declarations, render_lis_questions};
 use super::scenario::Scenario;
@@ -150,6 +150,7 @@ fn check(source: &str) -> Checked {
     loader.add_file(ENTRY_PACKAGE_ID, "main.lis", source);
 
     let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: true,
         scope: AnalysisScope::Directory,
         loader: &loader,
@@ -166,7 +167,7 @@ fn check(source: &str) -> Checked {
         recover_target: semantics::RecoverTarget::None,
     });
 
-    let parse_failed = output.has_parse_errors();
+    let parse_failed = output.entry_has_parse_errors();
     Checked {
         parse_failed,
         errors: if parse_failed {

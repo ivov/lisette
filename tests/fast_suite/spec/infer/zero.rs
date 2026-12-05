@@ -285,6 +285,15 @@ fn map_bracket_read_sees_the_receiver_declared_bound() {
 }
 
 #[test]
+fn map_bracket_read_sees_the_receiver_bound_when_one_parameter_fills_two_positions() {
+    infer(
+        "struct Pair<A: Zeroable, B> { items: Map<string, A>, other: B }\n\
+         impl<T> Pair<T, T> {\n  fn pick(self, key: string) -> T { self.items[key] }\n}",
+    )
+    .assert_no_errors();
+}
+
+#[test]
 fn zero_deferred_in_another_package_keeps_that_package() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
@@ -298,4 +307,18 @@ fn zero_deferred_in_another_package_keeps_that_package() {
         "import \"model\"\nfn f() -> model.Point { model.blank() }\n",
     );
     infer_package("main", fs).assert_no_errors();
+}
+
+#[test]
+fn map_read_in_a_closure_keeps_the_inherited_receiver_bound() {
+    infer(
+        "struct Store<T: Zeroable> { items: Map<int, T> }\n\
+         impl<U> Store<U> {\n\
+           fn pick(self) -> U {\n\
+             let read = || { self.items[0] }\n\
+             read()\n\
+           }\n\
+         }",
+    )
+    .assert_no_errors();
 }

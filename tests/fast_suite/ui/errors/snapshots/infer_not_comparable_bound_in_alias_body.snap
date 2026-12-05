@@ -1,0 +1,11 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Bound not satisfied
+   ╭─[test.lis:6:17]
+ 5 │ 
+ 6 │ type A = Option<K<Slice<int>>>
+   ·                 ──────┬──────
+   ·                       ╰── does not satisfy `Comparable`
+   ╰────
+  help: If you own this bound, relax it, or accept the comparison as an explicit argument instead. `Comparable` requires `==`, and slices cannot be compared with `==` in Go · code: [infer.not_comparable_bound]

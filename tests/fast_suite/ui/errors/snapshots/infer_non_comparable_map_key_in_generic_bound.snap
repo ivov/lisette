@@ -1,0 +1,11 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Invalid map key type
+   ╭─[test.lis:6:6]
+ 5 │ 
+ 6 │ fn f<X: J<Map<Slice<int>, int>>>() {}
+   ·      ─────────────┬────────────
+   ·                   ╰── `Slice<int>` is not comparable
+   ╰────
+  help: Map keys must be comparable in Go. slices cannot be used as map keys · code: [infer.non_comparable_map_key]

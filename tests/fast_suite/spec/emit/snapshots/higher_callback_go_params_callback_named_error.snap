@@ -54,7 +54,7 @@ func main() {
 		option2 := lisette.OptionFromNilable[error](arg2, lisette.IsNilInterface(arg2))
 		return cb2(arg0, option, option2)
 	}
-	if f("/__lisette_nonexistent_callback_review__", filepath.WalkFunc(cb)).IsErr() {
+	if f("/__lisette_nonexistent_callback_review__", cb).IsErr() {
 		panic("walk")
 	}
 	if calls != 1 {

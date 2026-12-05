@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Unknown lint
+   ╭─[test.lis:2:1]
+ 1 │ 
+ 2 │ #[allow(unused_struct_field, nonsense_lint)]
+   · ──────────────────────┬─────────────────────
+   ·                       ╰── `nonsense_lint` is not a lint
+ 3 │ pub struct User {
+   ╰────
+  help: `nonsense_lint` is not a lint name. Check the spelling · code: [lint.unknown_lint]

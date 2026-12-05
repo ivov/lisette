@@ -110,7 +110,7 @@ impl Planner<'_> {
         let Some(payload) = payload else {
             return vec![err_expression];
         };
-        let ok_ty = self.facts.ok_payload(return_ty);
+        let ok_ty = return_ty.ok_type();
         let mut values = self.lowered_payload_zeros(payload, &ok_ty);
         values.push(err_expression);
         values
@@ -123,7 +123,7 @@ impl Planner<'_> {
     ) -> Vec<GoExpression> {
         match option {
             OptionReturnAbi::CommaOk { payload } => {
-                let inner = self.facts.ok_payload(return_ty);
+                let inner = return_ty.ok_type();
                 let mut values = self.lowered_payload_zeros(payload, &inner);
                 values.push(GoExpression::boolean(false));
                 values
@@ -175,7 +175,7 @@ impl Planner<'_> {
     ) -> Vec<Statement> {
         let mut statements = Vec::new();
         let p = &self.stable_source(&mut statements, hint, result_value);
-        let ok_ty = || self.facts.ok_payload(return_ty);
+        let ok_ty = || return_ty.ok_type();
         let arms = match shape {
             LoweredReturnAbi::BareError | LoweredReturnAbi::Result { .. } => {
                 let (ok_setup, ok_payload) = self.lowered_payload_values(
@@ -227,7 +227,7 @@ impl Planner<'_> {
         return_ty: &Type,
         shape: &LoweredReturnAbi,
     ) -> Vec<Statement> {
-        let ok_ty = self.facts.ok_payload(return_ty);
+        let ok_ty = return_ty.ok_type();
         let (ok_setup, ok_payload) = self.lowered_payload_values(
             shape,
             &ok_ty,
@@ -279,9 +279,9 @@ impl Planner<'_> {
         tuple_ty: &Type,
         adapted: Option<(&Type, &[Adaptation])>,
     ) -> (Vec<Statement>, Vec<GoExpression>) {
-        let slot_tys = self.facts.tuple_or_type_arguments(tuple_ty);
+        let slot_tys = tuple_ty.tuple_or_type_arguments();
         let source_ty = adapted.map_or(tuple_ty, |(source, _)| source);
-        let source_tys = self.facts.tuple_or_type_arguments(source_ty);
+        let source_tys = source_ty.tuple_or_type_arguments();
         let source_layout = self.facts.value_layout(source_ty, SlotOrigin::Lisette);
         let source_layouts = source_layout
             .tuple_elements()
@@ -317,7 +317,7 @@ impl Planner<'_> {
     ) -> (Vec<Statement>, Vec<GoExpression>) {
         let tuple = literal.expression;
         let elements = literal.elements;
-        let slot_tys = self.facts.tuple_or_type_arguments(tuple_ty);
+        let slot_tys = tuple_ty.tuple_or_type_arguments();
         let slot_layouts = self.facts.lowered_tuple_slot_layouts(tuple_ty);
         let adaptation = self.facts.checked(tuple).value_use().adaptation.clone();
         let element_adaptation = |index: usize| match &adaptation {
@@ -413,7 +413,7 @@ impl Planner<'_> {
         }
         if !matches!(expression, Expression::Tuple { .. }) {
             let abi = shape.clone().map_or_else(
-                || self.facts.unlowered_return_abi(&return_ty),
+                || CallableReturnAbi::unlowered(&return_ty),
                 CallableReturnAbi::Lowered,
             );
             let source = self
@@ -535,7 +535,7 @@ impl Planner<'_> {
                         .plan_composite_value(&args[0], ExpressionContext::value())
                         .into_parts();
                     statements.extend(setup);
-                    let ok_ty = self.facts.ok_payload(&return_ty);
+                    let ok_ty = return_ty.ok_type();
                     multi_value_return(vec![self.go_zero(&ok_ty), e])
                 }
                 PartialVariant::Both => {
@@ -576,7 +576,7 @@ impl Planner<'_> {
     ) -> ValuePlan {
         use Expression;
         if let Adaptation::ImplicitSome { payload } = adaptation {
-            let payload_ty = self.facts.ok_payload(slot_ty);
+            let payload_ty = slot_ty.ok_type();
             let target = SlotTarget::Element {
                 adaptation: payload,
                 semantic: &payload_ty,
@@ -592,7 +592,7 @@ impl Planner<'_> {
             && prelude_constructor(callee) == Some(PreludeVariant::Some)
         {
             debug_assert_eq!(args.len(), 1, "Some(...) takes exactly one arg");
-            let payload_ty = self.facts.ok_payload(slot_ty);
+            let payload_ty = slot_ty.ok_type();
             return self
                 .plan_nullable_payload(&args[0], &payload_ty, SlotTarget::Layout(&payload_ty))
                 .with_constructor_stability();

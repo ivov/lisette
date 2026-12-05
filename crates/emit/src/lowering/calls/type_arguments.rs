@@ -1,3 +1,4 @@
+use crate::lookup::facts::emit_facts::prelude_container_arguments;
 use crate::lowering::calls::call_plan::ResolvedCallee;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
@@ -6,7 +7,9 @@ use crate::target::types::go_type::GoType;
 use syntax::EcoString;
 use syntax::ast::Expression;
 use syntax::program::GoTypeRecipe;
-use syntax::types::{CompoundKind, FunctionParameter, FunctionType, SubstitutionMap, Type};
+use syntax::types::{
+    CompoundKind, FunctionParameter, FunctionType, SubstitutionMap, Type, TypeKind, TypeScheme,
+};
 
 pub(in crate::lowering) struct CallTypeArgumentsRequest<'e, 'c> {
     pub(in crate::lowering) function: &'e Expression,
@@ -38,40 +41,40 @@ fn all_type_params_inferrable(
         || variadic_index.is_some_and(|i| arg_shape.value_count + receiver_count > i);
 
     vars.iter().all(|var| {
-        let param_ty = Type::Parameter(var.clone());
+        let param_ty = Type::parameter(var.clone());
         params.iter().enumerate().any(|(i, pt)| {
             pt.ty.contains_type(&param_ty) && (Some(i) != variadic_index || variadic_has_args)
         })
     })
 }
 
-fn generic_function(declared: Option<&Type>) -> Option<(&[EcoString], &FunctionType)> {
-    let Type::Forall { vars, body } = declared? else {
-        return None;
-    };
+fn generic_function(declared: Option<&TypeScheme>) -> Option<(&[EcoString], &FunctionType)> {
+    let TypeScheme { vars, body } = declared?;
     if vars.is_empty() {
         return None;
     }
-    let Type::Function(f) = body.as_ref() else {
+    let TypeKind::Function(f) = body.kind() else {
         return None;
     };
     Some((vars, f))
 }
 
 fn callee_curries_receiver(callee: &ResolvedCallee<'_>) -> bool {
-    let Some(Type::Forall { body, .. }) = callee.declared_type() else {
-        return false;
-    };
-    matches!(body.as_ref(), Type::Function(_)) && callee.receiver_offset > 0
+    callee
+        .declared_type()
+        .is_some_and(|declared| declared.is_generic() && declared.body.is_function())
+        && callee.receiver_offset > 0
 }
 
 impl PlannerQueries<'_, '_> {
     pub(in crate::lowering) fn prelude_container_type_args(&self, ty: &Type) -> Option<GoType> {
-        let params = self.facts.prelude_container_arguments(ty)?;
+        let params = prelude_container_arguments(ty)?;
         params
             .iter()
             .any(|p| {
-                self.facts.is_interface_or_unknown(p) || self.facts.is_go_named_function_type(p)
+                self.facts.is_interface(p)
+                    || p.is_unknown()
+                    || self.facts.is_go_named_function_type(p)
             })
             .then(|| self.format_type_args(&params))
             .flatten()
@@ -147,7 +150,7 @@ impl PlannerQueries<'_, '_> {
 
     pub(in crate::lowering) fn declared_type_arguments(
         &self,
-        declared: Option<&Type>,
+        declared: Option<&TypeScheme>,
         function: &Expression,
     ) -> Option<GoType> {
         let type_arguments = &self.facts.checked(function).callee().type_arguments;
@@ -204,7 +207,7 @@ impl PlannerQueries<'_, '_> {
     fn uninferable_type_args(
         &self,
         function: &Expression,
-        declared: Option<&Type>,
+        declared: Option<&TypeScheme>,
         receiver_count: usize,
         arg_shape: CallArgumentShape,
         function_alias_pins: bool,
@@ -241,16 +244,13 @@ impl PlannerQueries<'_, '_> {
 
     fn format_generic_instantiation(
         &self,
-        definition_ty: &Type,
+        definition_ty: &TypeScheme,
         mapping: &SubstitutionMap,
     ) -> Option<GoType> {
-        let Type::Forall { vars, .. } = definition_ty else {
-            return None;
-        };
-        if vars.is_empty() {
+        if !definition_ty.is_generic() {
             return None;
         }
-        self.instantiated_type_args(vars, mapping)
+        self.instantiated_type_args(&definition_ty.vars, mapping)
     }
 
     fn instantiated_type_args(

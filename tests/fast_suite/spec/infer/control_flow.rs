@@ -1,4 +1,5 @@
 use crate::_harness::infer::checker_errors;
+use crate::_harness::infer::has_code;
 use crate::spec::infer::*;
 
 #[test]
@@ -406,6 +407,131 @@ fn match_arms_with_mismatched_types_in_void_context() {
         "#,
     )
     .assert_no_errors();
+}
+
+#[test]
+fn match_at_end_of_if_body_is_a_statement() {
+    infer(
+        r#"
+fn test(n: int) -> int {
+  let mut flag = false
+  if n > 0 {
+    match n {
+      1 => { n + 1 },
+      _ => { flag = true },
+    }
+  }
+  let _ = flag
+  0
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn match_at_end_of_else_body_is_a_statement() {
+    infer(
+        r#"
+fn test(n: int) -> int {
+  let mut flag = false
+  if n > 0 {
+    flag = false
+  } else {
+    match n {
+      1 => { n + 1 },
+      _ => { flag = true },
+    }
+  }
+  let _ = flag
+  0
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn match_at_end_of_bare_block_is_a_statement() {
+    infer(
+        r#"
+fn test(n: int) -> int {
+  let mut flag = false
+  {
+    match n {
+      1 => { n + 1 },
+      _ => { flag = true },
+    }
+  }
+  let _ = flag
+  0
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn if_else_at_end_of_if_body_is_a_statement() {
+    infer(
+        r#"
+fn test(n: int) -> int {
+  let mut flag = false
+  if n > 0 {
+    if n == 1 { n + 1 } else { flag = true }
+  }
+  let _ = flag
+  0
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn match_with_assignment_arm_has_unit_type() {
+    infer(
+        r#"
+fn test() {
+  let mut a = 0
+  let x = match 1 { _ => a = 1 }
+  let y: int = x
+  let _ = y + a
+}
+"#,
+    )
+    .assert_type_mismatch();
+}
+
+#[test]
+fn match_with_compound_assignment_arm_has_unit_type() {
+    infer(
+        r#"
+fn test() {
+  let mut a = 0
+  let x = match 1 { _ => a += 1 }
+  let y: int = x
+  let _ = y + a
+}
+"#,
+    )
+    .assert_type_mismatch();
+}
+
+#[test]
+fn match_with_assignment_arm_into_map_of_unknown_value_type_has_unit_type() {
+    infer(
+        r#"
+fn test() {
+  let mut m = Map.new()
+  let mut n = Map.new()
+  n["k"] = 1
+  m["k"] = match 1 { _ => n["k"] = 2 }
+  m["d"] = 0
+}
+"#,
+    )
+    .assert_type_mismatch();
 }
 
 #[test]
@@ -2682,7 +2808,7 @@ fn test() {
 
 #[test]
 fn panic_in_assignment_expression() {
-    infer(r#"{ let x: int = panic("boom") }"#).assert_infer_code("panic_in_expression_position");
+    infer(r#"{ let x: int = panic("boom") }"#).assert_infer_code("never_let_value");
 }
 
 #[test]
@@ -2748,7 +2874,7 @@ fn panic_assigned_inside_lambda_errors() {
     }
         "#,
     )
-    .assert_infer_code("panic_in_expression_position");
+    .assert_infer_code("never_let_value");
 }
 
 #[test]
@@ -3278,4 +3404,286 @@ fn invoke(panic: fn() -> int) { consume(panic()) }
 fn main() { invoke(|| 7) }"#;
     let errors = checker_errors(source, &[]);
     assert!(errors.is_empty(), "{source}\n{errors:?}");
+}
+
+#[test]
+fn never_call_as_argument_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn take(x: int) -> int { x }
+    fn test() -> int { take(fail()) }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_as_arithmetic_operand_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn test() -> int { 1 + fail() }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_as_logical_operand_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn test(c: bool) -> bool { c && fail() }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_in_match_guard_argument_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn pred(n: int) -> bool { n > 0 }
+    fn test(x: int) -> int {
+      match x {
+        n if pred(fail()) => n,
+        _ => 0,
+      }
+    }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_as_slice_element_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn test() -> int {
+      let xs = [1, fail()]
+      xs.length()
+    }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_as_assigned_value_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn test() {
+      let mut xs = [0, 0]
+      xs[0] = fail()
+    }
+        "#,
+    )
+    .assert_infer_code("never_call_in_expression");
+}
+
+#[test]
+fn never_call_in_its_own_position_allowed() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn forever() -> Never { loop { fail() } }
+    fn pick(o: Option<int>, flag: bool) -> int {
+      let Some(v) = o else { fail() }
+      task forever()
+      let f = |x: int| -> int { fail() }
+      let _ = f
+      if flag { return fail() }
+      match v {
+        0 => fail(),
+        n => n,
+      }
+    }
+        "#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn defer_of_never_call_rejected() {
+    infer(
+        r#"
+    fn fail() -> Never { panic("f") }
+    fn test() {
+      defer fail()
+    }
+        "#,
+    )
+    .assert_infer_code("defer_never_returns");
+}
+
+#[test]
+fn defer_of_panic_rejected() {
+    infer(
+        r#"
+    fn test() {
+      defer panic("stop")
+    }
+        "#,
+    )
+    .assert_infer_code("defer_never_returns");
+}
+
+#[test]
+fn assert_type_to_never_rejected() {
+    infer(
+        r#"
+    fn test(v: Unknown) -> bool {
+      assert_type<Never>(v).is_some()
+    }
+        "#,
+    )
+    .assert_infer_code("assert_type_without_values");
+}
+
+#[test]
+fn assert_type_to_struct_holding_never_rejected() {
+    infer(
+        r#"
+    struct S { x: Never }
+    fn test(v: Unknown) -> bool {
+      assert_type<S>(v).is_some()
+    }
+        "#,
+    )
+    .assert_infer_code("assert_type_without_values");
+}
+
+#[test]
+fn option_map_with_never_function_rejected() {
+    infer(
+        r#"
+    fn fail(_x: int) -> Never { panic("f") }
+    fn test(o: Option<int>) {
+      let _ = o.map(fail)
+    }
+        "#,
+    )
+    .assert_infer_code("never_callback_result");
+}
+
+#[test]
+fn result_map_err_with_never_closure_rejected() {
+    infer(
+        r#"
+    fn test(r: Result<int, string>) {
+      let _ = r.map_err(|e| { panic(e) })
+    }
+        "#,
+    )
+    .assert_infer_code("never_callback_result");
+}
+
+#[test]
+fn never_function_where_its_result_is_not_a_type_argument_allowed() {
+    infer(
+        r#"
+    fn fail(_x: int) -> Never { panic("f") }
+    fn die(_e: string) -> Never { panic("d") }
+    fn apply<T, U>(x: T, f: fn(T) -> U) -> Option<U> {
+      if false { Some(f(x)) } else { None }
+    }
+    fn test(r: Result<int, string>) -> int {
+      let _ = apply(1, fail)
+      r.unwrap_or_else(|e| die(e))
+    }
+        "#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn go_generic_call_with_never_type_argument_rejected() {
+    infer(
+        r#"
+    import "go:cmp"
+    struct S { x: Never }
+    fn test() {
+      let s: S = cmp.Or()
+      let _ = s
+    }
+        "#,
+    )
+    .assert_infer_code("go_type_argument_without_values");
+}
+
+#[test]
+fn types_holding_never_in_native_calls_allowed() {
+    infer(
+        r#"
+    fn test() -> int {
+      let r: Result<int, Never> = Ok(1)
+      let xs: Slice<Never> = []
+      let _ = r
+      xs.length()
+    }
+        "#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn return_in_constant_initializer_is_outside_a_function() {
+    let errors = checker_errors("const C: int = return 1\n\nfn main() {}\n", &[]);
+    assert!(
+        has_code(&errors, "infer.return_outside_function"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn match_on_unknown_is_rejected() {
+    let source = "fn main() {\n  let u: Unknown = 1\n  let _ = match u {\n    _ => 1,\n  }\n}\n";
+    let errors = checker_errors(source, &[]);
+    assert!(
+        has_code(&errors, "infer.cannot_match_on_unknown"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn select_receive_arm_with_some_as_binding_is_rejected() {
+    let source = r#"
+fn main() {
+  let ch = Channel.new<int>()
+  select {
+    let Some(v) as w = ch.receive() => { let _ = v; let _ = w },
+    _ => {},
+  }
+}
+"#;
+    let errors = checker_errors(source, &[]);
+    assert!(
+        has_code(&errors, "infer.select_some_as_not_supported"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn select_match_arm_with_some_as_binding_is_rejected() {
+    let source = r#"
+fn main() {
+  let ch = Channel.new<int>()
+  select {
+    match ch.receive() {
+      Some(v) as w => { let _ = v; let _ = w },
+      None => {},
+    },
+    _ => {},
+  }
+}
+"#;
+    let errors = checker_errors(source, &[]);
+    assert!(
+        has_code(&errors, "infer.select_some_as_not_supported"),
+        "{errors:?}"
+    );
 }

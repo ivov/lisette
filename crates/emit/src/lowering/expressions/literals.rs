@@ -1,5 +1,5 @@
 use crate::Planner;
-use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::queries::first_type_argument;
 use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
@@ -16,8 +16,8 @@ use std::mem::take;
 use std::str::Chars;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 use syntax::display_form::{DisplayForm, UNIT_DISPLAY};
-use syntax::program::SlotOrigin;
-use syntax::types::Type;
+use syntax::program::{Definition, SlotOrigin};
+use syntax::types::{Type, TypeKind};
 
 impl Planner<'_> {
     pub(super) fn plan_literal(&mut self, literal: &Literal, ty: &Type) -> ValuePlan {
@@ -67,12 +67,10 @@ impl Planner<'_> {
     }
 
     fn plan_slice_literal(&mut self, elements: &[Expression], ty: &Type) -> ValuePlan {
-        let element_lisette_ty = if let Type::Array { element, .. } = ty {
+        let element_lisette_ty = if let TypeKind::Array { element, .. } = ty.kind() {
             element.as_ref().clone()
         } else {
-            self.facts
-                .first_type_argument(ty)
-                .expect("Slice type must have element type")
+            first_type_argument(ty).expect("Slice type must have element type")
         };
 
         let element_ty = self.queries().go_type(&element_lisette_ty);
@@ -119,7 +117,7 @@ impl Planner<'_> {
     }
 
     fn plan_format_string(&mut self, parts: &[FormatStringPart]) -> ValuePlan {
-        let concatenates = format_string_concatenates(&self.facts, parts);
+        let concatenates = format_string_concatenates(parts, self.facts.type_query_lookup());
         if concatenates && let [FormatStringPart::Expression(expression)] = parts {
             return self.plan_format_operand(expression);
         }
@@ -137,14 +135,21 @@ impl Planner<'_> {
         let sequenced = self.sequence_values(operands, CaptureBoundary::SiblingSequence, "fmtarg");
         let values = sequenced.values.into_iter();
         if concatenates {
-            let concatenation = concatenated_format_string(&self.facts, parts, values);
+            let concatenation =
+                concatenated_format_string(parts, values, self.facts.type_query_lookup());
             return ValuePlan::new(sequenced.setup, concatenation, sequenced.stability);
         }
-        sprint_value(&self.facts, parts, values, sequenced.setup)
+        sprint_value(
+            parts,
+            values,
+            sequenced.setup,
+            self.facts.type_query_lookup(),
+        )
     }
 
     pub(in crate::lowering) fn plan_format_operand(&mut self, operand: &Expression) -> ValuePlan {
-        if display_form(&self.facts, operand) != DisplayForm::Unit {
+        if DisplayForm::of(&operand.get_type(), self.facts.type_query_lookup()) != DisplayForm::Unit
+        {
             return self.plan_composite_value(operand, ExpressionContext::value());
         }
         let setup = self.lower_discard_value(operand);
@@ -172,10 +177,10 @@ impl Planner<'_> {
     }
 }
 
-fn concatenated_format_string(
-    facts: &EmitFacts<'_>,
+fn concatenated_format_string<'d>(
     parts: &[FormatStringPart],
     mut values: impl Iterator<Item = GoExpression>,
+    lookup: impl Copy + Fn(&str) -> Option<&'d Definition>,
 ) -> GoExpression {
     let mut pieces: Vec<GoExpression> = Vec::with_capacity(parts.len());
     let mut text = String::new();
@@ -189,7 +194,7 @@ fn concatenated_format_string(
                 let value = values
                     .next()
                     .expect("sequenced count matches expression parts");
-                if display_form(facts, expression) == DisplayForm::Unit {
+                if DisplayForm::of(&expression.get_type(), lookup) == DisplayForm::Unit {
                     text.push_str(UNIT_DISPLAY);
                     continue;
                 }
@@ -210,17 +215,16 @@ fn concatenated_format_string(
     })
 }
 
-fn sprint_value(
-    facts: &EmitFacts<'_>,
+fn sprint_value<'d>(
     parts: &[FormatStringPart],
     values: impl Iterator<Item = GoExpression>,
     setup: Vec<Statement>,
+    lookup: impl Copy + Fn(&str) -> Option<&'d Definition>,
 ) -> ValuePlan {
     let has_interpolation = parts
         .iter()
         .any(|p| matches!(p, FormatStringPart::Expression(_)));
     let (format_string, args) = sprintf_pieces(
-        facts,
         parts,
         values,
         if has_interpolation {
@@ -228,13 +232,14 @@ fn sprint_value(
         } else {
             PercentSigns::Literal
         },
+        lookup,
     );
 
     if args.is_empty() {
         return ValuePlan::computed(setup, GoExpression::token(format!("\"{}\"", format_string)));
     }
 
-    if !format_string_lowers_to_sprintf(facts, parts) {
+    if !format_string_lowers_to_sprintf(parts, lookup) {
         return ValuePlan::plain_call(
             setup,
             GoExpression::call(
@@ -339,21 +344,17 @@ pub(in crate::lowering) fn integer_literal(value: u64, text: &Option<String>) ->
     }
 }
 
-fn display_form(facts: &EmitFacts<'_>, expression: &Expression) -> DisplayForm {
-    DisplayForm::of(&expression.get_type(), facts.type_query_lookup())
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::lowering) enum PercentSigns {
     Escape,
     Literal,
 }
 
-pub(in crate::lowering) fn sprintf_pieces(
-    facts: &EmitFacts<'_>,
+pub(in crate::lowering) fn sprintf_pieces<'d>(
     parts: &[FormatStringPart],
     values: impl IntoIterator<Item = GoExpression>,
     percent_signs: PercentSigns,
+    lookup: impl Copy + Fn(&str) -> Option<&'d Definition>,
 ) -> (String, Vec<GoExpression>) {
     let mut values = values.into_iter();
     let mut format_string = String::new();
@@ -373,7 +374,7 @@ pub(in crate::lowering) fn sprintf_pieces(
                 let value = values
                     .next()
                     .expect("sequenced count matches expression parts");
-                let form = display_form(facts, expression);
+                let form = DisplayForm::of(&expression.get_type(), lookup);
                 format_string.push_str(form.interpolation_verb());
                 if form != DisplayForm::Unit {
                     args.push(value);
@@ -384,7 +385,10 @@ pub(in crate::lowering) fn sprintf_pieces(
     (format_string, args)
 }
 
-fn format_string_concatenates(facts: &EmitFacts<'_>, parts: &[FormatStringPart]) -> bool {
+fn format_string_concatenates<'d>(
+    parts: &[FormatStringPart],
+    lookup: impl Copy + Fn(&str) -> Option<&'d Definition>,
+) -> bool {
     let mut operands = parts
         .iter()
         .filter_map(|part| match part {
@@ -396,26 +400,26 @@ fn format_string_concatenates(facts: &EmitFacts<'_>, parts: &[FormatStringPart])
     operands.peek().is_some()
         && operands.all(|expression| {
             matches!(
-                display_form(facts, expression),
+                DisplayForm::of(&expression.get_type(), lookup),
                 DisplayForm::Unit | DisplayForm::String
             )
         })
 }
 
-pub(in crate::lowering) fn format_string_lowers_to_sprintf(
-    facts: &EmitFacts<'_>,
+pub(in crate::lowering) fn format_string_lowers_to_sprintf<'d>(
     parts: &[FormatStringPart],
+    lookup: impl Copy + Fn(&str) -> Option<&'d Definition>,
 ) -> bool {
     let has_interpolation = parts
         .iter()
         .any(|p| matches!(p, FormatStringPart::Expression(_)));
-    if !has_interpolation || format_string_concatenates(facts, parts) {
+    if !has_interpolation || format_string_concatenates(parts, lookup) {
         return false;
     }
     let [FormatStringPart::Expression(solo)] = parts else {
         return true;
     };
-    display_form(facts, solo) == DisplayForm::Char
+    DisplayForm::of(&solo.get_type(), lookup) == DisplayForm::Char
 }
 
 impl PlannerQueries<'_, '_> {
@@ -425,7 +429,7 @@ impl PlannerQueries<'_, '_> {
         slot_ty: &Type,
     ) -> Option<GoType> {
         let kind = constant?;
-        if self.facts.is_interface_or_unknown(slot_ty) {
+        if self.facts.is_interface(slot_ty) || slot_ty.is_unknown() {
             return None;
         }
         let peeled = self.plain_literal_go_type(slot_ty)?;
@@ -436,8 +440,16 @@ impl PlannerQueries<'_, '_> {
     }
 
     fn slot_holds_unit(&self, slot: &Type) -> bool {
-        self.facts.resolves_to_unit(slot)
-            || self.facts.is_interface_or_unknown(slot)
-            || self.facts.is_parameter_or_open(slot)
+        slot.is_unit()
+            || self.facts.is_interface(slot)
+            || slot.is_unknown()
+            || matches!(
+                slot.kind(),
+                TypeKind::Parameter(_)
+                    | TypeKind::Var { .. }
+                    | TypeKind::Uninferred
+                    | TypeKind::Error(_)
+                    | TypeKind::ReceiverPlaceholder
+            )
     }
 }

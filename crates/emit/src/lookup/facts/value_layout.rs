@@ -378,7 +378,11 @@ impl ValueLayout {
         {
             return self.same_representation(underlying);
         }
-        if self.function_name() != other.function_name() {
+        let same_name = match (self.function_name(), other.function_name()) {
+            (Some(left), Some(right)) => left.same_spelling_as(right),
+            (left, right) => left.is_none() && right.is_none(),
+        };
+        if !same_name {
             return false;
         }
         match (self, other) {
@@ -469,9 +473,7 @@ impl ValueLayout {
                 underlying,
                 go_alias: false,
             } if matches!(underlying.underlying(), Self::Function { .. }) => Some(named_type),
-            Self::Function { function_type, .. }
-                if matches!(function_type.unwrap_forall(), Type::Nominal { .. }) =>
-            {
+            Self::Function { function_type, .. } if function_type.is_nominal() => {
                 Some(function_type)
             }
             Self::Plain(_)

@@ -908,13 +908,19 @@ fn generic_enum_may_mark_a_payload_less_variant() {
 }
 
 #[test]
-fn default_variant_in_typedef_is_rejected() {
-    infer_with_go_typedefs(
-        "import \"go:example.com/gen\"\nfn f() { let _ = gen.Mode.Fast }\n",
-        &[(
-            "go:example.com/gen",
-            "pub enum Mode { #[default] Fast, Slow }\n",
-        )],
+fn array_size_from_let_shadowing_local_const_is_not_a_constant() {
+    infer(
+        r#"
+fn main() {
+  const n: int = 2
+  {
+    let n = 3
+    let xs: Array<int, n> = [1, 2, 3]
+    let _ = xs
+  }
+}
+"#,
     )
-    .assert_error_contains("#[default]` in a typedef");
+    .assert_infer_code_once("constant_not_screaming_snake_case")
+    .assert_infer_code_once("array_size_not_constant");
 }

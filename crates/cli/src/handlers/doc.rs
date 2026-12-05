@@ -1,7 +1,7 @@
 use crate::cli_error;
 use crate::output::{format_backticks, use_color};
 use diagnostics::infer::levenshtein_distance;
-use semantics::cache::go_stdlib::{GoPackageCache, try_load_go_stdlib_cache};
+use semantics::{GoPackageCache, try_load_go_stdlib_cache};
 use std::mem;
 use stdlib::{
     Target, format_targets, get_go_stdlib_package_targets, get_go_stdlib_packages,

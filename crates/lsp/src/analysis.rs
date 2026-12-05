@@ -1,3 +1,4 @@
+use semantics::{external_test_file_rejection, is_typedef_file};
 use std::path::Path;
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
@@ -7,9 +8,11 @@ use rustc_hash::FxHashMap;
 
 use deps::TypedefLocator;
 use diagnostics::LisetteDiagnostic;
-use passes::analyze;
-use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
-use syntax::types::{CompoundKind, Type};
+use semantics::analyze;
+use semantics::{
+    AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, ProjectKind, RecoverTarget,
+};
+use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::clock::Instant;
 use crate::heap;
@@ -20,13 +23,11 @@ use crate::paths::uri_to_package_file;
 use crate::position::LineIndex;
 use crate::snapshot::AnalysisSnapshot;
 use crate::state::{AnalysisKey, SharedState, Workspace};
-use semantics::loader;
-use semantics::loader::ExternalTestFileIssue;
+use semantics::ExternalTestFileRejection;
 use std::fs;
 use syntax::ast::Span;
 use syntax::program::SourceFileKind;
-use syntax::program::{File, PRELUDE_PREFIX};
-use syntax::types;
+use syntax::program::{File, method_lookup_key};
 
 pub(crate) enum AnalysisError {
     Diagnostics(Vec<Diagnostic>),
@@ -41,7 +42,7 @@ struct BuildInput {
 }
 
 fn dotted_directory_reaches_package_graph(uri: &Url, filename: &str, root: &Path) -> bool {
-    if !loader::is_typedef_file(filename) {
+    if !is_typedef_file(filename) {
         return true;
     }
 
@@ -82,21 +83,18 @@ fn tree_has_compiled_source(dir: &Path) -> bool {
     })
 }
 
-/// Extract the constructor type name, unwrapping `Ref<T>` and peeling aliases.
-pub(crate) fn type_name(ty: &Type, snapshot: &AnalysisSnapshot) -> Option<String> {
-    let resolved = types::peel_alias(ty, |id| snapshot.definitions().get(id));
-    match &resolved {
-        Type::Nominal { id, .. } => Some(id.to_string()),
-        Type::Compound {
-            kind: CompoundKind::Ref,
-            args,
-            ..
-        } => args.first().and_then(|ty| type_name(ty, snapshot)),
-        Type::Compound { kind, .. } => Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name())),
-        Type::Simple(kind) => Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name())),
-        Type::Array { .. } => Some("prelude.Array".to_string()),
-        _ => None,
+/// Extract the constructor type name, unwrapping `Ref<T>`.
+pub(crate) fn type_name(ty: &Type) -> Option<String> {
+    let resolved = ty.without_spelling();
+    if let TypeKind::Compound {
+        kind: CompoundKind::Ref,
+        args,
+        ..
+    } = resolved.kind()
+    {
+        return args.first().and_then(type_name);
     }
+    method_lookup_key(&resolved).map(|key| key.to_string())
 }
 
 pub(crate) fn offset_in_span(offset: u32, span: &Span) -> bool {
@@ -162,6 +160,7 @@ impl SharedState {
                 uri: None,
                 prepare_dependencies: false,
             },
+            Cancellation::default(),
         )
         .map(Arc::new)
         .map_err(AnalysisError::Diagnostics)
@@ -198,11 +197,11 @@ impl SharedState {
         }
 
         if external_test {
-            return loader::external_test_file_issue(&filename).map(|issue| match issue {
-                ExternalTestFileIssue::WrongSuffix => {
+            return external_test_file_rejection(&filename).map(|issue| match issue {
+                ExternalTestFileRejection::WrongSuffix => {
                     diagnostics::package_graph::wrong_test_file_suffix(&filename)
                 }
-                ExternalTestFileIssue::NotATestFile => {
+                ExternalTestFileRejection::NotATestFile => {
                     diagnostics::package_graph::non_test_file_under_tests(&filename)
                 }
             });
@@ -234,6 +233,7 @@ impl SharedState {
         &self,
         key: &AnalysisKey,
         input: BuildInput,
+        cancellation: Cancellation,
     ) -> Result<AnalysisSnapshot, Vec<Diagnostic>> {
         let BuildInput {
             project,
@@ -299,6 +299,7 @@ impl SharedState {
         };
 
         let mut analysis = analyze(AnalyzeInput {
+            cancellation: cancellation.clone(),
             load_siblings: !script,
             scope: if script {
                 AnalysisScope::Script {
@@ -318,6 +319,9 @@ impl SharedState {
             disable_cache: external_test,
             recover_target: recover_target(key),
         });
+        if cancellation.is_cancelled() {
+            return Err(Vec::new());
+        }
         let entry_parse_failed = analysis.entry_parse_failed();
 
         if entry_parse_failed {
@@ -387,7 +391,7 @@ impl SharedState {
             .ok_or(AnalysisError::Superseded)?;
         let guard = build.lock().unwrap_or_else(PoisonError::into_inner);
 
-        let (generation, input) = {
+        let (generation, cancellation, input) = {
             let workspace = self.workspace();
             if !workspace
                 .build_lock(key)
@@ -401,11 +405,11 @@ impl SharedState {
             let input = self
                 .capture_build_input(key, &workspace)
                 .ok_or(AnalysisError::Superseded)?;
-            (workspace.generation(), input)
+            (workspace.generation(), workspace.cancellation(), input)
         };
 
         let started = Instant::now();
-        let built = self.run_analysis(key, input);
+        let built = self.run_analysis(key, input, cancellation);
         let installed = self.install_build(key, generation, built, started.elapsed());
         drop(guard);
         heap::release_freed_pages();

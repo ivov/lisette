@@ -809,6 +809,32 @@ fn code(e: Event, o: Option<Event>) -> int {
 }
 
 #[test]
+fn rename_struct_through_type_alias_edits_literal_and_pattern() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(
+        TEST_URI,
+        "\
+struct Point { x: int }
+type P = Point
+fn main() {
+  let p = P { x: 1 }
+  let P { x } = p
+  let _ = x
+}",
+    );
+
+    let renamed_alias = edited_columns(client.rename(TEST_URI, 1, 5, "Q"));
+    assert_eq!(renamed_alias, vec![(1, 5), (3, 10), (4, 6)]);
+
+    let renamed_struct = edited_columns(client.rename(TEST_URI, 0, 7, "Spot"));
+    assert!(!renamed_struct.contains(&(3, 10)));
+    assert!(!renamed_struct.contains(&(4, 6)));
+
+    client.shutdown();
+}
+
+#[test]
 fn rename_from_later_or_pattern_alias_and_rest_binding() {
     let mut client = TestClient::new();
     client.initialize();
@@ -9314,7 +9340,7 @@ fn main() {
 }
 
 #[test]
-fn goto_definition_struct_variant_field_label_is_not_the_variant() {
+fn goto_definition_struct_variant_field_label_goes_to_the_field() {
     let mut client = TestClient::new();
     client.initialize();
     let source = "\
@@ -9328,13 +9354,13 @@ fn main() {
 }";
     client.open(TEST_URI, source);
 
-    let response = client.goto_definition(TEST_URI, 4, 11);
-    let on_variant_def = response
+    let location = client
+        .goto_definition(TEST_URI, 4, 11)
         .and_then(|r| definition_location(&r))
-        .is_some_and(|loc| loc.range.start.line == 0);
-    assert!(
-        !on_variant_def,
-        "a field label must not resolve to the variant definition"
+        .expect("a field label should resolve to its field");
+    assert_eq!(
+        (location.range.start.line, location.range.start.character),
+        (0, 20)
     );
 
     client.shutdown();
@@ -9420,7 +9446,7 @@ fn main() {
 }
 
 #[test]
-fn goto_definition_qualified_struct_variant_field_label_is_not_the_variant() {
+fn goto_definition_qualified_struct_variant_field_label_goes_to_the_field() {
     let mut client = TestClient::new();
     client.initialize();
     let source = "\
@@ -9434,13 +9460,13 @@ fn main() {
 }";
     client.open(TEST_URI, source);
 
-    let response = client.goto_definition(TEST_URI, 4, 17);
-    let on_variant_def = response
+    let location = client
+        .goto_definition(TEST_URI, 4, 17)
         .and_then(|r| definition_location(&r))
-        .is_some_and(|loc| loc.range.start.line == 0);
-    assert!(
-        !on_variant_def,
-        "a field label in a qualified struct-variant pattern must not resolve to the variant"
+        .expect("a field label should resolve to its field");
+    assert_eq!(
+        (location.range.start.line, location.range.start.character),
+        (0, 20)
     );
 
     client.shutdown();
@@ -16350,5 +16376,443 @@ fn main() {
         active_parameter_in(&mut client, source, 10, "    _"),
         Some(1)
     );
+    client.shutdown();
+}
+
+#[test]
+fn definitions_in_a_cached_dependency_keep_their_locations() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let dependency = "pub struct Item<T: Comparable> {\n  pub value: T,\n}\n\nimpl<T: Comparable> Item<T> {\n  pub fn get(self) -> T { self.value }\n}\n";
+    let main = "import \"dependency\"\nfn main() {\n  let item = dependency.Item { value: 1 }\n  let _ = item.get() + item.value\n}\n";
+    project_with(
+        root,
+        &[
+            ("src/dependency/item.lis", dependency),
+            ("src/main.lis", main),
+        ],
+    );
+    let main_uri = uri_of(root, "src/main.lis");
+    let cache = root
+        .join("target/.lisette/cache")
+        .join(stdlib::Target::host().cache_segment())
+        .join("dependency.cache");
+    let mut cold = TestClient::new();
+    cold.initialize_with_root(root);
+    cold.open(&main_uri, main);
+    cold.await_diagnostics_for(&main_uri);
+    cold.shutdown();
+    assert!(cache.exists());
+
+    let mut client = TestClient::new();
+    client.initialize_with_root(root);
+    client.open(&main_uri, main);
+    client.await_diagnostics_for(&main_uri);
+    let mut target = |line: u32, character: u32| {
+        let response = client.goto_definition(&main_uri, line, character).unwrap();
+        let location = definition_location(&response).unwrap();
+        assert!(location.uri.path().ends_with("src/dependency/item.lis"));
+        definition_target_text(&location)
+    };
+    let targets = [target(2, 24), target(3, 15), target(3, 29)];
+    assert_eq!(
+        targets.map(|text| text.split_whitespace().next().unwrap().to_string()),
+        ["Item<T:", "get(self)", "value:"].map(String::from)
+    );
+    client.shutdown();
+}
+
+#[test]
+fn reference_search_skips_packages_that_only_share_a_dependency() {
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let (model, line, character) = cursor(
+        "import \"support\"\npub struct Task { pub ~id: int }\npub fn base() -> int { support.one() }",
+    );
+    project_with(
+        root,
+        &[
+            ("src/support/support.lis", "pub fn one() -> int { 1 }"),
+            ("src/models/model.lis", &model),
+            (
+                "src/main.lis",
+                "import \"models\"\nfn main() { let value = models.Task { id: 1 }; let _ = value.id }",
+            ),
+            (
+                "src/unrelated/other.lis",
+                "import \"support\"\npub fn broken() -> int { unknown + support.one() }",
+            ),
+        ],
+    );
+    let counter = Arc::new(lsp_harness::BuildCounter::default());
+    let mut client = TestClient::with_bindgen_setup(Some(counter.clone()));
+    client.initialize_with_root(root);
+    let uri = uri_of(root, "src/models/model.lis");
+    client.open(&uri, &model);
+    assert!(client.hover(&uri, line, character).is_some());
+    let before = counter.0.load(Ordering::SeqCst);
+    let references = client.references(&uri, line, character, true).unwrap();
+    assert_eq!(references.len(), 3, "{references:?}");
+    assert_eq!(counter.0.load(Ordering::SeqCst) - before, 1);
+    client.shutdown();
+}
+
+#[test]
+fn reference_search_finishes_when_importers_form_a_cycle() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let (model, line, character) = cursor("pub struct Task { pub ~id: int }");
+    project_with(
+        root,
+        &[
+            ("src/models/model.lis", &model),
+            (
+                "src/alpha/alpha.lis",
+                "import \"models\"\nimport \"beta\"\npub fn make() -> int { let value = models.Task { id: 1 }; value.id }",
+            ),
+            (
+                "src/beta/beta.lis",
+                "import \"alpha\"\npub fn again() -> int { alpha.make() }",
+            ),
+            (
+                "src/main.lis",
+                "import \"alpha\"\nfn main() { let _ = alpha.make() }",
+            ),
+        ],
+    );
+    let mut client = TestClient::new();
+    client.initialize_with_root(root);
+    let uri = uri_of(root, "src/models/model.lis");
+    client.open(&uri, &model);
+    assert!(client.hover(&uri, line, character).is_some());
+
+    let references = client.references(&uri, line, character, true);
+    assert!(references.is_some_and(|locations| !locations.is_empty()));
+    client.shutdown();
+}
+
+fn renamed_at_cursor(source: &str, new_name: &str) -> String {
+    let (source, line, character) = cursor(source);
+    renamed_source(&source, line, character, new_name)
+}
+
+#[test]
+fn rename_interface_method_updates_call_through_generic_bound() {
+    assert_eq!(
+        renamed_at_cursor(
+            "\
+interface Shape {
+  fn ~area() -> int
+}
+
+struct Square { side: int }
+
+impl Square {
+  fn area(self) -> int { self.side * self.side }
+}
+
+fn total<T: Shape>(t: T) -> int {
+  t.area()
+}
+
+fn main() {
+  let _ = total(Square { side: 2 })
+}",
+            "size"
+        ),
+        "\
+interface Shape {
+  fn size() -> int
+}
+
+struct Square { side: int }
+
+impl Square {
+  fn size(self) -> int { self.side * self.side }
+}
+
+fn total<T: Shape>(t: T) -> int {
+  t.size()
+}
+
+fn main() {
+  let _ = total(Square { side: 2 })
+}"
+    );
+}
+
+#[test]
+fn rename_interface_method_updates_call_through_embedded_interface() {
+    assert_eq!(
+        renamed_at_cursor(
+            "\
+interface Named {
+  fn ~name() -> string
+}
+
+interface Person {
+  embed Named
+  fn age() -> int
+}
+
+fn show(p: Person) -> string {
+  p.name()
+}
+
+fn main() {}",
+            "label"
+        ),
+        "\
+interface Named {
+  fn label() -> string
+}
+
+interface Person {
+  embed Named
+  fn age() -> int
+}
+
+fn show(p: Person) -> string {
+  p.label()
+}
+
+fn main() {}"
+    );
+}
+
+const IMPLEMENTATION_SOURCE: &str = "\
+interface Shape {
+  fn area() -> int
+}
+
+struct Square { side: int }
+
+impl Square {
+  fn area(self) -> int { self.side * self.side }
+}
+
+struct Circle { radius: int }
+
+impl Circle {
+  fn area(self) -> int { self.radius * self.radius * 3 }
+}
+
+struct Plot { width: int }
+
+impl Plot {
+  fn area(self) -> int { self.width }
+}
+
+fn measure(s: Shape) -> int {
+  s.area()
+}
+
+fn main() {
+  let _ = measure(Square { side: 2 })
+  let _ = measure(Circle { radius: 1 })
+  let _ = Plot { width: 3 }.area()
+}";
+
+const IMPLEMENTATION_RENAMED: &str = "\
+interface Shape {
+  fn size() -> int
+}
+
+struct Square { side: int }
+
+impl Square {
+  fn size(self) -> int { self.side * self.side }
+}
+
+struct Circle { radius: int }
+
+impl Circle {
+  fn size(self) -> int { self.radius * self.radius * 3 }
+}
+
+struct Plot { width: int }
+
+impl Plot {
+  fn area(self) -> int { self.width }
+}
+
+fn measure(s: Shape) -> int {
+  s.size()
+}
+
+fn main() {
+  let _ = measure(Square { side: 2 })
+  let _ = measure(Circle { radius: 1 })
+  let _ = Plot { width: 3 }.area()
+}";
+
+#[test]
+fn rename_interface_method_updates_implementing_methods() {
+    assert_eq!(
+        renamed_source(IMPLEMENTATION_SOURCE, 1, 5, "size"),
+        IMPLEMENTATION_RENAMED
+    );
+}
+
+#[test]
+fn rename_implementing_method_updates_interface_and_other_implementations() {
+    assert_eq!(
+        renamed_source(IMPLEMENTATION_SOURCE, 7, 5, "size"),
+        IMPLEMENTATION_RENAMED
+    );
+}
+
+#[test]
+fn rename_struct_updates_method_call_through_the_type() {
+    assert_eq!(
+        renamed_at_cursor(
+            "\
+struct ~Square { side: int }
+
+impl Square {
+  fn area(self) -> int { self.side * self.side }
+}
+
+fn main() {
+  let s = Square { side: 2 }
+  let _ = Square.area(s)
+}",
+            "Tile"
+        ),
+        "\
+struct Tile { side: int }
+
+impl Tile {
+  fn area(self) -> int { self.side * self.side }
+}
+
+fn main() {
+  let s = Tile { side: 2 }
+  let _ = Tile.area(s)
+}"
+    );
+}
+
+#[test]
+fn rename_alias_updates_static_method_path() {
+    assert_eq!(
+        renamed_at_cursor(
+            "\
+struct Point { x: int }
+
+impl Point {
+  fn origin() -> Point { Point { x: 0 } }
+}
+
+type ~P = Point
+
+fn main() {
+  let p = P.origin()
+  let _ = p.x
+}",
+            "Q"
+        ),
+        "\
+struct Point { x: int }
+
+impl Point {
+  fn origin() -> Point { Point { x: 0 } }
+}
+
+type Q = Point
+
+fn main() {
+  let p = Q.origin()
+  let _ = p.x
+}"
+    );
+}
+
+#[test]
+fn rename_method_that_implements_go_interface_is_refused() {
+    let mut client = TestClient::new();
+    client.initialize();
+    let (source, line, character) = cursor(
+        "\
+import \"go:fmt\"
+
+struct Point {}
+
+impl Point {
+  pub fn ~string(self) -> string { \"p\" }
+}
+
+fn main() {
+  let s: fmt.Stringer = Point {}
+  let _ = s.String()
+}",
+    );
+    client.open(TEST_URI, &source);
+    let edit = client.rename(TEST_URI, line, character, "label");
+    assert!(edit.is_none(), "got {edit:?}");
+    client.shutdown();
+}
+
+#[test]
+fn goto_definition_from_bound_embedded_type_and_alias_uses() {
+    let source = "\
+interface Shape {
+  fn area() -> int
+}
+
+interface Named {
+  fn name() -> string
+}
+
+interface Person {
+  embed Named
+}
+
+struct Square { side: int }
+
+impl Square {
+  fn area(self) -> int { self.side * self.side }
+  fn origin() -> Square { Square { side: 0 } }
+}
+
+type S = Square
+
+fn total<T: Shape>(t: T) -> int {
+  t.area()
+}
+
+fn show(p: Person) -> string {
+  p.name()
+}
+
+fn main() {
+  let s = Square { side: 2 }
+  let _ = total(s)
+  let _ = Square.area(s)
+  let _ = S.origin()
+}";
+    let cases = [
+        ((22, 4), (1, 5)),
+        ((26, 4), (5, 5)),
+        ((32, 10), (12, 7)),
+        ((33, 10), (19, 5)),
+    ];
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(TEST_URI, source);
+    for ((line, character), (target_line, target_character)) in cases {
+        let response = client
+            .goto_definition(TEST_URI, line, character)
+            .unwrap_or_else(|| panic!("no definition from {line}:{character}"));
+        let location = definition_location(&response).unwrap();
+        assert_eq!(
+            (location.range.start.line, location.range.start.character),
+            (target_line, target_character),
+            "definition from {line}:{character}"
+        );
+    }
     client.shutdown();
 }

@@ -62,6 +62,14 @@ impl Fix {
         }
     }
 
+    pub fn replace_with(span: Span, replacement: impl Into<Box<str>>) -> Self {
+        let replacement = replacement.into();
+        Self::new(
+            format!("Replace with `{replacement}`"),
+            Edit::replacement(span, replacement),
+        )
+    }
+
     pub fn multi(message: impl Into<String>, first: Edit, rest: Vec<Edit>) -> Self {
         assert!(
             rest.iter()

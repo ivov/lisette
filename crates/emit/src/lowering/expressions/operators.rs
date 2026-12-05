@@ -13,13 +13,8 @@ use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::{CaptureBoundary, ConstantKind, GoExpression};
 use syntax::ast::{BinaryOperator, BindingId, Expression, Literal, UnaryOperator};
 use syntax::constant::{self, Constant, ConstantSource};
-use syntax::program::{self, OperandConversion};
-use syntax::types::{self, ScaledImaginary, Type};
-
-struct NumericBinaryEmitInfo {
-    cast_left_to: Option<Type>,
-    cast_right_to: Option<Type>,
-}
+use syntax::program;
+use syntax::types::{self, ScaledImaginary, SimpleKind, Type};
 
 fn imaginary_product(value: GoExpression, coefficient: f64) -> GoExpression {
     GoExpression::call(
@@ -35,57 +30,33 @@ fn imaginary_product(value: GoExpression, coefficient: f64) -> GoExpression {
     )
 }
 
-pub(in crate::lowering) struct BinaryOperand {
-    pub(in crate::lowering) ty: Type,
-    pub(in crate::lowering) is_literal: bool,
-}
-
-impl BinaryOperand {
-    pub(in crate::lowering) fn of(expression: &Expression) -> Self {
-        Self {
-            ty: expression.get_type(),
-            is_literal: is_literal_expression(expression),
-        }
-    }
-}
-
 impl Planner<'_> {
     pub(in crate::lowering) fn plan_binary(
         &mut self,
         operator: &BinaryOperator,
         left_expression: &Expression,
         right_expression: &Expression,
-        conversion: Option<OperandConversion>,
         ctx: ExpressionContext<'_>,
     ) -> ValuePlan {
         if matches!(operator, BinaryOperator::Pipeline) {
             unreachable!("pipeline expressions are lowered during inference")
         }
 
-        let left = BinaryOperand::of(left_expression);
-        let right = BinaryOperand::of(right_expression);
+        let left_ty = &left_expression.get_type();
+        let right_ty = &right_expression.get_type();
         let typed_left = (matches!(
             operator,
             BinaryOperator::ShiftLeft | BinaryOperator::ShiftRight
         ) && self.queries().is_go_constant_expression(left_expression)
             && !self.queries().is_go_constant_expression(right_expression))
-        .then_some(&left.ty);
-
-        if let Some(casts) = conversion.map(|conversion| operand_casts(conversion, &left, &right)) {
-            let left_plan = self.plan_operand(left_expression, ctx);
-            let right_plan = self.plan_operand(right_expression, ctx);
-            return self.combine_binary(operator, (typed_left, left_plan), right_plan, Some(casts));
-        }
-
-        let left_ty = &left.ty;
-        let right_ty = &right.ty;
+        .then_some(left_ty);
 
         if matches!(operator, BinaryOperator::Multiplication)
             && let Some(scaled) = types::scaled_imaginary(
                 left_expression.imaginary_coefficient(),
-                left_ty,
+                left_ty.as_simple().is_some_and(SimpleKind::is_float),
                 right_expression.imaginary_coefficient(),
-                right_ty,
+                right_ty.as_simple().is_some_and(SimpleKind::is_float),
             )
         {
             let (operand, coefficient) = match scaled {
@@ -107,18 +78,16 @@ impl Planner<'_> {
 
         let left_plan = self.plan_composite_value(left_expression, ctx);
         let right_plan = self.plan_composite_value(right_expression, ctx);
-        self.combine_binary(operator, (typed_left, left_plan), right_plan, None)
+        self.combine_binary(operator, (typed_left, left_plan), right_plan)
     }
 
     pub(in crate::lowering) fn plan_lowered_binary(
         &mut self,
         operator: &BinaryOperator,
-        left: (&BinaryOperand, ValuePlan),
-        right: (&BinaryOperand, ValuePlan),
-        conversion: Option<OperandConversion>,
+        left: ValuePlan,
+        right: ValuePlan,
     ) -> ValuePlan {
-        let casts = conversion.map(|conversion| operand_casts(conversion, left.0, right.0));
-        self.combine_binary(operator, (None, left.1), right.1, casts)
+        self.combine_binary(operator, (None, left), right)
     }
 
     fn combine_binary(
@@ -126,31 +95,20 @@ impl Planner<'_> {
         operator: &BinaryOperator,
         (typed_left, left): (Option<&Type>, ValuePlan),
         right: ValuePlan,
-        casts: Option<NumericBinaryEmitInfo>,
     ) -> ValuePlan {
         let sequenced =
             self.sequence_value_array([left, right], CaptureBoundary::SiblingSequence, "left");
         let stability = sequenced.stability;
         let setup = sequenced.setup;
-        let [mut left, mut right] = sequenced.values;
+        let [mut left, right] = sequenced.values;
         if let Some(left_ty) = typed_left {
             left = GoExpression::conversion(self.queries().go_type(left_ty), left);
         }
-        let Some(casts) = casts else {
-            return ValuePlan::new(
-                setup,
-                GoExpression::binary(left, operator.into(), right),
-                stability,
-            );
-        };
-
-        if let Some(ty) = &casts.cast_left_to {
-            left = GoExpression::conversion(self.queries().go_type(ty), left);
-        }
-        if let Some(ty) = &casts.cast_right_to {
-            right = GoExpression::conversion(self.queries().go_type(ty), right);
-        }
-        ValuePlan::computed(setup, GoExpression::binary(left, operator.into(), right))
+        ValuePlan::new(
+            setup,
+            GoExpression::binary(left, operator.into(), right),
+            stability,
+        )
     }
 
     fn plan_short_circuit_binary(
@@ -240,8 +198,7 @@ impl Planner<'_> {
             && let Some(flipped) = flip_comparison(cmp)
             && flip_preserves_nan(&self.facts, cmp, left, right)
         {
-            let conversion = self.facts.checked(expression).operand_conversion();
-            return self.plan_binary(&flipped, left, right, conversion, ctx);
+            return self.plan_binary(&flipped, left, right, ctx);
         }
         let (innermost, inner_polarity) = strip_negations(expression);
         if let Some(predicate) =
@@ -283,43 +240,6 @@ pub(in crate::lowering) fn flip_comparison(operator: &BinaryOperator) -> Option<
         | BinaryOperator::And
         | BinaryOperator::Or
         | BinaryOperator::Pipeline => None,
-    }
-}
-
-fn is_literal_expression(expression: &Expression) -> bool {
-    if let Expression::Unary {
-        operator: UnaryOperator::Negative,
-        expression,
-        ..
-    } = expression
-    {
-        return is_literal_expression(expression);
-    }
-    matches!(expression, Expression::Literal { .. })
-}
-
-fn cast_unless_literal(is_literal: bool, target: &Type) -> Option<Type> {
-    if is_literal {
-        None
-    } else {
-        Some(target.clone())
-    }
-}
-
-fn operand_casts(
-    conversion: OperandConversion,
-    left: &BinaryOperand,
-    right: &BinaryOperand,
-) -> NumericBinaryEmitInfo {
-    match conversion {
-        OperandConversion::Left => NumericBinaryEmitInfo {
-            cast_left_to: cast_unless_literal(left.is_literal, &right.ty),
-            cast_right_to: None,
-        },
-        OperandConversion::Right => NumericBinaryEmitInfo {
-            cast_left_to: None,
-            cast_right_to: cast_unless_literal(right.is_literal, &left.ty),
-        },
     }
 }
 

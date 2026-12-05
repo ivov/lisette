@@ -22,8 +22,7 @@ impl<'a> GlobalEmitData<'a> {
         method_policy: &'a GoMethodPolicy,
     ) -> Self {
         debug_assert!(
-            *method_policy
-                == GoMethodPolicy::compute(definitions.iter(), type_query_lookup(definitions)),
+            *method_policy == GoMethodPolicy::compute(definitions.iter()),
             "internal error: the checker's Go method policy differs from the policy of the emitted definitions"
         );
         GlobalEmitData {

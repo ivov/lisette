@@ -216,10 +216,14 @@ impl Backend {
             return Ok(None);
         };
 
-        let (ty, span) = hover::resolve_declaration_hover(expression, offset, file, &snapshot)
-            .unwrap_or_else(|| hover::get_hover_type_and_span(&snapshot, expression, offset));
+        let Some((ty, span)) =
+            hover::resolve_declaration_hover(expression, offset, file, &snapshot)
+                .or_else(|| hover::get_hover_type_and_span(&snapshot, expression, offset))
+        else {
+            return Ok(None);
+        };
 
-        if ty.is_variable() || ty.is_placeholder() || ty.is_error() {
+        if ty.is_variable() || ty.is_uninferred() || ty.is_error() {
             return Ok(None);
         }
 
@@ -508,7 +512,12 @@ impl Backend {
             return Ok(None);
         };
         let definition_span = symbol.reference_definition_span();
-        if symbol.is_import() || is_generated_typedef_span(&snapshot, &definition_span) {
+        let renamed_definitions = snapshot.usages().linked_methods(definition_span);
+        if symbol.is_import()
+            || renamed_definitions
+                .iter()
+                .any(|span| is_generated_typedef_span(&snapshot, span))
+        {
             return Ok(None);
         }
         let mut edits: HashMap<Url, Vec<TextEdit>> = HashMap::new();
@@ -519,10 +528,6 @@ impl Backend {
             )));
         }
 
-        let Some(definition_source) = snapshot.source(definition_span.file_id) else {
-            return Ok(None);
-        };
-        let definition_uri = definition_source.uri.clone();
         let renames_field = names_a_field(&snapshot, definition_span);
         let new_text = |shorthand_field: Option<&str>| match shorthand_field {
             Some(value) if renames_field => format!("{new_name}: {value}"),
@@ -530,23 +535,28 @@ impl Backend {
             None => new_name.clone(),
         };
 
-        let definition_shorthand_field = snapshot
-            .files()
-            .get(&definition_span.file_id)
-            .and_then(|file| shorthand_field_at(&file.items, definition_span));
-        edits
-            .entry(definition_uri.clone())
-            .or_default()
-            .push(TextEdit {
-                range: definition_source.line_index.span_to_range(definition_span),
-                new_text: new_text(definition_shorthand_field),
-            });
+        for renamed in renamed_definitions {
+            let Some(definition_source) = snapshot.source(renamed.file_id) else {
+                return Ok(None);
+            };
+            let definition_shorthand_field = snapshot
+                .files()
+                .get(&renamed.file_id)
+                .and_then(|file| shorthand_field_at(&file.items, renamed));
+            edits
+                .entry(definition_source.uri.clone())
+                .or_default()
+                .push(TextEdit {
+                    range: definition_source.line_index.span_to_range(renamed),
+                    new_text: new_text(definition_shorthand_field),
+                });
 
-        for site in self.reference_locations(uri, &snapshot, definition_span, true)? {
-            edits.entry(site.location.uri).or_default().push(TextEdit {
-                range: site.location.range,
-                new_text: new_text(site.shorthand_field.as_deref()),
-            });
+            for site in self.reference_locations(uri, &snapshot, renamed, true)? {
+                edits.entry(site.location.uri).or_default().push(TextEdit {
+                    range: site.location.range,
+                    new_text: new_text(site.shorthand_field.as_deref()),
+                });
+            }
         }
 
         if edits.is_empty() {
@@ -780,7 +790,7 @@ fn imported_package_completions(
             items.push(CompletionItem {
                 label: name.to_string(),
                 kind: Some(definition_to_completion_kind(definition)),
-                detail: Some(definition.ty.to_string()),
+                detail: Some(definition.ty.body.to_string()),
                 ..Default::default()
             });
         }
@@ -863,7 +873,7 @@ fn struct_literal_field_completions(
     snapshot: &AnalysisSnapshot,
 ) -> Option<Vec<CompletionItem>> {
     let (name, ty, assigned) = detect_struct_literal_field_context(file, offset)?;
-    let type_id = type_name(ty, snapshot)?;
+    let type_id = type_name(ty)?;
     let same_package = id_is_in_package(&type_id, &file.package_id);
     Some(get_struct_literal_completions(
         &type_id,
@@ -944,7 +954,7 @@ fn general_completions(
             items.push(CompletionItem {
                 label: name.to_string(),
                 kind: Some(definition_to_completion_kind(definition)),
-                detail: Some(definition.ty.to_string()),
+                detail: Some(definition.ty.body.to_string()),
                 ..Default::default()
             });
         }

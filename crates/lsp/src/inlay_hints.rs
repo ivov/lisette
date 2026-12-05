@@ -1,6 +1,6 @@
 use crate::protocol::{InlayHint, InlayHintKind, InlayHintLabel};
 use syntax::ast::{Annotation, Binding, Expression, Pattern, RestPattern, Span};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::patterns::get_pattern_element_type;
 use crate::position::LineIndex;
@@ -171,7 +171,7 @@ fn lambda_hints(
         && let Some(ret) = ty.get_function_ret()
         && !ret.is_unit()
         && !ret.is_variable()
-        && !ret.is_placeholder()
+        && !ret.is_uninferred()
         && !ret.is_error()
     {
         let at = leftmost_offset(body);
@@ -198,7 +198,7 @@ fn push_type_hint(
     line_index: &LineIndex,
     hints: &mut Vec<InlayHint>,
 ) {
-    if ty.is_variable() || ty.is_placeholder() || ty.is_error() {
+    if ty.is_variable() || ty.is_uninferred() || ty.is_error() {
         return;
     }
     if at >= range.0 && at < range.1 {
@@ -224,11 +224,9 @@ fn collect_parameter_hints(
     hints: &mut Vec<InlayHint>,
 ) {
     let callee_ty = callee.get_type();
-    let func = match &callee_ty {
-        Type::Forall { body, .. } => body.as_ref(),
-        other => other,
+    let TypeKind::Function(f) = callee_ty.kind() else {
+        return;
     };
-    let Type::Function(f) = func else { return };
 
     // Zipping against the parameters stops at the last one, so a trailing variadic labels
     // only its first argument.
@@ -237,7 +235,7 @@ fn collect_parameter_hints(
             continue;
         };
 
-        if let Expression::Identifier { value, .. } = arg.unwrap_parens()
+        if let Expression::Identifier { value, .. } = arg
             && value.as_str() == name.as_str()
         {
             continue;

@@ -4,9 +4,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use diagnostics::LocalSink;
 use semantics::AnalysisScope;
-use semantics::package_graph::kahn::topological_sort;
-use semantics::package_graph::{DependencyGraph, PackageGraphOptions, Roots, build_package_graph};
-use semantics::store::Store;
+use semantics::Store;
+use semantics::topological_sort;
+use semantics::{DependencyGraph, PackageGraphOptions, Roots, build_package_graph};
 
 use crate::_harness::filesystem::MockFileSystem;
 use std::collections::BTreeMap;
@@ -19,7 +19,9 @@ use syntax::program::DefinitionBody;
 use syntax::program::Visibility;
 use syntax::program::{Definition, strip_go_prefix};
 use syntax::types::Symbol;
-use syntax::types::Type;
+use syntax::types::TypeKind;
+use syntax::types::TypeList;
+use syntax::types::TypeScheme;
 
 const PROJECT_SCOPE: AnalysisScope = AnalysisScope::Project(PathBuf::new());
 const SCRIPT_SCOPE: AnalysisScope = AnalysisScope::Script {
@@ -44,7 +46,7 @@ fn graph_options<'a>(
     scope: &'a AnalysisScope,
 ) -> PackageGraphOptions<'a> {
     PackageGraphOptions {
-        loader: Some(loader),
+        loader,
         sink,
         scope,
         locator,
@@ -299,9 +301,9 @@ fn graph_cycle_carries_the_span_of_every_hop() {
 }
 
 /// Every way an importer can name something in a package the cycle dropped.
-fn analyze_importer_of_cycle(entry_source: &str) -> passes::Analysis {
-    use passes::analyze;
-    use semantics::loader::MemoryLoader;
+fn analyze_importer_of_cycle(entry_source: &str) -> semantics::Analysis {
+    use semantics::MemoryLoader;
+    use semantics::analyze;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -325,6 +327,7 @@ fn analyze_importer_of_cycle(entry_source: &str) -> passes::Analysis {
     );
 
     analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Project(tmp.path().to_path_buf()),
         loader: &fs,
@@ -342,7 +345,7 @@ fn analyze_importer_of_cycle(entry_source: &str) -> passes::Analysis {
     })
 }
 
-fn error_codes(analysis: &passes::Analysis) -> Vec<&str> {
+fn error_codes(analysis: &semantics::Analysis) -> Vec<&str> {
     analysis
         .errors()
         .iter()
@@ -451,8 +454,8 @@ fn cycle_keeps_the_unrelated_errors_of_an_importer() {
 /// An unregistered `go:` package would reach the shared stdlib cache empty.
 #[test]
 fn cycle_keeps_unregistered_go_modules_out_of_the_store() {
-    use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
+    use semantics::analyze;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -471,6 +474,7 @@ fn cycle_keeps_unregistered_go_modules_out_of_the_store() {
 
     let source = "import \"alpha\"\n\nfn main() {\n  let _ = alpha.f()\n}\n";
     let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Project(tmp.path().to_path_buf()),
         loader: &fs,
@@ -573,8 +577,8 @@ fn zero_primary_roots_begins_with_additional() {
 
 #[test]
 fn check_analyzes_orphan_and_surfaces_its_error() {
-    use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
+    use semantics::analyze;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -589,6 +593,7 @@ fn check_analyzes_orphan_and_surfaces_its_error() {
 
     let source = "import \"lib\"\n\nfn main() {\n  let _ = lib.f()\n}\n";
     let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Project(tmp.path().to_path_buf()),
         loader: &fs,
@@ -622,8 +627,8 @@ fn check_analyzes_orphan_and_surfaces_its_error() {
 
 #[test]
 fn typedef_file_in_project_package_is_rejected() {
-    use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
+    use semantics::analyze;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -634,6 +639,7 @@ fn typedef_file_in_project_package_is_rejected() {
 
     let source = "import \"decl\"\n\nfn main() {\n  let _ = decl.real()\n}\n";
     let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Project(tmp.path().to_path_buf()),
         loader: &fs,
@@ -658,10 +664,10 @@ fn typedef_file_in_project_package_is_rejected() {
 
 #[test]
 fn typedef_file_next_to_entry_file_is_rejected() {
-    use passes::analyze;
-    use semantics::loader::MemoryLoader;
-    use semantics::store::ENTRY_PACKAGE_ID;
+    use semantics::MemoryLoader;
+    use semantics::analyze;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
+    use syntax::ENTRY_PACKAGE_ID;
 
     let tmp = tempfile::tempdir().unwrap();
 
@@ -670,6 +676,7 @@ fn typedef_file_next_to_entry_file_is_rejected() {
 
     let source = "fn main() {}\n";
     let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: true,
         scope: AnalysisScope::Project(tmp.path().to_path_buf()),
         loader: &fs,
@@ -768,6 +775,224 @@ fn graph_import_of_entry_package_is_rejected() {
     );
 
     assert!(has_diagnostic_code(&sink, "resolve.cannot_import_entry"));
+}
+
+fn graph_sink(
+    fs: &MockFileSystem,
+    locator: &deps::TypedefLocator,
+    scope: &AnalysisScope,
+) -> LocalSink {
+    let mut store = Store::new();
+    let sink = LocalSink::new();
+    let _result = build_package_graph(
+        &mut store,
+        roots("main"),
+        graph_options(fs, &sink, locator, scope),
+    );
+    sink
+}
+
+fn remote_locator(module: &str, project_root: Option<&Path>) -> deps::TypedefLocator {
+    let mut go_deps = BTreeMap::new();
+    go_deps.insert(
+        module.to_string(),
+        deps::GoDependency::Remote {
+            version: "v1.0.0".to_string(),
+            via: None,
+        },
+    );
+    deps::TypedefLocator::new(
+        go_deps,
+        project_root.map(Path::to_path_buf),
+        stdlib::Target::host(),
+    )
+}
+
+#[test]
+fn graph_empty_go_import_path_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file("main", "main.lis", r#"import "go:""#);
+
+    let sink = graph_sink(&fs, &default_resolver(), &PROJECT_SCOPE);
+
+    assert!(has_diagnostic_code(&sink, "resolve.empty_import_path"));
+}
+
+#[test]
+fn graph_invalid_go_package_path_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file("main", "main.lis", r#"import "go:example.com/../a""#);
+
+    let sink = graph_sink(&fs, &default_resolver(), &PROJECT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.invalid_go_package_path"
+    ));
+}
+
+#[test]
+fn graph_dependency_table_in_project_file_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        "main",
+        "main.lis",
+        "// [dependencies.go]\n// \"example.com/lib\" = \"v1.0.0\"\n\nfn main() {}\n",
+    );
+
+    let sink = graph_sink(&fs, &default_resolver(), &PROJECT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.dependency_table_in_project"
+    ));
+}
+
+#[test]
+fn graph_second_dependency_table_in_script_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        "main",
+        "main.lis",
+        "// [dependencies.go]\n// \"example.com/a\" = \"v1.0.0\"\n\n// [dependencies.go]\n// \"example.com/b\" = \"v1.0.0\"\n\nfn main() {}\n",
+    );
+
+    let sink = graph_sink(&fs, &default_resolver(), &SCRIPT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.duplicate_dependency_table"
+    ));
+}
+
+#[test]
+fn graph_malformed_dependency_table_in_script_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        "main",
+        "main.lis",
+        "// [dependencies.go]\n// \"example.com/a\" = \n\nfn main() {}\n",
+    );
+
+    let sink = graph_sink(&fs, &default_resolver(), &SCRIPT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.invalid_dependency_table"
+    ));
+}
+
+#[test]
+fn graph_project_import_of_external_tests_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file("main", "main.lis", "import \"tests\"\n\nfn main() {}\n");
+    fs.add_file("tests", "math.test.lis", "#[test]\nfn t() {}\n");
+
+    let sink = graph_sink(&fs, &default_resolver(), &PROJECT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.cannot_import_external_tests"
+    ));
+}
+
+#[test]
+fn graph_non_test_file_under_external_tests_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file("main", "main.lis", "fn main() {}\n");
+    fs.add_file("tests", "helper.lis", "pub fn shared() {}\n");
+    let mut store = Store::new();
+    let sink = LocalSink::new();
+    let _result = build_package_graph(
+        &mut store,
+        Roots {
+            primary: vec!["main".into()],
+            additional: vec!["tests".into()],
+        },
+        graph_options(&fs, &sink, &default_resolver(), &PROJECT_SCOPE),
+    );
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.non_test_file_under_tests"
+    ));
+}
+
+#[test]
+fn graph_internal_package_of_declared_module_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        "main",
+        "main.lis",
+        r#"import "go:example.com/lib/internal/core""#,
+    );
+
+    let sink = graph_sink(
+        &fs,
+        &remote_locator("example.com/lib", None),
+        &PROJECT_SCOPE,
+    );
+
+    assert!(has_diagnostic_code(&sink, "resolve.internal_go_package"));
+}
+
+#[test]
+fn graph_stdlib_package_missing_on_target_is_rejected() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file("main", "main.lis", r#"import "go:log/syslog""#);
+    let locator = deps::TypedefLocator::new(
+        BTreeMap::new(),
+        None,
+        stdlib::Target::new("windows", "amd64"),
+    );
+
+    let sink = graph_sink(&fs, &locator, &PROJECT_SCOPE);
+
+    assert!(has_diagnostic_code(
+        &sink,
+        "resolve.go_stdlib_unavailable_on_target"
+    ));
+}
+
+#[test]
+fn script_go_dependency_of_declared_module_is_undeclared() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache_dir = host_module_cache_dir(tmp.path(), "example.com/lib@v1.0.0");
+    fs::create_dir_all(&cache_dir).unwrap();
+    fs::write(
+        cache_dir.join("lib.d.lis"),
+        "import \"go:example.com/other\"\n\npub fn Make() -> other.Thing\n",
+    )
+    .unwrap();
+    let fs = MockFileSystem::new();
+    let source = "import \"go:example.com/lib\"\n\nfn main() {\n  let _ = lib.Make()\n}\n";
+
+    let output = semantics::analyze(semantics::AnalyzeInput {
+        cancellation: Default::default(),
+        load_siblings: false,
+        scope: SCRIPT_SCOPE,
+        loader: &fs,
+        entry: Some(semantics::EntryFile::new(
+            source.to_string(),
+            "main.lis".to_string(),
+            "main.lis".to_string(),
+        )),
+        compile_phase: semantics::CompilePhase::Check,
+        project_kind: semantics::ProjectKind::Binary,
+        locator: &remote_locator("example.com/lib", Some(tmp.path())),
+        go_module: "",
+        disable_cache: true,
+        recover_target: semantics::RecoverTarget::None,
+    });
+
+    assert!(
+        output
+            .errors()
+            .iter()
+            .any(|e| e.code_str() == Some("resolve.script_transitive_go_dependency")),
+        "{:?}",
+        output.errors()
+    );
 }
 
 #[test]
@@ -876,11 +1101,14 @@ fn store_get_definition_domain_style_go_package() {
         Symbol::from_raw("go:github.com/gorilla/mux.Router"),
         Definition {
             visibility: Visibility::Public,
-            ty: Type::Nominal {
-                id: Symbol::from_raw("go:github.com/gorilla/mux.Router"),
-                params: vec![],
-                writable: false,
-            },
+            ty: TypeScheme::mono(
+                TypeKind::Nominal {
+                    id: Symbol::from_raw("go:github.com/gorilla/mux.Router"),
+                    params: TypeList::new(),
+                    writable: false,
+                }
+                .into(),
+            ),
             name_span: Some(Span::dummy()),
             doc: None,
             body: DefinitionBody::Struct {
@@ -1019,8 +1247,8 @@ fn resolver_root_vs_subpackage_typedef_lookup() {
 
 #[test]
 fn typedef_import_error_leads_with_user_import() {
-    use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
+    use semantics::analyze;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -1051,6 +1279,7 @@ fn typedef_import_error_leads_with_user_import() {
         "import \"go:github.com/gorilla/mux\"\n\nfn main() {\n    let _ = mux.new_router()\n}\n";
     let no_loader = MemoryLoader::new();
     let result = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Directory,
         loader: &no_loader,
@@ -1088,14 +1317,15 @@ fn typedef_import_error_leads_with_user_import() {
 
 #[test]
 fn failed_import_with_unknown_package_name_reports_only_the_import() {
-    use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
+    use semantics::analyze;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let resolver = deps::TypedefLocator::new(BTreeMap::new(), None, stdlib::Target::host());
     let source = "import \"go:gopkg.in/yaml.v3\"\n\nfn main() {\n    let _ = yaml.Marshal(1)\n}\n\nfn take(node: yaml.Node) {}\n";
     let no_loader = MemoryLoader::new();
     let result = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Directory,
         loader: &no_loader,
@@ -1125,8 +1355,8 @@ fn failed_import_with_unknown_package_name_reports_only_the_import() {
 /// qualified name, which broke on `go:github.com/gorilla/mux.Router`.
 #[test]
 fn third_party_go_struct_impl_methods_registered() {
-    use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
+    use semantics::analyze;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -1165,6 +1395,7 @@ fn main() {
     let no_loader = MemoryLoader::new();
 
     let result = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Directory,
         loader: &no_loader,
@@ -1215,8 +1446,8 @@ fn main() {
 /// the resolver on subsequent runs.
 #[test]
 fn stdlib_cache_save_load_excludes_third_party() {
-    use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
+    use semantics::analyze;
     use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -1251,6 +1482,7 @@ fn main() {
     let no_loader = MemoryLoader::new();
 
     let result1 = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Directory,
         loader: &no_loader,
@@ -1274,6 +1506,7 @@ fn main() {
     );
 
     let result2 = analyze(AnalyzeInput {
+        cancellation: Default::default(),
         load_siblings: false,
         scope: AnalysisScope::Directory,
         loader: &no_loader,
@@ -1299,8 +1532,8 @@ fn main() {
 
 #[test]
 fn analysis_retains_transitive_dependencies_on_package_cache_hits() {
-    use passes::analyze;
-    use semantics::loader::MemoryLoader;
+    use semantics::MemoryLoader;
+    use semantics::analyze;
     use semantics::{AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
 
     let root = tempfile::tempdir().unwrap();
@@ -1314,6 +1547,7 @@ fn analysis_retains_transitive_dependencies_on_package_cache_hits() {
     );
     let analyze_source = |source: &str| {
         analyze(AnalyzeInput {
+            cancellation: Default::default(),
             load_siblings: false,
             scope: AnalysisScope::Project(root.path().to_path_buf()),
             loader: &loader,
@@ -1369,4 +1603,86 @@ fn kahn_reports_cycle_when_two_imported_packages_are_missing() {
     let (_, cycles) = topological_sort(&DependencyGraph::from(edges));
 
     assert_eq!(cycles.len(), 1);
+}
+
+fn reports_missing_gorilla_mux_typedef(files: &[(&str, &str)]) -> bool {
+    let mut fs = MockFileSystem::new();
+    for (name, source) in files {
+        fs.add_file("main", name, source);
+    }
+    let mut go_deps = BTreeMap::new();
+    go_deps.insert(
+        "github.com/gorilla/mux".to_string(),
+        deps::GoDependency::Remote {
+            version: "v1.8.0".to_string(),
+            via: None,
+        },
+    );
+    let resolver = deps::TypedefLocator::new(go_deps, None, stdlib::Target::host());
+    let sink = LocalSink::new();
+    let _result = build_package_graph(
+        &mut Store::new(),
+        roots("main"),
+        graph_options(&fs, &sink, &resolver, &PROJECT_SCOPE),
+    );
+    has_diagnostic_code(&sink, "resolve.missing_go_typedef")
+}
+
+#[test]
+fn blank_go_import_needs_only_the_module_declaration() {
+    assert!(!reports_missing_gorilla_mux_typedef(&[(
+        "main.lis",
+        "import _ \"go:github.com/gorilla/mux\"\n",
+    )]));
+}
+
+#[test]
+fn referenced_go_import_needs_its_typedef_whatever_the_file_order() {
+    let blank = "import _ \"go:github.com/gorilla/mux\"\n";
+    let referenced = "import \"go:github.com/gorilla/mux\"\n";
+    for files in [
+        [("a.lis", blank), ("b.lis", referenced)],
+        [("a.lis", referenced), ("b.lis", blank)],
+    ] {
+        assert!(reports_missing_gorilla_mux_typedef(&files), "{files:?}");
+    }
+}
+
+#[test]
+fn go_package_referenced_by_any_importer_is_declared() {
+    use semantics::analyze;
+    use semantics::{AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
+
+    for (entry, helper) in [
+        (
+            "import _ \"go:strings\"\nimport \"helper\"\n\nfn main() {\n  let _ = helper.shout(\"a\")\n}\n",
+            "import \"go:strings\"\npub fn shout(s: string) -> string { strings.ToUpper(s) }\n",
+        ),
+        (
+            "import \"go:strings\"\nimport \"helper\"\n\nfn main() {\n  let _ = helper.shout(strings.ToLower(\"B\"))\n}\n",
+            "import _ \"go:strings\"\npub fn shout(s: string) -> string { s }\n",
+        ),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let mut loader = MockFileSystem::new();
+        loader.add_file("helper", "helper.lis", helper);
+        let analysis = analyze(AnalyzeInput {
+            cancellation: Default::default(),
+            load_siblings: false,
+            scope: AnalysisScope::Project(root.path().to_path_buf()),
+            loader: &loader,
+            entry: Some(EntryFile::new(
+                entry.to_string(),
+                "main.lis".into(),
+                "main.lis".into(),
+            )),
+            compile_phase: CompilePhase::Check,
+            project_kind: ProjectKind::Binary,
+            locator: &deps::TypedefLocator::default(),
+            go_module: "",
+            disable_cache: true,
+            recover_target: RecoverTarget::None,
+        });
+        assert!(analysis.errors().is_empty(), "{:?}", analysis.errors());
+    }
 }

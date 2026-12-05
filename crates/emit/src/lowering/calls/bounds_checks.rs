@@ -75,7 +75,7 @@ impl Planner<'_> {
             values: [mut receiver, index],
             ..
         } = self.sequence_value_array([receiver, index], CaptureBoundary::SiblingSequence, "arg");
-        if self.facts.is_reference(&source.get_type()) {
+        if source.get_type().is_ref() {
             receiver = GoExpression::dereference(receiver);
         }
         (setup, BoundsCheckedIndex { receiver, index })
