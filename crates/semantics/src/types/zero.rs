@@ -6,7 +6,7 @@ use syntax::program::Definition;
 use syntax::program::DefinitionBody;
 use syntax::program::{AliasKind, is_go_import};
 use syntax::types::{
-    CompoundKind, SimpleKind, SubstitutionMap, Symbol, Type, TypeKind,
+    CompoundKind, SimpleKind, SubstitutionMap, Symbol, Type, TypeKind, TypeScheme,
     build_named_substitution_map, substitute,
 };
 use syntax::walk::{Visit, Walk};
@@ -193,7 +193,6 @@ impl ZeroWalk<'_> {
                 }
                 self.walk_nominal(id, params, ty)
             }
-            TypeKind::Forall { body, .. } => self.walk(body),
             TypeKind::Parameter(name) if self.parameter_is_zeroable(name) => Ok(()),
             TypeKind::Parameter(_) => Err(NoZero {
                 chain: vec![],
@@ -373,11 +372,9 @@ pub(crate) fn is_hidden_embed_field(field: &StructFieldDefinition) -> bool {
     field.is_embedded() && !field.visibility.is_public()
 }
 
-pub(crate) fn build_substitution(def_ty: &Type, params: &[Type]) -> SubstitutionMap {
-    if let TypeKind::Forall { vars, .. } = def_ty.kind()
-        && vars.len() == params.len()
-    {
-        return build_named_substitution_map(vars, params);
+pub(crate) fn build_substitution(def_ty: &TypeScheme, params: &[Type]) -> SubstitutionMap {
+    if def_ty.is_generic() && def_ty.vars.len() == params.len() {
+        return build_named_substitution_map(&def_ty.vars, params);
     }
     SubstitutionMap::default()
 }

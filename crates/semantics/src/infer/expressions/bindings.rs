@@ -94,6 +94,7 @@ impl InferCtx<'_> {
             ty
         } else {
             self.lookup_type(store, &identifier)
+                .map(|scheme| scheme.body)
                 .unwrap_or_else(|| self.new_type_var())
         };
 

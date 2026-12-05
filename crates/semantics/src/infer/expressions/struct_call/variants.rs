@@ -33,7 +33,7 @@ impl InferCtx<'_> {
         };
         let via_alias = alias_generics.is_empty();
         let alias_ty = alias_ty.clone();
-        let TypeKind::Nominal { id: enum_id, .. } = alias_ty.unwrap_forall().kind() else {
+        let TypeKind::Nominal { id: enum_id, .. } = alias_ty.body.kind() else {
             return None;
         };
         let variant = store.variant_of(enum_id, variant_name)?;

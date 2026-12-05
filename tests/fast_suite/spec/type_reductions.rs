@@ -39,7 +39,7 @@ fn named(result: &InferenceResult, name: &str) -> Type {
         .definitions
         .iter()
         .find(|(id, _)| id.ends_with(&suffix))
-        .map(|(_, definition)| definition.ty.clone())
+        .map(|(_, definition)| definition.ty.body.clone())
         .unwrap_or_else(|| panic!("the program defines {name}"))
 }
 

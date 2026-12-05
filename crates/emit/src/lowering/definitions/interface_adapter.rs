@@ -647,7 +647,7 @@ impl PlannerQueries<'_, '_> {
         checked: &CheckedMethod,
     ) -> Option<AdapterMethod> {
         let implementation_name = &checked.selected_name;
-        let function = checked.declared_signature.as_function_type()?;
+        let function = checked.declared_signature.body.as_function_type()?;
         let instantiated = checked.instantiated_declared_signature.as_function_type()?;
         let (_, parameters) = instantiated.params.split_first()?;
         let param_types: Vec<Type> = parameters.iter().map(|param| param.ty.clone()).collect();
@@ -662,7 +662,7 @@ impl PlannerQueries<'_, '_> {
             }),
             requirement: source_requirement,
             return_type: source_requirement
-                .and_then(|source| source.method.ty.as_function_type())
+                .and_then(|source| source.method.ty.body.as_function_type())
                 .map_or(&function.return_type, |source| &source.return_type),
         };
         let user_abi = self.adapter_source_abi(
@@ -757,7 +757,7 @@ impl PlannerQueries<'_, '_> {
         return_type: &Type,
         fallback: ResultFallback<'_>,
     ) -> Option<FunctionLayout> {
-        let interface_return = &requirement.method.ty.as_function_type()?.return_type;
+        let interface_return = &requirement.method.ty.body.as_function_type()?.return_type;
         let go_method =
             is_go_import(&requirement.declaring_interface).then(|| requirement_callee(requirement));
         let interface_abi = if go_method.is_some() {

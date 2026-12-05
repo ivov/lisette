@@ -1,6 +1,6 @@
 use crate::declare::Declarer;
 use syntax::program::{Definition, DefinitionBody, Visibility};
-use syntax::types::{CompoundKind, Symbol, Type};
+use syntax::types::{CompoundKind, Symbol, Type, TypeScheme};
 
 use crate::model::store::Store;
 use crate::task::state::{DerivedAttribute, DerivedAttributeContext, DerivedAttributeTarget};
@@ -68,7 +68,10 @@ impl Declarer<'_> {
             return;
         }
 
-        let Some(enum_ty) = store.get_type(qualified.as_str()).cloned() else {
+        let Some(enum_ty) = store
+            .get_type(qualified.as_str())
+            .map(|scheme| scheme.body.clone())
+        else {
             return;
         };
 
@@ -82,7 +85,7 @@ impl Declarer<'_> {
             variants_key,
             Definition {
                 visibility,
-                ty: fn_ty,
+                ty: TypeScheme::mono(fn_ty),
                 name_span: Some(*name_span),
                 doc: None,
                 body: DefinitionBody::Value {

@@ -4,7 +4,7 @@ use std::mem;
 use std::sync::Arc;
 use syntax::ast::{BindingId, Span};
 use syntax::collections::FlatMap;
-use syntax::types::Type;
+use syntax::types::{Type, TypeScheme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TryCarrier {
@@ -88,7 +88,7 @@ enum ScopedValueKind {
 
 #[derive(Debug, Clone)]
 struct ScopedValue {
-    ty: Type,
+    ty: TypeScheme,
     kind: ScopedValueKind,
 }
 
@@ -170,7 +170,7 @@ impl Scope {
         }
     }
 
-    pub(crate) fn insert_value(&mut self, name: String, ty: Type) {
+    pub(crate) fn insert_value(&mut self, name: String, ty: TypeScheme) {
         self.values.insert(
             name,
             ScopedValue {
@@ -180,7 +180,7 @@ impl Scope {
         );
     }
 
-    pub(crate) fn insert_value_if_absent(&mut self, name: String, ty: Type) {
+    pub(crate) fn insert_value_if_absent(&mut self, name: String, ty: TypeScheme) {
         self.values.insert_if_absent(
             name,
             ScopedValue {
@@ -194,7 +194,7 @@ impl Scope {
         self.values.insert(
             name,
             ScopedValue {
-                ty,
+                ty: TypeScheme::mono(ty),
                 kind: ScopedValueKind::Binding { id, mutable },
             },
         );
@@ -204,7 +204,7 @@ impl Scope {
         self.values.insert(
             name,
             ScopedValue {
-                ty,
+                ty: TypeScheme::mono(ty),
                 kind: ScopedValueKind::Const {
                     id,
                     initialized: false,
@@ -269,7 +269,7 @@ impl Scopes {
         self.stack.pop();
     }
 
-    pub(crate) fn lookup_value(&self, name: &str) -> Option<&Type> {
+    pub(crate) fn lookup_value(&self, name: &str) -> Option<&TypeScheme> {
         self.lookup_scoped_value(name).map(|value| &value.ty)
     }
 
@@ -292,7 +292,7 @@ impl Scopes {
                 ScopedValueKind::Binding { id, .. } | ScopedValueKind::Const { id, .. }
                     if id == binding =>
                 {
-                    Some(&value.ty)
+                    Some(&value.ty.body)
                 }
                 _ => None,
             })

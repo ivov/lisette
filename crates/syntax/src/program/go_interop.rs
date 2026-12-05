@@ -68,7 +68,7 @@ pub fn go_return_contract<'a>(
     hints: &[GoHint],
     lookup: impl Fn(&str) -> Option<&'a Definition>,
 ) -> GoReturnContract {
-    let ty = &ty.unwrap_forall().without_spelling();
+    let ty = &ty.without_spelling();
     if ty.is_partial() {
         return GoReturnContract::Partial;
     }
@@ -113,7 +113,7 @@ pub fn go_return_form<'a>(
     return_ty: &Type,
     lookup: impl Fn(&str) -> Option<&'a Definition>,
 ) -> GoReturnForm {
-    let peeled = return_ty.unwrap_forall().without_spelling();
+    let peeled = return_ty.without_spelling();
     let err_is_nilable = || {
         let err = peeled.err_type();
         err.is_prelude_error() || types::is_nilable_go_type(&err, &lookup)
@@ -149,7 +149,6 @@ impl GoInteropContract {
         lookup: impl Fn(&str) -> Option<&'a Definition>,
     ) -> GoReturnContract {
         self.declared
-            .unwrap_forall()
             .get_function_ret()
             .map_or(GoReturnContract::Value, |ty| {
                 go_return_contract(ty, &self.hints, lookup)
@@ -160,7 +159,7 @@ impl GoInteropContract {
         implementation_return: &Type,
         lookup: impl Fn(&str) -> Option<&'a Definition>,
     ) -> bool {
-        let Some(required) = self.instantiated.unwrap_forall().get_function_ret() else {
+        let Some(required) = self.instantiated.get_function_ret() else {
             return false;
         };
         required.is_option()
@@ -239,7 +238,7 @@ pub fn go_boundary_converts_container<'a>(
         origin: SlotOrigin,
         lookup: &impl Fn(&str) -> Option<&'a Definition>,
     ) -> bool {
-        let ty = ty.unwrap_forall().without_spelling();
+        let ty = ty.without_spelling();
         if ty.is_option() {
             return go_option_representation(&ty, origin, lookup) != GoOptionRepresentation::Tagged;
         }

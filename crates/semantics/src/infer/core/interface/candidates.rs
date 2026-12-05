@@ -6,10 +6,10 @@ use syntax::ast::Span;
 use syntax::go_names;
 use syntax::go_names::ConformanceCandidate;
 use syntax::program::{InterfaceRequirement, PRELUDE_PACKAGE_ID, is_go_import};
-use syntax::types::{Type, TypeKind};
+use syntax::types::{Type, TypeKind, TypeScheme};
 
 pub(super) enum SelectedMethod {
-    Found(syntax::EcoString, Type),
+    Found(syntax::EcoString, TypeScheme),
     UfcsOnly,
     Missing,
 }

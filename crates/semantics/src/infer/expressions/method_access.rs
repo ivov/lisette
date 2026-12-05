@@ -8,8 +8,8 @@ use syntax::program::{
     MethodName, PRELUDE_PACKAGE_ID, ReceiverCoercion, interface_requirements, method_lookup_key,
 };
 use syntax::types::{
-    FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, parameter_grants_write, substitute,
-    unqualified_name,
+    FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, TypeScheme, parameter_grants_write,
+    substitute, unqualified_name,
 };
 
 use crate::infer::core::context::InferCtx;
@@ -218,7 +218,7 @@ impl InferCtx<'_> {
     fn resolve_and_check_instance_method(
         &mut self,
         deref_ty: &Type,
-        method_ty: &Type,
+        method_ty: &TypeScheme,
         args: &DotAccess,
         resolved_definition: Option<MethodName>,
     ) -> Option<MethodName> {
@@ -253,8 +253,8 @@ impl InferCtx<'_> {
                     if self.store.is_ufcs_method(id.as_str(), args.member_name))
                 || matches!(deref_ty.clone().into_kind(), TypeKind::Nominal { id, .. }
                     if self.store.is_ufcs_method(id.as_str(), args.member_name))
-                || matches!(method_ty.kind(), TypeKind::Forall { vars, .. }
-                    if vars.len() > self.get_receiver_generics_count(deref_ty)))
+                || (method_ty.is_generic()
+                    && method_ty.vars.len() > self.get_receiver_generics_count(deref_ty)))
         {
             self.sink
                 .push(diagnostics::infer::taking_value_of_ufcs_method(*args.span));

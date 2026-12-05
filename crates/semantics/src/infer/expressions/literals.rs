@@ -171,7 +171,7 @@ impl InferCtx<'_> {
             && self
                 .scopes
                 .lookup_value(name)
-                .is_some_and(|ty| self.store.is_interpolatable(&ty.resolve_in(&self.env)))
+                .is_some_and(|ty| self.store.is_interpolatable(&ty.body.resolve_in(&self.env)))
     }
 
     pub(super) fn infer_unit(&mut self, ty: Type, span: Span, expected_ty: &Type) -> Expression {

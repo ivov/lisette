@@ -38,7 +38,7 @@ impl GoAbiCatalog {
             catalog.register_callable(
                 definitions,
                 CalleeName::Definition(qualified_name.clone()),
-                &definition.ty,
+                &definition.ty.body,
                 definition.go_hints(),
             );
             if let Some(methods) = definition.methods() {
@@ -49,7 +49,7 @@ impl GoAbiCatalog {
                             qualified_name.clone(),
                             &method.source_name,
                         )),
-                        &method.ty,
+                        &method.ty.body,
                         &method.go_hints,
                     );
                 }
@@ -103,7 +103,7 @@ impl GoAbiCatalog {
         ty: &Type,
         go_hints: &[GoHint],
     ) {
-        let TypeKind::Function(function) = ty.unwrap_forall().kind() else {
+        let TypeKind::Function(function) = ty.kind() else {
             return;
         };
         let parameters = function
@@ -160,14 +160,14 @@ impl GoAbiCatalog {
             return;
         };
 
-        if matches!(definition.ty.unwrap_forall().kind(), TypeKind::Function(_)) {
+        if matches!(definition.ty.body.kind(), TypeKind::Function(_)) {
             return;
         }
         self.variables.insert(
             qualified_name.to_string(),
             GoSlotDescriptor {
-                origin: SlotOrigin::of_go_declaration(SlotOrigin::GoField, &definition.ty),
-                declared_type: definition.ty.clone(),
+                origin: SlotOrigin::of_go_declaration(SlotOrigin::GoField, &definition.ty.body),
+                declared_type: definition.ty.body.clone(),
             },
         );
     }

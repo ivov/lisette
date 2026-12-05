@@ -134,7 +134,7 @@ pub(crate) fn get_pattern_element_type(
 }
 
 fn pattern_type_args(ty: &Type) -> Vec<Type> {
-    match ty.unwrap_forall().kind() {
+    match ty.kind() {
         TypeKind::Nominal { params, .. } => params.to_vec(),
         _ => vec![],
     }

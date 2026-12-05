@@ -8,7 +8,7 @@ use syntax::ast::{EnumFieldDefinition, EnumVariant, Expression, Generic, Span, V
 use syntax::go_names;
 use syntax::go_names::EnumFieldShape;
 use syntax::program::{Definition, DefinitionBody, Methods, PRELUDE_PACKAGE_ID, ValueKind};
-use syntax::types::{Type, TypeKind};
+use syntax::types::{Type, TypeKind, TypeScheme};
 
 struct EnumFieldSlot<'a> {
     variant_name: &'a str,
@@ -345,7 +345,7 @@ impl Declarer<'_> {
         &mut self,
         variant: &EnumVariant,
         enum_name: &str,
-        enum_ty: &Type,
+        enum_ty: &TypeScheme,
         generics: &[Generic],
         enum_grants_write: bool,
     ) {

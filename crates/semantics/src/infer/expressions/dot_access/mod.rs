@@ -6,7 +6,7 @@ use syntax::program::{
     Definition, DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PACKAGE_ID,
     is_go_import,
 };
-use syntax::types::{Symbol, Type, TypeKind};
+use syntax::types::{Symbol, Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::InferCtx;
 use crate::types::promotion::{self, SelectorResolution};
@@ -210,7 +210,7 @@ impl<'a> InferCtx<'a> {
         if !self.is_callee_context()
             && matches!(
                 expression.get_type().resolve_in(&self.env).into_kind(),
-                TypeKind::Function(_) | TypeKind::Forall { .. }
+                TypeKind::Function(_)
             )
             && NativeTypeKind::from_type(&args.expression_ty.receiver_shape()).is_some()
         {
@@ -372,7 +372,7 @@ impl<'a> InferCtx<'a> {
                 .is_some_and(|method| method.visibility.is_public())
     }
 
-    pub(super) fn type_named_as_base(&self, definition: &Definition) -> Option<Type> {
+    pub(super) fn type_named_as_base(&self, definition: &Definition) -> Option<TypeScheme> {
         (self.is_dot_access_base() && definition.is_type_definition())
             .then(|| definition.ty.clone())
     }

@@ -1,11 +1,13 @@
 use crate::declare::types::embeds::embed_field_visibility;
-use crate::declare::{Declarer, PredeclaredPackage, forall_over_generics};
+use crate::declare::{Declarer, PredeclaredPackage, scheme_over_generics};
 use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{Annotation, Expression, Generic, Span, StructFieldDefinition, StructFields};
 use syntax::containment::{EnumPayloads, definition_contains_by_value, newtype_contains_itself};
 use syntax::program::{AliasKind, Definition, DefinitionBody, PRELUDE_PACKAGE_ID, is_go_import};
-use syntax::types::{CompoundKind, ErrorReported, SimpleKind, Spelling, Symbol, Type, TypeKind};
+use syntax::types::{
+    CompoundKind, ErrorReported, SimpleKind, Spelling, Symbol, Type, TypeKind, TypeScheme,
+};
 
 use crate::model::store::Store;
 
@@ -271,7 +273,7 @@ impl Declarer<'_> {
             let visibility = self.placeholder_visibility(&*store, &qualified_name);
 
             let alias_ty = if name == "Never" && generics.is_empty() {
-                Type::never()
+                TypeScheme::mono(Type::never())
             } else {
                 let in_prelude = self.cursor.package_id() == PRELUDE_PACKAGE_ID;
                 canonical_type(name, &qualified_name, &generics, in_prelude)
@@ -307,7 +309,7 @@ impl Declarer<'_> {
             None => self.convert_alias_target_to_type(&*store, annotation, span),
         };
 
-        let alias_ty = forall_over_generics(
+        let alias_ty = scheme_over_generics(
             &generics,
             Type::spelled(
                 body_ty.kind().clone(),
@@ -427,7 +429,7 @@ pub(in crate::declare) fn canonical_type(
     qualified_name: &Symbol,
     generics: &[Generic],
     in_prelude: bool,
-) -> Type {
+) -> TypeScheme {
     let canonical_ty = if in_prelude && let Some(simple) = SimpleKind::from_name(name) {
         Type::simple(simple)
     } else if in_prelude && let Some(compound) = CompoundKind::from_name(name) {
@@ -441,7 +443,7 @@ pub(in crate::declare) fn canonical_type(
         alias_reference(qualified_name, generics)
     };
 
-    forall_over_generics(generics, canonical_ty)
+    scheme_over_generics(generics, canonical_ty)
 }
 
 fn alias_reference(qualified_name: &Symbol, generics: &[Generic]) -> Type {

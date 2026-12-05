@@ -7,7 +7,8 @@ use ecow::EcoString;
 use std::sync::Arc;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span};
 use syntax::types::{
-    Bound, CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, substitute,
+    Bound, CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, TypeScheme,
+    substitute,
 };
 
 pub(super) struct CallSignature {
@@ -39,12 +40,9 @@ fn receiver_inferred_prefix_count(body: &Type, vars: &[EcoString]) -> usize {
 impl InferCtx<'_> {
     pub(super) fn type_param_names_of(&self, expression: &Expression) -> Vec<String> {
         if let Expression::Identifier { value, .. } = expression.unwrap_parens()
-            && let Some(ty) = self.scopes.lookup_value(value)
+            && let Some(scheme) = self.scopes.lookup_value(value)
         {
-            return match ty.kind() {
-                TypeKind::Forall { vars, .. } => vars.iter().map(|s| s.to_string()).collect(),
-                _ => vec![],
-            };
+            return scheme.vars.iter().map(|s| s.to_string()).collect();
         }
         vec![]
     }
@@ -53,20 +51,20 @@ impl InferCtx<'_> {
         &self,
         expression: &Expression,
         type_args: &[Annotation],
-    ) -> Type {
+    ) -> TypeScheme {
         if type_args.is_empty() {
-            return expression.get_type();
+            return TypeScheme::mono(expression.get_type());
         }
         self.declared_callee_type(expression)
     }
 
-    pub(super) fn declared_callee_type(&self, expression: &Expression) -> Type {
+    pub(super) fn declared_callee_type(&self, expression: &Expression) -> TypeScheme {
         let store = self.store;
         let expression = expression.unwrap_parens();
         match expression {
             Expression::Identifier { value, .. } => self
                 .lookup_type(store, value)
-                .unwrap_or_else(|| expression.get_type()),
+                .unwrap_or_else(|| TypeScheme::mono(expression.get_type())),
             Expression::DotAccess {
                 expression: receiver,
                 member,
@@ -94,51 +92,45 @@ impl InferCtx<'_> {
                     }
                 }
 
-                expression.get_type()
+                TypeScheme::mono(expression.get_type())
             }
-            _ => expression.get_type(),
+            _ => TypeScheme::mono(expression.get_type()),
         }
     }
 
     pub(super) fn is_generic_callee(&self, expression: &Expression) -> bool {
-        matches!(
-            self.declared_callee_type(expression).into_kind(),
-            TypeKind::Forall { .. }
-        )
+        self.declared_callee_type(expression).is_generic()
     }
 
     pub(super) fn instantiate_callee_type(
         &mut self,
-        forall_ty: &Type,
+        scheme: &TypeScheme,
         type_args: &[Annotation],
         callee_expression: &Expression,
         span: &Span,
     ) -> (Type, CallTypeArguments) {
         let callee_expression = callee_expression.unwrap_parens();
         let store = self.store;
-        let TypeKind::Forall { vars, body } = forall_ty.kind() else {
-            if !type_args.is_empty() && !forall_ty.resolve_in(&self.env).is_error() {
+        if !scheme.is_generic() {
+            if !type_args.is_empty() && !scheme.body.resolve_in(&self.env).is_error() {
                 self.sink.push(diagnostics::infer::type_args_on_non_generic(
                     type_args.len(),
                     *span,
                 ));
             }
-            let (instantiated, _) = self.instantiate(forall_ty);
-            return (
-                instantiated.resolve_in(&self.env),
-                CallTypeArguments::none(),
-            );
-        };
+            return (scheme.body.resolve_in(&self.env), CallTypeArguments::none());
+        }
+        let TypeScheme { vars, body } = scheme;
 
         if type_args.is_empty() {
-            let (instantiated, _) = self.instantiate(forall_ty);
+            let (instantiated, _) = self.instantiate(scheme);
             return (
                 instantiated.resolve_in(&self.env),
                 CallTypeArguments::none(),
             );
         }
 
-        let declared_param_count = match body.as_ref().kind() {
+        let declared_param_count = match body.kind() {
             TypeKind::Function(f) => f.params.len(),
             _ => 0,
         };
@@ -355,7 +347,7 @@ impl InferCtx<'_> {
                 .find(|arg| arg.get_type().resolve_in(&self.env) == resolved_ty)
                 .map(|arg| arg.get_span())
                 .unwrap_or_else(|| *fallback_span);
-            let parameter_hint = signature.as_function_type().and_then(|function| {
+            let parameter_hint = signature.body.as_function_type().and_then(|function| {
                 function.params.iter().find_map(|parameter| {
                     let ty = &parameter.ty;
                     matches!(

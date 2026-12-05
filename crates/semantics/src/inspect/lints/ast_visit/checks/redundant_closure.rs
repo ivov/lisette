@@ -81,10 +81,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 }
 
 fn signatures_match(store: &Store, lambda_ty: &Type, callee_ty: &Type) -> bool {
-    let (lambda_positions, callee_positions) = (
-        lambda_ty.unwrap_forall().children(),
-        callee_ty.unwrap_forall().children(),
-    );
+    let (lambda_positions, callee_positions) = (lambda_ty.children(), callee_ty.children());
 
     lambda_positions.len() == callee_positions.len()
         && lambda_positions

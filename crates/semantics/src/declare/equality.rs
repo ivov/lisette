@@ -1,7 +1,7 @@
 use syntax::EcoString;
 use syntax::ast::{EnumVariant, Generic, Span, StructFields, VariantFields};
 use syntax::program::{DefinitionBody, EqualityRecipe};
-use syntax::types::{FunctionParameter, Symbol, Type, TypeKind};
+use syntax::types::{FunctionParameter, Symbol, Type, TypeKind, TypeScheme};
 
 use crate::declare::{
     Declarer, insert_synthesized_method, resolved_generic_bounds, wrap_with_impl_generics,
@@ -124,7 +124,11 @@ impl Declarer<'_> {
                     Box::new(Type::bool()),
                 );
 
-                wrap_with_impl_generics(&fn_ty, generics, &resolved_generic_bounds(generics))
+                wrap_with_impl_generics(
+                    TypeScheme::mono(fn_ty),
+                    generics,
+                    &resolved_generic_bounds(generics),
+                )
             },
         );
         Some(qualified)
@@ -307,7 +311,7 @@ fn classify_equals_method(store: &Store, qualified: &Symbol) -> EqualsMethodKind
         .is_some()
     {
         EqualsMethodKind::CoversEveryInstantiation
-    } else if method_ty.ty.is_equals_signature(|ty| ty.clone()) {
+    } else if method_ty.ty.body.is_equals_signature(|ty| ty.clone()) {
         EqualsMethodKind::Specialized
     } else {
         EqualsMethodKind::Conflict

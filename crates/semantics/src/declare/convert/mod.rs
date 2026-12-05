@@ -7,7 +7,7 @@ use syntax::ast::{Annotation, Span, VariantFields};
 use syntax::display::annotation_to_string;
 use syntax::program::{AliasKind, DefinitionBody};
 use syntax::types::{
-    CompoundKind, ErrorReported, FunctionParameter, SELF_TYPE_NAME, Type, TypeKind,
+    CompoundKind, ErrorReported, FunctionParameter, SELF_TYPE_NAME, Type, TypeKind, TypeScheme,
     build_named_substitution_map, substitute,
 };
 
@@ -132,7 +132,7 @@ fn value_position_bound_name<'a>(
     let target = store.nominal_definition(ty);
     let builtin = BuiltinBound::from_qualified_id(qualified_name).or_else(|| {
         target
-            .and_then(|definition| definition.ty.get_qualified_id())
+            .and_then(|definition| definition.ty.body.get_qualified_id())
             .and_then(BuiltinBound::from_qualified_id)
     });
     match builtin {
@@ -413,7 +413,7 @@ impl Declarer<'_> {
 
         if mode.position == TypePosition::Value
             && let Some(bound_name) =
-                value_position_bound_name(store, &qualified_name, &ty, type_name)
+                value_position_bound_name(store, &qualified_name, &ty.body, type_name)
         {
             return Type::error(self.sink.report(
                 diagnostics::infer::bound_only_in_value_position(bound_name, annotation_span),
@@ -578,7 +578,7 @@ impl Declarer<'_> {
         store: &Store,
         conversion: ConstructorConversion<'_>,
         qualified_name: &str,
-        ty: Type,
+        ty: TypeScheme,
     ) -> Type {
         let ConstructorConversion {
             type_name,
@@ -590,10 +590,10 @@ impl Declarer<'_> {
             ..
         } = conversion;
 
-        let (generics, body) = match ty.kind() {
-            TypeKind::Forall { vars, body } => (vars.clone(), body.as_ref().clone()),
-            _ => (vec![], ty),
-        };
+        let TypeScheme {
+            vars: generics,
+            body,
+        } = ty;
         let body = if writable { body.make_writable() } else { body };
 
         let argument_mode = ConvertMode {
@@ -715,11 +715,8 @@ impl Declarer<'_> {
         store: &Store,
         type_name: &str,
         expected_arity: usize,
-    ) -> Option<(String, Type)> {
-        let arity_of = |ty: &Type| match ty.kind() {
-            TypeKind::Forall { vars, .. } => vars.len(),
-            _ => 0,
-        };
+    ) -> Option<(String, TypeScheme)> {
+        let arity_of = |ty: &TypeScheme| ty.vars.len();
 
         if !type_name.contains('.')
             && is_reserved_prelude_generic(type_name)

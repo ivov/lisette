@@ -113,7 +113,7 @@ impl Declarer<'_> {
                 .edit_package(&package_id)
                 .and_then(|package| package.definitions.get_mut(qualified_name.as_str()))
             {
-                definition.ty = ty;
+                definition.ty = TypeScheme::mono(ty);
             }
         }
     }
@@ -263,7 +263,7 @@ impl Declarer<'_> {
             qualified_name,
             Definition {
                 visibility: item_visibility,
-                ty: const_ty,
+                ty: TypeScheme::mono(const_ty),
                 name_span: Some(*identifier_span),
                 doc: doc.clone(),
                 body: DefinitionBody::Value {
@@ -318,7 +318,7 @@ impl Declarer<'_> {
             qualified_name,
             Definition {
                 visibility: item_visibility,
-                ty: var_ty,
+                ty: TypeScheme::mono(var_ty),
                 name_span: Some(*name_span),
                 doc: doc.clone(),
                 body: DefinitionBody::Value {
@@ -365,7 +365,7 @@ impl Declarer<'_> {
         params: &[Binding],
         return_annotation: &Annotation,
         span: &Span,
-    ) -> Type {
+    ) -> TypeScheme {
         let (generics, bounds, param_types, return_ty) = self.with_scope(|this| {
             this.put_type_parameters_in_scope(generics);
             this.convert_generic_bounds(store, generics, span);
@@ -404,7 +404,7 @@ impl Declarer<'_> {
             .collect();
 
         let base_fn_ty = Type::function(function_params, bounds, return_ty.into());
-        forall_over_generics(&generics, base_fn_ty)
+        scheme_over_generics(&generics, base_fn_ty)
     }
 }
 

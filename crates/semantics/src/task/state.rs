@@ -5,7 +5,7 @@ use crate::task::*;
 use syntax::EcoString;
 use syntax::ast::Span;
 use syntax::program::TestFunction;
-use syntax::types::TypeKind;
+use syntax::types::{TypeKind, TypeScheme};
 
 #[derive(Debug, Clone)]
 pub(crate) struct Cursor {
@@ -330,25 +330,24 @@ impl TaskState {
         .into()
     }
 
-    pub(crate) fn instantiate(&mut self, ty: &Type) -> (Type, SubstitutionMap) {
-        match ty.kind() {
-            TypeKind::Forall { vars, body } => {
-                let map: SubstitutionMap = vars
-                    .iter()
-                    .map(|name| {
-                        let id = self.env.fresh();
-                        let fresh_var: Type = TypeKind::Var {
-                            id,
-                            hint: Some(name.clone()),
-                        }
-                        .into();
-                        (name.clone(), fresh_var)
-                    })
-                    .collect();
-
-                (substitute(body, &map), map)
-            }
-            _ => (ty.clone(), SubstitutionMap::default()),
+    pub(crate) fn instantiate(&mut self, scheme: &TypeScheme) -> (Type, SubstitutionMap) {
+        if !scheme.is_generic() {
+            return (scheme.body.clone(), SubstitutionMap::default());
         }
+        let map: SubstitutionMap = scheme
+            .vars
+            .iter()
+            .map(|name| {
+                let id = self.env.fresh();
+                let fresh_var: Type = TypeKind::Var {
+                    id,
+                    hint: Some(name.clone()),
+                }
+                .into();
+                (name.clone(), fresh_var)
+            })
+            .collect();
+
+        (substitute(&scheme.body, &map), map)
     }
 }

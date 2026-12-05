@@ -176,7 +176,6 @@ impl PlannerQueries<'_, '_> {
                 | TypeKind::Var { .. }
                 | TypeKind::Uninferred
                 | TypeKind::Ignored
-                | TypeKind::Forall { .. }
                 | TypeKind::Parameter(_)
                 | TypeKind::Never
                 | TypeKind::Tuple(_)

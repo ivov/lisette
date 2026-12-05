@@ -167,7 +167,7 @@ impl PlannerQueries<'_, '_> {
         signature: &CalleeSignature<'_, '_>,
     ) -> Option<CallableReturnAbi> {
         if let Some(requirement) = self.go_bound_requirement(signature.callee) {
-            let declared_return = &requirement.method.ty.as_function_type()?.return_type;
+            let declared_return = &requirement.method.ty.body.as_function_type()?.return_type;
             let abi = requirement_go_return_abi(self.facts, &requirement, declared_return);
             return abi.is_lowered().then_some(abi);
         }

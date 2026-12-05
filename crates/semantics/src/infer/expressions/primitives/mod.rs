@@ -4,7 +4,7 @@ use crate::task::EnvResolve;
 use syntax::EcoString;
 use syntax::ast::{BindingId, DeadCodeCause, Expression, IdentifierResolution, Span};
 use syntax::program::{MethodName, ValueUseKey};
-use syntax::types::{CompoundKind, Symbol, Type, TypeKind};
+use syntax::types::{CompoundKind, Symbol, Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::{InferCtx, UseContext};
 use crate::infer::core::position::{Position, is_statement_only};
@@ -181,11 +181,11 @@ impl InferCtx<'_> {
                     self.report_name_not_found(&value, span, expected_ty)
                 };
 
-                Type::error(reported)
+                TypeScheme::mono(Type::error(reported))
             }
         };
 
-        if ty.as_import_namespace().is_some() && !self.is_dot_access_base() {
+        if ty.body.as_import_namespace().is_some() && !self.is_dot_access_base() {
             self.sink
                 .push(diagnostics::infer::package_namespace_used_as_value(
                     &value, span,

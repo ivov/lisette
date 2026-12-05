@@ -3,7 +3,7 @@ use crate::task::*;
 use crate::types::promotion::{self, MethodSelection};
 use std::iter;
 use syntax::program::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, go_import_default_name, is_go_import};
-use syntax::types::TypeKind;
+use syntax::types::{TypeKind, TypeScheme};
 
 enum MethodSource<'a> {
     Bounds(&'a [Type]),
@@ -245,13 +245,17 @@ impl TaskState {
         }
     }
 
-    pub(crate) fn definition_value_type(&self, store: &Store, definition: &Definition) -> Type {
+    pub(crate) fn definition_value_type(
+        &self,
+        store: &Store,
+        definition: &Definition,
+    ) -> TypeScheme {
         if let Some(constructor_ty) = definition.constructor_type() {
             return constructor_ty;
         }
 
         if let DefinitionBody::TypeAlias { .. } = &definition.body
-            && let TypeKind::Nominal { id, .. } = definition.ty.unwrap_forall().kind()
+            && let TypeKind::Nominal { id, .. } = definition.ty.body.kind()
             && let Some(constructor_ty) = store
                 .get_definition(id)
                 .and_then(Definition::constructor_type)
@@ -262,13 +266,15 @@ impl TaskState {
         definition.ty.clone()
     }
 
-    pub(crate) fn lookup_type(&self, store: &Store, value_name: &str) -> Option<Type> {
+    pub(crate) fn lookup_type(&self, store: &Store, value_name: &str) -> Option<TypeScheme> {
         if let Some(ty) = self.scopes.lookup_value(value_name) {
             return Some(ty.clone());
         }
 
         if let Some(package_id) = self.imports.namespace(value_name) {
-            return Some(TypeKind::ImportNamespace(package_id.into()).into());
+            return Some(TypeScheme::mono(
+                TypeKind::ImportNamespace(package_id.into()).into(),
+            ));
         }
 
         if let Some((prefix, rest)) = value_name.split_once('.')
@@ -339,7 +345,7 @@ impl TaskState {
         &self,
         store: &Store,
         type_name: &str,
-    ) -> Option<(String, Type)> {
+    ) -> Option<(String, TypeScheme)> {
         if self.scopes.has_type_param(type_name) {
             return None;
         }
@@ -354,7 +360,7 @@ impl TaskState {
         &self,
         store: &Store,
         type_name: &str,
-    ) -> Option<(String, Type)> {
+    ) -> Option<(String, TypeScheme)> {
         let qualified_name = format!("{PRELUDE_PREFIX}{type_name}");
         let ty = store.get_type(&qualified_name)?.clone();
         Some((qualified_name, ty))

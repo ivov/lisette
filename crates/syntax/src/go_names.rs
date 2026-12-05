@@ -9,7 +9,7 @@ use crate::ast::StructFieldDefinition;
 use crate::ast::{EnumVariant, VariantFields};
 use crate::attributes;
 use crate::program::{Methods, is_go_import, is_prelude_symbol};
-use crate::types::{Type, TypeKind};
+use crate::types::{Type, TypeKind, TypeScheme};
 
 /// Go reserved keywords that cannot be used as identifiers.
 /// See: https://go.dev/ref/spec#Keywords
@@ -292,7 +292,7 @@ pub fn conformance_method<'a>(
     interface_is_public: bool,
     method_name: &str,
     candidate: &dyn Fn(&str) -> ConformanceCandidate,
-) -> Option<(&'a EcoString, &'a Type)> {
+) -> Option<(&'a EcoString, &'a TypeScheme)> {
     if interface_matches_by_source_name(interface_id, interface_is_public) {
         return methods
             .get_key_value(method_name)
@@ -307,7 +307,7 @@ pub fn conformance_method_if_public<'a>(
     interface_is_public: bool,
     method_name: &str,
     candidate: &dyn Fn(&str) -> ConformanceCandidate,
-) -> Option<(&'a EcoString, &'a Type)> {
+) -> Option<(&'a EcoString, &'a TypeScheme)> {
     if interface_matches_by_source_name(interface_id, interface_is_public) {
         return None;
     }
@@ -319,7 +319,7 @@ struct EmittedMethodMatch<'a> {
     exact: bool,
     owner: Option<EcoString>,
     name: &'a EcoString,
-    ty: &'a Type,
+    ty: &'a TypeScheme,
 }
 
 fn select_by_emitted_name<'a>(
@@ -328,7 +328,7 @@ fn select_by_emitted_name<'a>(
     method_name: &str,
     candidate: &dyn Fn(&str) -> ConformanceCandidate,
     as_if_public: bool,
-) -> Option<(&'a EcoString, &'a Type)> {
+) -> Option<(&'a EcoString, &'a TypeScheme)> {
     let want = if is_go_import(interface_id) {
         Cow::Borrowed(method_name)
     } else {
@@ -496,7 +496,7 @@ mod tests {
     fn method(visibility: Visibility) -> Method {
         Method {
             source_name: "method".into(),
-            ty: Type::error(ErrorReported::unchecked()),
+            ty: TypeScheme::mono(Type::error(ErrorReported::unchecked())),
             visibility,
             origin: MethodOrigin::Declared,
             name_span: None,

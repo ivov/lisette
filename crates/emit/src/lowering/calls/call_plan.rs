@@ -10,7 +10,7 @@ use crate::lowering::planner::queries::PlannerQueries;
 use syntax::ast::Expression;
 use syntax::program::SlotOrigin;
 use syntax::program::{CallOperation, CalleeName, CheckedCallee, is_go_import, resolved_callee};
-use syntax::types::{CompoundKind, FunctionParameter, Type};
+use syntax::types::{CompoundKind, FunctionParameter, Type, TypeScheme};
 
 #[derive(Debug)]
 pub(in crate::lowering) struct CallPlan<'a, 'e> {
@@ -36,7 +36,7 @@ pub(in crate::lowering) struct ResolvedCallee<'a> {
 }
 
 impl ResolvedCallee<'_> {
-    pub(in crate::lowering) fn declared_type(&self) -> Option<&Type> {
+    pub(in crate::lowering) fn declared_type(&self) -> Option<&TypeScheme> {
         self.declaration.map(CallableDeclaration::ty)
     }
 
@@ -207,11 +207,11 @@ impl<'a> PlannerQueries<'_, 'a> {
         let declaration = id.as_ref().map(|id| self.facts.callable(id));
         let alias_declaration = self.facts.function_alias_declaration(callee_ty);
         let declared_type = declaration
-            .map(CallableDeclaration::ty)
+            .map(|declaration| &declaration.ty().body)
             .or(alias_declaration.as_ref());
         let instantiated = self
             .facts
-            .resolve_to_function_type(callee_ty.unwrap_forall())
+            .resolve_to_function_type(callee_ty)
             .expect("a callee must have a function type");
         let instantiated_function = instantiated
             .as_function_type()
@@ -308,7 +308,7 @@ impl<'a> PlannerQueries<'_, 'a> {
         expression: &Expression,
     ) -> Option<ResolvedCallee<'a>> {
         self.facts
-            .resolve_to_function_type(expression.get_type().unwrap_forall())?;
+            .resolve_to_function_type(&expression.get_type())?;
         let origin = if self.is_go_callable(expression) {
             CallableOrigin::GoInterop
         } else {

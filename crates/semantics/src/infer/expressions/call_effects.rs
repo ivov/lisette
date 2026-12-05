@@ -7,7 +7,7 @@ use syntax::program::{
 };
 use syntax::program::{resolved_callee, resolved_instantiation};
 use syntax::types::{
-    FunctionParameter, RangeKind, SubstitutionMap, Symbol, Type, TypeKind, TypeList,
+    FunctionParameter, RangeKind, SubstitutionMap, Symbol, Type, TypeKind, TypeList, TypeScheme,
     parameter_grants_write,
 };
 
@@ -43,7 +43,7 @@ impl InferCtx<'_> {
         let receiver_ty = receiver.get_type().resolve_in(&self.env).strip_refs();
         let store = self.store;
         let method = self.method_of_type(store, &receiver_ty, member)?;
-        let TypeKind::Function(function) = method.method.ty.unwrap_forall().kind() else {
+        let TypeKind::Function(function) = method.method.ty.body.kind() else {
             return None;
         };
         if !parameter_grants_write(&function.params.first()?.ty) {
@@ -198,16 +198,16 @@ impl InferCtx<'_> {
         &self,
         callee: &Expression,
         explicit: &CallTypeArguments,
-        declared: &Type,
+        declared: &TypeScheme,
     ) -> SubstitutionMap {
         let mut type_arguments = resolved_instantiation(callee.unwrap_value_wrappers())
             .cloned()
             .unwrap_or_default();
-        if let TypeKind::Forall { vars, .. } = declared.kind()
+        if declared.is_generic()
             && let Some(explicit) = explicit.resolved_types()
-            && let Some(offset) = vars.len().checked_sub(explicit.len())
+            && let Some(offset) = declared.vars.len().checked_sub(explicit.len())
         {
-            for (name, argument) in vars[offset..].iter().zip(explicit.iter()) {
+            for (name, argument) in declared.vars[offset..].iter().zip(explicit.iter()) {
                 type_arguments.insert(name.clone(), argument.clone());
             }
         }
@@ -249,15 +249,8 @@ impl InferCtx<'_> {
                 _ => None,
             })?;
 
-        let has_self = match method_ty.ty.kind() {
+        let has_self = match method_ty.ty.body.kind() {
             TypeKind::Function(f) => !f.params.is_empty(),
-            TypeKind::Forall { body, .. } => {
-                if let TypeKind::Function(f) = body.as_ref().kind() {
-                    !f.params.is_empty()
-                } else {
-                    false
-                }
-            }
             _ => false,
         };
 
@@ -297,7 +290,7 @@ impl InferCtx<'_> {
             Some(DefinitionBody::TypeAlias { .. })
         ) {
             let ty = callee.get_type().resolve_in(&self.env);
-            let return_ty = match ty.unwrap_forall().kind() {
+            let return_ty = match ty.kind() {
                 TypeKind::Function(f) => f.return_type.as_ref().clone(),
                 _ => return false,
             };
@@ -501,7 +494,6 @@ impl InferCtx<'_> {
                 on_path.backtrack();
                 shares
             }
-            TypeKind::Forall { body, .. } => self.type_shares_storage(&body, on_path),
             TypeKind::Simple(_)
             | TypeKind::ImportNamespace(_)
             | TypeKind::Uninferred

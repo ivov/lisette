@@ -81,7 +81,8 @@ pub(crate) fn check_const_cycles(
     for (name, reported) in cyclic {
         let qualified = Symbol::from_parts(state.cursor.package_id(), name);
         if let Some(definition) = store.get_definition(qualified.as_str())
-            && let TypeKind::Var { id, .. } = state.env.shallow_resolve(&definition.ty).into_kind()
+            && let TypeKind::Var { id, .. } =
+                state.env.shallow_resolve(&definition.ty.body).into_kind()
         {
             state.env.bind(id, Type::error(reported));
         }

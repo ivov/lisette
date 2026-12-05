@@ -83,6 +83,6 @@ fn value_in_own_type(
     name: &Symbol,
     initializer: &Expression,
 ) -> Option<constant::Value> {
-    let ty = &store.get_definition(name.as_str())?.ty;
+    let ty = &store.get_definition(name.as_str())?.ty.body;
     constant::local_constant(initializer, ty, store).map(|constant| constant.value)
 }

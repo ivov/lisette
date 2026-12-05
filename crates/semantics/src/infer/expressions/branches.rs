@@ -202,9 +202,6 @@ impl InferCtx<'_> {
                         ));
                 self.unify(ty, &Type::error(reported), span);
             }
-            TypeKind::Forall { body, .. } => {
-                self.check_subject_matchable(body, span);
-            }
             TypeKind::Parameter(_) => {}
             TypeKind::Tuple(_) => {}
             TypeKind::Array { .. } => {}

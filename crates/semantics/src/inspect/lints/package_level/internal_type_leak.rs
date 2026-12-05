@@ -43,7 +43,7 @@ pub(super) fn check_internal_type_leak(
             diagnostics,
         };
 
-        checker.check_type(&definition.ty, annotation);
+        checker.check_type(&definition.ty.body, annotation);
     }
 }
 
@@ -132,9 +132,6 @@ impl InternalTypeLeakChecker<'_> {
                     self.check_type(&param.ty, None);
                 }
                 self.check_type(&function.return_type, return_ann);
-            }
-            TypeKind::Forall { body, .. } => {
-                self.check_type(body, annotation);
             }
             TypeKind::Tuple(elements) => {
                 let element_annotations = annotation.and_then(|a| match a {

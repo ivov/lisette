@@ -85,7 +85,7 @@ fn tree_has_compiled_source(dir: &Path) -> bool {
 
 /// Extract the constructor type name, unwrapping `Ref<T>`.
 pub(crate) fn type_name(ty: &Type) -> Option<String> {
-    let resolved = ty.unwrap_forall().without_spelling();
+    let resolved = ty.without_spelling();
     if let TypeKind::Compound {
         kind: CompoundKind::Ref,
         args,

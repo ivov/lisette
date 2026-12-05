@@ -240,7 +240,7 @@ impl InferCtx<'_> {
             })?;
         let package_id = package_id.to_string();
         let display_package = loader::import_display_name(type_name);
-        let package_ty = TypeKind::ImportNamespace(package_id.clone().into()).into();
+        let package_ty: Type = TypeKind::ImportNamespace(package_id.clone().into()).into();
 
         let resolved_definition = Symbol::from_parts(&package_id, args.member_name);
         let Some(definition) = store
@@ -295,7 +295,6 @@ impl InferCtx<'_> {
             *args.span,
         );
 
-        let (package_ty, _) = self.instantiate(&package_ty);
         let (member_ty, instantiation) = self.instantiate(&member_type);
 
         let expected = args.expected_ty.resolve_in(&self.env);

@@ -1,7 +1,7 @@
 use diagnostics::LocalSink;
 use rustc_hash::FxHashMap;
 use syntax::ast::Span;
-use syntax::types::{Type, TypeKind};
+use syntax::types::TypeKind;
 
 use crate::model::facts::Usage;
 use crate::model::store::Store;
@@ -13,7 +13,7 @@ pub(super) fn deprecation_messages_by_span(store: &Store) -> FxHashMap<Span, Str
         .values()
         .flat_map(|package| package.definitions.values());
     for definition in definitions {
-        if is_function_type(&definition.ty)
+        if matches!(definition.ty.body.kind(), TypeKind::Function(_))
             && let (Some(name_span), Some(doc)) = (definition.name_span, &definition.doc)
             && let Some(message) = deprecation_message(doc)
         {
@@ -33,14 +33,6 @@ pub(super) fn deprecation_messages_by_span(store: &Store) -> FxHashMap<Span, Str
         }
     }
     index
-}
-
-fn is_function_type(ty: &Type) -> bool {
-    match ty.kind() {
-        TypeKind::Function(_) => true,
-        TypeKind::Forall { body, .. } => is_function_type(body),
-        _ => false,
-    }
 }
 
 pub(super) fn check<'a>(

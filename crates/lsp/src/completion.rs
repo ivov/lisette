@@ -59,10 +59,7 @@ pub(crate) fn definition_to_completion_kind(definition: &Definition) -> Completi
         DefinitionBody::Interface { .. } => CompletionItemKind::INTERFACE,
         DefinitionBody::TypeAlias { .. } => CompletionItemKind::TYPE_PARAMETER,
         DefinitionBody::Value { .. } => {
-            if matches!(
-                definition.ty.kind(),
-                TypeKind::Function(_) | TypeKind::Forall { .. }
-            ) {
+            if matches!(definition.ty.body.kind(), TypeKind::Function(_)) {
                 CompletionItemKind::FUNCTION
             } else {
                 CompletionItemKind::CONSTANT
@@ -196,7 +193,7 @@ pub(crate) fn get_instance_completions(
             items.push(CompletionItem {
                 label: method.source_name.to_string(),
                 kind: Some(CompletionItemKind::METHOD),
-                detail: Some(method.ty.to_string()),
+                detail: Some(method.ty.body.to_string()),
                 ..Default::default()
             });
         }
@@ -234,7 +231,7 @@ fn promoted_member_completions(
             MemberKind::Method(method) => CompletionItem {
                 label: method.source_name.to_string(),
                 kind: Some(CompletionItemKind::METHOD),
-                detail: Some(method.ty.to_string()),
+                detail: Some(method.ty.body.to_string()),
                 ..Default::default()
             },
         };
@@ -408,7 +405,7 @@ pub(crate) fn get_type_completions(
             items.push(CompletionItem {
                 label: method_name.to_string(),
                 kind: Some(CompletionItemKind::METHOD),
-                detail: Some(definition.ty.to_string()),
+                detail: Some(definition.ty.body.to_string()),
                 ..Default::default()
             });
         }
@@ -449,7 +446,7 @@ fn alias_target(type_id: &str, snapshot: &AnalysisSnapshot) -> Option<String> {
     if !generics.is_empty() {
         return None;
     }
-    let target = def.ty.unwrap_forall().without_spelling();
+    let target = def.ty.body.without_spelling();
     if matches!(target.kind(), TypeKind::Array { .. }) {
         return None;
     }

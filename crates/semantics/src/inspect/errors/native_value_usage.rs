@@ -1,7 +1,7 @@
 use diagnostics::LocalSink;
 use syntax::ast::{Expression, IdentifierResolution};
 use syntax::program::{DefinitionBody, NativeTypeKind};
-use syntax::types::{CompoundKind, FunctionType, Symbol, Type, TypeKind, unqualified_name};
+use syntax::types::{CompoundKind, Symbol, TypeKind, unqualified_name};
 
 use crate::model::store::Store;
 
@@ -142,7 +142,7 @@ fn check_identifier_value(
     if NativeTypeKind::is_constructor_method(method_part)
         && !is_struct_or_enum(type_part, package_id, store)
     {
-        let ret_ty = fn_signature(ty).map(|f| f.return_type.as_ref());
+        let ret_ty = ty.as_function_type().map(|f| f.return_type.as_ref());
         if let Some(ret) = ret_ty {
             let is_native_ret = matches!(
                 ret.as_compound().map(|(kind, _)| kind),
@@ -155,7 +155,7 @@ fn check_identifier_value(
         }
     }
 
-    let Some(signature) = fn_signature(ty) else {
+    let Some(signature) = ty.as_function_type() else {
         return;
     };
     let Some(first_param) = signature.params.first() else {
@@ -185,17 +185,6 @@ fn fixed_arity_go_builtin(callee: &Expression) -> Option<&'static str> {
     match resolution.definition()? {
         "prelude.min" => Some("min"),
         "prelude.max" => Some("max"),
-        _ => None,
-    }
-}
-
-fn fn_signature(ty: &Type) -> Option<&FunctionType> {
-    match ty.kind() {
-        TypeKind::Function(f) => Some(f),
-        TypeKind::Forall { body, .. } => match body.as_ref().kind() {
-            TypeKind::Function(f) => Some(f),
-            _ => None,
-        },
         _ => None,
     }
 }

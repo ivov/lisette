@@ -421,6 +421,7 @@ fn reader(c: Cell<int>) -> Reader {
     assert_eq!(instantiated.return_type.to_string(), "int");
     let declared = method
         .declared_signature
+        .body
         .as_function_type()
         .expect("a method signature is a function");
     assert_eq!(declared.return_type.to_string(), "T");

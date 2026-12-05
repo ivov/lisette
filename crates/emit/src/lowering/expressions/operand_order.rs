@@ -171,7 +171,7 @@ fn setup_effects(setup: &[Statement]) -> Effects {
 }
 
 pub(in crate::lowering) fn takes_prelude_callback(declared_param: Option<&Type>) -> bool {
-    declared_param.is_some_and(|p| matches!(p.unwrap_forall().kind(), TypeKind::Function(_)))
+    declared_param.is_some_and(|p| matches!(p.kind(), TypeKind::Function(_)))
 }
 
 fn prelude_arg_context<'a>(
@@ -605,7 +605,7 @@ impl PlannerQueries<'_, '_> {
         }
         self.callable_slot_layout_change(
             callee.function_layout(self.facts),
-            param_ty?.unwrap_forall(),
+            param_ty?,
             None,
             SlotOrigin::Lisette,
         )

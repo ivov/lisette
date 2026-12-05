@@ -50,7 +50,10 @@ impl InferCtx<'_> {
             None if is_go_import(&checked.selected_owner) => tagged,
             None if target_is_go => {
                 interface_use == InterfaceUse::Bound
-                    && self.type_parameter_blocks_go_form(&checked.declared_signature, requirement)
+                    && self.type_parameter_blocks_go_form(
+                        &checked.declared_signature.body,
+                        requirement,
+                    )
             }
             None => !tagged && self.lisette_method_form_differs(requirement, checked, receiver),
         }
@@ -65,10 +68,7 @@ impl InferCtx<'_> {
         let store = self.store;
         let lookup = |id: &str| store.get_definition(id);
         let (Some(declared), Some(required)) = (
-            checked
-                .declared_signature
-                .unwrap_forall()
-                .get_function_ret(),
+            checked.declared_signature.body.get_function_ret(),
             requirement.ty.get_function_ret(),
         ) else {
             return false;
@@ -111,7 +111,7 @@ impl InferCtx<'_> {
         requirement: &InterfaceRequirement,
     ) -> bool {
         let (Some(declared), Some(go)) = (
-            declared.unwrap_forall().as_function_type(),
+            declared.as_function_type(),
             requirement.ty.as_function_type(),
         ) else {
             return false;

@@ -295,10 +295,12 @@ impl PlannerQueries<'_, '_> {
             return operands;
         }
         let abi = &ctx.plan.resolved.abi;
-        let vars: Vec<EcoString> = match ctx.plan.resolved.declared_type().map(Type::kind) {
-            Some(TypeKind::Forall { vars, .. }) => vars.clone(),
-            _ => Vec::new(),
-        };
+        let vars: Vec<EcoString> = ctx
+            .plan
+            .resolved
+            .declared_type()
+            .map(|declared| declared.vars.clone())
+            .unwrap_or_default();
         let slots: Vec<Option<(&Type, &Type)>> = (0..operands.len())
             .map(|index| {
                 abi.param(index).and_then(|param| {
@@ -369,7 +371,7 @@ impl PlannerQueries<'_, '_> {
         let parameter = parameter?;
         let param_fn_ty = self
             .facts
-            .resolve_to_function_type(parameter.instantiated.unwrap_forall())?;
+            .resolve_to_function_type(&parameter.instantiated)?;
 
         let TypeKind::Function(param_f) = param_fn_ty.kind() else {
             return None;

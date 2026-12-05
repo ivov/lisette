@@ -43,7 +43,7 @@ pub(crate) fn nested_applied_bounds(store: &Store, ty: &Type) -> Vec<AppliedGene
 
 fn collect_nested_applied_bounds(store: &Store, ty: &Type, out: &mut Vec<AppliedGenericBound>) {
     out.extend(type_applied_bounds(store, ty));
-    for child in children_outside_forall(ty) {
+    for child in ty.children() {
         collect_nested_applied_bounds(store, child, out);
     }
 }
@@ -59,13 +59,6 @@ pub(crate) fn type_applied_bounds(store: &Store, resolved: &Type) -> Vec<Applied
         return Vec::new();
     };
     apply_bounds(generics, params)
-}
-
-pub(crate) fn children_outside_forall(ty: &Type) -> Vec<&Type> {
-    match ty.kind() {
-        TypeKind::Forall { .. } => Vec::new(),
-        _ => ty.children().collect(),
-    }
 }
 
 pub(crate) fn bound_needs_obligation(store: &Store, bound: &Type) -> bool {

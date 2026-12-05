@@ -90,7 +90,7 @@ impl Store {
             return None;
         }
 
-        let base = self.underlying_simple_kind(&definition.ty)?;
+        let base = self.underlying_simple_kind(&definition.ty.body)?;
         if base.is_float() {
             return None;
         }
@@ -102,7 +102,7 @@ impl Store {
             .iter()
             .filter_map(|(qualified_name, definition)| {
                 let value = definition.const_value()?;
-                let TypeKind::Nominal { id, .. } = definition.ty.kind() else {
+                let TypeKind::Nominal { id, .. } = definition.ty.body.kind() else {
                     return None;
                 };
                 if id != type_id {

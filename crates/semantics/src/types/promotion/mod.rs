@@ -9,8 +9,8 @@ use syntax::program::{
     Definition, DefinitionBody, Method, Methods, is_go_import, method_for_type, methods_for_type,
 };
 use syntax::types::{
-    self, CompoundKind, SubstitutionMap, Symbol, Type, TypeKind, build_named_substitution_map,
-    build_substitution_map, substitute,
+    self, CompoundKind, SubstitutionMap, Symbol, Type, TypeKind, TypeScheme,
+    build_named_substitution_map, build_substitution_map, substitute,
 };
 
 use crate::model::store::Store;
@@ -38,7 +38,7 @@ pub struct ResolvedMember {
 
 #[derive(Clone, Debug)]
 pub enum SelectorResolution {
-    Found(ResolvedMember),
+    Found(Box<ResolvedMember>),
     Ambiguous { sources: Vec<Symbol> },
     NotFound,
 }
@@ -51,7 +51,7 @@ fn has_embed<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
 {
-    let TypeKind::Nominal { id, .. } = ty.unwrap_forall().strip_refs().into_kind() else {
+    let TypeKind::Nominal { id, .. } = ty.strip_refs().into_kind() else {
         return false;
     };
     lookup(id.as_str())
@@ -70,12 +70,15 @@ pub(crate) fn method_through_embeds(
     outer: &Type,
     name: &str,
 ) -> Option<MethodSelection> {
-    let SelectorResolution::Found(ResolvedMember {
+    let SelectorResolution::Found(member) = resolve_selector(store, outer, name) else {
+        return None;
+    };
+    let ResolvedMember {
         kind: MemberKind::Method(method),
         declaring_type,
         declaring_instance,
         ..
-    }) = resolve_selector(store, outer, name)
+    } = *member
     else {
         return None;
     };
@@ -131,7 +134,7 @@ where
         .into_iter()
         .filter_map(
             |name| match resolve_in_entries(&entries, outer, &name, lookup) {
-                SelectorResolution::Found(member) => Some((name, member)),
+                SelectorResolution::Found(member) => Some((name, *member)),
                 SelectorResolution::Ambiguous { .. } | SelectorResolution::NotFound => None,
             },
         )
@@ -254,7 +257,9 @@ where
         if seal_go_name_is_taken(entries, entry.depth, name, candidate, lookup) {
             return SelectorResolution::NotFound;
         }
-        return SelectorResolution::Found(promote_member(outer, entry, candidate, lookup));
+        return SelectorResolution::Found(Box::new(promote_member(
+            outer, entry, candidate, lookup,
+        )));
     }
 
     let mut sources: Vec<Symbol> = candidates
@@ -412,12 +417,12 @@ where
             visibility: *visibility,
         },
         MemberKind::Method(method) => {
-            let receiver_writable = receiver_type(&method.ty).is_some_and(Type::is_writable);
+            let receiver_writable = receiver_type(&method.ty.body).is_some_and(Type::is_writable);
             let method_ty = if entry.depth == 0 {
                 method.ty.clone()
             } else {
                 let pointer =
-                    !entry.indirect && receiver_type(&method.ty).is_some_and(Type::is_ref);
+                    !entry.indirect && receiver_type(&method.ty.body).is_some_and(Type::is_ref);
                 let replacement = match (pointer, receiver_writable) {
                     (true, true) => Type::qualified_compound(
                         CompoundKind::Ref,
@@ -429,7 +434,10 @@ where
                     (false, false) => outer.clone(),
                 };
 
-                method.ty.with_replaced_first_param(&replacement)
+                TypeScheme {
+                    vars: method.ty.vars.clone(),
+                    body: method.ty.body.with_replaced_first_param(&replacement),
+                }
             };
 
             MemberKind::Method(method.with_type(method_ty))
@@ -475,7 +483,7 @@ fn nominal_entry(
     indirect: bool,
     reached_by_multiple_paths: bool,
 ) -> Option<Entry> {
-    let resolved = target.unwrap_forall().strip_refs();
+    let resolved = target.strip_refs();
     if !matches!(resolved.kind(), TypeKind::Nominal { .. }) {
         return None;
     }
@@ -510,7 +518,7 @@ fn deref_once(ty: &Type) -> (Type, bool) {
 }
 
 fn receiver_type(method_ty: &Type) -> Option<&Type> {
-    match method_ty.unwrap_forall().kind() {
+    match method_ty.kind() {
         TypeKind::Function(f) => f.params.first().map(|param| &param.ty),
         _ => None,
     }
@@ -548,22 +556,19 @@ where
     )
 }
 
-fn instantiate_method<'d, F>(container: &Type, method_ty: &Type, lookup: F) -> Type
+fn instantiate_method<'d, F>(container: &Type, method_ty: &TypeScheme, lookup: F) -> TypeScheme
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    match (
-        method_ty.kind(),
-        impl_type_arguments(container, method_ty, lookup),
-    ) {
-        (TypeKind::Forall { body, .. }, Some(map)) => substitute(body, &map),
-        _ => method_ty.clone(),
+    match impl_type_arguments(container, method_ty, lookup) {
+        Some(map) => TypeScheme::mono(substitute(&method_ty.body, &map)),
+        None => method_ty.clone(),
     }
 }
 
 fn impl_type_arguments<'d, F>(
     container: &Type,
-    method_ty: &Type,
+    method_ty: &TypeScheme,
     lookup: F,
 ) -> Option<SubstitutionMap>
 where
@@ -575,8 +580,8 @@ where
     if args.is_empty() || arity == 0 {
         return None;
     }
-    let TypeKind::Forall { vars, .. } = method_ty.kind() else {
+    if !method_ty.is_generic() {
         return None;
-    };
-    Some(build_named_substitution_map(vars, args))
+    }
+    Some(build_named_substitution_map(&method_ty.vars, args))
 }

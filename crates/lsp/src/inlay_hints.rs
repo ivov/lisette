@@ -224,7 +224,7 @@ fn collect_parameter_hints(
     hints: &mut Vec<InlayHint>,
 ) {
     let callee_ty = callee.get_type();
-    let TypeKind::Function(f) = callee_ty.unwrap_forall().kind() else {
+    let TypeKind::Function(f) = callee_ty.kind() else {
         return;
     };
 

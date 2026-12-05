@@ -196,7 +196,7 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn has_stringer_signature(&self, id: &Symbol, method_name: &str) -> bool {
         self.method(id, method_name)
-            .is_some_and(|method| method.ty.is_stringer_signature(Type::clone))
+            .is_some_and(|method| method.ty.body.is_stringer_signature(Type::clone))
             && self.emits_go_method(id, method_name)
     }
 

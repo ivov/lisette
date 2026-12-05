@@ -6,7 +6,7 @@ use syntax::ast::{Annotation, Binding, BindingKind, Expression, Pattern, Span};
 use syntax::types::{CompoundKind, FunctionParameter, Type, TypeKind};
 
 use crate::declare::test_functions::normalize_test_params;
-use crate::declare::{VarArgsPosition, forall_over_generics};
+use crate::declare::{VarArgsPosition, scheme_over_generics};
 use crate::infer::core::context::{InferCtx, UseContext};
 use crate::infer::rules::never::Nesting;
 
@@ -128,7 +128,7 @@ impl InferCtx<'_> {
         });
 
         let fn_ty = self
-            .instantiate(&forall_over_generics(&generics, base_fn_ty))
+            .instantiate(&scheme_over_generics(&generics, base_fn_ty))
             .0;
 
         self.unify(expected_ty, &fn_ty, &span);

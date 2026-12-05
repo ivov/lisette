@@ -59,7 +59,7 @@ impl InferCtx<'_> {
         {
             *generics = definition_generics.clone();
             *annotation = alias.annotation().clone();
-            *ty = definition_ty.clone();
+            *ty = definition_ty.body.clone();
         }
         expression
     }

@@ -21,7 +21,7 @@ pub(crate) fn handle(items: &[Expression], source: &str, offset: u32) -> Option<
     };
 
     let func_ty = expression.get_type();
-    let TypeKind::Function(f) = func_ty.unwrap_forall().kind() else {
+    let TypeKind::Function(f) = func_ty.kind() else {
         return None;
     };
     let params = &f.params;

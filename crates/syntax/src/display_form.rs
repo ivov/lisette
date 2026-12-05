@@ -52,7 +52,6 @@ impl DisplayForm {
 fn is_raw_function_type(ty: &Type) -> bool {
     match ty.kind() {
         TypeKind::Function(_) => true,
-        TypeKind::Forall { body, .. } => is_raw_function_type(body),
         TypeKind::Simple(_)
         | TypeKind::Compound { .. }
         | TypeKind::Nominal { .. }

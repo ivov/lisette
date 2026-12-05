@@ -95,9 +95,5 @@ pub(super) fn get_call_return_type(expression: &Expression) -> Option<Type> {
     else {
         return None;
     };
-    callee
-        .get_type()
-        .unwrap_forall()
-        .get_function_ret()
-        .cloned()
+    callee.get_type().get_function_ret().cloned()
 }

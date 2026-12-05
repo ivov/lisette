@@ -12,7 +12,7 @@ use syntax::program::{
     Method, Methods, PRELUDE_PACKAGE_ID, Package, TestIndex, UninferredExports, is_go_import,
     method_for_type, methods_for_type, type_has_any_method,
 };
-use syntax::types::{CompoundKind, SimpleKind, Symbol, Type, TypeKind};
+use syntax::types::{CompoundKind, SimpleKind, Symbol, Type, TypeKind, TypeScheme};
 use syntax::{EcoString, types};
 
 pub(crate) use crate::model::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
@@ -291,7 +291,7 @@ impl Store {
         }
     }
 
-    pub(crate) fn get_type(&self, qualified_name: &str) -> Option<&Type> {
+    pub(crate) fn get_type(&self, qualified_name: &str) -> Option<&TypeScheme> {
         self.get_definition(qualified_name)
             .map(|definition| &definition.ty)
     }
@@ -476,7 +476,6 @@ impl Store {
             | TypeKind::Var { .. }
             | TypeKind::Uninferred
             | TypeKind::Ignored
-            | TypeKind::Forall { .. }
             | TypeKind::Parameter(_)
             | TypeKind::Never
             | TypeKind::Tuple(_)
@@ -509,13 +508,13 @@ impl Store {
     pub(crate) fn nominal_name(&self, qualified_name: &str) -> Option<Symbol> {
         self.get_definition(qualified_name)?
             .ty
-            .unwrap_forall()
+            .body
             .nominal_id()
             .cloned()
     }
 
     pub(crate) fn nominal_definition(&self, ty: &Type) -> Option<&Definition> {
-        self.get_definition(ty.unwrap_forall().get_qualified_id()?)
+        self.get_definition(ty.get_qualified_id()?)
     }
 
     pub(crate) fn get_own_methods(&self, qualified_name: &str) -> Option<&Methods> {
@@ -578,7 +577,7 @@ impl Store {
         ["string", "String"].iter().any(|name| {
             methods
                 .get(*name)
-                .is_some_and(|method| method.ty.is_stringer_signature(|ty| ty.clone()))
+                .is_some_and(|method| method.ty.body.is_stringer_signature(|ty| ty.clone()))
                 && !definition.is_ufcs_method(name)
         })
     }

@@ -92,12 +92,7 @@ impl InferCtx<'_> {
                     {
                         return None;
                     }
-                    let receiver = &method
-                        .signature
-                        .unwrap_forall()
-                        .get_function_params()?
-                        .first()?
-                        .ty;
+                    let receiver = &method.signature.body.get_function_params()?.first()?.ty;
                     Some((method.selected_name.to_string(), receiver.is_writable()))
                 })
                 .collect();
@@ -117,8 +112,7 @@ impl InferCtx<'_> {
                     &|candidate| self.conformance_candidate(ty, candidate),
                 )?;
 
-                let func = method_ty.unwrap_forall();
-                let TypeKind::Function(f) = func.kind() else {
+                let TypeKind::Function(f) = method_ty.body.kind() else {
                     return None;
                 };
                 let receiver = &f.params.first()?.ty;

@@ -63,7 +63,7 @@ pub(crate) fn copy_constant_types_to_definitions(
             let name = Symbol::from_parts(package_id, identifier);
             store
                 .get_definition(name.as_str())
-                .is_some_and(|definition| definition.ty.is_variable())
+                .is_some_and(|definition| definition.ty.body.is_variable())
                 .then(|| (name, ty.clone()))
         })
         .collect();
@@ -72,7 +72,7 @@ pub(crate) fn copy_constant_types_to_definitions(
     };
     for (name, ty) in inferred_types {
         if let Some(definition) = package.definitions.get_mut(name.as_str()) {
-            definition.ty = ty;
+            definition.ty.body = ty;
         }
     }
 }
@@ -85,7 +85,7 @@ pub(crate) fn first_unresolved_definition<'a>(
         .get_package(package_id)?
         .definitions
         .iter()
-        .find(|(_, definition)| definition.ty.has_variables())
+        .find(|(_, definition)| definition.ty.body.has_variables())
         .map(|(name, _)| name.as_str())
 }
 

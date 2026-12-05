@@ -105,7 +105,7 @@ impl InferCtx<'_> {
     }
 
     fn receiver_field(&self, name: &str) -> Option<String> {
-        let receiver = self.scopes.lookup_value("self")?.resolve_in(&self.env);
+        let receiver = self.scopes.lookup_value("self")?.body.resolve_in(&self.env);
         let receiver = receiver.strip_refs();
         let fields = self.store.fields_of(receiver.get_qualified_id()?)?;
         fields

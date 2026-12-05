@@ -56,7 +56,7 @@ impl InferCtx<'_> {
             .filter_map(|(name, _)| {
                 self.scopes
                     .lookup_value(name)
-                    .map(|ty| (name.clone(), ty.clone()))
+                    .map(|ty| (name.clone(), ty.body.clone()))
             })
             .collect();
         let first_alternative = FirstAlternative {
@@ -184,7 +184,7 @@ impl InferCtx<'_> {
                 && let Some(alt_ty) = self.scopes.lookup_value(name)
             {
                 let first_resolved = first_ty.resolve_in(&self.env);
-                let alt_resolved = alt_ty.resolve_in(&self.env);
+                let alt_resolved = alt_ty.body.resolve_in(&self.env);
                 if first_resolved != alt_resolved {
                     self.sink.push(diagnostics::infer::or_pattern_type_mismatch(
                         *alt_span,

@@ -87,8 +87,7 @@ impl InferCtx<'_> {
                     diagnostics::infer::unknown_native_static(native, &member, span)
                 }
             } else {
-                let type_name = if let TypeKind::Nominal { id, .. } = def.ty.unwrap_forall().kind()
-                {
+                let type_name = if let TypeKind::Nominal { id, .. } = def.ty.body.kind() {
                     unqualified_name(id).to_string()
                 } else {
                     "the original type".to_string()
@@ -175,7 +174,7 @@ impl InferCtx<'_> {
         if !generics.is_empty() {
             return None;
         }
-        match definition.ty.clone().into_kind() {
+        match definition.ty.body.clone().into_kind() {
             TypeKind::Nominal { id, params, .. }
                 if params.is_empty() && id.as_str() != qualified_root =>
             {

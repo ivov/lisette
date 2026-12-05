@@ -143,13 +143,6 @@ impl TypeEnv {
                     new_return.unwrap_or_else(|| f.return_type.clone()),
                 ))
             }
-            TypeKind::Forall { vars, body } => self.resolve_changed(body).map(|body| {
-                TypeKind::Forall {
-                    vars: vars.clone(),
-                    body: Box::new(body),
-                }
-                .into()
-            }),
             TypeKind::Tuple(elements) => self.resolve_slice(elements).map(Type::tuple),
             TypeKind::Array { length, element } => self.resolve_changed(element).map(|element| {
                 TypeKind::Array {

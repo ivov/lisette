@@ -249,7 +249,6 @@ impl<'a> EmitFacts<'a> {
             | TypeKind::Var { .. }
             | TypeKind::Uninferred
             | TypeKind::Ignored
-            | TypeKind::Forall { .. }
             | TypeKind::Never
             | TypeKind::Error(_)
             | TypeKind::ReceiverPlaceholder => false,
@@ -261,7 +260,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn peel_go_alias(&self, ty: &Type) -> Type {
-        let mut current = ty.unwrap_forall().clone();
+        let mut current = ty.clone();
         let mut seen: FxHashSet<Symbol> = FxHashSet::default();
         while let Some(spelling) = current.spelling() {
             if self.declares_go_function_type(&current) || !seen.insert(spelling.alias.clone()) {
@@ -273,7 +272,7 @@ impl<'a> EmitFacts<'a> {
             else {
                 break;
             };
-            current = target.unwrap_forall().clone();
+            current = target.clone();
         }
         current
     }
@@ -284,7 +283,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn is_transparent_alias(&self, ty: &Type) -> bool {
-        ty.unwrap_forall().spelling().is_some() && self.peel_go_alias(ty).spelling().is_none()
+        ty.spelling().is_some() && self.peel_go_alias(ty).spelling().is_none()
     }
 
     pub(crate) fn is_go_named_function_type(&self, ty: &Type) -> bool {
@@ -366,7 +365,6 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn alias_declaration(&self, ty: &Type) -> Option<&Type> {
-        let ty = ty.unwrap_forall();
         let id = match (ty.spelling(), ty.kind()) {
             (Some(spelling), _) => &spelling.alias,
             (None, TypeKind::Nominal { id, .. }) => id,
@@ -474,7 +472,7 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn method_returns_partial(&self, owner: &Symbol, method: &str) -> bool {
         self.method(owner, method)
-            .and_then(|method| method.ty.unwrap_forall().get_function_ret())
+            .and_then(|method| method.ty.body.get_function_ret())
             .is_some_and(|return_ty| self.go_return_form(return_ty) == GoReturnForm::Partial)
     }
 
@@ -500,12 +498,10 @@ impl<'a> EmitFacts<'a> {
                 (&symbol[..symbol.len() - variant.len() - 1], variant)
             }
             None if package == PRELUDE_PACKAGE_ID => {
-                let constructor_ty = &self.find_definition(symbol)?.ty;
+                let constructor_ty = &self.find_definition(symbol)?.ty.body;
                 let enum_ty = constructor_ty
                     .as_function_type()
-                    .map_or(constructor_ty.unwrap_forall(), |function| {
-                        function.return_type.as_ref()
-                    });
+                    .map_or(constructor_ty, |function| function.return_type.as_ref());
                 let TypeKind::Nominal { id, .. } = enum_ty.kind() else {
                     return None;
                 };

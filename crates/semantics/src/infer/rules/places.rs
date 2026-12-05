@@ -396,7 +396,7 @@ impl InferCtx<'_> {
             return Some(from_tree);
         }
         let name = owner.unwrap_parens().get_var_name()?;
-        Some(self.scopes.lookup_value(&name)?.resolve_in(&self.env))
+        Some(self.scopes.lookup_value(&name)?.body.resolve_in(&self.env))
     }
 }
 
@@ -429,7 +429,7 @@ fn is_converted_go_variable(store: &Store, qualified_name: &str) -> bool {
                     kind: ValueKind::Variable,
                     ..
                 }
-            ) && converts_at_go_boundary(store, &definition.ty)
+            ) && converts_at_go_boundary(store, &definition.ty.body)
         })
 }
 

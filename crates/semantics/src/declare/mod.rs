@@ -23,7 +23,7 @@ mod values;
 use attributes::*;
 use std::mem;
 use std::ops::{Deref, DerefMut};
-pub(crate) use type_schemes::forall_over_generics;
+pub(crate) use type_schemes::scheme_over_generics;
 use type_schemes::{
     enum_variant_constructor_type, insert_synthesized_method, wrap_with_impl_generics,
 };
@@ -37,7 +37,7 @@ use syntax::attributes::struct_attribute_forces_field_export;
 use syntax::program::{
     AliasKind, Attributes, Definition, DefinitionBody, File, FileImport, TypeAttribute, Visibility,
 };
-use syntax::types::{Bound, FunctionParameter, Symbol, Type};
+use syntax::types::{Bound, FunctionParameter, Symbol, Type, TypeScheme};
 
 use crate::model::store::Store;
 use crate::task::{FileContext, TaskState, resolved_generic_bounds};
@@ -376,7 +376,7 @@ fn any_component_type(body: &DefinitionBody, mut predicate: impl FnMut(&Type) ->
         DefinitionBody::Interface { definition } => definition
             .methods
             .values()
-            .any(|method| predicate(&method.ty)),
+            .any(|method| predicate(&method.ty.body)),
         _ => false,
     }
 }
@@ -401,7 +401,7 @@ fn for_each_component_type(body: &mut DefinitionBody, mut action: impl FnMut(&mu
         DefinitionBody::Interface { definition } => definition
             .methods
             .values_mut()
-            .for_each(|method| action(&mut method.ty)),
+            .for_each(|method| action(&mut method.ty.body)),
         _ => {}
     }
 }

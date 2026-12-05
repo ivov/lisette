@@ -61,7 +61,7 @@ struct ConformanceSite<'a> {
 
 impl InferCtx<'_> {
     fn conformance_receiver(&self, ty: &Type) -> Type {
-        ty.resolve_in(&self.env).unwrap_forall().strip_refs()
+        ty.resolve_in(&self.env).strip_refs()
     }
 
     fn method_in_value_method_set(&self, receiver: &Type, method: &str) -> bool {

@@ -64,6 +64,7 @@ pub(super) fn receiver_type_binding(
 
     let declared = callee
         .declared_type()?
+        .body
         .as_function_type()?
         .params
         .first()?

@@ -1,7 +1,7 @@
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::{Span, StructKind};
 use syntax::program::{Definition, DefinitionBody};
-use syntax::types::{Type, TypeKind};
+use syntax::types::{Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::InferCtx;
 
@@ -9,7 +9,7 @@ impl InferCtx<'_> {
     pub(crate) fn check_value_reference(
         &mut self,
         definition: Option<&Definition>,
-        ty: &Type,
+        ty: &TypeScheme,
         name: &str,
         span: Span,
     ) {
@@ -42,9 +42,7 @@ impl InferCtx<'_> {
     ) -> Option<LisetteDiagnostic> {
         let kind = match &definition.body {
             DefinitionBody::Struct { fields, .. } => Some(fields.kind()),
-            DefinitionBody::TypeAlias { .. } => {
-                self.store.deep_struct_kind(definition.ty.unwrap_forall())
-            }
+            DefinitionBody::TypeAlias { .. } => self.store.deep_struct_kind(&definition.ty.body),
             DefinitionBody::Enum { variants, .. } if self.is_whole_let_value() => {
                 let unit_variant = variants
                     .iter()
@@ -68,14 +66,13 @@ impl InferCtx<'_> {
     }
 }
 
-pub(crate) fn uninferable_type_params(ty: &Type) -> Vec<String> {
-    let TypeKind::Forall { vars, body } = ty.kind() else {
+pub(crate) fn uninferable_type_params(scheme: &TypeScheme) -> Vec<String> {
+    let TypeKind::Function(f) = scheme.body.kind() else {
         return Vec::new();
     };
-    let TypeKind::Function(f) = body.as_ref().kind() else {
-        return Vec::new();
-    };
-    vars.iter()
+    scheme
+        .vars
+        .iter()
         .filter(|var| {
             let param = Type::parameter((**var).clone());
             let in_signature = f

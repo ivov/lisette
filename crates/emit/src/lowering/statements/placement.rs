@@ -33,7 +33,7 @@ use std::slice;
 use syntax::ast::Expression;
 use syntax::program::CallOperation;
 use syntax::program::SlotOrigin;
-use syntax::types::{Type, TypeKind};
+use syntax::types::Type;
 
 pub(in crate::lowering) fn unreachable_panic_if_needed(
     place: &PlacePlan,
@@ -854,7 +854,7 @@ impl<'p> Planner<'p> {
         ty: &Type,
     ) -> ValuePlan {
         if let Expression::Block { .. } = expression {
-            if has_no_go_value(ty) || matches!(ty.kind(), TypeKind::Forall { .. }) {
+            if has_no_go_value(ty) {
                 return ValuePlan::without_value(self.lower_block_as_body(expression).statements);
             }
             let slot = self

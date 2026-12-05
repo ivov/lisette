@@ -8,7 +8,9 @@ use syntax::ast::{
     StructFieldPattern,
 };
 use syntax::program::{DefinitionBody, FieldKey, constructor_fields};
-use syntax::types::{FunctionParameter, Symbol, Type, TypeKind, substitute, unqualified_name};
+use syntax::types::{
+    FunctionParameter, Symbol, Type, TypeKind, TypeScheme, substitute, unqualified_name,
+};
 
 impl InferCtx<'_> {
     pub(super) fn infer_enum_variant_pattern(
@@ -108,7 +110,7 @@ impl InferCtx<'_> {
         expected_ty: &Type,
         span: Span,
         kind: BindingKind,
-    ) -> Result<Type, Box<Pattern>> {
+    ) -> Result<TypeScheme, Box<Pattern>> {
         let store = self.store;
         let is_bare_name = is_bare_constructor_name(identifier, fields, kind);
 
@@ -194,7 +196,7 @@ impl InferCtx<'_> {
         identifier: &str,
         expected_ty: &Type,
         is_bare_name: bool,
-    ) -> Option<Type> {
+    ) -> Option<TypeScheme> {
         if let Some(ty) = self.resolve_variant_type(identifier, expected_ty) {
             return Some(ty);
         }
@@ -208,7 +210,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn resolve_variant_type(&self, identifier: &str, expected_ty: &Type) -> Option<Type> {
+    fn resolve_variant_type(&self, identifier: &str, expected_ty: &Type) -> Option<TypeScheme> {
         let store = self.store;
         if !identifier.contains('.') {
             return self.resolve_bare_variant_type(identifier, expected_ty);
@@ -365,7 +367,7 @@ impl InferCtx<'_> {
         simple.to_string()
     }
 
-    fn try_resolve_type_alias_variant(&self, identifier: &str) -> Option<(Type, String)> {
+    fn try_resolve_type_alias_variant(&self, identifier: &str) -> Option<(TypeScheme, String)> {
         let store = self.store;
         let (type_part, variant_name) = identifier.rsplit_once('.')?;
 
@@ -374,11 +376,13 @@ impl InferCtx<'_> {
         let DefinitionBody::TypeAlias { .. } = &def.body else {
             return None;
         };
-        let underlying = def.ty.unwrap_forall().clone();
+        let underlying = def.ty.body.clone();
         let TypeKind::Nominal { id: enum_id, .. } = underlying.kind() else {
             return None;
         };
-        let ty = variant_value_type(store, enum_id, variant_name, || Some(underlying.clone()))?;
+        let ty = variant_value_type(store, enum_id, variant_name, || {
+            Some(TypeScheme::mono(underlying.clone()))
+        })?;
         Some((ty, variant_name.to_string()))
     }
 
@@ -397,7 +401,7 @@ impl InferCtx<'_> {
         &self,
         identifier: &str,
         expected_ty: &Type,
-    ) -> Option<Type> {
+    ) -> Option<TypeScheme> {
         let store = self.store;
         if identifier.contains('.') || !identifier.chars().next().is_some_and(char::is_uppercase) {
             return None;
@@ -406,7 +410,9 @@ impl InferCtx<'_> {
         let TypeKind::Nominal { id, .. } = resolved.kind() else {
             return None;
         };
-        variant_value_type(store, id, identifier, || Some(resolved.clone()))
+        variant_value_type(store, id, identifier, || {
+            Some(TypeScheme::mono(resolved.clone()))
+        })
     }
 
     pub(super) fn try_infer_enum_struct_variant(
@@ -516,8 +522,8 @@ fn variant_value_type(
     store: &Store,
     enum_id: &str,
     variant_name: &str,
-    enum_ty: impl FnOnce() -> Option<Type>,
-) -> Option<Type> {
+    enum_ty: impl FnOnce() -> Option<TypeScheme>,
+) -> Option<TypeScheme> {
     let variant = store.variant_of(enum_id, variant_name)?;
     if let Some(ty) = store.get_type(&Symbol::from_parts(enum_id, variant_name)) {
         return Some(ty.clone());

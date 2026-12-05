@@ -1,6 +1,6 @@
 use super::InterfaceRequirement;
 use crate::EcoString;
-use crate::types::{Symbol, Type};
+use crate::types::{Symbol, Type, TypeScheme};
 use rustc_hash::FxHashMap;
 use std::mem;
 
@@ -51,8 +51,8 @@ pub struct CheckedMethod {
     pub selected_owner: Symbol,
     pub selected_name: EcoString,
     pub selected_requirement: Option<InterfaceRequirement>,
-    pub signature: Type,
-    pub declared_signature: Type,
+    pub signature: TypeScheme,
+    pub declared_signature: TypeScheme,
     pub instantiated_declared_signature: Type,
     pub pointer_receiver: bool,
     pub is_exported: bool,
@@ -78,8 +78,8 @@ impl ConformanceWitness {
         visit(&mut self.receiver);
         visit(&mut self.interface);
         for method in &mut self.methods {
-            visit(&mut method.signature);
-            visit(&mut method.declared_signature);
+            visit(&mut method.signature.body);
+            visit(&mut method.declared_signature.body);
             visit(&mut method.instantiated_declared_signature);
             if let Some(requirement) = &mut method.selected_requirement {
                 visit(&mut requirement.ty);

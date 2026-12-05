@@ -1,5 +1,5 @@
 use syntax::ast::Span;
-use syntax::types::{FunctionParameter, Symbol, Type};
+use syntax::types::{FunctionParameter, Symbol, Type, TypeScheme};
 
 use crate::declare::{Declarer, insert_synthesized_method, wrap_with_impl_generics};
 use crate::model::store::Store;
@@ -71,7 +71,7 @@ impl Declarer<'_> {
                     ));
                 return;
             }
-            if user_ty.ty.is_stringer_signature(|ty| ty.clone()) {
+            if user_ty.ty.body.is_stringer_signature(|ty| ty.clone()) {
                 return;
             }
         }
@@ -87,7 +87,7 @@ impl Declarer<'_> {
                     Default::default(),
                     Box::new(Type::string()),
                 );
-                wrap_with_impl_generics(&fn_ty, generics, &[])
+                wrap_with_impl_generics(TypeScheme::mono(fn_ty), generics, &[])
             },
         );
     }

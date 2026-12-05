@@ -157,7 +157,8 @@ impl Declarer<'_> {
 
         let value = *value;
 
-        let Some(kind) = store.underlying_simple_kind(&definition.ty.resolve_in(&self.env)) else {
+        let Some(kind) = store.underlying_simple_kind(&definition.ty.body.resolve_in(&self.env))
+        else {
             self.pending
                 .array_size_obligations
                 .push(ArraySizeObligation {
@@ -190,7 +191,7 @@ impl Declarer<'_> {
                 continue;
             };
             let outcome = store
-                .underlying_simple_kind(&definition.ty.resolve_in(&self.env))
+                .underlying_simple_kind(&definition.ty.body.resolve_in(&self.env))
                 .map_or(Err(ArraySizeError::NotInteger), |kind| {
                     constant_size_of(kind, *value)
                 });

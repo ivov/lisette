@@ -24,12 +24,11 @@ impl<'a> InferCtx<'a> {
         let (struct_name, alias_underlying) = match &written.body {
             DefinitionBody::Struct { .. } => (written_name.clone(), None),
             DefinitionBody::TypeAlias { .. } => {
-                let underlying = written.ty.unwrap_forall().clone();
+                let underlying = written.ty.body.clone();
                 let TypeKind::Nominal { id, .. } = underlying.kind() else {
                     return None;
                 };
-                let is_generic = matches!(written.ty.kind(), TypeKind::Forall { .. });
-                (id.into(), (!is_generic).then_some(underlying))
+                (id.into(), (!written.ty.is_generic()).then_some(underlying))
             }
             _ => return None,
         };

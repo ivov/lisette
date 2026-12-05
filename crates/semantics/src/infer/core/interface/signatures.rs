@@ -3,7 +3,7 @@ use crate::infer::core::interface::ConformanceSite;
 use crate::model::store::Store;
 use syntax::ast::Span;
 use syntax::program::{GoInteropContract, is_go_import};
-use syntax::types::{Type, TypeKind};
+use syntax::types::{Type, TypeKind, TypeScheme};
 
 pub(super) enum SignatureMatch {
     Matched,
@@ -31,7 +31,7 @@ fn impl_with_lifted_nullable_return(
     let impl_ret = &impl_f.return_type;
 
     let declared = store.get_method(interface_qualified_id, method_name)?;
-    let contract = GoInteropContract::new(&declared.ty, interface_method, &declared.go_hints);
+    let contract = GoInteropContract::new(&declared.ty.body, interface_method, &declared.go_hints);
     if !contract.permits_nullable_lift(impl_ret, |id| store.get_definition(id)) {
         return None;
     }
@@ -48,10 +48,9 @@ pub(super) fn permission_gap_only_at_type_parameters(
     expected: &Type,
     actual: &Type,
 ) -> bool {
-    let declared = declared.unwrap_forall();
     match (
-        erase_at_parameters(declared, expected.unwrap_forall()),
-        erase_at_parameters(declared, actual.unwrap_forall()),
+        erase_at_parameters(declared, expected),
+        erase_at_parameters(declared, actual),
     ) {
         (Some(expected), Some(actual)) => expected == actual,
         _ => false,
@@ -185,24 +184,18 @@ impl InferCtx<'_> {
         site: &ConformanceSite<'_>,
         method_name: &str,
         method_ty: &Type,
-        symbol_method: &Type,
+        symbol_method: &TypeScheme,
     ) -> SignatureMatch {
         let store = self.store;
 
-        let instantiated_method = match symbol_method.kind() {
-            TypeKind::Forall { .. } => self.instantiate(symbol_method).0,
-            _ => symbol_method.clone(),
-        };
-        let receiver_to_pin = match symbol_method.kind() {
-            TypeKind::Forall { .. } => match instantiated_method.kind() {
-                TypeKind::Function(f) => f
-                    .params
-                    .first()
-                    .map(|param| &param.ty)
-                    .filter(|ty| !ty.is_receiver_placeholder())
-                    .map(Type::strip_refs),
-                _ => None,
-            },
+        let instantiated_method = self.instantiate(symbol_method).0;
+        let receiver_to_pin = match instantiated_method.kind() {
+            TypeKind::Function(f) if symbol_method.is_generic() => f
+                .params
+                .first()
+                .map(|param| &param.ty)
+                .filter(|ty| !ty.is_receiver_placeholder())
+                .map(Type::strip_refs),
             _ => None,
         };
 

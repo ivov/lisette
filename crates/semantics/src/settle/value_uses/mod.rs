@@ -13,7 +13,7 @@ use syntax::program::{
     Adaptation, CalleeName, CheckedBodiesBuilder, CheckedValueUse, ReceiverCoercion, ValueUseKey,
     is_go_import,
 };
-use syntax::types::{CompoundKind, Type, TypeKind};
+use syntax::types::{CompoundKind, Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::rules::never;
@@ -307,8 +307,9 @@ impl ValueUseChecker<'_> {
             {
                 self.valueless_type_arguments.push(diagnostic);
             }
-            if let Some(TypeKind::Forall { vars, .. }) = declared.as_ref().map(Type::kind)
-                && vars
+            if let Some(declared) = &declared
+                && declared
+                    .vars
                     .iter()
                     .any(|name| checked.type_arguments.get(name).is_none())
             {
@@ -318,7 +319,7 @@ impl ValueUseChecker<'_> {
             .obligations
             .get(&key)
             .map(|value| &value.source)
-            .and_then(|ty| self.store.resolve_to_function_type(ty.unwrap_forall()))
+            .and_then(|ty| self.store.resolve_to_function_type(ty))
             .is_none()
         {
             return;
@@ -326,7 +327,7 @@ impl ValueUseChecker<'_> {
         self.bodies.insert_callee(key, checked);
     }
 
-    fn declared_type(&self, name: &CalleeName) -> Option<&Type> {
+    fn declared_type(&self, name: &CalleeName) -> Option<&TypeScheme> {
         match name {
             CalleeName::Definition(definition) => self
                 .store

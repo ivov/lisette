@@ -81,7 +81,7 @@ fn newtype_body_contains<'d, F>(
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let peeled = ty.unwrap_forall().without_spelling();
+    let peeled = ty.without_spelling();
     let TypeKind::Nominal { id, params, .. } = peeled.kind() else {
         return peeled
             .children()
@@ -123,7 +123,7 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         visited: &mut Walk<String>,
         wrap_checking: &mut Walk<WrapKey>,
     ) -> bool {
-        let peeled = ty.unwrap_forall().without_spelling();
+        let peeled = ty.without_spelling();
         match peeled.kind() {
             TypeKind::Nominal { id, params, .. } => {
                 if is_indirection_type(id.as_str()) {

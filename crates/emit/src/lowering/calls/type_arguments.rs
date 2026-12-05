@@ -8,7 +8,7 @@ use syntax::EcoString;
 use syntax::ast::Expression;
 use syntax::program::GoTypeRecipe;
 use syntax::types::{
-    CompoundKind, FunctionParameter, FunctionType, SubstitutionMap, Type, TypeKind,
+    CompoundKind, FunctionParameter, FunctionType, SubstitutionMap, Type, TypeKind, TypeScheme,
 };
 
 pub(in crate::lowering) struct CallTypeArgumentsRequest<'e, 'c> {
@@ -48,24 +48,21 @@ fn all_type_params_inferrable(
     })
 }
 
-fn generic_function(declared: Option<&Type>) -> Option<(&[EcoString], &FunctionType)> {
-    let TypeKind::Forall { vars, body } = (declared?).kind() else {
-        return None;
-    };
+fn generic_function(declared: Option<&TypeScheme>) -> Option<(&[EcoString], &FunctionType)> {
+    let TypeScheme { vars, body } = declared?;
     if vars.is_empty() {
         return None;
     }
-    let TypeKind::Function(f) = body.as_ref().kind() else {
+    let TypeKind::Function(f) = body.kind() else {
         return None;
     };
     Some((vars, f))
 }
 
 fn callee_curries_receiver(callee: &ResolvedCallee<'_>) -> bool {
-    let Some(TypeKind::Forall { body, .. }) = callee.declared_type().map(Type::kind) else {
-        return false;
-    };
-    matches!(body.as_ref().kind(), TypeKind::Function(_)) && callee.receiver_offset > 0
+    callee.declared_type().is_some_and(|declared| {
+        declared.is_generic() && matches!(declared.body.kind(), TypeKind::Function(_))
+    }) && callee.receiver_offset > 0
 }
 
 impl PlannerQueries<'_, '_> {
@@ -152,7 +149,7 @@ impl PlannerQueries<'_, '_> {
 
     pub(in crate::lowering) fn declared_type_arguments(
         &self,
-        declared: Option<&Type>,
+        declared: Option<&TypeScheme>,
         function: &Expression,
     ) -> Option<GoType> {
         let type_arguments = &self.facts.checked(function).callee().type_arguments;
@@ -209,7 +206,7 @@ impl PlannerQueries<'_, '_> {
     fn uninferable_type_args(
         &self,
         function: &Expression,
-        declared: Option<&Type>,
+        declared: Option<&TypeScheme>,
         receiver_count: usize,
         arg_shape: CallArgumentShape,
         function_alias_pins: bool,
@@ -246,16 +243,13 @@ impl PlannerQueries<'_, '_> {
 
     fn format_generic_instantiation(
         &self,
-        definition_ty: &Type,
+        definition_ty: &TypeScheme,
         mapping: &SubstitutionMap,
     ) -> Option<GoType> {
-        let TypeKind::Forall { vars, .. } = definition_ty.kind() else {
-            return None;
-        };
-        if vars.is_empty() {
+        if !definition_ty.is_generic() {
             return None;
         }
-        self.instantiated_type_args(vars, mapping)
+        self.instantiated_type_args(&definition_ty.vars, mapping)
     }
 
     fn instantiated_type_args(

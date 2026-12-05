@@ -82,7 +82,6 @@ fn walk_type(
             }
             walk_type(package, &function.return_type, graph, alias_map, from);
         }
-        TypeKind::Forall { body, .. } => walk_type(package, body, graph, alias_map, from),
         TypeKind::Tuple(elems) => {
             for e in elems {
                 walk_type(package, e, graph, alias_map, from);

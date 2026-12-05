@@ -69,7 +69,6 @@ pub(crate) fn is_inhabited(ty: &Type, store: &Store, cache: &mut InhabitanceCach
 
     let result = match ty.kind() {
         TypeKind::Nominal { id, params, .. } => is_nominal_inhabited(id, params, store, cache),
-        TypeKind::Forall { body, .. } => is_inhabited(body, store, cache),
         TypeKind::Array { length, element } => *length == 0 || is_inhabited(element, store, cache),
         _ => true,
     };

@@ -217,7 +217,7 @@ impl InferCtx<'_> {
             let callee_ty = this.new_type_var();
             let _ = this.with_value_context(|s| s.infer_expression(callee, &callee_ty));
             let resolved = callee_ty.resolve_in(&this.env);
-            let result_ty = match resolved.unwrap_forall().kind() {
+            let result_ty = match resolved.kind() {
                 TypeKind::Function(function) => function.return_type.as_ref().clone(),
                 value => value.clone().into(),
             };
@@ -297,15 +297,6 @@ impl InferCtx<'_> {
                     &declared_fn.return_type,
                     &value_fn.return_type,
                 ),
-            (
-                TypeKind::Forall {
-                    body: declared_body,
-                    ..
-                },
-                TypeKind::Forall {
-                    body: value_body, ..
-                },
-            ) => self.value_provides_declared_permissions(declared_body, value_body),
             _ => false,
         }
     }
@@ -595,7 +586,7 @@ impl InferCtx<'_> {
         let receiver_needs_mut = root.as_deref() == Some("self")
             && !self
                 .lookup_type(store, "self")
-                .map(|ty| ty.resolve_in(&self.env))
+                .map(|ty| ty.body.resolve_in(&self.env))
                 .is_some_and(|ty| ty.is_ref() && ty.is_writable());
         if receiver_needs_mut {
             self.report_disallowed_mutation("self", span, false, None);

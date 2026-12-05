@@ -72,7 +72,7 @@ impl GoMethodPolicy {
             return;
         };
         for method in interface_definition.methods.values() {
-            if interface_method_is_tagged(&method.ty) {
+            if interface_method_is_tagged(&method.ty.body) {
                 self.tagged_method_names
                     .insert(snake_to_camel(&method.source_name));
             }
@@ -118,10 +118,10 @@ impl GoMethodPolicy {
 }
 
 pub fn interface_method_is_tagged(method_ty: &Type) -> bool {
-    let Some(return_ty) = method_ty.unwrap_forall().get_function_ret() else {
+    let Some(return_ty) = method_ty.get_function_ret() else {
         return false;
     };
-    let peeled = return_ty.unwrap_forall().without_spelling();
+    let peeled = return_ty.without_spelling();
     match peeled.kind() {
         TypeKind::Parameter(_) => true,
         TypeKind::Nominal { params, .. } if peeled.is_option() || peeled.is_result() => {
@@ -133,7 +133,7 @@ pub fn interface_method_is_tagged(method_ty: &Type) -> bool {
 
 pub fn requirement_uses_tagged_counterpart(requirement: &InterfaceRequirement) -> bool {
     !is_go_import(&requirement.declaring_interface)
-        && interface_method_is_tagged(&requirement.method.ty)
+        && interface_method_is_tagged(&requirement.method.ty.body)
 }
 
 pub fn supplying_requirement<'a>(

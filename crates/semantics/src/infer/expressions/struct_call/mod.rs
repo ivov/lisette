@@ -11,7 +11,7 @@ use syntax::ast::{
 use syntax::program::{
     AliasKind, CheckedStructLiteral, Definition, DefinitionBody, FieldKey, is_go_import,
 };
-use syntax::types::{SubstitutionMap, Type, contains_unknown, substitute};
+use syntax::types::{SubstitutionMap, Type, TypeScheme, contains_unknown, substitute};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSource};
@@ -57,7 +57,7 @@ impl StructLiteral {
 
 struct ResolvedStruct {
     qualified_name: EcoString,
-    ty: Type,
+    ty: TypeScheme,
     fields: StructFields,
     alias_underlying: Option<Type>,
 }

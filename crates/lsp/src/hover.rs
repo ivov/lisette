@@ -30,7 +30,7 @@ pub(crate) fn resolve_declaration_hover(
         let definition = snapshot.definitions().get(qualified.as_str())?;
         let ty = definition
             .instantiate_alias_target(&[], false)
-            .unwrap_or_else(|| definition.ty.clone());
+            .unwrap_or_else(|| definition.ty.body.clone());
         Some((ty, name_span))
     };
 
@@ -118,7 +118,7 @@ fn resolve_constructor_name_hover(
         let definition = snapshot.definitions().get(qualified.as_str())?;
         let simple_offset = span.byte_offset + dot_pos as u32 + 1;
         let simple_span = Span::new(span.file_id, simple_offset, simple.len() as u32);
-        return Some((definition.ty.clone(), simple_span));
+        return Some((definition.ty.body.clone(), simple_span));
     }
 
     let first = &name[..dot_pos];
@@ -135,7 +135,7 @@ fn lookup_type_by_name(name: &str, file: &File, snapshot: &AnalysisSnapshot) -> 
     ];
     for qualified in &candidates {
         if let Some(def) = snapshot.definitions().get(qualified.as_str()) {
-            return Some(def.ty.clone());
+            return Some(def.ty.body.clone());
         }
     }
     for import in file.imports() {
@@ -144,7 +144,7 @@ fn lookup_type_by_name(name: &str, file: &File, snapshot: &AnalysisSnapshot) -> 
         }
         let qualified = format!("{}.{}", import.name, name);
         if let Some(def) = snapshot.definitions().get(qualified.as_str()) {
-            return Some(def.ty.clone());
+            return Some(def.ty.body.clone());
         }
     }
     None

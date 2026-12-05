@@ -171,12 +171,7 @@ impl InferCtx<'_> {
 
     fn record_function_value(&mut self, expression: &Expression) {
         let ty = expression.get_type().resolve_in(&self.env);
-        if !ty.is_variable()
-            && self
-                .store
-                .resolve_to_function_type(ty.unwrap_forall())
-                .is_none()
-        {
+        if !ty.is_variable() && self.store.resolve_to_function_type(&ty).is_none() {
             return;
         }
         let name = resolved_callee(expression).map(|name| unaliased_callee(self.store, name));
@@ -324,7 +319,7 @@ fn method_value_operation(store: &Store, method: &MethodName) -> CallOperation {
     };
     let takes_receiver = method
         .ty
-        .unwrap_forall()
+        .body
         .get_function_params()
         .and_then(<[_]>::first)
         .is_some_and(|receiver| {

@@ -5,7 +5,6 @@ use syntax::types::{CompoundKind, Type, TypeKind, contains_unknown};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::task::{BoundMapKey, WrittenTypeArguments};
-use crate::types::bounds::children_outside_forall;
 
 impl Declarer<'_> {
     pub(crate) fn convert_generic_bounds(
@@ -83,7 +82,7 @@ impl Declarer<'_> {
             }
             _ => {}
         }
-        for child in children_outside_forall(ty) {
+        for child in ty.children() {
             self.record_written_types_in(store, child, span);
         }
     }

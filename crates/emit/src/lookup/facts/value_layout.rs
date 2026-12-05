@@ -474,10 +474,7 @@ impl ValueLayout {
                 go_alias: false,
             } if matches!(underlying.underlying(), Self::Function { .. }) => Some(named_type),
             Self::Function { function_type, .. }
-                if matches!(
-                    function_type.unwrap_forall().kind(),
-                    TypeKind::Nominal { .. }
-                ) =>
+                if matches!(function_type.kind(), TypeKind::Nominal { .. }) =>
             {
                 Some(function_type)
             }

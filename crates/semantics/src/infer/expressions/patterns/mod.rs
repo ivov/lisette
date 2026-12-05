@@ -388,8 +388,7 @@ impl InferCtx<'_> {
             return None;
         }
 
-        let definition_ty = &definition.ty;
-        let unwrapped_ty = definition_ty.unwrap_forall();
+        let unwrapped_ty = &definition.ty.body;
 
         let member_name = unqualified_name(&qualified);
         if !definition.is_const()
@@ -442,7 +441,7 @@ impl InferCtx<'_> {
         let ty = if outside_match_arm {
             expected_ty.clone()
         } else {
-            let (const_ty, _) = self.instantiate(definition_ty);
+            let (const_ty, _) = self.instantiate(&definition.ty);
             let unify_expected = expected_ty.resolve_in(&self.env);
             self.unify(&unify_expected, &const_ty, &span);
             const_ty.resolve_in(&self.env)

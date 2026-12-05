@@ -46,7 +46,7 @@ impl<'a> PlannerQueries<'_, 'a> {
             let go_name = if is_const {
                 go_name::screaming_snake_to_camel(name)
             } else {
-                let export = if definition.ty.as_function_type().is_some() {
+                let export = if definition.ty.body.as_function_type().is_some() {
                     GoExport::from_visibility(definition.visibility)
                 } else {
                     GoExport::Unexported

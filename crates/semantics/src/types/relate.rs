@@ -129,16 +129,6 @@ pub(crate) fn identical(store: &Store, left: &Type, right: &Type) -> bool {
                 element: right_element,
             },
         ) => left_length == right_length && identical(store, left_element, right_element),
-        (
-            TypeKind::Forall {
-                vars: left_variables,
-                body: left_body,
-            },
-            TypeKind::Forall {
-                vars: right_variables,
-                body: right_body,
-            },
-        ) => left_variables == right_variables && identical(store, left_body, right_body),
         _ => left == right,
     }
 }

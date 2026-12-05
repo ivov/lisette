@@ -17,7 +17,8 @@ use syntax::program::{
     ReceiverCoercion, method_lookup_key, resolved_instantiation,
 };
 use syntax::types::{
-    CompoundKind, FunctionParameter, Symbol, Type, TypeKind, contains_unknown, unqualified_name,
+    CompoundKind, FunctionParameter, Symbol, Type, TypeKind, TypeScheme, contains_unknown,
+    unqualified_name,
 };
 
 use crate::infer::core::context::{InferCtx, UseContext};
@@ -273,9 +274,9 @@ impl InferCtx<'_> {
         });
         let writable_receiver = self.writable_receiver_place(&callee_expression);
 
-        let forall_ty = self.callee_type_for_instantiation(&callee_expression, &type_args);
+        let scheme = self.callee_type_for_instantiation(&callee_expression, &type_args);
         let (callee_ty, type_arguments) =
-            self.instantiate_callee_type(&forall_ty, &type_args, &callee_expression, &span);
+            self.instantiate_callee_type(&scheme, &type_args, &callee_expression, &span);
 
         if let Some(conversion) = callee::type_conversion(store, &callee_expression, &callee_ty) {
             let call = TypeConversionCall {
@@ -486,13 +487,13 @@ impl InferCtx<'_> {
     fn record_generic_call_obligations(
         &mut self,
         site: &CallSite,
-        declared_callee_ty: &Type,
+        declared_callee_ty: &TypeScheme,
         return_ty: &Type,
         resolved_return: &Type,
         unfilled_variadic: Option<&VariadicParameter>,
     ) {
         let span = site.span;
-        let return_check_recorded = matches!(declared_callee_ty.kind(), TypeKind::Forall { .. })
+        let return_check_recorded = declared_callee_ty.is_generic()
             && site.type_args.is_empty()
             && !self.is_enum_type(self.store, resolved_return);
         if return_check_recorded {
@@ -517,7 +518,11 @@ impl InferCtx<'_> {
         }
     }
 
-    fn has_unsolved_uninferable_param(&self, site: &CallSite, declared_callee_ty: &Type) -> bool {
+    fn has_unsolved_uninferable_param(
+        &self,
+        site: &CallSite,
+        declared_callee_ty: &TypeScheme,
+    ) -> bool {
         let instantiation = resolved_instantiation(&site.callee);
         uninferable_type_params(declared_callee_ty)
             .iter()

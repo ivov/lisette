@@ -228,23 +228,6 @@ fn filled_structure(expected: &Type, actual: &Type) -> Type {
                 )),
             )
         }
-        TypeKind::Forall { vars, body } => {
-            let TypeKind::Forall {
-                vars: other_vars,
-                body: other_body,
-            } = actual.kind()
-            else {
-                return expected.clone();
-            };
-            if vars != other_vars {
-                return expected.clone();
-            }
-            TypeKind::Forall {
-                vars: vars.clone(),
-                body: Box::new(fill_parameters_from_actual(body, other_body)),
-            }
-            .into()
-        }
         TypeKind::Simple(_)
         | TypeKind::ImportNamespace(_)
         | TypeKind::Var { .. }
@@ -396,7 +379,7 @@ impl InferCtx<'_> {
         let diagnostic = LisetteDiagnostic::error("Missing write permission")
             .with_infer_code("needs_writable")
             .with_primary_expected_found_label(span, &expected_name, &actual_name);
-        if matches!(actual.unwrap_forall().kind(), Function(_)) {
+        if matches!(actual.kind(), Function(_)) {
             return diagnostic.with_help(format!(
                 "Match `mut` on each differing parameter, or expect \
                  `{actual_name}` instead. A function value may demand less \

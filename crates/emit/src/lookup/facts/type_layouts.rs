@@ -501,7 +501,6 @@ impl EmitFacts<'_> {
             | TypeKind::Var { .. }
             | TypeKind::Uninferred
             | TypeKind::Ignored
-            | TypeKind::Forall { .. }
             | TypeKind::Parameter(_)
             | TypeKind::Never
             | TypeKind::Tuple(_)
@@ -717,7 +716,6 @@ impl EmitFacts<'_> {
             | TypeKind::Function(_)
             | TypeKind::Var { .. }
             | TypeKind::Ignored
-            | TypeKind::Forall { .. }
             | TypeKind::Parameter(_)
             | TypeKind::Never => {
                 self.nominal_value_layout(ty, origin, declaration, physical_return)
@@ -903,7 +901,7 @@ fn receiver_slot_bindings<'a>(
 fn declaration_is_open(declaration: &Type) -> bool {
     declaration.is_unknown()
         || matches!(
-            declaration.unwrap_forall().kind(),
+            declaration.kind(),
             TypeKind::Parameter(_) | TypeKind::Var { .. } | TypeKind::ReceiverPlaceholder
         )
 }

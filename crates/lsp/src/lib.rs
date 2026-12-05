@@ -786,7 +786,7 @@ fn imported_package_completions(
             items.push(CompletionItem {
                 label: name.to_string(),
                 kind: Some(definition_to_completion_kind(definition)),
-                detail: Some(definition.ty.to_string()),
+                detail: Some(definition.ty.body.to_string()),
                 ..Default::default()
             });
         }
@@ -950,7 +950,7 @@ fn general_completions(
             items.push(CompletionItem {
                 label: name.to_string(),
                 kind: Some(definition_to_completion_kind(definition)),
-                detail: Some(definition.ty.to_string()),
+                detail: Some(definition.ty.body.to_string()),
                 ..Default::default()
             });
         }

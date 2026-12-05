@@ -908,7 +908,7 @@ fn needs_explicit_type_declaration(
     }
     if facts.is_go_named_function_type(binding_ty) {
         let value_ty = value.get_type();
-        if matches!(value_ty.unwrap_forall().kind(), TypeKind::Function(_)) {
+        if matches!(value_ty.kind(), TypeKind::Function(_)) {
             return true;
         }
     }

@@ -9,7 +9,9 @@ use syntax::program::{
     AliasKind, Definition, DefinitionBody, Interface, Method, Visibility, interface_requirements,
 };
 use syntax::program::{GoHint, PRELUDE_PACKAGE_ID};
-use syntax::types::{Bound, Symbol, Type, TypeKind, type_args_match_params, unqualified_name};
+use syntax::types::{
+    Bound, Symbol, Type, TypeKind, TypeScheme, type_args_match_params, unqualified_name,
+};
 use syntax::walk::{Visit, Walk};
 
 use crate::declare::{
@@ -203,7 +205,7 @@ impl Declarer<'_> {
         generics: &mut [Generic],
         functions: &mut [Expression],
         span: &Span,
-    ) -> Vec<(String, Type)> {
+    ) -> Vec<(String, TypeScheme)> {
         let Some(resolved) = self.resolve_impl_receiver(store, annotation, generics, span) else {
             return Vec::new();
         };
@@ -218,7 +220,7 @@ impl Declarer<'_> {
         self.scopes
             .set_impl_receiver_type(resolved.receiver_ty.clone());
 
-        let mut static_methods: Vec<(String, Type)> = Vec::new();
+        let mut static_methods: Vec<(String, TypeScheme)> = Vec::new();
         for function in functions {
             if let Some(entry) = self.declare_impl_method(
                 store,
@@ -368,7 +370,7 @@ impl Declarer<'_> {
         function: &mut Expression,
         generics: &[Generic],
         impl_bounds: &[Bound],
-    ) -> Option<(String, Type)> {
+    ) -> Option<(String, TypeScheme)> {
         let in_typedef_file = self.in_typedef_file(&*store);
         let Expression::Function {
             attributes: fn_attrs,
@@ -411,10 +413,10 @@ impl Declarer<'_> {
         let has_unannotated_self = fn_params.first().is_some_and(|p| p.annotation.is_none());
 
         if is_instance_method && has_unannotated_self {
-            fn_ty = fn_ty.with_replaced_first_param(receiver.receiver_ty);
+            fn_ty.body = fn_ty.body.with_replaced_first_param(receiver.receiver_ty);
         }
 
-        let method_ty = wrap_with_impl_generics(&fn_ty, generics, impl_bounds);
+        let method_ty = wrap_with_impl_generics(fn_ty, generics, impl_bounds);
 
         let go_hints = extract_go_hints(fn_attrs);
         let method_key: EcoString = if is_instance_method && go_hints.contains(&GoHint::Unexported)
@@ -578,8 +580,6 @@ impl Declarer<'_> {
             method_span,
         );
 
-        let fn_ty = fn_ty.unwrap_forall().clone();
-
         let self_receiver_span = method_params.first().and_then(|p| match &p.pattern {
             Pattern::Identifier {
                 identifier, span, ..
@@ -590,13 +590,12 @@ impl Declarer<'_> {
         if let Some(self_span) = self_receiver_span {
             self_receiver_spans.push(self_span);
         }
-        let fn_ty = if self_receiver_span.is_some() {
-            match fn_ty.kind() {
-                TypeKind::Function(f) => f.without_receiver(),
-                _ => fn_ty,
-            }
-        } else {
-            fn_ty
+        let fn_ty = match fn_ty.body.kind() {
+            TypeKind::Function(f) if self_receiver_span.is_some() => TypeScheme {
+                vars: fn_ty.vars,
+                body: f.without_receiver(),
+            },
+            _ => fn_ty,
         };
 
         let go_hints = extract_go_hints(fn_attrs);
@@ -697,7 +696,9 @@ impl Declarer<'_> {
                 continue;
             }
             let mut seen: FxHashMap<String, (Type, String)> = FxHashMap::default();
-            for requirement in interface_requirements(interface_ty, |id| store.get_definition(id)) {
+            for requirement in
+                interface_requirements(&interface_ty.body, |id| store.get_definition(id))
+            {
                 let source = unqualified_name(&requirement.declaring_interface);
                 let Some((existing_ty, existing_source)) = seen.get(requirement.name.as_str())
                 else {

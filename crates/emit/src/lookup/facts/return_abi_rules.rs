@@ -61,10 +61,11 @@ pub(crate) fn interface_method_return_abi(
 ) -> CallableReturnAbi {
     let return_ty = &method
         .ty
+        .body
         .as_function_type()
         .expect("an interface method must have a function type")
         .return_type;
-    if interface_method_is_tagged(&method.ty) {
+    if interface_method_is_tagged(&method.ty.body) {
         return CallableReturnAbi::Value;
     }
     let abi = method_return_abi(facts, return_ty);

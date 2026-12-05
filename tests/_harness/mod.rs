@@ -40,7 +40,9 @@ use diagnostics::LocalSink;
 use semantics::Store;
 use semantics::{parse_and_declare_prelude, parse_and_declare_test_prelude};
 use syntax::program::{Definition, DefinitionBody, Visibility};
-use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type, TypeKind, TypeList};
+use syntax::types::{
+    CompoundKind, FunctionParameter, Symbol, Type, TypeKind, TypeList, TypeScheme,
+};
 
 pub fn new_test_store() -> Store {
     static TEMPLATE: OnceLock<Store> = OnceLock::new();
@@ -67,11 +69,11 @@ fn register_test_builtins(store: &mut Store) {
             Symbol::from_raw(format!("{PRELUDE_PREFIX}{name}")),
             Definition {
                 visibility: Visibility::Public,
-                ty: Type::function(
+                ty: TypeScheme::mono(Type::function(
                     params.into_iter().map(FunctionParameter::new).collect(),
                     vec![],
                     Box::new(return_type),
-                ),
+                )),
                 name_span: None,
                 doc: None,
                 body: DefinitionBody::Value {

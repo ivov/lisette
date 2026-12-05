@@ -15,7 +15,7 @@ use syntax::program::{
     supplying_requirement,
 };
 use syntax::types::{
-    Symbol, Type, TypeKind, method_receiver_substitution, substitute, unqualified_name,
+    Symbol, Type, TypeKind, TypeScheme, method_receiver_substitution, substitute, unqualified_name,
 };
 
 pub(super) fn blocked_by_type_parameter_permission(violations: &[InterfaceViolation]) -> bool {
@@ -64,7 +64,7 @@ fn signature_violation(
                 .and_then(|method| method.name_span);
             let through_type_parameter = is_go_import(&requirement.declaring_interface)
                 && permission_gap_only_at_type_parameters(
-                    &requirement.method.ty,
+                    &requirement.method.ty.body,
                     &expected,
                     &actual,
                 );
@@ -85,7 +85,7 @@ impl InferCtx<'_> {
         resolved_receiver: &Type,
         impl_method_name: &EcoString,
         requirement: &InterfaceRequirement,
-        symbol_method: &Type,
+        symbol_method: &TypeScheme,
     ) -> Option<CheckedMethod> {
         let store = self.store;
         let TypeKind::Parameter(parameter) = resolved_receiver.kind() else {
@@ -112,13 +112,13 @@ impl InferCtx<'_> {
             selected_name: impl_method_name.clone(),
             selected_requirement,
             pointer_receiver: symbol_method
-                .unwrap_forall()
+                .body
                 .get_function_params()
                 .and_then(|parameters| parameters.first())
                 .is_some_and(|receiver| receiver.ty.is_ref()),
             signature: symbol_method.clone(),
             declared_signature: symbol_method.clone(),
-            instantiated_declared_signature: symbol_method.unwrap_forall().clone(),
+            instantiated_declared_signature: symbol_method.body.clone(),
             is_exported: method.visibility.is_public(),
         })
     }
@@ -266,7 +266,7 @@ impl InferCtx<'_> {
         resolved_receiver: &Type,
         requirement: &InterfaceRequirement,
         impl_method_name: &EcoString,
-        symbol_method: &Type,
+        symbol_method: &TypeScheme,
     ) {
         let store = self.store;
         let interface_qualified_id = &requirement.declaring_interface;
@@ -319,13 +319,12 @@ impl InferCtx<'_> {
             .map(|method| method.ty.clone())
             .unwrap_or_else(|| symbol_method.clone());
         let substitutions = declared_signature
-            .unwrap_forall()
+            .body
             .get_function_params()
             .and_then(|parameters| parameters.first())
             .and_then(|receiver| method_receiver_substitution(&receiver.ty, &declaring_instance))
             .unwrap_or_default();
-        let instantiated_declared_signature =
-            substitute(declared_signature.unwrap_forall(), &substitutions);
+        let instantiated_declared_signature = substitute(&declared_signature.body, &substitutions);
         let selected_requirement = store
             .is_interface(&declaring_instance)
             .then(|| {
@@ -344,7 +343,7 @@ impl InferCtx<'_> {
             selected_name: impl_method_name.clone(),
             selected_requirement,
             pointer_receiver: symbol_method
-                .unwrap_forall()
+                .body
                 .get_function_params()
                 .and_then(|parameters| parameters.first())
                 .is_some_and(|receiver| receiver.ty.is_ref()),

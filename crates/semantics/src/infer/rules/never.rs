@@ -1,7 +1,7 @@
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::{Expression, Span};
 use syntax::program::{CalleeName, CheckedCallee};
-use syntax::types::{Type, TypeKind};
+use syntax::types::{Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::store::Store;
@@ -60,7 +60,7 @@ pub(crate) fn type_argument_without_values(
     store: &Store,
     callee_label: &str,
     checked: &CheckedCallee,
-    declared: Option<&Type>,
+    declared: Option<&TypeScheme>,
 ) -> Option<LisetteDiagnostic> {
     let name = checked.name.as_ref()?;
     if name.is_go() {
@@ -80,10 +80,11 @@ pub(crate) fn type_argument_without_values(
     let CalleeName::Method(method) = name else {
         return None;
     };
-    let Some(TypeKind::Forall { vars, body }) = declared.map(Type::kind) else {
+    let TypeScheme { vars, body } = declared?;
+    if vars.is_empty() {
         return None;
-    };
-    let TypeKind::Function(function) = body.as_ref().kind() else {
+    }
+    let TypeKind::Function(function) = body.kind() else {
         return None;
     };
     function

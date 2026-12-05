@@ -134,7 +134,7 @@ impl<'a> Graph<'a> {
                             definition
                                 .methods
                                 .values()
-                                .map(|method| (&method.ty, method.name_span.unwrap_or(span))),
+                                .map(|method| (&method.ty.body, method.name_span.unwrap_or(span))),
                         );
                     }
                     DefinitionBody::TypeAlias {

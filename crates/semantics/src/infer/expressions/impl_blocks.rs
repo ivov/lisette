@@ -3,7 +3,7 @@ use syntax::ast::{Annotation, Expression, Generic, ParentInterface, Span};
 use syntax::program::Definition;
 use syntax::types::{Type, TypeKind};
 
-use crate::declare::forall_over_generics;
+use crate::declare::scheme_over_generics;
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::patterns::clear_bindings;
 
@@ -41,7 +41,7 @@ impl InferCtx<'_> {
             {
                 ctor_ty
             } else {
-                forall_over_generics(&generics, impl_ty.clone())
+                scheme_over_generics(&generics, impl_ty.clone())
             };
             this.scopes
                 .current_mut()

@@ -262,10 +262,6 @@ impl SubstitutionMap {
         None
     }
 
-    fn keys(&self) -> impl Iterator<Item = &EcoString> {
-        self.0.iter().map(|(name, _)| name)
-    }
-
     pub fn iter(&self) -> impl Iterator<Item = (&EcoString, &Type)> {
         self.0.iter().map(|(name, ty)| (name, ty))
     }
@@ -363,24 +359,6 @@ fn substitute_structure(ty: &Type, map: &SubstitutionMap) -> Type {
         ),
         TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::Ignored | TypeKind::Error(_) => {
             ty.clone()
-        }
-        TypeKind::Forall { vars, body } => {
-            let has_overlap = map.keys().any(|k| vars.contains(k));
-            let substituted_body = if has_overlap {
-                let filtered_map: SubstitutionMap = map
-                    .iter()
-                    .filter(|(k, _)| !vars.contains(*k))
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                substitute(body, &filtered_map)
-            } else {
-                substitute(body, map)
-            };
-            TypeKind::Forall {
-                vars: vars.clone(),
-                body: Box::new(substituted_body),
-            }
-            .into()
         }
         TypeKind::Tuple(elements) => {
             Type::tuple(elements.iter().map(|e| substitute(e, map)).collect())
@@ -617,6 +595,60 @@ impl Type {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct TypeScheme {
+    pub vars: Vec<EcoString>,
+    pub body: Type,
+}
+
+impl TypeScheme {
+    pub fn mono(body: Type) -> Self {
+        Self {
+            vars: Vec::new(),
+            body,
+        }
+    }
+
+    pub fn is_generic(&self) -> bool {
+        !self.vars.is_empty()
+    }
+
+    pub fn equals_receiver_vars(
+        &self,
+        owner_id: &str,
+        arity: usize,
+        peel: impl Fn(&Type) -> Type,
+    ) -> Option<Vec<EcoString>> {
+        if !self.body.is_equals_signature(&peel) || self.vars.len() != arity {
+            return None;
+        }
+        let TypeKind::Function(f) = self.body.kind() else {
+            return None;
+        };
+        let TypeKind::Nominal { id, params, .. } = peel(&f.params[0].ty).into_kind() else {
+            return None;
+        };
+        if id.as_str() != owner_id || params.len() != arity {
+            return None;
+        }
+        let mut vars = Vec::with_capacity(arity);
+        for param in params.iter().cloned() {
+            let TypeKind::Parameter(name) = param.into_kind() else {
+                return None;
+            };
+            if vars.contains(&name) {
+                return None;
+            }
+            vars.push(name);
+        }
+        if !self.vars.iter().all(|v| vars.contains(v)) {
+            return None;
+        }
+        Some(vars)
+    }
+}
+
 impl From<TypeKind> for Type {
     fn from(kind: TypeKind) -> Self {
         Self {
@@ -685,11 +717,6 @@ pub enum TypeKind {
 
     /// Expected type for an expression whose value is intentionally discarded.
     Ignored,
-
-    Forall {
-        vars: Vec<EcoString>,
-        body: Box<Type>,
-    },
 
     Parameter(EcoString),
 
@@ -829,11 +856,6 @@ impl fmt::Debug for TypeKind {
                 .debug_struct("Var")
                 .field("id", &TypePlaceholder("ignored"))
                 .finish(),
-            TypeKind::Forall { vars, body } => f
-                .debug_struct("Forall")
-                .field("vars", vars)
-                .field("body", body)
-                .finish(),
             TypeKind::Parameter(name) => f.debug_tuple("Parameter").field(name).finish(),
             TypeKind::Never => write!(f, "Never"),
             TypeKind::Tuple(elements) => f.debug_tuple("Tuple").field(elements).finish(),
@@ -884,16 +906,6 @@ impl PartialEq for TypeKind {
             (TypeKind::Uninferred, TypeKind::Uninferred)
             | (TypeKind::Ignored, TypeKind::Ignored)
             | (TypeKind::Error(_), TypeKind::Error(_)) => true,
-            (
-                TypeKind::Forall {
-                    vars: vars1,
-                    body: body1,
-                },
-                TypeKind::Forall {
-                    vars: vars2,
-                    body: body2,
-                },
-            ) => vars1 == vars2 && body1 == body2,
             (TypeKind::Parameter(name1), TypeKind::Parameter(name2)) => name1 == name2,
             (TypeKind::Never, TypeKind::Never) => true,
             (TypeKind::Tuple(elems1), TypeKind::Tuple(elems2)) => elems1 == elems2,
@@ -967,10 +979,6 @@ impl Hash for TypeKind {
                 function.return_type.hash(state);
             }
             TypeKind::Var { id, .. } => id.hash(state),
-            TypeKind::Forall { vars, body } => {
-                vars.hash(state);
-                body.hash(state);
-            }
             TypeKind::Parameter(name) => name.hash(state),
             TypeKind::Tuple(elements) => elements.hash(state),
             TypeKind::Array { length, element } => {
@@ -1152,7 +1160,6 @@ impl Type {
             TypeKind::Tuple(elements) => elements.iter().any(Type::demotion_changes),
             TypeKind::Array { element, .. } => element.demotion_changes(),
             TypeKind::Function(f) => f.return_type.demotion_changes(),
-            TypeKind::Forall { body, .. } => body.demotion_changes(),
             _ => false,
         }
     }
@@ -1194,10 +1201,6 @@ impl Type {
                 )
                 .kind
             }
-            TypeKind::Forall { vars, body } => TypeKind::Forall {
-                vars: vars.clone(),
-                body: Box::new(body.demoted()),
-            },
             _ => return self.clone(),
         };
         self.rebuilt(kind, Type::demoted)
@@ -1353,10 +1356,6 @@ impl Type {
                 element: Box::new(map(element)),
                 length: *length,
             },
-            TypeKind::Forall { vars, body } => TypeKind::Forall {
-                vars: vars.clone(),
-                body: Box::new(map(body)),
-            },
             TypeKind::Simple(_)
             | TypeKind::ImportNamespace(_)
             | TypeKind::Var { .. }
@@ -1385,7 +1384,6 @@ impl Type {
             }
             TypeKind::Tuple(elements) => TypeChildren::Types(elements.iter()),
             TypeKind::Array { element, .. } => TypeChildren::One(Some(element)),
-            TypeKind::Forall { body, .. } => TypeChildren::One(Some(body)),
             _ => TypeChildren::One(None),
         }
     }
@@ -1696,12 +1694,8 @@ impl Type {
     }
 
     pub fn is_stringer_signature(&self, peel: impl Fn(&Type) -> Type) -> bool {
-        let func = match self.kind() {
-            TypeKind::Forall { body, .. } => body.as_ref(),
-            _ => self,
-        };
         matches!(
-            func.kind(),
+            self.kind(),
             TypeKind::Function(f)
                 if f.params.len() == 1
                     && matches!(peel(&f.return_type).kind(), TypeKind::Simple(SimpleKind::String))
@@ -1709,12 +1703,8 @@ impl Type {
     }
 
     pub fn is_equals_signature(&self, peel: impl Fn(&Type) -> Type) -> bool {
-        let func = match self.kind() {
-            TypeKind::Forall { body, .. } => body.as_ref(),
-            _ => self,
-        };
         matches!(
-            func.kind(),
+            self.kind(),
             TypeKind::Function(f)
                 if f.params.len() == 2
                     && matches!(peel(&f.return_type).kind(), TypeKind::Simple(SimpleKind::Bool))
@@ -1728,58 +1718,13 @@ impl Type {
         param_name: &str,
         peel: impl Fn(&Type) -> Type,
     ) -> bool {
-        let func = match self.kind() {
-            TypeKind::Forall { body, .. } => body.as_ref(),
-            _ => self,
-        };
         matches!(
-            func.kind(),
+            self.kind(),
             TypeKind::Function(f)
                 if f.params.len() == 1
                     && peel(&f.return_type).is_boolean()
                     && matches!(f.params[0].ty.kind(), TypeKind::Parameter(name) if name.as_str() == param_name)
         )
-    }
-
-    pub fn equals_receiver_vars(
-        &self,
-        owner_id: &str,
-        arity: usize,
-        peel: impl Fn(&Type) -> Type,
-    ) -> Option<Vec<EcoString>> {
-        if !self.is_equals_signature(&peel) {
-            return None;
-        }
-        let (quantified, func): (&[EcoString], &Type) = match self.kind() {
-            TypeKind::Forall { vars, body } => (vars, body.as_ref()),
-            _ => (&[], self),
-        };
-        if quantified.len() != arity {
-            return None;
-        }
-        let TypeKind::Function(f) = func.kind() else {
-            return None;
-        };
-        let TypeKind::Nominal { id, params, .. } = peel(&f.params[0].ty).into_kind() else {
-            return None;
-        };
-        if id.as_str() != owner_id || params.len() != arity {
-            return None;
-        }
-        let mut vars = Vec::with_capacity(arity);
-        for param in params.iter().cloned() {
-            let TypeKind::Parameter(name) = param.into_kind() else {
-                return None;
-            };
-            if vars.contains(&name) {
-                return None;
-            }
-            vars.push(name);
-        }
-        if !quantified.iter().all(|v| vars.contains(v)) {
-            return None;
-        }
-        Some(vars)
     }
 
     pub fn has_name(&self, name: &str) -> bool {
@@ -2050,9 +1995,6 @@ impl Type {
                     bound.ty.remove_found_type_names(names);
                 }
             }
-            TypeKind::Forall { body, .. } => {
-                body.remove_found_type_names(names);
-            }
             TypeKind::Var { .. } => {}
             TypeKind::Parameter(name) => {
                 names.remove(name);
@@ -2143,11 +2085,6 @@ impl Type {
                 new_params[0] = new_params[0].with_type(new_first.clone());
                 f.rebuild(new_params, f.bounds.clone(), f.return_type.clone())
             }
-            TypeKind::Forall { vars, body } => TypeKind::Forall {
-                vars: vars.clone(),
-                body: Box::new(body.with_replaced_first_param(new_first)),
-            }
-            .into(),
             _ => self.clone(),
         }
     }
@@ -2155,7 +2092,6 @@ impl Type {
     pub fn get_bounds(&self) -> &[Bound] {
         match self.kind() {
             TypeKind::Function(f) => &f.bounds,
-            TypeKind::Forall { body, .. } => body.get_bounds(),
             _ => &[],
         }
     }
@@ -2212,7 +2148,7 @@ pub fn is_rune<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let mut current = ty.unwrap_forall().clone();
+    let mut current = ty.clone();
     let mut seen: Vec<Symbol> = Vec::new();
     while current.is_simple(SimpleKind::Int32) {
         let Some(spelling) = current.spelling() else {
@@ -2230,7 +2166,7 @@ where
         }) else {
             return false;
         };
-        current = next.unwrap_forall().clone();
+        current = next.clone();
     }
     false
 }
@@ -2254,7 +2190,7 @@ where
         seen.push(spelling.alias.clone());
         let next = lookup(spelling.alias.as_str())?
             .instantiate_alias_target(&spelling.args, current.is_writable())?;
-        current = next.unwrap_forall().strip_refs();
+        current = next.strip_refs();
     }
 }
 
@@ -2264,7 +2200,7 @@ pub fn underlying_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let TypeKind::Nominal { id, writable, .. } = ty.unwrap_forall().kind() else {
+    let TypeKind::Nominal { id, writable, .. } = ty.kind() else {
         return None;
     };
     lookup(id.as_str())?.newtype_underlying(*writable)
@@ -2277,7 +2213,7 @@ pub fn peel_underlying<'d, F>(ty: &Type, lookup: F) -> Type
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let mut current = ty.unwrap_forall().clone();
+    let mut current = ty.clone();
     let mut seen: FxHashSet<Symbol> = FxHashSet::default();
     while let TypeKind::Nominal { id, writable, .. } = current.kind() {
         let writable = *writable;
@@ -2289,7 +2225,7 @@ where
         else {
             break;
         };
-        current = underlying.unwrap_forall().clone();
+        current = underlying.clone();
     }
     current
 }
@@ -2300,7 +2236,7 @@ pub fn as_interface<'d, F>(ty: &Type, lookup: F) -> Option<Symbol>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let TypeKind::Nominal { id, .. } = ty.unwrap_forall().without_spelling().into_kind() else {
+    let TypeKind::Nominal { id, .. } = ty.without_spelling().into_kind() else {
         return None;
     };
     matches!(
@@ -2314,7 +2250,7 @@ pub fn is_lisette_enum<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    matches!(ty.unwrap_forall().without_spelling().kind(), TypeKind::Nominal { id, .. }
+    matches!(ty.without_spelling().kind(), TypeKind::Nominal { id, .. }
     if !is_go_import(id)
         && matches!(
             lookup(id.as_str()).map(|definition| &definition.body),
@@ -2326,7 +2262,7 @@ pub fn resolve_to_function_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let resolved = ty.unwrap_forall().without_spelling();
+    let resolved = ty.without_spelling();
     if matches!(resolved.kind(), TypeKind::Function(_)) {
         return Some(resolved);
     }
@@ -2335,19 +2271,17 @@ where
 }
 
 pub fn contains_unknown(ty: &Type) -> bool {
-    let ty = ty.unwrap_forall();
     ty.is_unknown() || ty.children().into_iter().any(contains_unknown)
 }
 
 pub fn contains_write_permission(ty: &Type) -> bool {
-    let ty = ty.unwrap_forall();
     ty.is_writable() || ty.children().into_iter().any(contains_write_permission)
 }
 
 /// Whether a parameter of this type grants the callee write permission over
 /// the argument's storage.
 pub fn parameter_grants_write(ty: &Type) -> bool {
-    match ty.unwrap_forall().kind() {
+    match ty.kind() {
         TypeKind::Compound { args, writable, .. } => {
             *writable || args.iter().any(parameter_grants_write)
         }
@@ -2386,7 +2320,7 @@ pub fn writable_ref_pointee<'d, F>(pointee: &Type, lookup: &F) -> Type
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    match pointee.unwrap_forall().without_spelling().kind() {
+    match pointee.without_spelling().kind() {
         TypeKind::Nominal {
             id,
             writable: false,
@@ -2416,7 +2350,7 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     underlying_numeric_type(ty, &lookup).or_else(|| {
-        (matches!(ty.unwrap_forall().kind(), TypeKind::Nominal { .. })
+        (matches!(ty.kind(), TypeKind::Nominal { .. })
             && underlying_simple_kind(ty, &lookup) == Some(SimpleKind::Uintptr))
         .then_some(Type::simple(SimpleKind::Uintptr))
     })
@@ -2439,7 +2373,7 @@ pub fn is_named_numeric_type<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let ty = ty.unwrap_forall().without_spelling();
+    let ty = ty.without_spelling();
     matches!(ty.kind(), TypeKind::Nominal { .. })
         && underlying_type(&ty, &lookup).is_some()
         && underlying_numeric_type(&ty, lookup).is_some()
@@ -2454,7 +2388,7 @@ where
         return false;
     };
     matches!(
-        element.unwrap_forall().without_spelling().as_simple(),
+        element.without_spelling().as_simple(),
         Some(SimpleKind::Uint8 | SimpleKind::Int32)
     )
 }
@@ -2476,7 +2410,7 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     let Some(kind) = underlying_simple_kind(ty, lookup) else {
-        return matches!(ty.unwrap_forall().kind(), TypeKind::Parameter(_));
+        return matches!(ty.kind(), TypeKind::Parameter(_));
     };
     matches!(
         kind,
@@ -2538,7 +2472,7 @@ pub fn partial_ok_is_nilable<'a>(
     ty: &Type,
     lookup: impl Fn(&str) -> Option<&'a Definition>,
 ) -> bool {
-    is_nilable_go_type(ty, &lookup) || ty.unwrap_forall().without_spelling().is_slice()
+    is_nilable_go_type(ty, &lookup) || ty.without_spelling().is_slice()
 }
 
 /// Walk an alias chain by id alone (for example during Go-name resolution).
@@ -2561,15 +2495,8 @@ where
 }
 
 impl Type {
-    pub fn unwrap_forall(&self) -> &Type {
-        match self.kind() {
-            TypeKind::Forall { body, .. } => body.as_ref(),
-            _ => self,
-        }
-    }
-
     pub fn as_function_type(&self) -> Option<&FunctionType> {
-        match self.unwrap_forall().kind() {
+        match self.kind() {
             TypeKind::Function(f) => Some(f),
             _ => None,
         }
@@ -2696,7 +2623,6 @@ impl Type {
                 }
             },
 
-            TypeKind::Forall { body, .. } => Self::remove_vars_impl(body, vars),
             TypeKind::Tuple(elements) => Type::tuple(
                 elements
                     .iter()
@@ -2908,42 +2834,6 @@ mod tests {
         assert!(!signature.contains_type(&variable));
         assert!(!signature.contains_type(&Type::error(ErrorReported::unchecked())));
         assert!(variables.is_empty());
-    }
-
-    #[test]
-    fn unbound_variables_preserve_occurrence_order_through_quantified_signatures() {
-        let first: Type = TypeKind::Var {
-            id: TypeVarId::new(1),
-            hint: Some("first".into()),
-        }
-        .into();
-        let second: Type = TypeKind::Var {
-            id: TypeVarId::new(2),
-            hint: Some("second".into()),
-        }
-        .into();
-        let signature: Type = TypeKind::Forall {
-            vars: vec!["T".into()],
-            body: Box::new(Type::function(
-                vec![
-                    FunctionParameter::new(Type::tuple(vec![first.clone(), second.clone()])),
-                    FunctionParameter::new(unhinted_var(3)),
-                ],
-                vec![],
-                Box::new(first),
-            )),
-        }
-        .into();
-        let mut variables = Vec::new();
-        signature.collect_unbound_variables(&mut variables);
-
-        assert_eq!(
-            variables,
-            vec![TypeVarId::new(1), TypeVarId::new(2), TypeVarId::new(1)],
-        );
-        assert!(signature.has_unbound_variables());
-        assert!(signature.contains_type(&second));
-        assert!(signature.contains_type(&signature));
     }
 
     #[test]

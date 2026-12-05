@@ -40,7 +40,7 @@ impl Declarer<'_> {
         if !definition.is_value(qualified_name) {
             return None;
         }
-        let body = definition.ty.unwrap_forall();
+        let body = &definition.ty.body;
 
         let is_function = matches!(body.kind(), TypeKind::Function(_));
         let enum_id = match body.kind() {

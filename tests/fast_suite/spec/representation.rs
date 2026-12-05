@@ -10,8 +10,8 @@ use syntax::program::{
     PRELUDE_PACKAGE_ID, Package, TestFunction, ValueKind, Visibility,
 };
 use syntax::types::{
-    CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, TypeList, TypeVarId,
-    substitute,
+    CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, TypeList, TypeScheme,
+    TypeVarId, substitute,
 };
 
 fn walk(expression: &Expression, visit: &mut impl FnMut(&Expression)) {
@@ -555,7 +555,7 @@ fn identity(value: UserId) -> UserId { value }
 fn value_definition(kind: ValueKind) -> Definition {
     Definition {
         visibility: Visibility::Private,
-        ty: Type::int(),
+        ty: TypeScheme::mono(Type::int()),
         name_span: None,
         doc: None,
         body: DefinitionBody::Value {

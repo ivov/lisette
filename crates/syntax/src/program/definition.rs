@@ -13,15 +13,15 @@ use crate::ast::{
     Visibility,
 };
 use crate::types::{
-    FunctionParameter, Symbol, Type, TypeKind, TypeList, build_substitution_map, substitute,
-    type_args_match_params, unqualified_name,
+    FunctionParameter, Symbol, Type, TypeKind, TypeList, TypeScheme, build_substitution_map,
+    substitute, type_args_match_params, unqualified_name,
 };
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Definition {
     pub visibility: Visibility,
-    pub ty: Type,
+    pub ty: TypeScheme,
     pub name_span: Option<Span>,
     pub doc: Option<String>,
     pub body: DefinitionBody,
@@ -301,7 +301,7 @@ impl Definition {
     /// The constructor is derived from the struct's resolved fields and type
     /// rather than stored separately, so it cannot become stale when either
     /// source changes.
-    pub fn constructor_type(&self) -> Option<Type> {
+    pub fn constructor_type(&self) -> Option<TypeScheme> {
         let DefinitionBody::Struct {
             fields: StructFields::Tuple(fields),
             generics,
@@ -311,27 +311,21 @@ impl Definition {
             return None;
         };
 
-        let return_type = self.ty.unwrap_forall().clone();
         let function = Type::function(
             fields
                 .iter()
                 .map(|field| FunctionParameter::new(field.ty.clone()))
                 .collect(),
             Default::default(),
-            return_type.into(),
+            self.ty.body.clone().into(),
         );
 
-        Some(if generics.is_empty() {
-            function
-        } else {
-            TypeKind::Forall {
-                vars: generics
-                    .iter()
-                    .map(|generic| generic.name.clone())
-                    .collect(),
-                body: Box::new(function),
-            }
-            .into()
+        Some(TypeScheme {
+            vars: generics
+                .iter()
+                .map(|generic| generic.name.clone())
+                .collect(),
+            body: function,
         })
     }
 
@@ -551,20 +545,21 @@ impl Definition {
 
     pub fn is_value(&self, qualified_name: &str) -> bool {
         matches!(self.body, DefinitionBody::Value { .. })
-            && self.ty.unwrap_forall().get_qualified_id() != Some(qualified_name)
+            && self.ty.body.get_qualified_id() != Some(qualified_name)
     }
 }
 
-fn is_ufcs_method_type(method_ty: &Type, base_generics_count: usize) -> bool {
-    let TypeKind::Forall { vars, body } = method_ty.kind() else {
+fn is_ufcs_method_type(method_ty: &TypeScheme, base_generics_count: usize) -> bool {
+    let TypeScheme { vars, body } = method_ty;
+    if vars.is_empty() {
         return base_generics_count > 0;
-    };
+    }
 
     if vars.len() > base_generics_count {
         return true;
     }
 
-    if let TypeKind::Function(function) = body.as_ref().kind()
+    if let TypeKind::Function(function) = body.kind()
         && let Some(receiver) = function.params.first()
         && let TypeKind::Nominal {
             params: receiver_params,
@@ -589,7 +584,7 @@ pub enum MethodOrigin {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Method {
     pub source_name: EcoString,
-    pub ty: Type,
+    pub ty: TypeScheme,
     pub visibility: Visibility,
     pub origin: MethodOrigin,
     pub name_span: Option<Span>,
@@ -600,33 +595,13 @@ pub struct Method {
 }
 
 impl Method {
-    pub fn with_type(&self, ty: Type) -> Self {
+    pub fn with_type(&self, ty: TypeScheme) -> Self {
         Self { ty, ..self.clone() }
     }
 
-    fn with_receiver_placeholder(self) -> Self {
-        let Self {
-            source_name,
-            ty,
-            visibility,
-            origin,
-            name_span,
-            doc,
-            allowed_lints,
-            go_hints,
-            superseded_by,
-        } = self;
-        Self {
-            source_name,
-            ty: ty.with_receiver_placeholder(),
-            visibility,
-            origin,
-            name_span,
-            doc,
-            allowed_lints,
-            go_hints,
-            superseded_by,
-        }
+    fn with_receiver_placeholder(mut self) -> Self {
+        self.ty.body = self.ty.body.with_receiver_placeholder();
+        self
     }
 }
 
@@ -733,7 +708,7 @@ where
     ) where
         F: Copy + Fn(&str) -> Option<&'d Definition>,
     {
-        let resolved = interface_ty.unwrap_forall().without_spelling();
+        let resolved = interface_ty.without_spelling();
         let TypeKind::Nominal { id, params, .. } = resolved.kind() else {
             return;
         };
@@ -801,7 +776,7 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     let definition = lookup(owner)?;
-    let type_args = match ty.unwrap_forall().without_spelling().into_kind() {
+    let type_args = match ty.without_spelling().into_kind() {
         TypeKind::Nominal { params, .. } => params,
         _ => TypeList::new(),
     };
@@ -896,7 +871,7 @@ where
                     parent_of: instance.parent_of.clone(),
                     name: name.clone(),
                     method: method.clone(),
-                    ty: substitute(&method.ty, &map),
+                    ty: substitute(&method.ty.body, &map),
                 }),
         );
     }
@@ -940,7 +915,7 @@ where
                         requirement.name,
                         requirement
                             .method
-                            .with_type(requirement.ty)
+                            .with_type(TypeScheme::mono(requirement.ty))
                             .with_receiver_placeholder(),
                     )
                 })
@@ -1019,7 +994,7 @@ where
                 .map(|requirement| {
                     requirement
                         .method
-                        .with_type(requirement.ty)
+                        .with_type(TypeScheme::mono(requirement.ty))
                         .with_receiver_placeholder()
                 });
         }
@@ -1144,23 +1119,24 @@ mod tests {
         .into()
     }
 
-    fn method(vars: &[&str], receiver: Type) -> Type {
-        let function = Type::function(
-            vec![FunctionParameter::new(receiver)],
-            Default::default(),
-            Box::new(Type::unit()),
-        );
-        TypeKind::Forall {
+    fn method(vars: &[&str], receiver: Type) -> TypeScheme {
+        TypeScheme {
             vars: vars.iter().map(|name| EcoString::from(*name)).collect(),
-            body: Box::new(function),
+            body: Type::function(
+                vec![FunctionParameter::new(receiver)],
+                Default::default(),
+                Box::new(Type::unit()),
+            ),
         }
-        .into()
     }
 
-    fn definition(method_ty: Type) -> Definition {
+    fn definition(method_ty: TypeScheme) -> Definition {
         Definition {
             visibility: Visibility::Public,
-            ty: receiver(vec![Type::parameter("T".into())]),
+            ty: TypeScheme {
+                vars: vec!["T".into()],
+                body: receiver(vec![Type::parameter("T".into())]),
+            },
             name_span: None,
             doc: None,
             body: DefinitionBody::Struct {
@@ -1228,7 +1204,7 @@ mod tests {
             name.into(),
             Method {
                 source_name: name.into(),
-                ty,
+                ty: TypeScheme::mono(ty),
                 visibility: Visibility::Public,
                 origin: MethodOrigin::Declared,
                 name_span: None,
@@ -1243,7 +1219,7 @@ mod tests {
     fn interface_definition(id: &str, parents: Vec<Type>, methods: Methods) -> Definition {
         Definition {
             visibility: Visibility::Public,
-            ty: nominal(id),
+            ty: TypeScheme::mono(nominal(id)),
             name_span: None,
             doc: None,
             body: DefinitionBody::Interface {
@@ -1335,7 +1311,7 @@ mod tests {
     fn generic_interface_definition(id: &str, methods: Methods) -> Definition {
         Definition {
             visibility: Visibility::Public,
-            ty: nominal(id),
+            ty: TypeScheme::mono(nominal(id)),
             name_span: None,
             doc: None,
             body: DefinitionBody::Interface {

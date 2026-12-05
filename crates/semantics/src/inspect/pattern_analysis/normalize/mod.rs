@@ -79,15 +79,10 @@ fn normalize_on_interface(
             ..
         } => type_name_with_args("Slice", slice::from_ref(element_type)).to_string(),
         pattern => match pattern.get_type() {
-            Some(ty) => {
-                let ty = ty;
-                match ty.kind() {
-                    TypeKind::Nominal { id, params, .. } => {
-                        type_name_with_args(id, params).to_string()
-                    }
-                    _ => ty.to_string(),
-                }
-            }
+            Some(ty) => match ty.kind() {
+                TypeKind::Nominal { id, params, .. } => type_name_with_args(id, params).to_string(),
+                _ => ty.to_string(),
+            },
             None => return Wildcard,
         },
     };

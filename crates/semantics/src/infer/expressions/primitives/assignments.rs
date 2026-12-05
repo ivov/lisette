@@ -200,7 +200,7 @@ impl InferCtx<'_> {
             let target = self.scopes.impl_receiver_type().map(Type::stringify);
             target.or_else(|| {
                 self.lookup_type(store, "self")
-                    .and_then(|t| t.display_name().map(|name| name.to_string()))
+                    .and_then(|t| t.body.display_name().map(|name| name.to_string()))
             })
         } else {
             None
@@ -213,7 +213,7 @@ impl InferCtx<'_> {
         let pointer_type = (!rhs_is_ref && var_name != "self" && !is_const)
             .then(|| self.lookup_type(store, var_name))
             .flatten()
-            .map(|ty| ty.resolve_in(&self.env))
+            .map(|ty| ty.body.resolve_in(&self.env))
             .filter(|ty| ty.is_ref() && ty.is_writable())
             .map(|ty| ty.to_string());
         let mut diagnostic = diagnostics::infer::disallowed_mutation(

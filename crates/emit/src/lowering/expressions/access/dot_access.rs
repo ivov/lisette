@@ -369,7 +369,7 @@ impl PlannerQueries<'_, '_> {
         }
         self.facts.prelude_receiver_method_layouts(
             &receiver.get_type(),
-            callee.declared_type()?.as_function_type()?,
+            callee.declared_type()?.body.as_function_type()?,
             callee
                 .instantiated
                 .as_function_type()
@@ -581,7 +581,6 @@ impl PlannerQueries<'_, '_> {
             | TypeKind::Var { .. }
             | TypeKind::Uninferred
             | TypeKind::Ignored
-            | TypeKind::Forall { .. }
             | TypeKind::Parameter(_)
             | TypeKind::Never
             | TypeKind::Tuple(_)

@@ -70,7 +70,7 @@ pub trait ConstantSource {
     fn named_constant(&self, qualified_name: &str) -> Option<Value> {
         let definition = self.definition(qualified_name)?;
         let value = definition.const_value()?.value()?;
-        Some(match self.underlying_kind(&definition.ty) {
+        Some(match self.underlying_kind(&definition.ty.body) {
             Some(kind) => represent(value.clone(), kind, Span::dummy()).unwrap_or(value),
             None => value,
         })
@@ -247,8 +247,7 @@ fn typed_as(kind: SimpleKind) -> impl Fn(Value) -> Constant {
 fn named(name: &str, ty: &Type, source: &dyn ConstantSource) -> Option<Constant> {
     let value = source.named_constant(name)?;
     let typed = if is_go_import(name) {
-        matches!(ty.unwrap_forall().kind(), TypeKind::Nominal { .. })
-            || converts_go_constant(&value, ty)
+        matches!(ty.kind(), TypeKind::Nominal { .. }) || converts_go_constant(&value, ty)
     } else {
         true
     };

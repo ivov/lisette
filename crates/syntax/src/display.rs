@@ -120,10 +120,6 @@ impl Type {
                 format!("fn ({}) -> {}", args_formatted, ret_formatted)
             }
 
-            TypeKind::Forall { .. } => {
-                unreachable!("Forall types are always instantiated before display")
-            }
-
             TypeKind::Parameter(name) => name.to_string(),
 
             TypeKind::Never => "Never".to_string(),

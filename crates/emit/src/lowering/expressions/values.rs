@@ -972,11 +972,11 @@ impl PlannerQueries<'_, '_> {
                 ty,
                 resolution,
                 ..
-            } if !matches!(ty.unwrap_forall().kind(), TypeKind::Function(_)) => {
+            } if !matches!(ty.kind(), TypeKind::Function(_)) => {
                 self.identifier_is_unaddressable(value, resolution, ty)
             }
             Expression::DotAccess { ty, resolution, .. }
-                if !matches!(ty.unwrap_forall().kind(), TypeKind::Function(_)) =>
+                if !matches!(ty.kind(), TypeKind::Function(_)) =>
             {
                 matches!(resolution, DotAccessResolution::EnumVariant { .. })
             }
