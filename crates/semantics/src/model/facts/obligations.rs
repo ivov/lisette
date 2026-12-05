@@ -1,4 +1,5 @@
 use rustc_hash::FxHashMap;
+use std::collections::hash_map::Entry;
 use syntax::EcoString;
 use syntax::ast::{ExpressionId, Span};
 use syntax::program::{
@@ -9,7 +10,8 @@ use syntax::types::{CompoundKind, Type};
 
 #[derive(Debug, Default)]
 pub(crate) struct ValueUseObligations {
-    pub(crate) uses: FxHashMap<ValueUseKey, ValueUseObligation>,
+    pub(crate) uses: Vec<ValueUseObligation>,
+    pub(crate) use_indices: FxHashMap<ValueUseKey, usize>,
     pub(crate) suppliers: FxHashMap<ExpressionId, Vec<ValueUseKey>>,
     pub(crate) failure_targets: Vec<(ValueUseKey, Type, Type)>,
     pub(crate) equalities: Vec<EqualityObligation>,
@@ -23,12 +25,33 @@ pub(crate) struct ValueUseObligations {
 }
 
 impl ValueUseObligations {
+    pub(super) fn add_use(&mut self, obligation: ValueUseObligation) -> Result<(), ValueUseKey> {
+        match self.use_indices.entry(obligation.key) {
+            Entry::Occupied(entry) => {
+                let key = obligation.key;
+                self.uses[*entry.get()] = obligation;
+                Err(key)
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(self.uses.len());
+                self.uses.push(obligation);
+                Ok(())
+            }
+        }
+    }
+
+    pub(super) fn use_mut(&mut self, key: &ValueUseKey) -> Option<&mut ValueUseObligation> {
+        self.use_indices
+            .get(key)
+            .map(|index| &mut self.uses[*index])
+    }
+
     pub(super) fn add_callee(&mut self, key: ValueUseKey, callee: CalleeObligation) {
-        if callee.call_label.is_some()
+        if callee.is_call
             || !self
                 .callees
                 .get(&key)
-                .is_some_and(|existing| existing.call_label.is_some())
+                .is_some_and(|existing| existing.is_call)
         {
             self.callees.insert(key, callee);
         }
@@ -38,7 +61,9 @@ impl ValueUseObligations {
         self.failure_targets.extend(other.failure_targets);
         self.equalities.extend(other.equalities);
         self.rejected_values.extend(other.rejected_values);
-        self.uses.extend(other.uses);
+        for obligation in other.uses {
+            let _ = self.add_use(obligation);
+        }
         for (owner, values) in other.suppliers {
             self.suppliers.entry(owner).or_default().extend(values);
         }
@@ -60,7 +85,7 @@ impl ValueUseObligations {
             visitor(source);
             visitor(target);
         }
-        for obligation in self.uses.values_mut() {
+        for obligation in &mut self.uses {
             visitor(&mut obligation.source);
             visitor(&mut obligation.slot);
             for witness in &mut obligation.witnesses {
@@ -106,7 +131,8 @@ pub(crate) enum EqualityUse {
 #[derive(Debug, Clone)]
 pub(crate) struct CalleeObligation {
     pub(crate) selected: CheckedCallee,
-    pub(crate) call_label: Option<String>,
+    pub(crate) is_call: bool,
+    pub(crate) go_call_label: Option<String>,
 }
 
 #[derive(Debug, Clone)]

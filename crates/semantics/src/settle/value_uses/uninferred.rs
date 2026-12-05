@@ -1,4 +1,4 @@
-use crate::settle::value_uses::ValueUseChecker;
+use crate::settle::value_uses::Findings;
 use syntax::ast::Span;
 use syntax::types::{Type, TypeKind, TypeVarId};
 
@@ -24,7 +24,7 @@ pub(super) fn has_unhinted_variable_or_uninferred(ty: &Type) -> bool {
         .any(has_unhinted_variable_or_uninferred)
 }
 
-impl ValueUseChecker<'_> {
+impl Findings<'_> {
     pub(super) fn collect_uninferred(
         &mut self,
         span: Span,

@@ -58,7 +58,7 @@ impl InferCtx<'_> {
 
 pub(crate) fn type_argument_without_values(
     store: &Store,
-    callee_label: &str,
+    go_call_label: Option<&str>,
     checked: &CheckedCallee,
     declared: Option<&TypeScheme>,
 ) -> Option<LisetteDiagnostic> {
@@ -70,7 +70,7 @@ pub(crate) fn type_argument_without_values(
             .find(|argument| !has_values(store, argument))?;
         return Some(diagnostics::infer::go_type_argument_without_values(
             argument,
-            callee_label,
+            go_call_label?,
             checked.span,
         ));
     }
