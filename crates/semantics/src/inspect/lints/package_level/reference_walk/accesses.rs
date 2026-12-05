@@ -4,7 +4,7 @@ use rustc_hash::FxHashSet;
 use crate::types::promotion::{MemberKind, SelectorResolution};
 use syntax::ast::{Expression, StructFieldAssignment, StructSpread};
 use syntax::program::{DefinitionBody, DotAccessResolution, Package};
-use syntax::types::{Type, unqualified_name};
+use syntax::types::{Type, TypeKind, unqualified_name};
 
 use crate::inspect::lints::package_level::reference_graph::{
     EnumVariantId, PackageItemId, ReferenceGraph, StructFieldId,
@@ -154,7 +154,7 @@ pub(super) fn walk_struct_call(
         StructSpread::Autofill { .. } => Some(ty.clone()),
     };
 
-    if let Some(ty_name) = spread_ty.and_then(|ty| qualified_type_name(&ty, alias_map)) {
+    if let Some(ty_name) = spread_ty.and_then(|ty| qualified_type_name(&ty)) {
         mark_unassigned_fields_used(package, graph, &ty_name, field_assignments);
     }
 }
@@ -197,15 +197,15 @@ pub(super) fn walk_dot_access(
     };
     walk_expression(package, expression, graph, alias_map, enclosing_item);
     let receiver_ty = expression.get_type();
-    if let Some(ty_name) = qualified_type_name(&receiver_ty, alias_map) {
+    if let Some(ty_name) = qualified_type_name(&receiver_ty) {
         graph.mark_struct_field_used(StructFieldId::new(ty_name.as_str(), member));
     }
     mark_promoted_field_used(&receiver_ty, member, graph, alias_map);
     if let Some(from) = enclosing_item
         && is_method_access(resolution)
-        && is_local_method_receiver(&receiver_ty, package, alias_map)
+        && is_local_method_receiver(&receiver_ty, package)
     {
-        let to = method_item_id(member, &receiver_ty, alias_map);
+        let to = method_item_id(member, &receiver_ty);
         graph.insert_reference(from, to);
     }
     if let Some(from) = enclosing_item
@@ -224,20 +224,20 @@ fn is_method_access(resolution: &DotAccessResolution) -> bool {
     )
 }
 
-fn method_item_id(member: &str, receiver_ty: &Type, alias_map: &AliasMap) -> PackageItemId {
-    match unqualified_type_name(receiver_ty, alias_map) {
+fn method_item_id(member: &str, receiver_ty: &Type) -> PackageItemId {
+    match unqualified_type_name(receiver_ty) {
         Some(name) => PackageItemId::method(member, &name),
         None => PackageItemId::definition(member),
     }
 }
 
-fn is_local_method_receiver(receiver_ty: &Type, package: &Package, alias_map: &AliasMap) -> bool {
-    let current = match alias_map.store.receiver_shape(receiver_ty) {
-        Type::Function(function) => (*function.return_type).clone(),
-        other => other,
+fn is_local_method_receiver(receiver_ty: &Type, package: &Package) -> bool {
+    let current = match receiver_ty.receiver_shape().into_kind() {
+        TypeKind::Function(function) => (*function.return_type).clone(),
+        other => other.into(),
     };
-    match current {
-        Type::Nominal { id, .. } => id.as_str().starts_with(&format!("{}.", package.id)),
+    match current.kind() {
+        TypeKind::Nominal { id, .. } => id.as_str().starts_with(&format!("{}.", package.id)),
         _ => false,
     }
 }

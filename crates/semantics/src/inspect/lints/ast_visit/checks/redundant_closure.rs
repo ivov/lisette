@@ -3,7 +3,7 @@ use crate::types::relate::identical;
 use diagnostics::Fix;
 use syntax::ast::{Expression, IdentifierResolution, Pattern};
 use syntax::program::{CallOperation, DotAccessResolution};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use super::helpers::lambda_is_annotated;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
@@ -97,7 +97,7 @@ fn signatures_match(store: &Store, lambda_ty: &Type, callee_ty: &Type) -> bool {
 }
 
 fn is_type_variable_or_parameter(ty: &Type) -> bool {
-    matches!(ty, Type::Var { .. } | Type::Parameter(_))
+    matches!(ty.kind(), TypeKind::Var { .. } | TypeKind::Parameter(_))
 }
 
 fn sole_body_expression(body: &Expression) -> &Expression {

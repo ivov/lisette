@@ -6,7 +6,7 @@ use syntax::ast::{
     Literal, MatchArm, Pattern, Span, UnaryOperator,
 };
 use syntax::program::{DefinitionBody, is_go_import};
-use syntax::types::{SimpleKind, Type, unqualified_name};
+use syntax::types::{SimpleKind, Type, TypeKind, unqualified_name};
 
 use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::walk_ast;
@@ -28,7 +28,7 @@ pub(super) fn struct_field_names(
     ty: &Type,
     variant_name: &str,
 ) -> Option<FxHashSet<EcoString>> {
-    let Type::Nominal { id, .. } = ty.strip_refs() else {
+    let TypeKind::Nominal { id, .. } = ty.strip_refs().into_kind() else {
         return None;
     };
     let definition = store.get_definition(id.as_str())?;
@@ -45,9 +45,8 @@ pub(super) fn struct_field_names(
 }
 
 pub(super) fn is_float_operand(store: &Store, expression: &Expression) -> bool {
-    let unaliased = store.unaliased(&expression.get_type()).into_type();
     store
-        .underlying_simple_kind(&unaliased)
+        .underlying_simple_kind(&expression.get_type())
         .is_some_and(SimpleKind::is_float)
 }
 
@@ -393,11 +392,7 @@ pub(super) fn unguarded_two_arm_match(
         .filter(|(_, first, second, _)| !first.has_guard() && !second.has_guard())
 }
 
-pub(super) fn success_and_failure_variants(
-    store: &Store,
-    ty: &Type,
-) -> Option<(&'static str, &'static str)> {
-    let ty = store.unaliased(ty);
+pub(super) fn success_and_failure_variants(ty: &Type) -> Option<(&'static str, &'static str)> {
     if ty.is_option() {
         Some(("Some", "None"))
     } else if ty.is_result() {
@@ -426,11 +421,11 @@ pub(super) fn failure_default<'a>(
 }
 
 pub(super) fn is_go_imported(ty: &Type) -> bool {
-    matches!(ty.strip_refs(), Type::Nominal { id, .. } if is_go_import(&id))
+    matches!(ty.strip_refs().into_kind(), TypeKind::Nominal { id, .. } if is_go_import(&id))
 }
 
 pub(super) fn enum_has_multiple_variants(ty: &Type, store: &Store) -> bool {
-    matches!(ty.strip_refs(), Type::Nominal { id, .. }
+    matches!(ty.strip_refs().into_kind(), TypeKind::Nominal { id, .. }
         if store.variants_of(id.as_str()).is_some_and(|variants| variants.len() >= 2))
 }
 

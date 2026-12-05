@@ -10,7 +10,7 @@ use crate::target::names::packages::PackageUse;
 use crate::target::types::go_type::GoType;
 use syntax::ast::{Expression, IdentifierResolution};
 use syntax::program::{CallOperation, CalleeName, strip_prelude_prefix};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 fn resolve(name: &str) -> GoExpression {
     if let Some(rest) = strip_prelude_prefix(name) {
@@ -85,7 +85,7 @@ impl PlannerQueries<'_, '_> {
         go_method: String,
     ) -> GoExpression {
         let receiver_type = self.facts.dereferenced_layout(receiver_param).go_type(self);
-        let receiver = if self.facts.is_reference(receiver_param) {
+        let receiver = if receiver_param.is_ref() {
             GoType::pointer_to(&receiver_type)
         } else {
             receiver_type
@@ -152,15 +152,15 @@ impl PlannerQueries<'_, '_> {
         if let CalleeName::Definition(symbol) = name
             && let Some(make_function) = self.variant_make_reference(symbol)
         {
-            match ty {
-                Type::Nominal { .. } => {
+            match ty.kind() {
+                TypeKind::Nominal { .. } => {
                     return self.unit_variant_value(symbol, make_function, ty, ctx);
                 }
-                Type::Function(f) => {
-                    if let Type::Nominal {
+                TypeKind::Function(f) => {
+                    if let TypeKind::Nominal {
                         params: return_type_arguments,
                         ..
-                    } = f.return_type.as_ref()
+                    } = f.return_type.as_ref().kind()
                     {
                         let type_args = self.constructor_reference_type_arguments(
                             &f.params,
@@ -170,19 +170,19 @@ impl PlannerQueries<'_, '_> {
                         return GoExpression::instantiation(make_function, type_args);
                     }
                 }
-                Type::Simple(_)
-                | Type::Compound { .. }
-                | Type::ImportNamespace(_)
-                | Type::Var { .. }
-                | Type::Uninferred
-                | Type::Ignored
-                | Type::Forall { .. }
-                | Type::Parameter(_)
-                | Type::Never
-                | Type::Tuple(_)
-                | Type::Array { .. }
-                | Type::Error(_)
-                | Type::ReceiverPlaceholder => {}
+                TypeKind::Simple(_)
+                | TypeKind::Compound { .. }
+                | TypeKind::ImportNamespace(_)
+                | TypeKind::Var { .. }
+                | TypeKind::Uninferred
+                | TypeKind::Ignored
+                | TypeKind::Forall { .. }
+                | TypeKind::Parameter(_)
+                | TypeKind::Never
+                | TypeKind::Tuple(_)
+                | TypeKind::Array { .. }
+                | TypeKind::Error(_)
+                | TypeKind::ReceiverPlaceholder => {}
             }
         }
 

@@ -8,7 +8,7 @@ use syntax::ast::{
     SequencePatternResolution, StructFieldPattern, expand_or_patterns,
 };
 use syntax::program::{DefinitionBody, PatternPositions, constructor_fields};
-use syntax::types::{Type, unqualified_name};
+use syntax::types::{Type, TypeKind, unqualified_name};
 
 use super::normalized_pattern::NormalizedPattern::Wildcard;
 use super::normalized_pattern::{
@@ -79,22 +79,27 @@ fn normalize_on_interface(
             ..
         } => type_name_with_args("Slice", slice::from_ref(element_type)).to_string(),
         pattern => match pattern.get_type() {
-            Some(ty) => match ctx.store.unaliased(&ty).into_type() {
-                Type::Nominal { id, params, .. } => type_name_with_args(&id, &params).to_string(),
-                other => other.to_string(),
-            },
+            Some(ty) => {
+                let ty = ty;
+                match ty.kind() {
+                    TypeKind::Nominal { id, params, .. } => {
+                        type_name_with_args(id, params).to_string()
+                    }
+                    _ => ty.to_string(),
+                }
+            }
             None => return Wildcard,
         },
     };
 
-    let Type::Nominal { id, params, .. } = interface else {
+    let TypeKind::Nominal { id, params, .. } = interface.kind() else {
         unreachable!("an interface position has a nominal type")
     };
     let interface_type_name = type_name_with_args(id, params);
     let implementer_ty = pattern.get_type();
     let inner = if implementer_ty
         .as_ref()
-        .is_some_and(|ty| ctx.store.interface_of(ty).is_some())
+        .is_some_and(|ty| ctx.store.is_interface(ty))
     {
         Wildcard
     } else {
@@ -536,12 +541,8 @@ fn normalize_tuple(
         }]
     });
 
-    let element_types = match ctx
-        .pattern_ty
-        .as_ref()
-        .map(|ty| ctx.store.unaliased(ty).into_type())
-    {
-        Some(Type::Tuple(types)) => Some(types),
+    let element_types = match ctx.pattern_ty.as_ref().map(|ty| ty.clone().into_kind()) {
+        Some(TypeKind::Tuple(types)) => Some(types),
         _ => None,
     };
 

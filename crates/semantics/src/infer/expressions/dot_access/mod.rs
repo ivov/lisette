@@ -6,7 +6,7 @@ use syntax::program::{
     Definition, DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PACKAGE_ID,
     is_go_import,
 };
-use syntax::types::{Symbol, Type};
+use syntax::types::{Symbol, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::types::promotion::{self, SelectorResolution};
@@ -43,23 +43,14 @@ impl DotAccess<'_> {
 }
 
 impl<'a> InferCtx<'a> {
-    fn normalize_aliased_ref(&self, ty: Type) -> Type {
-        let unaliased = self.store.unaliased(&ty);
-        if unaliased.is_ref() {
-            unaliased.into_type()
-        } else {
-            ty
-        }
-    }
-
     pub(super) fn unify_member_expectation(&mut self, args: &DotAccess<'_>, method_ty: &Type) {
         if !self.is_callee_context()
-            && NativeTypeKind::from_type(&self.store.receiver_shape(args.expression_ty)).is_some()
+            && NativeTypeKind::from_type(&args.expression_ty.receiver_shape()).is_some()
         {
             let reported = self
                 .sink
                 .delay_error("a native method value has no diagnostic");
-            self.unify(args.expected_ty, &Type::Error(reported), args.span);
+            self.unify(args.expected_ty, &Type::error(reported), args.span);
         } else {
             self.unify(args.expected_ty, method_ty, args.span);
         }
@@ -74,8 +65,7 @@ impl<'a> InferCtx<'a> {
     ) -> Expression {
         let expression_ty = self.new_type_var();
         let new_expression = self.infer_dot_access_receiver(expression, &expression_ty);
-        let resolved_expression_ty =
-            self.normalize_aliased_ref(expression_ty.resolve_in(&self.env));
+        let resolved_expression_ty = expression_ty.resolve_in(&self.env);
 
         let deref_ty = resolved_expression_ty.strip_refs();
 
@@ -89,17 +79,17 @@ impl<'a> InferCtx<'a> {
             expected_ty,
         };
 
-        if let Type::Error(reported) = args.deref_ty {
-            self.unify(expected_ty, &Type::Error(reported), &span);
-            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+        if let TypeKind::Error(reported) = args.deref_ty.kind() {
+            self.unify(expected_ty, &Type::error(*reported), &span);
+            return args.build_dot_access(Type::error(*reported), DotAccessResolution::Unresolved);
         }
 
         if resolved_expression_ty.is_variable() {
             let reported = self
                 .sink
                 .report(diagnostics::infer::unresolved_receiver_type(&member, span));
-            self.unify(expected_ty, &Type::Error(reported), &span);
-            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+            self.unify(expected_ty, &Type::error(reported), &span);
+            return args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved);
         }
 
         let resolved = match self.dot_access_base(&args) {
@@ -175,8 +165,8 @@ impl<'a> InferCtx<'a> {
             args.member_name,
             *args.span,
         ));
-        self.unify(args.expected_ty, &Type::Error(reported), args.span);
-        Some(args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved))
+        self.unify(args.expected_ty, &Type::error(reported), args.span);
+        Some(args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved))
     }
 
     fn finish_resolved_member(
@@ -208,8 +198,8 @@ impl<'a> InferCtx<'a> {
                 ));
         }
         if matches!(member, "append" | "reserve")
-            && self.store.unaliased(args.expression_ty).is_ref()
-            && self.store.unaliased(&args.deref_ty).is_slice()
+            && args.expression_ty.is_ref()
+            && args.deref_ty.is_slice()
         {
             self.sink
                 .push(diagnostics::infer::ref_slice_growth(member, span));
@@ -219,20 +209,20 @@ impl<'a> InferCtx<'a> {
         }
         if !self.is_callee_context()
             && matches!(
-                expression.get_type().resolve_in(&self.env),
-                Type::Function(_) | Type::Forall { .. }
+                expression.get_type().resolve_in(&self.env).into_kind(),
+                TypeKind::Function(_) | TypeKind::Forall { .. }
             )
-            && NativeTypeKind::from_type(&self.store.receiver_shape(args.expression_ty)).is_some()
+            && NativeTypeKind::from_type(&args.expression_ty.receiver_shape()).is_some()
         {
             let reported = self.sink.report(diagnostics::infer::native_method_value(
                 member,
                 diagnostics::infer::NativeMethodForm::Instance,
                 span,
             ));
-            if let Type::Var { id, .. } = args.expected_ty {
-                self.env.bind(*id, Type::Error(reported));
+            if let TypeKind::Var { id, .. } = args.expected_ty.kind() {
+                self.env.bind(*id, Type::error(reported));
             }
-            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+            return args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved);
         }
         self.normalize_receiver(expression)
     }
@@ -255,28 +245,26 @@ impl<'a> InferCtx<'a> {
                 span,
             ));
 
-            self.unify(args.expected_ty, &Type::Error(reported), &span);
-            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+            self.unify(args.expected_ty, &Type::error(reported), &span);
+            return args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved);
         }
 
-        let display_ty = self.store.unaliased(args.expression_ty);
-        if let Type::Tuple(elements) = display_ty.ty()
+        let display_ty = args.expression_ty;
+        if let TypeKind::Tuple(elements) = display_ty.kind()
             && display_ty.is_value_and_bool()
             && self.has_member(&Type::option_of(elements[0].clone()), member)
         {
             let reported = self
                 .sink
                 .report(diagnostics::infer::option_member_on_value_and_bool(
-                    display_ty.ty(),
-                    member,
-                    span,
+                    display_ty, member, span,
                 ));
-            return args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved);
+            return args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved);
         }
         let available_members = self.get_available_member_names(args.expression_ty);
-        let unwrap_hint = self.compute_unwrap_hint(display_ty.ty(), member);
+        let unwrap_hint = self.compute_unwrap_hint(display_ty, member);
         let reported = self.sink.report(diagnostics::infer::member_not_found(
-            display_ty.ty(),
+            display_ty,
             member,
             span,
             if available_members.is_empty() {
@@ -288,7 +276,7 @@ impl<'a> InferCtx<'a> {
             self.is_callee_context(),
         ));
 
-        args.build_dot_access(Type::Error(reported), DotAccessResolution::Unresolved)
+        args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved)
     }
 
     fn dot_access_base(&self, args: &DotAccess) -> DotAccessBase {
@@ -302,7 +290,7 @@ impl<'a> InferCtx<'a> {
     }
 
     fn enum_has_variant(&self, args: &DotAccess) -> bool {
-        let Type::Nominal { id, .. } = self.store.unaliased(&args.deref_ty).into_type() else {
+        let TypeKind::Nominal { id, .. } = args.deref_ty.clone().into_kind() else {
             return false;
         };
         self.store
@@ -353,12 +341,11 @@ impl<'a> InferCtx<'a> {
     }
 
     fn is_single_reference(&self, ty: &Type) -> bool {
-        let ty = self.store.unaliased(&ty.resolve_in(&self.env));
+        let ty = &ty.resolve_in(&self.env);
         ty.is_ref()
             && !ty
-                .ty()
                 .inner()
-                .is_some_and(|inner| self.store.unaliased(&inner.resolve_in(&self.env)).is_ref())
+                .is_some_and(|inner| inner.resolve_in(&self.env).is_ref())
     }
 
     pub(super) fn other_package<'n>(&self, qualified_name: &'n str) -> Option<&'n str>
@@ -418,7 +405,7 @@ impl<'a> InferCtx<'a> {
     }
 
     pub(super) fn method_is_promoted(&self, deref_ty: &Type, member: &str) -> bool {
-        let Type::Nominal { id, .. } = deref_ty.strip_refs() else {
+        let TypeKind::Nominal { id, .. } = deref_ty.strip_refs().into_kind() else {
             return false;
         };
         promotion::has_direct_embed(self.store, deref_ty)
@@ -433,7 +420,7 @@ impl<'a> InferCtx<'a> {
         let deref_ty = ty.strip_refs();
         let mut names = Vec::new();
 
-        if let Type::Nominal { id, .. } = &deref_ty
+        if let TypeKind::Nominal { id, .. } = deref_ty.kind()
             && let Some(fields) = store.fields_of(id)
         {
             names.extend(fields.iter().map(|f| f.name.to_string()));
@@ -450,10 +437,9 @@ impl<'a> InferCtx<'a> {
         ty: &Type,
         member: &str,
     ) -> Option<diagnostics::infer::UnwrapHint> {
-        let unaliased = self.store.unaliased(ty);
-        let wrapper = if unaliased.is_option() {
+        let wrapper = if ty.is_option() {
             diagnostics::infer::UnwrapWrapper::Option
-        } else if unaliased.is_result() {
+        } else if ty.is_result() {
             diagnostics::infer::UnwrapWrapper::Result
         } else {
             return None;
@@ -474,7 +460,7 @@ impl<'a> InferCtx<'a> {
         let store = self.store;
         let deref_ty = ty.strip_refs();
 
-        if let Type::Nominal { id, .. } = &deref_ty
+        if let TypeKind::Nominal { id, .. } = deref_ty.kind()
             && let Some(fields) = store.fields_of(id)
             && fields.iter().any(|f| f.name == member)
         {
@@ -486,8 +472,8 @@ impl<'a> InferCtx<'a> {
 
     fn method_shadows_struct_field(&self, args: &DotAccess) -> bool {
         let store = self.store;
-        let resolved = store.unaliased(&args.deref_ty).into_type();
-        let Type::Nominal { id, .. } = &resolved else {
+        let resolved = args.deref_ty.clone();
+        let TypeKind::Nominal { id, .. } = resolved.kind() else {
             return false;
         };
         let Some(Definition {

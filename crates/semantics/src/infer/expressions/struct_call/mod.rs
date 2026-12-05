@@ -11,7 +11,7 @@ use syntax::ast::{
 use syntax::program::{
     AliasKind, CheckedStructLiteral, Definition, DefinitionBody, FieldKey, is_go_import,
 };
-use syntax::types::{SubstitutionMap, Type, substitute};
+use syntax::types::{SubstitutionMap, Type, contains_unknown, substitute};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSource};
@@ -92,7 +92,7 @@ impl InferCtx<'_> {
         }
 
         if let Some(qualified_name) = self.lookup_qualified_name(store, &literal.name)
-            && let Some(qualified_name) = store.unaliased_name(&qualified_name)
+            && let Some(qualified_name) = store.nominal_name(&qualified_name)
             && let Some(Definition {
                 ty: alias_ty,
                 body:
@@ -149,7 +149,7 @@ impl InferCtx<'_> {
                 literal.span,
             ))
         };
-        let error_ty = Type::Error(reported);
+        let error_ty = Type::error(reported);
         self.unify(expected_ty, &error_ty, &literal.span);
         self.infer_unresolved_struct_values(literal, &error_ty)
             .with_type(error_ty, self.fresh_expression_id())
@@ -287,7 +287,7 @@ impl InferCtx<'_> {
             span,
         );
 
-        let final_expected = self.unaliased_resolved(expected_ty).into_type();
+        let final_expected = expected_ty.resolve_in(&self.env);
         self.unify(&final_expected, &struct_call_ty, &span);
 
         let id = self.fresh_expression_id();
@@ -325,9 +325,9 @@ impl InferCtx<'_> {
             self.unify(&struct_call_ty, underlying, &span);
         }
 
-        let peeled_expected = self.unaliased_resolved(expected_ty).into_type();
+        let peeled_expected = expected_ty.resolve_in(&self.env);
         if relate::same_definition(&peeled_expected, &struct_call_ty)
-            && !self.store.contains_unknown(&peeled_expected)
+            && !contains_unknown(&peeled_expected)
         {
             let _ = self.unify_speculatively(|this| {
                 this.try_unify(&peeled_expected, &struct_call_ty, &span)
@@ -434,7 +434,7 @@ impl InferCtx<'_> {
         self.mark_writable_initializer_uses(
             struct_fields
                 .iter()
-                .filter(|f| self.store.demotion_changes(&f.ty))
+                .filter(|f| f.ty.demotion_changes())
                 .map(|f| &f.name),
             assignments,
         );

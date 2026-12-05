@@ -25,9 +25,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     for (index, item) in items.iter().enumerate() {
-        let Some(accumulator) =
-            fresh_slice_declaration(item, state.store, state.facts.selections())
-        else {
+        let Some(accumulator) = fresh_slice_declaration(item, state.facts.selections()) else {
             continue;
         };
         for later in &items[index + 1..] {
@@ -51,7 +49,6 @@ struct Accumulator<'a> {
 
 fn fresh_slice_declaration<'a>(
     item: &'a Expression,
-    store: &Store,
     selections: &Selections,
 ) -> Option<Accumulator<'a>> {
     let Expression::Let { binding, value, .. } = item else {
@@ -73,7 +70,7 @@ fn fresh_slice_declaration<'a>(
             literal: Literal::Slice(_),
             ty,
             ..
-        } => store.unaliased(ty).is_slice(),
+        } => ty.is_slice(),
         call @ Expression::Call {
             expression: callee,
             args,
@@ -118,10 +115,7 @@ fn extending_loop<'a>(
     };
 
     let iterable = binding_identifier(iterable)?;
-    if iterable.id == accumulator.id
-        || !store.unaliased(iterable.ty).is_slice()
-        || iterable.ty.contains_error()
-    {
+    if iterable.id == accumulator.id || !iterable.ty.is_slice() || iterable.ty.contains_error() {
         return None;
     }
 

@@ -7,7 +7,7 @@ use BinaryOperator::*;
 use UnaryOperator::*;
 use syntax::ast::{BinaryOperator, Expression, Literal, Span, UnaryOperator};
 use syntax::constant::{self, Literals, Value};
-use syntax::types::{self, ScaledImaginary, SimpleKind, Type};
+use syntax::types::{self, ScaledImaginary, SimpleKind, Type, TypeKind};
 
 pub(crate) fn is_float_literal(expression: &Expression) -> bool {
     match expression.unwrap_parens() {
@@ -148,7 +148,6 @@ fn is_literal_arithmetic_operator(operator: BinaryOperator) -> bool {
 }
 
 pub(super) fn scaled_imaginary(
-    store: &Store,
     operator: &BinaryOperator,
     operands: &BinaryOperands<'_>,
     resolved_left: &Type,
@@ -159,9 +158,9 @@ pub(super) fn scaled_imaginary(
     }
     match types::scaled_imaginary(
         operands.left.imaginary_coefficient,
-        store.unaliased(resolved_left).is_float(),
+        resolved_left.is_float(),
         operands.right.imaginary_coefficient,
-        store.unaliased(resolved_right).is_float(),
+        resolved_right.is_float(),
     )? {
         ScaledImaginary::FloatLeft(coefficient) => Some((resolved_left.clone(), coefficient)),
         ScaledImaginary::FloatRight(coefficient) => Some((resolved_right.clone(), coefficient)),
@@ -179,20 +178,18 @@ pub(super) fn operand_literal_kind(operator: BinaryOperator, operand: &Expressio
 
 pub(crate) fn literal_can_adapt_to(kind: &LiteralKind, target: &Type, store: &Store) -> bool {
     let named_backed_by = |k: SimpleKind| {
-        matches!(target, Type::Nominal { .. }) && store.underlying_simple_kind(target) == Some(k)
+        matches!(target.kind(), TypeKind::Nominal { .. })
+            && store.underlying_simple_kind(target) == Some(k)
     };
     match kind {
         LiteralKind::Integer => store.literal_adaptation_target(target).is_some(),
         LiteralKind::IntegerExpression => is_integer_adaptation_target(target, store),
         LiteralKind::Float => store
             .literal_adaptation_target(target)
-            .is_some_and(|underlying| {
-                let underlying = store.unaliased(&underlying);
-                underlying.is_float() || underlying.is_complex()
-            }),
+            .is_some_and(|underlying| underlying.is_float() || underlying.is_complex()),
         LiteralKind::Imaginary => store
             .literal_adaptation_target(target)
-            .is_some_and(|underlying| store.unaliased(&underlying).is_complex()),
+            .is_some_and(|underlying| underlying.is_complex()),
         LiteralKind::String => named_backed_by(SimpleKind::String),
         LiteralKind::Boolean => named_backed_by(SimpleKind::Bool),
         LiteralKind::None => false,
@@ -304,7 +301,7 @@ impl InferCtx<'_> {
         if literal_can_adapt_to(&literal_kind, &resolved, self.store) {
             return Some(resolved);
         }
-        (kind == LiteralArithmeticKind::Imaginary).then(|| Type::Simple(SimpleKind::Complex128))
+        (kind == LiteralArithmeticKind::Imaginary).then(|| Type::simple(SimpleKind::Complex128))
     }
 
     pub(super) fn infer_literal_arithmetic(

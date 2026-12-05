@@ -54,13 +54,9 @@ impl Planner<'_> {
         if matches!(operator, BinaryOperator::Multiplication)
             && let Some(scaled) = types::scaled_imaginary(
                 left_expression.imaginary_coefficient(),
-                self.facts
-                    .simple_kind(left_ty)
-                    .is_some_and(SimpleKind::is_float),
+                left_ty.as_simple().is_some_and(SimpleKind::is_float),
                 right_expression.imaginary_coefficient(),
-                self.facts
-                    .simple_kind(right_ty)
-                    .is_some_and(SimpleKind::is_float),
+                right_ty.as_simple().is_some_and(SimpleKind::is_float),
             )
         {
             let (operand, coefficient) = match scaled {

@@ -21,7 +21,6 @@ mod types;
 mod values;
 
 use attributes::*;
-use rustc_hash::FxHashMap;
 use std::mem;
 use std::ops::{Deref, DerefMut};
 pub(crate) use type_schemes::forall_over_generics;
@@ -88,28 +87,43 @@ impl PredeclaredPackage {
         store: &mut Store,
         mut phase: impl FnMut(&mut Declarer<'_>, &mut Store, &mut [Expression]),
     ) {
-        for file in &mut self.files {
-            let package_id = self.id.as_str();
-            let (file_id, imports) = (file.id, file.imports.as_slice());
-            let context = match self.source {
-                PackageSource::Prelude => FileContext::Prelude,
-                PackageSource::TestPrelude => FileContext::TestPrelude { file_id },
-                PackageSource::GoTypedef => FileContext::ImportedTypedef {
-                    package_id,
-                    file_id,
-                    imports,
-                },
-                PackageSource::Lisette => FileContext::Standard {
-                    package_id,
-                    file_id,
-                    imports,
-                },
-            };
-
-            declarer.with_file_context_mut(store, context, |declarer, store| {
-                phase(declarer, store, &mut file.items)
-            });
+        for index in 0..self.files.len() {
+            self.for_file(index, declarer, store, &mut phase);
         }
+    }
+
+    fn file_count(&self) -> usize {
+        self.files.len()
+    }
+
+    fn for_file<T>(
+        &mut self,
+        index: usize,
+        declarer: &mut Declarer<'_>,
+        store: &mut Store,
+        phase: impl FnOnce(&mut Declarer<'_>, &mut Store, &mut [Expression]) -> T,
+    ) -> T {
+        let package_id = self.id.as_str();
+        let file = &mut self.files[index];
+        let (file_id, imports) = (file.id, file.imports.as_slice());
+        let context = match self.source {
+            PackageSource::Prelude => FileContext::Prelude,
+            PackageSource::TestPrelude => FileContext::TestPrelude { file_id },
+            PackageSource::GoTypedef => FileContext::ImportedTypedef {
+                package_id,
+                file_id,
+                imports,
+            },
+            PackageSource::Lisette => FileContext::Standard {
+                package_id,
+                file_id,
+                imports,
+            },
+        };
+
+        declarer.with_file_context_mut(store, context, |declarer, store| {
+            phase(declarer, store, &mut file.items)
+        })
     }
 }
 
@@ -198,8 +212,9 @@ impl<'a> Declarer<'a> {
         package.for_each_file(self, store, |this, store, items| {
             this.declare_constants(store, items);
         });
+        self.declare_type_aliases(store, package);
         package.for_each_file(self, store, |this, store, items| {
-            this.declare_type_aliases(store, items);
+            this.retype_annotated_constants(store, items);
         });
         package.for_each_file(self, store, |this, store, items| {
             this.declare_type_bodies(store, items);
@@ -318,16 +333,15 @@ fn normalize_declared_component_types(store: &mut Store, package_id: &str) {
         return;
     };
     let mut changed: Vec<(Symbol, Definition)> = Vec::new();
-    let mut aliases = FxHashMap::default();
     for (name, definition) in &package.definitions {
         if !any_component_type(&definition.body, |ty| {
-            store.normalized_annotation_type(ty, &mut aliases) != *ty
+            store.normalized_annotation_type(ty) != *ty
         }) {
             continue;
         }
         let mut updated = definition.clone();
         for_each_component_type(&mut updated.body, |ty| {
-            *ty = store.normalized_annotation_type(ty, &mut aliases);
+            *ty = store.normalized_annotation_type(ty);
         });
         changed.push((name.clone(), updated));
     }

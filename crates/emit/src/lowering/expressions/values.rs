@@ -12,6 +12,7 @@ use crate::lowering::statements::asserts::test_log_call;
 use crate::output::finish::function_literals::immediate_call;
 use crate::target::ir::bodies::AsyncKind;
 use crate::target::names::go_name;
+use crate::target::types::go_type::returns_go_void;
 use syntax::program::NativeOperation;
 
 use crate::Planner;
@@ -36,7 +37,7 @@ use crate::target::types::return_abi::CallableReturnAbi;
 use syntax::ast::{Expression, IdentifierResolution, Span, UnaryOperator};
 use syntax::program::SlotOrigin;
 use syntax::program::{CallOperation, DotAccessResolution};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::lowering) enum TuplePosition {
@@ -114,8 +115,7 @@ impl Planner<'_> {
         context: ExpressionContext<'_>,
     ) -> Option<ValuePlan> {
         if !self.queries().is_unit_call(expression)
-            && !(self.facts.resolves_to_unit(&expression.get_type())
-                && matches!(expression, Expression::Block { .. }))
+            && !(expression.get_type().is_unit() && matches!(expression, Expression::Block { .. }))
         {
             return None;
         }
@@ -296,7 +296,7 @@ impl Planner<'_> {
             elements,
             ty,
         } = literal;
-        let Type::Tuple(inferred_slot_types) = ty else {
+        let TypeKind::Tuple(inferred_slot_types) = ty.kind() else {
             panic!("internal error: a tuple literal has the type {ty:?}");
         };
         let tail_slots = match position {
@@ -518,7 +518,7 @@ impl Planner<'_> {
 
         let mut statements = Vec::new();
         if let Some(inner) = inner {
-            statements.extend(if self.facts.resolves_to_unit(&expression.get_type()) {
+            statements.extend(if expression.get_type().is_unit() {
                 effect_statement(inner)
             } else {
                 Some(discard(inner))
@@ -545,7 +545,7 @@ impl Planner<'_> {
             let (setup, call) = self.plan_test_log_call(call);
             return ValuePlan::plain_call(setup, call);
         }
-        if self.facts.is_never(&expression.get_type()) {
+        if expression.get_type().is_never() {
             return self.plan_never_value(expression);
         }
         self.plan_operand_shape(expression, ctx)
@@ -760,7 +760,7 @@ impl PlannerQueries<'_, '_> {
         context: ExpressionContext<'_>,
     ) -> Option<(FunctionLayout, FunctionLayout)> {
         let slot = context.generic_result_slot()?;
-        let Type::Function(function) = function_ty else {
+        let TypeKind::Function(function) = function_ty.kind() else {
             return None;
         };
         if !function.return_type.is_never() {
@@ -769,10 +769,10 @@ impl PlannerQueries<'_, '_> {
         let return_type = slot
             .as_function_type()
             .map(|slot| slot.return_type.as_ref())
-            .filter(|return_type| !self.facts.returns_go_void(return_type));
+            .filter(|return_type| !returns_go_void(return_type));
         let (source_result, target_result, return_abi) = match return_type {
             Some(return_type) => (
-                self.facts.value_layout(&Type::Never, SlotOrigin::Lisette),
+                self.facts.value_layout(&Type::never(), SlotOrigin::Lisette),
                 self.facts.value_layout(return_type, SlotOrigin::Lisette),
                 return_abi(
                     self.facts,
@@ -854,18 +854,16 @@ impl PlannerQueries<'_, '_> {
         &self,
         tuple: &Expression,
     ) -> Option<Vec<Type>> {
-        let Expression::Tuple {
-            ty: Type::Tuple(inferred),
-            ..
-        } = tuple
-        else {
+        let Expression::Tuple { ty, .. } = tuple else {
+            return None;
+        };
+        let TypeKind::Tuple(inferred) = ty.kind() else {
             return None;
         };
 
-        let slots = self
-            .facts
-            .tuple_elements(self.scope.current_return_ctx().ty()?)?;
-        (slots.len() == inferred.len()).then_some(slots)
+        let return_ctx = self.scope.current_return_ctx();
+        let slots = return_ctx.ty()?.tuple_elements()?;
+        (slots.len() == inferred.len()).then(|| slots.to_vec())
     }
 
     fn is_identity_conversion(
@@ -974,11 +972,11 @@ impl PlannerQueries<'_, '_> {
                 ty,
                 resolution,
                 ..
-            } if !matches!(ty.unwrap_forall(), Type::Function(_)) => {
+            } if !matches!(ty.unwrap_forall().kind(), TypeKind::Function(_)) => {
                 self.identifier_is_unaddressable(value, resolution, ty)
             }
             Expression::DotAccess { ty, resolution, .. }
-                if !matches!(ty.unwrap_forall(), Type::Function(_)) =>
+                if !matches!(ty.unwrap_forall().kind(), TypeKind::Function(_)) =>
             {
                 matches!(resolution, DotAccessResolution::EnumVariant { .. })
             }

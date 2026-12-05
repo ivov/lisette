@@ -8,7 +8,7 @@ use syntax::ast::{EnumFieldDefinition, EnumVariant, Expression, Generic, Span, V
 use syntax::go_names;
 use syntax::go_names::EnumFieldShape;
 use syntax::program::{Definition, DefinitionBody, Methods, PRELUDE_PACKAGE_ID, ValueKind};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 struct EnumFieldSlot<'a> {
     variant_name: &'a str,
@@ -109,7 +109,7 @@ impl Declarer<'_> {
             let enum_grants_write = variants.iter().any(|variant| match &variant.fields {
                 VariantFields::Unit => false,
                 VariantFields::Tuple(fields) | VariantFields::Struct(fields) => {
-                    fields.iter().any(|field| store.demotion_changes(&field.ty))
+                    fields.iter().any(|field| field.ty.demotion_changes())
                 }
             });
 
@@ -217,8 +217,8 @@ impl Declarer<'_> {
                 };
 
                 let ty_a_resolved = previous.field_type.resolve_in(&self.env);
-                if matches!(ty_a_resolved, Type::Error(_))
-                    || matches!(resolved, Type::Error(_))
+                if matches!(ty_a_resolved.kind(), TypeKind::Error(_))
+                    || matches!(resolved.kind(), TypeKind::Error(_))
                     || ty_a_resolved == resolved
                 {
                     continue;
@@ -330,7 +330,7 @@ impl Declarer<'_> {
             .iter()
             .map(|f| {
                 let resolved_ty = self.convert_to_type(store, &f.annotation, span);
-                if let Type::Var { id, .. } = &f.ty {
+                if let TypeKind::Var { id, .. } = f.ty.kind() {
                     self.env.bind(*id, resolved_ty.clone());
                 }
                 EnumFieldDefinition {

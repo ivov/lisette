@@ -3,6 +3,7 @@ use crate::task::*;
 use crate::types::promotion::{self, MethodSelection};
 use std::iter;
 use syntax::program::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, go_import_default_name, is_go_import};
+use syntax::types::TypeKind;
 
 enum MethodSource<'a> {
     Bounds(&'a [Type]),
@@ -249,15 +250,13 @@ impl TaskState {
             return constructor_ty;
         }
 
-        if let DefinitionBody::TypeAlias { .. } = &definition.body {
-            let underlying = store.unaliased(&definition.ty).into_type();
-            if let Type::Nominal { id, .. } = &underlying
-                && let Some(constructor_ty) = store
-                    .get_definition(id)
-                    .and_then(Definition::constructor_type)
-            {
-                return constructor_ty;
-            }
+        if let DefinitionBody::TypeAlias { .. } = &definition.body
+            && let TypeKind::Nominal { id, .. } = definition.ty.unwrap_forall().kind()
+            && let Some(constructor_ty) = store
+                .get_definition(id)
+                .and_then(Definition::constructor_type)
+        {
+            return constructor_ty;
         }
 
         definition.ty.clone()
@@ -269,7 +268,7 @@ impl TaskState {
         }
 
         if let Some(package_id) = self.imports.namespace(value_name) {
-            return Some(Type::ImportNamespace(package_id.into()));
+            return Some(TypeKind::ImportNamespace(package_id.into()).into());
         }
 
         if let Some((prefix, rest)) = value_name.split_once('.')
@@ -327,7 +326,7 @@ impl TaskState {
     }
 
     pub(crate) fn is_enum_type(&self, store: &Store, ty: &Type) -> bool {
-        let Type::Nominal { id, .. } = ty else {
+        let TypeKind::Nominal { id, .. } = ty.kind() else {
             return false;
         };
         let Some(definition) = store.get_definition(id) else {
@@ -383,7 +382,7 @@ impl TaskState {
             MethodSource::Bounds(bounds) => bounds.iter().rev().find_map(|bound| {
                 Some(MethodSelection {
                     method: store.get_method_for_type(bound, name)?,
-                    bound: Some(store.unaliased(bound).into_type()),
+                    bound: Some(bound.clone()),
                     declaring_type_arguments: SubstitutionMap::default(),
                 })
             }),
@@ -398,21 +397,23 @@ impl TaskState {
     }
 
     fn method_source(&self, store: &Store, ty: &Type) -> MethodSource<'_> {
-        if let Type::Parameter(name) = ty {
+        if let TypeKind::Parameter(name) = ty.kind() {
             return MethodSource::Bounds(self.scopes.bounds_on_param(name));
         }
         let resolved = ty.strip_refs().resolve_in(&self.env);
         if !matches!(
-            resolved,
-            Type::Nominal { .. } | Type::Compound { .. } | Type::Simple(_) | Type::Array { .. }
+            resolved.kind(),
+            TypeKind::Nominal { .. }
+                | TypeKind::Compound { .. }
+                | TypeKind::Simple(_)
+                | TypeKind::Array { .. }
         ) {
             return MethodSource::None;
         }
-        let peeled = store.unaliased(&resolved).into_type();
-        if let Type::Nominal { id, .. } = &peeled
+        if let TypeKind::Nominal { id, .. } = resolved.kind()
             && store.get_interface(id).is_some()
         {
-            MethodSource::Direct(peeled)
+            MethodSource::Direct(resolved)
         } else if promotion::has_direct_embed(store, &resolved) {
             MethodSource::Promoted(resolved)
         } else {

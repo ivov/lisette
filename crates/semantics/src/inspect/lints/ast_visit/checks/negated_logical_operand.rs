@@ -34,7 +34,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    if !state.store.unaliased(&operand.get_type()).is_boolean() {
+    if !operand.get_type().is_boolean() {
         return;
     }
 

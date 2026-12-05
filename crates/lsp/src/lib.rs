@@ -869,7 +869,7 @@ fn struct_literal_field_completions(
     snapshot: &AnalysisSnapshot,
 ) -> Option<Vec<CompletionItem>> {
     let (name, ty, assigned) = detect_struct_literal_field_context(file, offset)?;
-    let type_id = type_name(ty, snapshot)?;
+    let type_id = type_name(ty)?;
     let same_package = id_is_in_package(&type_id, &file.package_id);
     Some(get_struct_literal_completions(
         &type_id,

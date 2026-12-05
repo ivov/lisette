@@ -7,7 +7,7 @@ use crate::lowering::calls::type_arguments::{CallArgumentShape, CallTypeArgument
 use crate::lowering::expressions::literals::format_string_lowers_to_sprintf;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::go_expression::GoLiteral;
-use syntax::program::ReceiverCoercion;
+use syntax::program::{Definition, ReceiverCoercion};
 
 use crate::Planner;
 use crate::lowering::calls::call_plan::{CallPlan, ResolvedCallee};
@@ -251,10 +251,7 @@ impl<'a> Planner<'a> {
             operands,
             spread_operand,
             SpreadSequenceOptions {
-                wrap_to_any: call_plan
-                    .resolved
-                    .abi
-                    .spread_wraps_to_any(&self.facts, spread),
+                wrap_to_any: call_plan.resolved.abi.spread_wraps_to_any(spread),
                 combine: call_plan.resolved.abi.variadic_combine(0),
                 boundary: expression_ctx.capture_boundary(),
             },
@@ -294,7 +291,7 @@ impl<'a> Planner<'a> {
             return None;
         };
 
-        if !format_string_lowers_to_sprintf(&self.facts, parts) {
+        if !format_string_lowers_to_sprintf(parts, self.facts.type_query_lookup()) {
             return None;
         }
         let operand = self.plan_operand(argument, ExpressionContext::value());
@@ -405,14 +402,15 @@ impl<'a> PlannerQueries<'_, 'a> {
             },
             None => arguments,
         };
-        let call = match self.collapse_fmt_print(&callee, args, &arguments) {
-            Some(collapsed) => collapsed,
-            None => self.call_of(
-                function,
-                GoExpression::instantiation(callee, type_args),
-                arguments,
-            ),
-        };
+        let call =
+            match collapse_fmt_print(&callee, args, &arguments, self.facts.type_query_lookup()) {
+                Some(collapsed) => collapsed,
+                None => self.call_of(
+                    function,
+                    GoExpression::instantiation(callee, type_args),
+                    arguments,
+                ),
+            };
 
         let call = match builtin_conversion {
             Some(go_type) => GoExpression::conversion(go_type, call),
@@ -461,42 +459,45 @@ impl<'a> PlannerQueries<'_, 'a> {
             )
             .can_change(self.place_read_stability(function))
     }
+}
 
-    fn is_sprintf_format_string(&self, expression: &Expression) -> bool {
-        matches!(
-            expression,
-            Expression::Literal { literal: Literal::FormatString(parts), .. }
-                if format_string_lowers_to_sprintf(self.facts, parts)
-        )
+fn is_sprintf_format_string<'d>(
+    expression: &Expression,
+    lookup: impl Copy + Fn(&str) -> Option<&'d Definition>,
+) -> bool {
+    matches!(
+        expression,
+        Expression::Literal { literal: Literal::FormatString(parts), .. }
+            if format_string_lowers_to_sprintf(parts, lookup)
+    )
+}
+
+fn collapse_fmt_print<'d>(
+    callee: &GoExpression,
+    args: &[Expression],
+    arguments: &[GoExpression],
+    lookup: impl Copy + Fn(&str) -> Option<&'d Definition>,
+) -> Option<GoExpression> {
+    let print = FmtPrint::from_callee(callee.node())?;
+    let ([arg_expression], [argument]) = (args, arguments) else {
+        return None;
+    };
+
+    if !is_sprintf_format_string(arg_expression, lookup) {
+        return None;
     }
-
-    fn collapse_fmt_print(
-        &self,
-        callee: &GoExpression,
-        args: &[Expression],
-        arguments: &[GoExpression],
-    ) -> Option<GoExpression> {
-        let print = FmtPrint::from_callee(callee.node())?;
-        let ([arg_expression], [argument]) = (args, arguments) else {
+    let mut inner = call_arguments_of(argument.node(), "Sprintf")?.to_vec();
+    if let FmtPrint::Println = print {
+        let Some(GoExpressionNode::Literal(GoLiteral::Token(format))) =
+            inner.first_mut().map(AsMut::as_mut)
+        else {
             return None;
         };
-
-        if !self.is_sprintf_format_string(arg_expression) {
-            return None;
-        }
-        let mut inner = call_arguments_of(argument.node(), "Sprintf")?.to_vec();
-        if let FmtPrint::Println = print {
-            let Some(GoExpressionNode::Literal(GoLiteral::Token(format))) =
-                inner.first_mut().map(AsMut::as_mut)
-            else {
-                return None;
-            };
-            let close_quote = find_go_string_literal_close(format)?;
-            format.insert_str(close_quote, "\\n");
-        }
-        Some(GoExpression::call(
-            GoExpression::generated(GeneratedPackage::Fmt, "Printf"),
-            inner.into_iter().map(GoExpression::from_operand).collect(),
-        ))
+        let close_quote = find_go_string_literal_close(format)?;
+        format.insert_str(close_quote, "\\n");
     }
+    Some(GoExpression::call(
+        GoExpression::generated(GeneratedPackage::Fmt, "Printf"),
+        inner.into_iter().map(GoExpression::from_operand).collect(),
+    ))
 }

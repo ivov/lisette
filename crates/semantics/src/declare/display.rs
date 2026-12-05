@@ -40,7 +40,7 @@ impl Declarer<'_> {
         let qualified = Symbol::from_parts(&context.package_id, name);
         if is_struct
             && let Some(definition) = store.get_definition(qualified.as_str())
-            && definition.is_pointer_backed_newtype(|id| store.get_definition(id))
+            && definition.is_pointer_backed_newtype()
         {
             self.sink
                 .push(diagnostics::attribute::display_on_pointer_newtype(
@@ -71,10 +71,7 @@ impl Declarer<'_> {
                     ));
                 return;
             }
-            if user_ty
-                .ty
-                .is_stringer_signature(|ty| store.unaliased(ty).into_type())
-            {
+            if user_ty.ty.is_stringer_signature(|ty| ty.clone()) {
                 return;
             }
         }

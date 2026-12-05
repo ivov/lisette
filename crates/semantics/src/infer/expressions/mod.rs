@@ -24,7 +24,7 @@ mod select;
 mod struct_call;
 
 use syntax::ast::{BinaryOperator, CallTypeArguments, Expression, Span};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::context::UseContext;
@@ -88,8 +88,9 @@ impl InferCtx<'_> {
                 nesting.is_subexpression(),
                 operation,
             );
-            if let Type::Error(reported) = inferred.get_type().resolve_in(&this.env) {
-                this.unify(expected_ty, &Type::Error(reported), &inferred.get_span());
+            if let TypeKind::Error(reported) = inferred.get_type().resolve_in(&this.env).into_kind()
+            {
+                this.unify(expected_ty, &Type::error(reported), &inferred.get_span());
             }
             inferred
         });
@@ -540,7 +541,7 @@ impl InferCtx<'_> {
                 }
             })
             .collect();
-        let error_ty = Type::Error(
+        let error_ty = Type::error(
             self.sink
                 .delay_error("a rejected pipeline has no diagnostic"),
         );

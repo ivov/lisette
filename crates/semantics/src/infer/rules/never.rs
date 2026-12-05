@@ -1,7 +1,7 @@
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::{Expression, Span};
 use syntax::program::{CalleeName, CheckedCallee};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::store::Store;
@@ -80,18 +80,18 @@ pub(crate) fn type_argument_without_values(
     let CalleeName::Method(method) = name else {
         return None;
     };
-    let Some(Type::Forall { vars, body }) = declared else {
+    let Some(TypeKind::Forall { vars, body }) = declared.map(Type::kind) else {
         return None;
     };
-    let Type::Function(function) = body.as_ref() else {
+    let TypeKind::Function(function) = body.as_ref().kind() else {
         return None;
     };
     function
         .params
         .iter()
-        .filter_map(|param| match &param.ty {
-            Type::Function(callback) => match callback.return_type.as_ref() {
-                Type::Parameter(result) if vars.contains(result) => {
+        .filter_map(|param| match param.ty.kind() {
+            TypeKind::Function(callback) => match callback.return_type.as_ref().kind() {
+                TypeKind::Parameter(result) if vars.contains(result) => {
                     checked.type_arguments.get(result)
                 }
                 _ => None,

@@ -14,7 +14,7 @@ use syntax::program::{
     self, CallOperation, CalleeName, MethodName, PRELUDE_PACKAGE_ID, is_go_import,
     is_prelude_symbol,
 };
-use syntax::types::{Symbol, Type, unqualified_name};
+use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 impl Planner<'_> {
     pub(in crate::lowering) fn canonical_package(&self, package: &str) -> String {
@@ -218,11 +218,11 @@ impl<'a> PlannerQueries<'_, 'a> {
         enum_ty: &'t Type,
         arity: usize,
     ) -> Option<(&'t Symbol, &'a VariantLayout)> {
-        let Type::Nominal {
+        let TypeKind::Nominal {
             id: enum_id,
             params,
             ..
-        } = enum_ty
+        } = enum_ty.kind()
         else {
             return None;
         };

@@ -71,13 +71,14 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
         return;
     }
 
-    if let Some(kind) = state.store.unaliased(&left.get_type()).as_simple()
+    let left_ty = left.get_type();
+    if let Some(kind) = left_ty.as_simple()
         && let Some(bit_width) = fixed_bit_width(kind)
         && amount >= i128::from(bit_width)
     {
         state.sink.push(diagnostics::infer::oversized_shift(
             span,
-            kind.leaf_name(),
+            &left_ty.to_string(),
             bit_width,
             &amount_text,
         ));
@@ -86,9 +87,9 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
 
 fn fixed_bit_width(kind: SimpleKind) -> Option<u32> {
     match kind {
-        SimpleKind::Int8 | SimpleKind::Uint8 | SimpleKind::Byte => Some(8),
+        SimpleKind::Int8 | SimpleKind::Uint8 => Some(8),
         SimpleKind::Int16 | SimpleKind::Uint16 => Some(16),
-        SimpleKind::Int32 | SimpleKind::Uint32 | SimpleKind::Rune => Some(32),
+        SimpleKind::Int32 | SimpleKind::Uint32 => Some(32),
         SimpleKind::Int64 | SimpleKind::Uint64 => Some(64),
         _ => None,
     }

@@ -1,6 +1,6 @@
 use crate::task::EnvResolve;
 use syntax::ast::{Expression, Span};
-use syntax::types::{CompoundKind, RangeKind, SimpleKind, Type, Unaliased, peel_to_range_type};
+use syntax::types::{CompoundKind, RangeKind, SimpleKind, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 
@@ -20,35 +20,33 @@ struct IndexedOperands {
 }
 
 impl CollectionKind {
-    fn of(peeled: &Unaliased) -> Option<Self> {
-        Some(match peeled.ty() {
-            Type::Array { .. } => Self::Array,
-            Type::Simple(SimpleKind::String) => Self::String,
-            Type::Compound {
+    fn of(peeled: &Type) -> Option<Self> {
+        Some(match peeled.kind() {
+            TypeKind::Compound {
+                kind: CompoundKind::Ref,
+                args,
+                ..
+            } => return Self::of(args.first()?),
+            TypeKind::Array { .. } => Self::Array,
+            TypeKind::Simple(SimpleKind::String) => Self::String,
+            TypeKind::Compound {
                 kind: CompoundKind::Slice,
                 ..
             } => Self::Slice,
-            Type::Compound {
+            TypeKind::Compound {
                 kind: CompoundKind::Map,
                 ..
             } => Self::Map,
-            Type::Simple(_)
-            | Type::Compound { .. }
-            | Type::Nominal { .. }
-            | Type::ImportNamespace(_) => Self::NotIndexable,
+            TypeKind::Simple(_)
+            | TypeKind::Compound { .. }
+            | TypeKind::Nominal { .. }
+            | TypeKind::ImportNamespace(_) => Self::NotIndexable,
             _ => return None,
         })
     }
 }
 
 impl InferCtx<'_> {
-    fn collection_kind(&self, peeled: &Unaliased) -> Option<CollectionKind> {
-        match peeled.pointee(|id| self.store.get_definition(id)) {
-            Some(pointee) => self.collection_kind(&pointee),
-            None => CollectionKind::of(peeled),
-        }
-    }
-
     fn check_slice_index_type(
         &mut self,
         kind: CollectionKind,
@@ -58,11 +56,11 @@ impl InferCtx<'_> {
         if kind != CollectionKind::Slice || index_ty.is_variable() || index_ty.is_error() {
             return true;
         }
-        let index = self.store.unaliased(index_ty);
-        let index = index
-            .pointee(|id| self.store.get_definition(id))
-            .unwrap_or(index);
-        if index.is_simple(SimpleKind::Int) {
+        let index = match index_ty.as_compound() {
+            Some((CompoundKind::Ref, [pointee])) => pointee,
+            _ => index_ty,
+        };
+        if index.as_simple() == Some(SimpleKind::Int) {
             return true;
         }
         self.sink
@@ -79,7 +77,6 @@ impl InferCtx<'_> {
         span: Span,
         expected_ty: &Type,
     ) -> Expression {
-        let store = self.store;
         if index.is_range() {
             return self.infer_slice_range_access(expression, index, span, expected_ty);
         }
@@ -88,7 +85,7 @@ impl InferCtx<'_> {
         let collection_expression =
             self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
 
-        let unaliased_collection_ty = self.unaliased_resolved(&collection_ty_var);
+        let unaliased_collection_ty = collection_ty_var.resolve_in(&self.env);
 
         let index_expected_ty = match unaliased_collection_ty.as_compound() {
             Some((CompoundKind::Map, args)) => {
@@ -96,7 +93,6 @@ impl InferCtx<'_> {
             }
             _ => self.new_type_var(),
         };
-        let resolved_collection_ty = unaliased_collection_ty.into_type();
 
         let index_expression =
             self.with_value_context(|s| s.infer_expression(*index, &index_expected_ty));
@@ -109,35 +105,31 @@ impl InferCtx<'_> {
             span,
         };
 
-        if let Type::Error(reported) = resolved_collection_ty {
-            self.unify(expected_ty, &Type::Error(reported), &span);
-            return self.build_indexed_access(operands, Type::Error(reported));
+        if let TypeKind::Error(reported) = unaliased_collection_ty.kind() {
+            self.unify(expected_ty, &Type::error(*reported), &span);
+            return self.build_indexed_access(operands, Type::error(*reported));
         }
 
-        let Some(collection_kind) = self.collection_kind(&store.unaliased(&resolved_collection_ty))
-        else {
+        let Some(collection_kind) = CollectionKind::of(&unaliased_collection_ty) else {
             let reported = self.sink.report(diagnostics::infer::type_must_be_known(
                 operands.collection.get_span(),
             ));
-            return self.build_indexed_access(operands, Type::Error(reported));
+            return self.build_indexed_access(operands, Type::error(reported));
         };
 
-        match (
-            peel_to_range_type(&resolved_index_ty, |id| store.get_definition(id)),
-            collection_kind,
-        ) {
+        match (resolved_index_ty.range_type(), collection_kind) {
             (Some(_), CollectionKind::String) => {
                 let receiver = operands.collection.root_identifier().unwrap_or("s");
                 let reported = self
                     .sink
                     .report(diagnostics::infer::string_not_sliceable(span, receiver));
-                return self.build_indexed_access(operands, Type::Error(reported));
+                return self.build_indexed_access(operands, Type::error(reported));
             }
             (Some(peeled), CollectionKind::Slice) => {
                 return self.infer_range_typed_slice_access(
                     operands,
                     &peeled,
-                    &resolved_collection_ty,
+                    &unaliased_collection_ty,
                     expected_ty,
                 );
             }
@@ -147,7 +139,7 @@ impl InferCtx<'_> {
         self.infer_element_access(
             operands,
             collection_kind,
-            &resolved_collection_ty,
+            &unaliased_collection_ty,
             &resolved_index_ty,
             expected_ty,
         )
@@ -214,15 +206,16 @@ impl InferCtx<'_> {
                 let len = collection_ty.array_len().unwrap_or(0);
                 (
                     Type::int(),
-                    Type::Array {
+                    TypeKind::Array {
                         length: len,
                         element: Box::new(element_ty.clone()),
-                    },
+                    }
+                    .into(),
                 )
             }
             CollectionKind::Map => {
                 let Some(type_params) = collection_ty.get_type_params() else {
-                    let error_ty = Type::Error(
+                    let error_ty = Type::error(
                         self.sink
                             .delay_error("a map without type arguments has no diagnostic"),
                     );
@@ -242,14 +235,14 @@ impl InferCtx<'_> {
                     operands.collection.get_span(),
                     receiver,
                 ));
-                return self.build_indexed_access(operands, Type::Error(reported));
+                return self.build_indexed_access(operands, Type::error(reported));
             }
             CollectionKind::NotIndexable => {
                 let reported = self.sink.report(diagnostics::infer::not_indexable(
                     collection_ty,
                     operands.collection.get_span(),
                 ));
-                return self.build_indexed_access(operands, Type::Error(reported));
+                return self.build_indexed_access(operands, Type::error(reported));
             }
         };
 
@@ -275,7 +268,7 @@ impl InferCtx<'_> {
         let collection_ty_var = self.new_type_var();
         let collection_expression =
             self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
-        let resolved_collection_ty = self.unaliased_resolved(&collection_ty_var).into_type();
+        let resolved_collection_ty = collection_ty_var.resolve_in(&self.env);
 
         let receiver = collection_expression.root_identifier().unwrap_or("s");
         let type_name = resolved_collection_ty
@@ -291,7 +284,7 @@ impl InferCtx<'_> {
             id: self.fresh_expression_id(),
             expression: collection_expression.into(),
             index,
-            ty: Type::Error(reported),
+            ty: Type::error(reported),
             span,
             from_colon_syntax: true,
         }
@@ -304,31 +297,29 @@ impl InferCtx<'_> {
         span: Span,
         expected_ty: &Type,
     ) -> Expression {
-        let store = self.store;
         let collection_ty_var = self.new_type_var();
         let collection_expression =
             self.with_value_context(|s| s.infer_expression(*expression, &collection_ty_var));
-        let resolved_collection_ty = self.unaliased_resolved(&collection_ty_var).into_type();
+        let resolved_collection_ty = collection_ty_var.resolve_in(&self.env);
 
-        if let Type::Error(reported) = resolved_collection_ty {
-            self.unify(expected_ty, &Type::Error(reported), &span);
+        if let TypeKind::Error(reported) = resolved_collection_ty.kind() {
+            self.unify(expected_ty, &Type::error(*reported), &span);
             return self.reject_slice_range_access(
                 collection_expression,
                 range,
-                Type::Error(reported),
+                Type::error(*reported),
                 span,
             );
         }
 
-        let Some(collection_kind) = CollectionKind::of(&store.unaliased(&resolved_collection_ty))
-        else {
+        let Some(collection_kind) = CollectionKind::of(&resolved_collection_ty) else {
             let reported = self.sink.report(diagnostics::infer::type_must_be_known(
                 collection_expression.get_span(),
             ));
             return self.reject_slice_range_access(
                 collection_expression,
                 range,
-                Type::Error(reported),
+                Type::error(reported),
                 span,
             );
         };
@@ -348,7 +339,7 @@ impl InferCtx<'_> {
             return self.reject_slice_range_access(
                 collection_expression,
                 range,
-                Type::Error(reported),
+                Type::error(reported),
                 span,
             );
         }

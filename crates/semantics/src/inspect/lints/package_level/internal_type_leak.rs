@@ -3,8 +3,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::{Annotation, Expression, Span};
 use syntax::program::File;
-use syntax::program::{Package, Visibility};
-use syntax::types::{Type, unqualified_name};
+use syntax::program::{AliasKind, DefinitionBody, Package, Visibility};
+use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 pub(super) fn check_internal_type_leak(
     package: &Package,
@@ -14,7 +14,16 @@ pub(super) fn check_internal_type_leak(
     let public_definitions: Vec<_> = package
         .definitions
         .iter()
-        .filter(|(_, definition)| definition.visibility == Visibility::Public)
+        .filter(|(_, definition)| {
+            definition.visibility == Visibility::Public
+                && !matches!(
+                    definition.body,
+                    DefinitionBody::TypeAlias {
+                        alias: AliasKind::Transparent { .. },
+                        ..
+                    }
+                )
+        })
         .collect();
     let function_annotations = function_return_annotations(
         files,
@@ -81,30 +90,36 @@ struct InternalTypeLeakChecker<'a> {
 }
 
 impl InternalTypeLeakChecker<'_> {
+    fn check_named(&mut self, id: &Symbol, params: &[Type], annotation: Option<&Annotation>) {
+        if let Some(definition) = self.package.definitions.get(id.as_str())
+            && definition.visibility == Visibility::Private
+        {
+            let span = annotation.map(|ann| ann.get_span()).or(self.fallback_span);
+            let type_name = unqualified_name(id);
+            self.diagnostics
+                .push(diagnostics::lint::private_type_in_public_api(
+                    span.as_ref(),
+                    type_name,
+                    self.public_item_name,
+                ));
+        }
+        for (i, param) in params.iter().enumerate() {
+            let param_ann = annotation.and_then(|a| match a {
+                Annotation::Constructor { params, .. } => params.get(i),
+                _ => None,
+            });
+            self.check_type(param, param_ann);
+        }
+    }
+
     fn check_type(&mut self, ty: &Type, annotation: Option<&Annotation>) {
-        match ty {
-            Type::Nominal { id, params, .. } => {
-                if let Some(definition) = self.package.definitions.get(id.as_str())
-                    && definition.visibility == Visibility::Private
-                {
-                    let span = annotation.map(|ann| ann.get_span()).or(self.fallback_span);
-                    let type_name = unqualified_name(id);
-                    self.diagnostics
-                        .push(diagnostics::lint::private_type_in_public_api(
-                            span.as_ref(),
-                            type_name,
-                            self.public_item_name,
-                        ));
-                }
-                for (i, param) in params.iter().enumerate() {
-                    let param_ann = annotation.and_then(|a| match a {
-                        Annotation::Constructor { params, .. } => params.get(i),
-                        _ => None,
-                    });
-                    self.check_type(param, param_ann);
-                }
-            }
-            Type::Function(function) => {
+        if let Some(spelling) = ty.spelling() {
+            self.check_named(&spelling.alias, &spelling.args, annotation);
+            return;
+        }
+        match ty.kind() {
+            TypeKind::Nominal { id, params, .. } => self.check_named(id, params, annotation),
+            TypeKind::Function(function) => {
                 let return_ann = match annotation {
                     Some(Annotation::Function { return_type, .. }) => Some(return_type.as_ref()),
                     Some(ann @ (Annotation::Constructor { .. } | Annotation::Tuple { .. })) => {
@@ -118,10 +133,10 @@ impl InternalTypeLeakChecker<'_> {
                 }
                 self.check_type(&function.return_type, return_ann);
             }
-            Type::Forall { body, .. } => {
+            TypeKind::Forall { body, .. } => {
                 self.check_type(body, annotation);
             }
-            Type::Tuple(elements) => {
+            TypeKind::Tuple(elements) => {
                 let element_annotations = annotation.and_then(|a| match a {
                     Annotation::Tuple { elements, .. } => Some(elements),
                     _ => None,
@@ -132,27 +147,27 @@ impl InternalTypeLeakChecker<'_> {
                     self.check_type(element, element_annotation);
                 }
             }
-            Type::Compound { args, .. } => {
+            TypeKind::Compound { args, .. } => {
                 for a in args {
                     self.check_type(a, None);
                 }
             }
-            Type::Array { element, .. } => {
+            TypeKind::Array { element, .. } => {
                 let elem_ann = annotation.and_then(|a| match a {
                     Annotation::Constructor { params, .. } => params.first(),
                     _ => None,
                 });
                 self.check_type(element, elem_ann);
             }
-            Type::Simple(_)
-            | Type::Var { .. }
-            | Type::Uninferred
-            | Type::Ignored
-            | Type::Parameter(_)
-            | Type::Never
-            | Type::Error(_)
-            | Type::ImportNamespace(_)
-            | Type::ReceiverPlaceholder => {}
+            TypeKind::Simple(_)
+            | TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::Ignored
+            | TypeKind::Parameter(_)
+            | TypeKind::Never
+            | TypeKind::Error(_)
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::ReceiverPlaceholder => {}
         }
     }
 }

@@ -1,7 +1,6 @@
 use syntax::ast::Expression;
 use syntax::program::{is_go_import, resolved_definition_name};
-use syntax::types::Type;
-use syntax::walk::{Visit, Walk};
+use syntax::types::{Type, TypeKind};
 
 use crate::model::store::Store;
 
@@ -21,33 +20,13 @@ pub(crate) fn type_conversion(
     callee: &Expression,
     callee_ty: &Type,
 ) -> Option<TypeConversion> {
-    if !names_type(store, callee) {
+    if !names_type(store, callee) || !matches!(callee_ty.kind(), TypeKind::Function(_)) {
         return None;
     }
-    let mut walk = Walk::default();
-    let mut current = callee_ty.clone();
-    loop {
-        let Type::Nominal {
-            id,
-            params,
-            writable,
-        } = &current
-        else {
-            return None;
-        };
-        let Visit::First = walk.enter(id.clone()) else {
-            return None;
-        };
-        let target = store
-            .get_definition(id)?
-            .instantiate_alias_target(params, *writable)?;
-        if matches!(target, Type::Function(_)) {
-            return Some(if is_go_import(id) {
-                TypeConversion::GoFunction(target)
-            } else {
-                TypeConversion::FunctionAlias
-            });
-        }
-        current = target;
-    }
+    let innermost = *store.alias_chain(callee_ty).last()?;
+    Some(if is_go_import(innermost) {
+        TypeConversion::GoFunction(callee_ty.without_spelling())
+    } else {
+        TypeConversion::FunctionAlias
+    })
 }

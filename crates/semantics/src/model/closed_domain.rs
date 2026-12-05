@@ -2,7 +2,7 @@ use ecow::EcoString;
 use syntax::ast::Literal;
 use syntax::lex::rune_codepoint;
 use syntax::program::strip_go_prefix;
-use syntax::types::{SimpleKind, Type};
+use syntax::types::{SimpleKind, TypeKind};
 
 use crate::model::store::Store;
 
@@ -57,7 +57,7 @@ pub(crate) enum DomainValue {
 impl DomainValue {
     pub(crate) fn from_literal(literal: &Literal, base: SimpleKind) -> Option<DomainValue> {
         match base {
-            SimpleKind::Rune => match literal {
+            SimpleKind::Int32 => match literal {
                 Literal::Char(text) => rune_codepoint(text).map(|cp| DomainValue::Int(cp as i128)),
                 Literal::Integer { value, .. } => Some(DomainValue::Int(*value as i64 as i128)),
                 _ => None,
@@ -102,7 +102,7 @@ impl Store {
             .iter()
             .filter_map(|(qualified_name, definition)| {
                 let value = definition.const_value()?;
-                let Type::Nominal { id, .. } = &definition.ty else {
+                let TypeKind::Nominal { id, .. } = definition.ty.kind() else {
                     return None;
                 };
                 if id != type_id {

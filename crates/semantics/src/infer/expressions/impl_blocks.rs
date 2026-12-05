@@ -1,7 +1,7 @@
 use ecow::EcoString;
 use syntax::ast::{Annotation, Expression, Generic, ParentInterface, Span};
 use syntax::program::Definition;
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::declare::forall_over_generics;
 use crate::infer::core::context::InferCtx;
@@ -34,7 +34,7 @@ impl InferCtx<'_> {
                 }
             }
 
-            let receiver_ty = if let Type::Nominal { id, .. } = &impl_ty
+            let receiver_ty = if let TypeKind::Nominal { id, .. } = impl_ty.kind()
                 && let Some(ctor_ty) = store
                     .get_definition(id)
                     .and_then(Definition::constructor_type)
@@ -150,7 +150,7 @@ impl InferCtx<'_> {
         if parent_ty.is_error() {
             return;
         }
-        let core = self.store.receiver_shape(parent_ty);
+        let core = parent_ty.receiver_shape();
         if self.store.is_interface(&core) {
             return;
         }

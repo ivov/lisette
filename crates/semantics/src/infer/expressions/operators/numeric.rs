@@ -6,7 +6,7 @@ use crate::types::relate;
 use BinaryOperator::*;
 use syntax::ast::{BinaryOperator, Span};
 use syntax::constant::ConstantSource;
-use syntax::types::{SimpleKind, Type};
+use syntax::types::{SimpleKind, Type, TypeKind};
 
 pub(super) fn is_integer_type(ty: &Type, env: &TypeEnv, store: &Store) -> bool {
     store
@@ -21,18 +21,18 @@ pub(super) fn is_integer_adaptation_target(ty: &Type, store: &Store) -> bool {
         .is_some_and(|kind| kind.integer_range().is_some())
 }
 
-fn is_newtype_through_aliases(ty: &Type, store: &Store) -> bool {
-    matches!(store.unaliased(ty).into_type(), Type::Nominal { id, .. } if store.is_newtype(id.as_str()))
+fn is_newtype(ty: &Type, store: &Store) -> bool {
+    matches!(ty.kind(), TypeKind::Nominal { id, .. } if store.is_newtype(id))
 }
 
 fn is_plain_numeric_primitive(ty: &Type, store: &Store) -> bool {
-    store.unaliased(ty).is_numeric() && !store.is_named_numeric_type(ty)
+    ty.is_numeric() && !store.is_named_numeric_type(ty)
 }
 
 fn is_plain_primitive_of_backing(defined_ty: &Type, other: &Type, store: &Store) -> bool {
     match store.underlying_simple_kind(defined_ty) {
-        Some(SimpleKind::String) => store.unaliased(other).is_string(),
-        Some(SimpleKind::Bool) => store.unaliased(other).is_boolean(),
+        Some(SimpleKind::String) => other.is_string(),
+        Some(SimpleKind::Bool) => other.is_boolean(),
         _ => is_plain_numeric_primitive(other, store),
     }
 }
@@ -45,15 +45,18 @@ impl InferCtx<'_> {
         span: &Span,
     ) -> bool {
         let resolved_ty = self.env.resolve(ty);
-        if matches!(resolved_ty, Type::Var { .. } | Type::Error(_) | Type::Never) {
+        if matches!(
+            resolved_ty.kind(),
+            TypeKind::Var { .. } | TypeKind::Error(_) | TypeKind::Never
+        ) {
             return true;
         }
-        if matches!(resolved_ty, Type::Parameter(_)) {
+        if matches!(resolved_ty.kind(), TypeKind::Parameter(_)) {
             self.sink
                 .push(diagnostics::infer::not_orderable(&resolved_ty, *span));
             return false;
         }
-        if !self.store.unaliased(&resolved_ty).is_numeric() {
+        if !resolved_ty.is_numeric() {
             self.sink.push(diagnostics::infer::not_numeric_for_binary(
                 operator,
                 &resolved_ty,
@@ -71,7 +74,10 @@ impl InferCtx<'_> {
         span: &Span,
     ) -> bool {
         let resolved_ty = self.env.resolve(ty);
-        if matches!(resolved_ty, Type::Var { .. } | Type::Error(_) | Type::Never) {
+        if matches!(
+            resolved_ty.kind(),
+            TypeKind::Var { .. } | TypeKind::Error(_) | TypeKind::Never
+        ) {
             return true;
         }
         if !is_integer_type(&resolved_ty, &self.env, self.store) {
@@ -92,7 +98,7 @@ impl InferCtx<'_> {
             return;
         }
 
-        if let Type::Parameter(name) = &resolved_ty {
+        if let TypeKind::Parameter(name) = resolved_ty.kind() {
             if !self.type_param_satisfies_bound(name, BuiltinBound::Ordered) {
                 self.sink
                     .push(diagnostics::infer::param_needs_ordered_bound(name, *span));
@@ -116,13 +122,13 @@ impl InferCtx<'_> {
         if relate::identical(store, left, right) {
             return false;
         }
-        let left_is_newtype = is_newtype_through_aliases(left, store);
-        let right_is_newtype = is_newtype_through_aliases(right, store);
+        let left_is_newtype = is_newtype(left, store);
+        let right_is_newtype = is_newtype(right, store);
 
         if left_is_newtype && right_is_newtype {
             let underlying = store
                 .underlying_simple_kind(left)
-                .map(Type::Simple)
+                .map(Type::simple)
                 .unwrap_or_else(|| left.clone());
             self.sink.push(diagnostics::infer::incompatible_named_types(
                 &underlying,

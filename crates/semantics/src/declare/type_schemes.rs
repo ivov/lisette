@@ -1,5 +1,6 @@
 use crate::declare::*;
 use syntax::program::{Method, MethodOrigin};
+use syntax::types::TypeKind;
 
 pub(super) fn enum_variant_constructor_type(
     enum_variant: &EnumVariant,
@@ -9,15 +10,16 @@ pub(super) fn enum_variant_constructor_type(
 ) -> Type {
     if enum_variant.fields.is_empty() {
         if enum_grants_write {
-            return match enum_ty {
-                Type::Forall {
+            return match enum_ty.kind() {
+                TypeKind::Forall {
                     vars: variables,
                     body,
-                } => Type::Forall {
+                } => TypeKind::Forall {
                     vars: variables.clone(),
                     body: Box::new(body.as_ref().clone().make_writable()),
-                },
-                other => other.clone().make_writable(),
+                }
+                .into(),
+                _ => enum_ty.clone().make_writable(),
             };
         }
         return enum_ty.clone();
@@ -42,10 +44,11 @@ pub(crate) fn forall_over_generics(generics: &[Generic], body: Type) -> Type {
     if generics.is_empty() {
         body
     } else {
-        Type::Forall {
+        TypeKind::Forall {
             vars: generics.iter().map(|g| g.name.clone()).collect(),
             body: Box::new(body),
         }
+        .into()
     }
 }
 
@@ -114,13 +117,13 @@ pub(super) fn wrap_with_impl_generics(
             .collect()
     };
 
-    match fn_ty {
-        Type::Forall {
+    match fn_ty.kind() {
+        TypeKind::Forall {
             vars: variables,
             body,
         } => {
-            let new_body = match body.as_ref() {
-                Type::Function(f) => f.rebuild(
+            let new_body = match body.as_ref().kind() {
+                TypeKind::Function(f) => f.rebuild(
                     f.params.clone(),
                     add_impl_bounds(&f.bounds),
                     f.return_type.clone(),
@@ -128,25 +131,28 @@ pub(super) fn wrap_with_impl_generics(
                 _ => *body.clone(),
             };
 
-            Type::Forall {
+            TypeKind::Forall {
                 vars: impl_variables
                     .into_iter()
                     .chain(variables.clone())
                     .collect(),
                 body: Box::new(new_body),
             }
+            .into()
         }
-        Type::Function(f) => Type::Forall {
+        TypeKind::Function(f) => TypeKind::Forall {
             vars: impl_variables,
             body: Box::new(f.rebuild(
                 f.params.clone(),
                 add_impl_bounds(&f.bounds),
                 f.return_type.clone(),
             )),
-        },
-        _ => Type::Forall {
+        }
+        .into(),
+        _ => TypeKind::Forall {
             vars: impl_variables,
             body: Box::new(fn_ty.clone()),
-        },
+        }
+        .into(),
     }
 }

@@ -12,12 +12,10 @@ use syntax::program::{
     Method, Methods, PRELUDE_PACKAGE_ID, Package, TestIndex, UninferredExports, is_go_import,
     method_for_type, methods_for_type, type_has_any_method,
 };
-use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
+use syntax::types::{CompoundKind, SimpleKind, Symbol, Type, TypeKind};
 use syntax::{EcoString, types};
 
 pub(crate) use crate::model::closed_domain::{ClosedDomain, ClosedMember, DomainValue};
-
-mod unalias;
 
 pub(crate) const ENTRY_FILE_ID: u32 = 0;
 pub(crate) const PRELUDE_FILE_ID: u32 = 1;
@@ -232,7 +230,6 @@ impl Store {
             self.packages
                 .values()
                 .flat_map(|package| package.definitions.iter()),
-            |id| self.get_definition(id),
         );
 
         self.go_method_policy = policy;
@@ -288,7 +285,7 @@ impl Store {
     }
 
     pub(crate) fn deep_struct_kind(&self, ty: &Type) -> Option<StructKind> {
-        match &self.unaliased_definition(ty)?.body {
+        match &self.nominal_definition(ty)?.body {
             DefinitionBody::Struct { fields, .. } => Some(fields.kind()),
             _ => None,
         }
@@ -315,12 +312,7 @@ impl Store {
     }
 
     pub(crate) fn is_interface(&self, ty: &Type) -> bool {
-        matches!(ty, Type::Nominal { id, .. } if self.get_interface(id.as_str()).is_some())
-    }
-
-    pub(crate) fn interface_of(&self, ty: &Type) -> Option<Type> {
-        let unaliased = self.unaliased(ty).into_type();
-        self.is_interface(&unaliased).then_some(unaliased)
+        matches!(ty.kind(), TypeKind::Nominal { id, .. } if self.get_interface(id.as_str()).is_some())
     }
 
     pub(crate) fn is_nilable_go_type(&self, ty: &Type) -> bool {
@@ -336,7 +328,7 @@ impl Store {
         receiver_ty: &Type,
     ) -> Vec<(EcoString, Vec<Type>)> {
         let stripped = receiver_ty.strip_refs();
-        let Type::Nominal { id, params, .. } = &stripped else {
+        let TypeKind::Nominal { id, params, .. } = stripped.kind() else {
             return Vec::new();
         };
         let Some(generics) = self
@@ -350,7 +342,7 @@ impl Store {
             .iter()
             .zip(params)
             .filter_map(|(generic, param)| {
-                let Type::Parameter(name) = param else {
+                let TypeKind::Parameter(name) = param.kind() else {
                     return None;
                 };
                 let bounds = generic
@@ -361,10 +353,6 @@ impl Store {
                 Some((name.clone(), bounds))
             })
             .collect()
-    }
-
-    pub(crate) fn receiver_shape(&self, ty: &Type) -> Type {
-        types::receiver_shape(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn underlying_type(&self, ty: &Type) -> Option<Type> {
@@ -399,18 +387,6 @@ impl Store {
         self.underlying_numeric_type(ty).is_some()
     }
 
-    pub(crate) fn has_underlying_rune(&self, ty: &Type) -> bool {
-        self.underlying_numeric_type(ty)
-            .is_some_and(|ty| self.unaliased(&ty).is_rune())
-    }
-
-    pub(crate) fn has_underlying_byte(&self, ty: &Type) -> bool {
-        self.underlying_numeric_type(ty).is_some_and(|ty| {
-            let ty = self.unaliased(&ty);
-            ty.is_simple(SimpleKind::Byte) || ty.is_simple(SimpleKind::Uint8)
-        })
-    }
-
     pub(crate) fn has_byte_or_rune_slice_underlying(&self, ty: &Type) -> bool {
         types::has_byte_or_rune_slice_underlying(ty, |id| self.get_definition(id))
     }
@@ -423,62 +399,29 @@ impl Store {
         types::satisfies_ordered_constraint(ty, |id| self.get_definition(id))
     }
 
-    pub(crate) fn resolves_to_unknown(&self, ty: &Type) -> bool {
-        types::resolves_to_unknown(ty, |id| self.get_definition(id))
-    }
-
-    pub(crate) fn resolves_to_unit(&self, ty: &Type) -> bool {
-        types::resolves_to_unit(ty, |id| self.get_definition(id))
-    }
-
-    pub(crate) fn contains_unknown(&self, ty: &Type) -> bool {
-        types::contains_unknown(ty, |id| self.get_definition(id))
-    }
-
-    pub(crate) fn contains_write_permission(&self, ty: &Type) -> bool {
-        types::contains_write_permission(ty, |id| self.get_definition(id))
-    }
-
-    pub(crate) fn parameter_grants_write(&self, ty: &Type) -> bool {
-        types::parameter_grants_write(ty, |id| self.get_definition(id))
-    }
-
-    pub(crate) fn demoted(&self, ty: &Type) -> Type {
-        types::demoted(ty, &|id| self.get_definition(id))
-    }
-
-    pub(crate) fn demotion_changes(&self, ty: &Type) -> bool {
-        types::demotion_changes(ty, &|id| self.get_definition(id))
-    }
-
     pub(crate) fn demoted_at_binding(&self, ty: &Type) -> Type {
-        match ty {
-            Type::Compound { kind, args, .. } if kind.carries_write_permission() => {
-                let args = if args.iter().any(|arg| self.demotion_changes(arg)) {
-                    args.iter().map(|arg| self.demoted(arg)).collect()
+        ty.carry_spelling(self.demoted_structure_at_binding(ty), |argument| {
+            argument.demoted()
+        })
+    }
+
+    fn demoted_structure_at_binding(&self, ty: &Type) -> Type {
+        match ty.kind() {
+            TypeKind::Compound { kind, args, .. } if kind.carries_write_permission() => {
+                let args = if args.iter().any(|arg| arg.demotion_changes()) {
+                    args.iter().map(|arg| arg.demoted()).collect()
                 } else {
                     args.clone()
                 };
-                Type::Compound {
+                TypeKind::Compound {
                     kind: *kind,
                     args,
                     writable: false,
                 }
+                .into()
             }
-            Type::Nominal { id, params, .. } => {
-                let cleared = Type::Nominal {
-                    id: id.clone(),
-                    params: params.clone(),
-                    writable: false,
-                };
-                let peeled = self.unaliased(&cleared).into_type();
-                if peeled == cleared {
-                    return cleared;
-                }
-                let demoted = self.demoted_at_binding(&peeled);
-                if demoted == peeled { cleared } else { demoted }
-            }
-            other => other.clone(),
+            TypeKind::Nominal { .. } => ty.shallow_demoted(),
+            _ => ty.clone(),
         }
     }
 
@@ -493,14 +436,14 @@ impl Store {
         ) && !self.nominal_declares_writable_components(id)
     }
 
-    pub(crate) fn normalized_annotation_type(
-        &self,
-        ty: &Type,
-        aliases: &mut FxHashMap<Type, Type>,
-    ) -> Type {
-        let mut mapped = ty.map_children(|child| self.normalized_annotation_type(child, aliases));
-        match &mut mapped {
-            Type::Compound {
+    pub(crate) fn normalized_annotation_type(&self, ty: &Type) -> Type {
+        ty.map_children(|child| self.normalized_annotation_type(child))
+            .edit_kind_keeping_spelling(|kind| self.normalize_annotation_kind(kind))
+    }
+
+    fn normalize_annotation_kind(&self, kind: &mut TypeKind) {
+        match kind {
+            TypeKind::Compound {
                 kind,
                 args: arguments,
                 writable,
@@ -516,63 +459,63 @@ impl Store {
                     .collect();
                 } else if kind.carries_write_permission()
                     && !*writable
-                    && arguments
-                        .iter()
-                        .any(|argument| self.demotion_changes(argument))
+                    && arguments.iter().any(|argument| argument.demotion_changes())
                 {
                     *arguments = arguments
                         .iter()
-                        .map(|argument| self.demoted(argument))
+                        .map(|argument| argument.demoted())
                         .collect();
                 }
             }
-            Type::Nominal { .. } if self.unaliased_cached(ty, aliases).into_type().is_never() => {
-                return Type::Never;
-            }
-            Type::Nominal { id, writable, .. } => {
+            TypeKind::Nominal { id, writable, .. } => {
                 *writable &= !self.nominal_refuses_write_permission(id.as_str());
             }
-            Type::Simple(_)
-            | Type::ImportNamespace(_)
-            | Type::Function(_)
-            | Type::Var { .. }
-            | Type::Uninferred
-            | Type::Ignored
-            | Type::Forall { .. }
-            | Type::Parameter(_)
-            | Type::Never
-            | Type::Tuple(_)
-            | Type::Array { .. }
-            | Type::Error(_)
-            | Type::ReceiverPlaceholder => {}
+            TypeKind::Simple(_)
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::Function(_)
+            | TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::Ignored
+            | TypeKind::Forall { .. }
+            | TypeKind::Parameter(_)
+            | TypeKind::Never
+            | TypeKind::Tuple(_)
+            | TypeKind::Array { .. }
+            | TypeKind::Error(_)
+            | TypeKind::ReceiverPlaceholder => {}
         }
-        mapped
     }
 
     pub(crate) fn method_signatures_conflict(&self, left: &Type, right: &Type) -> bool {
-        let comparable = |ty: &Type| {
-            self.unalias_deep(&self.normalized_annotation_type(ty, &mut FxHashMap::default()))
-        };
-        comparable(left) != comparable(right)
+        self.normalized_annotation_type(left) != self.normalized_annotation_type(right)
     }
     pub(crate) fn resolve_to_function_type(&self, ty: &Type) -> Option<Type> {
         types::resolve_to_function_type(ty, |id| self.get_definition(id))
     }
 
-    pub(crate) fn is_reference(&self, ty: &Type) -> bool {
-        types::is_reference(ty, |id| self.get_definition(id))
+    pub(crate) fn alias_chain<'a>(&'a self, ty: &'a Type) -> Vec<&'a Symbol> {
+        let mut chain = Vec::new();
+        let mut spelling = ty.spelling();
+        while let Some(current) = spelling {
+            chain.push(&current.alias);
+            spelling = self
+                .get_definition(&current.alias)
+                .and_then(Definition::alias_target)
+                .and_then(Type::spelling);
+        }
+        chain
     }
 
-    pub(crate) fn points_to_ref(&self, ty: &Type) -> bool {
-        types::points_to_ref(ty, |id| self.get_definition(id))
+    pub(crate) fn nominal_name(&self, qualified_name: &str) -> Option<Symbol> {
+        self.get_definition(qualified_name)?
+            .ty
+            .unwrap_forall()
+            .nominal_id()
+            .cloned()
     }
 
-    pub(crate) fn unaliased_definition(&self, ty: &Type) -> Option<&Definition> {
-        let ty = match ty {
-            Type::Forall { body, .. } => body,
-            other => other,
-        };
-        self.get_definition(self.unaliased(ty).into_type().get_qualified_id()?)
+    pub(crate) fn nominal_definition(&self, ty: &Type) -> Option<&Definition> {
+        self.get_definition(ty.unwrap_forall().get_qualified_id()?)
     }
 
     pub(crate) fn get_own_methods(&self, qualified_name: &str) -> Option<&Methods> {
@@ -594,8 +537,7 @@ impl Store {
     }
 
     pub(crate) fn is_interpolatable(&self, ty: &Type) -> bool {
-        let peeled = self.unaliased(ty).into_type();
-        let Type::Nominal { id, .. } = &peeled else {
+        let TypeKind::Nominal { id, .. } = ty.kind() else {
             return true;
         };
         let Some(definition) = self.get_definition(id.as_str()) else {
@@ -624,7 +566,7 @@ impl Store {
     }
 
     fn has_stringer(&self, definition: &Definition, qualified_name: &str) -> bool {
-        if self.is_pointer_backed_newtype(definition) {
+        if definition.is_pointer_backed_newtype() {
             return false;
         }
         if definition.is_display() {
@@ -634,16 +576,11 @@ impl Store {
             return false;
         };
         ["string", "String"].iter().any(|name| {
-            methods.get(*name).is_some_and(|method| {
-                method
-                    .ty
-                    .is_stringer_signature(|ty| self.unaliased(ty).into_type())
-            }) && !definition.is_ufcs_method(name)
+            methods
+                .get(*name)
+                .is_some_and(|method| method.ty.is_stringer_signature(|ty| ty.clone()))
+                && !definition.is_ufcs_method(name)
         })
-    }
-
-    fn is_pointer_backed_newtype(&self, definition: &Definition) -> bool {
-        definition.is_pointer_backed_newtype(|id| self.get_definition(id))
     }
 
     pub(crate) fn get_all_methods(&self, ty: &Type) -> Methods {

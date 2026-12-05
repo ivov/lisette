@@ -73,7 +73,7 @@ func show(n Labeled) lisette.Partial[int, error] {
 	return n.Name_()
 }
 
-func label[T Named](t T) lisette.Partial[int, error] {
+func label[T Tag](t T) lisette.Partial[int, error] {
 	return show(t)
 }
 

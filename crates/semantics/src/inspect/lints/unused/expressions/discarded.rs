@@ -1,7 +1,7 @@
 use diagnostics::{Lint, LisetteDiagnostic, UnusedExpressionKind};
 use syntax::ast::{Expression, SelectArm, Span, UnaryOperator};
 use syntax::program::{CallOperation, NativeTypeKind};
-use syntax::types::Unaliased;
+use syntax::types::Type;
 
 use crate::model::facts::Selections;
 use diagnostics::infer::MismatchedTailKind;
@@ -140,9 +140,9 @@ fn check_unused_leaf(
         return;
     }
     let is_literal = is_literal_or_negated_literal(leaf);
-    let ty = lookup.store.unaliased(&leaf.get_type());
+    let ty = &leaf.get_type();
     let mut allowed_lints = callee_allowed_lints(leaf, lookup.package_id, lookup.store);
-    if is_channel_send(leaf, lookup.store) {
+    if is_channel_send(leaf) {
         allowed_lints.push(Lint::unused_value.name().to_string());
     }
     if let Some(kind) = variable_slice_growth_kind(leaf, lookup.selections) {
@@ -151,7 +151,7 @@ fn check_unused_leaf(
         }
         return;
     }
-    check_unused_value(span, &ty, is_literal, &allowed_lints, diagnostics);
+    check_unused_value(span, ty, is_literal, &allowed_lints, diagnostics);
 }
 
 fn variable_slice_growth_kind(
@@ -197,20 +197,18 @@ fn check_discarded_tail(
 ) {
     let unwrapped = item.unwrap_parens();
     let reported_ty = get_call_return_type(unwrapped).unwrap_or_else(|| unwrapped.get_type());
-    let unaliased = lookup.store.unaliased(&reported_ty);
-    let unaliased_ty = unaliased.ty();
 
-    let kind = if unaliased.is_result() {
+    let kind = if reported_ty.is_result() {
         MismatchedTailKind::Result
-    } else if unaliased.is_option() {
+    } else if reported_ty.is_option() {
         MismatchedTailKind::Option
-    } else if unaliased.is_partial() {
+    } else if reported_ty.is_partial() {
         MismatchedTailKind::Partial
-    } else if unaliased.is_unit()
-        || unaliased_ty.is_ignored()
-        || unaliased_ty.is_never()
-        || unaliased_ty.is_variable()
-        || unaliased_ty.is_error()
+    } else if reported_ty.is_unit()
+        || reported_ty.is_ignored()
+        || reported_ty.is_never()
+        || reported_ty.is_variable()
+        || reported_ty.is_error()
     {
         return;
     } else {
@@ -233,7 +231,7 @@ fn check_discarded_tail(
 
 fn check_unused_value(
     span: Span,
-    ty: &Unaliased,
+    ty: &Type,
     is_literal: bool,
     allowed_lints: &[String],
     diagnostics: &mut Vec<LisetteDiagnostic>,
@@ -247,10 +245,10 @@ fn check_unused_value(
     } else if ty.is_partial() {
         Some(UnusedExpressionKind::Partial)
     } else if !ty.is_unit()
-        && !ty.ty().is_variable()
-        && !ty.ty().is_placeholder()
-        && !ty.ty().is_never()
-        && !ty.ty().is_error()
+        && !ty.is_variable()
+        && !ty.is_placeholder()
+        && !ty.is_never()
+        && !ty.is_error()
     {
         Some(UnusedExpressionKind::Value)
     } else {

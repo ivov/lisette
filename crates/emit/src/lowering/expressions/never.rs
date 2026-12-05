@@ -74,12 +74,13 @@ impl PlannerQueries<'_, '_> {
         expression: &Expression,
         ty: &Type,
     ) -> Type {
-        if !self.facts.is_never(&ty.ok_type()) {
+        if !ty.ok_type().is_never() {
             return ty.clone();
         }
         self.facts
             .value_use_slot(expression)
-            .and_then(|slot| self.facts.peeled_option_or_result(slot))
+            .filter(|slot| slot.is_option_or_result())
+            .map(Type::without_spelling)
             .filter(|slot| slot.is_option() == ty.is_option())
             .expect("a fallible block with a never payload has a fallible slot")
     }

@@ -154,7 +154,7 @@ impl Planner<'_> {
         let mut statements = Vec::new();
         let temps = self.create_temp_vars("ret", arity);
         statements.push(define_many(temps.clone(), call));
-        let slot_tys = self.facts.tuple_or_type_arguments(result_ty);
+        let slot_tys = result_ty.tuple_or_type_arguments();
         let slot_layouts = self.facts.lowered_tuple_slot_layouts(result_ty);
         let values: Vec<GoExpression> = temps
             .into_iter()
@@ -341,10 +341,8 @@ impl<'a> LoweredCall<'a> {
             .is_some_and(|change| change.changes_layout())
     }
 
-    pub(in crate::lowering) fn has_tuple_payload(&self, planner: &PlannerQueries<'_, '_>) -> bool {
-        planner
-            .facts
-            .has_tuple_payload(&self.site.expression.get_type())
+    pub(in crate::lowering) fn has_tuple_payload(&self) -> bool {
+        self.site.expression.get_type().ok_type().is_tuple()
     }
 }
 
@@ -516,7 +514,7 @@ impl PlannerQueries<'_, '_> {
             return None;
         }
         let ty = plan.site.expression.get_type();
-        let ok_ty = self.facts.ok_payload(&ty);
+        let ok_ty = ty.ok_type();
         let nil_guard =
             self.lowered_payload_nil_guard(&shape, plan.resolved.origin.producer(), &ty);
 

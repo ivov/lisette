@@ -1,4 +1,5 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::emit_facts::is_prelude_nominal;
 use crate::lookup::facts::member_slot::MemberSlot;
 use crate::lowering::expressions::zero_values::ZeroSpelling;
 use crate::lowering::planner::queries::PlannerQueries;
@@ -6,7 +7,7 @@ use crate::target::names::go_name::GoExport;
 use rustc_hash::FxHashSet;
 
 use syntax::ast::{Expression, StructFieldAssignment, StructSpread};
-use syntax::types::{Symbol, Type, unqualified_name};
+use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 use crate::Planner;
 use crate::lookup::facts::value_layout::ValueLayout;
@@ -345,13 +346,13 @@ impl Planner<'_> {
         literal: &CheckedStructLiteral,
         enum_id: Option<&str>,
     ) -> GoType {
-        if let Type::Nominal { id, .. } = ty
+        if let TypeKind::Nominal { id, .. } = ty.kind()
             && self.facts.definition(id).is_anon_struct()
         {
             return self.queries().go_type(ty);
         }
 
-        if !self.facts.is_prelude_nominal(ty) {
+        if !is_prelude_nominal(ty) {
             let parts: Vec<&str> = name.split('.').collect();
             let qualified = match (enum_id, parts.as_slice()) {
                 (Some(_), [package, type_name, _]) | (None, [package, type_name]) => {
@@ -363,7 +364,7 @@ impl Planner<'_> {
             if let Some((package, type_name)) = qualified
                 && !self.facts.is_current_package(package)
             {
-                let type_args: Vec<GoType> = if let Type::Nominal { params, .. } = ty
+                let type_args: Vec<GoType> = if let TypeKind::Nominal { params, .. } = ty.kind()
                     && !literal.via_alias
                 {
                     params

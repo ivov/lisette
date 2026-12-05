@@ -30,5 +30,5 @@ func main() {
 		option2 := lisette.OptionFromNilable[error](arg2, lisette.IsNilInterface(arg2))
 		return cb(arg0, option, option2)
 	}
-	filepath.Walk("/tmp", filepath.WalkFunc(walker))
+	filepath.Walk("/tmp", walker)
 }

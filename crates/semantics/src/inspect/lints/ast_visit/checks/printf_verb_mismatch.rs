@@ -1,6 +1,5 @@
 use super::helpers::expression_text;
 use crate::inspect::walk::FileVisitState;
-use crate::model::store::Store;
 use diagnostics::lint::{PrintfClass, PrintfOperand};
 use diagnostics::{Edit, Fix};
 use std::{iter, str};
@@ -103,11 +102,7 @@ fn check_non_constant_format(
     let Some(format_argument) = args.last() else {
         return;
     };
-    if !state
-        .store
-        .unaliased(&format_argument.get_type())
-        .is_string()
-    {
+    if !format_argument.get_type().is_string() {
         return;
     }
     let Some(texts) = iter::once(callee)
@@ -188,7 +183,7 @@ fn check_operand_types(
                 else {
                     continue;
                 };
-                let Some((kind, class)) = primitive_class(state.store, argument) else {
+                let Some((kind, class)) = primitive_class(argument) else {
                     continue;
                 };
                 if accepted.contains(&class) {
@@ -206,7 +201,7 @@ fn check_operand_types(
                     ));
             }
             PrintfOperand::StarWidth | PrintfOperand::StarPrecision => {
-                let Some((kind, class)) = primitive_class(state.store, argument) else {
+                let Some((kind, class)) = primitive_class(argument) else {
                     continue;
                 };
                 if class == PrintfClass::Integer {
@@ -226,8 +221,8 @@ fn check_operand_types(
     }
 }
 
-fn primitive_class(store: &Store, argument: &Expression) -> Option<(SimpleKind, PrintfClass)> {
-    let kind = store.unaliased(&argument.get_type()).as_simple()?;
+fn primitive_class(argument: &Expression) -> Option<(SimpleKind, PrintfClass)> {
+    let kind = argument.get_type().as_simple()?;
     Some((kind, PrintfClass::of(kind)?))
 }
 

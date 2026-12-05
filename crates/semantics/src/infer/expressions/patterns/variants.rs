@@ -8,7 +8,7 @@ use syntax::ast::{
     StructFieldPattern,
 };
 use syntax::program::{DefinitionBody, FieldKey, constructor_fields};
-use syntax::types::{FunctionParameter, Symbol, Type, substitute, unqualified_name};
+use syntax::types::{FunctionParameter, Symbol, Type, TypeKind, substitute, unqualified_name};
 
 impl InferCtx<'_> {
     pub(super) fn infer_enum_variant_pattern(
@@ -46,15 +46,15 @@ impl InferCtx<'_> {
             Err(rejected) => return *rejected,
         };
 
-        let (pattern_ty, params) = match self.instantiate(&constructor_ty).0 {
-            Type::Function(f) => {
+        let (pattern_ty, params) = match self.instantiate(&constructor_ty).0.into_kind() {
+            TypeKind::Function(f) => {
                 let f = Arc::try_unwrap(f).unwrap_or_else(|arc| (*arc).clone());
                 (*f.return_type, f.params)
             }
-            other => (other, vec![]),
+            other => (other.into(), vec![]),
         };
 
-        let unify_expected = self.unaliased_resolved(&expected_ty).into_type();
+        let unify_expected = expected_ty.resolve_in(&self.env);
         self.unify(&unify_expected.shallow_demoted(), &pattern_ty, &span);
 
         let new_fields: Vec<_> = fields
@@ -65,7 +65,7 @@ impl InferCtx<'_> {
                     .get(i)
                     .map(|param| self.component_type_through_owner(&param.ty, &unify_expected))
                     .unwrap_or_else(|| {
-                        Type::Error(
+                        Type::error(
                             self.sink
                                 .delay_error("an extra variant pattern field has no diagnostic"),
                         )
@@ -78,7 +78,7 @@ impl InferCtx<'_> {
             self.report_variant_pattern_arity(&params, &new_fields, span);
         }
 
-        let Type::Nominal { id, .. } = pattern_ty.resolve_in(&self.env) else {
+        let TypeKind::Nominal { id, .. } = pattern_ty.resolve_in(&self.env).into_kind() else {
             return self.reject_pattern(span);
         };
         let variant_qualified = id.with_segment(unqualified_name(&identifier));
@@ -117,7 +117,7 @@ impl InferCtx<'_> {
         {
             Ok(ty)
         } else if let Some(value_ty) = self.lookup_type(store, identifier) {
-            if matches!(self.instantiate(&value_ty).0, Type::Error(_)) {
+            if matches!((self.instantiate(&value_ty).0).kind(), TypeKind::Error(_)) {
                 return Err(Box::new(self.reject_pattern(span)));
             }
             self.resolve_pattern_constructor(identifier, expected_ty, is_bare_name)
@@ -201,12 +201,7 @@ impl InferCtx<'_> {
         let definition = self.named_struct(identifier)?.definition;
         if let Some(constructor_ty) = definition.constructor_type() {
             Some(constructor_ty)
-        } else if !is_bare_name
-            && self
-                .store
-                .interface_of(&expected_ty.resolve_in(&self.env))
-                .is_some()
-        {
+        } else if !is_bare_name && self.store.is_interface(&expected_ty.resolve_in(&self.env)) {
             Some(definition.ty.clone())
         } else {
             None
@@ -233,12 +228,12 @@ impl InferCtx<'_> {
         kind: BindingKind,
         fields: &[Pattern],
     ) -> Pattern {
-        let error_ty = Type::Error(
+        let error_ty = TypeKind::Error(
             self.sink
                 .delay_error("a rejected constructor pattern has no diagnostic"),
         );
         for field in fields {
-            self.infer_pattern_inner(field.clone(), error_ty.clone(), kind, false);
+            self.infer_pattern_inner(field.clone(), error_ty.clone().into(), kind, false);
         }
         if self.may_name_uninferred_export(self.store, identifier) {
             return self.reject_pattern(span);
@@ -249,9 +244,7 @@ impl InferCtx<'_> {
         }
 
         let resolved_ty = expected_ty.resolve_in(&self.env);
-        if matches!(identifier, "Some" | "None")
-            && self.store.unaliased(&resolved_ty).is_value_and_bool()
-        {
+        if matches!(identifier, "Some" | "None") && resolved_ty.is_value_and_bool() {
             self.sink
                 .push(diagnostics::infer::option_pattern_on_value_and_bool(
                     &resolved_ty,
@@ -285,7 +278,7 @@ impl InferCtx<'_> {
     ) -> Option<diagnostics::LisetteDiagnostic> {
         let expected_ty = expected_ty?;
         let resolved = self.peel_to_enum(&expected_ty.resolve_in(&self.env))?;
-        let Type::Nominal { id, .. } = &resolved else {
+        let TypeKind::Nominal { id, .. } = resolved.kind() else {
             return None;
         };
         let variant_name = unqualified_name(identifier);
@@ -338,11 +331,13 @@ impl InferCtx<'_> {
     fn enum_name_and_variants(&self, ty: &Type) -> Option<(String, Vec<String>)> {
         let store = self.store;
         let resolved = ty.resolve_in(&self.env);
-        let Type::Nominal { id: display_id, .. } = &resolved else {
-            return None;
+        let display_id = match (resolved.spelling(), resolved.kind()) {
+            (Some(spelling), _) => &spelling.alias,
+            (None, TypeKind::Nominal { id, .. }) => id,
+            (None, _) => return None,
         };
         let enum_ty = self.peel_to_enum(&resolved)?;
-        let Type::Nominal { id: enum_id, .. } = &enum_ty else {
+        let TypeKind::Nominal { id: enum_id, .. } = enum_ty.kind() else {
             return None;
         };
         let variants = store.variants_of(enum_id.as_str())?;
@@ -379,8 +374,8 @@ impl InferCtx<'_> {
         let DefinitionBody::TypeAlias { .. } = &def.body else {
             return None;
         };
-        let underlying = store.unaliased(&def.ty).into_type();
-        let Type::Nominal { id: enum_id, .. } = &underlying else {
+        let underlying = def.ty.unwrap_forall().clone();
+        let TypeKind::Nominal { id: enum_id, .. } = underlying.kind() else {
             return None;
         };
         let ty = variant_value_type(store, enum_id, variant_name, || Some(underlying.clone()))?;
@@ -389,9 +384,11 @@ impl InferCtx<'_> {
 
     fn peel_to_enum(&self, ty: &Type) -> Option<Type> {
         let store = self.store;
-        let resolved = self.unaliased_resolved(ty).into_type();
-        match &resolved {
-            Type::Nominal { id, .. } if store.variants_of(id.as_str()).is_some() => Some(resolved),
+        let resolved = ty.resolve_in(&self.env);
+        match resolved.kind() {
+            TypeKind::Nominal { id, .. } if store.variants_of(id.as_str()).is_some() => {
+                Some(resolved)
+            }
             _ => None,
         }
     }
@@ -406,7 +403,7 @@ impl InferCtx<'_> {
             return None;
         }
         let resolved = self.peel_to_enum(expected_ty)?;
-        let Type::Nominal { id, .. } = &resolved else {
+        let TypeKind::Nominal { id, .. } = resolved.kind() else {
             return None;
         };
         variant_value_type(store, id, identifier, || Some(resolved.clone()))
@@ -451,18 +448,18 @@ impl InferCtx<'_> {
 
         let (value_constructor_type, map) = self.instantiate(&ty);
 
-        let pattern_ty = match value_constructor_type {
-            Type::Function(f) => (*f.return_type).clone(),
-            Type::Nominal { .. } => value_constructor_type,
+        let pattern_ty = match value_constructor_type.kind() {
+            TypeKind::Function(f) => (*f.return_type).clone(),
+            TypeKind::Nominal { .. } => value_constructor_type,
             _ => return None,
         };
 
-        let unify_expected = self.unaliased_resolved(expected_ty).into_type();
+        let unify_expected = expected_ty.resolve_in(&self.env);
         self.unify(&unify_expected.shallow_demoted(), &pattern_ty, span);
 
         let resolved_ty = pattern_ty.resolve_in(&self.env);
 
-        let Type::Nominal { id, .. } = &resolved_ty else {
+        let TypeKind::Nominal { id, .. } = resolved_ty.kind() else {
             return None;
         };
         let variant = store.variant_of(id, &variant_name)?;

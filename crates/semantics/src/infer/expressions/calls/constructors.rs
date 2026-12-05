@@ -25,7 +25,7 @@ impl InferCtx<'_> {
         is_constructor
             && parameters
                 .iter()
-                .any(|param| self.store.demotion_changes(&param.ty.resolve_in(&self.env)))
+                .any(|param| param.ty.resolve_in(&self.env).demotion_changes())
     }
 
     pub(super) fn tuple_struct_expected_parameters(
@@ -88,9 +88,7 @@ impl InferCtx<'_> {
             _ => return None,
         };
 
-        let receiver_ty = self
-            .store
-            .receiver_shape(&receiver.get_type().resolve_in(&self.env));
+        let receiver_ty = receiver.get_type().resolve_in(&self.env).receiver_shape();
         Some(receiver_ty.writable_clone_result())
     }
 
@@ -100,7 +98,7 @@ impl InferCtx<'_> {
         call: MissingConstructorCall,
         span: Span,
     ) -> Expression {
-        let error_ty = Type::Error(self.sink.report(diagnostic));
+        let error_ty = Type::error(self.sink.report(diagnostic));
         let new_args: Vec<Expression> = call
             .args
             .into_iter()

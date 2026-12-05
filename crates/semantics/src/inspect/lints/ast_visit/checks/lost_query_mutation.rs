@@ -48,10 +48,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let url_ty = state
-        .store
-        .unaliased(&url.get_type().strip_refs())
-        .into_type();
+    let url_ty = url.get_type().strip_refs();
     if url_ty.strip_refs().get_qualified_id() != Some("go:net/url.URL") {
         return;
     }

@@ -26,13 +26,14 @@ use crate::target::types::return_abi::CallableReturnAbi;
 use ecow::EcoString;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Binding, Expression, FunctionDefinitionView};
+use syntax::program::requirement_uses_tagged_counterpart;
 use syntax::program::{CallOperation, CheckedMethod, ConformanceWitness, InterfaceConversion};
 use syntax::program::{
     CalleeName, CheckedCallee, DotAccessResolution, InterfaceRequirement, MethodName,
     interface_requirements,
 };
 use syntax::program::{SlotOrigin, is_go_import, is_prelude_symbol, strip_go_prefix};
-use syntax::types::{Symbol, Type, unqualified_name};
+use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 #[derive(Debug, Clone)]
 pub(in crate::lowering) struct AdapterPlan {
@@ -192,7 +193,7 @@ impl Planner<'_> {
             let (receiver_type, receiver_name, wraps_inner) = match receiver {
                 MethodReceiver::Adapter(ty) => (ty.clone(), "a".to_string(), true),
                 MethodReceiver::Itself(ty) => {
-                    let receiver_type = this.queries().go_type(ty);
+                    let receiver_type = this.queries().receiver_go_type(ty);
                     let name = fresh_receiver_name(receiver_type.leading_name(), |name| {
                         this.queries().shadows_declaration(name)
                     });
@@ -367,7 +368,7 @@ fn adapter_uses_type_parameter(
     methods: &[AdapterMethod],
     name: &EcoString,
 ) -> bool {
-    let parameter = Type::Parameter(name.clone());
+    let parameter = Type::parameter(name.clone());
     concrete_ty.contains_type(&parameter)
         || methods.iter().any(|method| {
             method
@@ -435,7 +436,7 @@ fn callee_selects_tagged_counterpart(
     method_use: MethodUse,
 ) -> bool {
     if let Some(requirement) = callee.interface_requirement() {
-        return facts.requirement_uses_tagged_counterpart(requirement);
+        return requirement_uses_tagged_counterpart(requirement);
     }
     let Some(method) = callee.name.as_ref().and_then(CalleeName::method) else {
         return false;
@@ -465,7 +466,7 @@ fn adapter_source_go_name(
                 GoExport::Unexported
             };
             let spelling = if !source_owner.is_some_and(is_go_import)
-                && facts.requirement_uses_tagged_counterpart(requirement)
+                && requirement_uses_tagged_counterpart(requirement)
             {
                 MemberSpelling::TaggedCounterpart
             } else {
@@ -478,7 +479,7 @@ fn adapter_source_go_name(
 }
 
 fn requirement_go_name(facts: &EmitFacts<'_>, requirement: &InterfaceRequirement) -> String {
-    let spelling = if facts.requirement_uses_tagged_counterpart(requirement) {
+    let spelling = if requirement_uses_tagged_counterpart(requirement) {
         MemberSpelling::TaggedCounterpart
     } else {
         MemberSpelling::Plain
@@ -568,10 +569,10 @@ impl PlannerQueries<'_, '_> {
     ) -> Option<AdapterPlan> {
         let source_ty = &conversion.source;
         let target = conversion.target_interface.as_ref()?;
-        let Type::Nominal { id: target_id, .. } = target else {
+        let TypeKind::Nominal { id: target_id, .. } = target.kind() else {
             return None;
         };
-        let Type::Nominal { id: source_id, .. } = &conversion.source_shape else {
+        let TypeKind::Nominal { id: source_id, .. } = conversion.source_shape.kind() else {
             return None;
         };
         let methods = self.adapted_methods(target, conversion.witness.as_ref())?;
@@ -715,7 +716,7 @@ impl PlannerQueries<'_, '_> {
             go_callable_return_abi(self.facts, id, source.return_type, hints)
         } else if let Some(source_requirement) = source.requirement {
             interface_method_return_abi(self.facts, &source_requirement.method)
-        } else if self.facts.requirement_uses_tagged_counterpart(requirement) {
+        } else if requirement_uses_tagged_counterpart(requirement) {
             CallableReturnAbi::Value
         } else {
             return_abi(self.facts, declared_return, ReturnSlot::Method)
@@ -765,7 +766,7 @@ impl PlannerQueries<'_, '_> {
             interface_method_return_abi(self.facts, &requirement.method)
         };
         let parameters = self.interface_parameter_layouts(go_method.as_ref(), param_types, 0);
-        if interface_abi.fits_return_type(self.facts, return_type) {
+        if interface_abi.fits_return_type(return_type) {
             let result = self
                 .facts
                 .interface_result_layout(go_method.as_ref(), return_type);

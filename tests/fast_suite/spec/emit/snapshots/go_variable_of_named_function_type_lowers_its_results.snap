@@ -38,9 +38,9 @@ func find(f func(string) lisette.Option[*int]) bool {
 }
 
 func main() {
-	f := h.Primary
+	var f h.Handler = h.Primary
 	_, err := f("y")
-	g := h.Find
+	var g h.Lookup = h.Find
 	if n := g("k"); n != nil {
 		fmt.Println(*n)
 	} else {

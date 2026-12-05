@@ -52,7 +52,7 @@ func count(n int) (int, bool) {
 		return ret.First, ret.Second, ret2
 	}
 	scanner := bufio.NewScanner(strings.NewReader("one two"))
-	scanner.Split(bufio.SplitFunc(splitter))
+	scanner.Split(splitter)
 	total := n
 	for scanner.Scan() {
 		total++

@@ -2,7 +2,7 @@ use std::num::NonZeroU32;
 
 use crate::types::comparability::Resolve;
 use syntax::types::FunctionParameter;
-use syntax::types::{Bound, Type, TypeVarId};
+use syntax::types::{Bound, Type, TypeKind, TypeVarId};
 
 #[derive(Debug, Clone, Copy)]
 struct BoundIndex(NonZeroU32);
@@ -80,7 +80,7 @@ impl TypeEnv {
     }
 
     fn chase<'a>(&'a self, mut ty: &'a Type) -> &'a Type {
-        while let Type::Var { id, .. } = ty
+        while let TypeKind::Var { id, .. } = ty.kind()
             && let Some(bound) = self.binding(*id)
         {
             ty = bound;
@@ -102,27 +102,35 @@ impl TypeEnv {
     }
 
     fn resolve_changed(&self, ty: &Type) -> Option<Type> {
-        match ty {
-            Type::Var { id, .. } => self
+        let resolved = self.resolve_structure_changed(ty)?;
+        Some(ty.carry_spelling(resolved, |argument| self.resolve(argument)))
+    }
+
+    fn resolve_structure_changed(&self, ty: &Type) -> Option<Type> {
+        match ty.kind() {
+            TypeKind::Var { id, .. } => self
                 .binding(*id)
                 .map(|bound| self.resolve(self.chase(bound))),
-            Type::Nominal {
+            TypeKind::Nominal {
                 id,
                 params,
                 writable,
-            } => self.resolve_slice(params).map(|params| Type::Nominal {
-                id: id.clone(),
-                params: params.into(),
-                writable: *writable,
+            } => self.resolve_slice(params).map(|params| {
+                TypeKind::Nominal {
+                    id: id.clone(),
+                    params: params.into(),
+                    writable: *writable,
+                }
+                .into()
             }),
-            Type::Compound {
+            TypeKind::Compound {
                 kind,
                 args,
                 writable,
             } => self
                 .resolve_slice(args)
                 .map(|args| Type::qualified_compound(*kind, args, *writable)),
-            Type::Function(f) => {
+            TypeKind::Function(f) => {
                 let new_params = self.resolve_function_params(&f.params);
                 let new_return = self.resolve_changed(&f.return_type).map(Box::new);
                 let new_bounds = self.resolve_bounds(&f.bounds);
@@ -135,17 +143,21 @@ impl TypeEnv {
                     new_return.unwrap_or_else(|| f.return_type.clone()),
                 ))
             }
-            Type::Forall { vars, body } => self.resolve_changed(body).map(|body| Type::Forall {
-                vars: vars.clone(),
-                body: Box::new(body),
+            TypeKind::Forall { vars, body } => self.resolve_changed(body).map(|body| {
+                TypeKind::Forall {
+                    vars: vars.clone(),
+                    body: Box::new(body),
+                }
+                .into()
             }),
-            Type::Tuple(elements) => self.resolve_slice(elements).map(Type::Tuple),
-            Type::Array { length, element } => {
-                self.resolve_changed(element).map(|element| Type::Array {
+            TypeKind::Tuple(elements) => self.resolve_slice(elements).map(Type::tuple),
+            TypeKind::Array { length, element } => self.resolve_changed(element).map(|element| {
+                TypeKind::Array {
                     length: *length,
                     element: Box::new(element),
-                })
-            }
+                }
+                .into()
+            }),
             _ => None,
         }
     }
@@ -177,8 +189,8 @@ impl TypeEnv {
     }
 
     pub(crate) fn occurs(&self, id: TypeVarId, ty: &Type) -> bool {
-        match ty {
-            Type::Var { id: other, .. } => {
+        match ty.kind() {
+            TypeKind::Var { id: other, .. } => {
                 if *other == id {
                     return true;
                 }

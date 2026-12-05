@@ -1,11 +1,12 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::call_effects::CallKind;
+use crate::task::EnvResolve;
 use crate::types::zero::MapZero;
 use syntax::ast::{
     Annotation, CallTypeArguments, Expression, IdentifierResolution, Literal, Span, UnaryOperator,
 };
 use syntax::program::{CallOperation, NativeTypeKind};
-use syntax::types::{CompoundKind, SubstitutionMap, Type};
+use syntax::types::{CompoundKind, SubstitutionMap, Type, TypeKind};
 
 pub(super) struct ArrayFromCall {
     pub(super) callee_span: Span,
@@ -85,9 +86,9 @@ impl InferCtx<'_> {
         let store = self.store;
 
         let resolved = if type_args.is_empty() {
-            let peeled = self.unaliased_resolved(expected_ty).into_type();
-            match peeled {
-                Type::Array { length, element } => Some((element.as_ref().clone(), length)),
+            let peeled = expected_ty.resolve_in(&self.env);
+            match peeled.kind() {
+                TypeKind::Array { length, element } => Some((element.as_ref().clone(), *length)),
                 _ => {
                     self.sink
                         .push(diagnostics::infer::array_new_cannot_infer_size(span));
@@ -122,21 +123,22 @@ impl InferCtx<'_> {
 
         let array_ty = match resolved {
             Some((elem, len)) => {
-                let array_ty = Type::Array {
+                let array_ty = TypeKind::Array {
                     length: len,
                     element: Box::new(elem),
-                };
+                }
+                .into();
                 let from_package = self.cursor.package_id().to_string();
                 if let Err(no_zero) = self.has_zero(&array_ty, &from_package, MapZero::Built) {
                     self.sink.push(diagnostics::infer::array_new_no_zero(
                         &no_zero.leaf_ty.stringify(),
-                        matches!(*no_zero.leaf_ty, Type::Parameter(_)),
+                        matches!(no_zero.leaf_ty.kind(), TypeKind::Parameter(_)),
                         span,
                     ));
                 }
                 array_ty
             }
-            None => Type::Error(
+            None => Type::error(
                 self.sink
                     .delay_error("an `Array.new` size was rejected without a diagnostic"),
             ),
@@ -217,7 +219,7 @@ impl InferCtx<'_> {
             let reported = self.sink.report(diagnostics::infer::spread_on_non_variadic(
                 spread_expr.get_span(),
             ));
-            self.with_value_context(|s| s.infer_expression(*spread_expr, &Type::Error(reported)));
+            self.with_value_context(|s| s.infer_expression(*spread_expr, &Type::error(reported)));
         } else if args.len() != 1 {
             self.sink
                 .push(diagnostics::infer::array_from_takes_one_argument(
@@ -241,13 +243,13 @@ impl InferCtx<'_> {
 
         let call_ty = match resolved {
             Some((elem, len)) => {
-                let array_ty = Type::Array {
+                let array_ty = TypeKind::Array {
                     length: len,
                     element: Box::new(elem),
                 };
-                Type::option_of(array_ty)
+                Type::option_of(array_ty.into())
             }
-            None => Type::Error(
+            None => Type::error(
                 self.sink
                     .delay_error("an `Array.from` size was rejected without a diagnostic"),
             ),
@@ -290,13 +292,13 @@ impl InferCtx<'_> {
     }
 
     fn expected_option_array_element_and_length(&self, expected_ty: &Type) -> Option<(Type, u64)> {
-        let peeled = self.unaliased_resolved(expected_ty);
+        let peeled = expected_ty.resolve_in(&self.env);
         if !peeled.is_option() {
             return None;
         }
-        let inner = peeled.ty().get_type_params()?.first()?;
-        match self.unaliased_resolved(inner).into_type() {
-            Type::Array { length, element } => Some((element.as_ref().clone(), length)),
+        let inner = peeled.get_type_params()?.first()?;
+        match inner.resolve_in(&self.env).into_kind() {
+            TypeKind::Array { length, element } => Some((element.as_ref().clone(), length)),
             _ => None,
         }
     }

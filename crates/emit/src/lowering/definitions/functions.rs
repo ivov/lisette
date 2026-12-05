@@ -42,7 +42,7 @@ use syntax::EcoString;
 use syntax::ast::{
     Binding, Expression, FunctionDefinitionView, Pattern, SelectArm, collect_pattern_bindings,
 };
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 type ParamDestructure<'a> = (GoIdentifier, &'a Pattern, &'a Type);
 
@@ -164,7 +164,7 @@ impl Planner<'_> {
                 .as_function_type()
                 .map(|function| function.return_type.as_ref());
             let unit_result = return_info.body_result() == BodyResult::Value
-                && return_ty.is_some_and(|return_ty| this.facts.resolves_to_unit(return_ty));
+                && return_ty.is_some_and(|return_ty| return_ty.is_unit());
             if unit_result && !body.go_terminates() {
                 let unit = this.unit_value(None, return_ty);
                 body.statements.push(plain_return(unit));
@@ -400,7 +400,7 @@ impl Planner<'_> {
             })
             .collect();
 
-        let go_type = self.queries().go_type(&self_param.ty);
+        let go_type = self.queries().receiver_go_type(&self_param.ty);
         let receiver_var = fresh_receiver_name(go_type.leading_name(), |name| {
             param_names.iter().any(|param| param == name)
                 || self.queries().shadows_declaration(name)
@@ -655,7 +655,7 @@ impl PlannerQueries<'_, '_> {
     }
 
     fn lambda_return_info(&self, ty: &Type, ctx: ExpressionContext<'_>) -> LambdaReturnInfo {
-        let Type::Function(function) = ty else {
+        let TypeKind::Function(function) = ty.kind() else {
             return LambdaReturnInfo {
                 signature: None,
                 ctx: ReturnContext::None,

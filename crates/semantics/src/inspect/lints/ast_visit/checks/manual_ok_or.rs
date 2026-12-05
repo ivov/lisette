@@ -11,9 +11,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    if !state.store.unaliased(&subject.get_type()).is_option()
-        || !state.store.unaliased(&expression.get_type()).is_result()
-    {
+    if !subject.get_type().is_option() || !expression.get_type().is_result() {
         return;
     }
 

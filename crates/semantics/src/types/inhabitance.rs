@@ -1,9 +1,8 @@
 use crate::model::store::Store;
 use syntax::ast::{EnumVariant, Generic, StructFieldDefinition};
-use syntax::program::AliasKind;
 use syntax::program::DefinitionBody;
-use syntax::types::Type;
 use syntax::types::{SubstitutionMap, build_substitution_map, substitute};
+use syntax::types::{Type, TypeKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InhabitanceState {
@@ -49,14 +48,17 @@ impl InhabitanceCache {
 }
 
 pub(crate) fn is_inhabited(ty: &Type, store: &Store, cache: &mut InhabitanceCache) -> bool {
-    match ty {
-        Type::Never => return false,
-        Type::Function(_) => return true,
-        Type::Var { .. } | Type::Uninferred | Type::Ignored | Type::Parameter(_) => return true,
+    match ty.kind() {
+        TypeKind::Never => return false,
+        TypeKind::Function(_) => return true,
+        TypeKind::Var { .. }
+        | TypeKind::Uninferred
+        | TypeKind::Ignored
+        | TypeKind::Parameter(_) => return true,
         _ => {}
     }
 
-    if let Type::Tuple(elements) = ty {
+    if let TypeKind::Tuple(elements) = ty.kind() {
         return elements.iter().all(|e| is_inhabited(e, store, cache));
     }
 
@@ -65,10 +67,10 @@ pub(crate) fn is_inhabited(ty: &Type, store: &Store, cache: &mut InhabitanceCach
     }
     let slot = cache.begin(ty.clone());
 
-    let result = match ty {
-        Type::Nominal { id, params, .. } => is_nominal_inhabited(id, params, store, cache),
-        Type::Forall { body, .. } => is_inhabited(body, store, cache),
-        Type::Array { length, element } => *length == 0 || is_inhabited(element, store, cache),
+    let result = match ty.kind() {
+        TypeKind::Nominal { id, params, .. } => is_nominal_inhabited(id, params, store, cache),
+        TypeKind::Forall { body, .. } => is_inhabited(body, store, cache),
+        TypeKind::Array { length, element } => *length == 0 || is_inhabited(element, store, cache),
         _ => true,
     };
 
@@ -107,31 +109,9 @@ fn is_nominal_inhabited(
             })
         }
 
-        DefinitionBody::TypeAlias {
-            generics, alias, ..
-        } => {
-            let AliasKind::Transparent { target, .. } = alias else {
-                return true;
-            };
-            let map = build_substitution_map(generics, params);
-            let target_ty = substitute(target, &map);
-
-            if is_self_referential_alias(id, &target_ty) {
-                return true;
-            }
-
-            is_inhabited(&target_ty, store, cache)
-        }
-
-        DefinitionBody::Interface { .. } | DefinitionBody::Value { .. } => true,
-    }
-}
-
-fn is_self_referential_alias(alias_id: &str, target_ty: &Type) -> bool {
-    match target_ty {
-        Type::Nominal { id, .. } => id == alias_id,
-        Type::Forall { body, .. } => is_self_referential_alias(alias_id, body),
-        _ => false,
+        DefinitionBody::TypeAlias { .. }
+        | DefinitionBody::Interface { .. }
+        | DefinitionBody::Value { .. } => true,
     }
 }
 

@@ -29,11 +29,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let subject_ty = state.store.unaliased(&scrutinee.get_type()).into_type();
+    let subject_ty = scrutinee.get_type();
 
-    let pattern_ty = pattern
-        .get_type()
-        .map(|ty| state.store.unaliased(&ty).into_type());
+    let pattern_ty = pattern.get_type();
     if pattern_ty.as_ref() != Some(&subject_ty) {
         return;
     }

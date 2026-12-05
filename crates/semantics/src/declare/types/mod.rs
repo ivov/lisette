@@ -1,11 +1,11 @@
 use crate::declare::types::embeds::embed_field_visibility;
-use crate::declare::{Declarer, forall_over_generics};
-use rustc_hash::FxHashSet;
-use syntax::ast::{Expression, Generic, Span, StructFieldDefinition, StructFields};
+use crate::declare::{Declarer, PredeclaredPackage, forall_over_generics};
+use ecow::EcoString;
+use rustc_hash::{FxHashMap, FxHashSet};
+use syntax::ast::{Annotation, Expression, Generic, Span, StructFieldDefinition, StructFields};
 use syntax::containment::{EnumPayloads, definition_contains_by_value, newtype_contains_itself};
 use syntax::program::{AliasKind, Definition, DefinitionBody, PRELUDE_PACKAGE_ID, is_go_import};
-use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
-use syntax::walk::{Visit, Walk};
+use syntax::types::{CompoundKind, ErrorReported, SimpleKind, Spelling, Symbol, Type, TypeKind};
 
 use crate::model::store::Store;
 
@@ -133,14 +133,114 @@ impl Declarer<'_> {
         }
     }
 
-    pub(super) fn declare_type_alias(&mut self, store: &mut Store, expression: &mut Expression) {
-        self.with_scope(|this| this.declare_type_alias_inside_new_scope(store, expression));
+    pub(in crate::declare) fn declare_type_aliases(
+        &mut self,
+        store: &mut Store,
+        package: &mut PredeclaredPackage,
+    ) {
+        let mut sites = Vec::new();
+        for file in 0..package.file_count() {
+            package.for_file(file, self, store, |this, store, items| {
+                sites.extend(items.iter().enumerate().filter_map(|(item, expression)| {
+                    this.alias_site(store, file, item, expression)
+                }));
+            });
+        }
+
+        let (order, cycles) = alias_declaration_order(&sites);
+        let mut circular: FxHashMap<usize, ErrorReported> = FxHashMap::default();
+        for cycle in cycles {
+            let Some(&reported_at) = cycle.iter().max() else {
+                continue;
+            };
+            let site = &sites[reported_at];
+            let reported = self.sink.report(diagnostics::infer::circular_type_alias(
+                &site.name, site.span,
+            ));
+            for member in cycle {
+                circular.insert(member, reported);
+            }
+        }
+
+        for index in order {
+            let site = &sites[index];
+            let circular = circular.get(&index).copied();
+            package.for_file(site.file, self, store, |this, store, items| {
+                this.with_scope(|this| {
+                    this.declare_type_alias(store, &mut items[site.item], circular);
+                });
+            });
+        }
     }
 
-    fn declare_type_alias_inside_new_scope(
+    fn alias_site(
+        &mut self,
+        store: &Store,
+        file: usize,
+        item: usize,
+        expression: &Expression,
+    ) -> Option<AliasSite> {
+        let Expression::TypeAlias {
+            name,
+            generics,
+            annotation,
+            span,
+            ..
+        } = expression
+        else {
+            return None;
+        };
+        let mut references = Vec::new();
+        self.without_diagnostics(|this| {
+            this.with_scope(|this| {
+                this.put_type_parameters_in_scope(generics);
+                this.collect_type_names(store, annotation, &mut references);
+            });
+        });
+        Some(AliasSite {
+            file,
+            item,
+            name: name.clone(),
+            qualified_name: self.qualify_name(name),
+            span: *span,
+            references,
+        })
+    }
+
+    fn collect_type_names(&self, store: &Store, annotation: &Annotation, names: &mut Vec<Symbol>) {
+        match annotation {
+            Annotation::Constructor { name, params, .. } => {
+                if let Some((qualified_name, _)) = self.resolve_type_name(store, name) {
+                    names.push(Symbol::from_raw(&qualified_name));
+                }
+                for param in params {
+                    self.collect_type_names(store, param, names);
+                }
+            }
+            Annotation::Function {
+                params,
+                return_type,
+                ..
+            } => {
+                for param in params {
+                    self.collect_type_names(store, param, names);
+                }
+                self.collect_type_names(store, return_type, names);
+            }
+            Annotation::Tuple { elements, .. } => {
+                for element in elements {
+                    self.collect_type_names(store, element, names);
+                }
+            }
+            Annotation::Unknown | Annotation::Opaque { .. } | Annotation::Constant { .. } => {}
+        }
+    }
+
+    fn declare_type_alias(
         &mut self,
         store: &mut Store,
         expression: &mut Expression,
+        circular: Option<ErrorReported>,
     ) {
         let Expression::TypeAlias {
             name,
@@ -171,7 +271,7 @@ impl Declarer<'_> {
             let visibility = self.placeholder_visibility(&*store, &qualified_name);
 
             let alias_ty = if name == "Never" && generics.is_empty() {
-                Type::Never
+                Type::never()
             } else {
                 let in_prelude = self.cursor.package_id() == PRELUDE_PACKAGE_ID;
                 canonical_type(name, &qualified_name, &generics, in_prelude)
@@ -202,17 +302,21 @@ impl Declarer<'_> {
             return;
         }
 
-        let body_ty = self.convert_alias_target_to_type(&*store, annotation, span);
-        let body_ty = if self.is_alias_body_circular(&*store, &body_ty, &qualified_name) {
-            Type::Error(
-                self.sink
-                    .report(diagnostics::infer::circular_type_alias(name, *span)),
-            )
-        } else {
-            body_ty
+        let body_ty = match circular {
+            Some(reported) => Type::error(reported),
+            None => self.convert_alias_target_to_type(&*store, annotation, span),
         };
 
-        let alias_ty = forall_over_generics(&generics, alias_reference(&qualified_name, &generics));
+        let alias_ty = forall_over_generics(
+            &generics,
+            Type::spelled(
+                body_ty.kind().clone(),
+                Spelling {
+                    alias: qualified_name.clone(),
+                    args: type_parameters(&generics).into(),
+                },
+            ),
+        );
 
         let visibility = self.placeholder_visibility(&*store, &qualified_name);
 
@@ -241,10 +345,81 @@ impl Declarer<'_> {
             },
         );
     }
+}
 
-    fn is_alias_body_circular(&self, store: &Store, body_ty: &Type, qualified_name: &str) -> bool {
-        alias_body_reaches(store, body_ty, qualified_name, &mut Walk::default())
+struct AliasSite {
+    file: usize,
+    item: usize,
+    name: EcoString,
+    qualified_name: Symbol,
+    span: Span,
+    references: Vec<Symbol>,
+}
+
+fn alias_declaration_order(sites: &[AliasSite]) -> (Vec<usize>, Vec<Vec<usize>>) {
+    let index_of: FxHashMap<&Symbol, usize> = sites
+        .iter()
+        .enumerate()
+        .map(|(index, site)| (&site.qualified_name, index))
+        .collect();
+    let dependencies: Vec<Vec<usize>> = sites
+        .iter()
+        .map(|site| {
+            site.references
+                .iter()
+                .filter_map(|name| index_of.get(name).copied())
+                .collect()
+        })
+        .collect();
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Visit {
+        New,
+        Open,
+        Done,
     }
+    let mut visits = vec![Visit::New; sites.len()];
+    let mut order = Vec::with_capacity(sites.len());
+    let mut cycles: Vec<Vec<usize>> = Vec::new();
+    let mut in_cycle = vec![false; sites.len()];
+    for root in 0..sites.len() {
+        if visits[root] != Visit::New {
+            continue;
+        }
+        visits[root] = Visit::Open;
+        let mut path: Vec<(usize, usize)> = vec![(root, 0)];
+        while let Some((node, next)) = path.last_mut() {
+            let node = *node;
+            let Some(&dependency) = dependencies[node].get(*next) else {
+                visits[node] = Visit::Done;
+                order.push(node);
+                path.pop();
+                continue;
+            };
+            *next += 1;
+            match visits[dependency] {
+                Visit::New => {
+                    visits[dependency] = Visit::Open;
+                    path.push((dependency, 0));
+                }
+                Visit::Open => {
+                    let start = path
+                        .iter()
+                        .position(|(member, _)| *member == dependency)
+                        .expect("an open alias is on the path");
+                    let members: Vec<usize> = path[start..]
+                        .iter()
+                        .map(|(member, _)| *member)
+                        .filter(|member| !in_cycle[*member])
+                        .collect();
+                    members.iter().for_each(|member| in_cycle[*member] = true);
+                    cycles.extend((!members.is_empty()).then_some(members));
+                }
+                Visit::Done => {}
+            }
+        }
+    }
+    (order, cycles)
 }
 
 pub(in crate::declare) fn canonical_type(
@@ -254,13 +429,14 @@ pub(in crate::declare) fn canonical_type(
     in_prelude: bool,
 ) -> Type {
     let canonical_ty = if in_prelude && let Some(simple) = SimpleKind::from_name(name) {
-        Type::Simple(simple)
+        Type::simple(simple)
     } else if in_prelude && let Some(compound) = CompoundKind::from_name(name) {
-        Type::Compound {
+        TypeKind::Compound {
             kind: compound,
             args: type_parameters(generics).into(),
             writable: false,
         }
+        .into()
     } else {
         alias_reference(qualified_name, generics)
     };
@@ -269,49 +445,17 @@ pub(in crate::declare) fn canonical_type(
 }
 
 fn alias_reference(qualified_name: &Symbol, generics: &[Generic]) -> Type {
-    Type::Nominal {
+    TypeKind::Nominal {
         id: qualified_name.clone(),
         params: type_parameters(generics).into(),
         writable: false,
     }
+    .into()
 }
 
 fn type_parameters(generics: &[Generic]) -> Vec<Type> {
     generics
         .iter()
-        .map(|g| Type::Parameter(g.name.clone()))
+        .map(|g| Type::parameter(g.name.clone()))
         .collect()
-}
-
-fn alias_body_reaches<'s>(
-    store: &'s Store,
-    ty: &'s Type,
-    alias_id: &str,
-    walk: &mut Walk<&'s str>,
-) -> bool {
-    if let Type::Nominal { id, .. } = ty {
-        if id == alias_id {
-            return true;
-        }
-        if let Visit::First = walk.enter(id.as_str()) {
-            let reaches = match store.get_definition(id.as_str()) {
-                Some(Definition {
-                    body:
-                        DefinitionBody::TypeAlias {
-                            alias: AliasKind::Transparent { target, .. },
-                            ..
-                        },
-                    ..
-                }) => alias_body_reaches(store, target, alias_id, walk),
-                _ => false,
-            };
-
-            walk.leave();
-            if reaches {
-                return true;
-            }
-        }
-    }
-    ty.children()
-        .any(|child| alias_body_reaches(store, child, alias_id, walk))
 }

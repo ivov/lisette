@@ -12,7 +12,7 @@ use syntax::EcoString;
 use syntax::ast::BindingId;
 use syntax::ast::{Expression, Generic};
 use syntax::constant;
-use syntax::types::{SimpleKind, Type};
+use syntax::types::{SimpleKind, Type, TypeKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::lowering) enum ConstPlacement {
@@ -38,8 +38,11 @@ impl Planner<'_> {
         } else {
             self.fresh_declared(&name)
         };
-        let go_type = (!matches!(ty, Type::Simple(SimpleKind::String | SimpleKind::Bool)))
-            .then(|| self.queries().go_type(ty));
+        let go_type = (!matches!(
+            ty.kind(),
+            TypeKind::Simple(SimpleKind::String | SimpleKind::Bool)
+        ))
+        .then(|| self.queries().go_type(ty));
 
         if let Some(binding) = binding
             && let Some(constant) = constant::local_constant(expression, ty, &self.queries())
@@ -85,7 +88,7 @@ impl PlannerQueries<'_, '_> {
     ) -> GoDeclaration {
         let params: Vec<Type> = generics
             .iter()
-            .map(|generic| Type::Parameter(generic.name.clone()))
+            .map(|generic| Type::parameter(generic.name.clone()))
             .collect();
         let declared_target = self
             .facts

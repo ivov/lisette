@@ -93,7 +93,7 @@ impl Planner<'_> {
         items: &'e [Expression],
         ty: &Type,
     ) -> Option<TryBlockPairPlan<'e>> {
-        let fallible = self.facts.fallible(ty)?;
+        let fallible = Fallible::from_type(ty)?;
         let body_ctx = self.return_context_for_type(ty.clone());
         let shape = body_ctx.lowered_shape()?;
         let kind = match shape {
@@ -127,10 +127,8 @@ impl Planner<'_> {
         target_ty: &Type,
         result_var: GoIdentifier,
     ) -> ValuePlan {
-        let fallible = self
-            .facts
-            .fallible(ty)
-            .expect("`try` block must have Result or Option type");
+        let fallible =
+            Fallible::from_type(ty).expect("`try` block must have Result or Option type");
 
         self.scope.declare_go_name(result_var.spelling());
         let full_ty = self.queries().go_type(ty);
@@ -164,7 +162,7 @@ impl Planner<'_> {
         if self.scope.current_return_ctx().ty().is_none() || self.facts.converts(block) {
             return None;
         }
-        let fallible = self.facts.fallible(ty)?;
+        let fallible = Fallible::from_type(ty)?;
         Some(self.with_binding_frame(|planner| planner.lower_try_items(items, &fallible)))
     }
 
@@ -234,10 +232,8 @@ impl Planner<'_> {
         items: &[Expression],
         ty: &Type,
     ) -> ValuePlan {
-        let fallible = self
-            .facts
-            .fallible(ty)
-            .expect("recover block type must be Result<T, PanicValue>");
+        let fallible =
+            Fallible::from_type(ty).expect("recover block type must be Result<T, PanicValue>");
 
         let result_var = self.fresh_declared("recoverResult");
         let inner_ty_str = self.queries().go_type(fallible.ok_ty());

@@ -13,7 +13,7 @@ use syntax::program::{
     CalleeName, FieldSelection, GoOptionRepresentation, SlotOrigin, go_option_representation,
     is_go_import,
 };
-use syntax::types::{CompoundKind, FunctionType, Symbol, Type};
+use syntax::types::{CompoundKind, FunctionType, Symbol, Type, TypeKind};
 
 impl EmitFacts<'_> {
     pub(crate) fn lowered_tuple_slot_layouts(&self, tuple_ty: &Type) -> Vec<ValueLayout> {
@@ -86,8 +86,8 @@ impl EmitFacts<'_> {
             return (*slot).clone();
         }
         let mut layout = self.value_layout_with_declaration(ty, SlotOrigin::Lisette, declaration);
-        let declared = self.unalias(declaration);
-        let actual = self.unalias(ty);
+        let declared = declaration.without_spelling();
+        let actual = ty.without_spelling();
         let mut inner = &mut layout;
         while let ValueLayout::Named { underlying, .. } = inner {
             inner = underlying;
@@ -237,16 +237,15 @@ impl EmitFacts<'_> {
         declaration: Option<&Type>,
         abi: &CallableReturnAbi,
     ) -> ValueLayout {
-        let resolved = abi.lowered().map(|_| self.unalias(ty));
-        let declared = abi
-            .lowered()
-            .and_then(|_| declaration.map(|ty| self.unalias(ty)));
+        let lowered = abi.is_lowered();
+        let resolved = lowered.then(|| ty.without_spelling());
+        let declared = declaration.filter(|_| lowered).map(Type::without_spelling);
         let result = resolved.as_ref().unwrap_or(ty);
         let layout = declared.as_ref().or(declaration).map_or_else(
             || self.value_layout(result, origin),
             |declaration| self.value_layout_with_declaration(result, origin, declaration),
         );
-        if result != ty {
+        if lowered && ty.spelling().is_some() {
             ValueLayout::Named {
                 named_type: ty.clone(),
                 underlying: Box::new(layout),
@@ -262,7 +261,7 @@ impl EmitFacts<'_> {
     }
 
     pub(crate) fn receiver_layout(&self, ty: &Type) -> ValueLayout {
-        self.value_layout(&self.receiver_shape(ty), SlotOrigin::Lisette)
+        self.value_layout(&ty.receiver_shape(), SlotOrigin::Lisette)
     }
 
     pub(crate) fn interface_result_layout(
@@ -274,7 +273,7 @@ impl EmitFacts<'_> {
             Some(slot) => {
                 self.target_layout_with_declaration(return_type, slot.origin, &slot.declared_type)
             }
-            None => self.value_layout(&self.unalias(return_type), SlotOrigin::Lisette),
+            None => self.value_layout(&return_type.without_spelling(), SlotOrigin::Lisette),
         }
     }
 
@@ -284,7 +283,7 @@ impl EmitFacts<'_> {
         origin: SlotOrigin,
         declaration: &Type,
     ) -> ValueLayout {
-        self.value_layout_with_declaration(&self.unalias(ty), origin, declaration)
+        self.value_layout_with_declaration(&ty.without_spelling(), origin, declaration)
     }
 
     pub(crate) fn value_layout_with_declaration(
@@ -293,7 +292,8 @@ impl EmitFacts<'_> {
         origin: SlotOrigin,
         declaration: &Type,
     ) -> ValueLayout {
-        if matches!(ty, Type::Function(_))
+        if ty.spelling().is_none()
+            && matches!(ty.kind(), TypeKind::Function(_))
             && let Some(declaration) = self.resolve_to_function_type(declaration)
         {
             return self.value_layout_resolved(
@@ -311,7 +311,7 @@ impl EmitFacts<'_> {
             return self.value_layout_with_declaration(ty, origin, declaration);
         }
         let mut layout = self.value_layout_with_hint(ty, origin, Some(declaration));
-        self.refine_with_declaration(&mut layout, origin, &self.unalias(declaration));
+        self.refine_with_declaration(&mut layout, origin, &declaration.without_spelling());
         layout
     }
 
@@ -434,12 +434,11 @@ impl EmitFacts<'_> {
     }
 
     pub(crate) fn is_nullable_option(&self, ty: &Type) -> bool {
-        let ty = self.unalias(ty);
         ty.is_option() && self.is_nilable_go_type(&ty.ok_type())
     }
 
     pub(crate) fn target_value_layout(&self, ty: &Type) -> ValueLayout {
-        self.value_layout(&self.unalias(ty), SlotOrigin::Lisette)
+        self.value_layout(&ty.without_spelling(), SlotOrigin::Lisette)
     }
 
     pub(crate) fn return_value_layout(
@@ -467,44 +466,47 @@ impl EmitFacts<'_> {
     }
 
     pub(crate) fn physical_go_kind(&self, ty: &Type) -> GoTypeKind {
-        match self.peel_underlying(ty) {
-            Type::Compound {
+        match self.peel_underlying(ty).into_kind() {
+            TypeKind::Compound {
                 kind: CompoundKind::Slice,
                 ..
             } => GoTypeKind::Slice,
-            Type::Compound {
+            TypeKind::Compound {
                 kind: CompoundKind::Map,
                 ..
             } => GoTypeKind::Map,
-            Type::Compound {
+            TypeKind::Compound {
                 kind: CompoundKind::Channel | CompoundKind::Sender | CompoundKind::Receiver,
                 ..
             } => GoTypeKind::Channel,
-            Type::Compound {
+            TypeKind::Compound {
                 kind: CompoundKind::Ref,
                 args: arguments,
                 ..
-            } if arguments
-                .first()
-                .is_some_and(|inner| matches!(self.peel_underlying(inner), Type::Array { .. })) =>
+            } if arguments.first().is_some_and(|inner| {
+                matches!(
+                    self.peel_underlying(inner).into_kind(),
+                    TypeKind::Array { .. }
+                )
+            }) =>
             {
                 GoTypeKind::PointerToArray
             }
-            Type::Array { .. } => GoTypeKind::Array,
-            Type::Simple(_)
-            | Type::Compound { .. }
-            | Type::Nominal { .. }
-            | Type::ImportNamespace(_)
-            | Type::Function(_)
-            | Type::Var { .. }
-            | Type::Uninferred
-            | Type::Ignored
-            | Type::Forall { .. }
-            | Type::Parameter(_)
-            | Type::Never
-            | Type::Tuple(_)
-            | Type::Error(_)
-            | Type::ReceiverPlaceholder => GoTypeKind::Value,
+            TypeKind::Array { .. } => GoTypeKind::Array,
+            TypeKind::Simple(_)
+            | TypeKind::Compound { .. }
+            | TypeKind::Nominal { .. }
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::Function(_)
+            | TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::Ignored
+            | TypeKind::Forall { .. }
+            | TypeKind::Parameter(_)
+            | TypeKind::Never
+            | TypeKind::Tuple(_)
+            | TypeKind::Error(_)
+            | TypeKind::ReceiverPlaceholder => GoTypeKind::Value,
         }
     }
 
@@ -513,7 +515,7 @@ impl EmitFacts<'_> {
         elements: &[ValueLayout],
         declaration: Option<&Type>,
     ) -> Vec<ValueLayout> {
-        let declared = declaration.map(|ty| self.tuple_or_type_arguments(ty));
+        let declared = declaration.map(|ty| ty.tuple_or_type_arguments());
         elements
             .iter()
             .enumerate()
@@ -560,21 +562,21 @@ impl EmitFacts<'_> {
         let alias_declaration = self.function_alias_declaration(ty);
         let resolved_declaration = alias_declaration
             .clone()
-            .or_else(|| declaration.map(|ty| self.unalias(ty)));
+            .or_else(|| declaration.map(Type::without_spelling));
         let alias_return = alias_declaration
             .as_ref()
             .and_then(Type::as_function_type)
             .map(|function| function.return_type.as_ref());
         if resolved_declaration
             .as_ref()
-            .is_some_and(|ty| self.declaration_is_open(ty))
+            .is_some_and(declaration_is_open)
         {
             return self.value_layout_with_hint(ty, SlotOrigin::Lisette, None);
         }
 
         let origin = self.function_type_origin(ty, origin);
-        let resolved = self.unalias(ty);
-        if resolved != *ty {
+        let resolved = ty.without_spelling();
+        if ty.spelling().is_some() {
             let value_declaration = if alias_declaration.is_none() {
                 self.alias_declaration(ty)
             } else {
@@ -620,7 +622,7 @@ impl EmitFacts<'_> {
     ) -> Option<ValueLayout> {
         self.alias_declaration(ty)?;
         let go_target = self.peel_go_alias(ty);
-        if go_target == *ty.unwrap_forall() || go_target == self.unalias(ty) {
+        if go_target.same_spelling_as(ty) || go_target.spelling().is_none() {
             return None;
         }
         Some(ValueLayout::Named {
@@ -628,14 +630,6 @@ impl EmitFacts<'_> {
             underlying: Box::new(self.value_layout_with_hint(&go_target, origin, declaration)),
             go_alias: true,
         })
-    }
-
-    fn declaration_is_open(&self, declaration: &Type) -> bool {
-        self.resolves_to_unknown(declaration)
-            || matches!(
-                declaration.unwrap_forall(),
-                Type::Parameter(_) | Type::Var { .. } | Type::ReceiverPlaceholder
-            )
     }
 
     fn value_layout_resolved(
@@ -651,8 +645,8 @@ impl EmitFacts<'_> {
 
         let nested =
             |ty: &Type, hint: Option<&Type>| self.value_layout_with_hint(ty, origin.nested(), hint);
-        match &ty {
-            Type::Compound {
+        match ty.kind() {
+            TypeKind::Compound {
                 kind: CompoundKind::Ref,
                 args,
                 ..
@@ -668,7 +662,7 @@ impl EmitFacts<'_> {
                     )),
                 }
             }
-            Type::Compound {
+            TypeKind::Compound {
                 kind: kind @ (CompoundKind::Slice | CompoundKind::EnumeratedSlice),
                 args,
                 ..
@@ -681,7 +675,7 @@ impl EmitFacts<'_> {
                     element: Box::new(nested(element, compound_hint(declaration, *kind, 0))),
                 }
             }
-            Type::Compound {
+            TypeKind::Compound {
                 kind: CompoundKind::Map,
                 args,
                 ..
@@ -699,12 +693,12 @@ impl EmitFacts<'_> {
                 },
                 _ => ValueLayout::Plain(ty),
             },
-            Type::Array { length, element } => ValueLayout::Array {
+            TypeKind::Array { length, element } => ValueLayout::Array {
                 array_type: ty.clone(),
                 length: *length,
                 element: Box::new(nested(element, array_hint(declaration))),
             },
-            Type::Tuple(elements) => ValueLayout::Tuple {
+            TypeKind::Tuple(elements) => ValueLayout::Tuple {
                 tuple_type: ty.clone(),
                 elements: elements
                     .iter()
@@ -712,20 +706,22 @@ impl EmitFacts<'_> {
                     .map(|(index, element)| nested(element, tuple_hint(declaration, index)))
                     .collect(),
             },
-            Type::Error(_) => ValueLayout::Plain(ty),
-            Type::Uninferred | Type::ReceiverPlaceholder => {
+            TypeKind::Error(_) => ValueLayout::Plain(ty),
+            TypeKind::Uninferred | TypeKind::ReceiverPlaceholder => {
                 panic!("internal error: {ty:?} has no value layout")
             }
-            Type::Simple(_)
-            | Type::Compound { .. }
-            | Type::Nominal { .. }
-            | Type::ImportNamespace(_)
-            | Type::Function(_)
-            | Type::Var { .. }
-            | Type::Ignored
-            | Type::Forall { .. }
-            | Type::Parameter(_)
-            | Type::Never => self.nominal_value_layout(ty, origin, declaration, physical_return),
+            TypeKind::Simple(_)
+            | TypeKind::Compound { .. }
+            | TypeKind::Nominal { .. }
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::Function(_)
+            | TypeKind::Var { .. }
+            | TypeKind::Ignored
+            | TypeKind::Forall { .. }
+            | TypeKind::Parameter(_)
+            | TypeKind::Never => {
+                self.nominal_value_layout(ty, origin, declaration, physical_return)
+            }
         }
     }
 
@@ -736,7 +732,9 @@ impl EmitFacts<'_> {
         declaration: Option<&Type>,
         physical_return: Option<&Type>,
     ) -> ValueLayout {
-        if let Some(Type::Function(function_type)) = self.resolve_to_function_type(&ty) {
+        if let Some(TypeKind::Function(function_type)) =
+            self.resolve_to_function_type(&ty).map(Type::into_kind)
+        {
             return self.function_value_layout(
                 ty,
                 &function_type,
@@ -858,21 +856,21 @@ fn compound_hint(
     expected_kind: CompoundKind,
     index: usize,
 ) -> Option<&Type> {
-    let Type::Compound { kind, args, .. } = declaration? else {
+    let TypeKind::Compound { kind, args, .. } = (declaration?).kind() else {
         return None;
     };
     (*kind == expected_kind).then(|| args.get(index)).flatten()
 }
 
 fn array_hint(declaration: Option<&Type>) -> Option<&Type> {
-    let Type::Array { element, .. } = declaration? else {
+    let TypeKind::Array { element, .. } = (declaration?).kind() else {
         return None;
     };
     Some(element)
 }
 
 fn tuple_hint(declaration: Option<&Type>, index: usize) -> Option<&Type> {
-    let Type::Tuple(elements) = declaration? else {
+    let TypeKind::Tuple(elements) = (declaration?).kind() else {
         return None;
     };
     elements.get(index)
@@ -900,4 +898,12 @@ fn receiver_slot_bindings<'a>(
         | ValueLayout::Named { .. } => return None,
     };
     Some(type_params.iter().zip(slots).collect())
+}
+
+fn declaration_is_open(declaration: &Type) -> bool {
+    declaration.is_unknown()
+        || matches!(
+            declaration.unwrap_forall().kind(),
+            TypeKind::Parameter(_) | TypeKind::Var { .. } | TypeKind::ReceiverPlaceholder
+        )
 }

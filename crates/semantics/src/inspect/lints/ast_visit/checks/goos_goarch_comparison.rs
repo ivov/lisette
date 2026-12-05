@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression, Literal};
 use syntax::go_platform::{GO_ARCHITECTURE_NAMES, GO_OPERATING_SYSTEM_NAMES};
-use syntax::types::Type;
+use syntax::types::TypeKind;
 
 enum RuntimeConst {
     Goos,
@@ -85,7 +85,7 @@ fn runtime_const(expression: &Expression) -> Option<RuntimeConst> {
     else {
         return None;
     };
-    let Type::ImportNamespace(package) = base.get_type().strip_refs() else {
+    let TypeKind::ImportNamespace(package) = base.get_type().strip_refs().into_kind() else {
         return None;
     };
     if package != "go:runtime" {

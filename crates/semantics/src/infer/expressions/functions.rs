@@ -3,7 +3,7 @@ use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::task::{EnvResolve, resolved_generic_bounds};
 use syntax::EcoString;
 use syntax::ast::{Annotation, Binding, BindingKind, Expression, Pattern, Span};
-use syntax::types::{CompoundKind, FunctionParameter, Type};
+use syntax::types::{CompoundKind, FunctionParameter, Type, TypeKind};
 
 use crate::declare::test_functions::normalize_test_params;
 use crate::declare::{VarArgsPosition, forall_over_generics};
@@ -166,8 +166,8 @@ impl InferCtx<'_> {
             let resolved_expected = expected_ty.resolve_in(&this.env);
             let expected_function = store.resolve_to_function_type(&resolved_expected);
             let error_params: Vec<FunctionParameter> =
-                if let Type::Error(reported) = resolved_expected {
-                    vec![FunctionParameter::new(Type::Error(reported)); params.len()]
+                if let TypeKind::Error(reported) = resolved_expected.kind() {
+                    vec![FunctionParameter::new(Type::error(*reported)); params.len()]
                 } else {
                     Vec::new()
                 };
@@ -207,8 +207,8 @@ impl InferCtx<'_> {
                 return_ty.clone().into(),
             );
 
-            let relax_body_to_unit = return_annotation == Annotation::Unknown
-                && self.store.unaliased(&return_ty).is_unit();
+            let relax_body_to_unit =
+                return_annotation == Annotation::Unknown && return_ty.is_unit();
             let body_ty = if relax_body_to_unit {
                 Type::ignored()
             } else {
@@ -251,7 +251,7 @@ impl InferCtx<'_> {
         } = body.as_ref()
             && items.is_empty()
             && *return_annotation != Annotation::Unknown
-            && !self.store.resolves_to_unit(return_ty)
+            && !return_ty.is_unit()
         {
             let reported = self
                 .sink
@@ -262,7 +262,7 @@ impl InferCtx<'_> {
             return Expression::Block {
                 id: self.fresh_expression_id(),
                 items: vec![],
-                ty: Type::Error(reported),
+                ty: Type::error(reported),
                 span: *body_span,
             };
         }
@@ -336,12 +336,7 @@ impl InferCtx<'_> {
                 });
 
                 let body_ty = match binding_ty.get_type_params() {
-                    Some([element])
-                        if self
-                            .store
-                            .unaliased(&binding_ty)
-                            .is_native(CompoundKind::VarArgs) =>
-                    {
+                    Some([element]) if binding_ty.is_native(CompoundKind::VarArgs) => {
                         Type::qualified_compound(
                             CompoundKind::Slice,
                             vec![element.clone()],
@@ -375,7 +370,9 @@ impl InferCtx<'_> {
         match annotation {
             Annotation::Unknown => {
                 let expected_function = store.resolve_to_function_type(expected_ty);
-                if let Type::Function(f) = expected_function.as_ref().unwrap_or(expected_ty) {
+                if let TypeKind::Function(f) =
+                    expected_function.as_ref().unwrap_or(expected_ty).kind()
+                {
                     (*f.return_type).clone()
                 } else {
                     default_for_unknown

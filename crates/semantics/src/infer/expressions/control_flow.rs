@@ -71,7 +71,7 @@ impl InferCtx<'_> {
             .lookup_fn_return_type()
             .cloned()
             .unwrap_or_else(|| {
-                Type::Error(
+                Type::error(
                     self.sink
                         .report(diagnostics::infer::return_outside_function(span)),
                 )
@@ -84,7 +84,7 @@ impl InferCtx<'_> {
         Expression::Return {
             id: self.fresh_expression_id(),
             expression: new_expression.into(),
-            ty: Type::Never,
+            ty: Type::never(),
             span,
         }
     }

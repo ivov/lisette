@@ -1,6 +1,6 @@
 use syntax::ast::{Expression, Literal, Span, UnaryOperator};
 use syntax::program::CallOperation;
-use syntax::types::{SimpleKind, Type};
+use syntax::types::{SimpleKind, Type, TypeKind};
 
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use crate::model::store::{ClosedDomain, ClosedMember, DomainValue, Store};
@@ -68,7 +68,7 @@ pub(crate) fn check(expression: &Expression, state: &mut FileVisitState) {
 }
 
 fn closed_domain_of(ty: &Type, store: &Store) -> Option<ClosedDomain> {
-    let Type::Nominal { id, .. } = ty else {
+    let TypeKind::Nominal { id, .. } = ty.kind() else {
         return None;
     };
     store.closed_domain(id.as_str())

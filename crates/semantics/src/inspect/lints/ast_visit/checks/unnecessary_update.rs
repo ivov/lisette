@@ -1,6 +1,6 @@
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Span, StructSpread};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use super::helpers::{cannot_panic_or_mutate, is_go_imported, is_repeatable, struct_field_names};
 use crate::inspect::lints::span_edit::{list_item_deletion, span_text};
@@ -56,7 +56,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
 fn same_nominal_type(left: &Type, right: &Type, store: &Store) -> bool {
     let left = left.strip_refs();
-    matches!(left, Type::Nominal { .. }) && identical(store, &left, &right.strip_refs())
+    matches!(left.kind(), TypeKind::Nominal { .. }) && identical(store, &left, &right.strip_refs())
 }
 
 fn spread_span(source: &str, base_span: Span) -> Span {

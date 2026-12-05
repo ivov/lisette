@@ -1,6 +1,6 @@
 use crate::settle::value_uses::ValueUseChecker;
 use syntax::ast::Span;
-use syntax::types::{Type, TypeVarId};
+use syntax::types::{Type, TypeKind, TypeVarId};
 
 pub(super) struct Uninferred {
     pub(super) span: Span,
@@ -15,11 +15,13 @@ pub(super) enum UninferredKind {
 }
 
 pub(super) fn has_unhinted_variable_or_uninferred(ty: &Type) -> bool {
-    matches!(ty, Type::Var { hint: None, .. } | Type::Uninferred)
-        || ty
-            .children()
-            .into_iter()
-            .any(has_unhinted_variable_or_uninferred)
+    matches!(
+        ty.kind(),
+        TypeKind::Var { hint: None, .. } | TypeKind::Uninferred
+    ) || ty
+        .children()
+        .into_iter()
+        .any(has_unhinted_variable_or_uninferred)
 }
 
 impl ValueUseChecker<'_> {

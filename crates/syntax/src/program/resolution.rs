@@ -5,7 +5,7 @@ use ecow::EcoString;
 use super::{PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
 use crate::ast::Expression;
 use crate::types::Symbol;
-use crate::types::{CompoundKind, SimpleKind, SubstitutionMap, Type};
+use crate::types::{CompoundKind, SimpleKind, SubstitutionMap, Type, TypeKind};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MethodName {
@@ -349,8 +349,8 @@ pub enum NativeTypeKind {
 
 impl NativeTypeKind {
     pub fn from_type(ty: &Type) -> Option<Self> {
-        Some(match ty.strip_refs() {
-            Type::Compound { kind, .. } => match kind {
+        Some(match ty.strip_refs().kind() {
+            TypeKind::Compound { kind, .. } => match kind {
                 CompoundKind::Slice => Self::Slice,
                 CompoundKind::EnumeratedSlice => Self::EnumeratedSlice,
                 CompoundKind::Map => Self::Map,
@@ -359,8 +359,8 @@ impl NativeTypeKind {
                 CompoundKind::Receiver => Self::Receiver,
                 CompoundKind::Ref | CompoundKind::VarArgs => return None,
             },
-            Type::Simple(SimpleKind::String) => Self::String,
-            Type::Array { .. } => Self::Array,
+            TypeKind::Simple(SimpleKind::String) => Self::String,
+            TypeKind::Array { .. } => Self::Array,
             _ => return None,
         })
     }

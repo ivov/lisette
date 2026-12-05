@@ -1,6 +1,6 @@
 use crate::target::types::go_type::returns_go_void;
 use syntax::program::{Definition, GoHint, GoReturnContract, go_return_contract};
-use syntax::types::{self, Type};
+use syntax::types::Type;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PayloadLayout {
@@ -127,7 +127,7 @@ pub(crate) fn go_return_abi<'d>(
     hints: &[GoHint],
     lookup: impl Fn(&str) -> Option<&'d Definition> + Copy,
 ) -> Option<LoweredReturnAbi> {
-    let payload = || go_payload_layout(&types::ok_payload(return_ty, lookup));
+    let payload = || go_payload_layout(&return_ty.ok_type());
     Some(match go_return_contract(return_ty, hints, lookup) {
         GoReturnContract::Value => return None,
         GoReturnContract::Error => LoweredReturnAbi::BareError,

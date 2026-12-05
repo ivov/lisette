@@ -9,7 +9,7 @@ use crate::model::facts::obligations::{
 use syntax::collections::DenseMap;
 use syntax::program::{
     BindingMutation, CallOperation, CheckedBodiesBuilder, CheckedCallee, CheckedStructLiteral,
-    ConformanceIndex, ConformanceWitness, Definition, EqualityRecipe, FieldKey, FieldSelection,
+    ConformanceIndex, ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection,
     PatternPositions, ReceiverCoercion, ValueUseKey,
 };
 mod usages;
@@ -345,10 +345,10 @@ impl Facts {
     ) {
         for (pattern, mut scrutinee) in mem::take(&mut self.pattern_scrutinees) {
             resolve(&mut scrutinee);
-            if let Some(interface) = store.interface_of(&scrutinee) {
+            if store.is_interface(&scrutinee) {
                 self.parts
                     .pattern_positions
-                    .insert_interface(pattern, interface);
+                    .insert_interface(pattern, scrutinee);
             }
         }
     }
@@ -389,24 +389,16 @@ impl Facts {
         self.package_obligations.walk_types_mut(visitor);
     }
 
-    pub(crate) fn add_conformance<'d>(
-        &mut self,
-        witness: ConformanceWitness,
-        lookup: impl Fn(&str) -> Option<&'d Definition>,
-    ) {
-        self.conformances.insert(witness, lookup);
+    pub(crate) fn add_conformance(&mut self, witness: ConformanceWitness) {
+        self.conformances.insert(witness);
     }
 
     pub(crate) fn conformances(&self) -> &ConformanceIndex {
         &self.conformances
     }
 
-    pub(crate) fn walk_conformance_types_mut<'d>(
-        &mut self,
-        visitor: impl FnMut(&mut Type),
-        lookup: impl Fn(&str) -> Option<&'d Definition>,
-    ) {
-        self.conformances.visit_types_mut(visitor, lookup);
+    pub(crate) fn walk_conformance_types_mut(&mut self, visitor: impl FnMut(&mut Type)) {
+        self.conformances.visit_types_mut(visitor);
     }
 
     pub(crate) fn add_range_kind(&mut self, range: ExpressionId, kind: RangeKind) {

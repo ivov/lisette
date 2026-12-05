@@ -2,7 +2,7 @@ use rustc_hash::FxHashSet;
 
 use crate::program::{AliasKind, strip_prelude_prefix};
 use crate::program::{Definition, DefinitionBody};
-use crate::types::{CompoundKind, Type, unalias};
+use crate::types::{CompoundKind, Type, TypeKind};
 use crate::walk::{Visit, Walk};
 
 type WrapKey = (String, usize, usize);
@@ -81,8 +81,8 @@ fn newtype_body_contains<'d, F>(
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let peeled = unalias(ty, lookup);
-    let Type::Nominal { id, params, .. } = &peeled else {
+    let peeled = ty.unwrap_forall().without_spelling();
+    let TypeKind::Nominal { id, params, .. } = peeled.kind() else {
         return peeled
             .children()
             .any(|child| newtype_body_contains(child, newtype_id, severed, lookup, walk));
@@ -123,9 +123,9 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         visited: &mut Walk<String>,
         wrap_checking: &mut Walk<WrapKey>,
     ) -> bool {
-        let peeled = unalias(ty, self.lookup);
-        match &peeled {
-            Type::Nominal { id, params, .. } => {
+        let peeled = ty.unwrap_forall().without_spelling();
+        match peeled.kind() {
+            TypeKind::Nominal { id, params, .. } => {
                 if is_indirection_type(id.as_str()) {
                     return false;
                 }
@@ -148,10 +148,10 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
 
                 self.definition_contains(id.as_str(), target_id, visited, wrap_checking)
             }
-            Type::Tuple(elements) => elements
+            TypeKind::Tuple(elements) => elements
                 .iter()
                 .any(|e| self.type_contains(e, target_id, visited, wrap_checking)),
-            Type::Array { element, .. } => {
+            TypeKind::Array { element, .. } => {
                 self.type_contains(element, target_id, visited, wrap_checking)
             }
             _ => false,
@@ -299,9 +299,9 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         checking: &mut Walk<(String, usize)>,
         wrap_checking: &mut Walk<WrapKey>,
     ) -> bool {
-        match ty {
-            Type::Parameter(name) => name == parameter,
-            Type::Nominal { id, params, .. } => {
+        match ty.kind() {
+            TypeKind::Parameter(name) => name == parameter,
+            TypeKind::Nominal { id, params, .. } => {
                 if is_indirection_type(id.as_str()) {
                     return false;
                 }
@@ -315,10 +315,10 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
                         )
                 })
             }
-            Type::Tuple(elements) => elements
+            TypeKind::Tuple(elements) => elements
                 .iter()
                 .any(|e| self.parameter_stored_inline(e, parameter, checking, wrap_checking)),
-            Type::Array { element, .. } => {
+            TypeKind::Array { element, .. } => {
                 self.parameter_stored_inline(element, parameter, checking, wrap_checking)
             }
             _ => false,

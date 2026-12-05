@@ -3,7 +3,7 @@ mod discarded;
 
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::{Annotation, Expression, MatchArm, SelectArm, Span};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::infer::core::position;
 use crate::model::facts::Selections;
@@ -117,7 +117,7 @@ fn walk_expression(
             ..
         } => {
             walk_expression(condition, TailUse::Kept, lookup, diagnostics);
-            let branch_use = branch_use(lookup.store, tail_use, ty);
+            let branch_use = branch_use(tail_use, ty);
             walk_expression(consequence, branch_use, lookup, diagnostics);
             if let Some(alternative) = alternative {
                 walk_expression(alternative, branch_use, lookup, diagnostics);
@@ -132,7 +132,7 @@ fn walk_expression(
             ..
         } => {
             walk_expression(scrutinee, TailUse::Kept, lookup, diagnostics);
-            let branch_use = branch_use(lookup.store, tail_use, ty);
+            let branch_use = branch_use(tail_use, ty);
             walk_expression(consequence, branch_use, lookup, diagnostics);
             if let Some(alternative) = alternative.expression() {
                 walk_expression(alternative, branch_use, lookup, diagnostics);
@@ -173,7 +173,7 @@ fn walk_function(
     let Some(body) = body.definition() else {
         return;
     };
-    let ctx = tail_context_for_function(lookup.store, body, return_type, return_annotation);
+    let ctx = tail_context_for_function(body, return_type, return_annotation);
     walk_expression(body, implicit_return_or_kept(&ctx), lookup, diagnostics);
 }
 
@@ -193,7 +193,7 @@ fn walk_lambda(
         return;
     };
     let body_ty = body.get_type();
-    let ctx = tail_context_for_lambda(lookup.store, ty, *span, return_annotation, &body_ty);
+    let ctx = tail_context_for_lambda(ty, *span, return_annotation, &body_ty);
 
     let body_use = match &ctx {
         Some(ctx) if matches!(body.as_ref(), Expression::Block { .. }) => {
@@ -260,9 +260,9 @@ fn walk_match_arms(
     }
 }
 
-fn branch_use<'a>(store: &Store, tail_use: TailUse<'a>, conditional_ty: &Type) -> TailUse<'a> {
+fn branch_use<'a>(tail_use: TailUse<'a>, conditional_ty: &Type) -> TailUse<'a> {
     match tail_use {
-        TailUse::Kept if carries_no_value(store, conditional_ty) => TailUse::Dropped,
+        TailUse::Kept if carries_no_value(conditional_ty) => TailUse::Dropped,
         other => other,
     }
 }
@@ -274,8 +274,8 @@ fn implicit_return_or_kept<'a>(ctx: &'a Option<TailContext<'a>>) -> TailUse<'a> 
     }
 }
 
-fn carries_no_value(store: &Store, ty: &Type) -> bool {
-    store.unaliased(ty).is_unit() || ty.is_ignored() || ty.is_never()
+fn carries_no_value(ty: &Type) -> bool {
+    ty.is_unit() || ty.is_ignored() || ty.is_never()
 }
 
 fn walk_loop_body(
@@ -388,7 +388,7 @@ fn walk_block_items(
                     check_discarded(item, &DiscardMode::NonTail, lookup, diagnostics);
                     true
                 }
-                TailUse::Kept if carries_no_value(lookup.store, block_ty) => {
+                TailUse::Kept if carries_no_value(block_ty) => {
                     check_discarded(item, &DiscardMode::NonTail, lookup, diagnostics);
                     true
                 }
@@ -426,15 +426,14 @@ fn produces_no_value(expression: &Expression) -> bool {
 }
 
 fn tail_context_for_function<'a>(
-    store: &Store,
     body: &Expression,
     return_type: &'a Type,
     return_annotation: &Annotation,
 ) -> Option<TailContext<'a>> {
     let is_implicit_return = matches!(return_annotation, Annotation::Unknown);
     let body_ty = body.get_type();
-    let tail_is_discarded = is_implicit_return
-        && (store.unaliased(return_type).is_unit() || body_ty.is_ignored() || body_ty.is_never());
+    let tail_is_discarded =
+        is_implicit_return && (return_type.is_unit() || body_ty.is_ignored() || body_ty.is_never());
     tail_is_discarded.then(|| TailContext {
         expected_span: return_anchor_span(body.get_span()),
         expected_ty: return_type,
@@ -442,19 +441,17 @@ fn tail_context_for_function<'a>(
 }
 
 fn tail_context_for_lambda<'a>(
-    store: &Store,
     ty: &'a Type,
     span: Span,
     return_annotation: &Annotation,
     body_ty: &'a Type,
 ) -> Option<TailContext<'a>> {
     let is_implicit_return = matches!(return_annotation, Annotation::Unknown);
-    let lambda_returns_unit =
-        matches!(ty, Type::Function(f) if store.unaliased(&f.return_type).is_unit());
+    let lambda_returns_unit = matches!(ty.kind(), TypeKind::Function(f) if f.return_type.is_unit());
     let tail_is_discarded =
-        is_implicit_return && (lambda_returns_unit || carries_no_value(store, body_ty));
-    let lambda_return_ty: &'a Type = match ty {
-        Type::Function(f) => &f.return_type,
+        is_implicit_return && (lambda_returns_unit || carries_no_value(body_ty));
+    let lambda_return_ty: &'a Type = match ty.kind() {
+        TypeKind::Function(f) => &f.return_type,
         _ => body_ty,
     };
     tail_is_discarded.then(|| TailContext {

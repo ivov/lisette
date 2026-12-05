@@ -1,5 +1,6 @@
 use crate::Planner;
 use crate::lookup::facts::component_uses::ValueDemand;
+use crate::lookup::facts::emit_facts::receiver_array_length;
 use crate::lookup::state::bindings::{ComponentBinding, ComponentKind};
 use crate::lowering::abi::go_result_wrapping::NilGuard;
 use crate::lowering::abi::go_returns::multi_value_return;
@@ -338,7 +339,7 @@ impl<'p> PlannerQueries<'_, 'p> {
     where
         'p: 'a,
     {
-        let fallible = self.facts.fallible(&subject.get_type());
+        let fallible = Fallible::from_type(&subject.get_type());
         if matches!(fallible, Some(Fallible::Option { .. })) {
             self.option_fuse_plan(subject).map(FallibleProducer::Option)
         } else if matches!(fallible, Some(Fallible::Result { .. })) {
@@ -364,7 +365,7 @@ impl<'p> PlannerQueries<'_, 'p> {
         if !lowered.is_result() || lowered.changes_layout() {
             return None;
         }
-        if lowered.from_go && lowered.has_tuple_payload(self) {
+        if lowered.from_go && lowered.has_tuple_payload() {
             return None;
         }
         let shape = lowered.shape.clone();
@@ -382,9 +383,7 @@ impl<'p> PlannerQueries<'_, 'p> {
         else {
             return !self.is_go_constant_expression(index);
         };
-        self.facts
-            .receiver_array_length(&receiver.get_type())
-            .is_none_or(|length| *value < length)
+        receiver_array_length(&receiver.get_type()).is_none_or(|length| *value < length)
     }
 
     pub(in crate::lowering) fn option_fuse_plan<'a>(

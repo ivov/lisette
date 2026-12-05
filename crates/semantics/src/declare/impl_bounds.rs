@@ -24,7 +24,7 @@ impl Declarer<'_> {
         };
         let arguments: Vec<Type> = impl_generics
             .iter()
-            .map(|generic| Type::Parameter(generic.name.clone()))
+            .map(|generic| Type::parameter(generic.name.clone()))
             .collect();
         let applied = apply_bounds(&type_generics, &arguments);
 

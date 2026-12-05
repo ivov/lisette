@@ -115,7 +115,7 @@ pub(super) fn resolved_generic_bounds(generics: &[Generic]) -> Vec<Bound> {
                 .cloned()
                 .map(|ty| Bound {
                     param_name: generic.name.clone(),
-                    generic: Type::Parameter(generic.name.clone()),
+                    generic: Type::parameter(generic.name.clone()),
                     ty,
                 })
         })

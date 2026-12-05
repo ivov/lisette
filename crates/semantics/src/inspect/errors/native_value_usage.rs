@@ -1,7 +1,7 @@
 use diagnostics::LocalSink;
 use syntax::ast::{Expression, IdentifierResolution};
 use syntax::program::{DefinitionBody, NativeTypeKind};
-use syntax::types::{CompoundKind, FunctionType, Symbol, Type, unqualified_name};
+use syntax::types::{CompoundKind, FunctionType, Symbol, Type, TypeKind, unqualified_name};
 
 use crate::model::store::Store;
 
@@ -145,7 +145,7 @@ fn check_identifier_value(
         let ret_ty = fn_signature(ty).map(|f| f.return_type.as_ref());
         if let Some(ret) = ret_ty {
             let is_native_ret = matches!(
-                store.unaliased(ret).compound_kind(),
+                ret.as_compound().map(|(kind, _)| kind),
                 Some(CompoundKind::Channel | CompoundKind::Map | CompoundKind::Slice)
             );
             if is_native_ret {
@@ -162,7 +162,7 @@ fn check_identifier_value(
         return;
     };
     let first_param_ty = first_param.ty.strip_refs();
-    let takes_self = matches!(&first_param_ty, Type::Nominal { id, .. }
+    let takes_self = matches!(first_param_ty.kind(), TypeKind::Nominal { id, .. }
         if unqualified_name(id) == type_part);
     if !takes_self {
         return;
@@ -190,10 +190,10 @@ fn fixed_arity_go_builtin(callee: &Expression) -> Option<&'static str> {
 }
 
 fn fn_signature(ty: &Type) -> Option<&FunctionType> {
-    match ty {
-        Type::Function(f) => Some(f),
-        Type::Forall { body, .. } => match body.as_ref() {
-            Type::Function(f) => Some(f),
+    match ty.kind() {
+        TypeKind::Function(f) => Some(f),
+        TypeKind::Forall { body, .. } => match body.as_ref().kind() {
+            TypeKind::Function(f) => Some(f),
             _ => None,
         },
         _ => None,

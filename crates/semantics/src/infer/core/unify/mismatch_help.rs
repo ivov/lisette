@@ -4,10 +4,10 @@ use crate::infer::core::unify::UnifyError;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::types::relate::identical;
-use Type::{Function, Nominal};
+use TypeKind::{Function, Nominal};
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::Span;
-use syntax::types::{Bound, Type, Unaliased};
+use syntax::types::{Bound, Type, TypeKind, contains_unknown};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ClosureAdapter {
@@ -33,8 +33,7 @@ enum Widening {
 }
 
 impl WideningContainer {
-    fn of(store: &Store, ty: &Type) -> Option<Self> {
-        let ty = store.unaliased(ty);
+    fn of(ty: &Type) -> Option<Self> {
         if ty.is_slice() {
             Some(Self::Slice)
         } else if ty.is_option() {
@@ -63,18 +62,18 @@ impl WideningContainer {
 }
 
 fn result_error_help_applies(store: &Store, expected: &Type, actual: &Type) -> bool {
-    store.unaliased(expected).is_result()
+    expected.is_result()
         && expected
             .get_type_params()
             .and_then(|params| params.get(1))
             .is_some_and(|error_type| identical(store, error_type, actual))
 }
 
-fn array_to_slice_help_applies(store: &Store, expected: &Type, actual: &Type) -> bool {
-    if !store.unaliased(expected).is_slice() {
+fn array_to_slice_help_applies(expected: &Type, actual: &Type) -> bool {
+    if !expected.is_slice() {
         return false;
     }
-    let Type::Array { element, .. } = actual else {
+    let TypeKind::Array { element, .. } = actual.kind() else {
         return false;
     };
     let Some(expected_element) = expected.get_type_params().and_then(|params| params.first())
@@ -84,11 +83,11 @@ fn array_to_slice_help_applies(store: &Store, expected: &Type, actual: &Type) ->
     expected_element == element.as_ref()
 }
 
-fn slice_to_array_help_applies(store: &Store, expected: &Type, actual: &Type) -> bool {
-    let Type::Array { element, .. } = expected else {
+fn slice_to_array_help_applies(expected: &Type, actual: &Type) -> bool {
+    let TypeKind::Array { element, .. } = expected.kind() else {
         return false;
     };
-    if !store.unaliased(actual).is_slice() {
+    if !actual.is_slice() {
         return false;
     }
     actual
@@ -97,27 +96,34 @@ fn slice_to_array_help_applies(store: &Store, expected: &Type, actual: &Type) ->
         .is_some_and(|actual_element| actual_element == element.as_ref())
 }
 
-#[expect(clippy::too_many_lines)]
 fn fill_parameters_from_actual(expected: &Type, actual: &Type) -> Type {
-    match expected {
-        Type::Parameter(_) => actual.clone(),
-        Type::Compound {
+    if let TypeKind::Parameter(_) = expected.kind() {
+        return actual.clone();
+    }
+    expected.carry_spelling(filled_structure(expected, actual), Type::clone)
+}
+
+#[expect(clippy::too_many_lines)]
+fn filled_structure(expected: &Type, actual: &Type) -> Type {
+    match expected.kind() {
+        TypeKind::Parameter(_) => actual.clone(),
+        TypeKind::Compound {
             kind,
             args: arguments,
             writable,
         } => {
-            let Type::Compound {
+            let TypeKind::Compound {
                 kind: other_kind,
                 args: other_args,
                 ..
-            } = actual
+            } = actual.kind()
             else {
                 return expected.clone();
             };
             if kind != other_kind || arguments.len() != other_args.len() {
                 return expected.clone();
             }
-            Type::Compound {
+            TypeKind::Compound {
                 kind: *kind,
                 writable: *writable,
                 args: arguments
@@ -126,6 +132,7 @@ fn fill_parameters_from_actual(expected: &Type, actual: &Type) -> Type {
                     .map(|(expected, actual)| fill_parameters_from_actual(expected, actual))
                     .collect(),
             }
+            .into()
         }
         Nominal {
             id,
@@ -136,14 +143,14 @@ fn fill_parameters_from_actual(expected: &Type, actual: &Type) -> Type {
                 id: other_id,
                 params: other_params,
                 ..
-            } = actual
+            } = actual.kind()
             else {
                 return expected.clone();
             };
             if id != other_id || parameters.len() != other_params.len() {
                 return expected.clone();
             }
-            Nominal {
+            Type::from(Nominal {
                 id: id.clone(),
                 writable: *writable,
                 params: parameters
@@ -151,16 +158,16 @@ fn fill_parameters_from_actual(expected: &Type, actual: &Type) -> Type {
                     .zip(other_params)
                     .map(|(expected, actual)| fill_parameters_from_actual(expected, actual))
                     .collect(),
-            }
+            })
         }
-        Type::Tuple(items) => {
-            let Type::Tuple(other_items) = actual else {
+        TypeKind::Tuple(items) => {
+            let TypeKind::Tuple(other_items) = actual.kind() else {
                 return expected.clone();
             };
             if items.len() != other_items.len() {
                 return expected.clone();
             }
-            Type::Tuple(
+            Type::tuple(
                 items
                     .iter()
                     .zip(other_items)
@@ -168,24 +175,25 @@ fn fill_parameters_from_actual(expected: &Type, actual: &Type) -> Type {
                     .collect(),
             )
         }
-        Type::Array { length, element } => {
-            let Type::Array {
+        TypeKind::Array { length, element } => {
+            let TypeKind::Array {
                 length: other_length,
                 element: other_element,
-            } = actual
+            } = actual.kind()
             else {
                 return expected.clone();
             };
             if length != other_length {
                 return expected.clone();
             }
-            Type::Array {
+            TypeKind::Array {
                 length: *length,
                 element: Box::new(fill_parameters_from_actual(element, other_element)),
             }
+            .into()
         }
         Function(function) => {
-            let Function(other) = actual else {
+            let Function(other) = actual.kind() else {
                 return expected.clone();
             };
             if function.params.len() != other.params.len()
@@ -220,37 +228,38 @@ fn fill_parameters_from_actual(expected: &Type, actual: &Type) -> Type {
                 )),
             )
         }
-        Type::Forall { vars, body } => {
-            let Type::Forall {
+        TypeKind::Forall { vars, body } => {
+            let TypeKind::Forall {
                 vars: other_vars,
                 body: other_body,
-            } = actual
+            } = actual.kind()
             else {
                 return expected.clone();
             };
             if vars != other_vars {
                 return expected.clone();
             }
-            Type::Forall {
+            TypeKind::Forall {
                 vars: vars.clone(),
                 body: Box::new(fill_parameters_from_actual(body, other_body)),
             }
+            .into()
         }
-        Type::Simple(_)
-        | Type::ImportNamespace(_)
-        | Type::Var { .. }
-        | Type::Uninferred
-        | Type::Ignored
-        | Type::Never
-        | Type::Error(_)
-        | Type::ReceiverPlaceholder => expected.clone(),
+        TypeKind::Simple(_)
+        | TypeKind::ImportNamespace(_)
+        | TypeKind::Var { .. }
+        | TypeKind::Uninferred
+        | TypeKind::Ignored
+        | TypeKind::Never
+        | TypeKind::Error(_)
+        | TypeKind::ReceiverPlaceholder => expected.clone(),
     }
 }
 
 fn arity_difference<'a>(expected: &'a Type, actual: &'a Type) -> Option<(&'a Type, &'a Type)> {
-    let differs = match (expected, actual) {
-        (Type::Tuple(a), Type::Tuple(b)) => a.len() != b.len(),
-        (Type::Array { length: a, .. }, Type::Array { length: b, .. }) => a != b,
+    let differs = match (expected.kind(), actual.kind()) {
+        (TypeKind::Tuple(a), TypeKind::Tuple(b)) => a.len() != b.len(),
+        (TypeKind::Array { length: a, .. }, TypeKind::Array { length: b, .. }) => a != b,
         (Function(a), Function(b)) => a.params.len() != b.params.len(),
         _ => false,
     };
@@ -375,7 +384,7 @@ impl InferCtx<'_> {
                 &expected_name,
                 &actual_name,
                 &actual.strip_refs().to_string(),
-                self.store.unaliased(actual).is_ref(),
+                actual.is_ref(),
                 components,
             );
         }
@@ -387,7 +396,7 @@ impl InferCtx<'_> {
         let diagnostic = LisetteDiagnostic::error("Missing write permission")
             .with_infer_code("needs_writable")
             .with_primary_expected_found_label(span, &expected_name, &actual_name);
-        if matches!(actual.unwrap_forall(), Function(_)) {
+        if matches!(actual.unwrap_forall().kind(), Function(_)) {
             return diagnostic.with_help(format!(
                 "Match `mut` on each differing parameter, or expect \
                  `{actual_name}` instead. A function value may demand less \
@@ -470,8 +479,8 @@ impl InferCtx<'_> {
             return None;
         };
         let read_only_container = matches!(
-            expected,
-            Type::Compound {
+            expected.kind(),
+            TypeKind::Compound {
                 writable: false,
                 ..
             }
@@ -528,33 +537,25 @@ impl InferCtx<'_> {
             );
         }
 
-        let expected_shape = self.store.unaliased(expected);
-        let actual_shape = self.store.unaliased(actual);
-        let expected = expected_shape.ty();
-        let actual = actual_shape.ty();
-
-        if self.points_at(&expected_shape, actual) {
+        if self.points_at(expected, actual) {
             return "Add `&` to create a reference".to_string();
         }
 
-        if self.points_at(&actual_shape, expected) {
+        if self.points_at(actual, expected) {
             return "Dereference with `.*`, e.g. `value.*`".to_string();
         }
 
-        let is_option = |ty: &Type| self.store.unaliased(ty).is_option();
-        let is_result = |ty: &Type| self.store.unaliased(ty).is_result();
-        let is_slice = |ty: &Type| self.store.unaliased(ty).is_slice();
-        if expected.wraps(is_option, actual)
+        if expected.wraps(Type::is_option, actual)
             || self.option_of_interface_help_applies(expected, actual)
         {
             return "Wrap the value: `Some(...)`".to_string();
         }
 
-        if actual.wraps(is_option, expected) {
+        if actual.wraps(Type::is_option, expected) {
             return "Unwrap the inner value with `?` or using `match`".to_string();
         }
 
-        if expected.wraps(is_result, actual) {
+        if expected.wraps(Type::is_result, actual) {
             return "Wrap the value: `Ok(...)`".to_string();
         }
 
@@ -562,31 +563,31 @@ impl InferCtx<'_> {
             return "Wrap the value: `Err(...)`".to_string();
         }
 
-        if actual.wraps(is_result, expected) {
+        if actual.wraps(Type::is_result, expected) {
             return "Unwrap the inner value with `?` or using `match`".to_string();
         }
 
-        if array_to_slice_help_applies(self.store, expected, actual) {
+        if array_to_slice_help_applies(expected, actual) {
             return format!(
                 "Call `.to_slice()` to copy the elements into a new slice, or change the receiving type to `{actual_name}`"
             );
         }
 
-        if slice_to_array_help_applies(self.store, expected, actual) {
+        if slice_to_array_help_applies(expected, actual) {
             return format!(
                 "Copy the elements with `Array.from(...)`, which yields `Option<{expected_name}>`, or change the receiving type to `{actual_name}`"
             );
         }
 
-        if actual.wraps(is_slice, expected) {
+        if actual.wraps(Type::is_slice, expected) {
             return "Index into the slice, e.g. `items[0]`".to_string();
         }
 
-        if expected.wraps(is_slice, actual) {
+        if expected.wraps(Type::is_slice, actual) {
             return "Wrap the value in a slice literal".to_string();
         }
 
-        if self.store.contains_unknown(expected) && !self.store.contains_unknown(actual) {
+        if contains_unknown(expected) && !contains_unknown(actual) {
             return self.unknown_mismatch_help(expected, actual, expected_name, actual_name);
         }
 
@@ -601,7 +602,11 @@ impl InferCtx<'_> {
             return format!("Cast with `as`, e.g. `value as {}`", expected_name);
         }
 
-        if let Some(Function(function)) = self.store.resolve_to_function_type(expected)
+        if let Some(function) = self
+            .store
+            .resolve_to_function_type(expected)
+            .as_ref()
+            .and_then(Type::as_function_type)
             && identical(self.store, &function.return_type, actual)
         {
             return "Remove the `()` so that the type matches".to_string();
@@ -641,8 +646,8 @@ impl InferCtx<'_> {
         actual_name: &str,
     ) -> String {
         use syntax::types::CompoundKind::{Map, Slice};
-        match self.store.unaliased(expected).as_compound() {
-            Some((Map, [key, value])) if self.store.resolves_to_unknown(value) => {
+        match expected.as_compound() {
+            Some((Map, [key, value])) if value.is_unknown() => {
                 format!(
                     "Build the map at `Map<{0}, {1}>`, e.g. `Map.from<{0}, {1}>([(k, v)])`",
                     key.stringify(),
@@ -652,7 +657,7 @@ impl InferCtx<'_> {
             Some((Slice, args))
                 if args
                     .first()
-                    .is_some_and(|ty| self.store.resolves_to_unknown(ty)) =>
+                    .is_some_and(|ty| ty.is_unknown()) =>
             {
                 format!("Annotate the slice literal: `let xs: {} = [v1, v2, ...]`", expected_name)
             }
@@ -673,8 +678,8 @@ impl InferCtx<'_> {
         actual: &Type,
         expected_name: &str,
     ) -> Option<String> {
-        let container = WideningContainer::of(self.store, expected)?;
-        if WideningContainer::of(self.store, actual) != Some(container) {
+        let container = WideningContainer::of(expected)?;
+        if WideningContainer::of(actual) != Some(container) {
             return None;
         }
 
@@ -709,17 +714,16 @@ impl InferCtx<'_> {
         })
     }
 
-    fn points_at(&self, reference: &Unaliased, target: &Type) -> bool {
+    fn points_at(&self, reference: &Type, target: &Type) -> bool {
         reference.is_ref()
             && reference
-                .ty()
                 .inner()
                 .is_some_and(|inner| identical(self.store, &inner, target))
     }
 
     fn option_of_interface_help_applies(&self, expected: &Type, actual: &Type) -> bool {
-        self.store.unaliased(expected).is_option()
-            && !self.store.unaliased(actual).is_option()
+        expected.is_option()
+            && !actual.is_option()
             && expected
                 .get_type_params()
                 .and_then(|params| params.first())
@@ -728,13 +732,13 @@ impl InferCtx<'_> {
     }
 
     fn widens_into_interface(&self, ty: &Type) -> bool {
-        !matches!(ty, Type::Parameter(_))
+        !matches!(ty.kind(), TypeKind::Parameter(_))
             && !self.store.is_interface(ty)
-            && !self.store.resolves_to_unknown(ty)
+            && !ty.is_unknown()
     }
 
     fn closure_adapter(&self, expected: &Type, actual: &Type) -> Option<ClosureAdapter> {
-        if !matches!((expected, actual), (Function(_), Function(_))) {
+        if !matches!((expected.kind(), actual.kind()), (Function(_), Function(_))) {
             return None;
         }
 

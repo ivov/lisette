@@ -4,14 +4,14 @@ use diagnostics::infer::InterfaceViolation;
 use syntax::ast::Span;
 use syntax::go_names;
 use syntax::program::{DefinitionBody, interface_requirements, is_go_import, is_prelude_symbol};
-use syntax::types::{Type, unqualified_name};
+use syntax::types::{Type, TypeKind, unqualified_name};
 
 impl InferCtx<'_> {
     pub(super) fn is_builtin_receiver(&self, ty: &Type) -> bool {
         let resolved = self.conformance_receiver(ty);
-        match resolved.strip_refs() {
-            Type::Simple(_) | Type::Compound { .. } | Type::Array { .. } => true,
-            Type::Nominal { id, .. } => {
+        match resolved.strip_refs().into_kind() {
+            TypeKind::Simple(_) | TypeKind::Compound { .. } | TypeKind::Array { .. } => true,
+            TypeKind::Nominal { id, .. } => {
                 is_prelude_symbol(&id) && self.store.get_interface(id.as_str()).is_none()
             }
             _ => false,
@@ -25,13 +25,11 @@ impl InferCtx<'_> {
         span: &Span,
         parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
     ) -> Result<(), Vec<InterfaceViolation>> {
-        let store = self.store;
-        let peeled = store.unaliased(ty);
-        let value_is_ref = peeled.is_ref();
-        if value_is_ref && peeled.ty().is_writable() {
+        let value_is_ref = ty.is_ref();
+        if value_is_ref && ty.is_writable() {
             return Ok(());
         }
-        let interface_ty = store.unaliased(interface_ty).into_type();
+        let interface_ty = interface_ty.clone();
         let Some(interface_qualified_id) = interface_ty.get_qualified_id() else {
             return Ok(());
         };
@@ -84,11 +82,7 @@ impl InferCtx<'_> {
     ) -> Vec<(String, bool)> {
         let store = self.store;
         let receiver = ty.resolve_in(&self.env);
-        if let Some(witness) = self
-            .facts
-            .conformances()
-            .get(&receiver, interface_ty, |id| store.get_definition(id))
-        {
+        if let Some(witness) = self.facts.conformances().get(&receiver, interface_ty) {
             return witness
                 .methods
                 .iter()
@@ -123,17 +117,12 @@ impl InferCtx<'_> {
                     &|candidate| self.conformance_candidate(ty, candidate),
                 )?;
 
-                let func = match method_ty {
-                    Type::Forall { body, .. } => body.as_ref(),
-                    other => other,
-                };
-                let Type::Function(f) = func else {
+                let func = method_ty.unwrap_forall();
+                let TypeKind::Function(f) = func.kind() else {
                     return None;
                 };
                 let receiver = &f.params.first()?.ty;
-                if !self.store.unaliased(receiver).is_ref()
-                    || self.method_in_value_method_set(ty, impl_name)
-                {
+                if !receiver.is_ref() || self.method_in_value_method_set(ty, impl_name) {
                     return None;
                 }
                 Some((impl_name.to_string(), receiver.is_writable()))
@@ -146,11 +135,10 @@ impl InferCtx<'_> {
         ty: &Type,
         interface_ty: &Type,
     ) -> bool {
-        let store = self.store;
-        if !store.is_reference(ty) {
+        if !ty.is_ref() {
             return false;
         }
-        let interface_ty = store.unaliased(interface_ty).into_type();
+        let interface_ty = interface_ty.clone();
         if interface_ty.get_qualified_id().is_none() {
             return false;
         }

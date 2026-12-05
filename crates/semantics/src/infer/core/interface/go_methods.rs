@@ -7,7 +7,7 @@ use syntax::program::{
     CheckedMethod, ConformanceWitness, GoHint, GoReturnForm, InterfaceRequirement, go_return_form,
     interface_requirements, is_go_import, requirement_uses_tagged_counterpart,
 };
-use syntax::types::{Type, unqualified_name};
+use syntax::types::{Type, TypeKind, unqualified_name};
 
 impl InferCtx<'_> {
     pub(super) fn check_go_method_forms(
@@ -43,12 +43,10 @@ impl InferCtx<'_> {
         receiver: &Type,
         interface_use: InterfaceUse,
     ) -> bool {
-        let store = self.store;
-        let lookup = |id: &str| store.get_definition(id);
         let target_is_go = is_go_import(&requirement.declaring_interface);
-        let tagged = requirement_uses_tagged_counterpart(requirement, lookup);
+        let tagged = requirement_uses_tagged_counterpart(requirement);
         match &checked.selected_requirement {
-            Some(source) => requirement_uses_tagged_counterpart(source, lookup) != tagged,
+            Some(source) => requirement_uses_tagged_counterpart(source) != tagged,
             None if is_go_import(&checked.selected_owner) => tagged,
             None if target_is_go => {
                 interface_use == InterfaceUse::Bound
@@ -112,7 +110,6 @@ impl InferCtx<'_> {
         declared: &Type,
         requirement: &InterfaceRequirement,
     ) -> bool {
-        let store = self.store;
         let (Some(declared), Some(go)) = (
             declared.unwrap_forall().as_function_type(),
             requirement.ty.as_function_type(),
@@ -120,9 +117,8 @@ impl InferCtx<'_> {
             return false;
         };
 
-        let is_parameter =
-            |ty: &Type| matches!(store.unaliased(ty).into_type(), Type::Parameter(_));
-        let go_return = store.unaliased(&go.return_type);
+        let is_parameter = |ty: &Type| matches!(ty.clone().into_kind(), TypeKind::Parameter(_));
+        let go_return = &go.return_type;
         let return_differs = is_parameter(&declared.return_type)
             && (go_return.is_result()
                 || go_return.is_option()
@@ -134,9 +130,7 @@ impl InferCtx<'_> {
                 .iter()
                 .skip(1)
                 .zip(&go.params)
-                .any(|(declared, go)| {
-                    is_parameter(&declared.ty) && store.unaliased(&go.ty).is_option()
-                })
+                .any(|(declared, go)| is_parameter(&declared.ty) && go.ty.is_option())
     }
 
     pub(super) fn check_comma_ok_abi(

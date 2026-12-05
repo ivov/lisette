@@ -1,5 +1,4 @@
 use crate::inspect::walk::{FileVisitState, walk_ast};
-use crate::model::store::Store;
 use syntax::ast::{Expression, MatchArm, Pattern, RestPattern, Span};
 
 use super::helpers::{
@@ -13,12 +12,12 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let result_ty = state.store.unaliased(&expression.get_type());
+    let result_ty = &expression.get_type();
     if result_ty.is_unit() || result_ty.is_option() || result_ty.is_result() {
         return;
     }
     let Some((success_variant, failure_variant)) =
-        success_and_failure_variants(state.store, &subject.get_type())
+        success_and_failure_variants(&subject.get_type())
     else {
         return;
     };
@@ -35,9 +34,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    if produces_no_value(state.store, &success_arm.expression)
-        || produces_no_value(state.store, default)
-    {
+    if produces_no_value(&success_arm.expression) || produces_no_value(default) {
         return;
     }
 
@@ -56,9 +53,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     ));
 }
 
-fn produces_no_value(store: &Store, expression: &Expression) -> bool {
+fn produces_no_value(expression: &Expression) -> bool {
     let ty = expression.get_type();
-    store.unaliased(&ty).is_unit() || ty.is_ignored()
+    ty.is_unit() || ty.is_ignored()
 }
 
 fn is_mapped_success_arm(arm: &MatchArm, success_variant: &str) -> bool {

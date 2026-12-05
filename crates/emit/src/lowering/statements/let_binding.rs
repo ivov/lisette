@@ -2,7 +2,9 @@ use crate::Planner;
 use crate::lookup::facts::component_uses::ComponentDemand;
 use crate::lookup::facts::component_uses::ValueDemand;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::emit_facts::has_no_go_value;
 use crate::lookup::facts::queries::go_name_for_binding;
+use crate::lookup::facts::queries::native_kind;
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lookup::state::bindings::{ComponentKind, TupleBinding};
 use crate::lowering::abi::go_result_wrapping::WrapperTarget;
@@ -35,7 +37,7 @@ use syntax::program::GoOptionRepresentation;
 use syntax::program::NativeTypeKind;
 use syntax::program::ReceiverCoercion;
 use syntax::program::SlotOrigin;
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 #[derive(Clone, Copy)]
 pub(in crate::lowering) struct LetSpec<'a> {
@@ -192,10 +194,6 @@ impl<'a> Planner<'a> {
         statements
     }
 
-    pub(super) fn has_components(&self, ty: &Type) -> bool {
-        self.facts.is_tuple(ty) || self.facts.fallible(ty).is_some()
-    }
-
     fn try_lower_let_as_components(
         &mut self,
         let_spec: LetSpec,
@@ -203,7 +201,7 @@ impl<'a> Planner<'a> {
         demand: ComponentDemand,
     ) -> Option<Vec<Statement>> {
         let ty = let_spec.value.get_type();
-        if self.facts.is_tuple(&ty) {
+        if ty.is_tuple() {
             self.try_lower_tuple_components(let_spec, &ty, demand)
         } else {
             self.try_lower_fallible_components(let_spec, go_identifier, &ty, demand)
@@ -218,10 +216,10 @@ impl<'a> Planner<'a> {
         demand: ComponentDemand,
     ) -> Option<Vec<Statement>> {
         let value = let_spec.value;
-        let fallible = self.facts.fallible(ty)?;
+        let fallible = Fallible::from_type(ty)?;
         let kind = match &fallible {
             Fallible::Option { .. } => ComponentKind::Option,
-            Fallible::Result { err_ty, .. } if self.facts.is_prelude_error(err_ty) => {
+            Fallible::Result { err_ty, .. } if err_ty.is_prelude_error() => {
                 ComponentKind::ErrorResult
             }
             Fallible::Result { .. } => ComponentKind::OtherResult,
@@ -264,7 +262,7 @@ impl<'a> Planner<'a> {
             ..
         } = let_spec;
 
-        let elements = self.facts.tuple_or_type_arguments(ty);
+        let elements = ty.tuple_or_type_arguments();
         if elements.len() < 2 {
             return None;
         }
@@ -562,9 +560,7 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
                     self.binding.pattern.get_span(),
                 ),
             }),
-            LetMode::Else { block, .. }
-                if self.planner.facts.resolves_to_unit(&self.value.get_type()) =>
-            {
+            LetMode::Else { block, .. } if self.value.get_type().is_unit() => {
                 self.planner
                     .conversions
                     .record_dropped_code(block.get_span());
@@ -698,13 +694,13 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
         if !pair_of_names {
             return None;
         }
-        let slot_types = self.planner.facts.tuple_or_type_arguments(&self.binding.ty);
+        let slot_types = self.binding.ty.tuple_or_type_arguments();
         let directional = [NativeTypeKind::Sender, NativeTypeKind::Receiver];
         (slot_types.len() == directional.len()
             && slot_types
                 .iter()
                 .zip(directional)
-                .all(|(slot_ty, kind)| self.planner.facts.native_kind(slot_ty) == Some(kind)))
+                .all(|(slot_ty, kind)| native_kind(slot_ty) == Some(kind)))
         .then_some(slot_types)
     }
 
@@ -891,15 +887,12 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
 }
 
 fn widens_to_interface(facts: &EmitFacts<'_>, value: &Expression, binding_ty: &Type) -> bool {
-    facts.is_interface_or_unknown(binding_ty) && !facts.same_type(binding_ty, &value.get_type())
+    (facts.is_interface(binding_ty) || binding_ty.is_unknown())
+        && !facts.same_type(binding_ty, &value.get_type())
 }
 
-fn resolve_let_temp_declaration_ty(
-    facts: &EmitFacts<'_>,
-    value: &Expression,
-    binding_ty: &Type,
-) -> Type {
-    if facts.has_no_go_value(binding_ty) {
+fn resolve_let_temp_declaration_ty(value: &Expression, binding_ty: &Type) -> Type {
+    if has_no_go_value(binding_ty) {
         return value.get_type();
     }
     binding_ty.clone()
@@ -915,7 +908,7 @@ fn needs_explicit_type_declaration(
     }
     if facts.is_go_named_function_type(binding_ty) {
         let value_ty = value.get_type();
-        if matches!(value_ty.unwrap_forall(), Type::Function(_)) {
+        if matches!(value_ty.unwrap_forall().kind(), TypeKind::Function(_)) {
             return true;
         }
     }
@@ -942,13 +935,14 @@ impl<'a> PlannerQueries<'_, 'a> {
             ..
         } = let_spec;
 
-        if self.facts.resolves_to_unit(binding_ty)
-            || self.facts.is_option_or_result(binding_ty)
-            || self.facts.is_partial(binding_ty)
-            || self.facts.is_tuple(binding_ty)
+        if binding_ty.is_unit()
+            || binding_ty.is_option_or_result()
+            || binding_ty.is_partial()
+            || binding_ty.is_tuple()
             || matches!(value, Expression::Propagate { .. })
             || requires_temp_var(value)
-            || self.facts.is_interface_or_unknown(binding_ty)
+            || self.facts.is_interface(binding_ty)
+            || binding_ty.is_unknown()
             || self.facts.resolve_to_function_type(binding_ty).is_some()
         {
             return None;
@@ -971,7 +965,7 @@ impl<'a> PlannerQueries<'_, 'a> {
         if name.spelling() == "_" {
             return None;
         }
-        let resolved_ty = resolve_let_temp_declaration_ty(self.facts, value, binding_ty);
+        let resolved_ty = resolve_let_temp_declaration_ty(value, binding_ty);
         let var_ty = self.go_type(&resolved_ty);
         Some(LoweredStatement::VarDeclaration {
             name: name.clone(),
@@ -979,4 +973,8 @@ impl<'a> PlannerQueries<'_, 'a> {
             value: None,
         })
     }
+}
+
+pub(super) fn has_components(ty: &Type) -> bool {
+    ty.is_tuple() || Fallible::from_type(ty).is_some()
 }

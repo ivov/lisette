@@ -3,7 +3,7 @@ use syntax::ast::{
     SequencePatternResolution, Span,
 };
 use syntax::program::DefinitionBody;
-use syntax::types::{CompoundKind, ErrorReported, Symbol, Type, unqualified_name};
+use syntax::types::{CompoundKind, ErrorReported, Symbol, Type, TypeKind, unqualified_name};
 
 use crate::task::EnvResolve;
 
@@ -32,7 +32,7 @@ impl InferCtx<'_> {
         kind: BindingKind,
         is_struct_field: bool,
     ) -> Pattern {
-        if let Type::Error(reported) = expected_ty.resolve_in(&self.env) {
+        if let TypeKind::Error(reported) = expected_ty.resolve_in(&self.env).into_kind() {
             return self.infer_pattern_on_error(pattern, reported, kind, is_struct_field);
         }
         self.facts
@@ -41,12 +41,7 @@ impl InferCtx<'_> {
             pattern,
             Pattern::Slice { .. } | Pattern::EnumVariant { .. } | Pattern::Struct { .. }
         );
-        if !narrows
-            || self
-                .store
-                .interface_of(&expected_ty.resolve_in(&self.env))
-                .is_none()
-        {
+        if !narrows || !self.store.is_interface(&expected_ty.resolve_in(&self.env)) {
             return self.infer_pattern_by_variant(pattern, expected_ty, kind, is_struct_field);
         }
         let span = pattern.get_span();
@@ -124,21 +119,21 @@ impl InferCtx<'_> {
             }
 
             Pattern::Tuple { elements, span } => {
-                let peeled = self.unaliased_resolved(&expected_ty).into_type();
-                let element_types: Vec<Type> = match &peeled {
-                    Type::Tuple(types) if types.len() == elements.len() => types.clone(),
-                    Type::Tuple(types) => {
+                let peeled = expected_ty.resolve_in(&self.env);
+                let element_types: Vec<Type> = match peeled.kind() {
+                    TypeKind::Tuple(types) if types.len() == elements.len() => types.clone(),
+                    TypeKind::Tuple(types) => {
                         let reported = self.sink.report(diagnostics::infer::tuple_arity_mismatch(
                             elements.len(),
                             types.len(),
                             span,
                         ));
-                        elements.iter().map(|_| Type::Error(reported)).collect()
+                        elements.iter().map(|_| Type::error(reported)).collect()
                     }
                     _ => {
                         let vars: Vec<Type> =
                             elements.iter().map(|_| self.new_type_var()).collect();
-                        let tuple_ty = Type::Tuple(vars.clone());
+                        let tuple_ty = Type::tuple(vars.clone());
                         self.unify(&expected_ty, &tuple_ty, &span);
                         vars
                     }
@@ -173,8 +168,8 @@ impl InferCtx<'_> {
             }
 
             pattern @ Pattern::Slice { .. } => {
-                let resolved_ty = self.unaliased_resolved(&expected_ty);
-                if let Type::Array { length, element } = resolved_ty.ty() {
+                let resolved_ty = expected_ty.resolve_in(&self.env);
+                if let TypeKind::Array { length, element } = resolved_ty.kind() {
                     let (length, element_ty) = (*length, element.as_ref().clone());
                     self.infer_array_pattern(pattern, length, element_ty, kind)
                 } else {
@@ -258,7 +253,7 @@ impl InferCtx<'_> {
         is_struct_field: bool,
     ) -> Pattern {
         let store = self.store;
-        let error_ty = Type::Error(reported);
+        let error_ty = Type::error(reported);
         match pattern {
             Pattern::EnumVariant { ref identifier, .. } if identifier.contains('.') => {
                 self.infer_pattern_by_variant(pattern, error_ty, kind, is_struct_field)
@@ -398,13 +393,13 @@ impl InferCtx<'_> {
 
         let member_name = unqualified_name(&qualified);
         if !definition.is_const()
-            && let Type::Nominal { id, .. } = unwrapped_ty
+            && let TypeKind::Nominal { id, .. } = unwrapped_ty.kind()
             && store.variant_of(id.as_str(), member_name).is_some()
         {
             return None;
         }
 
-        if matches!(unwrapped_ty, Type::Function(_)) {
+        if matches!(unwrapped_ty.kind(), TypeKind::Function(_)) {
             if !is_qualified {
                 return None;
             }
@@ -448,7 +443,7 @@ impl InferCtx<'_> {
             expected_ty.clone()
         } else {
             let (const_ty, _) = self.instantiate(definition_ty);
-            let unify_expected = self.unaliased_resolved(expected_ty).into_type();
+            let unify_expected = expected_ty.resolve_in(&self.env);
             self.unify(&unify_expected, &const_ty, &span);
             const_ty.resolve_in(&self.env)
         };

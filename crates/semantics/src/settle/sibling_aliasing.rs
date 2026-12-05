@@ -1,6 +1,6 @@
 use syntax::EcoString;
 use syntax::ast::{Expression, Span};
-use syntax::types::{CompoundKind, Type};
+use syntax::types::{CompoundKind, Type, parameter_grants_write};
 
 use crate::infer::core::aliasing::{PlaceKey, render_place};
 use crate::infer::core::context::InferCtx;
@@ -191,7 +191,7 @@ fn argument_grants_write(ctx: &InferCtx<'_>, function: &Type, index: usize) -> b
     } else {
         match parameters.last() {
             Some(last)
-                if ctx.store.unaliased(&last.ty).compound_kind() == Some(CompoundKind::VarArgs) =>
+                if last.ty.as_compound().map(|(kind, _)| kind) == Some(CompoundKind::VarArgs) =>
             {
                 last
             }
@@ -199,8 +199,7 @@ fn argument_grants_write(ctx: &InferCtx<'_>, function: &Type, index: usize) -> b
         }
     };
 
-    ctx.store
-        .parameter_grants_write(&parameter.ty.resolve_in(&ctx.env))
+    parameter_grants_write(&parameter.ty.resolve_in(&ctx.env))
 }
 
 struct PlaceAccess {

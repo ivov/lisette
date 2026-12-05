@@ -1,3 +1,4 @@
+use crate::lookup::facts::queries::is_native_shape;
 use crate::target::names::go_name;
 use syntax::ast::Expression;
 use syntax::program::NativeTypeKind;
@@ -53,9 +54,7 @@ impl Planner<'_> {
         let mut base_operand = self.plan_base_with_deref(expression);
 
         if let Some(range_kind) = self.facts.checked(index).range_kind() {
-            let needs_cap = self
-                .facts
-                .is_native_shape(&expression.get_type(), NativeTypeKind::Slice);
+            let needs_cap = is_native_shape(&expression.get_type(), NativeTypeKind::Slice);
             if base_operand.effects().must_evaluate_once() {
                 self.pin_to_temp(&mut base_operand, "base");
             }
@@ -146,9 +145,7 @@ impl Planner<'_> {
         capacity: CapacityClip,
     ) -> ValuePlan {
         let needs_cap = capacity == CapacityClip::Clip
-            && self
-                .facts
-                .is_native_shape(&expression.get_type(), NativeTypeKind::Slice);
+            && is_native_shape(&expression.get_type(), NativeTypeKind::Slice);
         let base_operand = self.plan_base_with_deref(expression);
 
         let mut all_operands = vec![base_operand];

@@ -87,7 +87,7 @@ pub(crate) fn resolve_dot_access_definition(
     };
 
     let resolve_by_type = || {
-        type_name(&expression.get_type(), snapshot).and_then(|type_id| {
+        type_name(&expression.get_type()).and_then(|type_id| {
             let name = format!("{}.{}", type_id, member);
             try_lookup(&name).or_else(|| find_struct_field_span(&type_id, member, snapshot))
         })

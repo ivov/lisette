@@ -4,8 +4,7 @@ use crate::infer::core::context::InferCtx;
 use crate::model::facts::obligations::EqualityUse;
 use crate::task::EnvResolve;
 use crate::types::comparability::{
-    BuiltinBound, is_interface_or_unknown, not_comparable_reason, not_equatable_reason,
-    type_has_usable_equals,
+    BuiltinBound, not_comparable_reason, not_equatable_reason, type_has_usable_equals,
 };
 use syntax::ast::{Expression, ExpressionId, Generic, Span, StructFields};
 use syntax::program::{CallOperation, DefinitionBody, NativeTypeKind, is_go_import};
@@ -132,7 +131,7 @@ impl InferCtx<'_> {
         };
         let bound_fix = self.parameters_missing_comparable_bound(&resolved);
         let equals_bound_fix = self.params_missing_comparable_bound_for_equals(&resolved);
-        if is_interface_or_unknown(store, &resolved) {
+        if resolved.is_unknown() || store.is_interface(&resolved) {
             self.sink.push(diagnostics::infer::not_comparable_interface(
                 &resolved, *span,
             ));
@@ -192,8 +191,7 @@ impl InferCtx<'_> {
     }
 
     fn is_equality_derivable(&self, ty: &Type) -> bool {
-        let resolved = self.store.unaliased(ty).into_type();
-        let Some(name) = resolved.get_qualified_id() else {
+        let Some(name) = ty.get_qualified_id() else {
             return false;
         };
         if is_go_import(name) {
@@ -202,7 +200,7 @@ impl InferCtx<'_> {
         let Some(definition) = self.store.get_definition(name) else {
             return false;
         };
-        let type_args = resolved.get_type_params().unwrap_or_default();
+        let type_args = ty.get_type_params().unwrap_or_default();
         let (generics, field_types): (&[Generic], Vec<Type>) = match &definition.body {
             DefinitionBody::Struct {
                 fields: StructFields::Tuple(_),
@@ -230,8 +228,7 @@ impl InferCtx<'_> {
             .collect();
         field_types.iter().all(|field_ty| {
             let substituted = substitute(&field_ty.resolve_in(&self.env), &sub_map);
-            let field_resolved = self.store.unaliased(&substituted).into_type();
-            if field_resolved.get_qualified_id() == Some(name) {
+            if substituted.get_qualified_id() == Some(name) {
                 return true;
             }
             self.not_equatable_reason(&substituted).is_none()
@@ -239,11 +236,10 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn check_container_equatable(&mut self, receiver_ty: &Type, span: Span) {
-        let unaliased = self.store.unaliased(receiver_ty);
-        if !unaliased.is_slice() && !unaliased.is_map() {
+        if !receiver_ty.is_slice() && !receiver_ty.is_map() {
             return;
         }
-        let receiver = unaliased.into_type();
+        let receiver = receiver_ty.clone();
         if let Some(reason) = self.not_equatable_reason(&receiver) {
             let bound_fix = self.params_missing_comparable_bound_for_equals(&receiver);
             if bound_fix.is_empty() {
@@ -259,7 +255,7 @@ impl InferCtx<'_> {
     }
 
     fn container_equals_element(&self, ty: &Type) -> Option<Type> {
-        let resolved = self.unaliased_resolved(ty);
+        let resolved = ty.resolve_in(&self.env);
         match resolved.as_compound() {
             Some((CompoundKind::Slice, args)) => args.first().cloned(),
             Some((CompoundKind::Map, args)) => args.get(1).cloned(),

@@ -27,10 +27,8 @@ use crate::target::types::go_type::GoType;
 #[expect(clippy::wildcard_enum_match_arm)]
 fn guard_renders_inline(facts: &EmitFacts<'_>, guard: &Expression) -> bool {
     match guard {
-        Expression::Literal { ty, .. } => {
-            is_scalar_literal(guard) && facts.simple_kind(ty).is_some()
-        }
-        Expression::Identifier { ty, .. } => facts.simple_kind(ty).is_some(),
+        Expression::Literal { ty, .. } => is_scalar_literal(guard) && ty.as_simple().is_some(),
+        Expression::Identifier { ty, .. } => ty.as_simple().is_some(),
         Expression::Unary {
             operator,
             expression,
@@ -58,7 +56,7 @@ fn guard_renders_inline(facts: &EmitFacts<'_>, guard: &Expression) -> bool {
             ty,
             ..
         } => {
-            facts.simple_kind(ty).is_some()
+            ty.as_simple().is_some()
                 && callee_renders_inline(facts, expression)
                 && args.iter().all(|arg| guard_renders_inline(facts, arg))
         }
@@ -300,7 +298,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
         let all_arms_diverge = self
             .arms
             .iter()
-            .all(|arm| self.planner.facts.is_never(&arm.expression.get_type()));
+            .all(|arm| arm.expression.get_type().is_never());
         let root_has_unguarded_terminal = tree.has_unguarded_terminal();
 
         let use_direct_return = place.is_return();

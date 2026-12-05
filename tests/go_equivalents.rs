@@ -19,7 +19,7 @@ use std::process::Command;
 use rayon::prelude::*;
 use syntax::ast::{Annotation, Expression, LetMode, Span, UnaryOperator};
 use syntax::program::{DotAccessResolution, ReceiverCoercion, strip_go_prefix};
-use syntax::types::Type;
+use syntax::types::TypeKind;
 
 use _harness::go::{
     CompileError, compile_go_test, harvest_snapshots, prelude_dir, read_go_toolchain, repo_root,
@@ -480,7 +480,7 @@ fn call_rewrite(callee: &Expression, arguments: &[&str], source: &str) -> Option
             ..
         } => {
             let owner_id = method.owner.as_str();
-            if let Type::Nominal { id, .. } = receiver.get_type().strip_refs()
+            if let TypeKind::Nominal { id, .. } = receiver.get_type().strip_refs().into_kind()
                 && id.as_str() != owner_id
             {
                 return None;

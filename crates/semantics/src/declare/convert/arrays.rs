@@ -6,7 +6,7 @@ use crate::task::state::ArraySizeObligation;
 use std::mem;
 use syntax::ast::{Annotation, Span};
 use syntax::program::{ConstantValue, PRELUDE_PACKAGE_ID};
-use syntax::types::{SimpleKind, Symbol, Type};
+use syntax::types::{SimpleKind, Symbol, Type, TypeKind};
 
 enum ArraySizeError {
     NotInteger,
@@ -49,11 +49,12 @@ impl Declarer<'_> {
     ) -> Type {
         if params.len() == 1 && self.cursor.package_id() == PRELUDE_PACKAGE_ID {
             let element = self.convert_with_mode(store, &params[0], span, mode.nested());
-            return Type::Nominal {
+            return TypeKind::Nominal {
                 id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Array"),
                 params: vec![element].into(),
                 writable: false,
-            };
+            }
+            .into();
         }
 
         if params.len() != 2 {
@@ -64,20 +65,21 @@ impl Declarer<'_> {
             for param in params {
                 let _ = self.convert_with_mode(store, param, span, mode.nested());
             }
-            return Type::Error(reported);
+            return Type::error(reported);
         }
 
         let element = self.convert_with_mode(store, &params[0], span, mode.nested());
         if let Some(reported) = element.reported_error() {
-            return Type::Error(reported);
+            return Type::error(reported);
         }
 
         match self.resolve_array_size(store, &params[1]) {
-            Some(length) => Type::Array {
+            Some(length) => TypeKind::Array {
                 length,
                 element: Box::new(element),
-            },
-            None => Type::Error(
+            }
+            .into(),
+            None => Type::error(
                 self.sink
                     .delay_error("an array size was rejected without a diagnostic"),
             ),

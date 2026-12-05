@@ -1,5 +1,5 @@
 use syntax::ast::Expression;
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::target::ir::values::CaptureBoundary;
 use crate::target::names::go_name::MemberSpelling;
@@ -28,7 +28,9 @@ fn result_is_type_parameter(declared: &Type) -> bool {
     declared
         .unwrap_forall()
         .as_function_type()
-        .is_some_and(|function| matches!(function.return_type.as_ref(), Type::Parameter(_)))
+        .is_some_and(|function| {
+            matches!(function.return_type.as_ref().kind(), TypeKind::Parameter(_))
+        })
 }
 
 #[derive(Clone, Copy, Debug, Default)]

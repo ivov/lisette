@@ -310,7 +310,7 @@ impl Planner<'_> {
         let plan = if let Some(operation) = &operation {
             let channel = operation.channel();
             let plan = self.plan_value(channel, ExpressionContext::value());
-            if self.facts.is_reference(&channel.get_type()) {
+            if channel.get_type().is_ref() {
                 plan.map_expression(|_, value| cancel_deref_of_address(value))
             } else {
                 plan
@@ -329,7 +329,7 @@ impl Planner<'_> {
     fn plan_channel_operand(&mut self, receive_expression: &Expression) -> ValuePlan {
         if let Some(ChannelOperation::Receive { channel }) = channel_operation(receive_expression) {
             let plan = self.plan_value(channel, ExpressionContext::value());
-            if self.facts.is_reference(&channel.get_type()) {
+            if channel.get_type().is_ref() {
                 return plan.map_expression(|_, value| cancel_deref_of_address(value));
             }
             return plan;

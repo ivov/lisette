@@ -1,6 +1,6 @@
 use diagnostics::LocalSink;
 use syntax::ast::{Expression, Span};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::inspect::walk::FileVisitState;
 
@@ -49,7 +49,7 @@ fn check_unconstrained_type_params(
     };
     let example = format!("{}<SomeType>{example_args}", callee_name.unwrap_or("f"));
     for bound in callee_ty.get_bounds() {
-        if !matches!(&bound.generic, Type::Var { .. }) {
+        if !matches!(bound.generic.kind(), TypeKind::Var { .. }) {
             continue;
         }
         let in_signature = signature.is_some_and(|function| {

@@ -3,7 +3,7 @@ use std::ptr;
 use diagnostics::LocalSink;
 use syntax::ast::{Expression, Generic, Span};
 use syntax::program::{GoTypeTerm, GoTypeTerms, resolved_callee, resolved_instantiation};
-use syntax::types::{SimpleKind, SubstitutionMap, Type, unqualified_name};
+use syntax::types::{SimpleKind, SubstitutionMap, Type, TypeKind, unqualified_name};
 
 use crate::model::store::Store;
 use crate::types::relate::identical;
@@ -103,12 +103,7 @@ fn check_reference(
         let callee_path = expression
             .as_dotted_path()
             .unwrap_or_else(|| unqualified_name(name).to_string());
-        if call_span.is_none()
-            && store
-                .unaliased(argument)
-                .into_type()
-                .has_unbound_variables()
-        {
+        if call_span.is_none() && argument.clone().has_unbound_variables() {
             sink.push(diagnostics::infer::cannot_infer_bounded_function_reference(
                 &callee_path,
                 &constraint.parameter,
@@ -122,7 +117,7 @@ fn check_reference(
         }
         sink.push(diagnostics::infer::type_outside_constraint(
             &argument.without_permissions().to_string(),
-            matches!(store.unaliased(argument).into_type(), Type::Parameter(_)),
+            matches!(argument.clone().into_kind(), TypeKind::Parameter(_)),
             &constraint.parameter,
             &callee_path,
             &constraint.display_terms(),
@@ -137,15 +132,14 @@ fn satisfies(
     constraint: &GoTypeTerms,
     enclosing_generics: &[&Generic],
 ) -> bool {
-    let argument = store.unaliased(argument).into_type();
     if argument.is_variable() || argument.contains_error() {
         return true;
     }
-    let Type::Parameter(name) = &argument else {
+    let TypeKind::Parameter(name) = argument.kind() else {
         return constraint
             .terms
             .iter()
-            .any(|term| includes(store, term, &argument));
+            .any(|term| includes(store, term, argument));
     };
 
     let is_ordered = enclosing_generics
@@ -164,9 +158,9 @@ fn satisfies(
     is_ordered
         && ORDERED_KINDS.iter().all(|kind| {
             constraint.terms.iter().any(|term| {
-                term.tilde
-                    && matches!(term.ty, Type::Simple(simple_kind) if go_kind(simple_kind) == *kind)
-            })
+            term.tilde
+                && matches!(term.ty.kind(), TypeKind::Simple(simple_kind) if simple_kind == kind)
+        })
         })
 }
 
@@ -177,12 +171,4 @@ fn includes(store: &Store, term: &GoTypeTerm, argument: &Type) -> bool {
         argument.clone()
     };
     identical(store, &argument, &term.ty)
-}
-
-fn go_kind(kind: SimpleKind) -> SimpleKind {
-    match kind {
-        SimpleKind::Byte => SimpleKind::Uint8,
-        SimpleKind::Rune => SimpleKind::Int32,
-        other => other,
-    }
 }

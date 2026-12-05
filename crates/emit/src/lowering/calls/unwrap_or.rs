@@ -131,9 +131,8 @@ impl<'p> Planner<'p> {
             return None;
         };
         let receiver = source.map_index_receiver()?;
-        if !self
-            .facts
-            .simple_kind(ty)
+        if !ty
+            .as_simple()
             .is_some_and(|kind| is_go_zero_literal(call.default, kind))
         {
             return None;
@@ -400,10 +399,7 @@ impl<'p> PlannerQueries<'_, 'p> {
         if map.is_some() && !is_literal_default(default) {
             return None;
         }
-        if self
-            .facts
-            .resolves_to_unit(&self.facts.ok_payload(&receiver.get_type()))
-        {
+        if receiver.get_type().ok_type().is_unit() {
             return None;
         }
         let producer = match (owner, map) {

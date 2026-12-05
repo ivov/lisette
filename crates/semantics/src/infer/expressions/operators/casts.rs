@@ -66,7 +66,7 @@ impl InferCtx<'_> {
             .reported_error()
             .or_else(|| target_ty.reported_error())
         {
-            Type::Error(reported)
+            Type::error(reported)
         } else {
             target_ty.clone()
         };

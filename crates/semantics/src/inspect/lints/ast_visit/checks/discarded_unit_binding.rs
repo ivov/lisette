@@ -23,7 +23,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if !state.store.resolves_to_unit(&value.get_type()) {
+    if !value.get_type().is_unit() {
         return;
     }
 

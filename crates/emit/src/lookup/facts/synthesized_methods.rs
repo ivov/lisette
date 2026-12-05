@@ -1,5 +1,6 @@
 use crate::lookup::facts::definition_key::DeclaredName;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::emit_facts::receiver_nominal_id;
 use crate::target::ir::values::GoExpression;
 use crate::target::names::go_name::{GeneratedPackage, GoExport};
 use rustc_hash::FxHashSet;
@@ -9,7 +10,7 @@ use syntax::go_names;
 use syntax::go_names::{ENUM_GO_STRINGER_METHOD, ENUM_STRINGER_METHOD};
 use syntax::program::{Definition, DefinitionBody};
 use syntax::program::{MethodOrigin, interface_requirements};
-use syntax::types::{Symbol, Type, TypeList};
+use syntax::types::{Symbol, Type, TypeKind, TypeList};
 
 const DEBUG_STRING_METHOD: &str = "DebugString";
 const STRINGER_METHODS: [&str; 2] = ["string", ENUM_STRINGER_METHOD];
@@ -121,11 +122,12 @@ impl EmitFacts<'_> {
     }
 
     fn interface_has_string_selector(&self, id: &Symbol) -> bool {
-        let interface_ty = Type::Nominal {
+        let interface_ty = TypeKind::Nominal {
             id: id.clone(),
             params: TypeList::new(),
             writable: false,
-        };
+        }
+        .into();
         interface_requirements(&interface_ty, self.type_query_lookup())
             .iter()
             .any(|requirement| STRINGER_METHODS.contains(&requirement.name.as_str()))
@@ -149,8 +151,7 @@ impl EmitFacts<'_> {
 
     fn is_pointer_backed_newtype(&self, name: DeclaredName<'_>) -> bool {
         let qualified = self.qualified_current(name);
-        self.definition(&qualified)
-            .is_pointer_backed_newtype(self.type_query_lookup())
+        self.definition(&qualified).is_pointer_backed_newtype()
     }
 
     fn stringer_overrides(&self, name: DeclaredName<'_>) -> (bool, bool) {
@@ -255,7 +256,7 @@ impl EmitFacts<'_> {
     }
 
     fn stringer_kind(&self, ty: &Type, visited: &mut FxHashSet<String>) -> Option<StringerKind> {
-        let id = &self.receiver_nominal_id(ty)?;
+        let id = &receiver_nominal_id(ty)?;
         if !visited.insert(id.to_string()) {
             return None;
         }

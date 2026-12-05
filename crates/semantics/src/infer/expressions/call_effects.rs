@@ -7,7 +7,8 @@ use syntax::program::{
 };
 use syntax::program::{resolved_callee, resolved_instantiation};
 use syntax::types::{
-    FunctionParameter, RangeKind, SubstitutionMap, Symbol, Type, TypeList, peel_to_range_type,
+    FunctionParameter, RangeKind, SubstitutionMap, Symbol, Type, TypeKind, TypeList,
+    parameter_grants_write,
 };
 
 use crate::infer::core::context::InferCtx;
@@ -42,13 +43,10 @@ impl InferCtx<'_> {
         let receiver_ty = receiver.get_type().resolve_in(&self.env).strip_refs();
         let store = self.store;
         let method = self.method_of_type(store, &receiver_ty, member)?;
-        let Type::Function(function) = method.method.ty.unwrap_forall() else {
+        let TypeKind::Function(function) = method.method.ty.unwrap_forall().kind() else {
             return None;
         };
-        if !self
-            .store
-            .parameter_grants_write(&function.params.first()?.ty)
-        {
+        if !parameter_grants_write(&function.params.first()?.ty) {
             return None;
         }
         self.place_key(receiver)
@@ -64,10 +62,10 @@ impl InferCtx<'_> {
                 ..
             } => {
                 let receiver_ty = receiver.get_type().resolve_in(&self.env).strip_refs();
-                let peeled = store.receiver_shape(&receiver_ty);
+                let peeled = receiver_ty.receiver_shape();
 
                 let is_ufcs_member = |ty: &Type| {
-                    matches!(ty, Type::Nominal { id, .. }
+                    matches!(ty.kind(), TypeKind::Nominal { id, .. }
                         if store.is_ufcs_method(id, member))
                 };
                 if is_ufcs_member(&receiver_ty) || is_ufcs_member(&peeled) {
@@ -134,7 +132,7 @@ impl InferCtx<'_> {
     fn tuple_struct_constructor(&self, callee: &Expression) -> Option<CallOperation> {
         let callee_ty = callee.get_type().resolve_in(&self.env);
         let return_ty = callee_ty.as_function_type()?.return_type.as_ref().clone();
-        let Type::Nominal { id, .. } = self.store.unaliased(&return_ty).into_type() else {
+        let TypeKind::Nominal { id, .. } = return_ty.into_kind() else {
             return None;
         };
         let is_newtype = self
@@ -205,7 +203,7 @@ impl InferCtx<'_> {
         let mut type_arguments = resolved_instantiation(callee.unwrap_value_wrappers())
             .cloned()
             .unwrap_or_default();
-        if let Type::Forall { vars, .. } = declared
+        if let TypeKind::Forall { vars, .. } = declared.kind()
             && let Some(explicit) = explicit.resolved_types()
             && let Some(offset) = vars.len().checked_sub(explicit.len())
         {
@@ -235,11 +233,11 @@ impl InferCtx<'_> {
                             AliasKind::Transparent { target, .. } => target,
                             AliasKind::Opaque(_) => return None,
                         };
-                        let underlying_key: Option<String> = match underlying {
-                            Type::Simple(kind) => {
+                        let underlying_key: Option<String> = match underlying.kind() {
+                            TypeKind::Simple(kind) => {
                                 Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name()))
                             }
-                            Type::Compound { kind, .. } => {
+                            TypeKind::Compound { kind, .. } => {
                                 Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name()))
                             }
                             _ => None,
@@ -251,10 +249,10 @@ impl InferCtx<'_> {
                 _ => None,
             })?;
 
-        let has_self = match &method_ty.ty {
-            Type::Function(f) => !f.params.is_empty(),
-            Type::Forall { body, .. } => {
-                if let Type::Function(f) = body.as_ref() {
+        let has_self = match method_ty.ty.kind() {
+            TypeKind::Function(f) => !f.params.is_empty(),
+            TypeKind::Forall { body, .. } => {
+                if let TypeKind::Function(f) = body.as_ref().kind() {
                     !f.params.is_empty()
                 } else {
                     false
@@ -299,11 +297,11 @@ impl InferCtx<'_> {
             Some(DefinitionBody::TypeAlias { .. })
         ) {
             let ty = callee.get_type().resolve_in(&self.env);
-            let return_ty = match ty.unwrap_forall() {
-                Type::Function(f) => f.return_type.as_ref().clone(),
+            let return_ty = match ty.unwrap_forall().kind() {
+                TypeKind::Function(f) => f.return_type.as_ref().clone(),
                 _ => return false,
             };
-            if let Type::Nominal { id, .. } = return_ty.resolve_in(&self.env) {
+            if let TypeKind::Nominal { id, .. } = return_ty.resolve_in(&self.env).into_kind() {
                 return matches!(
                     store.get_definition(&id).map(|d| &d.body),
                     Some(DefinitionBody::Struct {
@@ -327,8 +325,8 @@ impl InferCtx<'_> {
         };
         let receiver_ty = receiver.get_type().resolve_in(&self.env);
 
-        let is_mutating = NativeTypeKind::from_type(&self.store.receiver_shape(&receiver_ty))
-            .is_some_and(|kind| {
+        let is_mutating =
+            NativeTypeKind::from_type(&receiver_ty.receiver_shape()).is_some_and(|kind| {
                 syntax::program::NativeOperation::new(kind, member).mutates_receiver()
             });
         if !is_mutating {
@@ -363,10 +361,8 @@ impl InferCtx<'_> {
 
         let writable_positions: Vec<bool> = (0..arguments.len())
             .map(|i| {
-                parameter_at(i).is_some_and(|param| {
-                    self.store
-                        .parameter_grants_write(&param.ty.resolve_in(&self.env))
-                })
+                parameter_at(i)
+                    .is_some_and(|param| parameter_grants_write(&param.ty.resolve_in(&self.env)))
             })
             .collect();
 
@@ -438,7 +434,7 @@ impl InferCtx<'_> {
         };
         if !matches!(argument.unwrap_parens(), Expression::Identifier { .. }) {
             self.facts.mark_alias_mutated(binding_id);
-        } else if self.unaliased_resolved(&argument.get_type()).is_ref() {
+        } else if argument.get_type().resolve_in(&self.env).is_ref() {
             self.facts.mark_written_through(binding_id);
         } else {
             self.facts.mark_mutated_directly(binding_id);
@@ -447,15 +443,16 @@ impl InferCtx<'_> {
 
     fn type_shares_storage(&self, ty: &Type, on_path: &mut Walk<(Symbol, TypeList)>) -> bool {
         use syntax::types::{build_substitution_map, substitute};
-        match self.store.unaliased(ty).into_type() {
-            Type::Compound { .. } | Type::Function(_) | Type::Parameter(_) | Type::Var { .. } => {
-                true
-            }
-            Type::Tuple(elements) => elements
+        match ty.clone().into_kind() {
+            TypeKind::Compound { .. }
+            | TypeKind::Function(_)
+            | TypeKind::Parameter(_)
+            | TypeKind::Var { .. } => true,
+            TypeKind::Tuple(elements) => elements
                 .iter()
                 .any(|ty| self.type_shares_storage(ty, on_path)),
-            Type::Array { element, .. } => self.type_shares_storage(&element, on_path),
-            Type::Nominal {
+            TypeKind::Array { element, .. } => self.type_shares_storage(&element, on_path),
+            TypeKind::Nominal {
                 id,
                 params: parameters,
                 ..
@@ -468,11 +465,11 @@ impl InferCtx<'_> {
                 if on_path.path().iter().any(|(owner, arguments)| {
                     *owner == id
                         && !arguments.iter().any(|argument| {
-                            argument.contains_type(&Type::Nominal {
+                            argument.contains_type(&Type::from(TypeKind::Nominal {
                                 id: id.clone(),
                                 params: parameters.clone(),
                                 writable: false,
-                            })
+                            }))
                         })
                 }) {
                     return true;
@@ -504,14 +501,14 @@ impl InferCtx<'_> {
                 on_path.backtrack();
                 shares
             }
-            Type::Forall { body, .. } => self.type_shares_storage(&body, on_path),
-            Type::Simple(_)
-            | Type::ImportNamespace(_)
-            | Type::Uninferred
-            | Type::Ignored
-            | Type::Never
-            | Type::Error(_)
-            | Type::ReceiverPlaceholder => false,
+            TypeKind::Forall { body, .. } => self.type_shares_storage(&body, on_path),
+            TypeKind::Simple(_)
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::Uninferred
+            | TypeKind::Ignored
+            | TypeKind::Never
+            | TypeKind::Error(_)
+            | TypeKind::ReceiverPlaceholder => false,
         }
     }
 
@@ -520,7 +517,7 @@ impl InferCtx<'_> {
         let arg_span = arg.get_span();
         let int_ty = Type::int();
 
-        if let Some(peeled) = peel_to_range_type(&arg_ty, |id| self.store.get_definition(id)) {
+        if let Some(peeled) = arg_ty.range_type() {
             if let Some(inner) = peeled.get_type_params().and_then(|p| p.first()) {
                 self.unify(&int_ty, inner, &arg_span);
             }
@@ -530,9 +527,7 @@ impl InferCtx<'_> {
         }
         let resolved = arg.get_type().resolve_in(&self.env);
         if !arg.unwrap_parens().is_range()
-            && let Some(kind) = peel_to_range_type(&resolved, |id| self.store.get_definition(id))
-                .as_ref()
-                .and_then(RangeKind::of)
+            && let Some(kind) = resolved.range_type().as_ref().and_then(RangeKind::of)
         {
             self.facts.add_range_kind(arg.unwrap_parens().id(), kind);
         }

@@ -5,8 +5,8 @@ use syntax::ast::{Expression, IdentifierResolution};
 use syntax::attributes::{AttributeInfo, AttributeTarget, attributes_for};
 use syntax::lex::{Lexer, Token, TokenKind as Tk};
 use syntax::program::{DefinitionBody, PRELUDE_PACKAGE_ID, method_lookup_key};
-use syntax::types::Type;
 use syntax::types::TypeList;
+use syntax::types::{Type, TypeKind};
 
 use crate::definition::get_root_expression;
 use crate::scope::visible_bindings;
@@ -59,7 +59,10 @@ pub(crate) fn definition_to_completion_kind(definition: &Definition) -> Completi
         DefinitionBody::Interface { .. } => CompletionItemKind::INTERFACE,
         DefinitionBody::TypeAlias { .. } => CompletionItemKind::TYPE_PARAMETER,
         DefinitionBody::Value { .. } => {
-            if matches!(&definition.ty, Type::Function(_) | Type::Forall { .. }) {
+            if matches!(
+                definition.ty.kind(),
+                TypeKind::Function(_) | TypeKind::Forall { .. }
+            ) {
                 CompletionItemKind::FUNCTION
             } else {
                 CompletionItemKind::CONSTANT
@@ -69,18 +72,18 @@ pub(crate) fn definition_to_completion_kind(definition: &Definition) -> Completi
 }
 
 /// Extract the element type from an array, slice, or map.
-fn element_type_name(ty: &Type, snapshot: &AnalysisSnapshot) -> Option<String> {
+fn element_type_name(ty: &Type) -> Option<String> {
     use syntax::types::CompoundKind;
 
-    if let Type::Array { element, .. } = ty {
-        return type_name(element, snapshot);
+    if let TypeKind::Array { element, .. } = ty.kind() {
+        return type_name(element);
     }
 
     match ty.as_compound()? {
         (CompoundKind::Slice | CompoundKind::EnumeratedSlice, args) => {
-            args.first().and_then(|ty| type_name(ty, snapshot))
+            args.first().and_then(type_name)
         }
-        (CompoundKind::Map, args) => args.get(1).and_then(|ty| type_name(ty, snapshot)),
+        (CompoundKind::Map, args) => args.get(1).and_then(type_name),
         _ => None,
     }
 }
@@ -100,9 +103,9 @@ pub(crate) fn resolve_variable_type(
     let ty = &resolved[0];
 
     if indexed {
-        element_type_name(ty, snapshot)
+        element_type_name(ty)
     } else {
-        type_name(ty, snapshot)
+        type_name(ty)
     }
 }
 
@@ -137,7 +140,7 @@ pub(crate) fn detect_dot_context(
             } if !matches!(resolution, IdentifierResolution::Binding(_))
         ) {
             let ty = expression.get_type();
-            return type_name(&ty, snapshot).map(DotContext::Instance);
+            return type_name(&ty).map(DotContext::Instance);
         }
         return None;
     }
@@ -154,7 +157,7 @@ pub(crate) fn detect_dot_context(
     }
 
     let ty = expression.get_type();
-    if let Some(type_id) = type_name(&ty, snapshot) {
+    if let Some(type_id) = type_name(&ty) {
         return Some(DotContext::Instance(type_id));
     }
 
@@ -178,11 +181,12 @@ pub(crate) fn get_instance_completions(
     let mut items = Vec::new();
     struct_field_completions(type_id, snapshot, same_package, &mut items);
 
-    let ty = Type::Nominal {
+    let ty = TypeKind::Nominal {
         id: types::Symbol::from_raw(type_id),
         params: TypeList::new(),
         writable: false,
-    };
+    }
+    .into();
     for method in program::methods_for_type(&ty, &Default::default(), |id| {
         snapshot.definitions().get(id)
     })
@@ -445,8 +449,8 @@ fn alias_target(type_id: &str, snapshot: &AnalysisSnapshot) -> Option<String> {
     if !generics.is_empty() {
         return None;
     }
-    let target = types::unalias(&def.ty, |id| snapshot.definitions().get(id));
-    if matches!(target, Type::Array { .. }) {
+    let target = def.ty.unwrap_forall().without_spelling();
+    if matches!(target.kind(), TypeKind::Array { .. }) {
         return None;
     }
     let target = method_lookup_key(&target)?.to_string();

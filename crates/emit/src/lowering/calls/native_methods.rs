@@ -1,7 +1,9 @@
 use super::{NativeCallContext, NativeCallForm, split_native_receiver};
 use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::emit_facts::clone_container;
 use crate::lookup::facts::queries::contains_call;
+use crate::lookup::facts::queries::native_kind;
 use crate::lowering::calls::arguments::converts_for_inference;
 use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::predicates::Polarity;
@@ -456,7 +458,7 @@ impl Planner<'_> {
         }
 
         if context.method == "clone"
-            && let Some(receiver_ty) = self.facts.clone_container(&receiver_expression.get_type())
+            && let Some(receiver_ty) = clone_container(&receiver_expression.get_type())
         {
             let operand = self.plan_native_method_operands(context, receiver_expression, arguments);
             let body = self.clone_expression(operand.receiver.clone(), &receiver_ty);
@@ -648,7 +650,7 @@ impl Planner<'_> {
 
     fn plan_array_view(&mut self, array: &Expression) -> ValuePlan {
         let mut operand = self.plan_operand(array, ExpressionContext::value());
-        if self.facts.is_reference(&array.get_type()) {
+        if array.get_type().is_ref() {
             operand = operand.dereference();
         }
         if !self.queries().receiver_is_addressable(array) {
@@ -683,7 +685,7 @@ impl Planner<'_> {
             }
         });
 
-        if is_dot && self.facts.is_reference(&receiver.get_type()) {
+        if is_dot && receiver.get_type().is_ref() {
             let receiver = operands.remove(0).dereference();
             operands.insert(0, receiver);
         }
@@ -698,7 +700,7 @@ impl Planner<'_> {
             operands,
             spread_operand,
             SpreadSequenceOptions {
-                wrap_to_any: ctx.abi.spread_wraps_to_any(&self.facts, ctx.spread),
+                wrap_to_any: ctx.abi.spread_wraps_to_any(ctx.spread),
                 combine: ctx.abi.variadic_combine(usize::from(is_dot)),
                 boundary: ctx.capture_boundary,
             },
@@ -760,7 +762,7 @@ impl Planner<'_> {
             self.sequence_range_value_substring(receiver_expression, range, capture_boundary)
         };
 
-        let receiver = if self.facts.is_reference(&receiver_expression.get_type()) {
+        let receiver = if receiver_expression.get_type().is_ref() {
             GoExpression::dereference(operands.receiver)
         } else {
             operands.receiver
@@ -1006,15 +1008,15 @@ impl PlannerQueries<'_, '_> {
     }
 
     pub(in crate::lowering) fn receiver_is_addressable(&self, expression: &Expression) -> bool {
-        if self.facts.is_reference(&expression.get_type()) {
+        if expression.get_type().is_ref() {
             return true;
         }
-        match Place::of(self.facts, expression) {
+        match Place::of(expression) {
             Place::Name { .. } | Place::Deref { .. } | Place::ReferenceCall => true,
             Place::Field(site) => {
                 !site.reads_newtype() && self.receiver_is_addressable(site.receiver)
             }
-            Place::Index { base, .. } => match self.facts.native_kind(&base.get_type()) {
+            Place::Index { base, .. } => match native_kind(&base.get_type()) {
                 Some(NativeTypeKind::Map) => false,
                 Some(NativeTypeKind::Slice) => true,
                 Some(

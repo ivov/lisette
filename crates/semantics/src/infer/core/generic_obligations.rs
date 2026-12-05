@@ -29,15 +29,12 @@ impl InferCtx<'_> {
         span: Span,
     ) {
         let constructed_ty = constructed_ty.resolve_in(&self.env);
-        if let Some(declared_ty) = declared_ty {
-            let declared = self.store.unaliased(declared_ty).into_type();
-            let constructed = self.store.unaliased(&constructed_ty).into_type();
-            if declared.get_qualified_id().is_some()
-                && declared.get_qualified_id() == constructed.get_qualified_id()
-                && !declared.has_unbound_variables()
-            {
-                return;
-            }
+        if let Some(declared) = declared_ty
+            && declared.get_qualified_id().is_some()
+            && declared.get_qualified_id() == constructed_ty.get_qualified_id()
+            && !declared.has_unbound_variables()
+        {
+            return;
         }
         let has_equals_method = constructed_ty
             .get_qualified_id()

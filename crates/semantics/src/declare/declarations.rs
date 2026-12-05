@@ -196,14 +196,6 @@ impl Declarer<'_> {
         }
     }
 
-    pub(super) fn declare_type_aliases(&mut self, store: &mut Store, items: &mut [Expression]) {
-        for item in items {
-            if matches!(item, Expression::TypeAlias { .. }) {
-                self.declare_type_alias(store, item);
-            }
-        }
-    }
-
     pub(super) fn declare_type_bodies(&mut self, store: &mut Store, items: &mut [Expression]) {
         self.reject_reserved_type_names(items);
         self.check_go_hints_in_items(&*store, items);

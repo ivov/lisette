@@ -29,7 +29,7 @@ use crate::target::names::go_name::MemberSpelling;
 use crate::target::types::return_abi::CallableReturnAbi;
 use syntax::ast::Expression;
 use syntax::program::{Adaptation, SlotOrigin};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 pub(super) struct CallArgumentsContext<'plan, 'facts> {
     pub(super) plan: &'plan CallPlan<'facts, 'plan>,
@@ -101,11 +101,7 @@ impl Planner<'_> {
             operands,
             spread_operand,
             SpreadSequenceOptions {
-                wrap_to_any: ctx
-                    .plan
-                    .resolved
-                    .abi
-                    .spread_wraps_to_any(&self.facts, ctx.spread),
+                wrap_to_any: ctx.plan.resolved.abi.spread_wraps_to_any(ctx.spread),
                 combine: ctx.plan.resolved.abi.variadic_combine(extra_leading),
                 boundary: ctx.capture_boundary,
             },
@@ -245,7 +241,7 @@ pub(in crate::lowering) fn converts_for_inference(
     parameter: &CallableParamAbi,
     pinned: impl FnOnce(&str) -> bool,
 ) -> bool {
-    let Some(Type::Parameter(name)) = &parameter.declared else {
+    let Some(TypeKind::Parameter(name)) = parameter.declared.as_ref().map(Type::kind) else {
         return false;
     };
     if pinned(name) {
@@ -299,8 +295,8 @@ impl PlannerQueries<'_, '_> {
             return operands;
         }
         let abi = &ctx.plan.resolved.abi;
-        let vars: Vec<EcoString> = match ctx.plan.resolved.declared_type() {
-            Some(Type::Forall { vars, .. }) => vars.clone(),
+        let vars: Vec<EcoString> = match ctx.plan.resolved.declared_type().map(Type::kind) {
+            Some(TypeKind::Forall { vars, .. }) => vars.clone(),
             _ => Vec::new(),
         };
         let slots: Vec<Option<(&Type, &Type)>> = (0..operands.len())
@@ -375,7 +371,7 @@ impl PlannerQueries<'_, '_> {
             .facts
             .resolve_to_function_type(parameter.instantiated.unwrap_forall())?;
 
-        let Type::Function(param_f) = &param_fn_ty else {
+        let TypeKind::Function(param_f) = param_fn_ty.kind() else {
             return None;
         };
         let CallableReturnAbi::Lowered(target) = return_abi(

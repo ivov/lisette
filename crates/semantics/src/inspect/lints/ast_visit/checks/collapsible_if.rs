@@ -39,12 +39,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if !state.store.unaliased(&condition.get_type()).is_boolean()
-        || !state
-            .store
-            .unaliased(&inner_condition.get_type())
-            .is_boolean()
-    {
+    if !condition.get_type().is_boolean() || !inner_condition.get_type().is_boolean() {
         return;
     }
 

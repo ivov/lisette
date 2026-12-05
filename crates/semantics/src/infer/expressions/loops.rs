@@ -5,7 +5,7 @@ use crate::infer::core::context::{InferCtx, LoopContext};
 use crate::task::EnvResolve;
 use syntax::ast::{Binding, BindingId, BindingKind, Expression, Pattern, Span};
 use syntax::program::ValueUseKey;
-use syntax::types::{self, IterSeqKind, IterableKind, SimpleKind, Type};
+use syntax::types::{self, IterSeqKind, IterableKind, SimpleKind, Type, TypeKind};
 
 use crate::infer::core::position::Position;
 use crate::infer::rules::LoopExit;
@@ -51,7 +51,7 @@ impl InferCtx<'_> {
             |this| this.infer_root_expression(*body, Position::Statement),
         );
 
-        let loop_type = if breaks { break_ty } else { Type::Never };
+        let loop_type = if breaks { break_ty } else { Type::never() };
 
         if !expected_ty.is_ignored() {
             self.unify(expected_ty, &loop_type, &span);
@@ -162,7 +162,7 @@ impl InferCtx<'_> {
             element_ty.clone()
         } else {
             let resolved = element_ty.resolve_in(&self.env);
-            demoted_from_writable = self.store.unaliased(&resolved).into_type().is_writable();
+            demoted_from_writable = resolved.is_writable();
             self.store.demoted_at_binding(&resolved)
         };
 
@@ -202,7 +202,7 @@ impl InferCtx<'_> {
                 mut_span: binding.mut_span,
             };
 
-            if requires_tuple_destructuring && self.store.unaliased(&element_ty).is_tuple() {
+            if requires_tuple_destructuring && element_ty.is_tuple() {
                 match &new_binding.pattern {
                     Pattern::Tuple { .. } => (),
                     Pattern::WildCard { .. } => (),
@@ -298,11 +298,11 @@ impl InferCtx<'_> {
         let (iter_seq, resolved_iterable_ty) =
             match types::peel_to_iter_seq(&resolved_unpeeled, |id| store.get_definition(id)) {
                 Some((kind, seq)) => (Some(kind), seq),
-                None => (None, store.receiver_shape(&resolved_unpeeled)),
+                None => (None, resolved_unpeeled.receiver_shape()),
             };
 
-        let iterable_error = match resolved_iterable_ty {
-            Type::Error(reported) => Some(reported),
+        let iterable_error = match resolved_iterable_ty.kind() {
+            TypeKind::Error(reported) => Some(reported),
             _ => None,
         };
 
@@ -323,11 +323,15 @@ impl InferCtx<'_> {
         };
 
         let fallback_args;
-        let iterable_ty_args = match resolved_iterable_ty.get_type_params() {
+        let seq_args = resolved_iterable_ty
+            .spelling()
+            .filter(|_| iter_seq.is_some())
+            .map(|spelling| spelling.args.as_slice());
+        let iterable_ty_args = match seq_args.or_else(|| resolved_iterable_ty.get_type_params()) {
             Some(args) => args,
             None => {
                 let element = match iterable_error {
-                    Some(reported) => Type::Error(reported),
+                    Some(reported) => Type::error(*reported),
                     None => self.new_type_var(),
                 };
                 fallback_args = [element.clone(), element];
@@ -338,7 +342,7 @@ impl InferCtx<'_> {
         let element_ty = match iterable_kind {
             IterableKind::String => {
                 let receiver = iterable_expr.root_identifier().unwrap_or("s");
-                Type::Error(self.sink.report(diagnostics::infer::string_not_iterable(
+                Type::error(self.sink.report(diagnostics::infer::string_not_iterable(
                     iterable_expr.get_span(),
                     receiver,
                 )))
@@ -349,16 +353,16 @@ impl InferCtx<'_> {
             }
 
             IterableKind::EnumeratedSlice if !iterable_ty_args.is_empty() => {
-                Type::Tuple(vec![Type::int(), iterable_ty_args[0].clone()])
+                Type::tuple(vec![Type::int(), iterable_ty_args[0].clone()])
             }
 
-            IterableKind::Array => match &resolved_iterable_ty {
-                Type::Array { element, .. } => element.as_ref().clone(),
+            IterableKind::Array => match resolved_iterable_ty.kind() {
+                TypeKind::Array { element, .. } => element.as_ref().clone(),
                 _ => unreachable!("an array kind comes from an array type"),
             },
 
             IterableKind::Map | IterableKind::Seq2 if iterable_ty_args.len() >= 2 => {
-                Type::Tuple(vec![
+                Type::tuple(vec![
                     iterable_ty_args[0].clone(),
                     iterable_ty_args[1].clone(),
                 ])
@@ -368,7 +372,7 @@ impl InferCtx<'_> {
 
             IterableKind::Range(range) if range.has_start() && !iterable_ty_args.is_empty() => {
                 let elem_ty = &iterable_ty_args[0];
-                if !store.unaliased(elem_ty).is_simple(SimpleKind::Int) && !elem_ty.is_variable() {
+                if !elem_ty.is_simple(SimpleKind::Int) && !elem_ty.is_variable() {
                     self.sink
                         .push(diagnostics::infer::non_int_range_not_iterable(
                             elem_ty,
@@ -383,13 +387,13 @@ impl InferCtx<'_> {
                     .display_name()
                     .map(|name| name.to_string())
                     .unwrap_or_default();
-                Type::Error(self.sink.report(diagnostics::infer::range_not_iterable(
+                Type::error(self.sink.report(diagnostics::infer::range_not_iterable(
                     &range_name,
                     iterable_expr.get_span(),
                 )))
             }
 
-            _ => Type::Error(self.sink.report(diagnostics::infer::not_iterable(
+            _ => Type::error(self.sink.report(diagnostics::infer::not_iterable(
                 &resolved_iterable_ty,
                 iterable_expr.get_span(),
             ))),
@@ -415,11 +419,11 @@ impl InferCtx<'_> {
         let new_value = if let Some(val) = value {
             let break_ty = match self.loop_break_type().cloned() {
                 Some(break_ty) => break_ty,
-                None if self.is_inside_loop() => Type::Error(
+                None if self.is_inside_loop() => Type::error(
                     self.sink
                         .report(diagnostics::infer::break_value_in_non_loop(span)),
                 ),
-                None => Type::Error(
+                None => Type::error(
                     self.sink
                         .delay_error("a `break` value outside a loop has no diagnostic"),
                 ),

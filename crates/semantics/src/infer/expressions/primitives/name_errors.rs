@@ -76,9 +76,10 @@ impl InferCtx<'_> {
 
     fn expected_enum_variant(&self, name: &str, expected_ty: &Type) -> Option<String> {
         let declared = expected_ty.resolve_in(&self.env);
-        let peeled = self.store.unaliased(&declared).into_type();
+        let peeled = declared.without_spelling();
         self.store.variant_of(peeled.get_qualified_id()?, name)?;
-        self.qualified_variant(&declared, name)
+        let written = declared.written_alias().unwrap_or(declared);
+        self.qualified_variant(&written, name)
             .or_else(|| self.qualified_variant(&peeled, name))
     }
 
@@ -105,7 +106,7 @@ impl InferCtx<'_> {
 
     fn receiver_field(&self, name: &str) -> Option<String> {
         let receiver = self.scopes.lookup_value("self")?.resolve_in(&self.env);
-        let receiver = self.store.unaliased(&receiver.strip_refs()).into_type();
+        let receiver = receiver.strip_refs();
         let fields = self.store.fields_of(receiver.get_qualified_id()?)?;
         fields
             .iter()

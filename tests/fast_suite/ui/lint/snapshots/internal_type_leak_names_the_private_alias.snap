@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Private type `Hidden` in public API
+   ╭─[test.lis:8:18]
+ 7 │ 
+ 8 │ pub fn leak() -> Hidden {
+   ·                  ───┬──
+   ·                     ╰── exposed by `leak`
+ 9 │   Secret { _value: 1 }
+   ╰────
+  help: Add `pub` to the private type or remove it from the public API. `Hidden` is private but exposed by `leak`, which is public · code: [lint.internal_type_leak]

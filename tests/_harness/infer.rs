@@ -12,13 +12,8 @@ use std::path::PathBuf;
 use std::thread;
 use stdlib::{Target, get_go_stdlib_typedef};
 use syntax::program::{File, strip_go_prefix};
-use syntax::types;
 use syntax::types::CompoundKind;
-use syntax::{
-    ast::Expression,
-    program::Definition,
-    types::{Symbol, Type},
-};
+use syntax::{ast::Expression, types::Type};
 
 use super::new_test_store;
 
@@ -26,6 +21,7 @@ use super::builders::*;
 use super::filesystem::MockFileSystem;
 use super::formatting::format_diagnostic_for_snapshot;
 use super::pipeline::TestPipeline;
+use syntax::types::TypeKind;
 pub fn checker_errors(raw_source: &str, typedefs: &[(&str, &str)]) -> Vec<LisetteDiagnostic> {
     let mut pipeline = TestPipeline::new(raw_source);
     for (name, source) in typedefs {
@@ -40,7 +36,7 @@ pub fn infer(raw_source: &str) -> InferResult {
         .compile()
         .run_inference();
 
-    InferResult::new(result.ast, result.errors, result.definitions)
+    InferResult::new(result.ast, result.errors)
 }
 
 pub fn infer_with_go_typedefs(raw_source: &str, typedefs: &[(&str, &str)]) -> InferResult {
@@ -50,7 +46,7 @@ pub fn infer_with_go_typedefs(raw_source: &str, typedefs: &[(&str, &str)]) -> In
     }
     let result = pipeline.compile().run_inference();
 
-    InferResult::new(result.ast, result.errors, result.definitions)
+    InferResult::new(result.ast, result.errors)
 }
 
 pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
@@ -98,7 +94,7 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
         .collect();
 
     if sink.has_errors() {
-        return InferResult::new(vec![], sink.into_diagnostics(), FxHashMap::default());
+        return InferResult::new(vec![], sink.into_diagnostics());
     }
 
     let ast = {
@@ -162,14 +158,7 @@ pub fn infer_package(package_name: &str, fs: MockFileSystem) -> InferResult {
         ast
     };
 
-    let definitions = store
-        .packages()
-        .values()
-        .flat_map(|package| package.definitions.iter())
-        .map(|(name, definition)| (name.clone(), definition.clone()))
-        .collect();
-
-    InferResult::new(ast, sink.into_diagnostics(), definitions)
+    InferResult::new(ast, sink.into_diagnostics())
 }
 
 pub fn format_errors_for_snapshot(
@@ -193,7 +182,6 @@ pub fn format_errors_for_snapshot(
 pub struct InferResult {
     pub ast: Vec<Expression>,
     pub errors: Vec<LisetteDiagnostic>,
-    definitions: FxHashMap<Symbol, Definition>,
     claims: ErrorClaims,
 }
 
@@ -249,15 +237,10 @@ impl Drop for ErrorClaims {
 }
 
 impl InferResult {
-    pub(crate) fn new(
-        ast: Vec<Expression>,
-        errors: Vec<LisetteDiagnostic>,
-        definitions: FxHashMap<Symbol, Definition>,
-    ) -> Self {
+    pub(crate) fn new(ast: Vec<Expression>, errors: Vec<LisetteDiagnostic>) -> Self {
         Self {
             ast,
             errors,
-            definitions,
             claims: ErrorClaims::default(),
         }
     }
@@ -269,7 +252,7 @@ impl InferResult {
             .get_expression_type_at(0)
             .unwrap_or_else(|| panic!("No expression found at index 0"));
 
-        if !types_equal(&actual, &expected, &self.definitions) {
+        if !types_equal(&actual, &expected) {
             panic!(
                 "Type mismatch at expression 0\nExpected: {}\nActual:   {}",
                 expected.stringify(),
@@ -288,7 +271,7 @@ impl InferResult {
             .get_expression_type_at(last_index)
             .unwrap_or_else(|| panic!("No expression found at index {}", last_index));
 
-        if !types_equal(&actual, &expected, &self.definitions) {
+        if !types_equal(&actual, &expected) {
             panic!(
                 "Type mismatch at expression {}\nExpected: {}\nActual: {}",
                 last_index,
@@ -539,17 +522,17 @@ fn ensure_no_errors(errors: &[LisetteDiagnostic]) {
 }
 
 fn is_slice_with_type_var(ty: &Type) -> bool {
-    match ty {
-        Type::Nominal { id, params, .. } => {
+    match ty.kind() {
+        TypeKind::Nominal { id, params, .. } => {
             id.rsplit('.').next().unwrap_or("") == "Slice"
                 && params.len() == 1
-                && matches!(params[0], Type::Var { .. })
+                && matches!((params[0]).kind(), TypeKind::Var { .. })
         }
-        Type::Compound {
+        TypeKind::Compound {
             kind: CompoundKind::Slice,
             args,
             ..
-        } => args.len() == 1 && matches!(args[0], Type::Var { .. }),
+        } => args.len() == 1 && matches!((args[0]).kind(), TypeKind::Var { .. }),
         _ => false,
     }
 }
@@ -568,28 +551,11 @@ impl VarBijection {
     }
 }
 
-fn types_equal(t1: &Type, t2: &Type, definitions: &FxHashMap<Symbol, Definition>) -> bool {
-    types_equal_with(t1, t2, definitions, &mut VarBijection::default())
+fn types_equal(t1: &Type, t2: &Type) -> bool {
+    types_equal_with(t1, t2, &mut VarBijection::default())
 }
 
-fn types_equal_with(
-    t1: &Type,
-    t2: &Type,
-    definitions: &FxHashMap<Symbol, Definition>,
-    vars: &mut VarBijection,
-) -> bool {
-    let resolved1 = if matches!(t1, Type::Nominal { .. }) {
-        types::unalias(t1, |id| definitions.get(id))
-    } else {
-        t1.clone()
-    };
-    let resolved2 = if matches!(t2, Type::Nominal { .. }) {
-        types::unalias(t2, |id| definitions.get(id))
-    } else {
-        t2.clone()
-    };
-    let (t1, t2) = (&resolved1, &resolved2);
-
+fn types_equal_with(t1: &Type, t2: &Type, vars: &mut VarBijection) -> bool {
     if let (Some(n1), Some(n2)) = (t1.display_name(), t2.display_name())
         && n1.to_string() == n2.to_string()
     {
@@ -599,25 +565,25 @@ fn types_equal_with(
             && args1
                 .iter()
                 .zip(args2.iter())
-                .all(|(a1, a2)| types_equal_with(a1, a2, definitions, vars))
+                .all(|(a1, a2)| types_equal_with(a1, a2, vars))
         {
             return true;
         }
     }
 
-    match (t1, t2) {
-        (Type::Compound { kind, args, .. }, Type::Nominal { id, params, .. })
-        | (Type::Nominal { id, params, .. }, Type::Compound { kind, args, .. }) => {
+    match (t1.kind(), t2.kind()) {
+        (TypeKind::Compound { kind, args, .. }, TypeKind::Nominal { id, params, .. })
+        | (TypeKind::Nominal { id, params, .. }, TypeKind::Compound { kind, args, .. }) => {
             let leaf = id.rsplit('.').next().unwrap_or("");
             if kind.leaf_name() == leaf && args.len() == params.len() {
                 return args
                     .iter()
                     .zip(params.iter())
-                    .all(|(x, y)| types_equal_with(x, y, definitions, vars));
+                    .all(|(x, y)| types_equal_with(x, y, vars));
             }
         }
-        (Type::Simple(kind), Type::Nominal { id, params, .. })
-        | (Type::Nominal { id, params, .. }, Type::Simple(kind)) => {
+        (TypeKind::Simple(kind), TypeKind::Nominal { id, params, .. })
+        | (TypeKind::Nominal { id, params, .. }, TypeKind::Simple(kind)) => {
             let leaf = id.rsplit('.').next().unwrap_or("");
             if kind.leaf_name() == leaf && params.is_empty() {
                 return true;
@@ -626,16 +592,18 @@ fn types_equal_with(
         _ => {}
     }
 
-    match (t1, t2) {
-        (Type::Var { id: a, .. }, Type::Var { id: b, .. }) => vars.unify(a.index(), b.index()),
+    match (t1.kind(), t2.kind()) {
+        (TypeKind::Var { id: a, .. }, TypeKind::Var { id: b, .. }) => {
+            vars.unify(a.index(), b.index())
+        }
 
         (
-            Type::Nominal {
+            TypeKind::Nominal {
                 id: id1,
                 params: args1,
                 ..
             },
-            Type::Nominal {
+            TypeKind::Nominal {
                 id: id2,
                 params: args2,
                 ..
@@ -648,38 +616,38 @@ fn types_equal_with(
                 && args1
                     .iter()
                     .zip(args2.iter())
-                    .all(|(a1, a2)| types_equal_with(a1, a2, definitions, vars))
+                    .all(|(a1, a2)| types_equal_with(a1, a2, vars))
             {
                 return true;
             }
             false
         }
 
-        (Type::Function(f1), Type::Function(f2)) => {
+        (TypeKind::Function(f1), TypeKind::Function(f2)) => {
             f1.params.len() == f2.params.len()
                 && f1
                     .params
                     .iter()
                     .zip(f2.params.iter())
-                    .all(|(a1, a2)| types_equal_with(&a1.ty, &a2.ty, definitions, vars))
-                && types_equal_with(&f1.return_type, &f2.return_type, definitions, vars)
+                    .all(|(a1, a2)| types_equal_with(&a1.ty, &a2.ty, vars))
+                && types_equal_with(&f1.return_type, &f2.return_type, vars)
         }
 
-        (Type::Tuple(elems1), Type::Tuple(elems2)) => {
+        (TypeKind::Tuple(elems1), TypeKind::Tuple(elems2)) => {
             elems1.len() == elems2.len()
                 && elems1
                     .iter()
                     .zip(elems2.iter())
-                    .all(|(e1, e2)| types_equal_with(e1, e2, definitions, vars))
+                    .all(|(e1, e2)| types_equal_with(e1, e2, vars))
         }
 
-        (Type::Simple(k1), Type::Simple(k2)) => k1 == k2,
+        (TypeKind::Simple(k1), TypeKind::Simple(k2)) => k1 == k2,
 
         (
-            Type::Compound {
+            TypeKind::Compound {
                 kind: k1, args: a1, ..
             },
-            Type::Compound {
+            TypeKind::Compound {
                 kind: k2, args: a2, ..
             },
         ) => {
@@ -688,7 +656,7 @@ fn types_equal_with(
                 && a1
                     .iter()
                     .zip(a2.iter())
-                    .all(|(x, y)| types_equal_with(x, y, definitions, vars))
+                    .all(|(x, y)| types_equal_with(x, y, vars))
         }
 
         _ => false,

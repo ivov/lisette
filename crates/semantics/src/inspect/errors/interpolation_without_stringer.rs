@@ -1,6 +1,6 @@
 use diagnostics::LocalSink;
 use syntax::ast::{Expression, FormatStringPart, Literal};
-use syntax::types::Type;
+use syntax::types::TypeKind;
 
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
@@ -24,8 +24,7 @@ fn check_interpolation(interpolated: &Expression, store: &Store, sink: &LocalSin
     if store.is_interpolatable(&ty) {
         return;
     }
-    let unaliased = store.unaliased(&ty).into_type();
-    let Type::Nominal { id, .. } = &unaliased else {
+    let TypeKind::Nominal { id, .. } = ty.kind() else {
         return;
     };
     let Some(definition) = store.get_definition(id.as_str()) else {
@@ -34,6 +33,6 @@ fn check_interpolation(interpolated: &Expression, store: &Store, sink: &LocalSin
     sink.push(diagnostics::infer::interpolation_without_stringer(
         id.last_segment(),
         interpolated.get_span(),
-        definition.is_pointer_backed_newtype(|id| store.get_definition(id)),
+        definition.is_pointer_backed_newtype(),
     ));
 }

@@ -82,7 +82,7 @@ func main() {
 		hits++
 		return s == "ok"
 	}
-	raw := option(lisette.MakeOptionSome[ast.Filter](ast.Filter(callback)))
+	raw := option(lisette.MakeOptionSome[ast.Filter](callback))
 	present := lisette.OptionFromNilable[doc.Filter](raw, raw == nil)
 	if present.Tag != lisette.OptionSome {
 		panic("some became none")
@@ -94,7 +94,7 @@ func main() {
 	if ret := option(lisette.MakeOptionNone[ast.Filter]()); ret != nil {
 		panic("none became some")
 	}
-	ret2, ret3 := pair(lisette.MakeTuple2[ast.Filter, lisette.Option[ast.Filter]](callback, lisette.MakeOptionSome[ast.Filter](ast.Filter(callback))))
+	ret2, ret3 := pair(lisette.MakeTuple2[ast.Filter, lisette.Option[ast.Filter]](callback, lisette.MakeOptionSome[ast.Filter](callback)))
 	option2 := lisette.OptionFromNilable[doc.Filter](ret3, ret3 == nil)
 	converted := lisette.MakeTuple2(ret2, option2)
 	if !converted.First("ok") {
@@ -107,7 +107,7 @@ func main() {
 	if !g("ok") {
 		panic("nested callback changed")
 	}
-	subject := fallible(lisette.MakeResultOk[ast.Filter, string](ast.Filter(callback)))
+	subject := fallible(lisette.MakeResultOk[ast.Filter, string](callback))
 	if subject.Tag != lisette.ResultOk {
 		panic("ok became err")
 	}

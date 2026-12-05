@@ -1,3 +1,4 @@
+use crate::lookup::facts::queries::is_clone_container;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::output::finish::function_literals::function_literal;
 use crate::target::names::go_name;
@@ -17,7 +18,7 @@ impl Planner<'_> {
         ty: &Type,
     ) -> GoExpression {
         let prelude = |name: &str| GoExpression::generated(GeneratedPackage::Prelude, name);
-        let (function, closure) = match self.facts.compound_parts(ty) {
+        let (function, closure) = match ty.as_compound() {
             Some((CompoundKind::Slice | CompoundKind::EnumeratedSlice, args)) => {
                 match args.first().and_then(|element| self.element_clone(element)) {
                     Some(clone) => (prelude("SliceCloneFunc"), Some(clone)),
@@ -49,9 +50,9 @@ impl Planner<'_> {
         let var = self.fresh_local("e");
         let parameters = vec![GoParameter::new(var.clone(), go_ty.clone())];
         let element = GoExpression::identifier(var);
-        match self.facts.tuple_elements(ty) {
+        match ty.tuple_elements() {
             Some(elements) => {
-                let mut statements = self.tuple_clone_statements(&element, &elements);
+                let mut statements = self.tuple_clone_statements(&element, elements);
                 statements.push(plain_return(element));
                 Some(function_literal(
                     parameters,
@@ -83,13 +84,13 @@ impl Planner<'_> {
         for (index, element) in elements.iter().enumerate() {
             let field_place =
                 GoExpression::selector(place.clone(), go_name::tuple_field(index).to_string());
-            if self.facts.is_clone_container(element) {
+            if is_clone_container(element) {
                 let clone = self.clone_expression(field_place.clone(), element);
                 statements.push(assign(field_place, clone));
-            } else if let Some(inner) = self.facts.tuple_elements(element)
+            } else if let Some(inner) = element.tuple_elements()
                 && self.queries().needs_clone(element)
             {
-                statements.extend(self.tuple_clone_statements(&field_place, &inner))
+                statements.extend(self.tuple_clone_statements(&field_place, inner))
             }
         }
         statements
@@ -98,9 +99,9 @@ impl Planner<'_> {
 
 impl PlannerQueries<'_, '_> {
     fn needs_clone(&self, ty: &Type) -> bool {
-        match self.facts.tuple_elements(ty) {
+        match ty.tuple_elements() {
             Some(elements) => elements.iter().any(|e| self.needs_clone(e)),
-            None => self.facts.is_clone_container(ty),
+            None => is_clone_container(ty),
         }
     }
 }

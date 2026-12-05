@@ -4,7 +4,7 @@ use crate::task::EnvResolve;
 use diagnostics::infer::NeverLetExit;
 use syntax::EcoString;
 use syntax::ast::{Binding, BindingKind, Expression, IdentifierResolution, Literal, Pattern, Span};
-use syntax::types::{Symbol, Type};
+use syntax::types::{Symbol, Type, contains_unknown};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::rules::never::Nesting;
@@ -85,7 +85,7 @@ impl InferCtx<'_> {
         let store = self.store;
         let ty = if let Some(annotation) = &annotation {
             let ty = self.declarer().convert_to_type(store, annotation, &span);
-            if !self.in_typedef_file(store) && store.contains_unknown(&ty) {
+            if !self.in_typedef_file(store) && contains_unknown(&ty) {
                 self.sink
                     .push(diagnostics::infer::unknown_in_const_annotation(
                         annotation.get_span(),
@@ -187,7 +187,7 @@ impl InferCtx<'_> {
             ty.clone()
         } else {
             let resolved = ty.resolve_in(&self.env);
-            demoted_from_writable = self.store.unaliased(&resolved).into_type().is_writable();
+            demoted_from_writable = resolved.is_writable();
             self.store.demoted_at_binding(&resolved)
         };
 
@@ -295,7 +295,7 @@ impl InferCtx<'_> {
             self.sink
                 .push(diagnostics::infer::let_else_must_diverge(else_span));
         }
-        let never_ty = Type::Never;
+        let never_ty = Type::never();
         self.unify(&else_ty, &never_ty, span);
 
         new_else

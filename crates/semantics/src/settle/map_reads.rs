@@ -8,7 +8,7 @@ use crate::types::zero::{self, MapZero, NoZeroReason};
 
 pub(crate) fn check_map_bracket_reads(ctx: &InferCtx<'_>, reads: Vec<MapReadObligation>) {
     for read in reads {
-        let collection = ctx.store.unaliased(&read.collection.resolve_in(&ctx.env));
+        let collection = &read.collection.resolve_in(&ctx.env);
         let Some((CompoundKind::Map, args)) = collection.as_compound() else {
             continue;
         };
@@ -38,7 +38,7 @@ pub(crate) fn check_map_bracket_reads(ctx: &InferCtx<'_>, reads: Vec<MapReadObli
             MapZero::Nil,
             &bounds,
         );
-        let cause = if ctx.store.unaliased(value_ty).is_map() {
+        let cause = if value_ty.is_map() {
             MapReadNoZeroCause::NilMap
         } else if let Err(no_zero) = &no_zero {
             match no_zero.reason {

@@ -11,7 +11,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    if !state.store.unaliased(ty).is_unit() {
+    if !ty.is_unit() {
         return;
     }
 

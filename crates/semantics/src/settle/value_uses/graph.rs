@@ -25,7 +25,7 @@ impl ValueUseChecker<'_> {
                 _ => obligation.slot,
             }
         };
-        let slot = if self.store.unaliased(&slot).into_type().is_error()
+        let slot = if slot.clone().is_error()
             || slot.is_never()
             || (slot.is_variable() && (source.is_never() || source.is_error()))
         {
@@ -98,17 +98,15 @@ impl ValueUseChecker<'_> {
     }
 
     fn fallible_source(&mut self, source: &Type, slot: &Type, span: Span) -> Type {
-        let resolved = self.store.unaliased(source);
         let needs_context = |ty: &Type| ty.is_variable() || ty.is_placeholder();
-        if needs_context(resolved.ty()) || needs_context(&resolved.ty().ok_type()) {
+        if needs_context(source) || needs_context(&source.ok_type()) {
             self.fail(span, "this block has no checked ok type");
         }
-        let slot = self.store.unaliased(slot);
         if source.ok_type().is_never()
-            && ((slot.is_option() && resolved.is_option())
-                || (slot.is_result() && resolved.is_result()))
+            && ((slot.is_option() && source.is_option())
+                || (slot.is_result() && source.is_result()))
         {
-            slot.into_type()
+            slot.clone()
         } else {
             source.clone()
         }

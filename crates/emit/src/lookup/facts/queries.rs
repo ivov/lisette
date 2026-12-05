@@ -1,6 +1,5 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::target::ir::prelude as fallible;
-use crate::target::ir::prelude::Fallible;
 use crate::target::ir::values::GoExpression;
 use crate::target::names::go_name::{self, GoExport, MemberSpelling};
 use crate::target::names::source_name::SourceName;
@@ -11,6 +10,7 @@ use syntax::go_names;
 use syntax::program::{Definition, DefinitionBody, DotAccessResolution, constructor_fields};
 use syntax::program::{FieldSelection, GoHint, ReceiverCoercion};
 use syntax::program::{NativeTypeKind, PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
+use syntax::types::TypeKind;
 use syntax::types::{CompoundKind, build_substitution_map};
 use syntax::types::{Symbol, Type};
 
@@ -57,7 +57,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     fn enum_variant_layout(&self, ty: &Type, variant: &str) -> Option<&'a VariantLayout> {
-        let Type::Nominal { id, .. } = self.receiver_shape(ty) else {
+        let TypeKind::Nominal { id, .. } = ty.receiver_shape().into_kind() else {
             return None;
         };
         if is_prelude_symbol(&id) {
@@ -72,7 +72,7 @@ impl<'a> EmitFacts<'a> {
         variant: &str,
         field_name: &str,
     ) -> Option<usize> {
-        let Type::Nominal { id, .. } = ty else {
+        let TypeKind::Nominal { id, .. } = ty.kind() else {
             return None;
         };
         let index = constructor_fields(id, Some(variant), ty, self.type_query_lookup())
@@ -89,7 +89,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn resolve_nominal(&self, ty: &Type) -> Option<ResolvedNominal<'a>> {
-        let Type::Nominal { id, .. } = self.receiver_shape(ty) else {
+        let TypeKind::Nominal { id, .. } = ty.receiver_shape().into_kind() else {
             return None;
         };
         let definition = self.definition(&id);
@@ -148,7 +148,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn enum_tuple_field_name(&self, ty: &Type, variant: &str, index: usize) -> String {
-        let ty = &self.receiver_shape(ty);
+        let ty = &ty.receiver_shape();
         if let Some(variants) = fallible::tagged_payload_fields(ty) {
             return variants
                 .iter()
@@ -174,46 +174,6 @@ impl<'a> EmitFacts<'a> {
         self.newtype_underlying(ty).is_some()
     }
 
-    pub(crate) fn reads_value_member(
-        &self,
-        resolution: &DotAccessResolution,
-        base: &Expression,
-        base_ty: &Type,
-    ) -> bool {
-        resolution.is_field_read()
-            && resolution.declaring_type().is_none()
-            && base.deref_inner().is_none()
-            && !self.is_reference(base_ty)
-    }
-
-    pub(crate) fn is_clone_container(&self, ty: &Type) -> bool {
-        matches!(
-            self.unalias(ty),
-            Type::Compound {
-                kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map,
-                ..
-            }
-        )
-    }
-
-    pub(crate) fn first_type_argument(&self, ty: &Type) -> Option<Type> {
-        self.receiver_shape(ty).get_type_params()?.first().cloned()
-    }
-
-    pub(crate) fn fallible(&self, ty: &Type) -> Option<Fallible> {
-        Fallible::from_type(&self.unalias(ty))
-    }
-
-    pub(crate) fn dereference_refs(&self, ty: &Type, mut value: GoExpression) -> GoExpression {
-        let mut current = self.unalias(ty);
-        while current.is_ref() {
-            value = GoExpression::dereference(value);
-            let pointee = current.inner().expect("Ref<T> must have inner");
-            current = self.unalias(&pointee);
-        }
-        value
-    }
-
     pub(crate) fn dot_receiver_coercion(
         &self,
         receiver: &Expression,
@@ -226,8 +186,8 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn has_go_value_receiver(&self, receiver_ty: &Type, method: &str) -> bool {
-        let receiver_ty = self.unalias(&receiver_ty.strip_refs());
         receiver_ty
+            .strip_refs()
             .nominal_id()
             .filter(|owner| is_go_import(owner))
             .and_then(|owner| self.method(owner, method))
@@ -236,7 +196,7 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn has_stringer_signature(&self, id: &Symbol, method_name: &str) -> bool {
         self.method(id, method_name)
-            .is_some_and(|method| method.ty.is_stringer_signature(|ty| self.unalias(ty)))
+            .is_some_and(|method| method.ty.is_stringer_signature(Type::clone))
             && self.emits_go_method(id, method_name)
     }
 
@@ -245,13 +205,11 @@ impl<'a> EmitFacts<'a> {
         ty: &Type,
     ) -> Option<Vec<(ecow::EcoString, FieldSelection)>> {
         let stripped = ty.strip_refs();
-        let Type::Nominal { id, .. } = &stripped else {
+        let TypeKind::Nominal { id, .. } = stripped.kind() else {
             return None;
         };
         let constructor = constructor_fields(id, None, &stripped, self.type_query_lookup())?;
-        let Type::Nominal { id: owner, .. } = self.unalias(&stripped) else {
-            return None;
-        };
+        let owner = id.clone();
         let substitutions = build_substitution_map(constructor.generics, &constructor.type_args);
         Some(
             constructor
@@ -270,11 +228,11 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn short_declaration_keeps_type(&self, ty: &Type) -> bool {
-        let peeled = self.unalias(ty);
         !self.is_go_named_function_type(ty)
-            && !self.is_interface_or_unknown(&peeled)
-            && !(matches!(peeled, Type::Nominal { .. })
-                && self.underlying_simple_kind(&peeled).is_some())
+            && !self.is_interface(ty)
+            && !ty.is_unknown()
+            && !(matches!(ty.kind(), TypeKind::Nominal { .. })
+                && self.underlying_simple_kind(ty).is_some())
     }
 
     pub(crate) fn dot_member_go_name(
@@ -288,7 +246,7 @@ impl<'a> EmitFacts<'a> {
         if let Some(package) = expression_ty.as_import_namespace() {
             return self.package_member_go_name(package, member);
         }
-        let canonical_ty = self.receiver_shape(expression_ty);
+        let canonical_ty = expression_ty.receiver_shape();
         match resolution {
             DotAccessResolution::StructField { is_exported, .. } => {
                 let export = if *is_exported {
@@ -421,19 +379,6 @@ impl<'a> EmitFacts<'a> {
             go_name::escape_type_name(name)
         }
     }
-
-    pub(crate) fn native_kind(&self, ty: &Type) -> Option<NativeTypeKind> {
-        NativeTypeKind::from_type(&self.receiver_shape(ty))
-    }
-
-    pub(crate) fn native_shape(&self, ty: &Type) -> Option<NativeTypeKind> {
-        self.native_kind(ty)
-            .filter(|kind| *kind != NativeTypeKind::Array)
-    }
-
-    pub(crate) fn is_native_shape(&self, ty: &Type, kind: NativeTypeKind) -> bool {
-        self.native_shape(ty).is_some_and(|shape| shape == kind)
-    }
 }
 
 pub(crate) fn go_name_for_binding(pattern: &Pattern) -> Option<SourceName> {
@@ -460,7 +405,7 @@ pub(crate) fn go_name_for_rest_binding(rest: &RestPattern) -> Option<SourceName>
 }
 
 fn type_uses_exported_members(ty: &Type) -> bool {
-    let Type::Nominal { id, .. } = ty.strip_refs() else {
+    let TypeKind::Nominal { id, .. } = ty.strip_refs().into_kind() else {
         return false;
     };
     is_prelude_symbol(&id) || is_go_import(&id)
@@ -472,4 +417,50 @@ fn compute_is_exported_context(expression: &Expression, expression_ty: &Type) ->
         Expression::Identifier { ty, .. } if ty.as_import_namespace().is_some()
     );
     is_import_namespace_identifier || type_uses_exported_members(expression_ty)
+}
+
+pub(crate) fn is_clone_container(ty: &Type) -> bool {
+    matches!(
+        ty.kind(),
+        TypeKind::Compound {
+            kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map,
+            ..
+        }
+    )
+}
+
+pub(crate) fn dereference_refs(ty: &Type, mut value: GoExpression) -> GoExpression {
+    let mut current = ty.clone();
+    while current.is_ref() {
+        value = GoExpression::dereference(value);
+        current = current.inner().expect("Ref<T> must have inner");
+    }
+    value
+}
+
+pub(crate) fn reads_value_member(
+    resolution: &DotAccessResolution,
+    base: &Expression,
+    base_ty: &Type,
+) -> bool {
+    resolution.is_field_read()
+        && resolution.declaring_type().is_none()
+        && base.deref_inner().is_none()
+        && !base_ty.is_ref()
+}
+
+pub(crate) fn first_type_argument(ty: &Type) -> Option<Type> {
+    ty.receiver_shape().get_type_params()?.first().cloned()
+}
+
+pub(crate) fn native_kind(ty: &Type) -> Option<NativeTypeKind> {
+    NativeTypeKind::from_type(&ty.receiver_shape())
+}
+
+pub(crate) fn native_shape(ty: &Type) -> Option<NativeTypeKind> {
+    native_kind(ty).filter(|kind| *kind != NativeTypeKind::Array)
+}
+
+pub(crate) fn is_native_shape(ty: &Type, kind: NativeTypeKind) -> bool {
+    native_shape(ty).is_some_and(|shape| shape == kind)
 }

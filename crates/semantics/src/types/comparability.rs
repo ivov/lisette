@@ -4,7 +4,7 @@ use crate::model::store::Store;
 use syntax::ast::{Annotation, Generic};
 use syntax::program::{AliasKind, ElementEquality, EqualityRecipe, is_go_import};
 use syntax::program::{Definition, DefinitionBody, Visibility, interface_requirements};
-use syntax::types::{CompoundKind, Type, substitute};
+use syntax::types::{CompoundKind, Type, TypeKind, substitute};
 use syntax::walk::{Visit, Walk};
 
 pub(crate) trait Resolve {
@@ -98,10 +98,8 @@ impl<'a> ComparabilityCheck<'a> {
         let env = self.env;
         let store = self.store;
         let definite_only = self.definite_only;
-        let unaliased = store.unaliased(ty);
-        let ty = unaliased.ty();
 
-        if let Some(definition) = store.unaliased_definition(ty) {
+        if let Some(definition) = store.nominal_definition(ty) {
             if definition.is_incomparable() {
                 return Some(GO_HIDDEN_FIELDS);
             }
@@ -119,22 +117,22 @@ impl<'a> ComparabilityCheck<'a> {
             return (!definite_only).then_some("opaque Go handles");
         }
 
-        if matches!(ty, Type::Function(_)) {
+        if matches!(ty.kind(), TypeKind::Function(_)) {
             return Some("functions");
         }
 
-        if unaliased.is_slice() {
+        if ty.is_slice() {
             return Some("slices");
         }
-        if unaliased.is_map() {
+        if ty.is_map() {
             return Some("maps");
         }
 
-        if unaliased.is_ref() || unaliased.is_channel() {
+        if ty.is_ref() || ty.is_channel() {
             return None;
         }
 
-        if matches!(ty, Type::Var { .. }) {
+        if matches!(ty.kind(), TypeKind::Var { .. }) {
             return None;
         }
 
@@ -146,7 +144,7 @@ impl<'a> ComparabilityCheck<'a> {
             return self.reason(&underlying);
         }
 
-        if let Type::Parameter(parameter) = ty {
+        if let TypeKind::Parameter(parameter) = ty.kind() {
             if (self.comparable_parameter)(parameter) {
                 return None;
             }
@@ -171,7 +169,7 @@ impl<'a> ComparabilityCheck<'a> {
             self.on_path.remove(ty);
         }
 
-        if let Type::Tuple(elems) = ty {
+        if let TypeKind::Tuple(elems) = ty.kind() {
             for e in elems {
                 if let Some(inner) = self.reason(&env.resolve(e)) {
                     return Some(nested_reason(
@@ -182,7 +180,7 @@ impl<'a> ComparabilityCheck<'a> {
             }
         }
 
-        if let Type::Array { element, .. } = ty
+        if let TypeKind::Array { element, .. } = ty.kind()
             && let Some(inner) = self.reason(&env.resolve(element))
         {
             return Some(nested_reason(
@@ -271,20 +269,19 @@ fn reaches_definition(
     if walk.path().len() > REACHES_DEPTH_LIMIT {
         return false;
     }
-    let resolved = store.unaliased(ty).into_type();
-    match &resolved {
-        Type::Nominal { id, params, .. } => {
+    match ty.kind() {
+        TypeKind::Nominal { id, params, .. } => {
             if id.as_str() == target {
                 return true;
             }
-            let Visit::First = walk.enter(resolved.clone()) else {
+            let Visit::First = walk.enter(ty.clone()) else {
                 return false;
             };
             let reaches = nominal_reaches_definition(env, store, id, params, target, walk);
             walk.leave();
             reaches
         }
-        Type::Tuple(elements) => elements
+        TypeKind::Tuple(elements) => elements
             .iter()
             .any(|element| reaches_definition(env, store, &env.resolve(element), target, walk)),
         _ => false,
@@ -352,19 +349,12 @@ fn is_opaque_go_handle(store: &Store, ty: &Type) -> bool {
         )
 }
 
-pub(crate) fn is_interface_or_unknown(store: &Store, ty: &Type) -> bool {
-    let resolved = store.unaliased(ty).into_type();
-    resolved.is_unknown() || store.is_interface(&resolved)
-}
-
 pub(crate) fn select_equality(
     store: &Store,
     ty: &Type,
     package: &str,
     generics: &[Generic],
 ) -> EqualityRecipe {
-    let unaliased = store.unaliased(ty);
-    let peeled = unaliased.ty();
     let element = |element: Option<Type>| {
         let element = element?;
         let recipe = select_equality(store, &element, package, generics);
@@ -376,31 +366,25 @@ pub(crate) fn select_equality(
         })
     };
 
-    if unaliased.is_ref() {
+    if ty.is_ref() {
         return EqualityRecipe::Operator;
     }
-    if unaliased.is_slice() {
-        return EqualityRecipe::Slice(element(peeled.inner()));
+    if ty.is_slice() {
+        return EqualityRecipe::Slice(element(ty.inner()));
     }
-    if unaliased.is_map() {
-        let value = unaliased
+    if ty.is_map() {
+        let value = ty
             .as_compound()
             .and_then(|(_, arguments)| arguments.get(1).cloned());
         return EqualityRecipe::Map(element(value));
     }
-    if let Type::Parameter(name) = peeled {
+    if let TypeKind::Parameter(name) = ty.kind() {
         let declares_equals = generics
             .iter()
             .find(|generic| generic.name == *name)
             .and_then(Generic::resolved_bounds)
             .is_some_and(|mut bounds| {
-                bounds.any(|bound| {
-                    interface_bound_guarantees_equals(
-                        store,
-                        &store.unaliased(bound).into_type(),
-                        name,
-                    )
-                })
+                bounds.any(|bound| interface_bound_guarantees_equals(store, &bound.clone(), name))
             });
         return if declares_equals {
             EqualityRecipe::Method { owner: None }
@@ -408,8 +392,8 @@ pub(crate) fn select_equality(
             EqualityRecipe::Operator
         };
     }
-    match peeled.nominal_id() {
-        Some(id) if type_has_usable_equals(store, peeled, package) => EqualityRecipe::Method {
+    match ty.nominal_id() {
+        Some(id) if type_has_usable_equals(store, ty, package) => EqualityRecipe::Method {
             owner: Some(id.clone()),
         },
         _ => EqualityRecipe::Operator,
@@ -417,8 +401,7 @@ pub(crate) fn select_equality(
 }
 
 pub(crate) fn type_has_usable_equals(store: &Store, ty: &Type, current_package: &str) -> bool {
-    let resolved = store.unaliased(ty).into_type();
-    let Some(qualified) = resolved.get_qualified_id() else {
+    let Some(qualified) = ty.get_qualified_id() else {
         return false;
     };
     store.equality_index.usable_from(qualified, current_package)
@@ -432,10 +415,9 @@ pub(crate) fn not_equatable_reason(
     equatable_param: &dyn Fn(&str) -> bool,
     comparable_param: &dyn Fn(&str) -> bool,
 ) -> Option<&'static str> {
-    let unaliased = store.unaliased(&env.resolve(ty));
-    let resolved = unaliased.ty();
+    let resolved = &env.resolve(ty);
 
-    if let Type::Parameter(name) = resolved
+    if let TypeKind::Parameter(name) = resolved.kind()
         && equatable_param(name)
     {
         return None;
@@ -452,7 +434,7 @@ pub(crate) fn not_equatable_reason(
             .then_some("a type whose `equals` is not a method");
     };
 
-    match unaliased.as_compound() {
+    match resolved.as_compound() {
         Some((CompoundKind::Slice, args)) => not_equatable_reason(
             env,
             store,
@@ -484,7 +466,7 @@ fn map_key_not_comparable(
     key: &Type,
     comparable_param: &dyn Fn(&str) -> bool,
 ) -> bool {
-    let resolved = store.unaliased(&env.resolve(key)).into_type();
+    let resolved = env.resolve(key);
     not_comparable_reason(env, store, &resolved, &mut |parameter| {
         comparable_param(parameter)
     })
@@ -502,6 +484,6 @@ pub(crate) fn interface_bound_guarantees_equals(
             requirement.name == "equals"
                 && requirement
                     .ty
-                    .is_equals_bound_signature(param_name, |ty| store.unaliased(ty).into_type())
+                    .is_equals_bound_signature(param_name, |ty| ty.clone())
         })
 }

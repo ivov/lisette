@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·                 ╰── no zero available
  7 │ }
    ╰────
-  help: Provide an explicit value, or wrap the field type in `Option<T>`. Field `g` of type `fn () -> int` has no zero value · code: [infer.field_no_zero]
+  help: Provide an explicit value, or wrap the field type in `Option<T>`. Field `g` of type `F` has no zero value · code: [infer.field_no_zero]

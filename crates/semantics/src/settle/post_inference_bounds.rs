@@ -2,7 +2,7 @@ use std::mem;
 
 use ecow::EcoString;
 use syntax::ast::Span;
-use syntax::types::{Type, unqualified_name};
+use syntax::types::{Type, TypeKind, unqualified_name};
 
 use crate::declare::Declarer;
 use crate::infer::core::context::InferCtx;
@@ -58,8 +58,8 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
     let mut seen = rustc_hash::FxHashSet::default();
 
     for obligation in obligations {
-        let argument = store.unaliased(&obligation.argument).into_type();
-        let required = store.unaliased(&obligation.required).into_type();
+        let argument = obligation.argument.clone();
+        let required = obligation.required.clone();
         let key = (obligation.span, argument.clone(), required.clone());
         let builtin = required
             .get_qualified_id()
@@ -79,7 +79,7 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
         {
             continue;
         }
-        if let Type::Parameter(parameter) = &argument {
+        if let TypeKind::Parameter(parameter) = argument.kind() {
             check_parameter_bound(state, store, &obligation, parameter, &required);
             continue;
         }
@@ -150,7 +150,7 @@ fn check_parameter_bound(
         .find(|(name, _)| name == parameter)
         .map_or(&[][..], |(_, bounds)| bounds.as_slice());
     if !available.iter().any(Type::contains_error) && !bound_implied(store, available, required) {
-        let required_name = bound_display_name(store, required);
+        let required_name = bound_display_name(required);
         state.sink.push(match &obligation.origin {
             GenericBoundOrigin::Written { name, .. } => {
                 diagnostics::infer::missing_transitive_bound(
@@ -204,12 +204,12 @@ fn written_type_argument_bounds(
             {
                 continue;
             }
-            let argument = store.unaliased(&applied.argument).into_type();
+            let argument = applied.argument.clone();
             if argument.contains_error() || argument.has_unbound_variables() {
                 continue;
             }
-            let span = match &argument {
-                Type::Parameter(name) => position
+            let span = match argument.kind() {
+                TypeKind::Parameter(name) => position
                     .parameter_spans
                     .iter()
                     .find(|(parameter, _)| parameter == name)

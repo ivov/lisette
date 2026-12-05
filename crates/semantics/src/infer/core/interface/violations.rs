@@ -14,7 +14,9 @@ use syntax::program::{
     CheckedMethod, DefinitionBody, GoHint, InterfaceRequirement, Methods, is_go_import,
     supplying_requirement,
 };
-use syntax::types::{Symbol, Type, method_receiver_substitution, substitute, unqualified_name};
+use syntax::types::{
+    Symbol, Type, TypeKind, method_receiver_substitution, substitute, unqualified_name,
+};
 
 pub(super) fn blocked_by_type_parameter_permission(violations: &[InterfaceViolation]) -> bool {
     let mut methods = violations
@@ -86,7 +88,7 @@ impl InferCtx<'_> {
         symbol_method: &Type,
     ) -> Option<CheckedMethod> {
         let store = self.store;
-        let Type::Parameter(parameter) = resolved_receiver else {
+        let TypeKind::Parameter(parameter) = resolved_receiver.kind() else {
             return None;
         };
         let MethodSelection {
@@ -98,12 +100,7 @@ impl InferCtx<'_> {
             return None;
         };
         let bound_id = bound.get_qualified_id()?;
-        let bounds: Vec<Type> = self
-            .scopes
-            .bounds_on_param(parameter)
-            .iter()
-            .map(|bound| store.unaliased(bound).into_type())
-            .collect();
+        let bounds: Vec<Type> = self.scopes.bounds_on_param(parameter).to_vec();
         let selected_requirement =
             supplying_requirement(&bounds, impl_method_name, Some(requirement), |id| {
                 store.get_definition(id)
@@ -118,7 +115,7 @@ impl InferCtx<'_> {
                 .unwrap_forall()
                 .get_function_params()
                 .and_then(|parameters| parameters.first())
-                .is_some_and(|receiver| store.unaliased(&receiver.ty).is_ref()),
+                .is_some_and(|receiver| receiver.ty.is_ref()),
             signature: symbol_method.clone(),
             declared_signature: symbol_method.clone(),
             instantiated_declared_signature: symbol_method.unwrap_forall().clone(),
@@ -135,8 +132,8 @@ impl InferCtx<'_> {
         let store = self.store;
         let ty = check.receiver;
         let resolved_receiver = self.conformance_receiver(ty);
-        let receiver_id = match &resolved_receiver {
-            Type::Nominal { id, .. } => Some(id.clone()),
+        let receiver_id = match resolved_receiver.kind() {
+            TypeKind::Nominal { id, .. } => Some(id.clone()),
             _ => None,
         };
         let receiver_generics = self.receiver_generic_names(receiver_id.as_ref());
@@ -282,7 +279,7 @@ impl InferCtx<'_> {
                 symbol_method,
             ) {
                 check.methods.push(checked);
-            } else if !matches!(resolved_receiver, Type::Parameter(_)) {
+            } else if !matches!(resolved_receiver.kind(), TypeKind::Parameter(_)) {
                 check.push_violation(
                     interface_qualified_id,
                     requirement.parent_of.as_ref(),
@@ -350,7 +347,7 @@ impl InferCtx<'_> {
                 .unwrap_forall()
                 .get_function_params()
                 .and_then(|parameters| parameters.first())
-                .is_some_and(|receiver| store.unaliased(&receiver.ty).is_ref()),
+                .is_some_and(|receiver| receiver.ty.is_ref()),
             signature: symbol_method.clone(),
             declared_signature,
             instantiated_declared_signature,

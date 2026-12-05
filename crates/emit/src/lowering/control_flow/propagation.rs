@@ -754,19 +754,19 @@ impl PlannerQueries<'_, '_> {
     }
 
     fn forwarded_error_call<'a>(&self, inner: &'a Expression) -> Option<CallSite<'a>> {
-        if !self
-            .facts
-            .is_prelude_error(self.return_fallible()?.err_ty()?)
-        {
+        if !(self.return_fallible()?.err_ty()?).is_prelude_error() {
             return None;
         }
         let lowered = self.lowered_call(inner)?;
         if lowered.shape != LoweredReturnAbi::BareError
             || lowered.wraps_error()
             || lowered.changes_layout()
-            || !self
-                .facts
-                .is_prelude_error(&self.facts.err_payload(&lowered.site.expression.get_type()))
+            || !lowered
+                .site
+                .expression
+                .get_type()
+                .err_type()
+                .is_prelude_error()
         {
             return None;
         }
@@ -775,10 +775,8 @@ impl PlannerQueries<'_, '_> {
 
     fn forwarded_tagged_result<'a>(&self, inner: &'a Expression) -> Option<&'a Expression> {
         let return_ty = self.scope.current_return_ctx().ty()?.clone();
-        (self.facts.is_result(&return_ty)
-            && self
-                .facts
-                .resolves_to_unit(&self.facts.ok_payload(&return_ty))
+        (return_ty.is_result()
+            && return_ty.ok_type().is_unit()
             && self.facts.checked(inner).forwards_failure())
         .then_some(inner)
     }

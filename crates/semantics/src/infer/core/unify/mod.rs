@@ -1,10 +1,10 @@
 use crate::task::EnvResolve;
 use crate::types::relate;
-use Type::{Function, Nominal};
+use TypeKind::{Function, Nominal};
 use syntax::ast::Span;
 use syntax::constant::ConstantSource;
 use syntax::program::is_go_import;
-use syntax::types::{Bound, ErrorReported, Type};
+use syntax::types::{Bound, ErrorReported, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 
@@ -47,8 +47,12 @@ impl InferCtx<'_> {
         let mut open = Vec::new();
         ty.resolve_in(&self.env).collect_variables(&mut open);
         for id in open {
-            if let Type::Var { .. } = self.env.shallow_resolve(&Type::Var { id, hint: None }) {
-                self.env.bind(id, Type::Error(reported));
+            if let TypeKind::Var { .. } = self
+                .env
+                .shallow_resolve(&Type::from(TypeKind::Var { id, hint: None }))
+                .into_kind()
+            {
+                self.env.bind(id, Type::error(reported));
             }
         }
     }
@@ -75,27 +79,31 @@ impl InferCtx<'_> {
         actual_ty: &Type,
         span: &Span,
     ) -> Result<(), UnifyError> {
-        let store = self.store;
         let r1 = self.env.shallow_resolve(expected_ty);
         let r2 = self.env.shallow_resolve(actual_ty);
-        let r1_unknown = self.unknown_writability(&r1);
-        let r2_unknown = self.unknown_writability(&r2);
+        let r1_unknown = r1.is_unknown().then(|| r1.is_writable());
+        let r2_unknown = r2.is_unknown().then(|| r2.is_writable());
 
-        match (&r1, &r2) {
+        match (r1.kind(), r2.kind()) {
             _ if r1.is_ignored() || r2.is_ignored() || r1.is_uninferred() || r2.is_uninferred() => {
                 Ok(())
             }
             _ if r1.is_receiver_placeholder() || r2.is_receiver_placeholder() => Ok(()),
             _ if self.should_unify_refs(&r1, &r2) => self.unify_refs(&r1, &r2, span),
 
-            (Type::Var { id: i1, .. }, Type::Var { id: i2, .. }) if i1 == i2 => Ok(()),
+            (TypeKind::Var { id: i1, .. }, TypeKind::Var { id: i2, .. }) if i1 == i2 => Ok(()),
 
             _ if r1_unknown.is_some() && r2_unknown.is_some() => {
                 self.check_writability(r1_unknown == Some(true), r2_unknown == Some(true))?;
                 Ok(())
             }
 
-            (Type::Var { id, .. }, other) | (other, Type::Var { id, .. }) => {
+            (TypeKind::Var { id, .. }, _) | (_, TypeKind::Var { id, .. }) => {
+                let other = if let TypeKind::Var { .. } = r1.kind() {
+                    &r2
+                } else {
+                    &r1
+                };
                 if self.env.occurs(*id, other) {
                     return Err(UnifyError::InfiniteType);
                 }
@@ -108,8 +116,8 @@ impl InferCtx<'_> {
             }
             _ if r1_unknown.is_some() => {
                 if r1_unknown == Some(true)
-                    && !matches!(r2, Type::Never | Type::Error(_))
-                    && !store.unaliased(&r2).into_type().is_writable()
+                    && !matches!(r2.kind(), TypeKind::Never | TypeKind::Error(_))
+                    && !r2.clone().is_writable()
                 {
                     Err(UnifyError::WritabilityMismatch)
                 } else {
@@ -118,14 +126,14 @@ impl InferCtx<'_> {
             }
             _ if r2_unknown.is_some() => Err(UnifyError::TypeMismatch),
 
-            _ if matches!(r2, Type::Never) => Ok(()),
-            _ if matches!(r1, Type::Never) => Err(UnifyError::TypeMismatch),
+            _ if matches!(r2.kind(), TypeKind::Never) => Ok(()),
+            _ if matches!(r1.kind(), TypeKind::Never) => Err(UnifyError::TypeMismatch),
 
-            (Type::Error(reported), _) => {
+            (TypeKind::Error(reported), _) => {
                 self.collapse_vars_to_error(&r2, *reported);
                 Ok(())
             }
-            (_, Type::Error(reported)) => {
+            (_, TypeKind::Error(reported)) => {
                 self.collapse_vars_to_error(&r1, *reported);
                 Ok(())
             }
@@ -141,29 +149,31 @@ impl InferCtx<'_> {
         span: &Span,
     ) -> Result<(), UnifyError> {
         let store = self.store;
-        match (r1, r2) {
-            (Type::Parameter(name1), Type::Parameter(name2)) if name1 == name2 => Ok(()),
+        match (r1.kind(), r2.kind()) {
+            (TypeKind::Parameter(name1), TypeKind::Parameter(name2)) if name1 == name2 => Ok(()),
 
-            (Type::ImportNamespace(m1), Type::ImportNamespace(m2)) if m1 == m2 => Ok(()),
+            (TypeKind::ImportNamespace(m1), TypeKind::ImportNamespace(m2)) if m1 == m2 => Ok(()),
 
-            (Type::Simple(_), Type::Simple(_)) if relate::identical(store, r1, r2) => Ok(()),
+            (TypeKind::Simple(_), TypeKind::Simple(_)) if relate::identical(store, r1, r2) => {
+                Ok(())
+            }
 
-            (Nominal { id, .. }, other)
-                if other.is_structural_alias_body()
+            (Nominal { id, .. }, _)
+                if r2.is_structural_alias_body()
                     && let Some(u) = store.underlying_type(r1) =>
             {
-                if self.newtype_differs_from(id, other) {
+                if self.newtype_differs_from(id, r2) {
                     Err(UnifyError::TypeMismatch)
                 } else {
                     self.try_unify(&u, r2, span)
                 }
             }
 
-            (other, Nominal { id, .. })
-                if other.is_structural_alias_body()
+            (_, Nominal { id, .. })
+                if r1.is_structural_alias_body()
                     && let Some(u) = store.underlying_type(r2) =>
             {
-                if self.newtype_differs_from(id, other) {
+                if self.newtype_differs_from(id, r1) {
                     Err(UnifyError::TypeMismatch)
                 } else {
                     self.try_unify(r1, &u, span)
@@ -171,12 +181,12 @@ impl InferCtx<'_> {
             }
 
             (
-                Type::Compound {
+                TypeKind::Compound {
                     kind: k1,
                     args: a1,
                     writable: w1,
                 },
-                Type::Compound {
+                TypeKind::Compound {
                     kind: k2,
                     args: a2,
                     writable: w2,
@@ -189,7 +199,7 @@ impl InferCtx<'_> {
 
             (Function(_), Function(_)) => self.unify_functions(r1, r2, span),
 
-            (Type::Tuple(elems1), Type::Tuple(elems2)) => {
+            (TypeKind::Tuple(elems1), TypeKind::Tuple(elems2)) => {
                 if elems1.len() != elems2.len() {
                     return Err(UnifyError::ArityMismatch);
                 }
@@ -199,11 +209,11 @@ impl InferCtx<'_> {
             }
 
             (
-                Type::Array {
+                TypeKind::Array {
                     length: length1,
                     element: element1,
                 },
-                Type::Array {
+                TypeKind::Array {
                     length: length2,
                     element: element2,
                 },
@@ -216,8 +226,8 @@ impl InferCtx<'_> {
                 self.try_unify(&element1, &element2, span)
             }
 
-            (Type::Array { element, .. }, Nominal { id, params, .. })
-            | (Nominal { id, params, .. }, Type::Array { element, .. })
+            (TypeKind::Array { element, .. }, Nominal { id, params, .. })
+            | (Nominal { id, params, .. }, TypeKind::Array { element, .. })
                 if id.as_str() == "prelude.Array" =>
             {
                 let element = element.as_ref().clone();
@@ -228,9 +238,9 @@ impl InferCtx<'_> {
             }
 
             (
-                interface_ty @ Nominal { .. },
-                actual @ (Type::Simple(_) | Type::Compound { .. } | Type::Array { .. }),
-            ) => self.try_satisfy_interface(actual, interface_ty, span),
+                Nominal { .. },
+                TypeKind::Simple(_) | TypeKind::Compound { .. } | TypeKind::Array { .. },
+            ) => self.try_satisfy_interface(r2, r1, span),
 
             (Nominal { id, .. }, Function(_))
                 if let Some(u) = store.underlying_type(r1)
@@ -276,20 +286,17 @@ impl InferCtx<'_> {
 
     fn newtype_differs_from(&self, id: &str, other: &Type) -> bool {
         self.store.is_newtype(id)
-            && (matches!(other, Type::Simple(_)) || self.is_inside_invariant_position())
+            && (matches!(other.kind(), TypeKind::Simple(_)) || self.is_inside_invariant_position())
     }
 
     fn should_unify_refs(&self, expected_ty: &Type, actual_ty: &Type) -> bool {
-        let either_is_ref =
-            self.store.unaliased(expected_ty).is_ref() || self.store.unaliased(actual_ty).is_ref();
+        let either_is_ref = expected_ty.is_ref() || actual_ty.is_ref();
         let both_concrete = !expected_ty.is_variable() && !actual_ty.is_variable();
         let neither_is_interface =
             !self.store.is_interface(expected_ty) && !self.store.is_interface(actual_ty);
         let neither_is_unknown = !expected_ty.is_unknown() && !actual_ty.is_unknown();
         let neither_is_error = !expected_ty.is_error() && !actual_ty.is_error();
         let neither_is_never = !expected_ty.is_never() && !actual_ty.is_never();
-        let neither_is_alias =
-            !self.is_transparent_alias(expected_ty) && !self.is_transparent_alias(actual_ty);
 
         either_is_ref
             && both_concrete
@@ -297,27 +304,6 @@ impl InferCtx<'_> {
             && neither_is_unknown
             && neither_is_error
             && neither_is_never
-            && neither_is_alias
-    }
-
-    fn unknown_writability(&self, ty: &Type) -> Option<bool> {
-        if ty.is_unknown() {
-            return Some(ty.is_writable());
-        }
-        if !self.is_transparent_alias(ty) {
-            return None;
-        }
-        let peeled = self.store.unaliased(ty).into_type();
-        peeled.is_unknown().then(|| peeled.is_writable())
-    }
-
-    fn is_transparent_alias(&self, ty: &Type) -> bool {
-        let Nominal { id, .. } = ty else {
-            return false;
-        };
-        self.store
-            .get_definition(id)
-            .is_some_and(|definition| definition.is_transparent_type_alias())
     }
 
     fn unify_refs(
@@ -326,10 +312,7 @@ impl InferCtx<'_> {
         actual_ty: &Type,
         span: &Span,
     ) -> Result<(), UnifyError> {
-        match (
-            self.store.unaliased(expected_ty).is_ref(),
-            self.store.unaliased(actual_ty).is_ref(),
-        ) {
+        match (expected_ty.is_ref(), actual_ty.is_ref()) {
             (true, true) => {
                 let expected_writable =
                     self.check_writability(expected_ty.is_writable(), actual_ty.is_writable())?;
@@ -349,8 +332,8 @@ impl InferCtx<'_> {
 
     fn collapse_vars_to_error(&mut self, ty: &Type, reported: ErrorReported) {
         let resolved = self.env.shallow_resolve(ty);
-        if let Type::Var { id, .. } = resolved {
-            self.env.bind(id, Type::Error(reported));
+        if let TypeKind::Var { id, .. } = resolved.kind() {
+            self.env.bind(*id, Type::error(reported));
         } else {
             for child in resolved.children() {
                 self.collapse_vars_to_error(child, reported);
@@ -376,25 +359,12 @@ impl InferCtx<'_> {
                 params: params2,
                 writable: w2,
             },
-        ) = (expected_ty, actual_ty)
+        ) = (expected_ty.kind(), actual_ty.kind())
         else {
             unreachable!("unify_nominals called with non-nominal types")
         };
 
         if symbol1 != symbol2 {
-            let aliases_interface =
-                |ty: &Type| self.is_transparent_alias(ty) && store.interface_of(ty).is_some();
-            if (aliases_interface(expected_ty) || aliases_interface(actual_ty))
-                && self
-                    .try_unify(
-                        &store.unaliased(expected_ty).into_type(),
-                        &store.unaliased(actual_ty).into_type(),
-                        span,
-                    )
-                    .is_ok()
-            {
-                return Ok(());
-            }
             if store.get_interface(symbol2).is_none()
                 && !store.is_newtype(symbol1.as_str())
                 && let Some(underlying) = store.underlying_type(expected_ty)
@@ -409,17 +379,7 @@ impl InferCtx<'_> {
             {
                 return Ok(());
             }
-            let result = self.try_coerce_or_satisfy_interface(expected_ty, actual_ty, span);
-            if matches!(result, Err(UnifyError::TypeMismatch))
-                && (self.is_transparent_alias(expected_ty) || self.is_transparent_alias(actual_ty))
-            {
-                self.try_unify(
-                    &store.unaliased(expected_ty).into_type(),
-                    &store.unaliased(actual_ty).into_type(),
-                    span,
-                )?;
-            }
-            return result;
+            return self.try_coerce_or_satisfy_interface(expected_ty, actual_ty, span);
         }
 
         if params1.len() != params2.len() {
@@ -470,14 +430,10 @@ impl InferCtx<'_> {
                 ..
             },
             Nominal { id: symbol2, .. },
-        ) = (expected_ty, actual_ty)
+        ) = (expected_ty.kind(), actual_ty.kind())
         else {
             unreachable!("try_coerce_or_satisfy_interface called with non-nominal types")
         };
-
-        if relate::are_go_type_aliases(symbol1, symbol2) {
-            return Ok(());
-        }
 
         if self.is_inside_invariant_position() {
             return Err(UnifyError::TypeMismatch);
@@ -549,7 +505,7 @@ impl InferCtx<'_> {
         actual_ty: &Type,
         span: &Span,
     ) -> Result<(), UnifyError> {
-        let (Function(f1), Function(f2)) = (expected_ty, actual_ty) else {
+        let (Function(f1), Function(f2)) = (expected_ty.kind(), actual_ty.kind()) else {
             unreachable!("unify_functions called with non-Function types")
         };
 
@@ -627,7 +583,7 @@ impl InferCtx<'_> {
         site: BoundSite<'_>,
         parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
     ) {
-        let resolved_ty = self.unaliased_resolved(&bound.generic).into_type();
+        let resolved_ty = bound.generic.resolve_in(&self.env);
         if resolved_ty.is_variable() {
             match site {
                 BoundSite::Call { callee_name } => {
@@ -639,7 +595,7 @@ impl InferCtx<'_> {
             }
             return;
         }
-        let required = self.unaliased_resolved(&bound.ty).into_type();
+        let required = bound.ty.resolve_in(&self.env);
         if resolved_ty.contains_error() || required.contains_error() {
             return;
         }

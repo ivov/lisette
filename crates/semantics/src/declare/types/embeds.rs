@@ -3,14 +3,14 @@ use crate::model::store::Store;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Span, StructFields};
 use syntax::program::{Definition, DefinitionBody, Visibility, is_go_import};
-use syntax::types::{CompoundKind, Type};
+use syntax::types::{Type, TypeKind};
 
-fn is_embeddable_nominal(store: &Store, ty: &Type) -> bool {
-    matches!(ty, Type::Nominal { .. }) && !store.unaliased(ty).is_option()
+fn is_embeddable_nominal(ty: &Type) -> bool {
+    matches!(ty.kind(), TypeKind::Nominal { .. }) && !ty.is_option()
 }
 
 fn is_imported_nominal(ty: &Type) -> bool {
-    matches!(ty, Type::Nominal { id, .. } if is_go_import(id))
+    matches!(ty.kind(), TypeKind::Nominal { id, .. } if is_go_import(id))
 }
 
 fn is_faithful_imported_embed_target(store: &Store, ty: &Type) -> bool {
@@ -18,10 +18,8 @@ fn is_faithful_imported_embed_target(store: &Store, ty: &Type) -> bool {
 }
 
 fn is_faithful_imported_graph(store: &Store, ty: &Type, seen: &mut FxHashSet<String>) -> bool {
-    let target = store
-        .unaliased(&embed_promotion_target(store, ty))
-        .into_type();
-    let Type::Nominal { id, .. } = &target else {
+    let target = embed_promotion_target(ty);
+    let TypeKind::Nominal { id, .. } = target.kind() else {
         return false;
     };
     if !is_go_import(id) {
@@ -54,19 +52,19 @@ fn is_faithful_imported_graph(store: &Store, ty: &Type, seen: &mut FxHashSet<Str
     }
 }
 
-fn embed_promotion_target(store: &Store, ty: &Type) -> Type {
-    let mut target = store.unaliased(ty);
+fn embed_promotion_target(ty: &Type) -> Type {
+    let mut target = ty.clone();
     while target.is_option() || target.is_ref() {
-        let Some(inner) = target.ty().inner() else {
+        let Some(inner) = target.inner() else {
             break;
         };
-        target = store.unaliased(&inner);
+        target = inner;
     }
-    target.into_type()
+    target
 }
 
 fn is_unsupported_local_target(store: &Store, ty: &Type) -> bool {
-    let Type::Nominal { id, .. } = ty else {
+    let TypeKind::Nominal { id, .. } = ty.kind() else {
         return false;
     };
     let id = id.as_str();
@@ -90,7 +88,7 @@ fn has_selector_surface(store: &Store, ty: &Type) -> bool {
     if store.type_has_any_method(ty) {
         return true;
     }
-    let Type::Nominal { id, .. } = ty else {
+    let TypeKind::Nominal { id, .. } = ty.kind() else {
         return false;
     };
     let id = id.as_str();
@@ -101,22 +99,21 @@ fn has_selector_surface(store: &Store, ty: &Type) -> bool {
 fn is_pointer_backed_newtype(store: &Store, ty: &Type) -> bool {
     store
         .underlying_type(ty)
-        .is_some_and(|underlying| store.is_reference(&underlying))
+        .is_some_and(|underlying| underlying.is_ref())
 }
 
 pub(super) fn embed_field_visibility(store: &Store, field_ty: &Type) -> Visibility {
     let mut target = field_ty.clone();
     loop {
-        let unaliased = store.unaliased(&target);
-        if !unaliased.is_option() && !unaliased.is_ref() {
+        if !target.is_option() && !target.is_ref() {
             break;
         }
-        let Some(inner) = unaliased.ty().inner() else {
+        let Some(inner) = target.inner() else {
             break;
         };
         target = inner;
     }
-    let public = matches!(&target, Type::Nominal { id, .. }
+    let public = matches!(target.kind(), TypeKind::Nominal { id, .. }
         if store.get_definition(id.as_str()).is_some_and(|d| d.visibility.is_public()));
     if public {
         Visibility::Public
@@ -148,17 +145,12 @@ impl Declarer<'_> {
 
     fn check_embed_target(&mut self, store: &Store, ty: &Type, span: Span) {
         let display = ty.to_string();
-        let unaliased = store.unaliased(ty);
-        let resolved_is_option = unaliased.is_option();
-        let resolved_is_ref = unaliased.is_ref();
-        let resolved = unaliased.into_type();
-
-        if resolved_is_option {
+        if ty.is_option() {
             self.sink.push(diagnostics::embed::option_target(span));
             return;
         }
 
-        let promotion_target = embed_promotion_target(store, &resolved);
+        let promotion_target = embed_promotion_target(ty);
         if is_imported_nominal(&promotion_target)
             && !is_faithful_imported_embed_target(store, &promotion_target)
         {
@@ -167,23 +159,14 @@ impl Declarer<'_> {
             return;
         }
 
-        if resolved_is_ref {
-            match resolved
-                .inner()
-                .map(|inner| store.unaliased(&inner).into_type())
-            {
-                Some(inner) if store.unaliased(&inner).is_ref() => {
+        if ty.is_ref() {
+            match ty.inner() {
+                Some(inner) if inner.is_ref() => {
                     self.sink
                         .push(diagnostics::embed::nested_ref(&display, span));
                 }
                 Some(inner) if store.is_interface(&inner) => {
-                    if !matches!(
-                        ty,
-                        Type::Compound {
-                            kind: CompoundKind::Ref,
-                            ..
-                        }
-                    ) {
+                    if ty.spelling().is_some() {
                         self.sink
                             .push(diagnostics::embed::pointer_to_interface(&display, span));
                     }
@@ -197,8 +180,7 @@ impl Declarer<'_> {
                         .push(diagnostics::embed::defined_type(&display, span));
                 }
                 Some(inner)
-                    if is_embeddable_nominal(store, &inner)
-                        && has_selector_surface(store, &inner) => {}
+                    if is_embeddable_nominal(&inner) && has_selector_surface(store, &inner) => {}
                 _ => self
                     .sink
                     .push(diagnostics::embed::no_surface(&display, span)),
@@ -206,19 +188,19 @@ impl Declarer<'_> {
             return;
         }
 
-        if is_pointer_backed_newtype(store, &resolved) {
+        if is_pointer_backed_newtype(store, ty) {
             self.sink
                 .push(diagnostics::embed::pointer_backed_newtype(&display, span));
             return;
         }
 
-        if is_unsupported_local_target(store, &resolved) {
+        if is_unsupported_local_target(store, ty) {
             self.sink
                 .push(diagnostics::embed::defined_type(&display, span));
             return;
         }
 
-        if !is_embeddable_nominal(store, &resolved) || !has_selector_surface(store, &resolved) {
+        if !is_embeddable_nominal(ty) || !has_selector_surface(store, ty) {
             self.sink
                 .push(diagnostics::embed::no_surface(&display, span));
         }

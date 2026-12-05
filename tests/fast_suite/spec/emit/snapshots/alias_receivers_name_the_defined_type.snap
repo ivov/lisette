@@ -1,0 +1,52 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:fmt"
+  
+  struct Point { x: int }
+  
+  type PointAlias = Point
+  type PointRef = Ref<Point>
+  
+  impl Point {
+    fn by_value(self: PointAlias) -> int { self.x }
+    fn by_ref_of_alias(self: Ref<PointAlias>) -> int { self.x }
+    fn by_alias_of_ref(self: PointRef) -> int { self.x }
+  }
+  
+  fn main() {
+    let p = Point { x: 1 }
+    let r = &p
+    fmt.Println(p.by_value(), r.by_ref_of_alias(), r.by_alias_of_ref())
+  }
+---
+package main
+
+import "fmt"
+
+type Point struct {
+	x int
+}
+
+type PointAlias = Point
+
+type PointRef = *Point
+
+func (p Point) byValue() int {
+	return p.x
+}
+
+func (p *Point) byRefOfAlias() int {
+	return p.x
+}
+
+func (p *Point) byAliasOfRef() int {
+	return p.x
+}
+
+func main() {
+	p := Point{x: 1}
+	r := &p
+	fmt.Println(p.byValue(), r.byRefOfAlias(), r.byAliasOfRef())
+}

@@ -3,7 +3,7 @@ use crate::infer::core::interface::ConformanceSite;
 use crate::model::store::Store;
 use syntax::ast::Span;
 use syntax::program::{GoInteropContract, is_go_import};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 pub(super) enum SignatureMatch {
     Matched,
@@ -22,7 +22,9 @@ fn impl_with_lifted_nullable_return(
         return None;
     }
 
-    let (Type::Function(iface_f), Type::Function(impl_f)) = (interface_method, impl_method) else {
+    let (TypeKind::Function(iface_f), TypeKind::Function(impl_f)) =
+        (interface_method.kind(), impl_method.kind())
+    else {
         return None;
     };
     let iface_ret = &iface_f.return_type;
@@ -57,9 +59,9 @@ pub(super) fn permission_gap_only_at_type_parameters(
 }
 
 fn erase_at_parameters(declared: &Type, ty: &Type) -> Option<Type> {
-    match (declared, ty) {
-        (Type::Parameter(_), _) => Some(without_function_bounds(&ty.without_permissions())),
-        (Type::Function(declared), Type::Function(f)) => {
+    match (declared.kind(), ty.kind()) {
+        (TypeKind::Parameter(_), _) => Some(without_function_bounds(&ty.without_permissions())),
+        (TypeKind::Function(declared), TypeKind::Function(f)) => {
             if declared.params.len() != f.params.len() {
                 return None;
             }
@@ -75,8 +77,8 @@ fn erase_at_parameters(declared: &Type, ty: &Type) -> Option<Type> {
             Some(f.rebuild(params, Vec::new(), Box::new(return_type)))
         }
         (
-            Type::Compound { args: declared, .. },
-            Type::Compound {
+            TypeKind::Compound { args: declared, .. },
+            TypeKind::Compound {
                 kind,
                 args,
                 writable,
@@ -87,17 +89,20 @@ fn erase_at_parameters(declared: &Type, ty: &Type) -> Option<Type> {
                 .zip(args)
                 .map(|(declared, arg)| erase_at_parameters(declared, arg))
                 .collect::<Option<Vec<_>>>()?;
-            Some(Type::Compound {
-                kind: *kind,
-                args: args.into(),
-                writable: *writable,
-            })
+            Some(
+                TypeKind::Compound {
+                    kind: *kind,
+                    args: args.into(),
+                    writable: *writable,
+                }
+                .into(),
+            )
         }
         (
-            Type::Nominal {
+            TypeKind::Nominal {
                 params: declared, ..
             },
-            Type::Nominal {
+            TypeKind::Nominal {
                 id,
                 params,
                 writable,
@@ -108,35 +113,43 @@ fn erase_at_parameters(declared: &Type, ty: &Type) -> Option<Type> {
                 .zip(params)
                 .map(|(declared, param)| erase_at_parameters(declared, param))
                 .collect::<Option<Vec<_>>>()?;
-            Some(Type::Nominal {
-                id: id.clone(),
-                params: params.into(),
-                writable: *writable,
-            })
+            Some(
+                TypeKind::Nominal {
+                    id: id.clone(),
+                    params: params.into(),
+                    writable: *writable,
+                }
+                .into(),
+            )
         }
-        (Type::Tuple(declared), Type::Tuple(elements)) if declared.len() == elements.len() => {
+        (TypeKind::Tuple(declared), TypeKind::Tuple(elements))
+            if declared.len() == elements.len() =>
+        {
             let elements = declared
                 .iter()
                 .zip(elements)
                 .map(|(declared, element)| erase_at_parameters(declared, element))
                 .collect::<Option<Vec<_>>>()?;
-            Some(Type::Tuple(elements))
+            Some(Type::tuple(elements))
         }
         (
-            Type::Array {
+            TypeKind::Array {
                 element: declared, ..
             },
-            Type::Array { length, element },
-        ) => Some(Type::Array {
-            length: *length,
-            element: Box::new(erase_at_parameters(declared, element)?),
-        }),
+            TypeKind::Array { length, element },
+        ) => Some(
+            TypeKind::Array {
+                length: *length,
+                element: Box::new(erase_at_parameters(declared, element)?),
+            }
+            .into(),
+        ),
         _ => Some(ty.clone()),
     }
 }
 
 fn signature_to_match(ty: &Type, clear_parameter_permissions: bool) -> Type {
-    let Type::Function(function) = ty else {
+    let TypeKind::Function(function) = ty.kind() else {
         return ty.clone();
     };
     let parameters = if clear_parameter_permissions {
@@ -156,13 +169,13 @@ fn signature_to_match(ty: &Type, clear_parameter_permissions: bool) -> Type {
 
 fn without_function_bounds(ty: &Type) -> Type {
     let ty = ty.map_children(without_function_bounds);
-    match ty {
-        Type::Function(function) => function.rebuild(
+    match ty.kind() {
+        TypeKind::Function(function) => function.rebuild(
             function.params.clone(),
             vec![],
             function.return_type.clone(),
         ),
-        ty => ty,
+        _ => ty,
     }
 }
 
@@ -176,13 +189,13 @@ impl InferCtx<'_> {
     ) -> SignatureMatch {
         let store = self.store;
 
-        let instantiated_method = match symbol_method {
-            Type::Forall { .. } => self.instantiate(symbol_method).0,
+        let instantiated_method = match symbol_method.kind() {
+            TypeKind::Forall { .. } => self.instantiate(symbol_method).0,
             _ => symbol_method.clone(),
         };
-        let receiver_to_pin = match symbol_method {
-            Type::Forall { .. } => match &instantiated_method {
-                Type::Function(f) => f
+        let receiver_to_pin = match symbol_method.kind() {
+            TypeKind::Forall { .. } => match instantiated_method.kind() {
+                TypeKind::Function(f) => f
                     .params
                     .first()
                     .map(|param| &param.ty)
@@ -244,8 +257,8 @@ impl InferCtx<'_> {
     }
 
     fn function_without_receiver(ty: &Type) -> Type {
-        match ty {
-            Type::Function(f) => f.without_receiver(),
+        match ty.kind() {
+            TypeKind::Function(f) => f.without_receiver(),
             _ => ty.clone(),
         }
     }

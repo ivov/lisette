@@ -4,7 +4,7 @@ use syntax::ast::{Expression, IdentifierResolution, Span};
 use syntax::program::{
     DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PREFIX, strip_prelude_prefix,
 };
-use syntax::types::{Type, unqualified_name};
+use syntax::types::{Type, TypeKind, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
 use std::ptr;
@@ -26,7 +26,7 @@ impl InferCtx<'_> {
                 id: self.fresh_expression_id(),
                 expression,
                 member,
-                ty: Type::Error(
+                ty: Type::error(
                     self.sink
                         .delay_error("a member of a failed import has no diagnostic"),
                 ),
@@ -58,7 +58,7 @@ impl InferCtx<'_> {
                     id: self.fresh_expression_id(),
                     expression,
                     member,
-                    ty: Type::Error(reported),
+                    ty: Type::error(reported),
                     span,
                     resolution: DotAccessResolution::Unresolved,
                 };
@@ -87,8 +87,8 @@ impl InferCtx<'_> {
                     diagnostics::infer::unknown_native_static(native, &member, span)
                 }
             } else {
-                let target = store.unaliased(&def.ty).into_type();
-                let type_name = if let Type::Nominal { id, .. } = &target {
+                let type_name = if let TypeKind::Nominal { id, .. } = def.ty.unwrap_forall().kind()
+                {
                     unqualified_name(id).to_string()
                 } else {
                     "the original type".to_string()
@@ -104,7 +104,7 @@ impl InferCtx<'_> {
                 id: self.fresh_expression_id(),
                 expression,
                 member,
-                ty: Type::Error(self.sink.report(diagnostic)),
+                ty: Type::error(self.sink.report(diagnostic)),
                 span,
                 resolution: DotAccessResolution::Unresolved,
             };
@@ -175,14 +175,14 @@ impl InferCtx<'_> {
         if !generics.is_empty() {
             return None;
         }
-        match store.unaliased(&definition.ty).into_type() {
-            Type::Nominal { id, params, .. }
+        match definition.ty.clone().into_kind() {
+            TypeKind::Nominal { id, params, .. }
                 if params.is_empty() && id.as_str() != qualified_root =>
             {
                 Some(id.to_string())
             }
-            Type::Simple(kind) => Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name())),
-            Type::Compound { kind, args, .. } if args.is_empty() => {
+            TypeKind::Simple(kind) => Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name())),
+            TypeKind::Compound { kind, args, .. } if args.is_empty() => {
                 Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name()))
             }
             _ => None,

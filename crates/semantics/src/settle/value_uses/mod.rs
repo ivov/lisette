@@ -13,7 +13,7 @@ use syntax::program::{
     Adaptation, CalleeName, CheckedBodiesBuilder, CheckedValueUse, ReceiverCoercion, ValueUseKey,
     is_go_import,
 };
-use syntax::types::{CompoundKind, Type};
+use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::rules::never;
@@ -72,9 +72,7 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
         checker.check_expression(item);
     }
     for (key, source, target) in failure_targets {
-        if checker.store.unaliased(&source).into_type().demoted()
-            == checker.store.unaliased(&target).into_type().demoted()
-        {
+        if source.clone().demoted() == target.clone().demoted() {
             checker.bodies.insert_forwarded_failure_id(key.expression());
         }
     }
@@ -136,8 +134,9 @@ fn record_selected_equalities(
     for obligation in obligations {
         let ty = match obligation.kind {
             EqualityUse::Collection(kind) => {
-                let ty = ctx.store.unaliased(&obligation.ty.strip_refs()).into_type();
-                if !matches!(&ty, Type::Compound { kind: actual, .. } if *actual == kind) {
+                let ty = obligation.ty.strip_refs().clone();
+                if !matches!(ty.kind(), TypeKind::Compound { kind: actual, .. } if *actual == kind)
+                {
                     continue;
                 }
                 ty
@@ -187,14 +186,15 @@ fn report_value_use_failures(
     for mismatch in mismatches {
         let expected = mismatch.slot.to_string();
         let found = mismatch.source.to_string();
-        ctx.sink.push(match (&mismatch.source, &mismatch.slot) {
-            (Type::Function(source), Type::Function(slot))
-                if source.return_type.is_never() && !slot.return_type.is_never() =>
-            {
-                diagnostics::infer::never_function_value(&expected, &found, mismatch.span)
-            }
-            _ => diagnostics::infer::no_go_conversion(&expected, &found, mismatch.span),
-        });
+        ctx.sink
+            .push(match (mismatch.source.kind(), mismatch.slot.kind()) {
+                (TypeKind::Function(source), TypeKind::Function(slot))
+                    if source.return_type.is_never() && !slot.return_type.is_never() =>
+                {
+                    diagnostics::infer::never_function_value(&expected, &found, mismatch.span)
+                }
+                _ => diagnostics::infer::no_go_conversion(&expected, &found, mismatch.span),
+            });
     }
     for (span, reason) in failures {
         ctx.sink
@@ -307,7 +307,7 @@ impl ValueUseChecker<'_> {
             {
                 self.valueless_type_arguments.push(diagnostic);
             }
-            if let Some(Type::Forall { vars, .. }) = declared
+            if let Some(TypeKind::Forall { vars, .. }) = declared.as_ref().map(Type::kind)
                 && vars
                     .iter()
                     .any(|name| checked.type_arguments.get(name).is_none())
@@ -341,26 +341,22 @@ impl ValueUseChecker<'_> {
 
     fn receiver_slot(&mut self, source: &Type, change: ReceiverCoercion, span: Span) -> Type {
         match change {
-            ReceiverCoercion::AutoAddress => Type::Compound {
+            ReceiverCoercion::AutoAddress => TypeKind::Compound {
                 kind: CompoundKind::Ref,
                 args: vec![source.clone()].into(),
                 writable: false,
-            },
-            ReceiverCoercion::AutoDeref => self
-                .store
-                .unaliased(source)
-                .into_type()
-                .inner()
-                .unwrap_or_else(|| {
-                    self.fail(span, "this receiver reads through no reference");
-                    source.clone()
-                }),
+            }
+            .into(),
+            ReceiverCoercion::AutoDeref => source.clone().inner().unwrap_or_else(|| {
+                self.fail(span, "this receiver reads through no reference");
+                source.clone()
+            }),
         }
     }
 
     fn keep_checked_use(&mut self, slot: Type, adaptation: Adaptation, expression: &Expression) {
         if matches!(expression, Expression::Lambda { .. })
-            && matches!(&slot, Type::Nominal { id, .. } if is_go_import(id))
+            && matches!(slot.kind(), TypeKind::Nominal { id, .. } if is_go_import(id))
             && self.store.resolve_to_function_type(&slot).is_some()
         {
             self.lambdas_in_go_function_slots

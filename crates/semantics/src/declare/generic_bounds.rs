@@ -1,6 +1,6 @@
 use crate::declare::Declarer;
 use syntax::ast::{Annotation, Generic, Span};
-use syntax::types::{CompoundKind, Type};
+use syntax::types::{CompoundKind, Type, TypeKind, contains_unknown};
 
 use crate::model::store::Store;
 use crate::task::EnvResolve;
@@ -43,8 +43,10 @@ impl Declarer<'_> {
             .collect();
         let parameter_spans = arguments
             .iter()
-            .filter_map(|argument| match argument {
-                Type::Parameter(name) => Some((name.clone(), self.scopes.type_param_span(name)?)),
+            .filter_map(|argument| match argument.kind() {
+                TypeKind::Parameter(name) => {
+                    Some((name.clone(), self.scopes.type_param_span(name)?))
+                }
                 _ => None,
             })
             .collect();
@@ -61,11 +63,11 @@ impl Declarer<'_> {
     }
 
     fn record_written_types_in(&mut self, store: &Store, ty: &Type, span: Span) {
-        match ty {
-            Type::Nominal { id, params, .. } if !params.is_empty() => {
+        match ty.kind() {
+            TypeKind::Nominal { id, params, .. } if !params.is_empty() => {
                 self.record_written_type_arguments(id, params, span);
             }
-            Type::Compound {
+            TypeKind::Compound {
                 kind: CompoundKind::Map,
                 args,
                 ..
@@ -87,10 +89,8 @@ impl Declarer<'_> {
     }
 
     fn convert_bound_annotation(&mut self, store: &Store, bound: &Annotation, span: &Span) -> Type {
-        let resolved = store
-            .unaliased(&self.convert_bound_to_type(store, bound, span))
-            .into_type();
-        if !self.in_typedef_file(store) && store.contains_unknown(&resolved) {
+        let resolved = self.convert_bound_to_type(store, bound, span);
+        if !self.in_typedef_file(store) && contains_unknown(&resolved) {
             self.sink
                 .push(diagnostics::infer::unknown_in_bound_position(
                     bound.get_span(),

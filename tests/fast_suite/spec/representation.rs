@@ -10,7 +10,8 @@ use syntax::program::{
     PRELUDE_PACKAGE_ID, Package, TestFunction, ValueKind, Visibility,
 };
 use syntax::types::{
-    CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeList, TypeVarId, substitute,
+    CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, TypeList, TypeVarId,
+    substitute,
 };
 
 fn walk(expression: &Expression, visit: &mut impl FnMut(&Expression)) {
@@ -44,16 +45,16 @@ fn span_merge_is_order_independent() {
 fn function_parameter_metadata_survives_type_substitution() {
     let function = Type::function(
         vec![FunctionParameter::named(
-            Type::Parameter("T".into()),
+            Type::parameter("T".into()),
             Some("value".into()),
         )],
         vec![],
-        Box::new(Type::Parameter("T".into())),
+        Box::new(Type::parameter("T".into())),
     );
     let mut substitutions = SubstitutionMap::default();
     substitutions.insert("T".into(), Type::int());
 
-    let Type::Function(substituted) = substitute(&function, &substitutions) else {
+    let TypeKind::Function(substituted) = substitute(&function, &substitutions).into_kind() else {
         panic!("expected a function type");
     };
     let [parameter] = substituted.params.as_slice() else {
@@ -300,21 +301,24 @@ fn checked_call_type_arguments_cannot_have_misaligned_types() {
 #[test]
 fn native_type_classification_uses_the_canonical_type_variant() {
     let native = Type::compound(CompoundKind::Slice, vec![Type::int()]);
-    let merely_named_like_native = Type::Nominal {
+    let merely_named_like_native: Type = TypeKind::Nominal {
         id: Symbol::from_parts("example", "Slice"),
         params: vec![Type::int()].into(),
         writable: false,
-    };
-    let noncanonical_prelude_name = Type::Nominal {
+    }
+    .into();
+    let noncanonical_prelude_name: Type = TypeKind::Nominal {
         id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Slice"),
         params: vec![Type::int()].into(),
         writable: false,
-    };
-    let merely_named_like_simple = Type::Nominal {
+    }
+    .into();
+    let merely_named_like_simple: Type = TypeKind::Nominal {
         id: Symbol::from_parts("example", "int"),
         params: TypeList::new(),
         writable: false,
-    };
+    }
+    .into();
 
     assert_eq!(
         NativeTypeKind::from_type(&native),
@@ -336,10 +340,11 @@ fn test_function_derives_its_package_and_name_from_one_symbol() {
 
 #[test]
 fn placeholder_types_are_not_reserved_type_variable_ids() {
-    let variable = Type::Var {
+    let variable: Type = TypeKind::Var {
         id: TypeVarId::new(u32::MAX),
         hint: None,
-    };
+    }
+    .into();
 
     assert!(variable.is_variable());
     assert_eq!(variable, variable.clone());
@@ -538,8 +543,11 @@ fn identity(value: UserId) -> UserId { value }
 
     for ty in [&parameter.ty, function_ty.return_type.as_ref()] {
         assert!(
-            matches!(ty, Type::Nominal { id, params, .. } if id.last_segment() == "UserId" && params.is_empty()),
-            "transparent alias identity was lost: {ty:?}"
+            *ty == Type::int()
+                && ty.spelling().is_some_and(|spelling| {
+                    spelling.alias.last_segment() == "UserId" && spelling.args.is_empty()
+                }),
+            "transparent alias spelling was lost: {ty}"
         );
     }
 }
@@ -613,14 +621,14 @@ fn writable_flag_participates_in_type_identity() {
 fn qualified_compound_demotes_beneath_a_read_only_hop() {
     let inner = Type::qualified_compound(CompoundKind::Slice, vec![Type::int()], true);
     let outer = Type::qualified_compound(CompoundKind::Slice, vec![inner.clone()], false);
-    let Type::Compound { args, writable, .. } = &outer else {
+    let TypeKind::Compound { args, writable, .. } = outer.kind() else {
         panic!("expected a compound type");
     };
     assert!(!writable);
     assert_eq!(args[0], inner.demoted());
 
     let kept = Type::qualified_compound(CompoundKind::Slice, vec![inner.clone()], true);
-    let Type::Compound { args, .. } = &kept else {
+    let TypeKind::Compound { args, .. } = kept.kind() else {
         panic!("expected a compound type");
     };
     assert_eq!(args[0], inner);
@@ -639,7 +647,7 @@ fn substitution_restores_canonical_form() {
     let map: SubstitutionMap = [("T".into(), writable_slice.clone())].into_iter().collect();
 
     let through_plain = substitute(
-        &Type::compound(CompoundKind::Slice, vec![Type::Parameter("T".into())]),
+        &Type::compound(CompoundKind::Slice, vec![Type::parameter("T".into())]),
         &map,
     );
     assert_eq!(
@@ -648,7 +656,7 @@ fn substitution_restores_canonical_form() {
     );
 
     let through_writable = substitute(
-        &Type::qualified_compound(CompoundKind::Slice, vec![Type::Parameter("T".into())], true),
+        &Type::qualified_compound(CompoundKind::Slice, vec![Type::parameter("T".into())], true),
         &map,
     );
     assert_eq!(

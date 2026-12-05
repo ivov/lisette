@@ -3,7 +3,7 @@ use std::fmt::Display;
 use std::mem;
 use syntax::ast::{Annotation, BinaryOperator, BindingKind, Span};
 use syntax::program::strip_go_prefix;
-use syntax::types::{FunctionParameter, SELF_TYPE_NAME, SimpleKind, Type};
+use syntax::types::{FunctionParameter, SELF_TYPE_NAME, SimpleKind, Type, TypeKind};
 
 pub fn internal_error(detail: &str, span: Option<&Span>) -> LisetteDiagnostic {
     let diagnostic = LisetteDiagnostic::error("Internal compiler error")
@@ -145,7 +145,7 @@ pub fn statement_as_tail(span: Span, expected: &Type) -> LisetteDiagnostic {
         .with_infer_code("statement_as_tail")
         .with_span_label(&span, "produces `()`");
 
-    if matches!(expected, Type::Function(_)) {
+    if matches!(expected.kind(), TypeKind::Function(_)) {
         return diagnostic.with_help(
             "The block must produce a function, but it ends in a statement. \
              End the block with a function, or write a closure, e.g. `|| { ... }`",
@@ -1423,7 +1423,7 @@ pub fn generics_arity_mismatch(
 ) -> LisetteDiagnostic {
     let expected: Vec<Type> = expected_generic_params
         .iter()
-        .map(|param| Type::Parameter(param.as_str().into()))
+        .map(|param| Type::parameter(param.as_str().into()))
         .collect();
 
     let expected_str = expected
@@ -1759,7 +1759,7 @@ pub fn map_read_no_zero(
                  panics on write, so this bracket read is disallowed"
             ),
         ),
-        MapReadNoZeroCause::NoZero if matches!(value_ty, Type::Parameter(_)) => (
+        MapReadNoZeroCause::NoZero if matches!(value_ty.kind(), TypeKind::Parameter(_)) => (
             "No zero value for missing key",
             format!("`{value_ty}` is not guaranteed to have a zero value"),
             format!(
@@ -3160,7 +3160,8 @@ fn count_word(count: usize) -> String {
 }
 
 fn change_sentence(method: &LabelledMethod<'_>) -> String {
-    let (Type::Function(expected), Type::Function(actual)) = (method.expected, method.actual)
+    let (TypeKind::Function(expected), TypeKind::Function(actual)) =
+        (method.expected.kind(), method.actual.kind())
     else {
         return format!("Change `{}` to `{}`", method.name, method.expected);
     };
@@ -3216,7 +3217,7 @@ fn change_sentence(method: &LabelledMethod<'_>) -> String {
 }
 
 fn declaration(name: &str, signature: &Type, receiver: Option<&str>) -> String {
-    let Type::Function(function) = signature else {
+    let TypeKind::Function(function) = signature.kind() else {
         return format!("{}: {}", name, signature);
     };
 
@@ -3775,7 +3776,7 @@ pub fn only_slices_indexable_by_range(ty: &Type, span: Span) -> LisetteDiagnosti
         .with_infer_code("range_index_not_slice")
         .with_span_label(&span, format!("expected `Slice`, found `{}`", ty));
 
-    if matches!(ty, Type::Array { .. }) {
+    if matches!(ty.kind(), TypeKind::Array { .. }) {
         diagnostic.with_help(
             "Call `.to_slice()` to copy the elements into a new slice before range indexing",
         )

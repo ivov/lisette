@@ -1,7 +1,7 @@
 use crate::task::EnvResolve;
 use syntax::ast::{Expression, FormatStringPart, Literal, Span};
 use syntax::lex::interpolation_holes;
-use syntax::types::{CompoundKind, SimpleKind, Type};
+use syntax::types::{CompoundKind, SimpleKind, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::operators::literals::{LiteralKind, literal_can_adapt_to};
@@ -38,9 +38,9 @@ impl InferCtx<'_> {
         let (kind, default_ty) = match literal {
             Literal::Boolean(_) => (LiteralKind::Boolean, Type::bool()),
             Literal::Integer { .. } => (LiteralKind::Integer, Type::int()),
-            Literal::Char(_) => (LiteralKind::Integer, Type::Simple(SimpleKind::Rune)),
-            Literal::Float { .. } => (LiteralKind::Float, Type::Simple(SimpleKind::Float64)),
-            Literal::Imaginary(_) => (LiteralKind::Imaginary, Type::Simple(SimpleKind::Complex128)),
+            Literal::Char(_) => (LiteralKind::Integer, Type::rune()),
+            Literal::Float { .. } => (LiteralKind::Float, Type::simple(SimpleKind::Float64)),
+            Literal::Imaginary(_) => (LiteralKind::Imaginary, Type::simple(SimpleKind::Complex128)),
             Literal::String { .. } => (LiteralKind::String, Type::string()),
             Literal::Slice(_) | Literal::FormatString(_) => {
                 unreachable!("infer_scalar_literal called with a slice or format string")
@@ -56,6 +56,8 @@ impl InferCtx<'_> {
             {
                 self.check_negative_magnitude_overflow(value.wrapping_neg(), &numeric, span);
             }
+            resolved
+        } else if resolved == default_ty {
             resolved
         } else {
             self.unify(expected_ty, &default_ty, &span);
@@ -80,8 +82,8 @@ impl InferCtx<'_> {
         expected_ty: &Type,
         span: Span,
     ) -> (Literal, Type) {
-        let resolved = self.unaliased_resolved(expected_ty);
-        let element_expected_ty = if let Type::Array { length, element } = resolved.ty() {
+        let resolved = expected_ty.resolve_in(&self.env);
+        let element_expected_ty = if let TypeKind::Array { length, element } = resolved.kind() {
             if elements.len() as u64 != *length {
                 self.sink
                     .push(diagnostics::infer::array_literal_length_mismatch(
@@ -93,7 +95,6 @@ impl InferCtx<'_> {
             element.as_ref().clone()
         } else if resolved.is_slice() {
             resolved
-                .ty()
                 .inner()
                 .unwrap_or_else(|| self.new_type_var_with_hint("T"))
         } else {
@@ -106,17 +107,19 @@ impl InferCtx<'_> {
                 self.with_value_context(|this| this.infer_expression(element, &element_expected_ty))
             })
             .collect();
-        let ty = if let Type::Array { length, .. } = resolved.ty() {
-            Type::Array {
+        let ty = if let TypeKind::Array { length, .. } = resolved.kind() {
+            TypeKind::Array {
                 length: *length,
                 element: Box::new(element_expected_ty),
             }
+            .into()
         } else {
             Type::qualified_compound(CompoundKind::Slice, vec![element_expected_ty], true)
         };
 
         let unified = self.unify(expected_ty, &ty, &span);
-        if !matches!(resolved.ty(), Type::Array { .. }) && new_elements.is_empty() && unified {
+        if !matches!(resolved.kind(), TypeKind::Array { .. }) && new_elements.is_empty() && unified
+        {
             let package_id = self.cursor.package_id().to_string();
             self.facts
                 .add_empty_slice_literal_obligation(EmptySliceLiteralObligation {
@@ -151,7 +154,7 @@ impl InferCtx<'_> {
 
         if is_single_expression
             && let Some(FormatStringPart::Expression(expression)) = new_parts.first()
-            && self.unaliased_resolved(&expression.get_type()).is_string()
+            && expression.get_type().resolve_in(&self.env).is_string()
         {
             self.facts
                 .add_expression_only_fstring(span, fstring_inner_needs_parens(expression));
@@ -172,7 +175,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn infer_unit(&mut self, ty: Type, span: Span, expected_ty: &Type) -> Expression {
-        if matches!(ty, Type::Error(_)) {
+        if matches!(ty.kind(), TypeKind::Error(_)) {
             self.unify(expected_ty, &ty, &span);
             return Expression::Unit {
                 id: self.fresh_expression_id(),

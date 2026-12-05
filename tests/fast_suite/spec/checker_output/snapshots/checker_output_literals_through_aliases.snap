@@ -25,16 +25,16 @@ use ValueUseKey { expression: @3:1+16, role: Value } CheckedValueUse { slot: Var
 use ValueUseKey { expression: @5:1+113, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Simple(Unit) }, adaptation: Identity, span: @5:1+113 }
 use ValueUseKey { expression: @5:11+103, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Delegated { converts: false }, span: @5:11+103 }
 use ValueUseKey { expression: @6:3+20, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @6:3+20 }
-use ValueUseKey { expression: @6:20+3, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Name"), params: [] }, adaptation: Identity, span: @6:20+3 }
+use ValueUseKey { expression: @6:20+3, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @6:20+3 }
 use ValueUseKey { expression: @7:3+21, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @7:3+21 }
-use ValueUseKey { expression: @7:20+4, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Flag"), params: [] }, adaptation: Identity, span: @7:20+4 }
+use ValueUseKey { expression: @7:20+4, role: Value } CheckedValueUse { slot: Simple(Bool), adaptation: Identity, span: @7:20+4 }
 use ValueUseKey { expression: @8:3+20, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @8:3+20 }
-use ValueUseKey { expression: @8:22+1, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Count"), params: [] }, adaptation: Identity, span: @8:22+1 }
+use ValueUseKey { expression: @8:22+1, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @8:22+1 }
 use ValueUseKey { expression: @9:3+27, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @9:3+27 }
-use ValueUseKey { expression: @9:11+19, role: Value } CheckedValueUse { slot: Tuple([Nominal { id: Symbol("test.Name"), params: [] }, Nominal { id: Symbol("test.Flag"), params: [] }, Nominal { id: Symbol("test.Count"), params: [] }]), adaptation: Identity, span: @9:11+19 }
-use ValueUseKey { expression: @9:12+4, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Name"), params: [] }, adaptation: Identity, span: @9:12+4 }
-use ValueUseKey { expression: @9:18+4, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Flag"), params: [] }, adaptation: Identity, span: @9:18+4 }
-use ValueUseKey { expression: @9:24+5, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Count"), params: [] }, adaptation: Identity, span: @9:24+5 }
+use ValueUseKey { expression: @9:11+19, role: Value } CheckedValueUse { slot: Tuple([Simple(String), Simple(Bool), Simple(Int)]), adaptation: Identity, span: @9:11+19 }
+use ValueUseKey { expression: @9:12+4, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @9:12+4 }
+use ValueUseKey { expression: @9:18+4, role: Value } CheckedValueUse { slot: Simple(Bool), adaptation: Identity, span: @9:18+4 }
+use ValueUseKey { expression: @9:24+5, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @9:24+5 }
 == bindings
 @6:7+4 name kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
 @7:7+4 flag kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None

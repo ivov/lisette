@@ -4,7 +4,7 @@ use crate::task::EnvResolve;
 use syntax::EcoString;
 use syntax::ast::{BindingId, DeadCodeCause, Expression, IdentifierResolution, Span};
 use syntax::program::{MethodName, ValueUseKey};
-use syntax::types::{CompoundKind, Symbol, Type};
+use syntax::types::{CompoundKind, Symbol, Type, TypeKind};
 
 use crate::infer::core::context::{InferCtx, UseContext};
 use crate::infer::core::position::{Position, is_statement_only};
@@ -46,7 +46,7 @@ impl InferCtx<'_> {
     ) -> Expression {
         if items.is_empty() {
             let unit_ty = Type::unit();
-            let resolved = self.unaliased_resolved(expected_ty);
+            let resolved = expected_ty.resolve_in(&self.env);
             if let Some((CompoundKind::Map, args)) = resolved.as_compound()
                 && args.len() == 2
             {
@@ -181,7 +181,7 @@ impl InferCtx<'_> {
                     self.report_name_not_found(&value, span, expected_ty)
                 };
 
-                Type::Error(reported)
+                Type::error(reported)
             }
         };
 
@@ -250,8 +250,8 @@ impl InferCtx<'_> {
         span: Span,
         expected_ty: &Type,
     ) -> Expression {
-        let expected_elements: Vec<Type> = match expected_ty.resolve_in(&self.env) {
-            Type::Tuple(elems) if elems.len() == elements.len() => elems,
+        let expected_elements: Vec<Type> = match expected_ty.resolve_in(&self.env).into_kind() {
+            TypeKind::Tuple(elems) if elems.len() == elements.len() => elems,
             _ => elements.iter().map(|_| self.new_type_var()).collect(),
         };
 
@@ -266,14 +266,14 @@ impl InferCtx<'_> {
         for (element, expected) in inferred_elements.iter().zip(expected_elements.iter()) {
             self.facts
                 .set_value_use_mode(ValueUseKey::value(element), ValueUseMode::AsSource);
-            if self.store.demotion_changes(&expected.resolve_in(&self.env)) {
+            if expected.resolve_in(&self.env).demotion_changes() {
                 self.mark_place_root_mutated(element);
             }
         }
 
         let element_types: Vec<Type> = inferred_elements.iter().map(|e| e.get_type()).collect();
 
-        let tuple_ty = Type::Tuple(element_types);
+        let tuple_ty = Type::tuple(element_types);
 
         self.unify(expected_ty, &tuple_ty, &span);
 
@@ -290,10 +290,7 @@ impl InferCtx<'_> {
             let expected = check.expected_ty.resolve_in(&self.env);
             if expected.is_variable() {
                 self.unify(&check.expected_ty, &Type::unit(), &check.span);
-            } else if !self.store.unaliased(&expected).is_unit()
-                && !expected.is_ignored()
-                && !expected.is_error()
-            {
+            } else if !expected.is_unit() && !expected.is_ignored() && !expected.is_error() {
                 let reported = self
                     .sink
                     .report(diagnostics::infer::statement_as_tail(check.span, &expected));
@@ -327,7 +324,7 @@ impl InferCtx<'_> {
             {
                 let item_span = item.get_span();
                 let expected = self.env.resolve(last_item_expected_ty);
-                if matches!(expected, Type::Var { .. }) {
+                if matches!(expected.kind(), TypeKind::Var { .. }) {
                     self.file_obligations
                         .obligations_mut()
                         .statement_tails
@@ -335,7 +332,7 @@ impl InferCtx<'_> {
                             expected_ty: last_item_expected_ty.clone(),
                             span: item_span,
                         });
-                } else if !self.store.unaliased(&expected).is_unit() && !expected.is_error() {
+                } else if !expected.is_unit() && !expected.is_error() {
                     let reported = self
                         .sink
                         .report(diagnostics::infer::statement_as_tail(item_span, &expected));

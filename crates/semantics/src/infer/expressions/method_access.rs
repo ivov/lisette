@@ -8,7 +8,8 @@ use syntax::program::{
     MethodName, PRELUDE_PACKAGE_ID, ReceiverCoercion, interface_requirements, method_lookup_key,
 };
 use syntax::types::{
-    FunctionParameter, SubstitutionMap, Symbol, Type, substitute, unqualified_name,
+    FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, parameter_grants_write, substitute,
+    unqualified_name,
 };
 
 use crate::infer::core::context::InferCtx;
@@ -21,8 +22,8 @@ impl InferCtx<'_> {
     pub(super) fn as_instance_method(&mut self, arguments: &DotAccess) -> Option<Expression> {
         let store = self.store;
 
-        let (selected, is_exported, resolved_definition) = if let Type::Array { .. } =
-            &arguments.deref_ty
+        let (selected, is_exported, resolved_definition) = if let TypeKind::Array { .. } =
+            arguments.deref_ty.kind()
         {
             let selected =
                 self.method_of_type(store, &arguments.deref_ty, arguments.member_name)?;
@@ -33,10 +34,7 @@ impl InferCtx<'_> {
             }
             (selected, true, resolved_definition)
         } else {
-            if !matches!(
-                arguments.deref_ty,
-                Type::Nominal { .. } | Type::Parameter(_) | Type::Compound { .. } | Type::Simple(_)
-            ) {
+            if !can_own_instance_methods(&arguments.deref_ty) {
                 return None;
             }
 
@@ -57,14 +55,14 @@ impl InferCtx<'_> {
             );
 
             let is_exported = selected.method.visibility.is_public()
-                || matches!(arguments.deref_ty.strip_refs(), Type::Nominal { id, .. }
+                || matches!(arguments.deref_ty.strip_refs().into_kind(), TypeKind::Nominal { id, .. }
                     if self.method_is_exported(&id, arguments.member_name));
             (selected, is_exported, resolved_definition)
         };
 
         let (mut method_ty, instantiation) = self.instantiate_selected_method(&selected);
 
-        if !matches!(method_ty, Type::Function(_)) {
+        if !matches!(method_ty.kind(), TypeKind::Function(_)) {
             return None;
         }
 
@@ -78,7 +76,7 @@ impl InferCtx<'_> {
             return Some(expression);
         }
 
-        let Type::Function(ref mut f) = method_ty else {
+        let TypeKind::Function(f) = method_ty.kind_mut() else {
             unreachable!();
         };
 
@@ -87,7 +85,7 @@ impl InferCtx<'_> {
         let actual_ty = arguments.expression_ty;
 
         let receiver = receiver_ty.resolve_in(&self.env);
-        if self.store.parameter_grants_write(&receiver) {
+        if parameter_grants_write(&receiver) {
             match self.written_through_receiver_binding(&receiver, actual_ty, arguments) {
                 Some(binding_id) => self.facts.mark_written_through(binding_id),
                 None => self.mark_place_root_mutated(arguments.expression),
@@ -154,8 +152,8 @@ impl InferCtx<'_> {
         actual_ty: &Type,
         args: &DotAccess,
     ) -> Option<BindingId> {
-        if !self.store.unaliased(receiver).is_ref()
-            || !self.unaliased_resolved(actual_ty).is_ref()
+        if !receiver.is_ref()
+            || !actual_ty.resolve_in(&self.env).is_ref()
             || self.method_is_promoted(&args.deref_ty, args.member_name)
         {
             return None;
@@ -197,7 +195,7 @@ impl InferCtx<'_> {
         );
 
         let (method_ty, instantiation) = self.instantiate_selected_method(selected);
-        let Type::Function(_) = &method_ty else {
+        let TypeKind::Function(_) = method_ty.kind() else {
             return None;
         };
         let is_exported = self.method_is_exported(&member.declaring_type, args.member_name);
@@ -231,7 +229,7 @@ impl InferCtx<'_> {
             let declaring = method_key.owner.as_str();
             self.record_method_use(method_key, args.span);
 
-            if matches!(deref_ty, Type::Nominal { .. })
+            if matches!(deref_ty.kind(), TypeKind::Nominal { .. })
                 && self.is_other_lisette_package_type(declaring)
                 && store
                     .get_method(declaring, args.member_name)
@@ -251,11 +249,11 @@ impl InferCtx<'_> {
         let is_go_method = resolved_definition.as_ref().is_some_and(MethodName::is_go);
         if !self.is_callee_context()
             && !is_go_method
-            && (matches!(deref_ty, Type::Nominal { id, .. }
+            && (matches!(deref_ty.kind(), TypeKind::Nominal { id, .. }
                     if self.store.is_ufcs_method(id.as_str(), args.member_name))
-                || matches!(store.unaliased(deref_ty).into_type(), Type::Nominal { id, .. }
+                || matches!(deref_ty.clone().into_kind(), TypeKind::Nominal { id, .. }
                     if self.store.is_ufcs_method(id.as_str(), args.member_name))
-                || matches!(method_ty, Type::Forall { vars, .. }
+                || matches!(method_ty.kind(), TypeKind::Forall { vars, .. }
                     if vars.len() > self.get_receiver_generics_count(deref_ty)))
         {
             self.sink
@@ -281,13 +279,13 @@ impl InferCtx<'_> {
         method_name: &str,
     ) -> Option<MethodName> {
         let store = self.store;
-        if let Type::Parameter(_) = receiver_type {
+        if let TypeKind::Parameter(_) = receiver_type.kind() {
             let bound = self
                 .method_of_type(store, receiver_type, method_name)?
                 .bound?;
             return self.interface_method_name(&bound, method_name);
         }
-        if let Type::Nominal { id, .. } = receiver_type {
+        if let TypeKind::Nominal { id, .. } = receiver_type.kind() {
             let direct = MethodName::new(id.clone(), method_name);
             if store.get_method(id, method_name).is_some() {
                 return Some(direct);
@@ -306,10 +304,9 @@ impl InferCtx<'_> {
             }
         }
 
-        let resolved = store.unaliased(receiver_type).into_type();
-        let owner = method_lookup_key(&resolved.strip_refs())?;
+        let owner = method_lookup_key(&receiver_type.strip_refs())?;
         if store.get_interface(&owner).is_some() {
-            return self.interface_method_name(&resolved.strip_refs(), method_name);
+            return self.interface_method_name(&receiver_type.strip_refs(), method_name);
         }
         let resolved_definition = MethodName::new(owner.clone(), method_name);
         store
@@ -329,7 +326,7 @@ impl InferCtx<'_> {
         if !self.is_type_level_receiver(args.expression) {
             return None;
         }
-        let Type::Function(f) = method_ty else {
+        let TypeKind::Function(f) = method_ty.kind_mut() else {
             return None;
         };
 
@@ -367,8 +364,8 @@ impl InferCtx<'_> {
     ) -> Option<ReceiverCoercion> {
         let receiver_ty = receiver_ty.resolve_in(&self.env);
         let actual_ty = actual_ty.resolve_in(&self.env);
-        let receiver_is_ref = self.store.unaliased(&receiver_ty).is_ref();
-        let actual_is_ref = self.store.unaliased(&actual_ty).is_ref();
+        let receiver_is_ref = receiver_ty.is_ref();
+        let actual_is_ref = actual_ty.is_ref();
 
         let mut coercion = None;
         let mut reported_mutation = false;
@@ -400,7 +397,7 @@ impl InferCtx<'_> {
                 }
                 if let Some(inner) = receiver_ty.inner() {
                     let inner = if reported_mutation {
-                        self.store.demoted(&inner)
+                        inner.demoted()
                     } else {
                         inner
                     };
@@ -457,9 +454,11 @@ impl InferCtx<'_> {
 
     fn get_receiver_generics_count(&self, receiver_ty: &Type) -> usize {
         let store = self.store;
-        let lookup_id: Symbol = match store.unaliased(receiver_ty).into_type() {
-            Type::Nominal { id, .. } => id,
-            Type::Compound { kind, .. } => Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name()),
+        let lookup_id: Symbol = match receiver_ty.clone().into_kind() {
+            TypeKind::Nominal { id, .. } => id,
+            TypeKind::Compound { kind, .. } => {
+                Symbol::from_parts(PRELUDE_PACKAGE_ID, kind.leaf_name())
+            }
             _ => return 0,
         };
 
@@ -473,15 +472,15 @@ impl InferCtx<'_> {
 
     pub(super) fn as_static_method(&mut self, arguments: &DotAccess) -> Option<Expression> {
         let store = self.store;
-        let owner_ty = store.unaliased(&arguments.deref_ty).into_type();
-        if let Type::Nominal { id, .. } = &owner_ty
+        let owner_ty = arguments.deref_ty.clone();
+        if let TypeKind::Nominal { id, .. } = owner_ty.kind()
             && let Some(def) = store.get_definition(id)
             && matches!(def.body, DefinitionBody::Enum { .. })
             && !self.is_type_level_receiver(arguments.expression)
         {
             return None;
         }
-        if matches!(owner_ty, Type::Array { .. }) {
+        if matches!(owner_ty.kind(), TypeKind::Array { .. }) {
             return None;
         }
         let id = method_lookup_key(&owner_ty)?;
@@ -565,4 +564,14 @@ impl InferCtx<'_> {
             },
         ))
     }
+}
+
+fn can_own_instance_methods(ty: &Type) -> bool {
+    matches!(
+        ty.kind(),
+        TypeKind::Nominal { .. }
+            | TypeKind::Parameter(_)
+            | TypeKind::Compound { .. }
+            | TypeKind::Simple(_)
+    )
 }

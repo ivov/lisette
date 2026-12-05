@@ -9,7 +9,7 @@ use syntax::program::{
     DefinitionBody, DotAccessResolution, SlotOrigin, ValueKind, go_boundary_converts_container,
     is_go_import,
 };
-use syntax::types::{CompoundKind, Type, peel_to_range_type};
+use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::store::Store;
@@ -45,14 +45,14 @@ impl InferCtx<'_> {
                 ..
             } => {
                 let base = self.access(owner);
-                let owner_ty = self.unaliased_resolved(&owner.get_type());
+                let owner_ty = owner.get_type().resolve_in(&self.env);
                 ResolvedAccess {
                     place: base
                         .place
                         .clone()
                         .map(|place| PlaceKey::Dereference(Box::new(place))),
                     root: base.root.clone(),
-                    write: Writability::through(owner_ty.ty().clone()),
+                    write: Writability::through(owner_ty.clone()),
                     through_reference: owner_ty.is_ref() || base.through_reference,
                     ..ResolvedAccess::default()
                 }
@@ -121,7 +121,7 @@ impl InferCtx<'_> {
         resolution: &DotAccessResolution,
     ) -> ResolvedAccess {
         let base = self.access(owner);
-        let owner_ty = self.unaliased_resolved(&owner.get_type());
+        let owner_ty = owner.get_type().resolve_in(&self.env);
         let declared = self.converted_go_field_type(owner, member, resolution);
         let restriction = match resolution {
             DotAccessResolution::PackageMember {
@@ -164,7 +164,7 @@ impl InferCtx<'_> {
             },
             root: base.root.clone(),
             write: if owner_ty.is_ref() {
-                Writability::through(self.innermost_ref(owner_ty.ty().clone()))
+                Writability::through(self.innermost_ref(owner_ty.clone()))
             } else {
                 base.write.clone()
             },
@@ -202,27 +202,28 @@ impl InferCtx<'_> {
         span: Span,
         operation: AccessOperation,
     ) -> ResolvedAccess {
-        let owner_ty = self.unaliased_resolved(&owner.get_type());
+        let owner_ty = owner.get_type().resolve_in(&self.env);
         let base = self.access(owner);
         let range = matches!(index.unwrap_parens(), Expression::Range { .. })
-            || peel_to_range_type(&index.get_type(), |id| self.store.get_definition(id)).is_some();
+            || index.get_type().range_type().is_some();
         let map_element = owner_ty.is_map();
-        let converted_type = base.converted_type.as_ref().and_then(|ty| {
-            match self.store.unaliased(ty).into_type() {
-                Type::Compound {
-                    kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice,
-                    args,
-                    ..
-                } => args.first().cloned(),
-                Type::Compound {
-                    kind: CompoundKind::Map,
-                    args,
-                    ..
-                } => args.get(1).cloned(),
-                Type::Array { element, .. } => Some(*element),
-                _ => None,
-            }
-        });
+        let converted_type =
+            base.converted_type
+                .as_ref()
+                .and_then(|ty| match ty.clone().into_kind() {
+                    TypeKind::Compound {
+                        kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice,
+                        args,
+                        ..
+                    } => args.first().cloned(),
+                    TypeKind::Compound {
+                        kind: CompoundKind::Map,
+                        args,
+                        ..
+                    } => args.get(1).cloned(),
+                    TypeKind::Array { element, .. } => Some(*element),
+                    _ => None,
+                });
         let access = ResolvedAccess {
             place: base.place.clone().map(|place| {
                 PlaceKey::Index(
@@ -236,11 +237,11 @@ impl InferCtx<'_> {
                     if base
                         .converted_type
                         .as_ref()
-                        .is_some_and(|ty| self.store.unaliased(ty).into_type().is_writable())
+                        .is_some_and(|ty| ty.clone().is_writable())
                     {
                         Writability::Writable { binding: None }
                     } else {
-                        Writability::through(owner_ty.ty().clone())
+                        Writability::through(owner_ty.clone())
                     }
                 }
                 _ => base.write.clone(),
@@ -256,7 +257,7 @@ impl InferCtx<'_> {
             } else {
                 base.borrow_error
             },
-            assignment_error: if matches!(owner_ty.ty(), Type::Array { .. }) {
+            assignment_error: if matches!(owner_ty.kind(), TypeKind::Array { .. }) {
                 base.borrow_error.or(base.assignment_error)
             } else {
                 None
@@ -267,7 +268,7 @@ impl InferCtx<'_> {
             map_element,
             ..ResolvedAccess::default()
         };
-        if operation != AccessOperation::Store && (map_element || owner_ty.ty().is_variable()) {
+        if operation != AccessOperation::Store && (map_element || owner_ty.is_variable()) {
             let obligation = MapReadObligation {
                 collection: owner.get_type(),
                 receiver: owner.root_identifier().unwrap_or("m").into(),
@@ -286,11 +287,11 @@ impl InferCtx<'_> {
         let mut current = ref_ty;
         loop {
             let inner = match current.inner() {
-                Some(inner) => self.unaliased_resolved(&inner),
+                Some(inner) => inner.resolve_in(&self.env),
                 None => return current,
             };
             if inner.is_ref() {
-                current = inner.into_type();
+                current = inner;
             } else {
                 return current;
             }
@@ -298,9 +299,9 @@ impl InferCtx<'_> {
     }
 
     pub(crate) fn owner_grants_write(&self, receiver_ty: &Type) -> bool {
-        let resolved = self.unaliased_resolved(receiver_ty).into_type();
-        match &resolved {
-            Type::Compound {
+        let resolved = receiver_ty.resolve_in(&self.env);
+        match resolved.kind() {
+            TypeKind::Compound {
                 kind: CompoundKind::Ref,
                 ..
             } => {
@@ -309,14 +310,14 @@ impl InferCtx<'_> {
                     return false;
                 }
                 match innermost.inner() {
-                    Some(inner) => match self.unaliased_resolved(&inner).into_type() {
-                        Type::Nominal { writable, .. } => writable,
+                    Some(inner) => match inner.resolve_in(&self.env).into_kind() {
+                        TypeKind::Nominal { writable, .. } => writable,
                         _ => true,
                     },
                     None => true,
                 }
             }
-            other => other.is_writable(),
+            _ => resolved.is_writable(),
         }
     }
 
@@ -324,7 +325,7 @@ impl InferCtx<'_> {
         if self.owner_grants_write(owner_ty) {
             declared.clone()
         } else {
-            self.store.demoted(declared)
+            declared.demoted()
         }
     }
 
@@ -343,8 +344,8 @@ impl InferCtx<'_> {
     }
 
     fn demote_converted_containers(&self, ty: &Type) -> Type {
-        match ty {
-            Type::Compound {
+        match ty.kind() {
+            TypeKind::Compound {
                 kind:
                     kind @ (CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map),
                 args: arguments,
@@ -353,7 +354,7 @@ impl InferCtx<'_> {
                 .iter()
                 .any(|argument| converts_at_go_boundary(self.store, argument)) =>
             {
-                Type::Compound {
+                TypeKind::Compound {
                     kind: *kind,
                     args: arguments
                         .iter()
@@ -361,11 +362,13 @@ impl InferCtx<'_> {
                         .collect(),
                     writable: false,
                 }
+                .into()
             }
-            Type::Array { length, element } => Type::Array {
+            TypeKind::Array { length, element } => TypeKind::Array {
                 length: *length,
                 element: Box::new(self.demote_converted_containers(element)),
-            },
+            }
+            .into(),
             _ => ty.clone(),
         }
     }
@@ -384,11 +387,7 @@ impl InferCtx<'_> {
     }
 
     pub(crate) fn owner_type(&self, owner: &Expression) -> Option<Type> {
-        Some(
-            self.store
-                .unaliased(&self.owner_value_type(owner)?.strip_refs())
-                .into_type(),
-        )
+        Some(self.owner_value_type(owner)?.strip_refs())
     }
 
     fn owner_value_type(&self, owner: &Expression) -> Option<Type> {

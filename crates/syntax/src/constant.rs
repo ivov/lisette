@@ -13,7 +13,7 @@ use crate::lex::{rune_codepoint, string_bytes};
 use crate::program::{
     Definition, DotAccessResolution, is_go_import, resolved_definition_name, strip_prelude_prefix,
 };
-use crate::types::{self, SimpleKind, Type};
+use crate::types::{self, SimpleKind, Type, TypeKind};
 
 pub const MAX_CONSTANT_SHIFT: u32 = 1074;
 
@@ -82,7 +82,7 @@ pub trait ConstantSource {
 
     fn array_length(&self, ty: &Type) -> Option<u64> {
         let lookup = |id: &str| self.definition(id);
-        types::peel_underlying(&types::receiver_shape(ty, lookup), lookup).array_len()
+        types::peel_underlying(&ty.receiver_shape(), lookup).array_len()
     }
 
     fn is_newtype(&self, qualified_name: &str) -> bool {
@@ -247,7 +247,8 @@ fn typed_as(kind: SimpleKind) -> impl Fn(Value) -> Constant {
 fn named(name: &str, ty: &Type, source: &dyn ConstantSource) -> Option<Constant> {
     let value = source.named_constant(name)?;
     let typed = if is_go_import(name) {
-        matches!(ty.unwrap_forall(), Type::Nominal { .. }) || converts_go_constant(&value, ty)
+        matches!(ty.unwrap_forall().kind(), TypeKind::Nominal { .. })
+            || converts_go_constant(&value, ty)
     } else {
         true
     };
@@ -386,7 +387,6 @@ fn zero_value(ty: &Type, source: &dyn ConstantSource) -> Option<Constant> {
     let value = match kind {
         SimpleKind::Bool => Value::Bool(false),
         SimpleKind::String => Value::String(Vec::new()),
-        SimpleKind::Rune => Value::Rune(BigInt::zero()),
         kind if kind.integer_range().is_some() => Value::Integer(BigInt::zero()),
         SimpleKind::Float32 | SimpleKind::Float64 => Value::Float(BigRational::zero()),
         SimpleKind::Complex64 | SimpleKind::Complex128 => {
@@ -682,11 +682,7 @@ pub fn represent(value: Value, kind: SimpleKind, span: Span) -> Result<Value, Co
         if integer < BigInt::from(min) || integer > BigInt::from(max) {
             return Err(overflow(Value::Integer(integer)));
         }
-        return Ok(if kind == SimpleKind::Rune {
-            Value::Rune(integer)
-        } else {
-            Value::Integer(integer)
-        });
+        return Ok(Value::Integer(integer));
     }
     let single = matches!(kind, SimpleKind::Float32 | SimpleKind::Complex64);
     match kind {

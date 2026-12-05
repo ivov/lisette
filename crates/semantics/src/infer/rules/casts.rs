@@ -5,7 +5,7 @@ use syntax::ast::{
     UnaryOperator, Visibility,
 };
 use syntax::program::DefinitionBody;
-use syntax::types::{self, CompoundKind, SimpleKind, SubstitutionMap, Type};
+use syntax::types::{self, CompoundKind, SimpleKind, SubstitutionMap, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::store::Store;
@@ -51,8 +51,8 @@ impl InferCtx<'_> {
             return;
         }
 
-        let peeled_target = store.unaliased(&target_ty).into_type();
-        if let Type::Nominal { id, .. } = &peeled_target
+        let peeled_target = target_ty.clone();
+        if let TypeKind::Nominal { id, .. } = peeled_target.kind()
             && store.get_interface(id).is_some()
         {
             let _ = self.check_conformance(&raw_source_resolved, &peeled_target, &span);
@@ -63,7 +63,10 @@ impl InferCtx<'_> {
             || has_underlying_complex(store, &target_ty)
         {
             InvalidCastKind::Complex
-        } else if store.has_underlying_byte(&source_ty) && has_underlying_string(store, &target_ty)
+        } else if store
+            .underlying_numeric_type(&source_ty)
+            .is_some_and(|ty| ty.is_simple(SimpleKind::Uint8))
+            && has_underlying_string(store, &target_ty)
         {
             InvalidCastKind::ByteToString
         } else {
@@ -79,7 +82,7 @@ impl InferCtx<'_> {
 
     fn converts(&self, source: &Type, target: &Type) -> bool {
         let store = self.store;
-        if identical(store, source, target) || store.resolves_to_unknown(target) {
+        if identical(store, source, target) || target.is_unknown() {
             return true;
         }
         let source_underlying = store.peel_underlying(source);
@@ -94,11 +97,11 @@ impl InferCtx<'_> {
     }
 
     fn type_parameter_converts(&self, source: &Type, target: &Type) -> bool {
-        let type_set = |ty: &Type| match ty {
-            Type::Parameter(name)
+        let type_set = |ty: &Type| match ty.kind() {
+            TypeKind::Parameter(name)
                 if self.type_param_satisfies_bound(name, BuiltinBound::Ordered) =>
             {
-                Some(ORDERED_TYPE_SET.map(Type::Simple))
+                Some(ORDERED_TYPE_SET.map(Type::simple))
             }
             _ => None,
         };
@@ -118,7 +121,7 @@ impl InferCtx<'_> {
     ) -> bool {
         let source_ty = raw_source_ty.resolve_in(&self.env);
 
-        if source_ty == raw_target_ty.resolve_in(&self.env) {
+        if source_ty.same_spelling_as(&raw_target_ty.resolve_in(&self.env)) {
             self.sink
                 .push(diagnostics::infer::redundant_cast(&source_ty, span));
             return true;
@@ -140,7 +143,7 @@ impl InferCtx<'_> {
             return;
         }
 
-        if expected_resolved != target_resolved {
+        if !expected_resolved.same_spelling_as(&target_resolved) {
             return;
         }
 
@@ -150,8 +153,8 @@ impl InferCtx<'_> {
             Expression::Literal {
                 literal: Literal::Integer { .. },
                 ..
-            } if self.store.unaliased(&target_resolved).is_numeric()
-                && !self.store.unaliased(&target_resolved).is_rune() =>
+            } if target_resolved.is_numeric()
+                && !types::is_rune(&target_resolved, |id| self.store.get_definition(id)) =>
             {
                 self.sink
                     .push(diagnostics::infer::redundant_cast(&target_resolved, span));
@@ -159,7 +162,7 @@ impl InferCtx<'_> {
             Expression::Literal {
                 literal: Literal::Float { .. },
                 ..
-            } if self.store.unaliased(&target_resolved).is_float() => {
+            } if target_resolved.is_float() => {
                 self.sink
                     .push(diagnostics::infer::redundant_cast(&target_resolved, span));
             }
@@ -170,14 +173,14 @@ impl InferCtx<'_> {
     fn cast_keeps_writability(&self, source: &Type, target: &Type) -> bool {
         let source = self.store.peel_underlying(&source.resolve_in(&self.env));
         let target = self.store.peel_underlying(&target.resolve_in(&self.env));
-        match (&source, &target) {
+        match (source.kind(), target.kind()) {
             (
-                Type::Compound {
+                TypeKind::Compound {
                     writable: source_writable,
                     args: source_args,
                     ..
                 },
-                Type::Compound {
+                TypeKind::Compound {
                     writable: target_writable,
                     args: target_args,
                     ..
@@ -190,12 +193,12 @@ impl InferCtx<'_> {
                         .all(|(s, t)| self.cast_keeps_writability(s, t))
             }
             (
-                Type::Nominal {
+                TypeKind::Nominal {
                     writable: source_writable,
                     params: source_params,
                     ..
                 },
-                Type::Nominal {
+                TypeKind::Nominal {
                     writable: target_writable,
                     params: target_params,
                     ..
@@ -207,16 +210,16 @@ impl InferCtx<'_> {
                         .zip(target_params)
                         .all(|(s, t)| self.cast_keeps_writability(s, t))
             }
-            (Type::Tuple(source_elements), Type::Tuple(target_elements)) => source_elements
+            (TypeKind::Tuple(source_elements), TypeKind::Tuple(target_elements)) => source_elements
                 .iter()
                 .zip(target_elements)
                 .all(|(s, t)| self.cast_keeps_writability(s, t)),
             (
-                Type::Array {
+                TypeKind::Array {
                     element: source_element,
                     ..
                 },
-                Type::Array {
+                TypeKind::Array {
                     element: target_element,
                     ..
                 },
@@ -240,7 +243,7 @@ fn has_underlying_string(store: &Store, ty: &Type) -> bool {
 fn has_underlying_complex(store: &Store, ty: &Type) -> bool {
     store
         .underlying_numeric_type(ty)
-        .is_some_and(|underlying| store.unaliased(&underlying).is_complex())
+        .is_some_and(|underlying| underlying.is_complex())
 }
 
 fn numeric_conversion(store: &Store, source: &Type, target: &Type) -> bool {
@@ -257,12 +260,15 @@ fn string_conversion(store: &Store, source: &Type, target: &Type) -> bool {
     let source_is_string = has_underlying_string(store, source);
     let target_is_string = has_underlying_string(store, target);
     (target_is_string
-        && (store.has_underlying_rune(source) || store.has_byte_or_rune_slice_underlying(source)))
+        && (store
+            .underlying_numeric_type(source)
+            .is_some_and(|ty| types::is_rune(&ty, |id| store.get_definition(id)))
+            || store.has_byte_or_rune_slice_underlying(source)))
         || (source_is_string && store.has_byte_or_rune_slice_underlying(target))
 }
 
 fn pointer_bases_match(store: &Store, source: &Type, target: &Type) -> bool {
-    let base = |ty: &Type| match store.unaliased(ty).as_compound() {
+    let base = |ty: &Type| match ty.as_compound() {
         Some((CompoundKind::Ref, [base])) => Some(store.peel_underlying(base)),
         _ => None,
     };
@@ -275,25 +281,23 @@ fn pointer_bases_match(store: &Store, source: &Type, target: &Type) -> bool {
 }
 
 fn slice_to_array(store: &Store, source: &Type, target: &Type) -> bool {
-    let source = store.unaliased(source);
     let Some((CompoundKind::Slice, [element])) = source.as_compound() else {
         return false;
     };
-    let array_element = |ty: &Type| match store.unaliased(ty).into_type() {
-        Type::Array { element, .. } => Some(*element),
+    let array_element = |ty: &Type| match ty.clone().into_kind() {
+        TypeKind::Array { element, .. } => Some(*element),
         _ => None,
     };
-    let target_element =
-        array_element(target).or_else(|| match store.unaliased(target).as_compound() {
-            Some((CompoundKind::Ref, [base])) => array_element(&store.peel_underlying(base)),
-            _ => None,
-        });
+    let target_element = array_element(target).or_else(|| match target.as_compound() {
+        Some((CompoundKind::Ref, [base])) => array_element(&store.peel_underlying(base)),
+        _ => None,
+    });
     target_element.is_some_and(|target_element| identical(store, element, &target_element))
 }
 
 fn same_struct_fields(store: &Store, left: &Type, right: &Type) -> bool {
     let fields = |ty: &Type| -> Option<(&StructFields, SubstitutionMap, Option<String>)> {
-        let Type::Nominal { id, params, .. } = ty else {
+        let TypeKind::Nominal { id, params, .. } = ty.kind() else {
             return None;
         };
         let definition = store.get_definition(id)?;

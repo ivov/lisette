@@ -1,5 +1,5 @@
 use syntax::ast::Expression;
-use syntax::types::{CompoundKind, Symbol, Type};
+use syntax::types::{CompoundKind, Symbol, Type, TypeKind};
 
 use crate::model::store::Store;
 
@@ -46,7 +46,7 @@ pub(super) fn callee_allowed_lints(
     } = callee.as_ref()
     {
         let receiver_ty = receiver.get_type().strip_refs();
-        if let Type::Nominal { id, .. } = &receiver_ty
+        if let TypeKind::Nominal { id, .. } = receiver_ty.kind()
             && let Some(method) = store.get_method(id, member)
         {
             return method.allowed_lints.clone();
@@ -62,7 +62,7 @@ pub(super) fn callee_allowed_lints(
     vec![]
 }
 
-pub(super) fn is_channel_send(expression: &Expression, store: &Store) -> bool {
+pub(super) fn is_channel_send(expression: &Expression) -> bool {
     let Expression::Call {
         expression: callee,
         args,
@@ -82,10 +82,9 @@ pub(super) fn is_channel_send(expression: &Expression, store: &Store) -> bool {
     if member != "send" || args.len() != 1 {
         return false;
     }
-    let unaliased = store.unaliased(&receiver.get_type().strip_refs());
     matches!(
-        unaliased.compound_kind(),
-        Some(CompoundKind::Channel | CompoundKind::Sender)
+        receiver.get_type().strip_refs().as_compound(),
+        Some((CompoundKind::Channel | CompoundKind::Sender, _))
     )
 }
 

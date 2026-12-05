@@ -3,7 +3,7 @@ use diagnostics::infer::{ReadOnlyComponent, ReadOnlyComponentKind, WriteContext}
 use syntax::ast::{
     BindingId, Expression, Literal, Span, StructFieldDefinition, UnaryOperator, tuple_field_name,
 };
-use syntax::types::{CompoundKind, Type};
+use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::infer::core::access::Writability;
 use crate::infer::core::context::InferCtx;
@@ -30,7 +30,7 @@ impl InferCtx<'_> {
         owner_ty: &Type,
         declared: &Type,
     ) {
-        if self.owner_grants_write(owner_ty) && self.store.demotion_changes(declared) {
+        if self.owner_grants_write(owner_ty) && declared.demotion_changes() {
             self.mark_place_root_mutated(owner);
         }
     }
@@ -40,8 +40,8 @@ impl InferCtx<'_> {
         subject: &Expression,
         subject_ty: &Type,
     ) {
-        let peeled = self.store.unaliased(&subject_ty.strip_refs()).into_type();
-        if let Type::Nominal { id, .. } = &peeled
+        let peeled = subject_ty.strip_refs();
+        if let TypeKind::Nominal { id, .. } = peeled.kind()
             && self.store.nominal_declares_writable_components(id)
             && self.owner_grants_write(subject_ty)
         {
@@ -60,7 +60,7 @@ impl InferCtx<'_> {
         declared: &Type,
         initializer: &Expression,
     ) -> Type {
-        if !self.store.demotion_changes(declared) {
+        if !declared.demotion_changes() {
             return declared.clone();
         }
         if self.demoting_would_pin_qualifier(initializer)
@@ -68,7 +68,7 @@ impl InferCtx<'_> {
         {
             declared.clone()
         } else {
-            self.store.demoted(declared)
+            declared.demoted()
         }
     }
 
@@ -86,7 +86,7 @@ impl InferCtx<'_> {
         let mut withheld = vec![];
         let mut unsupplied = vec![];
         for (name, declared, value) in components {
-            if !self.store.demotion_changes(&declared) {
+            if !declared.demotion_changes() {
                 continue;
             }
             gated = true;
@@ -217,9 +217,9 @@ impl InferCtx<'_> {
             let callee_ty = this.new_type_var();
             let _ = this.with_value_context(|s| s.infer_expression(callee, &callee_ty));
             let resolved = callee_ty.resolve_in(&this.env);
-            let result_ty = match resolved.unwrap_forall() {
-                Type::Function(function) => function.return_type.as_ref().clone(),
-                value => value.clone(),
+            let result_ty = match resolved.unwrap_forall().kind() {
+                TypeKind::Function(function) => function.return_type.as_ref().clone(),
+                value => value.clone().into(),
             };
             this.contains_type_variable_or_parameter(&result_ty)
         })
@@ -227,8 +227,8 @@ impl InferCtx<'_> {
 
     fn contains_type_variable_or_parameter(&self, ty: &Type) -> bool {
         let resolved = ty.resolve_in(&self.env);
-        match &resolved {
-            Type::Var { .. } | Type::Parameter(_) => true,
+        match resolved.kind() {
+            TypeKind::Var { .. } | TypeKind::Parameter(_) => true,
             _ => resolved
                 .children()
                 .into_iter()
@@ -241,12 +241,12 @@ impl InferCtx<'_> {
         declared: &Type,
         value: &Type,
     ) -> bool {
-        let declared = self.unaliased_resolved(declared).into_type();
-        if !self.store.demotion_changes(&declared) {
+        let declared = declared.resolve_in(&self.env);
+        if !declared.demotion_changes() {
             return true;
         }
-        let value = self.unaliased_resolved(value).into_type();
-        if value.is_error() || matches!(value, Type::Never) {
+        let value = value.resolve_in(&self.env);
+        if value.is_error() || matches!(value.kind(), TypeKind::Never) {
             return true;
         }
         let pairwise = |declared: &[Type], value: &[Type]| {
@@ -257,52 +257,52 @@ impl InferCtx<'_> {
                     .all(|(d, v)| self.value_provides_declared_permissions(d, v))
         };
 
-        match (&declared, &value) {
+        match (declared.kind(), value.kind()) {
             (
-                Type::Compound {
+                TypeKind::Compound {
                     writable,
                     args: declared_args,
                     ..
                 },
-                Type::Compound {
+                TypeKind::Compound {
                     args: value_args, ..
                 },
             ) => (!writable || value.is_writable()) && pairwise(declared_args, value_args),
             (
-                Type::Nominal {
+                TypeKind::Nominal {
                     writable,
                     params: declared_params,
                     ..
                 },
-                Type::Nominal {
+                TypeKind::Nominal {
                     params: value_params,
                     ..
                 },
             ) => (!writable || value.is_writable()) && pairwise(declared_params, value_params),
-            (Type::Tuple(declared_elements), Type::Tuple(value_elements)) => {
+            (TypeKind::Tuple(declared_elements), TypeKind::Tuple(value_elements)) => {
                 pairwise(declared_elements, value_elements)
             }
             (
-                Type::Array {
+                TypeKind::Array {
                     element: declared_element,
                     ..
                 },
-                Type::Array {
+                TypeKind::Array {
                     element: value_element,
                     ..
                 },
             ) => self.value_provides_declared_permissions(declared_element, value_element),
-            (Type::Function(declared_fn), Type::Function(value_fn)) => self
+            (TypeKind::Function(declared_fn), TypeKind::Function(value_fn)) => self
                 .value_provides_declared_permissions(
                     &declared_fn.return_type,
                     &value_fn.return_type,
                 ),
             (
-                Type::Forall {
+                TypeKind::Forall {
                     body: declared_body,
                     ..
                 },
-                Type::Forall {
+                TypeKind::Forall {
                     body: value_body, ..
                 },
             ) => self.value_provides_declared_permissions(declared_body, value_body),
@@ -358,14 +358,14 @@ impl InferCtx<'_> {
                 } else {
                     member.to_string()
                 };
-                let field_ty = self.store.unaliased(&field.ty).into_type();
+                let field_ty = field.ty.clone();
                 if field_ty.is_writable() {
                     Some(WriteContext::ReadOnlyOwner {
                         owner: aliasing::render_place(owner.unwrap_parens()),
                         field: name,
                         origin: self.owner_source_callee(owner),
                     })
-                } else if matches!(&field_ty, Type::Compound { kind, .. } if kind.accepts_write_qualifier())
+                } else if matches!(field_ty.kind(), TypeKind::Compound { kind, .. } if kind.accepts_write_qualifier())
                 {
                     Some(WriteContext::Field(name))
                 } else {
@@ -405,13 +405,13 @@ impl InferCtx<'_> {
         }
         let kind = self.facts.binding(binding_id).map(|binding| binding.kind)?;
         let declared = self.scopes.binding_type(binding_id)?;
-        if kind.is_param() && !self.store.unaliased(declared).into_type().is_writable() {
+        if kind.is_param() && !declared.clone().is_writable() {
             return Some(WriteContext::Parameter(name.to_string()));
         }
         let inference = self.binding_mut_facts.get(&binding_id)?.as_let()?;
         match inference.source.as_ref()? {
             ValueSource::Place { name: source, ty } => {
-                let source_writable = self.unaliased_resolved(ty).into_type().is_writable();
+                let source_writable = ty.resolve_in(&self.env).is_writable();
                 if inference.annotated && source_writable {
                     return Some(WriteContext::ReadOnlyAnnotation(name.to_string()));
                 }
@@ -445,19 +445,14 @@ impl InferCtx<'_> {
             Expression::Reference { expression, .. } => expression.unwrap_parens(),
             other => other,
         };
-        let declared = self
-            .store
-            .unaliased(&self.accesses.get(&place.id())?.converted_type.clone()?);
-        declared
-            .ty()
-            .is_writable()
-            .then(|| WriteContext::GoFieldCopy {
-                place: aliasing::render_place(place),
-                index: match declared.as_compound() {
-                    Some((CompoundKind::Map, _)) => "k",
-                    _ => "i",
-                },
-            })
+        let declared = &self.accesses.get(&place.id())?.converted_type.clone()?;
+        declared.is_writable().then(|| WriteContext::GoFieldCopy {
+            place: aliasing::render_place(place),
+            index: match declared.as_compound() {
+                Some((CompoundKind::Map, _)) => "k",
+                _ => "i",
+            },
+        })
     }
 
     fn write_base<'e>(&self, target: &'e Expression) -> Option<&'e Expression> {
@@ -497,8 +492,8 @@ impl InferCtx<'_> {
         else {
             return None;
         };
-        let container_ty = self.unaliased_resolved(&container.get_type());
-        if !container_ty.ty().is_writable() {
+        let container_ty = container.get_type().resolve_in(&self.env);
+        if !container_ty.is_writable() {
             return None;
         }
         let Expression::DotAccess {
@@ -509,10 +504,7 @@ impl InferCtx<'_> {
         else {
             return None;
         };
-        let owner_ty = self
-            .store
-            .unaliased(&owner.get_type().resolve_in(&self.env).strip_refs())
-            .into_type();
+        let owner_ty = owner.get_type().resolve_in(&self.env).strip_refs();
         let tuple_name = member.parse::<usize>().ok().map(tuple_field_name);
         let field = self
             .store
@@ -523,7 +515,7 @@ impl InferCtx<'_> {
             (CompoundKind::Map, _) => (1, "k"),
             _ => (0, "i"),
         };
-        let Type::Compound { kind, args, .. } = &field.ty else {
+        let TypeKind::Compound { kind, args, .. } = field.ty.kind() else {
             return None;
         };
         let mut deepened = args.to_vec();
@@ -603,8 +595,8 @@ impl InferCtx<'_> {
         let receiver_needs_mut = root.as_deref() == Some("self")
             && !self
                 .lookup_type(store, "self")
-                .map(|ty| self.unaliased_resolved(&ty))
-                .is_some_and(|ty| ty.is_ref() && ty.ty().is_writable());
+                .map(|ty| ty.resolve_in(&self.env))
+                .is_some_and(|ty| ty.is_ref() && ty.is_writable());
         if receiver_needs_mut {
             self.report_disallowed_mutation("self", span, false, None);
         } else if root_binding
@@ -646,7 +638,7 @@ impl InferCtx<'_> {
         let root_type = self
             .binding_for_place(target)
             .and_then(|(binding, _)| self.scopes.binding_type(binding))
-            .map(|ty| self.store.unaliased(&ty.resolve_in(&self.env)).into_type())
+            .map(|ty| ty.resolve_in(&self.env))
             .unwrap_or_else(|| governing.clone());
         let mut layers = 0;
         let mut current = target.unwrap_parens();
@@ -702,16 +694,16 @@ impl InferCtx<'_> {
 }
 
 fn writable_layers(ty: Type, layers: usize) -> Type {
-    match ty {
-        Type::Compound { kind, args, .. } if layers > 1 && kind.accepts_write_qualifier() => {
-            let index = if kind == CompoundKind::Map { 1 } else { 0 };
+    match ty.kind() {
+        TypeKind::Compound { kind, args, .. } if layers > 1 && kind.accepts_write_qualifier() => {
+            let index = if *kind == CompoundKind::Map { 1 } else { 0 };
             let mut args = args.to_vec();
             if let Some(element) = args.get_mut(index) {
                 *element = writable_layers(element.clone(), layers - 1);
             }
-            Type::qualified_compound(kind, args, true)
+            Type::qualified_compound(*kind, args, true)
         }
-        other => other.make_writable(),
+        _ => ty.make_writable(),
     }
 }
 

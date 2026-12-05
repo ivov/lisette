@@ -4,7 +4,7 @@ use crate::model::facts::obligations::{
 use diagnostics::LocalSink;
 use rustc_hash::FxHashSet;
 use syntax::ast::Expression;
-use syntax::types::{CompoundKind, Symbol, Type, TypeVarId};
+use syntax::types::{CompoundKind, Symbol, Type, TypeKind, TypeVarId};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::store::Store;
@@ -118,7 +118,7 @@ pub(super) fn report_failed_package_obligations(
         if obligation.argument.has_unbound_variables()
             && record_new_variables(&obligation.argument, &obligation.package_id)
         {
-            let required_name = bound_display_name(store, &obligation.required);
+            let required_name = bound_display_name(&obligation.required);
             let diagnostic = match &obligation.origin {
                 GenericBoundOrigin::FunctionReference { is_call: true, .. }
                 | GenericBoundOrigin::Written { .. } => continue,
@@ -191,7 +191,7 @@ fn report_slice_makes_without_zero(
     sink: &LocalSink,
 ) {
     for obligation in slice_makes {
-        let slice_ty = store.unaliased(&obligation.ty);
+        let slice_ty = &obligation.ty;
         let Some((CompoundKind::Slice, args)) = slice_ty.as_compound() else {
             continue;
         };
@@ -211,7 +211,7 @@ fn report_slice_makes_without_zero(
             sink.push(diagnostics::infer::slice_make_no_zero(
                 &no_zero.leaf_ty.stringify(),
                 no_zero.hidden_go_state(),
-                matches!(*no_zero.leaf_ty, Type::Parameter(_)),
+                matches!(no_zero.leaf_ty.kind(), TypeKind::Parameter(_)),
                 obligation.span,
             ));
         }

@@ -4,7 +4,7 @@ use crate::infer::expressions::struct_call::{LiteralFields, LiteralTarget, Struc
 use crate::task::EnvResolve;
 use syntax::ast::{EnumFieldDefinition, Expression, StructSpread};
 use syntax::program::{AliasKind, Definition, DefinitionBody};
-use syntax::types::{SubstitutionMap, Type, unqualified_name};
+use syntax::types::{SubstitutionMap, Type, TypeKind, unqualified_name};
 
 pub(super) struct ResolvedVariant {
     fields: Vec<EnumFieldDefinition>,
@@ -33,8 +33,7 @@ impl InferCtx<'_> {
         };
         let via_alias = alias_generics.is_empty();
         let alias_ty = alias_ty.clone();
-        let underlying = store.unaliased(&alias_ty).into_type();
-        let Type::Nominal { id: enum_id, .. } = &underlying else {
+        let TypeKind::Nominal { id: enum_id, .. } = alias_ty.unwrap_forall().kind() else {
             return None;
         };
         let variant = store.variant_of(enum_id, variant_name)?;
@@ -44,17 +43,16 @@ impl InferCtx<'_> {
         let variant_fields: Vec<_> = variant.fields.iter().cloned().collect();
 
         let (instantiated_ty, mut map) = self.instantiate(&alias_ty);
-        let instantiated_target = store.unaliased(&instantiated_ty).into_type();
-        let enum_ty = match instantiated_target {
-            Type::Function(f) => (*f.return_type).clone(),
-            other => other,
+        let enum_ty = match instantiated_ty.kind() {
+            TypeKind::Function(f) => (*f.return_type).clone(),
+            _ => instantiated_ty,
         };
-        if let Type::Nominal { params, .. } = &enum_ty
+        if let TypeKind::Nominal { params, .. } = enum_ty.kind()
             && let Some(generics) = store
                 .get_definition(enum_id)
                 .and_then(|definition| definition.body.generics())
         {
-            for (generic, arg) in generics.iter().zip(params) {
+            for (generic, arg) in generics.iter().zip(params.iter()) {
                 map.insert(generic.name.clone(), arg.clone());
             }
         }
@@ -71,16 +69,16 @@ impl InferCtx<'_> {
         let ty = self.lookup_type(store, name)?;
         let (value_constructor_type, map) = self.instantiate(&ty);
 
-        let enum_ty = match value_constructor_type {
-            Type::Function(f) => (*f.return_type).clone(),
-            Type::Nominal { .. } => value_constructor_type,
+        let enum_ty = match value_constructor_type.kind() {
+            TypeKind::Function(f) => (*f.return_type).clone(),
+            TypeKind::Nominal { .. } => value_constructor_type,
             _ => return None,
         };
 
         let resolved_ty = enum_ty.resolve_in(&self.env);
         let variant_name = unqualified_name(name);
 
-        let Type::Nominal { id, .. } = &resolved_ty else {
+        let TypeKind::Nominal { id, .. } = resolved_ty.kind() else {
             return None;
         };
         let variant = store.variant_of(id, variant_name)?;
@@ -119,7 +117,7 @@ impl InferCtx<'_> {
 
         let store = self.store;
         let resolved_enum = enum_ty.resolve_in(&self.env);
-        if let Type::Nominal { id, .. } = &resolved_enum {
+        if let TypeKind::Nominal { id, .. } = resolved_enum.kind() {
             let variant_last = unqualified_name(&variant_name);
             let qualified = id.with_segment(variant_last).to_string();
             self.track_name_usage(store, &qualified, &span, span.byte_length);
@@ -166,7 +164,7 @@ impl InferCtx<'_> {
         self.mark_writable_initializer_uses(
             variant_fields
                 .iter()
-                .filter(|f| self.store.demotion_changes(&f.ty))
+                .filter(|f| f.ty.demotion_changes())
                 .map(|f| &f.name),
             &new_field_assignments,
         );
@@ -184,7 +182,7 @@ impl InferCtx<'_> {
 
         self.unify(expected_ty, &enum_ty, &span);
 
-        if let Type::Nominal { id, .. } = self.unaliased_resolved(&enum_ty).into_type() {
+        if let TypeKind::Nominal { id, .. } = enum_ty.resolve_in(&self.env).into_kind() {
             self.record_construction_obligations(&id, &enum_ty, Some(&declared_ty), span);
         }
 

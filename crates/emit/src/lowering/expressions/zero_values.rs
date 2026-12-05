@@ -19,7 +19,7 @@ use crate::target::types::go_type::GoType;
 use syntax::program::GoOptionRepresentation;
 use syntax::program::{AliasKind, DefinitionBody, FieldSelection};
 use syntax::program::{SlotOrigin, is_go_import};
-use syntax::types::{CompoundKind, SimpleKind, Symbol, Type};
+use syntax::types::{CompoundKind, SimpleKind, Symbol, Type, TypeKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::lowering) enum ZeroSpelling {
@@ -35,16 +35,18 @@ impl Planner<'_> {
                 Some(GoExpression::empty_composite(go_ty))
             }
             ValueLayout::Slice { .. } => Some(GoExpression::conversion(go_ty, GoExpression::nil())),
-            ValueLayout::Plain(simple @ Type::Simple(_)) => {
+            ValueLayout::Plain(simple) if matches!(simple.kind(), TypeKind::Simple(_)) => {
                 let inner = self.lisette_zero(simple);
                 Some(GoExpression::conversion(go_ty, inner))
             }
-            ValueLayout::Plain(nominal @ Type::Nominal { id, .. })
-                if is_go_import(id.as_str()) && {
-                    let definition = self.facts.definition(id);
-                    definition.is_newtype()
-                        || matches!(definition.body, DefinitionBody::Struct { .. })
-                } =>
+            ValueLayout::Plain(nominal)
+                if let TypeKind::Nominal { id, .. } = nominal.kind()
+                    && is_go_import(id.as_str())
+                    && {
+                        let definition = self.facts.definition(id);
+                        definition.is_newtype()
+                            || matches!(definition.body, DefinitionBody::Struct { .. })
+                    } =>
             {
                 let inner = self.lisette_zero(nominal);
                 Some(GoExpression::conversion(go_ty, inner))
@@ -72,8 +74,8 @@ impl Planner<'_> {
 
     pub(in crate::lowering) fn lisette_zero(&mut self, ty: &Type) -> GoExpression {
         let layout = self.facts.value_layout(ty, SlotOrigin::Lisette);
-        match (ty, &layout) {
-            (Type::Simple(kind), _) => match kind {
+        match (ty.kind(), &layout) {
+            (TypeKind::Simple(kind), _) => match kind {
                 SimpleKind::Bool => {
                     GoExpression::constant(GoLiteral::Bool(false), ConstantKind::Bool)
                 }
@@ -93,15 +95,15 @@ impl Planner<'_> {
                 | SimpleKind::Uint32
                 | SimpleKind::Uint64
                 | SimpleKind::Uintptr
-                | SimpleKind::Byte
                 | SimpleKind::Float32
                 | SimpleKind::Float64
                 | SimpleKind::Complex64
-                | SimpleKind::Complex128
-                | SimpleKind::Rune => GoExpression::constant(GoLiteral::Int(0), ConstantKind::Int),
+                | SimpleKind::Complex128 => {
+                    GoExpression::constant(GoLiteral::Int(0), ConstantKind::Int)
+                }
             },
             (
-                Type::Compound {
+                TypeKind::Compound {
                     kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice,
                     ..
                 },
@@ -112,7 +114,7 @@ impl Planner<'_> {
                 GoExpression::conversion(go_type, GoExpression::nil())
             }
             (
-                Type::Compound {
+                TypeKind::Compound {
                     kind: CompoundKind::Map,
                     ..
                 },
@@ -122,8 +124,8 @@ impl Planner<'_> {
                 let value = value.go_type(&self.queries());
                 GoExpression::empty_composite(GoType::map_of(&key, &value))
             }
-            (Type::Nominal { id, .. }, _) => self.lisette_zero_nominal(ty, id),
-            (Type::Tuple(slots), ValueLayout::Tuple { elements, .. }) => {
+            (TypeKind::Nominal { id, .. }, _) => self.lisette_zero_nominal(ty, id),
+            (TypeKind::Tuple(slots), ValueLayout::Tuple { elements, .. }) => {
                 let parts: Vec<GoExpression> = elements
                     .iter()
                     .map(|element| self.lisette_zero(element.logical_type()))
@@ -132,12 +134,12 @@ impl Planner<'_> {
                 GoExpression::pure_call(callee, parts)
             }
             (
-                Type::Array { .. },
+                TypeKind::Array { .. },
                 ValueLayout::Array {
                     length, element, ..
                 },
             ) => self.array_zero(*length, element.logical_type()),
-            (Type::Parameter(name), _) => {
+            (TypeKind::Parameter(name), _) => {
                 let go_name = self.names.generic_go_name(name);
                 GoExpression::new_zero(GoType::new(go_name.to_string()))
             }
@@ -288,9 +290,7 @@ impl Planner<'_> {
             | SimpleKind::Uint16
             | SimpleKind::Uint32
             | SimpleKind::Uint64
-            | SimpleKind::Uintptr
-            | SimpleKind::Byte
-            | SimpleKind::Rune => constant(GoLiteral::Int(0), ConstantKind::Int),
+            | SimpleKind::Uintptr => constant(GoLiteral::Int(0), ConstantKind::Int),
             SimpleKind::Float32 | SimpleKind::Float64 => {
                 constant(GoLiteral::Token("0.0".to_string()), ConstantKind::Float)
             }
@@ -311,7 +311,19 @@ impl Planner<'_> {
         let go_ty = layout.go_type(&self.queries());
 
         match layout {
-            ValueLayout::Plain(Type::Simple(kind)) => self.go_simple_zero(*kind, go_ty),
+            ValueLayout::Plain(plain) if let TypeKind::Simple(kind) = plain.kind() => {
+                self.go_simple_zero(*kind, go_ty)
+            }
+            ValueLayout::Named {
+                underlying,
+                go_alias: true,
+                ..
+            } if let ValueLayout::Plain(plain) = underlying.as_ref()
+                && let TypeKind::Simple(kind) = plain.kind()
+                && *kind != SimpleKind::Unit =>
+            {
+                self.go_simple_zero(*kind, go_ty)
+            }
             ValueLayout::Array { .. }
             | ValueLayout::Tuple { .. }
             | ValueLayout::Option {
@@ -323,20 +335,27 @@ impl Planner<'_> {
             | ValueLayout::Map { .. }
             | ValueLayout::Function { .. }
             | ValueLayout::Reference { .. }
-            | ValueLayout::Option { .. }
-            | ValueLayout::Plain(Type::Compound {
-                kind:
-                    CompoundKind::Ref
-                    | CompoundKind::Channel
-                    | CompoundKind::Sender
-                    | CompoundKind::Receiver,
-                ..
-            }) => GoExpression::nil(),
-            ValueLayout::Plain(Type::Nominal { id, .. })
+            | ValueLayout::Option { .. } => GoExpression::nil(),
+            ValueLayout::Plain(plain)
                 if matches!(
-                    self.facts.definition(id).body,
-                    DefinitionBody::Struct { .. } | DefinitionBody::Enum { .. }
+                    plain.kind(),
+                    TypeKind::Compound {
+                        kind: CompoundKind::Ref
+                            | CompoundKind::Channel
+                            | CompoundKind::Sender
+                            | CompoundKind::Receiver,
+                        ..
+                    }
                 ) =>
+            {
+                GoExpression::nil()
+            }
+            ValueLayout::Plain(plain)
+                if let TypeKind::Nominal { id, .. } = plain.kind()
+                    && matches!(
+                        self.facts.definition(id).body,
+                        DefinitionBody::Struct { .. } | DefinitionBody::Enum { .. }
+                    ) =>
             {
                 GoExpression::empty_composite(go_ty)
             }

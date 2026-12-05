@@ -1,6 +1,5 @@
 use super::helpers::{expressions_equivalent, is_repeatable};
 use crate::inspect::walk::FileVisitState;
-use crate::model::store::Store;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::SimpleKind;
 
@@ -26,7 +25,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    let Some(width) = unsigned_width(state.store, left_shift.value) else {
+    let Some(width) = unsigned_width(left_shift.value) else {
         return;
     };
 
@@ -78,9 +77,9 @@ fn as_shift(expression: &Expression) -> Option<Shift<'_>> {
     })
 }
 
-fn unsigned_width(store: &Store, value: &Expression) -> Option<u64> {
-    match store.unaliased(&value.get_type()).as_simple()? {
-        SimpleKind::Uint8 | SimpleKind::Byte => Some(8),
+fn unsigned_width(value: &Expression) -> Option<u64> {
+    match value.get_type().as_simple()? {
+        SimpleKind::Uint8 => Some(8),
         SimpleKind::Uint16 => Some(16),
         SimpleKind::Uint32 => Some(32),
         SimpleKind::Uint64 => Some(64),

@@ -13,7 +13,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
         return;
     };
 
-    let Some(kind) = state.store.unaliased(&expression.get_type()).as_simple() else {
+    let Some(kind) = expression.get_type().as_simple() else {
         return;
     };
     if kind.integer_range().is_none() {

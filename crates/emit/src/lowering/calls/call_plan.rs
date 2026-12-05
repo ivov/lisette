@@ -9,7 +9,7 @@ use crate::lowering::definitions::interface_adapter::MethodUse;
 use crate::lowering::planner::queries::PlannerQueries;
 use syntax::ast::Expression;
 use syntax::program::SlotOrigin;
-use syntax::program::{CallOperation, CalleeName, CheckedCallee, resolved_callee};
+use syntax::program::{CallOperation, CalleeName, CheckedCallee, is_go_import, resolved_callee};
 use syntax::types::{CompoundKind, FunctionParameter, Type};
 
 #[derive(Debug)]
@@ -138,7 +138,6 @@ fn callee_return_slot<'r>(
             SlotOrigin::of_go_declaration(
                 SlotOrigin::GoReturn,
                 declared_return.unwrap_or(return_type),
-                facts.type_query_lookup(),
             ),
             declared_return,
         ),
@@ -326,11 +325,25 @@ impl<'a> PlannerQueries<'_, 'a> {
 
     pub(in crate::lowering) fn is_go_callable(&self, expression: &Expression) -> bool {
         resolved_callee(expression).is_some_and(|name| name.is_go())
+            || self.constructs_go_newtype(expression)
             || self.go_bound_requirement(expression).is_some()
             || self
                 .facts
                 .function_type_origin(&expression.get_type(), SlotOrigin::Lisette)
                 .declared_by_go()
+    }
+
+    fn constructs_go_newtype(&self, expression: &Expression) -> bool {
+        matches!(
+            self.facts.checked(expression).function_value(),
+            Some(CheckedCallee {
+                operation: CallOperation::TupleStructConstructor {
+                    owner,
+                    is_newtype: true,
+                },
+                ..
+            }) if is_go_import(owner)
+        )
     }
 
     pub(in crate::lowering) fn call_target_is_go(&self, expression: &Expression) -> bool {
@@ -399,7 +412,6 @@ impl<'a> PlannerQueries<'_, 'a> {
                     SlotOrigin::of_go_declaration(
                         SlotOrigin::GoParameter,
                         declared.as_ref().unwrap_or(instantiated),
-                        self.facts.type_query_lookup(),
                     )
                 } else {
                     SlotOrigin::Lisette

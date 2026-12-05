@@ -1,7 +1,9 @@
 use ecow::EcoString;
 use syntax::ast::Generic;
 use syntax::program::{interface_declares_any_method, interface_instances};
-use syntax::types::{Symbol, Type, TypeList, build_substitution_map, substitute, unqualified_name};
+use syntax::types::{
+    Symbol, Type, TypeKind, TypeList, build_substitution_map, substitute, unqualified_name,
+};
 
 use crate::model::store::Store;
 use crate::types::comparability::BuiltinBound;
@@ -33,58 +35,21 @@ pub(crate) fn apply_bounds(generics: &[Generic], arguments: &[Type]) -> Vec<Appl
         .collect()
 }
 
-pub(crate) fn type_applied_bounds(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
-    node_applied_bounds(store, &store.unaliased(ty).into_type())
-}
-
 pub(crate) fn nested_applied_bounds(store: &Store, ty: &Type) -> Vec<AppliedGenericBound> {
     let mut obligations = Vec::new();
-    collect_nested_applied_bounds(
-        store,
-        ty,
-        &mut rustc_hash::FxHashSet::default(),
-        &mut obligations,
-    );
+    collect_nested_applied_bounds(store, ty, &mut obligations);
     obligations
 }
 
-fn collect_nested_applied_bounds(
-    store: &Store,
-    ty: &Type,
-    active_aliases: &mut rustc_hash::FxHashSet<Symbol>,
-    out: &mut Vec<AppliedGenericBound>,
-) {
-    let guarded_alias = alias_id(store, ty);
-    if let Some(id) = &guarded_alias
-        && !active_aliases.insert(id.clone())
-    {
-        for child in children_outside_forall(ty) {
-            collect_nested_applied_bounds(store, child, active_aliases, out);
-        }
-        return;
-    }
-    let resolved = store.unaliased(ty).into_type();
-    out.extend(node_applied_bounds(store, &resolved));
-    for child in children_outside_forall(&resolved) {
-        collect_nested_applied_bounds(store, child, active_aliases, out);
-    }
-    if let Some(id) = &guarded_alias {
-        active_aliases.remove(id);
+fn collect_nested_applied_bounds(store: &Store, ty: &Type, out: &mut Vec<AppliedGenericBound>) {
+    out.extend(type_applied_bounds(store, ty));
+    for child in children_outside_forall(ty) {
+        collect_nested_applied_bounds(store, child, out);
     }
 }
 
-fn alias_id(store: &Store, ty: &Type) -> Option<Symbol> {
-    let Type::Nominal { id, .. } = ty else {
-        return None;
-    };
-    store
-        .get_definition(id.as_str())
-        .is_some_and(|definition| definition.is_type_alias())
-        .then(|| id.clone())
-}
-
-fn node_applied_bounds(store: &Store, resolved: &Type) -> Vec<AppliedGenericBound> {
-    let Type::Nominal { id, params, .. } = resolved else {
+pub(crate) fn type_applied_bounds(store: &Store, resolved: &Type) -> Vec<AppliedGenericBound> {
+    let TypeKind::Nominal { id, params, .. } = resolved.kind() else {
         return Vec::new();
     };
     let Some(generics) = store
@@ -97,31 +62,28 @@ fn node_applied_bounds(store: &Store, resolved: &Type) -> Vec<AppliedGenericBoun
 }
 
 pub(crate) fn children_outside_forall(ty: &Type) -> Vec<&Type> {
-    match ty {
-        Type::Forall { .. } => Vec::new(),
+    match ty.kind() {
+        TypeKind::Forall { .. } => Vec::new(),
         _ => ty.children().collect(),
     }
 }
 
 pub(crate) fn bound_needs_obligation(store: &Store, bound: &Type) -> bool {
-    let resolved = store.unaliased(bound).into_type();
-    resolved.get_qualified_id().is_some_and(|id| {
+    bound.get_qualified_id().is_some_and(|id| {
         BuiltinBound::from_qualified_id(id).is_some() || interface_requires_methods(store, id)
     })
 }
 
-pub(crate) fn bound_display_name(store: &Store, bound: &Type) -> EcoString {
-    bound_display(&store.unaliased(bound).into_type()).into()
-}
-
-fn bound_display(ty: &Type) -> String {
-    match ty {
-        Type::Nominal { id, params, .. } if params.is_empty() => unqualified_name(id).to_string(),
-        Type::Nominal { id, params, .. } => {
-            let arguments = params.iter().map(bound_display).collect::<Vec<_>>();
+pub(crate) fn bound_display_name(ty: &Type) -> String {
+    match ty.kind() {
+        TypeKind::Nominal { id, params, .. } if params.is_empty() => {
+            unqualified_name(id).to_string()
+        }
+        TypeKind::Nominal { id, params, .. } => {
+            let arguments = params.iter().map(bound_display_name).collect::<Vec<_>>();
             format!("{}<{}>", unqualified_name(id), arguments.join(", "))
         }
-        other => other.to_string(),
+        _ => ty.to_string(),
     }
 }
 
@@ -153,10 +115,11 @@ fn bound_satisfies(store: &Store, start: &Type, target: &Type) -> bool {
 }
 
 fn interface_requires_methods(store: &Store, id: &str) -> bool {
-    let interface_ty = Type::Nominal {
+    let interface_ty = TypeKind::Nominal {
         id: Symbol::from_raw(id),
         params: TypeList::new(),
         writable: false,
-    };
+    }
+    .into();
     interface_declares_any_method(&interface_ty, |id| store.get_definition(id))
 }

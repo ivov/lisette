@@ -3,7 +3,7 @@ use crate::inspect::walk::FileVisitState;
 use syntax::ast::{Expression, Literal, Span};
 use syntax::constant;
 use syntax::constant::Value;
-use syntax::types::Type;
+use syntax::types::TypeKind;
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     match expression {
@@ -44,7 +44,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
                 ..
             } = callee.unwrap_parens()
                 && member == "byte_at"
-                && state.store.unaliased(&receiver.get_type()).is_string()
+                && receiver.get_type().is_string()
                 && let [index] = args.as_slice()
             {
                 let length = constant_length(receiver, state);
@@ -62,13 +62,13 @@ struct SliceBounds<'a> {
 }
 
 fn check_index(receiver: &Expression, index: &Expression, brackets: &Span, state: &FileVisitState) {
-    let receiver_ty = state.store.unaliased(&receiver.get_type());
-    let indexable = receiver_ty.is_array() || receiver_ty.is_slice();
+    let receiver_ty = &receiver.get_type();
+    let indexable = matches!(receiver_ty.kind(), TypeKind::Array { .. }) || receiver_ty.is_slice();
     if !indexable {
         return;
     }
-    let length = match (receiver_ty.ty(), receiver.unwrap_parens()) {
-        (Type::Array { length, .. }, _) => Some(i128::from(*length)),
+    let length = match (receiver_ty.kind(), receiver.unwrap_parens()) {
+        (TypeKind::Array { length, .. }, _) => Some(i128::from(*length)),
         (
             _,
             Expression::Literal {
@@ -138,9 +138,9 @@ fn check_slice_bounds(
     brackets: &Span,
     state: &FileVisitState,
 ) {
-    let receiver_ty = state.store.unaliased(&receiver.get_type());
-    let length = match receiver_ty.ty() {
-        Type::Array { length, .. } => Some(i128::from(*length)),
+    let receiver_ty = &receiver.get_type();
+    let length = match receiver_ty.kind() {
+        TypeKind::Array { length, .. } => Some(i128::from(*length)),
         _ if receiver_ty.is_string() => constant_length(receiver, state),
         _ => None,
     };

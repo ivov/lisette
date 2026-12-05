@@ -1,5 +1,4 @@
 use crate::inspect::walk::FileVisitState;
-use crate::model::store::Store;
 use syntax::ast::{BindingId, Expression, IdentifierResolution};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -28,12 +27,11 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if start.as_integer() != Some(0) {
         return;
     }
-    let Some((collection, collection_id)) = length_receiver(state.store, end) else {
+    let Some((collection, collection_id)) = length_receiver(end) else {
         return;
     };
 
     let mut search = IndexOnlyUseSearch {
-        store: state.store,
         index_id,
         collection_id,
         outcome: SearchOutcome::Searching,
@@ -47,7 +45,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 }
 
-fn length_receiver<'a>(store: &Store, expression: &'a Expression) -> Option<(&'a str, BindingId)> {
+fn length_receiver(expression: &Expression) -> Option<(&str, BindingId)> {
     let Expression::Call {
         expression: callee,
         args,
@@ -78,14 +76,13 @@ fn length_receiver<'a>(store: &Store, expression: &'a Expression) -> Option<(&'a
     else {
         return None;
     };
-    if !store.unaliased(&receiver.get_type()).is_slice() {
+    if !receiver.get_type().is_slice() {
         return None;
     }
     Some((value.as_str(), *binding_id))
 }
 
-struct IndexOnlyUseSearch<'a> {
-    store: &'a Store,
+struct IndexOnlyUseSearch {
     index_id: BindingId,
     collection_id: BindingId,
     outcome: SearchOutcome,
@@ -98,14 +95,14 @@ enum SearchOutcome {
     Disqualified,
 }
 
-impl IndexOnlyUseSearch<'_> {
+impl IndexOnlyUseSearch {
     fn walk(&mut self, expression: &Expression) {
         if self.outcome == SearchOutcome::Disqualified {
             return;
         }
         match expression {
             Expression::Assignment { target, value, .. } => {
-                if touches_slice_place(self.store, target) {
+                if touches_slice_place(target) {
                     self.outcome = SearchOutcome::Disqualified;
                     return;
                 }
@@ -115,7 +112,7 @@ impl IndexOnlyUseSearch<'_> {
             Expression::Reference {
                 expression: inner, ..
             } => {
-                if touches_slice_place(self.store, inner) {
+                if touches_slice_place(inner) {
                     self.outcome = SearchOutcome::Disqualified;
                     return;
                 }
@@ -155,14 +152,14 @@ impl IndexOnlyUseSearch<'_> {
     }
 }
 
-fn touches_slice_place(store: &Store, expression: &Expression) -> bool {
+fn touches_slice_place(expression: &Expression) -> bool {
     let expression = expression.unwrap_parens();
-    if store.unaliased(&expression.get_type()).is_slice() {
+    if expression.get_type().is_slice() {
         return true;
     }
     match expression {
         Expression::IndexedAccess { expression, .. } | Expression::DotAccess { expression, .. } => {
-            touches_slice_place(store, expression)
+            touches_slice_place(expression)
         }
         _ => false,
     }

@@ -7,7 +7,7 @@ use std::ops::{Deref, DerefMut};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{BindingId, ExpressionId, Span};
-use syntax::types::{Type, Unaliased};
+use syntax::types::Type;
 
 use crate::declare::Declarer;
 use crate::model::facts::Facts;
@@ -145,10 +145,6 @@ pub(crate) struct InferCtx<'a> {
 }
 
 impl<'a> InferCtx<'a> {
-    pub(crate) fn unaliased_resolved(&self, ty: &Type) -> Unaliased {
-        self.store.unaliased(&ty.resolve_in(&self.env))
-    }
-
     pub(crate) fn new(state: &'a mut TaskState, store: &'a Store) -> Self {
         Self {
             state,

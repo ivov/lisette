@@ -4,7 +4,7 @@ use crate::task::EnvResolve;
 use crate::task::scopes::{RecoverBlockContext, TryBlockContext, TryCarrier, TryUsage};
 use syntax::ast::{Expression, Span};
 use syntax::program::{ValueUseKey, prelude_constructor};
-use syntax::types::{ErrorReported, Type, Unaliased};
+use syntax::types::{ErrorReported, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::position::Position;
@@ -36,7 +36,7 @@ impl InferCtx<'_> {
             Some(reported) => self.unify_with_error(expected_ty, span, reported),
             None => self.propagated_type(&new_expression, span, expected_ty),
         };
-        let operand_ty = self.unaliased_resolved(&new_expression.get_type());
+        let operand_ty = new_expression.get_type().resolve_in(&self.env);
         let failure_target = if let Some(context) = self.scopes.lookup_try_block_context() {
             Some(if operand_ty.is_result() {
                 prelude_type(
@@ -70,7 +70,7 @@ impl InferCtx<'_> {
         span: Span,
         expected_ty: &Type,
     ) -> Type {
-        let resolved_tried_ty = self.unaliased_resolved(&new_expression.get_type());
+        let resolved_tried_ty = new_expression.get_type().resolve_in(&self.env);
 
         if resolved_tried_ty.is_partial() {
             self.sink
@@ -97,7 +97,7 @@ impl InferCtx<'_> {
             if !is_result
                 && !is_option
                 && !resolved_tried_ty.is_partial()
-                && !resolved_tried_ty.ty().is_error()
+                && !resolved_tried_ty.is_error()
             {
                 self.sink
                     .push(diagnostics::infer::try_requires_result_or_option(span));
@@ -125,29 +125,24 @@ impl InferCtx<'_> {
         span: Span,
         reported: ErrorReported,
     ) -> Type {
-        self.unify(expected_ty, &Type::Error(reported), &span);
-        Type::Error(reported)
+        self.unify(expected_ty, &Type::error(reported), &span);
+        Type::error(reported)
     }
 
     fn infer_propagate_in_try_block(
         &mut self,
         operand: &Expression,
-        tried_ty: &Unaliased,
+        tried_ty: &Type,
         try_types: &TryBlockTypes,
         span: Span,
         expected_ty: &Type,
     ) -> Type {
-        if let Type::Error(reported) = tried_ty.ty() {
+        if let TypeKind::Error(reported) = tried_ty.kind() {
             self.unify_with_error(expected_ty, span, *reported)
         } else if tried_ty.is_result() || tried_ty.is_option() {
-            let ok_ty = tried_ty.ty().ok_type();
+            let ok_ty = tried_ty.ok_type();
             if tried_ty.is_result() {
-                self.check_propagated_error(
-                    operand,
-                    &try_types.error,
-                    &tried_ty.ty().err_type(),
-                    &span,
-                );
+                self.check_propagated_error(operand, &try_types.error, &tried_ty.err_type(), &span);
             }
             if ok_ty.resolve_in(&self.env).is_variable() {
                 self.unify(&try_types.ok, &ok_ty, &span);
@@ -165,7 +160,7 @@ impl InferCtx<'_> {
     fn infer_propagate_in_function(
         &mut self,
         new_expression: &Expression,
-        tried_ty: &Unaliased,
+        tried_ty: &Type,
         span: Span,
         expected_ty: &Type,
     ) -> Type {
@@ -174,29 +169,29 @@ impl InferCtx<'_> {
             .lookup_fn_return_type()
             .cloned()
             .unwrap_or_else(|| {
-                Type::Error(
+                Type::error(
                     self.sink
                         .report(diagnostics::infer::try_outside_function(span)),
                 )
             });
 
-        if let Type::Error(reported) = tried_ty.ty() {
+        if let TypeKind::Error(reported) = tried_ty.kind() {
             self.unify_with_error(expected_ty, span, *reported)
         } else if tried_ty.is_result() {
-            let ok_ty = tried_ty.ty().ok_type();
-            let resolved_fn_return = self.unaliased_resolved(&fn_return_ty);
+            let ok_ty = tried_ty.ok_type();
+            let resolved_fn_return = fn_return_ty.resolve_in(&self.env);
 
             if resolved_fn_return.is_result() {
                 self.check_propagated_error(
                     new_expression,
-                    &resolved_fn_return.ty().err_type(),
-                    &tried_ty.ty().err_type(),
+                    &resolved_fn_return.err_type(),
+                    &tried_ty.err_type(),
                     &span,
                 );
             } else {
                 self.sink.push(diagnostics::infer::try_return_type_mismatch(
                     "Result<T, E>",
-                    resolved_fn_return.ty(),
+                    &resolved_fn_return,
                     span,
                 ));
             }
@@ -204,17 +199,17 @@ impl InferCtx<'_> {
             self.unify(expected_ty, &ok_ty, &span);
             ok_ty
         } else if tried_ty.is_option() {
-            let some_ty = tried_ty.ty().ok_type();
-            let resolved_fn_return = self.unaliased_resolved(&fn_return_ty);
+            let some_ty = tried_ty.ok_type();
+            let resolved_fn_return = fn_return_ty.resolve_in(&self.env);
 
             if resolved_fn_return.is_option() {
                 let new_some = self.new_type_var();
                 let expected_return = Type::option_of(new_some);
-                self.unify(&expected_return, resolved_fn_return.ty(), &span);
+                self.unify(&expected_return, &resolved_fn_return, &span);
             } else {
                 self.sink.push(diagnostics::infer::try_return_type_mismatch(
                     "Option<T>",
-                    resolved_fn_return.ty(),
+                    &resolved_fn_return,
                     span,
                 ));
             }
@@ -292,16 +287,12 @@ impl InferCtx<'_> {
         let ok_ty = self.new_type_var();
         let err_ty = self.new_type_var();
 
-        let expected_resolved = self.unaliased_resolved(expected_ty);
+        let expected_resolved = expected_ty.resolve_in(&self.env);
         if expected_resolved.is_result() || expected_resolved.is_option() {
-            self.unify(&ok_ty, &expected_resolved.ty().ok_type(), &try_keyword_span);
+            self.unify(&ok_ty, &expected_resolved.ok_type(), &try_keyword_span);
         }
         if expected_resolved.is_result() {
-            self.unify(
-                &err_ty,
-                &expected_resolved.ty().err_type(),
-                &try_keyword_span,
-            );
+            self.unify(&err_ty, &expected_resolved.err_type(), &try_keyword_span);
         }
 
         let (new_items, usage) = self.with_scope(|this| {
@@ -388,11 +379,11 @@ impl InferCtx<'_> {
             };
         }
 
-        let expected_resolved = self.unaliased_resolved(expected_ty);
+        let expected_resolved = expected_ty.resolve_in(&self.env);
         if expected_resolved.is_result() {
             self.unify(
                 &inner_ty,
-                &expected_resolved.ty().ok_type(),
+                &expected_resolved.ok_type(),
                 &recover_keyword_span,
             );
         }

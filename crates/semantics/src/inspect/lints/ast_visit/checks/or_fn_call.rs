@@ -54,7 +54,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let receiver_ty = state.store.unaliased(&receiver.get_type());
+    let receiver_ty = &receiver.get_type();
     let supported = receiver_ty.is_option()
         || (allows_result && receiver_ty.is_result())
         || (allows_partial && receiver_ty.is_partial());

@@ -1,6 +1,16 @@
 ---
 source: tests/fast_suite/ui/errors/mod.rs
 ---
+  ✕ Invalid pattern
+   ╭─[test.lis:5:9]
+ 4 │ fn test(f: Callback) -> int {
+ 5 │   match f {
+   ·         ┬
+   ·         ╰── cannot pattern match on functions
+ 6 │     Callback => 0,
+   ╰────
+  help: Functions cannot be compared for equality · code: [infer.invalid_pattern]
+
   ✕ Variant not found
    ╭─[test.lis:6:5]
  5 │   match f {

@@ -1,7 +1,7 @@
 use crate::declare::Declarer;
 use crate::model::store::Store;
 use syntax::program::DefinitionBody;
-use syntax::types::{Type, unqualified_name};
+use syntax::types::{TypeKind, unqualified_name};
 
 impl Declarer<'_> {
     pub(super) fn classify_undeclared_variant(
@@ -42,10 +42,10 @@ impl Declarer<'_> {
         }
         let body = definition.ty.unwrap_forall();
 
-        let is_function = matches!(body, Type::Function(_));
-        let enum_id = match body {
-            Type::Function(f) => f.return_type.get_qualified_id(),
-            other => other.get_qualified_id(),
+        let is_function = matches!(body.kind(), TypeKind::Function(_));
+        let enum_id = match body.kind() {
+            TypeKind::Function(f) => f.return_type.get_qualified_id(),
+            _ => body.get_qualified_id(),
         };
         let variant_name = unqualified_name(qualified_name);
         let parent_enum = enum_id.filter(|id| {

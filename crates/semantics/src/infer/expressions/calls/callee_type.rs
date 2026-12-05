@@ -7,7 +7,7 @@ use ecow::EcoString;
 use std::sync::Arc;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span};
 use syntax::types::{
-    Bound, CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, substitute,
+    Bound, CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, substitute,
 };
 
 pub(super) struct CallSignature {
@@ -24,7 +24,7 @@ pub(super) struct VariadicParameter {
 }
 
 fn receiver_inferred_prefix_count(body: &Type, vars: &[EcoString]) -> usize {
-    let Type::Function(f) = body else {
+    let TypeKind::Function(f) = body.kind() else {
         return 0;
     };
     let Some(self_param) = f.params.first() else {
@@ -32,7 +32,7 @@ fn receiver_inferred_prefix_count(body: &Type, vars: &[EcoString]) -> usize {
     };
     let self_ty = self_param.ty.strip_refs();
     vars.iter()
-        .take_while(|var| self_ty.contains_type(&Type::Parameter((*var).clone())))
+        .take_while(|var| self_ty.contains_type(&Type::parameter((*var).clone())))
         .count()
 }
 
@@ -41,8 +41,8 @@ impl InferCtx<'_> {
         if let Expression::Identifier { value, .. } = expression.unwrap_parens()
             && let Some(ty) = self.scopes.lookup_value(value)
         {
-            return match ty {
-                Type::Forall { vars, .. } => vars.iter().map(|s| s.to_string()).collect(),
+            return match ty.kind() {
+                TypeKind::Forall { vars, .. } => vars.iter().map(|s| s.to_string()).collect(),
                 _ => vec![],
             };
         }
@@ -80,7 +80,7 @@ impl InferCtx<'_> {
                 }
 
                 let stripped = receiver_ty.strip_refs();
-                if let Type::Nominal { id, .. } = &stripped {
+                if let TypeKind::Nominal { id, .. } = stripped.kind() {
                     let qualified = id.with_segment(member);
                     if let Some(definition) = store.get_definition(&qualified) {
                         return definition.ty.clone();
@@ -101,7 +101,10 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn is_generic_callee(&self, expression: &Expression) -> bool {
-        matches!(self.declared_callee_type(expression), Type::Forall { .. })
+        matches!(
+            self.declared_callee_type(expression).into_kind(),
+            TypeKind::Forall { .. }
+        )
     }
 
     pub(super) fn instantiate_callee_type(
@@ -113,7 +116,7 @@ impl InferCtx<'_> {
     ) -> (Type, CallTypeArguments) {
         let callee_expression = callee_expression.unwrap_parens();
         let store = self.store;
-        let Type::Forall { vars, body } = forall_ty else {
+        let TypeKind::Forall { vars, body } = forall_ty.kind() else {
             if !type_args.is_empty() && !forall_ty.resolve_in(&self.env).is_error() {
                 self.sink.push(diagnostics::infer::type_args_on_non_generic(
                     type_args.len(),
@@ -135,8 +138,8 @@ impl InferCtx<'_> {
             );
         }
 
-        let declared_param_count = match body.as_ref() {
-            Type::Function(f) => f.params.len(),
+        let declared_param_count = match body.as_ref().kind() {
+            TypeKind::Function(f) => f.params.len(),
             _ => 0,
         };
         let is_receiver_method = matches!(callee_expression, Expression::DotAccess { .. })
@@ -188,7 +191,7 @@ impl InferCtx<'_> {
                 ));
             let map: SubstitutionMap = vars
                 .iter()
-                .map(|var| (var.clone(), Type::Error(reported)))
+                .map(|var| (var.clone(), Type::error(reported)))
                 .collect();
             instantiated = substitute(body, &map);
         }
@@ -228,15 +231,13 @@ impl InferCtx<'_> {
         let has_receiver = instantiated_params > callee_params;
 
         if has_receiver
-            && let Type::Function(f) = instantiated
+            && let TypeKind::Function(f) = instantiated.kind_mut()
             && !f.params.is_empty()
         {
             let f = Arc::make_mut(f);
             let receiver_param = f.remove_receiver();
             let receiver_ty_stripped = receiver_ty.strip_refs();
-            let receiver_target = if self.store.unaliased(&receiver_param).is_ref()
-                && !self.store.unaliased(&receiver_ty).is_ref()
-            {
+            let receiver_target = if receiver_param.is_ref() && !receiver_ty.is_ref() {
                 receiver_param.inner()
             } else {
                 Some(receiver_param)
@@ -289,11 +290,11 @@ impl InferCtx<'_> {
                 self.unify(&callee_ty, &function_ty, &callee_expression.get_span());
                 (parameters, None, return_type)
             }
-            None if let Type::Error(reported) = callee_ty.resolve_in(&self.env) => {
+            None if let TypeKind::Error(reported) = callee_ty.resolve_in(&self.env).into_kind() => {
                 let parameters = (0..arg_count)
-                    .map(|_| FunctionParameter::new(Type::Error(reported)))
+                    .map(|_| FunctionParameter::new(Type::error(reported)))
                     .collect();
-                (parameters, None, Type::Error(reported))
+                (parameters, None, Type::error(reported))
             }
             None => {
                 let reported = self.sink.report(diagnostics::infer::not_callable(
@@ -305,9 +306,9 @@ impl InferCtx<'_> {
                 ));
 
                 let parameters = (0..arg_count)
-                    .map(|_| FunctionParameter::new(Type::Error(reported)))
+                    .map(|_| FunctionParameter::new(Type::error(reported)))
                     .collect();
-                (parameters, None, Type::Error(reported))
+                (parameters, None, Type::error(reported))
             }
         };
 
@@ -321,7 +322,7 @@ impl InferCtx<'_> {
 
     fn extract_function_type(&self, ty: &Type) -> Option<(Vec<FunctionParameter>, Type)> {
         let fn_type = |ty: &Type| -> Option<(Vec<FunctionParameter>, Type)> {
-            if let Type::Function(f) = ty {
+            if let TypeKind::Function(f) = ty.kind() {
                 Some((f.params.clone(), (*f.return_type).clone()))
             } else {
                 None
@@ -356,11 +357,11 @@ impl InferCtx<'_> {
                 .unwrap_or_else(|| *fallback_span);
             let parameter_hint = signature.as_function_type().and_then(|function| {
                 function.params.iter().find_map(|parameter| {
-                    let ty = self.store.unaliased(&parameter.ty);
+                    let ty = &parameter.ty;
                     matches!(
                         ty.as_compound(),
-                        Some((CompoundKind::Ref, [Type::Parameter(name)]))
-                            if *name == bound.param_name
+                        Some((CompoundKind::Ref, [parameter]))
+                            if matches!(parameter.kind(), TypeKind::Parameter(name) if *name == bound.param_name)
                     )
                     .then_some(diagnostics::infer::BoundParameterHint {
                         generic: &bound.param_name,

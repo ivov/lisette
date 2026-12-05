@@ -1,5 +1,5 @@
 use syntax::ast::{Expression, Span};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::task::scopes::FallibleBlockKind;
@@ -12,8 +12,8 @@ pub(crate) enum LoopExit {
 
 fn is_sync_lock_type(ty: &Type) -> bool {
     matches!(
-        ty.strip_refs(),
-        Type::Nominal { id, .. }
+        ty.strip_refs().into_kind(),
+        TypeKind::Nominal { id, .. }
             if matches!(id.as_str(), "go:sync.Mutex" | "go:sync.RWMutex" | "go:sync.Locker")
     )
 }

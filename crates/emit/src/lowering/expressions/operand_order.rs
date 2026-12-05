@@ -1,5 +1,6 @@
 use crate::Planner;
 use crate::lookup::facts::queries::is_scalar_literal;
+use crate::lookup::facts::queries::reads_value_member;
 use crate::lowering::abi::callable::CallableAbi;
 use crate::lowering::abi::slot_conversion::SlotTarget;
 use crate::lowering::calls::call_plan::{CallableOrigin, FunctionLayoutChange};
@@ -19,7 +20,7 @@ use crate::target::names::go_name::{GeneratedPackage, MemberSpelling};
 use crate::target::types::go_type::GoType;
 use syntax::ast::{Expression, UnaryOperator};
 use syntax::program::SlotOrigin;
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 #[derive(Clone)]
 pub(in crate::lowering) struct VariadicCombine {
@@ -170,7 +171,7 @@ fn setup_effects(setup: &[Statement]) -> Effects {
 }
 
 pub(in crate::lowering) fn takes_prelude_callback(declared_param: Option<&Type>) -> bool {
-    declared_param.is_some_and(|p| matches!(p.unwrap_forall(), Type::Function(_)))
+    declared_param.is_some_and(|p| matches!(p.unwrap_forall().kind(), TypeKind::Function(_)))
 }
 
 fn prelude_arg_context<'a>(
@@ -515,11 +516,7 @@ impl PlannerQueries<'_, '_> {
                 resolution,
                 ..
             } if resolution.is_field_read()
-                && !self.facts.reads_value_member(
-                    resolution,
-                    expression,
-                    &expression.get_type(),
-                ) =>
+                && !reads_value_member(resolution, expression, &expression.get_type()) =>
             {
                 Stability::Observable
             }

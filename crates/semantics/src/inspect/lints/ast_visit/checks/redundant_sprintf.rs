@@ -27,7 +27,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if !state.store.unaliased(&value.get_type()).is_string() {
+    if !value.get_type().is_string() {
         return;
     }
 

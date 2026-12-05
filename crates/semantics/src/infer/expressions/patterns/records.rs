@@ -6,7 +6,7 @@ use syntax::ast::{
     StructFields,
 };
 use syntax::program::{Definition, DefinitionBody, FieldKey};
-use syntax::types::{Type, substitute};
+use syntax::types::{Type, TypeKind, substitute};
 
 pub(crate) struct NamedStruct<'s> {
     pub(crate) written_name: EcoString,
@@ -24,11 +24,11 @@ impl<'a> InferCtx<'a> {
         let (struct_name, alias_underlying) = match &written.body {
             DefinitionBody::Struct { .. } => (written_name.clone(), None),
             DefinitionBody::TypeAlias { .. } => {
-                let underlying = store.unaliased(&written.ty).into_type();
-                let Type::Nominal { id, .. } = &underlying else {
+                let underlying = written.ty.unwrap_forall().clone();
+                let TypeKind::Nominal { id, .. } = underlying.kind() else {
                     return None;
                 };
-                let is_generic = matches!(written.ty, Type::Forall { .. });
+                let is_generic = matches!(written.ty.kind(), TypeKind::Forall { .. });
                 (id.into(), (!is_generic).then_some(underlying))
             }
             _ => return None,
@@ -73,7 +73,7 @@ impl<'a> InferCtx<'a> {
             let is_shorthand = field.is_shorthand();
             self.infer_pattern_inner(
                 field.value.clone(),
-                Type::Error(reported),
+                Type::error(reported),
                 kind,
                 is_shorthand,
             );
@@ -99,7 +99,7 @@ impl<'a> InferCtx<'a> {
             .iter()
             .map(|field| {
                 let ty = field_type(self, field).unwrap_or_else(|| {
-                    Type::Error(self.sink.report(diagnostics::infer::member_not_found(
+                    Type::error(self.sink.report(diagnostics::infer::member_not_found(
                         owner_ty,
                         &field.name,
                         *span,
@@ -211,8 +211,8 @@ impl<'a> InferCtx<'a> {
             &span,
         );
 
-        let scrutinee_error = match expected_ty.shallow_resolve_in(&self.env) {
-            Type::Error(reported) => Some(reported),
+        let scrutinee_error = match expected_ty.shallow_resolve_in(&self.env).into_kind() {
+            TypeKind::Error(reported) => Some(reported),
             _ => None,
         };
 
@@ -235,7 +235,7 @@ impl<'a> InferCtx<'a> {
                     &struct_ty,
                 );
                 Some(if let Some(reported) = scrutinee_error {
-                    Type::Error(reported)
+                    Type::error(reported)
                 } else {
                     substitute(
                         &this.field_type_through_owner(
@@ -250,7 +250,7 @@ impl<'a> InferCtx<'a> {
         );
 
         let resolved_ty = struct_ty.resolve_in(&self.env);
-        let Type::Nominal { id, .. } = &resolved_ty else {
+        let TypeKind::Nominal { id, .. } = resolved_ty.kind() else {
             return self.reject_pattern(span);
         };
         let resolution = RecordPatternResolution::Struct {

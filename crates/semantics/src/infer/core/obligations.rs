@@ -5,7 +5,7 @@ use syntax::program::{
     NativeOperation, ReceiverCoercion, ValueUseKey, constructor_fields, resolved_callee,
     resolved_instantiation, supplying_requirement,
 };
-use syntax::types::{SubstitutionMap, Symbol, Type, build_substitution_map};
+use syntax::types::{SubstitutionMap, Symbol, Type, TypeKind, build_substitution_map};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::facts::obligations::{ValueSourceKind, ValueUseMode, ValueUseObligation};
@@ -21,9 +21,7 @@ impl InferCtx<'_> {
         declared_ty: &Type,
         instance: &Type,
     ) {
-        let Type::Nominal { id, params, .. } =
-            self.store.unaliased(&instance.strip_refs()).into_type()
-        else {
+        let TypeKind::Nominal { id, params, .. } = (instance.strip_refs()).into_kind() else {
             return;
         };
         let generics = self
@@ -45,7 +43,7 @@ impl InferCtx<'_> {
     pub(crate) fn record_positional_fields(&mut self, call: ExpressionId, instance: &Type) {
         let instance = instance.resolve_in(&self.env);
         let store = self.store;
-        let Type::Nominal { id, .. } = store.unaliased(&instance.strip_refs()).into_type() else {
+        let TypeKind::Nominal { id, .. } = (instance.strip_refs()).into_kind() else {
             return;
         };
         let Some(constructor) =
@@ -262,7 +260,7 @@ pub(crate) fn supplying_interface_method(
     else {
         return None;
     };
-    let receiver_ty = store.receiver_shape(&resolve(&receiver.get_type()));
+    let receiver_ty = (resolve(&receiver.get_type())).receiver_shape();
     if !store.is_interface(&receiver_ty) && !promotion::has_direct_embed(store, &receiver_ty) {
         return None;
     }
@@ -293,7 +291,7 @@ pub(crate) fn unaliased_callee(store: &Store, name: CalleeName) -> CalleeName {
 }
 
 fn unaliased_type(store: &Store, id: Symbol) -> Symbol {
-    store.unaliased_name(&id).unwrap_or(id)
+    store.nominal_name(&id).unwrap_or(id)
 }
 
 fn unaliased_definition_name(store: &Store, definition: &str) -> Symbol {
@@ -301,7 +299,7 @@ fn unaliased_definition_name(store: &Store, definition: &str) -> Symbol {
         body: DefinitionBody::TypeAlias { .. },
         ..
     }) = store.get_definition(definition)
-        && let Some(id) = store.unaliased_name(definition)
+        && let Some(id) = store.nominal_name(definition)
     {
         return id;
     }
@@ -330,7 +328,7 @@ fn method_value_operation(store: &Store, method: &MethodName) -> CallOperation {
         .get_function_params()
         .and_then(<[_]>::first)
         .is_some_and(|receiver| {
-            matches!(receiver.ty.strip_refs(), Type::Nominal { id, .. } if id.as_str() == owner)
+            matches!(receiver.ty.strip_refs().into_kind(), TypeKind::Nominal { id, .. } if id.as_str() == owner)
         });
     if !takes_receiver {
         CallOperation::Function

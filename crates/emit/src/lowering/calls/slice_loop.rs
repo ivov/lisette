@@ -1,3 +1,4 @@
+use crate::lookup::facts::queries::first_type_argument;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::local::GoIdentifier;
 use crate::target::names::source_name::SourceName;
@@ -705,7 +706,7 @@ impl PlannerQueries<'_, '_> {
             return None;
         }
         let result_ty = ctx.call_ty?.clone();
-        let result_argument = || self.facts.first_type_argument(&result_ty);
+        let result_argument = || first_type_argument(&result_ty);
         let (kind, callback) = match (ctx.method, args) {
             ("map", [callback]) => (
                 SliceLoop::Map {
@@ -737,7 +738,7 @@ impl PlannerQueries<'_, '_> {
             return None;
         };
 
-        let element_ty = self.facts.first_type_argument(&receiver.get_type())?;
+        let element_ty = first_type_argument(&receiver.get_type())?;
         Some(SliceLoopShape {
             receiver,
             kind,

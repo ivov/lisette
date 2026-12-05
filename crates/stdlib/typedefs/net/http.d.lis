@@ -808,7 +808,7 @@ pub interface Handler {
 /// ordinary functions as HTTP handlers. If f is a function
 /// with the appropriate signature, HandlerFunc(f) is a
 /// [Handler] that calls f.
-pub type HandlerFunc = fn(ResponseWriter, mut Ref<Request>) -> ()
+pub struct HandlerFunc(fn(ResponseWriter, mut Ref<Request>) -> ())
 
 /// A Header represents the key-value pairs in an HTTP header.
 /// 

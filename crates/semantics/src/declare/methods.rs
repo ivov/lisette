@@ -6,10 +6,10 @@ use syntax::display::annotation_to_string;
 use syntax::program::MethodOrigin;
 use syntax::program::ValueKind;
 use syntax::program::{
-    Definition, DefinitionBody, Interface, Method, Visibility, interface_requirements,
+    AliasKind, Definition, DefinitionBody, Interface, Method, Visibility, interface_requirements,
 };
 use syntax::program::{GoHint, PRELUDE_PACKAGE_ID};
-use syntax::types::{Bound, Symbol, Type, type_args_match_params, unqualified_name};
+use syntax::types::{Bound, Symbol, Type, TypeKind, type_args_match_params, unqualified_name};
 use syntax::walk::{Visit, Walk};
 
 use crate::declare::{
@@ -267,6 +267,13 @@ impl Declarer<'_> {
         let receiver_ty = self
             .convert_receiver_to_type(&*store, annotation, span)
             .shallow_demoted();
+        if let Some(spelling) = receiver_ty.spelling() {
+            self.sink.push(diagnostics::infer::impl_on_type_alias(
+                spelling.alias.last_segment(),
+                annotation.get_span(),
+            ));
+            return None;
+        }
         let type_name = &receiver_ty.display_name()?.to_string();
         let Some(receiver_qualified_name) = receiver_ty.get_qualified_name() else {
             self.sink.push(diagnostics::infer::impl_on_foreign_type(
@@ -310,7 +317,12 @@ impl Declarer<'_> {
             .map(|definition| &definition.body)
         {
             Some(DefinitionBody::Struct { .. } | DefinitionBody::Enum { .. }) => {}
-            Some(DefinitionBody::TypeAlias { .. }) | None if in_typedef_file => {}
+            Some(DefinitionBody::TypeAlias {
+                alias: AliasKind::Opaque(_),
+                ..
+            })
+            | None
+                if in_typedef_file => {}
             Some(DefinitionBody::TypeAlias { .. }) => {
                 self.sink.push(diagnostics::infer::impl_on_type_alias(
                     type_name,
@@ -579,9 +591,9 @@ impl Declarer<'_> {
             self_receiver_spans.push(self_span);
         }
         let fn_ty = if self_receiver_span.is_some() {
-            match fn_ty {
-                Type::Function(f) => f.without_receiver(),
-                other => other,
+            match fn_ty.kind() {
+                TypeKind::Function(f) => f.without_receiver(),
+                _ => fn_ty,
             }
         } else {
             fn_ty
@@ -746,8 +758,8 @@ impl Declarer<'_> {
         receiver_ty: &Type,
         generics: &[Generic],
     ) -> bool {
-        let params = match receiver_ty {
-            Type::Nominal { params, .. } => params,
+        let params = match receiver_ty.kind() {
+            TypeKind::Nominal { params, .. } => params,
             _ => return false,
         };
 

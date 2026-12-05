@@ -13,7 +13,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     let Some((success_variant, failure_variant)) =
-        success_and_failure_variants(state.store, &subject.get_type())
+        success_and_failure_variants(&subject.get_type())
     else {
         return;
     };

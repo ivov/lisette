@@ -21,7 +21,7 @@ description: |
 ---
 package main
 
-type Early = struct{}
+type Early = Halt
 
 type Halt = struct{}
 

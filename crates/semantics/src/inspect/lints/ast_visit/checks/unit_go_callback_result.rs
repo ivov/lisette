@@ -34,14 +34,14 @@ fn check_unit_lambda_result(expression: &Expression, state: &FileVisitState) {
     let Expression::Lambda { body, ty, span, .. } = expression else {
         return;
     };
-    if !state.store.resolves_to_unit(&body.get_type()) {
+    if !body.get_type().is_unit() {
         return;
     }
     let Some(return_ty) = ty.get_function_ret() else {
         return;
     };
     let returns_interface_or_unknown =
-        state.store.resolves_to_unknown(return_ty) || state.store.interface_of(return_ty).is_some();
+        return_ty.is_unknown() || state.store.is_interface(return_ty);
     if !returns_interface_or_unknown {
         return;
     }

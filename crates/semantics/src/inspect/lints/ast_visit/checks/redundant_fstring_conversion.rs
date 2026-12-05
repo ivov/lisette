@@ -1,9 +1,8 @@
 use super::helpers::expression_text;
 use crate::inspect::walk::FileVisitState;
-use crate::model::store::Store;
 use diagnostics::Fix;
 use syntax::ast::{Expression, FormatStringPart, Literal};
-use syntax::types::SimpleKind;
+use syntax::types::{SimpleKind, is_rune};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Literal {
@@ -23,7 +22,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             continue;
         };
         let call = value.unwrap_parens();
-        let Some((method, arg)) = redundant_conversion(state.store, call) else {
+        let Some((method, arg)) = redundant_conversion(call, state) else {
             continue;
         };
         let Some(arg_text) = expression_text(state.source(), arg) else {
@@ -36,10 +35,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 }
 
-fn redundant_conversion<'a>(
-    store: &Store,
-    call: &'a Expression,
-) -> Option<(&'static str, &'a Expression)> {
+fn redundant_conversion<'e>(
+    call: &'e Expression,
+    state: &FileVisitState,
+) -> Option<(&'static str, &'e Expression)> {
     let Expression::Call {
         expression: callee,
         args,
@@ -69,15 +68,14 @@ fn redundant_conversion<'a>(
 
     let namespace_ty = namespace.get_type();
     let namespace = namespace_ty.as_import_namespace();
-    let arg_ty = store.unaliased(&arg.get_type());
+    let arg_ty = &arg.get_type();
 
     match (namespace, member.as_str()) {
         (Some("go:strconv"), "Itoa") if arg_ty.is_simple(SimpleKind::Int) => Some(("Itoa", arg)),
         (Some("go:strconv"), "FormatBool") if arg_ty.is_boolean() => Some(("FormatBool", arg)),
         (Some("go:fmt"), "Sprint")
-            if arg_ty
-                .as_simple()
-                .is_some_and(|kind| kind != SimpleKind::Rune) =>
+            if arg_ty.as_simple().is_some()
+                && !is_rune(arg_ty, |id| state.store.get_definition(id)) =>
         {
             Some(("Sprint", arg))
         }

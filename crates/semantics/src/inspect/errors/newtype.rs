@@ -1,7 +1,7 @@
 use diagnostics::LocalSink;
 use syntax::ast::{Expression, Span, UnaryOperator};
 use syntax::program::DotAccessResolution;
-use syntax::types::{Type, unqualified_name};
+use syntax::types::{TypeKind, unqualified_name};
 
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
@@ -32,7 +32,7 @@ fn check_newtype_field_assignment(
             expression, member, ..
         } => {
             if member == "0"
-                && let Type::Nominal { id, .. } = expression.get_type().strip_refs()
+                && let TypeKind::Nominal { id, .. } = expression.get_type().strip_refs().into_kind()
                 && let Some(def) = store.get_definition(id.as_str())
                 && def.is_newtype()
             {

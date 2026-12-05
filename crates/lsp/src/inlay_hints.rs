@@ -1,6 +1,6 @@
 use crate::protocol::{InlayHint, InlayHintKind, InlayHintLabel};
 use syntax::ast::{Annotation, Binding, Expression, Pattern, RestPattern, Span};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::patterns::get_pattern_element_type;
 use crate::position::LineIndex;
@@ -224,11 +224,9 @@ fn collect_parameter_hints(
     hints: &mut Vec<InlayHint>,
 ) {
     let callee_ty = callee.get_type();
-    let func = match &callee_ty {
-        Type::Forall { body, .. } => body.as_ref(),
-        other => other,
+    let TypeKind::Function(f) = callee_ty.unwrap_forall().kind() else {
+        return;
     };
-    let Type::Function(f) = func else { return };
 
     // Zipping against the parameters stops at the last one, so a trailing variadic labels
     // only its first argument.

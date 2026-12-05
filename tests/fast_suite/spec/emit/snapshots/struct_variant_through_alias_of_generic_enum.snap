@@ -40,5 +40,5 @@ type Shape[T any] struct {
 type IntShape = Shape[int]
 
 func test() IntShape {
-	return Shape[int]{Tag: ShapeRect, W: 2, H: 3}
+	return IntShape{Tag: ShapeRect, W: 2, H: 3}
 }

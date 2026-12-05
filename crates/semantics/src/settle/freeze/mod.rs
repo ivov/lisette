@@ -16,7 +16,7 @@ use syntax::program::{
     CheckedBodies, CheckedBodiesBuilder, DotAccessResolution, EmitBindings, PRELUDE_PACKAGE_ID,
     PatternPositions, strip_go_prefix,
 };
-use syntax::types::{SubstitutionMap, Symbol, Type, Unaliased};
+use syntax::types::{SubstitutionMap, Symbol, Type, TypeKind};
 
 use crate::model::store::Store;
 use crate::task::type_env::TypeEnv;
@@ -28,14 +28,7 @@ pub(crate) struct FreezeFolder<'a> {
     store: &'a Store,
     package_id: Option<&'a str>,
     mentions_unspellable_type: Cell<bool>,
-    named_types: RefCell<FxHashMap<Symbol, NamedType>>,
-    alias_targets: RefCell<FxHashMap<Type, Type>>,
-}
-
-#[derive(Clone, Copy)]
-struct NamedType {
-    is_alias: bool,
-    is_unspellable: bool,
+    unspellable_names: RefCell<FxHashMap<Symbol, bool>>,
 }
 
 impl<'a> FreezeFolder<'a> {
@@ -45,8 +38,7 @@ impl<'a> FreezeFolder<'a> {
             store,
             package_id: None,
             mentions_unspellable_type: Cell::new(false),
-            named_types: RefCell::default(),
-            alias_targets: RefCell::default(),
+            unspellable_names: RefCell::default(),
         }
     }
 
@@ -65,41 +57,33 @@ impl<'a> FreezeFolder<'a> {
         self.package_id.is_some() && !self.mentions_unspellable_type.get()
     }
 
-    fn unaliased(&self, ty: &Type) -> Unaliased {
-        self.store
-            .unaliased_cached(ty, &mut self.alias_targets.borrow_mut())
-    }
-
     fn normalize_ref_aliases(&self, ty: &Type) -> Type {
-        if matches!(ty, Type::Nominal { .. }) {
-            let peeled = self.unaliased(ty);
-            if peeled.is_ref() {
-                return self.normalize_ref_aliases(peeled.ty());
-            }
-        }
+        let ty = if ty.is_ref() {
+            ty.without_spelling()
+        } else {
+            ty.clone()
+        };
         ty.map_children(|child| self.normalize_ref_aliases(child))
     }
 
     fn scan(&self, ty: &Type) -> bool {
         let mut mentions_ref_alias = false;
-        match ty {
-            Type::Nominal { id, .. } => {
-                if self.note_named_type(id) {
-                    let target = self.unaliased(ty);
-                    mentions_ref_alias = target.is_ref();
-                    let target = target.into_type();
-                    if self.looks_for_unspellable_types() {
-                        self.note_alias_target(&target, &mut vec![id.clone()]);
-                    }
-                }
+        if let Some(spelling) = ty.spelling() {
+            mentions_ref_alias = ty.is_ref();
+            self.note_named_type(&spelling.alias);
+            for argument in spelling.args.iter() {
+                mentions_ref_alias |= self.scan(argument);
             }
-            Type::Function(function) => {
+        }
+        match ty.kind() {
+            TypeKind::Nominal { id, .. } => self.note_named_type(id),
+            TypeKind::Function(function) => {
                 for bound in &function.bounds {
                     mentions_ref_alias |= self.scan(&bound.generic);
                     mentions_ref_alias |= self.scan(&bound.ty);
                 }
             }
-            Type::Error(_) => self.mentions_unspellable_type.set(true),
+            TypeKind::Error(_) => self.mentions_unspellable_type.set(true),
             _ => {}
         }
         for child in ty.children() {
@@ -108,42 +92,18 @@ impl<'a> FreezeFolder<'a> {
         mentions_ref_alias
     }
 
-    fn note_alias_target(&self, ty: &Type, expanding: &mut Vec<Symbol>) {
-        match ty {
-            Type::Nominal { id, .. } => {
-                if self.note_named_type(id) && !expanding.contains(id) {
-                    expanding.push(id.clone());
-                    self.note_alias_target(&self.unaliased(ty).into_type(), expanding);
-                    expanding.pop();
-                }
-            }
-            Type::Error(_) => self.mentions_unspellable_type.set(true),
-            _ => {}
-        }
-        for child in ty.children() {
-            self.note_alias_target(child, expanding);
-        }
-    }
-
-    fn note_named_type(&self, id: &Symbol) -> bool {
-        let cached = self.named_types.borrow().get(id).copied();
-        let named = cached.unwrap_or_else(|| {
-            let named = NamedType {
-                is_alias: self
-                    .store
-                    .get_definition(id)
-                    .is_some_and(|definition| definition.is_type_alias()),
-                is_unspellable: self.is_unspellable_name(id),
-            };
-
-            self.named_types.borrow_mut().insert(id.clone(), named);
-            named
+    fn note_named_type(&self, id: &Symbol) {
+        let cached = self.unspellable_names.borrow().get(id).copied();
+        let is_unspellable = cached.unwrap_or_else(|| {
+            let is_unspellable = self.is_unspellable_name(id);
+            self.unspellable_names
+                .borrow_mut()
+                .insert(id.clone(), is_unspellable);
+            is_unspellable
         });
-
-        if named.is_unspellable {
+        if is_unspellable {
             self.mentions_unspellable_type.set(true);
         }
-        named.is_alias
     }
 
     fn is_unspellable_name(&self, id: &str) -> bool {
@@ -173,13 +133,10 @@ impl<'a> FreezeFolder<'a> {
     }
 
     pub(crate) fn freeze_facts(&self, facts: &mut Facts) {
-        facts.walk_conformance_types_mut(
-            |ty| {
-                self.env.resolve_in_place(ty);
-                self.normalize_ref_aliases_in_place(ty);
-            },
-            |id| self.store.get_definition(id),
-        );
+        facts.walk_conformance_types_mut(|ty| {
+            self.env.resolve_in_place(ty);
+            self.normalize_ref_aliases_in_place(ty);
+        });
         facts.walk_obligation_types_mut(|ty| {
             self.env.resolve_in_place(ty);
         });

@@ -2,7 +2,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use ecow::EcoString;
 use syntax::ast::{Expression, IdentifierResolution, Span};
-use syntax::types::{ErrorReported, Symbol, Type};
+use syntax::types::{ErrorReported, Symbol, Type, TypeKind};
 use syntax::walk::{Visit, Walk};
 
 use crate::model::store::Store;
@@ -81,9 +81,9 @@ pub(crate) fn check_const_cycles(
     for (name, reported) in cyclic {
         let qualified = Symbol::from_parts(state.cursor.package_id(), name);
         if let Some(definition) = store.get_definition(qualified.as_str())
-            && let Type::Var { id, .. } = state.env.shallow_resolve(&definition.ty)
+            && let TypeKind::Var { id, .. } = state.env.shallow_resolve(&definition.ty).into_kind()
         {
-            state.env.bind(id, Type::Error(reported));
+            state.env.bind(id, Type::error(reported));
         }
     }
 }

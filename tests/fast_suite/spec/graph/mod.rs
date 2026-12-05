@@ -19,7 +19,7 @@ use syntax::program::DefinitionBody;
 use syntax::program::Visibility;
 use syntax::program::{Definition, strip_go_prefix};
 use syntax::types::Symbol;
-use syntax::types::Type;
+use syntax::types::TypeKind;
 use syntax::types::TypeList;
 
 const PROJECT_SCOPE: AnalysisScope = AnalysisScope::Project(PathBuf::new());
@@ -1100,11 +1100,12 @@ fn store_get_definition_domain_style_go_package() {
         Symbol::from_raw("go:github.com/gorilla/mux.Router"),
         Definition {
             visibility: Visibility::Public,
-            ty: Type::Nominal {
+            ty: TypeKind::Nominal {
                 id: Symbol::from_raw("go:github.com/gorilla/mux.Router"),
                 params: TypeList::new(),
                 writable: false,
-            },
+            }
+            .into(),
             name_span: Some(Span::dummy()),
             doc: None,
             body: DefinitionBody::Struct {

@@ -289,7 +289,7 @@ fn resolve_dot_access_doc(
     file: &File,
     snapshot: &AnalysisSnapshot,
 ) -> Option<String> {
-    if let Some(type_id) = type_name(&expression.get_type(), snapshot) {
+    if let Some(type_id) = type_name(&expression.get_type()) {
         let qualified = format!("{}.{}", type_id, member);
         if let Some(def) = snapshot.definitions().get(qualified.as_str())
             && let Some(doc) = &def.doc
@@ -364,7 +364,7 @@ pub(crate) fn get_hover_doc(
             ty,
             ..
         } => {
-            let type_id = type_name(ty, snapshot)?;
+            let type_id = type_name(ty)?;
 
             if let Some(fa) = field_assignments
                 .iter()

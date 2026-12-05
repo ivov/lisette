@@ -12,7 +12,7 @@ use semantics::analyze;
 use semantics::{
     AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, ProjectKind, RecoverTarget,
 };
-use syntax::types::{CompoundKind, Type};
+use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::clock::Instant;
 use crate::heap;
@@ -28,7 +28,6 @@ use std::fs;
 use syntax::ast::Span;
 use syntax::program::SourceFileKind;
 use syntax::program::{File, method_lookup_key};
-use syntax::types;
 
 pub(crate) enum AnalysisError {
     Diagnostics(Vec<Diagnostic>),
@@ -84,16 +83,16 @@ fn tree_has_compiled_source(dir: &Path) -> bool {
     })
 }
 
-/// Extract the constructor type name, unwrapping `Ref<T>` and peeling aliases.
-pub(crate) fn type_name(ty: &Type, snapshot: &AnalysisSnapshot) -> Option<String> {
-    let resolved = types::unalias(ty, |id| snapshot.definitions().get(id));
-    if let Type::Compound {
+/// Extract the constructor type name, unwrapping `Ref<T>`.
+pub(crate) fn type_name(ty: &Type) -> Option<String> {
+    let resolved = ty.unwrap_forall().without_spelling();
+    if let TypeKind::Compound {
         kind: CompoundKind::Ref,
         args,
         ..
-    } = &resolved
+    } = resolved.kind()
     {
-        return args.first().and_then(|ty| type_name(ty, snapshot));
+        return args.first().and_then(type_name);
     }
     method_lookup_key(&resolved).map(|key| key.to_string())
 }

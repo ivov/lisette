@@ -4,7 +4,6 @@ use crate::inspect::comparison::{
 };
 use crate::inspect::equivalence::is_repeatable;
 use crate::inspect::walk::FileVisitState;
-use crate::model::store::Store;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::expressions_equivalent;
@@ -25,10 +24,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let Some((left_operand, left_interval)) = comparison_interval(state.store, left) else {
+    let Some((left_operand, left_interval)) = comparison_interval(left) else {
         return;
     };
-    let Some((right_operand, right_interval)) = comparison_interval(state.store, right) else {
+    let Some((right_operand, right_interval)) = comparison_interval(right) else {
         return;
     };
 
@@ -57,11 +56,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
 type Interval = (Option<RangeLimit>, Option<RangeLimit>);
 
-fn comparison_interval<'a>(
-    store: &Store,
-    expression: &'a Expression,
-) -> Option<(&'a Expression, Interval)> {
-    let (operand, operator, literal) = fitting_integer_literal_comparison(store, expression)?;
+fn comparison_interval(expression: &Expression) -> Option<(&Expression, Interval)> {
+    let (operand, operator, literal) = fitting_integer_literal_comparison(expression)?;
     let ComparisonConstraint::Bounded { low, high } = comparison_constraint(operator, literal)?
     else {
         return None;

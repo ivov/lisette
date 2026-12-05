@@ -3,7 +3,7 @@ use crate::infer::core::context::InferCtx;
 use crate::task::EnvResolve;
 use syntax::ast::{Expression, Literal, Span, UnaryOperator};
 use syntax::program::ConformanceWitness;
-use syntax::types::{CompoundKind, ErrorReported, Type};
+use syntax::types::{CompoundKind, ErrorReported, Type, TypeKind};
 
 pub(crate) struct CheckedReference {
     pub(crate) operand: Expression,
@@ -105,26 +105,30 @@ impl InferCtx<'_> {
             this.without_dot_access_base(|this| {
                 let operand =
                     this.infer_expression_kind(operand, &operand_ty, true, AccessOperation::Borrow);
-                if let Type::Error(reported) = operand.get_type().resolve_in(&this.env) {
-                    this.unify(&operand_ty, &Type::Error(reported), &operand.get_span());
+                if let TypeKind::Error(reported) =
+                    operand.get_type().resolve_in(&this.env).into_kind()
+                {
+                    this.unify(&operand_ty, &Type::error(reported), &operand.get_span());
                 }
                 operand
             })
         });
 
         let resolved_inner = operand_ty.resolve_in(&self.env);
-        let kind = if self.store.unaliased(&resolved_inner).is_ref() {
+        let kind = if resolved_inner.is_ref() {
             self.facts
                 .add_overused_reference(span, operand.get_var_name());
             ReferenceKind::Collapsed
-        } else if matches!(resolved_inner.unwrap_forall(), Type::Nominal { .. })
-            && store.interface_of(&resolved_inner).is_some()
+        } else if matches!(
+            resolved_inner.unwrap_forall().kind(),
+            TypeKind::Nominal { .. }
+        ) && store.is_interface(&resolved_inner)
         {
             let reported = self.sink.report(diagnostics::infer::ref_of_interface_value(
                 &resolved_inner,
                 span,
             ));
-            ReferenceKind::Failed(Type::Error(reported), reported)
+            ReferenceKind::Failed(Type::error(reported), reported)
         } else {
             let access = self.access(&operand);
             let writable = access.temporary || access.write.permits_write();
@@ -154,7 +158,7 @@ impl InferCtx<'_> {
                         &slot.name,
                         span,
                     ));
-                ReferenceKind::Failed(Type::Error(reported), reported)
+                ReferenceKind::Failed(Type::error(reported), reported)
             } else {
                 ReferenceKind::Fresh(ref_ty)
             }
@@ -206,7 +210,7 @@ impl InferCtx<'_> {
                 ref_ty
             }
             ReferenceKind::Failed(ty, reported) => {
-                self.unify(expected_ty, &Type::Error(reported), &span);
+                self.unify(expected_ty, &Type::error(reported), &span);
                 ty
             }
         };

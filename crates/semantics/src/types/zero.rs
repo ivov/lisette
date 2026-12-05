@@ -6,8 +6,8 @@ use syntax::program::Definition;
 use syntax::program::DefinitionBody;
 use syntax::program::{AliasKind, is_go_import};
 use syntax::types::{
-    CompoundKind, SimpleKind, SubstitutionMap, Symbol, Type, build_named_substitution_map,
-    substitute,
+    CompoundKind, SimpleKind, SubstitutionMap, Symbol, Type, TypeKind,
+    build_named_substitution_map, substitute,
 };
 use syntax::walk::{Visit, Walk};
 
@@ -123,8 +123,8 @@ impl ZeroWalk<'_> {
     }
 
     fn walk(&mut self, ty: &Type) -> Result<(), NoZero> {
-        match ty {
-            Type::Simple(kind) => match kind {
+        match ty.kind() {
+            TypeKind::Simple(kind) => match kind {
                 SimpleKind::Bool
                 | SimpleKind::String
                 | SimpleKind::Int
@@ -138,15 +138,13 @@ impl ZeroWalk<'_> {
                 | SimpleKind::Uint32
                 | SimpleKind::Uint64
                 | SimpleKind::Uintptr
-                | SimpleKind::Byte
                 | SimpleKind::Float32
                 | SimpleKind::Float64
                 | SimpleKind::Complex64
                 | SimpleKind::Complex128
-                | SimpleKind::Rune
                 | SimpleKind::Unit => Ok(()),
             },
-            Type::Compound { kind, .. } => match kind {
+            TypeKind::Compound { kind, .. } => match kind {
                 CompoundKind::Map => match self.map_zero {
                     MapZero::Built => Ok(()),
                     MapZero::Nil => Err(NoZero {
@@ -166,7 +164,7 @@ impl ZeroWalk<'_> {
                     leaf_ty: Box::new(ty.clone()),
                 }),
             },
-            Type::Tuple(elements) => {
+            TypeKind::Tuple(elements) => {
                 for (i, e) in elements.iter().enumerate() {
                     if let Err(mut nz) = self.walk(e) {
                         let mut chain = vec![EcoString::from(i.to_string())];
@@ -177,39 +175,40 @@ impl ZeroWalk<'_> {
                 }
                 Ok(())
             }
-            Type::Array { length, element } => {
+            TypeKind::Array { length, element } => {
                 if *length == 0 {
                     Ok(())
                 } else {
                     self.walk(element)
                 }
             }
-            Type::Function(_) => Err(NoZero {
+            TypeKind::Function(_) => Err(NoZero {
                 chain: vec![],
                 reason: NoZeroReason::NoZeroForType,
                 leaf_ty: Box::new(ty.clone()),
             }),
-            Type::Nominal { id, params, .. } => {
+            TypeKind::Nominal { id, params, .. } => {
                 if id.as_str() == "prelude.Option" {
                     return Ok(());
                 }
                 self.walk_nominal(id, params, ty)
             }
-            Type::Forall { body, .. } => self.walk(body),
-            Type::Parameter(name) if self.parameter_is_zeroable(name) => Ok(()),
-            Type::Parameter(_) => Err(NoZero {
+            TypeKind::Forall { body, .. } => self.walk(body),
+            TypeKind::Parameter(name) if self.parameter_is_zeroable(name) => Ok(()),
+            TypeKind::Parameter(_) => Err(NoZero {
                 chain: vec![],
                 reason: NoZeroReason::TypeParameterNotZeroable,
                 leaf_ty: Box::new(ty.clone()),
             }),
-            Type::Var { .. } | Type::Uninferred | Type::Ignored | Type::ReceiverPlaceholder => {
-                Err(NoZero {
-                    chain: vec![],
-                    reason: NoZeroReason::NoZeroForType,
-                    leaf_ty: Box::new(ty.clone()),
-                })
-            }
-            Type::Never | Type::Error(_) | Type::ImportNamespace(_) => Err(NoZero {
+            TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::Ignored
+            | TypeKind::ReceiverPlaceholder => Err(NoZero {
+                chain: vec![],
+                reason: NoZeroReason::NoZeroForType,
+                leaf_ty: Box::new(ty.clone()),
+            }),
+            TypeKind::Never | TypeKind::Error(_) | TypeKind::ImportNamespace(_) => Err(NoZero {
                 chain: vec![],
                 reason: NoZeroReason::NoZeroForType,
                 leaf_ty: Box::new(ty.clone()),
@@ -224,12 +223,16 @@ impl ZeroWalk<'_> {
         original_ty: &Type,
     ) -> Result<(), NoZero> {
         let size = type_node_count(original_ty);
-        let is_recursion = self.ancestors.path().iter().any(|ancestor| match ancestor {
-            Type::Nominal {
-                id: ancestor_id, ..
-            } => ancestor_id.as_str() == id.as_str() && type_node_count(ancestor) <= size,
-            _ => false,
-        });
+        let is_recursion = self
+            .ancestors
+            .path()
+            .iter()
+            .any(|ancestor| match ancestor.kind() {
+                TypeKind::Nominal {
+                    id: ancestor_id, ..
+                } => ancestor_id.as_str() == id.as_str() && type_node_count(ancestor) <= size,
+                _ => false,
+            });
 
         if is_recursion {
             return Ok(());
@@ -313,29 +316,25 @@ impl ZeroWalk<'_> {
                 }
                 Ok(())
             }
-            DefinitionBody::TypeAlias { alias, .. } => {
-                if matches!(alias, AliasKind::Opaque(_)) {
-                    if def.is_zero_safe() {
-                        return Ok(());
-                    }
-                    let reason = if is_go_import(id) {
-                        NoZeroReason::HiddenGoState {
-                            go_type: type_display_name(id).into(),
-                        }
-                    } else {
-                        NoZeroReason::NoZeroForType
-                    };
-
-                    return Err(NoZero {
-                        chain: vec![],
-                        reason,
-                        leaf_ty: Box::new(original_ty.clone()),
-                    });
+            DefinitionBody::TypeAlias {
+                alias: AliasKind::Opaque(_),
+                ..
+            } => {
+                if def.is_zero_safe() {
+                    return Ok(());
                 }
-                let resolved = def
-                    .instantiate_alias_target(params, false)
-                    .expect("transparent alias has a target");
-                self.walk(&resolved)
+                let reason = if is_go_import(id) {
+                    NoZeroReason::HiddenGoState {
+                        go_type: type_display_name(id).into(),
+                    }
+                } else {
+                    NoZeroReason::NoZeroForType
+                };
+                Err(NoZero {
+                    chain: vec![],
+                    reason,
+                    leaf_ty: Box::new(original_ty.clone()),
+                })
             }
             DefinitionBody::Enum {
                 default_variant: Some(_),
@@ -375,7 +374,7 @@ pub(crate) fn is_hidden_embed_field(field: &StructFieldDefinition) -> bool {
 }
 
 pub(crate) fn build_substitution(def_ty: &Type, params: &[Type]) -> SubstitutionMap {
-    if let Type::Forall { vars, .. } = def_ty
+    if let TypeKind::Forall { vars, .. } = def_ty.kind()
         && vars.len() == params.len()
     {
         return build_named_substitution_map(vars, params);

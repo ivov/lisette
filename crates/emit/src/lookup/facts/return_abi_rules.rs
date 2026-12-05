@@ -2,6 +2,7 @@ use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::target::types::return_abi::{
     CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi, PayloadLayout, go_payload_layout,
 };
+use syntax::program::interface_method_is_tagged;
 use syntax::program::{GoHint, GoReturnForm, Method, SlotOrigin};
 use syntax::types::Type;
 
@@ -45,9 +46,9 @@ pub(crate) fn slot_return_abi(
         return CallableReturnAbi::Value;
     }
     match direct_return_abi(facts.go_return_form(return_ty), Some(PayloadLayout::Packed)) {
-        CallableReturnAbi::Lowered(abi) if abi.payload().is_some() => CallableReturnAbi::Lowered(
-            abi.with_payload(go_payload_layout(&facts.ok_payload(return_ty))),
-        ),
+        CallableReturnAbi::Lowered(abi) if abi.payload().is_some() => {
+            CallableReturnAbi::Lowered(abi.with_payload(go_payload_layout(&return_ty.ok_type())))
+        }
         abi @ (CallableReturnAbi::Lowered(_)
         | CallableReturnAbi::Void
         | CallableReturnAbi::Value) => abi,
@@ -63,7 +64,7 @@ pub(crate) fn interface_method_return_abi(
         .as_function_type()
         .expect("an interface method must have a function type")
         .return_type;
-    if facts.interface_method_is_tagged(&method.ty) {
+    if interface_method_is_tagged(&method.ty) {
         return CallableReturnAbi::Value;
     }
     let abi = method_return_abi(facts, return_ty);

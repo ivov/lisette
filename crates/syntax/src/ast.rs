@@ -1998,7 +1998,7 @@ impl Expression {
     pub fn get_type(&self) -> Type {
         self.type_ref().cloned().unwrap_or_else(|| {
             if matches!(self, Self::Break { .. } | Self::Continue { .. }) {
-                Type::Never
+                Type::never()
             } else {
                 Type::ignored()
             }

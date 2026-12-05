@@ -2,7 +2,7 @@ use diagnostics::lint::JsonDirection;
 use syntax::ast::{Expression, Span, StructFieldDefinition, StructFields};
 use syntax::go_names::struct_field_is_exported;
 use syntax::program::{DefinitionBody, TypeAttribute, is_internal_package_id};
-use syntax::types::{CompoundKind, Symbol, Type, unqualified_name};
+use syntax::types::{CompoundKind, Symbol, Type, TypeKind, unqualified_name};
 
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
@@ -27,7 +27,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some(argument) = args.get(index) else {
         return;
     };
-    let Some(id) = nominal_id(state.store, &argument.get_type()) else {
+    let Some(id) = nominal_id(&argument.get_type()) else {
         return;
     };
     if state
@@ -90,14 +90,14 @@ fn json_record_argument(callee: &Expression) -> Option<(usize, JsonDirection)> {
     (base.get_type().as_import_namespace() == Some(JSON_PACKAGE)).then_some(argument_and_direction)
 }
 
-fn nominal_id(store: &Store, ty: &Type) -> Option<Symbol> {
-    match store.unaliased(ty).into_type() {
-        Type::Nominal { id, .. } => Some(id),
-        Type::Compound {
+fn nominal_id(ty: &Type) -> Option<Symbol> {
+    match ty.clone().into_kind() {
+        TypeKind::Nominal { id, .. } => Some(id),
+        TypeKind::Compound {
             kind: CompoundKind::Ref,
             args,
             ..
-        } => nominal_id(store, args.first()?),
+        } => nominal_id(args.first()?),
         _ => None,
     }
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::emit_facts::receiver_tuple_elements;
 use crate::lookup::facts::member_slot::MemberSlot;
 use crate::lookup::facts::queries::go_name_for_binding;
 use crate::lookup::facts::queries::go_name_for_rest_binding;
@@ -11,6 +12,7 @@ use syntax::program::FieldSelection;
 use syntax::program::GoOptionRepresentation;
 use syntax::types::CompoundKind;
 use syntax::types::Symbol;
+use syntax::types::TypeKind;
 
 struct EnumVariantData<'a> {
     identifier: &'a str,
@@ -242,9 +244,7 @@ impl Planner<'_> {
         path_layout: Option<&ValueLayout>,
         collector: &mut PatternInfo,
     ) {
-        let element_tys = self
-            .facts
-            .receiver_tuple_elements(path_ty)
+        let element_tys = receiver_tuple_elements(path_ty)
             .unwrap_or_else(|| unreachable!("tuple pattern on a non-tuple type: {path_ty:?}"));
         let path = self.narrow(place, path_ty, collector);
 
@@ -287,10 +287,11 @@ impl Planner<'_> {
         };
 
         let slice_ty = match array_length {
-            Some(length) => Type::Array {
+            Some(length) => TypeKind::Array {
                 length,
                 element: Box::new(element_type.clone()),
-            },
+            }
+            .into(),
             None => Type::compound(CompoundKind::Slice, vec![element_type.clone()]),
         };
         let path = self.narrow(place, &slice_ty, collector);
@@ -342,10 +343,11 @@ impl Planner<'_> {
         path_layout: Option<&ValueLayout>,
     ) -> (AccessPath, Type, Option<ValueLayout>) {
         let sub_length = length.saturating_sub(offset as u64);
-        let sub_ty = Type::Array {
+        let sub_ty: Type = TypeKind::Array {
             length: sub_length,
             element: Box::new(element_type.clone()),
-        };
+        }
+        .into();
         let sub_layout =
             path_layout
                 .and_then(ValueLayout::element)
@@ -676,7 +678,7 @@ impl Planner<'_> {
             .unwrap_or(variant.identifier);
         for (i, field) in variant.fields.iter().enumerate() {
             let field_ty = &variant.field_types[i];
-            let is_unit = self.facts.resolves_to_unit(field_ty) || field_ty.is_never();
+            let is_unit = field_ty.is_unit() || field_ty.is_never();
             let field_path = self.enum_field_path(path, variant.ty, variant_name, i);
 
             if is_unit {

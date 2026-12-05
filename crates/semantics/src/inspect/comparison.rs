@@ -82,11 +82,11 @@ pub(super) fn mask_comparison(expression: &Expression, store: &Store) -> Option<
     })
 }
 
-pub(super) fn operands_fit_one_type(store: &Store, left: &Expression, right: &Expression) -> bool {
+pub(super) fn operands_fit_one_type(left: &Expression, right: &Expression) -> bool {
     match (signed_integer_literal(left), signed_integer_literal(right)) {
-        (None, Some(value)) => integer_operand_fits(store, left, value),
-        (Some(value), None) => integer_operand_fits(store, right, value),
-        (None, None) => is_same_ordered_numeric(store, left, right),
+        (None, Some(value)) => integer_operand_fits(left, value),
+        (Some(value), None) => integer_operand_fits(right, value),
+        (None, None) => is_same_ordered_numeric(left, right),
         (Some(_), Some(_)) => false,
     }
 }
@@ -112,16 +112,15 @@ fn integer_literal_comparison(
     }
 }
 
-pub(super) fn fitting_integer_literal_comparison<'a>(
-    store: &Store,
-    expression: &'a Expression,
-) -> Option<(&'a Expression, BinaryOperator, i128)> {
+pub(super) fn fitting_integer_literal_comparison(
+    expression: &Expression,
+) -> Option<(&Expression, BinaryOperator, i128)> {
     let (operand, operator, literal) = integer_literal_comparison(expression)?;
-    integer_operand_fits(store, operand, literal).then_some((operand, operator, literal))
+    integer_operand_fits(operand, literal).then_some((operand, operator, literal))
 }
 
-fn integer_operand_fits(store: &Store, operand: &Expression, value: i128) -> bool {
-    match store.unaliased(&operand.get_type()).as_simple() {
+fn integer_operand_fits(operand: &Expression, value: i128) -> bool {
+    match operand.get_type().as_simple() {
         Some(kind) if kind.is_ordered() => match kind.integer_range() {
             Some((min, max)) => min <= value && value <= max,
             None => kind.is_float(),
@@ -130,14 +129,11 @@ fn integer_operand_fits(store: &Store, operand: &Expression, value: i128) -> boo
     }
 }
 
-fn is_same_ordered_numeric(store: &Store, left: &Expression, right: &Expression) -> bool {
+fn is_same_ordered_numeric(left: &Expression, right: &Expression) -> bool {
     if is_maybe_negated_literal(left) || is_maybe_negated_literal(right) {
         return false;
     }
-    match (
-        store.unaliased(&left.get_type()).as_simple(),
-        store.unaliased(&right.get_type()).as_simple(),
-    ) {
+    match (left.get_type().as_simple(), right.get_type().as_simple()) {
         (Some(left_kind), Some(right_kind)) => left_kind == right_kind && left_kind.is_ordered(),
         _ => false,
     }

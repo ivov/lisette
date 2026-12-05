@@ -1,7 +1,7 @@
 use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
-use syntax::types::{Type, unqualified_name};
+use syntax::types::{Type, TypeKind, unqualified_name};
 
 use crate::inspect::is_trivial_expression;
 use crate::model::store::Store;
@@ -74,7 +74,7 @@ fn variant_name(pattern: &Pattern) -> Option<&str> {
 }
 
 fn enum_has_more_than_two_variants(subject_ty: &Type, store: &Store) -> bool {
-    let Type::Nominal { id, .. } = subject_ty.strip_refs() else {
+    let TypeKind::Nominal { id, .. } = subject_ty.strip_refs().into_kind() else {
         return false;
     };
     store

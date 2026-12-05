@@ -12,7 +12,7 @@ use crate::model::store::Store;
 use syntax::ast::{Expression, Span};
 use syntax::program::File;
 use syntax::program::Package;
-use syntax::types::{Symbol, Type, unqualified_name};
+use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 use super::reference_graph::{PackageItemId, ReferenceGraph};
 
@@ -217,16 +217,16 @@ fn insert_item_reference(
     }
 }
 
-fn unqualified_type_name(ty: &Type, alias_map: &AliasMap) -> Option<String> {
-    match alias_map.store.receiver_shape(ty) {
-        Type::Nominal { id, .. } => Some(unqualified_name(&id).to_string()),
+fn unqualified_type_name(ty: &Type) -> Option<String> {
+    match ty.receiver_shape().into_kind() {
+        TypeKind::Nominal { id, .. } => Some(unqualified_name(&id).to_string()),
         _ => None,
     }
 }
 
-fn qualified_type_name(ty: &Type, alias_map: &AliasMap) -> Option<Symbol> {
-    match alias_map.store.receiver_shape(ty) {
-        Type::Nominal { id, .. } => Some(id),
+fn qualified_type_name(ty: &Type) -> Option<Symbol> {
+    match ty.receiver_shape().into_kind() {
+        TypeKind::Nominal { id, .. } => Some(id),
         _ => None,
     }
 }

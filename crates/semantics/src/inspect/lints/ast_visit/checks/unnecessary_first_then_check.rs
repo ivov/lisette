@@ -40,7 +40,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if !is_zero_literal(index.unwrap_parens()) {
         return;
     }
-    if !state.store.unaliased(&slice.get_type()).is_slice() {
+    if !slice.get_type().is_slice() {
         return;
     }
 

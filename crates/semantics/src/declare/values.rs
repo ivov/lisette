@@ -59,10 +59,10 @@ fn literal_type(expression: &Expression) -> Option<Type> {
     match expression.unwrap_parens() {
         Expression::Literal { literal, .. } => match literal {
             Literal::Integer { .. } => Some(Type::int()),
-            Literal::Float { .. } => Some(Type::Simple(SimpleKind::Float64)),
+            Literal::Float { .. } => Some(Type::simple(SimpleKind::Float64)),
             Literal::Boolean(_) => Some(Type::bool()),
             Literal::String { .. } => Some(Type::string()),
-            Literal::Char(_) => Some(Type::Simple(SimpleKind::Rune)),
+            Literal::Char(_) => Some(Type::rune()),
             _ => None,
         },
         Expression::Unary { expression, .. } => literal_type(expression),
@@ -90,6 +90,30 @@ impl Declarer<'_> {
         for item in items {
             if matches!(item, Expression::Const { .. }) {
                 self.declare_const_value(store, item);
+            }
+        }
+    }
+
+    pub(super) fn retype_annotated_constants(&mut self, store: &mut Store, items: &[Expression]) {
+        for item in items {
+            let Expression::Const {
+                identifier,
+                annotation: Some(annotation),
+                expression,
+                span,
+                ..
+            } = item
+            else {
+                continue;
+            };
+            let ty = self.declared_const_type(&*store, Some(annotation), expression.value(), span);
+            let qualified_name = self.qualify_name(identifier);
+            let package_id = self.cursor.package_id().to_string();
+            if let Some(definition) = store
+                .edit_package(&package_id)
+                .and_then(|package| package.definitions.get_mut(qualified_name.as_str()))
+            {
+                definition.ty = ty;
             }
         }
     }

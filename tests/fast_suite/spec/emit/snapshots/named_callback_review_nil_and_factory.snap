@@ -45,11 +45,11 @@ func main() {
 	if !ok {
 		panic("nil callback type assertion failed")
 	}
-	nilNamed := named(ast.Filter(zero))
+	var nilNamed doc.Filter = named(zero)
 	if !reflect.ValueOf(nilNamed).IsNil() {
 		panic("named conversion made nil nonnil")
 	}
-	nilPlain := plain(ast.Filter(zero))
+	nilPlain := plain(zero)
 	if !reflect.ValueOf(nilPlain).IsNil() {
 		panic("plain conversion made nil nonnil")
 	}
@@ -62,8 +62,8 @@ func main() {
 			return s == "ok"
 		}
 	}
-	first := doc.Filter(factory())
-	second := named(ast.Filter(factory()))
+	var first doc.Filter = doc.Filter(factory())
+	var second doc.Filter = named(factory())
 	if made != 2 || calls != 0 {
 		panic("conversion effects changed")
 	}

@@ -40,7 +40,7 @@ use diagnostics::LocalSink;
 use semantics::Store;
 use semantics::{parse_and_declare_prelude, parse_and_declare_test_prelude};
 use syntax::program::{Definition, DefinitionBody, Visibility};
-use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type, TypeList};
+use syntax::types::{CompoundKind, FunctionParameter, Symbol, Type, TypeKind, TypeList};
 
 pub fn new_test_store() -> Store {
     static TEMPLATE: OnceLock<Store> = OnceLock::new();
@@ -88,16 +88,19 @@ fn register_test_builtins(store: &mut Store) {
         );
     };
 
-    let unknown = Type::Nominal {
+    let unknown = TypeKind::Nominal {
         id: Symbol::from_raw("prelude.Unknown"),
         params: TypeList::new(),
         writable: false,
     };
-    let unknown_map = Type::compound(CompoundKind::Map, vec![string_type(), unknown.clone()]);
-    let unknown_slice = slice_type(unknown.clone());
+    let unknown_map = Type::compound(
+        CompoundKind::Map,
+        vec![string_type(), unknown.clone().into()],
+    );
+    let unknown_slice = slice_type(unknown.clone().into());
 
-    define("get_unknown", vec![], unknown.clone());
-    define("takes_unknown", vec![unknown], Type::unit());
+    define("get_unknown", vec![], unknown.clone().into());
+    define("takes_unknown", vec![unknown.into()], Type::unit());
     define("get_unknown_map", vec![], unknown_map.clone());
     define("takes_unknown_map", vec![unknown_map], Type::unit());
     define("takes_unknown_slice", vec![unknown_slice], Type::unit());

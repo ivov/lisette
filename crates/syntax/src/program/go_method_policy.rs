@@ -1,7 +1,7 @@
 use super::{Definition, DefinitionBody, InterfaceRequirement, interface_requirements};
 use super::{is_go_import, is_prelude_symbol};
 use crate::go_names::snake_to_camel;
-use crate::types::{Symbol, Type, unalias, unqualified_name};
+use crate::types::{Symbol, Type, TypeKind, unqualified_name};
 use std::collections::BTreeSet;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
@@ -52,24 +52,16 @@ impl GoMethodPolicy {
         }
     }
 
-    pub fn compute<'a>(
-        definitions: impl Iterator<Item = (&'a Symbol, &'a Definition)>,
-        lookup: impl Fn(&str) -> Option<&'a Definition> + Copy,
-    ) -> Self {
+    pub fn compute<'a>(definitions: impl Iterator<Item = (&'a Symbol, &'a Definition)>) -> Self {
         let mut policy = Self::default();
         for (key, definition) in definitions {
             policy.register_exported_methods(key, definition);
-            policy.register_tagged_interface_methods(key, definition, lookup);
+            policy.register_tagged_interface_methods(key, definition);
         }
         policy
     }
 
-    fn register_tagged_interface_methods<'a>(
-        &mut self,
-        key: &Symbol,
-        definition: &Definition,
-        lookup: impl Fn(&str) -> Option<&'a Definition> + Copy,
-    ) {
+    fn register_tagged_interface_methods(&mut self, key: &Symbol, definition: &Definition) {
         if is_go_import(key) {
             return;
         }
@@ -80,7 +72,7 @@ impl GoMethodPolicy {
             return;
         };
         for method in interface_definition.methods.values() {
-            if interface_method_is_tagged(&method.ty, lookup) {
+            if interface_method_is_tagged(&method.ty) {
                 self.tagged_method_names
                     .insert(snake_to_camel(&method.source_name));
             }
@@ -125,29 +117,23 @@ impl GoMethodPolicy {
     }
 }
 
-pub fn interface_method_is_tagged<'a>(
-    method_ty: &Type,
-    lookup: impl Fn(&str) -> Option<&'a Definition> + Copy,
-) -> bool {
+pub fn interface_method_is_tagged(method_ty: &Type) -> bool {
     let Some(return_ty) = method_ty.unwrap_forall().get_function_ret() else {
         return false;
     };
-    let peeled = unalias(return_ty, lookup);
-    match &peeled {
-        Type::Parameter(_) => true,
-        Type::Nominal { params, .. } if peeled.is_option() || peeled.is_result() => {
+    let peeled = return_ty.unwrap_forall().without_spelling();
+    match peeled.kind() {
+        TypeKind::Parameter(_) => true,
+        TypeKind::Nominal { params, .. } if peeled.is_option() || peeled.is_result() => {
             params.iter().any(Type::contains_type_parameter)
         }
         _ => peeled.is_partial(),
     }
 }
 
-pub fn requirement_uses_tagged_counterpart<'a>(
-    requirement: &InterfaceRequirement,
-    lookup: impl Fn(&str) -> Option<&'a Definition> + Copy,
-) -> bool {
+pub fn requirement_uses_tagged_counterpart(requirement: &InterfaceRequirement) -> bool {
     !is_go_import(&requirement.declaring_interface)
-        && interface_method_is_tagged(&requirement.method.ty, lookup)
+        && interface_method_is_tagged(&requirement.method.ty)
 }
 
 pub fn supplying_requirement<'a>(
@@ -163,10 +149,10 @@ pub fn supplying_requirement<'a>(
         .collect();
     let index = wanted
         .and_then(|wanted| {
-            let tagged = requirement_uses_tagged_counterpart(wanted, lookup);
-            candidates.iter().position(|candidate| {
-                requirement_uses_tagged_counterpart(candidate, lookup) == tagged
-            })
+            let tagged = requirement_uses_tagged_counterpart(wanted);
+            candidates
+                .iter()
+                .position(|candidate| requirement_uses_tagged_counterpart(candidate) == tagged)
         })
         .unwrap_or(0);
     (index < candidates.len()).then(|| candidates.swap_remove(index))

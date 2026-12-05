@@ -1,6 +1,6 @@
 use syntax::ast::Annotation;
 use syntax::program::Package;
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::inspect::lints::package_level::reference_graph::{PackageItemId, ReferenceGraph};
 
@@ -64,8 +64,8 @@ fn walk_type(
     alias_map: &AliasMap,
     from: &PackageItemId,
 ) {
-    match ty {
-        Type::Nominal { id, params, .. } => {
+    match ty.kind() {
+        TypeKind::Nominal { id, params, .. } => {
             let package_prefix = format!("{}.", package.id);
             let local_id = id.strip_prefix(&package_prefix).unwrap_or(id);
             let base_name = referenced_item_name(local_id);
@@ -76,32 +76,32 @@ fn walk_type(
                 walk_type(package, p, graph, alias_map, from);
             }
         }
-        Type::Function(function) => {
+        TypeKind::Function(function) => {
             for param in &function.params {
                 walk_type(package, &param.ty, graph, alias_map, from);
             }
             walk_type(package, &function.return_type, graph, alias_map, from);
         }
-        Type::Forall { body, .. } => walk_type(package, body, graph, alias_map, from),
-        Type::Tuple(elems) => {
+        TypeKind::Forall { body, .. } => walk_type(package, body, graph, alias_map, from),
+        TypeKind::Tuple(elems) => {
             for e in elems {
                 walk_type(package, e, graph, alias_map, from);
             }
         }
-        Type::Compound { args, .. } => {
+        TypeKind::Compound { args, .. } => {
             for a in args {
                 walk_type(package, a, graph, alias_map, from);
             }
         }
-        Type::Array { element, .. } => walk_type(package, element, graph, alias_map, from),
-        Type::Simple(_)
-        | Type::Var { .. }
-        | Type::Uninferred
-        | Type::Ignored
-        | Type::Parameter(_)
-        | Type::Never
-        | Type::Error(_)
-        | Type::ImportNamespace(_)
-        | Type::ReceiverPlaceholder => {}
+        TypeKind::Array { element, .. } => walk_type(package, element, graph, alias_map, from),
+        TypeKind::Simple(_)
+        | TypeKind::Var { .. }
+        | TypeKind::Uninferred
+        | TypeKind::Ignored
+        | TypeKind::Parameter(_)
+        | TypeKind::Never
+        | TypeKind::Error(_)
+        | TypeKind::ImportNamespace(_)
+        | TypeKind::ReceiverPlaceholder => {}
     }
 }

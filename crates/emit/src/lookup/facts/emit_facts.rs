@@ -1,11 +1,11 @@
 use crate::lookup::facts::callables::CallableDeclaration;
 use crate::lookup::facts::definition_key::{DeclaredName, known_definition, type_query_lookup};
+use crate::lookup::facts::queries::is_clone_container;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::program::{
     CallOperation, CalleeName, CheckedExpression, CheckedValueUse, EqualityRecipe, FieldSelection,
-    GoReturnForm, InterfaceRequirement, PRELUDE_PACKAGE_ID, PatternPosition, ValueUseKey,
-    go_return_form, interface_method_is_tagged, is_go_import, is_prelude_symbol,
-    requirement_uses_tagged_counterpart,
+    GoReturnForm, PRELUDE_PACKAGE_ID, PatternPosition, ValueUseKey, go_return_form, is_go_import,
+    is_prelude_symbol,
 };
 
 use crate::target::ir::values::Stability;
@@ -24,8 +24,7 @@ use crate::lookup::facts::context::SharedEmitContext;
 use crate::target::ir::prelude::is_prelude_container_type;
 use crate::target::names::go_name;
 use crate::target::types::enum_layout::EnumLayout;
-use crate::target::types::go_type::returns_go_void;
-use crate::target::types::return_abi::CallableReturnAbi;
+use syntax::types::TypeKind;
 
 #[derive(Clone)]
 pub(crate) struct EmitFacts<'a> {
@@ -132,10 +131,6 @@ impl<'a> EmitFacts<'a> {
             .unwrap_or_else(|| panic!("internal error: `{owner}` has no method `{name}`"))
     }
 
-    pub(in crate::lookup::facts) fn unalias(&self, ty: &Type) -> Type {
-        unalias(&self.input.definitions, ty)
-    }
-
     pub(crate) fn alias_emits_nothing(&self, name: DeclaredName<'_>) -> bool {
         self.type_parameter_alias_index(&self.qualified_current(name))
             .is_some()
@@ -163,12 +158,12 @@ impl<'a> EmitFacts<'a> {
             return None;
         }
         let mut target = target;
-        while let Type::Nominal { id, params, .. } = target {
+        while let TypeKind::Nominal { id, params, .. } = target.kind() {
             let index = self.type_parameter_alias_index_inner(id, visiting)?;
             target = params.get(index)?;
         }
         visiting.remove(id);
-        let Type::Parameter(name) = target else {
+        let TypeKind::Parameter(name) = target.kind() else {
             return None;
         };
         generics.iter().position(|generic| generic.name == *name)
@@ -182,34 +177,12 @@ impl<'a> EmitFacts<'a> {
         types::underlying_simple_kind(ty, self.type_query_lookup())
     }
 
-    pub(crate) fn resolves_to_unknown(&self, ty: &Type) -> bool {
-        types::resolves_to_unknown(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn resolves_to_unit(&self, ty: &Type) -> bool {
-        types::resolves_to_unit(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn is_prelude_error(&self, ty: &Type) -> bool {
-        types::is_prelude_error(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn has_no_go_value(&self, ty: &Type) -> bool {
-        self.resolves_to_unit(ty) || ty.is_variable() || ty.is_placeholder()
-    }
-
-    pub(crate) fn produces_no_go_value(&self, expression: &Expression) -> bool {
-        expression
-            .type_ref()
-            .is_none_or(|ty| self.has_no_go_value(ty))
-    }
-
     pub(crate) fn is_lisette_enum(&self, ty: &Type) -> bool {
         types::is_lisette_enum(ty, self.type_query_lookup())
     }
 
     pub(crate) fn nominal_zero(&self, ty: &Type) -> NominalZero {
-        let Type::Nominal { id, params, .. } = ty else {
+        let TypeKind::Nominal { id, params, .. } = ty.kind() else {
             return NominalZero::Opaque;
         };
         let go_import = is_go_import(id.as_str());
@@ -246,17 +219,16 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn go_zero_is_lisette_zero(&self, ty: &Type) -> bool {
-        let ty = self.unalias(ty);
-        match &ty {
-            Type::Simple(_) | Type::Parameter(_) => true,
-            Type::Compound { kind, .. } => {
+        match ty.kind() {
+            TypeKind::Simple(_) | TypeKind::Parameter(_) => true,
+            TypeKind::Compound { kind, .. } => {
                 matches!(kind, CompoundKind::Slice | CompoundKind::EnumeratedSlice)
             }
-            Type::Tuple(elements) => elements.iter().all(|e| self.go_zero_is_lisette_zero(e)),
-            Type::Array { length, element } => {
+            TypeKind::Tuple(elements) => elements.iter().all(|e| self.go_zero_is_lisette_zero(e)),
+            TypeKind::Array { length, element } => {
                 *length == 0 || self.go_zero_is_lisette_zero(element)
             }
-            Type::Nominal { .. } => match self.nominal_zero(&ty) {
+            TypeKind::Nominal { .. } => match self.nominal_zero(ty) {
                 NominalZero::OptionNone { .. } | NominalZero::GoZero | NominalZero::LisetteEnum => {
                     true
                 }
@@ -264,23 +236,23 @@ impl<'a> EmitFacts<'a> {
                     self.go_zero_is_lisette_zero(&underlying)
                 }
                 NominalZero::Struct(fields) => self.fields_keep_go_zero(&fields),
-                NominalZero::GoImported => match self.struct_fields(&ty) {
+                NominalZero::GoImported => match self.struct_fields(ty) {
                     Some(fields) => self.fields_keep_go_zero(&fields),
                     None => self
-                        .immediate_underlying(&ty)
+                        .immediate_underlying(ty)
                         .is_some_and(|underlying| self.go_zero_is_lisette_zero(&underlying)),
                 },
                 NominalZero::Opaque => false,
             },
-            Type::ImportNamespace(_)
-            | Type::Function(_)
-            | Type::Var { .. }
-            | Type::Uninferred
-            | Type::Ignored
-            | Type::Forall { .. }
-            | Type::Never
-            | Type::Error(_)
-            | Type::ReceiverPlaceholder => false,
+            TypeKind::ImportNamespace(_)
+            | TypeKind::Function(_)
+            | TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::Ignored
+            | TypeKind::Forall { .. }
+            | TypeKind::Never
+            | TypeKind::Error(_)
+            | TypeKind::ReceiverPlaceholder => false,
         }
     }
 
@@ -288,91 +260,19 @@ impl<'a> EmitFacts<'a> {
         self.checked(expression).value_use().adaptation.converts()
     }
 
-    pub(crate) fn is_reference(&self, ty: &Type) -> bool {
-        types::is_reference(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn points_to_ref(&self, ty: &Type) -> bool {
-        types::points_to_ref(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn is_option(&self, ty: &Type) -> bool {
-        types::is_option(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn is_partial(&self, ty: &Type) -> bool {
-        types::is_partial(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn is_tuple(&self, ty: &Type) -> bool {
-        types::is_tuple(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn ok_payload(&self, ty: &Type) -> Type {
-        types::ok_payload(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn err_payload(&self, ty: &Type) -> Type {
-        types::err_payload(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn is_never(&self, ty: &Type) -> bool {
-        self.unalias(ty).is_never()
-    }
-
-    pub(crate) fn is_result(&self, ty: &Type) -> bool {
-        self.unalias(ty).is_result()
-    }
-
-    pub(crate) fn peeled_option_or_result(&self, ty: &Type) -> Option<Type> {
-        let peeled = self.unalias(ty);
-        (peeled.is_option() || peeled.is_result()).then_some(peeled)
-    }
-
-    pub(crate) fn is_parameter_or_open(&self, ty: &Type) -> bool {
-        matches!(
-            self.unalias(ty).unwrap_forall(),
-            Type::Parameter(_)
-                | Type::Var { .. }
-                | Type::Uninferred
-                | Type::Error(_)
-                | Type::ReceiverPlaceholder
-        )
-    }
-
-    pub(crate) fn simple_kind(&self, ty: &Type) -> Option<SimpleKind> {
-        types::simple_kind(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn compound_parts(&self, ty: &Type) -> Option<(CompoundKind, Vec<Type>)> {
-        let Type::Compound { kind, args, .. } = self.unalias(ty) else {
-            return None;
-        };
-        Some((kind, args.to_vec()))
-    }
-
     pub(crate) fn peel_go_alias(&self, ty: &Type) -> Type {
         let mut current = ty.unwrap_forall().clone();
         let mut seen: FxHashSet<Symbol> = FxHashSet::default();
-        while let Type::Nominal {
-            id,
-            params,
-            writable,
-        } = &current
-        {
-            if self.declares_go_function_type(&current) {
+        while let Some(spelling) = current.spelling() {
+            if self.declares_go_function_type(&current) || !seen.insert(spelling.alias.clone()) {
                 break;
             }
             let Some(target) = self
-                .definition(id)
-                .instantiate_alias_target(params, *writable)
+                .definition(&spelling.alias)
+                .instantiate_alias_target(&spelling.args, current.is_writable())
             else {
                 break;
             };
-
-            if !seen.insert(id.clone()) {
-                break;
-            }
             current = target.unwrap_forall().clone();
         }
         current
@@ -384,8 +284,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn is_transparent_alias(&self, ty: &Type) -> bool {
-        let peeled = self.peel_go_alias(ty);
-        peeled != *ty.unwrap_forall() && peeled == self.unalias(ty)
+        ty.unwrap_forall().spelling().is_some() && self.peel_go_alias(ty).spelling().is_none()
     }
 
     pub(crate) fn is_go_named_function_type(&self, ty: &Type) -> bool {
@@ -393,12 +292,17 @@ impl<'a> EmitFacts<'a> {
     }
 
     fn declares_go_function_type(&self, ty: &Type) -> bool {
-        matches!(ty, Type::Nominal { id, .. } if is_go_import(id))
-            && self.resolve_to_function_type(ty).is_some()
+        let named = match (ty.spelling(), ty.kind()) {
+            (Some(spelling), _) => &spelling.alias,
+            (None, TypeKind::Nominal { id, .. }) => id,
+            (None, _) => return false,
+        };
+        is_go_import(named) && self.resolve_to_function_type(ty).is_some()
     }
 
     pub(crate) fn same_type(&self, left: &Type, right: &Type) -> bool {
-        left == right || self.without_go_aliases(left) == self.without_go_aliases(right)
+        self.without_go_aliases(left)
+            .same_spelling_as(&self.without_go_aliases(right))
     }
 
     pub(crate) fn same_types(&self, left: &[Type], right: &[Type]) -> bool {
@@ -409,14 +313,6 @@ impl<'a> EmitFacts<'a> {
                 .all(|(left, right)| self.same_type(left, right))
     }
 
-    pub(crate) fn returns_go_void(&self, ty: &Type) -> bool {
-        returns_go_void(&self.unalias(ty))
-    }
-
-    pub(crate) fn unlowered_return_abi(&self, ty: &Type) -> CallableReturnAbi {
-        CallableReturnAbi::unlowered(&self.unalias(ty))
-    }
-
     pub(crate) fn go_return_form(&self, ty: &Type) -> GoReturnForm {
         go_return_form(ty, self.type_query_lookup())
     }
@@ -425,95 +321,8 @@ impl<'a> EmitFacts<'a> {
         self.peel_underlying(ty).is_ref()
     }
 
-    pub(crate) fn receiver_array_length(&self, ty: &Type) -> Option<u64> {
-        let Type::Array { length, .. } = self.receiver_shape(ty) else {
-            return None;
-        };
-        Some(length)
-    }
-
-    pub(crate) fn tuple_elements(&self, ty: &Type) -> Option<Vec<Type>> {
-        let Type::Tuple(elements) = self.unalias(ty) else {
-            return None;
-        };
-        Some(elements)
-    }
-
-    pub(crate) fn clone_container(&self, ty: &Type) -> Option<Type> {
-        let shape = self.receiver_shape(ty);
-        self.is_clone_container(&shape).then_some(shape)
-    }
-
-    pub(crate) fn array_parts(&self, ty: &Type) -> Option<(u64, Type)> {
-        let Type::Array { length, element } = self.unalias(ty) else {
-            return None;
-        };
-        Some((length, *element))
-    }
-
-    pub(crate) fn prelude_container_arguments(&self, ty: &Type) -> Option<Vec<Type>> {
-        let peeled = self.unalias(ty);
-        if !matches!(peeled, Type::Nominal { .. }) || !is_prelude_container_type(&peeled) {
-            return None;
-        }
-        peeled.get_type_params().map(<[Type]>::to_vec)
-    }
-
-    pub(crate) fn is_lowered_result_type(&self, ty: &Type) -> bool {
-        self.prelude_container_arguments(ty).is_some()
-            || self
-                .tuple_elements(ty)
-                .is_some_and(|elements| elements.len() >= 2)
-    }
-
-    pub(crate) fn receiver_tuple_elements(&self, ty: &Type) -> Option<Vec<Type>> {
-        let Type::Tuple(elements) = self.receiver_shape(ty) else {
-            return None;
-        };
-        Some(elements)
-    }
-
-    pub(crate) fn receiver_nominal_id(&self, ty: &Type) -> Option<Symbol> {
-        let Type::Nominal { id, .. } = self.receiver_shape(ty) else {
-            return None;
-        };
-        Some(id)
-    }
-
-    pub(crate) fn is_ref_to_type_parameter(&self, ty: &Type) -> bool {
-        let peeled = self.unalias(ty);
-        peeled.is_ref()
-            && peeled
-                .inner()
-                .is_some_and(|inner| matches!(self.unalias(&inner), Type::Parameter(_)))
-    }
-
-    pub(crate) fn is_option_or_result(&self, ty: &Type) -> bool {
-        types::is_option_or_result(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn has_tuple_payload(&self, ty: &Type) -> bool {
-        matches!(self.unalias(&self.unalias(ty).ok_type()), Type::Tuple(_))
-    }
-
-    pub(crate) fn tuple_or_type_arguments(&self, ty: &Type) -> Vec<Type> {
-        types::tuple_element_types(ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn is_prelude_nominal(&self, ty: &Type) -> bool {
-        matches!(self.receiver_shape(ty), Type::Nominal { id, .. } if is_prelude_symbol(&id))
-    }
-
-    pub(in crate::lookup::facts) fn receiver_shape(&self, ty: &Type) -> Type {
-        types::receiver_shape(ty, self.type_query_lookup())
-    }
-
     pub(crate) fn is_interface(&self, ty: &Type) -> bool {
         types::as_interface(ty, self.type_query_lookup()).is_some()
-    }
-
-    pub(crate) fn is_interface_or_unknown(&self, ty: &Type) -> bool {
-        self.is_interface(ty) || self.resolves_to_unknown(ty)
     }
 
     pub(crate) fn is_nilable_go_type(&self, ty: &Type) -> bool {
@@ -544,7 +353,9 @@ impl<'a> EmitFacts<'a> {
         if self.function_alias_declaration(ty).is_some() {
             return true;
         }
-        let Some(Type::Function(function)) = self.resolve_to_function_type(ty) else {
+        let Some(TypeKind::Function(function)) =
+            self.resolve_to_function_type(ty).map(Type::into_kind)
+        else {
             return false;
         };
         function
@@ -555,8 +366,11 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn alias_declaration(&self, ty: &Type) -> Option<&Type> {
-        let Type::Nominal { id, .. } = ty.unwrap_forall() else {
-            return None;
+        let ty = ty.unwrap_forall();
+        let id = match (ty.spelling(), ty.kind()) {
+            (Some(spelling), _) => &spelling.alias,
+            (None, TypeKind::Nominal { id, .. }) => id,
+            (None, _) => return None,
         };
         let DefinitionBody::TypeAlias {
             alias: AliasKind::Transparent { target, .. },
@@ -658,17 +472,6 @@ impl<'a> EmitFacts<'a> {
             .contains(&go_name::snake_to_camel(method))
     }
 
-    pub(crate) fn interface_method_is_tagged(&self, method_ty: &Type) -> bool {
-        interface_method_is_tagged(method_ty, self.type_query_lookup())
-    }
-
-    pub(crate) fn requirement_uses_tagged_counterpart(
-        &self,
-        requirement: &InterfaceRequirement,
-    ) -> bool {
-        requirement_uses_tagged_counterpart(requirement, self.type_query_lookup())
-    }
-
     pub(crate) fn method_returns_partial(&self, owner: &Symbol, method: &str) -> bool {
         self.method(owner, method)
             .and_then(|method| method.ty.unwrap_forall().get_function_ret())
@@ -703,7 +506,7 @@ impl<'a> EmitFacts<'a> {
                     .map_or(constructor_ty.unwrap_forall(), |function| {
                         function.return_type.as_ref()
                     });
-                let Type::Nominal { id, .. } = enum_ty else {
+                let TypeKind::Nominal { id, .. } = enum_ty.kind() else {
                     return None;
                 };
                 (id.as_str(), member)
@@ -812,10 +615,6 @@ fn is_nilable_go_type(definitions: &FxHashMap<Symbol, Definition>, ty: &Type) ->
     types::is_nilable_go_type(ty, type_query_lookup(definitions))
 }
 
-fn unalias(definitions: &FxHashMap<Symbol, Definition>, ty: &Type) -> Type {
-    types::unalias(ty, type_query_lookup(definitions))
-}
-
 pub(crate) enum NominalZero {
     OptionNone { payload: Option<Type> },
     GoZero,
@@ -825,4 +624,56 @@ pub(crate) enum NominalZero {
     Struct(Vec<(EcoString, FieldSelection)>),
     Underlying(Type),
     Opaque,
+}
+
+pub(crate) fn prelude_container_arguments(ty: &Type) -> Option<Vec<Type>> {
+    if !matches!(ty.kind(), TypeKind::Nominal { .. }) || !is_prelude_container_type(ty) {
+        return None;
+    }
+    ty.get_type_params().map(<[Type]>::to_vec)
+}
+
+pub(crate) fn has_no_go_value(ty: &Type) -> bool {
+    ty.is_unit() || ty.is_variable() || ty.is_placeholder()
+}
+
+pub(crate) fn receiver_array_length(ty: &Type) -> Option<u64> {
+    let TypeKind::Array { length, .. } = ty.receiver_shape().into_kind() else {
+        return None;
+    };
+    Some(length)
+}
+
+pub(crate) fn clone_container(ty: &Type) -> Option<Type> {
+    let shape = ty.receiver_shape();
+    is_clone_container(&shape).then_some(shape)
+}
+
+pub(crate) fn is_lowered_result_type(ty: &Type) -> bool {
+    prelude_container_arguments(ty).is_some()
+        || ty
+            .tuple_elements()
+            .is_some_and(|elements| elements.len() >= 2)
+}
+
+pub(crate) fn receiver_tuple_elements(ty: &Type) -> Option<Vec<Type>> {
+    let TypeKind::Tuple(elements) = ty.receiver_shape().into_kind() else {
+        return None;
+    };
+    Some(elements)
+}
+
+pub(crate) fn receiver_nominal_id(ty: &Type) -> Option<Symbol> {
+    let TypeKind::Nominal { id, .. } = ty.receiver_shape().into_kind() else {
+        return None;
+    };
+    Some(id)
+}
+
+pub(crate) fn is_prelude_nominal(ty: &Type) -> bool {
+    matches!(ty.receiver_shape().into_kind(), TypeKind::Nominal { id, .. } if is_prelude_symbol(&id))
+}
+
+pub(crate) fn produces_no_go_value(expression: &Expression) -> bool {
+    expression.type_ref().is_none_or(has_no_go_value)
 }

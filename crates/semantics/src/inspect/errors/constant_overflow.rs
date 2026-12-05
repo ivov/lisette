@@ -67,7 +67,7 @@ fn target_kind(ty: &Type, value: &Value, state: &FileVisitState) -> Option<Simpl
     }
     Some(match value {
         Value::Integer(_) => SimpleKind::Int,
-        Value::Rune(_) => SimpleKind::Rune,
+        Value::Rune(_) => SimpleKind::Int32,
         Value::Float(_) => SimpleKind::Float64,
         Value::Complex(..) => SimpleKind::Complex128,
         Value::Bool(_) | Value::String(_) => return None,

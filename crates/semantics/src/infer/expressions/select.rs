@@ -46,7 +46,7 @@ impl InferCtx<'_> {
     ) {
         for check in checks {
             let resolved = check.result_ty.resolve_in(&self.env);
-            if !self.store.unaliased(&resolved).is_unit() && !resolved.is_variable() {
+            if !resolved.is_unit() && !resolved.is_variable() {
                 self.sink
                     .push(diagnostics::infer::non_exhaustive_select_expression(
                         check.span,
@@ -184,7 +184,7 @@ impl InferCtx<'_> {
         let element_ty = if self.is_channel_receive_call(&new_receive_expression) {
             receive_ty.clone()
         } else {
-            Type::Error(
+            Type::error(
                 self.sink
                     .report(diagnostics::infer::expected_channel_receive(
                         &receive_ty,
@@ -396,7 +396,7 @@ impl InferCtx<'_> {
     fn is_channel_type(&self, ty: &Type) -> bool {
         let resolved = ty.resolve_in(&self.env).strip_refs();
         matches!(
-            self.store.unaliased(&resolved).compound_kind(),
+            resolved.as_compound().map(|(kind, _)| kind),
             Some(CompoundKind::Channel | CompoundKind::Sender | CompoundKind::Receiver)
         )
     }

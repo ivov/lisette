@@ -9,7 +9,7 @@ use syntax::program::{
     CheckedMethod, ConformanceWitness, GoHint, InterfaceRequirement, Methods,
     interface_requirements, is_go_import,
 };
-use syntax::types::{Symbol, Type, TypeList, unqualified_name};
+use syntax::types::{Symbol, Type, TypeKind, TypeList, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
 
@@ -61,9 +61,7 @@ struct ConformanceSite<'a> {
 
 impl InferCtx<'_> {
     fn conformance_receiver(&self, ty: &Type) -> Type {
-        promotion::selector_receiver(&ty.resolve_in(&self.env), |id| {
-            self.store.get_definition(id)
-        })
+        ty.resolve_in(&self.env).unwrap_forall().strip_refs()
     }
 
     fn method_in_value_method_set(&self, receiver: &Type, method: &str) -> bool {
@@ -100,16 +98,16 @@ impl InferCtx<'_> {
         span: &Span,
         parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
     ) {
-        let bound = self.store.unaliased(bound).into_type();
+        let bound = bound.clone();
         if !self.store.is_interface(&bound) {
             return;
         }
         let store = self.store;
-        let resolved = self.unaliased_resolved(ty).into_type();
+        let resolved = ty.resolve_in(&self.env);
         if resolved.contains_error() || bound.contains_error() {
             return;
         }
-        let methods = if store.points_to_ref(&resolved) {
+        let methods = if resolved.points_to_ref() {
             Methods::default()
         } else {
             self.get_all_methods(store, &resolved)
@@ -156,11 +154,11 @@ impl InferCtx<'_> {
         span: &Span,
         methods: &Methods,
     ) -> Result<Option<ConformanceWitness>, Vec<InterfaceViolation>> {
-        let interface_ty = self.store.unaliased(interface_ty).into_type();
-        let Type::Nominal {
+        let interface_ty = interface_ty.clone();
+        let TypeKind::Nominal {
             id: interface_qualified_id,
             ..
-        } = &interface_ty
+        } = interface_ty.kind()
         else {
             return Err(vec![]);
         };
@@ -172,8 +170,8 @@ impl InferCtx<'_> {
         }
         let requires_methods = !requirements.is_empty();
         let resolved = ty.resolve_in(&self.env);
-        let core = self.store.receiver_shape(&resolved);
-        let behind_ref = self.store.is_reference(&resolved);
+        let core = resolved.receiver_shape();
+        let behind_ref = resolved.is_ref();
         if behind_ref && self.store.is_interface(&core) && requires_methods {
             self.sink
                 .push(diagnostics::infer::ref_to_interface_does_not_implement(
@@ -184,13 +182,14 @@ impl InferCtx<'_> {
             return Err(vec![]);
         }
 
-        let owner = |ty: &Type| match ty {
-            Type::Nominal { id, .. } => Type::Nominal {
+        let owner = |ty: &Type| match ty.kind() {
+            TypeKind::Nominal { id, .. } => TypeKind::Nominal {
                 id: id.clone(),
                 params: TypeList::new(),
                 writable: false,
-            },
-            other => other.clone(),
+            }
+            .into(),
+            _ => ty.clone(),
         };
 
         let pair = (owner(&resolved), owner(&interface_ty));
@@ -224,10 +223,11 @@ impl InferCtx<'_> {
                     methods: checked_methods,
                 };
                 self.facts.add_selected_witnesses([witness.clone()]);
-                if !matches!(self.conformance_receiver(ty), Type::Parameter(_)) {
-                    let store = self.store;
-                    self.facts
-                        .add_conformance(witness.clone(), |id| store.get_definition(id));
+                if !matches!(
+                    self.conformance_receiver(ty).into_kind(),
+                    TypeKind::Parameter(_)
+                ) {
+                    self.facts.add_conformance(witness.clone());
                 }
                 return Ok(Some(witness));
             }
@@ -279,12 +279,11 @@ impl InferCtx<'_> {
                 ));
             return;
         }
-        let unaliased = self.store.unaliased(&resolved);
-        let wrapper = if unaliased.is_result() {
+        let wrapper = if resolved.is_result() {
             Some(diagnostics::infer::WrapperKind::Result)
-        } else if unaliased.is_option() {
+        } else if resolved.is_option() {
             Some(diagnostics::infer::WrapperKind::Option)
-        } else if unaliased.is_partial() {
+        } else if resolved.is_partial() {
             Some(diagnostics::infer::WrapperKind::Partial)
         } else {
             None

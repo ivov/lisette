@@ -7,7 +7,7 @@ use crate::types::zero::{self, MapZero, NoZeroReason};
 use syntax::EcoString;
 use syntax::ast::{Annotation, Span, StructFields};
 use syntax::program::DefinitionBody;
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 impl Declarer<'_> {
     pub(crate) fn recover_undeclared_impl_type_parameters(
@@ -70,7 +70,7 @@ impl Declarer<'_> {
     ) {
         let resolved = key_ty.resolve_in(&self.env);
 
-        if !in_typedef_file && store.resolves_to_unknown(&resolved) {
+        if !in_typedef_file && resolved.is_unknown() {
             self.sink.push(diagnostics::infer::unknown_as_map_key(span));
             return;
         }
@@ -111,7 +111,7 @@ impl Declarer<'_> {
             match obligation {
                 MapKeyObligation::Comparable { key, span } => {
                     let resolved = key.resolve_in(&self.env);
-                    if !store.resolves_to_unknown(&resolved) {
+                    if !resolved.is_unknown() {
                         let in_typedef_file = self.in_typedef_file(store);
                         self.check_map_key_comparable(store, &resolved, span, in_typedef_file);
                     }
@@ -131,11 +131,11 @@ impl Declarer<'_> {
         span: Span,
         equals_hint: Option<diagnostics::infer::EquatableFieldHint<'_>>,
     ) {
-        let resolved = store.unaliased(&argument.resolve_in(&self.env)).into_type();
+        let resolved = argument.resolve_in(&self.env);
         if resolved.is_variable() || resolved.contains_error() {
             return;
         }
-        if let Type::Parameter(parameter) = &resolved {
+        if let TypeKind::Parameter(parameter) = resolved.kind() {
             if !self.type_param_satisfies_bound(parameter, required) {
                 self.sink.push(diagnostics::infer::missing_bound_on_param(
                     parameter,
@@ -197,8 +197,8 @@ impl Declarer<'_> {
             zero::has_zero_in_scope(store, resolved, from_package, MapZero::Nil, param_bounds)
         {
             let chain: Vec<&str> = no_zero.chain.iter().map(EcoString::as_str).collect();
-            let struct_name = match resolved {
-                Type::Nominal { id, .. }
+            let struct_name = match resolved.kind() {
+                TypeKind::Nominal { id, .. }
                     if !chain.is_empty()
                         && matches!(
                             store.get_definition(id.as_str()).map(|d| &d.body),

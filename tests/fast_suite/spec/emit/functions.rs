@@ -5244,6 +5244,53 @@ fn main() {
 }
 
 #[test]
+fn generic_unit_method_value_with_alias_receiver() {
+    let input = r#"
+type Done = ()
+type CounterRef = Ref<Counter>
+interface Action<T> { fn Run() -> T }
+interface Child { embed Action<Done> }
+struct Counter { n: mut Ref<int> }
+impl Counter { fn Run(self: mut CounterRef) -> Done { self.n.* += 1; return () } }
+fn apply<A: Child>(a: A) { let f = a.Run; let _ = f(); let _ = f() }
+fn main() {
+ let mut n = 0
+ let mut c = Counter { n: &n }
+ apply(&c)
+ let f = c.Run
+ f()
+ if n != 3 { panic("bound method value count") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn alias_receivers_name_the_defined_type() {
+    let input = r#"
+import "go:fmt"
+
+struct Point { x: int }
+
+type PointAlias = Point
+type PointRef = Ref<Point>
+
+impl Point {
+  fn by_value(self: PointAlias) -> int { self.x }
+  fn by_ref_of_alias(self: Ref<PointAlias>) -> int { self.x }
+  fn by_alias_of_ref(self: PointRef) -> int { self.x }
+}
+
+fn main() {
+  let p = Point { x: 1 }
+  let r = &p
+  fmt.Println(p.by_value(), r.by_ref_of_alias(), r.by_alias_of_ref())
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn generic_unit_method_interfaces() {
     let input = r#"
 import "go:fmt"

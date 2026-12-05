@@ -9,7 +9,7 @@ use syntax::program::{
     AliasKind, CalleeName, Definition, DefinitionBody, is_go_import, resolved_callee,
     resolved_instantiation,
 };
-use syntax::types::{Symbol, Type, unqualified_name};
+use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 pub(crate) fn run(store: &Store, sink: &LocalSink) {
     let mut graph = Graph::new(store);
@@ -182,12 +182,13 @@ impl<'a> Graph<'a> {
         bodies: &mut Vec<(&'a Expression, ParameterVertices, Span)>,
     ) {
         let store = self.store;
-        let is_alias = ty
-            .get_qualified_id()
-            .and_then(|id| store.get_definition(id))
-            .is_some_and(Definition::is_type_alias);
-        let receiver = store.receiver_shape(ty);
-        let Type::Nominal { id, params, .. } = &receiver else {
+        let is_alias = ty.spelling().is_some()
+            || ty
+                .get_qualified_id()
+                .and_then(|id| store.get_definition(id))
+                .is_some_and(Definition::is_type_alias);
+        let receiver = ty.receiver_shape();
+        let TypeKind::Nominal { id, params, .. } = receiver.kind() else {
             return;
         };
         if is_alias {
@@ -288,7 +289,7 @@ impl<'a> Graph<'a> {
     ) -> ParameterVertices {
         let mut parameter_vertices = ParameterVertices::default();
         for (position, argument) in arguments.iter().enumerate() {
-            if let Type::Parameter(name) = argument
+            if let TypeKind::Parameter(name) = argument.kind()
                 && let Some(vertex) = self.type_vertex(receiver, position)
             {
                 parameter_vertices.insert(name.clone(), vertex);
@@ -447,7 +448,7 @@ impl<'a> Graph<'a> {
             .function_parameter_vertices
             .get(definition)
             .or_else(|| {
-                let owner = self.store.unaliased_name(owner)?;
+                let owner = self.store.nominal_name(owner)?;
                 self.function_parameter_vertices
                     .get(owner.with_segment(member).as_eco())
             });
@@ -468,10 +469,10 @@ impl<'a> Graph<'a> {
         span: Span,
         origin: TypeOrigin,
     ) {
-        let mut stack = vec![ty];
+        let mut stack = vec![written_form(ty)];
         while let Some(ty) = stack.pop() {
-            stack.extend(ty.children().rev());
-            let Type::Nominal { id, params, .. } = ty else {
+            stack.extend(ty.children().rev().map(written_form));
+            let TypeKind::Nominal { id, params, .. } = ty.kind() else {
                 continue;
             };
             if self
@@ -502,8 +503,8 @@ impl<'a> Graph<'a> {
     ) {
         let mut parameters = Vec::new();
         self.collect_mentioned_parameters(argument, &mut parameters);
-        let bare_parameter = match self.without_identity_aliases(argument) {
-            Type::Parameter(name) => Some(name.clone()),
+        let bare_parameter = match self.without_identity_aliases(argument).kind() {
+            TypeKind::Parameter(name) => Some(name.clone()),
             _ => None,
         };
         let mut seen = FxHashSet::default();
@@ -529,29 +530,34 @@ impl<'a> Graph<'a> {
     }
 
     fn collect_mentioned_parameters(&mut self, ty: &Type, parameters: &mut Vec<EcoString>) {
-        let mut stack = vec![ty];
+        let mut stack = vec![written_form(ty)];
         while let Some(ty) = stack.pop() {
-            match ty {
-                Type::Parameter(name) => parameters.push(name.clone()),
-                Type::Nominal { id, params, .. } => match self.alias_summary(id) {
-                    Some(alias) => {
-                        let used = params.iter().zip(&alias.uses_parameter);
-                        stack.extend(used.filter_map(|(argument, &used)| used.then_some(argument)));
-                    }
-                    None => stack.extend(ty.children()),
-                },
-                _ => stack.extend(ty.children()),
+            let alias = match ty.kind() {
+                TypeKind::Nominal { id, .. } => self.alias_summary(id),
+                _ => None,
+            };
+            match (ty.kind(), alias) {
+                (TypeKind::Parameter(name), _) => parameters.push(name.clone()),
+                (TypeKind::Nominal { params, .. }, Some(alias)) => {
+                    let used = params.iter().zip(&alias.uses_parameter);
+                    stack.extend(
+                        used.filter(|(_, used)| **used)
+                            .map(|(argument, _)| written_form(argument)),
+                    );
+                }
+                _ => stack.extend(ty.children().map(written_form)),
             }
         }
     }
 
-    fn without_identity_aliases<'t>(&mut self, mut ty: &'t Type) -> &'t Type {
-        while let Type::Nominal { id, params, .. } = ty
+    fn without_identity_aliases(&mut self, ty: &Type) -> Type {
+        let mut ty = written_form(ty);
+        while let TypeKind::Nominal { id, params, .. } = ty.kind()
             && let Some(position) = self
                 .alias_summary(id)
                 .and_then(|alias| alias.identity_position)
         {
-            ty = &params[position];
+            ty = written_form(&params[position]);
         }
         ty
     }
@@ -590,8 +596,8 @@ impl<'a> Graph<'a> {
             }
             let mut mentioned = Vec::new();
             self.collect_mentioned_parameters(target, &mut mentioned);
-            let identity_position = match self.without_identity_aliases(target) {
-                Type::Parameter(name) => generics.iter().position(|g| &g.name == name),
+            let identity_position = match self.without_identity_aliases(target).kind() {
+                TypeKind::Parameter(name) => generics.iter().position(|g| &g.name == name),
                 _ => None,
             };
             let uses_parameter = generics
@@ -610,15 +616,15 @@ impl<'a> Graph<'a> {
     }
 
     fn push_unsummarized(&self, target: &Type, stack: &mut Vec<(Symbol, bool)>) {
-        let mut nested = vec![target];
+        let mut nested = vec![written_form(target)];
         while let Some(ty) = nested.pop() {
-            if let Type::Nominal { id, .. } = ty
+            if let TypeKind::Nominal { id, .. } = ty.kind()
                 && !self.aliases.contains_key(id)
                 && !self.summarizing.contains(id)
             {
                 stack.push((id.clone(), false));
             }
-            nested.extend(ty.children());
+            nested.extend(ty.children().map(written_form));
         }
     }
 
@@ -667,6 +673,10 @@ impl<'a> Graph<'a> {
     }
 }
 
+fn written_form(ty: &Type) -> Type {
+    ty.written_alias().unwrap_or_else(|| ty.clone())
+}
+
 fn receiver_generics<'s>(
     store: &'s Store,
     receiver: &Symbol,
@@ -679,7 +689,7 @@ fn receiver_generics<'s>(
         && arguments
             .iter()
             .zip(generics)
-            .all(|(argument, generic)| matches!(argument, Type::Parameter(name) if name == &generic.name));
+            .all(|(argument, generic)| matches!(argument.kind(), TypeKind::Parameter(name) if name == &generic.name));
     matches.then_some(declared)
 }
 

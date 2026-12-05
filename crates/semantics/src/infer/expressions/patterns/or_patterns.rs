@@ -85,7 +85,7 @@ impl InferCtx<'_> {
                 self.bind_name_in_scope(
                     name,
                     name_span,
-                    Type::Error(reported),
+                    Type::error(reported),
                     kind,
                     BindingOrigin::Name {
                         in_typedef_file: false,

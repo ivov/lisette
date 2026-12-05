@@ -22,7 +22,7 @@ use crate::target::types::go_type::receiver_type;
 use syntax::ast::{Attribute, Generic};
 use syntax::go_names::ENUM_TAG_FIELD;
 use syntax::program::{Definition, DefinitionBody, EqualityRecipe};
-use syntax::types::{Symbol, Type};
+use syntax::types::{Symbol, Type, TypeKind};
 
 impl Planner<'_> {
     pub(in crate::lowering) fn emit_enum(
@@ -206,15 +206,15 @@ impl Planner<'_> {
                 },
             ));
         }
-        let result = self.queries().go_type(&Type::Nominal {
+        let result = self.queries().go_type(&Type::from(TypeKind::Nominal {
             id: enum_id.clone(),
             writable: false,
             params: layout
                 .generics
                 .iter()
-                .map(|generic| Type::Parameter(generic.name.clone()))
+                .map(|generic| Type::parameter(generic.name.clone()))
                 .collect(),
-        });
+        }));
 
         GoDeclaration::function(
             None,

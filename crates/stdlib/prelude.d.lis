@@ -24,7 +24,7 @@ type int32
 type int64
 
 /// Alias for `int32`, for a Unicode code point.
-type rune
+type rune = int32
 
 /// Unsigned integer (platform-dependent size).
 type uint
@@ -45,7 +45,7 @@ type uint64
 type uintptr
 
 /// Alias for `uint8`, for raw byte data.
-type byte
+type byte = uint8
 
 /// 32-bit floating-point number.
 type float32

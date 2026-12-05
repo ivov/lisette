@@ -9,7 +9,7 @@ use syntax::program::{
     Definition, DefinitionBody, Method, Methods, is_go_import, method_for_type, methods_for_type,
 };
 use syntax::types::{
-    self, CompoundKind, SubstitutionMap, Symbol, Type, Unaliased, build_named_substitution_map,
+    self, CompoundKind, SubstitutionMap, Symbol, Type, TypeKind, build_named_substitution_map,
     build_substitution_map, substitute,
 };
 
@@ -51,7 +51,7 @@ fn has_embed<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
 {
-    let Type::Nominal { id, .. } = selector_receiver(ty, lookup) else {
+    let TypeKind::Nominal { id, .. } = ty.unwrap_forall().strip_refs().into_kind() else {
         return false;
     };
     lookup(id.as_str())
@@ -63,36 +63,6 @@ pub(crate) fn resolve_selector(store: &Store, outer: &Type, name: &str) -> Selec
     let lookup = |id: &str| store.get_definition(id);
     let entries = walk(outer, lookup);
     resolve_in_entries(&entries, outer, name, lookup)
-}
-
-pub(crate) fn selector_receiver<'d>(
-    ty: &Type,
-    lookup: impl Fn(&str) -> Option<&'d Definition>,
-) -> Type {
-    let mut current = ty.unwrap_forall().strip_refs();
-    let mut seen = FxHashSet::default();
-    while let Type::Nominal {
-        id,
-        params: parameters,
-        writable,
-    } = &current
-    {
-        if !seen.insert(id.clone()) {
-            break;
-        }
-        let Some(definition) = lookup(id) else { break };
-        if definition
-            .methods()
-            .is_some_and(|methods| !methods.is_empty())
-        {
-            break;
-        }
-        let Some(target) = definition.instantiate_alias_target(parameters, *writable) else {
-            break;
-        };
-        current = target.unwrap_forall().strip_refs();
-    }
-    current
 }
 
 pub(crate) fn method_through_embeds(
@@ -207,7 +177,7 @@ where
     let mut walked: Vec<Entry> = Vec::new();
     let mut seen: FxHashSet<Type> = FxHashSet::default();
 
-    let Some(root) = nominal_entry(outer.clone(), 0, false, false, lookup) else {
+    let Some(root) = nominal_entry(outer.clone(), 0, false, false) else {
         return walked;
     };
     let mut current = vec![root];
@@ -236,14 +206,12 @@ where
                     continue;
                 }
                 let field_ty = instantiate_field(&entry.ty, &field.ty, lookup);
-                let resolved_field = types::unaliased(&field_ty, lookup);
-                let (target, is_pointer) = deref_once(&resolved_field);
+                let (target, is_pointer) = deref_once(&field_ty);
                 if let Some(child) = nominal_entry(
                     target,
                     depth + 1,
                     entry.indirect || is_pointer,
                     entry.reached_by_multiple_paths,
-                    lookup,
                 ) {
                     next.push(child);
                 }
@@ -448,7 +416,8 @@ where
             let method_ty = if entry.depth == 0 {
                 method.ty.clone()
             } else {
-                let pointer = !entry.indirect && method_has_pointer_receiver(&method.ty, lookup);
+                let pointer =
+                    !entry.indirect && receiver_type(&method.ty).is_some_and(Type::is_ref);
                 let replacement = match (pointer, receiver_writable) {
                     (true, true) => Type::qualified_compound(
                         CompoundKind::Ref,
@@ -500,18 +469,14 @@ where
     }
 }
 
-fn nominal_entry<'d, F>(
+fn nominal_entry(
     target: Type,
     depth: usize,
     indirect: bool,
     reached_by_multiple_paths: bool,
-    lookup: F,
-) -> Option<Entry>
-where
-    F: Copy + Fn(&str) -> Option<&'d Definition>,
-{
-    let resolved = selector_receiver(&target, lookup);
-    if !matches!(resolved, Type::Nominal { .. }) {
+) -> Option<Entry> {
+    let resolved = target.unwrap_forall().strip_refs();
+    if !matches!(resolved.kind(), TypeKind::Nominal { .. }) {
         return None;
     }
     Some(Entry {
@@ -536,28 +501,17 @@ fn merge_repeated_types(list: Vec<Entry>) -> Vec<Entry> {
     result
 }
 
-fn deref_once(ty: &Unaliased) -> (Type, bool) {
-    if let Some(inner) = ty.ty().inner().filter(|_| ty.is_ref()) {
+fn deref_once(ty: &Type) -> (Type, bool) {
+    if let Some(inner) = ty.inner().filter(|_| ty.is_ref()) {
         (inner, true)
     } else {
-        (ty.ty().clone(), false)
+        (ty.clone(), false)
     }
 }
 
-fn method_has_pointer_receiver<'d, F>(method_ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    receiver_type(method_ty).is_some_and(|ty| types::unaliased(ty, lookup).is_ref())
-}
-
 fn receiver_type(method_ty: &Type) -> Option<&Type> {
-    let body = match method_ty {
-        Type::Forall { body, .. } => body.as_ref(),
-        other => other,
-    };
-    match body {
-        Type::Function(f) => f.params.first().map(|param| &param.ty),
+    match method_ty.unwrap_forall().kind() {
+        TypeKind::Function(f) => f.params.first().map(|param| &param.ty),
         _ => None,
     }
 }
@@ -598,8 +552,11 @@ fn instantiate_method<'d, F>(container: &Type, method_ty: &Type, lookup: F) -> T
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    match (method_ty, impl_type_arguments(container, method_ty, lookup)) {
-        (Type::Forall { body, .. }, Some(map)) => substitute(body, &map),
+    match (
+        method_ty.kind(),
+        impl_type_arguments(container, method_ty, lookup),
+    ) {
+        (TypeKind::Forall { body, .. }, Some(map)) => substitute(body, &map),
         _ => method_ty.clone(),
     }
 }
@@ -618,7 +575,7 @@ where
     if args.is_empty() || arity == 0 {
         return None;
     }
-    let Type::Forall { vars, .. } = method_ty else {
+    let TypeKind::Forall { vars, .. } = method_ty.kind() else {
         return None;
     };
     Some(build_named_substitution_map(vars, args))

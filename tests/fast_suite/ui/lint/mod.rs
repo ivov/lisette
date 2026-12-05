@@ -9302,6 +9302,58 @@ fn main() {
 }
 
 #[test]
+fn public_alias_over_private_type_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+struct Config {
+  addr: string,
+}
+
+pub type ServerOption = fn(mut Ref<Config>) -> ()
+
+pub fn with_addr(addr: string) -> ServerOption {
+  |c| {
+    c.addr = addr
+  }
+}
+
+pub fn apply(options: Slice<ServerOption>) -> string {
+  let mut config = Config { addr: "" }
+  for option in options {
+    option(&config)
+  }
+  config.addr
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_names_the_private_alias() {
+    assert_lint_snapshot!(
+        r#"
+struct Secret {
+  _value: int,
+}
+
+type Hidden = Secret
+
+pub fn leak() -> Hidden {
+  Secret { _value: 1 }
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
 fn unused_import() {
     assert_lint_snapshot!(
         r#"

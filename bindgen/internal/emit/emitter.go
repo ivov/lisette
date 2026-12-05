@@ -681,7 +681,7 @@ func (e *Emitter) emitNewtypeOrAlias(result convert.ConvertResult) {
 		sig.WriteString("pub type ")
 		sig.WriteString(typeName)
 		sig.WriteString(result.TypeParams.DeclBlock())
-	} else if isFnType || result.IsTypeAlias {
+	} else if (isFnType && !result.OwnsMethods) || result.IsTypeAlias {
 		sig.WriteString("pub type ")
 		sig.WriteString(typeName)
 		sig.WriteString(result.TypeParams.DeclBlock())

@@ -1503,7 +1503,7 @@ impl<'source> Parser<'source> {
     fn error_expression(&mut self, span: Span) -> ast::Expression {
         ast::Expression::Unit {
             id: self.next_expression_id(),
-            ty: Type::Error(ErrorReported::unchecked()),
+            ty: Type::error(ErrorReported::unchecked()),
             span,
         }
     }

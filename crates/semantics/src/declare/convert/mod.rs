@@ -1,14 +1,13 @@
 use crate::declare::Declarer;
 use crate::task::EnvResolve;
 use crate::types::comparability::BuiltinBound;
-use rustc_hash::FxHashMap;
 use std::iter;
 use syntax::EcoString;
 use syntax::ast::{Annotation, Span, VariantFields};
 use syntax::display::annotation_to_string;
 use syntax::program::{AliasKind, DefinitionBody};
 use syntax::types::{
-    CompoundKind, ErrorReported, FunctionParameter, SELF_TYPE_NAME, Type,
+    CompoundKind, ErrorReported, FunctionParameter, SELF_TYPE_NAME, Type, TypeKind,
     build_named_substitution_map, substitute,
 };
 
@@ -130,7 +129,7 @@ fn value_position_bound_name<'a>(
     ty: &Type,
     type_name: &'a str,
 ) -> Option<&'a str> {
-    let target = store.unaliased_definition(ty);
+    let target = store.nominal_definition(ty);
     let builtin = BuiltinBound::from_qualified_id(qualified_name).or_else(|| {
         target
             .and_then(|definition| definition.ty.get_qualified_id())
@@ -184,7 +183,7 @@ impl Declarer<'_> {
             },
         );
 
-        store.normalized_annotation_type(&ty, &mut FxHashMap::default())
+        store.normalized_annotation_type(&ty)
     }
 
     pub(super) fn convert_alias_target_to_type(
@@ -206,7 +205,7 @@ impl Declarer<'_> {
             },
         );
 
-        store.normalized_annotation_type(&ty, &mut FxHashMap::default())
+        store.normalized_annotation_type(&ty)
     }
 
     pub(crate) fn convert_parameter_to_type(
@@ -229,7 +228,7 @@ impl Declarer<'_> {
             },
         );
 
-        store.normalized_annotation_type(&ty, &mut FxHashMap::default())
+        store.normalized_annotation_type(&ty)
     }
 
     pub(crate) fn convert_receiver_to_type(
@@ -251,7 +250,7 @@ impl Declarer<'_> {
             },
         );
 
-        store.normalized_annotation_type(&ty, &mut FxHashMap::default())
+        store.normalized_annotation_type(&ty)
     }
 
     fn convert_with_mode(
@@ -307,12 +306,12 @@ impl Declarer<'_> {
                     .iter()
                     .map(|element| self.convert_with_mode(store, element, span, mode.nested()))
                     .collect();
-                Type::Tuple(element_types)
+                Type::tuple(element_types)
             }
 
             Annotation::Constant {
                 span: const_span, ..
-            } => Type::Error(
+            } => Type::error(
                 self.sink
                     .report(diagnostics::infer::integer_in_type_position(*const_span)),
             ),
@@ -389,7 +388,7 @@ impl Declarer<'_> {
         let Some((qualified_name, ty)) =
             self.resolve_type_with_arity(store, type_name, params.len())
         else {
-            return Type::Error(self.report_unresolved_type_name(
+            return Type::error(self.report_unresolved_type_name(
                 store,
                 type_name,
                 annotation_span,
@@ -397,7 +396,7 @@ impl Declarer<'_> {
         };
 
         if let Some((kind, help)) = self.classify_non_type_name(store, &qualified_name, type_name) {
-            return Type::Error(self.sink.report(diagnostics::infer::value_in_type_position(
+            return Type::error(self.sink.report(diagnostics::infer::value_in_type_position(
                 type_name,
                 kind,
                 annotation_span,
@@ -416,7 +415,7 @@ impl Declarer<'_> {
             && let Some(bound_name) =
                 value_position_bound_name(store, &qualified_name, &ty, type_name)
         {
-            return Type::Error(self.sink.report(
+            return Type::error(self.sink.report(
                 diagnostics::infer::bound_only_in_value_position(bound_name, annotation_span),
             ));
         }
@@ -446,11 +445,11 @@ impl Declarer<'_> {
     ) -> Option<Type> {
         match var_args {
             VarArgsPosition::FinalParameter => None,
-            VarArgsPosition::OtherParameter => Some(Type::Error(
+            VarArgsPosition::OtherParameter => Some(Type::error(
                 self.sink
                     .report(diagnostics::infer::variadic_param_not_last(annotation_span)),
             )),
-            VarArgsPosition::Elsewhere => Some(Type::Error(self.sink.report(
+            VarArgsPosition::Elsewhere => Some(Type::error(self.sink.report(
                 diagnostics::infer::variadic_type_not_allowed(annotation_span),
             ))),
         }
@@ -472,7 +471,7 @@ impl Declarer<'_> {
         } = conversion;
 
         if mode.is_impl_target {
-            return Type::Error(
+            return Type::error(
                 self.sink
                     .report(diagnostics::infer::self_type_as_impl_target(
                         annotation_span,
@@ -480,14 +479,14 @@ impl Declarer<'_> {
             );
         }
         let Some(target) = self.scopes.impl_receiver_type().cloned() else {
-            return Type::Error(
+            return Type::error(
                 self.sink
                     .report(diagnostics::infer::self_type_not_supported(annotation_span)),
             );
         };
 
         if !params.is_empty() {
-            return Type::Error(
+            return Type::error(
                 self.sink
                     .report(diagnostics::infer::self_type_with_arguments(
                         &target.stringify(),
@@ -534,7 +533,7 @@ impl Declarer<'_> {
                 contents_span,
             ));
         }
-        Type::Parameter(type_name.into())
+        Type::parameter(type_name.into())
     }
 
     fn report_unresolved_type_name(
@@ -591,9 +590,9 @@ impl Declarer<'_> {
             ..
         } = conversion;
 
-        let (generics, body) = match ty {
-            Type::Forall { vars, body } => (vars, *body),
-            other => (vec![], other),
+        let (generics, body) = match ty.kind() {
+            TypeKind::Forall { vars, body } => (vars.clone(), body.as_ref().clone()),
+            _ => (vec![], ty),
         };
         let body = if writable { body.make_writable() } else { body };
 
@@ -641,7 +640,7 @@ impl Declarer<'_> {
             .chain(
                 arity_error
                     .into_iter()
-                    .flat_map(|reported| iter::repeat(Type::Error(reported))),
+                    .flat_map(|reported| iter::repeat(Type::error(reported))),
             )
             .take(generics.len())
             .collect();
@@ -662,7 +661,7 @@ impl Declarer<'_> {
             && conversion.params.len() == 1
             && let Some(inner) = resolved_ty.inner()
         {
-            let peeled_inner = store.unaliased(&inner.resolve_in(&self.env)).into_type();
+            let peeled_inner = inner.resolve_in(&self.env);
             if let Some(inner_id) = peeled_inner.get_qualified_id()
                 && store.get_interface(inner_id).is_some()
             {
@@ -717,8 +716,8 @@ impl Declarer<'_> {
         type_name: &str,
         expected_arity: usize,
     ) -> Option<(String, Type)> {
-        let arity_of = |ty: &Type| match ty {
-            Type::Forall { vars, .. } => vars.len(),
+        let arity_of = |ty: &Type| match ty.kind() {
+            TypeKind::Forall { vars, .. } => vars.len(),
             _ => 0,
         };
 
@@ -774,7 +773,7 @@ impl Declarer<'_> {
             .chain(
                 missing
                     .into_iter()
-                    .flat_map(|reported| iter::repeat(Type::Error(reported))),
+                    .flat_map(|reported| iter::repeat(Type::error(reported))),
             )
             .take(generics.len())
             .collect();
@@ -792,7 +791,7 @@ fn writable_qualifier_has_effect(store: &Store, qualified_name: &str, resolved_t
     if !resolved_ty.is_writable() {
         return false;
     }
-    let Type::Nominal { .. } = resolved_ty else {
+    let TypeKind::Nominal { .. } = resolved_ty.kind() else {
         return true;
     };
     if resolved_ty.is_unknown() {
@@ -812,26 +811,23 @@ fn writable_qualifier_has_effect(store: &Store, qualified_name: &str, resolved_t
             alias: AliasKind::Opaque(_),
             ..
         } => true,
-        DefinitionBody::TypeAlias { .. } => {
-            let underlying = store.unaliased(resolved_ty).into_type();
-            match underlying.get_qualified_id() {
-                Some(underlying_name) if underlying_name != qualified_name => {
-                    writable_qualifier_has_effect(store, underlying_name, &underlying)
-                }
-                _ => underlying.is_writable(),
+        DefinitionBody::TypeAlias { .. } => match resolved_ty.get_qualified_id() {
+            Some(underlying_name) if underlying_name != qualified_name => {
+                writable_qualifier_has_effect(store, underlying_name, resolved_ty)
             }
-        }
+            _ => resolved_ty.is_writable(),
+        },
         DefinitionBody::Struct { fields, .. } => fields
             .as_slice()
             .iter()
-            .any(|field| store.demotion_changes(&field.ty)),
+            .any(|field| field.ty.demotion_changes()),
         DefinitionBody::Enum { variants, .. } => variants
             .iter()
             .flat_map(|variant| match &variant.fields {
                 VariantFields::Unit => [].as_slice(),
                 VariantFields::Tuple(fields) | VariantFields::Struct(fields) => fields,
             })
-            .any(|field| store.demotion_changes(&field.ty)),
+            .any(|field| field.ty.demotion_changes()),
         _ => true,
     }
 }

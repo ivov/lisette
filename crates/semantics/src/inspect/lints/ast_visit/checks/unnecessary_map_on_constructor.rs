@@ -26,7 +26,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             return;
         };
 
-        let receiver_ty = state.store.unaliased(&receiver.get_type());
+        let receiver_ty = &receiver.get_type();
         let wrapper_matches_type = match variant {
             "Some" => receiver_ty.is_option(),
             _ => receiver_ty.is_result(),
@@ -45,9 +45,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         let Some(payload) = wrapped_single_arg(receiver, "Err") else {
             return;
         };
-        if state.store.unaliased(&receiver.get_type()).is_result()
-            && is_reorder_safe(payload, mapper, state.store)
-        {
+        if receiver.get_type().is_result() && is_reorder_safe(payload, mapper, state.store) {
             report_map_on_constructor(state, span, receiver, "Err", payload, mapper);
         }
     }

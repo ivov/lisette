@@ -3,7 +3,7 @@ use crate::infer::expressions::calls::single_argument_name;
 use crate::task::EnvResolve;
 use syntax::ast::{CallTypeArguments, Expression, Span};
 use syntax::program::{CallOperation, resolved_instantiation};
-use syntax::types::{SubstitutionMap, Type, unqualified_name};
+use syntax::types::{SubstitutionMap, Type, contains_write_permission, unqualified_name};
 
 pub(super) struct TypeConversionCall {
     pub(super) callee: Expression,
@@ -28,7 +28,7 @@ impl InferCtx<'_> {
             call.callee.get_span(),
         ));
 
-        let error_ty = Type::Error(reported);
+        let error_ty = Type::error(reported);
         let new_args: Vec<Expression> = call
             .args
             .into_iter()
@@ -84,21 +84,21 @@ impl InferCtx<'_> {
                     .sink
                     .report(diagnostics::infer::spread_on_non_variadic(span));
                 self.with_value_context(|s| {
-                    s.infer_expression(*spread_expr, &Type::Error(reported))
+                    s.infer_expression(*spread_expr, &Type::error(reported))
                 });
                 reported
             } else {
-                let Type::Nominal { id, .. } = &named_ty else {
-                    unreachable!("type_conversion_underlying only fires for Constructor callees")
+                let Some(spelling) = named_ty.spelling() else {
+                    unreachable!("a type conversion callee names an alias")
                 };
                 self.sink.report(diagnostics::infer::type_conversion_arity(
-                    unqualified_name(id),
+                    unqualified_name(&spelling.alias),
                     args.len(),
                     span,
                 ))
             };
 
-            let error_ty = Type::Error(reported);
+            let error_ty = Type::error(reported);
             let new_args: Vec<Expression> = args
                 .into_iter()
                 .map(|arg| self.with_value_context(|s| s.infer_expression(arg, &error_ty)))
@@ -146,7 +146,7 @@ impl InferCtx<'_> {
             return;
         };
         let asserted_ty = asserted_ty.resolve_in(&self.env);
-        if self.store.contains_write_permission(&asserted_ty) {
+        if contains_write_permission(&asserted_ty) {
             self.sink
                 .push(diagnostics::infer::assert_type_grants_permission(
                     &asserted_ty.to_string(),
@@ -181,7 +181,7 @@ impl InferCtx<'_> {
             return;
         }
 
-        if value_ty == asserted_ty {
+        if value_ty.same_spelling_as(&asserted_ty) {
             self.sink.push(diagnostics::infer::redundant_assert_type(
                 &asserted_ty,
                 span,

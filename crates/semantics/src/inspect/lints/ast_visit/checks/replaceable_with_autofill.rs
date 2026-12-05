@@ -2,7 +2,7 @@ use diagnostics::Fix;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Literal, Span, StructFieldAssignment, StructSpread};
 use syntax::program::{DefinitionBody, DotAccessResolution};
-use syntax::types::{SubstitutionMap, Type, substitute, unqualified_name};
+use syntax::types::{SubstitutionMap, Type, TypeKind, substitute, unqualified_name};
 
 use super::helpers::{is_go_imported, replacement_drops_comment};
 use crate::inspect::walk::FileVisitState;
@@ -113,7 +113,7 @@ fn is_default_variant(resolution: &DotAccessResolution, store: &Store) -> bool {
 }
 
 fn struct_package(ty: &Type) -> Option<String> {
-    let Type::Nominal { id, .. } = ty.strip_refs() else {
+    let TypeKind::Nominal { id, .. } = ty.strip_refs().into_kind() else {
         return None;
     };
     id.as_str().split_once('.').map(|(m, _)| m.to_string())
@@ -176,11 +176,11 @@ fn fields_not_in(
     assigned_names: &FxHashSet<&str>,
 ) -> Option<Vec<UnassignedField>> {
     let stripped = ty.strip_refs();
-    let Type::Nominal {
+    let TypeKind::Nominal {
         id,
         params: type_args,
         ..
-    } = &stripped
+    } = stripped.kind()
     else {
         return None;
     };

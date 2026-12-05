@@ -63,11 +63,11 @@ fn is_verbose_propagation(
     second_arm: Arm,
     store: &Store,
 ) -> bool {
-    let subject_ty = store.unaliased(&subject.get_type());
+    let subject_ty = &subject.get_type();
     if subject_ty.is_option() {
         is_verbose_option_propagation(first_arm, second_arm)
     } else if subject_ty.is_result() {
-        is_verbose_result_propagation(subject_ty.ty(), first_arm, second_arm, store)
+        is_verbose_result_propagation(subject_ty, first_arm, second_arm, store)
     } else {
         false
     }
@@ -110,7 +110,5 @@ fn is_verbose_result_propagation(subject_ty: &Type, arm_a: Arm, arm_b: Arm, stor
 }
 
 fn err_types_match(subject_ty: &Type, returned_ty: &Type, store: &Store) -> bool {
-    let returned_ty = store.unaliased(returned_ty);
-    returned_ty.is_result()
-        && identical(store, &subject_ty.err_type(), &returned_ty.ty().err_type())
+    returned_ty.is_result() && identical(store, &subject_ty.err_type(), &returned_ty.err_type())
 }

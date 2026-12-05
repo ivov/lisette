@@ -1,3 +1,4 @@
+use crate::lookup::facts::emit_facts::prelude_container_arguments;
 use crate::lowering::calls::call_plan::ResolvedCallee;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
@@ -6,7 +7,9 @@ use crate::target::types::go_type::GoType;
 use syntax::EcoString;
 use syntax::ast::Expression;
 use syntax::program::GoTypeRecipe;
-use syntax::types::{CompoundKind, FunctionParameter, FunctionType, SubstitutionMap, Type};
+use syntax::types::{
+    CompoundKind, FunctionParameter, FunctionType, SubstitutionMap, Type, TypeKind,
+};
 
 pub(in crate::lowering) struct CallTypeArgumentsRequest<'e, 'c> {
     pub(in crate::lowering) function: &'e Expression,
@@ -38,7 +41,7 @@ fn all_type_params_inferrable(
         || variadic_index.is_some_and(|i| arg_shape.value_count + receiver_count > i);
 
     vars.iter().all(|var| {
-        let param_ty = Type::Parameter(var.clone());
+        let param_ty = Type::parameter(var.clone());
         params.iter().enumerate().any(|(i, pt)| {
             pt.ty.contains_type(&param_ty) && (Some(i) != variadic_index || variadic_has_args)
         })
@@ -46,32 +49,34 @@ fn all_type_params_inferrable(
 }
 
 fn generic_function(declared: Option<&Type>) -> Option<(&[EcoString], &FunctionType)> {
-    let Type::Forall { vars, body } = declared? else {
+    let TypeKind::Forall { vars, body } = (declared?).kind() else {
         return None;
     };
     if vars.is_empty() {
         return None;
     }
-    let Type::Function(f) = body.as_ref() else {
+    let TypeKind::Function(f) = body.as_ref().kind() else {
         return None;
     };
     Some((vars, f))
 }
 
 fn callee_curries_receiver(callee: &ResolvedCallee<'_>) -> bool {
-    let Some(Type::Forall { body, .. }) = callee.declared_type() else {
+    let Some(TypeKind::Forall { body, .. }) = callee.declared_type().map(Type::kind) else {
         return false;
     };
-    matches!(body.as_ref(), Type::Function(_)) && callee.receiver_offset > 0
+    matches!(body.as_ref().kind(), TypeKind::Function(_)) && callee.receiver_offset > 0
 }
 
 impl PlannerQueries<'_, '_> {
     pub(in crate::lowering) fn prelude_container_type_args(&self, ty: &Type) -> Option<GoType> {
-        let params = self.facts.prelude_container_arguments(ty)?;
+        let params = prelude_container_arguments(ty)?;
         params
             .iter()
             .any(|p| {
-                self.facts.is_interface_or_unknown(p) || self.facts.is_go_named_function_type(p)
+                self.facts.is_interface(p)
+                    || p.is_unknown()
+                    || self.facts.is_go_named_function_type(p)
             })
             .then(|| self.format_type_args(&params))
             .flatten()
@@ -244,7 +249,7 @@ impl PlannerQueries<'_, '_> {
         definition_ty: &Type,
         mapping: &SubstitutionMap,
     ) -> Option<GoType> {
-        let Type::Forall { vars, .. } = definition_ty else {
+        let TypeKind::Forall { vars, .. } = definition_ty.kind() else {
             return None;
         };
         if vars.is_empty() {

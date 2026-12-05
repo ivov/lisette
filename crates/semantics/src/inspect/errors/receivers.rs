@@ -32,8 +32,8 @@ fn check_method_receiver(method: &Expression, impl_ty: &Type, store: &Store, sin
         return;
     };
 
-    let receiver_ty = store.unaliased(&first_param.ty).into_type().strip_refs();
-    let impl_ty_without_refs = store.unaliased(impl_ty).into_type().strip_refs();
+    let receiver_ty = first_param.ty.clone().strip_refs();
+    let impl_ty_without_refs = impl_ty.clone().strip_refs();
     let types_match = identical(store, &receiver_ty, &impl_ty_without_refs);
 
     if types_match && identifier != "self" {

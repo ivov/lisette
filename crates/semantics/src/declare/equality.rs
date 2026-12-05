@@ -1,7 +1,7 @@
 use syntax::EcoString;
 use syntax::ast::{EnumVariant, Generic, Span, StructFields, VariantFields};
 use syntax::program::{DefinitionBody, EqualityRecipe};
-use syntax::types::{FunctionParameter, Symbol, Type};
+use syntax::types::{FunctionParameter, Symbol, Type, TypeKind};
 
 use crate::declare::{
     Declarer, insert_synthesized_method, resolved_generic_bounds, wrap_with_impl_generics,
@@ -15,7 +15,7 @@ use syntax::program::MethodOrigin;
 use syntax::types;
 
 fn first_unbound_parameter(ty: &Type, is_unbound: &dyn Fn(&str) -> bool) -> Option<EcoString> {
-    if let Type::Parameter(name) = ty
+    if let TypeKind::Parameter(name) = ty.kind()
         && is_unbound(name)
     {
         return Some(name.clone());
@@ -303,16 +303,11 @@ fn classify_equals_method(store: &Store, qualified: &Symbol) -> EqualsMethodKind
     };
     if method_ty
         .ty
-        .equals_receiver_vars(qualified.as_str(), generics_len, |ty| {
-            store.unaliased(ty).into_type()
-        })
+        .equals_receiver_vars(qualified.as_str(), generics_len, |ty| ty.clone())
         .is_some()
     {
         EqualsMethodKind::CoversEveryInstantiation
-    } else if method_ty
-        .ty
-        .is_equals_signature(|ty| store.unaliased(ty).into_type())
-    {
+    } else if method_ty.ty.is_equals_signature(|ty| ty.clone()) {
         EqualsMethodKind::Specialized
     } else {
         EqualsMethodKind::Conflict

@@ -59,7 +59,7 @@ pub(super) fn walk_pattern(
             ..
         } => {
             walk_constructor_pattern(package, identifier, ty, graph, alias_map, enclosing_item);
-            let struct_name = qualified_type_name(ty, alias_map).or_else(|| {
+            let struct_name = qualified_type_name(ty).or_else(|| {
                 (!identifier.contains('.')).then(|| Symbol::from_parts(&package.id, identifier))
             });
             for field in fields {
@@ -112,7 +112,7 @@ fn walk_constructor_pattern(
         return;
     }
 
-    let enum_name = unqualified_type_name(ty, alias_map).or_else(|| {
+    let enum_name = unqualified_type_name(ty).or_else(|| {
         identifier
             .split_once('.')
             .map(|(first, _)| first.to_string())

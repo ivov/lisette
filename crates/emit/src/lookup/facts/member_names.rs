@@ -1,5 +1,6 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::target::names::go_name::{self, GoExport, MemberSpelling};
+use syntax::program::interface_method_is_tagged;
 use syntax::program::{Definition, is_go_import};
 use syntax::types::Type;
 
@@ -53,7 +54,7 @@ impl EmitFacts<'_> {
         method_ty: &Type,
         export: GoExport,
     ) -> String {
-        let spelling = if self.interface_method_is_tagged(method_ty) {
+        let spelling = if interface_method_is_tagged(method_ty) {
             MemberSpelling::TaggedCounterpart
         } else {
             MemberSpelling::Plain

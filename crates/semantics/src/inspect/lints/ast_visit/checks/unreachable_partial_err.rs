@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{ConstructorPatternResolution, Expression, Pattern};
 use syntax::program::{CallOperation, CalleeName, resolved_callee};
-use syntax::types::unqualified_name;
+use syntax::types::{contains_unknown, unqualified_name};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {
     let Expression::IfLet {
@@ -41,16 +41,15 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {
     let Some(go_callee) = resolved_callee(callee).filter(CalleeName::is_go) else {
         return;
     };
-    let unaliased = state.store.unaliased(ty);
-    if !unaliased.is_partial() {
+    if !ty.is_partial() {
         return;
     }
-    let ok_ty = unaliased.ty().ok_type();
+    let ok_ty = ty.ok_type();
     let underlying = state.store.peel_underlying(&ok_ty);
     if underlying.contains_type_parameter()
         || underlying.is_variable()
         || underlying.is_placeholder()
-        || state.store.contains_unknown(&ok_ty)
+        || contains_unknown(&ok_ty)
         || state.store.partial_ok_is_nilable(&ok_ty)
     {
         return;

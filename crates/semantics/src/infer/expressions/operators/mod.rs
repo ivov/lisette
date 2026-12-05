@@ -10,7 +10,7 @@ use crate::infer::expressions::primitives::references::{ReferenceKind, into_refe
 use crate::task::EnvResolve;
 use crate::types::relate;
 use syntax::ast::{BinaryOperator, Expression, Span, UnaryOperator};
-use syntax::types::{CompoundKind, NumericFamily, SimpleKind, Type};
+use syntax::types::{CompoundKind, NumericFamily, SimpleKind, Type, TypeKind};
 
 use BinaryOperator::*;
 use UnaryOperator::*;
@@ -62,8 +62,7 @@ impl InferCtx<'_> {
             let resolved = expected_ty.resolve_in(&self.env);
             match operator {
                 Negative => {
-                    self.store.unaliased(&resolved).is_numeric()
-                        || self.store.has_underlying_numeric_type(&resolved)
+                    resolved.is_numeric() || self.store.has_underlying_numeric_type(&resolved)
                 }
                 Not => self.store.underlying_simple_kind(&resolved) == Some(SimpleKind::Bool),
                 _ => false,
@@ -102,7 +101,7 @@ impl InferCtx<'_> {
             }
             Not => {
                 let resolved = operand_expected_ty.resolve_in(&self.env);
-                if !self.store.unaliased(&resolved).is_boolean()
+                if !resolved.is_boolean()
                     && self.store.underlying_simple_kind(&resolved) == Some(SimpleKind::Bool)
                 {
                     operand_expected_ty.clone()
@@ -115,7 +114,7 @@ impl InferCtx<'_> {
             BitwiseNot => {
                 let resolved = operand_expected_ty.resolve_in(&self.env);
                 if resolved.is_error()
-                    || matches!(resolved, Type::Var { .. })
+                    || matches!(resolved.kind(), TypeKind::Var { .. })
                     || is_integer_type(&resolved, &self.env, self.store)
                 {
                     operand_expected_ty.clone()
@@ -134,7 +133,7 @@ impl InferCtx<'_> {
         };
 
         let expression_ty = if let Some(reported) = self.sink.error_since(&checkpoint) {
-            Type::Error(reported)
+            Type::error(reported)
         } else {
             expression_ty
         };
@@ -151,9 +150,7 @@ impl InferCtx<'_> {
     }
 
     fn check_negation(&mut self, operand: &Expression, resolved: &Type, span: Span) {
-        if !self.store.unaliased(resolved).is_numeric()
-            && self.store.underlying_numeric_type(resolved).is_none()
-        {
+        if !resolved.is_numeric() && self.store.underlying_numeric_type(resolved).is_none() {
             if !resolved.is_error() {
                 self.sink.push(diagnostics::infer::not_numeric(
                     resolved,
@@ -165,9 +162,7 @@ impl InferCtx<'_> {
         if self.is_inside_constant_expression() {
             return;
         }
-        let unsigned = self
-            .store
-            .unaliased(resolved)
+        let unsigned = resolved
             .as_simple()
             .is_some_and(SimpleKind::is_unsigned_int);
         if unsigned && !is_numeric_literal(operand) {
@@ -365,7 +360,7 @@ impl InferCtx<'_> {
         let reported = self.sink.error_since(&checkpoint);
         let expression_ty = if let Some(reported) = reported {
             self.facts.add_rejected_binary_span(span);
-            Type::Error(reported)
+            Type::error(reported)
         } else {
             expression_ty
         };
@@ -510,7 +505,7 @@ impl InferCtx<'_> {
         let is_string_like =
             |ty: &Type| self.store.underlying_simple_kind(ty) == Some(SimpleKind::String);
         let ordered_parameter = resolved.identical
-            && matches!(&resolved.left, Type::Parameter(name)
+            && matches!(resolved.left.kind(), TypeKind::Parameter(name)
                 if self.type_param_satisfies_bound(name, BuiltinBound::Ordered));
         let checks_numeric = !ordered_parameter
             && !is_string_like(&resolved.left)
@@ -551,24 +546,16 @@ impl InferCtx<'_> {
         {
             return result;
         }
-        if let Some((float_ty, coefficient)) = scaled_imaginary(
-            self.store,
-            operator,
-            operands,
-            &resolved.left,
-            &resolved.right,
-        ) {
+        if let Some((float_ty, coefficient)) =
+            scaled_imaginary(operator, operands, &resolved.left, &resolved.right)
+        {
             self.check_float_literal_overflow(coefficient, &float_ty, span);
-            let kind = if self
-                .store
-                .unaliased(&float_ty)
-                .is_simple(SimpleKind::Float32)
-            {
+            let kind = if float_ty.is_simple(SimpleKind::Float32) {
                 SimpleKind::Complex64
             } else {
                 SimpleKind::Complex128
             };
-            return Type::Simple(kind);
+            return Type::simple(kind);
         }
         let left_ok = self.check_numeric_operand(operator, operands.left.ty, &operands.left.span);
         let right_ok = if resolved.identical {

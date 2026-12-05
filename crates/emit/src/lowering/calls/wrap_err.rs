@@ -126,9 +126,7 @@ impl Planner<'_> {
                     literal: Literal::FormatString(parts),
                     ..
                 } if parts.iter().all(|part| match part {
-                    FormatStringPart::Expression(e) => {
-                        self.facts.simple_kind(&e.get_type()).is_some()
-                    }
+                    FormatStringPart::Expression(e) => e.get_type().as_simple().is_some(),
                     FormatStringPart::Text(_) => true,
                 }) =>
                 {
@@ -142,7 +140,12 @@ impl Planner<'_> {
                             values.push(value);
                         }
                     }
-                    sprintf_pieces(&self.facts, parts, values, PercentSigns::Escape)
+                    sprintf_pieces(
+                        parts,
+                        values,
+                        PercentSigns::Escape,
+                        self.facts.type_query_lookup(),
+                    )
                 }
                 _ => {
                     let value = self.plan_composite_value(message, ExpressionContext::value());

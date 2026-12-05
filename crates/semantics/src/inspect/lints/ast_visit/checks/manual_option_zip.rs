@@ -1,9 +1,8 @@
 use crate::inspect::walk::FileVisitState;
-use crate::model::store::Store;
 use crate::types::relate::identical;
 use diagnostics::Fix;
 use syntax::ast::Expression;
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use super::helpers::{
     as_tight_operand, cannot_panic_or_mutate, expression_text, is_bare_identifier, is_repeatable,
@@ -17,11 +16,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let [outer_closure] = outer_args else {
         return;
     };
-    if !state
-        .store
-        .unaliased(&outer_receiver.get_type())
-        .is_option()
-    {
+    if !outer_receiver.get_type().is_option() {
         return;
     }
     let Some((outer_param, outer_body)) = unary_lambda(outer_closure) else {
@@ -35,11 +30,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let [inner_closure] = inner_args else {
         return;
     };
-    if !state
-        .store
-        .unaliased(&inner_receiver.get_type())
-        .is_option()
-    {
+    if !inner_receiver.get_type().is_option() {
         return;
     }
     let Some((inner_param, inner_body)) = unary_lambda(inner_closure) else {
@@ -70,9 +61,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let inner_ty = inner_receiver.get_type();
     let result_ty = expression.get_type();
     let (Some(first_ty), Some(second_ty), Some(result_inner_ty)) = (
-        option_inner(state.store, &outer_ty),
-        option_inner(state.store, &inner_ty),
-        option_inner(state.store, &result_ty),
+        option_inner(&outer_ty),
+        option_inner(&inner_ty),
+        option_inner(&result_ty),
     ) else {
         return;
     };
@@ -80,7 +71,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if !identical(
         state.store,
         &result_inner_ty,
-        &Type::Tuple(vec![first_ty, second_ty]),
+        &Type::tuple(vec![first_ty, second_ty]),
     ) {
         return;
     }
@@ -103,13 +94,12 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     state.sink.push(diagnostic);
 }
 
-fn option_inner(store: &Store, ty: &Type) -> Option<Type> {
-    let ty = store.unaliased(ty);
+fn option_inner(ty: &Type) -> Option<Type> {
     if !ty.is_option() {
         return None;
     }
-    match ty.into_type() {
-        Type::Nominal { params, .. } => params.first().cloned(),
+    match ty.clone().into_kind() {
+        TypeKind::Nominal { params, .. } => params.first().cloned(),
         _ => None,
     }
 }

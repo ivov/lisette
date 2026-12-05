@@ -1,5 +1,5 @@
 use super::Definition;
-use crate::types::{self, CompoundKind, Type};
+use crate::types::{self, CompoundKind, Type, TypeKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -68,7 +68,7 @@ pub fn go_return_contract<'a>(
     hints: &[GoHint],
     lookup: impl Fn(&str) -> Option<&'a Definition>,
 ) -> GoReturnContract {
-    let ty = &types::unalias(ty, &lookup);
+    let ty = &ty.unwrap_forall().without_spelling();
     if ty.is_partial() {
         return GoReturnContract::Partial;
     }
@@ -113,10 +113,10 @@ pub fn go_return_form<'a>(
     return_ty: &Type,
     lookup: impl Fn(&str) -> Option<&'a Definition>,
 ) -> GoReturnForm {
-    let peeled = types::unalias(return_ty, &lookup);
+    let peeled = return_ty.unwrap_forall().without_spelling();
     let err_is_nilable = || {
         let err = peeled.err_type();
-        types::is_prelude_error(&err, &lookup) || types::is_nilable_go_type(&err, &lookup)
+        err.is_prelude_error() || types::is_nilable_go_type(&err, &lookup)
     };
     match go_return_contract(&peeled, &[], &lookup) {
         GoReturnContract::Error if err_is_nilable() => GoReturnForm::BareError,
@@ -179,16 +179,12 @@ pub enum SlotOrigin {
 }
 
 impl SlotOrigin {
-    pub fn of_go_declaration<'a>(
-        origin: Self,
-        declared: &Type,
-        lookup: impl Fn(&str) -> Option<&'a Definition>,
-    ) -> Self {
+    pub fn of_go_declaration(origin: Self, declared: &Type) -> Self {
         let slot = match declared.as_compound() {
             Some((CompoundKind::VarArgs, [element])) => element,
             _ => declared,
         };
-        if types::resolves_to_unknown(slot, lookup) {
+        if slot.is_unknown() {
             Self::GoAny
         } else {
             origin
@@ -226,7 +222,7 @@ pub fn go_option_representation<'a>(
     let inner = ty.ok_type();
     if types::is_nilable_go_type(&inner, &lookup) {
         GoOptionRepresentation::Nullable
-    } else if types::contains_unknown(&inner, &lookup) || inner.has_name("any") {
+    } else if types::contains_unknown(&inner) || inner.has_name("any") {
         GoOptionRepresentation::Tagged
     } else {
         GoOptionRepresentation::Pointer
@@ -243,17 +239,17 @@ pub fn go_boundary_converts_container<'a>(
         origin: SlotOrigin,
         lookup: &impl Fn(&str) -> Option<&'a Definition>,
     ) -> bool {
-        let ty = types::unalias(ty, lookup);
+        let ty = ty.unwrap_forall().without_spelling();
         if ty.is_option() {
             return go_option_representation(&ty, origin, lookup) != GoOptionRepresentation::Tagged;
         }
-        match ty {
-            Type::Compound {
+        match ty.kind() {
+            TypeKind::Compound {
                 kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map,
                 args: arguments,
                 ..
             } => arguments.iter().any(|ty| converts(ty, origin, lookup)),
-            Type::Array { element, .. } => converts(&element, origin, lookup),
+            TypeKind::Array { element, .. } => converts(element, origin, lookup),
             _ => false,
         }
     }
@@ -381,27 +377,33 @@ fn parse_term_type(input: &str) -> Option<Type> {
     let Some((name, arguments)) = input.split_once('<') else {
         return types::SimpleKind::from_name(input)
             .filter(|kind| *kind != types::SimpleKind::Unit)
-            .map(Type::Simple);
+            .map(Type::simple);
     };
     let arguments = split_top_level(arguments.strip_suffix('>')?)?;
     let compound = |kind, arguments: &[&str]| {
-        Some(Type::Compound {
-            kind,
-            args: arguments
-                .iter()
-                .map(|argument| parse_term_type(argument))
-                .collect::<Option<_>>()?,
-            writable: false,
-        })
+        Some(
+            TypeKind::Compound {
+                kind,
+                args: arguments
+                    .iter()
+                    .map(|argument| parse_term_type(argument))
+                    .collect::<Option<_>>()?,
+                writable: false,
+            }
+            .into(),
+        )
     };
     match (name.trim(), arguments.as_slice()) {
         ("Slice", [_]) => compound(CompoundKind::Slice, &arguments),
         ("Ref", [_]) => compound(CompoundKind::Ref, &arguments),
         ("Map", [_, _]) => compound(CompoundKind::Map, &arguments),
-        ("Array", [element, length]) => Some(Type::Array {
-            length: length.trim().parse().ok()?,
-            element: Box::new(parse_term_type(element)?),
-        }),
+        ("Array", [element, length]) => Some(
+            TypeKind::Array {
+                length: length.trim().parse().ok()?,
+                element: Box::new(parse_term_type(element)?),
+            }
+            .into(),
+        ),
         _ => None,
     }
 }
@@ -432,11 +434,12 @@ mod tests {
     #[test]
     fn option_conversion_respects_slot_origin_and_payload_representation() {
         use crate::types::CompoundKind;
-        let reference = Type::Compound {
+        let reference: Type = TypeKind::Compound {
             kind: CompoundKind::Ref,
             args: vec![Type::int()].into(),
             writable: false,
-        };
+        }
+        .into();
         for origin in [
             SlotOrigin::GoParameter,
             SlotOrigin::GoReturn,
@@ -452,11 +455,14 @@ mod tests {
             );
             assert_eq!(
                 go_option_representation(
-                    &Type::option_of(Type::Nominal {
-                        id: types::Symbol::from_raw("prelude.Unknown"),
-                        params: TypeList::new(),
-                        writable: false
-                    }),
+                    &Type::option_of(
+                        TypeKind::Nominal {
+                            id: types::Symbol::from_raw("prelude.Unknown"),
+                            params: TypeList::new(),
+                            writable: false
+                        }
+                        .into()
+                    ),
                     origin,
                     |_| None
                 ),
@@ -469,11 +475,12 @@ mod tests {
                 GoOptionRepresentation::Tagged
             );
         }
-        let container = Type::Compound {
+        let container: Type = TypeKind::Compound {
             kind: CompoundKind::Slice,
             args: vec![Type::option_of(reference)].into(),
             writable: true,
-        };
+        }
+        .into();
         assert!(go_boundary_converts_container(
             &container,
             SlotOrigin::GoField,

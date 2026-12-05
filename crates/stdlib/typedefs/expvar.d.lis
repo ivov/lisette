@@ -37,7 +37,7 @@ pub type Float
 
 /// Func implements [Var] by calling the function
 /// and formatting the returned value using JSON.
-pub type Func = fn() -> Unknown
+pub struct Func(fn() -> Unknown)
 
 /// Int is a 64-bit integer variable that satisfies the [Var] interface.
 pub type Int

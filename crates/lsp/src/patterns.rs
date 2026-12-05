@@ -5,8 +5,9 @@ use syntax::ast::{
     SequencePatternResolution, Span,
 };
 use syntax::program::DefinitionBody;
-use syntax::types;
-use syntax::types::{CompoundKind, Type, build_substitution_map, substitute, unqualified_name};
+use syntax::types::{
+    CompoundKind, Type, TypeKind, build_substitution_map, substitute, unqualified_name,
+};
 
 use crate::snapshot::AnalysisSnapshot;
 
@@ -26,8 +27,8 @@ pub(crate) fn get_pattern_element_type(
         Pattern::Identifier { .. } => Some((fallback_ty.clone(), span)),
 
         Pattern::Tuple { elements, .. } => {
-            let type_elements = match fallback_ty {
-                Type::Tuple(elems) => elems,
+            let type_elements = match fallback_ty.kind() {
+                TypeKind::Tuple(elems) => elems,
                 _ => return None,
             };
             elements.iter().enumerate().find_map(|(i, element)| {
@@ -94,10 +95,11 @@ pub(crate) fn get_pattern_element_type(
                         && offset < span.byte_offset + span.byte_length
                     {
                         let rest_ty = match array_length {
-                            Some(length) => Type::Array {
+                            Some(length) => TypeKind::Array {
                                 length: length.saturating_sub(prefix.len() as u64),
                                 element: Box::new(element_type.clone()),
-                            },
+                            }
+                            .into(),
                             None => Type::compound(CompoundKind::Slice, vec![element_type.clone()]),
                         };
                         Some((rest_ty, *span))
@@ -131,9 +133,9 @@ pub(crate) fn get_pattern_element_type(
     }
 }
 
-fn pattern_type_args(snapshot: &AnalysisSnapshot, ty: &Type) -> Vec<Type> {
-    match types::unalias(ty, |id| snapshot.definitions().get(id)) {
-        Type::Nominal { params, .. } => params.to_vec(),
+fn pattern_type_args(ty: &Type) -> Vec<Type> {
+    match ty.unwrap_forall().kind() {
+        TypeKind::Nominal { params, .. } => params.to_vec(),
         _ => vec![],
     }
 }
@@ -150,7 +152,7 @@ fn constructor_field_types(
     else {
         return vec![];
     };
-    let params = pattern_type_args(snapshot, ty);
+    let params = pattern_type_args(ty);
     let Some(definition) = snapshot.definitions().get(enum_name.as_str()) else {
         return vec![];
     };
@@ -187,7 +189,7 @@ fn record_field_type(
     pattern_ty: &Type,
     field_name: &str,
 ) -> Option<Type> {
-    let params = pattern_type_args(snapshot, pattern_ty);
+    let params = pattern_type_args(pattern_ty);
     match resolution {
         RecordPatternResolution::Struct { struct_name } => {
             let DefinitionBody::Struct {

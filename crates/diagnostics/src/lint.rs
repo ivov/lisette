@@ -1520,9 +1520,7 @@ impl PrintfClass {
             | SimpleKind::Uint16
             | SimpleKind::Uint32
             | SimpleKind::Uint64
-            | SimpleKind::Uintptr
-            | SimpleKind::Byte
-            | SimpleKind::Rune => PrintfClass::Integer,
+            | SimpleKind::Uintptr => PrintfClass::Integer,
             SimpleKind::Float32 | SimpleKind::Float64 => PrintfClass::Float,
             SimpleKind::Complex64 | SimpleKind::Complex128 => PrintfClass::Complex,
             SimpleKind::Bool => PrintfClass::Boolean,

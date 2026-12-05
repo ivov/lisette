@@ -13,7 +13,7 @@ use crate::lowering::control_flow::propagation::plain_return;
 use crate::lowering::expressions::tuple_literal::TupleLiteral;
 use crate::lowering::expressions::values::TuplePosition;
 use crate::lowering::planner::queries::PlannerQueries;
-use crate::lowering::statements::blocks::{BlockTail, TailKind, TailTarget};
+use crate::lowering::statements::blocks::{BlockTail, TailKind, TailTarget, tail_kind};
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::target::ir::bodies::{LoweredBlock, LoweredStatement, Statement};
@@ -35,7 +35,7 @@ impl Planner<'_> {
         } else {
             expression
         };
-        match self.queries().tail_kind(expression) {
+        match tail_kind(expression) {
             TailKind::Diverges => self.lower_never_value(expression),
             TailKind::Unit => self.lower_unit_value_return(expression),
             TailKind::Value => self.lower_return_value_tail(expression),
@@ -65,7 +65,7 @@ impl Planner<'_> {
             Some(ty) => ty.clone(),
             None => expression.get_type(),
         };
-        let fallible = self.facts.fallible(&written_ty)?;
+        let fallible = Fallible::from_type(&written_ty)?;
 
         if let Some(ConstructorCall {
             kind: ConstructorKind::Failure,
@@ -511,7 +511,7 @@ impl PlannerQueries<'_, '_> {
     }
 
     pub(in crate::lowering) fn return_fallible(&self) -> Option<Fallible> {
-        self.facts.fallible(self.scope.current_return_ctx().ty()?)
+        Fallible::from_type(self.scope.current_return_ctx().ty()?)
     }
 
     pub(in crate::lowering) fn contextual_err_ty(&self, err_ty: &Type) -> Type {
@@ -540,7 +540,7 @@ impl PlannerQueries<'_, '_> {
 
     fn contextual_failure(&self, fallible: &Fallible, error: Option<GoExpression>) -> GoExpression {
         let ok_ty = match self.scope.current_return_ctx().ty() {
-            Some(ty) => self.facts.ok_payload(ty),
+            Some(ty) => ty.ok_type(),
             None => fallible.ok_ty().clone(),
         };
         let err_ty = fallible

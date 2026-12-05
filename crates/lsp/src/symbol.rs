@@ -162,14 +162,14 @@ impl SymbolResolver<'_> {
                     .iter()
                     .find(|field| offset_in_span(self.offset, &field.name_span))
                 {
-                    let type_name = type_name(ty, self.snapshot)?;
+                    let type_name = type_name(ty)?;
                     let definition =
                         find_struct_field_span(&type_name, &field.name, self.snapshot)?;
                     return self.name(&field.name, field.name_span, Some(definition));
                 }
                 let definition =
                     lookup_definition_span(name, self.file, self.snapshot).or_else(|| {
-                        let type_name = type_name(ty, self.snapshot)?;
+                        let type_name = type_name(ty)?;
                         self.snapshot
                             .definitions()
                             .get(type_name.as_str())?

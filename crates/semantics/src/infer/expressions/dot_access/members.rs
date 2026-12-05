@@ -9,21 +9,21 @@ use syntax::go_names;
 use syntax::program::{
     Definition, DefinitionBody, DotAccessResolution, FieldKey, go_import_default_name,
 };
-use syntax::types::{SubstitutionMap, Symbol, Type, substitute};
+use syntax::types::{SubstitutionMap, Symbol, Type, TypeKind, substitute};
 
 impl InferCtx<'_> {
     pub(super) fn as_struct_field(&mut self, args: &DotAccess) -> Option<Expression> {
         let store = self.store;
-        let Type::Nominal {
+        let TypeKind::Nominal {
             id: qualified_name, ..
-        } = &args.deref_ty
+        } = args.deref_ty.kind()
         else {
             return None;
         };
-        let resolved_struct_ty = store.unaliased(&args.deref_ty).into_type();
-        let Type::Nominal {
+        let resolved_struct_ty = args.deref_ty.clone();
+        let TypeKind::Nominal {
             id: struct_name, ..
-        } = &resolved_struct_ty
+        } = resolved_struct_ty.kind()
         else {
             return None;
         };
@@ -105,9 +105,9 @@ impl InferCtx<'_> {
 
     pub(super) fn as_promoted_field(&mut self, args: &DotAccess) -> Option<Expression> {
         let store = self.store;
-        let Type::Nominal {
+        let TypeKind::Nominal {
             id: qualified_name, ..
-        } = &args.deref_ty
+        } = args.deref_ty.kind()
         else {
             return None;
         };
@@ -183,8 +183,8 @@ impl InferCtx<'_> {
     pub(super) fn as_tuple_element(&mut self, args: &DotAccess) -> Option<Expression> {
         let index: usize = args.member_name.parse().ok()?;
 
-        let peeled = self.store.unaliased(&args.deref_ty).into_type();
-        let Type::Tuple(elements) = &peeled else {
+        let peeled = args.deref_ty.clone();
+        let TypeKind::Tuple(elements) = peeled.kind() else {
             return None;
         };
 
@@ -240,7 +240,7 @@ impl InferCtx<'_> {
             })?;
         let package_id = package_id.to_string();
         let display_package = loader::import_display_name(type_name);
-        let package_ty = Type::ImportNamespace(package_id.clone().into());
+        let package_ty = TypeKind::ImportNamespace(package_id.clone().into()).into();
 
         let resolved_definition = Symbol::from_parts(&package_id, args.member_name);
         let Some(definition) = store
@@ -254,7 +254,7 @@ impl InferCtx<'_> {
                 let reported = self
                     .sink
                     .delay_error("a member of a package that was not inferred has no diagnostic");
-                self.unify(args.expected_ty, &Type::Error(reported), args.span);
+                self.unify(args.expected_ty, &Type::error(reported), args.span);
                 reported
             } else if let Some(reason) = store.unsupported_go_symbol(&package_id, args.member_name)
             {
@@ -273,7 +273,7 @@ impl InferCtx<'_> {
                     ))
             };
             return Some(args.build_dot_access(
-                Type::Error(reported),
+                Type::error(reported),
                 DotAccessResolution::PackageMember {
                     definition: None,
                     instantiation: SubstitutionMap::default(),
@@ -320,7 +320,7 @@ impl InferCtx<'_> {
 
     pub(super) fn as_enum_variant(&mut self, args: &DotAccess) -> Option<Expression> {
         let store = self.store;
-        let Type::Nominal { id, .. } = store.unaliased(&args.deref_ty).into_type() else {
+        let TypeKind::Nominal { id, .. } = args.deref_ty.clone().into_kind() else {
             return None;
         };
 

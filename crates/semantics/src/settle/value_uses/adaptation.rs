@@ -5,7 +5,7 @@ use syntax::ast::Span;
 use syntax::program::{
     Adaptation, ConformanceWitness, InterfaceConversion, interface_requirements,
 };
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 pub(super) struct Mismatch {
     pub(super) source: Type,
@@ -37,7 +37,7 @@ impl ValueUseChecker<'_> {
         if has_unhinted_variable_or_uninferred(written_source)
             || has_unhinted_variable_or_uninferred(written_slot)
         {
-            let both = Type::Tuple(vec![written_source.clone(), written_slot.clone()]);
+            let both = Type::tuple(vec![written_source.clone(), written_slot.clone()]);
             self.collect_uninferred(
                 span,
                 &both,
@@ -107,14 +107,11 @@ impl ValueUseChecker<'_> {
         witnesses: &[ConformanceWitness],
     ) -> Adaptation {
         let store = self.store;
-        let source = store.unaliased(written_source).into_type();
-        let slot = store.unaliased(written_slot).into_type();
+        let source = written_source.without_spelling();
+        let slot = written_slot.without_spelling();
         let witness = witnesses
             .iter()
-            .find(|witness| {
-                store.unaliased(&witness.receiver).into_type() == source
-                    && store.unaliased(&witness.interface).into_type() == slot
-            })
+            .find(|witness| witness.receiver == source && witness.interface == slot)
             .cloned();
         if witness.is_none() && self.needs_witness(&source, &slot) {
             self.fail(span, "this interface conversion has no checked conformance");
@@ -122,16 +119,18 @@ impl ValueUseChecker<'_> {
         Adaptation::Interface(Box::new(InterfaceConversion {
             source: written_source.clone(),
             target: written_slot.clone(),
-            source_shape: store.receiver_shape(written_source),
-            target_interface: store.is_interface(&slot).then(|| slot.clone()),
+            source_shape: written_source.receiver_shape(),
+            target_interface: store.is_interface(&slot).then_some(slot),
             witness,
         }))
     }
 
     fn needs_witness(&self, source: &Type, target: &Type) -> bool {
         let store = self.store;
-        let stripped = store.unaliased(&source.strip_refs()).into_type();
-        matches!(stripped, Type::Nominal { .. } | Type::Parameter(_))
-            && !interface_requirements(target, |id| store.get_definition(id)).is_empty()
+        let stripped = source.strip_refs();
+        matches!(
+            stripped.kind(),
+            TypeKind::Nominal { .. } | TypeKind::Parameter(_)
+        ) && !interface_requirements(target, |id| store.get_definition(id)).is_empty()
     }
 }

@@ -5,7 +5,7 @@ use crate::infer::core::context::file_obligations::{
 use crate::task::EnvResolve;
 use syntax::ast::{BindingKind, Expression, IfLetAlternative, MatchArm, Pattern, Span};
 use syntax::program::ValueUseKey;
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::position::Position;
@@ -92,7 +92,8 @@ impl InferCtx<'_> {
 
     fn contains_branch_result_var(&self, ty: &Type) -> bool {
         self.file_obligations.branches().iter().any(|o| {
-            let Type::Var { id, .. } = self.env.shallow_resolve(&o.result_ty) else {
+            let TypeKind::Var { id, .. } = self.env.shallow_resolve(&o.result_ty).into_kind()
+            else {
                 return false;
             };
             self.env.occurs(id, ty)
@@ -102,9 +103,7 @@ impl InferCtx<'_> {
     pub(crate) fn check_branch_obligations(&mut self, obligations: Vec<BranchObligation>) {
         for obligation in obligations.into_iter().rev() {
             let result_ty = if matches!(obligation.reason, BranchObligationReason::NoCommonType)
-                && self
-                    .store
-                    .resolves_to_unknown(&obligation.result_ty.resolve_in(&self.env))
+                && obligation.result_ty.resolve_in(&self.env).is_unknown()
             {
                 self.new_type_var()
             } else {
@@ -185,34 +184,34 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn check_subject_matchable(&mut self, ty: &Type, span: &Span) {
-        match ty {
+        match ty.kind() {
             _ if ty.is_unknown() => {
                 self.sink
                     .push(diagnostics::infer::cannot_match_on_unknown(*span));
             }
-            Type::Nominal { .. } => {}
-            Type::Function(_) => {
+            TypeKind::Nominal { .. } => {}
+            TypeKind::Function(_) => {
                 self.sink
                     .push(diagnostics::infer::cannot_match_on_functions(*span));
             }
-            Type::Var { .. } | Type::Uninferred | Type::Ignored => {
+            TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::Ignored => {
                 let reported =
                     self.sink
                         .report(diagnostics::infer::cannot_match_on_unconstrained_type(
                             *span,
                         ));
-                self.unify(ty, &Type::Error(reported), span);
+                self.unify(ty, &Type::error(reported), span);
             }
-            Type::Forall { body, .. } => {
+            TypeKind::Forall { body, .. } => {
                 self.check_subject_matchable(body, span);
             }
-            Type::Parameter(_) => {}
-            Type::Tuple(_) => {}
-            Type::Array { .. } => {}
-            Type::Never | Type::Error(_) => {}
-            Type::ImportNamespace(_) => {}
-            Type::ReceiverPlaceholder => {}
-            Type::Simple(_) | Type::Compound { .. } => {}
+            TypeKind::Parameter(_) => {}
+            TypeKind::Tuple(_) => {}
+            TypeKind::Array { .. } => {}
+            TypeKind::Never | TypeKind::Error(_) => {}
+            TypeKind::ImportNamespace(_) => {}
+            TypeKind::ReceiverPlaceholder => {}
+            TypeKind::Simple(_) | TypeKind::Compound { .. } => {}
         }
     }
 
@@ -287,7 +286,7 @@ impl InferCtx<'_> {
         let result_ty = if has_no_else {
             Type::unit()
         } else if every_branch_exits {
-            Type::Never
+            Type::never()
         } else if !is_expression {
             new_consequence.get_type()
         } else if !expected_is_concrete {
@@ -522,7 +521,7 @@ impl InferCtx<'_> {
                 .iter()
                 .all(|arm| arm.expression.diverges().is_some());
         if joins_arm_types && every_arm_exits {
-            self.unify(&result_ty, &Type::Never, &span);
+            self.unify(&result_ty, &Type::never(), &span);
         } else if joins_arm_types {
             self.unify_joined_branches(&result_ty, &branches, &span);
         } else if is_statement && let Some(first_arm) = new_arms.first() {

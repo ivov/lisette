@@ -2896,11 +2896,11 @@ fn test(contents: Slice<byte>) {
 #[test]
 fn infer_type_conversion_arity() {
     let input = r#"
-import "go:net/http"
+import "go:context"
 
 fn test() {
-  let f = |_w: http.ResponseWriter, _r: Ref<http.Request>| {}
-  let _ = http.HandlerFunc(f, f)
+  let f = || {}
+  let _ = context.CancelFunc(f, f)
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -10244,6 +10244,7 @@ fn parse_use_instead_of_import() {
     let input = r#"
 use fmt
 "#;
+
     assert_parse_error_snapshot!(input);
 }
 
@@ -12306,7 +12307,7 @@ fn main() {}
 }
 
 // A user impl on the built-in `Array` (literal size) must be rejected like a
-// foreign type, not ICE on the bare `Type::Array` receiver.
+// foreign type, not ICE on the bare `TypeKind::Array` receiver.
 #[test]
 fn infer_impl_on_builtin_array() {
     let mut fs = MockFileSystem::new();

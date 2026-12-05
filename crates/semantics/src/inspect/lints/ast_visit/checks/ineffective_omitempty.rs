@@ -2,7 +2,7 @@ use diagnostics::lint::NeverEmptyType;
 use syntax::ast::{Attribute, AttributeArg, Expression, Span, StructFieldDefinition, StructFields};
 use syntax::attributes::struct_attribute_forces_field_export;
 use syntax::program::DefinitionBody;
-use syntax::types::{SimpleKind, Type};
+use syntax::types::{SimpleKind, Type, TypeKind};
 
 use crate::inspect::walk::FileVisitState;
 
@@ -185,14 +185,14 @@ fn never_empty_type(
     ty: &Type,
     omitzero: Option<bool>,
 ) -> Option<NeverEmptyType> {
-    if omitzero != Some(false) && state.store.unaliased(ty).is_option() {
+    if omitzero != Some(false) && ty.is_option() {
         return None;
     }
-    match state.store.peel_underlying(ty) {
-        Type::Array { length, .. } if length > 0 => Some(NeverEmptyType::Array),
-        Type::Tuple(_) => Some(NeverEmptyType::Tuple),
-        Type::Simple(SimpleKind::Unit) | Type::Never => Some(NeverEmptyType::Struct),
-        Type::Nominal { id, .. } => match state.store.get_definition(id.as_str())?.body {
+    match state.store.peel_underlying(ty).into_kind() {
+        TypeKind::Array { length, .. } if length > 0 => Some(NeverEmptyType::Array),
+        TypeKind::Tuple(_) => Some(NeverEmptyType::Tuple),
+        TypeKind::Simple(SimpleKind::Unit) | TypeKind::Never => Some(NeverEmptyType::Struct),
+        TypeKind::Nominal { id, .. } => match state.store.get_definition(id.as_str())?.body {
             DefinitionBody::Struct { .. } => Some(NeverEmptyType::Struct),
             DefinitionBody::Enum { .. } => Some(NeverEmptyType::Enum),
             _ => None,

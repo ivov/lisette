@@ -3,7 +3,7 @@ use crate::types::comparability::never_comparable_reason;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Span};
 use syntax::program::{CallOperation, Definition, NativeTypeKind};
-use syntax::types::{CompoundKind, Symbol, Type};
+use syntax::types::{CompoundKind, Symbol, Type, TypeKind};
 
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 
@@ -46,8 +46,8 @@ fn check_map_key_comparable(
     span: Span,
     expanding: &mut FxHashSet<Symbol>,
 ) -> bool {
-    let alias_head = match ty {
-        Type::Nominal { id, .. }
+    let alias_head = match ty.kind() {
+        TypeKind::Nominal { id, .. }
             if state
                 .store
                 .get_definition(id.as_str())
@@ -67,8 +67,7 @@ fn check_map_key_comparable(
             .iter()
             .any(|child| check_map_key_comparable(state, child, span, expanding));
     }
-    let unaliased = state.unaliased(ty);
-    let reported = if let Some((CompoundKind::Map, args)) = unaliased.as_compound()
+    let reported = if let Some((CompoundKind::Map, args)) = ty.as_compound()
         && let Some(key_ty) = args.first()
         && let Some(reason) =
             never_comparable_reason(&TypeEnv::default(), state.store, key_ty, &mut |_| false)
@@ -78,9 +77,7 @@ fn check_map_key_comparable(
         ));
         true
     } else {
-        unaliased
-            .ty()
-            .children()
+        ty.children()
             .any(|child| check_map_key_comparable(state, child, span, expanding))
     };
     if let Some(id) = alias_head {

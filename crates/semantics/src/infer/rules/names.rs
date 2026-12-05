@@ -1,7 +1,7 @@
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::{Span, StructKind};
 use syntax::program::{Definition, DefinitionBody};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 
@@ -69,15 +69,15 @@ impl InferCtx<'_> {
 }
 
 pub(crate) fn uninferable_type_params(ty: &Type) -> Vec<String> {
-    let Type::Forall { vars, body } = ty else {
+    let TypeKind::Forall { vars, body } = ty.kind() else {
         return Vec::new();
     };
-    let Type::Function(f) = body.as_ref() else {
+    let TypeKind::Function(f) = body.as_ref().kind() else {
         return Vec::new();
     };
     vars.iter()
         .filter(|var| {
-            let param = Type::Parameter((**var).clone());
+            let param = Type::parameter((**var).clone());
             let in_signature = f
                 .params
                 .iter()

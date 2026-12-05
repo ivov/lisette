@@ -1,6 +1,6 @@
 use diagnostics::LocalSink;
 use syntax::ast::{Expression, IdentifierResolution, Span};
-use syntax::types::{Type, unqualified_name};
+use syntax::types::{TypeKind, unqualified_name};
 
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
@@ -33,7 +33,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
             span,
             ..
         } => {
-            if let Type::Nominal { id, .. } = base.get_type().strip_refs() {
+            if let TypeKind::Nominal { id, .. } = base.get_type().strip_refs().into_kind() {
                 let display_name = format!("{}.{}", unqualified_name(&id), member);
                 check_struct_variant_as_value(
                     &id,

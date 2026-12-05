@@ -1,18 +1,17 @@
 use crate::inspect::walk::FileVisitState;
-use crate::model::store::Store;
 use diagnostics::LocalSink;
 use syntax::ast::Expression;
-use syntax::types::{SimpleKind, Type};
+use syntax::types::{SimpleKind, TypeKind};
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     if let Expression::ImplBlock { methods, .. } = expression {
         for method in methods {
-            check_method(method, state.store, state.sink);
+            check_method(method, state.sink);
         }
     }
 }
 
-fn check_method(method: &Expression, store: &Store, sink: &LocalSink) {
+fn check_method(method: &Expression, sink: &LocalSink) {
     let Expression::Function {
         name,
         name_span,
@@ -29,8 +28,8 @@ fn check_method(method: &Expression, store: &Store, sink: &LocalSink) {
     }
 
     let returns_string = matches!(
-        store.unaliased(return_type).into_type(),
-        Type::Simple(SimpleKind::String)
+        return_type.clone().into_kind(),
+        TypeKind::Simple(SimpleKind::String)
     );
     if params.len() == 1 && returns_string {
         return;

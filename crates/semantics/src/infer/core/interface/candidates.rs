@@ -6,7 +6,7 @@ use syntax::ast::Span;
 use syntax::go_names;
 use syntax::go_names::ConformanceCandidate;
 use syntax::program::{InterfaceRequirement, PRELUDE_PACKAGE_ID, is_go_import};
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 pub(super) enum SelectedMethod {
     Found(syntax::EcoString, Type),
@@ -71,7 +71,7 @@ impl InferCtx<'_> {
     }
 
     fn bound_candidate(&self, resolved: &Type, method: &str) -> Option<ConformanceCandidate> {
-        let Type::Parameter(name) = resolved else {
+        let TypeKind::Parameter(name) = resolved.kind() else {
             return None;
         };
         self.method_of_type(self.store, resolved, method)?;
@@ -189,7 +189,7 @@ impl InferCtx<'_> {
         matches_by_source_name: bool,
     ) {
         let store = self.store;
-        if let Type::Nominal { id, .. } = self.conformance_receiver(ty)
+        if let TypeKind::Nominal { id, .. } = self.conformance_receiver(ty).into_kind()
             && let Some(package) = store.package_for_qualified_name(id.as_str())
             && let Some(type_name) = id.as_str().get(package.len() + 1..)
             && !type_name.contains('.')

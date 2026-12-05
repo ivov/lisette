@@ -1,11 +1,13 @@
 use crate::Planner;
 use crate::lookup::facts::component_uses::component_demand;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::emit_facts::produces_no_go_value;
 use crate::lowering::control_flow::branches::if_let_match_arms;
 use crate::lowering::control_flow::propagation::{ForwardedTail, plain_return};
 use crate::lowering::definitions::top_level::ConstPlacement;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::asserts::test_log_call;
+use crate::lowering::statements::let_binding::has_components;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::output::finish::verify::BodyResult;
@@ -89,7 +91,7 @@ impl Planner<'_> {
 
     fn lower_block_tail(&mut self, last: &Expression, target: &TailTarget<'_>) -> Vec<Statement> {
         let line = self.facts.source_position(&last.get_span());
-        let statements = match (target, self.queries().tail_kind(last)) {
+        let statements = match (target, tail_kind(last)) {
             (TailTarget::Return, _) => self.lower_return(last),
             (_, TailKind::Diverges) => self.lower_never_value(last),
             (TailTarget::Assign { target, target_ty }, TailKind::Unit) => {
@@ -127,7 +129,7 @@ impl Planner<'_> {
         }
 
         if let Some(ty) = self.scope.current_return_ctx().ty()
-            && self.facts.resolves_to_unit(ty)
+            && ty.is_unit()
         {
             let mut block = self.lower_block_as_body(body);
             if !block.go_terminates() {
@@ -185,7 +187,7 @@ impl Planner<'_> {
         } = &binding.pattern
             && mode.else_block().is_none()
             && !binding.is_mutable()
-            && self.has_components(&value.get_type())
+            && has_components(&value.get_type())
         {
             component_demand(region, *id)
         } else {
@@ -345,7 +347,7 @@ impl Planner<'_> {
             .scope
             .current_loop()
             .and_then(|loop_context| loop_context.result.clone())
-            .filter(|slot| !self.facts.resolves_to_unit(&slot.ty));
+            .filter(|slot| !slot.ty.is_unit());
 
         match wide_result {
             Some(slot) => {
@@ -412,7 +414,7 @@ impl Planner<'_> {
         local: &GoExpression,
         target_ty: &Type,
     ) -> LoweredBlock {
-        if self.facts.is_option_or_result(&expression.get_type()) {
+        if expression.get_type().is_option_or_result() {
             return LoweredBlock {
                 statements: self.lower_option_result_assignment(local, target_ty, expression),
             };
@@ -443,18 +445,7 @@ pub(in crate::lowering) enum TailKind {
     Diverges,
 }
 
-impl PlannerQueries<'_, '_> {
-    pub(in crate::lowering) fn tail_kind(&self, tail: &Expression) -> TailKind {
-        let ty = tail.get_type();
-        if self.facts.is_never(&ty) {
-            TailKind::Diverges
-        } else if self.facts.produces_no_go_value(tail) {
-            TailKind::Unit
-        } else {
-            TailKind::Value
-        }
-    }
-}
+impl PlannerQueries<'_, '_> {}
 
 pub(in crate::lowering) fn directed_at(
     facts: &EmitFacts<'_>,
@@ -462,4 +453,15 @@ pub(in crate::lowering) fn directed_at(
     statements: Vec<Statement>,
 ) -> Vec<Statement> {
     directed_first(facts.source_position(&expression.get_span()), statements)
+}
+
+pub(in crate::lowering) fn tail_kind(tail: &Expression) -> TailKind {
+    let ty = tail.get_type();
+    if ty.is_never() {
+        TailKind::Diverges
+    } else if produces_no_go_value(tail) {
+        TailKind::Unit
+    } else {
+        TailKind::Value
+    }
 }

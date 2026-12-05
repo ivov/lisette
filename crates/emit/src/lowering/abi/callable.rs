@@ -10,16 +10,14 @@ use crate::lowering::expressions::operand_order::VariadicCombine;
 use syntax::program::SlotOrigin;
 
 impl CallableReturnAbi {
-    pub(in crate::lowering) fn fits_return_type(&self, facts: &EmitFacts<'_>, ty: &Type) -> bool {
+    pub(in crate::lowering) fn fits_return_type(&self, ty: &Type) -> bool {
         match self.lowered() {
             None => true,
-            Some(LoweredReturnAbi::BareError | LoweredReturnAbi::Result { .. }) => {
-                facts.is_result(ty)
-            }
-            Some(LoweredReturnAbi::Partial { .. }) => facts.is_partial(ty),
-            Some(LoweredReturnAbi::Option(_)) => facts.is_option(ty),
-            Some(LoweredReturnAbi::Tuple { .. }) => facts
-                .tuple_elements(ty)
+            Some(LoweredReturnAbi::BareError | LoweredReturnAbi::Result { .. }) => ty.is_result(),
+            Some(LoweredReturnAbi::Partial { .. }) => ty.is_partial(),
+            Some(LoweredReturnAbi::Option(_)) => ty.is_option(),
+            Some(LoweredReturnAbi::Tuple { .. }) => ty
+                .tuple_elements()
                 .is_some_and(|elements| elements.len() >= 2),
         }
     }
@@ -76,19 +74,12 @@ impl CallableAbi {
         self.params.last().filter(|param| param.variadic.is_some())
     }
 
-    pub(in crate::lowering) fn spread_wraps_to_any(
-        &self,
-        facts: &EmitFacts<'_>,
-        spread: Option<&Expression>,
-    ) -> bool {
+    pub(in crate::lowering) fn spread_wraps_to_any(&self, spread: Option<&Expression>) -> bool {
         let (Some(spread), Some(variadic)) = (spread, self.variadic_param()) else {
             return false;
         };
-        facts.resolves_to_unknown(&variadic.instantiated)
-            && spread
-                .get_type()
-                .inner()
-                .is_some_and(|ty| !facts.resolves_to_unknown(&ty))
+        variadic.instantiated.is_unknown()
+            && spread.get_type().inner().is_some_and(|ty| !ty.is_unknown())
     }
 
     pub(in crate::lowering) fn variadic_combine(

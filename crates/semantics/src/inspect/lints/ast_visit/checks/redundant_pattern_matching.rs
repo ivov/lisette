@@ -10,7 +10,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let subject_ty = state.store.unaliased(&subject.get_type());
+    let subject_ty = &subject.get_type();
     let is_option = subject_ty.is_option();
     let is_result = subject_ty.is_result();
     if !is_option && !is_result {
@@ -41,7 +41,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    if !state.store.unaliased(&expression.get_type()).is_boolean() {
+    if !expression.get_type().is_boolean() {
         return;
     }
 
