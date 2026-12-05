@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796254603368,
+  "lastUpdate": 1796486985359,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -62619,6 +62619,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "bindgen",
             "value": 11469,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5a3da1e36c19673cd97ac044c5b6148560a08c2b",
+          "message": "refactor: enforce structure in semantics crate (#1776)",
+          "timestamp": "2026-12-05T17:09:19+01:00",
+          "tree_id": "ee7ad1ab2525777f6ba982cd96e9e9b0094f12c8",
+          "url": "https://github.com/ivov/lisette/commit/5a3da1e36c19673cd97ac044c5b6148560a08c2b"
+        },
+        "date": 1796486983039,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 175300,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 56344,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48410,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20167,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14965,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10075,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7642,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
             "unit": "lines"
           },
           {
