@@ -2,9 +2,9 @@
 source: tests/fast_suite/spec/checker_output/mod.rs
 ---
 == types
-@1:1+18 `type Name = string` : ?ignored
-@2:1+16 `type Flag = bool` : ?ignored
-@3:1+16 `type Count = int` : ?ignored
+@1:1+18 `type Name = string` : no type
+@2:1+16 `type Flag = bool` : no type
+@3:1+16 `type Count = int` : no type
 @5:1+113 `fn main() {...` : fn () -> ()
 @5:11+103 `{...` : ()
 @6:3+20 `let name: Name = "a"` : ()
@@ -19,9 +19,6 @@ source: tests/fast_suite/spec/checker_output/mod.rs
 @9:18+4 `flag` : Flag
 @9:24+5 `count` : Count
 == checked
-use ValueUseKey { expression: @1:1+18, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @1:1+18 }
-use ValueUseKey { expression: @2:1+16, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @2:1+16 }
-use ValueUseKey { expression: @3:1+16, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @3:1+16 }
 use ValueUseKey { expression: @5:1+113, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Simple(Unit) }, adaptation: Identity, span: @5:1+113 }
 use ValueUseKey { expression: @5:11+103, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Delegated { converts: false }, span: @5:11+103 }
 use ValueUseKey { expression: @6:3+20, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @6:3+20 }

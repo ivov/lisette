@@ -2,10 +2,10 @@
 source: tests/fast_suite/spec/checker_output/mod.rs
 ---
 == types
-@1:1+41 `interface Named {...` : ?ignored
+@1:1+41 `interface Named {...` : no type
 @2:6+16 `name() -> string` : fn () -> string
-@5:1+29 `struct User { login: string }` : ?ignored
-@7:1+60 `impl User {...` : ?ignored
+@5:1+29 `struct User { login: string }` : no type
+@7:1+60 `impl User {...` : no type
 @8:3+44 `fn name(self) -> string {...` : fn (User) -> string
 @8:27+20 `{...` : string
 @9:5+4 `self` : User
@@ -19,7 +19,7 @@ source: tests/fast_suite/spec/checker_output/mod.rs
 @17:60+111 `{...` : T
 @18:3+23 `let mut best = fallback` : ()
 @18:18+8 `fallback` : T
-@19:3+72 `for value in values {...` : ?ignored
+@19:3+72 `for value in values {...` : no type
 @19:16+6 `values` : Slice<T>
 @19:23+52 `{...` : ()
 @20:5+42 `if value > best {...` : ()
@@ -28,7 +28,7 @@ source: tests/fast_suite/spec/checker_output/mod.rs
 @20:16+4 `best` : T
 @20:21+26 `{...` : ()
 @21:7+4 `best` : T
-@21:7+12 `best = value` : ?ignored
+@21:7+12 `best = value` : no type
 @21:14+5 `value` : T
 @24:3+4 `best` : T
 @27:1+171 `fn main() {...` : fn () -> ()
@@ -69,9 +69,6 @@ field_selection Literal(@28:14+21, "login") FieldSelection { owner: Symbol("test
 iterable_kind @19:3+72 Slice
 receiver_generics @7:1+60 []
 struct_literal @28:14+21 CheckedStructLiteral { unset_fields: [], via_alias: false }
-use ValueUseKey { expression: @1:1+41, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @1:1+41 }
-use ValueUseKey { expression: @5:1+29, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @5:1+29 }
-use ValueUseKey { expression: @7:1+60, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @7:1+60 }
 use ValueUseKey { expression: @8:3+44, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Nominal { id: Symbol("test.User"), params: [] }, name: Some("self") }], bounds: [], return_type: Simple(String) }, adaptation: Identity, span: @8:3+44 }
 use ValueUseKey { expression: @8:27+20, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Delegated { converts: false }, span: @8:27+20 }
 use ValueUseKey { expression: @9:5+4, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.User"), params: [] }, adaptation: Identity, span: @9:5+4 }
@@ -85,7 +82,6 @@ use ValueUseKey { expression: @17:1+170, role: Value } CheckedValueUse { slot: F
 use ValueUseKey { expression: @17:60+111, role: Value } CheckedValueUse { slot: Parameter("T"), adaptation: Delegated { converts: false }, span: @17:60+111 }
 use ValueUseKey { expression: @18:3+23, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @18:3+23 }
 use ValueUseKey { expression: @18:18+8, role: Value } CheckedValueUse { slot: Parameter("T"), adaptation: Identity, span: @18:18+8 }
-use ValueUseKey { expression: @19:3+72, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @19:3+72 }
 use ValueUseKey { expression: @19:16+6, role: Value } CheckedValueUse { slot: Compound { kind: Slice, args: [Parameter("T")] }, adaptation: Identity, span: @19:16+6 }
 use ValueUseKey { expression: @19:23+52, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Delegated { converts: false }, span: @19:23+52 }
 use ValueUseKey { expression: @20:5+42, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @20:5+42 }
@@ -94,7 +90,6 @@ use ValueUseKey { expression: @20:8+12, role: Value } CheckedValueUse { slot: Si
 use ValueUseKey { expression: @20:16+4, role: Value } CheckedValueUse { slot: Parameter("T"), adaptation: Identity, span: @20:16+4 }
 use ValueUseKey { expression: @20:21+26, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Delegated { converts: false }, span: @20:21+26 }
 use ValueUseKey { expression: @21:7+4, role: Value } CheckedValueUse { slot: Parameter("T"), adaptation: Identity, span: @21:7+4 }
-use ValueUseKey { expression: @21:7+12, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @21:7+12 }
 use ValueUseKey { expression: @21:14+5, role: Value } CheckedValueUse { slot: Parameter("T"), adaptation: Identity, span: @21:14+5 }
 use ValueUseKey { expression: @24:3+4, role: Value } CheckedValueUse { slot: Parameter("T"), adaptation: Identity, span: @24:3+4 }
 use ValueUseKey { expression: @27:1+171, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Simple(Unit) }, adaptation: Identity, span: @27:1+171 }

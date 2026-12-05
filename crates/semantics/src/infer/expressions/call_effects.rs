@@ -497,7 +497,6 @@ impl InferCtx<'_> {
             TypeKind::Simple(_)
             | TypeKind::ImportNamespace(_)
             | TypeKind::Uninferred
-            | TypeKind::Ignored
             | TypeKind::Never
             | TypeKind::Error(_)
             | TypeKind::ReceiverPlaceholder => false,

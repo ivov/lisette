@@ -37,7 +37,9 @@ pub fn checker_output(source: &str) -> String {
                 "{} {} : {}",
                 printer.span(&expression.get_span()),
                 printer.excerpt(&expression.get_span()),
-                expression.get_type()
+                expression
+                    .value_type()
+                    .map_or_else(|| "no type".to_string(), |ty| ty.to_string())
             ));
         });
     }

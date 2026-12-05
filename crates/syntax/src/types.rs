@@ -357,9 +357,7 @@ fn substitute_structure(ty: &Type, map: &SubstitutionMap) -> Type {
                 .collect(),
             Box::new(substitute(&f.return_type, map)),
         ),
-        TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::Ignored | TypeKind::Error(_) => {
-            ty.clone()
-        }
+        TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::Error(_) => ty.clone(),
         TypeKind::Tuple(elements) => {
             Type::tuple(elements.iter().map(|e| substitute(e, map)).collect())
         }
@@ -715,9 +713,6 @@ pub enum TypeKind {
     /// Placeholder on syntax that has not entered type inference yet.
     Uninferred,
 
-    /// Expected type for an expression whose value is intentionally discarded.
-    Ignored,
-
     Parameter(EcoString),
 
     Never,
@@ -852,10 +847,6 @@ impl fmt::Debug for TypeKind {
                 .debug_struct("Var")
                 .field("id", &TypePlaceholder("uninferred"))
                 .finish(),
-            TypeKind::Ignored => f
-                .debug_struct("Var")
-                .field("id", &TypePlaceholder("ignored"))
-                .finish(),
             TypeKind::Parameter(name) => f.debug_tuple("Parameter").field(name).finish(),
             TypeKind::Never => write!(f, "Never"),
             TypeKind::Tuple(elements) => f.debug_tuple("Tuple").field(elements).finish(),
@@ -904,7 +895,6 @@ impl PartialEq for TypeKind {
             (TypeKind::Function(f1), TypeKind::Function(f2)) => f1 == f2,
             (TypeKind::Var { id: id1, .. }, TypeKind::Var { id: id2, .. }) => id1 == id2,
             (TypeKind::Uninferred, TypeKind::Uninferred)
-            | (TypeKind::Ignored, TypeKind::Ignored)
             | (TypeKind::Error(_), TypeKind::Error(_)) => true,
             (TypeKind::Parameter(name1), TypeKind::Parameter(name2)) => name1 == name2,
             (TypeKind::Never, TypeKind::Never) => true,
@@ -986,7 +976,6 @@ impl Hash for TypeKind {
                 element.hash(state);
             }
             TypeKind::Uninferred
-            | TypeKind::Ignored
             | TypeKind::Never
             | TypeKind::Error(_)
             | TypeKind::ReceiverPlaceholder => {}
@@ -1295,10 +1284,6 @@ impl Type {
         matches!(self.kind(), TypeKind::Uninferred)
     }
 
-    pub fn ignored() -> Self {
-        TypeKind::Ignored.into()
-    }
-
     pub fn get_type_params(&self) -> Option<&[Type]> {
         match self.kind() {
             TypeKind::Nominal { params, .. } => Some(params),
@@ -1360,7 +1345,6 @@ impl Type {
             | TypeKind::ImportNamespace(_)
             | TypeKind::Var { .. }
             | TypeKind::Uninferred
-            | TypeKind::Ignored
             | TypeKind::Parameter(_)
             | TypeKind::Never
             | TypeKind::Error(_)
@@ -1858,14 +1842,6 @@ impl Type {
         self.is_native(CompoundKind::Receiver)
     }
 
-    pub fn is_ignored(&self) -> bool {
-        matches!(self.kind(), TypeKind::Ignored)
-    }
-
-    pub fn is_placeholder(&self) -> bool {
-        matches!(self.kind(), TypeKind::Uninferred | TypeKind::Ignored)
-    }
-
     pub fn is_variadic(&self) -> Option<Type> {
         let last = self.get_function_params()?.last()?;
         match last.ty.as_compound()? {
@@ -2019,7 +1995,6 @@ impl Type {
             }
             TypeKind::Never
             | TypeKind::Uninferred
-            | TypeKind::Ignored
             | TypeKind::Error(_)
             | TypeKind::ImportNamespace(_)
             | TypeKind::ReceiverPlaceholder => {}
@@ -2650,7 +2625,6 @@ impl Type {
             TypeKind::Simple(_) | TypeKind::Parameter(_) => ty.clone(),
             TypeKind::Never
             | TypeKind::Uninferred
-            | TypeKind::Ignored
             | TypeKind::Error(_)
             | TypeKind::ImportNamespace(_)
             | TypeKind::ReceiverPlaceholder => ty.clone(),

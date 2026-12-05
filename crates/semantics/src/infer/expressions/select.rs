@@ -59,15 +59,21 @@ impl InferCtx<'_> {
         &mut self,
         arms: Vec<SelectArm>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         if arms.is_empty() {
             self.sink.push(diagnostics::infer::empty_select(span));
-            self.unify(expected_ty, &Type::unit(), &span);
+            let ty = match position {
+                Position::Value(expected_ty) => {
+                    self.unify(expected_ty, &Type::unit(), &span);
+                    expected_ty.resolve_in(&self.env)
+                }
+                Position::Statement => Type::unit(),
+            };
             return Expression::Select {
                 id: self.fresh_expression_id(),
                 arms: vec![],
-                ty: expected_ty.resolve_in(&self.env),
+                ty,
                 span,
             };
         }
@@ -76,9 +82,11 @@ impl InferCtx<'_> {
         self.check_duplicate_select_defaults(&arms);
 
         let result_ty = self.new_type_var();
-        self.unify(expected_ty, &result_ty, &span);
+        if let Position::Value(expected_ty) = position {
+            self.unify(expected_ty, &result_ty, &span);
+        }
 
-        let is_value = Position::of(expected_ty).is_value();
+        let is_value = position.is_value();
         let joins_arm_types = is_value && result_ty.resolve_in(&self.env).is_variable();
 
         let mut branches: Vec<BranchArm> = Vec::new();

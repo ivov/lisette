@@ -1,5 +1,6 @@
 use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::InferCtx;
+use crate::infer::core::position::Position;
 use crate::task::EnvResolve;
 use syntax::ast::{Expression, Literal, Span, UnaryOperator};
 use syntax::program::ConformanceWitness;
@@ -103,8 +104,12 @@ impl InferCtx<'_> {
         let operand_ty = self.new_type_var();
         let (operand, witnesses) = self.selecting_witnesses(|this| {
             this.without_dot_access_base(|this| {
-                let operand =
-                    this.infer_expression_kind(operand, &operand_ty, true, AccessOperation::Borrow);
+                let operand = this.infer_expression_kind(
+                    operand,
+                    Position::Value(&operand_ty),
+                    true,
+                    AccessOperation::Borrow,
+                );
                 if let TypeKind::Error(reported) =
                     operand.get_type().resolve_in(&this.env).into_kind()
                 {

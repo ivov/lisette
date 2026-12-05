@@ -7,6 +7,7 @@ use syntax::program::is_go_import;
 use syntax::types::{Bound, ErrorReported, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
+use crate::infer::core::position::Position;
 
 use crate::types::comparability::BuiltinBound;
 
@@ -57,7 +58,15 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn unify_statement_loop(&mut self, expected_ty: &Type, span: &Span, keyword: &str) {
+    pub(crate) fn unify_statement_loop(
+        &mut self,
+        position: Position<'_>,
+        span: &Span,
+        keyword: &str,
+    ) {
+        let Position::Value(expected_ty) = position else {
+            return;
+        };
         let unit_ty = Type::unit();
         if let Err(unify_error) = self.try_unify(expected_ty, &unit_ty, span) {
             if unify_error == UnifyError::AlreadyReported {
@@ -85,9 +94,7 @@ impl InferCtx<'_> {
         let r2_unknown = r2.is_unknown().then(|| r2.is_writable());
 
         match (r1.kind(), r2.kind()) {
-            _ if r1.is_ignored() || r2.is_ignored() || r1.is_uninferred() || r2.is_uninferred() => {
-                Ok(())
-            }
+            _ if r1.is_uninferred() || r2.is_uninferred() => Ok(()),
             _ if r1.is_receiver_placeholder() || r2.is_receiver_placeholder() => Ok(()),
             _ if self.should_unify_refs(&r1, &r2) => self.unify_refs(&r1, &r2, span),
 

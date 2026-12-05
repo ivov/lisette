@@ -2,8 +2,8 @@
 source: tests/fast_suite/spec/checker_output/mod.rs
 ---
 == types
-@1:1+29 `struct Counter { count: int }` : ?ignored
-@3:1+113 `impl Counter {...` : ?ignored
+@1:1+29 `struct Counter { count: int }` : no type
+@3:1+113 `impl Counter {...` : no type
 @4:3+50 `fn new() -> Counter {...` : fn () -> Counter
 @4:23+30 `{...` : Counter
 @5:5+20 `Counter { count: 0 }` : Counter
@@ -12,7 +12,7 @@ source: tests/fast_suite/spec/checker_output/mod.rs
 @8:23+20 `{...` : int
 @9:5+4 `self` : Counter
 @9:5+10 `self.count` : int
-@13:1+22 `struct Meters(float64)` : ?ignored
+@13:1+22 `struct Meters(float64)` : no type
 @15:1+59 `fn apply<T, U>(value: T, f: fn(T) -> U) ...` : fn (T, fn (T) -> U) -> U
 @15:46+14 `{...` : U
 @16:3+1 `f` : fn (T) -> U
@@ -75,8 +75,6 @@ field_selection Literal(@5:5+20, "count") FieldSelection { owner: Symbol("test.C
 field_selection Positional(@23:11+11, 0) FieldSelection { owner: Symbol("test.Meters"), declared_ty: Simple(Float64), substitutions: SubstitutionMap([]) }
 receiver_generics @3:1+113 []
 struct_literal @5:5+20 CheckedStructLiteral { unset_fields: [], via_alias: false }
-use ValueUseKey { expression: @1:1+29, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @1:1+29 }
-use ValueUseKey { expression: @3:1+113, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @3:1+113 }
 use ValueUseKey { expression: @4:3+50, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Nominal { id: Symbol("test.Counter"), params: [] } }, adaptation: Identity, span: @4:3+50 }
 use ValueUseKey { expression: @4:23+30, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Counter"), params: [] }, adaptation: Delegated { converts: false }, span: @4:23+30 }
 use ValueUseKey { expression: @5:5+20, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Counter"), params: [] }, adaptation: Identity, span: @5:5+20 }
@@ -85,7 +83,6 @@ use ValueUseKey { expression: @8:3+40, role: Value } CheckedValueUse { slot: Fun
 use ValueUseKey { expression: @8:23+20, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Delegated { converts: false }, span: @8:23+20 }
 use ValueUseKey { expression: @9:5+4, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Counter"), params: [] }, adaptation: Identity, span: @9:5+4 }
 use ValueUseKey { expression: @9:5+10, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @9:5+10 }
-use ValueUseKey { expression: @13:1+22, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @13:1+22 }
 use ValueUseKey { expression: @15:1+59, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Var { id: #_, hint: "T" }, name: Some("value") }, FunctionParameter { ty: Function { params: [FunctionParameter { ty: Var { id: #_, hint: "T" }, name: None }], bounds: [], return_type: Var { id: #_, hint: "U" } }, name: Some("f") }], bounds: [], return_type: Var { id: #_, hint: "U" } }, adaptation: Identity, span: @15:1+59 }
 use ValueUseKey { expression: @15:46+14, role: Value } CheckedValueUse { slot: Parameter("U"), adaptation: Delegated { converts: false }, span: @15:46+14 }
 use ValueUseKey { expression: @16:3+1, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Parameter("T"), name: None }], bounds: [], return_type: Parameter("U") }, adaptation: Identity, span: @16:3+1 }

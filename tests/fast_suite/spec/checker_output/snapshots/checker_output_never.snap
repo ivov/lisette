@@ -19,7 +19,7 @@ source: tests/fast_suite/spec/checker_output/mod.rs
 @9:8+4 `"no"` : string
 @12:1+133 `fn search(values: Slice<int>) -> Option<...` : fn (Slice<int>) -> Option<int>
 @12:46+88 `{...` : Option<int>
-@13:3+75 `for value in values {...` : ?ignored
+@13:3+75 `for value in values {...` : no type
 @13:16+6 `values` : Slice<int>
 @13:23+55 `{...` : ()
 @14:5+45 `if value > 2 {...` : ()
@@ -79,7 +79,6 @@ use ValueUseKey { expression: @9:3+10, role: Value } CheckedValueUse { slot: Sim
 use ValueUseKey { expression: @9:8+4, role: Value } CheckedValueUse { slot: Simple(String), adaptation: Identity, span: @9:8+4 }
 use ValueUseKey { expression: @12:1+133, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Compound { kind: Slice, args: [Simple(Int)] }, name: Some("values") }], bounds: [], return_type: Nominal { id: Symbol("prelude.Option"), params: [Simple(Int)] } }, adaptation: Identity, span: @12:1+133 }
 use ValueUseKey { expression: @12:46+88, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Option"), params: [Simple(Int)] }, adaptation: Delegated { converts: false }, span: @12:46+88 }
-use ValueUseKey { expression: @13:3+75, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @13:3+75 }
 use ValueUseKey { expression: @13:16+6, role: Value } CheckedValueUse { slot: Compound { kind: Slice, args: [Simple(Int)] }, adaptation: Identity, span: @13:16+6 }
 use ValueUseKey { expression: @13:23+55, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Delegated { converts: false }, span: @13:23+55 }
 use ValueUseKey { expression: @14:5+45, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @14:5+45 }

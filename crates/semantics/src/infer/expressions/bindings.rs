@@ -7,6 +7,7 @@ use syntax::ast::{Binding, BindingKind, Expression, IdentifierResolution, Litera
 use syntax::types::{Symbol, Type, contains_unknown};
 
 use crate::infer::core::context::InferCtx;
+use crate::infer::core::position::Position;
 use crate::infer::rules::never::Nesting;
 use crate::model::facts::obligations::EmptyCollectionObligation;
 
@@ -143,7 +144,7 @@ impl InferCtx<'_> {
     pub(super) fn infer_let_binding(
         &mut self,
         expression: Expression,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         let Expression::Let {
             binding,
@@ -244,8 +245,9 @@ impl InferCtx<'_> {
             ));
         }
 
-        let unit_ty = Type::unit();
-        self.unify(expected_ty, &unit_ty, &span);
+        if let Position::Value(expected_ty) = position {
+            self.unify(expected_ty, &Type::unit(), &span);
+        }
 
         Expression::Let {
             id: self.fresh_expression_id(),
@@ -262,7 +264,12 @@ impl InferCtx<'_> {
         let whole_value_is_name = value.unwrap_parens().as_dotted_path().is_some();
         let new_value = self.with_whole_let_value(whole_value_is_name, |state| {
             state.with_value_context(|state| {
-                state.infer_expression_at(value, ty, Nesting::Value, AccessOperation::Read)
+                state.infer_expression_at(
+                    value,
+                    Position::Value(ty),
+                    Nesting::Value,
+                    AccessOperation::Read,
+                )
             })
         });
         if new_value.get_type().resolve_in(&self.env).is_never()
@@ -286,7 +293,7 @@ impl InferCtx<'_> {
         let else_ty = self.new_type_var();
         let new_else = self.infer_expression_at(
             else_expression,
-            &else_ty,
+            Position::Value(&else_ty),
             Nesting::Value,
             AccessOperation::Read,
         );

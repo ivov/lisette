@@ -8,14 +8,6 @@ pub(crate) enum Position<'a> {
 }
 
 impl<'a> Position<'a> {
-    pub(crate) fn of(expected_ty: &'a Type) -> Self {
-        if expected_ty.is_ignored() {
-            Self::Statement
-        } else {
-            Self::Value(expected_ty)
-        }
-    }
-
     pub(crate) fn is_value(&self) -> bool {
         matches!(self, Self::Value(_))
     }

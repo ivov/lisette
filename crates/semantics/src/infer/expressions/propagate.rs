@@ -419,7 +419,7 @@ impl InferCtx<'_> {
         ok_ty: &Type,
         span: &Span,
     ) {
-        if last_item.get_type().is_ignored() {
+        if last_item.value_type().is_none() {
             let unit_ty = Type::unit();
             let _ = self.try_unify(ok_ty, &unit_ty, span);
         }

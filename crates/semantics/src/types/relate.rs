@@ -16,7 +16,7 @@ pub(crate) enum Relation {
 }
 
 pub(crate) fn relation(store: &Store, source: &Type, slot: &Type) -> Relation {
-    if source.is_ignored() || slot.is_ignored() || source.is_never() {
+    if source.is_never() {
         return Relation::Identical;
     }
     if identical(store, source, slot) {

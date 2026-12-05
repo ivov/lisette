@@ -214,7 +214,7 @@ struct ValueUseChecker<'s> {
     uninferred: Vec<Uninferred>,
     suppliers: FxHashMap<ExpressionId, Vec<ValueUseKey>>,
     destinations: FxHashMap<ValueUseKey, ValueUseKey>,
-    slots: FxHashMap<ValueUseKey, Type>,
+    slots: FxHashMap<ValueUseKey, Option<Type>>,
     adaptations: FxHashMap<ValueUseKey, Adaptation>,
     lambdas_in_go_function_slots: Vec<ExpressionId>,
     keeps_uses: bool,
@@ -253,6 +253,9 @@ impl ValueUseChecker<'_> {
     }
 
     fn check_recorded_use(&mut self, expression: &Expression) {
+        if expression.value_type().is_none() {
+            return;
+        }
         let key = ValueUseKey::value(expression);
         let Some(obligation) = self.obligations.get(&key).cloned() else {
             self.fail(expression.get_span(), "this value has no checked slot");
@@ -279,11 +282,7 @@ impl ValueUseChecker<'_> {
                 "this position takes its value as it is, but the value converts",
             );
         }
-        let slot = if use_slot.is_ignored() {
-            expression.get_type()
-        } else {
-            use_slot
-        };
+        let slot = use_slot.unwrap_or_else(|| expression.get_type());
         let slot = match self.receiver_coercions.get(&key).copied() {
             Some(change) => self.receiver_slot(&expression.get_type(), change, obligation.span),
             None => slot,

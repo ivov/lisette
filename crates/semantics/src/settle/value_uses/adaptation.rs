@@ -22,9 +22,6 @@ impl ValueUseChecker<'_> {
         witnesses: &[ConformanceWitness],
         is_cast: bool,
     ) -> Adaptation {
-        if written_source.is_ignored() || written_slot.is_ignored() {
-            return Adaptation::Identity;
-        }
         if written_source.is_never() {
             return Adaptation::Identity;
         }

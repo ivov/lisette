@@ -2,10 +2,10 @@
 source: tests/fast_suite/spec/checker_output/mod.rs
 ---
 == types
-@1:1+29 `struct Pair<T> { a: T, b: T }` : ?ignored
-@3:1+21 `type Ints = Pair<int>` : ?ignored
-@4:1+26 `type Names = Slice<string>` : ?ignored
-@5:1+16 `type Score = int` : ?ignored
+@1:1+29 `struct Pair<T> { a: T, b: T }` : no type
+@3:1+21 `type Ints = Pair<int>` : no type
+@4:1+26 `type Names = Slice<string>` : no type
+@5:1+16 `type Score = int` : no type
 @7:1+43 `fn make() -> Ints {...` : fn () -> Ints
 @7:19+25 `{...` : Pair<int>
 @8:3+19 `Ints { a: 1, b: 2 }` : Pair<int>
@@ -55,10 +55,6 @@ field_selection Access(@12:12+6) FieldSelection { owner: Symbol("test.Pair"), de
 field_selection Literal(@8:3+19, "a") FieldSelection { owner: Symbol("test.Pair"), declared_ty: Parameter("T"), substitutions: SubstitutionMap([("T", Simple(Int))]) }
 field_selection Literal(@8:3+19, "b") FieldSelection { owner: Symbol("test.Pair"), declared_ty: Parameter("T"), substitutions: SubstitutionMap([("T", Simple(Int))]) }
 struct_literal @8:3+19 CheckedStructLiteral { unset_fields: [], via_alias: true }
-use ValueUseKey { expression: @1:1+29, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @1:1+29 }
-use ValueUseKey { expression: @3:1+21, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @3:1+21 }
-use ValueUseKey { expression: @4:1+26, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @4:1+26 }
-use ValueUseKey { expression: @5:1+16, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @5:1+16 }
 use ValueUseKey { expression: @7:1+43, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Nominal { id: Symbol("test.Pair"), params: [Simple(Int)] } }, adaptation: Identity, span: @7:1+43 }
 use ValueUseKey { expression: @7:19+25, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Pair"), params: [Simple(Int)] }, adaptation: Delegated { converts: false }, span: @7:19+25 }
 use ValueUseKey { expression: @8:3+19, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Pair"), params: [Simple(Int)] }, adaptation: Identity, span: @8:3+19 }

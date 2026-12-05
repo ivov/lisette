@@ -133,7 +133,6 @@ impl PlannerQueries<'_, '_> {
             | TypeKind::Function(_)
             | TypeKind::Var { .. }
             | TypeKind::Uninferred
-            | TypeKind::Ignored
             | TypeKind::Parameter(_)
             | TypeKind::Never
             | TypeKind::Tuple(_)
@@ -254,7 +253,7 @@ impl PlannerQueries<'_, '_> {
                 ..
             } => self.compound_go_type(*kind, arguments, ty),
             TypeKind::Var { .. } => GoType::any(),
-            TypeKind::Uninferred | TypeKind::Ignored | TypeKind::ReceiverPlaceholder => {
+            TypeKind::Uninferred | TypeKind::ReceiverPlaceholder => {
                 panic!("internal error: {ty:?} has no Go type")
             }
             TypeKind::Parameter(name) => GoType::new(self.names.generic_go_name(name).into_owned()),

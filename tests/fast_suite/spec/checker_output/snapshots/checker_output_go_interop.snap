@@ -2,10 +2,10 @@
 source: tests/fast_suite/spec/checker_output/mod.rs
 ---
 == types
-@1:1+19 `import "go:strings"` : ?ignored
-@2:1+19 `import "go:strconv"` : ?ignored
-@3:1+15 `import "go:fmt"` : ?ignored
-@4:1+17 `import "go:bytes"` : ?ignored
+@1:1+19 `import "go:strings"` : no type
+@2:1+19 `import "go:strconv"` : no type
+@3:1+15 `import "go:fmt"` : no type
+@4:1+17 `import "go:bytes"` : no type
 @6:1+94 `fn parse(text: string) -> Result<int, er...` : fn (string) -> Result<int, error>
 @6:46+49 `{...` : Result<int, error>
 @7:3+31 `let value = strconv.Atoi(text)?` : ()
@@ -63,10 +63,6 @@ callee ValueUseKey { expression: @16:3+18, role: Value } CheckedCallee { operati
 callee ValueUseKey { expression: @17:14+13, role: Value } CheckedCallee { operation: Function, name: Some(Method(MethodName { owner: Symbol("go:bytes.Buffer"), name: "String" })), type_arguments: SubstitutionMap([]), copies_storage: false, binds_receiver: true, interface_method: None, span: @17:14+13 }
 forwarded_failure @7:15+18 ()
 struct_literal @15:20+14 CheckedStructLiteral { unset_fields: [], via_alias: true }
-use ValueUseKey { expression: @1:1+19, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @1:1+19 }
-use ValueUseKey { expression: @2:1+19, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @2:1+19 }
-use ValueUseKey { expression: @3:1+15, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @3:1+15 }
-use ValueUseKey { expression: @4:1+17, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @4:1+17 }
 use ValueUseKey { expression: @6:1+94, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Simple(String), name: Some("text") }], bounds: [], return_type: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] } }, adaptation: Identity, span: @6:1+94 }
 use ValueUseKey { expression: @6:46+49, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("prelude.Result"), params: [Simple(Int), Nominal { id: Symbol("prelude.error"), params: [] }] }, adaptation: Delegated { converts: false }, span: @6:46+49 }
 use ValueUseKey { expression: @7:3+31, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @7:3+31 }

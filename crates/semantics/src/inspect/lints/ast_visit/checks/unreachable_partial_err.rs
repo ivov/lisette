@@ -48,7 +48,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {
     let underlying = state.store.peel_underlying(&ok_ty);
     if underlying.contains_type_parameter()
         || underlying.is_variable()
-        || underlying.is_placeholder()
+        || underlying.is_uninferred()
         || contains_unknown(&ok_ty)
         || state.store.partial_ok_is_nilable(&ok_ty)
     {

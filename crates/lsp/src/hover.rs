@@ -155,7 +155,7 @@ pub(crate) fn get_hover_type_and_span(
     snapshot: &AnalysisSnapshot,
     expression: &Expression,
     offset: u32,
-) -> (Type, Span) {
+) -> Option<(Type, Span)> {
     fn get_binding_type(
         snapshot: &AnalysisSnapshot,
         binding: &Binding,
@@ -167,14 +167,14 @@ pub(crate) fn get_hover_type_and_span(
     match expression {
         Expression::Let { binding, .. } | Expression::For { binding, .. } => {
             if let Some(result) = get_binding_type(snapshot, binding, offset) {
-                return result;
+                return Some(result);
             }
         }
 
         Expression::Function { params, .. } | Expression::Lambda { params, .. } => {
             for param in params {
                 if let Some(result) = get_binding_type(snapshot, param, offset) {
-                    return result;
+                    return Some(result);
                 }
             }
         }
@@ -184,7 +184,7 @@ pub(crate) fn get_hover_type_and_span(
                 if let Some(result) =
                     get_pattern_element_type(snapshot, &arm.pattern, &subject.get_type(), offset)
                 {
-                    return result;
+                    return Some(result);
                 }
             }
         }
@@ -196,10 +196,10 @@ pub(crate) fn get_hover_type_and_span(
                 if let Some(result) =
                     get_pattern_element_type(snapshot, pattern, &scrutinee.get_type(), offset)
                 {
-                    return result;
+                    return Some(result);
                 }
                 let ty = pattern.get_type().unwrap_or_else(|| scrutinee.get_type());
-                return (ty, pattern.get_span());
+                return Some((ty, pattern.get_span()));
             }
         }
 
@@ -210,10 +210,10 @@ pub(crate) fn get_hover_type_and_span(
                 if let Some(result) =
                     get_pattern_element_type(snapshot, pattern, &scrutinee.get_type(), offset)
                 {
-                    return result;
+                    return Some(result);
                 }
                 let ty = pattern.get_type().unwrap_or_else(|| scrutinee.get_type());
-                return (ty, pattern.get_span());
+                return Some((ty, pattern.get_span()));
             }
         }
 
@@ -224,20 +224,22 @@ pub(crate) fn get_hover_type_and_span(
                 .iter()
                 .find(|fa| offset_in_span(offset, &fa.name_span))
             {
-                return (fa.value.get_type(), fa.name_span);
+                return Some((fa.value.get_type(), fa.name_span));
             }
         }
 
         Expression::Struct { fields, .. } => {
             if let Some(field) = fields.iter().find(|f| offset_in_span(offset, &f.name_span)) {
-                return (field.ty.clone(), field.name_span);
+                return Some((field.ty.clone(), field.name_span));
             }
         }
 
         _ => {}
     }
 
-    (expression.get_type(), expression.get_span())
+    expression
+        .value_type()
+        .map(|ty| (ty, expression.get_span()))
 }
 
 /// Extract the doc comment from an AST expression at a given offset.

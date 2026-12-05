@@ -54,8 +54,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 }
 
 fn produces_no_value(expression: &Expression) -> bool {
-    let ty = expression.get_type();
-    ty.is_unit() || ty.is_ignored()
+    expression.get_type().is_unit()
 }
 
 fn is_mapped_success_arm(arm: &MatchArm, success_variant: &str) -> bool {

@@ -275,7 +275,7 @@ fn implicit_return_or_kept<'a>(ctx: &'a Option<TailContext<'a>>) -> TailUse<'a> 
 }
 
 fn carries_no_value(ty: &Type) -> bool {
-    ty.is_unit() || ty.is_ignored() || ty.is_never()
+    ty.is_unit() || ty.is_never()
 }
 
 fn walk_loop_body(
@@ -432,8 +432,7 @@ fn tail_context_for_function<'a>(
 ) -> Option<TailContext<'a>> {
     let is_implicit_return = matches!(return_annotation, Annotation::Unknown);
     let body_ty = body.get_type();
-    let tail_is_discarded =
-        is_implicit_return && (return_type.is_unit() || body_ty.is_ignored() || body_ty.is_never());
+    let tail_is_discarded = is_implicit_return && (return_type.is_unit() || body_ty.is_never());
     tail_is_discarded.then(|| TailContext {
         expected_span: return_anchor_span(body.get_span()),
         expected_ty: return_type,

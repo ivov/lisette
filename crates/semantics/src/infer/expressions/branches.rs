@@ -194,7 +194,7 @@ impl InferCtx<'_> {
                 self.sink
                     .push(diagnostics::infer::cannot_match_on_functions(*span));
             }
-            TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::Ignored => {
+            TypeKind::Var { .. } | TypeKind::Uninferred => {
                 let reported =
                     self.sink
                         .report(diagnostics::infer::cannot_match_on_unconstrained_type(
@@ -218,19 +218,25 @@ impl InferCtx<'_> {
         consequence: Box<Expression>,
         alternative: Option<Box<Expression>>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         let consequence_ty = self.new_type_var();
         let alternative_ty = self.new_type_var();
 
-        let is_expression = Position::of(expected_ty).is_value();
         let has_no_else = alternative.is_none();
-        let bodies_are_values = is_expression && !has_no_else;
+        let bodies_are_values = position.is_value() && !has_no_else;
 
-        let expected_is_concrete =
-            bodies_are_values && !expected_ty.resolve_in(&self.env).is_variable();
+        let concrete_ty = match position {
+            Position::Value(expected_ty)
+                if bodies_are_values && !expected_ty.resolve_in(&self.env).is_variable() =>
+            {
+                Some(expected_ty)
+            }
+            _ => None,
+        };
+        let expected_is_concrete = concrete_ty.is_some();
 
-        if expected_is_concrete {
+        if let Some(expected_ty) = concrete_ty {
             self.unify(&consequence_ty, expected_ty, &span);
             self.unify(&alternative_ty, expected_ty, &span);
         }
@@ -254,11 +260,10 @@ impl InferCtx<'_> {
                 .is_some_and(|alternative| alternative.diverges().is_some());
 
         if has_no_else {
-            if is_expression {
-                let unit_ty = Type::unit();
-                self.unify(expected_ty, &unit_ty, &span);
+            if let Position::Value(expected_ty) = position {
+                self.unify(expected_ty, &Type::unit(), &span);
             }
-        } else if is_expression
+        } else if let Position::Value(expected_ty) = position
             && !expected_is_concrete
             && let Some(new_alternative) = new_alternative.as_ref()
         {
@@ -284,12 +289,14 @@ impl InferCtx<'_> {
             Type::unit()
         } else if every_branch_exits {
             Type::never()
-        } else if !is_expression {
-            new_consequence.get_type()
-        } else if !expected_is_concrete {
-            expected_ty.resolve_in(&self.env)
         } else {
-            consequence_ty
+            match position {
+                Position::Statement => new_consequence.get_type(),
+                Position::Value(expected_ty) if !expected_is_concrete => {
+                    expected_ty.resolve_in(&self.env)
+                }
+                Position::Value(_) => consequence_ty,
+            }
         };
 
         let new_condition = self.infer_condition(*condition);
@@ -322,10 +329,10 @@ impl InferCtx<'_> {
         subject: Box<Expression>,
         arms: Vec<MatchArm>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         let (new_subject, new_arms, result_ty) =
-            self.infer_match_arms(subject, arms, MatchArmsKind::Match, span, expected_ty);
+            self.infer_match_arms(subject, arms, MatchArmsKind::Match, span, position);
 
         let id = self.fresh_expression_id();
         self.facts.add_value_suppliers(
@@ -347,7 +354,7 @@ impl InferCtx<'_> {
     pub(super) fn infer_if_let(
         &mut self,
         expression: Expression,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         let Expression::IfLet {
             pattern,
@@ -396,7 +403,7 @@ impl InferCtx<'_> {
         ];
 
         let (new_scrutinee, mut new_arms, result_ty) =
-            self.infer_match_arms(scrutinee, arms, kind, span, expected_ty);
+            self.infer_match_arms(scrutinee, arms, kind, span, position);
 
         let wildcard_arm = new_arms.pop().expect("if-let has an else arm");
         let pattern_arm = new_arms.pop().expect("if-let has a pattern arm");
@@ -438,7 +445,7 @@ impl InferCtx<'_> {
         arms: Vec<MatchArm>,
         kind: MatchArmsKind,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> (Expression, Vec<MatchArm>, Type) {
         let arm_kind = kind.binding_kind();
         let is_if_let_without_else = kind.is_if_let_without_else();
@@ -451,11 +458,11 @@ impl InferCtx<'_> {
         self.check_subject_matchable(&resolved_subject_ty, &new_subject.get_span());
         self.mark_scrutinee_mutated_for_writable_components(&new_subject, &resolved_subject_ty);
 
-        let is_statement = !Position::of(expected_ty).is_value();
+        let is_statement = !position.is_value();
 
         let arms_independent = is_statement || is_if_let_without_else;
 
-        if !is_statement {
+        if let Position::Value(expected_ty) = position {
             if is_if_let_without_else {
                 let unit = Type::unit();
                 self.unify(expected_ty, &unit, &span);

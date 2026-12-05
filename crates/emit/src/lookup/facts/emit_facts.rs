@@ -90,13 +90,13 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn value_use_slot(&self, expression: &Expression) -> Option<&'a Type> {
-        let slot = &self
+        expression.value_type()?;
+        let value_use = self
             .input
             .checked_bodies
             .value_use(&ValueUseKey::value(expression))
-            .expect("the checker records the use of every value")
-            .slot;
-        (!slot.is_ignored()).then_some(slot)
+            .expect("the checker records the use of every value");
+        Some(&value_use.slot)
     }
 
     pub(crate) fn value_uses(
@@ -248,7 +248,6 @@ impl<'a> EmitFacts<'a> {
             | TypeKind::Function(_)
             | TypeKind::Var { .. }
             | TypeKind::Uninferred
-            | TypeKind::Ignored
             | TypeKind::Never
             | TypeKind::Error(_)
             | TypeKind::ReceiverPlaceholder => false,
@@ -630,7 +629,7 @@ pub(crate) fn prelude_container_arguments(ty: &Type) -> Option<Vec<Type>> {
 }
 
 pub(crate) fn has_no_go_value(ty: &Type) -> bool {
-    ty.is_unit() || ty.is_variable() || ty.is_placeholder()
+    ty.is_unit() || ty.is_variable() || ty.is_uninferred()
 }
 
 pub(crate) fn receiver_array_length(ty: &Type) -> Option<u64> {

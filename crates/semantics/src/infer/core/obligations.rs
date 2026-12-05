@@ -67,9 +67,12 @@ impl InferCtx<'_> {
         witnesses: Vec<ConformanceWitness>,
     ) {
         let expression = expression.unwrap_parens();
+        let Some(source) = expression.value_type() else {
+            return;
+        };
         let recorded = self.facts.add_value_use(ValueUseObligation {
             key: ValueUseKey::value(expression),
-            source: expression.get_type(),
+            source,
             slot: slot.clone(),
             witnesses,
             span: expression.get_span(),

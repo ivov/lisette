@@ -171,7 +171,7 @@ fn lambda_hints(
         && let Some(ret) = ty.get_function_ret()
         && !ret.is_unit()
         && !ret.is_variable()
-        && !ret.is_placeholder()
+        && !ret.is_uninferred()
         && !ret.is_error()
     {
         let at = leftmost_offset(body);
@@ -198,7 +198,7 @@ fn push_type_hint(
     line_index: &LineIndex,
     hints: &mut Vec<InlayHint>,
 ) {
-    if ty.is_variable() || ty.is_placeholder() || ty.is_error() {
+    if ty.is_variable() || ty.is_uninferred() || ty.is_error() {
         return;
     }
     if at >= range.0 && at < range.1 {

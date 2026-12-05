@@ -1,5 +1,6 @@
 use crate::infer::core::access::{AccessOperation, Writability};
 use crate::infer::core::context::{InferCtx, UseContext};
+use crate::infer::core::position::Position;
 use crate::infer::expressions::operators::InferredOperand;
 use crate::infer::expressions::primitives::is_placeholder_identifier;
 use crate::infer::expressions::primitives::references::contains_stored_reference_to;
@@ -29,10 +30,20 @@ impl InferCtx<'_> {
         };
         let new_target = if is_simple_target {
             self.with_use_context(UseContext::AssignmentTarget, |state| {
-                state.infer_expression_at(*target, &target_ty, Nesting::Operand, operation)
+                state.infer_expression_at(
+                    *target,
+                    Position::Value(&target_ty),
+                    Nesting::Operand,
+                    operation,
+                )
             })
         } else {
-            self.infer_expression_at(*target, &target_ty, Nesting::Operand, operation)
+            self.infer_expression_at(
+                *target,
+                Position::Value(&target_ty),
+                Nesting::Operand,
+                operation,
+            )
         };
 
         self.require_unadapted_value(&new_target);

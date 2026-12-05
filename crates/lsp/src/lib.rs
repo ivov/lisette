@@ -216,10 +216,14 @@ impl Backend {
             return Ok(None);
         };
 
-        let (ty, span) = hover::resolve_declaration_hover(expression, offset, file, &snapshot)
-            .unwrap_or_else(|| hover::get_hover_type_and_span(&snapshot, expression, offset));
+        let Some((ty, span)) =
+            hover::resolve_declaration_hover(expression, offset, file, &snapshot)
+                .or_else(|| hover::get_hover_type_and_span(&snapshot, expression, offset))
+        else {
+            return Ok(None);
+        };
 
-        if ty.is_variable() || ty.is_placeholder() || ty.is_error() {
+        if ty.is_variable() || ty.is_uninferred() || ty.is_error() {
             return Ok(None);
         }
 

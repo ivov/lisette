@@ -1996,12 +1996,12 @@ impl Expression {
     }
 
     pub fn get_type(&self) -> Type {
-        self.type_ref().cloned().unwrap_or_else(|| {
-            if matches!(self, Self::Break { .. } | Self::Continue { .. }) {
-                Type::never()
-            } else {
-                Type::ignored()
-            }
+        self.value_type().unwrap_or_else(Type::unit)
+    }
+
+    pub fn value_type(&self) -> Option<Type> {
+        self.type_ref().cloned().or_else(|| {
+            matches!(self, Self::Break { .. } | Self::Continue { .. }).then(Type::never)
         })
     }
 
@@ -2758,7 +2758,7 @@ impl Expression {
                 _ => return,
             };
             let placeholder = Expression::Unit {
-                ty: Type::ignored(),
+                ty: Type::unit(),
                 span: inner.get_span(),
                 id: inner.id(),
             };

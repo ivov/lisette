@@ -93,7 +93,7 @@ impl InferCtx<'_> {
         &mut self,
         expression: Box<Expression>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         if self.is_value_context() {
             self.sink
@@ -106,8 +106,9 @@ impl InferCtx<'_> {
 
         self.check_defer_in_fallible_block(span);
 
-        let unit_ty = Type::unit();
-        self.unify(expected_ty, &unit_ty, &span);
+        if let Position::Value(expected_ty) = position {
+            self.unify(expected_ty, &Type::unit(), &span);
+        }
 
         let is_block = matches!(*expression, Expression::Block { .. });
         let defer_ty = self.new_type_var();
@@ -115,7 +116,7 @@ impl InferCtx<'_> {
             self.in_defer_block(|this| {
                 this.infer_expression_at(
                     *expression,
-                    &defer_ty,
+                    Position::Value(&defer_ty),
                     Nesting::Value,
                     AccessOperation::Read,
                 )
@@ -123,7 +124,7 @@ impl InferCtx<'_> {
         } else {
             self.infer_expression_at(
                 *expression,
-                &defer_ty,
+                Position::Value(&defer_ty),
                 Nesting::Value,
                 AccessOperation::Read,
             )
@@ -151,7 +152,7 @@ impl InferCtx<'_> {
         &mut self,
         expression: Box<Expression>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         let new_expression = self.infer_condition(*expression);
         if let Some(propagate_span) = Self::find_propagate(&new_expression) {
@@ -162,15 +163,16 @@ impl InferCtx<'_> {
             self.sink
                 .push(diagnostics::infer::assert_without_test_context(span));
         }
-        let unit_ty = Type::unit();
-        self.unify(expected_ty, &unit_ty, &span);
+        if let Position::Value(expected_ty) = position {
+            self.unify(expected_ty, &Type::unit(), &span);
+        }
 
         let id = self.fresh_expression_id();
         self.record_assert_equality(id, &new_expression);
         Expression::Assert {
             id,
             expression: new_expression.into(),
-            ty: unit_ty,
+            ty: Type::unit(),
             span,
         }
     }
@@ -200,15 +202,16 @@ impl InferCtx<'_> {
         &mut self,
         expression: Box<Expression>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         if self.is_value_context() {
             self.sink
                 .push(diagnostics::infer::task_in_expression_position(span));
         }
 
-        let unit_ty = Type::unit();
-        self.unify(expected_ty, &unit_ty, &span);
+        if let Position::Value(expected_ty) = position {
+            self.unify(expected_ty, &Type::unit(), &span);
+        }
 
         let task_ty = self.new_type_var();
         let store = self.store;
@@ -219,7 +222,7 @@ impl InferCtx<'_> {
                 this.scopes.set_fn_return_type(task_unit, true);
                 let new_expression = this.infer_expression_at(
                     *expression,
-                    &task_ty,
+                    Position::Value(&task_ty),
                     Nesting::Value,
                     AccessOperation::Read,
                 );

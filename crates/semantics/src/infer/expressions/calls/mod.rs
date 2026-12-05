@@ -184,7 +184,7 @@ impl InferCtx<'_> {
         return_ty: &Type,
         span: Span,
     ) {
-        if !self.is_generic_callee(callee) || expected_ty.is_ignored() {
+        if !self.is_generic_callee(callee) {
             return;
         }
         let store = self.store;

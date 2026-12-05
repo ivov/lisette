@@ -475,7 +475,6 @@ impl Store {
             | TypeKind::Function(_)
             | TypeKind::Var { .. }
             | TypeKind::Uninferred
-            | TypeKind::Ignored
             | TypeKind::Parameter(_)
             | TypeKind::Never
             | TypeKind::Tuple(_)

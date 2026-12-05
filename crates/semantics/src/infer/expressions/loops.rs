@@ -33,11 +33,14 @@ impl InferCtx<'_> {
         &mut self,
         body: Box<Expression>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         let break_ty = self.new_type_var();
         let breaks = body.contains_break();
-        if breaks && !expected_ty.is_ignored() && !expected_ty.resolve_in(&self.env).is_variable() {
+        if breaks
+            && let Position::Value(expected_ty) = position
+            && !expected_ty.resolve_in(&self.env).is_variable()
+        {
             self.unify(&break_ty, expected_ty, &span);
         }
 
@@ -53,7 +56,7 @@ impl InferCtx<'_> {
 
         let loop_type = if breaks { break_ty } else { Type::never() };
 
-        if !expected_ty.is_ignored() {
+        if let Position::Value(expected_ty) = position {
             self.unify(expected_ty, &loop_type, &span);
         }
 
@@ -70,9 +73,9 @@ impl InferCtx<'_> {
         condition: Box<Expression>,
         body: Box<Expression>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
-        self.unify_statement_loop(expected_ty, &span, "while");
+        self.unify_statement_loop(position, &span, "while");
 
         let new_condition = self.infer_condition(*condition);
         if let Some(span) = Self::find_propagate(&new_condition) {
@@ -98,9 +101,9 @@ impl InferCtx<'_> {
         scrutinee: Box<Expression>,
         body: Box<Expression>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
-        self.unify_statement_loop(expected_ty, &span, "while");
+        self.unify_statement_loop(position, &span, "while");
 
         let scrutinee_ty = self.new_type_var();
         let new_scrutinee = self.infer_expression(*scrutinee, &scrutinee_ty);
@@ -134,10 +137,10 @@ impl InferCtx<'_> {
         iterable: Box<Expression>,
         body: Box<Expression>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         let store = self.store;
-        self.unify_statement_loop(expected_ty, &span, "for");
+        self.unify_statement_loop(position, &span, "for");
 
         let iterable_ty = self.new_type_var();
         let new_iterable = self.infer_expression(*iterable, &iterable_ty);

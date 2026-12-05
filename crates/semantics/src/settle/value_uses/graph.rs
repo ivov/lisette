@@ -6,41 +6,41 @@ use syntax::program::{Adaptation, ConformanceWitness, ValueUseKey};
 use syntax::types::Type;
 
 impl ValueUseChecker<'_> {
-    pub(super) fn effective_slot(&mut self, key: ValueUseKey) -> Type {
+    pub(super) fn effective_slot(&mut self, key: ValueUseKey) -> Option<Type> {
         if let Some(slot) = self.slots.get(&key) {
             return slot.clone();
         }
-        let Some(obligation) = self.obligations.get(&key).cloned() else {
-            return Type::ignored();
-        };
+        let obligation = self.obligations.get(&key).cloned()?;
         let source = &obligation.source;
         let slot = if self.receiver_coercions.contains_key(&key) {
-            source.clone()
+            Some(source.clone())
         } else if let Some(parent) = self.destinations.get(&key).copied() {
             self.effective_slot(parent)
         } else {
             match obligation.mode {
-                ValueUseMode::Discard => Type::ignored(),
-                ValueUseMode::AsSource => source.clone(),
-                _ => obligation.slot,
+                ValueUseMode::Discard => None,
+                ValueUseMode::AsSource => Some(source.clone()),
+                _ => Some(obligation.slot),
             }
         };
-        let slot = if slot.clone().is_error()
-            || slot.is_never()
-            || (slot.is_variable() && (source.is_never() || source.is_error()))
-        {
-            source.clone()
-        } else if !slot.is_ignored() && has_unhinted_variable_or_uninferred(&slot) {
-            self.collect_uninferred(
-                obligation.span,
-                &slot,
-                UninferredKind::Value,
-                "this value goes into a slot of unresolved type",
-            );
-            source.clone()
-        } else {
-            slot
-        };
+        let slot = slot.map(|slot| {
+            if slot.is_error()
+                || slot.is_never()
+                || (slot.is_variable() && (source.is_never() || source.is_error()))
+            {
+                source.clone()
+            } else if has_unhinted_variable_or_uninferred(&slot) {
+                self.collect_uninferred(
+                    obligation.span,
+                    &slot,
+                    UninferredKind::Value,
+                    "this value goes into a slot of unresolved type",
+                );
+                source.clone()
+            } else {
+                slot
+            }
+        });
         self.slots.insert(key, slot.clone());
         slot
     }
@@ -81,34 +81,39 @@ impl ValueUseChecker<'_> {
         } else {
             let witnesses = self.witnesses(key);
             let source = if obligation.source_kind == ValueSourceKind::FallibleBlock {
-                self.fallible_source(source, &slot, obligation.span)
+                self.fallible_source(source, slot.as_ref(), obligation.span)
             } else {
                 source.clone()
             };
-            self.check_adaptation(
-                &source,
-                &slot,
-                obligation.span,
-                &witnesses,
-                key == ValueUseKey::cast_operand(key.expression()),
-            )
+            match &slot {
+                Some(slot) => self.check_adaptation(
+                    &source,
+                    slot,
+                    obligation.span,
+                    &witnesses,
+                    key == ValueUseKey::cast_operand(key.expression()),
+                ),
+                None => Adaptation::Identity,
+            }
         };
         self.adaptations.insert(key, adaptation.clone());
         adaptation
     }
 
-    fn fallible_source(&mut self, source: &Type, slot: &Type, span: Span) -> Type {
-        let needs_context = |ty: &Type| ty.is_variable() || ty.is_placeholder();
+    fn fallible_source(&mut self, source: &Type, slot: Option<&Type>, span: Span) -> Type {
+        let needs_context = |ty: &Type| ty.is_variable() || ty.is_uninferred();
         if needs_context(source) || needs_context(&source.ok_type()) {
             self.fail(span, "this block has no checked ok type");
         }
-        if source.ok_type().is_never()
-            && ((slot.is_option() && source.is_option())
-                || (slot.is_result() && source.is_result()))
-        {
-            slot.clone()
-        } else {
-            source.clone()
+        match slot {
+            Some(slot)
+                if source.ok_type().is_never()
+                    && ((slot.is_option() && source.is_option())
+                        || (slot.is_result() && source.is_result())) =>
+            {
+                slot.clone()
+            }
+            _ => source.clone(),
         }
     }
 }

@@ -349,9 +349,7 @@ fn placeholder_types_are_not_reserved_type_variable_ids() {
     assert!(variable.is_variable());
     assert_eq!(variable, variable.clone());
     assert!(!Type::uninferred().is_variable());
-    assert!(!Type::ignored().is_variable());
     assert!(Type::uninferred().is_uninferred());
-    assert!(Type::ignored().is_ignored());
 }
 
 #[test]

@@ -105,8 +105,6 @@ impl Type {
 
             TypeKind::Uninferred => "?uninferred".to_string(),
 
-            TypeKind::Ignored => "?ignored".to_string(),
-
             TypeKind::Function(f) => {
                 let args_formatted = f
                     .params

@@ -8,6 +8,7 @@ use syntax::types::{CompoundKind, FunctionParameter, Type, TypeKind};
 use crate::declare::test_functions::normalize_test_params;
 use crate::declare::{VarArgsPosition, scheme_over_generics};
 use crate::infer::core::context::{InferCtx, UseContext};
+use crate::infer::core::position::Position;
 use crate::infer::rules::never::Nesting;
 
 impl InferCtx<'_> {
@@ -107,16 +108,16 @@ impl InferCtx<'_> {
             );
 
             let has_implicit_unit_return = return_annotation == Annotation::Unknown;
-            let body_ty = if has_implicit_unit_return {
-                Type::ignored()
+            let body_position = if has_implicit_unit_return {
+                Position::Statement
             } else {
-                return_ty.clone()
+                Position::Value(&return_ty)
             };
 
             let new_body = body.map_definition(|body| {
                 this.infer_function_body(
                     Box::new(body),
-                    &body_ty,
+                    body_position,
                     &return_annotation,
                     &return_ty,
                     Some(name.as_str()),
@@ -209,14 +210,20 @@ impl InferCtx<'_> {
 
             let relax_body_to_unit =
                 return_annotation == Annotation::Unknown && return_ty.is_unit();
-            let body_ty = if relax_body_to_unit {
-                Type::ignored()
+            let body_position = if relax_body_to_unit {
+                Position::Statement
             } else {
-                return_ty.clone()
+                Position::Value(&return_ty)
             };
             let new_body = this.without_enclosing_loop(|this| {
                 this.with_use_context(UseContext::Statement, |this| {
-                    this.infer_function_body(body, &body_ty, &return_annotation, &return_ty, None)
+                    this.infer_function_body(
+                        body,
+                        body_position,
+                        &return_annotation,
+                        &return_ty,
+                        None,
+                    )
                 })
             });
 
@@ -239,7 +246,7 @@ impl InferCtx<'_> {
     fn infer_function_body(
         &mut self,
         body: Box<Expression>,
-        body_ty: &Type,
+        body_position: Position<'_>,
         return_annotation: &Annotation,
         return_ty: &Type,
         function_name: Option<&str>,
@@ -278,16 +285,16 @@ impl InferCtx<'_> {
                     return_annotation_span: return_annotation.get_span(),
                 },
                 span: tail.get_span(),
-                expected_ty: body_ty.clone(),
+                expected_ty: return_ty.clone(),
                 write_context: None,
             };
 
             return self.with_expectation(expectation, |s| {
-                s.infer_expression_at(*body, body_ty, Nesting::Value, AccessOperation::Read)
+                s.infer_expression_at(*body, body_position, Nesting::Value, AccessOperation::Read)
             });
         }
 
-        self.infer_expression_at(*body, body_ty, Nesting::Value, AccessOperation::Read)
+        self.infer_expression_at(*body, body_position, Nesting::Value, AccessOperation::Read)
     }
 
     fn infer_function_params(

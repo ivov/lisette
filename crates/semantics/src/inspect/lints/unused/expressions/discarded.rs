@@ -205,7 +205,6 @@ fn check_discarded_tail(
     } else if reported_ty.is_partial() {
         MismatchedTailKind::Partial
     } else if reported_ty.is_unit()
-        || reported_ty.is_ignored()
         || reported_ty.is_never()
         || reported_ty.is_variable()
         || reported_ty.is_error()
@@ -246,7 +245,7 @@ fn check_unused_value(
         Some(UnusedExpressionKind::Partial)
     } else if !ty.is_unit()
         && !ty.is_variable()
-        && !ty.is_placeholder()
+        && !ty.is_uninferred()
         && !ty.is_never()
         && !ty.is_error()
     {

@@ -47,7 +47,7 @@ pub(crate) fn contains_call(expression: &Expression) -> bool {
 
 impl<'a> EmitFacts<'a> {
     pub(crate) fn field_read_cannot_panic(&self, ty: &Type) -> bool {
-        !self.is_nilable_go_type(ty) && !ty.is_variable() && !ty.is_placeholder()
+        !self.is_nilable_go_type(ty) && !ty.is_variable() && !ty.is_uninferred()
     }
 
     pub(crate) fn is_enum_field_recursive(&self, ty: &Type, variant: &str, index: usize) -> bool {

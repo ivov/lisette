@@ -7,6 +7,7 @@ use syntax::program::{
 use syntax::types::{Type, TypeKind, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
+use crate::infer::core::position::Position;
 use std::ptr;
 
 impl InferCtx<'_> {
@@ -159,7 +160,7 @@ impl InferCtx<'_> {
                 span,
                 resolution: IdentifierResolution::Unresolved,
             },
-            expected_ty,
+            Position::Value(expected_ty),
             true,
             AccessOperation::Read,
         ))

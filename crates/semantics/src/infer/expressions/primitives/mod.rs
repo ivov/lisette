@@ -18,7 +18,7 @@ impl InferCtx<'_> {
         &mut self,
         expression: Box<Expression>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
         is_subexpression: bool,
         operation: AccessOperation,
     ) -> Expression {
@@ -27,7 +27,7 @@ impl InferCtx<'_> {
         }
 
         let new_expression =
-            self.infer_expression_kind(*expression, expected_ty, is_subexpression, operation);
+            self.infer_expression_kind(*expression, position, is_subexpression, operation);
         let new_ty = new_expression.get_type();
 
         Expression::Paren {
@@ -42,20 +42,22 @@ impl InferCtx<'_> {
         &mut self,
         mut items: Vec<Expression>,
         span: Span,
-        expected_ty: &Type,
+        position: Position<'_>,
     ) -> Expression {
         if items.is_empty() {
             let unit_ty = Type::unit();
-            let resolved = expected_ty.resolve_in(&self.env);
-            if let Some((CompoundKind::Map, args)) = resolved.as_compound()
-                && args.len() == 2
-            {
-                let k = args[0].resolve_in(&self.env);
-                let v = args[1].resolve_in(&self.env);
-                self.sink
-                    .push(diagnostics::infer::invalid_map_initialization(&k, &v, span));
-            } else {
-                self.unify(expected_ty, &unit_ty, &span);
+            if let Position::Value(expected_ty) = position {
+                let resolved = expected_ty.resolve_in(&self.env);
+                if let Some((CompoundKind::Map, args)) = resolved.as_compound()
+                    && args.len() == 2
+                {
+                    let k = args[0].resolve_in(&self.env);
+                    let v = args[1].resolve_in(&self.env);
+                    self.sink
+                        .push(diagnostics::infer::invalid_map_initialization(&k, &v, span));
+                } else {
+                    self.unify(expected_ty, &unit_ty, &span);
+                }
             }
             return Expression::Block {
                 id: self.fresh_expression_id(),
@@ -67,7 +69,7 @@ impl InferCtx<'_> {
 
         let (new_items, block_ty) = self.with_scope(|this| {
             this.put_block_local_items_in_scope(&mut items);
-            let new_items = this.infer_block_items(items, Position::of(expected_ty));
+            let new_items = this.infer_block_items(items, position);
             let last = new_items.last().expect("block must have at least one item");
             let block_ty = match last {
                 Expression::Assignment { .. }
@@ -290,7 +292,7 @@ impl InferCtx<'_> {
             let expected = check.expected_ty.resolve_in(&self.env);
             if expected.is_variable() {
                 self.unify(&check.expected_ty, &Type::unit(), &check.span);
-            } else if !expected.is_unit() && !expected.is_ignored() && !expected.is_error() {
+            } else if !expected.is_unit() && !expected.is_error() {
                 let reported = self
                     .sink
                     .report(diagnostics::infer::statement_as_tail(check.span, &expected));

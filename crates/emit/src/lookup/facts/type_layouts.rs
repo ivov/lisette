@@ -500,7 +500,6 @@ impl EmitFacts<'_> {
             | TypeKind::Function(_)
             | TypeKind::Var { .. }
             | TypeKind::Uninferred
-            | TypeKind::Ignored
             | TypeKind::Parameter(_)
             | TypeKind::Never
             | TypeKind::Tuple(_)
@@ -715,7 +714,6 @@ impl EmitFacts<'_> {
             | TypeKind::ImportNamespace(_)
             | TypeKind::Function(_)
             | TypeKind::Var { .. }
-            | TypeKind::Ignored
             | TypeKind::Parameter(_)
             | TypeKind::Never => {
                 self.nominal_value_layout(ty, origin, declaration, physical_return)

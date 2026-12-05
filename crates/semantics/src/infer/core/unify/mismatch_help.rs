@@ -232,7 +232,6 @@ fn filled_structure(expected: &Type, actual: &Type) -> Type {
         | TypeKind::ImportNamespace(_)
         | TypeKind::Var { .. }
         | TypeKind::Uninferred
-        | TypeKind::Ignored
         | TypeKind::Never
         | TypeKind::Error(_)
         | TypeKind::ReceiverPlaceholder => expected.clone(),

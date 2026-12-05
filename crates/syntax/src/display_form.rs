@@ -58,7 +58,6 @@ fn is_raw_function_type(ty: &Type) -> bool {
         | TypeKind::ImportNamespace(_)
         | TypeKind::Var { .. }
         | TypeKind::Uninferred
-        | TypeKind::Ignored
         | TypeKind::Parameter(_)
         | TypeKind::Never
         | TypeKind::Tuple(_)

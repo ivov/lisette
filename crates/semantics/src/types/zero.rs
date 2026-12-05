@@ -199,14 +199,13 @@ impl ZeroWalk<'_> {
                 reason: NoZeroReason::TypeParameterNotZeroable,
                 leaf_ty: Box::new(ty.clone()),
             }),
-            TypeKind::Var { .. }
-            | TypeKind::Uninferred
-            | TypeKind::Ignored
-            | TypeKind::ReceiverPlaceholder => Err(NoZero {
-                chain: vec![],
-                reason: NoZeroReason::NoZeroForType,
-                leaf_ty: Box::new(ty.clone()),
-            }),
+            TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::ReceiverPlaceholder => {
+                Err(NoZero {
+                    chain: vec![],
+                    reason: NoZeroReason::NoZeroForType,
+                    leaf_ty: Box::new(ty.clone()),
+                })
+            }
             TypeKind::Never | TypeKind::Error(_) | TypeKind::ImportNamespace(_) => Err(NoZero {
                 chain: vec![],
                 reason: NoZeroReason::NoZeroForType,

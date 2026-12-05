@@ -36,7 +36,7 @@ impl InferCtx<'_> {
     fn infer_expression(&mut self, expression: Expression, expected_ty: &Type) -> Expression {
         self.infer_expression_at(
             expression,
-            expected_ty,
+            Position::Value(expected_ty),
             Nesting::Operand,
             AccessOperation::Read,
         )
@@ -48,28 +48,19 @@ impl InferCtx<'_> {
         position: Position<'_>,
     ) -> Expression {
         match position {
-            Position::Value(expected_ty) => self.infer_expression_at(
-                expression,
-                expected_ty,
-                Nesting::Root,
-                AccessOperation::Read,
-            ),
-            Position::Statement => {
-                let slot = if discards_value(&expression) {
-                    Type::ignored()
-                } else {
-                    self.new_type_var()
-                };
-                {
-                    let inferred = self.infer_expression_at(
-                        expression,
-                        &slot,
-                        Nesting::Root,
-                        AccessOperation::Read,
-                    );
-                    self.discard_value(&inferred);
-                    inferred
-                }
+            Position::Statement if !discards_value(&expression) => {
+                let slot = self.new_type_var();
+                let inferred = self.infer_expression_at(
+                    expression,
+                    Position::Value(&slot),
+                    Nesting::Root,
+                    AccessOperation::Read,
+                );
+                self.discard_value(&inferred);
+                inferred
+            }
+            position => {
+                self.infer_expression_at(expression, position, Nesting::Root, AccessOperation::Read)
             }
         }
     }
@@ -77,18 +68,20 @@ impl InferCtx<'_> {
     fn infer_expression_at(
         &mut self,
         expression: Expression,
-        expected_ty: &Type,
+        position: Position<'_>,
         nesting: Nesting,
         operation: AccessOperation,
     ) -> Expression {
         let (inferred, witnesses) = self.selecting_witnesses(|this| {
             let inferred = this.infer_expression_kind(
                 expression,
-                expected_ty,
+                position,
                 nesting.is_subexpression(),
                 operation,
             );
-            if let TypeKind::Error(reported) = inferred.get_type().resolve_in(&this.env).into_kind()
+            if let Position::Value(expected_ty) = position
+                && let TypeKind::Error(reported) =
+                    inferred.get_type().resolve_in(&this.env).into_kind()
             {
                 this.unify(expected_ty, &Type::error(reported), &inferred.get_span());
             }
@@ -98,15 +91,22 @@ impl InferCtx<'_> {
         if nesting == Nesting::Operand {
             self.check_never_operand(&inferred);
         }
-        self.record_value_use(&inferred, expected_ty, witnesses);
+        match position {
+            Position::Value(expected_ty) => {
+                self.record_value_use(&inferred, expected_ty, witnesses)
+            }
+            Position::Statement => {
+                self.record_value_use(&inferred, &inferred.get_type(), witnesses);
+                self.discard_value(&inferred);
+            }
+        }
         inferred
     }
 
-    #[expect(clippy::too_many_lines)]
     fn infer_expression_kind(
         &mut self,
         expression: Expression,
-        expected_ty: &Type,
+        position: Position<'_>,
         is_subexpression: bool,
         operation: AccessOperation,
     ) -> Expression {
@@ -119,16 +119,121 @@ impl InferCtx<'_> {
             )
         {
             return self.without_dot_access_base(|state| {
-                state.infer_expression_kind(expression, expected_ty, is_subexpression, operation)
+                state.infer_expression_kind(expression, position, is_subexpression, operation)
             });
         }
 
         let inferred = match expression {
+            Expression::Block { items, span, .. } => self.infer_block(items, span, position),
+
+            Expression::Let { .. } => self.infer_let_binding(expression, position),
+
+            Expression::If {
+                condition,
+                consequence,
+                alternative,
+                span,
+                ..
+            } => self.infer_if(condition, consequence, alternative, span, position),
+
+            Expression::IfLet { .. } => self.infer_if_let(expression, position),
+
+            Expression::Match {
+                subject,
+                arms,
+                span,
+                ..
+            } => self.infer_match(subject, arms, span, position),
+
+            Expression::Assignment {
+                target,
+                value,
+                compound_operator,
+                span,
+                ..
+            } => {
+                let assignment = self.infer_assignment(target, value, compound_operator, span);
+                if let Position::Value(expected_ty) = position {
+                    self.unify(expected_ty, &Type::unit(), &span);
+                }
+                assignment
+            }
+
+            Expression::Paren {
+                expression, span, ..
+            } => self.infer_paren(expression, span, position, is_subexpression, operation),
+
+            Expression::Loop { body, span, .. } => self.infer_loop(body, span, position),
+
+            Expression::While {
+                condition,
+                body,
+                span,
+                ..
+            } => self.infer_while(condition, body, span, position),
+
+            Expression::WhileLet {
+                pattern,
+                scrutinee,
+                body,
+                span,
+                ..
+            } => self.infer_while_let(pattern, scrutinee, body, span, position),
+
+            Expression::For {
+                binding,
+                iterable,
+                body,
+                span,
+                ..
+            } => self.infer_for(*binding, iterable, body, span, position),
+
+            Expression::Task {
+                expression, span, ..
+            } => {
+                self.check_task_or_defer_in_expression("task", span, is_subexpression);
+                self.infer_task(expression, span, position)
+            }
+
+            Expression::Defer {
+                expression, span, ..
+            } => {
+                self.check_task_or_defer_in_expression("defer", span, is_subexpression);
+                self.infer_defer(expression, span, position)
+            }
+
+            Expression::Assert {
+                expression, span, ..
+            } => self.infer_assert(expression, span, position),
+
+            Expression::Select { arms, span, .. } => self.infer_select(arms, span, position),
+
+            expression => match position {
+                Position::Value(expected_ty) => {
+                    self.infer_value_kind(expression, expected_ty, is_subexpression, operation)
+                }
+                Position::Statement => {
+                    let slot = self.new_type_var();
+                    self.infer_value_kind(expression, &slot, is_subexpression, operation)
+                }
+            },
+        };
+        self.record_access(&inferred, operation);
+        inferred
+    }
+
+    #[expect(clippy::too_many_lines)]
+    fn infer_value_kind(
+        &mut self,
+        expression: Expression,
+        expected_ty: &Type,
+        is_subexpression: bool,
+        operation: AccessOperation,
+    ) -> Expression {
+        match expression {
             Expression::Literal { literal, span, .. } => {
                 self.infer_literal(literal, expected_ty, span)
             }
-
-            Expression::Block { items, span, .. } => self.infer_block(items, span, expected_ty),
 
             Expression::Function { .. } => self.infer_function(expression, expected_ty),
 
@@ -146,26 +251,7 @@ impl InferCtx<'_> {
                 ref value, span, ..
             } => self.infer_identifier(value.clone(), span, expected_ty),
 
-            Expression::Let { .. } => self.infer_let_binding(expression, expected_ty),
-
             Expression::Call { .. } => self.infer_call(expression, expected_ty),
-
-            Expression::If {
-                condition,
-                consequence,
-                alternative,
-                span,
-                ..
-            } => self.infer_if(condition, consequence, alternative, span, expected_ty),
-
-            Expression::IfLet { .. } => self.infer_if_let(expression, expected_ty),
-
-            Expression::Match {
-                subject,
-                arms,
-                span,
-                ..
-            } => self.infer_match(subject, arms, span, expected_ty),
 
             Expression::Tuple { elements, span, .. } => {
                 self.infer_tuple(elements, span, expected_ty)
@@ -199,18 +285,6 @@ impl InferCtx<'_> {
             } => self.infer_impl_block(annotation, methods, receiver_name, generics, span),
 
             Expression::Interface { .. } => self.infer_interface(expression),
-
-            Expression::Assignment {
-                target,
-                value,
-                compound_operator,
-                span,
-                ..
-            } => {
-                let assignment = self.infer_assignment(target, value, compound_operator, span);
-                self.unify(expected_ty, &Type::unit(), &span);
-                assignment
-            }
 
             Expression::Return {
                 expression, span, ..
@@ -247,9 +321,12 @@ impl InferCtx<'_> {
                 span,
                 ..
             } => match self.lower_pipeline(*left, *right, span) {
-                Ok(lowered) => {
-                    self.infer_expression_kind(lowered, expected_ty, is_subexpression, operation)
-                }
+                Ok(lowered) => self.infer_expression_kind(
+                    lowered,
+                    Position::Value(expected_ty),
+                    is_subexpression,
+                    operation,
+                ),
                 Err(rejected) => self.infer_rejected_pipeline(rejected, expected_ty, span),
             },
 
@@ -267,10 +344,6 @@ impl InferCtx<'_> {
                 ..
             } => self.infer_binary(operator, left, right, expected_ty, span),
 
-            Expression::Paren {
-                expression, span, ..
-            } => self.infer_paren(expression, span, expected_ty, is_subexpression, operation),
-
             Expression::Unary {
                 operator,
                 expression,
@@ -279,31 +352,6 @@ impl InferCtx<'_> {
             } => self.infer_unary(operator, expression, expected_ty, span),
 
             Expression::Const { .. } => self.infer_const_binding(expression),
-
-            Expression::Loop { body, span, .. } => self.infer_loop(body, span, expected_ty),
-
-            Expression::While {
-                condition,
-                body,
-                span,
-                ..
-            } => self.infer_while(condition, body, span, expected_ty),
-
-            Expression::WhileLet {
-                pattern,
-                scrutinee,
-                body,
-                span,
-                ..
-            } => self.infer_while_let(pattern, scrutinee, body, span, expected_ty),
-
-            Expression::For {
-                binding,
-                iterable,
-                body,
-                span,
-                ..
-            } => self.infer_for(*binding, iterable, body, span, expected_ty),
 
             Expression::Reference {
                 expression, span, ..
@@ -322,26 +370,6 @@ impl InferCtx<'_> {
                     self.infer_indexed_access(expression, index, span, expected_ty)
                 }
             }
-
-            Expression::Task {
-                expression, span, ..
-            } => {
-                self.check_task_or_defer_in_expression("task", span, is_subexpression);
-                self.infer_task(expression, span, expected_ty)
-            }
-
-            Expression::Defer {
-                expression, span, ..
-            } => {
-                self.check_task_or_defer_in_expression("defer", span, is_subexpression);
-                self.infer_defer(expression, span, expected_ty)
-            }
-
-            Expression::Assert {
-                expression, span, ..
-            } => self.infer_assert(expression, span, expected_ty),
-
-            Expression::Select { arms, span, .. } => self.infer_select(arms, span, expected_ty),
 
             Expression::PackageImport {
                 name,
@@ -376,9 +404,25 @@ impl InferCtx<'_> {
                 self.infer_break(value, span, is_subexpression)
             }
             Expression::Continue { span, .. } => self.infer_continue(span, is_subexpression),
-        };
-        self.record_access(&inferred, operation);
-        inferred
+
+            Expression::Block { .. }
+            | Expression::Let { .. }
+            | Expression::If { .. }
+            | Expression::IfLet { .. }
+            | Expression::Match { .. }
+            | Expression::Assignment { .. }
+            | Expression::Paren { .. }
+            | Expression::Loop { .. }
+            | Expression::While { .. }
+            | Expression::WhileLet { .. }
+            | Expression::For { .. }
+            | Expression::Task { .. }
+            | Expression::Defer { .. }
+            | Expression::Assert { .. }
+            | Expression::Select { .. } => {
+                unreachable!("infer_expression_kind infers expressions that take a position")
+            }
+        }
     }
 
     fn lower_pipeline(

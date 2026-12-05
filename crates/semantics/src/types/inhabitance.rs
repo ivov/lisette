@@ -51,10 +51,7 @@ pub(crate) fn is_inhabited(ty: &Type, store: &Store, cache: &mut InhabitanceCach
     match ty.kind() {
         TypeKind::Never => return false,
         TypeKind::Function(_) => return true,
-        TypeKind::Var { .. }
-        | TypeKind::Uninferred
-        | TypeKind::Ignored
-        | TypeKind::Parameter(_) => return true,
+        TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::Parameter(_) => return true,
         _ => {}
     }
 

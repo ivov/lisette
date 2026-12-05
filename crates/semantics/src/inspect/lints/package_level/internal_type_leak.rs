@@ -159,7 +159,6 @@ impl InternalTypeLeakChecker<'_> {
             TypeKind::Simple(_)
             | TypeKind::Var { .. }
             | TypeKind::Uninferred
-            | TypeKind::Ignored
             | TypeKind::Parameter(_)
             | TypeKind::Never
             | TypeKind::Error(_)

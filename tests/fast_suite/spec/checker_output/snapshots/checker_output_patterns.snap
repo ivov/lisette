@@ -2,8 +2,8 @@
 source: tests/fast_suite/spec/checker_output/mod.rs
 ---
 == types
-@1:1+86 `enum Shape {...` : ?ignored
-@7:1+37 `struct Pair { left: int, right: int }` : ?ignored
+@1:1+86 `enum Shape {...` : no type
+@7:1+37 `struct Pair { left: int, right: int }` : no type
 @9:1+168 `fn area(shape: Shape) -> float64 {...` : fn (Shape) -> float64
 @9:34+135 `{...` : float64
 @10:3+129 `match shape {...` : float64
@@ -80,8 +80,6 @@ field_selection PatternPosition(@28:10+7, 0) FieldSelection { owner: Symbol("pre
 implicit_unit @28:3+44 @generated
 struct_literal @26:30+26 CheckedStructLiteral { unset_fields: [], via_alias: false }
 struct_literal @31:16+38 CheckedStructLiteral { unset_fields: [], via_alias: false }
-use ValueUseKey { expression: @1:1+86, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @1:1+86 }
-use ValueUseKey { expression: @7:1+37, role: Value } CheckedValueUse { slot: Var { id: ignored }, adaptation: Identity, span: @7:1+37 }
 use ValueUseKey { expression: @9:1+168, role: Value } CheckedValueUse { slot: Function { params: [FunctionParameter { ty: Nominal { id: Symbol("test.Shape"), params: [] }, name: Some("shape") }], bounds: [], return_type: Simple(Float64) }, adaptation: Identity, span: @9:1+168 }
 use ValueUseKey { expression: @9:34+135, role: Value } CheckedValueUse { slot: Simple(Float64), adaptation: Delegated { converts: false }, span: @9:34+135 }
 use ValueUseKey { expression: @10:3+129, role: Value } CheckedValueUse { slot: Simple(Float64), adaptation: Delegated { converts: false }, span: @10:3+129 }
