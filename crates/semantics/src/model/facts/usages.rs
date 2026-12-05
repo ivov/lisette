@@ -1,5 +1,6 @@
 use std::{collections::hash_map, iter::Flatten, mem};
 
+use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use syntax::ast::Span;
@@ -10,6 +11,7 @@ use crate::model::facts::Usage;
 pub struct UsageFacts {
     files: FxHashMap<u32, FxHashSet<Usage>>,
     method_links: FxHashSet<(Span, Span)>,
+    unresolved_names: FxHashSet<EcoString>,
 }
 
 impl UsageFacts {
@@ -22,6 +24,10 @@ impl UsageFacts {
 
     pub(super) fn link_methods(&mut self, implementing: Span, required: Span) {
         self.method_links.insert((implementing, required));
+    }
+
+    pub(crate) fn set_unresolved_names(&mut self, names: FxHashSet<EcoString>) {
+        self.unresolved_names = names;
     }
 
     pub(super) fn merge(&mut self, other: Self) {
@@ -67,6 +73,7 @@ impl UsageFacts {
                 })
                 .collect(),
             method_links: self.method_links.into_iter().collect(),
+            unresolved_names: self.unresolved_names,
         }
     }
 }
@@ -83,9 +90,14 @@ impl<'a> IntoIterator for &'a UsageFacts {
 pub struct UsageIndex {
     files: FxHashMap<u32, Box<[Usage]>>,
     method_links: Box<[(Span, Span)]>,
+    unresolved_names: FxHashSet<EcoString>,
 }
 
 impl UsageIndex {
+    pub fn is_unresolved(&self, name: &str) -> bool {
+        self.unresolved_names.contains(name)
+    }
+
     pub fn in_file(&self, file: u32) -> &[Usage] {
         self.files.get(&file).map_or(&[], Box::as_ref)
     }

@@ -48,6 +48,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use syntax::ast::Expression;
 use syntax::ast::Span;
+use syntax::casing::{is_screaming_snake_case, to_screaming_snake_case};
 use syntax::doc::to_markdown;
 use syntax::program::is_test_file;
 use syntax::program::{File, PRELUDE_PACKAGE_ID};
@@ -529,6 +530,16 @@ impl Backend {
             return Err(validation::rename_error(format!(
                 "'{SELF_TYPE_NAME}' is reserved for the type of an `impl` block"
             )));
+        }
+
+        if !is_constant_name(&new_name) && names_a_constant(&snapshot, definition_span) {
+            let suggested = to_screaming_snake_case(new_name.trim_start_matches('_'));
+            let message = "Constant names must be SCREAMING_SNAKE_CASE and start with a letter";
+            return Err(validation::rename_error(if is_constant_name(&suggested) {
+                format!("{message}, such as `{suggested}`")
+            } else {
+                message.to_string()
+            }));
         }
 
         let renames_field = names_a_field(&snapshot, definition_span);
@@ -1023,6 +1034,20 @@ fn names_a_type(snapshot: &AnalysisSnapshot, definition_span: Span) -> bool {
             | Expression::Interface { name_span, .. }
             | Expression::TypeAlias { name_span, .. }
         if *name_span == definition_span
+    )
+}
+
+fn is_constant_name(name: &str) -> bool {
+    name.starts_with(char::is_uppercase) && is_screaming_snake_case(name)
+}
+
+fn names_a_constant(snapshot: &AnalysisSnapshot, definition_span: Span) -> bool {
+    let Some(file) = snapshot.files().get(&definition_span.file_id) else {
+        return false;
+    };
+    matches!(
+        find_expression_at(&file.items, definition_span.byte_offset),
+        Some(Expression::Const { identifier_span, .. }) if *identifier_span == definition_span
     )
 }
 

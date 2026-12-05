@@ -929,20 +929,155 @@ fn rename_rejects_inner_binding_that_shadows_a_used_outer_binding() {
 }
 
 #[test]
-fn rename_rejects_constant_name_that_adds_an_error() {
+fn rename_rejects_a_miscased_constant_name() {
     let mut client = TestClient::new();
     client.initialize();
     client.open(
         TEST_URI,
-        "const LIMIT = 3\n\nfn main() {\n  let _ = LIMIT\n}\n",
+        "const TEXT = 1\n\nfn choose(x: int) -> int {\n  match x { TEXT if x > 0 => 10, _ => 20 }\n}",
     );
 
-    let error = client.try_rename(TEST_URI, 0, 6, "Text").unwrap_err();
-    assert!(
-        error.starts_with("Renaming to `Text` adds an error:"),
-        "{error}"
+    let message = "Constant names must be SCREAMING_SNAKE_CASE and start with a letter";
+    for (name, suggested) in [
+        ("text", "TEXT"),
+        ("Text", "TEXT"),
+        ("textValue", "TEXT_VALUE"),
+        ("_TEXT", "TEXT"),
+        ("__text", "TEXT"),
+    ] {
+        let error = client.try_rename(TEST_URI, 0, 6, name).unwrap_err();
+        assert!(
+            error.contains(&format!("{message}, such as `{suggested}`")),
+            "{error}"
+        );
+    }
+    let error = client.try_rename(TEST_URI, 0, 6, "_").unwrap_err();
+    assert!(error.ends_with(message), "{error}");
+    let changes = client
+        .rename(TEST_URI, 0, 6, "LABEL")
+        .unwrap()
+        .changes
+        .unwrap();
+    assert_eq!(changes.values().map(Vec::len).sum::<usize>(), 2);
+
+    client.shutdown();
+}
+
+#[test]
+fn rename_refuses_a_name_that_the_checker_could_not_resolve() {
+    let fixtures = [
+        (
+            "get",
+            "struct Counter { value: int }\nimpl Counter {\n  fn ~get(self) -> int { self.value }\n}\nfn main() {\n  let broken = missing_function()\n  let _ = broken.get()\n}\nfn ~other() {}",
+        ),
+        (
+            "LIMIT",
+            "const ~LIMIT = 3\nfn main() {\n  let broken = missing_function()\n  match broken {\n    LIMIT => {},\n    _ => {},\n  }\n  let _ = LIMIT\n}\nfn ~other() {}",
+        ),
+        (
+            "Red",
+            "enum Color { ~Red, Blue }\nfn main() {\n  match Color.Blue {\n    Colour.Red => {},\n    _ => {},\n  }\n}\nfn ~other() {}",
+        ),
+        (
+            "y",
+            "struct P { x: int }\nstruct Q { ~y: int }\nfn main() {\n  let _ = P { x: 1, y: 2 }\n  let _ = Q { y: 3 }\n}\nfn ~other() {}",
+        ),
+        (
+            "x",
+            "struct Point { ~x: int }\nfn main() {\n  let _ = Pointt { x: 1 }\n  let _ = Point { x: 2 }\n}\nfn ~other() {}",
+        ),
+        (
+            "Item",
+            "struct ~Item {}\nfn take(_a: Missing<Item>, _b: Item) {}\nfn ~other() {}",
+        ),
+        (
+            "total",
+            "fn main() {\n  {\n    let ~total = 1\n    let _ = total\n  }\n  let _ = total\n}\nfn ~other() {}",
+        ),
+    ];
+    let mut client = TestClient::new();
+    client.initialize();
+    for (name, fixture) in fixtures {
+        let (source, positions) = cursors(fixture);
+        client.open(TEST_URI, &source);
+        let (line, character) = positions[0];
+        let new_name = if name.chars().all(char::is_uppercase) {
+            "RENAMED"
+        } else {
+            "renamed"
+        };
+        let error = client
+            .try_rename(TEST_URI, line, character, new_name)
+            .unwrap_err();
+        assert!(
+            error.starts_with(&format!("Cannot rename `{name}`")),
+            "{fixture}: {error}"
+        );
+        let (line, character) = positions[1];
+        let changes = client
+            .rename(TEST_URI, line, character, "unrelated")
+            .unwrap()
+            .changes
+            .unwrap();
+        assert_eq!(
+            changes.values().map(Vec::len).sum::<usize>(),
+            1,
+            "{fixture}"
+        );
+    }
+    client.shutdown();
+}
+
+#[test]
+fn rename_succeeds_despite_errors_unrelated_to_the_name() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let utils = "pub const Text = 1\n\npub fn helper() -> int { Text }\n\npub struct lower {}\n\nfn checks() {\n  let _ = 1 / 0\n  let _ = Map.from([(1, 2), (1, 3)])\n}";
+    let main = "import \"utils\"\n\nfn main() {\n  let _ = utils.Text + utils.helper()\n}";
+    project_with(
+        root,
+        &[("src/utils/utils.lis", utils), ("src/main.lis", main)],
+    );
+    let utils_uri = uri_of(root, "src/utils/utils.lis");
+    let main_uri = uri_of(root, "src/main.lis");
+    let mut client = TestClient::new();
+    client.initialize_with_root(root);
+    client.open(&utils_uri, utils);
+    client.open(&main_uri, main);
+    let mut codes: Vec<String> = client
+        .await_diagnostics_for(&utils_uri)
+        .unwrap()
+        .into_iter()
+        .filter(|diagnostic| diagnostic.severity == Some(DiagnosticSeverity::ERROR))
+        .filter_map(|diagnostic| match diagnostic.code {
+            Some(NumberOrString::String(code)) => Some(code),
+            _ => None,
+        })
+        .collect();
+    codes.sort();
+    assert_eq!(
+        codes,
+        [
+            "infer.constant_not_screaming_snake_case",
+            "infer.division_by_zero",
+            "infer.duplicate_map_keys",
+            "infer.pub_type_not_exportable",
+        ]
     );
 
+    let helper = client
+        .rename(&utils_uri, 2, 7, "compute")
+        .unwrap()
+        .changes
+        .unwrap();
+    assert_eq!(helper.values().map(Vec::len).sum::<usize>(), 2);
+
+    let constant = client
+        .rename(&main_uri, 3, 16, "TEXT")
+        .unwrap()
+        .changes
+        .unwrap();
+    assert_eq!(constant.values().map(Vec::len).sum::<usize>(), 3);
     client.shutdown();
 }
 
@@ -16042,7 +16177,7 @@ fn reference_search_includes_closed_internal_and_external_tests() {
 }
 
 #[test]
-fn rename_refuses_an_incomplete_closed_dependent_analysis() {
+fn rename_refuses_an_incomplete_closed_dependent_but_not_one_with_unrelated_errors() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let helper = "pub fn helper() -> int { 42 }";
@@ -16057,32 +16192,29 @@ fn rename_refuses_an_incomplete_closed_dependent_analysis() {
     let mut client = TestClient::new();
     client.initialize_with_root(root);
     client.open(&uri, helper);
-    for broken in [
+    for incomplete in [
         "import \"utils\"\nfn main() { let _ = utils.helper() @ }",
-        "import \"utils\"\nfn main() { let _: string = utils.helper() }",
         "import \"utils\"\nimport \"missing\"\nfn main() { let _ = utils.helper() }",
     ] {
-        fs::write(root.join("src/main.lis"), broken).unwrap();
+        fs::write(root.join("src/main.lis"), incomplete).unwrap();
         let error = client.try_rename(&uri, 0, 8, "renamed").unwrap_err();
         assert!(
             error.contains("Cannot complete the reference search"),
             "{error}"
         );
     }
-    fs::write(
-        root.join("src/main.lis"),
+    for dependent in [
+        "import \"utils\"\nfn main() { let _: string = utils.helper() }",
         "import \"utils\"\nfn main() { let _ = utils.helper() }",
-    )
-    .unwrap();
-    assert_eq!(
-        client
+    ] {
+        fs::write(root.join("src/main.lis"), dependent).unwrap();
+        let changes = client
             .rename(&uri, 0, 8, "renamed")
             .unwrap()
             .changes
-            .unwrap()
-            .len(),
-        2
-    );
+            .unwrap();
+        assert_eq!(changes.len(), 2, "{dependent}");
+    }
     client.shutdown();
 }
 

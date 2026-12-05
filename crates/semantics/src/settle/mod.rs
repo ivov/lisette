@@ -6,3 +6,4 @@ pub(super) mod sibling_aliasing;
 pub(super) mod unresolved;
 pub(super) mod value_uses;
 mod verify;
+mod written_names;
