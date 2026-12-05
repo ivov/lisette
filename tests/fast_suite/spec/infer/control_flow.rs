@@ -3631,12 +3631,23 @@ fn types_holding_never_in_native_calls_allowed() {
 }
 
 #[test]
-fn return_in_constant_initializer_is_outside_a_function() {
-    let errors = checker_errors("const C: int = return 1\n\nfn main() {}\n", &[]);
-    assert!(
-        has_code(&errors, "infer.return_outside_function"),
-        "{errors:?}"
-    );
+fn return_in_constant_initializer_reports_only_the_constant_error() {
+    for source in [
+        "const C: int = return 1\n\nfn main() {}\n",
+        "fn g() -> int {\n  const D: int = return 1\n  D\n}\n\nfn main() {\n  let _ = g()\n}\n",
+    ] {
+        let errors = checker_errors(source, &[]);
+        let codes: Vec<_> = errors
+            .iter()
+            .filter(|error| error.is_error())
+            .filter_map(|error| error.code_str())
+            .collect();
+        assert_eq!(
+            codes,
+            ["infer.const_requires_simple_expression"],
+            "{source}"
+        );
+    }
 }
 
 #[test]

@@ -611,7 +611,7 @@ fn check_analyzes_orphan_and_surfaces_its_error() {
     });
 
     assert!(
-        output.unreachable_packages.iter().any(|m| m == "orphan"),
+        output.unreachable_packages.iter().any(|m| m.id == "orphan"),
         "orphan must be reported as unreachable, got: {:?}",
         output.unreachable_packages
     );
@@ -622,6 +622,51 @@ fn check_analyzes_orphan_and_surfaces_its_error() {
             .any(|e| e.code_str() == Some("infer.type_mismatch")),
         "check must analyze the orphan and surface its error: {:?}",
         output.errors()
+    );
+}
+
+#[test]
+fn unreachable_package_lists_its_unreachable_importers() {
+    use semantics::MemoryLoader;
+    use semantics::analyze;
+    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
+
+    let tmp = tempfile::tempdir().unwrap();
+
+    let mut fs = MemoryLoader::new();
+    fs.add_file(
+        "helper",
+        "helper.lis",
+        "import \"util\"\n\npub fn run() -> int {\n  util.one()\n}\n",
+    );
+    fs.add_file("util", "util.lis", "pub fn one() -> int {\n  1\n}\n");
+
+    let output = analyze(AnalyzeInput {
+        cancellation: Default::default(),
+        load_siblings: false,
+        scope: AnalysisScope::Project(tmp.path().to_path_buf()),
+        loader: &fs,
+        entry: Some(EntryFile::new(
+            "fn main() {}\n".to_string(),
+            "main.lis".to_string(),
+            "main.lis".to_string(),
+        )),
+        compile_phase: CompilePhase::Check,
+        project_kind: semantics::ProjectKind::Binary,
+        locator: &deps::TypedefLocator::default(),
+        go_module: "",
+        disable_cache: true,
+        recover_target: semantics::RecoverTarget::None,
+    });
+
+    let importers: Vec<(&str, &[String])> = output
+        .unreachable_packages
+        .iter()
+        .map(|package| (package.id.as_str(), package.importers.as_slice()))
+        .collect();
+    assert_eq!(
+        importers,
+        [("helper", &[][..]), ("util", &["helper".to_string()][..])]
     );
 }
 

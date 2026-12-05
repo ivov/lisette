@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·                     ╰── not intended for new code
  6 │ }
    ╰────
-  help: The rule Title uses for word boundaries does not handle Unicode punctuation properly. Use golang.org/x/text/cases instead · code: [lint.deprecated]
+  help: The rule `Title` uses for word boundaries does not handle Unicode punctuation properly. Use `golang.org/x/text/cases` instead · code: [lint.deprecated]

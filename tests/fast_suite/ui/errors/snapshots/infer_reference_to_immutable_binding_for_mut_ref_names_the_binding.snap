@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Immutable variable
+    ╭─[test.lis:10:9]
+  9 │   let p = Foo { x: 0 }
+ 10 │   bump(&p)
+    ·         ┬
+    ·         ╰── `p` was declared without `mut`
+ 11 │ }
+    ╰────
+  help: Declare with `let mut p` to mark the variable mutable, because `bump()` writes to `p` · code: [infer.immutable]

@@ -1019,7 +1019,12 @@ pub fn write_through_read_only(
     types: WriteTypes<'_>,
     span: Span,
     context: Option<WriteContext>,
+    writer: Option<&str>,
 ) -> LisetteDiagnostic {
+    let with_writer = |help: String| match writer {
+        Some(writer) => format!("{help}. {writer} writes to `{place}`"),
+        None => help,
+    };
     let WriteTypes {
         governing: governing_type,
         root: root_type,
@@ -1093,7 +1098,9 @@ pub fn write_through_read_only(
             } else {
                 format!("`{hop}` is read-only")
             };
-            return diagnostic.with_span_label(&span, label).with_help(help);
+            return diagnostic
+                .with_span_label(&span, label)
+                .with_help(with_writer(help));
         }
     };
     let ElementDeclaration {
@@ -1116,7 +1123,7 @@ pub fn write_through_read_only(
         }
         None => format!("{remedy}. {rule}"),
     };
-    diagnostic.with_help(help)
+    diagnostic.with_help(with_writer(help))
 }
 
 pub enum MutationHint<'a> {
@@ -1190,8 +1197,8 @@ pub fn disallowed_mutation(
             )
         } else if let Some(MutationHint::WritingCallee(callee)) = hint {
             format!(
-                "Declare using `let mut {variable_name}` to mark the variable mutable. \
-                 {callee} writes to `{variable_name}`"
+                "Declare with `let mut {variable_name}` to mark the variable mutable, \
+                 because {callee} writes to `{variable_name}`"
             )
         } else {
             format!("Declare using `let mut {variable_name}` to mark the variable mutable")
@@ -1972,6 +1979,22 @@ pub fn ambiguous_selector(
         ))
 }
 
+pub fn method_not_promoted(
+    ty: &Type,
+    member: &str,
+    embedded_ty: &Type,
+    field_path: &str,
+    span: Span,
+) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Method not promoted")
+        .with_infer_code("method_not_promoted")
+        .with_span_label(&span, format!("not promoted from embedded `{field_path}`"))
+        .with_help(format!(
+            "Go cannot promote `{member}` of `{embedded_ty}` to `{ty}`. \
+             Call it through the embedded field `{field_path}`"
+        ))
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum UnwrapWrapper {
     Option,
@@ -2354,13 +2377,6 @@ pub fn let_else_must_diverge(span: Span) -> LisetteDiagnostic {
         .with_help("Add `return`, `break`, `continue`, or a diverging call in the `else` block")
 }
 
-pub fn return_outside_function(span: Span) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("`return` outside function")
-        .with_infer_code("return_outside_function")
-        .with_span_label(&span, "`return` outside function")
-        .with_help("Use `return` only inside a function body")
-}
-
 pub fn disallowed_mut_use(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Invalid `mut`")
         .with_infer_code("mut_not_allowed")
@@ -2529,13 +2545,6 @@ pub fn try_requires_result_or_option(span: Span) -> LisetteDiagnostic {
         .with_infer_code("try_requires_result_or_option")
         .with_span_label(&span, "expects `Result` or `Option`")
         .with_help("Use the `?` operator only on `Result` or `Option`")
-}
-
-pub fn try_outside_function(span: Span) -> LisetteDiagnostic {
-    LisetteDiagnostic::error("`?` outside function")
-        .with_infer_code("try_outside_function")
-        .with_span_label(&span, "`?` outside function")
-        .with_help("Use `?` only inside a function that returns `Result` or `Option`")
 }
 
 pub fn try_return_type_mismatch(expected: &str, actual_ty: &Type, span: Span) -> LisetteDiagnostic {
@@ -4617,6 +4626,11 @@ where
 }
 
 pub fn non_comparable_map_key(key_ty: &Type, reason: &str, span: Span) -> LisetteDiagnostic {
+    let mut chars = reason.chars();
+    let reason = chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect::<String>())
+        .unwrap_or_default();
     LisetteDiagnostic::error("Invalid map key type")
         .with_infer_code("non_comparable_map_key")
         .with_span_label(&span, format!("`{}` is not comparable", key_ty))
@@ -4984,11 +4998,20 @@ pub fn const_before_declaration(name: &str, span: Span) -> LisetteDiagnostic {
         .with_help("Move the constant declaration before this use")
 }
 
-pub fn const_requires_simple_expression(span: Span) -> LisetteDiagnostic {
+pub fn const_requires_simple_expression(
+    span: Span,
+    literal_form: Option<&str>,
+    in_function: bool,
+) -> LisetteDiagnostic {
+    let help = match literal_form {
+        Some(form) => format!("Write the literal directly: `{form}`"),
+        None if in_function => "Use `let` for computed values".to_string(),
+        None => "Call a function that returns the value".to_string(),
+    };
     LisetteDiagnostic::error("`const` requires a simple expression")
         .with_infer_code("const_requires_simple_expression")
-        .with_span_label(&span, "expected literal or simple expression")
-        .with_help("Use `let` for computed values")
+        .with_span_label(&span, "not a simple expression")
+        .with_help(help)
 }
 
 pub fn complex_sub_expression(span: Span) -> LisetteDiagnostic {

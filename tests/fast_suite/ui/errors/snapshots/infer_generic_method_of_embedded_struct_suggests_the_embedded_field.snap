@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Method not promoted
+    ╭─[test.lis:9:11]
+  8 │   let o = Outer { Box: Box { value: 1 } }
+  9 │   let _ = o.map(|x| f"{x}!")
+    ·           ──┬──
+    ·             ╰── not promoted from embedded `Box`
+ 10 │ }
+    ╰────
+  help: Go cannot promote `map` of `Box<int>` to `Outer`. Call it through the embedded field `Box` · code: [infer.method_not_promoted]

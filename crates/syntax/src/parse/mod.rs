@@ -316,6 +316,11 @@ impl<'source> Parser<'source> {
                     span: self.span_from_offset(start.byte_offset),
                 }
             }
+            Let => {
+                let error = self.unexpected_token("top_item");
+                self.parse_let();
+                error
+            }
             _ => self.unexpected_token("top_item"),
         };
 
@@ -1469,7 +1474,7 @@ impl<'source> Parser<'source> {
                 "`let` is not allowed at the top level".to_string(),
                 "top_level_let",
                 Some(
-                    "Use `const` for a primitive, or a function that returns the value, e.g. `fn origin() -> Point { ... }` for a composite",
+                    "Use `const` for a primitive value. For a composite value, use a function that returns it, e.g. `fn origin() -> Point { ... }`",
                 ),
             ),
             "top_item" => (

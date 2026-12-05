@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·                          ╰── `Holder` is not comparable
  6 │   m[Holder { items: [1] }] = 1
    ╰────
-  help: Map keys must be comparable in Go. a struct containing non-comparable fields cannot be used as map keys · code: [infer.non_comparable_map_key]
+  help: Map keys must be comparable in Go. A struct containing non-comparable fields cannot be used as map keys · code: [infer.non_comparable_map_key]

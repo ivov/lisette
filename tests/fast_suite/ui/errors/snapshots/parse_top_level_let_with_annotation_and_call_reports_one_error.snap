@@ -1,0 +1,11 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Syntax error
+   ╭─[test.lis:4:1]
+ 3 │ 
+ 4 │ let READ: Perm = Perm(1)
+   · ─┬─
+   ·  ╰── `let` is not allowed at the top level
+   ╰────
+  help: Use `const` for a primitive value. For a composite value, use a function that returns it, e.g. `fn origin() -> Point { ... }` · code: [parse.top_level_let]

@@ -16,7 +16,7 @@ use syntax::types::Symbol;
 
 use crate::driver::cache::{CachedInterfaceSatisfactions, EmitStamp, save_package_cache};
 use crate::driver::package_graph::DependencyGraph;
-use crate::driver::{InferenceOutput, run_inference};
+use crate::driver::{InferenceOutput, UnreachablePackage, run_inference};
 use crate::input::AnalyzeInput;
 use crate::model::facts::interface_satisfactions::{
     InterfaceSatisfiedMethods, satisfactions_by_writer, satisfactions_of,
@@ -34,7 +34,7 @@ use std::mem;
 pub struct Analysis {
     pub emit_input: EmitInput,
     pub emit_stamps: Vec<EmitStamp>,
-    pub unreachable_packages: Vec<String>,
+    pub unreachable_packages: Vec<UnreachablePackage>,
     dependencies: Option<DependencyGraph>,
     bindings: DenseMap<BindingId, BindingFact>,
     usages: UsageIndex,

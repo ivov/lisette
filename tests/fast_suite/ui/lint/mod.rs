@@ -19431,6 +19431,23 @@ fn main() {
 }
 
 #[test]
+fn deprecated_help_marks_go_names_as_code() {
+    assert_lint_snapshot!(
+        r#"
+/// Deprecated: superseded by [modern]. The legacy API calls `io.ReadAll`,
+/// fmt.Sprint and golang.org/x/text/cases.
+fn legacy() -> int {
+  42
+}
+
+fn main() {
+  let _ = legacy()
+}
+"#
+    );
+}
+
+#[test]
 fn deprecated_type_use_no_warning() {
     assert_no_lint_warnings!(
         r#"

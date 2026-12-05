@@ -4815,7 +4815,7 @@ fn qualified_method_call_keeps_write_permission_check() {
     }
         "#,
     )
-    .assert_infer_code("needs_writable");
+    .assert_infer_code("immutable");
 }
 
 #[test]
@@ -5385,6 +5385,17 @@ fn map_with_slice_key_rejected() {
         "#,
     )
     .assert_infer_code("non_comparable_map_key");
+}
+
+#[test]
+fn map_alias_with_slice_key_reports_one_error_on_the_annotation() {
+    let errors = checker_errors("type Key = Map<Slice<int>, int>\n\nfn main() {}\n", &[]);
+    let map_key_errors: Vec<_> = errors
+        .iter()
+        .filter(|error| error.code_str() == Some("infer.non_comparable_map_key"))
+        .collect();
+    assert_eq!(map_key_errors.len(), 1, "{errors:?}");
+    assert_eq!(map_key_errors[0].primary_offset(), 11);
 }
 
 #[test]
@@ -9080,7 +9091,7 @@ fn use_it(o: Outer) -> int { o.only_int() }
 fn main() {}
 "#,
     )
-    .assert_infer_code("member_not_found");
+    .assert_infer_code("method_not_promoted");
 }
 
 #[test]
@@ -9112,7 +9123,7 @@ fn use_it(o: Outer) -> int { o.mapped(|x| x + 1) }
 fn main() {}
 "#,
     )
-    .assert_infer_code("member_not_found");
+    .assert_infer_code("method_not_promoted");
 }
 
 #[test]
@@ -9126,7 +9137,7 @@ fn use_it(o: Outer) -> int { o.id(1) }
 fn main() {}
 "#,
     )
-    .assert_infer_code("member_not_found");
+    .assert_infer_code("method_not_promoted");
 }
 
 #[test]

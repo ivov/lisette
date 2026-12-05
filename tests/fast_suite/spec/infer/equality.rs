@@ -3491,7 +3491,7 @@ fn main() {
             .iter()
             .any(|e| e.code_str() == Some("infer.non_comparable_map_key")
                 && e.plain_help()
-                    .is_some_and(|help| help.contains("recursive types"))),
+                    .is_some_and(|help| help.contains("Recursive types"))),
         "{errors:?}"
     );
 }

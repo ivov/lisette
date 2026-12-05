@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·                ╰── `Slice<int>` is not comparable
  4 │ }
    ╰────
-  help: Map keys must be comparable in Go. slices cannot be used as map keys · code: [infer.non_comparable_map_key]
+  help: Map keys must be comparable in Go. Slices cannot be used as map keys · code: [infer.non_comparable_map_key]

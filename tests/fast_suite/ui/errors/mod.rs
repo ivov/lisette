@@ -6172,6 +6172,41 @@ fn main() {
 }
 
 #[test]
+fn infer_generic_method_of_embedded_struct_suggests_the_embedded_field() {
+    let input = r#"
+struct Box<T> { pub value: T }
+impl<T> Box<T> {
+  fn map<U>(self, f: fn(T) -> U) -> U { f(self.value) }
+}
+struct Outer { embed Box<int> }
+fn test() {
+  let o = Outer { Box: Box { value: 1 } }
+  let _ = o.map(|x| f"{x}!")
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_unpromoted_method_on_call_result_names_the_field_path() {
+    let input = r#"
+struct Pair<A, B> { pub a: A, pub b: B }
+impl<B, A> Pair<A, B> {
+  fn first(self) -> A { self.a }
+}
+struct Inner { embed Pair<int, string> }
+struct Outer { embed Inner }
+fn make() -> Outer {
+  Outer { Inner: Inner { Pair: Pair { a: 1, b: "x" } } }
+}
+fn test() {
+  let _ = make().first()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_unsupported_bound_argument_tagged_interface_to_untagged_interface() {
     let input = r#"struct X {}
 interface Get<T> { fn get() -> Option<T> }
@@ -9971,6 +10006,16 @@ let x = 1
 }
 
 #[test]
+fn parse_top_level_let_with_annotation_and_call_reports_one_error() {
+    let input = r#"
+struct Perm(uint8)
+
+let READ: Perm = Perm(1)
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
 fn parse_var_in_function_body() {
     let input = r#"
 fn test() {
@@ -13156,6 +13201,27 @@ fn infer_const_requires_simple_expression() {
 const VALUE = {
   let x = 10
   x + 20
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_newtype_const_constructor_suggests_the_literal() {
+    let input = r#"
+struct Perm(uint8)
+
+const READ: Perm = Perm(1)
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_local_const_requires_simple_expression_suggests_let() {
+    let input = r#"
+fn test() -> int {
+  const LIMIT: int = [1][0]
+  LIMIT
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -17835,6 +17901,39 @@ fn fill(xs: mut Slice<int>) {
 fn test() {
   let nested: Slice<Slice<int>> = [[1]]
   fill(nested[0])
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_reference_to_immutable_binding_for_mut_ref_names_the_binding() {
+    let input = r#"
+struct Foo { x: int }
+
+fn bump(f: mut Ref<Foo>) {
+  f.x = 1
+}
+
+fn test() {
+  let p = Foo { x: 0 }
+  bump(&p)
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_reference_to_read_only_element_for_mut_ref_names_the_parameter() {
+    let input = r#"
+struct Foo { x: int }
+
+fn bump(f: mut Ref<Foo>) {
+  f.x = 1
+}
+
+fn test(xs: Slice<Foo>) {
+  bump(&xs[0])
 }
 "#;
     assert_infer_error_snapshot!(input);

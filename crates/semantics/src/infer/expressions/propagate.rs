@@ -164,16 +164,12 @@ impl InferCtx<'_> {
         span: Span,
         expected_ty: &Type,
     ) -> Type {
-        let fn_return_ty = self
-            .scopes
-            .lookup_fn_return_type()
-            .cloned()
-            .unwrap_or_else(|| {
-                Type::error(
-                    self.sink
-                        .report(diagnostics::infer::try_outside_function(span)),
-                )
-            });
+        let Some(fn_return_ty) = self.scopes.lookup_fn_return_type().cloned() else {
+            let reported = self.sink.delay_error(
+                "a `?` outside a function is in a `const` initializer, which reports it",
+            );
+            return self.unify_with_error(expected_ty, span, reported);
+        };
 
         if let TypeKind::Error(reported) = tried_ty.kind() {
             self.unify_with_error(expected_ty, span, *reported)
@@ -188,7 +184,7 @@ impl InferCtx<'_> {
                     &tried_ty.err_type(),
                     &span,
                 );
-            } else {
+            } else if !resolved_fn_return.is_error() {
                 self.sink.push(diagnostics::infer::try_return_type_mismatch(
                     "Result<T, E>",
                     &resolved_fn_return,
@@ -206,7 +202,7 @@ impl InferCtx<'_> {
                 let new_some = self.new_type_var();
                 let expected_return = Type::option_of(new_some);
                 self.unify(&expected_return, &resolved_fn_return, &span);
-            } else {
+            } else if !resolved_fn_return.is_error() {
                 self.sink.push(diagnostics::infer::try_return_type_mismatch(
                     "Option<T>",
                     &resolved_fn_return,

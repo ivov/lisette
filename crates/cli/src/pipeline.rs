@@ -190,8 +190,11 @@ pub fn compile(
 
     let mut diagnostics = analysis.take_diagnostics();
     if !emit_tests {
-        for package_id in &analysis.unreachable_packages {
-            diagnostics.push(diagnostics::package_graph::unreachable_package(package_id));
+        for package in &analysis.unreachable_packages {
+            diagnostics.push(diagnostics::package_graph::unreachable_package(
+                &package.id,
+                &package.importers,
+            ));
         }
     }
 

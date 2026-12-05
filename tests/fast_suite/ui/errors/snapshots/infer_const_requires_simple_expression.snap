@@ -8,6 +8,6 @@ source: tests/fast_suite/ui/errors/mod.rs
  3 │ │     let x = 10
  4 │ │     x + 20
  5 │ ├─▶ }
-   · ╰──── expected literal or simple expression
+   · ╰──── not a simple expression
    ╰────
-  help: Use `let` for computed values · code: [infer.const_requires_simple_expression]
+  help: Call a function that returns the value · code: [infer.const_requires_simple_expression]

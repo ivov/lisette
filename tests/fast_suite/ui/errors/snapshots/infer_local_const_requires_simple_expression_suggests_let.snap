@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ `const` requires a simple expression
+   ╭─[test.lis:3:22]
+ 2 │ fn test() -> int {
+ 3 │   const LIMIT: int = [1][0]
+   ·                      ───┬──
+   ·                         ╰── not a simple expression
+ 4 │   LIMIT
+   ╰────
+  help: Use `let` for computed values · code: [infer.const_requires_simple_expression]
