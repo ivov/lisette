@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796493972636,
+  "lastUpdate": 1796495118836,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -63152,6 +63152,90 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/ivov/lisette/commit/c902fdff72b7277b4d255108143ebf185780bd5c"
         },
         "date": 1796493971101,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 175576,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57082,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48410,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20262,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14968,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10098,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7059,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0ff6f588acb7fb2262d6b2f946b9433d794f05fc",
+          "message": "ci: allow version bumps in satellite lock files (#1782)",
+          "timestamp": "2026-12-05T19:24:54+01:00",
+          "tree_id": "ef7c57909df3118c4ff03aeadc6c6f774d912121",
+          "url": "https://github.com/ivov/lisette/commit/0ff6f588acb7fb2262d6b2f946b9433d794f05fc"
+        },
+        "date": 1796495117377,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
