@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796493267772,
+  "lastUpdate": 1796493584414,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -63014,6 +63014,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "diagnostics",
             "value": 10118,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7059,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c51ca525473bac10f77b0e2a94f306db20349c3d",
+          "message": "fix: handle Go package names that conflict with Lisette keywords (#1781)",
+          "timestamp": "2026-12-05T18:59:21+01:00",
+          "tree_id": "ec5bd3601b4b0bb53df9d3d24623897ac14da8e9",
+          "url": "https://github.com/ivov/lisette/commit/c51ca525473bac10f77b0e2a94f306db20349c3d"
+        },
+        "date": 1796493582946,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 175576,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57082,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48410,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20262,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14968,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10098,
             "unit": "lines"
           },
           {
