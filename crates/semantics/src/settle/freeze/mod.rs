@@ -5,6 +5,7 @@ use crate::model::facts::{
 };
 use crate::settle::unresolved::report_failed_package_obligations;
 use crate::settle::verify::verify_frozen_program;
+use crate::settle::written_names::unresolved_names;
 use diagnostics::LocalSink;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, RefCell};
@@ -328,8 +329,11 @@ pub fn report_obligations_and_split_facts(
     if matches!(unresolved, ObligationReport::Report) {
         report_failed_package_obligations(store, facts.package_obligations(), sink);
     }
-    let parts = facts.into_parts();
-    if cfg!(debug_assertions) && !sink.has_errors() {
+    let mut parts = facts.into_parts();
+    if sink.has_errors() {
+        let names = unresolved_names(store, &parts.usages, &parts.pattern_error_spans);
+        parts.usages.set_unresolved_names(names);
+    } else if cfg!(debug_assertions) {
         verify_frozen_program(store, &parts.selections, &parts.usages, sink);
     }
     FrozenFacts { parts }

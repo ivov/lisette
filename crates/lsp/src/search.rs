@@ -35,9 +35,22 @@ impl SharedState {
             .source(definition.file_id)
             .ok_or_else(incomplete_search)?;
         let definition_uri = &definition_source.uri;
+        let name = origin
+            .files()
+            .get(&definition.file_id)
+            .and_then(|file| {
+                file.source
+                    .get(definition.byte_offset as usize..definition.end() as usize)
+            })
+            .ok_or_else(incomplete_search)?;
         if config.is_script() {
-            let mut locations =
-                usage_locations(self.open_document_snapshots(), definition_uri, definition);
+            let snapshots = self.open_document_snapshots();
+            if require_complete {
+                for snapshot in &snapshots {
+                    check_complete(snapshot, name)?;
+                }
+            }
+            let mut locations = usage_locations(snapshots, definition_uri, definition);
             if definition_uri
                 .to_file_path()
                 .is_ok_and(|path| deps::is_generated_typedef_path(&path))
@@ -87,8 +100,8 @@ impl SharedState {
                 return Err(Error::content_modified());
             }
             if local {
-                if require_complete && origin.analysis.dependencies().is_none() {
-                    return Err(incomplete_search());
+                if require_complete {
+                    check_complete(origin, name)?;
                 }
                 return Ok(usage_locations(
                     [Arc::clone(origin)],
@@ -174,16 +187,8 @@ impl SharedState {
                     .analyze_search_package(&key, loader.focus(&key).ok_or_else(incomplete_search)?)
                     .map_err(|_| incomplete_search())?,
             };
-            if require_complete
-                && (snapshot.analysis.dependencies().is_none()
-                    || snapshot.analysis.errors().iter().any(|error| {
-                        !matches!(
-                            error.code_str(),
-                            Some("resolve.manifest_error" | "infer.mismatched_return_value")
-                        )
-                    }))
-            {
-                return Err(incomplete_search());
+            if require_complete {
+                check_complete(&snapshot, name)?;
             }
             if let Some(document) = snapshot.document(definition_uri)
                 && origin
@@ -261,6 +266,18 @@ fn snapshot_matches(
         }
         loader.captured_source(&path) == Some(file.source.as_str())
     })
+}
+
+fn check_complete(snapshot: &AnalysisSnapshot, name: &str) -> RpcResult<()> {
+    if snapshot.analysis.dependencies().is_none() {
+        return Err(incomplete_search());
+    }
+    if snapshot.usages().is_unresolved(name) {
+        return Err(Error::request_failed(format!(
+            "Cannot rename `{name}`: the checker could not resolve a name `{name}`. Fix that error and try again."
+        )));
+    }
+    Ok(())
 }
 
 fn incomplete_search() -> Error {

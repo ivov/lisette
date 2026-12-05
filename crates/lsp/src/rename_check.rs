@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::sync::Arc;
 
 use syntax::ast::Span;
 
@@ -50,8 +51,12 @@ impl SharedState {
                 keys.push(key);
             }
         }
+        let mut recorded = HashSet::new();
         for key in keys {
-            let Ok(before) = self.analysis_for(&key) else {
+            let Some(before) = self.analysis_for(&key).ok().or_else(|| {
+                let current = self.analyze_with_sources(&key, &[])?.ok()?;
+                Some(Arc::new(current))
+            }) else {
                 continue;
             };
             let Some(after) = self.analyze_with_sources(&key, &edited.sources) else {
@@ -64,9 +69,9 @@ impl SharedState {
                 format!("Renaming to `{new_name}` makes the file fail to parse: {reason}")
             })?;
             check_errors(&before, &after, new_name)?;
-            check_uses(&after, &edited, new_name)?;
+            check_uses(&after, &edited, new_name, &mut recorded)?;
         }
-        Ok(())
+        check_all_recorded(&edited, &recorded, new_name)
     }
 
     fn apply_edits(
@@ -164,6 +169,7 @@ fn check_uses(
     after: &AnalysisSnapshot,
     edited: &EditedSources,
     new_name: &str,
+    recorded: &mut HashSet<Location>,
 ) -> Result<(), String> {
     let location = |span: Span| {
         Some(Location {
@@ -196,6 +202,9 @@ fn check_uses(
                 location(*span).is_some_and(|definition| edited.definitions.contains(&definition))
             });
             let is_edited = edited.edited.contains(&usage);
+            if is_edited {
+                recorded.insert(usage.clone());
+            }
             if is_edited && !edited.definitions.contains(&usage) && !refers_to_renamed {
                 let captor = definition_spans[0];
                 return Err(format!(
@@ -213,4 +222,28 @@ fn check_uses(
         }
     }
     Ok(())
+}
+
+fn check_all_recorded(
+    edited: &EditedSources,
+    recorded: &HashSet<Location>,
+    new_name: &str,
+) -> Result<(), String> {
+    let Some(lost) = edited
+        .edited
+        .iter()
+        .find(|location| !edited.definitions.contains(location) && !recorded.contains(location))
+    else {
+        return Ok(());
+    };
+    let line = edited
+        .sources
+        .iter()
+        .find(|(uri, _)| *uri == lost.uri)
+        .map_or(0, |(_, source)| {
+            LineIndex::new(source).offset_to_position(lost.offset).line + 1
+        });
+    Err(format!(
+        "Renaming to `{new_name}` makes the use on line {line} no longer refer to the renamed symbol"
+    ))
 }
