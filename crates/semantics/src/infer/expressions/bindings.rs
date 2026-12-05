@@ -51,6 +51,49 @@ impl InferCtx<'_> {
         }
     }
 
+    fn newtype_literal(&self, expression: &Expression) -> Option<String> {
+        let Expression::Call {
+            expression: callee,
+            args,
+            ..
+        } = expression.unwrap_parens()
+        else {
+            return None;
+        };
+        let Expression::Identifier {
+            resolution: IdentifierResolution::Definition { name, .. },
+            ..
+        } = callee.unwrap_parens()
+        else {
+            return None;
+        };
+        if !self
+            .store
+            .get_definition(name)
+            .is_some_and(|d| d.is_newtype())
+        {
+            return None;
+        }
+        let [Expression::Literal { literal, .. }] = args.as_slice() else {
+            return None;
+        };
+        match literal {
+            Literal::Integer { value, text } => {
+                Some(text.clone().unwrap_or_else(|| value.to_string()))
+            }
+            Literal::Float { value, text } => {
+                Some(text.clone().unwrap_or_else(|| value.to_string()))
+            }
+            Literal::Boolean(value) => Some(value.to_string()),
+            Literal::String { value, raw: false }
+                if !value.contains(['"', '\\']) && !value.contains(char::is_control) =>
+            {
+                Some(format!("\"{value}\""))
+            }
+            _ => None,
+        }
+    }
+
     fn is_package_const_access(&self, expression: &Expression) -> bool {
         let Expression::DotAccess {
             expression: inner,
@@ -100,13 +143,24 @@ impl InferCtx<'_> {
         };
 
         let new_expression = expression.map_value(|expression| {
+            let checkpoint = self.sink.checkpoint();
             let expression = self.infer_expression(expression, &ty);
             match self.classify_const_init(&expression) {
                 None => {}
                 Some(ConstInitReject::NotSimple) => {
                     self.sink
+                        .drop_code_since(&checkpoint, "infer.control_flow_in_expression");
+                    let literal_form = self.newtype_literal(&expression).map(|literal| {
+                        format!(
+                            "const {identifier}: {} = {literal}",
+                            ty.resolve_in(&self.env)
+                        )
+                    });
+                    self.sink
                         .push(diagnostics::infer::const_requires_simple_expression(
                             expression.get_span(),
+                            literal_form.as_deref(),
+                            self.scopes.lookup_fn_return_type().is_some(),
                         ));
                 }
                 Some(ConstInitReject::Composite) => {

@@ -33,8 +33,8 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
             }
             check_map_key_comparable(state, ty, *span, &mut FxHashSet::default());
         }
-        Expression::TypeAlias { ty, span, .. } => {
-            check_map_key_comparable(state, ty, *span, &mut FxHashSet::default());
+        Expression::TypeAlias { ty, annotation, .. } => {
+            check_map_key_comparable(state, ty, annotation.get_span(), &mut FxHashSet::default());
         }
         _ => {}
     }

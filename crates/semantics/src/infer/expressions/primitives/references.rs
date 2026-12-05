@@ -207,6 +207,22 @@ impl InferCtx<'_> {
                         self.insert_loop_copy_write(&var_name, span);
                     }
                 }
+                let writer = self
+                    .expectation_at(&span)
+                    .and_then(|expectation| expectation.callee_label())
+                    .map(str::to_string);
+                let ref_ty = if !ref_ty.is_writable()
+                    && expected_ty.resolve_in(&self.env).is_writable()
+                    && self.report_unwritable_place(
+                        &operand,
+                        operand.get_span(),
+                        false,
+                        writer.as_deref(),
+                    ) {
+                    ref_ty.make_writable()
+                } else {
+                    ref_ty
+                };
                 self.unify(expected_ty, &ref_ty, &span);
                 ref_ty
             }

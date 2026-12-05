@@ -635,10 +635,10 @@ impl InferCtx<'_> {
         let (new_start, new_end, range_ty) =
             self.infer_range_bounds(start, end, inclusive, &element_ty);
         let range_ty = range_ty.unwrap_or_else(|| {
-            self.sink
-                .push(diagnostics::infer::range_full_not_valid_expression(span));
-            let error_ty = self.new_type_var();
-            prelude_type("Range", vec![error_ty])
+            Type::error(
+                self.sink
+                    .report(diagnostics::infer::range_full_not_valid_expression(span)),
+            )
         });
 
         self.unify(expected_ty, &range_ty, &span);

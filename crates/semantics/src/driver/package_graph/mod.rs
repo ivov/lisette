@@ -95,6 +95,17 @@ impl DependencyGraph {
             .is_some_and(|dependencies| dependencies.contains_key(dependency))
     }
 
+    pub fn production_importers(&self, package_id: &str) -> Vec<String> {
+        let mut importers: Vec<String> = self
+            .edges
+            .keys()
+            .filter(|package| self.contains_production_dependency(package, package_id))
+            .map(|package| package.to_string())
+            .collect();
+        importers.sort();
+        importers
+    }
+
     pub fn contains_production_dependency(&self, package_id: &str, dependency: &str) -> bool {
         matches!(
             self.edges

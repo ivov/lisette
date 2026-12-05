@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·                         ╰── `List` is not comparable
  9 │   m[List.Nil] = 1
    ╰────
-  help: Map keys must be comparable in Go. recursive types cannot be used as map keys · code: [infer.non_comparable_map_key]
+  help: Map keys must be comparable in Go. Recursive types cannot be used as map keys · code: [infer.non_comparable_map_key]

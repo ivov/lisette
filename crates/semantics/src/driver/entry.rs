@@ -148,15 +148,24 @@ pub(super) fn compute_roots(
     }
 }
 
+#[derive(Debug)]
+pub struct UnreachablePackage {
+    pub id: String,
+    pub importers: Vec<String>,
+}
+
 pub(super) fn find_unreachable_packages(
     discovered: &DiscoveredPackages,
     graph_result: &PackageGraphResult,
-) -> Vec<String> {
-    let mut unreachable: Vec<String> = discovered
+) -> Vec<UnreachablePackage> {
+    let mut unreachable: Vec<UnreachablePackage> = discovered
         .production_packages()
         .filter(|m| !graph_result.primary_reachable.contains(m.as_str()))
-        .cloned()
+        .map(|id| UnreachablePackage {
+            id: id.clone(),
+            importers: graph_result.dependencies.production_importers(id),
+        })
         .collect();
-    unreachable.sort();
+    unreachable.sort_by(|a, b| a.id.cmp(&b.id));
     unreachable
 }

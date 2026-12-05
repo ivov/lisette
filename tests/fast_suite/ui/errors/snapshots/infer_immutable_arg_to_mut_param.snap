@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·          ╰── `data` was declared without `mut`
  9 │ }
    ╰────
-  help: Declare using `let mut data` to mark the variable mutable. `sort()` writes to `data` · code: [infer.immutable]
+  help: Declare with `let mut data` to mark the variable mutable, because `sort()` writes to `data` · code: [infer.immutable]

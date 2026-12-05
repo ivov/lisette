@@ -3803,12 +3803,14 @@ fn literal_at_start_of_operator_chain_adapts_to_named_operand() {
 }
 
 #[test]
-fn full_range_is_not_an_expression() {
+fn full_range_is_not_an_expression_and_its_binding_reports_nothing_more() {
     let errors = checker_errors("fn main() {\n  let r = ..\n  let _ = r\n}\n", &[]);
-    assert!(
-        has_code(&errors, "infer.range_full_not_expression"),
-        "{errors:?}"
-    );
+    let codes: Vec<_> = errors
+        .iter()
+        .filter(|error| error.is_error())
+        .filter_map(|error| error.code_str())
+        .collect();
+    assert_eq!(codes, ["infer.range_full_not_expression"]);
 }
 
 #[test]

@@ -75,6 +75,13 @@ impl Expectation {
         Some(help)
     }
 
+    pub(crate) fn callee_label(&self) -> Option<&str> {
+        match &self.role {
+            ExpectationRole::CallArgument { callee_label, .. } => Some(callee_label),
+            _ => None,
+        }
+    }
+
     pub(crate) fn argument_requirement(&self, expected_name: &str) -> Option<String> {
         let ExpectationRole::CallArgument {
             callee_label,

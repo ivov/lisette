@@ -65,6 +65,47 @@ pub(crate) fn resolve_selector(store: &Store, outer: &Type, name: &str) -> Selec
     resolve_in_entries(&entries, outer, name, lookup)
 }
 
+pub(crate) fn unpromoted_method_path(
+    store: &Store,
+    outer: &Type,
+    name: &str,
+) -> Option<(Vec<EcoString>, Type)> {
+    let lookup = |id: &str| store.get_definition(id);
+    let mut seen: FxHashSet<Type> = FxHashSet::default();
+    let mut current: Vec<(Type, Vec<EcoString>)> = vec![(outer.strip_refs(), Vec::new())];
+    while !current.is_empty() {
+        let mut next = Vec::new();
+        for (ty, path) in current {
+            if !seen.insert(ty.clone()) {
+                continue;
+            }
+            let Some(id) = ty.get_qualified_id() else {
+                continue;
+            };
+            let Some(definition) = lookup(id) else {
+                continue;
+            };
+            if !path.is_empty() && definition.is_ufcs_method(name) {
+                return Some((path, ty));
+            }
+            if definition.is_interface() {
+                continue;
+            }
+            for field in definition.fields().into_iter().flatten() {
+                if !field.is_embedded() {
+                    continue;
+                }
+                let (target, _) = deref_once(&instantiate_field(&ty, &field.ty, lookup));
+                let mut field_path = path.clone();
+                field_path.push(field.name.clone());
+                next.push((target.strip_refs(), field_path));
+            }
+        }
+        current = next;
+    }
+    None
+}
+
 pub(crate) fn method_through_embeds(
     store: &Store,
     outer: &Type,

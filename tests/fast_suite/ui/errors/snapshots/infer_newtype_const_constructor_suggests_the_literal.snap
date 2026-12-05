@@ -1,0 +1,11 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ `const` requires a simple expression
+   ╭─[test.lis:4:20]
+ 3 │ 
+ 4 │ const READ: Perm = Perm(1)
+   ·                    ───┬───
+   ·                       ╰── not a simple expression
+   ╰────
+  help: Write the literal directly: `const READ: Perm = 1` · code: [infer.const_requires_simple_expression]

@@ -71,10 +71,9 @@ impl InferCtx<'_> {
             .lookup_fn_return_type()
             .cloned()
             .unwrap_or_else(|| {
-                Type::error(
-                    self.sink
-                        .report(diagnostics::infer::return_outside_function(span)),
-                )
+                Type::error(self.sink.delay_error(
+                    "a `return` outside a function is in a `const` initializer, which reports it",
+                ))
             });
 
         let new_expression = self.with_value_context(|s| {

@@ -562,13 +562,25 @@ impl InferCtx<'_> {
                 self.insert_loop_copy_write(&name, span);
                 false
             }
-            Writability::Writable { binding: None } | Writability::NotAPlace => false,
+            _ => self.report_unwritable_place(place, span, rhs_is_ref, None),
+        }
+    }
+
+    pub(crate) fn report_unwritable_place(
+        &mut self,
+        place: &Expression,
+        span: Span,
+        rhs_is_ref: bool,
+        writer: Option<&str>,
+    ) -> bool {
+        match self.access(place).write.clone() {
+            Writability::Writable { .. } | Writability::NotAPlace => false,
             Writability::ThroughReadOnly { governing } => {
-                self.report_write_through_read_only(place, &governing, span);
+                self.report_write_through_read_only(place, &governing, span, writer);
                 true
             }
             Writability::ImmutableBinding { name } => {
-                self.report_disallowed_mutation(&name, span, rhs_is_ref, None);
+                self.report_disallowed_mutation(&name, span, rhs_is_ref, writer);
                 true
             }
         }
@@ -579,6 +591,7 @@ impl InferCtx<'_> {
         target: &Expression,
         governing: &Type,
         span: Span,
+        writer: Option<&str>,
     ) {
         let store = self.store;
         let root = self.place_root_name(target);
@@ -595,7 +608,7 @@ impl InferCtx<'_> {
             .and_then(|binding| binding.as_let())
             .is_some_and(|inference| inference.mutability.was_demoted())
         {
-            self.report_disallowed_mutation(&root.expect("rooted"), span, false, None);
+            self.report_disallowed_mutation(&root.expect("rooted"), span, false, writer);
         } else if let Some(id) = root_binding.filter(|id| {
             self.binding_mut_facts
                 .get(id)
@@ -621,6 +634,7 @@ impl InferCtx<'_> {
                 },
                 span,
                 context,
+                writer,
             ));
         }
     }

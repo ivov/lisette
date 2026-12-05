@@ -1,4 +1,5 @@
 use crate::LisetteDiagnostic;
+use crate::pattern::join_and;
 use std::path::Path;
 use syntax::ast::Span;
 
@@ -514,10 +515,19 @@ pub fn bindgen_failed(details: BindgenFailureDetails<'_>, span: Span) -> Lisette
     .with_help(help)
 }
 
-pub fn unreachable_package(package_id: &str) -> LisetteDiagnostic {
+pub fn unreachable_package(package_id: &str, importers: &[String]) -> LisetteDiagnostic {
+    let help = if importers.is_empty() {
+        "Use or remove this package. It is never imported.".to_string()
+    } else {
+        let names: Vec<String> = importers.iter().map(|name| format!("`{name}`")).collect();
+        format!(
+            "Use or remove this package. Only unreachable packages import it: {}",
+            join_and(&names)
+        )
+    };
     LisetteDiagnostic::warn(format!("Unreachable package: `{}`", package_id))
         .with_resolve_code("unreachable_package")
-        .with_help("Use or remove this package. It is never imported.")
+        .with_help(help)
 }
 
 pub struct CycleHop<'a> {
@@ -652,7 +662,7 @@ mod tests {
 
     #[test]
     fn unreachable_package_names_one_package_and_carries_a_code() {
-        let diagnostic = unreachable_package("orphan");
+        let diagnostic = unreachable_package("orphan", &[]);
         assert!(diagnostic.is_warning());
         assert_eq!(diagnostic.plain_message(), "Unreachable package: `orphan`");
         assert_eq!(diagnostic.code_str(), Some("resolve.unreachable_package"));

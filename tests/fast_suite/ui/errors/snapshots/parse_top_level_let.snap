@@ -8,4 +8,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    · ─┬─
    ·  ╰── `let` is not allowed at the top level
    ╰────
-  help: Use `const` for a primitive, or a function that returns the value, e.g. `fn origin() -> Point { ... }` for a composite · code: [parse.top_level_let]
+  help: Use `const` for a primitive value. For a composite value, use a function that returns it, e.g. `fn origin() -> Point { ... }` · code: [parse.top_level_let]

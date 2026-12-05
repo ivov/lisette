@@ -17,6 +17,7 @@ use entry::{
 use packages::{PackageInferenceInput, infer_all_packages};
 
 pub use analyze::{Analysis, analyze};
+pub use entry::UnreachablePackage;
 
 use std::mem;
 use std::path::{Path, PathBuf};
@@ -140,7 +141,7 @@ pub struct InferenceOutput {
     cached_packages: FxHashSet<String>,
     cached_diagnostics: Vec<LisetteDiagnostic>,
     cache_root: Option<PathBuf>,
-    unreachable_packages: Vec<String>,
+    unreachable_packages: Vec<UnreachablePackage>,
     entry_parse_errors: Vec<syntax::ParseError>,
     stale_packages: FxHashSet<String>,
 }
@@ -383,7 +384,7 @@ fn build_project_graph(
     sink: &LocalSink,
     input: &AnalyzeInput,
     include_tests: bool,
-) -> (PackageGraphResult, Vec<String>) {
+) -> (PackageGraphResult, Vec<UnreachablePackage>) {
     let discovered = if input.scope.has_project_root() {
         input.loader.discover_packages()
     } else {

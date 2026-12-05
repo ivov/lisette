@@ -132,6 +132,16 @@ impl LocalSink {
             .any(|diagnostic| diagnostic.code_str() == Some(code))
     }
 
+    pub fn drop_code_since(&self, checkpoint: &DiagnosticCheckpoint, code: &str) {
+        let mut diagnostics = self.diagnostics.borrow_mut();
+        let since = diagnostics.split_off(checkpoint.diagnostics);
+        diagnostics.extend(
+            since
+                .into_iter()
+                .filter(|diagnostic| diagnostic.code_str() != Some(code)),
+        );
+    }
+
     pub fn has_errors_since(&self, checkpoint: &DiagnosticCheckpoint) -> bool {
         self.diagnostics.borrow()[checkpoint.diagnostics..]
             .iter()

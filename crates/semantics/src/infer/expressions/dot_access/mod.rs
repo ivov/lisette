@@ -259,6 +259,21 @@ impl<'a> InferCtx<'a> {
             return args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved);
         }
 
+        if let Some((path, embedded_ty)) =
+            promotion::unpromoted_method_path(self.store, &args.deref_ty, member)
+            && self.receiver_accepts(&embedded_ty, member, span)
+        {
+            let reported = self.sink.report(diagnostics::infer::method_not_promoted(
+                &args.deref_ty,
+                member,
+                &embedded_ty,
+                &path.join("."),
+                span,
+            ));
+            self.unify(args.expected_ty, &Type::error(reported), &span);
+            return args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved);
+        }
+
         let display_ty = args.expression_ty;
         if let TypeKind::Tuple(elements) = display_ty.kind()
             && display_ty.is_value_and_bool()
@@ -464,6 +479,21 @@ impl<'a> InferCtx<'a> {
         } else {
             None
         }
+    }
+
+    fn receiver_accepts(&mut self, ty: &Type, member: &str, span: Span) -> bool {
+        let Some(method) = self.store.get_method_for_type(ty, member) else {
+            return false;
+        };
+        self.with_rollback(|this| {
+            let (method_ty, _) = this.instantiate(&method.ty);
+            let TypeKind::Function(function) = method_ty.kind() else {
+                return false;
+            };
+            function.params.first().is_some_and(|receiver| {
+                this.try_unify(&receiver.ty.strip_refs(), ty, &span).is_ok()
+            })
+        })
     }
 
     fn has_member(&mut self, ty: &Type, member: &str) -> bool {

@@ -1,5 +1,4 @@
 use crate::_harness::infer::checker_errors;
-use crate::_harness::infer::has_code;
 use crate::assert_infer_error_snapshot;
 use crate::spec::infer::*;
 
@@ -1690,10 +1689,34 @@ fn main() {
 }
 
 #[test]
-fn try_in_constant_initializer_is_outside_a_function() {
-    let errors = checker_errors("const C: int = Some(1)?\n\nfn main() {}\n", &[]);
-    assert!(
-        has_code(&errors, "infer.try_outside_function"),
-        "{errors:?}"
-    );
+fn try_in_constant_initializer_reports_only_the_constant_error() {
+    for source in [
+        "const C: int = Some(1)?\n\nfn main() {}\n",
+        "fn f() -> Option<int> {\n  const C: int = Some(1)?\n  Some(C)\n}\n\nfn main() {\n  let _ = f()\n}\n",
+    ] {
+        let errors = checker_errors(source, &[]);
+        let codes: Vec<_> = errors
+            .iter()
+            .filter(|error| error.is_error())
+            .filter_map(|error| error.code_str())
+            .collect();
+        assert_eq!(
+            codes,
+            ["infer.const_requires_simple_expression"],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn try_in_function_with_unknown_return_type_reports_only_the_unknown_type() {
+    let source =
+        "fn f() -> Missing {\n  let x = Some(1)?\n  x\n}\n\nfn main() {\n  let _ = f()\n}\n";
+    let errors = checker_errors(source, &[]);
+    let codes: Vec<_> = errors
+        .iter()
+        .filter(|error| error.is_error())
+        .filter_map(|error| error.code_str())
+        .collect();
+    assert_eq!(codes, ["resolve.type_not_found"]);
 }

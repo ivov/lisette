@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Method not promoted
+    ╭─[test.lis:12:11]
+ 11 │ fn test() {
+ 12 │   let _ = make().first()
+    ·           ──────┬─────
+    ·                 ╰── not promoted from embedded `Inner.Pair`
+ 13 │ }
+    ╰────
+  help: Go cannot promote `first` of `Pair<int, string>` to `Outer`. Call it through the embedded field `Inner.Pair` · code: [infer.method_not_promoted]

@@ -1529,7 +1529,7 @@ fn main() {
   for todo in todos { finish(&todo) }
 }"#,
     )
-    .assert_infer_code_once("needs_writable")
+    .assert_infer_code_once("immutable")
     .assert_error_contains("for mut todo");
 }
 
@@ -2864,7 +2864,7 @@ fn main() {
   let _ = fmt.Sscan("42", &x)
 }"#,
     )
-    .assert_infer_code_once("needs_writable");
+    .assert_infer_code_once("immutable");
 }
 
 #[test]
@@ -2923,7 +2923,7 @@ fn read(codec: rpc.ClientCodec) {
   let _ = codec.ReadResponseBody(&reply)
 }"#,
     )
-    .assert_infer_code_once("needs_writable");
+    .assert_infer_code_once("immutable");
 }
 
 #[test]
