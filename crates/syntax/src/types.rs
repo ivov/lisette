@@ -1046,7 +1046,7 @@ impl Type {
 
     /// Whether a type parameter appears anywhere in this type.
     pub fn contains_type_parameter(&self) -> bool {
-        matches!(self.kind(), TypeKind::Parameter(_))
+        self.is_type_parameter()
             || self
                 .children()
                 .into_iter()
@@ -1775,6 +1775,22 @@ impl Type {
         matches!(self.kind(), TypeKind::Tuple(_))
     }
 
+    pub fn is_function(&self) -> bool {
+        matches!(self.kind(), TypeKind::Function(_))
+    }
+
+    pub fn is_nominal(&self) -> bool {
+        matches!(self.kind(), TypeKind::Nominal { .. })
+    }
+
+    pub fn is_type_parameter(&self) -> bool {
+        matches!(self.kind(), TypeKind::Parameter(_))
+    }
+
+    pub fn is_array(&self) -> bool {
+        matches!(self.kind(), TypeKind::Array { .. })
+    }
+
     pub fn tuple_elements(&self) -> Option<&[Type]> {
         match self.kind() {
             TypeKind::Tuple(elements) => Some(elements),
@@ -2171,7 +2187,7 @@ where
 
 /// Return the field type of a newtype occurrence, demoted when the occurrence
 /// is read-only.
-pub fn underlying_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
+pub fn newtype_underlying<'d, F>(ty: &Type, lookup: F) -> Option<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
@@ -2184,7 +2200,7 @@ where
 /// Follow newtype fields to their canonical representation. The cycle guard
 /// also makes this safe for recovery types built from invalid recursive
 /// declarations.
-pub fn peel_underlying<'d, F>(ty: &Type, lookup: F) -> Type
+pub fn underlying_type<'d, F>(ty: &Type, lookup: F) -> Type
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
@@ -2238,11 +2254,10 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     let resolved = ty.without_spelling();
-    if matches!(resolved.kind(), TypeKind::Function(_)) {
+    if resolved.is_function() {
         return Some(resolved);
     }
-    underlying_type(&resolved, &lookup)
-        .filter(|underlying| matches!(underlying.kind(), TypeKind::Function(_)))
+    newtype_underlying(&resolved, &lookup).filter(|underlying| underlying.is_function())
 }
 
 pub fn contains_unknown(ty: &Type) -> bool {
@@ -2309,14 +2324,14 @@ pub fn underlying_simple_kind<'d, F>(ty: &Type, lookup: F) -> Option<SimpleKind>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    peel_underlying(ty, lookup).as_simple()
+    underlying_type(ty, lookup).as_simple()
 }
 
 pub fn underlying_numeric_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let underlying = peel_underlying(ty, lookup);
+    let underlying = underlying_type(ty, lookup);
     underlying.is_numeric().then_some(underlying)
 }
 
@@ -2325,9 +2340,8 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     underlying_numeric_type(ty, &lookup).or_else(|| {
-        (matches!(ty.kind(), TypeKind::Nominal { .. })
-            && underlying_simple_kind(ty, &lookup) == Some(SimpleKind::Uintptr))
-        .then_some(Type::simple(SimpleKind::Uintptr))
+        (ty.is_nominal() && underlying_simple_kind(ty, &lookup) == Some(SimpleKind::Uintptr))
+            .then_some(Type::simple(SimpleKind::Uintptr))
     })
 }
 
@@ -2349,8 +2363,8 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     let ty = ty.without_spelling();
-    matches!(ty.kind(), TypeKind::Nominal { .. })
-        && underlying_type(&ty, &lookup).is_some()
+    ty.is_nominal()
+        && newtype_underlying(&ty, &lookup).is_some()
         && underlying_numeric_type(&ty, lookup).is_some()
 }
 
@@ -2358,7 +2372,7 @@ pub fn has_byte_or_rune_slice_underlying<'d, F>(ty: &Type, lookup: F) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let peeled = peel_underlying(ty, &lookup);
+    let peeled = underlying_type(ty, &lookup);
     let Some((CompoundKind::Slice, [element])) = peeled.as_compound() else {
         return false;
     };
@@ -2385,7 +2399,7 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     let Some(kind) = underlying_simple_kind(ty, lookup) else {
-        return matches!(ty.kind(), TypeKind::Parameter(_));
+        return ty.is_type_parameter();
     };
     matches!(
         kind,
@@ -2416,7 +2430,7 @@ pub enum GoNilForm {
 }
 
 pub fn go_nil_form<'a>(ty: &Type, lookup: impl Fn(&str) -> Option<&'a Definition>) -> GoNilForm {
-    let core = peel_underlying(ty, &lookup);
+    let core = underlying_type(ty, &lookup);
     if let TypeKind::Nominal { id, .. } = core.kind() {
         return if matches!(lookup(id.as_str()), Some(d) if matches!(d.body, DefinitionBody::Interface { .. }))
         {
@@ -2426,7 +2440,7 @@ pub fn go_nil_form<'a>(ty: &Type, lookup: impl Fn(&str) -> Option<&'a Definition
         };
     }
     let pointer = core.is_ref()
-        || matches!(core.kind(), TypeKind::Function(_))
+        || core.is_function()
         || core.is_map()
         || core.is_channel()
         || core.is_native(CompoundKind::Sender)

@@ -13,7 +13,7 @@ use crate::lex::{rune_codepoint, string_bytes};
 use crate::program::{
     Definition, DotAccessResolution, is_go_import, resolved_definition_name, strip_prelude_prefix,
 };
-use crate::types::{self, SimpleKind, Type, TypeKind};
+use crate::types::{self, SimpleKind, Type};
 
 pub const MAX_CONSTANT_SHIFT: u32 = 1074;
 
@@ -82,7 +82,7 @@ pub trait ConstantSource {
 
     fn array_length(&self, ty: &Type) -> Option<u64> {
         let lookup = |id: &str| self.definition(id);
-        types::peel_underlying(&ty.receiver_shape(), lookup).array_len()
+        types::underlying_type(&ty.receiver_shape(), lookup).array_len()
     }
 
     fn is_newtype(&self, qualified_name: &str) -> bool {
@@ -247,7 +247,7 @@ fn typed_as(kind: SimpleKind) -> impl Fn(Value) -> Constant {
 fn named(name: &str, ty: &Type, source: &dyn ConstantSource) -> Option<Constant> {
     let value = source.named_constant(name)?;
     let typed = if is_go_import(name) {
-        matches!(ty.kind(), TypeKind::Nominal { .. }) || converts_go_constant(&value, ty)
+        ty.is_nominal() || converts_go_constant(&value, ty)
     } else {
         true
     };

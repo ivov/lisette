@@ -37,7 +37,7 @@ use syntax::program::GoOptionRepresentation;
 use syntax::program::NativeTypeKind;
 use syntax::program::ReceiverCoercion;
 use syntax::program::SlotOrigin;
-use syntax::types::{Type, TypeKind};
+use syntax::types::Type;
 
 #[derive(Clone, Copy)]
 pub(in crate::lowering) struct LetSpec<'a> {
@@ -908,7 +908,7 @@ fn needs_explicit_type_declaration(
     }
     if facts.is_go_named_function_type(binding_ty) {
         let value_ty = value.get_type();
-        if matches!(value_ty.kind(), TypeKind::Function(_)) {
+        if value_ty.is_function() {
             return true;
         }
     }

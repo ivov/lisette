@@ -118,8 +118,7 @@ impl InferCtx<'_> {
         };
 
         let unified = self.unify(expected_ty, &ty, &span);
-        if !matches!(resolved.kind(), TypeKind::Array { .. }) && new_elements.is_empty() && unified
-        {
+        if !resolved.is_array() && new_elements.is_empty() && unified {
             let package_id = self.cursor.package_id().to_string();
             self.facts
                 .add_empty_slice_literal_obligation(EmptySliceLiteralObligation {
@@ -175,7 +174,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn infer_unit(&mut self, ty: Type, span: Span, expected_ty: &Type) -> Expression {
-        if matches!(ty.kind(), TypeKind::Error(_)) {
+        if ty.is_error() {
             self.unify(expected_ty, &ty, &span);
             return Expression::Unit {
                 id: self.fresh_expression_id(),

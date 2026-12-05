@@ -257,7 +257,7 @@ impl InferCtx<'_> {
             } else {
                 base.borrow_error
             },
-            assignment_error: if matches!(owner_ty.kind(), TypeKind::Array { .. }) {
+            assignment_error: if owner_ty.is_array() {
                 base.borrow_error.or(base.assignment_error)
             } else {
                 None

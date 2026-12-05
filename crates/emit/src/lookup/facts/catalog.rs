@@ -160,7 +160,7 @@ impl GoAbiCatalog {
             return;
         };
 
-        if matches!(definition.ty.body.kind(), TypeKind::Function(_)) {
+        if definition.ty.body.is_function() {
             return;
         }
         self.variables.insert(

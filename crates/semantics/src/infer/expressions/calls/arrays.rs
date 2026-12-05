@@ -132,7 +132,7 @@ impl InferCtx<'_> {
                 if let Err(no_zero) = self.has_zero(&array_ty, &from_package, MapZero::Built) {
                     self.sink.push(diagnostics::infer::array_new_no_zero(
                         &no_zero.leaf_ty.stringify(),
-                        matches!(no_zero.leaf_ty.kind(), TypeKind::Parameter(_)),
+                        no_zero.leaf_ty.is_type_parameter(),
                         span,
                     ));
                 }

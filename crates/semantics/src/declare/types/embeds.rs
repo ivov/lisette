@@ -6,7 +6,7 @@ use syntax::program::{Definition, DefinitionBody, Visibility, is_go_import};
 use syntax::types::{Type, TypeKind};
 
 fn is_embeddable_nominal(ty: &Type) -> bool {
-    matches!(ty.kind(), TypeKind::Nominal { .. }) && !ty.is_option()
+    ty.is_nominal() && !ty.is_option()
 }
 
 fn is_imported_nominal(ty: &Type) -> bool {
@@ -98,7 +98,7 @@ fn has_selector_surface(store: &Store, ty: &Type) -> bool {
 
 fn is_pointer_backed_newtype(store: &Store, ty: &Type) -> bool {
     store
-        .underlying_type(ty)
+        .newtype_underlying(ty)
         .is_some_and(|underlying| underlying.is_ref())
 }
 

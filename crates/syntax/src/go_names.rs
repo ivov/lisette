@@ -9,7 +9,7 @@ use crate::ast::StructFieldDefinition;
 use crate::ast::{EnumVariant, VariantFields};
 use crate::attributes;
 use crate::program::{Methods, is_go_import, is_prelude_symbol};
-use crate::types::{Type, TypeKind, TypeScheme};
+use crate::types::{Type, TypeScheme};
 
 /// Go reserved keywords that cannot be used as identifiers.
 /// See: https://go.dev/ref/spec#Keywords
@@ -468,7 +468,7 @@ fn contested_slots(variants: &[EnumVariant], slots: &[Vec<String>]) -> FxHashSet
 
     for (variant, names) in variants.iter().zip(slots) {
         for (field, name) in variant.fields.iter().zip(names) {
-            if matches!(field.ty.kind(), TypeKind::Error(_)) {
+            if field.ty.is_error() {
                 continue;
             }
             match claimed.get(name.as_str()) {

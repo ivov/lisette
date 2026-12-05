@@ -26,7 +26,7 @@ pub(crate) fn relation(store: &Store, source: &Type, slot: &Type) -> Relation {
         return Relation::Newtype;
     }
     if is_newtype_over(store, source, slot) {
-        return if matches!(slot.kind(), TypeKind::Tuple(_)) {
+        return if slot.is_tuple() {
             Relation::Newtype
         } else {
             Relation::Assignable
@@ -71,7 +71,7 @@ pub(crate) fn relation(store: &Store, source: &Type, slot: &Type) -> Relation {
 fn is_newtype_over(store: &Store, newtype: &Type, inner: &Type) -> bool {
     matches!(newtype.kind(), TypeKind::Nominal { id, .. } if store.is_newtype(id))
         && store
-            .underlying_type(newtype)
+            .newtype_underlying(newtype)
             .is_some_and(|underlying| identical(store, &underlying, inner))
 }
 

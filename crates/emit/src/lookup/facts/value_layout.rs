@@ -5,7 +5,7 @@ use crate::target::types::return_abi::{
 };
 use std::slice;
 use syntax::program::{GoOptionRepresentation, SlotOrigin};
-use syntax::types::{Type, TypeKind};
+use syntax::types::Type;
 
 #[derive(Debug, Clone)]
 pub(crate) struct FunctionLayout {
@@ -473,9 +473,7 @@ impl ValueLayout {
                 underlying,
                 go_alias: false,
             } if matches!(underlying.underlying(), Self::Function { .. }) => Some(named_type),
-            Self::Function { function_type, .. }
-                if matches!(function_type.kind(), TypeKind::Nominal { .. }) =>
-            {
+            Self::Function { function_type, .. } if function_type.is_nominal() => {
                 Some(function_type)
             }
             Self::Plain(_)

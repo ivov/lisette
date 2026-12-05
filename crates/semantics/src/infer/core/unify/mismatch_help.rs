@@ -97,7 +97,7 @@ fn slice_to_array_help_applies(expected: &Type, actual: &Type) -> bool {
 }
 
 fn fill_parameters_from_actual(expected: &Type, actual: &Type) -> Type {
-    if let TypeKind::Parameter(_) = expected.kind() {
+    if expected.is_type_parameter() {
         return actual.clone();
     }
     expected.carry_spelling(filled_structure(expected, actual), Type::clone)
@@ -714,9 +714,7 @@ impl InferCtx<'_> {
     }
 
     fn widens_into_interface(&self, ty: &Type) -> bool {
-        !matches!(ty.kind(), TypeKind::Parameter(_))
-            && !self.store.is_interface(ty)
-            && !ty.is_unknown()
+        !ty.is_type_parameter() && !self.store.is_interface(ty) && !ty.is_unknown()
     }
 
     fn closure_adapter(&self, expected: &Type, actual: &Type) -> Option<ClosureAdapter> {

@@ -42,7 +42,7 @@ impl Declarer<'_> {
         }
         let body = &definition.ty.body;
 
-        let is_function = matches!(body.kind(), TypeKind::Function(_));
+        let is_function = body.is_function();
         let enum_id = match body.kind() {
             TypeKind::Function(f) => f.return_type.get_qualified_id(),
             _ => body.get_qualified_id(),

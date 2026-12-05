@@ -285,7 +285,7 @@ impl Planner<'_> {
         let needs_deref = receiver_ty.is_ref()
             && receiver_ty
                 .inner()
-                .is_some_and(|inner| matches!(inner.kind(), TypeKind::Parameter(_)));
+                .is_some_and(|inner| inner.is_type_parameter());
         operand.map_expression(|setup, base| {
             if needs_deref {
                 return GoExpression::dereference(base);
@@ -483,7 +483,7 @@ impl PlannerQueries<'_, '_> {
         expression_ty: &Type,
         base: &GoExpression,
     ) -> Option<GoExpression> {
-        let field_ty = self.facts.newtype_underlying(expression_ty)?;
+        let field_ty = self.facts.newtype_field_type(expression_ty)?;
         let go_type = self.go_type(&field_ty);
         let operand = if expression_ty.is_ref() {
             GoExpression::dereference(base.clone())

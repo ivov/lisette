@@ -59,7 +59,7 @@ pub(crate) fn definition_to_completion_kind(definition: &Definition) -> Completi
         DefinitionBody::Interface { .. } => CompletionItemKind::INTERFACE,
         DefinitionBody::TypeAlias { .. } => CompletionItemKind::TYPE_PARAMETER,
         DefinitionBody::Value { .. } => {
-            if matches!(definition.ty.body.kind(), TypeKind::Function(_)) {
+            if definition.ty.body.is_function() {
                 CompletionItemKind::FUNCTION
             } else {
                 CompletionItemKind::CONSTANT
@@ -447,7 +447,7 @@ fn alias_target(type_id: &str, snapshot: &AnalysisSnapshot) -> Option<String> {
         return None;
     }
     let target = def.ty.body.without_spelling();
-    if matches!(target.kind(), TypeKind::Array { .. }) {
+    if target.is_array() {
         return None;
     }
     let target = method_lookup_key(&target)?.to_string();

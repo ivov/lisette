@@ -124,9 +124,7 @@ impl InferCtx<'_> {
             self.facts
                 .add_overused_reference(span, operand.get_var_name());
             ReferenceKind::Collapsed
-        } else if matches!(resolved_inner.kind(), TypeKind::Nominal { .. })
-            && store.is_interface(&resolved_inner)
-        {
+        } else if resolved_inner.is_nominal() && store.is_interface(&resolved_inner) {
             let reported = self.sink.report(diagnostics::infer::ref_of_interface_value(
                 &resolved_inner,
                 span,

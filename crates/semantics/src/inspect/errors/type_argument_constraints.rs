@@ -117,7 +117,7 @@ fn check_reference(
         }
         sink.push(diagnostics::infer::type_outside_constraint(
             &argument.without_permissions().to_string(),
-            matches!(argument.clone().into_kind(), TypeKind::Parameter(_)),
+            argument.is_type_parameter(),
             &constraint.parameter,
             &callee_path,
             &constraint.display_terms(),
@@ -166,7 +166,7 @@ fn satisfies(
 
 fn includes(store: &Store, term: &GoTypeTerm, argument: &Type) -> bool {
     let argument = if term.tilde {
-        store.peel_underlying(argument)
+        store.underlying_type(argument)
     } else {
         argument.clone()
     };

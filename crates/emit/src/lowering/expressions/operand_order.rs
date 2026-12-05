@@ -20,7 +20,7 @@ use crate::target::names::go_name::{GeneratedPackage, MemberSpelling};
 use crate::target::types::go_type::GoType;
 use syntax::ast::{Expression, UnaryOperator};
 use syntax::program::SlotOrigin;
-use syntax::types::{Type, TypeKind};
+use syntax::types::Type;
 
 #[derive(Clone)]
 pub(in crate::lowering) struct VariadicCombine {
@@ -171,7 +171,7 @@ fn setup_effects(setup: &[Statement]) -> Effects {
 }
 
 pub(in crate::lowering) fn takes_prelude_callback(declared_param: Option<&Type>) -> bool {
-    declared_param.is_some_and(|p| matches!(p.kind(), TypeKind::Function(_)))
+    declared_param.is_some_and(|p| p.is_function())
 }
 
 fn prelude_arg_context<'a>(

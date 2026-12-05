@@ -484,7 +484,7 @@ fn nominal_entry(
     reached_by_multiple_paths: bool,
 ) -> Option<Entry> {
     let resolved = target.strip_refs();
-    if !matches!(resolved.kind(), TypeKind::Nominal { .. }) {
+    if !resolved.is_nominal() {
         return None;
     }
     Some(Entry {

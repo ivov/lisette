@@ -169,8 +169,8 @@ impl<'a> EmitFacts<'a> {
         generics.iter().position(|generic| generic.name == *name)
     }
 
-    pub(crate) fn immediate_underlying(&self, ty: &Type) -> Option<Type> {
-        types::underlying_type(ty, self.type_query_lookup())
+    pub(crate) fn newtype_underlying(&self, ty: &Type) -> Option<Type> {
+        types::newtype_underlying(ty, self.type_query_lookup())
     }
 
     pub(crate) fn underlying_simple_kind(&self, ty: &Type) -> Option<SimpleKind> {
@@ -197,7 +197,7 @@ impl<'a> EmitFacts<'a> {
         if !go_import && matches!(self.definition(id).body, DefinitionBody::Enum { .. }) {
             return NominalZero::LisetteEnum;
         }
-        if let Some(underlying) = self.newtype_underlying(ty) {
+        if let Some(underlying) = self.newtype_field_type(ty) {
             return NominalZero::Newtype(underlying);
         }
         if go_import {
@@ -206,7 +206,7 @@ impl<'a> EmitFacts<'a> {
         if let Some(fields) = self.struct_fields(ty) {
             return NominalZero::Struct(fields);
         }
-        match self.immediate_underlying(ty) {
+        match self.newtype_underlying(ty) {
             Some(underlying) => NominalZero::Underlying(underlying),
             None => NominalZero::Opaque,
         }
@@ -239,7 +239,7 @@ impl<'a> EmitFacts<'a> {
                 NominalZero::GoImported => match self.struct_fields(ty) {
                     Some(fields) => self.fields_keep_go_zero(&fields),
                     None => self
-                        .immediate_underlying(ty)
+                        .newtype_underlying(ty)
                         .is_some_and(|underlying| self.go_zero_is_lisette_zero(&underlying)),
                 },
                 NominalZero::Opaque => false,
@@ -316,7 +316,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn is_reference_underneath(&self, ty: &Type) -> bool {
-        self.peel_underlying(ty).is_ref()
+        self.underlying_type(ty).is_ref()
     }
 
     pub(crate) fn is_interface(&self, ty: &Type) -> bool {
@@ -331,8 +331,8 @@ impl<'a> EmitFacts<'a> {
         types::go_nil_form(ty, self.type_query_lookup())
     }
 
-    pub(in crate::lookup::facts) fn peel_underlying(&self, ty: &Type) -> Type {
-        types::peel_underlying(ty, self.type_query_lookup())
+    pub(in crate::lookup::facts) fn underlying_type(&self, ty: &Type) -> Type {
+        types::underlying_type(ty, self.type_query_lookup())
     }
 
     pub(crate) fn partial_ok_is_nilable(&self, ty: &Type) -> bool {
@@ -622,7 +622,7 @@ pub(crate) enum NominalZero {
 }
 
 pub(crate) fn prelude_container_arguments(ty: &Type) -> Option<Vec<Type>> {
-    if !matches!(ty.kind(), TypeKind::Nominal { .. }) || !is_prelude_container_type(ty) {
+    if !ty.is_nominal() || !is_prelude_container_type(ty) {
         return None;
     }
     ty.get_type_params().map(<[Type]>::to_vec)

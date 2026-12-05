@@ -119,7 +119,7 @@ impl InferCtx<'_> {
         {
             Ok(ty)
         } else if let Some(value_ty) = self.lookup_type(store, identifier) {
-            if matches!((self.instantiate(&value_ty).0).kind(), TypeKind::Error(_)) {
+            if self.instantiate(&value_ty).0.is_error() {
                 return Err(Box::new(self.reject_pattern(span)));
             }
             self.resolve_pattern_constructor(identifier, expected_ty, is_bare_name)
@@ -279,7 +279,7 @@ impl InferCtx<'_> {
         kind: BindingKind,
     ) -> Option<diagnostics::LisetteDiagnostic> {
         let expected_ty = expected_ty?;
-        let resolved = self.peel_to_enum(&expected_ty.resolve_in(&self.env))?;
+        let resolved = self.resolved_enum(&expected_ty.resolve_in(&self.env))?;
         let TypeKind::Nominal { id, .. } = resolved.kind() else {
             return None;
         };
@@ -338,7 +338,7 @@ impl InferCtx<'_> {
             (None, TypeKind::Nominal { id, .. }) => id,
             (None, _) => return None,
         };
-        let enum_ty = self.peel_to_enum(&resolved)?;
+        let enum_ty = self.resolved_enum(&resolved)?;
         let TypeKind::Nominal { id: enum_id, .. } = enum_ty.kind() else {
             return None;
         };
@@ -386,7 +386,7 @@ impl InferCtx<'_> {
         Some((ty, variant_name.to_string()))
     }
 
-    fn peel_to_enum(&self, ty: &Type) -> Option<Type> {
+    fn resolved_enum(&self, ty: &Type) -> Option<Type> {
         let store = self.store;
         let resolved = ty.resolve_in(&self.env);
         match resolved.kind() {
@@ -406,7 +406,7 @@ impl InferCtx<'_> {
         if identifier.contains('.') || !identifier.chars().next().is_some_and(char::is_uppercase) {
             return None;
         }
-        let resolved = self.peel_to_enum(expected_ty)?;
+        let resolved = self.resolved_enum(expected_ty)?;
         let TypeKind::Nominal { id, .. } = resolved.kind() else {
             return None;
         };

@@ -246,7 +246,7 @@ impl InferCtx<'_> {
             return true;
         }
         let value = value.resolve_in(&self.env);
-        if value.is_error() || matches!(value.kind(), TypeKind::Never) {
+        if value.is_error() || value.is_never() {
             return true;
         }
         let pairwise = |declared: &[Type], value: &[Type]| {

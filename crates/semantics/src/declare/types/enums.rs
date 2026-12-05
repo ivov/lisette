@@ -217,10 +217,7 @@ impl Declarer<'_> {
                 };
 
                 let ty_a_resolved = previous.field_type.resolve_in(&self.env);
-                if matches!(ty_a_resolved.kind(), TypeKind::Error(_))
-                    || matches!(resolved.kind(), TypeKind::Error(_))
-                    || ty_a_resolved == resolved
-                {
+                if ty_a_resolved.is_error() || resolved.is_error() || ty_a_resolved == resolved {
                     continue;
                 }
 

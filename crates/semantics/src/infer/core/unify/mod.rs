@@ -49,10 +49,10 @@ impl InferCtx<'_> {
         let mut open = Vec::new();
         ty.resolve_in(&self.env).collect_variables(&mut open);
         for id in open {
-            if let TypeKind::Var { .. } = self
+            if self
                 .env
                 .shallow_resolve(&Type::from(TypeKind::Var { id, hint: None }))
-                .into_kind()
+                .is_variable()
             {
                 self.env.bind(id, Type::error(reported));
             }
@@ -114,11 +114,7 @@ impl InferCtx<'_> {
             }
 
             (TypeKind::Var { id, .. }, _) | (_, TypeKind::Var { id, .. }) => {
-                let other = if let TypeKind::Var { .. } = r1.kind() {
-                    &r2
-                } else {
-                    &r1
-                };
+                let other = if r1.is_variable() { &r2 } else { &r1 };
                 if self.env.occurs(*id, other) {
                     return Err(UnifyError::InfiniteType);
                 }
@@ -141,8 +137,8 @@ impl InferCtx<'_> {
             }
             _ if r2_unknown.is_some() => Err(UnifyError::TypeMismatch),
 
-            _ if matches!(r2.kind(), TypeKind::Never) => Ok(()),
-            _ if matches!(r1.kind(), TypeKind::Never) => Err(UnifyError::TypeMismatch),
+            _ if r2.is_never() => Ok(()),
+            _ if r1.is_never() => Err(UnifyError::TypeMismatch),
 
             (TypeKind::Error(reported), _) => {
                 self.collapse_vars_to_error(&r2, *reported);
@@ -175,7 +171,7 @@ impl InferCtx<'_> {
 
             (Nominal { id, .. }, _)
                 if r2.is_structural_alias_body()
-                    && let Some(u) = store.underlying_type(r1) =>
+                    && let Some(u) = store.newtype_underlying(r1) =>
             {
                 if self.newtype_differs_from(id, r2) {
                     Err(UnifyError::TypeMismatch)
@@ -186,7 +182,7 @@ impl InferCtx<'_> {
 
             (_, Nominal { id, .. })
                 if r1.is_structural_alias_body()
-                    && let Some(u) = store.underlying_type(r2) =>
+                    && let Some(u) = store.newtype_underlying(r2) =>
             {
                 if self.newtype_differs_from(id, r1) {
                     Err(UnifyError::TypeMismatch)
@@ -258,14 +254,14 @@ impl InferCtx<'_> {
             ) => self.try_satisfy_interface(r2, r1, span),
 
             (Nominal { id, .. }, Function(_))
-                if let Some(u) = store.underlying_type(r1)
+                if let Some(u) = store.newtype_underlying(r1)
                     && !self.newtype_differs_from(id, r2) =>
             {
                 self.try_unify(&u, r2, span)
             }
 
             (Function(_), Nominal { id, .. })
-                if let Some(u) = store.underlying_type(r2)
+                if let Some(u) = store.newtype_underlying(r2)
                     && !self.newtype_differs_from(id, r1) =>
             {
                 self.try_unify(r1, &u, span)
@@ -382,14 +378,14 @@ impl InferCtx<'_> {
         if symbol1 != symbol2 {
             if store.get_interface(symbol2).is_none()
                 && !store.is_newtype(symbol1.as_str())
-                && let Some(underlying) = store.underlying_type(expected_ty)
+                && let Some(underlying) = store.newtype_underlying(expected_ty)
                 && self.try_unify(&underlying, actual_ty, span).is_ok()
             {
                 return Ok(());
             }
             if store.get_interface(symbol1).is_none()
                 && !store.is_newtype(symbol2.as_str())
-                && let Some(underlying) = store.underlying_type(actual_ty)
+                && let Some(underlying) = store.newtype_underlying(actual_ty)
                 && self.try_unify(expected_ty, &underlying, span).is_ok()
             {
                 return Ok(());

@@ -1,5 +1,5 @@
 use syntax::ast::Expression;
-use syntax::types::{Type, TypeKind};
+use syntax::types::Type;
 
 use crate::target::ir::values::CaptureBoundary;
 use crate::target::names::go_name::MemberSpelling;
@@ -25,9 +25,9 @@ impl Default for FunctionValueAbiTarget {
 }
 
 fn result_is_type_parameter(declared: &Type) -> bool {
-    declared.as_function_type().is_some_and(|function| {
-        matches!(function.return_type.as_ref().kind(), TypeKind::Parameter(_))
-    })
+    declared
+        .as_function_type()
+        .is_some_and(|function| function.return_type.is_type_parameter())
 }
 
 #[derive(Clone, Copy, Debug, Default)]

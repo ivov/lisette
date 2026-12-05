@@ -114,7 +114,7 @@ impl InferCtx<'_> {
             BitwiseNot => {
                 let resolved = operand_expected_ty.resolve_in(&self.env);
                 if resolved.is_error()
-                    || matches!(resolved.kind(), TypeKind::Var { .. })
+                    || resolved.is_variable()
                     || is_integer_type(&resolved, &self.env, self.store)
                 {
                     operand_expected_ty.clone()

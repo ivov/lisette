@@ -51,7 +51,7 @@ impl InferCtx<'_> {
         ) {
             return true;
         }
-        if matches!(resolved_ty.kind(), TypeKind::Parameter(_)) {
+        if resolved_ty.is_type_parameter() {
             self.sink
                 .push(diagnostics::infer::not_orderable(&resolved_ty, *span));
             return false;

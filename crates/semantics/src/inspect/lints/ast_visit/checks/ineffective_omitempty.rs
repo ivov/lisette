@@ -188,7 +188,7 @@ fn never_empty_type(
     if omitzero != Some(false) && ty.is_option() {
         return None;
     }
-    match state.store.peel_underlying(ty).into_kind() {
+    match state.store.underlying_type(ty).into_kind() {
         TypeKind::Array { length, .. } if length > 0 => Some(NeverEmptyType::Array),
         TypeKind::Tuple(_) => Some(NeverEmptyType::Tuple),
         TypeKind::Simple(SimpleKind::Unit) | TypeKind::Never => Some(NeverEmptyType::Struct),

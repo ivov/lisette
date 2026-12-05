@@ -22,9 +22,7 @@ impl InferCtx<'_> {
     pub(super) fn as_instance_method(&mut self, arguments: &DotAccess) -> Option<Expression> {
         let store = self.store;
 
-        let (selected, is_exported, resolved_definition) = if let TypeKind::Array { .. } =
-            arguments.deref_ty.kind()
-        {
+        let (selected, is_exported, resolved_definition) = if arguments.deref_ty.is_array() {
             let selected =
                 self.method_of_type(store, &arguments.deref_ty, arguments.member_name)?;
             let resolved_definition =
@@ -62,7 +60,7 @@ impl InferCtx<'_> {
 
         let (mut method_ty, instantiation) = self.instantiate_selected_method(&selected);
 
-        if !matches!(method_ty.kind(), TypeKind::Function(_)) {
+        if !method_ty.is_function() {
             return None;
         }
 
@@ -229,7 +227,7 @@ impl InferCtx<'_> {
             let declaring = method_key.owner.as_str();
             self.record_method_use(method_key, args.span);
 
-            if matches!(deref_ty.kind(), TypeKind::Nominal { .. })
+            if deref_ty.is_nominal()
                 && self.is_other_lisette_package_type(declaring)
                 && store
                     .get_method(declaring, args.member_name)
@@ -279,7 +277,7 @@ impl InferCtx<'_> {
         method_name: &str,
     ) -> Option<MethodName> {
         let store = self.store;
-        if let TypeKind::Parameter(_) = receiver_type.kind() {
+        if receiver_type.is_type_parameter() {
             let bound = self
                 .method_of_type(store, receiver_type, method_name)?
                 .bound?;
@@ -480,7 +478,7 @@ impl InferCtx<'_> {
         {
             return None;
         }
-        if matches!(owner_ty.kind(), TypeKind::Array { .. }) {
+        if owner_ty.is_array() {
             return None;
         }
         let id = method_lookup_key(&owner_ty)?;

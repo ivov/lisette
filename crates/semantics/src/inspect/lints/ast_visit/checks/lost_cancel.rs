@@ -54,7 +54,7 @@ fn contains_cancel_func(ty: &Type, state: &FileVisitState<'_>) -> bool {
         || matches!(ty.kind(), TypeKind::Tuple(elements) if elements.iter().any(|ty| contains_cancel_func(ty, state)))
         || state
             .store
-            .underlying_type(ty)
+            .newtype_underlying(ty)
             .is_some_and(|underlying| contains_cancel_func(&underlying, state))
 }
 

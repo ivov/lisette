@@ -4,7 +4,7 @@ use crate::model::facts::obligations::{
 use diagnostics::LocalSink;
 use rustc_hash::FxHashSet;
 use syntax::ast::Expression;
-use syntax::types::{CompoundKind, Symbol, Type, TypeKind, TypeVarId};
+use syntax::types::{CompoundKind, Symbol, Type, TypeVarId};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::store::Store;
@@ -211,7 +211,7 @@ fn report_slice_makes_without_zero(
             sink.push(diagnostics::infer::slice_make_no_zero(
                 &no_zero.leaf_ty.stringify(),
                 no_zero.hidden_go_state(),
-                matches!(no_zero.leaf_ty.kind(), TypeKind::Parameter(_)),
+                no_zero.leaf_ty.is_type_parameter(),
                 obligation.span,
             ));
         }

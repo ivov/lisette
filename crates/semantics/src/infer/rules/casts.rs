@@ -85,8 +85,8 @@ impl InferCtx<'_> {
         if identical(store, source, target) || target.is_unknown() {
             return true;
         }
-        let source_underlying = store.peel_underlying(source);
-        let target_underlying = store.peel_underlying(target);
+        let source_underlying = store.underlying_type(source);
+        let target_underlying = store.underlying_type(target);
         identical(store, &source_underlying, &target_underlying)
             || same_struct_fields(store, &source_underlying, &target_underlying)
             || pointer_bases_match(store, source, target)
@@ -171,8 +171,8 @@ impl InferCtx<'_> {
     }
 
     fn cast_keeps_writability(&self, source: &Type, target: &Type) -> bool {
-        let source = self.store.peel_underlying(&source.resolve_in(&self.env));
-        let target = self.store.peel_underlying(&target.resolve_in(&self.env));
+        let source = self.store.underlying_type(&source.resolve_in(&self.env));
+        let target = self.store.underlying_type(&target.resolve_in(&self.env));
         match (source.kind(), target.kind()) {
             (
                 TypeKind::Compound {
@@ -269,7 +269,7 @@ fn string_conversion(store: &Store, source: &Type, target: &Type) -> bool {
 
 fn pointer_bases_match(store: &Store, source: &Type, target: &Type) -> bool {
     let base = |ty: &Type| match ty.as_compound() {
-        Some((CompoundKind::Ref, [base])) => Some(store.peel_underlying(base)),
+        Some((CompoundKind::Ref, [base])) => Some(store.underlying_type(base)),
         _ => None,
     };
     match (base(source), base(target)) {
@@ -289,7 +289,7 @@ fn slice_to_array(store: &Store, source: &Type, target: &Type) -> bool {
         _ => None,
     };
     let target_element = array_element(target).or_else(|| match target.as_compound() {
-        Some((CompoundKind::Ref, [base])) => array_element(&store.peel_underlying(base)),
+        Some((CompoundKind::Ref, [base])) => array_element(&store.underlying_type(base)),
         _ => None,
     });
     target_element.is_some_and(|target_element| identical(store, element, &target_element))

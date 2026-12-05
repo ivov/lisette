@@ -145,7 +145,7 @@ pub fn statement_as_tail(span: Span, expected: &Type) -> LisetteDiagnostic {
         .with_infer_code("statement_as_tail")
         .with_span_label(&span, "produces `()`");
 
-    if matches!(expected.kind(), TypeKind::Function(_)) {
+    if expected.is_function() {
         return diagnostic.with_help(
             "The block must produce a function, but it ends in a statement. \
              End the block with a function, or write a closure, e.g. `|| { ... }`",
@@ -1759,7 +1759,7 @@ pub fn map_read_no_zero(
                  panics on write, so this bracket read is disallowed"
             ),
         ),
-        MapReadNoZeroCause::NoZero if matches!(value_ty.kind(), TypeKind::Parameter(_)) => (
+        MapReadNoZeroCause::NoZero if value_ty.is_type_parameter() => (
             "No zero value for missing key",
             format!("`{value_ty}` is not guaranteed to have a zero value"),
             format!(
@@ -3776,7 +3776,7 @@ pub fn only_slices_indexable_by_range(ty: &Type, span: Span) -> LisetteDiagnosti
         .with_infer_code("range_index_not_slice")
         .with_span_label(&span, format!("expected `Slice`, found `{}`", ty));
 
-    if matches!(ty.kind(), TypeKind::Array { .. }) {
+    if ty.is_array() {
         diagnostic.with_help(
             "Call `.to_slice()` to copy the elements into a new slice before range indexing",
         )

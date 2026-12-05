@@ -208,10 +208,7 @@ impl<'a> InferCtx<'a> {
             self.check_container_equatable(&args.deref_ty, args.expression.get_span());
         }
         if !self.is_callee_context()
-            && matches!(
-                expression.get_type().resolve_in(&self.env).into_kind(),
-                TypeKind::Function(_)
-            )
+            && expression.get_type().resolve_in(&self.env).is_function()
             && NativeTypeKind::from_type(&args.expression_ty.receiver_shape()).is_some()
         {
             let reported = self.sink.report(diagnostics::infer::native_method_value(

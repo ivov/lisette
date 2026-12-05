@@ -326,7 +326,7 @@ impl InferCtx<'_> {
             {
                 let item_span = item.get_span();
                 let expected = self.env.resolve(last_item_expected_ty);
-                if matches!(expected.kind(), TypeKind::Var { .. }) {
+                if expected.is_variable() {
                     self.file_obligations
                         .obligations_mut()
                         .statement_tails

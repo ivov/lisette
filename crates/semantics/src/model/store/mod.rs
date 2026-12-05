@@ -355,12 +355,12 @@ impl Store {
             .collect()
     }
 
-    pub(crate) fn underlying_type(&self, ty: &Type) -> Option<Type> {
-        types::underlying_type(ty, |id| self.get_definition(id))
+    pub(crate) fn newtype_underlying(&self, ty: &Type) -> Option<Type> {
+        types::newtype_underlying(ty, |id| self.get_definition(id))
     }
 
-    pub(crate) fn peel_underlying(&self, ty: &Type) -> Type {
-        types::peel_underlying(ty, |id| self.get_definition(id))
+    pub(crate) fn underlying_type(&self, ty: &Type) -> Type {
+        types::underlying_type(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn underlying_simple_kind(&self, ty: &Type) -> Option<SimpleKind> {

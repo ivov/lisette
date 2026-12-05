@@ -63,7 +63,7 @@ struct SliceBounds<'a> {
 
 fn check_index(receiver: &Expression, index: &Expression, brackets: &Span, state: &FileVisitState) {
     let receiver_ty = &receiver.get_type();
-    let indexable = matches!(receiver_ty.kind(), TypeKind::Array { .. }) || receiver_ty.is_slice();
+    let indexable = receiver_ty.is_array() || receiver_ty.is_slice();
     if !indexable {
         return;
     }

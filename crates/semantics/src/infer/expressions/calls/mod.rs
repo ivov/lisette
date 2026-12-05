@@ -634,7 +634,7 @@ impl InferCtx<'_> {
         else {
             return None;
         };
-        if matches!(target.kind(), TypeKind::Array { .. }) {
+        if target.is_array() {
             return None;
         }
         let target_id = method_lookup_key(target)?.to_string();

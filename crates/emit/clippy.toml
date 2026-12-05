@@ -5,7 +5,7 @@ absolute-paths-max-segments = 2
 absolute-paths-allowed-crates = ["diagnostics"]
 disallowed-methods = [
   { path = "lisette_syntax::types::Type::strip_refs", reason = "reduce types through an EmitFacts query" },
-  { path = "lisette_syntax::types::peel_underlying", reason = "reduce types through an EmitFacts query" },
+  { path = "lisette_syntax::types::underlying_type", reason = "reduce types through an EmitFacts query" },
   { path = "lisette_syntax::types::Type::get_function_ret", reason = "read the signature with Type::as_function_type and expect a function where the checker gives one" },
   { path = "lisette_syntax::types::Type::get_function_params", reason = "read the signature with Type::as_function_type and expect a function where the checker gives one" },
   { path = "lisette_emit::target::ir::values::GoExpression::unreachable", reason = "build a plan that does not fall through with ValuePlan::diverging" },

@@ -60,9 +60,10 @@ fn generic_function(declared: Option<&TypeScheme>) -> Option<(&[EcoString], &Fun
 }
 
 fn callee_curries_receiver(callee: &ResolvedCallee<'_>) -> bool {
-    callee.declared_type().is_some_and(|declared| {
-        declared.is_generic() && matches!(declared.body.kind(), TypeKind::Function(_))
-    }) && callee.receiver_offset > 0
+    callee
+        .declared_type()
+        .is_some_and(|declared| declared.is_generic() && declared.body.is_function())
+        && callee.receiver_offset > 0
 }
 
 impl PlannerQueries<'_, '_> {

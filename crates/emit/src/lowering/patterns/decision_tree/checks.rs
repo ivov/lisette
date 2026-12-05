@@ -624,7 +624,7 @@ impl Planner<'_> {
         variant: &EnumVariantData,
         collector: &mut PatternInfo,
     ) {
-        let Some(underlying_ty) = self.facts.newtype_underlying(variant.ty) else {
+        let Some(underlying_ty) = self.facts.newtype_field_type(variant.ty) else {
             return;
         };
         let go_underlying = self.queries().go_type(&underlying_ty);

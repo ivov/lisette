@@ -279,7 +279,7 @@ impl InferCtx<'_> {
                 symbol_method,
             ) {
                 check.methods.push(checked);
-            } else if !matches!(resolved_receiver.kind(), TypeKind::Parameter(_)) {
+            } else if !resolved_receiver.is_type_parameter() {
                 check.push_violation(
                     interface_qualified_id,
                     requirement.parent_of.as_ref(),

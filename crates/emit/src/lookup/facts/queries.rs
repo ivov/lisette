@@ -135,7 +135,7 @@ impl<'a> EmitFacts<'a> {
         })
     }
 
-    pub(crate) fn newtype_underlying(&self, ty: &Type) -> Option<Type> {
+    pub(crate) fn newtype_field_type(&self, ty: &Type) -> Option<Type> {
         self.resolve_nominal(ty)?
             .definition
             .newtype_field()
@@ -171,7 +171,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn is_newtype_struct(&self, ty: &Type) -> bool {
-        self.newtype_underlying(ty).is_some()
+        self.newtype_field_type(ty).is_some()
     }
 
     pub(crate) fn dot_receiver_coercion(
@@ -231,8 +231,7 @@ impl<'a> EmitFacts<'a> {
         !self.is_go_named_function_type(ty)
             && !self.is_interface(ty)
             && !ty.is_unknown()
-            && !(matches!(ty.kind(), TypeKind::Nominal { .. })
-                && self.underlying_simple_kind(ty).is_some())
+            && !(ty.is_nominal() && self.underlying_simple_kind(ty).is_some())
     }
 
     pub(crate) fn dot_member_go_name(

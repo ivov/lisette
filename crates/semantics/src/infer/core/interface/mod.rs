@@ -223,10 +223,7 @@ impl InferCtx<'_> {
                     methods: checked_methods,
                 };
                 self.facts.add_selected_witnesses([witness.clone()]);
-                if !matches!(
-                    self.conformance_receiver(ty).into_kind(),
-                    TypeKind::Parameter(_)
-                ) {
+                if !self.conformance_receiver(ty).is_type_parameter() {
                     self.facts.add_conformance(witness.clone());
                 }
                 return Ok(Some(witness));

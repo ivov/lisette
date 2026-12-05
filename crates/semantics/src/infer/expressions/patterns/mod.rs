@@ -398,7 +398,7 @@ impl InferCtx<'_> {
             return None;
         }
 
-        if matches!(unwrapped_ty.kind(), TypeKind::Function(_)) {
+        if unwrapped_ty.is_function() {
             if !is_qualified {
                 return None;
             }

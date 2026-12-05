@@ -117,7 +117,7 @@ impl<'a> ComparabilityCheck<'a> {
             return (!definite_only).then_some("opaque Go handles");
         }
 
-        if matches!(ty.kind(), TypeKind::Function(_)) {
+        if ty.is_function() {
             return Some("functions");
         }
 
@@ -132,7 +132,7 @@ impl<'a> ComparabilityCheck<'a> {
             return None;
         }
 
-        if matches!(ty.kind(), TypeKind::Var { .. }) {
+        if ty.is_variable() {
             return None;
         }
 
@@ -140,7 +140,7 @@ impl<'a> ComparabilityCheck<'a> {
             return (!definite_only).then_some("interface values");
         }
 
-        if let Some(underlying) = store.underlying_type(ty) {
+        if let Some(underlying) = store.newtype_underlying(ty) {
             return self.reason(&underlying);
         }
 

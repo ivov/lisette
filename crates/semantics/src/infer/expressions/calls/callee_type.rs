@@ -293,7 +293,7 @@ impl InferCtx<'_> {
                     &callee_ty,
                     callee::names_type(self.store, callee_expression),
                     single_argument_name(args),
-                    self.store.underlying_type(&callee_ty).is_some(),
+                    self.store.newtype_underlying(&callee_ty).is_some(),
                     callee_expression.get_span(),
                 ));
 

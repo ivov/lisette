@@ -1,6 +1,6 @@
 use syntax::ast::Expression;
 use syntax::program::{is_go_import, resolved_definition_name};
-use syntax::types::{Type, TypeKind};
+use syntax::types::Type;
 
 use crate::model::store::Store;
 
@@ -20,7 +20,7 @@ pub(crate) fn type_conversion(
     callee: &Expression,
     callee_ty: &Type,
 ) -> Option<TypeConversion> {
-    if !names_type(store, callee) || !matches!(callee_ty.kind(), TypeKind::Function(_)) {
+    if !names_type(store, callee) || !callee_ty.is_function() {
         return None;
     }
     let innermost = *store.alias_chain(callee_ty).last()?;

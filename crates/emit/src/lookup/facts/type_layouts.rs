@@ -293,7 +293,7 @@ impl EmitFacts<'_> {
         declaration: &Type,
     ) -> ValueLayout {
         if ty.spelling().is_none()
-            && matches!(ty.kind(), TypeKind::Function(_))
+            && ty.is_function()
             && let Some(declaration) = self.resolve_to_function_type(declaration)
         {
             return self.value_layout_resolved(
@@ -466,7 +466,7 @@ impl EmitFacts<'_> {
     }
 
     pub(crate) fn physical_go_kind(&self, ty: &Type) -> GoTypeKind {
-        match self.peel_underlying(ty).into_kind() {
+        match self.underlying_type(ty).into_kind() {
             TypeKind::Compound {
                 kind: CompoundKind::Slice,
                 ..
@@ -483,12 +483,9 @@ impl EmitFacts<'_> {
                 kind: CompoundKind::Ref,
                 args: arguments,
                 ..
-            } if arguments.first().is_some_and(|inner| {
-                matches!(
-                    self.peel_underlying(inner).into_kind(),
-                    TypeKind::Array { .. }
-                )
-            }) =>
+            } if arguments
+                .first()
+                .is_some_and(|inner| self.underlying_type(inner).is_array()) =>
             {
                 GoTypeKind::PointerToArray
             }
@@ -739,8 +736,8 @@ impl EmitFacts<'_> {
                 physical_return,
             );
         }
-        if let Some(underlying) = self.newtype_underlying(&ty) {
-            let declared_underlying = declaration.and_then(|ty| self.newtype_underlying(ty));
+        if let Some(underlying) = self.newtype_field_type(&ty) {
+            let declared_underlying = declaration.and_then(|ty| self.newtype_field_type(ty));
             return ValueLayout::Named {
                 named_type: ty,
                 underlying: Box::new(self.value_layout_with_hint(

@@ -7,7 +7,7 @@ use BinaryOperator::*;
 use UnaryOperator::*;
 use syntax::ast::{BinaryOperator, Expression, Literal, Span, UnaryOperator};
 use syntax::constant::{self, Literals, Value};
-use syntax::types::{self, ScaledImaginary, SimpleKind, Type, TypeKind};
+use syntax::types::{self, ScaledImaginary, SimpleKind, Type};
 
 pub(crate) fn is_float_literal(expression: &Expression) -> bool {
     match expression.unwrap_parens() {
@@ -177,10 +177,8 @@ pub(super) fn operand_literal_kind(operator: BinaryOperator, operand: &Expressio
 }
 
 pub(crate) fn literal_can_adapt_to(kind: &LiteralKind, target: &Type, store: &Store) -> bool {
-    let named_backed_by = |k: SimpleKind| {
-        matches!(target.kind(), TypeKind::Nominal { .. })
-            && store.underlying_simple_kind(target) == Some(k)
-    };
+    let named_backed_by =
+        |k: SimpleKind| target.is_nominal() && store.underlying_simple_kind(target) == Some(k);
     match kind {
         LiteralKind::Integer => store.literal_adaptation_target(target).is_some(),
         LiteralKind::IntegerExpression => is_integer_adaptation_target(target, store),
