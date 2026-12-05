@@ -198,7 +198,7 @@ impl<'a> InferCtx<'a> {
                 });
         };
 
-        self.track_name_usage(store, &named.written_name, &span, identifier.len() as u32);
+        self.track_name_usage(store, &named.written_name, identifier, span);
         let qualified_name = named.struct_name;
         let struct_fields = named.fields;
 

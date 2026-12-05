@@ -2,11 +2,11 @@
 source: tests/fast_suite/ui/lint/mod.rs
 ---
   ▲ Use of deprecated API
-    ╭─[test.lis:20:11]
+    ╭─[test.lis:20:13]
  19 │   let s = Server { Logger: Logger { prefix: "[api]" }, port: 8080 }
  20 │   let _ = s.old_log()
-    ·           ────┬────
-    ·               ╰── not intended for new code
+    ·             ───┬───
+    ·                ╰── not intended for new code
  21 │ }
     ╰────
   help: Use the new method instead · code: [lint.deprecated]

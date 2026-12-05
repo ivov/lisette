@@ -371,11 +371,20 @@ impl Declarer<'_> {
             return Type::unit();
         }
 
-        if self.scopes.has_type_param(type_name) {
+        if let Some(parameter_span) = self.scopes.type_param_span(type_name) {
+            let parameter_name_span = Span::new(
+                parameter_span.file_id,
+                parameter_span.byte_offset,
+                type_name.len() as u32,
+            );
+            self.facts.add_usage(annotation_span, parameter_name_span);
             return self.convert_type_param_annotation(conversion);
         }
 
         if type_name == "Array" {
+            if let Some((qualified_name, _)) = self.resolve_type_from_prelude(store, type_name) {
+                self.track_name_usage(store, &qualified_name, type_name, annotation_span);
+            }
             if writable {
                 self.sink.push(diagnostics::infer::mut_without_effect(
                     &written_without_mut(annotation),
@@ -404,12 +413,7 @@ impl Declarer<'_> {
             )));
         }
 
-        self.track_name_usage(
-            store,
-            &qualified_name,
-            &annotation_span,
-            type_name.len() as u32,
-        );
+        self.track_name_usage(store, &qualified_name, type_name, annotation_span);
 
         if mode.position == TypePosition::Value
             && let Some(bound_name) =

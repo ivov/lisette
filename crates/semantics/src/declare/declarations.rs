@@ -59,37 +59,46 @@ impl Declarer<'_> {
         let mut entries = Vec::new();
 
         for item in items {
-            let (name, generics, syntactic_visibility, attributes): (_, _, _, &[Attribute]) =
-                match item {
-                    Expression::Enum {
-                        name,
-                        generics,
-                        visibility,
-                        attributes,
-                        ..
-                    } => (name, generics, *visibility, attributes),
-                    Expression::Struct {
-                        name,
-                        generics,
-                        visibility,
-                        attributes,
-                        ..
-                    } => (name, generics, *visibility, attributes),
-                    Expression::Interface {
-                        name,
-                        generics,
-                        visibility,
-                        ..
-                    } => (name, generics, *visibility, &[]),
-                    Expression::TypeAlias {
-                        name,
-                        generics,
-                        visibility,
-                        attributes,
-                        ..
-                    } => (name, generics, *visibility, attributes),
-                    _ => continue,
-                };
+            let (name, name_span, generics, syntactic_visibility, attributes): (
+                _,
+                _,
+                _,
+                _,
+                &[Attribute],
+            ) = match item {
+                Expression::Enum {
+                    name,
+                    name_span,
+                    generics,
+                    visibility,
+                    attributes,
+                    ..
+                } => (name, name_span, generics, *visibility, attributes),
+                Expression::Struct {
+                    name,
+                    name_span,
+                    generics,
+                    visibility,
+                    attributes,
+                    ..
+                } => (name, name_span, generics, *visibility, attributes),
+                Expression::Interface {
+                    name,
+                    name_span,
+                    generics,
+                    visibility,
+                    ..
+                } => (name, name_span, generics, *visibility, &[]),
+                Expression::TypeAlias {
+                    name,
+                    name_span,
+                    generics,
+                    visibility,
+                    attributes,
+                    ..
+                } => (name, name_span, generics, *visibility, attributes),
+                _ => continue,
+            };
 
             let qualified_name = Symbol::from_parts(package_id, name);
             let ty = canonical_type(
@@ -110,7 +119,7 @@ impl Declarer<'_> {
                 Definition {
                     visibility: item_visibility,
                     ty,
-                    name_span: None,
+                    name_span: Some(*name_span),
                     doc: None,
                     body: DefinitionBody::value(ValueKind::Runtime),
                 },

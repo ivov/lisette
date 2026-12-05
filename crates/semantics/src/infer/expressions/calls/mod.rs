@@ -148,6 +148,12 @@ impl InferCtx<'_> {
             type_args,
         } = call;
 
+        if let Some((owner, _)) = path.split_once('.') {
+            let store = self.store;
+            let qualified_owner = format!("{PRELUDE_PREFIX}{owner}");
+            self.track_name_usage(store, &qualified_owner, owner, expression.get_span());
+        }
+
         let diagnostic = match path {
             "Array.new" => {
                 return self.infer_array_new_call(&expression, args, type_args, span, expected_ty);
@@ -614,9 +620,9 @@ impl InferCtx<'_> {
                 .then_some(inferred)
         })?;
 
-        if let Some((owner_span, owner_name_len)) = owner_name_span(callee) {
+        if let Some((owner_span, owner_name)) = owner_name_span(callee) {
             let store = self.store;
-            self.track_name_usage(store, &qualified_owner, &owner_span, owner_name_len);
+            self.track_name_usage(store, &qualified_owner, owner_name, owner_span);
         }
         Some(inferred)
     }
@@ -815,16 +821,14 @@ impl InferCtx<'_> {
     }
 }
 
-fn owner_name_span(callee: &Expression) -> Option<(Span, u32)> {
+fn owner_name_span(callee: &Expression) -> Option<(Span, &str)> {
     let Expression::DotAccess { expression, .. } = callee.unwrap_parens() else {
         return None;
     };
     match expression.unwrap_parens() {
-        Expression::Identifier { value, span, .. } => Some((*span, value.len() as u32)),
+        Expression::Identifier { value, span, .. } => Some((*span, value.as_str())),
         Expression::DotAccess { member, span, .. } => {
-            let length = member.len() as u32;
-            let end = span.byte_offset + span.byte_length;
-            Some((Span::new(span.file_id, end - length, length), length))
+            Some((span.trailing(member.len() as u32), member.as_str()))
         }
         _ => None,
     }

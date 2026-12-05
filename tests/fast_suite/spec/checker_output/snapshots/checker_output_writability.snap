@@ -142,7 +142,7 @@ Usage { usage_span: @4:13+5, definition_span: @3:9+5 }
 Usage { usage_span: @7:26+3, definition_span: @prelude.d.lis }
 Usage { usage_span: @7:30+5, definition_span: @1:8+5 }
 Usage { usage_span: @8:3+5, definition_span: @7:15+5 }
-Usage { usage_span: @8:3+7, definition_span: @1:16+1 }
+Usage { usage_span: @8:9+1, definition_span: @1:16+1 }
 Usage { usage_span: @13:3+4, definition_span: @3:4+4 }
 Usage { usage_span: @13:9+5, definition_span: @12:11+5 }
 Usage { usage_span: @14:19+5, definition_span: @1:8+5 }
@@ -151,10 +151,10 @@ Usage { usage_span: @14:33+1, definition_span: @1:24+1 }
 Usage { usage_span: @15:3+10, definition_span: @7:4+10 }
 Usage { usage_span: @15:15+5, definition_span: @14:11+5 }
 Usage { usage_span: @16:3+5, definition_span: @14:11+5 }
-Usage { usage_span: @16:3+7, definition_span: @1:24+1 }
+Usage { usage_span: @16:9+1, definition_span: @1:24+1 }
 Usage { usage_span: @18:3+6, definition_span: @17:11+6 }
 Usage { usage_span: @19:20+3, definition_span: @prelude.d.lis }
-Usage { usage_span: @19:20+7, definition_span: @prelude.d.lis }
+Usage { usage_span: @19:24+3, definition_span: @prelude.d.lis }
 Usage { usage_span: @19:28+6, definition_span: @prelude.d.lis }
 Usage { usage_span: @19:36+3, definition_span: @prelude.d.lis }
 Usage { usage_span: @20:3+6, definition_span: @19:11+6 }

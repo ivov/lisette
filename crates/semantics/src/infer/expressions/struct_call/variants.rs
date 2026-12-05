@@ -120,7 +120,7 @@ impl InferCtx<'_> {
         if let TypeKind::Nominal { id, .. } = resolved_enum.kind() {
             let variant_last = unqualified_name(&variant_name);
             let qualified = id.with_segment(variant_last).to_string();
-            self.track_name_usage(store, &qualified, &span, span.byte_length);
+            self.track_name_usage(store, &qualified, &variant_name, span);
         }
 
         let new_spread = self.infer_struct_spread(spread, &enum_ty);

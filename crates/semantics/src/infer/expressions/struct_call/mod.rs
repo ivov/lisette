@@ -91,8 +91,8 @@ impl InferCtx<'_> {
             return self.infer_struct_call_for_struct(literal, resolved, expected_ty);
         }
 
-        if let Some(qualified_name) = self.lookup_qualified_name(store, &literal.name)
-            && let Some(qualified_name) = store.nominal_name(&qualified_name)
+        if let Some(written_name) = self.lookup_qualified_name(store, &literal.name)
+            && let Some(qualified_name) = store.nominal_name(&written_name)
             && let Some(Definition {
                 ty: alias_ty,
                 body:
@@ -106,6 +106,7 @@ impl InferCtx<'_> {
         {
             let via_alias = generics.is_empty();
             let alias_ty = alias_ty.clone();
+            self.track_name_usage(store, &written_name, &literal.name, literal.span);
             let (instantiated_ty, _) = self.instantiate(&alias_ty);
             self.unify(expected_ty, &instantiated_ty, &literal.span);
             let from_package = self.cursor.package_id().to_string();
@@ -182,12 +183,7 @@ impl InferCtx<'_> {
     fn as_struct(&mut self, literal: &StructLiteral) -> Option<ResolvedStruct> {
         let store = self.store;
         let named = self.named_struct(&literal.name)?;
-        self.track_name_usage(
-            store,
-            &named.written_name,
-            &literal.span,
-            literal.name.len() as u32,
-        );
+        self.track_name_usage(store, &named.written_name, &literal.name, literal.span);
         Some(ResolvedStruct {
             qualified_name: named.struct_name,
             ty: named.definition.ty.clone(),

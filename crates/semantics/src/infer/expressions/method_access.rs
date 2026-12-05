@@ -28,7 +28,7 @@ impl InferCtx<'_> {
             let resolved_definition =
                 self.resolve_instance_method_name(&arguments.deref_ty, arguments.member_name);
             if let Some(method) = resolved_definition.as_ref() {
-                self.record_method_use(method, arguments.span);
+                self.record_method_use(method, arguments.member_span(self.store));
             }
             (selected, true, resolved_definition)
         } else {
@@ -225,7 +225,7 @@ impl InferCtx<'_> {
             .or_else(|| self.resolve_instance_method_name(deref_ty, args.member_name));
         if let Some(method_key) = resolved_definition.as_ref() {
             let declaring = method_key.owner.as_str();
-            self.record_method_use(method_key, args.span);
+            self.record_method_use(method_key, args.member_span(self.store));
 
             if deref_ty.is_nominal()
                 && self.is_other_lisette_package_type(declaring)
@@ -261,13 +261,13 @@ impl InferCtx<'_> {
         resolved_definition
     }
 
-    fn record_method_use(&mut self, method: &MethodName, span: &Span) {
+    fn record_method_use(&mut self, method: &MethodName, member_span: Span) {
         if let Some(definition_span) = self
             .store
             .get_method(&method.owner, &method.name)
             .and_then(|method| method.name_span)
         {
-            self.facts.add_usage(*span, definition_span);
+            self.facts.add_usage(member_span, definition_span);
         }
     }
 
@@ -511,17 +511,11 @@ impl InferCtx<'_> {
         let type_simple_name = unqualified_name(&id);
 
         if !self.is_type_level_receiver(arguments.expression) {
-            let member_len = arguments.member_name.len() as u32;
-            let member_span = Span {
-                file_id: arguments.span.file_id,
-                byte_offset: arguments.span.byte_offset + arguments.span.byte_length - member_len,
-                byte_length: member_len,
-            };
             self.sink
                 .push(diagnostics::infer::static_method_called_on_instance(
                     arguments.member_name,
                     type_simple_name,
-                    member_span,
+                    arguments.member_span(self.store),
                 ));
         }
 
@@ -535,11 +529,16 @@ impl InferCtx<'_> {
         }
 
         if let Some(definition_span) = name_span {
-            self.facts.add_usage(*arguments.span, definition_span);
+            self.record_member_use(arguments, definition_span);
         }
 
-        let type_name_len = type_simple_name.len() as u32;
-        self.track_name_usage(store, &id, arguments.span, type_name_len);
+        if let Some(written_owner) = arguments.expression.unwrap_parens().as_dotted_path() {
+            let owner = self
+                .lookup_qualified_name(store, &written_owner)
+                .map_or_else(|| id.to_string(), |owner| owner.to_string());
+            let owner_span = arguments.expression.unwrap_parens().get_span();
+            self.track_name_usage(store, &owner, &written_owner, owner_span);
+        }
 
         let (method_ty, instantiation) = self.instantiate(&method_ty);
 

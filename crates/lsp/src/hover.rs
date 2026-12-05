@@ -1,153 +1,41 @@
-use syntax::ast::{Annotation, Expression, IdentifierResolution, Span};
-use syntax::program::{Definition, DefinitionBody, PRELUDE_PREFIX, is_go_import};
+use syntax::ast::{Binding, Expression, Span};
+use syntax::program::Definition;
+use syntax::types::Type;
 
-use crate::analysis::find_package_by_alias;
-use crate::definition::{
-    get_root_expression, resolve_dot_access_definition, resolve_enum_in_pattern,
-    resolve_match_pattern_definition,
-};
 use crate::offset_in_span;
 use crate::patterns::get_pattern_element_type;
 use crate::snapshot::AnalysisSnapshot;
+use crate::symbol::ResolvedSymbol;
 use crate::traversal::find_expression_at;
-use crate::type_name;
-use syntax::ast::Binding;
-use syntax::program::File;
-use syntax::types::Type;
 
-/// Hover for top-level declarations and the annotation trees inside them.
 pub(crate) fn resolve_declaration_hover(
     expression: &Expression,
-    offset: u32,
-    file: &File,
+    symbol: Option<&ResolvedSymbol>,
     snapshot: &AnalysisSnapshot,
 ) -> Option<(Type, Span)> {
-    let name_hover = |name: &str, name_span: Span| -> Option<(Type, Span)> {
-        if !offset_in_span(offset, &name_span) {
-            return None;
-        }
-        let qualified = format!("{}.{}", file.package_id, name);
-        let definition = snapshot.definitions().get(qualified.as_str())?;
-        let ty = definition
-            .instantiate_alias_target(&[], false)
-            .unwrap_or_else(|| definition.ty.body.clone());
-        Some((ty, name_span))
-    };
-
-    match expression {
-        Expression::TypeAlias {
-            name,
-            name_span,
-            annotation,
-            ..
-        } => resolve_annotation_hover(annotation, offset, file, snapshot)
-            .or_else(|| name_hover(name, *name_span)),
-        Expression::Function {
-            name,
-            name_span,
-            params,
-            return_annotation,
-            ..
-        } => params
-            .iter()
-            .filter_map(|p| p.annotation.as_ref())
-            .find_map(|a| resolve_annotation_hover(a, offset, file, snapshot))
-            .or_else(|| resolve_annotation_hover(return_annotation, offset, file, snapshot))
-            .or_else(|| name_hover(name, *name_span)),
-        Expression::Enum {
-            name, name_span, ..
-        }
-        | Expression::Struct {
-            name, name_span, ..
-        }
-        | Expression::Interface {
-            name, name_span, ..
-        } => name_hover(name, *name_span),
-        _ => None,
-    }
-}
-
-fn resolve_annotation_hover(
-    annotation: &Annotation,
-    offset: u32,
-    file: &File,
-    snapshot: &AnalysisSnapshot,
-) -> Option<(Type, Span)> {
-    if !offset_in_span(offset, &annotation.get_span()) {
+    if !matches!(
+        expression,
+        Expression::TypeAlias { .. }
+            | Expression::Function { .. }
+            | Expression::Enum { .. }
+            | Expression::Struct { .. }
+            | Expression::Interface { .. }
+    ) {
         return None;
     }
-    let recurse = |child| resolve_annotation_hover(child, offset, file, snapshot);
-    match annotation {
-        Annotation::Constructor {
-            name, params, span, ..
-        } => params
-            .iter()
-            .find_map(recurse)
-            .or_else(|| resolve_constructor_name_hover(name, *span, offset, file, snapshot)),
-        Annotation::Function {
-            params,
-            return_type,
-            ..
-        } => params
-            .iter()
-            .find_map(recurse)
-            .or_else(|| recurse(return_type.as_ref())),
-        Annotation::Tuple { elements, .. } => elements.iter().find_map(recurse),
-        Annotation::Unknown | Annotation::Opaque { .. } | Annotation::Constant { .. } => None,
-    }
+    let symbol = symbol?;
+    let definition = definition_named_at(snapshot, symbol.definition_span)?;
+    let ty = definition
+        .instantiate_alias_target(&[], false)
+        .unwrap_or_else(|| definition.ty.body.clone());
+    Some((ty, symbol.occurrence_span))
 }
 
-fn resolve_constructor_name_hover(
-    name: &str,
-    span: Span,
-    offset: u32,
-    file: &File,
-    snapshot: &AnalysisSnapshot,
-) -> Option<(Type, Span)> {
-    let cursor_in_name = (offset - span.byte_offset) as usize;
-    let dot_pos = name.find('.').unwrap_or(name.len());
-
-    if cursor_in_name > dot_pos {
-        let (qualifier, simple) = name.split_once('.')?;
-        let package_name = find_package_by_alias(
-            file,
-            qualifier,
-            &snapshot.analysis.emit_input.go_package_names,
-        )?;
-        let qualified = format!("{}.{}", package_name, simple);
-        let definition = snapshot.definitions().get(qualified.as_str())?;
-        let simple_offset = span.byte_offset + dot_pos as u32 + 1;
-        let simple_span = Span::new(span.file_id, simple_offset, simple.len() as u32);
-        return Some((definition.ty.body.clone(), simple_span));
-    }
-
-    let first = &name[..dot_pos];
-    let first_span = Span::new(span.file_id, span.byte_offset, dot_pos as u32);
-    let ty = lookup_type_by_name(first, file, snapshot)?;
-    Some((ty, first_span))
-}
-
-fn lookup_type_by_name(name: &str, file: &File, snapshot: &AnalysisSnapshot) -> Option<Type> {
-    let candidates = [
-        format!("{}.{}", file.package_id, name),
-        name.to_string(),
-        format!("{PRELUDE_PREFIX}{name}"),
-    ];
-    for qualified in &candidates {
-        if let Some(def) = snapshot.definitions().get(qualified.as_str()) {
-            return Some(def.ty.body.clone());
-        }
-    }
-    for import in file.imports() {
-        if is_go_import(&import.name) {
-            continue;
-        }
-        let qualified = format!("{}.{}", import.name, name);
-        if let Some(def) = snapshot.definitions().get(qualified.as_str()) {
-            return Some(def.ty.body.clone());
-        }
-    }
-    None
+fn definition_named_at(snapshot: &AnalysisSnapshot, span: Span) -> Option<&Definition> {
+    snapshot
+        .definitions()
+        .values()
+        .find(|definition| definition.name_span == Some(span))
 }
 
 /// Extract the type and span for hover display at the given offset within an expression.
@@ -282,123 +170,16 @@ fn find_doc_at_definition_span(
     extract_doc_from_expression(expression, definition_span.byte_offset)
 }
 
-/// Resolve doc for a dot access by looking up the Definition directly.
-/// Handles Go stdlib imports (where `resolve_dot_access_definition` returns None)
-/// and any other case where the AST-based approach fails.
-fn resolve_dot_access_doc(
-    expression: &Expression,
-    member: &str,
-    file: &File,
-    snapshot: &AnalysisSnapshot,
-) -> Option<String> {
-    if let Some(type_id) = type_name(&expression.get_type()) {
-        let qualified = format!("{}.{}", type_id, member);
-        if let Some(def) = snapshot.definitions().get(qualified.as_str())
-            && let Some(doc) = &def.doc
-        {
-            return Some(doc.clone());
-        }
-    }
-
-    let root = get_root_expression(expression);
-    let alias = match root {
-        Expression::Identifier {
-            value, resolution, ..
-        } if !matches!(resolution, IdentifierResolution::Binding(_)) => value.as_str(),
-        _ => return None,
-    };
-
-    let package_name =
-        find_package_by_alias(file, alias, &snapshot.analysis.emit_input.go_package_names)?;
-
-    let qualified = if matches!(expression, Expression::DotAccess { .. }) {
-        if let Some(dotted) = expression.as_dotted_path()
-            && let Some(root_id) = expression.root_identifier()
-        {
-            dotted
-                .strip_prefix(root_id)
-                .map(|rest| format!("{}{}.{}", package_name, rest, member))
-                .unwrap_or_else(|| format!("{}.{}", package_name, member))
-        } else {
-            format!("{}.{}", package_name, member)
-        }
-    } else {
-        format!("{}.{}", package_name, member)
-    };
-
-    snapshot.definitions().get(qualified.as_str())?.doc.clone()
-}
-
-/// Resolve the doc comment for the hovered expression.
 pub(crate) fn get_hover_doc(
     expression: &Expression,
     offset: u32,
-    file: &File,
+    symbol: Option<&ResolvedSymbol>,
     snapshot: &AnalysisSnapshot,
 ) -> Option<String> {
     if let Some(doc) = extract_doc_from_expression(expression, offset) {
         return Some(doc);
     }
-
-    match expression {
-        Expression::Identifier {
-            resolution: IdentifierResolution::Definition { name: qname, .. },
-            ..
-        } => {
-            let definition = snapshot.definitions().get(qname.as_str())?;
-            definition
-                .name_span
-                .and_then(|span| find_doc_at_definition_span(span, snapshot))
-                .or_else(|| definition.doc.clone())
-        }
-
-        Expression::DotAccess {
-            expression: base,
-            member,
-            span,
-            ..
-        } => resolve_dot_access_definition(base, member, *span, file, snapshot)
-            .and_then(|span| find_doc_at_definition_span(span, snapshot))
-            .or_else(|| resolve_dot_access_doc(base, member, file, snapshot)),
-
-        Expression::StructCall {
-            field_assignments,
-            ty,
-            ..
-        } => {
-            let type_id = type_name(ty)?;
-
-            if let Some(fa) = field_assignments
-                .iter()
-                .find(|fa| offset_in_span(offset, &fa.name_span))
-            {
-                if let Some(Definition {
-                    body: DefinitionBody::Struct { fields, .. },
-                    ..
-                }) = snapshot.definitions().get(type_id.as_str())
-                {
-                    return fields
-                        .iter()
-                        .find(|f| f.name == fa.name)
-                        .and_then(|f| f.doc.clone());
-                }
-                return None;
-            }
-
-            let span = snapshot.definitions().get(type_id.as_str())?.name_span?;
-            find_doc_at_definition_span(span, snapshot)
-        }
-
-        Expression::Match { arms, .. } => {
-            let span = resolve_match_pattern_definition(arms, offset, file, snapshot)?;
-            find_doc_at_definition_span(span, snapshot)
-        }
-
-        Expression::IfLet { pattern, .. } | Expression::WhileLet { pattern, .. } => {
-            let span = resolve_enum_in_pattern(pattern, offset, file, snapshot)?;
-            find_doc_at_definition_span(span, snapshot)
-        }
-
-        _ => None,
-    }
+    let definition_span = symbol?.definition_span;
+    find_doc_at_definition_span(definition_span, snapshot)
+        .or_else(|| definition_named_at(snapshot, definition_span)?.doc.clone())
 }

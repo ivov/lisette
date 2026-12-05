@@ -1,5 +1,10 @@
+#[expect(clippy::allow_attributes)]
+#[allow(dead_code, unused_imports)]
+mod _harness;
 #[path = "fast_lsp/harness.rs"]
 mod lsp_harness;
+#[path = "fast_lsp/relation.rs"]
+mod relation;
 #[path = "fast_lsp/session.rs"]
 mod session;
 
@@ -828,8 +833,7 @@ fn main() {
     assert_eq!(renamed_alias, vec![(1, 5), (3, 10), (4, 6)]);
 
     let renamed_struct = edited_columns(client.rename(TEST_URI, 0, 7, "Spot"));
-    assert!(!renamed_struct.contains(&(3, 10)));
-    assert!(!renamed_struct.contains(&(4, 6)));
+    assert_eq!(renamed_struct, vec![(0, 7), (1, 9)]);
 
     client.shutdown();
 }
@@ -884,6 +888,75 @@ fn rename_rejects_self_as_a_type_name() {
 
     let error = client.try_rename(TEST_URI, 0, 7, "Self").unwrap_err();
     assert_eq!(error, "'Self' is reserved for the type of an `impl` block");
+
+    client.shutdown();
+}
+
+#[test]
+fn rename_rejects_capture_by_inner_binding() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(
+        TEST_URI,
+        "import \"go:fmt\"\n\nfn main() {\n  let x = 1\n  {\n    let y = 2\n    fmt.Println(x + y)\n  }\n}\n",
+    );
+
+    let error = client.try_rename(TEST_URI, 3, 6, "y").unwrap_err();
+    assert_eq!(
+        error,
+        "Renaming to `y` makes the use on line 7 refer to the `y` on line 6"
+    );
+
+    client.shutdown();
+}
+
+#[test]
+fn rename_rejects_inner_binding_that_shadows_a_used_outer_binding() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(
+        TEST_URI,
+        "fn main() {\n  let x = 1\n  {\n    let y = 2\n    let _ = x + y\n  }\n}\n",
+    );
+
+    let error = client.try_rename(TEST_URI, 3, 8, "x").unwrap_err();
+    assert_eq!(
+        error,
+        "Renaming to `x` makes the name on line 5 refer to the renamed symbol"
+    );
+
+    client.shutdown();
+}
+
+#[test]
+fn rename_rejects_constant_name_that_adds_an_error() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(
+        TEST_URI,
+        "const LIMIT = 3\n\nfn main() {\n  let _ = LIMIT\n}\n",
+    );
+
+    let error = client.try_rename(TEST_URI, 0, 6, "Text").unwrap_err();
+    assert!(
+        error.starts_with("Renaming to `Text` adds an error:"),
+        "{error}"
+    );
+
+    client.shutdown();
+}
+
+#[test]
+fn rename_rejects_binding_name_that_adds_an_error() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(TEST_URI, "fn main() {\n  let x = 1\n  let _ = x\n}\n");
+
+    let error = client.try_rename(TEST_URI, 1, 6, "X").unwrap_err();
+    assert!(
+        error.starts_with("Renaming to `X` adds an error:"),
+        "{error}"
+    );
 
     client.shutdown();
 }
@@ -15082,8 +15155,15 @@ fn symbol_requests_agree_on_annotation_and_pattern_targets() {
                 expected_references,
                 "{fixture}"
             );
+            let new_name = if name.chars().all(char::is_uppercase) {
+                "RENAMED"
+            } else if name.starts_with(char::is_lowercase) {
+                "renamed"
+            } else {
+                "Renamed"
+            };
             let edits = client
-                .rename(TEST_URI, line, character, "Renamed")
+                .rename(TEST_URI, line, character, new_name)
                 .unwrap()
                 .changes
                 .unwrap();
