@@ -1,6 +1,6 @@
 use diagnostics::LocalSink;
 use rustc_hash::{FxHashMap, FxHashSet};
-use syntax::ast::{BindingId, Expression, MatchArm, Pattern, SelectArm, Span};
+use syntax::ast::{BindingId, Expression, Pattern, PatternSite, Span};
 use syntax::constant::{self, Constant, ConstantSource};
 use syntax::program::{Definition, File, Package};
 
@@ -98,22 +98,6 @@ impl ConstantSource for FileVisitState<'_> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum PatternRole {
-    Parameter,
-    #[default]
-    Binding,
-    GuardedArm,
-}
-
-fn arm_role(arm: &MatchArm) -> PatternRole {
-    if arm.has_guard() {
-        PatternRole::GuardedArm
-    } else {
-        PatternRole::Binding
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum FunctionRole<'a> {
     InterfaceMethod {
         is_public: bool,
@@ -155,13 +139,13 @@ pub(super) fn walk_ast<'a, E, P>(
     pattern_visitor: &mut P,
 ) where
     E: FnMut(&Expression, FunctionRole<'a>),
-    P: FnMut(&Pattern, PatternRole),
+    P: FnMut(&Pattern, PatternSite),
 {
     walk_ast_with_exit(
         ast,
         &mut (),
         &mut |expression, role, ()| expression_visitor(expression, role),
-        &mut |pattern, role, ()| pattern_visitor(pattern, role),
+        &mut |pattern, site, ()| pattern_visitor(pattern, site),
         &mut |_, _, _| {},
     );
 }
@@ -174,7 +158,7 @@ pub(super) fn walk_ast_with_exit<'a, C, E, P, X>(
     expression_exit_visitor: &mut X,
 ) where
     E: FnMut(&'a Expression, FunctionRole<'a>, &mut C),
-    P: FnMut(&'a Pattern, PatternRole, &mut C),
+    P: FnMut(&'a Pattern, PatternSite, &mut C),
     X: FnMut(&'a Expression, FunctionRole<'a>, &mut C),
 {
     for expression in ast {
@@ -198,62 +182,14 @@ fn walk_node<'a, C, E, P, X>(
     expression_exit_visitor: &mut X,
 ) where
     E: FnMut(&'a Expression, FunctionRole<'a>, &mut C),
-    P: FnMut(&'a Pattern, PatternRole, &mut C),
+    P: FnMut(&'a Pattern, PatternSite, &mut C),
     X: FnMut(&'a Expression, FunctionRole<'a>, &mut C),
 {
     expression_visitor(expression, role, state);
 
-    match expression {
-        Expression::Function { params, .. } | Expression::Lambda { params, .. } => {
-            for param in params {
-                walk_pattern(
-                    &param.pattern,
-                    PatternRole::Parameter,
-                    state,
-                    pattern_visitor,
-                );
-            }
-        }
-        Expression::Let { binding, .. } | Expression::For { binding, .. } => {
-            walk_pattern(
-                &binding.pattern,
-                PatternRole::Binding,
-                state,
-                pattern_visitor,
-            );
-        }
-        Expression::IfLet { pattern, .. } | Expression::WhileLet { pattern, .. } => {
-            walk_pattern(pattern, PatternRole::Binding, state, pattern_visitor);
-        }
-        Expression::Match { arms, .. } => {
-            for arm in arms {
-                walk_pattern(&arm.pattern, arm_role(arm), state, pattern_visitor);
-            }
-        }
-        Expression::Select { arms, .. } => {
-            for arm in arms {
-                match arm {
-                    SelectArm::Receive { binding, .. } => {
-                        walk_pattern(binding, PatternRole::Binding, state, pattern_visitor);
-                    }
-                    SelectArm::MatchReceive {
-                        arms: match_arms, ..
-                    } => {
-                        for match_arm in match_arms {
-                            walk_pattern(
-                                &match_arm.pattern,
-                                arm_role(match_arm),
-                                state,
-                                pattern_visitor,
-                            );
-                        }
-                    }
-                    SelectArm::Send { .. } | SelectArm::WildCard { .. } => {}
-                }
-            }
-        }
-        _ => {}
-    }
+    expression.introduced_patterns(|pattern, site| {
+        walk_pattern(pattern, site, state, pattern_visitor);
+    });
 
     let child_role = match expression {
         Expression::Interface { visibility, .. } => FunctionRole::InterfaceMethod {
@@ -278,13 +214,13 @@ fn walk_node<'a, C, E, P, X>(
     expression_exit_visitor(expression, role, state);
 }
 
-fn walk_pattern<'a, C, F: FnMut(&'a Pattern, PatternRole, &mut C)>(
+fn walk_pattern<'a, C, F: FnMut(&'a Pattern, PatternSite, &mut C)>(
     pattern: &'a Pattern,
-    role: PatternRole,
+    site: PatternSite,
     state: &mut C,
     visitor: &mut F,
 ) {
-    visitor(pattern, role, state);
+    visitor(pattern, site, state);
 
     match pattern {
         Pattern::Literal { .. }
@@ -294,36 +230,36 @@ fn walk_pattern<'a, C, F: FnMut(&'a Pattern, PatternRole, &mut C)>(
 
         Pattern::EnumVariant { fields, .. } => {
             for field in fields {
-                walk_pattern(field, role, state, visitor);
+                walk_pattern(field, site, state, visitor);
             }
         }
 
         Pattern::Struct { fields, .. } => {
             for field in fields {
-                walk_pattern(&field.value, role, state, visitor);
+                walk_pattern(&field.value, site, state, visitor);
             }
         }
 
         Pattern::Tuple { elements, .. } => {
             for element in elements {
-                walk_pattern(element, role, state, visitor);
+                walk_pattern(element, site, state, visitor);
             }
         }
 
         Pattern::Slice { prefix, .. } => {
             for p in prefix {
-                walk_pattern(p, role, state, visitor);
+                walk_pattern(p, site, state, visitor);
             }
         }
 
         Pattern::Or { patterns, .. } => {
             for p in patterns {
-                walk_pattern(p, role, state, visitor);
+                walk_pattern(p, site, state, visitor);
             }
         }
 
         Pattern::AsBinding { pattern, .. } => {
-            walk_pattern(pattern, role, state, visitor);
+            walk_pattern(pattern, site, state, visitor);
         }
     }
 }

@@ -1595,19 +1595,6 @@ impl SimpleKind {
         })
     }
 
-    /// The bits that a value of this numeric kind takes, with `int` and `uint` taking 64 as on 64-bit targets.
-    pub fn numeric_bits(self) -> Option<u32> {
-        use SimpleKind::*;
-        Some(match self {
-            Int8 | Uint8 => 8,
-            Int16 | Uint16 => 16,
-            Int32 | Uint32 | Float32 => 32,
-            Int | Int64 | Uint | Uint64 | Uintptr | Float64 | Complex64 => 64,
-            Complex128 => 128,
-            Bool | String | Unit => return None,
-        })
-    }
-
     pub fn is_integer(self) -> bool {
         self.is_signed_int() || self.is_unsigned_int()
     }
@@ -2462,25 +2449,6 @@ pub fn partial_ok_is_nilable<'a>(
     lookup: impl Fn(&str) -> Option<&'a Definition>,
 ) -> bool {
     is_nilable_go_type(ty, &lookup) || ty.without_spelling().is_slice()
-}
-
-/// Walk an alias chain by id alone (for example during Go-name resolution).
-pub fn unalias_id<F>(id: &str, next_alias: F) -> String
-where
-    F: Fn(&str) -> Option<String>,
-{
-    let mut current = id.to_string();
-    let mut seen: Vec<String> = Vec::new();
-    loop {
-        if seen.iter().any(|s| s == &current) {
-            return current;
-        }
-        let Some(next) = next_alias(&current) else {
-            return current;
-        };
-        seen.push(current);
-        current = next;
-    }
 }
 
 impl Type {

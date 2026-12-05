@@ -508,10 +508,6 @@ impl CheckedBodiesBuilder {
         );
     }
 
-    pub fn insert_forwarded_failure(&mut self, operand: &Expression) {
-        self.insert_forwarded_failure_id(operand.id());
-    }
-
     pub fn insert_forwarded_failure_id(&mut self, operand: ExpressionId) {
         let inserted = self
             .records

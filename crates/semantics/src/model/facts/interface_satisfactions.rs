@@ -1,22 +1,6 @@
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum InterfaceMatch {
-    Structural,
-    SpellingPinned,
-}
-
-impl InterfaceMatch {
-    fn new(matches_by_source_name: bool) -> Self {
-        if matches_by_source_name {
-            Self::SpellingPinned
-        } else {
-            Self::Structural
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) struct InterfaceSatisfaction {
     pub(crate) package_id: String,
@@ -30,7 +14,7 @@ pub(crate) type InterfaceSatisfiedMethods =
 
 #[derive(Debug, Default)]
 pub struct InterfaceSatisfactions {
-    impl_types: FxHashMap<String, FxHashMap<String, InterfaceMatch>>,
+    impl_types: FxHashMap<String, FxHashMap<String, bool>>,
 }
 
 impl InterfaceSatisfactions {
@@ -40,26 +24,21 @@ impl InterfaceSatisfactions {
         writer_package_id: String,
         matches_by_source_name: bool,
     ) {
-        let match_kind = InterfaceMatch::new(matches_by_source_name);
-        self.impl_types
+        *self
+            .impl_types
             .entry(impl_type_name)
             .or_default()
             .entry(writer_package_id)
-            .and_modify(|existing| {
-                if match_kind == InterfaceMatch::SpellingPinned {
-                    *existing = match_kind;
-                }
-            })
-            .or_insert(match_kind);
+            .or_default() |= matches_by_source_name;
     }
 
     pub(super) fn merge(&mut self, other: Self) {
         for (impl_type_name, writers) in other.impl_types {
-            for (writer_package_id, match_kind) in writers {
+            for (writer_package_id, matches_by_source_name) in writers {
                 self.record(
                     impl_type_name.clone(),
                     writer_package_id,
-                    match_kind == InterfaceMatch::SpellingPinned,
+                    matches_by_source_name,
                 );
             }
         }
@@ -70,11 +49,9 @@ impl InterfaceSatisfactions {
     }
 
     pub(crate) fn matches_by_source_name(&self, impl_type_name: &str) -> bool {
-        self.impl_types.get(impl_type_name).is_some_and(|writers| {
-            writers
-                .values()
-                .any(|kind| *kind == InterfaceMatch::SpellingPinned)
-        })
+        self.impl_types
+            .get(impl_type_name)
+            .is_some_and(|writers| writers.values().any(|matches| *matches))
     }
 }
 
@@ -85,7 +62,7 @@ pub(crate) fn satisfactions_by_writer(
     for (package_id, methods) in methods_by_package {
         for (method_name, satisfactions) in methods {
             for (impl_type_name, writers) in &satisfactions.impl_types {
-                for (writer_package_id, kind) in writers {
+                for (writer_package_id, matches_by_source_name) in writers {
                     by_writer
                         .entry(writer_package_id.clone())
                         .or_default()
@@ -93,7 +70,7 @@ pub(crate) fn satisfactions_by_writer(
                             package_id: package_id.clone(),
                             method_name: method_name.clone(),
                             impl_type_name: impl_type_name.clone(),
-                            matches_by_source_name: *kind == InterfaceMatch::SpellingPinned,
+                            matches_by_source_name: *matches_by_source_name,
                         });
                 }
             }

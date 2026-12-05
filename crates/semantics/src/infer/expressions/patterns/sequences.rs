@@ -124,14 +124,12 @@ impl InferCtx<'_> {
         } else {
             rest_ty
         };
-        let in_typedef_file = self.in_typedef_file(self.store);
         let binding = self.bind_name_in_scope(
             name.to_string(),
             span,
             rest_ty,
             kind,
             BindingOrigin::Name {
-                in_typedef_file,
                 shorthand_field: false,
             },
         );

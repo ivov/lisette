@@ -286,16 +286,9 @@ impl<'a> FreezeFolder<'a> {
 
             Expression::TypeAlias { ty, .. } => self.freeze_ty(ty),
 
-            Expression::Interface {
-                parents,
-                method_signatures,
-                ..
-            } => {
+            Expression::Interface { parents, .. } => {
                 for parent in parents {
                     self.freeze_ty(&mut parent.ty);
-                }
-                for signature in method_signatures {
-                    self.freeze_expr(signature);
                 }
             }
 

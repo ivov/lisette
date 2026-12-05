@@ -87,12 +87,12 @@ impl InferCtx<'_> {
                 .methods
                 .iter()
                 .filter_map(|method| {
-                    if !method.pointer_receiver
+                    let receiver = &method.signature.body.get_function_params()?.first()?.ty;
+                    if !receiver.is_ref()
                         || self.method_in_value_method_set(ty, &method.selected_name)
                     {
                         return None;
                     }
-                    let receiver = &method.signature.body.get_function_params()?.first()?.ty;
                     Some((method.selected_name.to_string(), receiver.is_writable()))
                 })
                 .collect();

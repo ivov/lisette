@@ -154,16 +154,7 @@ impl Declarer<'_> {
                     ty: variant_ty,
                     name_span: Some(variant_name_span),
                     doc: variant_doc,
-                    body: DefinitionBody::Value {
-                        kind: ValueKind::Runtime,
-                        allowed_lints: vec![],
-                        go_hints: vec![],
-                        go_name: None,
-                        go_type_param_recipe: None,
-                        go_type_terms: Vec::new(),
-                        superseded_by: None,
-                        impl_receiver: None,
-                    },
+                    body: DefinitionBody::value(ValueKind::Runtime),
                 };
 
                 package

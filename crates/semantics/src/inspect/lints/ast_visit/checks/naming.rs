@@ -1,7 +1,9 @@
 use diagnostics::{Lint, LocalSink};
-use syntax::ast::{Binding, Expression, Generic, Pattern, RestPattern, Span, Visibility};
+use syntax::ast::{
+    Binding, Expression, Generic, Pattern, PatternSite, RestPattern, Span, Visibility,
+};
 
-use crate::inspect::walk::{FileVisitState, FunctionRole, PatternRole};
+use crate::inspect::walk::{FileVisitState, FunctionRole};
 use syntax::casing::{is_snake_case, to_pascal_case, to_snake_case};
 
 use super::helpers::first_param_is_self;
@@ -127,7 +129,7 @@ fn check_type_declaration_names(
     }
 }
 
-pub(crate) fn check_pattern(pattern: &Pattern, state: &FileVisitState, role: PatternRole) {
+pub(crate) fn check_pattern(pattern: &Pattern, state: &FileVisitState, site: PatternSite) {
     if state.is_typedef_file() {
         return;
     }
@@ -145,9 +147,9 @@ pub(crate) fn check_pattern(pattern: &Pattern, state: &FileVisitState, role: Pat
         _ => return,
     };
 
-    let code = match role {
-        PatternRole::Parameter => Lint::non_snake_case_parameter,
-        PatternRole::Binding | PatternRole::GuardedArm => Lint::non_snake_case_variable,
+    let code = match site {
+        PatternSite::Parameter => Lint::non_snake_case_parameter,
+        PatternSite::Binding | PatternSite::MatchArm { .. } => Lint::non_snake_case_variable,
     };
     check_snake_case(name, span, code, state.sink);
 }

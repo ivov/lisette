@@ -87,11 +87,7 @@ impl InferCtx<'_> {
             .is_some_and(|method| method.go_hints.contains(&GoHint::ValueMethodSet))
     }
 
-    pub(crate) fn check_concrete_bound(&mut self, ty: &Type, bound: &Type, span: &Span) {
-        self.check_concrete_bound_with_hint(ty, bound, span, None);
-    }
-
-    pub(super) fn check_concrete_bound_with_hint(
+    pub(crate) fn check_concrete_bound(
         &mut self,
         ty: &Type,
         bound: &Type,

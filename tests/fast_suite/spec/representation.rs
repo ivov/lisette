@@ -556,16 +556,7 @@ fn value_definition(kind: ValueKind) -> Definition {
         ty: TypeScheme::mono(Type::int()),
         name_span: None,
         doc: None,
-        body: DefinitionBody::Value {
-            kind,
-            allowed_lints: vec![],
-            go_hints: vec![],
-            go_name: None,
-            go_type_param_recipe: None,
-            go_type_terms: vec![],
-            superseded_by: None,
-            impl_receiver: None,
-        },
+        body: DefinitionBody::value(kind),
     }
 }
 

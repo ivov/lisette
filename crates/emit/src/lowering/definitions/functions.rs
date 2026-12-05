@@ -39,9 +39,7 @@ use crate::target::types::return_abi::{CallableReturnAbi, LoweredReturnAbi};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::iter::once;
 use syntax::EcoString;
-use syntax::ast::{
-    Binding, Expression, FunctionDefinitionView, Pattern, SelectArm, collect_pattern_bindings,
-};
+use syntax::ast::{Binding, Expression, FunctionDefinitionView, Pattern, collect_pattern_bindings};
 use syntax::types::{Type, TypeKind};
 
 type ParamDestructure<'a> = (GoIdentifier, &'a Pattern, &'a Type);
@@ -487,65 +485,8 @@ impl Planner<'_> {
 }
 
 fn collect_binder_names(expression: &Expression, out: &mut Vec<SourceName>) {
-    match expression {
-        Expression::Lambda { params, .. } => {
-            for param in params {
-                push_binder_names(&param.pattern, out);
-            }
-        }
-        Expression::IfLet { pattern, .. } | Expression::WhileLet { pattern, .. } => {
-            push_binder_names(pattern, out)
-        }
-        Expression::Select { arms, .. } => {
-            for arm in arms {
-                match arm {
-                    SelectArm::Receive { binding, .. } => push_binder_names(binding, out),
-                    SelectArm::MatchReceive { arms, .. } => {
-                        for arm in arms {
-                            push_binder_names(&arm.pattern, out);
-                        }
-                    }
-                    SelectArm::Send { .. } | SelectArm::WildCard { .. } => {}
-                }
-            }
-        }
-        Expression::Match { arms, .. } => {
-            for arm in arms {
-                push_binder_names(&arm.pattern, out);
-            }
-        }
-        Expression::Let { binding, .. } | Expression::For { binding, .. } => {
-            push_binder_names(&binding.pattern, out)
-        }
-        Expression::Literal { .. }
-        | Expression::Block { .. }
-        | Expression::Identifier { .. }
-        | Expression::Call { .. }
-        | Expression::If { .. }
-        | Expression::Tuple { .. }
-        | Expression::StructCall { .. }
-        | Expression::DotAccess { .. }
-        | Expression::Assignment { .. }
-        | Expression::Return { .. }
-        | Expression::Propagate { .. }
-        | Expression::TryBlock { .. }
-        | Expression::RecoverBlock { .. }
-        | Expression::Binary { .. }
-        | Expression::Unary { .. }
-        | Expression::Paren { .. }
-        | Expression::Loop { .. }
-        | Expression::While { .. }
-        | Expression::Break { .. }
-        | Expression::Continue { .. }
-        | Expression::Reference { .. }
-        | Expression::IndexedAccess { .. }
-        | Expression::Task { .. }
-        | Expression::Defer { .. }
-        | Expression::Assert { .. }
-        | Expression::Unit { .. }
-        | Expression::Range { .. }
-        | Expression::Cast { .. }
-        | declaration_expression!() => {}
+    if !matches!(expression, Expression::Function { .. }) {
+        expression.introduced_patterns(|pattern, _| push_binder_names(pattern, out));
     }
     for child in expression.children() {
         collect_binder_names(child, out);

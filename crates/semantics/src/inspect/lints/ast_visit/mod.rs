@@ -6,8 +6,7 @@ mod superseded_api;
 use std::sync::Arc;
 
 use crate::inspect::walk::{
-    FileVisitState, FunctionRole, PatternRole, apply_expression_checks, apply_pattern_checks,
-    walk_ast_with_exit,
+    FileVisitState, FunctionRole, apply_expression_checks, apply_pattern_checks, walk_ast_with_exit,
 };
 use crate::model::facts::UsageFacts;
 use crate::model::map_above_threshold;
@@ -15,7 +14,7 @@ use crate::model::store::Store;
 use crate::settle::freeze::FrozenFacts;
 use diagnostics::{LisetteDiagnostic, LocalSink};
 use rustc_hash::FxHashMap;
-use syntax::ast::{Expression, Pattern, Span};
+use syntax::ast::{Expression, Pattern, PatternSite, Span};
 use syntax::program::{Package, is_internal_package_id};
 
 #[expect(clippy::too_many_lines)]
@@ -231,11 +230,11 @@ fn exit_expression<'ast>(
     }
 }
 
-fn visit_pattern(pattern: &Pattern, role: PatternRole, state: &mut LintVisitState<'_>) {
-    run_pattern_checks(pattern, &mut state.node, role);
+fn visit_pattern(pattern: &Pattern, site: PatternSite, state: &mut LintVisitState<'_>) {
+    run_pattern_checks(pattern, &mut state.node, site);
 }
 
-fn run_pattern_checks(pattern: &Pattern, state: &mut FileVisitState<'_>, role: PatternRole) {
+fn run_pattern_checks(pattern: &Pattern, state: &mut FileVisitState<'_>, site: PatternSite) {
     apply_pattern_checks!(
         pattern,
         state,
@@ -243,14 +242,14 @@ fn run_pattern_checks(pattern: &Pattern, state: &mut FileVisitState<'_>, role: P
         (checks::unnecessary_raw_string::check_pattern, &[Literal],),
         (checks::invisible_in_string::check_pattern, &[Literal]),
     );
-    if role != PatternRole::GuardedArm {
+    if site != (PatternSite::MatchArm { has_guard: true }) {
         checks::wildcard_in_or_patterns::check(pattern, state);
     }
     if matches!(
         pattern,
         Pattern::Identifier { .. } | Pattern::AsBinding { .. } | Pattern::Slice { .. }
     ) {
-        checks::naming::check_pattern(pattern, state, role);
+        checks::naming::check_pattern(pattern, state, site);
     }
 }
 

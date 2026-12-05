@@ -88,16 +88,7 @@ impl Declarer<'_> {
                 ty: TypeScheme::mono(fn_ty),
                 name_span: Some(*name_span),
                 doc: None,
-                body: DefinitionBody::Value {
-                    kind: ValueKind::Runtime,
-                    allowed_lints: vec![],
-                    go_hints: vec![],
-                    go_name: None,
-                    go_type_param_recipe: None,
-                    go_type_terms: Vec::new(),
-                    superseded_by: None,
-                    impl_receiver: None,
-                },
+                body: DefinitionBody::value(ValueKind::Runtime),
             },
         );
     }

@@ -126,6 +126,7 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
                         &argument,
                         &required,
                         &obligation.span,
+                        None,
                     );
                 }
             },

@@ -86,7 +86,7 @@ impl InferCtx<'_> {
         let store = self.store;
         let ty = if let Some(annotation) = &annotation {
             let ty = self.declarer().convert_to_type(store, annotation, &span);
-            if !self.in_typedef_file(store) && contains_unknown(&ty) {
+            if contains_unknown(&ty) {
                 self.sink
                     .push(diagnostics::infer::unknown_in_const_annotation(
                         annotation.get_span(),

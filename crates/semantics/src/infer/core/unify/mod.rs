@@ -619,7 +619,7 @@ impl InferCtx<'_> {
             self.declarer()
                 .check_builtin_bound_argument(store, &resolved_ty, builtin, *span, None);
         } else {
-            self.check_concrete_bound_with_hint(&resolved_ty, &required, span, parameter_hint);
+            self.check_concrete_bound(&resolved_ty, &required, span, parameter_hint);
         }
         self.sink.drop_reports_repeated_since(checkpoint);
     }

@@ -4,10 +4,8 @@ use syntax::ast::{
     ConstructorPatternResolution, Pattern, RecordPatternResolution, RestPattern,
     SequencePatternResolution, Span,
 };
-use syntax::program::DefinitionBody;
-use syntax::types::{
-    CompoundKind, Type, TypeKind, build_substitution_map, substitute, unqualified_name,
-};
+use syntax::program::{ConstructorField, constructor_fields};
+use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::snapshot::AnalysisSnapshot;
 
@@ -60,7 +58,8 @@ pub(crate) fn get_pattern_element_type(
             ty,
             ..
         } => fields.iter().find_map(|field| {
-            let field_ty = record_field_type(snapshot, resolution, ty, &field.name);
+            let field_ty =
+                record_pattern_field(snapshot, resolution, ty, &field.name).map(|field| field.ty);
             get_pattern_element_type(
                 snapshot,
                 &field.value,
@@ -133,13 +132,6 @@ pub(crate) fn get_pattern_element_type(
     }
 }
 
-fn pattern_type_args(ty: &Type) -> Vec<Type> {
-    match ty.kind() {
-        TypeKind::Nominal { params, .. } => params.to_vec(),
-        _ => vec![],
-    }
-}
-
 fn constructor_field_types(
     snapshot: &AnalysisSnapshot,
     resolution: &ConstructorPatternResolution,
@@ -152,78 +144,37 @@ fn constructor_field_types(
     else {
         return vec![];
     };
-    let params = pattern_type_args(ty);
-    let Some(definition) = snapshot.definitions().get(enum_name.as_str()) else {
-        return vec![];
-    };
-    match &definition.body {
-        DefinitionBody::Struct {
-            fields, generics, ..
-        } => {
-            let substitution = build_substitution_map(generics, &params);
-            fields
-                .iter()
-                .map(|field| substitute(&field.ty, &substitution))
-                .collect()
-        }
-        DefinitionBody::Enum {
-            variants, generics, ..
-        } => {
-            let Some(variant) = variants.by_name(unqualified_name(variant_name)) else {
-                return vec![];
-            };
-            let substitution = build_substitution_map(generics, &params);
-            variant
-                .fields
-                .iter()
-                .map(|field| substitute(&field.ty, &substitution))
-                .collect()
-        }
-        _ => vec![],
-    }
+    constructor_fields(enum_name, Some(variant_name.as_str()), ty, |id| {
+        snapshot.definitions().get(id)
+    })
+    .map(|constructor| {
+        constructor
+            .fields
+            .into_iter()
+            .map(|field| field.ty)
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
-fn record_field_type(
-    snapshot: &AnalysisSnapshot,
+pub(crate) fn record_pattern_field<'s>(
+    snapshot: &'s AnalysisSnapshot,
     resolution: &RecordPatternResolution,
     pattern_ty: &Type,
     field_name: &str,
-) -> Option<Type> {
-    let params = pattern_type_args(pattern_ty);
-    match resolution {
-        RecordPatternResolution::Struct { struct_name } => {
-            let DefinitionBody::Struct {
-                fields, generics, ..
-            } = &snapshot.definitions().get(struct_name.as_str())?.body
-            else {
-                return None;
-            };
-            let field = fields.iter().find(|field| field.name == field_name)?;
-            Some(substitute(
-                &field.ty,
-                &build_substitution_map(generics, &params),
-            ))
-        }
+) -> Option<ConstructorField<'s>> {
+    let (owner, variant) = match resolution {
+        RecordPatternResolution::Struct { struct_name } => (struct_name.as_str(), None),
         RecordPatternResolution::EnumVariant {
             enum_name,
             variant_name,
-        } => {
-            let DefinitionBody::Enum {
-                variants, generics, ..
-            } = &snapshot.definitions().get(enum_name.as_str())?.body
-            else {
-                return None;
-            };
-            let variant = variants.by_name(unqualified_name(variant_name))?;
-            let field = variant
-                .fields
-                .iter()
-                .find(|field| field.name == field_name)?;
-            Some(substitute(
-                &field.ty,
-                &build_substitution_map(generics, &params),
-            ))
-        }
-        RecordPatternResolution::Unresolved => None,
-    }
+        } => (enum_name.as_str(), Some(variant_name.as_str())),
+        RecordPatternResolution::Unresolved => return None,
+    };
+    constructor_fields(owner, variant, pattern_ty, |id| {
+        snapshot.definitions().get(id)
+    })?
+    .fields
+    .into_iter()
+    .find(|field| field.name == field_name)
 }

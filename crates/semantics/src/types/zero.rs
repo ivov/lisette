@@ -21,6 +21,19 @@ pub(crate) struct NoZero {
 }
 
 impl NoZero {
+    fn leaf(reason: NoZeroReason, ty: &Type) -> Self {
+        Self {
+            chain: vec![],
+            reason,
+            leaf_ty: Box::new(ty.clone()),
+        }
+    }
+
+    fn within(mut self, segment: EcoString) -> Self {
+        self.chain.insert(0, segment);
+        self
+    }
+
     pub(crate) fn hidden_go_state(&self) -> Option<&str> {
         match &self.reason {
             NoZeroReason::HiddenGoState { go_type } => Some(go_type),
@@ -147,31 +160,19 @@ impl ZeroWalk<'_> {
             TypeKind::Compound { kind, .. } => match kind {
                 CompoundKind::Map => match self.map_zero {
                     MapZero::Built => Ok(()),
-                    MapZero::Nil => Err(NoZero {
-                        chain: vec![],
-                        reason: NoZeroReason::NilMap,
-                        leaf_ty: Box::new(ty.clone()),
-                    }),
+                    MapZero::Nil => Err(NoZero::leaf(NoZeroReason::NilMap, ty)),
                 },
                 CompoundKind::Slice | CompoundKind::EnumeratedSlice => Ok(()),
                 CompoundKind::Ref
                 | CompoundKind::Channel
                 | CompoundKind::Sender
                 | CompoundKind::Receiver
-                | CompoundKind::VarArgs => Err(NoZero {
-                    chain: vec![],
-                    reason: NoZeroReason::NoZeroForType,
-                    leaf_ty: Box::new(ty.clone()),
-                }),
+                | CompoundKind::VarArgs => Err(NoZero::leaf(NoZeroReason::NoZeroForType, ty)),
             },
             TypeKind::Tuple(elements) => {
                 for (i, e) in elements.iter().enumerate() {
-                    if let Err(mut nz) = self.walk(e) {
-                        let mut chain = vec![EcoString::from(i.to_string())];
-                        chain.append(&mut nz.chain);
-                        nz.chain = chain;
-                        return Err(nz);
-                    }
+                    self.walk(e)
+                        .map_err(|nz| nz.within(EcoString::from(i.to_string())))?;
                 }
                 Ok(())
             }
@@ -182,11 +183,7 @@ impl ZeroWalk<'_> {
                     self.walk(element)
                 }
             }
-            TypeKind::Function(_) => Err(NoZero {
-                chain: vec![],
-                reason: NoZeroReason::NoZeroForType,
-                leaf_ty: Box::new(ty.clone()),
-            }),
+            TypeKind::Function(_) => Err(NoZero::leaf(NoZeroReason::NoZeroForType, ty)),
             TypeKind::Nominal { id, params, .. } => {
                 if id.as_str() == "prelude.Option" {
                     return Ok(());
@@ -194,23 +191,13 @@ impl ZeroWalk<'_> {
                 self.walk_nominal(id, params, ty)
             }
             TypeKind::Parameter(name) if self.parameter_is_zeroable(name) => Ok(()),
-            TypeKind::Parameter(_) => Err(NoZero {
-                chain: vec![],
-                reason: NoZeroReason::TypeParameterNotZeroable,
-                leaf_ty: Box::new(ty.clone()),
-            }),
-            TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::ReceiverPlaceholder => {
-                Err(NoZero {
-                    chain: vec![],
-                    reason: NoZeroReason::NoZeroForType,
-                    leaf_ty: Box::new(ty.clone()),
-                })
-            }
-            TypeKind::Never | TypeKind::Error(_) | TypeKind::ImportNamespace(_) => Err(NoZero {
-                chain: vec![],
-                reason: NoZeroReason::NoZeroForType,
-                leaf_ty: Box::new(ty.clone()),
-            }),
+            TypeKind::Parameter(_) => Err(NoZero::leaf(NoZeroReason::TypeParameterNotZeroable, ty)),
+            TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::ReceiverPlaceholder
+            | TypeKind::Never
+            | TypeKind::Error(_)
+            | TypeKind::ImportNamespace(_) => Err(NoZero::leaf(NoZeroReason::NoZeroForType, ty)),
         }
     }
 
@@ -236,11 +223,7 @@ impl ZeroWalk<'_> {
             return Ok(());
         }
         if self.ancestors.path().len() >= Self::MAX_ZERO_DEPTH {
-            return Err(NoZero {
-                chain: vec![],
-                reason: NoZeroReason::NoZeroForType,
-                leaf_ty: Box::new(original_ty.clone()),
-            });
+            return Err(NoZero::leaf(NoZeroReason::NoZeroForType, original_ty));
         }
         let Visit::First = self.ancestors.enter(original_ty.clone()) else {
             return Ok(());
@@ -257,24 +240,19 @@ impl ZeroWalk<'_> {
         original_ty: &Type,
     ) -> Result<(), NoZero> {
         let Some(def) = self.store.get_definition(id.as_str()) else {
-            return Err(NoZero {
-                chain: vec![],
-                reason: NoZeroReason::NoZeroForType,
-                leaf_ty: Box::new(original_ty.clone()),
-            });
+            return Err(NoZero::leaf(NoZeroReason::NoZeroForType, original_ty));
         };
 
         match &def.body {
             DefinitionBody::Struct { fields, .. } => {
                 let is_go_struct = is_go_import(id);
                 if is_go_struct && go_struct_denies_zero(def, fields) {
-                    return Err(NoZero {
-                        chain: vec![],
-                        reason: NoZeroReason::HiddenGoState {
+                    return Err(NoZero::leaf(
+                        NoZeroReason::HiddenGoState {
                             go_type: type_display_name(id).into(),
                         },
-                        leaf_ty: Box::new(original_ty.clone()),
-                    });
+                        original_ty,
+                    ));
                 }
                 let def_ty = &def.ty;
                 let map = build_substitution(def_ty, params);
@@ -290,27 +268,23 @@ impl ZeroWalk<'_> {
                         continue;
                     }
                     if struct_is_foreign && !f.visibility.is_public() && !is_go_struct {
-                        return Err(NoZero {
-                            chain: vec![f.name.clone()],
-                            reason: NoZeroReason::PrivateField {
+                        return Err(NoZero::leaf(
+                            NoZeroReason::PrivateField {
                                 struct_name: struct_name.clone(),
                                 field: f.name.clone(),
                                 owning_package: EcoString::from(struct_package),
                             },
-                            leaf_ty: Box::new(f.ty.clone()),
-                        });
+                            &f.ty,
+                        )
+                        .within(f.name.clone()));
                     }
                     let resolved = if map.is_empty() {
                         f.ty.clone()
                     } else {
                         substitute(&f.ty, &map)
                     };
-                    if let Err(mut nz) = self.walk(&resolved) {
-                        let mut chain = vec![f.name.clone()];
-                        chain.append(&mut nz.chain);
-                        nz.chain = chain;
-                        return Err(nz);
-                    }
+                    self.walk(&resolved)
+                        .map_err(|nz| nz.within(f.name.clone()))?;
                 }
                 Ok(())
             }
@@ -328,26 +302,16 @@ impl ZeroWalk<'_> {
                 } else {
                     NoZeroReason::NoZeroForType
                 };
-                Err(NoZero {
-                    chain: vec![],
-                    reason,
-                    leaf_ty: Box::new(original_ty.clone()),
-                })
+                Err(NoZero::leaf(reason, original_ty))
             }
             DefinitionBody::Enum {
                 default_variant: Some(_),
                 ..
             } => Ok(()),
-            DefinitionBody::Enum { .. } => Err(NoZero {
-                chain: vec![],
-                reason: NoZeroReason::EnumWithoutDefault,
-                leaf_ty: Box::new(original_ty.clone()),
-            }),
-            _ => Err(NoZero {
-                chain: vec![],
-                reason: NoZeroReason::NoZeroForType,
-                leaf_ty: Box::new(original_ty.clone()),
-            }),
+            DefinitionBody::Enum { .. } => {
+                Err(NoZero::leaf(NoZeroReason::EnumWithoutDefault, original_ty))
+            }
+            _ => Err(NoZero::leaf(NoZeroReason::NoZeroForType, original_ty)),
         }
     }
 }

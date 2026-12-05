@@ -266,16 +266,7 @@ impl Declarer<'_> {
                 ty: TypeScheme::mono(const_ty),
                 name_span: Some(*identifier_span),
                 doc: doc.clone(),
-                body: DefinitionBody::Value {
-                    kind,
-                    allowed_lints: vec![],
-                    go_hints: vec![],
-                    go_name: None,
-                    go_type_param_recipe: None,
-                    go_type_terms: Vec::new(),
-                    superseded_by: None,
-                    impl_receiver: None,
-                },
+                body: DefinitionBody::value(kind),
             },
         );
     }

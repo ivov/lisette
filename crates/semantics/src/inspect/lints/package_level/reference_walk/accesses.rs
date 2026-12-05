@@ -69,8 +69,6 @@ pub(super) fn walk_call(
 ) {
     let Expression::Call {
         expression: callee,
-        args,
-        spread,
         type_arguments,
         ..
     } = expression
@@ -82,13 +80,6 @@ pub(super) fn walk_call(
         && let Some(recipe) = alias_map.selections.equality(callee.id())
     {
         insert_equals_references(graph, from, recipe, package);
-    }
-    walk_expression(package, callee, graph, alias_map, enclosing_item);
-    for arg in args {
-        walk_expression(package, arg, graph, alias_map, enclosing_item);
-    }
-    if let Some(spread_expr) = spread {
-        walk_expression(package, spread_expr, graph, alias_map, enclosing_item);
     }
     if let Some(from) = enclosing_item {
         for type_arg in type_arguments.annotations() {

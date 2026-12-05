@@ -207,6 +207,19 @@ impl AliasKind {
 }
 
 impl DefinitionBody {
+    pub fn value(kind: ValueKind) -> Self {
+        Self::Value {
+            kind,
+            allowed_lints: vec![],
+            go_hints: vec![],
+            go_name: None,
+            go_type_param_recipe: None,
+            go_type_terms: vec![],
+            superseded_by: None,
+            impl_receiver: None,
+        }
+    }
+
     pub fn generics(&self) -> Option<&[Generic]> {
         match self {
             Self::TypeAlias { generics, .. }
@@ -755,6 +768,7 @@ where
 
 pub struct ConstructorField<'d> {
     pub name: &'d EcoString,
+    pub name_span: Span,
     pub declared_ty: &'d Type,
     pub ty: Type,
 }
@@ -780,7 +794,7 @@ where
         TypeKind::Nominal { params, .. } => params,
         _ => TypeList::new(),
     };
-    let (generics, declared): (&'d [Generic], Vec<(&'d EcoString, &'d Type)>) =
+    let (generics, declared): (&'d [Generic], Vec<(&'d EcoString, Span, &'d Type)>) =
         match (&definition.body, variant) {
             (
                 DefinitionBody::Struct {
@@ -791,7 +805,7 @@ where
                 generics,
                 fields
                     .iter()
-                    .map(|field| (&field.name, &field.ty))
+                    .map(|field| (&field.name, field.name_span, &field.ty))
                     .collect(),
             ),
             (
@@ -806,7 +820,7 @@ where
                     variant
                         .fields
                         .iter()
-                        .map(|field| (&field.name, &field.ty))
+                        .map(|field| (&field.name, field.name_span, &field.ty))
                         .collect(),
                 )
             }
@@ -815,8 +829,9 @@ where
     let map = build_substitution_map(generics, &type_args);
     let fields = declared
         .into_iter()
-        .map(|(name, declared_ty)| ConstructorField {
+        .map(|(name, name_span, declared_ty)| ConstructorField {
             name,
+            name_span,
             declared_ty,
             ty: substitute(declared_ty, &map),
         })

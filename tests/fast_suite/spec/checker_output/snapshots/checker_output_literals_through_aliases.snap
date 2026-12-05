@@ -33,9 +33,9 @@ use ValueUseKey { expression: @9:12+4, role: Value } CheckedValueUse { slot: Sim
 use ValueUseKey { expression: @9:18+4, role: Value } CheckedValueUse { slot: Simple(Bool), adaptation: Identity, span: @9:18+4 }
 use ValueUseKey { expression: @9:24+5, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @9:24+5 }
 == bindings
-@6:7+4 name kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
-@7:7+4 flag kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
-@8:7+5 count kind=Let { mutable: false } used=true mutation=None origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@6:7+4 name kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+@7:7+4 flag kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
+@8:7+5 count kind=Let { mutable: false } used=true mutation=None origin=Name { shorthand_field: false } shadows=None hides=None
 == usages
 Usage { usage_span: @1:13+6, definition_span: @prelude.d.lis }
 Usage { usage_span: @2:13+4, definition_span: @prelude.d.lis }

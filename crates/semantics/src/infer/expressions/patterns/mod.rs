@@ -72,19 +72,16 @@ impl InferCtx<'_> {
         kind: BindingKind,
         is_struct_field: bool,
     ) -> Pattern {
-        let store = self.store;
         match pattern {
             Pattern::Identifier {
                 identifier, span, ..
             } => {
-                let in_typedef_file = self.in_typedef_file(store);
                 let binding = self.bind_name_in_scope(
                     identifier.to_string(),
                     span,
                     expected_ty,
                     kind,
                     BindingOrigin::Name {
-                        in_typedef_file,
                         shorthand_field: is_struct_field,
                     },
                 );
@@ -316,7 +313,6 @@ impl InferCtx<'_> {
                         error_ty,
                         kind,
                         BindingOrigin::Name {
-                            in_typedef_file: false,
                             shorthand_field: false,
                         },
                     );
@@ -341,7 +337,7 @@ impl InferCtx<'_> {
         kind: BindingKind,
         origin: BindingOrigin,
     ) -> BindingId {
-        self.check_binding_shadows_import(&name, span, origin.in_typedef_file());
+        self.check_binding_shadows_import(&name, span);
 
         let shadows = self.shadowed_capture_span(&name);
         let hidden = self.scopes.lookup_binding_id(&name);

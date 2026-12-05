@@ -42,9 +42,9 @@ use ValueUseKey { expression: @7:3+11, role: Value } CheckedValueUse { slot: Sim
 use ValueUseKey { expression: @7:11+1, role: Value } CheckedValueUse { slot: Compound { kind: Ref, args: [Simple(Int)], writable: true }, adaptation: Identity, span: @7:11+1 }
 use ValueUseKey { expression: @7:11+3, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @7:11+3 }
 == bindings
-@2:11+1 x kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
-@3:11+1 y kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
-@4:11+1 r kind=Let { mutable: true } used=true mutation=Some(Direct) origin=Name { in_typedef_file: false, shorthand_field: false } shadows=None hides=None
+@2:11+1 x kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { shorthand_field: false } shadows=None hides=None
+@3:11+1 y kind=Let { mutable: true } used=true mutation=Some(ThroughAlias) origin=Name { shorthand_field: false } shadows=None hides=None
+@4:11+1 r kind=Let { mutable: true } used=true mutation=Some(Direct) origin=Name { shorthand_field: false } shadows=None hides=None
 == usages
 Usage { usage_span: @4:16+1, definition_span: @2:11+1 }
 Usage { usage_span: @5:3+1, definition_span: @4:11+1 }

@@ -8,14 +8,8 @@ use crate::input::loader;
 use crate::model::facts::BindingOrigin;
 
 impl InferCtx<'_> {
-    pub(crate) fn check_binding_shadows_import(
-        &mut self,
-        name: &str,
-        span: Span,
-        in_typedef_file: bool,
-    ) {
-        if !in_typedef_file
-            && name != PRELUDE_PACKAGE_ID
+    pub(crate) fn check_binding_shadows_import(&mut self, name: &str, span: Span) {
+        if name != PRELUDE_PACKAGE_ID
             && let Some(import_path) = self.imports.package_id(name)
         {
             self.sink.push(diagnostics::infer::name_shadows_import(
@@ -51,16 +45,12 @@ impl InferCtx<'_> {
             return;
         };
 
-        self.check_binding_shadows_import(
-            identifier,
-            *identifier_span,
-            self.in_typedef_file(store),
-        );
+        self.check_binding_shadows_import(identifier, *identifier_span);
 
         let qualified_name = self.qualify_name(identifier);
         let is_duplicate = self.scopes.is_local_const(identifier)
             || self.is_const_name(store, qualified_name.as_str());
-        if is_duplicate && !self.in_typedef_file(store) {
+        if is_duplicate {
             self.sink.push(diagnostics::infer::duplicate_definition(
                 "constant",
                 identifier,
@@ -81,7 +71,6 @@ impl InferCtx<'_> {
             *identifier_span,
             BindingKind::Const,
             BindingOrigin::Name {
-                in_typedef_file: false,
                 shorthand_field: false,
             },
             None,

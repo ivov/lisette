@@ -111,11 +111,6 @@ impl InferCtx<'_> {
             selected_owner: Symbol::from_raw(bound_id),
             selected_name: impl_method_name.clone(),
             selected_requirement,
-            pointer_receiver: symbol_method
-                .body
-                .get_function_params()
-                .and_then(|parameters| parameters.first())
-                .is_some_and(|receiver| receiver.ty.is_ref()),
             signature: symbol_method.clone(),
             declared_signature: symbol_method.clone(),
             instantiated_declared_signature: symbol_method.body.clone(),
@@ -342,11 +337,6 @@ impl InferCtx<'_> {
             selected_owner: owner.clone(),
             selected_name: impl_method_name.clone(),
             selected_requirement,
-            pointer_receiver: symbol_method
-                .body
-                .get_function_params()
-                .and_then(|parameters| parameters.first())
-                .is_some_and(|receiver| receiver.ty.is_ref()),
             signature: symbol_method.clone(),
             declared_signature,
             instantiated_declared_signature,

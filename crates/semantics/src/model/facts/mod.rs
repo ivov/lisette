@@ -655,32 +655,14 @@ pub struct BindingFact {
 
 #[derive(Debug, Clone, Copy)]
 pub enum BindingOrigin {
-    Name {
-        in_typedef_file: bool,
-        shorthand_field: bool,
-    },
-    AsAlias {
-        shorthand_field: bool,
-    },
+    Name { shorthand_field: bool },
+    AsAlias { shorthand_field: bool },
 }
 
 impl BindingOrigin {
-    pub(crate) fn in_typedef_file(self) -> bool {
-        matches!(
-            self,
-            Self::Name {
-                in_typedef_file: true,
-                ..
-            }
-        )
-    }
-
     pub(crate) fn is_struct_field(self) -> bool {
         match self {
-            Self::Name {
-                shorthand_field, ..
-            }
-            | Self::AsAlias { shorthand_field } => shorthand_field,
+            Self::Name { shorthand_field } | Self::AsAlias { shorthand_field } => shorthand_field,
         }
     }
 

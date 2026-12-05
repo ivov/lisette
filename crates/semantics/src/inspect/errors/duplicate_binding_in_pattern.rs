@@ -1,46 +1,12 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::LocalSink;
 use rustc_hash::FxHashMap;
-use syntax::ast::{Expression, Pattern, SelectArm, Span};
+use syntax::ast::{Expression, Pattern, Span};
 
 use syntax::ast::{collect_pattern_bindings, expand_or_patterns};
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
-    let sink = state.sink;
-    match expression {
-        Expression::Let { binding, .. } | Expression::For { binding, .. } => {
-            check_pattern(&binding.pattern, sink);
-        }
-        Expression::IfLet { pattern, .. } | Expression::WhileLet { pattern, .. } => {
-            check_pattern(pattern, sink);
-        }
-        Expression::Match { arms, .. } => {
-            for arm in arms {
-                check_pattern(&arm.pattern, sink);
-            }
-        }
-        Expression::Select { arms, .. } => {
-            for arm in arms {
-                check_select_arm(arm, sink);
-            }
-        }
-        Expression::Function { params, .. } | Expression::Lambda { params, .. } => {
-            for param in params {
-                check_pattern(&param.pattern, sink);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn check_select_arm(arm: &SelectArm, sink: &LocalSink) {
-    if let SelectArm::Receive { binding, .. } = arm {
-        check_pattern(binding, sink);
-    } else if let SelectArm::MatchReceive { arms, .. } = arm {
-        for arm in arms {
-            check_pattern(&arm.pattern, sink);
-        }
-    }
+    expression.introduced_patterns(|pattern, _| check_pattern(pattern, state.sink));
 }
 
 fn check_pattern(pattern: &Pattern, sink: &LocalSink) {

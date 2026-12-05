@@ -8,9 +8,10 @@ use syntax::program::File;
 
 use crate::analysis::{cursor_offset, find_package_by_alias, offset_in_span, type_name};
 use crate::definition::{
-    find_struct_field_span, lookup_definition_span, record_pattern_field_span,
-    resolve_dot_access_definition, resolve_enum_in_pattern, resolve_import_span,
+    find_struct_field_span, lookup_definition_span, resolve_dot_access_definition,
+    resolve_enum_in_pattern, resolve_import_span,
 };
+use crate::patterns::record_pattern_field;
 use crate::snapshot::{AnalysisSnapshot, SnapshotPosition};
 use crate::traversal::find_expression_at;
 
@@ -359,6 +360,7 @@ impl SymbolResolver<'_> {
                 identifier,
                 fields,
                 resolution,
+                ty,
                 ..
             } => {
                 for field in fields {
@@ -366,7 +368,8 @@ impl SymbolResolver<'_> {
                     if offset_in_span(self.offset, &field_span) {
                         if field.value.get_span() == field.name_span
                             && let Some(definition_span) =
-                                record_pattern_field_span(self.snapshot, resolution, &field.name)
+                                record_pattern_field(self.snapshot, resolution, ty, &field.name)
+                                    .map(|field| field.name_span)
                             && let Some(binding) =
                                 self.snapshot.binding_at(span.file_id, self.offset)
                         {

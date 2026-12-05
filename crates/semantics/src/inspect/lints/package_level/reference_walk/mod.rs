@@ -17,7 +17,7 @@ use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 use super::reference_graph::{PackageItemId, ReferenceGraph};
 
 use accesses::{walk_call, walk_dot_access, walk_identifier, walk_struct_call};
-use control_flow::{walk_if_let, walk_lambda, walk_let, walk_match, walk_select};
+use control_flow::{walk_lambda, walk_let, walk_select};
 use items::{walk_const, walk_function, walk_impl_block, walk_type_declaration};
 use patterns::walk_pattern;
 use types::walk_annotation;
@@ -116,19 +116,23 @@ pub(super) fn walk_expression(
 
         Expression::StructCall { .. } => {
             walk_struct_call(package, expression, graph, alias_map, enclosing_item);
+            return;
         }
 
         Expression::DotAccess { .. } => {
             walk_dot_access(package, expression, graph, alias_map, enclosing_item);
+            return;
         }
 
         Expression::Function { name, .. } => {
             let function_id = enclosing_or_own_id(enclosing_item, name);
             walk_function(package, expression, graph, alias_map, &function_id);
+            return;
         }
 
         Expression::Const { .. } => {
             walk_const(package, expression, graph, alias_map, enclosing_item);
+            return;
         }
 
         Expression::Enum { .. }
@@ -136,6 +140,12 @@ pub(super) fn walk_expression(
         | Expression::TypeAlias { .. }
         | Expression::Interface { .. } => {
             walk_type_declaration(package, expression, graph, alias_map);
+            return;
+        }
+
+        Expression::ImplBlock { .. } => {
+            walk_impl_block(package, expression, graph, alias_map, enclosing_item);
+            return;
         }
 
         Expression::Lambda { .. } => {
@@ -146,61 +156,35 @@ pub(super) fn walk_expression(
             walk_let(package, expression, graph, alias_map, enclosing_item);
         }
 
-        Expression::ImplBlock { .. } => {
-            walk_impl_block(package, expression, graph, alias_map, enclosing_item);
+        Expression::Match { arms, .. } => {
+            for arm in arms {
+                walk_pattern(package, &arm.pattern, graph, alias_map, enclosing_item);
+            }
         }
 
-        Expression::Match { .. } => {
-            walk_match(package, expression, graph, alias_map, enclosing_item);
-        }
-
-        Expression::IfLet { .. } => {
-            walk_if_let(package, expression, graph, alias_map, enclosing_item);
-        }
-
-        Expression::WhileLet {
-            pattern,
-            scrutinee,
-            body,
-            ..
-        } => {
-            walk_expression(package, scrutinee, graph, alias_map, enclosing_item);
+        Expression::IfLet { pattern, .. } | Expression::WhileLet { pattern, .. } => {
             walk_pattern(package, pattern, graph, alias_map, enclosing_item);
-            walk_expression(package, body, graph, alias_map, enclosing_item);
         }
 
-        Expression::For {
-            binding,
-            iterable,
-            body,
-            ..
-        } => {
+        Expression::For { binding, .. } => {
             walk_pattern(package, &binding.pattern, graph, alias_map, enclosing_item);
-            walk_expression(package, iterable, graph, alias_map, enclosing_item);
-            walk_expression(package, body, graph, alias_map, enclosing_item);
         }
 
         Expression::Select { arms, .. } => {
             walk_select(package, arms, graph, alias_map, enclosing_item);
         }
 
-        Expression::Cast {
-            expression,
-            target_type,
-            ..
-        } => {
+        Expression::Cast { target_type, .. } => {
             if let Some(from) = enclosing_item {
                 walk_annotation(package, target_type, graph, alias_map, from);
             }
-            walk_expression(package, expression, graph, alias_map, enclosing_item);
         }
 
-        _ => {
-            expression.for_each_child(|child| {
-                walk_expression(package, child, graph, alias_map, enclosing_item);
-            });
-        }
+        _ => {}
     }
+    expression.for_each_child(|child| {
+        walk_expression(package, child, graph, alias_map, enclosing_item);
+    });
 }
 
 fn insert_item_reference(

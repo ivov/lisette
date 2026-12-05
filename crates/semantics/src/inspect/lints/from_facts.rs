@@ -178,11 +178,7 @@ fn collect_binding_lints(
             && !is_underscore_named;
 
         if !binding.used {
-            if !is_underscore_named
-                && binding.kind.is_param()
-                && !binding.origin.in_typedef_file()
-                && binding.name != "self"
-            {
+            if !is_underscore_named && binding.kind.is_param() && binding.name != "self" {
                 out.push(diagnostics::lint::unused_parameter(
                     &binding.span,
                     &binding.name,

@@ -54,7 +54,6 @@ pub struct CheckedMethod {
     pub signature: TypeScheme,
     pub declared_signature: TypeScheme,
     pub instantiated_declared_signature: Type,
-    pub pointer_receiver: bool,
     pub is_exported: bool,
 }
 #[derive(Debug, Clone)]

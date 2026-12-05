@@ -112,16 +112,7 @@ impl Declarer<'_> {
                     ty,
                     name_span: None,
                     doc: None,
-                    body: DefinitionBody::Value {
-                        kind: ValueKind::Runtime,
-                        allowed_lints: vec![],
-                        go_hints: vec![],
-                        go_name: None,
-                        go_type_param_recipe: None,
-                        go_type_terms: Vec::new(),
-                        superseded_by: None,
-                        impl_receiver: None,
-                    },
+                    body: DefinitionBody::value(ValueKind::Runtime),
                 },
             ));
         }
