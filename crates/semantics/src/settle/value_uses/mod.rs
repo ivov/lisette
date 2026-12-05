@@ -7,6 +7,7 @@ use crate::settle::value_uses::uninferred::{
     Uninferred, UninferredKind, has_unhinted_variable_or_uninferred,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::iter;
 
 use syntax::ast::{Expression, ExpressionId, Span};
 use syntax::program::{
@@ -29,6 +30,7 @@ mod uninferred;
 pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], file_id: u32) {
     let ValueUseObligations {
         uses: obligations,
+        use_indices,
         suppliers,
         failure_targets,
         equalities,
@@ -43,7 +45,9 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
 
     let mut checker = ValueUseChecker {
         store: ctx.store,
+        settled: settled_uses(obligations.len(), &use_indices, receiver_coercions),
         obligations,
+        use_indices,
         destinations: suppliers
             .iter()
             .flat_map(|(owner, values)| {
@@ -53,19 +57,19 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
             })
             .collect(),
         suppliers,
-        slots: FxHashMap::default(),
-        adaptations: FxHashMap::default(),
         callees,
-        receiver_coercions: receiver_coercions.into_iter().collect(),
         bodies: CheckedBodiesBuilder::default(),
-        failures: Vec::new(),
-        mismatches: Vec::new(),
+        findings: Findings {
+            store: ctx.store,
+            failures: Vec::new(),
+            mismatches: Vec::new(),
+            uninferred: Vec::new(),
+            error_depth: 0,
+        },
         valueless_type_arguments: Vec::new(),
-        uninferred: Vec::new(),
         lambdas_in_go_function_slots: Vec::new(),
         keeps_uses: ctx.state.keeps_all_checked_bodies
             || ctx.facts.files_with_unspellable_types().contains(&file_id),
-        error_depth: 0,
     };
 
     for item in items {
@@ -78,10 +82,14 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
     }
     let ValueUseChecker {
         mut bodies,
-        mut failures,
-        mut mismatches,
+        findings:
+            Findings {
+                mut failures,
+                mut mismatches,
+                mut uninferred,
+                ..
+            },
         valueless_type_arguments,
-        mut uninferred,
         lambdas_in_go_function_slots,
         keeps_uses,
         ..
@@ -123,6 +131,20 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
     }
     report_uninferred_values(ctx, uninferred);
     report_value_use_failures(ctx, mismatches, failures);
+}
+
+fn settled_uses(
+    count: usize,
+    use_indices: &FxHashMap<ValueUseKey, usize>,
+    receiver_coercions: Vec<(ValueUseKey, ReceiverCoercion)>,
+) -> Vec<SettledUse> {
+    let mut settled: Vec<SettledUse> = iter::repeat_with(SettledUse::default).take(count).collect();
+    for (key, coercion) in receiver_coercions {
+        if let Some(index) = use_indices.get(&key) {
+            settled[*index].receiver_coercion = Some(coercion);
+        }
+    }
+    settled
 }
 
 fn record_selected_equalities(
@@ -202,32 +224,51 @@ fn report_value_use_failures(
     }
 }
 
+#[derive(Default)]
+struct SettledUse {
+    receiver_coercion: Option<ReceiverCoercion>,
+    slot: Option<Option<Type>>,
+    adaptation: Option<Adaptation>,
+}
+
 struct ValueUseChecker<'s> {
     store: &'s Store,
-    obligations: FxHashMap<ValueUseKey, ValueUseObligation>,
+    obligations: Vec<ValueUseObligation>,
+    settled: Vec<SettledUse>,
+    use_indices: FxHashMap<ValueUseKey, usize>,
     callees: FxHashMap<ValueUseKey, CalleeObligation>,
-    receiver_coercions: FxHashMap<ValueUseKey, ReceiverCoercion>,
     bodies: CheckedBodiesBuilder,
-    failures: Vec<(Span, &'static str)>,
-    mismatches: Vec<Mismatch>,
+    findings: Findings<'s>,
     valueless_type_arguments: Vec<LisetteDiagnostic>,
-    uninferred: Vec<Uninferred>,
     suppliers: FxHashMap<ExpressionId, Vec<ValueUseKey>>,
     destinations: FxHashMap<ValueUseKey, ValueUseKey>,
-    slots: FxHashMap<ValueUseKey, Option<Type>>,
-    adaptations: FxHashMap<ValueUseKey, Adaptation>,
     lambdas_in_go_function_slots: Vec<ExpressionId>,
     keeps_uses: bool,
+}
+
+struct Findings<'s> {
+    store: &'s Store,
+    failures: Vec<(Span, &'static str)>,
+    mismatches: Vec<Mismatch>,
+    uninferred: Vec<Uninferred>,
     error_depth: usize,
 }
 
-impl ValueUseChecker<'_> {
+impl Findings<'_> {
+    fn fail(&mut self, span: Span, reason: &'static str) {
+        if self.error_depth == 0 {
+            self.failures.push((span, reason));
+        }
+    }
+}
+
+impl<'s> ValueUseChecker<'s> {
     fn check_expression(&mut self, expression: &Expression) {
         let is_error = expression.type_ref().is_some_and(Type::is_error);
         if !is_error {
             self.check_recorded_use(expression);
         }
-        self.error_depth += usize::from(is_error);
+        self.findings.error_depth += usize::from(is_error);
         self.check_callee(ValueUseKey::value(expression));
         if !matches!(expression, Expression::Interface { .. }) {
             expression.for_each_child(|child| self.check_expression(child));
@@ -236,87 +277,113 @@ impl ValueUseChecker<'_> {
             ValueUseKey::cast_operand(expression.id()),
             ValueUseKey::propagated_error(expression),
         ] {
-            if let Some(obligation) = self.obligations.get(&key).cloned() {
-                let adaptation = self.adaptation(key);
+            if let Some(index) = self.use_indices.get(&key).copied() {
+                let obligation = &self.obligations[index];
+                let slot = obligation.slot.clone();
+                let span = obligation.span;
+                let adaptation = self.adaptation(index);
                 self.bodies.insert_use(
                     key,
                     CheckedValueUse {
-                        slot: obligation.slot,
+                        slot,
                         adaptation,
-                        span: obligation.span,
+                        span,
                     },
                 );
             }
         }
-        self.error_depth -= usize::from(is_error);
+        self.findings.error_depth -= usize::from(is_error);
     }
 
     fn check_recorded_use(&mut self, expression: &Expression) {
-        if expression.value_type().is_none() {
-            return;
-        }
-        let key = ValueUseKey::value(expression);
-        let Some(obligation) = self.obligations.get(&key).cloned() else {
-            self.fail(expression.get_span(), "this value has no checked slot");
+        let Some(expression_ty) = expression.value_type() else {
             return;
         };
-        if obligation.source_kind == ValueSourceKind::Closure
-            && has_unhinted_variable_or_uninferred(&expression.get_type())
+        let key = ValueUseKey::value(expression);
+        let Some(index) = self.use_indices.get(&key).copied() else {
+            self.findings
+                .fail(expression.get_span(), "this value has no checked slot");
+            return;
+        };
+        let ValueUseObligation {
+            span,
+            mode,
+            source_kind,
+            ..
+        } = self.obligations[index];
+        let receiver_coercion = self.settled[index].receiver_coercion;
+        if source_kind == ValueSourceKind::Closure
+            && has_unhinted_variable_or_uninferred(&expression_ty)
         {
-            self.collect_uninferred(
-                obligation.span,
-                &expression.get_type(),
+            self.findings.collect_uninferred(
+                span,
+                &expression_ty,
                 UninferredKind::Closure,
                 "this closure has an unresolved type",
             );
         }
-        let use_slot = self.effective_slot(key);
-        let adaptation = self.adaptation(key);
-        if obligation.mode == ValueUseMode::Unadapted
-            && !self.receiver_coercions.contains_key(&key)
-            && adaptation.converts()
-        {
-            self.fail(
-                obligation.span,
+        let adaptation = self.adaptation(index);
+        if mode == ValueUseMode::Unadapted && receiver_coercion.is_none() && adaptation.converts() {
+            self.findings.fail(
+                span,
                 "this position takes its value as it is, but the value converts",
             );
         }
-        let slot = use_slot.unwrap_or_else(|| expression.get_type());
-        let slot = match self.receiver_coercions.get(&key).copied() {
-            Some(change) => self.receiver_slot(&expression.get_type(), change, obligation.span),
-            None => slot,
-        };
-        self.keep_checked_use(slot, adaptation, expression);
+        let receiver_slot =
+            receiver_coercion.map(|change| self.receiver_slot(&expression_ty, change, span));
+        let slot = receiver_slot
+            .as_ref()
+            .or(self.settled[index].slot.as_ref().and_then(Option::as_ref))
+            .unwrap_or(&expression_ty);
+        if matches!(expression, Expression::Lambda { .. })
+            && matches!(slot.kind(), TypeKind::Nominal { id, .. } if is_go_import(id))
+            && self.store.resolve_to_function_type(slot).is_some()
+        {
+            self.lambdas_in_go_function_slots.push(key.expression());
+        }
+        if self.keeps_uses {
+            self.bodies.insert_use(
+                key,
+                CheckedValueUse {
+                    slot: slot.clone(),
+                    adaptation,
+                    span: expression.get_span(),
+                },
+            );
+        }
     }
 
     fn check_callee(&mut self, key: ValueUseKey) {
-        let Some(obligation) = self.callees.get(&key).cloned() else {
+        let Some(obligation) = self.callees.remove(&key) else {
             return;
         };
         let checked = obligation.selected;
-        let declared = checked
-            .name
-            .as_ref()
-            .and_then(|name| self.declared_type(name))
-            .cloned();
-        if let Some(label) = obligation.call_label {
-            if let Some(diagnostic) =
-                never::type_argument_without_values(self.store, &label, &checked, declared.as_ref())
-            {
+        if obligation.is_call {
+            let declared = checked
+                .name
+                .as_ref()
+                .and_then(|name| self.declared_type(name));
+            if let Some(diagnostic) = never::type_argument_without_values(
+                self.store,
+                obligation.go_call_label.as_deref(),
+                &checked,
+                declared,
+            ) {
                 self.valueless_type_arguments.push(diagnostic);
             }
-            if let Some(declared) = &declared
+            if let Some(declared) = declared
                 && declared
                     .vars
                     .iter()
                     .any(|name| checked.type_arguments.get(name).is_none())
             {
-                self.fail(checked.span, "this call has no checked type arguments");
+                self.findings
+                    .fail(checked.span, "this call has no checked type arguments");
             }
         } else if self
-            .obligations
+            .use_indices
             .get(&key)
-            .map(|value| &value.source)
+            .map(|index| &self.obligations[*index].source)
             .and_then(|ty| self.store.resolve_to_function_type(ty))
             .is_none()
         {
@@ -325,7 +392,7 @@ impl ValueUseChecker<'_> {
         self.bodies.insert_callee(key, checked);
     }
 
-    fn declared_type(&self, name: &CalleeName) -> Option<&TypeScheme> {
+    fn declared_type(&self, name: &CalleeName) -> Option<&'s TypeScheme> {
         match name {
             CalleeName::Definition(definition) => self
                 .store
@@ -347,36 +414,10 @@ impl ValueUseChecker<'_> {
             }
             .into(),
             ReceiverCoercion::AutoDeref => source.clone().inner().unwrap_or_else(|| {
-                self.fail(span, "this receiver reads through no reference");
+                self.findings
+                    .fail(span, "this receiver reads through no reference");
                 source.clone()
             }),
-        }
-    }
-
-    fn keep_checked_use(&mut self, slot: Type, adaptation: Adaptation, expression: &Expression) {
-        if matches!(expression, Expression::Lambda { .. })
-            && matches!(slot.kind(), TypeKind::Nominal { id, .. } if is_go_import(id))
-            && self.store.resolve_to_function_type(&slot).is_some()
-        {
-            self.lambdas_in_go_function_slots
-                .push(ValueUseKey::value(expression).expression());
-        }
-        if !self.keeps_uses {
-            return;
-        }
-        self.bodies.insert_use(
-            ValueUseKey::value(expression),
-            CheckedValueUse {
-                slot,
-                adaptation,
-                span: expression.get_span(),
-            },
-        );
-    }
-
-    fn fail(&mut self, span: Span, reason: &'static str) {
-        if self.error_depth == 0 {
-            self.failures.push((span, reason));
         }
     }
 }

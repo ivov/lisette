@@ -2,15 +2,15 @@ use crate::model::facts::interface_satisfactions::{
     InterfaceSatisfaction, InterfaceSatisfiedMethods, satisfactions_of,
 };
 use crate::model::facts::obligations::{
-    EmptyCollectionObligation, EmptySliceLiteralObligation, GenericBoundObligation,
-    GenericCallObligation, PackageObligations, SliceMakeObligation, ValueUseMode,
-    ValueUseObligation, ValueUseObligations,
+    CalleeObligation, EmptyCollectionObligation, EmptySliceLiteralObligation,
+    GenericBoundObligation, GenericCallObligation, PackageObligations, SliceMakeObligation,
+    ValueUseMode, ValueUseObligation, ValueUseObligations,
 };
 use syntax::collections::DenseMap;
 use syntax::program::{
-    BindingMutation, CallOperation, CheckedBodiesBuilder, CheckedCallee, CheckedStructLiteral,
-    ConformanceIndex, ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection,
-    PatternPositions, ReceiverCoercion, ValueUseKey,
+    BindingMutation, CallOperation, CheckedBodiesBuilder, CheckedStructLiteral, ConformanceIndex,
+    ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection, PatternPositions,
+    ReceiverCoercion, ValueUseKey,
 };
 mod usages;
 pub(crate) use usages::UsageFacts;
@@ -460,16 +460,11 @@ impl Facts {
         &mut self,
         obligation: ValueUseObligation,
     ) -> Result<(), ValueUseKey> {
-        let key = obligation.key;
-        if self.value_uses.uses.insert(key, obligation).is_some() {
-            Err(key)
-        } else {
-            Ok(())
-        }
+        self.value_uses.add_use(obligation)
     }
 
     pub(crate) fn set_value_use_mode(&mut self, key: ValueUseKey, mode: ValueUseMode) {
-        if let Some(obligation) = self.value_uses.uses.get_mut(&key) {
+        if let Some(obligation) = self.value_uses.use_mut(&key) {
             obligation.mode = mode;
         }
     }
@@ -501,19 +496,8 @@ impl Facts {
         self.value_uses.failure_targets.push((key, source, target));
     }
 
-    pub(crate) fn add_callee(
-        &mut self,
-        key: ValueUseKey,
-        selected: CheckedCallee,
-        call_label: Option<String>,
-    ) {
-        self.value_uses.add_callee(
-            key,
-            obligations::CalleeObligation {
-                selected,
-                call_label,
-            },
-        );
+    pub(crate) fn add_callee(&mut self, key: ValueUseKey, callee: CalleeObligation) {
+        self.value_uses.add_callee(key, callee);
     }
 
     pub(crate) fn add_receiver_coercion(&mut self, key: ValueUseKey, coercion: ReceiverCoercion) {
@@ -561,7 +545,7 @@ impl Facts {
         witnesses: &[ConformanceWitness],
     ) {
         for value in values {
-            if let Some(obligation) = self.value_uses.uses.get_mut(value) {
+            if let Some(obligation) = self.value_uses.use_mut(value) {
                 obligation.witnesses.extend_from_slice(witnesses);
             }
         }

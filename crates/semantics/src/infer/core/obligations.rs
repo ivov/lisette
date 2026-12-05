@@ -8,7 +8,9 @@ use syntax::program::{
 use syntax::types::{SubstitutionMap, Symbol, Type, TypeKind, build_substitution_map};
 
 use crate::infer::core::context::InferCtx;
-use crate::model::facts::obligations::{ValueSourceKind, ValueUseMode, ValueUseObligation};
+use crate::model::facts::obligations::{
+    CalleeObligation, ValueSourceKind, ValueUseMode, ValueUseObligation,
+};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::task::internal_error::report_internal_error;
@@ -157,18 +159,25 @@ impl InferCtx<'_> {
                 .as_ref()
                 .and_then(CalleeName::method)
                 .is_some_and(|method| declares_receiver(self.store, method));
+        let go_call_label = name
+            .as_ref()
+            .is_some_and(CalleeName::is_go)
+            .then(|| callee_label(callee));
         self.facts.add_callee(
             ValueUseKey::value(callee),
-            CheckedCallee {
-                operation,
-                name,
-                type_arguments,
-                copies_storage,
-                binds_receiver,
-                interface_method,
-                span: callee.get_span(),
+            CalleeObligation {
+                selected: CheckedCallee {
+                    operation,
+                    name,
+                    type_arguments,
+                    copies_storage,
+                    binds_receiver,
+                    interface_method,
+                    span: callee.get_span(),
+                },
+                is_call: true,
+                go_call_label,
             },
-            Some(callee_label(callee)),
         );
     }
 
@@ -196,8 +205,14 @@ impl InferCtx<'_> {
             }),
             span: expression.get_span(),
         };
-        self.facts
-            .add_callee(ValueUseKey::value(expression), selected, None);
+        self.facts.add_callee(
+            ValueUseKey::value(expression),
+            CalleeObligation {
+                selected,
+                is_call: false,
+                go_call_label: None,
+            },
+        );
     }
 
     pub(crate) fn record_receiver_coercion(

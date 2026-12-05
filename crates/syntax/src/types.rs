@@ -738,7 +738,7 @@ pub enum TypeKind {
 }
 
 #[derive(Clone, Default, PartialEq, Eq, Hash)]
-pub struct TypeList(Option<Arc<[Type]>>);
+pub struct TypeList(Option<Arc<Box<[Type]>>>);
 
 impl TypeList {
     pub const fn new() -> Self {
@@ -746,7 +746,7 @@ impl TypeList {
     }
 
     pub fn as_slice(&self) -> &[Type] {
-        self.0.as_deref().unwrap_or_default()
+        self.0.as_deref().map_or(&[], |items| items)
     }
 }
 
@@ -766,13 +766,13 @@ impl fmt::Debug for TypeList {
 
 impl From<Vec<Type>> for TypeList {
     fn from(items: Vec<Type>) -> Self {
-        Self((!items.is_empty()).then(|| Arc::from(items)))
+        Self((!items.is_empty()).then(|| Arc::new(items.into_boxed_slice())))
     }
 }
 
 impl From<&[Type]> for TypeList {
     fn from(items: &[Type]) -> Self {
-        Self((!items.is_empty()).then(|| Arc::from(items)))
+        Self((!items.is_empty()).then(|| Arc::new(Box::from(items))))
     }
 }
 

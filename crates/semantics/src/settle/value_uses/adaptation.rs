@@ -1,4 +1,4 @@
-use crate::settle::value_uses::ValueUseChecker;
+use crate::settle::value_uses::Findings;
 use crate::settle::value_uses::uninferred::{UninferredKind, has_unhinted_variable_or_uninferred};
 use crate::types::relate::{self, Relation};
 use syntax::ast::Span;
@@ -13,7 +13,7 @@ pub(super) struct Mismatch {
     pub(super) span: Span,
 }
 
-impl ValueUseChecker<'_> {
+impl Findings<'_> {
     pub(super) fn check_adaptation(
         &mut self,
         written_source: &Type,
