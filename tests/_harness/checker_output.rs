@@ -88,6 +88,11 @@ pub fn checker_output(source: &str) -> String {
         "redundant_pipeline_placeholders",
         facts.redundant_pipeline_placeholders(),
     );
+    printer.debug_section(
+        &mut out,
+        "parenthesized_conditions",
+        facts.parenthesized_conditions(),
+    );
     printer.debug_section(&mut out, "unprefixed_fstrings", facts.unprefixed_fstrings());
     printer.debug_section(
         &mut out,
@@ -117,11 +122,7 @@ pub fn checker_output(source: &str) -> String {
         "interface_pattern_positions",
         facts.pattern_positions().interfaces(),
     );
-    printer.debug_section(
-        &mut out,
-        "rejected_binary_spans",
-        facts.rejected_binary_spans(),
-    );
+    printer.debug_section(&mut out, "rejected_binaries", facts.rejected_binaries());
     printer.debug_section(&mut out, "function_spans", facts.function_spans());
     printer.debug_section(
         &mut out,

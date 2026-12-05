@@ -18,7 +18,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         expression: receiver,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return;
     };
@@ -70,7 +70,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 }
 
 fn contains_non_constructor_call(argument: &Expression, selections: &Selections) -> bool {
-    match argument.unwrap_parens() {
+    match argument {
         Expression::Lambda { .. } => false,
         call @ Expression::Call {
             expression: callee,
@@ -105,7 +105,7 @@ fn is_value_constructor(callee: &Expression, operation: Option<&CallOperation>) 
 }
 
 fn has_uppercase_leaf_name(callee: &Expression) -> bool {
-    match callee.unwrap_parens() {
+    match callee {
         Expression::Identifier { value, .. } => value.starts_with(char::is_uppercase),
         Expression::DotAccess {
             expression: receiver,

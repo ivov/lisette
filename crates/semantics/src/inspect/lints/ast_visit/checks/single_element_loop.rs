@@ -11,7 +11,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         literal: Literal::Slice(elements),
         span: iterable_span,
         ..
-    } = iterable.unwrap_parens()
+    } = iterable.as_ref()
     else {
         return;
     };

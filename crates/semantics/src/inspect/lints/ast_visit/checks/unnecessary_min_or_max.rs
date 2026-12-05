@@ -57,10 +57,7 @@ fn split_one_literal<'a>(
     left: &'a Expression,
     right: &'a Expression,
 ) -> Option<(&'a Expression, i128)> {
-    match (
-        signed_integer_literal(left.unwrap_parens()),
-        signed_integer_literal(right.unwrap_parens()),
-    ) {
+    match (signed_integer_literal(left), signed_integer_literal(right)) {
         (None, Some(value)) => Some((left, value)),
         (Some(value), None) => Some((right, value)),
         _ => None,

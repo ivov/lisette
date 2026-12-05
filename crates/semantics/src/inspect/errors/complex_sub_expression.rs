@@ -76,15 +76,14 @@ fn check_sub_expression(expression: &Expression, sink: &LocalSink) {
 }
 
 fn has_auto_address_on_call(expression: &Expression) -> bool {
-    let expression = expression.unwrap_parens();
     if let Expression::Call { expression, .. } = expression
         && let Expression::DotAccess {
             expression: receiver,
             resolution,
             ..
-        } = expression.unwrap_parens()
+        } = expression.as_ref()
     {
-        if matches!(receiver.unwrap_parens(), Expression::Call { .. })
+        if matches!(receiver.as_ref(), Expression::Call { .. })
             && resolution.receiver_coercion() == Some(ReceiverCoercion::AutoAddress)
         {
             return true;

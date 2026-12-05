@@ -40,7 +40,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         value: rhs_name,
         resolution: IdentifierResolution::Binding(outer_id),
         ..
-    } = value.unwrap_parens()
+    } = value.as_ref()
     else {
         return;
     };

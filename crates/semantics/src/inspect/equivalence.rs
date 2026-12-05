@@ -4,7 +4,7 @@ pub(super) fn is_stable_boolean(expression: &Expression) -> bool {
     if !expression.get_type().is_boolean() {
         return false;
     }
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { .. }
         | Expression::DotAccess { .. }
         | Expression::Literal { .. } => true,
@@ -18,7 +18,6 @@ pub(super) fn is_stable_boolean(expression: &Expression) -> bool {
 }
 
 pub(super) fn is_repeatable(expression: &Expression) -> bool {
-    let expression = expression.unwrap_parens();
     match expression {
         Expression::Identifier { .. } => true,
         Expression::Literal { .. } => expression.children().into_iter().all(is_repeatable),
@@ -34,7 +33,7 @@ pub(super) fn is_repeatable(expression: &Expression) -> bool {
 }
 
 pub(super) fn expressions_equivalent(first: &Expression, second: &Expression) -> bool {
-    match (first.unwrap_parens(), second.unwrap_parens()) {
+    match (first, second) {
         (
             Expression::Identifier {
                 value: first_name, ..

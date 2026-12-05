@@ -76,7 +76,7 @@ fn plain_assignment(item: &Expression) -> Option<(&Expression, &Expression)> {
         ..
     } = item
     {
-        Some((target.unwrap_parens(), value.unwrap_parens()))
+        Some((target, value))
     } else {
         None
     }

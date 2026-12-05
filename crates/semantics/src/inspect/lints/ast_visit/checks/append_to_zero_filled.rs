@@ -7,7 +7,7 @@ use syntax::program::{CallOperation, NativeTypeKind};
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let selections = state.facts.selections();
     if let Some(receiver) = growing_append_receiver(expression, selections)
-        && let Some(make) = zero_filled_make_call(receiver.unwrap_parens(), selections)
+        && let Some(make) = zero_filled_make_call(receiver, selections)
     {
         state.sink.push(diagnostics::lint::append_to_zero_filled(
             &make.span,
@@ -65,13 +65,13 @@ fn zero_filled_make_call(expression: &Expression, selections: &Selections) -> Op
         return None;
     }
     let length_arg = args.first()?;
-    if is_zero_literal(length_arg.unwrap_parens()) {
+    if is_zero_literal(length_arg) {
         return None;
     }
     if !is_bare_identifier(callee, "Slice.make") {
         return None;
     }
-    let length = match length_arg.unwrap_parens() {
+    let length = match length_arg {
         Expression::Literal {
             literal: Literal::Integer { value, .. },
             ..
@@ -104,7 +104,7 @@ fn zero_filled_make_binding(
     else {
         return None;
     };
-    let make = zero_filled_make_call(value.unwrap_parens(), state.facts.selections())?;
+    let make = zero_filled_make_call(value, state.facts.selections())?;
     let (id, _) = state
         .facts
         .bindings()
@@ -228,7 +228,7 @@ fn growing_append_receiver<'e>(
     ) {
         return None;
     }
-    match callee.unwrap_parens() {
+    match callee.as_ref() {
         Expression::DotAccess {
             expression: receiver,
             member,
@@ -248,7 +248,7 @@ fn growing_append_receiver<'e>(
 
 fn refers_to_binding(expression: &Expression, binding_id: BindingId) -> bool {
     matches!(
-        expression.unwrap_parens(),
+        expression,
         Expression::Identifier {
             resolution: IdentifierResolution::Binding(id),
             ..

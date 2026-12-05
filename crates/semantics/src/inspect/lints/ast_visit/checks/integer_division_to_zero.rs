@@ -15,10 +15,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let (Some(numerator), Some(denominator)) = (
-        signed_integer_literal(left.unwrap_parens()),
-        signed_integer_literal(right.unwrap_parens()),
-    ) else {
+    let (Some(numerator), Some(denominator)) =
+        (signed_integer_literal(left), signed_integer_literal(right))
+    else {
         return;
     };
 

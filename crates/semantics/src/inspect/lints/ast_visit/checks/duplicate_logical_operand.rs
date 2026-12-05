@@ -19,14 +19,11 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let left_inner = left.unwrap_parens();
-    let right_inner = right.unwrap_parens();
-
-    if !is_repeatable(left_inner) || !is_repeatable(right_inner) {
+    if !is_repeatable(left) || !is_repeatable(right) {
         return;
     }
 
-    if !expressions_equivalent(left_inner, right_inner) {
+    if !expressions_equivalent(left, right) {
         return;
     }
 

@@ -21,7 +21,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         end,
         inclusive,
         ..
-    } = index.unwrap_parens()
+    } = index.as_ref()
     else {
         return;
     };
@@ -30,9 +30,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let start_is_zero = start
-        .as_deref()
-        .is_some_and(|start| is_zero_literal(start.unwrap_parens()));
+    let start_is_zero = start.as_deref().is_some_and(is_zero_literal);
 
     let can_drop_length_end = !inclusive
         && end
@@ -80,7 +78,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 }
 
 fn is_length_call_on(expression: &Expression, slice_receiver: &Expression) -> bool {
-    let Some((length_receiver, [], _)) = method_call(expression.unwrap_parens(), "length") else {
+    let Some((length_receiver, [], _)) = method_call(expression, "length") else {
         return false;
     };
     expressions_equivalent(length_receiver, slice_receiver)

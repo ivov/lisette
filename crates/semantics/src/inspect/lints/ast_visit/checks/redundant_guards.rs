@@ -28,13 +28,14 @@ fn check_arm(arm: &MatchArm, state: &FileVisitState) {
         left,
         right,
         span,
+        id,
         ..
-    } = guard.unwrap_parens()
+    } = guard.as_ref()
     else {
         return;
     };
 
-    if state.facts.rejected_binary_spans().contains(span) {
+    if state.facts.rejected_binaries().contains(id) {
         return;
     }
 
@@ -83,7 +84,7 @@ fn check_arm(arm: &MatchArm, state: &FileVisitState) {
 }
 
 fn identifier_name(expression: &Expression) -> Option<&str> {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { value, .. } => Some(value.as_str()),
         _ => None,
     }
@@ -91,7 +92,7 @@ fn identifier_name(expression: &Expression) -> Option<&str> {
 
 fn is_foldable_literal(expression: &Expression) -> bool {
     matches!(
-        expression.unwrap_parens(),
+        expression,
         Expression::Literal {
             literal: Literal::Integer { .. } | Literal::String { .. },
             ..

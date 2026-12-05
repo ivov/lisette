@@ -20,7 +20,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
                 end,
                 inclusive,
                 ..
-            } = index.unwrap_parens()
+            } = index.as_ref()
             {
                 let bounds = SliceBounds {
                     start: start.as_deref(),
@@ -42,7 +42,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
                 expression: receiver,
                 member,
                 ..
-            } = callee.unwrap_parens()
+            } = callee.as_ref()
                 && member == "byte_at"
                 && receiver.get_type().is_string()
                 && let [index] = args.as_slice()
@@ -67,7 +67,7 @@ fn check_index(receiver: &Expression, index: &Expression, brackets: &Span, state
     if !indexable {
         return;
     }
-    let length = match (receiver_ty.kind(), receiver.unwrap_parens()) {
+    let length = match (receiver_ty.kind(), receiver) {
         (TypeKind::Array { length, .. }, _) => Some(i128::from(*length)),
         (
             _,
@@ -88,13 +88,13 @@ fn check_index(receiver: &Expression, index: &Expression, brackets: &Span, state
             expression: callee,
             args,
             ..
-        } = index.unwrap_parens()
+        } = index
         && args.is_empty()
         && let Expression::DotAccess {
             expression: call_receiver,
             member,
             ..
-        } = callee.unwrap_parens()
+        } = callee.as_ref()
         && member == "length"
         && is_dotted_identifier(receiver)
         && expressions_equivalent(receiver, call_receiver)
@@ -182,7 +182,7 @@ fn constant_length(receiver: &Expression, state: &FileVisitState) -> Option<i128
 }
 
 fn is_integer_literal(expression: &Expression) -> bool {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Literal {
             literal: Literal::Integer { .. },
             ..
@@ -193,7 +193,7 @@ fn is_integer_literal(expression: &Expression) -> bool {
 }
 
 fn is_dotted_identifier(expression: &Expression) -> bool {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { .. } => true,
         Expression::DotAccess { expression, .. } => is_dotted_identifier(expression),
         _ => false,

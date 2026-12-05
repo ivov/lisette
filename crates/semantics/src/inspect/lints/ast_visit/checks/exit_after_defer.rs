@@ -63,7 +63,7 @@ pub(super) fn is_os_exit(callee: &Expression) -> bool {
         expression: receiver,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee
     else {
         return false;
     };

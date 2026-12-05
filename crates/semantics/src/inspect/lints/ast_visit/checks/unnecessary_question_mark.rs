@@ -56,7 +56,6 @@ fn check_tail_values(expression: &Expression, state: &FileVisitState) {
 }
 
 fn check_rewrapped_propagation(value: &Expression, state: &FileVisitState) {
-    let value = value.unwrap_parens();
     let (wrapper, arg) = if let Some(arg) = wrapped_single_arg(value, "Some") {
         ("Some", arg)
     } else if let Some(arg) = wrapped_single_arg(value, "Ok") {
@@ -67,7 +66,7 @@ fn check_rewrapped_propagation(value: &Expression, state: &FileVisitState) {
 
     let Expression::Propagate {
         expression: inner, ..
-    } = arg.unwrap_parens()
+    } = arg
     else {
         return;
     };

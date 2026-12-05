@@ -23,7 +23,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     if !matches!(
-        scrutinee.unwrap_parens(),
+        scrutinee.as_ref(),
         Expression::Identifier { .. } | Expression::DotAccess { .. }
     ) {
         return;

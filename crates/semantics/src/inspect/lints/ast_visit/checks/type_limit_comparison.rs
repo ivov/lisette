@@ -24,9 +24,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let left = left.unwrap_parens();
-    let right = right.unwrap_parens();
-
     let (operand, literal_value, operator) =
         match (signed_integer_literal(left), signed_integer_literal(right)) {
             (None, Some(literal_value)) => (left, literal_value, *operator),

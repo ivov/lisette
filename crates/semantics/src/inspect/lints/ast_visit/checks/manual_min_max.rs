@@ -19,14 +19,13 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let condition = condition.unwrap_parens();
     let Expression::Binary {
         operator,
         left,
         right,
-        span: condition_span,
+        id: condition_id,
         ..
-    } = condition
+    } = condition.as_ref()
     else {
         return;
     };
@@ -35,7 +34,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         BinaryOperator::GreaterThan | BinaryOperator::GreaterThanOrEqual => false,
         _ => return,
     };
-    if state.facts.rejected_binary_spans().contains(condition_span) {
+    if state.facts.rejected_binaries().contains(condition_id) {
         return;
     }
 

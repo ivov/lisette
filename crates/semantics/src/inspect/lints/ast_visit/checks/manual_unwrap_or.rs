@@ -74,7 +74,7 @@ fn is_success_arm(arm: &MatchArm, success_variant: &str) -> bool {
     else {
         return false;
     };
-    let Expression::Identifier { value, .. } = arm.expression.unwrap_parens() else {
+    let Expression::Identifier { value, .. } = arm.expression.as_ref() else {
         return false;
     };
     value == bound

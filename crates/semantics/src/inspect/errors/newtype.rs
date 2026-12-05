@@ -59,7 +59,7 @@ fn check_newtype_field_assignment(
 }
 
 fn targets_newtype_field(expression: &Expression) -> bool {
-    let mut current = expression.unwrap_parens();
+    let mut current = expression;
     while let Expression::DotAccess {
         expression: inner,
         resolution,
@@ -75,7 +75,7 @@ fn targets_newtype_field(expression: &Expression) -> bool {
         ) {
             return true;
         }
-        current = inner.unwrap_parens();
+        current = inner;
     }
     false
 }

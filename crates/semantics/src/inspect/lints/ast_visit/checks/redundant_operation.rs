@@ -30,18 +30,13 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let unwrapped_left = left.unwrap_parens();
-    let unwrapped_right = right.unwrap_parens();
-
-    let Some((non_literal_side, outcome)) =
-        simplification_of(*operator, unwrapped_left, unwrapped_right)
-    else {
+    let Some((non_literal_side, outcome)) = simplification_of(*operator, left, right) else {
         return;
     };
 
     let (other, other_with_parens) = match non_literal_side {
-        Side::Left => (unwrapped_left, left.as_ref()),
-        Side::Right => (unwrapped_right, right.as_ref()),
+        Side::Left => (left, left.as_ref()),
+        Side::Right => (right, right.as_ref()),
     };
 
     if let Outcome::Constant(value) = outcome {

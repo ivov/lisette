@@ -27024,8 +27024,8 @@ fn main() {
 }
 
 #[test]
-fn redundant_field_names_parenthesized_no_warning() {
-    assert_no_lint_warnings!(
+fn redundant_field_names_parenthesized() {
+    assert_lint_snapshot!(
         r#"
 struct Point { x: int, y: int }
 

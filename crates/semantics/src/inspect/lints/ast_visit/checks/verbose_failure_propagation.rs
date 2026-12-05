@@ -101,9 +101,8 @@ fn is_verbose_result_propagation(subject_ty: &Type, arm_a: Arm, arm_b: Arm, stor
         let Expression::Return { expression, .. } = unwrap_block(err_arm.1) else {
             return false;
         };
-        let returned = expression.unwrap_parens();
-        wraps_binding(returned, "Err", err_name)
-            && err_types_match(subject_ty, &returned.get_type(), store)
+        wraps_binding(expression, "Err", err_name)
+            && err_types_match(subject_ty, &expression.get_type(), store)
     };
 
     try_pair(arm_a, arm_b) || try_pair(arm_b, arm_a)

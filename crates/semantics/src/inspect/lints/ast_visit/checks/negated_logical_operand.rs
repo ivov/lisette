@@ -21,16 +21,11 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    let left_inner = left.unwrap_parens();
-    let right_inner = right.unwrap_parens();
-
-    if !cannot_panic_or_mutate(left_inner, state.store)
-        || !cannot_panic_or_mutate(right_inner, state.store)
-    {
+    if !cannot_panic_or_mutate(left, state.store) || !cannot_panic_or_mutate(right, state.store) {
         return;
     }
 
-    let Some(operand) = complemented_operand(left_inner, right_inner) else {
+    let Some(operand) = complemented_operand(left, right) else {
         return;
     };
 
@@ -61,7 +56,7 @@ fn negation_inner(expression: &Expression) -> Option<&Expression> {
         ..
     } = expression
     {
-        Some(inner.unwrap_parens())
+        Some(inner)
     } else {
         None
     }

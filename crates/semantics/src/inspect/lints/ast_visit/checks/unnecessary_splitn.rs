@@ -18,7 +18,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    if signed_integer_literal(count.unwrap_parens()).is_none_or(|value| value >= 0) {
+    if signed_integer_literal(count).is_none_or(|value| value >= 0) {
         return;
     }
 
@@ -26,7 +26,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         expression: namespace,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return;
     };

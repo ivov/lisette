@@ -46,9 +46,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    let left = left.unwrap_parens();
-    let right = right.unwrap_parens();
-
     let Some((runtime_const, value)) =
         compared_pair(left, right).or_else(|| compared_pair(right, left))
     else {

@@ -59,7 +59,7 @@ fn as_shift(expression: &Expression) -> Option<Shift<'_>> {
         left,
         right,
         ..
-    } = expression.unwrap_parens()
+    } = expression
     else {
         return None;
     };
@@ -71,7 +71,7 @@ fn as_shift(expression: &Expression) -> Option<Shift<'_>> {
     };
 
     Some(Shift {
-        value: left.unwrap_parens(),
+        value: left,
         amount: right.as_integer()?,
         is_left_shift,
     })

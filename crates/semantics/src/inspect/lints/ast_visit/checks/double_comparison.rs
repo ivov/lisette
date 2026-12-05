@@ -67,15 +67,13 @@ fn as_comparison(expression: &Expression) -> Option<(BinaryOperator, &Expression
         left,
         right,
         ..
-    } = expression.unwrap_parens()
+    } = expression
     else {
         return None;
     };
     if !operator.is_comparison() {
         return None;
     }
-    let left = left.unwrap_parens();
-    let right = right.unwrap_parens();
     if !operands_fit_one_type(left, right) {
         return None;
     }

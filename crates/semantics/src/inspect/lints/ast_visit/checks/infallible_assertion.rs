@@ -18,7 +18,7 @@ fn check_assertions_in(expression: &Expression, state: &FileVisitState) {
         span,
         ..
     } = expression
-        && bool_literal(operand.unwrap_parens()) == Some(true)
+        && bool_literal(operand) == Some(true)
     {
         state
             .sink

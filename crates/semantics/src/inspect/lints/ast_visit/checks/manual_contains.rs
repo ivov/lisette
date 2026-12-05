@@ -21,15 +21,13 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         operator: BinaryOperator::Equal,
         left,
         right,
-        span: comparison_span,
+        id: comparison_id,
         ..
     } = body
     else {
         return;
     };
 
-    let left = left.unwrap_parens();
-    let right = right.unwrap_parens();
     let (element, value) = if is_bare_identifier(left, param) {
         (left, right)
     } else if is_bare_identifier(right, param) {
@@ -46,11 +44,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if state
-        .facts
-        .rejected_binary_spans()
-        .contains(comparison_span)
-    {
+    if state.facts.rejected_binaries().contains(comparison_id) {
         return;
     }
 

@@ -28,9 +28,7 @@ fn run_expression_checks(
         (convert_nan_to_int::check, &[Cast]),
         (
             constant_overflow::check,
-            &[
-                Binary, Unary, Identifier, DotAccess, Literal, Cast, Call, Paren
-            ]
+            &[Binary, Unary, Identifier, DotAccess, Literal, Cast, Call]
         ),
         (division_by_zero::check, &[Binary, Assignment]),
         (impossible_comparison::check, &[Binary]),

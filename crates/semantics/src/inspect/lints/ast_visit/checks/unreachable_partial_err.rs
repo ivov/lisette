@@ -28,7 +28,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {
         expression: callee,
         ty,
         ..
-    } = scrutinee.unwrap_parens()
+    } = scrutinee.as_ref()
     else {
         return;
     };

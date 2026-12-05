@@ -22,7 +22,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if !is_math_nan_call(operand.unwrap_parens()) {
+    if !is_math_nan_call(operand) {
         return;
     }
 

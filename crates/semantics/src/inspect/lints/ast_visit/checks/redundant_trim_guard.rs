@@ -108,7 +108,7 @@ fn two_argument_namespace_call(expression: &Expression) -> Option<TwoArgumentNam
         expression: callee,
         args,
         ..
-    } = expression.unwrap_parens()
+    } = expression
     else {
         return None;
     };
@@ -119,7 +119,7 @@ fn two_argument_namespace_call(expression: &Expression) -> Option<TwoArgumentNam
         expression: namespace,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return None;
     };
@@ -140,7 +140,7 @@ fn same_affix(first: &Expression, second: &Expression) -> bool {
         return second.binding_id() == Some(id);
     }
     matches!(
-        (first.unwrap_parens(), second.unwrap_parens()),
+        (first, second),
         (
             Expression::Literal {
                 literal: left @ Literal::String { .. },

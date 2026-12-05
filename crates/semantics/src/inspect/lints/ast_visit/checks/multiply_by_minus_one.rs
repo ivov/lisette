@@ -25,18 +25,17 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let operand = if signed_integer_literal(right.unwrap_parens()) == Some(-1) {
+    let operand = if signed_integer_literal(right) == Some(-1) {
         left
-    } else if signed_integer_literal(left.unwrap_parens()) == Some(-1) {
+    } else if signed_integer_literal(left) == Some(-1) {
         right
     } else {
         return;
     };
 
-    let inner = operand.unwrap_parens();
-    if signed_integer_literal(inner) == Some(-1)
+    if signed_integer_literal(operand) == Some(-1)
         || matches!(
-            inner,
+            operand.as_ref(),
             Expression::Unary {
                 operator: UnaryOperator::Negative,
                 ..
@@ -48,7 +47,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     if !state
         .store
-        .underlying_simple_kind(&inner.get_type())
+        .underlying_simple_kind(&operand.get_type())
         .is_some_and(|kind| kind.is_signed_int() || kind.is_float())
     {
         return;

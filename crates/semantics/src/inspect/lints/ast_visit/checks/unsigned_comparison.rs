@@ -20,10 +20,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let operator = match (
-        is_zero_literal(left.unwrap_parens()),
-        is_zero_literal(right.unwrap_parens()),
-    ) {
+    let operator = match (is_zero_literal(left), is_zero_literal(right)) {
         (true, false)
             if state
                 .store

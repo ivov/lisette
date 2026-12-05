@@ -18,7 +18,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         expression: namespace,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return;
     };
@@ -35,7 +35,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         literal: Literal::String { value, .. },
         span,
         ..
-    }) = args.get(1).map(Expression::unwrap_parens)
+    }) = args.get(1)
     else {
         return;
     };

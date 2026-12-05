@@ -17,7 +17,6 @@ pub(super) mod empty_match_arm;
 pub(super) mod enum_variant_names;
 pub(super) mod equal_operands;
 pub(super) mod equatable_if_let;
-pub(super) mod excess_parens_on_condition;
 mod exit_after_defer;
 pub(super) mod float_comparison;
 pub(super) mod float_equality_without_abs;

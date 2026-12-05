@@ -125,7 +125,7 @@ pub(crate) fn resolve_dot_access_definition(
         }
     } else if let Expression::Identifier {
         value, resolution, ..
-    } = expression.unwrap_parens()
+    } = expression
         && !matches!(resolution, IdentifierResolution::Binding(_))
     {
         if let Some(package_name) = find_package_by_alias(

@@ -21,7 +21,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         left,
         right,
         ..
-    } = value.unwrap_parens()
+    } = value.as_ref()
     else {
         return;
     };

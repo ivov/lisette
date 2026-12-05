@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{BinaryOperator, Expression, Span};
 
-use super::helpers::{expression_text, replacement_drops_comment};
+use super::helpers::{expression_text, replacement_drops_comment, unparenthesized_text};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
@@ -62,9 +62,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 }
 
 fn as_and_operand(source: &str, condition: &Expression) -> Option<String> {
-    let inner = condition.unwrap_parens();
-    let text = expression_text(source, inner)?;
-    let needs_parens = binds_looser_than_and(inner);
+    let text = unparenthesized_text(source, condition)?;
+    let needs_parens = binds_looser_than_and(condition);
     Some(if needs_parens {
         format!("({text})")
     } else {

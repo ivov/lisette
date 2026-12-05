@@ -29,7 +29,6 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
         _ => return,
     };
 
-    let nested = nested.unwrap_parens();
     let Some(inner) = prelude_min_max(nested) else {
         return;
     };
@@ -60,7 +59,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
 }
 
 fn in_range_literal(expression: &Expression, kind: SimpleKind) -> Option<i128> {
-    let value = signed_integer_literal(expression.unwrap_parens())?;
+    let value = signed_integer_literal(expression)?;
     let (min, max) = kind.integer_range()?;
     (min <= value && value <= max).then_some(value)
 }

@@ -223,7 +223,6 @@ struct ValueUseChecker<'s> {
 
 impl ValueUseChecker<'_> {
     fn check_expression(&mut self, expression: &Expression) {
-        let expression = expression.unwrap_parens();
         let is_error = expression.type_ref().is_some_and(Type::is_error);
         if !is_error {
             self.check_recorded_use(expression);

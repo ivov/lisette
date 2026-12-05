@@ -337,11 +337,11 @@ pub fn replaceable_with_autofill(span: &Span, kept: &str, struct_name: &str) -> 
         ))
 }
 
-pub fn redundant_field_names(span: &Span, name: &str) -> LisetteDiagnostic {
+pub fn redundant_field_names(span: &Span, written: &str, name: &str) -> LisetteDiagnostic {
     LisetteDiagnostic::info("Redundant field name")
         .with_lint(Lint::redundant_field_names)
         .with_span_label(span, "can be simpler")
-        .with_help(format!("Replace `{name}: {name}` with `{name}`"))
+        .with_help(format!("Replace `{written}` with `{name}`"))
 }
 
 pub fn unnecessary_update(span: &Span, base: &str) -> LisetteDiagnostic {

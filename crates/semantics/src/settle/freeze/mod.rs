@@ -1,7 +1,7 @@
 use crate::model::facts::interface_satisfactions::InterfaceSatisfiedMethods;
 use crate::model::facts::{
     BindingFact, DeadCodeFact, ExpressionOnlyFstringFact, FactParts, Facts, OverusedReferenceFact,
-    Selections, UnprefixedFstringFact, UsageFacts, UsageIndex,
+    ParenthesizedConditionFact, Selections, UnprefixedFstringFact, UsageFacts, UsageIndex,
 };
 use crate::settle::unresolved::report_failed_package_obligations;
 use crate::settle::verify::verify_frozen_program;
@@ -220,7 +220,6 @@ impl<'a> FreezeFolder<'a> {
             | Expression::ImplBlock { ty, .. }
             | Expression::Binary { ty, .. }
             | Expression::Unary { ty, .. }
-            | Expression::Paren { ty, .. }
             | Expression::Const { ty, .. }
             | Expression::VariableDeclaration { ty, .. }
             | Expression::Loop { ty, .. }
@@ -304,6 +303,7 @@ impl<'a> FreezeFolder<'a> {
             | Expression::While { .. }
             | Expression::Break { .. }
             | Expression::Continue { .. }
+            | Expression::Paren { .. }
             | Expression::PackageImport { .. } => {}
         }
     }
@@ -383,6 +383,10 @@ impl FrozenFacts {
         &self.parts.redundant_pipeline_placeholders
     }
 
+    pub fn parenthesized_conditions(&self) -> &[ParenthesizedConditionFact] {
+        &self.parts.parenthesized_conditions
+    }
+
     pub fn unprefixed_fstrings(&self) -> &[UnprefixedFstringFact] {
         &self.parts.unprefixed_fstrings
     }
@@ -420,8 +424,8 @@ impl FrozenFacts {
         &self.parts.pattern_positions
     }
 
-    pub fn rejected_binary_spans(&self) -> &FxHashSet<Span> {
-        &self.parts.rejected_binary_spans
+    pub fn rejected_binaries(&self) -> &FxHashSet<ExpressionId> {
+        &self.parts.rejected_binaries
     }
 
     pub fn function_spans(&self) -> &[Span] {

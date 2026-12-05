@@ -17,7 +17,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         if is_identity_lambda(mapper) {
             return;
         }
-        let receiver = receiver.unwrap_parens();
         let (variant, payload) = if let Some(payload) = wrapped_single_arg(receiver, "Some") {
             ("Some", payload)
         } else if let Some(payload) = wrapped_single_arg(receiver, "Ok") {
@@ -41,7 +40,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         let [mapper] = args else {
             return;
         };
-        let receiver = receiver.unwrap_parens();
         let Some(payload) = wrapped_single_arg(receiver, "Err") else {
             return;
         };
@@ -61,7 +59,7 @@ fn report_map_on_constructor(
 ) {
     let method = if variant == "Err" { "map_err" } else { "map" };
     let mut diagnostic = diagnostics::lint::unnecessary_map_on_constructor(span, variant, method);
-    if !matches!(mapper.unwrap_parens(), Expression::Lambda { .. })
+    if !matches!(mapper, Expression::Lambda { .. })
         && reads_as_method_call(receiver, slice::from_ref(mapper))
         && let (Some(mapper_text), Some(payload_text)) = (
             expression_text(state.source(), mapper),
@@ -78,7 +76,7 @@ fn report_map_on_constructor(
 }
 
 fn is_reorder_safe(payload: &Expression, mapper: &Expression, store: &Store) -> bool {
-    if matches!(mapper.unwrap_parens(), Expression::Lambda { .. }) {
+    if matches!(mapper, Expression::Lambda { .. }) {
         return true;
     }
     cannot_panic_or_mutate(payload, store) && cannot_panic_or_mutate(mapper, store)

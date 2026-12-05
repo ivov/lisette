@@ -22,12 +22,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    let (namespace, left_arg, right_arg) = match (
-        bytes_compare(left.unwrap_parens()),
-        bytes_compare(right.unwrap_parens()),
-    ) {
-        (Some(call), None) if is_zero_literal(right.unwrap_parens()) => call,
-        (None, Some(call)) if is_zero_literal(left.unwrap_parens()) => call,
+    let (namespace, left_arg, right_arg) = match (bytes_compare(left), bytes_compare(right)) {
+        (Some(call), None) if is_zero_literal(right) => call,
+        (None, Some(call)) if is_zero_literal(left) => call,
         _ => return,
     };
 

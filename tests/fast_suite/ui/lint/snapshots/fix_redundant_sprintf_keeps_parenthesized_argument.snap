@@ -1,0 +1,22 @@
+---
+source: tests/fast_suite/ui/lint/fixes.rs
+---
+import "go:fmt"
+
+fn size(a: string, b: string) -> int {
+  fmt.Sprintf("%s", (a + b)).length()
+}
+
+fn main() {
+  let _ = size("x", "y")
+}
+=== fixed ===
+import "go:fmt"
+
+fn size(a: string, b: string) -> int {
+  (a + b).length()
+}
+
+fn main() {
+  let _ = size("x", "y")
+}

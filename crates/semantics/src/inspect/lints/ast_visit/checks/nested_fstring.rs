@@ -22,7 +22,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             literal: Literal::FormatString(inner_parts),
             span: inner_span,
             ..
-        } = value.unwrap_parens()
+        } = value.as_ref()
         else {
             continue;
         };

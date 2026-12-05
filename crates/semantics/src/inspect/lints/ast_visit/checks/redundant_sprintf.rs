@@ -14,7 +14,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             ..
         },
         ..
-    } = format.unwrap_parens()
+    } = format
     else {
         return;
     };

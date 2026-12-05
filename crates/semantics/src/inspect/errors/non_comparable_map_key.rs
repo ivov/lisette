@@ -21,7 +21,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
     match expression {
         Expression::Let { binding, value, .. } => {
             if binding.annotation.is_some()
-                && let Expression::Call { span, .. } = value.unwrap_parens()
+                && let Expression::Call { span, .. } = value.as_ref()
                 && constructs_map(value)
             {
                 state.claim(ClaimKind::MapKey, *span);

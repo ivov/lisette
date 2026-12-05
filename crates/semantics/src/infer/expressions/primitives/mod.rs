@@ -26,16 +26,10 @@ impl InferCtx<'_> {
             self.check_jump_in_expression(&expression);
         }
 
-        let new_expression =
+        let mut new_expression =
             self.infer_expression_kind(*expression, position, is_subexpression, operation);
-        let new_ty = new_expression.get_type();
-
-        Expression::Paren {
-            id: self.fresh_expression_id(),
-            expression: new_expression.into(),
-            ty: new_ty,
-            span,
-        }
+        new_expression.set_span(span);
+        new_expression
     }
 
     pub(super) fn infer_block(

@@ -53,7 +53,7 @@ fn is_built_from_unmutated_bindings(
             operator: UnaryOperator::Deref,
             ..
         } => false,
-        Expression::Paren { expression, .. } | Expression::Unary { expression, .. } => {
+        Expression::Unary { expression, .. } => {
             is_built_from_unmutated_bindings(expression, bindings, references_binding)
         }
         Expression::Binary { left, right, .. } => {

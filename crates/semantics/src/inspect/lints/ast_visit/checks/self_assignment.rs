@@ -19,7 +19,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         Expression::Identifier {
             value: value_name, ..
         },
-    ) = (target.unwrap_parens(), value.unwrap_parens())
+    ) = (target.as_ref(), value.as_ref())
     else {
         return;
     };

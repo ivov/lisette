@@ -78,7 +78,7 @@ fn json_record_argument(callee: &Expression) -> Option<(usize, JsonDirection)> {
         expression: base,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee
     else {
         return None;
     };

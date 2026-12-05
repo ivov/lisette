@@ -38,7 +38,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         expression: namespace,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return;
     };

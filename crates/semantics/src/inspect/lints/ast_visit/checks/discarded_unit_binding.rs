@@ -27,7 +27,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let (fix_message, edit) = match value.unwrap_parens() {
+    let (fix_message, edit) = match value.as_ref() {
         Expression::Unit { .. } => (
             "Remove the discard",
             Edit::deletion(statement_deletion(state.source(), *span)),

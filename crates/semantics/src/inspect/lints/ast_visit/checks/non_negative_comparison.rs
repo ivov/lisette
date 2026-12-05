@@ -24,11 +24,11 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     let operator = match (
-        is_native_length_call(left.unwrap_parens(), state.facts.selections()),
-        is_native_length_call(right.unwrap_parens(), state.facts.selections()),
+        is_native_length_call(left, state.facts.selections()),
+        is_native_length_call(right, state.facts.selections()),
     ) {
-        (true, false) if is_zero_literal(right.unwrap_parens()) => *operator,
-        (false, true) if is_zero_literal(left.unwrap_parens()) => swap_comparison_sides(*operator),
+        (true, false) if is_zero_literal(right) => *operator,
+        (false, true) if is_zero_literal(left) => swap_comparison_sides(*operator),
         _ => return,
     };
 
@@ -59,7 +59,7 @@ fn is_native_length_call(expression: &Expression, selections: &Selections) -> bo
         return false;
     }
 
-    native_method_name(callee.unwrap_parens()) == Some("length")
+    native_method_name(callee) == Some("length")
 }
 
 fn native_method_name(callee: &Expression) -> Option<&str> {

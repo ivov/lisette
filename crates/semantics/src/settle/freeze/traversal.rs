@@ -119,7 +119,6 @@ impl<'a> FreezeFolder<'a> {
             Expression::Return { expression, .. }
             | Expression::Propagate { expression, .. }
             | Expression::Unary { expression, .. }
-            | Expression::Paren { expression, .. }
             | Expression::DotAccess { expression, .. }
             | Expression::Reference { expression, .. }
             | Expression::Task { expression, .. }
@@ -236,6 +235,7 @@ impl<'a> FreezeFolder<'a> {
             | Expression::PackageImport { .. }
             | Expression::Break { value: None, .. }
             | Expression::Continue { .. }
+            | Expression::Paren { .. }
             | Expression::Unit { .. } => {}
         }
     }

@@ -24,6 +24,7 @@ pub(crate) fn run(
     collect_always_failing_try_blocks(facts, &mut diagnostics);
     collect_expression_only_fstrings(store, facts, &mut diagnostics);
     collect_redundant_pipeline_placeholders(store, facts, &mut diagnostics);
+    collect_parenthesized_conditions(store, facts, &mut diagnostics);
     collect_unprefixed_fstrings(store, facts, &mut diagnostics);
 
     diagnostics.sort_by(LisetteDiagnostic::sort_key);
@@ -70,6 +71,31 @@ fn collect_redundant_pipeline_placeholders(
                 Some(removal) => {
                     diagnostic.with_fix(Fix::new("Remove the `_`", Edit::deletion(removal)))
                 }
+                None => diagnostic,
+            }
+        })
+        .collect();
+    push_suppressible(store, produced, out);
+}
+
+fn collect_parenthesized_conditions(
+    store: &Store,
+    facts: &FrozenFacts,
+    out: &mut Vec<LisetteDiagnostic>,
+) {
+    let produced: Vec<LisetteDiagnostic> = facts
+        .parenthesized_conditions()
+        .iter()
+        .map(|fact| {
+            let diagnostic = diagnostics::lint::unnecessary_parens(&fact.span, fact.keyword);
+            let inner = store
+                .get_file(fact.inner.file_id)
+                .and_then(|file| span_text(&file.source, fact.inner));
+            match inner {
+                Some(inner) => diagnostic.with_fix(Fix::new(
+                    "Remove redundant parentheses",
+                    Edit::replacement(fact.span, inner.to_string()),
+                )),
                 None => diagnostic,
             }
         })

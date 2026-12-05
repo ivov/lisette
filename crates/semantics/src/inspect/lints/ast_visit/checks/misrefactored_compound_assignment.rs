@@ -1,7 +1,9 @@
 use crate::inspect::walk::FileVisitState;
 use syntax::ast::{BinaryOperator, Expression};
 
-use super::helpers::{expression_text, expressions_equivalent, is_repeatable};
+use super::helpers::{
+    expression_text, expressions_equivalent, is_repeatable, unparenthesized_text,
+};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Assignment {
@@ -15,7 +17,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let target = target.unwrap_parens();
     if !is_repeatable(target) {
         return;
     }
@@ -25,7 +26,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         left: rhs_left,
         right: rhs_right,
         ..
-    } = value.unwrap_parens()
+    } = value.as_ref()
     else {
         return;
     };
@@ -48,7 +49,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
     let (Some(target_text), Some(other_text)) = (
-        expression_text(state.source(), target),
+        unparenthesized_text(state.source(), target),
         expression_text(state.source(), other),
     ) else {
         return;

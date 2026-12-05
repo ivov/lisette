@@ -1,5 +1,5 @@
 use diagnostics::LocalSink;
-use rustc_hash::FxHashSet;
+use rustc_hash::FxHashMap;
 use syntax::ast::{Expression, IdentifierResolution, Span};
 use syntax::program::{CallOperation, DotAccessResolution, EqualityRecipe};
 
@@ -10,7 +10,7 @@ use crate::task::internal_error::report_internal_error;
 struct Verifier<'a> {
     store: &'a Store,
     selections: &'a Selections,
-    recorded_uses: FxHashSet<(u32, u32, Span)>,
+    recorded_uses: FxHashMap<Span, Vec<Span>>,
     sink: &'a LocalSink,
 }
 
@@ -20,19 +20,17 @@ pub(super) fn verify_frozen_program(
     usages: &UsageFacts,
     sink: &LocalSink,
 ) {
+    let mut recorded_uses: FxHashMap<Span, Vec<Span>> = FxHashMap::default();
+    for usage in usages {
+        recorded_uses
+            .entry(usage.definition_span)
+            .or_default()
+            .push(usage.usage_span);
+    }
     let verifier = Verifier {
         store,
         selections,
-        recorded_uses: usages
-            .into_iter()
-            .map(|usage| {
-                (
-                    usage.usage_span.file_id,
-                    usage.usage_span.byte_offset,
-                    usage.definition_span,
-                )
-            })
-            .collect(),
+        recorded_uses,
         sink,
     };
 
@@ -65,7 +63,14 @@ impl Verifier<'_> {
                 &format!("the expression at {span:?} has no recorded type"),
             );
         }
-        if matches!(expression.unwrap_parens(), Expression::Call { .. })
+        if matches!(expression, Expression::Paren { .. }) {
+            report_internal_error(
+                self.sink,
+                Some(&span),
+                &format!("the typed tree has a paren at {span:?}"),
+            );
+        }
+        if matches!(expression, Expression::Call { .. })
             && matches!(
                 self.selections.call_operation(expression),
                 None | Some(CallOperation::Unavailable)
@@ -97,10 +102,11 @@ impl Verifier<'_> {
         let Some(definition_span) = definition_span else {
             return;
         };
-        if !self
+        let is_recorded = self
             .recorded_uses
-            .contains(&(span.file_id, span.byte_offset, definition_span))
-        {
+            .get(&definition_span)
+            .is_some_and(|uses| uses.iter().any(|usage| span.contains(usage)));
+        if !is_recorded {
             report_internal_error(
                 self.sink,
                 Some(&span),

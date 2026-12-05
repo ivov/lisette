@@ -18,7 +18,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         expression: receiver,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return;
     };
@@ -30,7 +30,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
         expression: query_callee,
         ..
-    } = receiver.unwrap_parens()
+    } = receiver.as_ref()
     else {
         return;
     };
@@ -39,7 +39,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         expression: url,
         member: query_member,
         ..
-    } = query_callee.unwrap_parens()
+    } = query_callee.as_ref()
     else {
         return;
     };

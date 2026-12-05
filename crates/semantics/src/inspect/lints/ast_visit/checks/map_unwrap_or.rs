@@ -15,7 +15,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let map_call = map_call.unwrap_parens();
     let Some((map_receiver, map_args, _)) = method_call(map_call, "map") else {
         return;
     };

@@ -9,6 +9,7 @@ use syntax::types::{Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::position::Position;
+use crate::model::facts::ParenthesizedConditionFact;
 
 enum JoinedBranchType {
     FirstBranch,
@@ -212,6 +213,24 @@ impl InferCtx<'_> {
         }
     }
 
+    pub(super) fn record_parenthesized_condition(
+        &mut self,
+        condition: &Expression,
+        keyword: &'static str,
+    ) {
+        if let Expression::Paren {
+            span, expression, ..
+        } = condition
+        {
+            self.facts
+                .add_parenthesized_condition(ParenthesizedConditionFact {
+                    span: *span,
+                    inner: expression.get_span(),
+                    keyword,
+                });
+        }
+    }
+
     pub(super) fn infer_if(
         &mut self,
         condition: Box<Expression>,
@@ -220,6 +239,7 @@ impl InferCtx<'_> {
         span: Span,
         position: Position<'_>,
     ) -> Expression {
+        self.record_parenthesized_condition(&condition, "if");
         let consequence_ty = self.new_type_var();
         let alternative_ty = self.new_type_var();
 
@@ -331,6 +351,7 @@ impl InferCtx<'_> {
         span: Span,
         position: Position<'_>,
     ) -> Expression {
+        self.record_parenthesized_condition(&subject, "match");
         let (new_subject, new_arms, result_ty) =
             self.infer_match_arms(subject, arms, MatchArmsKind::Match, span, position);
 
@@ -367,6 +388,7 @@ impl InferCtx<'_> {
         else {
             unreachable!("infer_if_let called with non-IfLet expression");
         };
+        self.record_parenthesized_condition(&scrutinee, "if let");
         let (alternative, else_span) = match alternative {
             IfLetAlternative::Absent => (
                 Expression::Unit {

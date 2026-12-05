@@ -1,6 +1,7 @@
 use syntax::ast::{Expression, IdentifierResolution, Span, StructFieldAssignment};
 
 use super::helpers::struct_field_names;
+use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::FileVisitState;
 use diagnostics::{Edit, Fix};
 
@@ -34,11 +35,16 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             continue;
         };
         let span = assignment.name_span.merge(value_span);
+        let Some(written) = span_text(state.source(), span) else {
+            continue;
+        };
         state.sink.push(
-            diagnostics::lint::redundant_field_names(&span, &assignment.name).with_fix(Fix::new(
-                format!("Use shorthand `{}`", assignment.name),
-                Edit::replacement(span, assignment.name.to_string()),
-            )),
+            diagnostics::lint::redundant_field_names(&span, written, &assignment.name).with_fix(
+                Fix::new(
+                    format!("Use shorthand `{}`", assignment.name),
+                    Edit::replacement(span, assignment.name.to_string()),
+                ),
+            ),
         );
     }
 }

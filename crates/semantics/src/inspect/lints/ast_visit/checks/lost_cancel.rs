@@ -14,7 +14,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 }
 
 fn originates_from_call(expression: &Expression) -> bool {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Call { .. } => true,
         Expression::DotAccess { expression, .. } => originates_from_call(expression),
         _ => false,

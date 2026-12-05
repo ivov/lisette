@@ -20,7 +20,7 @@ pub(super) fn check_discarded(
     lookup: &CalleeLookup,
     diagnostics: &mut Vec<LisetteDiagnostic>,
 ) {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Block { items, .. }
         | Expression::TryBlock { items, .. }
         | Expression::RecoverBlock { items, .. } => {
@@ -195,8 +195,7 @@ fn check_discarded_tail(
     lookup: &CalleeLookup,
     diagnostics: &mut Vec<LisetteDiagnostic>,
 ) {
-    let unwrapped = item.unwrap_parens();
-    let reported_ty = get_call_return_type(unwrapped).unwrap_or_else(|| unwrapped.get_type());
+    let reported_ty = get_call_return_type(item).unwrap_or_else(|| item.get_type());
 
     let kind = if reported_ty.is_result() {
         MismatchedTailKind::Result
@@ -214,7 +213,7 @@ fn check_discarded_tail(
         MismatchedTailKind::Value
     };
 
-    let allowed_lints = callee_allowed_lints(unwrapped, lookup.package_id, lookup.store);
+    let allowed_lints = callee_allowed_lints(item, lookup.package_id, lookup.store);
     let alias = kind.allow_alias();
     if allowed_lints.iter().any(|s| s == alias.name()) {
         return;

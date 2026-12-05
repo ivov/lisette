@@ -9,7 +9,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    if !is_negative_one(count.unwrap_parens()) {
+    if !is_negative_one(count) {
         return;
     }
 
@@ -41,6 +41,6 @@ fn is_negative_one(expression: &Expression) -> bool {
             operator: UnaryOperator::Negative,
             expression: inner,
             ..
-        } if is_one_literal(inner.unwrap_parens())
+        } if is_one_literal(inner)
     )
 }

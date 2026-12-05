@@ -21,16 +21,15 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         let FormatStringPart::Expression(value) = part else {
             continue;
         };
-        let call = value.unwrap_parens();
-        let Some((method, arg)) = redundant_conversion(call, state) else {
+        let Some((method, arg)) = redundant_conversion(value, state) else {
             continue;
         };
         let Some(arg_text) = expression_text(state.source(), arg) else {
             continue;
         };
         state.sink.push(
-            diagnostics::lint::redundant_fstring_conversion(&call.get_span(), method, arg_text)
-                .with_fix(Fix::replace_with(call.get_span(), arg_text)),
+            diagnostics::lint::redundant_fstring_conversion(&value.get_span(), method, arg_text)
+                .with_fix(Fix::replace_with(value.get_span(), arg_text)),
         );
     }
 }
@@ -61,7 +60,7 @@ fn redundant_conversion<'e>(
         expression: namespace,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return None;
     };

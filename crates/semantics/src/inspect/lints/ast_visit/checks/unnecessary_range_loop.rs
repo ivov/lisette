@@ -20,7 +20,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         inclusive: false,
         span,
         ..
-    } = iterable.unwrap_parens()
+    } = iterable.as_ref()
     else {
         return;
     };
@@ -50,7 +50,7 @@ fn length_receiver(expression: &Expression) -> Option<(&str, BindingId)> {
         expression: callee,
         args,
         ..
-    } = expression.unwrap_parens()
+    } = expression
     else {
         return None;
     };
@@ -61,7 +61,7 @@ fn length_receiver(expression: &Expression) -> Option<(&str, BindingId)> {
         expression: receiver,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return None;
     };
@@ -72,7 +72,7 @@ fn length_receiver(expression: &Expression) -> Option<(&str, BindingId)> {
         value,
         resolution: IdentifierResolution::Binding(binding_id),
         ..
-    } = receiver.unwrap_parens()
+    } = receiver.as_ref()
     else {
         return None;
     };
@@ -153,7 +153,6 @@ impl IndexOnlyUseSearch {
 }
 
 fn touches_slice_place(expression: &Expression) -> bool {
-    let expression = expression.unwrap_parens();
     if expression.get_type().is_slice() {
         return true;
     }

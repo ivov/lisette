@@ -92,7 +92,7 @@ impl Display for CalleeName {
 }
 
 pub fn resolved_callee(expression: &Expression) -> Option<CalleeName> {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { resolution, .. } => resolution.callee_name(),
         Expression::DotAccess { resolution, .. } => resolution.callee_name(),
         _ => None,
@@ -100,7 +100,7 @@ pub fn resolved_callee(expression: &Expression) -> Option<CalleeName> {
 }
 
 pub fn resolved_definition_name(expression: &Expression) -> Option<&str> {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { resolution, .. } => resolution.definition(),
         Expression::DotAccess { resolution, .. } => resolution.defined_name().map(Symbol::as_str),
         _ => None,
@@ -119,7 +119,7 @@ pub fn prelude_constructor(expression: &Expression) -> Option<(&str, &str)> {
 }
 
 pub fn resolved_instantiation(expression: &Expression) -> Option<&SubstitutionMap> {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { resolution, .. } => resolution.instantiation(),
         Expression::DotAccess { resolution, .. } => resolution.instantiation(),
         _ => None,

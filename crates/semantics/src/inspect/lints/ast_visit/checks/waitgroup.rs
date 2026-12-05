@@ -148,7 +148,7 @@ fn add_one_call(expression: &Expression) -> Option<(BindingId, Span)> {
         return None;
     };
     matches!(
-        delta.unwrap_parens(),
+        delta,
         Expression::Literal { literal: Literal::Integer { value, .. }, .. } if *value == 1
     )
     .then_some((binding, *span))
@@ -238,14 +238,14 @@ pub(super) fn waitgroup_method(callee: &Expression) -> Option<(&str, BindingId)>
         expression: receiver,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee
     else {
         return None;
     };
     let Expression::Identifier {
         resolution: IdentifierResolution::Binding(binding),
         ..
-    } = receiver.unwrap_parens()
+    } = receiver.as_ref()
     else {
         return None;
     };
@@ -260,7 +260,7 @@ fn is_waitgroup(ty: &Type) -> bool {
 }
 
 fn is_nonpositive_literal(delta: &Expression) -> bool {
-    match delta.unwrap_parens() {
+    match delta {
         Expression::Literal {
             literal: Literal::Integer { value, .. },
             ..
@@ -270,7 +270,7 @@ fn is_nonpositive_literal(delta: &Expression) -> bool {
             expression,
             ..
         } => matches!(
-            expression.unwrap_parens(),
+            expression.as_ref(),
             Expression::Literal { literal: Literal::Integer { value, .. }, .. } if *value != 0
         ),
         _ => false,

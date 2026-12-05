@@ -103,12 +103,6 @@ fn walk_expression(
             walk_discarded_expression(wrapped, lookup, diagnostics);
             return;
         }
-        Expression::Paren {
-            expression: inner, ..
-        } => {
-            walk_expression(inner, tail_use, lookup, diagnostics);
-            return;
-        }
         Expression::If {
             condition,
             consequence,

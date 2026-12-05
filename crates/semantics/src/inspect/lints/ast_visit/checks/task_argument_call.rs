@@ -13,7 +13,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     else {
         return;
     };
-    check_task_call_inputs(operand.unwrap_parens(), state);
+    check_task_call_inputs(operand, state);
 }
 
 fn check_task_call_inputs(call: &Expression, state: &FileVisitState) {
@@ -35,14 +35,13 @@ fn check_task_call_inputs(call: &Expression, state: &FileVisitState) {
 }
 
 fn check_eager_calls(expression: &Expression, state: &FileVisitState) {
-    let expression = expression.unwrap_parens();
     match expression {
         Expression::Lambda { .. } | Expression::Task { .. } => return,
         Expression::Defer {
             expression: deferred,
             ..
         } => {
-            check_task_call_inputs(deferred.unwrap_parens(), state);
+            check_task_call_inputs(deferred, state);
             return;
         }
         _ => {}

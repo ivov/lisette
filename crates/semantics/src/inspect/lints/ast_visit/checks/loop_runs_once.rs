@@ -25,9 +25,7 @@ fn always_exits(expression: &Expression) -> bool {
         Expression::Break { .. } | Expression::Return { .. } => true,
         Expression::Continue { .. } => false,
         Expression::Call { ty, .. } => ty.is_never(),
-        Expression::Paren { expression, .. } | Expression::Cast { expression, .. } => {
-            always_exits(expression)
-        }
+        Expression::Cast { expression, .. } => always_exits(expression),
         Expression::If {
             consequence,
             alternative,

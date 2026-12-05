@@ -71,6 +71,6 @@ fn arm_variant_bool(arm: &MatchArm) -> Option<(&str, bool)> {
     {
         return None;
     }
-    let value = bool_literal(arm.expression.unwrap_parens())?;
+    let value = bool_literal(&arm.expression)?;
     Some((unqualified_name(identifier), value))
 }

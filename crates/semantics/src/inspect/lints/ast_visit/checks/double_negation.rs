@@ -18,9 +18,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Unary {
         operator: inner_op,
         expression: inner_operand,
-        span: inner_span,
         ..
-    } = operand.unwrap_parens()
+    } = operand.as_ref()
     else {
         return;
     };
@@ -36,7 +35,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let operators_span = Span::new(
         outer_span.file_id,
         outer_span.byte_offset,
-        inner_span.byte_offset - outer_span.byte_offset + 1,
+        inner_operand.get_span().byte_offset - outer_span.byte_offset,
     );
 
     let is_bool = *operator == UnaryOperator::Not;

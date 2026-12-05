@@ -25,8 +25,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    let left = left.unwrap_parens();
-    let right = right.unwrap_parens();
     if !expressions_equivalent(left, right) {
         return;
     }

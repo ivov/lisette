@@ -20,7 +20,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         left,
         right,
         ..
-    } = operand.unwrap_parens()
+    } = operand.as_ref()
     else {
         return;
     };

@@ -235,7 +235,7 @@ fn collect_parameter_hints(
             continue;
         };
 
-        if let Expression::Identifier { value, .. } = arg.unwrap_parens()
+        if let Expression::Identifier { value, .. } = arg
             && value.as_str() == name.as_str()
         {
             continue;

@@ -22,12 +22,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let (receiver, operator) = match (
-        length_call_receiver(left.unwrap_parens()),
-        length_call_receiver(right.unwrap_parens()),
-    ) {
-        (Some(receiver), None) if is_zero_literal(right.unwrap_parens()) => (receiver, *operator),
-        (None, Some(receiver)) if is_zero_literal(left.unwrap_parens()) => {
+    let (receiver, operator) = match (length_call_receiver(left), length_call_receiver(right)) {
+        (Some(receiver), None) if is_zero_literal(right) => (receiver, *operator),
+        (None, Some(receiver)) if is_zero_literal(left) => {
             (receiver, swap_comparison_sides(*operator))
         }
         _ => return,

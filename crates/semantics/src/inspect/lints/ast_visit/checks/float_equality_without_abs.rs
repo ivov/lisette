@@ -17,8 +17,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     use BinaryOperator::*;
     let (difference, margin) = match operator {
-        LessThan | LessThanOrEqual => (left.unwrap_parens(), right.unwrap_parens()),
-        GreaterThan | GreaterThanOrEqual => (right.unwrap_parens(), left.unwrap_parens()),
+        LessThan | LessThanOrEqual => (left, right),
+        GreaterThan | GreaterThanOrEqual => (right, left),
         _ => return,
     };
 
@@ -26,17 +26,13 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         operator: Subtraction,
         left: minuend,
         right: subtrahend,
-        span: difference_span,
+        id: difference_id,
         ..
-    } = difference
+    } = difference.as_ref()
     else {
         return;
     };
-    if state
-        .facts
-        .rejected_binary_spans()
-        .contains(difference_span)
-    {
+    if state.facts.rejected_binaries().contains(difference_id) {
         return;
     }
     if !is_float_operand(state.store, minuend) || !is_float_operand(state.store, subtrahend) {

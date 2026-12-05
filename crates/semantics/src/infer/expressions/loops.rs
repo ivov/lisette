@@ -76,6 +76,7 @@ impl InferCtx<'_> {
         position: Position<'_>,
     ) -> Expression {
         self.unify_statement_loop(position, &span, "while");
+        self.record_parenthesized_condition(&condition, "while");
 
         let new_condition = self.infer_condition(*condition);
         if let Some(span) = Self::find_propagate(&new_condition) {

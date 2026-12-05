@@ -301,7 +301,7 @@ fn resolve_dot_access_doc(
     }
 
     let root = get_root_expression(expression);
-    let alias = match root.unwrap_parens() {
+    let alias = match root {
         Expression::Identifier {
             value, resolution, ..
         } if !matches!(resolution, IdentifierResolution::Binding(_)) => value.as_str(),

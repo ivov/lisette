@@ -20,7 +20,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         spread,
         span,
         ..
-    } = iterable.unwrap_parens()
+    } = iterable.as_ref()
     else {
         return;
     };
@@ -30,7 +30,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         member,
         span: callee_span,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return;
     };

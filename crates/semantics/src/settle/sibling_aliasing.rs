@@ -96,7 +96,6 @@ fn collect_accesses(
     inside_ref: bool,
     accesses: &mut PlaceAccesses,
 ) {
-    let expression = expression.unwrap_parens();
     if let Some(place) = ctx.place_key(expression) {
         if !inside_ref {
             accesses.reads.push(PlaceAccess {
@@ -168,7 +167,7 @@ fn collect_place_indices(
     expression: &Expression,
     accesses: &mut PlaceAccesses,
 ) {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::IndexedAccess {
             expression, index, ..
         } => {

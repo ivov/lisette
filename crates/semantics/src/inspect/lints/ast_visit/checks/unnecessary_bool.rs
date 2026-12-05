@@ -2,7 +2,9 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
 use syntax::ast::{BinaryOperator, Expression};
 
-use super::helpers::{as_tight_operand, bool_literal, expression_text, negated_comparison};
+use super::helpers::{
+    as_tight_operand, bool_literal, expression_text, negated_comparison, unparenthesized_text,
+};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
@@ -30,14 +32,14 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let condition = condition.unwrap_parens();
     if !expression.get_type().is_boolean() || !condition.get_type().is_boolean() {
         return;
     }
 
     let mut diagnostic = diagnostics::lint::unnecessary_bool(span, then_value);
     let replacement = if then_value {
-        expression_text(state.source(), condition).map(|text| as_tight_operand(text, condition))
+        unparenthesized_text(state.source(), condition)
+            .map(|text| as_tight_operand(text, condition))
     } else {
         negated_condition(state.source(), condition, state)
     };
@@ -65,7 +67,7 @@ fn negated_condition(
         let rhs = expression_text(source, right)?;
         return Some(format!("({lhs} {negated} {rhs})"));
     }
-    let text = expression_text(source, condition)?;
+    let text = unparenthesized_text(source, condition)?;
     Some(format!("(!{})", as_tight_operand(text, condition)))
 }
 
@@ -93,5 +95,5 @@ fn block_single_bool(expression: &Expression) -> Option<bool> {
     let [only] = items.as_slice() else {
         return None;
     };
-    bool_literal(only.unwrap_parens())
+    bool_literal(only)
 }

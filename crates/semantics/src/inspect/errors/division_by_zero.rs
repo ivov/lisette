@@ -62,7 +62,7 @@ fn check_zero_divisor(
 
 fn is_numeric_literal(expression: &Expression) -> bool {
     matches!(
-        expression.unwrap_parens(),
+        expression,
         Expression::Literal {
             literal: Literal::Integer { .. } | Literal::Float { .. } | Literal::Imaginary(_),
             ..

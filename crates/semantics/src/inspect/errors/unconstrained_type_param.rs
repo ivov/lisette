@@ -24,7 +24,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
 }
 
 fn callee_name(callee: &Expression) -> Option<String> {
-    match callee.unwrap_parens() {
+    match callee {
         Expression::Identifier { value, .. } => Some(value.to_string()),
         Expression::DotAccess {
             expression, member, ..

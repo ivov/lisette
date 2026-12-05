@@ -80,7 +80,6 @@ fn scan(expression: &Expression, own_name: &str) -> Flow {
         } => sequence(scan(left, own_name), || skippable(scan(right, own_name))),
         Expression::Binary { .. }
         | Expression::Unary { .. }
-        | Expression::Paren { .. }
         | Expression::Cast { .. }
         | Expression::Reference { .. }
         | Expression::DotAccess { .. }
@@ -132,7 +131,7 @@ fn scan(expression: &Expression, own_name: &str) -> Flow {
 }
 
 fn scan_defer_or_task_operands(expression: &Expression, own_name: &str) -> Flow {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Call {
             expression: callee,
             args,

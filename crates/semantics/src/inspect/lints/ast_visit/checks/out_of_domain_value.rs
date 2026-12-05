@@ -75,14 +75,14 @@ fn closed_domain_of(ty: &Type, store: &Store) -> Option<ClosedDomain> {
 }
 
 fn negative_value(inner: &Expression, base: SimpleKind) -> Option<(DomainValue, Span)> {
-    let Expression::Literal { literal, span, .. } = inner.unwrap_parens() else {
+    let Expression::Literal { literal, span, .. } = inner else {
         return None;
     };
     Some((negate_literal(literal, base)?, *span))
 }
 
 fn constructor_arg_value(expression: &Expression, base: SimpleKind) -> Option<(DomainValue, Span)> {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Literal { literal, span, .. } => {
             Some((DomainValue::from_literal(literal, base)?, *span))
         }
@@ -92,7 +92,7 @@ fn constructor_arg_value(expression: &Expression, base: SimpleKind) -> Option<(D
             span,
             ..
         } => {
-            let Expression::Literal { literal, .. } = inner.unwrap_parens() else {
+            let Expression::Literal { literal, .. } = inner.as_ref() else {
                 return None;
             };
             Some((negate_literal(literal, base)?, *span))

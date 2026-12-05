@@ -82,10 +82,6 @@ fn run_expression_checks(
         (checks::eager_split_in_loop::check, &[For]),
         (checks::while_let_loop::check, &[Loop]),
         (checks::empty_match_arm::check, &[Match]),
-        (
-            checks::excess_parens_on_condition::check,
-            &[If, IfLet, While, Match]
-        ),
         (checks::match_on_literal::check, &[Match]),
         (checks::match_on_bool::check, &[Match]),
         (checks::match_single_binding::check, &[Match]),

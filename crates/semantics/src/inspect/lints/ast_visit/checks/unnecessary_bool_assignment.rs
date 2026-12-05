@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
 use syntax::ast::Expression;
 
-use super::helpers::{bool_literal, expression_text, expressions_equivalent};
+use super::helpers::{bool_literal, expression_text, expressions_equivalent, unparenthesized_text};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
@@ -36,10 +36,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let condition = condition.unwrap_parens();
     let (Some(target_text), Some(condition_text)) = (
         expression_text(state.source(), then_target),
-        expression_text(state.source(), condition),
+        unparenthesized_text(state.source(), condition),
     ) else {
         return;
     };
@@ -77,5 +76,5 @@ fn single_bool_assignment(block: &Expression) -> Option<(&Expression, bool)> {
     else {
         return None;
     };
-    Some((target.unwrap_parens(), bool_literal(value.unwrap_parens())?))
+    Some((target, bool_literal(value)?))
 }

@@ -23,8 +23,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let Some((inner_receiver, inner_args, _)) = method_call(outer_body.unwrap_parens(), "map")
-    else {
+    let Some((inner_receiver, inner_args, _)) = method_call(outer_body, "map") else {
         return;
     };
     let [inner_closure] = inner_args else {
@@ -40,7 +39,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if outer_param == inner_param {
         return;
     }
-    let Expression::Tuple { elements, .. } = inner_body.unwrap_parens() else {
+    let Expression::Tuple { elements, .. } = inner_body else {
         return;
     };
     let [first, second] = elements.as_slice() else {

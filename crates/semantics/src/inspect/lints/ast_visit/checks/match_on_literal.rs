@@ -6,13 +6,11 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let unwrapped = subject.unwrap_parens();
-
-    if !unwrapped.is_all_literals() {
+    if !subject.is_all_literals() {
         return;
     }
 
-    let span = match unwrapped {
+    let span = match subject.as_ref() {
         Expression::Literal {
             literal: Literal::Slice(_),
             span,

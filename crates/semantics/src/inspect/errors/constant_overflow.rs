@@ -132,13 +132,13 @@ fn report_constant_error(
 }
 
 fn is_negated_literal(expression: &Expression) -> bool {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Unary {
             operator: UnaryOperator::Negative,
             expression,
             ..
         } => matches!(
-            expression.unwrap_parens(),
+            expression.as_ref(),
             Expression::Literal {
                 literal: Literal::Integer { .. },
                 ..
@@ -156,7 +156,7 @@ fn is_negated_literal(expression: &Expression) -> bool {
 
 fn is_integer_or_char_literal(expression: &Expression) -> bool {
     matches!(
-        expression.unwrap_parens(),
+        expression,
         Expression::Literal {
             literal: Literal::Integer { .. } | Literal::Char(_),
             ..
@@ -169,7 +169,7 @@ fn is_checker_rejected_cast(expression: &Expression, state: &FileVisitState) -> 
         expression: operand,
         ty,
         ..
-    } = expression.unwrap_parens()
+    } = expression
     else {
         return false;
     };

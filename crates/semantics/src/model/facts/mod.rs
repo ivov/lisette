@@ -60,12 +60,13 @@ pub(crate) struct FactParts {
     pub(crate) always_failing_try_blocks: Vec<Span>,
     pub(crate) expression_only_fstrings: Vec<ExpressionOnlyFstringFact>,
     pub(crate) redundant_pipeline_placeholders: Vec<Span>,
+    pub(crate) parenthesized_conditions: Vec<ParenthesizedConditionFact>,
     pub(crate) unprefixed_fstrings: Vec<UnprefixedFstringFact>,
     pub(crate) interface_satisfied_methods: InterfaceSatisfiedMethods,
     pub(crate) suggested_names: FxHashMap<String, FxHashSet<String>>,
     pub(crate) pattern_error_spans: FxHashSet<Span>,
     pub(crate) pattern_positions: PatternPositions,
-    pub(crate) rejected_binary_spans: FxHashSet<Span>,
+    pub(crate) rejected_binaries: FxHashSet<ExpressionId>,
     pub(crate) function_spans: Vec<Span>,
     pub(crate) files_with_unspellable_types: FxHashSet<u32>,
     pub(crate) lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
@@ -83,12 +84,13 @@ impl FactParts {
             always_failing_try_blocks,
             expression_only_fstrings,
             redundant_pipeline_placeholders,
+            parenthesized_conditions,
             unprefixed_fstrings,
             interface_satisfied_methods,
             suggested_names,
             pattern_error_spans,
             pattern_positions,
-            rejected_binary_spans,
+            rejected_binaries,
             function_spans,
             files_with_unspellable_types,
             lambdas_in_go_function_slots,
@@ -103,10 +105,12 @@ impl FactParts {
             .extend(expression_only_fstrings);
         self.redundant_pipeline_placeholders
             .extend(redundant_pipeline_placeholders);
+        self.parenthesized_conditions
+            .extend(parenthesized_conditions);
         self.unprefixed_fstrings.extend(unprefixed_fstrings);
         self.pattern_error_spans.extend(pattern_error_spans);
         self.pattern_positions.merge(pattern_positions);
-        self.rejected_binary_spans.extend(rejected_binary_spans);
+        self.rejected_binaries.extend(rejected_binaries);
         self.function_spans.extend(function_spans);
         self.files_with_unspellable_types
             .extend(files_with_unspellable_types);
@@ -277,6 +281,10 @@ impl Facts {
         self.parts.redundant_pipeline_placeholders.push(span);
     }
 
+    pub(crate) fn add_parenthesized_condition(&mut self, fact: ParenthesizedConditionFact) {
+        self.parts.parenthesized_conditions.push(fact);
+    }
+
     pub(crate) fn add_unprefixed_fstring(&mut self, span: Span, first_hole_name: String) {
         self.parts.unprefixed_fstrings.push(UnprefixedFstringFact {
             span,
@@ -326,8 +334,8 @@ impl Facts {
         &self.parts.files_with_unspellable_types
     }
 
-    pub(crate) fn add_rejected_binary_span(&mut self, span: Span) {
-        self.parts.rejected_binary_spans.insert(span);
+    pub(crate) fn add_rejected_binary(&mut self, id: ExpressionId) {
+        self.parts.rejected_binaries.insert(id);
     }
 
     pub(crate) fn add_pattern_error_span(&mut self, span: Span) {
@@ -620,6 +628,13 @@ pub struct ExpressionOnlyFstringFact {
     pub(crate) needs_parens: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct ParenthesizedConditionFact {
+    pub(crate) span: Span,
+    pub(crate) inner: Span,
+    pub(crate) keyword: &'static str,
+}
+
 #[derive(Debug, Clone)]
 pub struct UnprefixedFstringFact {
     pub(crate) span: Span,
@@ -702,7 +717,7 @@ impl Selections {
     pub(crate) fn call_operation(&self, expression: &Expression) -> Option<&CallOperation> {
         let Expression::Call {
             expression: callee, ..
-        } = expression.unwrap_parens()
+        } = expression
         else {
             return None;
         };

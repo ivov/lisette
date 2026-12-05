@@ -183,6 +183,23 @@ fn main() {
 }
 
 #[test]
+fn fix_redundant_sprintf_keeps_parenthesized_argument() {
+    assert_fix_snapshot!(
+        r#"
+import "go:fmt"
+
+fn size(a: string, b: string) -> int {
+  fmt.Sprintf("%s", (a + b)).length()
+}
+
+fn main() {
+  let _ = size("x", "y")
+}
+"#
+    );
+}
+
+#[test]
 fn fix_printf_non_constant_format() {
     assert_fix_snapshot!(
         r#"
@@ -251,6 +268,21 @@ fn read(p: Point) -> int { p.x + p.y }
 
 fn make(x: int) -> Point {
   Point { x: x, y: 0 }
+}
+"#
+    );
+}
+
+#[test]
+fn fix_redundant_field_names_parenthesized() {
+    assert_fix_snapshot!(
+        r#"
+struct Point { x: int, y: int }
+
+fn read(p: Point) -> int { p.x + p.y }
+
+fn make(x: int) -> Point {
+  Point { x: (x), y: 0 }
 }
 "#
     );

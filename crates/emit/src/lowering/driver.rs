@@ -184,7 +184,7 @@ fn strip_emitted_wrappers(analysis: &mut EmitInput, lowering: &Lowering) {
         }
         debug_assert!(
             !file.items.iter().any(Expression::contains_wrapper),
-            "internal error: a parenthesized expression, a single-expression block or a reference read once reached emit"
+            "internal error: a single-expression block or a reference read once reached emit"
         );
     });
 }

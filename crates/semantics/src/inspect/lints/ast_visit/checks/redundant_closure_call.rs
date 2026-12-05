@@ -27,7 +27,7 @@ pub(crate) fn check(expression: &Expression, state: &mut FileVisitState) {
         return_annotation,
         span: lambda_span,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return;
     };
@@ -52,12 +52,12 @@ pub(crate) fn check(expression: &Expression, state: &mut FileVisitState) {
 }
 
 fn inlinable_value(body: &Expression) -> Option<&Expression> {
-    let inner = match body.unwrap_parens() {
+    let inner = match body {
         Expression::Block { items, .. } => {
             let [single] = items.as_slice() else {
                 return None;
             };
-            single.unwrap_parens()
+            single
         }
         other => other,
     };

@@ -56,7 +56,7 @@ fn recompiled_pattern_span(call: &Expression) -> Option<&Span> {
         expression: namespace,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return None;
     };
@@ -66,7 +66,7 @@ fn recompiled_pattern_span(call: &Expression) -> Option<&Span> {
     if namespace.get_type().as_import_namespace() != Some("go:regexp") {
         return None;
     }
-    match args.first().map(Expression::unwrap_parens) {
+    match args.first() {
         Some(Expression::Literal {
             literal: Literal::String { .. },
             span,

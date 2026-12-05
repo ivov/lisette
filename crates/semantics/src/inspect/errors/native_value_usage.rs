@@ -49,11 +49,6 @@ fn check_native_value_uses(
                 check_native_value_uses(spread, IdentifierRole::Value, package_id, store, sink);
             }
         }
-        Expression::Paren {
-            expression: inner, ..
-        } => {
-            check_native_value_uses(inner, role, package_id, store, sink);
-        }
         Expression::DotAccess {
             expression: inner, ..
         } => {
@@ -179,7 +174,7 @@ fn check_identifier_value(
 }
 
 fn fixed_arity_go_builtin(callee: &Expression) -> Option<&'static str> {
-    let Expression::Identifier { resolution, .. } = callee.unwrap_parens() else {
+    let Expression::Identifier { resolution, .. } = callee else {
         return None;
     };
     match resolution.definition()? {

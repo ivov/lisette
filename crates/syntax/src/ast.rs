@@ -2727,8 +2727,7 @@ impl Expression {
     pub fn contains_wrapper(&self) -> bool {
         let slots = self.block_slots();
         let is_statement_list = self.is_block();
-        matches!(self, Expression::Paren { .. })
-            || self.reads_reference_once()
+        self.reads_reference_once()
             || self.children().into_iter().any(|child| {
                 let keeps_block = slots.iter().any(|slot| ptr::eq(*slot, child));
                 (!keeps_block && child.removable_block(is_statement_list))
@@ -2750,11 +2749,8 @@ impl Expression {
         loop {
             let removes_block =
                 blocks.is_some_and(|is_statement| self.removable_block(is_statement));
-            let (inner, outer_span) = match self {
-                Expression::Paren {
-                    expression, span, ..
-                } => (expression.as_mut(), Some(*span)),
-                Expression::Block { items, .. } if removes_block => (&mut items[0], None),
+            let inner = match self {
+                Expression::Block { items, .. } if removes_block => &mut items[0],
                 _ => return,
             };
             let placeholder = Expression::Unit {
@@ -2762,11 +2758,7 @@ impl Expression {
                 span: inner.get_span(),
                 id: inner.id(),
             };
-            let mut inner = mem::replace(inner, placeholder);
-            if let Some(span) = outer_span {
-                inner.set_span(span);
-            }
-            *self = inner;
+            *self = mem::replace(inner, placeholder);
         }
     }
 

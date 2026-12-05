@@ -54,8 +54,6 @@ pub(super) fn mask_comparison(expression: &Expression, store: &Store) -> Option<
         BitwiseOr => MaskOp::Or,
         _ => return None,
     };
-    let bit_left = bit_left.unwrap_parens();
-    let bit_right = bit_right.unwrap_parens();
     let mask = match (
         signed_integer_literal(bit_left),
         signed_integer_literal(bit_right),
@@ -99,12 +97,10 @@ fn integer_literal_comparison(
         left,
         right,
         ..
-    } = expression.unwrap_parens()
+    } = expression
     else {
         return None;
     };
-    let left = left.unwrap_parens();
-    let right = right.unwrap_parens();
     match (signed_integer_literal(left), signed_integer_literal(right)) {
         (None, Some(literal)) => Some((left, *operator, literal)),
         (Some(literal), None) => Some((right, swap_comparison_sides(*operator), literal)),
@@ -140,13 +136,13 @@ fn is_same_ordered_numeric(left: &Expression, right: &Expression) -> bool {
 }
 
 fn is_maybe_negated_literal(expression: &Expression) -> bool {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Literal { .. } => true,
         Expression::Unary {
             operator: UnaryOperator::Negative,
             expression,
             ..
-        } => matches!(expression.unwrap_parens(), Expression::Literal { .. }),
+        } => matches!(expression.as_ref(), Expression::Literal { .. }),
         _ => false,
     }
 }
@@ -238,7 +234,7 @@ pub(super) fn claim_and_collect_chain<'a>(
     operands: &mut Vec<&'a Expression>,
     state: &mut FileVisitState,
 ) {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Binary {
             operator,
             left,
@@ -286,7 +282,7 @@ pub(crate) fn prelude_min_max(expression: &Expression) -> Option<MinMaxCall<'_>>
             name: qualified, ..
         },
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return None;
     };

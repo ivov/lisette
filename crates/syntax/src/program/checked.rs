@@ -29,7 +29,7 @@ enum ValueUseRole {
 impl ValueUseKey {
     /// The value of `expression` where it goes into its slot.
     pub fn value(expression: &Expression) -> Self {
-        Self::value_id(expression.unwrap_parens().id())
+        Self::value_id(expression.id())
     }
 
     pub fn value_id(expression: ExpressionId) -> Self {
@@ -42,7 +42,7 @@ impl ValueUseKey {
     /// The error that the `?` applied to `operand` returns from its function or `try` block.
     pub fn propagated_error(operand: &Expression) -> Self {
         Self {
-            expression: operand.unwrap_parens().id(),
+            expression: operand.id(),
             role: ValueUseRole::PropagatedError,
         }
     }
@@ -509,7 +509,7 @@ impl CheckedBodiesBuilder {
     }
 
     pub fn insert_forwarded_failure(&mut self, operand: &Expression) {
-        self.insert_forwarded_failure_id(operand.unwrap_parens().id());
+        self.insert_forwarded_failure_id(operand.id());
     }
 
     pub fn insert_forwarded_failure_id(&mut self, operand: ExpressionId) {

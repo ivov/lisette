@@ -21,7 +21,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         expression: get_call,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return;
     };
@@ -31,13 +31,13 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    let Some((slice, get_args, _)) = method_call(get_call.unwrap_parens(), "get") else {
+    let Some((slice, get_args, _)) = method_call(get_call, "get") else {
         return;
     };
     let [index] = get_args else {
         return;
     };
-    if !is_zero_literal(index.unwrap_parens()) {
+    if !is_zero_literal(index) {
         return;
     }
     if !slice.get_type().is_slice() {

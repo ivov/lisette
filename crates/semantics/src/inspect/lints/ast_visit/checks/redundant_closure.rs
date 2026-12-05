@@ -52,7 +52,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         let Pattern::Identifier { identifier, .. } = &param.pattern else {
             return;
         };
-        let Expression::Identifier { value, .. } = arg.unwrap_parens() else {
+        let Expression::Identifier { value, .. } = arg else {
             return;
         };
         if identifier.as_str() != value.as_str() {
@@ -61,7 +61,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         param_names.push(identifier.as_str());
     }
 
-    let callee = callee.unwrap_parens();
     let callee_ty = callee.get_type();
 
     if !signatures_match(state.store, lambda_ty, &callee_ty) {
@@ -98,8 +97,8 @@ fn is_type_variable_or_parameter(ty: &Type) -> bool {
 }
 
 fn sole_body_expression(body: &Expression) -> &Expression {
-    match body.unwrap_parens() {
-        Expression::Block { items, .. } if items.len() == 1 => items[0].unwrap_parens(),
+    match body {
+        Expression::Block { items, .. } if items.len() == 1 => &items[0],
         other => other,
     }
 }
@@ -138,7 +137,7 @@ fn hoistable_callee_name(
             resolution: DotAccessResolution::PackageMember { .. },
             ..
         } => {
-            let Expression::Identifier { value: base, .. } = base.unwrap_parens() else {
+            let Expression::Identifier { value: base, .. } = base.as_ref() else {
                 return None;
             };
             Some(format!("{base}.{member}"))

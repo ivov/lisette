@@ -54,7 +54,7 @@ fn case_conversion(expression: &Expression) -> Option<(&str, &Expression, &Expre
         expression: callee,
         args,
         ..
-    } = expression.unwrap_parens()
+    } = expression
     else {
         return None;
     };
@@ -67,7 +67,7 @@ fn case_conversion(expression: &Expression) -> Option<(&str, &Expression, &Expre
         expression: namespace,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return None;
     };

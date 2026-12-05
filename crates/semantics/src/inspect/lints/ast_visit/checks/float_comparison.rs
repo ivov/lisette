@@ -10,6 +10,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         left,
         right,
         span,
+        id,
         ..
     } = expression
     else {
@@ -23,12 +24,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    if state.facts.rejected_binary_spans().contains(span) {
+    if state.facts.rejected_binaries().contains(id) {
         return;
     }
 
-    let left = left.unwrap_parens();
-    let right = right.unwrap_parens();
     if !is_float_operand(state.store, left) || !is_float_operand(state.store, right) {
         return;
     }
@@ -68,7 +67,7 @@ fn is_float_zero(expression: &Expression) -> bool {
             operator: UnaryOperator::Negative,
             expression,
             ..
-        } => expression.unwrap_parens(),
+        } => expression,
         other => other,
     };
 

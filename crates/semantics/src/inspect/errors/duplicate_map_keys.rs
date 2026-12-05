@@ -14,9 +14,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
 
     let mut seen: FxHashMap<LiteralKey, Span> = FxHashMap::default();
     for entry in entries {
-        let Some(Expression::Literal { literal, span, .. }) =
-            entry_key(entry).map(Expression::unwrap_parens)
-        else {
+        let Some(Expression::Literal { literal, span, .. }) = entry_key(entry) else {
             continue;
         };
         let Some(key) = literal_key(literal) else {
@@ -63,7 +61,7 @@ fn map_from_call_entries<'e>(
         return None;
     }
 
-    let Expression::Identifier { value, .. } = callee.unwrap_parens() else {
+    let Expression::Identifier { value, .. } = callee.as_ref() else {
         return None;
     };
     if value != "Map.from" || !ty.is_map() {
@@ -76,7 +74,7 @@ fn map_from_call_entries<'e>(
     let Expression::Literal {
         literal: Literal::Slice(entries),
         ..
-    } = argument.unwrap_parens()
+    } = argument
     else {
         return None;
     };
@@ -88,7 +86,7 @@ fn map_from_call_entries<'e>(
 }
 
 fn entry_key(entry: &Expression) -> Option<&Expression> {
-    let Expression::Tuple { elements, .. } = entry.unwrap_parens() else {
+    let Expression::Tuple { elements, .. } = entry else {
         return None;
     };
     let [key, _value] = elements.as_slice() else {

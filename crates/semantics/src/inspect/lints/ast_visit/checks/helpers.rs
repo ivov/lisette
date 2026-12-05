@@ -5,6 +5,7 @@ use syntax::ast::{
     BinaryOperator, Binding, BindingId, Expression, FormatStringPart, IdentifierResolution,
     Literal, MatchArm, Pattern, Span, UnaryOperator,
 };
+use syntax::lex::{Lexer, TokenKind};
 use syntax::program::{DefinitionBody, is_go_import};
 use syntax::types::{SimpleKind, Type, TypeKind, unqualified_name};
 
@@ -87,7 +88,7 @@ pub(super) fn is_empty_block(expression: &Expression) -> bool {
 }
 
 pub(super) fn is_eager_safe(expression: &Expression) -> bool {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { .. } => true,
         Expression::Literal { literal, .. } => literal_is_eager_safe(literal),
         Expression::DotAccess {
@@ -98,11 +99,11 @@ pub(super) fn is_eager_safe(expression: &Expression) -> bool {
 }
 
 pub(super) fn is_eager_safe_mapper(expression: &Expression) -> bool {
-    matches!(expression.unwrap_parens(), Expression::Lambda { .. }) || is_eager_safe(expression)
+    matches!(expression, Expression::Lambda { .. }) || is_eager_safe(expression)
 }
 
 fn is_eager_safe_without_allocation(expression: &Expression) -> bool {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { .. } => true,
         Expression::Literal { literal, .. } => {
             !matches!(literal, Literal::Slice(_)) && literal_is_eager_safe(literal)
@@ -115,7 +116,7 @@ fn is_eager_safe_without_allocation(expression: &Expression) -> bool {
 }
 
 pub(super) fn parameter_free_closure_body(argument: &Expression) -> Option<&Expression> {
-    let Expression::Lambda { params, body, .. } = argument.unwrap_parens() else {
+    let Expression::Lambda { params, body, .. } = argument else {
         return None;
     };
     let body = unwrap_block(body);
@@ -147,7 +148,7 @@ fn literal_is_eager_safe(literal: &Literal) -> bool {
 }
 
 pub(super) fn cannot_panic_or_mutate(expression: &Expression, store: &Store) -> bool {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Identifier { .. } => true,
         Expression::Literal { literal, .. } => literal_cannot_panic_or_mutate(literal, store),
         Expression::Unary {
@@ -223,7 +224,6 @@ pub(super) fn is_postfix_tight(expression: &Expression) -> bool {
         | Expression::Literal { .. }
         | Expression::DotAccess { .. }
         | Expression::IndexedAccess { .. }
-        | Expression::Paren { .. }
         | Expression::Propagate { .. } => true,
         Expression::Call { .. } => !expression.is_piped_call(),
         _ => false,
@@ -232,15 +232,49 @@ pub(super) fn is_postfix_tight(expression: &Expression) -> bool {
 
 pub(super) fn lambda_is_annotated(expression: &Expression) -> bool {
     matches!(
-        expression.unwrap_parens(),
+        expression,
         Expression::Lambda { params, return_annotation, .. }
             if !return_annotation.is_unknown()
                 || params.iter().any(|param| param.annotation.is_some())
     )
 }
 
+fn is_wrapped_in_parens(text: &str) -> bool {
+    let tokens = Lexer::new(text, 0).lex().tokens;
+    let mut kinds = tokens
+        .iter()
+        .map(|token| token.kind)
+        .filter(|kind| !matches!(kind, TokenKind::EOF));
+    if kinds.next() != Some(TokenKind::LeftParen) {
+        return false;
+    }
+    let mut depth = 1;
+    for kind in kinds {
+        if depth == 0 {
+            return false;
+        }
+        match kind {
+            TokenKind::LeftParen => depth += 1,
+            TokenKind::RightParen => depth -= 1,
+            _ => {}
+        }
+    }
+    depth == 0
+}
+
+pub(super) fn unparenthesized_text<'a>(
+    source: &'a str,
+    expression: &Expression,
+) -> Option<&'a str> {
+    let mut text = expression_text(source, expression)?;
+    while is_wrapped_in_parens(text) {
+        text = text[1..text.len() - 1].trim();
+    }
+    Some(text)
+}
+
 pub(super) fn as_tight_operand(text: &str, expression: &Expression) -> String {
-    if is_postfix_tight(expression) {
+    if is_postfix_tight(expression) || is_wrapped_in_parens(text) {
         text.to_string()
     } else {
         format!("({text})")
@@ -283,14 +317,14 @@ pub(super) fn wrapped_single_arg<'a>(
         expression: callee,
         args,
         ..
-    } = expression.unwrap_parens()
+    } = expression
     else {
         return None;
     };
     if args.len() != 1 {
         return None;
     }
-    let Expression::Identifier { value, .. } = callee.unwrap_parens() else {
+    let Expression::Identifier { value, .. } = callee.as_ref() else {
         return None;
     };
     if unqualified_name(value) != variant {
@@ -300,7 +334,7 @@ pub(super) fn wrapped_single_arg<'a>(
 }
 
 pub(super) fn is_bare_identifier(expression: &Expression, name: &str) -> bool {
-    matches!(expression.unwrap_parens(), Expression::Identifier { value, .. }
+    matches!(expression, Expression::Identifier { value, .. }
         if value.as_str() == name)
 }
 
@@ -321,7 +355,7 @@ pub(super) fn method_call<'a>(
         expression: receiver,
         member,
         ..
-    } = callee.unwrap_parens()
+    } = callee.as_ref()
     else {
         return None;
     };
@@ -329,13 +363,13 @@ pub(super) fn method_call<'a>(
 }
 
 pub(super) fn time_now_namespace(expression: &Expression) -> Option<&Expression> {
-    let (namespace, args, _) = method_call(expression.unwrap_parens(), "Now")?;
+    let (namespace, args, _) = method_call(expression, "Now")?;
     (args.is_empty() && namespace.get_type().as_import_namespace() == Some("go:time"))
         .then_some(namespace)
 }
 
 pub(super) fn unary_lambda(expression: &Expression) -> Option<(&str, &Expression)> {
-    let Expression::Lambda { params, body, .. } = expression.unwrap_parens() else {
+    let Expression::Lambda { params, body, .. } = expression else {
         return None;
     };
     let [param] = params.as_slice() else {
@@ -348,7 +382,7 @@ pub(super) fn unary_lambda(expression: &Expression) -> Option<(&str, &Expression
 }
 
 pub(super) fn unwrap_block(expression: &Expression) -> &Expression {
-    match expression.unwrap_parens() {
+    match expression {
         Expression::Block { items, .. } if items.len() == 1 => unwrap_block(&items[0]),
         other => other,
     }
@@ -417,7 +451,7 @@ pub(super) fn failure_default<'a>(
         && fields
             .iter()
             .all(|field| matches!(field, Pattern::WildCard { .. })))
-    .then(|| arm.expression.unwrap_parens())
+    .then(|| arm.expression.as_ref())
 }
 
 pub(super) fn is_go_imported(ty: &Type) -> bool {
@@ -505,7 +539,7 @@ pub(super) fn binding_identifier(expression: &Expression) -> Option<BindingIdent
         resolution: IdentifierResolution::Binding(id),
         ty,
         ..
-    } = expression.unwrap_parens()
+    } = expression
     else {
         return None;
     };

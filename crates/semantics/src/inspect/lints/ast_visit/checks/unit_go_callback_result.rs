@@ -13,7 +13,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             ..
         } if resolved_callee(callee).is_some_and(|callee| callee.is_go()) => {
             for argument in args {
-                let argument = argument.unwrap_parens();
                 if !slot_is_go_function_type(argument, state) {
                     check_unit_lambda_result(argument, state);
                 }

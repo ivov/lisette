@@ -23,12 +23,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    let (other, bool_value) = match (
-        bool_literal(left.unwrap_parens()),
-        bool_literal(right.unwrap_parens()),
-    ) {
-        (Some(value), None) => (right.unwrap_parens(), value),
-        (None, Some(value)) => (left.unwrap_parens(), value),
+    let (other, bool_value) = match (bool_literal(left), bool_literal(right)) {
+        (Some(value), None) => (right, value),
+        (None, Some(value)) => (left, value),
         _ => return,
     };
 

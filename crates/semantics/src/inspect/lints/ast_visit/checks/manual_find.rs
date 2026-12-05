@@ -17,15 +17,13 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    if !is_zero_literal(index.unwrap_parens()) {
+    if !is_zero_literal(index) {
         return;
     }
 
-    let Some((_, receiver, predicate)) = single_arg_native_slice_call(
-        filter_call.unwrap_parens(),
-        "filter",
-        state.facts.selections(),
-    ) else {
+    let Some((_, receiver, predicate)) =
+        single_arg_native_slice_call(filter_call, "filter", state.facts.selections())
+    else {
         return;
     };
 
@@ -65,7 +63,7 @@ fn single_arg_native_slice_call<'a>(
         return None;
     };
 
-    if !matches!(callee.unwrap_parens(), Expression::DotAccess { .. })
+    if !matches!(callee.as_ref(), Expression::DotAccess { .. })
         || !matches!(
             selections.call_operation(expression),
             Some(CallOperation::Native {
@@ -84,7 +82,7 @@ fn single_arg_native_slice_call<'a>(
 }
 
 fn predicate_is_pure(predicate: &Expression, store: &Store) -> bool {
-    let Expression::Lambda { body, .. } = predicate.unwrap_parens() else {
+    let Expression::Lambda { body, .. } = predicate else {
         return false;
     };
     cannot_panic_or_mutate(body, store)

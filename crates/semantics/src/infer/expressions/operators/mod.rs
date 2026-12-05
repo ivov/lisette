@@ -357,9 +357,10 @@ impl InferCtx<'_> {
             span,
         );
 
+        let id = self.fresh_expression_id();
         let reported = self.sink.error_since(&checkpoint);
         let expression_ty = if let Some(reported) = reported {
-            self.facts.add_rejected_binary_span(span);
+            self.facts.add_rejected_binary(id);
             Type::error(reported)
         } else {
             expression_ty
@@ -367,7 +368,6 @@ impl InferCtx<'_> {
 
         self.unify(expected_ty, &expression_ty, &span);
 
-        let id = self.fresh_expression_id();
         let expression = Expression::Binary {
             id,
             operator,

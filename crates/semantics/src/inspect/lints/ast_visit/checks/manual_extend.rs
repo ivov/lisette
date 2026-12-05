@@ -65,7 +65,7 @@ fn fresh_slice_declaration<'a>(
     else {
         return None;
     };
-    let is_fresh = match value.unwrap_parens() {
+    let is_fresh = match value.as_ref() {
         Expression::Literal {
             literal: Literal::Slice(_),
             ty,
@@ -137,16 +137,15 @@ fn extending_loop<'a>(
         return None;
     }
 
-    let value = value.unwrap_parens();
     let Expression::Call {
         expression: callee,
         spread: None,
         ..
-    } = value
+    } = value.as_ref()
     else {
         return None;
     };
-    if !matches!(callee.unwrap_parens(), Expression::DotAccess { .. })
+    if !matches!(callee.as_ref(), Expression::DotAccess { .. })
         || !matches!(
             selections.call_operation(value),
             Some(CallOperation::Native {

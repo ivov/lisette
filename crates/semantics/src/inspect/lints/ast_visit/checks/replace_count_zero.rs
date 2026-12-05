@@ -8,7 +8,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    if !is_zero_literal(count.unwrap_parens()) {
+    if !is_zero_literal(count) {
         return;
     }
 
