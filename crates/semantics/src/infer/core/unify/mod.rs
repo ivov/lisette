@@ -8,6 +8,7 @@ use syntax::types::{Bound, ErrorReported, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::position::Position;
+use crate::task::internal_error::report_internal_error;
 
 use crate::types::comparability::BuiltinBound;
 
@@ -94,7 +95,14 @@ impl InferCtx<'_> {
         let r2_unknown = r2.is_unknown().then(|| r2.is_writable());
 
         match (r1.kind(), r2.kind()) {
-            _ if r1.is_uninferred() || r2.is_uninferred() => Ok(()),
+            _ if r1.is_uninferred() || r2.is_uninferred() => {
+                report_internal_error(
+                    &self.sink,
+                    Some(span),
+                    "uninferred type reached unification",
+                );
+                Err(UnifyError::AlreadyReported)
+            }
             _ if r1.is_receiver_placeholder() || r2.is_receiver_placeholder() => Ok(()),
             _ if self.should_unify_refs(&r1, &r2) => self.unify_refs(&r1, &r2, span),
 
