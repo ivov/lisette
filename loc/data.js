@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796491922567,
+  "lastUpdate": 1796493267772,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -62930,6 +62930,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "diagnostics",
             "value": 10075,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7059,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c0523cba8aa862a9ff5697f73ebc0c2efa0a2b8a",
+          "message": "refactor: polish diagnostics (#1780)",
+          "timestamp": "2026-12-05T18:54:02+01:00",
+          "tree_id": "1170be54243fc722982964f4fc914beea3ec5c64",
+          "url": "https://github.com/ivov/lisette/commit/c0523cba8aa862a9ff5697f73ebc0c2efa0a2b8a"
+        },
+        "date": 1796493264837,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 175549,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57082,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48410,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20215,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 14968,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10118,
             "unit": "lines"
           },
           {
