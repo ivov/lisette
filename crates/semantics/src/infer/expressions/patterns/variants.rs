@@ -84,8 +84,14 @@ impl InferCtx<'_> {
             return self.reject_pattern(span);
         };
         let variant_qualified = id.with_segment(unqualified_name(&identifier));
-        if let Some(definition_span) = self.get_definition_name_span(store, &variant_qualified) {
-            self.facts.add_usage(span, definition_span);
+        let definition_span = self
+            .get_definition_name_span(store, &variant_qualified)
+            .or_else(|| {
+                let written = self.lookup_qualified_name(store, &identifier)?;
+                self.get_definition_name_span(store, &written)
+            });
+        if let Some(definition_span) = definition_span {
+            self.record_name_use(store, &identifier, span, definition_span);
         }
         self.record_variant_pattern_fields(span, &id, &identifier, &pattern_ty);
         let resolution = ConstructorPatternResolution::EnumVariant {
@@ -500,7 +506,7 @@ impl InferCtx<'_> {
 
         let variant_qualified = id.with_segment(&variant_name);
         if let Some(definition_span) = self.get_definition_name_span(store, &variant_qualified) {
-            self.facts.add_usage(*span, definition_span);
+            self.record_name_use(store, identifier, *span, definition_span);
         }
         let resolution = RecordPatternResolution::EnumVariant {
             enum_name: id.clone(),

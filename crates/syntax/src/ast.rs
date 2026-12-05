@@ -1494,6 +1494,52 @@ impl Span {
     pub fn after(self, prefix: Span) -> Span {
         Span::new(self.file_id, prefix.end(), self.end() - prefix.end())
     }
+
+    pub fn trailing(self, length: u32) -> Span {
+        let length = length.min(self.byte_length);
+        Span::new(self.file_id, self.end() - length, length)
+    }
+
+    pub fn trailing_name(self, source: &str, name: &str) -> Option<Span> {
+        let text = source.get(self.byte_offset as usize..self.end() as usize)?;
+        let trimmed = text.trim_end_matches(|c: char| c.is_whitespace() || c == ')');
+        let before = trimmed.strip_suffix(name)?;
+        if before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            return None;
+        }
+        Some(Span::new(
+            self.file_id,
+            self.byte_offset + before.len() as u32,
+            name.len() as u32,
+        ))
+    }
+
+    pub fn name_segments(self, source: &str, name: &str) -> Option<Vec<Span>> {
+        let mut remaining = source.get(self.byte_offset as usize..self.end() as usize)?;
+        let mut offset = self.byte_offset as usize;
+        let mut segments = Vec::new();
+        for (index, segment) in name.split('.').enumerate() {
+            if index > 0 {
+                let trimmed = remaining.trim_start();
+                offset += remaining.len() - trimmed.len();
+                remaining = trimmed.strip_prefix('.')?;
+                offset += 1;
+            }
+            let trimmed = if index == 0 {
+                remaining.trim_start_matches(|c: char| c.is_whitespace() || c == '(')
+            } else {
+                remaining.trim_start()
+            };
+            offset += remaining.len() - trimmed.len();
+            remaining = trimmed.strip_prefix(segment)?;
+            if remaining.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+                return None;
+            }
+            segments.push(Span::new(self.file_id, offset as u32, segment.len() as u32));
+            offset += segment.len();
+        }
+        Some(segments)
+    }
 }
 
 /// Names one expression occurrence of a program.

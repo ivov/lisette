@@ -9,6 +9,7 @@ use syntax::program::{
 use syntax::types::{Symbol, Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::InferCtx;
+use crate::model::store::Store;
 use crate::types::promotion::{self, SelectorResolution};
 
 mod members;
@@ -30,6 +31,13 @@ pub(super) struct DotAccess<'a> {
 }
 
 impl DotAccess<'_> {
+    pub(super) fn member_span(&self, store: &Store) -> Span {
+        store
+            .get_file(self.span.file_id)
+            .and_then(|file| self.span.trailing_name(&file.source, self.member_name))
+            .unwrap_or_else(|| self.span.trailing(self.member_name.len() as u32))
+    }
+
     pub(super) fn build_dot_access(&self, ty: Type, resolution: DotAccessResolution) -> Expression {
         Expression::DotAccess {
             id: self.id,
@@ -43,6 +51,11 @@ impl DotAccess<'_> {
 }
 
 impl<'a> InferCtx<'a> {
+    pub(super) fn record_member_use(&mut self, args: &DotAccess<'_>, definition_span: Span) {
+        let member_span = args.member_span(self.store);
+        self.facts.add_usage(member_span, definition_span);
+    }
+
     pub(super) fn unify_member_expectation(&mut self, args: &DotAccess<'_>, method_ty: &Type) {
         if !self.is_callee_context()
             && NativeTypeKind::from_type(&args.expression_ty.receiver_shape()).is_some()

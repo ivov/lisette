@@ -17,6 +17,7 @@ pub(crate) struct ImportState {
     pub(super) prefixed: FxHashMap<String, PrefixedImport>,
     pub(crate) unprefixed_imports: FxHashSet<String>,
     has_unnamed_failure: bool,
+    statements: FxHashMap<String, Span>,
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +63,10 @@ impl ImportState {
             PrefixedImport::Namespace { package_id } => Some(package_id.as_str()),
             PrefixedImport::LookupOnly { .. } | PrefixedImport::Failed => None,
         })
+    }
+
+    pub(crate) fn statement_span(&self, prefix: &str) -> Option<Span> {
+        self.statements.get(prefix).copied()
     }
 
     pub(crate) fn is_failed(&self, prefix: &str) -> bool {
@@ -236,12 +241,43 @@ impl TaskState {
         &mut self,
         store: &Store,
         qualified_name: &str,
-        span: &Span,
-        name_len: u32,
+        written: &str,
+        span: Span,
     ) {
         if let Some(definition_span) = self.get_definition_name_span(store, qualified_name) {
-            let usage_span = Span::new(span.file_id, span.byte_offset, name_len);
-            self.facts.add_usage(usage_span, definition_span);
+            self.record_name_use(store, written, span, definition_span);
+        }
+    }
+
+    pub(crate) fn record_name_use(
+        &mut self,
+        store: &Store,
+        written: &str,
+        span: Span,
+        definition_span: Span,
+    ) {
+        let source = store
+            .get_file(span.file_id)
+            .map(|file| file.source.as_str());
+        let segments = source
+            .and_then(|source| span.name_segments(source, written))
+            .unwrap_or_default();
+        let last_segment = written.rsplit('.').next().unwrap_or(written);
+        let name_span = segments
+            .last()
+            .copied()
+            .or_else(|| span.trailing_name(source?, last_segment))
+            .unwrap_or(span);
+        self.facts.add_usage(name_span, definition_span);
+        for (qualifier, (prefix_end, _)) in segments.iter().zip(written.match_indices('.')) {
+            let prefix = &written[..prefix_end];
+            let target = self.imports.statement_span(prefix).or_else(|| {
+                let qualified = self.lookup_qualified_name(store, prefix)?;
+                self.get_definition_name_span(store, &qualified)
+            });
+            if let Some(target) = target {
+                self.facts.add_usage(*qualifier, target);
+            }
         }
     }
 
@@ -497,6 +533,9 @@ impl TaskState {
             }
 
             seen_aliases.insert(effective.clone(), import.name.to_string());
+            self.imports
+                .statements
+                .insert(effective.clone(), import.span);
 
             let package = store.get_package(&import.name);
             if package.is_none() || package.is_some_and(Package::is_empty_stub) {

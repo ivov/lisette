@@ -140,7 +140,7 @@ impl Declarer<'_> {
             });
             return None;
         }
-        self.track_name_usage(store, &qualified_name, &span, name.len() as u32);
+        self.track_name_usage(store, &qualified_name, name, span);
 
         let Some(literal) = definition.const_value() else {
             self.sink

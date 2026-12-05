@@ -71,7 +71,7 @@ impl InferCtx<'_> {
         let field_type = self.field_type_through_owner(&struct_name, &field.ty, args.expression_ty);
         let field_is_pub = field.visibility.is_public();
 
-        self.facts.add_usage(*args.span, field.name_span);
+        self.record_member_use(args, field.name_span);
 
         let struct_package = self.other_package(&struct_name);
         if let Some(struct_package) = struct_package
@@ -145,7 +145,7 @@ impl InferCtx<'_> {
             &member.declaring_instance,
         );
         if let Some(field) = declared_field {
-            self.facts.add_usage(*args.span, field.name_span);
+            self.record_member_use(args, field.name_span);
         }
 
         let emits_exported_name = match declared_field {
@@ -285,7 +285,7 @@ impl InferCtx<'_> {
             .unwrap_or_else(|| self.definition_value_type(store, definition));
 
         if let Some(definition_span) = self.get_definition_name_span(store, &resolved_definition) {
-            self.facts.add_usage(*args.span, definition_span);
+            self.record_member_use(args, definition_span);
         }
 
         self.check_value_reference(
@@ -347,7 +347,7 @@ impl InferCtx<'_> {
         let name_span = *name_span;
         let variant_ty = variant_ty.clone();
         if let Some(definition_span) = name_span {
-            self.facts.add_usage(*args.span, definition_span);
+            self.record_member_use(args, definition_span);
         }
 
         let (variant_ty, instantiation) = self.instantiate(&variant_ty);

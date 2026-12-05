@@ -13,6 +13,7 @@ mod patterns;
 mod position;
 mod project;
 pub mod protocol;
+mod rename_check;
 mod router;
 mod scheduler;
 mod scope;
@@ -216,8 +217,9 @@ impl Backend {
             return Ok(None);
         };
 
+        let symbol = resolve_symbol(&snapshot, &cursor);
         let Some((ty, span)) =
-            hover::resolve_declaration_hover(expression, offset, file, &snapshot)
+            hover::resolve_declaration_hover(expression, symbol.as_ref(), &snapshot)
                 .or_else(|| hover::get_hover_type_and_span(&snapshot, expression, offset))
         else {
             return Ok(None);
@@ -227,10 +229,11 @@ impl Backend {
             return Ok(None);
         }
 
-        let doc = hover::get_hover_doc(expression, offset, file, &snapshot).or_else(|| {
-            let type_id = ty.get_qualified_id()?;
-            snapshot.definitions().get(type_id)?.doc.clone()
-        });
+        let doc =
+            hover::get_hover_doc(expression, offset, symbol.as_ref(), &snapshot).or_else(|| {
+                let type_id = ty.get_qualified_id()?;
+                snapshot.definitions().get(type_id)?.doc.clone()
+            });
 
         let content = match doc {
             Some(doc) => format!("```lisette\n{ty}\n```\n\n---\n\n{}", to_markdown(&doc)),
@@ -535,7 +538,7 @@ impl Backend {
             None => new_name.clone(),
         };
 
-        for renamed in renamed_definitions {
+        for &renamed in &renamed_definitions {
             let Some(definition_source) = snapshot.source(renamed.file_id) else {
                 return Ok(None);
             };
@@ -574,6 +577,15 @@ impl Backend {
             });
             file_edits.dedup_by(|left, right| left.range == right.range);
         }
+
+        self.check_rename(
+            &snapshot,
+            &edits,
+            &renamed_definitions,
+            &new_name,
+            renames_field,
+        )
+        .map_err(validation::rename_error)?;
 
         Ok(Some(WorkspaceEdit {
             changes: Some(edits),
@@ -997,26 +1009,6 @@ pub(crate) fn ranges_overlap(a: Range, b: Range) -> bool {
     position_le(a.start, b.end) && position_le(b.start, a.end)
 }
 
-/// Narrows a usage span to just the trailing member token, dropping any
-/// qualifier (`Color.Red`) and any payload (`Red(x)`).
-fn trailing_segment_span(usage_span: Span, snapshot: &AnalysisSnapshot) -> Span {
-    let Some(source_file) = snapshot.files().get(&usage_span.file_id) else {
-        return usage_span;
-    };
-    let start = usage_span.byte_offset as usize;
-    let end = start + usage_span.byte_length as usize;
-    if end > source_file.source.len() {
-        return usage_span;
-    }
-    let usage_text = &source_file.source[start..end];
-    match member_token_range(usage_text) {
-        Some((offset, length)) => {
-            Span::new(usage_span.file_id, usage_span.byte_offset + offset, length)
-        }
-        None => usage_span,
-    }
-}
-
 fn names_a_type(snapshot: &AnalysisSnapshot, definition_span: Span) -> bool {
     let Some(file) = snapshot.files().get(&definition_span.file_id) else {
         return false;
@@ -1081,9 +1073,7 @@ fn usage_locations(
                 sites.push(ReferenceSite {
                     location: Location {
                         uri: source.uri.clone(),
-                        range: source
-                            .line_index
-                            .span_to_range(trailing_segment_span(usage.usage_span, &snapshot)),
+                        range: source.line_index.span_to_range(usage.usage_span),
                     },
                     shorthand_field: shorthand_field.map(str::to_string),
                 });
@@ -1093,49 +1083,9 @@ fn usage_locations(
     sites
 }
 
-/// Last identifier token in `usage_text`'s head (the run of id chars, dots and
-/// whitespace before any payload like `(` or `{`). For `Wrap(Color.Red)` the
-/// head is `Wrap`, so the inner `.Red` cannot be mistaken for the outer name.
-fn member_token_range(usage_text: &str) -> Option<(u32, u32)> {
-    let head_end = head_extent(usage_text);
-    let mut last_id_start: Option<usize> = None;
-    let mut last_id_end: usize = 0;
-    let mut byte_pos = 0;
-    let mut in_id = false;
-    for c in usage_text[..head_end].chars() {
-        let char_len = c.len_utf8();
-        if c.is_alphanumeric() || c == '_' {
-            if !in_id {
-                last_id_start = Some(byte_pos);
-                in_id = true;
-            }
-            byte_pos += char_len;
-            last_id_end = byte_pos;
-        } else {
-            in_id = false;
-            byte_pos += char_len;
-        }
-    }
-    last_id_start.map(|start| (start as u32, (last_id_end - start) as u32))
-}
-
-/// Byte length of a pattern/call head: id chars, dots, and whitespace, stopping
-/// at the first payload character.
-fn head_extent(text: &str) -> usize {
-    let mut byte_pos = 0;
-    for c in text.chars() {
-        if c.is_alphanumeric() || c == '_' || c == '.' || c.is_whitespace() {
-            byte_pos += c.len_utf8();
-        } else {
-            break;
-        }
-    }
-    byte_pos
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{member_token_range, ranges_overlap};
+    use super::ranges_overlap;
     use crate::protocol::{Position, Range};
 
     fn range(sl: u32, sc: u32, el: u32, ec: u32) -> Range {
@@ -1152,23 +1102,5 @@ mod tests {
         assert!(ranges_overlap(range(0, 5, 0, 5), range(0, 0, 0, 5)));
         assert!(!ranges_overlap(range(0, 0, 0, 2), range(0, 3, 0, 5)));
         assert!(!ranges_overlap(range(0, 0, 0, 9), range(1, 0, 1, 1)));
-    }
-
-    #[test]
-    fn member_token_range_extracts_trailing_token() {
-        assert_eq!(member_token_range("Red"), Some((0, 3)));
-        assert_eq!(member_token_range("Color.Red"), Some((6, 3)));
-        assert_eq!(member_token_range("palette.Color.Red"), Some((14, 3)));
-        assert_eq!(member_token_range("Red(x)"), Some((0, 3)));
-        assert_eq!(member_token_range("Color.Red(x)"), Some((6, 3)));
-        assert_eq!(member_token_range("Move { x, y }"), Some((0, 4)));
-        assert_eq!(member_token_range("key.0"), Some((4, 1)));
-        // Whitespace between segments must not split or truncate the token.
-        assert_eq!(member_token_range("Color . Red"), Some((8, 3)));
-        assert_eq!(member_token_range("Color . Red(x)"), Some((8, 3)));
-        assert_eq!(member_token_range("Shape . Move { x: 1 }"), Some((8, 4)));
-        // Payload delimiters bound the head: a dotted payload does not narrow the outer.
-        assert_eq!(member_token_range("Wrap(Color.Red)"), Some((0, 4)));
-        assert_eq!(member_token_range("Some(Color.Red)"), Some((0, 4)));
     }
 }

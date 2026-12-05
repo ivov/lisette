@@ -110,6 +110,40 @@ impl InferCtx<'_> {
         }
     }
 
+    fn identifier_target(
+        &mut self,
+        value: &str,
+        span: Span,
+        binding_id: Option<BindingId>,
+    ) -> NameTarget {
+        let store = self.store;
+        let method_name = || {
+            let (owner, method) = value.rsplit_once('.')?;
+            let owner = self.lookup_qualified_name(store, owner)?;
+            let name_span = store.get_method(&owner, method)?.name_span;
+            Some((MethodName::new(Symbol::from_raw(owner), method), name_span))
+        };
+
+        let target = if let Some(id) = binding_id {
+            NameTarget::Binding(id)
+        } else if let Some(qualified) = self.lookup_qualified_name(store, value) {
+            NameTarget::Definition(qualified)
+        } else {
+            method_name().map_or(NameTarget::Unresolved, |(method, name_span)| {
+                if let Some(definition_span) = name_span {
+                    self.record_name_use(store, value, span, definition_span);
+                }
+                NameTarget::Method(method)
+            })
+        };
+        if matches!(target, NameTarget::Unresolved)
+            && let Some(statement) = self.imports.statement_span(value)
+        {
+            self.facts.add_usage(span, statement);
+        }
+        target
+    }
+
     pub(super) fn infer_identifier(
         &mut self,
         value: EcoString,
@@ -126,25 +160,7 @@ impl InferCtx<'_> {
             self.record_binding_reference(id, span);
         }
 
-        let method_name = || {
-            let (owner, method) = value.rsplit_once('.')?;
-            let owner = self.lookup_qualified_name(store, owner)?;
-            let name_span = store.get_method(&owner, method)?.name_span;
-            Some((MethodName::new(Symbol::from_raw(owner), method), name_span))
-        };
-
-        let target = if let Some(id) = binding_id {
-            NameTarget::Binding(id)
-        } else if let Some(qualified) = self.lookup_qualified_name(store, &value) {
-            NameTarget::Definition(qualified)
-        } else {
-            method_name().map_or(NameTarget::Unresolved, |(method, name_span)| {
-                if let Some(definition_span) = name_span {
-                    self.facts.add_usage(span, definition_span);
-                }
-                NameTarget::Method(method)
-            })
-        };
+        let target = self.identifier_target(&value, span, binding_id);
 
         let qualified = match &target {
             NameTarget::Definition(qualified) => Some(qualified),
@@ -155,7 +171,7 @@ impl InferCtx<'_> {
             && let Some(definition) = store.get_definition(qname.as_str())
         {
             if let Some(definition_span) = definition.name_span {
-                self.facts.add_usage(span, definition_span);
+                self.record_name_use(store, &value, span, definition_span);
             }
             if store.is_test_definition(definition)
                 && store.test_index.contains_qualified(qname.as_str())

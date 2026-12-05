@@ -210,6 +210,18 @@ pub(crate) struct AnalysisLoader {
 }
 
 impl AnalysisLoader {
+    pub(crate) fn set_overlay(&mut self, uri: &Url, content: String) {
+        let Some((package_id, filename, external_test)) = uri_to_package_file(&self.config, uri)
+        else {
+            return;
+        };
+        Arc::make_mut(&mut self.overlays)
+            .packages_mut(external_test)
+            .entry(package_id)
+            .or_default()
+            .insert(filename, content);
+    }
+
     pub(crate) fn capture_project(&self) -> io::Result<Self> {
         let mut captured: FxHashMap<PathBuf, Files> = FxHashMap::default();
         for external in [false, true] {

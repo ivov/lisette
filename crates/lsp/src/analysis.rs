@@ -4,7 +4,6 @@ use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use crate::protocol::*;
-use rustc_hash::FxHashMap;
 
 use deps::TypedefLocator;
 use diagnostics::LisetteDiagnostic;
@@ -27,7 +26,7 @@ use semantics::ExternalTestFileRejection;
 use std::fs;
 use syntax::ast::Span;
 use syntax::program::SourceFileKind;
-use syntax::program::{File, method_lookup_key};
+use syntax::program::method_lookup_key;
 
 pub(crate) enum AnalysisError {
     Diagnostics(Vec<Diagnostic>),
@@ -131,21 +130,6 @@ pub(crate) fn cursor_offset(source: &str, offset: u32) -> Option<u32> {
         .map(|_| offset as u32)
 }
 
-/// Look up the package name for an import alias in a file.
-pub(crate) fn find_package_by_alias(
-    file: &File,
-    alias: &str,
-    go_package_names: &FxHashMap<String, String>,
-) -> Option<String> {
-    file.imports().into_iter().find_map(|import| {
-        if import.effective_alias(go_package_names).as_deref() == Some(alias) {
-            Some(import.name.to_string())
-        } else {
-            None
-        }
-    })
-}
-
 impl SharedState {
     pub(crate) fn analyze_search_package(
         &self,
@@ -164,6 +148,27 @@ impl SharedState {
         )
         .map(Arc::new)
         .map_err(AnalysisError::Diagnostics)
+    }
+
+    pub(crate) fn analyze_with_sources(
+        &self,
+        key: &AnalysisKey,
+        sources: &[(Url, String)],
+    ) -> Option<Result<AnalysisSnapshot, Vec<Diagnostic>>> {
+        let mut input = {
+            let workspace = self.workspace();
+            self.capture_build_input(key, &workspace)?
+        };
+        for (uri, source) in sources {
+            input.project.loader.set_overlay(uri, source.clone());
+            if input.uri.as_ref() == Some(uri)
+                && let Some((entry, _)) = input.entry.as_mut()
+            {
+                entry.clone_from(source);
+            }
+        }
+        input.prepare_dependencies = false;
+        Some(self.run_analysis(key, input, Cancellation::default()))
     }
 
     pub(crate) fn key_for(&self, uri: &Url) -> Option<AnalysisKey> {

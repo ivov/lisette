@@ -418,7 +418,7 @@ impl InferCtx<'_> {
         }
 
         if let Some(definition_span) = self.get_definition_name_span(store, &qualified) {
-            self.facts.add_usage(span, definition_span);
+            self.record_name_use(store, identifier, span, definition_span);
         }
 
         let resolution = match definition
