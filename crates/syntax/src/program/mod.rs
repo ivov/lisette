@@ -18,7 +18,7 @@ pub use emit_input::{
 };
 pub use file::{
     File, FileImport, SourceFileKind, go_filename, go_import_default_name, is_test_file,
-    unaliased_binding_name,
+    suggested_import_alias, unaliased_binding_name,
 };
 pub use package::{
     GO_IMPORT_PREFIX, PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, Package, PackageId, UninferredExports,

@@ -6574,6 +6574,34 @@ import "go:fmt" as f
 }
 
 #[test]
+fn parse_error_keyword_package_name_suggests_alias() {
+    let input = r#"
+import "go:github.com/stretchr/testify/assert"
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
+fn keyword_package_name_reports_only_the_import() {
+    let input = r#"
+import "go:github.com/stretchr/testify/assert"
+
+fn check(comp: assert.Comparison) -> bool {
+  assert 1 == 1
+  assert.ObjectsAreEqual(1, 1)
+}
+"#;
+    let tokens = syntax::lex::Lexer::new(input, 0).lex().tokens;
+    let result = syntax::parse::Parser::new(tokens, input).parse();
+    let codes: Vec<_> = result
+        .errors
+        .iter()
+        .map(|error| error.code.as_str())
+        .collect();
+    assert_eq!(codes, ["parse.keyword_package_name"]);
+}
+
+#[test]
 fn parse_error_recovery_unclosed_type_args() {
     let input = r#"
 fn test() {

@@ -1540,6 +1540,16 @@ impl<'source> TokenStream<'source> {
         self.tokens[idx]
     }
 
+    fn read_keyword_as_qualifier(&mut self, keyword: &str) {
+        for index in self.position..self.tokens.len().saturating_sub(1) {
+            let next = self.tokens[index + 1];
+            let token = &mut self.tokens[index];
+            if token.text == keyword && next.kind == Dot && next.byte_offset == token.end_offset() {
+                token.kind = Identifier;
+            }
+        }
+    }
+
     fn previous(&self) -> Token<'source> {
         self.tokens[self.position.saturating_sub(1)]
     }

@@ -2,7 +2,7 @@ use crate::{Lint, LisetteDiagnostic};
 use std::fmt::Display;
 use std::mem;
 use syntax::ast::{Annotation, BinaryOperator, BindingKind, Span};
-use syntax::program::strip_go_prefix;
+use syntax::program::suggested_import_alias;
 use syntax::types::{FunctionParameter, SELF_TYPE_NAME, SimpleKind, Type, TypeKind};
 
 pub fn internal_error(detail: &str, span: Option<&Span>) -> LisetteDiagnostic {
@@ -116,28 +116,6 @@ pub fn name_shadows_import(name: &str, import_path: &str, name_span: Span) -> Li
             name,
             import_path
         ))
-}
-
-fn suggested_import_alias(import_path: &str, name: &str) -> String {
-    let path = strip_go_prefix(import_path).unwrap_or(import_path);
-    let mut alias = match path.rsplit_once('/') {
-        Some((head, last)) => {
-            let parent = head.rsplit_once('/').map_or(head, |(_, parent)| parent);
-            format!("{}_{}", alias_segment(parent), alias_segment(last))
-        }
-        None => format!("{}_pkg", alias_segment(path)),
-    };
-    if alias == name {
-        alias.push_str("_pkg");
-    }
-    alias
-}
-
-fn alias_segment(segment: &str) -> String {
-    segment
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect()
 }
 
 pub fn statement_as_tail(span: Span, expected: &Type) -> LisetteDiagnostic {

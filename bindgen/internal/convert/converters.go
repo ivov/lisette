@@ -12,7 +12,7 @@ import (
 	"github.com/ivov/lisette/bindgen/internal/extract"
 )
 
-var reservedKeywords = map[string]bool{
+var ReservedKeywords = map[string]bool{
 	"fn": true, "let": true, "if": true, "else": true,
 	"match": true, "enum": true, "struct": true, "type": true,
 	"interface": true, "impl": true, "const": true, "var": true,
@@ -20,11 +20,11 @@ var reservedKeywords = map[string]bool{
 	"pub": true, "for": true, "in": true, "while": true,
 	"loop": true, "break": true, "continue": true, "select": true,
 	"task": true, "try": true, "recover": true, "self": true,
-	"as": true,
+	"as": true, "assert": true,
 }
 
 func sanitizeParamName(name string) string {
-	if reservedKeywords[name] {
+	if ReservedKeywords[name] {
 		return name + "_"
 	}
 
