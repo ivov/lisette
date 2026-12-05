@@ -82,10 +82,9 @@ lintfix:
 run file:
     cargo run -p lisette -- {{file}}
 
-# What the git hook runs before each commit. CI also runs the release and `self-upgrade` builds.
+# What the git hook runs before each commit. Clippy runs before each push, and CI also runs the release and `self-upgrade` builds.
 pre-commit: format-check test-fast
     cargo test --workspace --lib --bins --locked -- --format terse
-    cargo clippy --all-targets -- -D warnings
 
 perf-flamegraph:
     cargo build --profile flamegraph -p lisette

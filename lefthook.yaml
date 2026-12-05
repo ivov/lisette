@@ -7,6 +7,12 @@ commit-msg:
         LEN=$(echo -n "$MSG" | wc -c | tr -d ' ')
         [ "$LEN" -le 72 ] || { echo "Commit subject is $LEN chars (max 72)"; exit 1; }
 
+pre-push:
+  commands:
+    clippy:
+      glob: "**/*.{rs,toml}"
+      run: cargo clippy --all-targets -- -D warnings
+
 pre-commit:
   parallel: true
   commands:
