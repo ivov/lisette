@@ -587,6 +587,9 @@ impl InferCtx<'_> {
 
         let (receiver, rest) = args.split_first()?;
         let path = callee.unwrap_parens().as_dotted_path()?;
+        let Expression::DotAccess { member_span, .. } = callee.unwrap_parens() else {
+            return None;
+        };
         let (owner, member) = path.rsplit_once('.')?;
         let root = owner.split('.').next().unwrap_or(owner);
         if self.scopes.lookup_binding_id(root).is_some() {
@@ -604,6 +607,7 @@ impl InferCtx<'_> {
                 member: member.into(),
                 ty: Type::uninferred(),
                 span: callee.get_span(),
+                member_span: *member_span,
                 resolution: DotAccessResolution::Unresolved,
             }),
             args: rest.to_vec(),
@@ -823,10 +827,14 @@ fn owner_name_span(callee: &Expression) -> Option<(Span, &str)> {
         return None;
     };
     match expression.unwrap_parens() {
-        Expression::Identifier { value, span, .. } => Some((*span, value.as_str())),
-        Expression::DotAccess { member, span, .. } => {
-            Some((span.trailing(member.len() as u32), member.as_str()))
-        }
+        Expression::Identifier {
+            value, name_span, ..
+        } => Some((*name_span, value.as_str())),
+        Expression::DotAccess {
+            member,
+            member_span,
+            ..
+        } => Some((*member_span, member.as_str())),
         _ => None,
     }
 }

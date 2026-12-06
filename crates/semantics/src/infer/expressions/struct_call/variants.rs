@@ -104,6 +104,7 @@ impl InferCtx<'_> {
         let declared_ty = expected_ty.resolve_in(&self.env);
         let StructLiteral {
             name: variant_name,
+            name_span,
             fields: field_assignments,
             spread,
             span,
@@ -121,7 +122,7 @@ impl InferCtx<'_> {
         if let TypeKind::Nominal { id, .. } = resolved_enum.kind() {
             let variant_last = unqualified_name(&variant_name);
             let qualified = id.with_segment(variant_last).to_string();
-            self.track_name_usage(store, &qualified, &variant_name, span);
+            self.track_name_usage(store, &qualified, &variant_name, name_span);
         }
 
         let new_spread = self.infer_struct_spread(spread, &enum_ty);
@@ -200,6 +201,7 @@ impl InferCtx<'_> {
         Expression::StructCall {
             id,
             name: variant_name,
+            name_span,
             field_assignments: new_field_assignments,
             spread: new_spread,
             ty: enum_ty,

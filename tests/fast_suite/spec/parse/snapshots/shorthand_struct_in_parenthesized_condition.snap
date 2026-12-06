@@ -146,6 +146,11 @@ description: |
                                 operator: Equal,
                                 left: StructCall {
                                     name: "Point",
+                                    name_span: Span {
+                                        file_id: 0,
+                                        byte_offset: 68,
+                                        byte_length: 5,
+                                    },
                                     field_assignments: [
                                         StructFieldAssignment {
                                             name: "x",
@@ -160,6 +165,11 @@ description: |
                                                     id: uninferred,
                                                 },
                                                 span: Span {
+                                                    file_id: 0,
+                                                    byte_offset: 76,
+                                                    byte_length: 1,
+                                                },
+                                                name_span: Span {
                                                     file_id: 0,
                                                     byte_offset: 76,
                                                     byte_length: 1,
@@ -184,6 +194,11 @@ description: |
                                         id: uninferred,
                                     },
                                     span: Span {
+                                        file_id: 0,
+                                        byte_offset: 83,
+                                        byte_length: 5,
+                                    },
+                                    name_span: Span {
                                         file_id: 0,
                                         byte_offset: 83,
                                         byte_length: 5,

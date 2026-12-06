@@ -15116,6 +15116,20 @@ fn main() -> int {
 }
 
 #[test]
+fn replaceable_with_autofill_elided_reference() {
+    assert_lint_snapshot!(
+        r#"
+struct P { x: int, y: int, z: int }
+
+fn main() {
+  let p = (&P { x: 0, y: 0, z: 0 }).*
+  let _ = p.x + p.y + p.z
+}
+"#
+    );
+}
+
+#[test]
 fn replaceable_with_autofill_enum_variant() {
     assert_lint_snapshot!(
         r#"
@@ -27055,6 +27069,36 @@ fn make(x: int) -> Point {
 
 fn main() {
   let _ = read(make(5))
+}
+"#
+    );
+}
+
+#[test]
+fn redundant_field_names_parenthesized_elided_reference() {
+    assert_lint_snapshot!(
+        r#"
+struct S { p: int }
+
+fn main() {
+  let p = 1
+  let s = S { p: ((&p).*) }
+  let _ = s.p
+}
+"#
+    );
+}
+
+#[test]
+fn redundant_field_names_elided_reference() {
+    assert_lint_snapshot!(
+        r#"
+struct S { p: int }
+
+fn main() {
+  let p = 1
+  let s = S { p: (&p).* }
+  let _ = s.p
 }
 "#
     );

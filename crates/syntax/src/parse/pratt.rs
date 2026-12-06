@@ -423,6 +423,7 @@ impl<'source> Parser<'source> {
             expression: lhs.into(),
             member: field,
             span: self.span_from_offset(field_start.byte_offset),
+            member_span: self.span_from_token(field_start),
             resolution: DotAccessResolution::Unresolved,
         }
     }

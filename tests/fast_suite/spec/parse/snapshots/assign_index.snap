@@ -128,6 +128,11 @@ description: |
                                     byte_offset: 42,
                                     byte_length: 3,
                                 },
+                                name_span: Span {
+                                    file_id: 0,
+                                    byte_offset: 42,
+                                    byte_length: 3,
+                                },
                                 resolution: Unresolved,
                             },
                             index: Literal {

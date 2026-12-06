@@ -55,6 +55,11 @@ description: |
                                 byte_offset: 27,
                                 byte_length: 5,
                             },
+                            name_span: Span {
+                                file_id: 0,
+                                byte_offset: 27,
+                                byte_length: 5,
+                            },
                             resolution: Unresolved,
                         },
                         body: Block {
@@ -101,6 +106,11 @@ description: |
                                                 byte_offset: 57,
                                                 byte_length: 8,
                                             },
+                                            name_span: Span {
+                                                file_id: 0,
+                                                byte_offset: 57,
+                                                byte_length: 8,
+                                            },
                                             resolution: Unresolved,
                                         },
                                         args: [
@@ -110,6 +120,11 @@ description: |
                                                     id: uninferred,
                                                 },
                                                 span: Span {
+                                                    file_id: 0,
+                                                    byte_offset: 66,
+                                                    byte_length: 4,
+                                                },
+                                                name_span: Span {
                                                     file_id: 0,
                                                     byte_offset: 66,
                                                     byte_length: 4,
@@ -174,6 +189,11 @@ description: |
                                             byte_offset: 96,
                                             byte_length: 7,
                                         },
+                                        name_span: Span {
+                                            file_id: 0,
+                                            byte_offset: 96,
+                                            byte_length: 7,
+                                        },
                                         resolution: Unresolved,
                                     },
                                     args: [
@@ -183,6 +203,11 @@ description: |
                                                 id: uninferred,
                                             },
                                             span: Span {
+                                                file_id: 0,
+                                                byte_offset: 104,
+                                                byte_length: 4,
+                                            },
+                                            name_span: Span {
                                                 file_id: 0,
                                                 byte_offset: 104,
                                                 byte_length: 4,

@@ -147,6 +147,7 @@ impl InferCtx<'_> {
             value: "Array.new".into(),
             ty: callee_ty,
             span: callee.get_span(),
+            name_span: callee.get_span(),
             resolution: IdentifierResolution::Unresolved,
         };
 
@@ -252,6 +253,7 @@ impl InferCtx<'_> {
             value: "Array.from".into(),
             ty: callee_ty,
             span: callee_span,
+            name_span: callee_span,
             resolution: IdentifierResolution::Unresolved,
         };
 

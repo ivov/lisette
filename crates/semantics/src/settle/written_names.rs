@@ -75,9 +75,9 @@ impl NameWalker<'_> {
                 value,
                 resolution: IdentifierResolution::Unresolved,
                 ty,
-                span,
+                name_span,
                 ..
-            } if ty.as_import_namespace().is_none() => self.push(*span, value, false),
+            } if ty.as_import_namespace().is_none() => self.push(*name_span, value, false),
             Expression::Identifier {
                 resolution: IdentifierResolution::Definition { name, .. },
                 ..
@@ -85,20 +85,22 @@ impl NameWalker<'_> {
                 .store
                 .get_definition(name)
                 .is_none_or(|definition| definition.name_span.is_none()) => {}
-            Expression::Identifier { value, span, .. } => self.require_name(*span, value),
+            Expression::Identifier {
+                value, name_span, ..
+            } => self.require_name(*name_span, value),
             Expression::DotAccess {
                 member,
                 resolution: DotAccessResolution::Unresolved,
-                span,
+                member_span,
                 ..
-            } => self.push(*span, member, false),
+            } => self.push(*member_span, member, false),
             Expression::DotAccess {
                 member,
                 resolution,
-                span,
+                member_span,
                 ..
             } if resolution.method().is_some() || resolution.defined_name().is_some() => {
-                self.require_member(*span, member);
+                self.require_member(*member_span, member);
             }
             _ => {}
         }
@@ -108,11 +110,11 @@ impl NameWalker<'_> {
         match expression {
             Expression::StructCall {
                 name,
+                name_span,
                 field_assignments,
-                span,
                 ..
             } => {
-                self.require_name(*span, name);
+                self.require_name(*name_span, name);
                 for field in field_assignments {
                     self.require_name(field.name_span, &field.name);
                 }
@@ -290,14 +292,10 @@ impl NameWalker<'_> {
             .map(|file| file.source.as_str())
     }
 
-    fn require_member(&mut self, span: Span, member: &str) {
-        if span.is_dummy() {
-            return;
+    fn require_member(&mut self, member_span: Span, member: &str) {
+        if !member_span.is_dummy() {
+            self.require_span(Some(member_span), member_span, member);
         }
-        let name_span = self
-            .source(span)
-            .and_then(|source| span.trailing_name(source, member));
-        self.require_span(name_span, span, member);
     }
 
     fn require_name(&mut self, span: Span, name: &str) {

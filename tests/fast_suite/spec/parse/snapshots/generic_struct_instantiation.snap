@@ -163,6 +163,11 @@ description: |
                         },
                         value: StructCall {
                             name: "Container",
+                            name_span: Span {
+                                file_id: 0,
+                                byte_offset: 86,
+                                byte_length: 9,
+                            },
                             field_assignments: [
                                 StructFieldAssignment {
                                     name: "value",
@@ -177,6 +182,11 @@ description: |
                                             id: uninferred,
                                         },
                                         span: Span {
+                                            file_id: 0,
+                                            byte_offset: 105,
+                                            byte_length: 1,
+                                        },
+                                        name_span: Span {
                                             file_id: 0,
                                             byte_offset: 105,
                                             byte_length: 1,

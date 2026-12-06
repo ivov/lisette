@@ -58,6 +58,11 @@ description: |
                                                     byte_offset: 35,
                                                     byte_length: 6,
                                                 },
+                                                name_span: Span {
+                                                    file_id: 0,
+                                                    byte_offset: 35,
+                                                    byte_length: 6,
+                                                },
                                                 resolution: Unresolved,
                                             },
                                             member: "name",
@@ -68,6 +73,11 @@ description: |
                                                 file_id: 0,
                                                 byte_offset: 35,
                                                 byte_length: 11,
+                                            },
+                                            member_span: Span {
+                                                file_id: 0,
+                                                byte_offset: 42,
+                                                byte_length: 4,
                                             },
                                             resolution: Unresolved,
                                         },

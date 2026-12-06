@@ -80,6 +80,11 @@ description: |
                                         byte_offset: 36,
                                         byte_length: 4,
                                     },
+                                    name_span: Span {
+                                        file_id: 0,
+                                        byte_offset: 36,
+                                        byte_length: 4,
+                                    },
                                     resolution: Unresolved,
                                 },
                                 member: "get_name",
@@ -90,6 +95,11 @@ description: |
                                     file_id: 0,
                                     byte_offset: 36,
                                     byte_length: 13,
+                                },
+                                member_span: Span {
+                                    file_id: 0,
+                                    byte_offset: 41,
+                                    byte_length: 8,
                                 },
                                 resolution: Unresolved,
                             },

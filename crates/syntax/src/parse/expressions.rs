@@ -294,11 +294,13 @@ impl<'source> Parser<'source> {
             return recovered;
         }
 
+        let span = self.span_from_offset(start.byte_offset);
         Expression::Identifier {
             id: self.next_expression_id(),
             value: text.into(),
             ty: Type::uninferred(),
-            span: self.span_from_offset(start.byte_offset),
+            span,
+            name_span: span,
             resolution: IdentifierResolution::Unresolved,
         }
     }
@@ -401,11 +403,13 @@ impl<'source> Parser<'source> {
             let field_value = if self.advance_if(Colon) {
                 self.parse_expression()
             } else {
+                let span = self.span_from_offset(field_name_token.byte_offset);
                 Expression::Identifier {
                     id: self.next_expression_id(),
                     value: field_name.clone(),
                     ty: Type::uninferred(),
-                    span: self.span_from_offset(field_name_token.byte_offset),
+                    span,
+                    name_span: span,
                     resolution: IdentifierResolution::Unresolved,
                 }
             };
@@ -425,6 +429,7 @@ impl<'source> Parser<'source> {
             id: self.next_expression_id(),
             ty: Type::uninferred(),
             name,
+            name_span,
             field_assignments,
             spread,
             span: self.span_from_offset(start_offset),
@@ -1054,6 +1059,7 @@ impl<'source> Parser<'source> {
 
         if self.is(Integer) {
             let text = self.current_token().text;
+            let member_span = self.span_from_token(self.current_token());
             let index: u32 = text.parse().unwrap_or_else(|_| {
                 self.track_coded_error(
                     "Literal out of range",
@@ -1072,11 +1078,13 @@ impl<'source> Parser<'source> {
                 expression: expression.into(),
                 member: index.to_string().into(),
                 span: self.span_from_offset(expression_start),
+                member_span,
                 resolution: DotAccessResolution::Unresolved,
             };
         }
 
         let field = self.current_token().text;
+        let member_span = self.span_from_token(self.current_token());
 
         self.ensure(Identifier);
 
@@ -1086,6 +1094,7 @@ impl<'source> Parser<'source> {
             expression: expression.into(),
             member: field.into(),
             span: self.span_from_offset(expression_start),
+            member_span,
             resolution: DotAccessResolution::Unresolved,
         }
     }
@@ -1844,6 +1853,7 @@ impl<'source> Parser<'source> {
             value: keyword.into(),
             ty: Type::uninferred(),
             span,
+            name_span: span,
             resolution: IdentifierResolution::Unresolved,
         }
     }

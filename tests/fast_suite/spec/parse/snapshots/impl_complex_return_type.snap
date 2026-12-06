@@ -187,6 +187,11 @@ description: |
                                             byte_offset: 122,
                                             byte_length: 4,
                                         },
+                                        name_span: Span {
+                                            file_id: 0,
+                                            byte_offset: 122,
+                                            byte_length: 4,
+                                        },
                                         resolution: Unresolved,
                                     },
                                     member: "items",
@@ -197,6 +202,11 @@ description: |
                                         file_id: 0,
                                         byte_offset: 122,
                                         byte_length: 10,
+                                    },
+                                    member_span: Span {
+                                        file_id: 0,
+                                        byte_offset: 127,
+                                        byte_length: 5,
                                     },
                                     resolution: Unresolved,
                                 },

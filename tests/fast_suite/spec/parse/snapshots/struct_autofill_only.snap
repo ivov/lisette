@@ -42,6 +42,11 @@ description: |
                         },
                         value: StructCall {
                             name: "Point",
+                            name_span: Span {
+                                file_id: 0,
+                                byte_offset: 21,
+                                byte_length: 5,
+                            },
                             field_assignments: [],
                             spread: Autofill {
                                 span: Span {

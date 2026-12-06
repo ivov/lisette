@@ -35,6 +35,11 @@ description: |
                                 byte_offset: 13,
                                 byte_length: 4,
                             },
+                            name_span: Span {
+                                file_id: 0,
+                                byte_offset: 13,
+                                byte_length: 4,
+                            },
                             resolution: Unresolved,
                         },
                         args: [
@@ -44,6 +49,11 @@ description: |
                                     id: uninferred,
                                 },
                                 span: Span {
+                                    file_id: 0,
+                                    byte_offset: 18,
+                                    byte_length: 1,
+                                },
+                                name_span: Span {
                                     file_id: 0,
                                     byte_offset: 18,
                                     byte_length: 1,
@@ -60,6 +70,11 @@ description: |
                                     byte_offset: 21,
                                     byte_length: 1,
                                 },
+                                name_span: Span {
+                                    file_id: 0,
+                                    byte_offset: 21,
+                                    byte_length: 1,
+                                },
                                 resolution: Unresolved,
                             },
                         ],
@@ -70,6 +85,11 @@ description: |
                                     id: uninferred,
                                 },
                                 span: Span {
+                                    file_id: 0,
+                                    byte_offset: 24,
+                                    byte_length: 2,
+                                },
+                                name_span: Span {
                                     file_id: 0,
                                     byte_offset: 24,
                                     byte_length: 2,

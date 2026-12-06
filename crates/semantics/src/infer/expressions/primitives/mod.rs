@@ -150,6 +150,7 @@ impl InferCtx<'_> {
         &mut self,
         value: EcoString,
         span: Span,
+        name_span: Span,
         expected_ty: &Type,
     ) -> Expression {
         let store = self.store;
@@ -159,10 +160,10 @@ impl InferCtx<'_> {
                 .push(infer::const_before_declaration(&value, span));
         }
         if let Some(id) = binding_id {
-            self.record_binding_reference(id, span);
+            self.record_binding_reference(id, name_span);
         }
 
-        let target = self.identifier_target(&value, span, binding_id);
+        let target = self.identifier_target(&value, name_span, binding_id);
 
         let qualified = match &target {
             NameTarget::Definition(qualified) => Some(qualified),
@@ -173,7 +174,7 @@ impl InferCtx<'_> {
             && let Some(definition) = store.get_definition(qname.as_str())
         {
             if let Some(definition_span) = definition.name_span {
-                self.record_name_use(store, &value, span, definition_span);
+                self.record_name_use(store, &value, name_span, definition_span);
             }
             if store.is_test_definition(definition)
                 && store.test_index.contains_qualified(qname.as_str())
@@ -242,6 +243,7 @@ impl InferCtx<'_> {
             value,
             ty: identifier_ty,
             span,
+            name_span,
             resolution,
         }
     }

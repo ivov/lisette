@@ -33,6 +33,7 @@ struct LiteralFields<'a, F> {
 
 struct StructLiteral {
     name: EcoString,
+    name_span: Span,
     fields: Vec<StructFieldAssignment>,
     spread: StructSpread,
     span: Span,
@@ -49,6 +50,7 @@ impl StructLiteral {
         Expression::StructCall {
             id,
             name: self.name,
+            name_span: self.name_span,
             field_assignments: self.fields,
             spread: self.spread,
             ty,
@@ -72,6 +74,7 @@ impl InferCtx<'_> {
     ) -> Expression {
         let Expression::StructCall {
             name,
+            name_span,
             field_assignments,
             spread,
             span,
@@ -82,6 +85,7 @@ impl InferCtx<'_> {
         };
         let literal = StructLiteral {
             name,
+            name_span,
             fields: field_assignments,
             spread,
             span,
@@ -108,7 +112,7 @@ impl InferCtx<'_> {
         {
             let via_alias = generics.is_empty();
             let alias_ty = alias_ty.clone();
-            self.track_name_usage(store, &written_name, &literal.name, literal.span);
+            self.track_name_usage(store, &written_name, &literal.name, literal.name_span);
             let (instantiated_ty, _) = self.instantiate(&alias_ty);
             self.unify(expected_ty, &instantiated_ty, &literal.span);
             let from_package = self.cursor.package_id().to_string();
@@ -181,7 +185,7 @@ impl InferCtx<'_> {
     fn as_struct(&mut self, literal: &StructLiteral) -> Option<ResolvedStruct> {
         let store = self.store;
         let named = self.named_struct(&literal.name)?;
-        self.track_name_usage(store, &named.written_name, &literal.name, literal.span);
+        self.track_name_usage(store, &named.written_name, &literal.name, literal.name_span);
         Some(ResolvedStruct {
             qualified_name: named.struct_name,
             ty: named.definition.ty.clone(),
@@ -199,6 +203,7 @@ impl InferCtx<'_> {
         let (struct_call_ty, map) = self.instantiate_struct_target(&target, expected_ty, &literal);
         let StructLiteral {
             name: struct_name,
+            name_span,
             fields: field_assignments,
             spread,
             span,
@@ -298,6 +303,7 @@ impl InferCtx<'_> {
         Expression::StructCall {
             id,
             name: struct_name,
+            name_span,
             field_assignments: new_field_assignments,
             spread: new_spread,
             ty: struct_call_ty,

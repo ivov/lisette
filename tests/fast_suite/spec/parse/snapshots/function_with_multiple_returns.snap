@@ -76,6 +76,11 @@ description: |
                                     byte_offset: 30,
                                     byte_length: 1,
                                 },
+                                name_span: Span {
+                                    file_id: 0,
+                                    byte_offset: 30,
+                                    byte_length: 1,
+                                },
                                 resolution: Unresolved,
                             },
                             right: Literal {
@@ -112,6 +117,11 @@ description: |
                                                 id: uninferred,
                                             },
                                             span: Span {
+                                                file_id: 0,
+                                                byte_offset: 50,
+                                                byte_length: 1,
+                                            },
+                                            name_span: Span {
                                                 file_id: 0,
                                                 byte_offset: 50,
                                                 byte_length: 1,
@@ -163,6 +173,11 @@ description: |
                                 id: uninferred,
                             },
                             span: Span {
+                                file_id: 0,
+                                byte_offset: 66,
+                                byte_length: 1,
+                            },
+                            name_span: Span {
                                 file_id: 0,
                                 byte_offset: 66,
                                 byte_length: 1,
