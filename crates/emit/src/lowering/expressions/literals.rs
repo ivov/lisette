@@ -16,7 +16,7 @@ use std::mem::take;
 use std::str::Chars;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 use syntax::display_form::{DisplayForm, UNIT_DISPLAY};
-use syntax::program::{Definition, SlotOrigin};
+use syntax::program::Definition;
 use syntax::types::{Type, TypeKind};
 
 impl Planner<'_> {
@@ -79,15 +79,13 @@ impl Planner<'_> {
             return ValuePlan::computed(Vec::new(), GoExpression::empty_composite(go_type));
         }
 
+        let (function_target, origin) = self.facts.function_slot(&element_lisette_ty, None);
         let (operands, conversions): (Vec<ValuePlan>, Vec<SlotConversion>) = elements
             .iter()
             .map(|e| {
-                let origin = self
-                    .facts
-                    .function_type_origin(&element_lisette_ty, SlotOrigin::Lisette);
                 self.plan_into_slot_deferred(
                     e,
-                    ExpressionContext::value().with_function_slot_origin(origin),
+                    ExpressionContext::value().with_function_slot(&function_target, origin),
                     SlotTarget::Layout(&element_lisette_ty),
                 )
             })

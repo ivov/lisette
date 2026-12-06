@@ -31,16 +31,7 @@ func fail(s string) (string, error) {
 
 func main() {
 	funcs := make(map[string]any)
-	cb := func(arg0 string) lisette.Result[string, error] {
-		return lisette.ResultFromPair[string](fail(arg0))
-	}
-	funcs["fail"] = func(arg0 string) (string, error) {
-		res := cb(arg0)
-		if res.Tag == lisette.ResultOk {
-			return res.OkVal, nil
-		}
-		return "", res.ErrVal
-	}
+	funcs["fail"] = fail
 	parsed, err := template.New("x").Funcs(template.FuncMap(funcs)).Parse("{{fail \"a\"}}")
 	if err != nil || parsed == nil {
 		panic("parse")

@@ -19,7 +19,6 @@ use crate::target::ir::values::{CaptureBoundary, GoExpression, Stability};
 use crate::target::names::go_name::{GeneratedPackage, MemberSpelling};
 use crate::target::types::go_type::GoType;
 use syntax::ast::{Expression, UnaryOperator};
-use syntax::program::SlotOrigin;
 use syntax::types::Type;
 
 #[derive(Clone)]
@@ -242,7 +241,12 @@ impl Planner<'_> {
         declared_param: Option<&Type>,
         param_ty: Option<&Type>,
     ) -> ValuePlan {
-        let (suppress, arg_ctx) = self.queries().prelude_arg_context(declared_param, param_ty);
+        let (suppress, arg_ctx) = prelude_arg_context(declared_param, param_ty);
+        let function_slot = param_ty.map(|ty| self.facts.function_slot(ty, declared_param));
+        let arg_ctx = match &function_slot {
+            Some((target, origin)) => arg_ctx.with_function_slot(target, *origin),
+            None => arg_ctx,
+        };
         if suppress
             && let Some(adapter) = self
                 .queries()
@@ -387,27 +391,6 @@ impl Planner<'_> {
 }
 
 impl PlannerQueries<'_, '_> {
-    fn prelude_arg_context<'a>(
-        &self,
-        declared_param: Option<&Type>,
-        param_ty: Option<&'a Type>,
-    ) -> (bool, ExpressionContext<'a>) {
-        let suppress = takes_prelude_callback(declared_param);
-        let spelling = if suppress {
-            MemberSpelling::TaggedCounterpart
-        } else {
-            MemberSpelling::Plain
-        };
-        let origin = param_ty.map_or(SlotOrigin::Lisette, |ty| {
-            self.facts.function_type_origin(ty, SlotOrigin::Lisette)
-        });
-        let arg_ctx = ExpressionContext::value()
-            .with_function_slot_origin(origin)
-            .with_go_function_spelling(spelling)
-            .with_generic_result_slot(declared_param, param_ty);
-        (suppress, arg_ctx)
-    }
-
     pub(in crate::lowering) fn callee_lowers_to_type_construction(
         &self,
         callee: &Expression,
@@ -573,21 +556,28 @@ impl PlannerQueries<'_, '_> {
         }
     }
 
+    fn keeps_lisette_layout(&self, callback: &Expression) -> bool {
+        self.resolve_callable_value(callback).is_none_or(|callee| {
+            self.callable_slot_layout_change(
+                callee.function_layout(self.facts),
+                &callback.get_type(),
+            )
+            .is_none()
+        })
+    }
+
     pub(in crate::lowering) fn prelude_callback_operands_as_is(
         &self,
         callback: &Expression,
         declared_param: Option<&Type>,
         param_ty: Option<&Type>,
     ) -> bool {
-        let (suppress, arg_ctx) = self.prelude_arg_context(declared_param, param_ty);
+        let (suppress, arg_ctx) = prelude_arg_context(declared_param, param_ty);
         suppress
             && self
                 .never_result_layout_change(&callback.get_type(), arg_ctx)
                 .is_none()
-            && (!self.is_go_callable(callback)
-                || self
-                    .function_value_layout_change(callback, arg_ctx)
-                    .is_none())
+            && (!self.is_go_callable(callback) || self.keeps_lisette_layout(callback))
             && self
                 .detect_lower_arg_to_tagged(callback, param_ty)
                 .is_none()
@@ -608,12 +598,7 @@ impl PlannerQueries<'_, '_> {
         if !callee.abi.result.is_lowered() {
             return None;
         }
-        self.callable_slot_layout_change(
-            callee.function_layout(self.facts),
-            param_ty?,
-            None,
-            SlotOrigin::Lisette,
-        )
+        self.callable_slot_layout_change(callee.function_layout(self.facts), param_ty?)
     }
 
     fn finalize_spread_operand(
@@ -649,4 +634,20 @@ impl PlannerQueries<'_, '_> {
         }
         values.push(GoExpression::spread(spread));
     }
+}
+
+fn prelude_arg_context<'a>(
+    declared_param: Option<&Type>,
+    param_ty: Option<&'a Type>,
+) -> (bool, ExpressionContext<'a>) {
+    let suppress = takes_prelude_callback(declared_param);
+    let spelling = if suppress {
+        MemberSpelling::TaggedCounterpart
+    } else {
+        MemberSpelling::Plain
+    };
+    let arg_ctx = ExpressionContext::value()
+        .with_go_function_spelling(spelling)
+        .with_generic_result_slot(declared_param, param_ty);
+    (suppress, arg_ctx)
 }

@@ -61,16 +61,9 @@ func count(input string, split bufio.SplitFunc) int {
 }
 
 func main() {
-	cb := func(arg0 []byte, arg1 bool) lisette.Result[lisette.Tuple2[int, []byte], error] {
-		return lisette.ResultFromPair[lisette.Tuple2[int, []byte]](splitWords(arg0, arg1))
-	}
 	fmt.Println(count("one two three", func(arg0 []byte, arg1 bool) (int, []byte, error) {
-		res := cb(arg0, arg1)
-		if res.Tag == lisette.ResultOk {
-			tup := res.OkVal
-			return tup.First, tup.Second, nil
-		}
-		return 0, nil, res.ErrVal
+		ret, ret2 := splitWords(arg0, arg1)
+		return ret.First, ret.Second, ret2
 	}))
 	fmt.Println(count("four five", bufio.ScanWords))
 }

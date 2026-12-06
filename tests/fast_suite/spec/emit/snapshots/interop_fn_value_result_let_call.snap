@@ -31,11 +31,12 @@ import (
 )
 
 func main() {
-	f := func() lisette.Result[[]lisette.Option[string], error] {
-		ret, ret2 := aws.Make()
-		if ret2 != nil {
-			return lisette.MakeResultErr[[]lisette.Option[string], error](ret2)
-		}
+	f := aws.Make
+	ret, ret2 := f()
+	var r lisette.Result[[]lisette.Option[string], error]
+	if ret2 != nil {
+		r = lisette.MakeResultErr[[]lisette.Option[string], error](ret2)
+	} else {
 		wrapped := make([]lisette.Option[string], len(ret))
 		for i, v := range ret {
 			if v != nil {
@@ -44,9 +45,8 @@ func main() {
 				wrapped[i] = lisette.MakeOptionNone[string]()
 			}
 		}
-		return lisette.MakeResultOk[[]lisette.Option[string], error](wrapped)
+		r = lisette.MakeResultOk[[]lisette.Option[string], error](wrapped)
 	}
-	r := f()
 	if r.Tag == lisette.ResultOk {
 		for _, x := range r.OkVal {
 			if x.Tag == lisette.OptionSome {

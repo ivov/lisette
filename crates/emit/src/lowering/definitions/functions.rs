@@ -1,6 +1,7 @@
 use crate::Planner;
 use crate::lookup::facts::queries::go_name_for_binding;
 use crate::lookup::facts::reusable_bindings::ReusableBindings;
+use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lookup::state::enclosing::ReturnContext;
 use crate::lowering::abi::ReturnSlot;
 use crate::lowering::abi::return_abi;
@@ -12,6 +13,7 @@ use crate::lowering::patterns::sites::PatternSubject;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::asserts::test_context_call;
 use crate::lowering::value_plans::context::ExpressionContext;
+use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::output::finish::cleanup::{clean_up, declare_zero_values, drop_unreachable_statements};
 use crate::output::finish::function_literals::function_literal;
 use crate::output::finish::hygiene::{
@@ -40,6 +42,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::iter::once;
 use syntax::EcoString;
 use syntax::ast::{Binding, Expression, FunctionDefinitionView, Pattern, collect_pattern_bindings};
+use syntax::program::SlotOrigin;
 use syntax::types::{Type, TypeKind};
 
 type ParamDestructure<'a> = (GoIdentifier, &'a Pattern, &'a Type);
@@ -58,6 +61,7 @@ pub(super) enum BodyOrigin {
 pub(in crate::lowering) struct LambdaReturnInfo {
     signature: Option<GoType>,
     ctx: ReturnContext,
+    layout: Option<ValueLayout>,
 }
 
 impl LambdaReturnInfo {
@@ -137,9 +141,9 @@ impl Planner<'_> {
         body: &Expression,
         ty: &Type,
         ctx: ExpressionContext<'_>,
-    ) -> GoExpression {
+    ) -> ValuePlan {
         let return_info = self.queries().lambda_return_info(ty, ctx);
-        self.with_isolated_function(return_info.ctx.clone(), |this| {
+        let literal = self.with_isolated_function(return_info.ctx.clone(), |this| {
             let LoweredParams {
                 pairs: mut param_pairs,
                 destructures,
@@ -177,7 +181,12 @@ impl Planner<'_> {
                 body,
                 FunctionLiteralLayout::MultiLine,
             )
-        })
+        });
+        let plan = ValuePlan::computed(Vec::new(), literal);
+        match return_info.layout {
+            Some(layout) => plan.with_layout(layout),
+            None => plan,
+        }
     }
 
     fn lambda_test_recover(
@@ -600,6 +609,7 @@ impl PlannerQueries<'_, '_> {
             return LambdaReturnInfo {
                 signature: None,
                 ctx: ReturnContext::None,
+                layout: None,
             };
         };
 
@@ -608,6 +618,18 @@ impl PlannerQueries<'_, '_> {
         let signature = (abi != CallableReturnAbi::Void)
             .then(|| self.return_go_type(&abi, return_ty))
             .flatten();
+        let layout = if let ValueLayout::Function {
+            function_type,
+            layout,
+        } = self.facts.value_layout(ty, SlotOrigin::Lisette)
+        {
+            Some(ValueLayout::Function {
+                function_type,
+                layout: layout.with_return_abi(self.facts, abi.clone(), SlotOrigin::Lisette),
+            })
+        } else {
+            None
+        };
         let return_ctx = match abi {
             CallableReturnAbi::Void => ReturnContext::Void(return_ty.clone()),
             CallableReturnAbi::Value => ReturnContext::Tagged(return_ty.clone()),
@@ -620,6 +642,7 @@ impl PlannerQueries<'_, '_> {
         LambdaReturnInfo {
             signature,
             ctx: return_ctx,
+            layout,
         }
     }
 

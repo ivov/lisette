@@ -105,10 +105,14 @@ impl Planner<'_> {
             self.facts
                 .function_type_origin(&target.get_type(), SlotOrigin::Lisette)
         };
-        let value_context = ExpressionContext::value()
-            .with_function_slot_origin(origin)
-            .with_assigned_place(target);
         let target_ty = target.get_type();
+        let function_target = match &go_field_slot {
+            Some(layout) => layout.clone(),
+            None => self.facts.value_layout(&target_ty, origin),
+        };
+        let value_context = ExpressionContext::value()
+            .with_function_slot(&function_target, origin)
+            .with_assigned_place(target);
         let (right_hand_side, conversion) = match literal_slot {
             Some(literal) => (literal, SlotConversion::identity()),
             None => {

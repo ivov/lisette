@@ -1,3 +1,4 @@
+use crate::lookup::facts::value_layout::ValueLayout;
 use crate::target::ir::bodies::Statement;
 use crate::target::ir::evaluation::Effects;
 use crate::target::ir::go_expression::GoLiteral;
@@ -8,10 +9,11 @@ use crate::target::types::go_type::GoType;
 use std::mem;
 use syntax::types::Type;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(in crate::lowering) struct ValuePlan {
     setup: Vec<Statement>,
     value: PlannedValue,
+    layout: Option<ValueLayout>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +44,7 @@ impl ValuePlan {
         Self {
             setup,
             value: PlannedValue::Diverges,
+            layout: None,
         }
     }
 
@@ -76,12 +79,17 @@ impl ValuePlan {
     }
 
     pub(in crate::lowering) fn split_setup(self) -> (Vec<Statement>, Self) {
-        let Self { setup, value } = self;
+        let Self {
+            setup,
+            value,
+            layout,
+        } = self;
         (
             setup,
             Self {
                 setup: Vec::new(),
                 value,
+                layout,
             },
         )
     }
@@ -97,6 +105,7 @@ impl ValuePlan {
                 expression,
                 stability,
             },
+            layout: None,
         }
     }
 
@@ -104,6 +113,7 @@ impl ValuePlan {
         Self {
             setup,
             value: PlannedValue::Absent,
+            layout: None,
         }
     }
 
@@ -149,7 +159,9 @@ impl ValuePlan {
         self,
         transform: impl FnOnce(&mut Vec<Statement>, GoExpression) -> GoExpression,
     ) -> Self {
-        let Self { mut setup, value } = self;
+        let Self {
+            mut setup, value, ..
+        } = self;
         let value = match value {
             PlannedValue::Go {
                 expression,
@@ -161,7 +173,31 @@ impl ValuePlan {
             PlannedValue::Absent => PlannedValue::Absent,
             PlannedValue::Diverges => PlannedValue::Diverges,
         };
-        Self { setup, value }
+        Self {
+            setup,
+            value,
+            layout: None,
+        }
+    }
+
+    pub(in crate::lowering) fn map_same_value(
+        mut self,
+        transform: impl FnOnce(&mut Vec<Statement>, GoExpression) -> GoExpression,
+    ) -> Self {
+        let layout = self.layout.take();
+        Self {
+            layout,
+            ..self.map_expression(transform)
+        }
+    }
+
+    pub(in crate::lowering) fn layout(&self) -> Option<&ValueLayout> {
+        self.layout.as_ref()
+    }
+
+    pub(in crate::lowering) fn with_layout(mut self, layout: ValueLayout) -> Self {
+        self.layout = Some(layout);
+        self
     }
 
     pub(in crate::lowering) fn map_observable_expression(
@@ -177,7 +213,9 @@ impl ValuePlan {
         self,
         settle: impl FnOnce(&mut Vec<Statement>, Option<GoExpression>) -> GoExpression,
     ) -> Self {
-        let Self { mut setup, value } = self;
+        let Self {
+            mut setup, value, ..
+        } = self;
         let expression = match value {
             PlannedValue::Go { expression, .. } => settle(&mut setup, Some(expression)),
             PlannedValue::Absent => settle(&mut setup, None),

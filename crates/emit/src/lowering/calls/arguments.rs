@@ -143,9 +143,19 @@ impl Planner<'_> {
         let Some(param) = param else {
             return self.plan_composite_value(arg, arg_ctx);
         };
-        let target = SlotTarget::GoAfter {
-            change: &LayoutChange::Identity,
-            target: &param.layout,
+        let target = if self
+            .facts
+            .resolve_to_function_type(&arg.get_type())
+            .is_some()
+        {
+            SlotTarget::Go {
+                target: &param.layout,
+            }
+        } else {
+            SlotTarget::GoAfter {
+                change: &LayoutChange::Identity,
+                target: &param.layout,
+            }
         };
         let argument = self.plan_into_slot(arg, arg_ctx, target);
         let inferred = converts_for_inference(&self.facts, arg, param, |name| {
@@ -190,11 +200,13 @@ impl Planner<'_> {
                 }
             },
             ArgumentValueSource::Lisette => {
-                return self.plan_into_slot(argument, ExpressionContext::value(), target);
+                let conversion = self.slot_conversion(argument, target);
+                return self.plan_converted(argument, ExpressionContext::value(), conversion);
             }
         };
-        let conversion = self.slot_conversion(argument, ExpressionContext::value(), target);
-        value.map_expression(|setup, value| conversion.apply(self, setup, value))
+        let mut conversion = self.slot_conversion(argument, target);
+        conversion.resolve(self, argument, &value);
+        conversion.apply_to(self, value)
     }
 
     fn try_plan_variadic_spread_slot_layout_change(
@@ -218,7 +230,7 @@ impl Planner<'_> {
             source: &source,
             target: &target,
         };
-        let conversion = self.slot_conversion(spread, ExpressionContext::value(), slot);
+        let conversion = self.slot_conversion(spread, slot);
         if conversion.is_identity() && raw_source.is_none() {
             return None;
         }
@@ -351,8 +363,11 @@ impl PlannerQueries<'_, '_> {
             self.facts
                 .function_type_origin(&param.instantiated, param.origin)
         });
-        ExpressionContext::value()
-            .with_function_slot_origin(origin)
+        let context = match param {
+            Some(param) => ExpressionContext::value().with_function_slot(&param.layout, origin),
+            None => ExpressionContext::value(),
+        };
+        context
             .with_go_function_spelling(spelling)
             .with_generic_result_slot(
                 param.and_then(|param| param.declared.as_ref()),
@@ -433,19 +448,25 @@ impl PlannerQueries<'_, '_> {
             });
         }
         let physical_source = self.go_physical_expression_layout(argument);
-        if physical_source.is_none()
-            && self
-                .emitted_value_layout(
-                    argument,
-                    self.direct_arg_emit_ctx(Some(parameter), MemberSpelling::Plain),
-                )
-                .same_representation(&parameter.layout)
-        {
-            return None;
-        }
-        let source = physical_source
-            .clone()
-            .unwrap_or_else(|| self.emitted_value_layout(argument, ExpressionContext::value()));
+        let source = match &physical_source {
+            Some(source) => source.clone(),
+            None if self
+                .facts
+                .resolve_to_function_type(&argument.get_type())
+                .is_some() =>
+            {
+                return None;
+            }
+            None => {
+                let source = self
+                    .facts
+                    .value_layout(&argument.get_type(), SlotOrigin::Lisette);
+                if source.same_representation(&parameter.layout) {
+                    return None;
+                }
+                source
+            }
+        };
         let target = parameter.layout.clone();
         let change = self.resolve_layout_change(&source, &target);
         (physical_source.is_some() || change.changes_layout()).then_some(ArgumentSlotLayoutChange {
@@ -499,7 +520,12 @@ impl PlannerQueries<'_, '_> {
         &self,
         expression: &Expression,
     ) -> Option<ValueLayout> {
-        if self.call_target_is_go(expression)
+        let is_function = self
+            .facts
+            .resolve_to_function_type(&expression.get_type())
+            .is_some();
+        if !is_function
+            && self.call_target_is_go(expression)
             && let Some(plan) = CallSite::of(expression).map(|site| self.plan_call(site))
             && matches!(plan.resolved.abi.result, CallableReturnAbi::Value)
         {

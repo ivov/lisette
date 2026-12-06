@@ -16,7 +16,7 @@ use crate::target::ir::bodies::{
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
 use syntax::ast::{BinaryOperator, Expression, Literal};
-use syntax::program::{SlotOrigin, strip_prelude_prefix};
+use syntax::program::strip_prelude_prefix;
 use syntax::types::{SimpleKind, Type};
 
 struct DefaultedCall<'a> {
@@ -157,10 +157,10 @@ impl<'p> Planner<'p> {
         };
 
         let literal_default = is_literal_default(default);
-        let origin = self.facts.function_type_origin(ty, SlotOrigin::Lisette);
+        let (function_target, origin) = self.facts.function_slot(ty, None);
         let (value_plan, conversion) = self.plan_into_slot_deferred(
             default,
-            ExpressionContext::value().with_function_slot_origin(origin),
+            ExpressionContext::value().with_function_slot(&function_target, origin),
             SlotTarget::Layout(ty),
         );
         let value_plan = if literal_default {
@@ -197,10 +197,10 @@ impl<'p> Planner<'p> {
             | CommaOkValueSlot::Unused
             | CommaOkValueSlot::Discarded => self.fresh_declared("ret"),
         };
-        let origin = self.facts.function_type_origin(ty, SlotOrigin::Lisette);
+        let (function_target, origin) = self.facts.function_slot(ty, None);
         let (plan, conversion) = self.plan_into_slot_deferred(
             default,
-            ExpressionContext::value().with_function_slot_origin(origin),
+            ExpressionContext::value().with_function_slot(&function_target, origin),
             SlotTarget::Layout(ty),
         );
         let typed = self.queries().declaration_needs_go_type(

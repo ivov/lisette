@@ -201,12 +201,17 @@ impl Planner<'_> {
         &mut self,
         expression: &Expression,
         branching: Branching<'_>,
+        context: ExpressionContext<'_>,
     ) -> ValuePlan {
         let ty = self
             .facts
             .value_use_slot(expression)
             .expect("a branching value has a slot type");
-        let (result_var, declaration) = self.operand_temp_declaration(ty);
+        let join_target = self.join_function_target(expression, ty, context);
+        let (result_var, declaration) = match &join_target {
+            Some(target) => self.operand_temp_declaration_of(target.clone()),
+            None => self.operand_temp_declaration(ty),
+        };
         let target = GoExpression::identifier(result_var.clone());
         let block = self.lower_branching_to_block(
             branching,
@@ -223,7 +228,11 @@ impl Planner<'_> {
             &result_var,
             self.facts.short_declaration_keeps_type(ty),
         );
-        ValuePlan::captured(setup, result_var)
+        let plan = ValuePlan::captured(setup, result_var);
+        match join_target {
+            Some(target) => plan.with_layout(target),
+            None => plan,
+        }
     }
 
     pub(in crate::lowering) fn plan_condition(

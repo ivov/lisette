@@ -61,16 +61,7 @@ func seven() (int, bool) {
 
 func main() {
 	xs := []any{}
-	cb := func() lisette.Option[int] {
-		return lisette.OptionFromCommaOk[int](seven())
-	}
-	var value any = func() (int, bool) {
-		res := cb()
-		if res.Tag == lisette.OptionSome {
-			return res.SomeVal, true
-		}
-		return 0, false
-	}
+	var value any = seven
 	if len(xs) > 0 {
 		value = xs[0]
 	}
@@ -78,11 +69,11 @@ func main() {
 	var adapted lisette.Option[func() lisette.Option[int]]
 	adapted.Tag = src.Tag
 	if src.Tag == lisette.OptionSome {
-		cb2 := src.SomeVal
+		cb := src.SomeVal
 		var adapted2 func() lisette.Option[int]
-		if cb2 != nil {
+		if cb != nil {
 			adapted2 = func() lisette.Option[int] {
-				return lisette.OptionFromCommaOk[int](cb2())
+				return lisette.OptionFromCommaOk[int](cb())
 			}
 		}
 		adapted.SomeVal = adapted2

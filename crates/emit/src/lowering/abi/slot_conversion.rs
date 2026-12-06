@@ -1,3 +1,4 @@
+use crate::lowering::value_plans::value_plan::ValuePlan;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Span};
 use syntax::program::GoOptionRepresentation;
@@ -13,7 +14,6 @@ use super::coercion_plan::{CoercionPlan, LayoutChange};
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lowering::calls::call_plan::FunctionLayoutChange;
 use crate::lowering::expressions::tuple_literal::TupleLiteral;
-use crate::lowering::value_plans::context::ExpressionContext;
 
 #[derive(Clone, Copy)]
 pub(in crate::lowering) enum SlotTarget<'t> {
@@ -78,6 +78,18 @@ impl TupleElementPlacement<'_> {
 pub(in crate::lowering) struct SlotConversion {
     plan: CoercionPlan,
     applied: Option<ValueUseKey>,
+    pending: Option<PendingFunction>,
+    result: Option<ValueLayout>,
+}
+
+struct PendingFunction {
+    target: ValueLayout,
+    rest: PendingRest,
+}
+
+enum PendingRest {
+    Then(CoercionPlan),
+    Otherwise(CoercionPlan),
 }
 
 impl SlotConversion {
@@ -85,11 +97,78 @@ impl SlotConversion {
         Self {
             plan: CoercionPlan::Identity,
             applied: None,
+            pending: None,
+            result: None,
         }
     }
 
+    pub(in crate::lowering) fn apply_to(
+        mut self,
+        planner: &mut Planner<'_>,
+        value: ValuePlan,
+    ) -> ValuePlan {
+        if self.is_identity() {
+            self.apply_identity(planner);
+            return value;
+        }
+        let result = self.result.take();
+        let value = value.map_expression(|setup, value| self.apply(planner, setup, value));
+        match result {
+            Some(layout) => value.with_layout(layout),
+            None => value,
+        }
+    }
+
+    pub(in crate::lowering) fn resolve(
+        &mut self,
+        planner: &Planner<'_>,
+        expression: &Expression,
+        value: &ValuePlan,
+    ) {
+        let Some(PendingFunction { target, rest }) = self.pending.take() else {
+            return;
+        };
+        let Some(source) = value.layout() else {
+            debug_assert!(
+                value.diverges(),
+                "internal error: a function value carries no layout"
+            );
+            self.plan = match rest {
+                PendingRest::Then(rest) | PendingRest::Otherwise(rest) => rest,
+            };
+            return;
+        };
+        self.plan = match rest {
+            PendingRest::Then(rest) => planner
+                .value_layout_change(expression, source, &target)
+                .then(rest),
+            PendingRest::Otherwise(rest) => {
+                let change = CoercionPlan::change(&planner.queries(), source, &target);
+                if change.changes_layout() {
+                    change
+                } else {
+                    rest
+                }
+            }
+        };
+        self.result = Some(target);
+    }
+
     pub(in crate::lowering) fn is_identity(&self) -> bool {
+        debug_assert!(
+            self.pending.is_none(),
+            "internal error: a conversion of a function value is read before its value is lowered"
+        );
         self.plan.is_identity()
+    }
+
+    pub(in crate::lowering) fn keeping_source(self) -> Self {
+        Self {
+            plan: CoercionPlan::Identity,
+            pending: None,
+            result: None,
+            ..self
+        }
     }
 
     pub(in crate::lowering) fn apply_identity(self, planner: &Planner<'_>) {
@@ -108,6 +187,10 @@ impl SlotConversion {
         if let Some(key) = self.applied {
             planner.conversions.record_applied_conversion(key);
         }
+        debug_assert!(
+            self.pending.is_none(),
+            "internal error: a conversion of a function value is applied before its value is lowered"
+        );
         let (conversion_setup, converted) = self.plan.lower(planner, value);
         setup.extend(conversion_setup);
         converted
@@ -118,22 +201,47 @@ impl<'a> Planner<'a> {
     pub(in crate::lowering) fn slot_conversion(
         &self,
         expression: &Expression,
-        context: ExpressionContext<'_>,
         target: SlotTarget<'_>,
     ) -> SlotConversion {
+        let mut pending = None;
         let (plan, applies) = match target {
             SlotTarget::Unconverted => (CoercionPlan::Identity, false),
             SlotTarget::Recorded => match self.facts.value_use_slot(expression) {
                 Some(slot) if self.fills_own_type(expression, slot) => {
                     (CoercionPlan::Identity, true)
                 }
-                Some(slot) => (self.value_slot_coercion(expression, slot), true),
+                Some(slot) => (
+                    self.value_slot_coercion(expression, slot, &mut pending),
+                    true,
+                ),
                 None => (CoercionPlan::Identity, false),
             },
-            SlotTarget::Layout(layout) => (self.value_slot_coercion(expression, layout), true),
+            SlotTarget::Layout(layout) => (
+                self.value_slot_coercion(expression, layout, &mut pending),
+                true,
+            ),
             SlotTarget::Go { target } => {
-                let source = self.queries().emitted_value_layout(expression, context);
-                (self.go_slot_coercion(expression, &source, target), true)
+                let adaptation = self.go_slot_adaptation(expression, target);
+                if self
+                    .facts
+                    .resolve_to_function_type(&expression.get_type())
+                    .is_some()
+                {
+                    pending = Some(PendingFunction {
+                        target: target.clone(),
+                        rest: PendingRest::Then(adaptation),
+                    });
+                    (CoercionPlan::Identity, true)
+                } else {
+                    let source = self
+                        .facts
+                        .value_layout(&expression.get_type(), SlotOrigin::Lisette);
+                    (
+                        self.value_layout_change(expression, &source, target)
+                            .then(adaptation),
+                        true,
+                    )
+                }
             }
             SlotTarget::GoLayout { source, target } => {
                 let change = self.value_layout_change(expression, source, target);
@@ -159,24 +267,16 @@ impl<'a> Planner<'a> {
                 semantic,
                 slot,
             } => (
-                self.adapted_slot_coercion(expression, adaptation, semantic, slot),
+                self.adapted_slot_coercion(expression, adaptation, semantic, slot, &mut pending),
                 true,
             ),
         };
         SlotConversion {
             plan,
             applied: applies.then(|| ValueUseKey::value(expression)),
+            pending,
+            result: None,
         }
-    }
-
-    fn go_slot_coercion(
-        &self,
-        expression: &Expression,
-        source: &ValueLayout,
-        target: &ValueLayout,
-    ) -> CoercionPlan {
-        self.value_layout_change(expression, source, target)
-            .then(self.go_slot_adaptation(expression, target))
     }
 
     pub(in crate::lowering) fn cast_operand_coercion(
@@ -274,9 +374,20 @@ impl<'a> Planner<'a> {
             && self.facts.resolve_to_function_type(slot).is_none()
     }
 
-    fn value_slot_coercion(&self, value: &Expression, layout: &Type) -> CoercionPlan {
+    fn value_slot_coercion(
+        &self,
+        value: &Expression,
+        layout: &Type,
+        pending: &mut Option<PendingFunction>,
+    ) -> CoercionPlan {
         let value_use = self.facts.checked(value).value_use();
-        self.adapted_slot_coercion(value, &value_use.adaptation, &value_use.slot, layout)
+        self.adapted_slot_coercion(
+            value,
+            &value_use.adaptation,
+            &value_use.slot,
+            layout,
+            pending,
+        )
     }
 
     fn go_slot_adaptation(&self, value: &Expression, go_layout: &ValueLayout) -> CoercionPlan {
@@ -305,6 +416,37 @@ impl<'a> Planner<'a> {
         adaptation: &Adaptation,
         slot: &Type,
         layout: &Type,
+        pending: &mut Option<PendingFunction>,
+    ) -> CoercionPlan {
+        let delegated = matches!(adaptation, Adaptation::Delegated { .. });
+        if delegated {
+            let change = self
+                .queries()
+                .function_type_slot_layout_change(slot, layout);
+            if change.changes_layout() {
+                return change;
+            }
+        } else if let Some(target) = self.queries().function_slot_target(value, layout) {
+            let rest = if matches!(target.underlying(), ValueLayout::Function { .. }) {
+                self.adapted_rest(value, adaptation, slot, layout)
+            } else {
+                CoercionPlan::Identity
+            };
+            *pending = Some(PendingFunction {
+                target,
+                rest: PendingRest::Otherwise(rest),
+            });
+            return CoercionPlan::Identity;
+        }
+        self.adapted_rest(value, adaptation, slot, layout)
+    }
+
+    fn adapted_rest(
+        &self,
+        value: &Expression,
+        adaptation: &Adaptation,
+        slot: &Type,
+        layout: &Type,
     ) -> CoercionPlan {
         let delegated = matches!(adaptation, Adaptation::Delegated { .. });
         let source_ty = if delegated {
@@ -312,15 +454,6 @@ impl<'a> Planner<'a> {
         } else {
             value.get_type()
         };
-        let change = if delegated {
-            self.queries()
-                .function_type_slot_layout_change(&source_ty, layout)
-        } else {
-            self.queries().function_slot_layout_change(value, layout)
-        };
-        if change.changes_layout() {
-            return change;
-        }
         if !delegated {
             let internal =
                 CoercionPlan::adapted(&self.queries(), adaptation, &source_ty, slot, None);

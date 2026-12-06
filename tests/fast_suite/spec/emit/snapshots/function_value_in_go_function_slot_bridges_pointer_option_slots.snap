@@ -64,20 +64,12 @@ func pick() func() lisette.Result[lisette.Option[int], error] {
 }
 
 func main() {
-	local := func() lisette.Result[lisette.Option[int], error] {
-		return lisette.ResultFromPair[lisette.Option[int]](named())
-	}
+	local := named
 	cb2 := local
 	var adapted func() (*int, error)
 	if cb2 != nil {
 		adapted = func() (*int, error) {
-			ret, ret2 := func() (lisette.Option[int], error) {
-				res := cb2()
-				if res.Tag == lisette.ResultOk {
-					return res.OkVal, nil
-				}
-				return lisette.Option[int]{}, res.ErrVal
-			}()
+			ret, ret2 := cb2()
 			var ptr *int
 			if ret.Tag == lisette.OptionSome {
 				ptr = &ret.SomeVal
@@ -94,11 +86,11 @@ func main() {
 	if cb3 != nil {
 		adapted2 = func() (*int, error) {
 			ret3, ret4 := func() (lisette.Option[int], error) {
-				res2 := cb3()
-				if res2.Tag == lisette.ResultOk {
-					return res2.OkVal, nil
+				res := cb3()
+				if res.Tag == lisette.ResultOk {
+					return res.OkVal, nil
 				}
-				return lisette.Option[int]{}, res2.ErrVal
+				return lisette.Option[int]{}, res.ErrVal
 			}()
 			var ptr2 *int
 			if ret3.Tag == lisette.OptionSome {
@@ -113,13 +105,7 @@ func main() {
 	var adapted3 func() (*int, error)
 	if cb4 != nil {
 		adapted3 = func() (*int, error) {
-			ret5, ret6 := func() (lisette.Option[int], error) {
-				res3 := cb4()
-				if res3.Tag == lisette.ResultOk {
-					return res3.OkVal, nil
-				}
-				return lisette.Option[int]{}, res3.ErrVal
-			}()
+			ret5, ret6 := cb4()
 			var ptr3 *int
 			if ret5.Tag == lisette.OptionSome {
 				ptr3 = &ret5.SomeVal

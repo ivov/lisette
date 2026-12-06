@@ -42,17 +42,14 @@ func main() {
 	}
 	third := subject.SomeVal.First.SomeVal
 	fourth := subject.SomeVal.Second.SomeVal
-	stored := func(arg0 lisette.Option[*int]) Pair[lisette.Option[*int]] {
-		ret5, ret6 := pair[lisette.Option[*int]](arg0)
-		tup3 := lisette.MakeTuple2(ret5, ret6)
-		return tup3
-	}
-	subject2 := stored(lisette.MakeOptionSome(&x))
-	if !(subject2.First.Tag == lisette.OptionSome && subject2.Second.Tag == lisette.OptionSome) {
+	stored := pair[lisette.Option[*int]]
+	ret5, ret6 := stored(lisette.MakeOptionSome(&x))
+	tup3 := lisette.MakeTuple2(ret5, ret6)
+	if !(tup3.First.Tag == lisette.OptionSome && tup3.Second.Tag == lisette.OptionSome) {
 		panic("generic stored alias")
 	}
-	fifth := subject2.First.SomeVal
-	sixth := subject2.Second.SomeVal
+	fifth := tup3.First.SomeVal
+	sixth := tup3.Second.SomeVal
 	if first != &x || second != &x || third != &x || fourth != &x || fifth != &x || sixth != &x {
 		panic("generic alias payloads")
 	}

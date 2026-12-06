@@ -19,10 +19,15 @@ func doubler(x int) (int, bool) {
 }
 
 func main() {
-	g := func(arg0 int) lisette.Option[int] {
-		return lisette.OptionFromCommaOk[int](doubler(arg0))
-	}
+	g := doubler
 	opt := lisette.MakeOptionSome(1)
-	r := lisette.OptionAndThen(opt, g)
+	cb := g
+	var adapted func(int) lisette.Option[int]
+	if cb != nil {
+		adapted = func(arg0 int) lisette.Option[int] {
+			return lisette.OptionFromCommaOk[int](cb(arg0))
+		}
+	}
+	r := lisette.OptionAndThen(opt, adapted)
 	_ = r
 }

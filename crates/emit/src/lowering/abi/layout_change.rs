@@ -155,16 +155,11 @@ impl Planner<'_> {
         inner: &Expression,
         target_payload: &ValueLayout,
     ) -> Option<ValuePlan> {
-        let context = ExpressionContext::value().with_function_slot_origin(SlotOrigin::GoField);
-        let value = self.queries().peel_go_slot_alias_cast(inner, context);
-        let emitted = self.queries().emitted_value_layout(value, context);
-        let direct = CoercionPlan::change(&self.queries(), &emitted, target_payload);
-        if matches!(value, Expression::Lambda { .. }) && direct.is_identity() {
-            return Some(self.plan_into_slot(value, context, SlotTarget::Recorded));
-        }
-        self.queries().go_slot_declaration_layout(value, context)?;
+        let context =
+            ExpressionContext::value().with_function_slot(target_payload, SlotOrigin::GoField);
+        self.facts.resolve_to_function_type(&inner.get_type())?;
         Some(self.plan_into_slot(
-            value,
+            inner,
             context,
             SlotTarget::Go {
                 target: target_payload,
@@ -178,10 +173,8 @@ impl Planner<'_> {
         payload_ty: &Type,
         target: SlotTarget<'_>,
     ) -> ValuePlan {
-        let origin = self
-            .facts
-            .function_type_origin(payload_ty, SlotOrigin::Lisette);
-        let context = ExpressionContext::value().with_function_slot_origin(origin);
+        let (function_target, origin) = self.facts.function_slot(payload_ty, None);
+        let context = ExpressionContext::value().with_function_slot(&function_target, origin);
         self.plan_into_slot(payload, context, target)
     }
 

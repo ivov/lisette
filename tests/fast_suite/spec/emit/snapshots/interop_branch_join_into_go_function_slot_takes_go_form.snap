@@ -1,0 +1,89 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:flag"
+  import "go:fmt"
+  import "go:net/http"
+  import "go:sync"
+  
+  fn first() { fmt.Println("first") }
+  
+  fn other() {}
+  
+  fn main() {
+    let verbose = flag.Args().length() > 0
+    flag.Usage = if verbose { || fmt.Println("verbose") } else { other }
+    let once = sync.OnceFunc(|| {})
+    flag.Usage = match verbose {
+      true => once,
+      false => other,
+    }
+    let chosen = if verbose { first } else { other }
+    flag.Usage = chosen
+    let _ = pick(verbose)
+  }
+  
+  fn pick(verbose: bool) -> http.HandlerFunc {
+    if verbose { |_, r| fmt.Println(r.URL) } else { |_, _| {} }
+  }
+---
+package main
+
+import (
+	"flag"
+	"fmt"
+	"net/http"
+	"net/url"
+	"sync"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func first() {
+	fmt.Println("first")
+}
+
+func other() {}
+
+func main() {
+	verbose := len(flag.Args()) > 0
+	var tmp func()
+	if verbose {
+		tmp = func() {
+			fmt.Println("verbose")
+		}
+	} else {
+		tmp = other
+	}
+	flag.Usage = tmp
+	once := sync.OnceFunc(func() {
+	})
+	var tmp2 func()
+	if verbose {
+		tmp2 = once
+	} else {
+		tmp2 = other
+	}
+	flag.Usage = tmp2
+	var chosen func()
+	if verbose {
+		chosen = first
+	} else {
+		chosen = other
+	}
+	flag.Usage = chosen
+	pick(verbose)
+}
+
+func pick(verbose bool) http.HandlerFunc {
+	if verbose {
+		return func(_ http.ResponseWriter, r *http.Request) {
+			raw := r.URL
+			option := lisette.OptionFromNilable[*url.URL](raw, raw == nil)
+			fmt.Println(option)
+		}
+	}
+	return func(_ http.ResponseWriter, _ *http.Request) {
+	}
+}

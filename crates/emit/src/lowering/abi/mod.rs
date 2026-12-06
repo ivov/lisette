@@ -21,7 +21,7 @@ use crate::lookup::facts::return_abi_rules::{
 use crate::lookup::facts::value_layout::{FunctionLayout, ValueLayout};
 use crate::lookup::state::enclosing::ReturnContext;
 use crate::lowering::calls::call_plan::{CallableOrigin, FunctionLayoutChange};
-use crate::lowering::value_plans::context::ExpressionContext;
+use crate::lowering::value_plans::context::{ExpressionContext, FunctionTarget};
 use crate::target::ir::prelude::prelude_constructor;
 use coercion_plan::CoercionPlan;
 use syntax::ast::Expression;
@@ -108,13 +108,15 @@ pub(in crate::lowering) fn return_abi(
         ReturnSlot::Method => method_return_abi(facts, return_ty),
         ReturnSlot::FunctionValue(origin) => slot_return_abi(facts, return_ty, origin),
         ReturnSlot::FunctionExpression(ctx) => {
-            if ctx.forces_tagged_go_function()
-                || ctx.result_fills_type_parameter()
-                || ctx.function_slot_origin() == SlotOrigin::GoAny
-            {
+            match ctx.function_target() {
+                FunctionTarget::Function(target) => return target.return_abi(),
+                FunctionTarget::Any => return CallableReturnAbi::Value,
+                FunctionTarget::Storage => {}
+            }
+            if ctx.forces_tagged_go_function() {
                 CallableReturnAbi::Value
             } else {
-                slot_return_abi(facts, return_ty, ctx.function_slot_origin())
+                slot_return_abi(facts, return_ty, SlotOrigin::Lisette)
             }
         }
         ReturnSlot::Go { hints } => go_return_abi(return_ty, hints, facts.type_query_lookup())
@@ -226,69 +228,6 @@ impl PlannerQueries<'_, '_> {
         Some(return_abi(self.facts, return_ty, slot))
     }
 
-    pub(in crate::lowering) fn emitted_value_layout(
-        &self,
-        value: &Expression,
-        ctx: ExpressionContext<'_>,
-    ) -> ValueLayout {
-        let value = self.peel_go_slot_alias_cast(value, ctx);
-        let ty = value.get_type();
-        let slot_origin = ctx.function_slot_origin();
-        if let Some(layout) = self.go_slot_declaration_layout(value, ctx) {
-            return ValueLayout::Function {
-                function_type: ty,
-                layout,
-            };
-        }
-        let origin =
-            if self.is_go_callable(value) && self.facts.resolve_to_function_type(&ty).is_some() {
-                slot_origin
-            } else {
-                SlotOrigin::Lisette
-            };
-
-        let layout = self.facts.value_layout(&ty, origin);
-        let closure = is_closure_literal(value);
-        if !closure && !ctx.result_fills_type_parameter() {
-            return layout;
-        }
-        let ValueLayout::Function {
-            function_type,
-            layout,
-        } = layout
-        else {
-            return layout;
-        };
-
-        let result_type = layout.result_layout.logical_type();
-        let return_abi = return_abi(self.facts, result_type, ReturnSlot::FunctionExpression(ctx));
-        ValueLayout::Function {
-            function_type,
-            layout: layout.with_return_abi(self.facts, return_abi, SlotOrigin::Lisette),
-        }
-    }
-
-    pub(in crate::lowering) fn go_slot_declaration_layout(
-        &self,
-        value: &Expression,
-        ctx: ExpressionContext<'_>,
-    ) -> Option<FunctionLayout> {
-        if !ctx.function_slot_origin().declared_by_go()
-            || ctx.is_callee()
-            || ctx.forces_tagged_go_function()
-            || ctx.result_fills_type_parameter()
-            || is_closure_literal(value)
-            || self.is_go_callable(value)
-        {
-            return None;
-        }
-        let callee = self.resolve_callable_value(value)?;
-        if callee.is_prelude_dispatch || matches!(callee.origin, CallableOrigin::GoInterop) {
-            return None;
-        }
-        Some(callee.function_layout(self.facts))
-    }
-
     pub(in crate::lowering) fn peel_go_slot_alias_cast<'e>(
         &self,
         value: &'e Expression,
@@ -303,8 +242,7 @@ impl PlannerQueries<'_, '_> {
             return value;
         };
 
-        if !ctx.function_slot_origin().declared_by_go() || self.facts.is_go_named_function_type(ty)
-        {
+        if !ctx.slot_declared_by_go() || self.facts.is_go_named_function_type(ty) {
             return value;
         }
         if self.facts.resolve_to_function_type(ty).is_none()
@@ -321,37 +259,28 @@ impl PlannerQueries<'_, '_> {
         &self,
         source: FunctionLayout,
         slot_function: &Type,
-        return_abi: Option<CallableReturnAbi>,
-        origin: SlotOrigin,
     ) -> Option<FunctionLayoutChange> {
-        let slot = self.facts.value_layout(slot_function, origin);
+        let slot = self.facts.value_layout(slot_function, SlotOrigin::Lisette);
         let ValueLayout::Function { layout, .. } = slot.underlying() else {
             return None;
         };
-        let target = match return_abi {
-            Some(return_abi) if layout.return_abi() != return_abi => {
-                layout.with_return_abi(self.facts, return_abi, SlotOrigin::Lisette)
-            }
-            _ => layout.clone(),
-        };
-
-        (!source.same_representation(&target)).then_some(FunctionLayoutChange { source, target })
+        (!source.same_representation(layout)).then(|| FunctionLayoutChange {
+            source,
+            target: layout.clone(),
+        })
     }
 
-    pub(in crate::lowering) fn function_slot_layout_change(
+    pub(in crate::lowering) fn function_slot_target(
         &self,
         value: &Expression,
         target_ty: &Type,
-    ) -> CoercionPlan {
-        let Some(slot_origin) = self.go_function_slot_origin(&value.get_type(), target_ty) else {
-            return CoercionPlan::Identity;
-        };
-        let source = self.emitted_value_layout(
-            value,
-            ExpressionContext::value().with_function_slot_origin(slot_origin),
-        );
-        let target = self.facts.value_layout(target_ty, slot_origin);
-        CoercionPlan::change(self, &source, &target)
+    ) -> Option<ValueLayout> {
+        self.facts.resolve_to_function_type(&value.get_type())?;
+        if self.facts.is_interface(target_ty) || target_ty.is_unknown() {
+            return Some(self.facts.value_layout(target_ty, SlotOrigin::Lisette));
+        }
+        self.facts.resolve_to_function_type(target_ty)?;
+        Some(self.facts.function_slot(target_ty, None).0)
     }
 
     pub(in crate::lowering::abi) fn function_type_slot_layout_change(

@@ -1,6 +1,7 @@
 use syntax::ast::Expression;
 use syntax::types::Type;
 
+use crate::lookup::facts::value_layout::{FunctionLayout, ValueLayout};
 use crate::target::ir::values::CaptureBoundary;
 use crate::target::names::go_name::MemberSpelling;
 use syntax::program::SlotOrigin;
@@ -12,32 +13,29 @@ pub(in crate::lowering) enum CalleeRole {
     Callee,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::lowering) enum FunctionValueAbiTarget {
-    Slot(SlotOrigin),
-    Tagged,
-}
-
-impl Default for FunctionValueAbiTarget {
-    fn default() -> Self {
-        Self::Slot(SlotOrigin::Lisette)
-    }
-}
-
 fn result_is_type_parameter(declared: &Type) -> bool {
     declared
         .as_function_type()
         .is_some_and(|function| function.return_type.is_type_parameter())
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(in crate::lowering) enum FunctionTarget<'a> {
+    Storage,
+    Function(&'a FunctionLayout),
+    Any,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::lowering) struct ExpressionContext<'a> {
     callee_role: CalleeRole,
     expected_slot_type: Option<&'a Type>,
-    function_value_abi_target: FunctionValueAbiTarget,
+    forces_tagged_go_function: bool,
     generic_result_slot: Option<&'a Type>,
     capture_boundary: CaptureBoundary,
     assigned_place: Option<&'a Expression>,
+    function_target: Option<&'a ValueLayout>,
+    slot_declared_by_go: bool,
 }
 
 impl<'a> ExpressionContext<'a> {
@@ -58,20 +56,31 @@ impl<'a> ExpressionContext<'a> {
     pub(in crate::lowering) fn with_go_function_spelling(self, spelling: MemberSpelling) -> Self {
         match spelling {
             MemberSpelling::TaggedCounterpart => Self {
-                function_value_abi_target: FunctionValueAbiTarget::Tagged,
+                forces_tagged_go_function: true,
                 ..self
             },
             MemberSpelling::Plain => self,
         }
     }
 
-    pub(in crate::lowering) fn with_function_slot_origin(self, origin: SlotOrigin) -> Self {
-        match self.function_value_abi_target {
-            FunctionValueAbiTarget::Tagged => self,
-            FunctionValueAbiTarget::Slot(_) => Self {
-                function_value_abi_target: FunctionValueAbiTarget::Slot(origin),
-                ..self
-            },
+    pub(in crate::lowering) fn with_function_slot(
+        mut self,
+        target: &'a ValueLayout,
+        origin: SlotOrigin,
+    ) -> Self {
+        self.function_target = Some(target);
+        self.slot_declared_by_go = origin.declared_by_go();
+        self
+    }
+
+    pub(in crate::lowering) fn function_target(self) -> FunctionTarget<'a> {
+        if self.forces_tagged_go_function() {
+            return FunctionTarget::Storage;
+        }
+        match self.function_target.map(ValueLayout::underlying) {
+            None => FunctionTarget::Storage,
+            Some(ValueLayout::Function { layout, .. }) => FunctionTarget::Function(layout),
+            Some(_) => FunctionTarget::Any,
         }
     }
 
@@ -99,25 +108,15 @@ impl<'a> ExpressionContext<'a> {
     }
 
     pub(in crate::lowering) fn forces_tagged_go_function(self) -> bool {
-        matches!(
-            self.function_value_abi_target,
-            FunctionValueAbiTarget::Tagged
-        )
+        self.forces_tagged_go_function
     }
 
-    pub(in crate::lowering) fn function_slot_origin(self) -> SlotOrigin {
-        match self.function_value_abi_target {
-            FunctionValueAbiTarget::Slot(origin) => origin,
-            FunctionValueAbiTarget::Tagged => SlotOrigin::Lisette,
-        }
+    pub(in crate::lowering) fn slot_declared_by_go(self) -> bool {
+        self.slot_declared_by_go && !self.forces_tagged_go_function
     }
 
     pub(in crate::lowering) fn generic_result_slot(self) -> Option<&'a Type> {
         self.generic_result_slot
-    }
-
-    pub(in crate::lowering) fn result_fills_type_parameter(self) -> bool {
-        self.generic_result_slot.is_some()
     }
 
     pub(in crate::lowering) fn capture_boundary(self) -> CaptureBoundary {

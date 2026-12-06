@@ -40,11 +40,7 @@ import (
 )
 
 func bump() int {
-	cb := func() struct{} {
-		return struct{}{}
-	}
 	flag.Usage = func() {
-		cb()
 	}
 	return 1
 }
@@ -62,18 +58,14 @@ func test() {
 	a := math.MaxInt8 + bump()
 	s := run(strings.ToUpper, bump())
 	seen := ""
-	cb := func() struct{} {
-		seen = "original"
-		return struct{}{}
-	}
 	flag.Usage = func() {
-		cb()
+		seen = "original"
 	}
-	cb2 := flag.Usage
+	cb := flag.Usage
 	var adapted func() struct{}
-	if cb2 != nil {
+	if cb != nil {
 		adapted = func() struct{} {
-			cb2()
+			cb()
 			return struct{}{}
 		}
 	}

@@ -21,7 +21,7 @@ use crate::target::ir::go_expression::{CompositeKey, CompositeLayout};
 use crate::target::ir::prelude::{PreludeVariant, prelude_constructor};
 use crate::target::ir::values::{CaptureBoundary, GoExpression, Stability};
 use crate::target::types::go_type::GoType;
-use syntax::program::{CheckedExpression, CheckedStructLiteral};
+use syntax::program::{CheckedExpression, CheckedStructLiteral, SlotOrigin};
 
 struct StructCallContext<'a> {
     ty: &'a Type,
@@ -228,8 +228,10 @@ impl Planner<'_> {
             return (literal, SlotConversion::identity());
         }
         let declared = &ctx.checked.literal_field(&kept.assignment.name).declared_ty;
+        let (function_target, _) = self.facts.function_slot(&kept.field_ty, Some(declared));
         let field_ctx = ExpressionContext::value()
-            .with_generic_result_slot(Some(declared), Some(&kept.field_ty));
+            .with_generic_result_slot(Some(declared), Some(&kept.field_ty))
+            .with_function_slot(&function_target, SlotOrigin::Lisette);
         let target = SlotTarget::go_or_layout(kept.layout.as_ref(), &kept.field_ty);
         self.plan_into_slot_deferred(value, field_ctx, target)
     }
