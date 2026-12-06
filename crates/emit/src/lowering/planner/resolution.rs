@@ -9,7 +9,6 @@ use crate::target::names::go_name::{self, GoExport};
 use crate::target::names::packages::{PackageOrigin, PackageUse};
 use crate::target::types::enum_layout::VariantLayout;
 use syntax::ast::Expression;
-use syntax::go_names::ENUM_TAG_FIELD;
 use syntax::program::{
     self, CallOperation, CalleeName, MethodName, PRELUDE_PACKAGE_ID, is_go_import,
     is_prelude_symbol,
@@ -162,20 +161,16 @@ impl<'a> PlannerQueries<'_, 'a> {
         else {
             return Err(arguments);
         };
-        let mut fields = vec![(
-            ENUM_TAG_FIELD.to_string(),
-            self.resolve_variant(symbol, enum_id),
-        )];
-        fields.extend(
-            variant
-                .fields
-                .iter()
-                .map(|field| field.go_name.clone())
-                .zip(arguments),
-        );
-        Ok(GoExpression::struct_literal(
+        let payload = variant
+            .fields
+            .iter()
+            .map(|field| field.go_name.clone())
+            .zip(arguments)
+            .collect();
+        Ok(GoExpression::enum_variant(
             self.go_type(enum_ty),
-            fields,
+            self.resolve_variant(symbol, enum_id),
+            payload,
             CompositeLayout::ByWidth,
         ))
     }
@@ -268,9 +263,8 @@ impl<'a> PlannerQueries<'_, 'a> {
         identifier: &str,
         enum_id: &str,
     ) -> GoExpression {
-        let enum_name = unqualified_name(enum_id);
         let variant_name = unqualified_name(identifier);
-        let tag_constant = go_name::enum_tag_constant(enum_name, variant_name);
+        let tag_constant = go_name::enum_tag_constant(enum_id, variant_name);
         let enum_package = if is_prelude_symbol(enum_id) {
             PRELUDE_PACKAGE_ID
         } else {

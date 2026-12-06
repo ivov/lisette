@@ -4,10 +4,11 @@ use syntax::containment::enum_payload_pointer_wrapped;
 use syntax::display_form::DisplayForm;
 use syntax::go_names;
 use syntax::program::Definition;
-use syntax::types::Type;
+use syntax::types::{Symbol, Type};
 
 #[derive(Debug, Clone)]
 pub(crate) struct EnumLayout {
+    pub(crate) enum_id: Symbol,
     pub(crate) enum_name: String,
     pub(crate) variants: Vec<VariantLayout>,
     pub(crate) generics: Vec<Generic>,
@@ -71,7 +72,7 @@ impl FieldLayout {
 
 impl EnumLayout {
     pub(crate) fn new<'d>(
-        enum_id: &str,
+        enum_id: &Symbol,
         generics: &[Generic],
         variants: &[EnumVariant],
         default_variant: Option<usize>,
@@ -94,6 +95,7 @@ impl EnumLayout {
             })
             .collect();
         Self {
+            enum_id: enum_id.clone(),
             enum_name,
             variants,
             generics: generics.to_vec(),
@@ -133,8 +135,7 @@ impl EnumLayout {
         slots: &[String],
         definition: impl Fn(&str) -> Option<&'d Definition>,
     ) -> VariantLayout {
-        let enum_name = go_name::unqualified_name(enum_id);
-        let tag_constant = go_name::enum_tag_constant(enum_name, &variant.name);
+        let tag_constant = go_name::enum_tag_constant(enum_id, &variant.name);
 
         let is_struct_variant = matches!(variant.fields, VariantFields::Struct(_));
 

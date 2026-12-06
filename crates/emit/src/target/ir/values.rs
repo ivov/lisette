@@ -10,6 +10,7 @@ use crate::target::ir::local::GoIdentifier;
 use crate::target::names::go_name::GeneratedPackage;
 use crate::target::names::packages::PackageUse;
 use crate::target::types::go_type::GoType;
+use syntax::go_names::ENUM_TAG_FIELD;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OperandForm {
@@ -222,6 +223,22 @@ impl GoExpression {
         };
 
         Self::new(node)
+    }
+
+    pub(crate) fn enum_variant(
+        go_type: impl Into<GoType>,
+        tag_constant: GoExpression,
+        payload: Vec<(String, GoExpression)>,
+        layout: CompositeLayout,
+    ) -> Self {
+        let mut fields = Vec::with_capacity(payload.len() + 1);
+        fields.push((ENUM_TAG_FIELD.to_string(), tag_constant));
+        fields.extend(payload);
+        Self::struct_literal(go_type, fields, layout)
+    }
+
+    pub(crate) fn enum_tag(value: GoExpression) -> Self {
+        Self::selector(value, ENUM_TAG_FIELD.to_string())
     }
 
     pub(crate) fn struct_literal(

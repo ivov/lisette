@@ -311,9 +311,9 @@ impl GoType {
     }
 }
 
-pub(crate) fn receiver_type(generics: &ReceiverGenerics, type_name: &str) -> GoType {
+pub(crate) fn receiver_type(generics: &ReceiverGenerics, type_id: &str) -> GoType {
     GoType::named(
-        &go_name::escape_type_name(type_name),
+        &go_name::declared_type_go_name(type_id),
         &generics.0.iter().map(GoType::new).collect::<Vec<_>>(),
         None,
     )

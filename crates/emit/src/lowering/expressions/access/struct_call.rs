@@ -1,6 +1,7 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::emit_facts::is_prelude_nominal;
 use crate::lookup::facts::member_slot::MemberSlot;
+use crate::lookup::facts::queries;
 use crate::lowering::expressions::zero_values::ZeroSpelling;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::names::go_name::GoExport;
@@ -20,7 +21,6 @@ use crate::target::ir::go_expression::{CompositeKey, CompositeLayout};
 use crate::target::ir::prelude::{PreludeVariant, prelude_constructor};
 use crate::target::ir::values::{CaptureBoundary, GoExpression, Stability};
 use crate::target::types::go_type::GoType;
-use syntax::go_names::ENUM_TAG_FIELD;
 use syntax::program::{CheckedExpression, CheckedStructLiteral};
 
 struct StructCallContext<'a> {
@@ -94,7 +94,17 @@ impl Planner<'_> {
                 if !spread.is_none() {
                     self.append_autofills(&mut field_pairs, &ctx, is_go_struct);
                 }
-                GoExpression::struct_literal(ctx.go_type.clone(), field_pairs, ctx.layout)
+                match &ctx.enum_ctx {
+                    Some(enum_ctx) => GoExpression::enum_variant(
+                        ctx.go_type.clone(),
+                        enum_ctx.tag_constant.clone(),
+                        field_pairs,
+                        ctx.layout,
+                    ),
+                    None => {
+                        GoExpression::struct_literal(ctx.go_type.clone(), field_pairs, ctx.layout)
+                    }
+                }
             }
         };
 
@@ -132,15 +142,7 @@ impl Planner<'_> {
         let sequenced = self.sequence_values(operands, CaptureBoundary::SiblingSequence, "field");
         let mut setup = sequenced.setup;
 
-        let mut fields =
-            Vec::with_capacity(kept_fields.len() + usize::from(ctx.enum_ctx.is_some()));
-        if let Some(enum_ctx) = &ctx.enum_ctx {
-            fields.push(StructCallField {
-                name: ENUM_TAG_FIELD.to_string(),
-                value: enum_ctx.tag_constant.clone(),
-                has_observable_evaluation: false,
-            });
-        }
+        let mut fields = Vec::with_capacity(kept_fields.len());
         let mut positions = Vec::new();
         for (((kept, has_observable_evaluation), value), conversion) in kept_fields
             .into_iter()
@@ -376,7 +378,7 @@ impl Planner<'_> {
                 };
 
                 let canonical = self.canonical_package(package);
-                let member = self.facts.type_member_go_name(&canonical, type_name);
+                let member = queries::type_member_go_name(&canonical, type_name);
                 let package = self.queries().package_use_for_package(&canonical);
                 return GoType::named(&member, &type_args, Some(package));
             }

@@ -4,7 +4,6 @@ use crate::output::finish::function_literals::immediate_call;
 use crate::target::ir::local::GoIdentifier;
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;
-use syntax::go_names::ENUM_TAG_FIELD;
 
 use syntax::ast::{
     BindingId, ConstructorPatternResolution, Literal, MatchArm, Pattern, RecordPatternResolution,
@@ -114,7 +113,7 @@ impl Check {
                     GoBinaryOperator::Equal
                 };
                 GoExpression::binary(
-                    GoExpression::selector(path.path().render(subject), ENUM_TAG_FIELD.to_string()),
+                    GoExpression::enum_tag(path.path().render(subject)),
                     operator,
                     tag_constant.clone(),
                 )

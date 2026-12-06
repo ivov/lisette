@@ -370,13 +370,13 @@ impl<'a> EmitFacts<'a> {
 
         self.member_go_name(ty, field, export)
     }
+}
 
-    pub(crate) fn type_member_go_name<'n>(&self, package: &str, name: &'n str) -> Cow<'n, str> {
-        if package == PRELUDE_PACKAGE_ID || self.is_foreign_package(package) {
-            go_name::escape_keyword(name)
-        } else {
-            go_name::escape_type_name(name)
-        }
+pub(crate) fn type_member_go_name<'n>(package: &str, name: &'n str) -> Cow<'n, str> {
+    if package == PRELUDE_PACKAGE_ID || is_go_import(package) {
+        go_name::escape_keyword(name)
+    } else {
+        Cow::Owned(go_name::declared_type_go_name(&Symbol::from_parts(package, name)).into_owned())
     }
 }
 

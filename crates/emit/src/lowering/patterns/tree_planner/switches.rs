@@ -6,7 +6,6 @@ use super::{
 use crate::lookup::facts::queries::contains_call;
 use crate::lowering::patterns::tree_planner::guard_renders_inline;
 use std::iter;
-use syntax::go_names::ENUM_TAG_FIELD;
 
 use crate::lookup::state::bindings::InlineExpression;
 use crate::lowering::patterns::decision_tree::{
@@ -591,9 +590,7 @@ fn switch_branch_condition(
 
 fn render_switch_expression(rendered_path: GoExpression, kind: &PatternSwitchKind) -> GoExpression {
     match kind {
-        PatternSwitchKind::EnumTag => {
-            GoExpression::selector(rendered_path, ENUM_TAG_FIELD.to_string())
-        }
+        PatternSwitchKind::EnumTag => GoExpression::enum_tag(rendered_path),
         PatternSwitchKind::Value => rendered_path,
     }
 }
