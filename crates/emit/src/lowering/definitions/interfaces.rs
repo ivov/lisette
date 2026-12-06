@@ -3,7 +3,7 @@ use crate::lookup::facts::return_abi_rules::interface_method_return_abi;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::declarations::{DeclarationKind, GoDeclaration, InterfaceMethod};
 use crate::target::names::generics::generic_bounds;
-use crate::target::names::go_name::{self, GoExport};
+use crate::target::names::go_name::GoExport;
 use crate::target::types::go_type::GoType;
 use syntax::ast::{Expression, Generic, ParentInterface};
 use syntax::program::PRELUDE_PACKAGE_ID;
@@ -17,7 +17,7 @@ impl PlannerQueries<'_, '_> {
         generics: &[Generic],
         export: GoExport,
     ) -> GoDeclaration {
-        let name_go = go_name::escape_type_name(name.as_str()).into_owned();
+        let name_go = self.facts.declared_type_go_name(name);
         if self.facts.is_current_package(PRELUDE_PACKAGE_ID) {
             return GoDeclaration::new(DeclarationKind::Struct {
                 name: name_go,

@@ -20,7 +20,6 @@ use crate::target::types::enum_layout::{EnumLayout, FieldLayout};
 use crate::target::types::go_type::GoType;
 use crate::target::types::go_type::receiver_type;
 use syntax::ast::{Attribute, Generic};
-use syntax::go_names::ENUM_TAG_FIELD;
 use syntax::program::{Definition, DefinitionBody, EqualityRecipe};
 use syntax::types::{Symbol, Type, TypeKind};
 
@@ -52,7 +51,7 @@ impl Planner<'_> {
                     result.extend(layout.json_declarations(self, &receiver_generics))
                 }
                 SynthesizedMethod::ToString => result.push(self.emit_to_string_method(
-                    name.as_str(),
+                    name,
                     &receiver_generics,
                     &self.facts.to_string_method_go_name(),
                 )),
@@ -102,7 +101,7 @@ impl Planner<'_> {
         let other = synthesized_local_name("other", &receiver, receiver_generics);
         let receiver = self.scope.new_local_identifier(receiver);
         let other = self.scope.new_local_identifier(other);
-        let receiver_type = receiver_type(receiver_generics, name);
+        let receiver_type = receiver_type(receiver_generics, enum_id);
         let go_method = self.facts.equals_method_go_name();
 
         let mut recipes = self.facts.synthesized_field_equalities(enum_id).iter();
@@ -185,10 +184,7 @@ impl Planner<'_> {
     ) -> GoDeclaration {
         let layout = self.facts.enum_layout(enum_id);
         let variant = layout.variant(variant_name);
-        let mut fields = vec![(
-            ENUM_TAG_FIELD.to_string(),
-            GoExpression::external_name(variant.tag_constant.clone()),
-        )];
+        let mut payload = Vec::new();
         let mut parameters = Vec::new();
         for (index, field) in variant.fields.iter().enumerate() {
             let name = self.scope.new_local_identifier(format!("arg{index}"));
@@ -197,7 +193,7 @@ impl Planner<'_> {
                 self.queries().go_type(&field.ty),
             ));
             let value = GoExpression::identifier(name);
-            fields.push((
+            payload.push((
                 field.go_name.clone(),
                 if field.is_recursive() {
                     GoExpression::address_of(value)
@@ -218,7 +214,7 @@ impl Planner<'_> {
 
         GoDeclaration::function(
             None,
-            go_name::enum_make_function(&layout.enum_name, &variant.name),
+            go_name::enum_make_function(&go_name::declared_type_go_name(enum_id), &variant.name),
             self.queries().plan_generics(
                 &layout
                     .generics
@@ -229,9 +225,10 @@ impl Planner<'_> {
             parameters,
             Some(result.clone()),
             LoweredBlock {
-                statements: vec![plain_return(GoExpression::struct_literal(
+                statements: vec![plain_return(GoExpression::enum_variant(
                     result,
-                    fields,
+                    GoExpression::external_name(variant.tag_constant.clone()),
+                    payload,
                     CompositeLayout::Inline { padded: true },
                 ))],
             },
@@ -244,14 +241,8 @@ fn lower_enum_equals_body(
     other: &GoIdentifier,
     cases: Vec<SwitchCasePlan>,
 ) -> Vec<Statement> {
-    let left = GoExpression::selector(
-        GoExpression::identifier(receiver.clone()),
-        ENUM_TAG_FIELD.to_string(),
-    );
-    let right = GoExpression::selector(
-        GoExpression::identifier(other.clone()),
-        ENUM_TAG_FIELD.to_string(),
-    );
+    let left = GoExpression::enum_tag(GoExpression::identifier(receiver.clone()));
+    let right = GoExpression::enum_tag(GoExpression::identifier(other.clone()));
     if cases.is_empty() {
         vec![plain_return(GoExpression::binary(
             left,

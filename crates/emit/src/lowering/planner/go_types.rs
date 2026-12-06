@@ -1,3 +1,4 @@
+use crate::lookup::facts::queries;
 use crate::lookup::facts::value_layout::{FunctionLayout, ReturnLayout, ValueLayout};
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::names::go_name;
@@ -216,7 +217,7 @@ impl PlannerQueries<'_, '_> {
             return ("any".to_string(), None);
         }
 
-        let escaped = self.facts.type_member_go_name(package, unqualified);
+        let escaped = queries::type_member_go_name(package, unqualified);
 
         if self.facts.is_foreign_package(package) {
             if !escaped.starts_with(char::is_uppercase) {

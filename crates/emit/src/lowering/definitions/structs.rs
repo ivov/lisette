@@ -51,7 +51,7 @@ impl Planner<'_> {
             .unzip();
         let receiver_generics = self.names.receiver_generics(generics);
         let mut result = vec![GoDeclaration::new(DeclarationKind::Struct {
-            name: go_name::escape_type_name(name.as_str()).into_owned(),
+            name: self.facts.declared_type_go_name(name),
             parameters,
             fields: fields_plan,
         })];
@@ -61,18 +61,18 @@ impl Planner<'_> {
         {
             result.push(match method {
                 SynthesizedMethod::Format(format) => self.emit_struct_format_method(
-                    name.as_str(),
+                    name,
                     &receiver_generics,
                     &stringer_fields,
                     format,
                 ),
                 SynthesizedMethod::StringerShadow => self.emit_struct_shadow_stringer_method(
-                    name.as_str(),
+                    name,
                     &receiver_generics,
                     &stringer_fields,
                 ),
                 SynthesizedMethod::ToString => self.emit_to_string_method(
-                    name.as_str(),
+                    name,
                     &receiver_generics,
                     &self.facts.to_string_method_go_name(),
                 ),
@@ -95,7 +95,7 @@ impl Planner<'_> {
             .facts
             .is_newtype_definition(name)
             .then(|| self.queries().go_type(&fields[0].ty));
-        let go_name = go_name::escape_type_name(name.as_str()).into_owned();
+        let go_name = self.facts.declared_type_go_name(name);
         let definition = match &underlying {
             Some(underlying) => DeclarationKind::Type {
                 name: go_name,
@@ -121,14 +121,14 @@ impl Planner<'_> {
         {
             result.push(match method {
                 SynthesizedMethod::Format(format) => self.emit_tuple_struct_format_method(
-                    name.as_str(),
+                    name,
                     &receiver_generics,
                     &formats,
                     underlying.as_ref(),
                     format,
                 ),
                 SynthesizedMethod::ToString => self.emit_to_string_method(
-                    name.as_str(),
+                    name,
                     &receiver_generics,
                     &self.facts.to_string_method_go_name(),
                 ),
@@ -194,7 +194,7 @@ impl Planner<'_> {
             .into_iter()
             .reduce(|left, right| GoExpression::binary(left, GoBinaryOperator::And, right))
             .unwrap_or_else(|| GoExpression::boolean(true));
-        let receiver_type = receiver_type(&receiver_generics, name.as_str());
+        let receiver_type = receiver_type(&receiver_generics, &self.facts.qualified_current(name));
         GoDeclaration::function(
             Some(GoParameter::new(receiver, receiver_type.clone())),
             self.facts.equals_method_go_name(),
@@ -209,13 +209,13 @@ impl Planner<'_> {
 
     pub(in crate::lowering) fn emit_to_string_method(
         &mut self,
-        name: &str,
+        name: DeclaredName<'_>,
         generics: &ReceiverGenerics,
         method: &str,
     ) -> GoDeclaration {
         let receiver = self
             .scope
-            .new_local_identifier(synthesized_receiver_name(name, generics));
+            .new_local_identifier(synthesized_receiver_name(name.as_str(), generics));
         let value = GoExpression::call(
             GoExpression::selector(
                 GoExpression::identifier(receiver.clone()),
@@ -224,19 +224,24 @@ impl Planner<'_> {
             vec![],
         );
 
-        string_method(name, generics, receiver, method, value)
+        string_method(
+            receiver_type(generics, &self.facts.qualified_current(name)),
+            receiver,
+            method,
+            value,
+        )
     }
 
     fn emit_struct_format_method(
         &mut self,
-        name: &str,
+        name: DeclaredName<'_>,
         generics: &ReceiverGenerics,
         fields: &[StringerField],
         format: StringFormat<'_>,
     ) -> GoDeclaration {
         let receiver = self
             .scope
-            .new_local_identifier(synthesized_receiver_name(name, generics));
+            .new_local_identifier(synthesized_receiver_name(name.as_str(), generics));
         let parts = fields
             .iter()
             .map(|field| format!("{}: {}", field.source_name, format.verb(field.format)))
@@ -255,13 +260,12 @@ impl Planner<'_> {
             .collect();
 
         let text = if fields.is_empty() {
-            name.to_string()
+            name.as_str().to_string()
         } else {
-            format!("{name} {{ {} }}", parts.join(", "))
+            format!("{} {{ {} }}", name.as_str(), parts.join(", "))
         };
         string_method(
-            name,
-            generics,
+            receiver_type(generics, &self.facts.qualified_current(name)),
             receiver,
             format.method(),
             format_value(&text, arguments),
@@ -270,13 +274,13 @@ impl Planner<'_> {
 
     fn emit_struct_shadow_stringer_method(
         &mut self,
-        name: &str,
+        name: DeclaredName<'_>,
         generics: &ReceiverGenerics,
         fields: &[StringerField],
     ) -> GoDeclaration {
         let receiver = self
             .scope
-            .new_local_identifier(synthesized_receiver_name(name, generics));
+            .new_local_identifier(synthesized_receiver_name(name.as_str(), generics));
         let text = format!("{{{}}}", vec!["%v"; fields.len()].join(" "));
         let arguments = fields
             .iter()
@@ -289,8 +293,7 @@ impl Planner<'_> {
             .collect();
 
         string_method(
-            name,
-            generics,
+            receiver_type(generics, &self.facts.qualified_current(name)),
             receiver,
             ENUM_STRINGER_METHOD,
             format_value(&text, arguments),
@@ -299,7 +302,7 @@ impl Planner<'_> {
 
     fn emit_tuple_struct_format_method(
         &mut self,
-        name: &str,
+        name: DeclaredName<'_>,
         generics: &ReceiverGenerics,
         fields: &[DisplayForm],
         underlying: Option<&GoType>,
@@ -307,7 +310,7 @@ impl Planner<'_> {
     ) -> GoDeclaration {
         let receiver = self
             .scope
-            .new_local_identifier(synthesized_receiver_name(name, generics));
+            .new_local_identifier(synthesized_receiver_name(name.as_str(), generics));
         let arguments = fields
             .iter()
             .enumerate()
@@ -322,10 +325,11 @@ impl Planner<'_> {
             .collect();
 
         let text = if fields.is_empty() {
-            name.to_string()
+            name.as_str().to_string()
         } else {
             format!(
-                "{name}({})",
+                "{}({})",
+                name.as_str(),
                 fields
                     .iter()
                     .map(|field| format.verb(*field))
@@ -335,8 +339,7 @@ impl Planner<'_> {
         };
 
         string_method(
-            name,
-            generics,
+            receiver_type(generics, &self.facts.qualified_current(name)),
             receiver,
             format.method(),
             format_value(&text, arguments),
@@ -351,14 +354,13 @@ struct StringerField {
 }
 
 fn string_method(
-    name: &str,
-    generics: &ReceiverGenerics,
+    receiver_type: GoType,
     receiver: GoIdentifier,
     method: &str,
     value: GoExpression,
 ) -> GoDeclaration {
     GoDeclaration::function(
-        Some(GoParameter::new(receiver, receiver_type(generics, name))),
+        Some(GoParameter::new(receiver, receiver_type)),
         method.to_string(),
         Vec::new(),
         Vec::new(),

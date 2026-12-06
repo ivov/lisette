@@ -435,6 +435,10 @@ impl<'a> EmitFacts<'a> {
         self.shared.entry_package_name
     }
 
+    pub(crate) fn declared_type_go_name(&self, name: DeclaredName<'_>) -> String {
+        go_name::declared_type_go_name(&self.qualified_current(name)).into_owned()
+    }
+
     pub(crate) fn qualified_current(&self, name: DeclaredName<'_>) -> Symbol {
         Symbol::from_parts(&self.current_package, name.as_str())
     }
@@ -520,7 +524,7 @@ impl<'a> EmitFacts<'a> {
     {
         let enum_id = self.variant_enum_id(symbol)?;
         let make_function = go_name::enum_make_function(
-            types::unqualified_name(enum_id),
+            &go_name::declared_type_go_name(enum_id),
             types::unqualified_name(symbol),
         );
         Some((enum_id, make_function))

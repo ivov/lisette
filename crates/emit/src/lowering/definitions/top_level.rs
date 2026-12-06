@@ -6,7 +6,6 @@ use crate::lowering::value_plans::context::ExpressionContext;
 use crate::target::ir::bodies::{ConstPlan, LoweredStatement};
 use crate::target::ir::declarations::{DeclarationKind, GoDeclaration};
 use crate::target::names::generics::generic_bounds;
-use crate::target::names::go_name;
 use crate::target::names::source_name::SourceName;
 use syntax::EcoString;
 use syntax::ast::BindingId;
@@ -99,7 +98,7 @@ impl PlannerQueries<'_, '_> {
         let generics = self.plan_generics(&generics.iter().map(generic_bounds).collect::<Vec<_>>());
 
         GoDeclaration::new(DeclarationKind::Alias {
-            name: go_name::escape_type_name(name.as_str()).into_owned(),
+            name: self.facts.declared_type_go_name(name),
             parameters: generics,
             underlying: underlying_type,
         })

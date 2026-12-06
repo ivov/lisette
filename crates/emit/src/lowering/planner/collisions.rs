@@ -153,14 +153,13 @@ impl NameCollector<'_, '_> {
             ),
             Expression::Enum { .. } => collect_enum(self.facts, item, collected),
             Expression::Interface {
-                name,
                 name_span,
                 method_signatures,
                 visibility,
                 ..
             } => collect_interface(
                 self.facts,
-                name,
+                DeclaredName::declared(item),
                 *name_span,
                 method_signatures,
                 visibility,
@@ -214,7 +213,7 @@ impl NameCollector<'_, '_> {
         attributes: &[Attribute],
         collected: &mut CollectedNames,
     ) {
-        let type_go = go_name::escape_type_name(name.as_str()).into_owned();
+        let type_go = self.facts.declared_type_go_name(name);
         check_reserved_prefix(&type_go, &name_span, &mut collected.diagnostics);
         check_reserved_qualifier(&type_go, &name_span, &mut collected.diagnostics);
         collected.package_block.claim(type_go.clone(), name_span);
@@ -399,7 +398,7 @@ fn collect_type_alias(
     if facts.alias_emits_nothing(name) {
         return;
     }
-    let go = go_name::escape_type_name(name.as_str()).into_owned();
+    let go = facts.declared_type_go_name(name);
     check_reserved_prefix(&go, &name_span, &mut collected.diagnostics);
     check_reserved_qualifier(&go, &name_span, &mut collected.diagnostics);
     collected.package_block.claim(go, name_span);
@@ -428,8 +427,8 @@ fn collect_impl_block(
     methods: &[Expression],
     collected: &mut CollectedNames,
 ) {
-    let type_go = go_name::escape_type_name(receiver_name.as_str()).into_owned();
     let qualified_type = facts.qualified_current(receiver_name);
+    let type_go = go_name::declared_type_go_name(&qualified_type).into_owned();
     for method in methods {
         let Expression::Function {
             name,
@@ -464,13 +463,13 @@ fn collect_impl_block(
 
 fn collect_interface(
     facts: &EmitFacts<'_>,
-    name: &str,
+    name: DeclaredName<'_>,
     name_span: Span,
     method_signatures: &[Expression],
     visibility: &Visibility,
     collected: &mut CollectedNames,
 ) {
-    let type_go = go_name::escape_type_name(name).into_owned();
+    let type_go = facts.declared_type_go_name(name);
     check_reserved_prefix(&type_go, &name_span, &mut collected.diagnostics);
     check_reserved_qualifier(&type_go, &name_span, &mut collected.diagnostics);
     collected.package_block.claim(type_go.clone(), name_span);
@@ -505,7 +504,8 @@ fn collect_enum(facts: &EmitFacts<'_>, item: &Expression, collected: &mut Collec
     };
 
     let name_span = *name_span;
-    let type_go = go_name::escape_type_name(name).into_owned();
+    let enum_id = facts.qualified_current(DeclaredName::declared(item));
+    let type_go = go_name::declared_type_go_name(&enum_id).into_owned();
     check_reserved_prefix(&type_go, &name_span, &mut collected.diagnostics);
     check_reserved_qualifier(&type_go, &name_span, &mut collected.diagnostics);
 
@@ -523,14 +523,14 @@ fn collect_enum(facts: &EmitFacts<'_>, item: &Expression, collected: &mut Collec
     }
 
     package_block.claim(type_go.clone(), name_span);
-    package_block.claim(go_name::enum_tag_type(name), name_span);
+    package_block.claim(go_name::enum_tag_type(&enum_id), name_span);
     for variant in variants {
         package_block.claim(
-            go_name::enum_tag_constant(name, &variant.name),
+            go_name::enum_tag_constant(&enum_id, &variant.name),
             variant.name_span,
         );
         package_block.claim(
-            go_name::enum_make_function(name, &variant.name),
+            go_name::enum_make_function(&type_go, &variant.name),
             variant.name_span,
         );
     }

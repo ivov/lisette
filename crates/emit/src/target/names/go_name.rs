@@ -37,8 +37,8 @@ pub(crate) fn tuple_struct_field(index: usize) -> String {
     format!("F{index}")
 }
 
-pub(crate) fn enum_tag_type(enum_name: &str) -> String {
-    format!("{enum_name}Tag")
+pub(crate) fn enum_tag_type(enum_id: &str) -> String {
+    format!("{}Tag", unqualified_name(enum_id))
 }
 
 const GO_STDLIB_PKG: &str = "lisette";
@@ -216,11 +216,11 @@ pub(crate) fn tuple_field(index: usize) -> &'static str {
         .expect("the parser limits tuple arity to the tuple field names")
 }
 
-pub(crate) fn enum_tag_constant(enum_name: &str, variant_name: &str) -> String {
+pub(crate) fn enum_tag_constant(enum_id: &str, variant_name: &str) -> String {
     if variant_name == ENUM_TAG_FIELD {
-        return format!("{}_", enum_tag_type(enum_name));
+        return format!("{}_", enum_tag_type(enum_id));
     }
-    let constant = format!("{enum_name}{variant_name}");
+    let constant = format!("{}{variant_name}", unqualified_name(enum_id));
     if is_go_reserved_word(&constant) {
         format!("{constant}_")
     } else {
@@ -228,8 +228,12 @@ pub(crate) fn enum_tag_constant(enum_name: &str, variant_name: &str) -> String {
     }
 }
 
-pub(crate) fn enum_make_function(enum_name: &str, variant_name: &str) -> String {
-    format!("Make{}{}", escape_type_name(enum_name), variant_name)
+pub(crate) fn declared_type_go_name(id: &str) -> Cow<'_, str> {
+    escape_type_name(unqualified_name(id))
+}
+
+pub(crate) fn enum_make_function(enum_go_name: &str, variant_name: &str) -> String {
+    format!("Make{enum_go_name}{variant_name}")
 }
 
 pub(crate) fn make_tuple_constructor(arity: usize) -> String {

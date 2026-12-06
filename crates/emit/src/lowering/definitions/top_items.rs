@@ -63,7 +63,7 @@ impl Planner<'_> {
             } => {
                 let mut declarations =
                     self.emit_struct_definition(name, generics, fields, attributes);
-                declarations[0].documentation = type_documentation(doc, name.as_str());
+                declarations[0].documentation = self.type_documentation(doc, name);
                 for declaration in &mut declarations {
                     declaration.position = self.facts.source_position(name_span);
                 }
@@ -80,7 +80,7 @@ impl Planner<'_> {
                     name,
                     generics,
                     attributes,
-                    type_documentation(doc, name.as_str()),
+                    self.type_documentation(doc, name),
                 );
                 for declaration in &mut declarations {
                     declaration.position = self.facts.source_position(name_span);
@@ -94,7 +94,7 @@ impl Planner<'_> {
                     return Vec::new();
                 }
                 let mut declaration = self.queries().emit_type_alias(name, generics, ty);
-                declaration.documentation = type_documentation(doc, name.as_str());
+                declaration.documentation = self.type_documentation(doc, name);
                 vec![declaration]
             }
             Expression::Interface {
@@ -113,7 +113,7 @@ impl Planner<'_> {
                     generics,
                     export,
                 );
-                declaration.documentation = type_documentation(doc, name.as_str());
+                declaration.documentation = self.type_documentation(doc, name);
                 vec![declaration]
             }
             Expression::ImplBlock {
@@ -252,6 +252,10 @@ impl Planner<'_> {
         });
         LoweredStatement::If(check).into()
     }
+
+    fn type_documentation(&self, doc: &Option<String>, name: DeclaredName<'_>) -> Documentation {
+        item_documentation(doc, name.as_str(), &self.facts.declared_type_go_name(name))
+    }
 }
 
 fn span_location(span: Span) -> [GoExpression; 3] {
@@ -268,10 +272,6 @@ fn testkit_call(name: &str, arguments: Vec<GoExpression>) -> GoExpression {
         GoExpression::generated(GeneratedPackage::TestKit, name),
         arguments,
     )
-}
-
-fn type_documentation(doc: &Option<String>, name: &str) -> Documentation {
-    item_documentation(doc, name, &go_name::escape_type_name(name))
 }
 
 pub(in crate::lowering) fn item_documentation(
