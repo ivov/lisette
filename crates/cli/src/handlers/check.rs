@@ -1,4 +1,4 @@
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -37,6 +37,7 @@ struct CheckOptions {
     target: stdlib::Target,
 }
 
+#[derive(Clone)]
 struct ScannedSources {
     sources: Vec<PathBuf>,
     test_sources: Vec<PathBuf>,
@@ -223,15 +224,21 @@ fn check_project(project_path: &Path, options: &CheckOptions) -> i32 {
         ProjectKind::Library => {
             let start = Instant::now();
             let src_dir = project_path.join("src");
-            let result = compile_project_entry(
-                &src_dir,
-                CompileInput::Library,
-                CompileScope::Project(project_path.to_path_buf()),
-                locator,
-                &go_module,
-                Some(scanned),
-            );
-            report_check(&result, options, start)
+            let compile = || {
+                Ok(compile_project_entry(
+                    &src_dir,
+                    CompileInput::Library,
+                    CompileScope::Project(project_path.to_path_buf()),
+                    locator.clone(),
+                    &go_module,
+                    Some(scanned.clone()),
+                ))
+            };
+            let mut fixes = FixSummary::default();
+            match compile_with_fixes(compile, options, &mut fixes) {
+                Ok(result) => report_check(&result, options, start, &fixes),
+                Err(ReadFailure) => 1,
+            }
         }
     };
     drop(target_lock);
@@ -247,22 +254,37 @@ fn check_single_file(
     scanned: Option<ScannedSources>,
 ) -> i32 {
     let start = Instant::now();
-    let result = match compile_single_file(file_path, scope, snapshot, go_module, scanned) {
-        Ok(result) => result,
-        Err(ReadFailure) => return 1,
+    let Snapshot {
+        mut source,
+        locator,
+    } = snapshot;
+    let compile = || {
+        let snapshot = Snapshot {
+            source: source.take(),
+            locator: locator.clone(),
+        };
+        compile_single_file(
+            file_path,
+            scope.clone(),
+            snapshot,
+            go_module,
+            scanned.clone(),
+        )
     };
-    report_check(&result, options, start)
+    let mut fixes = FixSummary::default();
+    match compile_with_fixes(compile, options, &mut fixes) {
+        Ok(result) => report_check(&result, options, start, &fixes),
+        Err(ReadFailure) => 1,
+    }
 }
 
-fn report_check(result: &CompileResult, options: &CheckOptions, start: Instant) -> i32 {
+fn report_check(
+    result: &CompileResult,
+    options: &CheckOptions,
+    start: Instant,
+    fixes: &FixSummary,
+) -> i32 {
     let unix = matches!(options.format, OutputFormat::Unix);
-    if options.fixes() {
-        let mut summary = FixSummary::default();
-        apply_result_fixes(result, &mut summary);
-        print_fix_summary(&summary, start.elapsed());
-        return i32::from(summary.write_failures > 0);
-    }
-
     let get_source = |file_id: u32| {
         result
             .sources
@@ -290,6 +312,9 @@ fn report_check(result: &CompileResult, options: &CheckOptions, start: Instant) 
         if counts.errors + counts.warnings + counts.info == 0 {
             eprintln!();
         }
+        if options.fixes() {
+            print_fix_summary(fixes, start.elapsed());
+        }
         render::print_summary(
             counts.files,
             start.elapsed(),
@@ -298,7 +323,7 @@ fn report_check(result: &CompileResult, options: &CheckOptions, start: Instant) 
             counts.info,
         );
     }
-    exit_code(counts.errors, counts.warnings, options.deny_warnings())
+    exit_code(counts.errors, counts.warnings, options.deny_warnings()) | fixes.exit_code()
 }
 
 fn compile_single_file(
@@ -444,21 +469,19 @@ fn check_loose_dir(dir: &Path, options: &CheckOptions) -> i32 {
     let mut fix_summary = FixSummary::default();
 
     for (file, inside_project) in loose {
-        let Ok(compiled) = compile_single_file(
-            file,
-            CompileScope::Script { inside_project },
-            Snapshot::read(file, options.target),
-            "main",
-            None,
-        ) else {
+        let compile = || {
+            compile_single_file(
+                file,
+                CompileScope::Script { inside_project },
+                Snapshot::read(file, options.target),
+                "main",
+                None,
+            )
+        };
+        let Ok(compiled) = compile_with_fixes(compile, options, &mut fix_summary) else {
             read_failures += 1;
             continue;
         };
-
-        if options.fixes() {
-            apply_result_fixes(&compiled, &mut fix_summary);
-            continue;
-        }
 
         let get_source = |file_id: u32| {
             compiled
@@ -491,31 +514,58 @@ fn check_loose_dir(dir: &Path, options: &CheckOptions) -> i32 {
 
     let elapsed = start.elapsed();
 
-    if options.fixes() {
-        print_fix_summary(&fix_summary, elapsed);
-        return project_code | i32::from(fix_summary.write_failures > 0);
-    }
-
     let all_errors = total_errors + read_failures;
     if !unix {
         if total_errors + total_warnings + total_info == 0 {
             eprintln!();
         }
+        if options.fixes() {
+            print_fix_summary(&fix_summary, elapsed);
+        }
         render::print_summary(total_files, elapsed, all_errors, total_warnings, total_info);
     }
 
-    project_code | exit_code(all_errors, total_warnings, options.deny_warnings())
+    project_code
+        | exit_code(all_errors, total_warnings, options.deny_warnings())
+        | fix_summary.exit_code()
 }
 
 fn exit_code(errors: usize, warnings: usize, deny_warnings: bool) -> i32 {
     i32::from(errors > 0 || (deny_warnings && warnings > 0))
 }
 
+const MAX_FIX_PASSES: usize = 10;
+
 #[derive(Default)]
 struct FixSummary {
     applied: usize,
-    files_changed: usize,
-    write_failures: usize,
+    changed_files: FxHashSet<String>,
+    failed_files: FxHashSet<String>,
+}
+
+impl FixSummary {
+    fn exit_code(&self) -> i32 {
+        i32::from(!self.failed_files.is_empty())
+    }
+}
+
+fn compile_with_fixes(
+    mut compile: impl FnMut() -> Result<CompileResult, ReadFailure>,
+    options: &CheckOptions,
+    summary: &mut FixSummary,
+) -> Result<CompileResult, ReadFailure> {
+    if !options.fixes() {
+        return compile();
+    }
+    for _ in 0..MAX_FIX_PASSES {
+        let result = compile()?;
+        let applied_before = summary.applied;
+        apply_result_fixes(&result, summary);
+        if summary.applied == applied_before {
+            return Ok(result);
+        }
+    }
+    compile()
 }
 
 fn apply_result_fixes(result: &CompileResult, summary: &mut FixSummary) {
@@ -535,7 +585,7 @@ fn apply_result_fixes(result: &CompileResult, summary: &mut FixSummary) {
             continue;
         };
         let path = Path::new(&info.filename);
-        if !path.is_file() {
+        if !path.is_file() || summary.failed_files.contains(&info.filename) {
             continue;
         }
 
@@ -555,7 +605,7 @@ fn apply_result_fixes(result: &CompileResult, summary: &mut FixSummary) {
                 ),
                 "Re-run `lis check` to see the remaining diagnostics"
             );
-            summary.write_failures += 1;
+            summary.failed_files.insert(info.filename.clone());
             continue;
         }
 
@@ -563,7 +613,7 @@ fn apply_result_fixes(result: &CompileResult, summary: &mut FixSummary) {
         {
             Ok(()) => {
                 summary.applied += applied.applied;
-                summary.files_changed += 1;
+                summary.changed_files.insert(info.filename.clone());
             }
             Err(e) => {
                 cli_error!(
@@ -571,7 +621,7 @@ fn apply_result_fixes(result: &CompileResult, summary: &mut FixSummary) {
                     format!("Failed to write `{}`: {}", info.filename, e),
                     "Check file permissions"
                 );
-                summary.write_failures += 1;
+                summary.failed_files.insert(info.filename.clone());
             }
         }
     }
@@ -580,16 +630,14 @@ fn apply_result_fixes(result: &CompileResult, summary: &mut FixSummary) {
 fn print_fix_summary(summary: &FixSummary, elapsed: Duration) {
     let time_display = output::format_elapsed(elapsed);
 
-    eprintln!();
-
-    if summary.files_changed == 0 {
+    if summary.changed_files.is_empty() {
         eprintln!("  ✓ No fixes applied {}", time_display);
     } else {
         let fix_word = if summary.applied == 1 { "fix" } else { "fixes" };
-        let location = if summary.files_changed == 1 {
+        let location = if summary.changed_files.len() == 1 {
             "in 1 file".to_string()
         } else {
-            format!("across {} files", summary.files_changed)
+            format!("across {} files", summary.changed_files.len())
         };
         eprintln!(
             "  ✓ Applied {} {} {} {}",
