@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -10,7 +11,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         if let Expression::Block { items, span, .. } = &*arm.expression
             && items.is_empty()
         {
-            state.sink.push(diagnostics::lint::empty_match_arm(span));
+            state.sink.push(lint::empty_match_arm(span));
         }
     }
 }

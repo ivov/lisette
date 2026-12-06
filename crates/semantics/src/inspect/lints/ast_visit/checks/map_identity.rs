@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use crate::types::relate::identical;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::Expression;
 
@@ -25,9 +26,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let mut diagnostic = diagnostics::lint::map_identity(span);
+    let mut diagnostic = lint::map_identity(span);
     if let Some(text) = expression_text(state.source(), receiver) {
-        diagnostic = diagnostic.with_fix(Fix::new(
+        diagnostic = diagnostic.fix(Fix::new(
             "Remove identity map",
             Edit::replacement(*span, text),
         ));

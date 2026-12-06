@@ -1,5 +1,6 @@
 use crate::infer::core::context::InferCtx;
 use crate::task::EnvResolve;
+use diagnostics::resolve;
 use syntax::ast::Span;
 use syntax::program::DefinitionBody;
 use syntax::types::{ErrorReported, Type};
@@ -46,7 +47,7 @@ impl InferCtx<'_> {
 
         let qualified = self.qualified_name_suggestion(variable_name, expected_ty);
         let suggestion = if qualified.is_none() {
-            diagnostics::infer::name_not_found_suggestion(variable_name, &available_names)
+            resolve::name_not_found_suggestion(variable_name, &available_names)
         } else {
             None
         };
@@ -59,7 +60,7 @@ impl InferCtx<'_> {
             }
         }
         let test_fn_name = self.scopes.test_fn_name().map(str::to_string);
-        self.sink.report(diagnostics::infer::name_not_found(
+        self.sink.report(resolve::name_not_found(
             variable_name,
             span,
             suggestion.as_deref(),

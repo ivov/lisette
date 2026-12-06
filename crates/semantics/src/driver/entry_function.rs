@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::FileParseStatus;
 use syntax::ast::{Annotation, Expression, Visibility};
 
@@ -33,7 +34,7 @@ pub(super) fn check_entry_function(store: &Store, requires_main: bool, sink: &Lo
                 || *return_annotation != Annotation::Unknown
                 || *visibility == Visibility::Public
             {
-                sink.push(diagnostics::infer::invalid_main_signature(*name_span));
+                sink.push(infer::invalid_main_signature(*name_span));
             }
         }
     }
@@ -48,8 +49,6 @@ pub(super) fn check_entry_function(store: &Store, requires_main: bool, sink: &Lo
         && let Some(entry_file) = store.get_file(ENTRY_FILE_ID)
         && !entry_file.is_test()
     {
-        sink.push(diagnostics::infer::missing_main_function(
-            &entry_file.display_path,
-        ));
+        sink.push(infer::missing_main_function(&entry_file.display_path));
     }
 }

@@ -80,7 +80,7 @@ fn callee_renders_inline(facts: &EmitFacts<'_>, callee: &Expression) -> bool {
     }
 }
 
-fn join_and(conditions: &[GoExpression]) -> Option<GoExpression> {
+fn english_list(conditions: &[GoExpression]) -> Option<GoExpression> {
     conditions
         .iter()
         .cloned()

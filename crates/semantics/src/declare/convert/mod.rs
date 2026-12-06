@@ -1,6 +1,8 @@
 use crate::declare::Declarer;
 use crate::task::EnvResolve;
 use crate::types::comparability::BuiltinBound;
+use diagnostics::infer;
+use diagnostics::resolve;
 use std::iter;
 use syntax::EcoString;
 use syntax::ast::{Annotation, Span, VariantFields};
@@ -313,7 +315,7 @@ impl Declarer<'_> {
                 span: const_span, ..
             } => Type::error(
                 self.sink
-                    .report(diagnostics::infer::integer_in_type_position(*const_span)),
+                    .report(infer::integer_in_type_position(*const_span)),
             ),
 
             Annotation::Opaque { .. } => {
@@ -382,16 +384,7 @@ impl Declarer<'_> {
         }
 
         if type_name == "Array" {
-            if let Some((qualified_name, _)) = self.resolve_type_from_prelude(store, type_name) {
-                self.track_name_usage(store, &qualified_name, type_name, annotation_span);
-            }
-            if writable {
-                self.sink.push(diagnostics::infer::mut_without_effect(
-                    &written_without_mut(annotation),
-                    contents_span,
-                ));
-            }
-            return self.convert_array_annotation(store, params, annotation_span, span, mode);
+            return self.convert_array_constructor(store, conversion);
         }
 
         let Some((qualified_name, ty)) =
@@ -405,7 +398,7 @@ impl Declarer<'_> {
         };
 
         if let Some((kind, help)) = self.classify_non_type_name(store, &qualified_name, type_name) {
-            return Type::error(self.sink.report(diagnostics::infer::value_in_type_position(
+            return Type::error(self.sink.report(resolve::value_in_type_position(
                 type_name,
                 kind,
                 annotation_span,
@@ -419,9 +412,10 @@ impl Declarer<'_> {
             && let Some(bound_name) =
                 value_position_bound_name(store, &qualified_name, &ty.body, type_name)
         {
-            return Type::error(self.sink.report(
-                diagnostics::infer::bound_only_in_value_position(bound_name, annotation_span),
-            ));
+            return Type::error(self.sink.report(infer::bound_only_in_value_position(
+                bound_name,
+                annotation_span,
+            )));
         }
 
         let resolved_ty = self.instantiate_constructor_type(store, conversion, &qualified_name, ty);
@@ -451,12 +445,40 @@ impl Declarer<'_> {
             VarArgsPosition::FinalParameter => None,
             VarArgsPosition::OtherParameter => Some(Type::error(
                 self.sink
-                    .report(diagnostics::infer::variadic_param_not_last(annotation_span)),
+                    .report(infer::variadic_param_not_last(annotation_span)),
             )),
-            VarArgsPosition::Elsewhere => Some(Type::error(self.sink.report(
-                diagnostics::infer::variadic_type_not_allowed(annotation_span),
-            ))),
+            VarArgsPosition::Elsewhere => Some(Type::error(
+                self.sink
+                    .report(infer::variadic_type_not_allowed(annotation_span)),
+            )),
         }
+    }
+
+    fn convert_array_constructor(
+        &mut self,
+        store: &Store,
+        conversion: ConstructorConversion<'_>,
+    ) -> Type {
+        let ConstructorConversion {
+            annotation,
+            type_name,
+            params,
+            writable,
+            annotation_span,
+            contents_span,
+            span,
+            mode,
+        } = conversion;
+        if let Some((qualified_name, _)) = self.resolve_type_from_prelude(store, type_name) {
+            self.track_name_usage(store, &qualified_name, type_name, annotation_span);
+        }
+        if writable {
+            self.sink.push(infer::mut_without_effect(
+                &written_without_mut(annotation),
+                contents_span,
+            ));
+        }
+        self.convert_array_annotation(store, params, annotation_span, span, mode)
     }
 
     fn convert_self_annotation(
@@ -477,26 +499,21 @@ impl Declarer<'_> {
         if mode.is_impl_target {
             return Type::error(
                 self.sink
-                    .report(diagnostics::infer::self_type_as_impl_target(
-                        annotation_span,
-                    )),
+                    .report(resolve::self_type_as_impl_target(annotation_span)),
             );
         }
         let Some(target) = self.scopes.impl_receiver_type().cloned() else {
             return Type::error(
                 self.sink
-                    .report(diagnostics::infer::self_type_not_supported(annotation_span)),
+                    .report(resolve::self_type_not_supported(annotation_span)),
             );
         };
 
         if !params.is_empty() {
-            return Type::error(
-                self.sink
-                    .report(diagnostics::infer::self_type_with_arguments(
-                        &target.stringify(),
-                        annotation_span,
-                    )),
-            );
+            return Type::error(self.sink.report(resolve::self_type_with_arguments(
+                &target.stringify(),
+                annotation_span,
+            )));
         }
         if !writable {
             return target;
@@ -526,13 +543,11 @@ impl Declarer<'_> {
         } = conversion;
 
         if !params.is_empty() {
-            self.sink.push(diagnostics::infer::type_param_with_args(
-                params.len(),
-                annotation_span,
-            ));
+            self.sink
+                .push(infer::type_param_with_args(params.len(), annotation_span));
         }
         if writable {
-            self.sink.push(diagnostics::infer::mut_without_effect(
+            self.sink.push(infer::mut_without_effect(
                 &written_without_mut(annotation),
                 contents_span,
             ));
@@ -547,7 +562,7 @@ impl Declarer<'_> {
         annotation_span: Span,
     ) -> ErrorReported {
         if let Some((kind, help)) = self.classify_undeclared_variant(store, type_name) {
-            return self.sink.report(diagnostics::infer::value_in_type_position(
+            return self.sink.report(resolve::value_in_type_position(
                 type_name,
                 kind,
                 annotation_span,
@@ -570,7 +585,7 @@ impl Declarer<'_> {
         }
         let prefix_is_package =
             prefix.is_some_and(|prefix| self.imports.package_id(prefix).is_some());
-        self.sink.report(diagnostics::infer::type_not_found(
+        self.sink.report(resolve::type_not_found(
             type_name,
             annotation_span,
             prefix_is_package,
@@ -623,13 +638,12 @@ impl Declarer<'_> {
 
         let arity_error = (generics.len() != params.len()).then(|| {
             let generics_as_str: Vec<String> = generics.iter().map(|s| s.to_string()).collect();
-            self.sink
-                .report(diagnostics::infer::generics_arity_mismatch(
-                    &generics_as_str,
-                    params,
-                    &argument_types,
-                    *span,
-                ))
+            self.sink.report(infer::type_arg_count_mismatch(
+                &generics_as_str,
+                params,
+                &argument_types,
+                *span,
+            ))
         });
 
         if mode.type_argument_checks.checks_this_level() && qualified_name != "prelude.Map" {
@@ -669,10 +683,8 @@ impl Declarer<'_> {
             if let Some(inner_id) = peeled_inner.get_qualified_id()
                 && store.get_interface(inner_id).is_some()
             {
-                self.sink.push(diagnostics::infer::ref_of_interface_type(
-                    &inner,
-                    annotation_span,
-                ));
+                self.sink
+                    .push(infer::ref_of_interface_type(&inner, annotation_span));
             }
         }
 
@@ -696,7 +708,7 @@ impl Declarer<'_> {
     ) -> Type {
         if !writable_qualifier_has_effect(store, qualified_name, &writable_ty) {
             if let Some(annotation) = site.reported_annotation {
-                self.sink.push(diagnostics::infer::mut_without_effect(
+                self.sink.push(infer::mut_without_effect(
                     &written_without_mut(annotation),
                     site.contents_span,
                 ));
@@ -704,12 +716,11 @@ impl Declarer<'_> {
             return writable_ty.shallow_demoted();
         }
         if let Some(wrapper) = site.read_only_wrapper {
-            self.sink
-                .push(diagnostics::infer::mut_under_read_only_wrapper(
-                    wrapper.name,
-                    wrapper.name_span,
-                    site.contents_span,
-                ));
+            self.sink.push(infer::mut_under_read_only_wrapper(
+                wrapper.name,
+                wrapper.name_span,
+                site.contents_span,
+            ));
         }
         writable_ty
     }

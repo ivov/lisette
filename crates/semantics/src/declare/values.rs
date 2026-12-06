@@ -1,4 +1,5 @@
 use crate::declare::*;
+use diagnostics::infer;
 use syntax::ast::{Literal, UnaryOperator};
 use syntax::attributes;
 use syntax::constant;
@@ -152,7 +153,7 @@ impl Declarer<'_> {
 
         if body.definition().is_none() && !self.in_typedef_file(&*store) {
             self.sink
-                .push(diagnostics::infer::bodyless_function_outside_typedef(*span));
+                .push(infer::bodyless_function_outside_typedef(*span));
         }
 
         let qualified_name = self.qualify_name(name);
@@ -220,7 +221,7 @@ impl Declarer<'_> {
 
         if !has_value && !self.in_typedef_file(&*store) {
             self.sink
-                .push(diagnostics::infer::valueless_const_outside_typedef(*span));
+                .push(infer::valueless_const_outside_typedef(*span));
         }
 
         if let Some(value) = expression.value()
@@ -228,16 +229,12 @@ impl Declarer<'_> {
             && self.in_typedef_file(&*store)
         {
             self.sink
-                .push(diagnostics::infer::typedef_const_not_literal(
-                    value.get_span(),
-                ));
+                .push(infer::typedef_const_not_literal(value.get_span()));
         }
 
         if !has_value && maybe_annotation.is_none() && self.in_typedef_file(&*store) {
             self.sink
-                .push(diagnostics::infer::valueless_const_missing_annotation(
-                    *span,
-                ));
+                .push(infer::valueless_const_missing_annotation(*span));
         }
 
         let qualified_name = self.qualify_name(identifier);
@@ -288,9 +285,7 @@ impl Declarer<'_> {
 
         if !self.in_typedef_file(&*store) {
             self.sink
-                .push(diagnostics::infer::variable_declaration_outside_typedef(
-                    *span,
-                ));
+                .push(infer::variable_declaration_outside_typedef(*span));
         }
 
         let qualified_name = self.qualify_name(name);

@@ -1,7 +1,9 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::interface::ConformanceTraversal;
 use crate::types::promotion;
-use diagnostics::infer::{InterfaceUse, InterfaceViolation};
+use diagnostics::infer;
+use diagnostics::infer::InterfaceUse;
+use diagnostics::infer::InterfaceViolation;
 use syntax::ast::Span;
 use syntax::program::{
     CheckedMethod, ConformanceWitness, GoHint, GoReturnForm, InterfaceRequirement, go_return_form,
@@ -96,13 +98,12 @@ impl InferCtx<'_> {
         let type_name = receiver
             .display_name()
             .map_or_else(|| receiver.to_string(), |name| name.to_string());
-        self.sink
-            .push(diagnostics::infer::unsupported_bound_argument(
-                unqualified_name(&requirement.declaring_interface),
-                &type_name,
-                interface_use,
-                *span,
-            ));
+        self.sink.push(infer::unsupported_bound_argument(
+            unqualified_name(&requirement.declaring_interface),
+            &type_name,
+            interface_use,
+            *span,
+        ));
     }
 
     fn type_parameter_blocks_go_form(
@@ -157,7 +158,7 @@ impl InferCtx<'_> {
         let adapter_converts_return =
             check.adapter_capable && interface_comma_ok && !selected_comma_ok;
         if interface_comma_ok != selected_comma_ok && !adapter_converts_return {
-            self.sink.push(diagnostics::embed::comma_ok_abi_mismatch(
+            self.sink.push(infer::comma_ok_abi_mismatch(
                 unqualified_name(interface_qualified_id),
                 method_name,
                 check.span,

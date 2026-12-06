@@ -1,5 +1,6 @@
 use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Span};
 
@@ -35,12 +36,12 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     let inner_if_keyword_span = Span::new(inner_span.file_id, inner_span.byte_offset, 2);
-    let mut diagnostic = diagnostics::lint::collapsible_else_if(&inner_if_keyword_span);
+    let mut diagnostic = lint::collapsible_else_if(&inner_if_keyword_span);
     let alternative_span = alternative.get_span();
     if let Some(inner_text) = span_text(state.source(), *inner_span)
         && !replacement_drops_comment(state.source(), alternative_span, inner_text)
     {
-        diagnostic = diagnostic.with_fix(Fix::new(
+        diagnostic = diagnostic.fix(Fix::new(
             "Collapse into `else if`",
             Edit::replacement(alternative_span, inner_text.to_string()),
         ));

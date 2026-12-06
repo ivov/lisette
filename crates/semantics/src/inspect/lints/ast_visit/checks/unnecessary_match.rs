@@ -1,6 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use crate::types::relate::identical;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Span};
 
 use super::helpers::{
@@ -38,8 +39,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let match_keyword_span = Span::new(span.file_id, span.byte_offset, 5);
     let replacement = as_tight_operand(subject_text, subject);
     state.sink.push(
-        diagnostics::lint::unnecessary_match(&match_keyword_span, subject_text)
-            .with_fix(Fix::replace_with(*span, replacement)),
+        lint::unnecessary_match(&match_keyword_span, subject_text)
+            .fix(Fix::replace_with(*span, replacement)),
     );
 }
 

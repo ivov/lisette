@@ -1,5 +1,6 @@
 use crate::infer::expressions::primitives::references::{ReferenceKind, into_reference_operand};
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use ecow::EcoString;
 use syntax::ast::{Expression, ExpressionId, IdentifierResolution, Span, UnaryOperator};
 use syntax::program::{
@@ -100,7 +101,7 @@ impl<'a> InferCtx<'a> {
         if resolved_expression_ty.is_variable() {
             let reported = self
                 .sink
-                .report(diagnostics::infer::unresolved_receiver_type(&member, span));
+                .report(infer::unresolved_receiver_type(&member, span));
             self.unify(expected_ty, &Type::error(reported), &span);
             return args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved);
         }
@@ -173,7 +174,7 @@ impl<'a> InferCtx<'a> {
             .display_name()
             .map(|name| name.to_string())
             .unwrap_or_default();
-        let reported = self.sink.report(diagnostics::infer::variant_through_value(
+        let reported = self.sink.report(infer::variant_through_value(
             &enum_name,
             args.member_name,
             *args.span,
@@ -193,7 +194,7 @@ impl<'a> InferCtx<'a> {
         if matches!(&expression, Expression::DotAccess { resolution, .. } if resolution.is_field_read())
             && self.is_type_level_receiver(args.expression)
         {
-            self.sink.push(diagnostics::infer::type_used_as_value(
+            self.sink.push(infer::type_used_as_value(
                 &args.expression.as_dotted_path().unwrap_or_default(),
                 args.expression.get_span(),
             ));
@@ -202,20 +203,18 @@ impl<'a> InferCtx<'a> {
         if extra_refs > 0
             && matches!(&expression, Expression::DotAccess { resolution, .. } if resolution.is_field_read())
         {
-            self.sink
-                .push(diagnostics::infer::field_read_through_nested_ref(
-                    args.expression.as_dotted_path().as_deref(),
-                    extra_refs,
-                    member,
-                    span,
-                ));
+            self.sink.push(infer::field_through_nested_ref(
+                args.expression.as_dotted_path().as_deref(),
+                extra_refs,
+                member,
+                span,
+            ));
         }
         if matches!(member, "append" | "reserve")
             && args.expression_ty.is_ref()
             && args.deref_ty.is_slice()
         {
-            self.sink
-                .push(diagnostics::infer::ref_slice_growth(member, span));
+            self.sink.push(infer::ref_slice_growth(member, span));
         }
         if matches!(member, "equals" | "contains") && self.is_callee_context() {
             self.check_container_equatable(&args.deref_ty, args.expression.get_span());
@@ -224,9 +223,9 @@ impl<'a> InferCtx<'a> {
             && expression.get_type().resolve_in(&self.env).is_function()
             && NativeTypeKind::from_type(&args.expression_ty.receiver_shape()).is_some()
         {
-            let reported = self.sink.report(diagnostics::infer::native_method_value(
+            let reported = self.sink.report(infer::native_method_value(
                 member,
-                diagnostics::infer::NativeMethodForm::Instance,
+                infer::NativeMethodForm::Instance,
                 span,
             ));
             if let TypeKind::Var { id, .. } = args.expected_ty.kind() {
@@ -248,7 +247,7 @@ impl<'a> InferCtx<'a> {
                 .iter()
                 .map(|s| s.last_segment().to_string())
                 .collect();
-            let reported = self.sink.report(diagnostics::infer::ambiguous_selector(
+            let reported = self.sink.report(infer::ambiguous_selector(
                 &args.deref_ty,
                 member,
                 &names,
@@ -263,7 +262,7 @@ impl<'a> InferCtx<'a> {
             promotion::unpromoted_method_path(self.store, &args.deref_ty, member)
             && self.receiver_accepts(&embedded_ty, member, span)
         {
-            let reported = self.sink.report(diagnostics::infer::method_not_promoted(
+            let reported = self.sink.report(infer::method_not_promoted(
                 &args.deref_ty,
                 member,
                 &embedded_ty,
@@ -279,16 +278,14 @@ impl<'a> InferCtx<'a> {
             && display_ty.is_value_and_bool()
             && self.has_member(&Type::option_of(elements[0].clone()), member)
         {
-            let reported = self
-                .sink
-                .report(diagnostics::infer::option_member_on_value_and_bool(
-                    display_ty, member, span,
-                ));
+            let reported = self.sink.report(infer::option_member_on_value_and_bool(
+                display_ty, member, span,
+            ));
             return args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved);
         }
         let available_members = self.get_available_member_names(args.expression_ty);
         let unwrap_hint = self.compute_unwrap_hint(display_ty, member);
-        let reported = self.sink.report(diagnostics::infer::member_not_found(
+        let reported = self.sink.report(infer::member_not_found(
             display_ty,
             member,
             span,
@@ -457,22 +454,18 @@ impl<'a> InferCtx<'a> {
         names
     }
 
-    fn compute_unwrap_hint(
-        &mut self,
-        ty: &Type,
-        member: &str,
-    ) -> Option<diagnostics::infer::UnwrapHint> {
+    fn compute_unwrap_hint(&mut self, ty: &Type, member: &str) -> Option<infer::UnwrapHint> {
         let wrapper = if ty.is_option() {
-            diagnostics::infer::UnwrapWrapper::Option
+            infer::UnwrapWrapper::Option
         } else if ty.is_result() {
-            diagnostics::infer::UnwrapWrapper::Result
+            infer::UnwrapWrapper::Result
         } else {
             return None;
         };
 
         let inner = ty.inner()?.strip_refs();
         if self.has_member(&inner, member) {
-            Some(diagnostics::infer::UnwrapHint {
+            Some(infer::UnwrapHint {
                 wrapper,
                 inner_ty: inner,
             })

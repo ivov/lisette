@@ -2,6 +2,8 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::patterns::is_bare_constructor_name;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
+use diagnostics::infer;
+use diagnostics::resolve;
 use std::sync::Arc;
 use syntax::ast::{
     BindingKind, ConstructorPatternResolution, Pattern, RecordPatternResolution, Span,
@@ -162,7 +164,7 @@ impl InferCtx<'_> {
             .map(|p| p.get_type().unwrap_or_else(|| self.new_type_var()))
             .collect();
         let expected_types: Vec<Type> = params.iter().map(|param| param.ty.clone()).collect();
-        self.sink.push(diagnostics::infer::arity_mismatch(
+        self.sink.push(infer::arg_count_mismatch(
             &expected_types,
             &actual_types,
             &[],
@@ -253,25 +255,22 @@ impl InferCtx<'_> {
 
         let resolved_ty = expected_ty.resolve_in(&self.env);
         if matches!(identifier, "Some" | "None") && resolved_ty.is_value_and_bool() {
-            self.sink
-                .push(diagnostics::infer::option_pattern_on_value_and_bool(
-                    &resolved_ty,
-                    identifier,
-                    span,
-                ));
+            self.sink.push(resolve::option_pattern_on_value_and_bool(
+                &resolved_ty,
+                identifier,
+                span,
+            ));
         } else if is_bare_constructor_name(identifier, fields, kind) {
-            self.sink
-                .push(diagnostics::infer::uppercase_binding(span, identifier));
+            self.sink.push(infer::uppercase_binding(span, identifier));
         } else {
             let enum_info = self.enum_name_and_variants(expected_ty);
-            self.sink
-                .push(diagnostics::infer::enum_variant_constructor_not_found(
-                    span,
-                    enum_info.as_ref().map(|(n, v)| (n.as_str(), v.as_slice())),
-                    &resolved_ty,
-                    identifier,
-                    kind.is_match_arm(),
-                ));
+            self.sink.push(resolve::enum_variant_constructor_not_found(
+                span,
+                enum_info.as_ref().map(|(n, v)| (n.as_str(), v.as_slice())),
+                &resolved_ty,
+                identifier,
+                kind.is_match_arm(),
+            ));
         }
         self.reject_pattern(span)
     }
@@ -294,7 +293,7 @@ impl InferCtx<'_> {
         let name_span = Span::new(span.file_id, span.byte_offset, identifier.len() as u32);
         if variant.fields.is_struct() {
             let enum_info = self.enum_name_and_variants(expected_ty);
-            return Some(diagnostics::infer::enum_variant_constructor_not_found(
+            return Some(resolve::enum_variant_constructor_not_found(
                 name_span,
                 enum_info.as_ref().map(|(n, v)| (n.as_str(), v.as_slice())),
                 &resolved,
@@ -317,7 +316,7 @@ impl InferCtx<'_> {
         } else {
             format!("{identifier}({})", arguments.join(", "))
         };
-        Some(diagnostics::infer::struct_pattern_on_tuple_variant(
+        Some(infer::struct_pattern_on_tuple_variant(
             variant_name,
             &written,
             name_span,

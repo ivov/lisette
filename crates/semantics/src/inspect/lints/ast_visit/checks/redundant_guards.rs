@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{BinaryOperator, Expression, Literal, MatchArm, Pattern, Span};
 
@@ -67,14 +68,14 @@ fn check_arm(arm: &MatchArm, state: &FileVisitState) {
         return;
     };
 
-    let mut diagnostic = diagnostics::lint::redundant_guards(span, binding, literal_text);
+    let mut diagnostic = lint::redundant_guards(span, binding, literal_text);
     if let Some((_, binding_span)) = bindings.iter().find(|(name, _)| name == binding)
         && !is_bound_in_struct_pattern(&arm.pattern, binding)
     {
         let pattern_end = arm.pattern.get_span().end();
         let guard_end = guard.get_span().end();
         let guard_deletion = Span::new(span.file_id, pattern_end, guard_end - pattern_end);
-        diagnostic = diagnostic.with_fix(Fix::multi(
+        diagnostic = diagnostic.fix(Fix::multi(
             format!("Fold `{binding} == {literal_text}` into the pattern"),
             Edit::replacement(*binding_span, literal_text.to_string()),
             vec![Edit::deletion(guard_deletion)],

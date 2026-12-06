@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -38,8 +39,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         {
             continue;
         }
-        state
-            .sink
-            .push(diagnostics::lint::nested_fstring(inner_span));
+        state.sink.push(lint::nested_fstring(inner_span));
     }
 }

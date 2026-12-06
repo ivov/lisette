@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
 use syntax::types::unqualified_name;
 
@@ -24,10 +25,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     let match_keyword_span = Span::new(span.file_id, span.byte_offset, 5);
-    state.sink.push(diagnostics::lint::manual_ok_err(
-        &match_keyword_span,
-        method,
-    ));
+    state
+        .sink
+        .push(lint::manual_ok_err(&match_keyword_span, method));
 }
 
 fn arms_keep_and_discard(

@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::{Binding, Expression, Pattern, SelectArm, outermost_or_patterns};
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
@@ -45,7 +46,7 @@ fn check_select_arm(arm: &SelectArm, sink: &LocalSink) {
 fn check_as_bindings(pattern: &Pattern, sink: &LocalSink) {
     match pattern {
         Pattern::AsBinding { span, .. } => {
-            sink.push(diagnostics::infer::as_binding_in_irrefutable_context(*span));
+            sink.push(infer::as_binding_in_irrefutable_context(*span));
         }
         Pattern::Tuple { elements, .. } => {
             for elem in elements {
@@ -78,15 +79,11 @@ fn check_irrefutable_pattern(pattern: &Pattern, sink: &LocalSink) {
     }
 
     if matches!(pattern, Pattern::Literal { .. }) {
-        sink.push(diagnostics::infer::literal_pattern_in_binding(
-            pattern.get_span(),
-        ));
+        sink.push(infer::literal_in_binding(pattern.get_span()));
     }
 
     for or_pattern in outermost_or_patterns(pattern) {
-        sink.push(diagnostics::infer::or_pattern_in_irrefutable_context(
-            or_pattern.get_span(),
-        ));
+        sink.push(infer::or_pattern_in_irrefutable(or_pattern.get_span()));
     }
 }
 
@@ -96,8 +93,6 @@ fn check_bare_literal_pattern(pattern: &Pattern, sink: &LocalSink) {
         innermost = pattern;
     }
     if matches!(innermost, Pattern::Literal { .. }) {
-        sink.push(diagnostics::infer::literal_pattern_in_binding(
-            pattern.get_span(),
-        ));
+        sink.push(infer::literal_in_binding(pattern.get_span()));
     }
 }

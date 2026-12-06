@@ -1,4 +1,5 @@
 use diagnostics::LisetteDiagnostic;
+use diagnostics::infer;
 use syntax::ast::{Span, StructKind};
 use syntax::program::{Definition, DefinitionBody};
 use syntax::types::{Type, TypeKind, TypeScheme};
@@ -28,9 +29,7 @@ impl InferCtx<'_> {
         let phantom = uninferable_type_params(ty);
         if !phantom.is_empty() {
             self.sink
-                .push(diagnostics::infer::uninferable_generic_reference(
-                    name, &phantom, span,
-                ));
+                .push(infer::uninferable_generic_reference(name, &phantom, span));
         }
     }
 
@@ -48,20 +47,16 @@ impl InferCtx<'_> {
                     .iter()
                     .find(|variant| variant.fields.is_empty())
                     .map(|variant| variant.name.as_str());
-                return Some(diagnostics::infer::let_binding_enum_type(
-                    name,
-                    unit_variant,
-                    span,
-                ));
+                return Some(infer::let_binding_enum_type(name, unit_variant, span));
             }
             DefinitionBody::Enum { .. } | DefinitionBody::Interface { .. } => None,
             _ => return None,
         };
 
         Some(match kind {
-            Some(StructKind::Record) => diagnostics::infer::record_struct_value(name, span),
-            Some(StructKind::Tuple) => diagnostics::infer::native_constructor_value(name, span),
-            None => diagnostics::infer::type_used_as_value(name, span),
+            Some(StructKind::Record) => infer::record_struct_value(name, span),
+            Some(StructKind::Tuple) => infer::native_constructor_value(name, span),
+            None => infer::type_used_as_value(name, span),
         })
     }
 }

@@ -1,3 +1,4 @@
+use diagnostics::resolve;
 use std::env;
 use std::mem;
 use std::path::{Path, PathBuf};
@@ -191,7 +192,7 @@ pub fn compile(
     let mut diagnostics = analysis.take_diagnostics();
     if !emit_tests {
         for package in &analysis.unreachable_packages {
-            diagnostics.push(diagnostics::package_graph::unreachable_package(
+            diagnostics.push(resolve::unreachable_package(
                 &package.id,
                 &package.importers,
             ));

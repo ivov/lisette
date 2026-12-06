@@ -1,5 +1,6 @@
 use super::helpers::expression_text;
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::lint::{PrintfClass, PrintfOperand};
 use diagnostics::{Edit, Fix};
 use std::{iter, str};
@@ -82,7 +83,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state.sink.push(diagnostics::lint::printf_verb_mismatch(
+    state.sink.push(lint::printf_verb_mismatch(
         span,
         package_id,
         function,
@@ -124,7 +125,7 @@ fn check_non_constant_format(
         .join(", ");
     let suggestion = format!("{callee_text}({arguments})");
     let format_span = format_argument.get_span();
-    let diagnostic = diagnostics::lint::printf_non_constant_format(
+    let diagnostic = lint::printf_non_constant_format(
         &format_span,
         package_id,
         function,
@@ -135,7 +136,7 @@ fn check_non_constant_format(
     let diagnostic = if call.is_piped_call() {
         diagnostic
     } else {
-        diagnostic.with_fix(Fix::new(
+        diagnostic.fix(Fix::new(
             format!("Replace with `{suggestion}`"),
             Edit::replacement(format_span, replacement),
         ))
@@ -189,16 +190,14 @@ fn check_operand_types(
                 if accepted.contains(&class) {
                     continue;
                 }
-                state
-                    .sink
-                    .push(diagnostics::lint::printf_verb_type_mismatch(
-                        &argument.get_span(),
-                        package_id,
-                        function,
-                        *verb,
-                        accepted,
-                        kind,
-                    ));
+                state.sink.push(lint::printf_verb_type_mismatch(
+                    &argument.get_span(),
+                    package_id,
+                    function,
+                    *verb,
+                    accepted,
+                    kind,
+                ));
             }
             PrintfOperand::StarWidth | PrintfOperand::StarPrecision => {
                 let Some((kind, class)) = primitive_class(argument) else {
@@ -207,15 +206,13 @@ fn check_operand_types(
                 if class == PrintfClass::Integer {
                     continue;
                 }
-                state
-                    .sink
-                    .push(diagnostics::lint::printf_star_type_mismatch(
-                        &argument.get_span(),
-                        package_id,
-                        function,
-                        matches!(operand, PrintfOperand::StarPrecision),
-                        kind,
-                    ));
+                state.sink.push(lint::printf_star_type_mismatch(
+                    &argument.get_span(),
+                    package_id,
+                    function,
+                    matches!(operand, PrintfOperand::StarPrecision),
+                    kind,
+                ));
             }
         }
     }

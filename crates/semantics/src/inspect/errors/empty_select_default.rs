@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::{Expression, SelectArm};
 
 pub(crate) fn run(items: &[Expression], sink: &LocalSink) {
@@ -21,7 +22,7 @@ fn check_selects_in_loops(expression: &Expression, loop_context: LoopContext, si
             if let SelectArm::WildCard { body, .. } = arm
                 && is_empty_body(body)
             {
-                sink.push(diagnostics::infer::empty_select_default(&body.get_span()));
+                sink.push(infer::empty_select_default(&body.get_span()));
                 break;
             }
         }

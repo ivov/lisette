@@ -1,3 +1,4 @@
+mod diagnostics_layers;
 mod emit_layers;
 mod package_namespace;
 mod semantics_layers;

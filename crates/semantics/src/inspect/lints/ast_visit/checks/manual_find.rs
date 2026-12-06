@@ -6,6 +6,7 @@ use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
 use crate::model::store::Store;
 use diagnostics::Fix;
+use diagnostics::lint;
 use std::slice;
 use syntax::ast::{Expression, Span};
 use syntax::program::{CallOperation, NativeTypeKind};
@@ -38,13 +39,13 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let mut diagnostic = diagnostics::lint::manual_find(span, receiver_text, predicate_text);
+    let mut diagnostic = lint::manual_find(span, receiver_text, predicate_text);
     if reads_as_method_call(receiver, slice::from_ref(predicate)) {
         let replacement = format!(
             "{}.find({predicate_text})",
             as_tight_operand(receiver_text, receiver)
         );
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

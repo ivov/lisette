@@ -1,6 +1,7 @@
 use crate::input::loader;
 use crate::task::*;
 use crate::types::promotion::{self, MethodSelection};
+use diagnostics::resolve;
 use std::iter;
 use syntax::program::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, go_import_default_name, is_go_import};
 use syntax::types::{TypeKind, TypeScheme};
@@ -100,7 +101,7 @@ impl TaskState {
         let (prefix, member) = name.split_once('.')?;
         let package_id = self.imports.package_id(prefix)?;
         let reason = store.unsupported_go_symbol(package_id, member)?;
-        Some(diagnostics::infer::unsupported_go_symbol(
+        Some(resolve::unsupported_go_symbol(
             member,
             go_import_default_name(package_id),
             reason,
@@ -485,7 +486,7 @@ impl TaskState {
 
         for import in imports {
             if seen_paths.contains(import.name.as_str()) {
-                self.sink.push(diagnostics::infer::duplicate_import_path(
+                self.sink.push(resolve::duplicate_import(
                     loader::import_display_name(&import.name),
                     import.name_span,
                 ));
@@ -513,7 +514,7 @@ impl TaskState {
 
             if reserved {
                 self.sink
-                    .push(diagnostics::infer::reserved_import_alias(&effective, span));
+                    .push(resolve::reserved_import_alias(&effective, span));
                 self.imports
                     .prefixed
                     .insert(effective, PrefixedImport::Failed);
@@ -523,7 +524,7 @@ impl TaskState {
             if let Some(existing_path) = seen_aliases.get(&effective)
                 && existing_path != &import.name
             {
-                self.sink.push(diagnostics::infer::import_conflict(
+                self.sink.push(resolve::import_conflict(
                     &effective,
                     loader::import_display_name(existing_path),
                     loader::import_display_name(&import.name),

@@ -32,8 +32,6 @@ impl Edit {
     }
 }
 
-/// An applicable fix for one diagnostic, carrying one or more edits that are
-/// applied together as a unit.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Fix {
@@ -110,10 +108,6 @@ pub struct FixApplicationOutcome {
     pub applied: usize,
 }
 
-/// Apply `fixes` to `source`, each fix atomically. A fix applies only when all of
-/// its edits are mutually non-overlapping and clear of every already-applied edit
-/// (boundary adjacency counts as overlap), else the whole fix is skipped and stays
-/// reported on the next run.
 pub fn apply_fixes(source: &str, mut fixes: Vec<&Fix>) -> FixApplicationOutcome {
     fixes.sort_by_key(|fix| fix.earliest_offset());
 
@@ -121,8 +115,6 @@ pub fn apply_fixes(source: &str, mut fixes: Vec<&Fix>) -> FixApplicationOutcome 
     let mut applied = 0;
 
     for fix in fixes {
-        // A fix's own edits are authored together, so adjacent ones concatenate.
-        // Only edits that share a byte genuinely conflict.
         let internally_clear = fix.edits().enumerate().all(|(i, a)| {
             fix.edits()
                 .skip(i + 1)

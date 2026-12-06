@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·      ╰── expected orderable, found `T`
  4 │ }
    ╰────
-  help: Add the bound where `T` is declared: `<T: Ordered>`. `T` is an unconstrained type parameter · code: [infer.type_mismatch]
+  help: Add the bound where `T` is declared: `<T: Ordered>`. `T` is an unconstrained type parameter · code: [infer.param_needs_ordered_bound]

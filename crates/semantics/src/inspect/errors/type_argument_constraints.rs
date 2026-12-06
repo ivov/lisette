@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use std::ptr;
 
 use diagnostics::LocalSink;
@@ -104,7 +105,7 @@ fn check_reference(
             .as_dotted_path()
             .unwrap_or_else(|| unqualified_name(name).to_string());
         if call_span.is_none() && argument.clone().has_unbound_variables() {
-            sink.push(diagnostics::infer::cannot_infer_bounded_function_reference(
+            sink.push(infer::cannot_infer_bounded_function_reference(
                 &callee_path,
                 &constraint.parameter,
                 &constraint.display_terms(),
@@ -115,7 +116,7 @@ fn check_reference(
         if satisfies(store, argument, constraint, enclosing_generics) {
             continue;
         }
-        sink.push(diagnostics::infer::type_outside_constraint(
+        sink.push(infer::type_outside_constraint(
             &argument.without_permissions().to_string(),
             argument.is_type_parameter(),
             &constraint.parameter,

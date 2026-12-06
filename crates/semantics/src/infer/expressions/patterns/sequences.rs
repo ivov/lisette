@@ -1,6 +1,7 @@
 use crate::infer::core::context::InferCtx;
 use crate::model::facts::BindingOrigin;
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use syntax::ast::{BindingKind, Pattern, RestPattern, SequencePatternResolution};
 use syntax::types::{CompoundKind, Type, TypeKind};
 
@@ -30,13 +31,12 @@ impl InferCtx<'_> {
             prefix_count == length
         };
         if !arity_ok {
-            self.sink
-                .push(diagnostics::infer::array_pattern_length_mismatch(
-                    length,
-                    inferred_prefix.len(),
-                    rest.is_present(),
-                    span,
-                ));
+            self.sink.push(infer::array_pattern_length_mismatch(
+                length,
+                inferred_prefix.len(),
+                rest.is_present(),
+                span,
+            ));
         }
 
         let remaining = length.saturating_sub(inferred_prefix.len() as u64);

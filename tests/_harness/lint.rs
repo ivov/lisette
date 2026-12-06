@@ -60,7 +60,7 @@ pub fn apply_infer_fixes(source: &str) -> String {
     let fixes: Vec<&Fix> = result
         .errors
         .iter()
-        .filter_map(LisetteDiagnostic::fix)
+        .filter_map(LisetteDiagnostic::suggested_fix)
         .collect();
     assert!(!fixes.is_empty(), "expected at least one fix");
     apply_fixes(source, fixes).source
@@ -68,7 +68,10 @@ pub fn apply_infer_fixes(source: &str) -> String {
 
 pub fn apply_lint_fixes(source: &str) -> String {
     let lints = lint(source);
-    let fixes: Vec<&Fix> = lints.iter().filter_map(LisetteDiagnostic::fix).collect();
+    let fixes: Vec<&Fix> = lints
+        .iter()
+        .filter_map(LisetteDiagnostic::suggested_fix)
+        .collect();
     let fixed = apply_fixes(source, fixes).source;
 
     let reparsed = syntax::build_ast(&fixed, TEST_FILE_ID);

@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use std::iter::once;
 
 use crate::inspect::walk::FileVisitState;
@@ -55,7 +56,7 @@ fn check_eager_calls(expression: &Expression, state: &FileVisitState) {
         && *operation != CallOperation::Unavailable
         && !constructs_value(callee, operation, state.store)
     {
-        state.sink.push(diagnostics::lint::task_argument_call(span));
+        state.sink.push(lint::task_argument_call(span));
         return;
     }
     for child in expression.children() {

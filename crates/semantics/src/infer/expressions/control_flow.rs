@@ -2,6 +2,7 @@ use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::infer::expressions::call_effects::CallKind;
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use syntax::ast::{Expression, Span};
 use syntax::types::{SimpleKind, Type};
 
@@ -41,9 +42,7 @@ impl InferCtx<'_> {
     ) -> Expression {
         if is_subexpression {
             self.sink
-                .push(diagnostics::infer::control_flow_in_expression(
-                    "return", span,
-                ));
+                .push(infer::control_flow_in_expression("return", span));
         }
         self.check_return_in_block(span);
         self.check_jump_in_expression(&expression);
@@ -58,11 +57,10 @@ impl InferCtx<'_> {
             _ => return,
         };
 
-        self.sink
-            .push(diagnostics::infer::control_flow_in_expression(
-                keyword,
-                expression.get_span(),
-            ));
+        self.sink.push(infer::control_flow_in_expression(
+            keyword,
+            expression.get_span(),
+        ));
     }
 
     fn infer_return(&mut self, expression: Box<Expression>, span: Span) -> Expression {
@@ -95,12 +93,11 @@ impl InferCtx<'_> {
         position: Position<'_>,
     ) -> Expression {
         if self.is_value_context() {
-            self.sink
-                .push(diagnostics::infer::defer_in_expression_position(span));
+            self.sink.push(infer::defer_in_expression_position(span));
         }
 
         if self.is_inside_loop() {
-            self.sink.push(diagnostics::infer::defer_in_loop(span));
+            self.sink.push(infer::defer_in_loop(span));
         }
 
         self.check_defer_in_fallible_block(span);
@@ -132,8 +129,7 @@ impl InferCtx<'_> {
         self.check_deferred_never(&new_expression);
 
         if let Some(propagate_span) = Self::find_propagate(&new_expression) {
-            self.sink
-                .push(diagnostics::infer::propagate_in_defer(propagate_span));
+            self.sink.push(infer::propagate_in_defer(propagate_span));
         }
 
         self.check_deferred_lock(&new_expression);
@@ -155,12 +151,10 @@ impl InferCtx<'_> {
     ) -> Expression {
         let new_expression = self.infer_condition(*expression);
         if let Some(propagate_span) = Self::find_propagate(&new_expression) {
-            self.sink
-                .push(diagnostics::infer::propagate_in_assert(propagate_span));
+            self.sink.push(infer::propagate_in_assert(propagate_span));
         }
         if !self.scopes.has_test_context() {
-            self.sink
-                .push(diagnostics::infer::assert_without_test_context(span));
+            self.sink.push(infer::assert_without_test_context(span));
         }
         if let Position::Value(expected_ty) = position {
             self.unify(expected_ty, &Type::unit(), &span);
@@ -192,8 +186,7 @@ impl InferCtx<'_> {
         } = expression.unwrap_parens()
             && self.classify_call(callee) == CallKind::Zero
         {
-            self.sink
-                .push(diagnostics::infer::zero_has_no_effect(keyword, span));
+            self.sink.push(infer::zero_has_no_effect(keyword, span));
         }
     }
 
@@ -204,8 +197,7 @@ impl InferCtx<'_> {
         position: Position<'_>,
     ) -> Expression {
         if self.is_value_context() {
-            self.sink
-                .push(diagnostics::infer::task_in_expression_position(span));
+            self.sink.push(infer::task_in_expression_position(span));
         }
 
         if let Position::Value(expected_ty) = position {

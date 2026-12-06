@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·          ╰── not one of the hints `lis add` emits
  3 │ pub fn Sum(data: Slice<byte>) -> Slice<byte>
    ╰────
-  help: Regenerate this typedef by re-running `lis add`. The hint in this attribute is not recognized · code: [attribute.unknown]
+  help: Regenerate this typedef by re-running `lis add`. The hint in this attribute is not recognized · code: [attribute.unknown_go_hint]

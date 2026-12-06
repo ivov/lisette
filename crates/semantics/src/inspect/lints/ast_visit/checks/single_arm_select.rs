@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Expression, SelectArm, Span};
 
 use super::helpers::expression_text;
@@ -24,8 +25,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     let select_keyword_span = Span::new(span.file_id, span.byte_offset, 6);
-    state.sink.push(diagnostics::lint::single_arm_select(
-        &select_keyword_span,
-        receive_text,
-    ));
+    state
+        .sink
+        .push(lint::single_arm_select(&select_keyword_span, receive_text));
 }

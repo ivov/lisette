@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::SimpleKind;
 
@@ -39,7 +40,5 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state
-        .sink
-        .push(diagnostics::lint::equal_operands(span, note));
+    state.sink.push(lint::equal_operands(span, note));
 }

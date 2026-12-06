@@ -1,5 +1,6 @@
 use super::helpers::{is_empty_block, mentions_identifier, replacement_drops_comment};
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Pattern, Span};
 
@@ -45,7 +46,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         };
 
         let else_span = Span::new(consequence_span.file_id, else_offset, 4);
-        let mut diagnostic = diagnostics::lint::redundant_else(&else_span);
+        let mut diagnostic = lint::redundant_else(&else_span);
         if let Some(fix) = denest_fix(
             state.source(),
             if_span,
@@ -53,7 +54,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             alternative,
             &items[index + 1..],
         ) {
-            diagnostic = diagnostic.with_fix(fix);
+            diagnostic = diagnostic.fix(fix);
         }
         state.sink.push(diagnostic);
     }

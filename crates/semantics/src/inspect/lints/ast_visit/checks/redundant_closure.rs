@@ -1,6 +1,7 @@
 use crate::model::store::Store;
 use crate::types::relate::identical;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{Expression, IdentifierResolution, Pattern};
 use syntax::program::{CallOperation, DotAccessResolution};
 use syntax::types::{Type, TypeKind};
@@ -72,9 +73,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let mut diagnostic = diagnostics::lint::redundant_closure(span, &callee_name);
+    let mut diagnostic = lint::redundant_closure(span, &callee_name);
     if !lambda_is_annotated(expression) {
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, callee_name));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, callee_name));
     }
     state.sink.push(diagnostic);
 }

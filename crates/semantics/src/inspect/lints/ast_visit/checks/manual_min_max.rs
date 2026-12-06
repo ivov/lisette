@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::SimpleKind;
 
@@ -71,9 +72,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     } else {
         ("max", "larger")
     };
-    state
-        .sink
-        .push(diagnostics::lint::manual_min_max(span, name, extreme));
+    state.sink.push(lint::manual_min_max(span, name, extreme));
 }
 
 fn is_integer_or_string(state: &FileVisitState, operand: &Expression) -> bool {

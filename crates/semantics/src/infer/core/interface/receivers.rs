@@ -1,5 +1,6 @@
 use crate::infer::core::context::InferCtx;
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use diagnostics::infer::InterfaceViolation;
 use syntax::ast::Span;
 use syntax::go_names;
@@ -23,7 +24,7 @@ impl InferCtx<'_> {
         ty: &Type,
         interface_ty: &Type,
         span: &Span,
-        parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
+        parameter_hint: Option<infer::BoundParameterHint<'_>>,
     ) -> Result<(), Vec<InterfaceViolation>> {
         let value_is_ref = ty.is_ref();
         if value_is_ref && ty.is_writable() {
@@ -55,14 +56,14 @@ impl InferCtx<'_> {
                 .into_iter()
                 .map(|(impl_name, _)| impl_name)
                 .collect::<Vec<_>>();
-            diagnostics::infer::interface_needs_writable_receiver(
+            infer::interface_needs_writable_receiver(
                 unqualified_name(interface_qualified_id),
                 &pointee_name,
                 &names,
                 *span,
             )
         } else {
-            diagnostics::infer::pointer_receiver_interface_mismatch(
+            infer::pointer_receiver_interface_mismatch(
                 unqualified_name(interface_qualified_id),
                 &type_name,
                 &ptr_methods,

@@ -1,4 +1,5 @@
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use syntax::ast::{Expression, Span};
 use syntax::types::{CompoundKind, RangeKind, SimpleKind, Type, TypeKind};
 
@@ -64,9 +65,7 @@ impl InferCtx<'_> {
             return true;
         }
         self.sink
-            .push(diagnostics::infer::slice_index_type_mismatch(
-                index_ty, span,
-            ));
+            .push(infer::slice_index_type_mismatch(index_ty, span));
         false
     }
 
@@ -111,9 +110,9 @@ impl InferCtx<'_> {
         }
 
         let Some(collection_kind) = CollectionKind::of(&unaliased_collection_ty) else {
-            let reported = self.sink.report(diagnostics::infer::type_must_be_known(
-                operands.collection.get_span(),
-            ));
+            let reported = self
+                .sink
+                .report(infer::type_must_be_known(operands.collection.get_span()));
             return self.build_indexed_access(operands, Type::error(reported));
         };
 
@@ -122,7 +121,7 @@ impl InferCtx<'_> {
                 let receiver = operands.collection.root_identifier().unwrap_or("s");
                 let reported = self
                     .sink
-                    .report(diagnostics::infer::string_not_sliceable(span, receiver));
+                    .report(infer::string_not_sliceable(span, receiver));
                 return self.build_indexed_access(operands, Type::error(reported));
             }
             (Some(peeled), CollectionKind::Slice) => {
@@ -231,14 +230,14 @@ impl InferCtx<'_> {
             }
             CollectionKind::String => {
                 let receiver = operands.collection.root_identifier().unwrap_or("s");
-                let reported = self.sink.report(diagnostics::infer::string_not_indexable(
+                let reported = self.sink.report(infer::string_not_indexable(
                     operands.collection.get_span(),
                     receiver,
                 ));
                 return self.build_indexed_access(operands, Type::error(reported));
             }
             CollectionKind::NotIndexable => {
-                let reported = self.sink.report(diagnostics::infer::not_indexable(
+                let reported = self.sink.report(infer::not_indexable(
                     collection_ty,
                     operands.collection.get_span(),
                 ));
@@ -274,7 +273,7 @@ impl InferCtx<'_> {
         let type_name = resolved_collection_ty
             .display_name()
             .map(|name| name.to_string());
-        let reported = self.sink.report(diagnostics::infer::colon_in_subscript(
+        let reported = self.sink.report(diagnostics::parse::colon_in_subscript(
             span,
             receiver,
             type_name.as_deref(),
@@ -313,9 +312,9 @@ impl InferCtx<'_> {
         }
 
         let Some(collection_kind) = CollectionKind::of(&resolved_collection_ty) else {
-            let reported = self.sink.report(diagnostics::infer::type_must_be_known(
-                collection_expression.get_span(),
-            ));
+            let reported = self
+                .sink
+                .report(infer::type_must_be_known(collection_expression.get_span()));
             return self.reject_slice_range_access(
                 collection_expression,
                 range,
@@ -327,9 +326,9 @@ impl InferCtx<'_> {
         if collection_kind != CollectionKind::Slice {
             let diagnostic = if collection_kind == CollectionKind::String {
                 let receiver = collection_expression.root_identifier().unwrap_or("s");
-                diagnostics::infer::string_not_sliceable(span, receiver)
+                infer::string_not_sliceable(span, receiver)
             } else {
-                diagnostics::infer::only_slices_indexable_by_range(
+                infer::range_index_not_slice(
                     &resolved_collection_ty,
                     collection_expression.get_span(),
                 )

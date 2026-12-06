@@ -1,4 +1,7 @@
-use diagnostics::{Lint, LisetteDiagnostic, UnusedExpressionKind};
+use diagnostics::infer;
+use diagnostics::lint;
+use diagnostics::lint::UnusedExpressionKind;
+use diagnostics::{Lint, LisetteDiagnostic};
 use syntax::ast::{Expression, SelectArm, Span, UnaryOperator};
 use syntax::program::{CallOperation, NativeTypeKind};
 use syntax::types::Type;
@@ -136,7 +139,7 @@ fn check_unused_leaf(
         } else {
             UnusedExpressionKind::Lambda
         };
-        diagnostics.push(diagnostics::lint::unused_expression(&span, kind));
+        diagnostics.push(lint::unused_expression(&span, kind));
         return;
     }
     let is_literal = is_literal_or_negated_literal(leaf);
@@ -147,7 +150,7 @@ fn check_unused_leaf(
     }
     if let Some(kind) = variable_slice_growth_kind(leaf, lookup.selections) {
         if !allowed_lints.iter().any(|s| s == Lint::unused_value.name()) {
-            diagnostics.push(diagnostics::lint::unused_expression(&span, kind));
+            diagnostics.push(lint::unused_expression(&span, kind));
         }
         return;
     }
@@ -219,7 +222,7 @@ fn check_discarded_tail(
         return;
     }
 
-    diagnostics.push(diagnostics::infer::mismatched_tail_value(
+    diagnostics.push(infer::mismatched_return_value(
         &item.get_span(),
         &reported_ty.to_string(),
         &expected.expected_span,
@@ -256,7 +259,7 @@ fn check_unused_value(
     if let Some(kind) = kind
         && !allowed_lints.iter().any(|s| s == kind.lint().name())
     {
-        diagnostics.push(diagnostics::lint::unused_expression(&span, kind));
+        diagnostics.push(lint::unused_expression(&span, kind));
     }
 }
 

@@ -1,5 +1,6 @@
 use crate::inspect::comparison::{MinMaxOp, prelude_min_max, signed_integer_literal};
 use crate::inspect::walk::{ClaimKind, FileVisitState};
+use diagnostics::infer;
 use syntax::ast::Expression;
 use syntax::types::SimpleKind;
 
@@ -53,9 +54,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
     }
 
     state.claim(ClaimKind::MinMax, nested.get_span());
-    state
-        .sink
-        .push(diagnostics::infer::min_max(&span, outer_constant));
+    state.sink.push(infer::min_max(&span, outer_constant));
 }
 
 fn in_range_literal(expression: &Expression, kind: SimpleKind) -> Option<i128> {

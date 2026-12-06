@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Expression, Literal, Span};
 
 const MATCH_FUNCTIONS: &[&str] = &["Match", "MatchString", "MatchReader"];
@@ -34,7 +35,7 @@ fn check_per_iteration_code(expression: &Expression, state: &FileVisitState) {
         Expression::For { iterable, .. } => check_per_iteration_code(iterable, state),
         _ => {
             if let Some(span) = recompiled_pattern_span(expression) {
-                state.sink.push(diagnostics::lint::regexp_in_loop(span));
+                state.sink.push(lint::regexp_in_loop(span));
             }
             expression.for_each_child(|child| {
                 check_per_iteration_code(child, state);

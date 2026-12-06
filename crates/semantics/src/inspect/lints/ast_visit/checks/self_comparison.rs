@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::is_float_operand;
@@ -41,8 +42,5 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     let always_true = matches!(operator, Equal | LessThanOrEqual | GreaterThanOrEqual);
-    state.sink.push(diagnostics::lint::tautological_comparison(
-        span,
-        always_true,
-    ));
+    state.sink.push(lint::self_comparison(span, always_true));
 }

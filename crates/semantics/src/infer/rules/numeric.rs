@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use syntax::ast::{Expression, Literal, Span};
 use syntax::constant::{self, ConstantError, Value};
 use syntax::types::{SimpleKind, Type};
@@ -20,10 +21,8 @@ impl InferCtx<'_> {
             return;
         };
         if constant::represent(value, SimpleKind::Float32, span).is_err() {
-            self.sink.push(diagnostics::infer::float_literal_overflow(
-                kind.leaf_name(),
-                span,
-            ));
+            self.sink
+                .push(infer::float_literal_overflow(kind.leaf_name(), span));
         }
     }
 
@@ -49,10 +48,8 @@ impl InferCtx<'_> {
             return;
         }
         let diagnostic = match kind.integer_range() {
-            Some((min, max)) => {
-                diagnostics::infer::integer_literal_overflow(kind.sized_name(), min, max, span)
-            }
-            None => diagnostics::infer::float_literal_overflow(kind.leaf_name(), span),
+            Some((min, max)) => infer::integer_literal_overflow(kind.sized_name(), min, max, span),
+            None => infer::float_literal_overflow(kind.leaf_name(), span),
         };
 
         self.sink.push(diagnostic);
@@ -87,7 +84,7 @@ impl InferCtx<'_> {
                     .display_name()
                     .map_or_else(|| kind.leaf_name().to_string(), |name| name.to_string());
                 self.sink
-                    .push(diagnostics::infer::cannot_negate_unsigned(&type_name, span));
+                    .push(infer::cannot_negate_unsigned(&type_name, span));
             }
             return;
         }
@@ -97,7 +94,7 @@ impl InferCtx<'_> {
         };
         let value = Value::from_i128(-i128::from(magnitude));
         if constant::represent(value, kind, span).is_err() {
-            self.sink.push(diagnostics::infer::integer_literal_overflow(
+            self.sink.push(infer::integer_literal_overflow(
                 kind.sized_name(),
                 min,
                 max,

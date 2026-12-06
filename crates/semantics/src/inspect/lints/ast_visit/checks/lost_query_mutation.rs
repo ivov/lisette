@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 use crate::inspect::walk::FileVisitState;
@@ -53,7 +54,5 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state
-        .sink
-        .push(diagnostics::lint::lost_query_mutation(span, member));
+    state.sink.push(lint::lost_query_mutation(span, member));
 }

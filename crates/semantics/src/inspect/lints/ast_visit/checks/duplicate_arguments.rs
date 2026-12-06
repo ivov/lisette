@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 use super::helpers::{expressions_equivalent, is_repeatable};
@@ -55,7 +56,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         if !expressions_equivalent(first_arg, second_arg) {
             return;
         }
-        state.sink.push(diagnostics::lint::duplicate_arguments(
+        state.sink.push(lint::duplicate_arguments(
             span,
             target_package,
             target_function,

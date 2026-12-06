@@ -1,4 +1,5 @@
 use crate::infer::core::aliasing;
+use diagnostics::infer;
 use diagnostics::infer::{ReadOnlyComponent, ReadOnlyComponentKind, WriteContext};
 use syntax::ast::{
     BindingId, Expression, Literal, Span, StructFieldDefinition, UnaryOperator, tuple_field_name,
@@ -465,10 +466,7 @@ impl InferCtx<'_> {
         Some((binding_id, self.place_key(owner)?))
     }
 
-    fn element_write_declaration(
-        &self,
-        target: &Expression,
-    ) -> Option<diagnostics::infer::ElementDeclaration> {
+    fn element_write_declaration(&self, target: &Expression) -> Option<infer::ElementDeclaration> {
         let Expression::IndexedAccess {
             expression: element_base,
             ..
@@ -527,7 +525,7 @@ impl InferCtx<'_> {
         } else {
             field.name.to_string()
         };
-        Some(diagnostics::infer::ElementDeclaration {
+        Some(infer::ElementDeclaration {
             place: element_place(&name, container, element_base.unwrap_parens()),
             name,
             replacement_type: replacement.to_string(),
@@ -616,18 +614,16 @@ impl InferCtx<'_> {
                 .is_some_and(|inference| inference.was_demoted)
         }) {
             if self.reported_immutable.insert(id) {
-                self.sink.push(diagnostics::infer::loop_binding_read_only(
-                    &root.expect("rooted"),
-                    span,
-                ));
+                self.sink
+                    .push(infer::loop_binding_read_only(&root.expect("rooted"), span));
             }
         } else if self.mark_read_only_write_reported(target) {
             let context = self.write_context(target);
             let (root_type, required_type) = self.root_write_types(target, governing);
-            self.sink.push(diagnostics::infer::write_through_read_only(
+            self.sink.push(infer::write_through_read_only(
                 &aliasing::render_place(target),
                 &self.write_base_place(target),
-                diagnostics::infer::WriteTypes {
+                infer::WriteTypes {
                     governing: &governing.to_string(),
                     root: &root_type,
                     required: &required_type,

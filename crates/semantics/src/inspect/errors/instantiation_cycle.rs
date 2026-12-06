@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use std::ptr;
 
 use crate::model::store::Store;
@@ -649,7 +650,7 @@ impl<'a> Graph<'a> {
                 Site::Call {
                     function,
                     parameter,
-                } => diagnostics::infer::growing_call_type_argument(
+                } => infer::growing_call_type_argument(
                     parameter,
                     &edge.argument,
                     function,
@@ -661,7 +662,7 @@ impl<'a> Graph<'a> {
                     } else {
                         edge.argument.clone()
                     };
-                    diagnostics::infer::growing_declaration_type_argument(
+                    infer::growing_declaration_type_argument(
                         &edge.parameter,
                         &argument,
                         owner,

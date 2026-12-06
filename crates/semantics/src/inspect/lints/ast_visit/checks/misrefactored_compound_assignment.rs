@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{
@@ -55,14 +56,12 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    state
-        .sink
-        .push(diagnostics::lint::misrefactored_compound_assignment(
-            span,
-            target_text,
-            compound_operator_text,
-            other_text,
-        ));
+    state.sink.push(lint::misrefactored_compound_assignment(
+        span,
+        target_text,
+        compound_operator_text,
+        other_text,
+    ));
 }
 
 fn is_idempotent(operator: BinaryOperator) -> bool {

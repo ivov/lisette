@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use syntax::ast::{BindingId, Expression, IdentifierResolution, UnaryOperator};
 use syntax::collections::DenseMap;
 
@@ -13,9 +14,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     {
         state
             .sink
-            .push(diagnostics::infer::unchanging_loop_condition(
-                &condition.get_span(),
-            ));
+            .push(infer::unchanging_loop_condition(&condition.get_span()));
     }
 }
 

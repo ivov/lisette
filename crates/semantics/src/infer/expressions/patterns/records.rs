@@ -1,5 +1,7 @@
 use crate::infer::core::context::InferCtx;
 use crate::task::EnvResolve;
+use diagnostics::infer;
+use diagnostics::resolve;
 use syntax::EcoString;
 use syntax::ast::{
     BindingKind, Pattern, RecordPatternResolution, Span, StructFieldDefinition, StructFieldPattern,
@@ -64,7 +66,7 @@ impl<'a> InferCtx<'a> {
         } else {
             let diagnostic = self
                 .struct_pattern_on_variant_diagnostic(identifier, fields, expected_ty, span, kind)
-                .unwrap_or_else(|| diagnostics::infer::struct_not_found(identifier, span));
+                .unwrap_or_else(|| resolve::struct_not_found(identifier, span));
             self.sink.report(diagnostic)
         };
 
@@ -98,7 +100,7 @@ impl<'a> InferCtx<'a> {
             .iter()
             .map(|field| {
                 let ty = field_type(self, field).unwrap_or_else(|| {
-                    Type::error(self.sink.report(diagnostics::infer::member_not_found(
+                    Type::error(self.sink.report(infer::member_not_found(
                         owner_ty,
                         &field.name,
                         *span,
@@ -132,7 +134,7 @@ impl<'a> InferCtx<'a> {
                 .collect();
             if !missing.is_empty() {
                 self.sink
-                    .push(diagnostics::infer::pattern_missing_fields(&missing, *span));
+                    .push(infer::pattern_missing_fields(&missing, *span));
             }
         }
         inferred
@@ -147,7 +149,7 @@ impl<'a> InferCtx<'a> {
         if let Some(struct_package) = self.other_package(qualified_name)
             && !definition.visibility.is_public()
         {
-            self.sink.push(diagnostics::infer::private_field_access(
+            self.sink.push(resolve::private_field_access(
                 &field.name,
                 qualified_name,
                 struct_package,

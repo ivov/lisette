@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{expression_text, is_zero_literal, method_call};
@@ -40,8 +41,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let replacement = format!("{prefix}{namespace_text}.Equal({left_text}, {right_text})");
 
     state.sink.push(
-        diagnostics::lint::manual_bytes_equal(span, negated, namespace_text, left_text, right_text)
-            .with_fix(Fix::replace_with(*span, replacement)),
+        lint::manual_bytes_equal(span, negated, namespace_text, left_text, right_text)
+            .fix(Fix::replace_with(*span, replacement)),
     );
 }
 

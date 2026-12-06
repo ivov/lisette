@@ -1,3 +1,4 @@
+use diagnostics::resolve;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::program::{
     CheckedBodies, GoMethodPolicy, PatternPositions, is_go_import, strip_go_prefix,
@@ -84,9 +85,7 @@ pub(super) fn infer_test_file(
         {
             state
                 .sink
-                .push(diagnostics::package_graph::undeclared_go_import(
-                    go_pkg, *name_span,
-                ));
+                .push(resolve::undeclared_go_import(go_pkg, *name_span));
         }
     }
 

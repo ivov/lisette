@@ -3,6 +3,7 @@ use crate::declare::{
 };
 use crate::model::store::Store;
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use rustc_hash::FxHashMap;
 use syntax::ast::{EnumFieldDefinition, EnumVariant, Expression, Generic, Span, VariantFields};
 use syntax::go_names;
@@ -222,7 +223,7 @@ impl Declarer<'_> {
                 } else {
                     format!("{}.{}", name, variant.name)
                 };
-                self.sink.push(diagnostics::infer::enum_field_type_conflict(
+                self.sink.push(infer::enum_field_type_conflict(
                     &loc_a,
                     &ty_a_resolved.to_string(),
                     &loc_b,

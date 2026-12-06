@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use std::mem;
 
 use ecow::EcoString;
@@ -107,7 +108,7 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
                         | GenericBoundOrigin::Written {
                             name,
                             has_equals_method: true,
-                        } => Some(diagnostics::infer::EquatableFieldHint {
+                        } => Some(infer::EquatableFieldHint {
                             type_name: name.as_str(),
                             param_name: obligation.param_name.as_str(),
                         }),
@@ -154,18 +155,9 @@ fn check_parameter_bound(
         let required_name = bound_display_name(required);
         state.sink.push(match &obligation.origin {
             GenericBoundOrigin::Written { name, .. } => {
-                diagnostics::infer::missing_transitive_bound(
-                    parameter,
-                    &required_name,
-                    name,
-                    obligation.span,
-                )
+                infer::missing_transitive_bound(parameter, &required_name, name, obligation.span)
             }
-            _ => diagnostics::infer::missing_bound_on_param(
-                parameter,
-                &required_name,
-                obligation.span,
-            ),
+            _ => infer::missing_bound_on_param(parameter, &required_name, obligation.span),
         });
     }
 }

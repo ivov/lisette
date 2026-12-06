@@ -1,24 +1,12 @@
-use std::borrow::Borrow;
-
-use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::inspect::walk::walk_ast;
-use diagnostics::LisetteDiagnostic;
+use diagnostics::{Lint, LisetteDiagnostic};
 use syntax::ast::{AttributeArg, Expression, Span};
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct LintName(EcoString);
-
-impl Borrow<str> for LintName {
-    fn borrow(&self) -> &str {
-        &self.0
-    }
-}
 
 struct Allow {
     span: Span,
-    lints: FxHashSet<LintName>,
+    lints: FxHashSet<Lint>,
 }
 
 #[derive(Default)]
@@ -65,13 +53,13 @@ fn collect_allows(
             if !include(expression) {
                 return;
             }
-            let lint_names = allowed_lint_names(expression);
-            if !lint_names.is_empty() {
+            let lints = allowed_lints(expression);
+            if !lints.is_empty() {
                 let span = expression.get_span();
-                out.by_file.entry(span.file_id).or_default().push(Allow {
-                    span,
-                    lints: lint_names,
-                });
+                out.by_file
+                    .entry(span.file_id)
+                    .or_default()
+                    .push(Allow { span, lints });
             }
         },
         &mut |_, _| {},
@@ -79,7 +67,7 @@ fn collect_allows(
     out
 }
 
-fn allowed_lint_names(expression: &Expression) -> FxHashSet<LintName> {
+fn allowed_lints(expression: &Expression) -> FxHashSet<Lint> {
     let attributes = match expression {
         Expression::Function { attributes, .. }
         | Expression::Struct { attributes, .. }
@@ -93,7 +81,7 @@ fn allowed_lint_names(expression: &Expression) -> FxHashSet<LintName> {
         .filter(|attribute| attribute.name == "allow")
         .flat_map(|attribute| {
             attribute.args.iter().filter_map(|arg| match arg {
-                AttributeArg::Flag(name) => Some(LintName(name.as_str().into())),
+                AttributeArg::Flag(name) => Lint::from_name(name),
                 _ => None,
             })
         })
@@ -131,10 +119,10 @@ fn is_allowed(
     allows: &AllowIndex,
     allowed_lints: AllowedLints,
 ) -> bool {
-    let Some(lint_name) = diagnostic.lint_name() else {
+    let Some(lint) = diagnostic.reported_lint() else {
         return false;
     };
-    if allowed_lints == AllowedLints::UnusedItemsOnly && !is_suppressible_unused_lint(lint_name) {
+    if allowed_lints == AllowedLints::UnusedItemsOnly && !is_suppressible_unused_lint(lint) {
         return false;
     }
     let Some(point) = diagnostic.location_offset() else {
@@ -148,14 +136,17 @@ fn is_allowed(
         file_allows.iter().any(|allow| {
             allow.span.byte_offset <= point
                 && point < allow.span.end()
-                && allow.lints.contains(lint_name)
+                && allow.lints.contains(&lint)
         })
     })
 }
 
-fn is_suppressible_unused_lint(lint_name: &str) -> bool {
+fn is_suppressible_unused_lint(lint: Lint) -> bool {
     matches!(
-        lint_name,
-        "unused_function" | "unused_type" | "unused_struct_field" | "unused_enum_variant"
+        lint,
+        Lint::unused_function
+            | Lint::unused_type
+            | Lint::unused_struct_field
+            | Lint::unused_enum_variant
     )
 }

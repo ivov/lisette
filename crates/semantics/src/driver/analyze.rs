@@ -1,10 +1,11 @@
+use diagnostics::infer;
 use std::sync::Arc;
 use syntax::ENTRY_PACKAGE_ID;
 use syntax::collections::DenseMap;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use diagnostics::LisetteDiagnostic;
+use diagnostics::{Lint, LisetteDiagnostic};
 use std::path::Path;
 use stdlib::Target;
 use syntax::FileParseStatus;
@@ -265,22 +266,12 @@ fn sort_and_dedup_diagnostics(
 }
 
 fn drop_unnecessary_mut_after_permission_errors(diagnostics: &mut Vec<LisetteDiagnostic>) {
-    let has_permission_errors = diagnostics.iter().any(|diagnostic| {
-        diagnostic.is_error()
-            && matches!(
-                diagnostic.code_str(),
-                Some(
-                    "infer.write_through_read_only"
-                        | "infer.needs_writable"
-                        | "infer.immutable"
-                        | "infer.value_receiver_immutable"
-                        | "infer.aliased_writable_argument"
-                )
-            )
-    });
+    let has_permission_errors = diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.is_error() && infer::is_permission_error(diagnostic));
 
     if has_permission_errors {
-        diagnostics.retain(|diagnostic| diagnostic.code_str() != Some("lint.unnecessary_mut"));
+        diagnostics.retain(|diagnostic| diagnostic.reported_lint() != Some(Lint::unnecessary_mut));
     }
 }
 
@@ -387,7 +378,7 @@ fn take_files_and_definitions(
 }
 
 fn is_cacheable_lint(diagnostic: &LisetteDiagnostic) -> bool {
-    diagnostic.file_location().is_none() && diagnostic.file_id().is_some()
+    diagnostic.display_path().is_none() && diagnostic.file_id().is_some()
 }
 
 fn classify_diagnostics(

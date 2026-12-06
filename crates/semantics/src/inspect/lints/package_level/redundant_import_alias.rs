@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::model::store::Store;
@@ -45,12 +46,10 @@ pub(super) fn check_redundant_aliases(
                 alias_span.byte_offset,
                 name_span.byte_offset - alias_span.byte_offset,
             );
-            diagnostics.push(
-                diagnostics::lint::redundant_import_alias(alias_span, name).with_fix(Fix::new(
-                    "Remove the redundant alias",
-                    Edit::deletion(deletion),
-                )),
-            );
+            diagnostics.push(lint::redundant_import_alias(alias_span, name).fix(Fix::new(
+                "Remove the redundant alias",
+                Edit::deletion(deletion),
+            )));
         }
     }
 }

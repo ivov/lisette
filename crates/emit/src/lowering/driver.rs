@@ -396,10 +396,7 @@ fn emit_package<'a>(
         debug_assert!(
             diagnostics
                 .iter()
-                .filter(|diagnostic| matches!(
-                    diagnostic.code_str(),
-                    Some("emit.unnamable_go_type" | "emit.type_without_go_form")
-                ))
+                .filter(|diagnostic| diagnostics::emit::is_unspellable_type(diagnostic))
                 .all(
                     |diagnostic| diagnostic.file_id().is_some_and(|file_id| analysis
                         .files_with_unspellable_types

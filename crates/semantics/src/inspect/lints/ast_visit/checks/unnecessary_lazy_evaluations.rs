@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 use super::helpers::{
@@ -63,8 +64,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let mut diagnostic =
-        diagnostics::lint::unnecessary_lazy_evaluations(&lazy_argument.get_span(), lazy, eager);
+    let mut diagnostic = lint::unnecessary_lazy_evaluations(&lazy_argument.get_span(), lazy, eager);
     let rest_texts: Option<Vec<&str>> = args[1..]
         .iter()
         .map(|arg| expression_text(state.source(), arg))
@@ -83,7 +83,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             "{}.{eager}({call_args})",
             as_tight_operand(receiver_text, receiver)
         );
-        diagnostic = diagnostic.with_fix(Fix::replace_with(expression.get_span(), replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(expression.get_span(), replacement));
     }
     state.sink.push(diagnostic);
 }

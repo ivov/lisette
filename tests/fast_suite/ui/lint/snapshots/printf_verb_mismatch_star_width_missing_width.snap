@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·             ╰── 2 operands (`*`, `d`), no argument
  6 │ }
    ╰────
-  help: Add the width argument, or write a fixed width. `fmt.Printf` finds no argument for the `*` width, so it will print `%!(BADWIDTH)` · code: [lint.printf_verb_mismatch]
+  help: Add the width argument, or write a fixed width. `fmt.Printf` finds no argument for the `*` width, so it will print `%!(BADWIDTH)` · code: [lint.printf]

@@ -1,3 +1,5 @@
+use diagnostics::infer;
+use diagnostics::lint;
 mod escape;
 mod maranget;
 mod normalize;
@@ -16,7 +18,8 @@ use witness::format_witness;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::model::store::Store;
-use diagnostics::{IssueKind, LocalSink};
+use diagnostics::LocalSink;
+use diagnostics::lint::PatternIssueKind;
 use std::slice;
 use syntax::ast::MatchArm;
 use syntax::ast::{
@@ -64,9 +67,9 @@ impl<'a, 'sink> PatternAnalysisContext<'a, 'sink> {
         NormalizationContext::new(self.store, self.pattern_positions, scrutinee_ty)
     }
 
-    fn report_pattern_lint(&self, span: Span, kind: IssueKind) {
+    fn report_pattern_lint(&self, span: Span, kind: PatternIssueKind) {
         if let Some(sink) = self.lint_sink {
-            sink.push(diagnostics::lint::pattern_issue(&span, kind));
+            sink.push(lint::pattern_issue(&span, kind));
         }
     }
 }
@@ -134,9 +137,7 @@ pub(super) fn check(expression: &Expression, ctx: &mut PatternAnalysisContext) {
                     ctx.pattern_positions,
                 )
             {
-                sink.push(diagnostics::pattern::irrefutable_while_let(
-                    pattern.get_span(),
-                ));
+                sink.push(infer::irrefutable_while_let(pattern.get_span()));
             }
         }
 
@@ -187,7 +188,10 @@ fn check_let(expression: &Expression, ctx: &mut PatternAnalysisContext) {
             ctx.store,
             ctx.pattern_positions,
         ) {
-            ctx.report_pattern_lint(binding.pattern.get_span(), IssueKind::RedundantLetElse);
+            ctx.report_pattern_lint(
+                binding.pattern.get_span(),
+                PatternIssueKind::RedundantLetElse,
+            );
         }
     } else if mode.is_assert() {
         if is_pattern_irrefutable(
@@ -196,7 +200,10 @@ fn check_let(expression: &Expression, ctx: &mut PatternAnalysisContext) {
             ctx.store,
             ctx.pattern_positions,
         ) {
-            ctx.report_pattern_lint(binding.pattern.get_span(), IssueKind::RedundantLetAssert);
+            ctx.report_pattern_lint(
+                binding.pattern.get_span(),
+                PatternIssueKind::RedundantLetAssert,
+            );
         }
     } else {
         check_refutability(&binding.pattern, &binding.ty, ctx);
@@ -263,7 +270,7 @@ fn check_match(expression: &Expression, ctx: &mut PatternAnalysisContext) {
             (subject_span.byte_offset + subject_span.byte_length) - span.byte_offset,
         );
 
-        sink.push(diagnostics::pattern::non_exhaustive(match_span, &cases));
+        sink.push(infer::non_exhaustive(match_span, &cases));
         return;
     }
 
@@ -381,7 +388,7 @@ fn check_redundancy_with_guards(
                 unions,
             );
 
-            sink.push(diagnostics::pattern::redundant_arm(
+            sink.push(infer::redundant_arm(
                 arm.pattern.get_span(),
                 format!("arm #{} is unreachable", index + 1),
                 help,
@@ -406,7 +413,7 @@ fn check_redundancy_with_guards(
                     covered_by_earlier_arm_help(&earlier_rows, &earlier_indices, first_row, unions)
                 };
 
-                sink.push(diagnostics::pattern::redundant_arm(
+                sink.push(infer::redundant_arm(
                     alternative_span,
                     "this alternative is unreachable".to_string(),
                     help,
@@ -595,20 +602,20 @@ fn check_if_let(
     ctx: &mut PatternAnalysisContext,
 ) {
     if is_pattern_irrefutable(pattern, scrutinee_ty, ctx.store, ctx.pattern_positions) {
-        ctx.report_pattern_lint(pattern.get_span(), IssueKind::RedundantIfLet);
+        ctx.report_pattern_lint(pattern.get_span(), PatternIssueKind::RedundantIfLet);
 
         if let (Some(alternative_expression), Some(else_span)) =
             (alternative.expression(), alternative.else_span())
             && !is_trivial_expression(alternative_expression)
         {
-            ctx.report_pattern_lint(else_span, IssueKind::UnreachableIfLetElse);
+            ctx.report_pattern_lint(else_span, PatternIssueKind::UnreachableIfLetElse);
         }
     } else if let (Some(alternative_expression), Some(else_span)) =
         (alternative.expression(), alternative.else_span())
         && is_trivial_expression(alternative_expression)
         && !alternative_expression.is_conditional()
     {
-        ctx.report_pattern_lint(else_span, IssueKind::RedundantIfLetElse);
+        ctx.report_pattern_lint(else_span, PatternIssueKind::RedundantIfLetElse);
     }
 }
 
@@ -641,20 +648,16 @@ fn check_refutability(
         let type_pattern = type_pattern_on_interface(pattern, &witness_string);
 
         let refutable = match &type_pattern {
-            Some((type_name, type_pattern)) => {
-                diagnostics::pattern::RefutablePattern::InterfaceType {
-                    interface: &interface,
-                    type_name,
-                    pattern: type_pattern,
-                }
-            }
+            Some((type_name, type_pattern)) => infer::RefutablePattern::InterfaceType {
+                interface: &interface,
+                type_name,
+                pattern: type_pattern,
+            },
             None => refutable_pattern(pattern, &witness_string),
         };
 
-        ctx.sink.push(diagnostics::pattern::refutable_pattern(
-            pattern.get_span(),
-            refutable,
-        ));
+        ctx.sink
+            .push(infer::refutable_pattern(pattern.get_span(), refutable));
         return false;
     }
 
@@ -727,10 +730,7 @@ fn type_pattern_on_interface(pattern: &Pattern, witness: &str) -> Option<(String
     Some((type_name, type_pattern))
 }
 
-fn refutable_pattern<'a>(
-    pattern: &Pattern,
-    witness: &'a str,
-) -> diagnostics::pattern::RefutablePattern<'a> {
+fn refutable_pattern<'a>(pattern: &Pattern, witness: &'a str) -> infer::RefutablePattern<'a> {
     let pattern = match pattern {
         Pattern::AsBinding { pattern, .. } => pattern,
         pattern => pattern,
@@ -738,11 +738,9 @@ fn refutable_pattern<'a>(
 
     match pattern {
         Pattern::Slice { prefix, rest, .. } if rest.is_present() => {
-            diagnostics::pattern::RefutablePattern::SlicePrefix(prefix.len())
+            infer::RefutablePattern::SlicePrefix(prefix.len())
         }
-        Pattern::Slice { prefix, .. } => {
-            diagnostics::pattern::RefutablePattern::ExactSlice(prefix.len())
-        }
+        Pattern::Slice { prefix, .. } => infer::RefutablePattern::ExactSlice(prefix.len()),
         Pattern::EnumVariant {
             resolution:
                 ConstructorPatternResolution::EnumVariant {
@@ -751,7 +749,7 @@ fn refutable_pattern<'a>(
                 },
             ..
         } if unqualified_name(enum_name) == "Option" && variant_name == "Some" => {
-            diagnostics::pattern::RefutablePattern::Some
+            infer::RefutablePattern::Some
         }
         Pattern::EnumVariant {
             resolution:
@@ -761,9 +759,9 @@ fn refutable_pattern<'a>(
                 },
             ..
         } if unqualified_name(enum_name) == "Result" && variant_name == "Ok" => {
-            diagnostics::pattern::RefutablePattern::Ok
+            infer::RefutablePattern::Ok
         }
-        _ => diagnostics::pattern::RefutablePattern::Other(witness),
+        _ => infer::RefutablePattern::Other(witness),
     }
 }
 
@@ -795,9 +793,7 @@ fn check_select_payload(
         ctx.pattern_positions,
     ) {
         ctx.sink
-            .push(diagnostics::infer::select_receive_refutable_pattern(
-                payload.get_span(),
-            ));
+            .push(infer::select_receive_refutable_pattern(payload.get_span()));
     }
 }
 

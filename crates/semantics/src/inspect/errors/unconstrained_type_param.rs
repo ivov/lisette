@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::{Expression, Span};
 use syntax::types::Type;
 
@@ -60,7 +61,7 @@ fn check_unconstrained_type_params(
                 || function.return_type.contains_type(&bound.generic)
         });
 
-        sink.push(diagnostics::infer::unconstrained_type_param(
+        sink.push(infer::unconstrained_type_param(
             &bound.param_name,
             &example,
             in_signature,

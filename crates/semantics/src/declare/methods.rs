@@ -1,4 +1,6 @@
 use crate::input::loader;
+use diagnostics::infer;
+use diagnostics::resolve;
 use ecow::EcoString;
 use rustc_hash::FxHashMap;
 use syntax::ast::{Annotation, Expression, Generic, Pattern, Span};
@@ -93,7 +95,7 @@ impl Declarer<'_> {
         if let DefinitionBody::Struct { fields, .. } = &definition.body
             && fields.iter().any(|f| f.name == fn_name)
         {
-            self.sink.push(diagnostics::infer::method_shadows_field(
+            self.sink.push(infer::method_shadows_field(
                 receiver.type_name,
                 fn_name,
                 fn_name_span,
@@ -103,7 +105,7 @@ impl Declarer<'_> {
         if let DefinitionBody::Enum { variants, .. } = &definition.body {
             for variant in variants {
                 if variant.fields.is_struct() && variant.fields.iter().any(|f| f.name == fn_name) {
-                    self.sink.push(diagnostics::infer::method_shadows_field(
+                    self.sink.push(infer::method_shadows_field(
                         receiver.type_name,
                         fn_name,
                         fn_name_span,
@@ -163,16 +165,15 @@ impl Declarer<'_> {
                 }
                 _ => vec![],
             };
-            self.sink.push(
-                diagnostics::infer::duplicate_method_across_specialized_impls(
+            self.sink
+                .push(infer::duplicate_method_across_specialized_impls(
                     name.source,
                     receiver.type_name,
                     &struct_generic_names,
                     fn_name_span,
-                ),
-            );
+                ));
         } else {
-            self.sink.push(diagnostics::infer::duplicate_impl_item(
+            self.sink.push(infer::duplicate_impl_item(
                 name.source,
                 receiver.type_name,
                 fn_name_span,
@@ -246,7 +247,7 @@ impl Declarer<'_> {
         {
             let labelled = mut_span.map_or(*span, |mut_span| mut_span.merge(*span));
             let written = annotation_to_string(annotation);
-            self.sink.push(diagnostics::infer::mut_on_impl_target(
+            self.sink.push(infer::mut_on_impl_target(
                 written.strip_prefix("mut ").unwrap_or(&written),
                 labelled,
             ));
@@ -270,7 +271,7 @@ impl Declarer<'_> {
             .convert_receiver_to_type(&*store, annotation, span)
             .shallow_demoted();
         if let Some(spelling) = receiver_ty.spelling() {
-            self.sink.push(diagnostics::infer::impl_on_type_alias(
+            self.sink.push(infer::impl_on_type_alias(
                 spelling.alias.last_segment(),
                 annotation.get_span(),
             ));
@@ -278,7 +279,7 @@ impl Declarer<'_> {
         }
         let type_name = &receiver_ty.display_name()?.to_string();
         let Some(receiver_qualified_name) = receiver_ty.get_qualified_name() else {
-            self.sink.push(diagnostics::infer::impl_on_foreign_type(
+            self.sink.push(infer::impl_on_foreign_type(
                 type_name,
                 PRELUDE_PACKAGE_ID,
                 *span,
@@ -293,7 +294,7 @@ impl Declarer<'_> {
             && let Some(type_package) = store.package_for_qualified_name(&receiver_qualified_name)
             && type_package != package_id
         {
-            self.sink.push(diagnostics::infer::impl_on_foreign_type(
+            self.sink.push(infer::impl_on_foreign_type(
                 type_name,
                 loader::import_display_name(type_package),
                 *span,
@@ -306,11 +307,10 @@ impl Declarer<'_> {
             && let Some(definition) = package.definitions.get(&receiver_qualified_name)
             && !store.is_test_definition(definition)
         {
-            self.sink
-                .push(diagnostics::infer::test_impl_on_production_type(
-                    type_name,
-                    annotation.get_span(),
-                ));
+            self.sink.push(infer::test_impl_on_production_type(
+                type_name,
+                annotation.get_span(),
+            ));
             return None;
         }
 
@@ -326,17 +326,13 @@ impl Declarer<'_> {
             | None
                 if in_typedef_file => {}
             Some(DefinitionBody::TypeAlias { .. }) => {
-                self.sink.push(diagnostics::infer::impl_on_type_alias(
-                    type_name,
-                    annotation.get_span(),
-                ));
+                self.sink
+                    .push(infer::impl_on_type_alias(type_name, annotation.get_span()));
                 return None;
             }
             Some(DefinitionBody::Interface { .. }) => {
-                self.sink.push(diagnostics::infer::impl_on_interface(
-                    type_name,
-                    annotation.get_span(),
-                ));
+                self.sink
+                    .push(infer::impl_on_interface(type_name, annotation.get_span()));
                 return None;
             }
             Some(DefinitionBody::Value { .. }) | None => return None,
@@ -389,10 +385,8 @@ impl Declarer<'_> {
             unreachable!("impl item must be a function")
         };
         if fn_body.definition().is_none() && !self.in_typedef_file(&*store) {
-            self.sink.push(diagnostics::infer::bodyless_impl_method(
-                fn_name,
-                *fn_name_span,
-            ));
+            self.sink
+                .push(infer::bodyless_impl_method(fn_name, *fn_name_span));
         }
         let fn_doc = fn_doc.clone();
         let fn_visibility = declared_visibility(*visibility, in_typedef_file);
@@ -507,8 +501,7 @@ impl Declarer<'_> {
                 .collect();
 
             for self_span in self_receiver_spans {
-                this.sink
-                    .push(diagnostics::infer::self_in_interface_method(self_span));
+                this.sink.push(resolve::self_in_interface_method(self_span));
             }
             (generics.clone(), new_parents, methods)
         });
@@ -636,10 +629,8 @@ impl Declarer<'_> {
             if let Some(parent_id) = parent_ty.get_qualified_id()
                 && parent_id == qualified_name
             {
-                self.sink.push(diagnostics::infer::interface_self_embedding(
-                    interface_name,
-                    *span,
-                ));
+                self.sink
+                    .push(infer::interface_self_embedding(interface_name, *span));
                 return;
             }
         }
@@ -652,7 +643,7 @@ impl Declarer<'_> {
                 && let Some(cycle) = self.detect_interface_cycle(store, parent_id, &mut walk)
             {
                 self.sink
-                    .push(diagnostics::infer::interface_embedding_cycle(&cycle, *span));
+                    .push(infer::interface_embedding_cycle(&cycle, *span));
                 return;
             }
         }
@@ -709,14 +700,13 @@ impl Declarer<'_> {
                     continue;
                 };
                 if store.method_signatures_conflict(existing_ty, &requirement.ty) {
-                    self.sink
-                        .push(diagnostics::infer::interface_method_conflict(
-                            &obligation.name,
-                            &requirement.name,
-                            existing_source,
-                            source,
-                            obligation.span,
-                        ));
+                    self.sink.push(infer::interface_method_conflict(
+                        &obligation.name,
+                        &requirement.name,
+                        existing_source,
+                        source,
+                        obligation.span,
+                    ));
                 }
             }
         }

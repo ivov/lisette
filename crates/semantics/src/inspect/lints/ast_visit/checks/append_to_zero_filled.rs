@@ -1,6 +1,7 @@
 use super::helpers::{is_bare_identifier, is_zero_literal};
 use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
+use diagnostics::lint;
 use syntax::ast::{BindingId, Expression, IdentifierResolution, Literal, Pattern, Span};
 use syntax::program::{CallOperation, NativeTypeKind};
 
@@ -9,7 +10,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if let Some(receiver) = growing_append_receiver(expression, selections)
         && let Some(make) = zero_filled_make_call(receiver, selections)
     {
-        state.sink.push(diagnostics::lint::append_to_zero_filled(
+        state.sink.push(lint::append_to_zero_filled(
             &make.span,
             &expression.get_span(),
             make.length,
@@ -28,7 +29,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             .iter()
             .find_map(|later| first_use(later, binding_id, state.facts.selections()))
         {
-            state.sink.push(diagnostics::lint::append_to_zero_filled(
+            state.sink.push(lint::append_to_zero_filled(
                 &make.span,
                 &append_span,
                 make.length,

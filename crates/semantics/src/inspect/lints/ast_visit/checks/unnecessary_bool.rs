@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{
@@ -36,7 +37,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let mut diagnostic = diagnostics::lint::unnecessary_bool(span, then_value);
+    let mut diagnostic = lint::unnecessary_bool(span, then_value);
     let replacement = if then_value {
         unparenthesized_text(state.source(), condition)
             .map(|text| as_tight_operand(text, condition))
@@ -44,7 +45,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         negated_condition(state.source(), condition, state)
     };
     if let Some(replacement) = replacement {
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

@@ -1,5 +1,3 @@
-//! Renders a diagnostic as a message, labeled source frames, and help footer.
-//!
 //! Derived from the `GraphicalReportHandler` in miette 7.6.0
 //! (<https://github.com/zkat/miette>, copyright Kat Marchán and miette
 //! contributors, Apache-2.0).
@@ -8,7 +6,7 @@ use std::fmt::{self, Write as _};
 
 use owo_colors::{OwoColorize, Style};
 
-use crate::diagnostic::IndexedSource;
+use crate::model::diagnostic::IndexedSource;
 
 const HBAR: char = '─';
 const VBAR: char = '│';
@@ -23,7 +21,7 @@ const UNDERBAR: char = '┬';
 const UNDERLINE: char = '─';
 const TAB_WIDTH: usize = 4;
 
-pub(crate) struct FrameTheme {
+pub(super) struct FrameTheme {
     pub icon: &'static str,
     pub severity: Style,
     pub highlight: Style,
@@ -33,7 +31,7 @@ pub(crate) struct FrameTheme {
 }
 
 #[derive(Clone)]
-pub(crate) struct FrameLabel {
+pub(super) struct FrameLabel {
     offset: usize,
     length: usize,
     parts: Vec<String>,
@@ -47,7 +45,7 @@ impl PartialEq for FrameLabel {
 }
 
 impl FrameLabel {
-    pub(crate) fn new(offset: usize, length: usize, text: String, primary: bool) -> Self {
+    pub(super) fn new(offset: usize, length: usize, text: String, primary: bool) -> Self {
         Self {
             offset,
             length,
@@ -60,7 +58,6 @@ impl FrameLabel {
         self.offset + self.length
     }
 
-    /// Zero-length spans occupy one column when deciding line membership.
     fn effective_end(&self) -> usize {
         self.offset + self.length.max(1)
     }
@@ -84,7 +81,19 @@ enum LabelRenderMode {
     MultiLineRest,
 }
 
-/// Marker columns of the single-line labels under one source line.
+fn label_connector(render_mode: LabelRenderMode, text: &str) -> String {
+    match render_mode {
+        LabelRenderMode::SingleLine => format!("{}{} {}", LBOT, HBAR.to_string().repeat(2), text),
+        LabelRenderMode::MultiLineFirst => format!("{}{}{} {}", LBOT, HBAR, RCROSS, text),
+        LabelRenderMode::MultiLineRest => format!("  {} {}", VBAR, text),
+    }
+}
+
+fn push_gutter_corner(gutter: &mut String, width: usize, style: Style) {
+    gutter.push_str(&LBOT.style(style).to_string());
+    gutter.push_str(&HBAR.to_string().repeat(width).style(style).to_string());
+}
+
 struct LabelRow<'a> {
     line: &'a FrameLine<'a>,
     columns: &'a [(&'a FrameLabel, usize)],
@@ -128,7 +137,6 @@ impl FrameLine<'_> {
     }
 }
 
-/// The line window a span occupies once context lines are included.
 struct ContextWindow {
     offset: usize,
     length: usize,
@@ -172,20 +180,20 @@ fn read_window(
     })
 }
 
-pub(crate) struct FrameSource {
+pub(super) struct FrameSource {
     pub source: IndexedSource,
     pub filename: String,
     pub labels: Vec<FrameLabel>,
 }
 
-pub(crate) struct FrameReport<'a> {
+pub(super) struct FrameReport<'a> {
     pub message: &'a str,
     pub sources: &'a [FrameSource],
     pub help: Option<&'a str>,
     pub code: Option<&'a str>,
 }
 
-pub(crate) fn render_report(
+pub(super) fn render_report(
     output: &mut String,
     report: &FrameReport<'_>,
     theme: &FrameTheme,
@@ -211,8 +219,6 @@ pub(crate) fn render_report(
     Ok(())
 }
 
-/// Prefixes each line of a block without wrapping, dropping trailing
-/// whitespace from the indent on blank lines.
 fn indent_block(text: &str, initial_indent: &str, subsequent_indent: &str) -> String {
     let mut result = String::with_capacity(2 * text.len());
     let trimmed_indent = subsequent_indent.trim_end();
@@ -328,16 +334,16 @@ impl<'a> ContextRenderer<'a> {
     ) -> Self {
         let lines = context_lines_of(source, window);
 
-        let mut max_gutter = 0;
-        for line in &lines {
-            let mut applicable = 0;
-            for label in labels {
-                if !line.span_line_only(label) && line.span_applies_gutter(label) {
-                    applicable += 1;
-                }
-            }
-            max_gutter = max_gutter.max(applicable);
-        }
+        let max_gutter = lines
+            .iter()
+            .map(|line| {
+                labels
+                    .iter()
+                    .filter(|label| !line.span_line_only(label) && line.span_applies_gutter(label))
+                    .count()
+            })
+            .max()
+            .unwrap_or(0);
 
         let line_number_width = lines
             .last()
@@ -400,10 +406,11 @@ impl<'a> ContextRenderer<'a> {
                 self.render_highlight_gutter(output, line, LabelRenderMode::SingleLine)?;
                 self.render_single_line_highlights(output, line, &single_line)?;
             }
-            for label in multi_line {
-                if line.span_ends(label) && !line.span_starts(label) {
-                    self.render_multi_line_end(output, line, label)?;
-                }
+            for label in multi_line
+                .into_iter()
+                .filter(|label| line.span_ends(label) && !line.span_starts(label))
+            {
+                self.render_multi_line_end(output, line, label)?;
             }
         }
         writeln!(
@@ -436,8 +443,7 @@ impl<'a> ContextRenderer<'a> {
         )
     }
 
-    /// Visual width of each character, expanding tabs and skipping ANSI escapes.
-    fn visual_char_widths<'t>(&self, text: &'t str) -> impl Iterator<Item = usize> + 't {
+    fn visual_char_widths<'t>(text: &'t str) -> impl Iterator<Item = usize> + 't {
         let mut column = 0;
         let mut escaped = false;
         text.chars().map(move |character| {
@@ -461,9 +467,7 @@ impl<'a> ContextRenderer<'a> {
         })
     }
 
-    /// Visual column of a byte offset on a line. Offsets past the end of the
-    /// line land one column past the visible text.
-    fn visual_offset(&self, line: &FrameLine, offset: usize, start: bool) -> usize {
+    fn visual_offset(line: &FrameLine, offset: usize, start: bool) -> usize {
         let line_range = line.offset..=(line.offset + line.length);
         assert!(line_range.contains(&offset));
 
@@ -476,7 +480,7 @@ impl<'a> ContextRenderer<'a> {
             }
         }
         let text = &line.text[..text_index.min(line.text.len())];
-        let text_width = self.visual_char_widths(text).sum();
+        let text_width = Self::visual_char_widths(text).sum();
         if text_index > line.text.len() {
             text_width + 1
         } else {
@@ -484,8 +488,6 @@ impl<'a> ContextRenderer<'a> {
         }
     }
 
-    /// Byte ranges of this line's text covered by labels, merged and
-    /// line-relative, so the snippet renders in the highlight color.
     fn covered_ranges(&self, line: &FrameLine<'_>) -> Vec<(usize, usize)> {
         let line_start = line.offset;
         let line_end = line.offset + line.text.len();
@@ -512,25 +514,21 @@ impl<'a> ContextRenderer<'a> {
         let style = self.theme.highlight;
         let covered = self.covered_ranges(line);
         let mut inside = false;
-        let widths = self.visual_char_widths(line.text);
+        let widths = Self::visual_char_widths(line.text);
         for ((byte_index, character), width) in line.text.char_indices().zip(widths) {
             let now_inside = covered
                 .iter()
                 .any(|&(start, end)| byte_index >= start && byte_index < end);
-            if now_inside != inside {
-                if now_inside {
-                    write!(output, "{}", style.prefix_formatter())?;
-                } else {
-                    write!(output, "{}", style.suffix_formatter())?;
-                }
-                inside = now_inside;
+            if now_inside && !inside {
+                write!(output, "{}", style.prefix_formatter())?;
+            } else if inside && !now_inside {
+                write!(output, "{}", style.suffix_formatter())?;
             }
+            inside = now_inside;
             if character == '\t' {
-                for _ in 0..width {
-                    output.write_char(' ')?;
-                }
+                output.push_str(&" ".repeat(width));
             } else {
-                output.write_char(character)?;
+                output.push(character);
             }
         }
         if inside {
@@ -611,37 +609,21 @@ impl<'a> ContextRenderer<'a> {
             .iter()
             .filter(|label| line.span_applies_gutter(label));
         for (index, label) in applicable.enumerate() {
-            if !line.span_line_only(label) && line.span_ends(label) {
-                if render_mode == LabelRenderMode::MultiLineRest {
-                    let horizontal_space = self.max_gutter.saturating_sub(index) + 2;
-                    for _ in 0..horizontal_space {
-                        gutter.push(' ');
-                    }
-                    gutter_columns += horizontal_space + 1;
-                } else {
-                    let repeats = self.max_gutter.saturating_sub(index) + 2;
-                    gutter.push_str(&LBOT.style(style).to_string());
-                    gutter.push_str(
-                        &HBAR
-                            .to_string()
-                            .repeat(
-                                repeats
-                                    - if render_mode == LabelRenderMode::MultiLineFirst {
-                                        1
-                                    } else {
-                                        0
-                                    },
-                            )
-                            .style(style)
-                            .to_string(),
-                    );
-                    gutter_columns += repeats + 1;
-                }
-                break;
-            } else {
+            if line.span_line_only(label) || !line.span_ends(label) {
                 gutter.push_str(&VBAR.style(style).to_string());
                 gutter_columns += 1;
+                continue;
             }
+            let repeats = self.max_gutter.saturating_sub(index) + 2;
+            gutter_columns += repeats + 1;
+            match render_mode {
+                LabelRenderMode::MultiLineRest => gutter.push_str(&" ".repeat(repeats)),
+                LabelRenderMode::MultiLineFirst => {
+                    push_gutter_corner(&mut gutter, repeats - 1, style);
+                }
+                LabelRenderMode::SingleLine => push_gutter_corner(&mut gutter, repeats, style),
+            }
+            break;
         }
 
         let padding = (self.max_gutter + 3).saturating_sub(gutter_columns);
@@ -664,11 +646,11 @@ impl<'a> ContextRenderer<'a> {
             .map(|label| {
                 let byte_start = label.offset;
                 let byte_end = label.end();
-                let start = self.visual_offset(line, byte_start, true).max(highest);
+                let start = Self::visual_offset(line, byte_start, true).max(highest);
                 let end = if label.length == 0 {
                     start + 1
                 } else {
-                    self.visual_offset(line, byte_end, false).max(start + 1)
+                    Self::visual_offset(line, byte_end, false).max(start + 1)
                 };
 
                 let marker_column = (start + end) / 2;
@@ -699,24 +681,13 @@ impl<'a> ContextRenderer<'a> {
         };
         for label in single_line.iter().rev() {
             let parts = label.styled_parts(style);
-            if parts.len() == 1 {
-                self.write_label_text(output, &row, label, &parts[0], LabelRenderMode::SingleLine)?;
-            } else {
-                let mut first = true;
-                for part in &parts {
-                    self.write_label_text(
-                        output,
-                        &row,
-                        label,
-                        part,
-                        if first {
-                            LabelRenderMode::MultiLineFirst
-                        } else {
-                            LabelRenderMode::MultiLineRest
-                        },
-                    )?;
-                    first = false;
-                }
+            for (index, part) in parts.iter().enumerate() {
+                let render_mode = match (parts.len(), index) {
+                    (1, _) => LabelRenderMode::SingleLine,
+                    (_, 0) => LabelRenderMode::MultiLineFirst,
+                    _ => LabelRenderMode::MultiLineRest,
+                };
+                self.write_label_text(output, &row, label, part, render_mode)?;
             }
         }
         Ok(())
@@ -735,26 +706,18 @@ impl<'a> ContextRenderer<'a> {
         self.render_highlight_gutter(output, row.line, LabelRenderMode::SingleLine)?;
         let mut current_column = 1usize;
         for (column_label, marker_column) in row.columns {
-            while current_column < *marker_column + 1 {
-                write!(output, " ")?;
-                current_column += 1;
-            }
+            let gap = (*marker_column + 1).saturating_sub(current_column);
+            output.push_str(&" ".repeat(gap));
+            current_column += gap;
             if *column_label != label {
                 write!(output, "{}", VBAR.to_string().style(style))?;
                 current_column += 1;
             } else {
-                let connector = match render_mode {
-                    LabelRenderMode::SingleLine => {
-                        format!("{}{} {}", LBOT, HBAR.to_string().repeat(2), text)
-                    }
-                    LabelRenderMode::MultiLineFirst => {
-                        format!("{}{}{} {}", LBOT, HBAR, RCROSS, text)
-                    }
-                    LabelRenderMode::MultiLineRest => {
-                        format!("  {} {}", VBAR, text)
-                    }
-                };
-                writeln!(output, "{}", connector.style(style))?;
+                writeln!(
+                    output,
+                    "{}",
+                    label_connector(render_mode, text).style(style)
+                )?;
                 break;
             }
         }
@@ -811,8 +774,6 @@ impl<'a> ContextRenderer<'a> {
     }
 }
 
-/// Splits a context window into rendered lines. A line's length keeps its
-/// newline bytes, its text drops them, and a lone trailing CR stays visible.
 fn context_lines_of<'a>(source: &'a IndexedSource, window: &ContextWindow) -> Vec<FrameLine<'a>> {
     let text = source.text();
     let line_starts = source.line_starts();

@@ -1,4 +1,5 @@
 use crate::declare::Declarer;
+use diagnostics::infer;
 use syntax::ast::{Annotation, Generic, Span};
 use syntax::types::{CompoundKind, Type, TypeKind, contains_unknown};
 
@@ -91,9 +92,7 @@ impl Declarer<'_> {
         let resolved = self.convert_bound_to_type(store, bound, span);
         if !self.in_typedef_file(store) && contains_unknown(&resolved) {
             self.sink
-                .push(diagnostics::infer::unknown_in_bound_position(
-                    bound.get_span(),
-                ));
+                .push(infer::unknown_in_bound_position(bound.get_span()));
         }
         resolved
     }

@@ -1,6 +1,7 @@
 use super::helpers::{expression_text, signed_integer_literal};
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -53,7 +54,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let original = format!("{namespace_text}.{member}({subject_text}, {sep_text}, {count_text})");
     let replacement = format!("{namespace_text}.{replacement_method}({subject_text}, {sep_text})");
     state.sink.push(
-        diagnostics::lint::unnecessary_splitn(span, member.as_str(), &original, &replacement)
-            .with_fix(Fix::replace_with(*span, replacement)),
+        lint::unnecessary_splitn(span, member.as_str(), &original, &replacement)
+            .fix(Fix::replace_with(*span, replacement)),
     );
 }

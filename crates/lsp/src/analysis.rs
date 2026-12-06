@@ -1,3 +1,4 @@
+use diagnostics::resolve;
 use semantics::{external_test_file_rejection, is_typedef_file};
 use std::path::Path;
 use std::sync::{Arc, PoisonError};
@@ -198,16 +199,16 @@ impl SharedState {
             .find(|segment| segment.contains('.'))
             .filter(|_| dotted_directory_reaches_package_graph(uri, &filename, config.root()))
         {
-            return Some(diagnostics::package_graph::dotted_package_directory(dotted));
+            return Some(resolve::dotted_package_directory(dotted));
         }
 
         if external_test {
             return external_test_file_rejection(&filename).map(|issue| match issue {
                 ExternalTestFileRejection::WrongSuffix => {
-                    diagnostics::package_graph::wrong_test_file_suffix(&filename)
+                    resolve::wrong_test_file_suffix(&filename)
                 }
                 ExternalTestFileRejection::NotATestFile => {
-                    diagnostics::package_graph::non_test_file_under_tests(&filename)
+                    resolve::non_test_file_under_tests(&filename)
                 }
             });
         }
@@ -346,7 +347,7 @@ impl SharedState {
         }
 
         if let Some(msg) = manifest_error {
-            analysis.push_error(LisetteDiagnostic::error(msg).with_resolve_code("manifest_error"));
+            analysis.push_error(LisetteDiagnostic::error(msg).resolve_code("manifest_error"));
         }
 
         if let Some(msg) = script_error {
@@ -355,7 +356,7 @@ impl SharedState {
                     "Could not resolve this script's dependencies: {}",
                     msg
                 ))
-                .with_resolve_code("script_setup_failed"),
+                .resolve_code("script_setup_failed"),
             );
         }
 
@@ -365,7 +366,7 @@ impl SharedState {
                     "Could not start bindgen for this project: {}",
                     msg
                 ))
-                .with_resolve_code("bindgen_setup_failed"),
+                .resolve_code("bindgen_setup_failed"),
             );
         }
 
@@ -631,8 +632,8 @@ mod tests {
         let span = Span::new(0, 0, 1);
         let diagnostic = convert_diagnostic(
             &LisetteDiagnostic::warn("Unused function")
-                .with_span_label(&span, "never called")
-                .with_help("Call or remove this function"),
+                .label(&span, "never called")
+                .help("Call or remove this function"),
             &LineIndex::new("x"),
         );
         assert_eq!(
@@ -645,7 +646,7 @@ mod tests {
     fn long_expected_found_label_stays_on_one_line() {
         let span = Span::new(0, 0, 1);
         let diagnostic = convert_diagnostic(
-            &LisetteDiagnostic::error("Type mismatch").with_expected_found_label(
+            &LisetteDiagnostic::error("Type mismatch").expected_found_label(
                 &span,
                 "(mut Slice<int>, mut Slice<int>)",
                 "(Slice<int>, Slice<int>)",
@@ -664,8 +665,8 @@ mod tests {
         let uri = Url::parse("file:///x.lis").unwrap();
         let diagnostic = convert_diagnostic_in(
             &LisetteDiagnostic::error("`File` does not implement `Writer`")
-                .with_span_label(&Span::new(0, 17, 4), "`Writer` needed here")
-                .with_span_label(&Span::new(0, 3, 5), "`Writer` requires `fn () -> int`"),
+                .label(&Span::new(0, 17, 4), "`Writer` needed here")
+                .label(&Span::new(0, 3, 5), "`Writer` requires `fn () -> int`"),
             &index,
             Some(&uri),
         );
@@ -684,8 +685,8 @@ mod tests {
         let span = Span::new(0, 0, 1);
         let diagnostic = convert_diagnostic(
             &LisetteDiagnostic::error("`File` does not implement `ReadWriter`")
-                .with_span_label(&span, "`ReadWriter` needed here")
-                .with_help("Two methods do not satisfy `ReadWriter`:\nMissing:\n  fn read(self: File) -> string"),
+                .label(&span, "`ReadWriter` needed here")
+                .help("Two methods do not satisfy `ReadWriter`:\nMissing:\n  fn read(self: File) -> string"),
             &LineIndex::new("x"),
         );
         assert!(
@@ -702,7 +703,7 @@ mod tests {
         let span = Span::new(0, 0, 1);
         let diagnostic = convert_diagnostic(
             &LisetteDiagnostic::error("Name not found")
-                .with_span_label(&span, "`missing` not found in package `root`"),
+                .label(&span, "`missing` not found in package `root`"),
             &LineIndex::new("x"),
         );
         assert_eq!(diagnostic.message, "`missing` not found in package `root`");

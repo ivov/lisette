@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression, UnaryOperator};
 
 use super::helpers::{cannot_panic_or_mutate, expressions_equivalent};
@@ -33,10 +34,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state.sink.push(diagnostics::lint::negated_logical_operand(
-        span,
-        always_true,
-    ));
+    state
+        .sink
+        .push(lint::negated_logical_operand(span, always_true));
 }
 
 fn complemented_operand<'a>(left: &'a Expression, right: &'a Expression) -> Option<&'a Expression> {

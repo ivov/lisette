@@ -1,4 +1,5 @@
 use crate::infer::core::context::bindings::{BindingMutFacts, LoopElementMutFacts};
+use diagnostics::infer;
 use std::mem;
 
 use crate::infer::core::context::{InferCtx, LoopContext};
@@ -80,8 +81,7 @@ impl InferCtx<'_> {
 
         let new_condition = self.infer_condition(*condition);
         if let Some(span) = Self::find_propagate(&new_condition) {
-            self.sink
-                .push(diagnostics::infer::propagate_in_condition(span));
+            self.sink.push(infer::propagate_in_condition(span));
         }
 
         let new_body = self.with_loop(LoopContext::Statement, |s| {
@@ -157,9 +157,8 @@ impl InferCtx<'_> {
 
         let mutable = binding.mut_span.is_some();
         if mutable && !binding.pattern.is_identifier() {
-            self.sink.push(diagnostics::infer::disallowed_mut_use(
-                binding.mut_span.unwrap_or(span),
-            ));
+            self.sink
+                .push(infer::mut_not_allowed(binding.mut_span.unwrap_or(span)));
         }
         let mut demoted_from_writable = false;
         let binding_element_ty = if mutable {
@@ -211,8 +210,7 @@ impl InferCtx<'_> {
                     Pattern::Tuple { .. } => (),
                     Pattern::WildCard { .. } => (),
                     _ => {
-                        this.sink
-                            .push(diagnostics::infer::tuple_literal_required_in_loop(span));
+                        this.sink.push(infer::tuple_literal_required_in_loop(span));
                     }
                 }
             }
@@ -281,12 +279,29 @@ impl InferCtx<'_> {
         if let Some(write) = dead_write
             && let Some(binding) = self.state.facts.binding(binding_id)
         {
-            let diagnostic = diagnostics::infer::loop_copy_write(
-                &binding.name,
-                inference.collection.as_deref(),
-                *write,
-            );
+            let diagnostic =
+                infer::loop_copy_write(&binding.name, inference.collection.as_deref(), *write);
             self.sink.push(diagnostic);
+        }
+    }
+
+    fn classify_iterable(
+        &mut self,
+        iter_seq: Option<IterSeqKind>,
+        resolved_iterable_ty: &Type,
+        has_iterable_error: bool,
+        iterable_expr: &Expression,
+    ) -> IterableKind {
+        match iter_seq {
+            Some(IterSeqKind::Seq) => IterableKind::Seq,
+            Some(IterSeqKind::Seq2) => IterableKind::Seq2,
+            None => IterableKind::of(resolved_iterable_ty).unwrap_or_else(|| {
+                if !has_iterable_error {
+                    self.sink
+                        .push(infer::unknown_iterable_type(iterable_expr.get_span()));
+                }
+                IterableKind::Slice
+            }),
         }
     }
 
@@ -310,21 +325,12 @@ impl InferCtx<'_> {
             _ => None,
         };
 
-        let iterable_kind = match iter_seq {
-            Some(IterSeqKind::Seq) => IterableKind::Seq,
-            Some(IterSeqKind::Seq2) => IterableKind::Seq2,
-            None => match IterableKind::of(&resolved_iterable_ty) {
-                Some(kind) => kind,
-                None => {
-                    if iterable_error.is_none() {
-                        self.sink.push(diagnostics::infer::unknown_iterable_type(
-                            iterable_expr.get_span(),
-                        ));
-                    }
-                    IterableKind::Slice
-                }
-            },
-        };
+        let iterable_kind = self.classify_iterable(
+            iter_seq,
+            &resolved_iterable_ty,
+            iterable_error.is_some(),
+            iterable_expr,
+        );
 
         let fallback_args;
         let seq_args = resolved_iterable_ty
@@ -346,7 +352,7 @@ impl InferCtx<'_> {
         let element_ty = match iterable_kind {
             IterableKind::String => {
                 let receiver = iterable_expr.root_identifier().unwrap_or("s");
-                Type::error(self.sink.report(diagnostics::infer::string_not_iterable(
+                Type::error(self.sink.report(infer::string_not_iterable(
                     iterable_expr.get_span(),
                     receiver,
                 )))
@@ -377,11 +383,10 @@ impl InferCtx<'_> {
             IterableKind::Range(range) if range.has_start() && !iterable_ty_args.is_empty() => {
                 let elem_ty = &iterable_ty_args[0];
                 if !elem_ty.is_simple(SimpleKind::Int) && !elem_ty.is_variable() {
-                    self.sink
-                        .push(diagnostics::infer::non_int_range_not_iterable(
-                            elem_ty,
-                            iterable_expr.get_span(),
-                        ));
+                    self.sink.push(infer::non_int_range_not_iterable(
+                        elem_ty,
+                        iterable_expr.get_span(),
+                    ));
                 }
                 elem_ty.clone()
             }
@@ -391,13 +396,13 @@ impl InferCtx<'_> {
                     .display_name()
                     .map(|name| name.to_string())
                     .unwrap_or_default();
-                Type::error(self.sink.report(diagnostics::infer::range_not_iterable(
+                Type::error(self.sink.report(infer::range_not_iterable(
                     &range_name,
                     iterable_expr.get_span(),
                 )))
             }
 
-            _ => Type::error(self.sink.report(diagnostics::infer::not_iterable(
+            _ => Type::error(self.sink.report(infer::not_iterable(
                 &resolved_iterable_ty,
                 iterable_expr.get_span(),
             ))),
@@ -414,19 +419,16 @@ impl InferCtx<'_> {
     ) -> Expression {
         if is_subexpression {
             self.sink
-                .push(diagnostics::infer::control_flow_in_expression(
-                    "break", span,
-                ));
+                .push(infer::control_flow_in_expression("break", span));
         }
         self.check_loop_exit(span, LoopExit::Break);
 
         let new_value = if let Some(val) = value {
             let break_ty = match self.loop_break_type().cloned() {
                 Some(break_ty) => break_ty,
-                None if self.is_inside_loop() => Type::error(
-                    self.sink
-                        .report(diagnostics::infer::break_value_in_non_loop(span)),
-                ),
+                None if self.is_inside_loop() => {
+                    Type::error(self.sink.report(infer::break_value_in_non_loop(span)))
+                }
                 None => Type::error(
                     self.sink
                         .delay_error("a `break` value outside a loop has no diagnostic"),
@@ -457,9 +459,7 @@ impl InferCtx<'_> {
     pub(super) fn infer_continue(&mut self, span: Span, is_subexpression: bool) -> Expression {
         if is_subexpression {
             self.sink
-                .push(diagnostics::infer::control_flow_in_expression(
-                    "continue", span,
-                ));
+                .push(infer::control_flow_in_expression("continue", span));
         }
         self.check_loop_exit(span, LoopExit::Continue);
 

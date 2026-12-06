@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Span, UnaryOperator};
 
@@ -39,10 +40,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     );
 
     let is_bool = *operator == UnaryOperator::Not;
-    let mut diagnostic = diagnostics::lint::double_negation(&operators_span, is_bool);
+    let mut diagnostic = lint::double_negation(&operators_span, is_bool);
 
     if let Some(text) = expression_text(state.source(), inner_operand) {
-        diagnostic = diagnostic.with_fix(Fix::new(
+        diagnostic = diagnostic.fix(Fix::new(
             "Remove double negation",
             Edit::replacement(*outer_span, text),
         ));

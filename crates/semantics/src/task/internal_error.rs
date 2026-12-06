@@ -1,4 +1,4 @@
-use diagnostics::LocalSink;
+use diagnostics::{LisetteDiagnostic, LocalSink};
 use syntax::ast::Span;
 
 #[track_caller]
@@ -6,5 +6,5 @@ pub(crate) fn report_internal_error(sink: &LocalSink, span: Option<&Span>, detai
     if cfg!(debug_assertions) {
         panic!("internal error: {detail}");
     }
-    sink.push(diagnostics::infer::internal_error(detail, span));
+    sink.push(LisetteDiagnostic::internal_error(detail, span));
 }

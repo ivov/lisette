@@ -1,5 +1,6 @@
 use crate::inspect::equivalence::expressions_equivalent;
 use crate::inspect::walk::FileVisitState;
+use diagnostics::infer;
 use syntax::ast::{Expression, Literal, Span};
 use syntax::constant;
 use syntax::constant::Value;
@@ -100,7 +101,7 @@ fn check_index(receiver: &Expression, index: &Expression, brackets: &Span, state
         && expressions_equivalent(receiver, call_receiver)
     {
         let receiver_text = receiver.root_identifier().unwrap_or("xs");
-        state.sink.push(diagnostics::infer::index_out_of_bounds(
+        state.sink.push(infer::index_out_of_bounds(
             brackets,
             &format!("{receiver_text}.length()"),
         ));
@@ -119,14 +120,13 @@ fn check_constant_index(
     if index < 0 {
         state
             .sink
-            .push(diagnostics::infer::negative_index(span, &index.to_string()));
+            .push(infer::negative_index(span, &index.to_string()));
         return true;
     }
     if length.is_some_and(|length| index >= length) {
-        state.sink.push(diagnostics::infer::index_out_of_bounds(
-            span,
-            &index.to_string(),
-        ));
+        state
+            .sink
+            .push(infer::index_out_of_bounds(span, &index.to_string()));
         return true;
     }
     false
@@ -162,7 +162,7 @@ fn check_slice_bounds(
         && start > end
         && !both_literals
     {
-        state.sink.push(diagnostics::infer::slice_bounds_swapped(
+        state.sink.push(infer::slice_bounds_swapped(
             brackets,
             &start.to_string(),
             &end.to_string(),

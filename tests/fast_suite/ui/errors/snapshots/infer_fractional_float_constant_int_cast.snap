@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·               ╰── Go rejects a constant conversion that loses the fraction
  6 │ }
    ╰────
-  help: Bind to a variable first: `let f = F; f as int` · code: [infer.float_literal_int_conversion]
+  help: Bind to a variable first: `let f = F; f as int` · code: [infer.fractional_float_constant_int_conversion]

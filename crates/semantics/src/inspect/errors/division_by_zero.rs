@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::infer;
 use syntax::ast::{BinaryOperator, Expression, Literal, Span};
 use syntax::constant;
 
@@ -54,10 +55,9 @@ fn check_zero_divisor(
             return;
         }
     }
-    state.sink.push(diagnostics::infer::division_by_zero(
-        span,
-        is_float_or_complex,
-    ));
+    state
+        .sink
+        .push(infer::division_by_zero(span, is_float_or_complex));
 }
 
 fn is_numeric_literal(expression: &Expression) -> bool {

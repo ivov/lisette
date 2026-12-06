@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Binding, Expression, Pattern};
 
 use super::helpers::bool_literal;
@@ -20,9 +21,7 @@ fn check_assertions_in(expression: &Expression, state: &FileVisitState) {
     } = expression
         && bool_literal(operand) == Some(true)
     {
-        state
-            .sink
-            .push(diagnostics::lint::infallible_assertion(span));
+        state.sink.push(lint::infallible_assertion(span));
     }
     if matches!(
         expression,

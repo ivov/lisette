@@ -1,3 +1,4 @@
+use diagnostics::lint;
 mod internal_type_leak;
 mod redundant_import_alias;
 mod reference_graph;
@@ -133,7 +134,7 @@ fn package_lint_result(package: &Package, facts: &FrozenFacts, store: &Store) ->
             && let Some(file) = files.get(&statement_span.file_id)
         {
             let deletion = statement_deletion(&file.source, statement_span);
-            diagnostic = diagnostic.with_fix(Fix::new(
+            diagnostic = diagnostic.fix(Fix::new(
                 "Remove the unused import",
                 Edit::deletion(deletion),
             ));
@@ -147,8 +148,8 @@ fn package_lint_result(package: &Package, facts: &FrozenFacts, store: &Store) ->
 
     for (kind, span) in graph.unused_members() {
         diagnostics.push(match kind {
-            MemberKind::StructField => diagnostics::lint::unused_field(span),
-            MemberKind::EnumVariant => diagnostics::lint::unused_variant(span),
+            MemberKind::StructField => lint::unused_struct_field(span),
+            MemberKind::EnumVariant => lint::unused_enum_variant(span),
         });
     }
 
@@ -406,26 +407,25 @@ fn has_serialization_attr(attributes: &[Attribute]) -> bool {
 }
 
 pub(crate) fn is_unused_item_lint(diagnostic: &LisetteDiagnostic) -> bool {
-    diagnostic.lint_name().is_some_and(|name| {
-        [
-            Lint::unused_import,
-            Lint::unused_type,
-            Lint::unused_function,
-            Lint::unused_constant,
-            Lint::unused_struct_field,
-            Lint::unused_enum_variant,
-        ]
-        .iter()
-        .any(|lint| lint.name() == name)
-    })
+    matches!(
+        diagnostic.reported_lint(),
+        Some(
+            Lint::unused_import
+                | Lint::unused_type
+                | Lint::unused_function
+                | Lint::unused_constant
+                | Lint::unused_struct_field
+                | Lint::unused_enum_variant
+        )
+    )
 }
 
 fn unused_item_diagnostic(kind: ItemKind, span: &Span) -> LisetteDiagnostic {
     let diagnostic_fn: fn(&Span) -> LisetteDiagnostic = match kind {
-        ItemKind::Import { .. } => diagnostics::lint::unused_import,
-        ItemKind::Type => diagnostics::lint::unused_type,
-        ItemKind::Function => diagnostics::lint::unused_function,
-        ItemKind::Constant => diagnostics::lint::unused_constant,
+        ItemKind::Import { .. } => lint::unused_import,
+        ItemKind::Type => lint::unused_type,
+        ItemKind::Function => lint::unused_function,
+        ItemKind::Constant => lint::unused_constant,
     };
 
     diagnostic_fn(span)

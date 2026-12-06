@@ -1,5 +1,6 @@
 use crate::declare::Declarer;
 use crate::model::store::Store;
+use diagnostics::infer;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Span, StructFields};
 use syntax::program::{Definition, DefinitionBody, Visibility, is_go_import};
@@ -146,7 +147,7 @@ impl Declarer<'_> {
     fn check_embed_target(&mut self, store: &Store, ty: &Type, span: Span) {
         let display = ty.to_string();
         if ty.is_option() {
-            self.sink.push(diagnostics::embed::option_target(span));
+            self.sink.push(infer::embed_option_target(span));
             return;
         }
 
@@ -154,55 +155,48 @@ impl Declarer<'_> {
         if is_imported_nominal(&promotion_target)
             && !is_faithful_imported_embed_target(store, &promotion_target)
         {
-            self.sink
-                .push(diagnostics::embed::imported_target(&display, span));
+            self.sink.push(infer::embed_imported_target(&display, span));
             return;
         }
 
         if ty.is_ref() {
             match ty.inner() {
                 Some(inner) if inner.is_ref() => {
-                    self.sink
-                        .push(diagnostics::embed::nested_ref(&display, span));
+                    self.sink.push(infer::embed_nested_ref(&display, span));
                 }
                 Some(inner) if store.is_interface(&inner) => {
                     if ty.spelling().is_some() {
                         self.sink
-                            .push(diagnostics::embed::pointer_to_interface(&display, span));
+                            .push(infer::embed_pointer_to_interface(&display, span));
                     }
                 }
                 Some(inner) if is_pointer_backed_newtype(store, &inner) => {
                     self.sink
-                        .push(diagnostics::embed::pointer_backed_newtype(&display, span));
+                        .push(infer::embed_pointer_backed_newtype(&display, span));
                 }
                 Some(inner) if is_unsupported_local_target(store, &inner) => {
-                    self.sink
-                        .push(diagnostics::embed::defined_type(&display, span));
+                    self.sink.push(infer::embed_defined_type(&display, span));
                 }
                 Some(inner)
                     if is_embeddable_nominal(&inner) && has_selector_surface(store, &inner) => {}
-                _ => self
-                    .sink
-                    .push(diagnostics::embed::no_surface(&display, span)),
+                _ => self.sink.push(infer::embed_no_surface(&display, span)),
             }
             return;
         }
 
         if is_pointer_backed_newtype(store, ty) {
             self.sink
-                .push(diagnostics::embed::pointer_backed_newtype(&display, span));
+                .push(infer::embed_pointer_backed_newtype(&display, span));
             return;
         }
 
         if is_unsupported_local_target(store, ty) {
-            self.sink
-                .push(diagnostics::embed::defined_type(&display, span));
+            self.sink.push(infer::embed_defined_type(&display, span));
             return;
         }
 
         if !is_embeddable_nominal(ty) || !has_selector_surface(store, ty) {
-            self.sink
-                .push(diagnostics::embed::no_surface(&display, span));
+            self.sink.push(infer::embed_no_surface(&display, span));
         }
     }
 }

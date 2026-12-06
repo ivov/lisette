@@ -1,5 +1,6 @@
 use crate::inspect::lints::span_edit::statement_deletion;
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Span};
 
@@ -21,9 +22,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     let keyword = Span::new(span.file_id, span.byte_offset, "continue".len() as u32);
 
-    let mut diagnostic = diagnostics::lint::unnecessary_continue(&keyword);
+    let mut diagnostic = lint::unnecessary_continue(&keyword);
     if !same_line_comment_follows(state.source(), keyword) {
-        diagnostic = diagnostic.with_fix(Fix::new(
+        diagnostic = diagnostic.fix(Fix::new(
             "Remove the redundant `continue`",
             Edit::deletion(statement_deletion(state.source(), keyword)),
         ));

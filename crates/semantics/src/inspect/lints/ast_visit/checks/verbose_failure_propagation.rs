@@ -1,6 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
 use crate::types::relate::identical;
+use diagnostics::lint;
 use syntax::ast::{Expression, Pattern, Span};
 use syntax::types::Type;
 
@@ -51,9 +52,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         let keyword_span = Span::new(span.file_id, span.byte_offset, keyword_len);
         state
             .sink
-            .push(diagnostics::lint::verbose_failure_propagation(
-                &keyword_span,
-            ));
+            .push(lint::verbose_failure_propagation(&keyword_span));
     }
 }
 

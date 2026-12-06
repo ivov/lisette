@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use diagnostics::LisetteDiagnostic;
@@ -96,12 +97,11 @@ impl InternalTypeLeakChecker<'_> {
         {
             let span = annotation.map(|ann| ann.get_span()).or(self.fallback_span);
             let type_name = unqualified_name(id);
-            self.diagnostics
-                .push(diagnostics::lint::private_type_in_public_api(
-                    span.as_ref(),
-                    type_name,
-                    self.public_item_name,
-                ));
+            self.diagnostics.push(lint::internal_type_leak(
+                span.as_ref(),
+                type_name,
+                self.public_item_name,
+            ));
         }
         for (i, param) in params.iter().enumerate() {
             let param_ann = annotation.and_then(|a| match a {

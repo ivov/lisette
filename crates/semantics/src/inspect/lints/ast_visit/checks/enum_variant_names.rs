@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::Expression;
 use syntax::casing::to_snake_case;
 
@@ -57,7 +58,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             .collect()
     };
 
-    state.sink.push(diagnostics::lint::enum_variant_names(
+    state.sink.push(lint::enum_variant_names(
         name_span,
         name,
         is_prefix,

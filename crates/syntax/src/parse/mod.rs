@@ -967,8 +967,8 @@ impl<'source> Parser<'source> {
             return;
         }
         let error = ParseError::new(title, span, label)
-            .with_parse_code(code)
-            .with_help(help.into());
+            .parse_code(code)
+            .help(help.into());
 
         self.errors.push(error);
     }
@@ -982,8 +982,8 @@ impl<'source> Parser<'source> {
             span,
             "use `<...>` for type args",
         )
-        .with_parse_code("angle_brackets_for_generics")
-        .with_help(help.into());
+        .parse_code("angle_brackets_for_generics")
+        .help(help.into());
 
         self.errors.push(error);
     }
@@ -993,8 +993,8 @@ impl<'source> Parser<'source> {
             return;
         }
         let error = ParseError::new("Unsupported `var` declaration", span, "not allowed")
-            .with_parse_code("var_not_allowed")
-            .with_help(
+            .parse_code("var_not_allowed")
+            .help(
                 "Use `const` for a primitive, or a function that returns the value, e.g. `fn origin() -> Point { ... }` for a composite",
             );
 
@@ -1010,8 +1010,8 @@ impl<'source> Parser<'source> {
             span,
             "import alias goes before the path",
         )
-        .with_parse_code("import_alias_position")
-        .with_help(format!(
+        .parse_code("import_alias_position")
+        .help(format!(
             "Use Go-style alias syntax: `import {alias} \"{path}\"`"
         ));
 
@@ -1027,8 +1027,8 @@ impl<'source> Parser<'source> {
             span,
             "wrap these values in parentheses",
         )
-        .with_parse_code("bare_multi_value_return")
-        .with_help(format!(
+        .parse_code("bare_multi_value_return")
+        .help(format!(
             "To return multiple values, use a tuple: `{suggestion}`"
         ));
 
@@ -1040,8 +1040,8 @@ impl<'source> Parser<'source> {
             return;
         }
         let error = ParseError::new("Missing comma after match arm", span, "expected `,`")
-            .with_parse_code("match_arm_missing_comma")
-            .with_help("Match arms must be separated by commas, even when the body is a block.");
+            .parse_code("match_arm_missing_comma")
+            .help("Match arms must be separated by commas, even when the body is a block.");
 
         self.errors.push(error);
     }
@@ -1051,8 +1051,8 @@ impl<'source> Parser<'source> {
             return;
         }
         let error = ParseError::new("Invalid `Map` initialization", span, "invalid syntax")
-            .with_parse_code("invalid_map_initialization")
-            .with_help("To initialize a `Map`, use `Map.new<K, V>()` then `m[key] = value`");
+            .parse_code("invalid_map_initialization")
+            .help("To initialize a `Map`, use `Map.new<K, V>()` then `m[key] = value`");
 
         self.errors.push(error);
     }
@@ -1066,8 +1066,8 @@ impl<'source> Parser<'source> {
             span,
             "annotated binding needs a value",
         )
-        .with_parse_code("missing_initializer")
-        .with_help("Bindings must be initialized");
+        .parse_code("missing_initializer")
+        .help("Bindings must be initialized");
 
         self.errors.push(error);
     }
@@ -1086,7 +1086,7 @@ impl<'source> Parser<'source> {
 
         let span = Span::new(self.file_id, current.byte_offset, current.byte_length);
         let error = ParseError::new("Syntax error", span, format!("expected {}", expected_token))
-            .with_parse_code(error_code);
+            .parse_code(error_code);
 
         self.errors.push(error);
     }
@@ -1110,8 +1110,8 @@ impl<'source> Parser<'source> {
     fn error_unclosed_block(&mut self, open_brace: &Token) {
         let span = Span::new(self.file_id, open_brace.byte_offset, open_brace.byte_length);
         let error = ParseError::new("Unclosed block", span, "opening brace here")
-            .with_parse_code("unclosed_block")
-            .with_help("Add a closing `}`");
+            .parse_code("unclosed_block")
+            .help("Add a closing `}`");
 
         self.errors.push(error);
     }
@@ -1130,8 +1130,8 @@ impl<'source> Parser<'source> {
             span,
             format!("{}-element tuple not allowed", arity),
         )
-        .with_parse_code("tuple_element_count")
-        .with_help(help);
+        .parse_code("tuple_element_count")
+        .help(help);
 
         self.errors.push(error);
     }
@@ -1147,18 +1147,18 @@ impl<'source> Parser<'source> {
             first_span,
             format!("first use of `{}`", field_name),
         )
-        .with_span_label(second_span, "used again")
-        .with_parse_code("duplicate_field_in_pattern")
-        .with_help("Remove the duplicate binding");
+        .label(second_span, "used again")
+        .parse_code("duplicate_field_in_pattern")
+        .help("Remove the duplicate binding");
 
         self.errors.push(error);
     }
 
     fn error_duplicate_embed_parent(&mut self, first_span: Span, second_span: Span) {
         let error = ParseError::new("Duplicate embed", first_span, "first use")
-            .with_span_label(second_span, "used again")
-            .with_parse_code("duplicate_embed_parent")
-            .with_help("Remove the duplicate parent");
+            .label(second_span, "used again")
+            .parse_code("duplicate_embed_parent")
+            .help("Remove the duplicate parent");
 
         self.errors.push(error);
     }
@@ -1169,26 +1169,26 @@ impl<'source> Parser<'source> {
             keyword_span,
             "write `embed` here",
         )
-        .with_parse_code("impl_interface_embed")
-        .with_help("Replace `impl` with `embed`. Interfaces embed other interfaces with `embed`");
+        .parse_code("impl_interface_embed")
+        .help("Replace `impl` with `embed`. Interfaces embed other interfaces with `embed`");
 
         self.errors.push(error);
     }
 
     fn error_duplicate_struct_field(&mut self, name: &str, first_span: Span, second_span: Span) {
         let error = ParseError::new("Duplicate field", first_span, "first defined")
-            .with_span_label(second_span, "defined again")
-            .with_parse_code("duplicate_struct_field")
-            .with_help(format!("Remove the duplicate field `{}`", name));
+            .label(second_span, "defined again")
+            .parse_code("duplicate_struct_field")
+            .help(format!("Remove the duplicate field `{}`", name));
 
         self.errors.push(error);
     }
 
     fn error_duplicate_enum_variant(&mut self, name: &str, first_span: Span, second_span: Span) {
         let error = ParseError::new("Duplicate variant", first_span, "first defined")
-            .with_span_label(second_span, "defined again")
-            .with_parse_code("duplicate_enum_variant")
-            .with_help(format!("Remove the duplicate variant `{}`", name));
+            .label(second_span, "defined again")
+            .parse_code("duplicate_enum_variant")
+            .help(format!("Remove the duplicate variant `{}`", name));
 
         self.errors.push(error);
     }
@@ -1200,17 +1200,17 @@ impl<'source> Parser<'source> {
         second_span: Span,
     ) {
         let error = ParseError::new("Duplicate method", first_span, "first defined")
-            .with_span_label(second_span, "defined again")
-            .with_parse_code("duplicate_interface_method")
-            .with_help(format!("Remove the duplicate method `{}`", name));
+            .label(second_span, "defined again")
+            .parse_code("duplicate_interface_method")
+            .help(format!("Remove the duplicate method `{}`", name));
 
         self.errors.push(error);
     }
 
     fn error_float_pattern_not_allowed(&mut self, span: Span, float_text: &str) {
         let error = ParseError::new("Invalid pattern", span, "float literal not allowed here")
-            .with_parse_code("float_pattern")
-            .with_help(format!(
+            .parse_code("float_pattern")
+            .help(format!(
                 "Use a guard instead: `x if x == {} =>`",
                 float_text
             ));
@@ -1220,16 +1220,16 @@ impl<'source> Parser<'source> {
 
     fn error_uppercase_binding(&mut self, span: Span) {
         let error = ParseError::new("Invalid binding name", span, "uppercase not allowed here")
-            .with_parse_code("uppercase_binding")
-            .with_help("Lowercase the binding");
+            .parse_code("uppercase_binding")
+            .help("Lowercase the binding");
 
         self.errors.push(error);
     }
 
     fn error_detached_doc_comment(&mut self, span: Span) {
         let error = ParseError::new("Unattached doc comment", span, "is detached")
-            .with_parse_code("detached_doc_comment")
-            .with_help(
+            .parse_code("detached_doc_comment")
+            .help(
                 "Place doc comments `///` on the line above a symbol definition and file comments `//!` at the very top of the file",
             );
 
@@ -1238,8 +1238,8 @@ impl<'source> Parser<'source> {
 
     fn error_split_file_comment(&mut self, span: Span) {
         let error = ParseError::new("Split file comment", span, "separated from the block above")
-            .with_parse_code("split_file_comment")
-            .with_help(
+            .parse_code("split_file_comment")
+            .help(
                 "Remove the blank line, or write a bare `//!` line to keep a visible gap in the emitted header",
             );
 
@@ -1252,8 +1252,8 @@ impl<'source> Parser<'source> {
             span,
             "would become a Go build constraint",
         )
-        .with_parse_code("file_comment_build_constraint")
-        .with_help(
+        .parse_code("file_comment_build_constraint")
+        .help(
             "Reword the line so it does not start with `+build`. Emitted as a Go comment it would act as a legacy build constraint and exclude the generated file from builds",
         );
 
@@ -1278,8 +1278,8 @@ impl<'source> Parser<'source> {
 
     fn error_misplaced_file_comment_at(&mut self, span: Span) {
         let error = ParseError::new("Misplaced file comment", span, "not allowed here")
-            .with_parse_code("misplaced_file_comment")
-            .with_help(
+            .parse_code("misplaced_file_comment")
+            .help(
                 "Move this file comment to the very top of the file to document it, or use `///` to document the symbol below",
             );
 
@@ -1293,8 +1293,8 @@ impl<'source> Parser<'source> {
             path.end() - statement.byte_offset,
         );
         let error = ParseError::new("Misplaced import", span, "not allowed here")
-            .with_parse_code("import_after_item")
-            .with_help(
+            .parse_code("import_after_item")
+            .help(
                 "Move this import to the top of the file, or run `lis format` to hoist it. Imports must come before every other top-level item",
             );
 
@@ -1303,8 +1303,8 @@ impl<'source> Parser<'source> {
 
     fn error_misplaced_pub(&mut self, span: Span, code: &str, help: &str) {
         let error = ParseError::new("Misplaced `pub`", span, "not allowed here")
-            .with_parse_code(code)
-            .with_help(help);
+            .parse_code(code)
+            .help(help);
 
         self.errors.push(error);
     }
@@ -1315,8 +1315,8 @@ impl<'source> Parser<'source> {
             span,
             "nothing here can carry an attribute",
         )
-        .with_parse_code("misplaced_attribute")
-        .with_help("Remove the attribute, or move it onto an enum, struct, or function");
+        .parse_code("misplaced_attribute")
+        .help("Remove the attribute, or move it onto an enum, struct, or function");
 
         self.errors.push(error);
     }
@@ -1328,8 +1328,8 @@ impl<'source> Parser<'source> {
             "type parameters not allowed"
         };
         let error = ParseError::new("Invalid interface method", span, label)
-            .with_parse_code("interface_method_with_type_parameters")
-            .with_help(
+            .parse_code("interface_method_with_type_parameters")
+            .help(
                 "Interface methods cannot have type parameters, because Go interfaces do not support generic methods",
             );
 
@@ -1343,8 +1343,8 @@ impl<'source> Parser<'source> {
             span,
             "leading zero in integer literal",
         )
-        .with_parse_code("number_leading_zero")
-        .with_help("Prefix with `0o` for octal (e.g. `0o644`) or remove the leading zero");
+        .parse_code("number_leading_zero")
+        .help("Prefix with `0o` for octal (e.g. `0o644`) or remove the leading zero");
         self.errors.push(error);
     }
 
@@ -1491,9 +1491,9 @@ impl<'source> Parser<'source> {
             ),
         };
 
-        let mut error = ParseError::new("Syntax error", span, label).with_parse_code(error_code);
+        let mut error = ParseError::new("Syntax error", span, label).parse_code(error_code);
         if let Some(help) = help {
-            error = error.with_help(help);
+            error = error.help(help);
         }
 
         if !self.too_many_errors() {

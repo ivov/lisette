@@ -1,3 +1,5 @@
+use diagnostics::infer;
+use diagnostics::resolve;
 use rustc_hash::FxHashMap;
 use syntax::ast::{BindingKind, Expression, Span};
 use syntax::program::FileImport;
@@ -12,7 +14,7 @@ impl InferCtx<'_> {
         if name != PRELUDE_PACKAGE_ID
             && let Some(import_path) = self.imports.package_id(name)
         {
-            self.sink.push(diagnostics::infer::name_shadows_import(
+            self.sink.push(resolve::name_shadows_import(
                 name,
                 loader::import_display_name(import_path),
                 span,
@@ -51,7 +53,7 @@ impl InferCtx<'_> {
         let is_duplicate = self.scopes.is_local_const(identifier)
             || self.is_const_name(store, qualified_name.as_str());
         if is_duplicate {
-            self.sink.push(diagnostics::infer::duplicate_definition(
+            self.sink.push(infer::duplicate_definition(
                 "constant",
                 identifier,
                 *identifier_span,
@@ -151,7 +153,7 @@ impl InferCtx<'_> {
             };
 
             if let Some(import_path) = alias_to_path.get(definition_name) {
-                self.sink.push(diagnostics::infer::name_shadows_import(
+                self.sink.push(resolve::name_shadows_import(
                     definition_name,
                     loader::import_display_name(import_path),
                     name_span,

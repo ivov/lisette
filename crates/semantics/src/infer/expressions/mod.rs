@@ -1,5 +1,6 @@
 use crate::infer::core::access::AccessOperation;
 use crate::task::EnvResolve;
+use diagnostics::infer;
 pub(crate) mod bindings;
 mod branches;
 pub(crate) mod call_effects;
@@ -477,7 +478,7 @@ impl InferCtx<'_> {
         ) && let Some(stray) = stray_placeholder_in_target(&right)
         {
             self.sink
-                .push(diagnostics::infer::misplaced_pipeline_placeholder(stray));
+                .push(diagnostics::parse::misplaced_pipeline_placeholder(stray));
             return Err(rejected_step(left, pipeline_target_parts(right)));
         }
         let right = match right {
@@ -523,7 +524,7 @@ impl InferCtx<'_> {
 
                 if let Some(repeated) = repeated {
                     self.sink
-                        .push(diagnostics::infer::repeated_pipeline_placeholder(repeated));
+                        .push(diagnostics::parse::repeated_pipeline_placeholder(repeated));
                     return Err(rejected_step(left, pipeline_target_parts(*expression)));
                 }
                 if !has_placeholder {
@@ -552,11 +553,11 @@ impl InferCtx<'_> {
                 ..
             } => {
                 self.sink
-                    .push(diagnostics::infer::propagate_in_pipeline(propagate_span));
+                    .push(diagnostics::parse::propagate_in_pipeline(propagate_span));
                 Err(rejected_step(left, pipeline_target_parts(right)))
             }
             other => {
-                self.sink.push(diagnostics::infer::invalid_pipeline_target(
+                self.sink.push(diagnostics::parse::invalid_pipeline_target(
                     other.get_span(),
                 ));
                 Err(rejected_step(left, Vec::new()))
@@ -617,7 +618,7 @@ impl InferCtx<'_> {
     ) {
         if is_subexpression && !self.is_value_context() {
             self.sink
-                .push(diagnostics::infer::control_flow_in_expression(kind, span));
+                .push(infer::control_flow_in_expression(kind, span));
         }
     }
 }

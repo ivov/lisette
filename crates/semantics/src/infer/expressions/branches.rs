@@ -3,6 +3,7 @@ use crate::infer::core::context::file_obligations::{
     BranchArm, BranchObligation, BranchObligationReason,
 };
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use syntax::ast::{BindingKind, Expression, IfLetAlternative, MatchArm, Pattern, Span};
 use syntax::program::ValueUseKey;
 use syntax::types::{Type, TypeKind};
@@ -141,11 +142,8 @@ impl InferCtx<'_> {
         self.attach_witnesses(branch.values(), &witnesses);
         if unification.is_err() && !reported {
             let result = result_ty.resolve_in(&self.env);
-            self.sink.push(diagnostics::infer::branch_type_mismatch(
-                &arm,
-                branch.span(),
-                &result,
-            ));
+            self.sink
+                .push(infer::branch_type_mismatch(&arm, branch.span(), &result));
         }
     }
 
@@ -187,20 +185,16 @@ impl InferCtx<'_> {
     pub(super) fn check_subject_matchable(&mut self, ty: &Type, span: &Span) {
         match ty.kind() {
             _ if ty.is_unknown() => {
-                self.sink
-                    .push(diagnostics::infer::cannot_match_on_unknown(*span));
+                self.sink.push(infer::cannot_match_on_unknown(*span));
             }
             TypeKind::Nominal { .. } => {}
             TypeKind::Function(_) => {
-                self.sink
-                    .push(diagnostics::infer::cannot_match_on_functions(*span));
+                self.sink.push(infer::cannot_match_on_functions(*span));
             }
             TypeKind::Var { .. } | TypeKind::Uninferred => {
-                let reported =
-                    self.sink
-                        .report(diagnostics::infer::cannot_match_on_unconstrained_type(
-                            *span,
-                        ));
+                let reported = self
+                    .sink
+                    .report(infer::cannot_match_on_unconstrained_type(*span));
                 self.unify(ty, &Type::error(reported), span);
             }
             TypeKind::Parameter(_) => {}
@@ -321,8 +315,7 @@ impl InferCtx<'_> {
 
         let new_condition = self.infer_condition(*condition);
         if let Some(span) = Self::find_propagate(&new_condition) {
-            self.sink
-                .push(diagnostics::infer::propagate_in_condition(span));
+            self.sink.push(infer::propagate_in_condition(span));
         }
         let id = self.fresh_expression_id();
         if let Some(alternative) = &new_alternative {

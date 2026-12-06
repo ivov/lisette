@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::lint;
 use rustc_hash::FxHashMap;
 use syntax::ast::Span;
 
@@ -38,10 +39,7 @@ pub(super) fn check<'a>(
 ) {
     for usage in usages {
         if let Some(successor) = index.get(&usage.definition_span) {
-            sink.push(diagnostics::lint::superseded_api(
-                &usage.usage_span,
-                successor,
-            ));
+            sink.push(lint::superseded_api(&usage.usage_span, successor));
         }
     }
 }

@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use syntax::ast::Expression;
 
 use crate::inspect::walk::FileVisitState;
@@ -18,7 +19,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     if identifier.starts_with('_') || is_screaming_snake_case(identifier) {
         return;
     }
-    state.sink.push(diagnostics::lint::miscased_screaming_snake(
+    state.sink.push(infer::constant_not_screaming_snake_case(
         identifier_span,
         &to_screaming_snake_case(identifier),
     ));

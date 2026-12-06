@@ -5,6 +5,7 @@ use crate::input::loader as semantics_loader;
 use crate::input::{AnalysisScope, ProjectKind};
 use deps::TypedefLocator;
 use diagnostics::LocalSink;
+use diagnostics::resolve;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ENTRY_PACKAGE_ID;
 use syntax::ast::{ImportAlias, Span};
@@ -78,15 +79,13 @@ fn check_go_import_paths<'a>(
         };
 
         if go_pkg.is_empty() {
-            sink.push(diagnostics::package_graph::empty_import_path(
-                file_import.name_span,
-            ));
+            sink.push(resolve::empty_import_path(file_import.name_span));
             unresolvable.insert(file_import.name.as_str());
             continue;
         }
 
         if !deps::is_valid_package_path(go_pkg) {
-            sink.push(diagnostics::package_graph::invalid_go_package_path(
+            sink.push(resolve::invalid_go_package_path(
                 go_pkg,
                 file_import.name_span,
             ));
@@ -111,14 +110,10 @@ pub(super) fn check_dependency_blocks(
             continue;
         };
         for extra in rest {
-            sink.push(diagnostics::package_graph::duplicate_dependency_table(
-                extra.span,
-            ));
+            sink.push(resolve::duplicate_dependency_table(extra.span));
         }
         if !script {
-            sink.push(diagnostics::package_graph::dependency_table_in_project(
-                first.span,
-            ));
+            sink.push(resolve::dependency_table_in_project(first.span));
             continue;
         }
 
@@ -128,10 +123,7 @@ pub(super) fn check_dependency_blocks(
                 let span = error
                     .range
                     .map_or(first.span, |range| first.map_span(range, *file_id));
-                sink.push(diagnostics::package_graph::invalid_dependency_table(
-                    &error.message,
-                    span,
-                ));
+                sink.push(resolve::invalid_dependency_table(&error.message, span));
                 continue;
             }
         };
@@ -139,9 +131,7 @@ pub(super) fn check_dependency_blocks(
         for (module_path, dep) in table.dependencies() {
             if let Err(message) = deps::validate_script_entry(module_path, dep) {
                 let span = table_dependency_span(first, &table, module_path, *file_id);
-                sink.push(diagnostics::package_graph::invalid_dependency_table(
-                    &message, span,
-                ));
+                sink.push(resolve::invalid_dependency_table(&message, span));
             }
         }
     }
@@ -248,30 +238,22 @@ fn reject_reserved_import(
     sink: &LocalSink,
 ) -> bool {
     if file_import.name == PRELUDE_PACKAGE_ID {
-        sink.push(diagnostics::package_graph::cannot_import_prelude(
-            file_import.span,
-        ));
+        sink.push(resolve::cannot_import_prelude(file_import.span));
         return true;
     }
 
     if file_import.name.starts_with("**") {
-        sink.push(diagnostics::package_graph::reserved_package_import(
-            file_import.span,
-        ));
+        sink.push(resolve::reserved_package_import(file_import.span));
         return true;
     }
 
     if file_import.name == ENTRY_PACKAGE_ID {
-        sink.push(diagnostics::package_graph::cannot_import_entry(
-            file_import.name_span,
-        ));
+        sink.push(resolve::cannot_import_entry(file_import.name_span));
         return true;
     }
 
     if scope.has_project_root() && semantics_loader::is_external_test_package(&file_import.name) {
-        sink.push(diagnostics::package_graph::cannot_import_external_tests(
-            file_import.name_span,
-        ));
+        sink.push(resolve::cannot_import_external_tests(file_import.name_span));
         return true;
     }
 
@@ -293,16 +275,14 @@ fn collect_root_import(
 
     let file_import = &classified.import;
     if let Some(ImportAlias::Blank(span)) = &file_import.alias {
-        sink.push(diagnostics::infer::blank_import_non_go(*span));
+        sink.push(resolve::blank_import_non_go(*span));
         return;
     }
     match root_import_target(&file_import.name, importer, project_kind) {
         Some(_) if !root_has_production => {
-            sink.push(
-                diagnostics::package_graph::cannot_import_root_without_source(
-                    file_import.name_span,
-                ),
-            );
+            sink.push(resolve::cannot_import_root_without_source(
+                file_import.name_span,
+            ));
         }
         Some(entry) => {
             let dependency = Dependency {
@@ -316,14 +296,10 @@ fn collect_root_import(
                 .or_insert(dependency);
         }
         None if project_kind == ProjectKind::Binary => {
-            sink.push(diagnostics::package_graph::cannot_import_root_in_binary(
-                file_import.name_span,
-            ));
+            sink.push(resolve::cannot_import_root_in_binary(file_import.name_span));
         }
         None => {
-            sink.push(diagnostics::package_graph::cannot_import_root_from_src(
-                file_import.name_span,
-            ));
+            sink.push(resolve::cannot_import_root_from_src(file_import.name_span));
         }
     }
 }
@@ -383,7 +359,7 @@ fn reject_invalid_local_import(
     let is_dotted = file_import.name.contains('.');
 
     if is_dotted && locator.is_declared_go_dep(&file_import.name) {
-        sink.push(diagnostics::package_graph::missing_go_prefix(
+        sink.push(resolve::missing_go_prefix(
             &file_import.name,
             file_import.name_span,
             blank_span.is_some(),
@@ -392,7 +368,7 @@ fn reject_invalid_local_import(
     }
 
     if is_dotted {
-        sink.push(diagnostics::package_graph::invalid_package_path(
+        sink.push(resolve::invalid_package_path(
             &file_import.name,
             file_import.name_span,
             blank_span.is_some(),
@@ -400,9 +376,9 @@ fn reject_invalid_local_import(
         ));
     }
     if let Some(span) = blank_span
-        && !diagnostics::package_graph::is_go_package_shaped(&file_import.name)
+        && !resolve::is_go_package_shaped(&file_import.name)
     {
-        sink.push(diagnostics::infer::blank_import_non_go(span));
+        sink.push(resolve::blank_import_non_go(span));
     }
     is_dotted || blank_span.is_some()
 }

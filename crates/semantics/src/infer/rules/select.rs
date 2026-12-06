@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use syntax::ast::{Pattern, Span};
 use syntax::types::unqualified_name;
 
@@ -9,7 +10,7 @@ impl InferCtx<'_> {
     pub(crate) fn check_select_match_arms(&mut self, match_arms: &[MatchArm], receive_span: Span) {
         let (Some(first_arm), Some(last_arm)) = (match_arms.first(), match_arms.last()) else {
             self.sink
-                .push(diagnostics::infer::select_match_missing_arms(receive_span));
+                .push(infer::select_match_missing_arms(receive_span));
             return;
         };
 
@@ -26,7 +27,7 @@ impl InferCtx<'_> {
                     self.record_select_arm(
                         &mut some_arm_span,
                         span,
-                        diagnostics::infer::select_match_duplicate_some_arm,
+                        infer::select_match_duplicate_some_arm,
                     );
                 }
                 Pattern::EnumVariant {
@@ -35,25 +36,22 @@ impl InferCtx<'_> {
                     self.record_select_arm(
                         &mut none_arm_span,
                         span,
-                        diagnostics::infer::select_match_duplicate_none_arm,
+                        infer::select_match_duplicate_none_arm,
                     );
                 }
                 _ => {
-                    self.sink
-                        .push(diagnostics::infer::select_match_invalid_pattern(span));
+                    self.sink.push(infer::select_match_invalid_pattern(span));
                 }
             }
         }
 
         if some_arm_span.is_none() {
             let span = first_arm.pattern.get_span();
-            self.sink
-                .push(diagnostics::infer::select_match_missing_some_arm(span));
+            self.sink.push(infer::select_match_missing_some_arm(span));
         }
         if none_arm_span.is_none() {
             let span = last_arm.pattern.get_span();
-            self.sink
-                .push(diagnostics::infer::select_match_missing_none_arm(span));
+            self.sink.push(infer::select_match_missing_none_arm(span));
         }
     }
 
@@ -68,9 +66,7 @@ impl InferCtx<'_> {
             guard_span.byte_length + 3,
         );
         self.sink
-            .push(diagnostics::infer::select_match_guard_not_allowed(
-                full_span,
-            ));
+            .push(infer::select_match_guard_not_allowed(full_span));
     }
 
     fn select_arm_pattern<'arm>(&mut self, arm: &'arm MatchArm) -> &'arm Pattern {
@@ -85,10 +81,7 @@ impl InferCtx<'_> {
         if let Pattern::EnumVariant { identifier, .. } = inner.as_ref()
             && unqualified_name(identifier) == "Some"
         {
-            self.sink
-                .push(diagnostics::infer::select_some_as_binding_not_supported(
-                    *span,
-                ));
+            self.sink.push(infer::select_some_as_not_supported(*span));
         }
         inner.as_ref()
     }
@@ -128,7 +121,7 @@ impl InferCtx<'_> {
             let variant_name = unqualified_name(identifier);
             if variant_name == "Some" && fields.len() == 1 {
                 if let Some(first_span) = first_receive_span {
-                    self.sink.push(diagnostics::infer::multiple_select_receives(
+                    self.sink.push(infer::multiple_select_receives(
                         first_span,
                         binding.get_span(),
                     ));
@@ -148,10 +141,8 @@ impl InferCtx<'_> {
         for arm in arms {
             if let SelectArm::WildCard { body, .. } = arm {
                 if let Some(first_span) = first_default_span {
-                    self.sink.push(diagnostics::infer::duplicate_select_default(
-                        first_span,
-                        body.get_span(),
-                    ));
+                    self.sink
+                        .push(infer::duplicate_select_default(first_span, body.get_span()));
                     return;
                 } else {
                     first_default_span = Some(body.get_span());

@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 use syntax::program::ReceiverCoercion;
 
@@ -69,9 +70,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
 
 fn check_sub_expression(expression: &Expression, sink: &LocalSink) {
     if expression.is_temp_producing() || has_auto_address_on_call(expression) {
-        sink.push(diagnostics::infer::complex_sub_expression(
-            expression.get_span(),
-        ));
+        sink.push(infer::complex_sub_expression(expression.get_span()));
     }
 }
 

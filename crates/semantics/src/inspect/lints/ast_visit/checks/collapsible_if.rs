@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{BinaryOperator, Expression, Span};
 
@@ -44,7 +45,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     let inner_if_keyword_span = Span::new(inner_span.file_id, inner_span.byte_offset, 2);
-    let mut diagnostic = diagnostics::lint::collapsible_if(&inner_if_keyword_span);
+    let mut diagnostic = lint::collapsible_if(&inner_if_keyword_span);
     if let (Some(outer), Some(inner), Some(body)) = (
         as_and_operand(state.source(), condition),
         as_and_operand(state.source(), inner_condition),
@@ -52,7 +53,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     ) {
         let replacement = format!("if {outer} && {inner} {body}");
         if !replacement_drops_comment(state.source(), *span, &replacement) {
-            diagnostic = diagnostic.with_fix(Fix::new(
+            diagnostic = diagnostic.fix(Fix::new(
                 format!("Collapse into `if {outer} && {inner}`"),
                 Edit::replacement(*span, replacement),
             ));

@@ -4,6 +4,8 @@ use crate::task::EnvResolve;
 use crate::task::scopes::MapKeyObligation;
 use crate::types::comparability::{BuiltinBound, never_comparable_reason, not_comparable_reason};
 use crate::types::zero::{self, MapZero, NoZeroReason};
+use diagnostics::infer;
+use diagnostics::resolve;
 use syntax::EcoString;
 use syntax::ast::{Annotation, Span, StructFields};
 use syntax::program::DefinitionBody;
@@ -52,12 +54,11 @@ impl Declarer<'_> {
 
         for (name, param_span) in &undeclared {
             self.scopes.insert_type_param(name, *param_span);
-            self.sink
-                .push(diagnostics::infer::undeclared_impl_type_param(
-                    name,
-                    *param_span,
-                    receiver_name,
-                ));
+            self.sink.push(resolve::undeclared_impl_type_param(
+                name,
+                *param_span,
+                receiver_name,
+            ));
         }
     }
 
@@ -71,14 +72,13 @@ impl Declarer<'_> {
         let resolved = key_ty.resolve_in(&self.env);
 
         if !in_typedef_file && resolved.is_unknown() {
-            self.sink.push(diagnostics::infer::unknown_as_map_key(span));
+            self.sink.push(infer::unknown_as_map_key(span));
             return;
         }
 
         if let Some(reason) = never_comparable_reason(&self.env, store, &resolved, &mut |_| false) {
-            self.sink.push(diagnostics::infer::non_comparable_map_key(
-                &resolved, reason, span,
-            ));
+            self.sink
+                .push(infer::non_comparable_map_key(&resolved, reason, span));
             return;
         }
         if in_typedef_file {
@@ -102,7 +102,7 @@ impl Declarer<'_> {
         missing.dedup();
         for parameter in missing {
             self.sink
-                .push(diagnostics::infer::missing_map_key_bound(&parameter, span));
+                .push(infer::missing_map_key_bound(&parameter, span));
         }
     }
 
@@ -129,7 +129,7 @@ impl Declarer<'_> {
         argument: &Type,
         required: BuiltinBound,
         span: Span,
-        equals_hint: Option<diagnostics::infer::EquatableFieldHint<'_>>,
+        equals_hint: Option<infer::EquatableFieldHint<'_>>,
     ) {
         let resolved = argument.resolve_in(&self.env);
         if resolved.is_variable() || resolved.contains_error() {
@@ -137,7 +137,7 @@ impl Declarer<'_> {
         }
         if let TypeKind::Parameter(parameter) = resolved.kind() {
             if !self.type_param_satisfies_bound(parameter, required) {
-                self.sink.push(diagnostics::infer::missing_bound_on_param(
+                self.sink.push(infer::missing_bound_on_param(
                     parameter,
                     required.label(),
                     span,
@@ -159,22 +159,18 @@ impl Declarer<'_> {
                 });
 
                 if let Some(parameter) = missing_parameter {
-                    self.sink.push(diagnostics::infer::missing_bound_on_param(
+                    self.sink.push(infer::missing_bound_on_param(
                         &parameter,
                         required.label(),
                         span,
                     ));
                 } else if let Some(reason) = reason {
-                    self.sink.push(diagnostics::infer::not_comparable_bound(
-                        reason,
-                        equals_hint,
-                        span,
-                    ));
+                    self.sink
+                        .push(infer::not_comparable_bound(reason, equals_hint, span));
                 }
             }
             BuiltinBound::Ordered if !store.satisfies_ordered_constraint(&resolved) => {
-                self.sink
-                    .push(diagnostics::infer::not_orderable_bound(span));
+                self.sink.push(infer::not_orderable_bound(span));
             }
             BuiltinBound::Ordered => {}
             BuiltinBound::Zeroable => {
@@ -215,12 +211,12 @@ impl Declarer<'_> {
 
             let cause = match (&no_zero.reason, &struct_name) {
                 (NoZeroReason::NilMap, Some(struct_name)) => {
-                    diagnostics::infer::NotZeroableCause::NilMapField { struct_name }
+                    infer::NotZeroableCause::NilMapField { struct_name }
                 }
                 _ => no_zero.cause(),
             };
 
-            self.sink.push(diagnostics::infer::not_zeroable_bound(
+            self.sink.push(infer::not_zeroable_bound(
                 &no_zero.leaf_ty.stringify(),
                 &chain,
                 cause,

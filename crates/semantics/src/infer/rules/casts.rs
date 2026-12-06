@@ -1,5 +1,6 @@
 use crate::task::EnvResolve;
-use diagnostics::infer::InvalidCastKind;
+use diagnostics::infer;
+use diagnostics::infer::InvalidConversionKind;
 use syntax::ast::{
     Expression, Literal, Span, StructFieldDefinition, StructFieldKind, StructFields, StructKind,
     UnaryOperator, Visibility,
@@ -33,7 +34,7 @@ impl InferCtx<'_> {
             return;
         }
         if !self.cast_keeps_writability(&raw_source_resolved, &raw_target_resolved) {
-            self.sink.push(diagnostics::infer::cast_grants_permission(
+            self.sink.push(infer::conversion_grants_permission(
                 &raw_source_resolved.to_string(),
                 &raw_target_resolved.to_string(),
                 span,
@@ -62,17 +63,17 @@ impl InferCtx<'_> {
         let kind = if has_underlying_complex(store, &source_ty)
             || has_underlying_complex(store, &target_ty)
         {
-            InvalidCastKind::Complex
+            InvalidConversionKind::Complex
         } else if store
             .underlying_numeric_type(&source_ty)
             .is_some_and(|ty| ty.is_simple(SimpleKind::Uint8))
             && has_underlying_string(store, &target_ty)
         {
-            InvalidCastKind::ByteToString
+            InvalidConversionKind::ByteToString
         } else {
-            InvalidCastKind::Other
+            InvalidConversionKind::Other
         };
-        self.sink.push(diagnostics::infer::invalid_cast(
+        self.sink.push(infer::invalid_conversion(
             raw_source_ty,
             raw_target_ty,
             kind,
@@ -123,7 +124,7 @@ impl InferCtx<'_> {
 
         if source_ty.same_spelling_as(&raw_target_ty.resolve_in(&self.env)) {
             self.sink
-                .push(diagnostics::infer::redundant_cast(&source_ty, span));
+                .push(infer::redundant_conversion(&source_ty, span));
             return true;
         }
         false
@@ -157,14 +158,14 @@ impl InferCtx<'_> {
                 && !types::is_rune(&target_resolved, |id| self.store.get_definition(id)) =>
             {
                 self.sink
-                    .push(diagnostics::infer::redundant_cast(&target_resolved, span));
+                    .push(infer::redundant_conversion(&target_resolved, span));
             }
             Expression::Literal {
                 literal: Literal::Float { .. },
                 ..
             } if target_resolved.is_float() => {
                 self.sink
-                    .push(diagnostics::infer::redundant_cast(&target_resolved, span));
+                    .push(infer::redundant_conversion(&target_resolved, span));
             }
             _ => {}
         }

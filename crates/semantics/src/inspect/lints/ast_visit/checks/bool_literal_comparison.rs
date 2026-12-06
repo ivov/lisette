@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::bool_literal;
@@ -41,7 +42,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     state.sink.push(
-        diagnostics::lint::bool_literal_comparison(span, &replacement)
-            .with_fix(Fix::replace_with(*span, replacement)),
+        lint::bool_literal_comparison(span, &replacement)
+            .fix(Fix::replace_with(*span, replacement)),
     );
 }

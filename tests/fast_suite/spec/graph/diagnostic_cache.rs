@@ -94,7 +94,7 @@ fn cached_diagnostics_preserve_messages_labels_severity_help_and_fixes() {
     assert!(
         cold.lints()
             .iter()
-            .any(|diagnostic| diagnostic.fix().is_some())
+            .any(|diagnostic| diagnostic.suggested_fix().is_some())
     );
     for _ in 0..2 {
         let warm = analyze_project(
@@ -136,7 +136,7 @@ fn cached_diagnostics_replay_redundant_pipeline_placeholder() {
     let has_lint = |analysis: &Analysis| {
         analysis.lints().iter().any(|diagnostic| {
             diagnostic.code_str() == Some("lint.redundant_pipeline_placeholder")
-                && diagnostic.fix().is_some()
+                && diagnostic.suggested_fix().is_some()
         })
     };
     let cold = analyze_project(

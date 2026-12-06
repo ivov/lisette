@@ -183,7 +183,7 @@ fn error_tokens_come_from_reported_diagnostics() {
         }
     }
 
-    let expected: BTreeSet<String> = ["diagnostics/src/sink.rs", "syntax/src/parse/mod.rs"]
+    let expected: BTreeSet<String> = ["diagnostics/src/model/sink.rs", "syntax/src/parse/mod.rs"]
         .into_iter()
         .map(String::from)
         .collect();

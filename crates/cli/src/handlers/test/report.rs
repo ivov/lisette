@@ -989,7 +989,7 @@ fn render_log(record: &LogRecord, sources: &Sources, color: bool) -> Option<Stri
     let info = sources.get(&record.file)?;
     let span = Span::new(record.file, record.lo, record.hi.saturating_sub(record.lo));
     let diagnostic = LisetteDiagnostic::info(String::new())
-        .with_span_primary_label(&span, truncate_log_value(&record.value));
+        .primary_label(&span, truncate_log_value(&record.value));
     let rendered =
         diagnostics::render::render_to_string(&diagnostic, &info.source, &info.filename, color, 2);
     Some(rendered.lines().skip(1).collect::<Vec<_>>().join("\n"))
@@ -1165,14 +1165,14 @@ fn render_failure(
             .then(|| comparison_sentence(&record.message, &values, term_width))
             .flatten()
             .unwrap_or_else(|| stacked_operand_label(&record.operands, &values));
-        diagnostic = diagnostic.with_span_primary_label(&span, label);
+        diagnostic = diagnostic.primary_label(&span, label);
     } else {
         let label = match values.as_slice() {
             [] => record.message.clone(),
             [only] => format!("`{}`", only),
             _ => stacked_operand_label(&record.operands, &values),
         };
-        diagnostic = diagnostic.with_span_primary_label(&span, label);
+        diagnostic = diagnostic.primary_label(&span, label);
     }
     let rendered =
         diagnostics::render::render_to_string(&diagnostic, &info.source, &info.filename, color, 2);

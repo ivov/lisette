@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Span, StructSpread};
 use syntax::types::Type;
@@ -46,12 +47,12 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let span = spread_span(state.source(), base_span);
     let base_text = span_text(state.source(), base_span).unwrap_or("");
     let deletion = list_item_deletion(state.source(), span);
-    state.sink.push(
-        diagnostics::lint::unnecessary_update(&span, base_text).with_fix(Fix::new(
+    state
+        .sink
+        .push(lint::unnecessary_update(&span, base_text).fix(Fix::new(
             "Remove the redundant `..` update",
             Edit::deletion(deletion),
-        )),
-    );
+        )));
 }
 
 fn same_nominal_type(left: &Type, right: &Type, store: &Store) -> bool {

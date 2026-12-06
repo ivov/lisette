@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use diagnostics::lint::NeverEmptyType;
 use syntax::ast::{Attribute, AttributeArg, Expression, Span, StructFieldDefinition, StructFields};
 use syntax::attributes::struct_attribute_forces_field_export;
@@ -28,7 +29,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         let Some(never_empty) = never_empty_type(state, &field.ty, source.omitzero) else {
             continue;
         };
-        state.sink.push(diagnostics::lint::ineffective_omitempty(
+        state.sink.push(lint::ineffective_omitempty(
             source.span,
             never_empty,
             source.set_by,

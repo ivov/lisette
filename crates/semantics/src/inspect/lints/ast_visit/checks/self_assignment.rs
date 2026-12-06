@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -28,5 +29,5 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state.sink.push(diagnostics::lint::self_assignment(span));
+    state.sink.push(lint::self_assignment(span));
 }

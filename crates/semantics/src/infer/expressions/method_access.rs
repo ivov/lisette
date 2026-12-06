@@ -1,4 +1,6 @@
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
+use diagnostics::infer;
+use diagnostics::resolve;
 use std::sync::Arc;
 
 use crate::task::EnvResolve;
@@ -198,8 +200,7 @@ impl InferCtx<'_> {
         };
         let is_exported = self.method_is_exported(&member.declaring_type, args.member_name);
         if !is_exported {
-            self.sink
-                .push(diagnostics::infer::private_method_expression(*args.span));
+            self.sink.push(infer::private_method_expression(*args.span));
         }
 
         self.unify_member_expectation(args, &method_ty);
@@ -233,7 +234,7 @@ impl InferCtx<'_> {
                     .get_method(declaring, args.member_name)
                     .is_some_and(|method| !method.visibility.is_public())
             {
-                self.sink.push(diagnostics::infer::private_method_access(
+                self.sink.push(resolve::private_method_access(
                     args.member_name,
                     declaring,
                     store
@@ -255,7 +256,7 @@ impl InferCtx<'_> {
                     && method_ty.vars.len() > self.get_receiver_generics_count(deref_ty)))
         {
             self.sink
-                .push(diagnostics::infer::taking_value_of_ufcs_method(*args.span));
+                .push(infer::taking_value_of_ufcs_method(*args.span));
         }
 
         resolved_definition
@@ -371,21 +372,19 @@ impl InferCtx<'_> {
         match (receiver_is_ref, actual_is_ref) {
             (true, false) => {
                 if let Some(kind) = self.access(receiver_expression).borrow_error {
-                    self.sink
-                        .push(diagnostics::infer::cannot_auto_address_receiver(
-                            kind,
-                            method_name,
-                            &receiver_ty,
-                            &actual_ty,
-                            *span,
-                        ));
+                    self.sink.push(infer::cannot_auto_address_receiver(
+                        kind,
+                        method_name,
+                        &receiver_ty,
+                        &actual_ty,
+                        *span,
+                    ));
                 } else if let Some(slot) = &self.access(receiver_expression).converted_slot {
-                    self.sink
-                        .push(diagnostics::infer::converted_go_slot_reference(
-                            slot.kind.noun(),
-                            &slot.name,
-                            receiver_expression.get_span(),
-                        ));
+                    self.sink.push(infer::converted_go_slot_reference(
+                        slot.kind.noun(),
+                        &slot.name,
+                        receiver_expression.get_span(),
+                    ));
                 } else {
                     coercion = Some(ReceiverCoercion::AutoAddress);
                     if receiver_ty.is_writable() {
@@ -511,16 +510,15 @@ impl InferCtx<'_> {
         let type_simple_name = unqualified_name(&id);
 
         if !self.is_type_level_receiver(arguments.expression) {
-            self.sink
-                .push(diagnostics::infer::static_method_called_on_instance(
-                    arguments.member_name,
-                    type_simple_name,
-                    arguments.member_span(self.store),
-                ));
+            self.sink.push(infer::static_method_on_instance(
+                arguments.member_name,
+                type_simple_name,
+                arguments.member_span(self.store),
+            ));
         }
 
         if self.is_other_lisette_package_type(&id) && !is_public {
-            self.sink.push(diagnostics::infer::private_method_access(
+            self.sink.push(resolve::private_method_access(
                 arguments.member_name,
                 type_simple_name,
                 store.package_for_qualified_name(&id).unwrap_or(&id),

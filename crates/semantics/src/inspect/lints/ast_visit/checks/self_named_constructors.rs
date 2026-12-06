@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Annotation, Expression};
 use syntax::casing::to_snake_case;
 
@@ -52,7 +53,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             continue;
         }
 
-        state.sink.push(diagnostics::lint::self_named_constructors(
+        state.sink.push(lint::self_named_constructors(
             name_span,
             receiver_name,
             name,

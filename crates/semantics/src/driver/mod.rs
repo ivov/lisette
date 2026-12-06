@@ -1,3 +1,4 @@
+use diagnostics::resolve;
 mod analyze;
 pub(super) mod cache;
 mod entry;
@@ -407,14 +408,14 @@ fn build_project_graph(
     );
 
     for cycle in &graph_result.cycles {
-        let hops: Vec<diagnostics::package_graph::CycleHop<'_>> = cycle
+        let hops: Vec<resolve::CycleHop<'_>> = cycle
             .iter()
-            .map(|hop| diagnostics::package_graph::CycleHop {
+            .map(|hop| resolve::CycleHop {
                 package: &hop.package,
                 span: hop.span,
             })
             .collect();
-        sink.push(diagnostics::package_graph::import_cycle(&hops));
+        sink.push(resolve::import_cycle(&hops));
     }
     let unreachable_packages = find_unreachable_packages(&discovered, &graph_result);
     (graph_result, unreachable_packages)

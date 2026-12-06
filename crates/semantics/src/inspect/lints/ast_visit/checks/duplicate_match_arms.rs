@@ -1,6 +1,7 @@
 use crate::inspect::lints::span_edit::{match_arm_deletion, span_text};
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{
     ConstructorPatternResolution, Expression, Literal, MatchArm, Pattern, RecordPatternResolution,
@@ -65,13 +66,11 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         let arm_span = later_span.merge(later.expression.get_span());
         let deletion = match_arm_deletion(state.source(), arm_span);
         state.sink.push(
-            diagnostics::lint::duplicate_match_arms(&later_span, earlier_text).with_fix(
-                Fix::multi(
-                    format!("Merge into `{merged}`"),
-                    Edit::replacement(earlier_span, merged),
-                    vec![Edit::deletion(deletion)],
-                ),
-            ),
+            lint::duplicate_match_arms(&later_span, earlier_text).fix(Fix::multi(
+                format!("Merge into `{merged}`"),
+                Edit::replacement(earlier_span, merged),
+                vec![Edit::deletion(deletion)],
+            )),
         );
     }
 }

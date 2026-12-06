@@ -6786,8 +6786,8 @@ fn assert_go_hint_error_snapshot(name: &str, input: &str, package: &str, typedef
     let errors = checker_errors(input, &[(package, typedef)]);
     let error = errors
         .iter()
-        .find(|e| e.code_str() == Some("attribute.unknown"))
-        .expect("expected an unknown attribute error");
+        .find(|e| e.code_str() == Some("attribute.unknown_go_hint"))
+        .expect("expected an unknown go hint error");
     let output = format_diagnostic_for_snapshot(error, typedef, "typedef.d.lis");
     insta::with_settings!({
         prepend_module_to_snapshot => false,
@@ -7923,7 +7923,7 @@ fn let_assert_immutable_binding_gets_no_mut_fix() {
         result.errors
     );
     assert!(
-        result.errors.iter().all(|d| d.fix().is_none()),
+        result.errors.iter().all(|d| d.suggested_fix().is_none()),
         "`let assert mut` is forbidden, so no fix may be offered"
     );
 }

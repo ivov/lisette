@@ -1,5 +1,6 @@
 use crate::driver::*;
 use crate::input::loader::{PackageFileAction, package_file_action};
+use diagnostics::resolve;
 use syntax::ParseError;
 use syntax::program::SourceFileKind;
 
@@ -36,13 +37,9 @@ pub(super) fn declare_entry_file(
     if result.status != FileParseStatus::Failed {
         let kind = SourceFileKind::of(&entry.filename);
         if kind == SourceFileKind::MisnamedTest {
-            sink.push(diagnostics::package_graph::wrong_test_file_suffix(
-                &entry.display_path,
-            ));
+            sink.push(resolve::wrong_test_file_suffix(&entry.display_path));
         } else if kind == SourceFileKind::Test && !include_tests {
-            sink.push(diagnostics::package_graph::cannot_emit_test_file(
-                &entry.display_path,
-            ));
+            sink.push(resolve::cannot_emit_test_file(&entry.display_path));
         }
     }
 

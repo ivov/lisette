@@ -9,6 +9,7 @@ use crate::infer::expressions::operators::numeric::{
 use crate::infer::expressions::primitives::references::{ReferenceKind, into_reference_operand};
 use crate::task::EnvResolve;
 use crate::types::relate;
+use diagnostics::infer;
 use syntax::ast::{BinaryOperator, Expression, Span, UnaryOperator};
 use syntax::types::{CompoundKind, NumericFamily, SimpleKind, Type, TypeKind};
 
@@ -119,8 +120,7 @@ impl InferCtx<'_> {
                 {
                     operand_expected_ty.clone()
                 } else {
-                    self.sink
-                        .push(diagnostics::infer::not_integer(&resolved, operand_span));
+                    self.sink.push(infer::not_integer(&resolved, operand_span));
                     operand_expected_ty.clone()
                 }
             }
@@ -152,10 +152,8 @@ impl InferCtx<'_> {
     fn check_negation(&mut self, operand: &Expression, resolved: &Type, span: Span) {
         if !resolved.is_numeric() && self.store.underlying_numeric_type(resolved).is_none() {
             if !resolved.is_error() {
-                self.sink.push(diagnostics::infer::not_numeric(
-                    resolved,
-                    operand.get_span(),
-                ));
+                self.sink
+                    .push(infer::not_numeric(resolved, operand.get_span()));
             }
             return;
         }
@@ -171,7 +169,7 @@ impl InferCtx<'_> {
                 .map(|name| name.to_string())
                 .unwrap_or_default();
             self.sink
-                .push(diagnostics::infer::cannot_negate_unsigned(&type_name, span));
+                .push(infer::cannot_negate_unsigned(&type_name, span));
         }
         self.check_negative_literal_overflow(operand, resolved, span);
     }
@@ -335,8 +333,7 @@ impl InferCtx<'_> {
         if matches!(operator, And | Or)
             && let Some(span) = Self::find_propagate(&right.expression)
         {
-            self.sink
-                .push(diagnostics::infer::propagate_in_condition(span));
+            self.sink.push(infer::propagate_in_condition(span));
         }
 
         let checkpoint = self.sink.checkpoint();
@@ -535,7 +532,7 @@ impl InferCtx<'_> {
                 .filter_map(|ty| self.store.underlying_numeric_type(ty)?.numeric_family())
                 .find(|family| !family.is_integer())
         {
-            self.sink.push(diagnostics::infer::modulo_not_supported(
+            self.sink.push(infer::unsupported_modulo(
                 family == NumericFamily::Complex,
                 span,
             ));
@@ -613,13 +610,12 @@ impl InferCtx<'_> {
 
             let left_resolved = left_operand_ty.resolve_in(&self.env);
             let right_resolved = right_operand_ty.resolve_in(&self.env);
-            self.sink
-                .push(diagnostics::infer::binary_operator_type_mismatch(
-                    operator,
-                    &left_resolved,
-                    &right_resolved,
-                    *span,
-                ));
+            self.sink.push(infer::binary_operator_type_mismatch(
+                operator,
+                &left_resolved,
+                &right_resolved,
+                *span,
+            ));
         }
     }
 
@@ -635,10 +631,7 @@ impl InferCtx<'_> {
         let (new_start, new_end, range_ty) =
             self.infer_range_bounds(start, end, inclusive, &element_ty);
         let range_ty = range_ty.unwrap_or_else(|| {
-            Type::error(
-                self.sink
-                    .report(diagnostics::infer::range_full_not_valid_expression(span)),
-            )
+            Type::error(self.sink.report(infer::range_full_not_expression(span)))
         });
 
         self.unify(expected_ty, &range_ty, &span);

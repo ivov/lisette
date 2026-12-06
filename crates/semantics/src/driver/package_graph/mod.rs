@@ -1,3 +1,4 @@
+use diagnostics::resolve;
 pub(crate) mod kahn;
 
 use crate::driver::package_graph::imports::{
@@ -417,9 +418,7 @@ impl<'a> PackageGraphWalker<'a> {
             if let Some(span) = self.import_spans.get(package_id) {
                 let reason = self.missing_package_reason(package_id);
                 self.sink
-                    .push(diagnostics::package_graph::package_not_found(
-                        package_id, *span, reason,
-                    ));
+                    .push(resolve::package_not_found(package_id, *span, reason));
             }
             return;
         }
@@ -438,10 +437,7 @@ impl<'a> PackageGraphWalker<'a> {
         self.dependencies.insert(package_id.clone(), imports);
     }
 
-    fn missing_package_reason(
-        &self,
-        package_id: &PackageId,
-    ) -> diagnostics::package_graph::MissingPackageReason {
+    fn missing_package_reason(&self, package_id: &PackageId) -> resolve::MissingPackageReason {
         let is_go_stdlib =
             stdlib::get_go_stdlib_typedef(package_id, self.locator.target()).is_some();
 
@@ -451,15 +447,15 @@ impl<'a> PackageGraphWalker<'a> {
             .map(String::from);
 
         if let Some(stripped) = src_prefix_hint {
-            diagnostics::package_graph::MissingPackageReason::UnnecessarySrcPrefix(stripped)
+            resolve::MissingPackageReason::UnnecessarySrcPrefix(stripped)
         } else if is_go_stdlib {
-            diagnostics::package_graph::MissingPackageReason::GoStandardLibrary
+            resolve::MissingPackageReason::GoStandardLibrary
         } else if let Some(unit) = self.scope.script_unit() {
-            diagnostics::package_graph::MissingPackageReason::Script {
+            resolve::MissingPackageReason::Script {
                 inside_project: unit.inside_project,
             }
         } else {
-            diagnostics::package_graph::MissingPackageReason::NotFound
+            resolve::MissingPackageReason::NotFound
         }
     }
 

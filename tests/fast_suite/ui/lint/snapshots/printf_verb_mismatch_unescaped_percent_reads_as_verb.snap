@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·              ╰── 1 verb `o`, no argument
  6 │ }
    ╰────
-  help: Add an argument, or write `%%` to print a percent sign. `fmt.Printf` reads `% o` as the verb `o` and finds no argument, so it will print `%!o(MISSING)` · code: [lint.printf_verb_mismatch]
+  help: Add an argument, or write `%%` to print a percent sign. `fmt.Printf` reads `% o` as the verb `o` and finds no argument, so it will print `%!o(MISSING)` · code: [lint.printf]

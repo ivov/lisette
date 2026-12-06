@@ -2,6 +2,7 @@ use crate::inspect::comparison::operands_fit_one_type;
 use crate::inspect::equivalence::is_repeatable;
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{expression_text, expressions_equivalent};
@@ -43,13 +44,13 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    let mut diagnostic = diagnostics::lint::double_comparison(span, combined);
+    let mut diagnostic = lint::double_comparison(span, combined);
     if let (Some(lhs), Some(rhs)) = (
         expression_text(state.source(), left_lhs),
         expression_text(state.source(), left_rhs),
     ) {
         let replacement = format!("{lhs} {combined} {rhs}");
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

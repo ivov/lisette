@@ -1,5 +1,6 @@
 use crate::infer::expressions::operators::literals::is_float_literal;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
+use diagnostics::infer;
 use syntax::ast::{Expression, Literal, UnaryOperator};
 use syntax::constant::{self, ConstantError, Value};
 use syntax::types::{SimpleKind, Type};
@@ -88,10 +89,9 @@ fn report_constant_error(
             in_conversion,
         } => {
             let Some((min, max)) = kind.integer_range() else {
-                state.sink.push(diagnostics::infer::float_literal_overflow(
-                    kind.leaf_name(),
-                    span,
-                ));
+                state
+                    .sink
+                    .push(infer::float_literal_overflow(kind.leaf_name(), span));
                 return;
             };
 
@@ -102,29 +102,15 @@ fn report_constant_error(
                 kind.leaf_name().to_string()
             };
             if at_root && is_integer_or_char_literal(expression) {
-                diagnostics::infer::integer_literal_overflow(kind.sized_name(), min, max, span)
+                infer::integer_literal_overflow(kind.sized_name(), min, max, span)
             } else if in_conversion {
-                diagnostics::infer::constant_cast_overflow(
-                    &span,
-                    &type_name,
-                    &value.to_string(),
-                    min,
-                    max,
-                )
+                infer::constant_conversion_overflow(&span, &type_name, &value.to_string(), min, max)
             } else {
-                diagnostics::infer::constant_overflow(
-                    &span,
-                    &type_name,
-                    &value.to_string(),
-                    min,
-                    max,
-                )
+                infer::constant_overflow(&span, &type_name, &value.to_string(), min, max)
             }
         }
-        ConstantError::Truncated { span } => {
-            diagnostics::infer::fractional_float_constant_int_cast(span)
-        }
-        ConstantError::TooLarge { span } => diagnostics::infer::constant_too_large(span),
+        ConstantError::Truncated { span } => infer::fractional_float_constant_int_conversion(span),
+        ConstantError::TooLarge { span } => infer::constant_too_large(span),
         ConstantError::DivisionByZero { .. } | ConstantError::ShiftCount { .. } => return,
     };
 

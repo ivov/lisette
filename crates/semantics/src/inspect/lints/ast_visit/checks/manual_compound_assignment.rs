@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::Expression;
 
@@ -34,15 +35,14 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let mut diagnostic =
-        diagnostics::lint::manual_compound_assignment(span, compound_operator_text);
+    let mut diagnostic = lint::manual_compound_assignment(span, compound_operator_text);
 
     if let (Some(target_text), Some(rhs_text)) = (
         expression_text(state.source(), target),
         expression_text(state.source(), right),
     ) {
         let replacement = format!("{target_text} {compound_operator_text} {rhs_text}");
-        diagnostic = diagnostic.with_fix(Fix::new(
+        diagnostic = diagnostic.fix(Fix::new(
             format!("Use `{compound_operator_text}`"),
             Edit::replacement(*span, replacement),
         ));

@@ -1,4 +1,5 @@
 use diagnostics::LisetteDiagnostic;
+use diagnostics::lint;
 use ecow::EcoString;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Annotation, Binding, Expression, Generic};
@@ -83,7 +84,7 @@ fn check_unused_type_parameters(
         }
 
         if unseen.contains(&generic.name) {
-            diagnostics.push(diagnostics::lint::unused_type_parameter(&generic.span));
+            diagnostics.push(lint::unused_type_param(&generic.span));
         }
     }
 }
@@ -109,7 +110,7 @@ fn check_type_params_only_in_bound(
         if generic.name.starts_with('_') || !only_in_bound.contains(&generic.name) {
             continue;
         }
-        diagnostics.push(diagnostics::lint::type_param_only_in_bound(
+        diagnostics.push(lint::type_param_only_in_bound(
             &generic.span,
             generic.name.as_str(),
         ));

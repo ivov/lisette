@@ -1,6 +1,8 @@
 use crate::infer::core::access::AccessOperation;
 use crate::model::facts::obligations::{StatementTailObligation, ValueUseMode};
 use crate::task::EnvResolve;
+use diagnostics::infer;
+use diagnostics::resolve;
 use syntax::EcoString;
 use syntax::ast::{BindingId, DeadCodeCause, Expression, IdentifierResolution, Span};
 use syntax::program::{MethodName, ValueUseKey};
@@ -48,7 +50,7 @@ impl InferCtx<'_> {
                     let k = args[0].resolve_in(&self.env);
                     let v = args[1].resolve_in(&self.env);
                     self.sink
-                        .push(diagnostics::infer::invalid_map_initialization(&k, &v, span));
+                        .push(infer::invalid_map_initialization(&k, &v, span));
                 } else {
                     self.unify(expected_ty, &unit_ty, &span);
                 }
@@ -154,7 +156,7 @@ impl InferCtx<'_> {
         let binding_id = self.scopes.lookup_binding_id(&value);
         if self.scopes.const_is_uninitialized(&value) {
             self.sink
-                .push(diagnostics::infer::const_before_declaration(&value, span));
+                .push(infer::const_before_declaration(&value, span));
         }
         if let Some(id) = binding_id {
             self.record_binding_reference(id, span);
@@ -177,7 +179,7 @@ impl InferCtx<'_> {
                 && store.test_index.contains_qualified(qname.as_str())
             {
                 self.sink
-                    .push(diagnostics::infer::test_function_not_callable(span, &value));
+                    .push(infer::test_function_not_callable(span, &value));
             }
         }
         let base_ty = qualified
@@ -187,8 +189,7 @@ impl InferCtx<'_> {
             Some(ty) => ty,
             None => {
                 let reported = if value == "self" {
-                    self.sink
-                        .report(diagnostics::infer::self_in_static_method(span))
+                    self.sink.report(resolve::self_in_static_method(span))
                 } else {
                     self.report_name_not_found(&value, span, expected_ty)
                 };
@@ -199,9 +200,7 @@ impl InferCtx<'_> {
 
         if ty.body.as_import_namespace().is_some() && !self.is_dot_access_base() {
             self.sink
-                .push(diagnostics::infer::package_namespace_used_as_value(
-                    &value, span,
-                ));
+                .push(infer::package_namespace_used_as_value(&value, span));
         }
 
         let definition = qualified.and_then(|qname| store.get_definition(qname.as_str()));
@@ -305,7 +304,7 @@ impl InferCtx<'_> {
             } else if !expected.is_unit() && !expected.is_error() {
                 let reported = self
                     .sink
-                    .report(diagnostics::infer::statement_as_tail(check.span, &expected));
+                    .report(infer::statement_as_tail(check.span, &expected));
                 self.close_with_error(&expected, reported);
             }
         }
@@ -347,7 +346,7 @@ impl InferCtx<'_> {
                 } else if !expected.is_unit() && !expected.is_error() {
                     let reported = self
                         .sink
-                        .report(diagnostics::infer::statement_as_tail(item_span, &expected));
+                        .report(infer::statement_as_tail(item_span, &expected));
                     self.close_with_error(&expected, reported);
                 }
             }

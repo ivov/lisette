@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{Expression, Pattern};
 
 use super::helpers::expression_text;
@@ -48,10 +49,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let mut diagnostic = diagnostics::lint::let_and_return(span);
+    let mut diagnostic = lint::let_and_return(span);
     if let Some(value_text) = expression_text(state.source(), bound_value) {
         let edit_span = span.merge(tail.get_span());
-        diagnostic = diagnostic.with_fix(Fix::replace_with(edit_span, value_text));
+        diagnostic = diagnostic.fix(Fix::replace_with(edit_span, value_text));
     }
     state.sink.push(diagnostic);
 }
