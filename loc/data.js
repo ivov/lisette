@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796570745345,
+  "lastUpdate": 1796570820155,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -63607,6 +63607,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "lsp",
             "value": 7060,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0c3e039e4b4ef22da7038a4928fbfb60de6cb00a",
+          "message": "fix: reject `const` declaration as block result (#1791)",
+          "timestamp": "2026-12-06T16:26:22+01:00",
+          "tree_id": "0d4e5878da30942f2ef0a89da2f415a0de437e42",
+          "url": "https://github.com/ivov/lisette/commit/0c3e039e4b4ef22da7038a4928fbfb60de6cb00a"
+        },
+        "date": 1796570818013,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 175602,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 56964,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48418,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20258,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15018,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10186,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7061,
             "unit": "lines"
           },
           {
