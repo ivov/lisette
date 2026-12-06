@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796557230417,
+  "lastUpdate": 1796565146042,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -63355,6 +63355,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "lsp",
             "value": 7059,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "453d4c18bb4f93021e252639a8a614b3bc26cafc",
+          "message": "refactor: enforce structure in diagnostics crate (#1788)",
+          "timestamp": "2026-12-06T14:51:59+01:00",
+          "tree_id": "d48979adc9c72ae35c337a75578261e4f701b396",
+          "url": "https://github.com/ivov/lisette/commit/453d4c18bb4f93021e252639a8a614b3bc26cafc"
+        },
+        "date": 1796565142420,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 175437,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 56811,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48407,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20258,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15018,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10186,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7060,
             "unit": "lines"
           },
           {
