@@ -174,22 +174,6 @@ pub(in crate::lowering) fn takes_prelude_callback(declared_param: Option<&Type>)
     declared_param.is_some_and(|p| p.is_function())
 }
 
-fn prelude_arg_context<'a>(
-    declared_param: Option<&Type>,
-    param_ty: Option<&'a Type>,
-) -> (bool, ExpressionContext<'a>) {
-    let suppress = takes_prelude_callback(declared_param);
-    let spelling = if suppress {
-        MemberSpelling::TaggedCounterpart
-    } else {
-        MemberSpelling::Plain
-    };
-    let arg_ctx = ExpressionContext::value()
-        .with_go_function_spelling(spelling)
-        .with_generic_result_slot(declared_param, param_ty);
-    (suppress, arg_ctx)
-}
-
 impl Planner<'_> {
     pub(in crate::lowering) fn plan_or_capture(
         &mut self,
@@ -258,7 +242,7 @@ impl Planner<'_> {
         declared_param: Option<&Type>,
         param_ty: Option<&Type>,
     ) -> ValuePlan {
-        let (suppress, arg_ctx) = prelude_arg_context(declared_param, param_ty);
+        let (suppress, arg_ctx) = self.queries().prelude_arg_context(declared_param, param_ty);
         if suppress
             && let Some(adapter) = self
                 .queries()
@@ -403,6 +387,27 @@ impl Planner<'_> {
 }
 
 impl PlannerQueries<'_, '_> {
+    fn prelude_arg_context<'a>(
+        &self,
+        declared_param: Option<&Type>,
+        param_ty: Option<&'a Type>,
+    ) -> (bool, ExpressionContext<'a>) {
+        let suppress = takes_prelude_callback(declared_param);
+        let spelling = if suppress {
+            MemberSpelling::TaggedCounterpart
+        } else {
+            MemberSpelling::Plain
+        };
+        let origin = param_ty.map_or(SlotOrigin::Lisette, |ty| {
+            self.facts.function_type_origin(ty, SlotOrigin::Lisette)
+        });
+        let arg_ctx = ExpressionContext::value()
+            .with_function_slot_origin(origin)
+            .with_go_function_spelling(spelling)
+            .with_generic_result_slot(declared_param, param_ty);
+        (suppress, arg_ctx)
+    }
+
     pub(in crate::lowering) fn callee_lowers_to_type_construction(
         &self,
         callee: &Expression,
@@ -574,7 +579,7 @@ impl PlannerQueries<'_, '_> {
         declared_param: Option<&Type>,
         param_ty: Option<&Type>,
     ) -> bool {
-        let (suppress, arg_ctx) = prelude_arg_context(declared_param, param_ty);
+        let (suppress, arg_ctx) = self.prelude_arg_context(declared_param, param_ty);
         suppress
             && self
                 .never_result_layout_change(&callback.get_type(), arg_ctx)
