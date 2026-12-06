@@ -33,12 +33,8 @@ func main() {
 		calls++
 	}
 	forwarded := view(&original)
-	cb := func() struct{} {
-		calls += 10
-		return struct{}{}
-	}
 	*forwarded = func() {
-		cb()
+		calls += 10
 	}
 	original()
 	if calls != 10 {

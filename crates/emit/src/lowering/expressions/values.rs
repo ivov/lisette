@@ -1,6 +1,5 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lowering::abi::ReturnSlot;
-use crate::lowering::abi::is_closure_literal;
 use crate::lowering::abi::return_abi;
 use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::split_native_receiver;
@@ -16,7 +15,7 @@ use crate::target::types::go_type::returns_go_void;
 use syntax::program::NativeOperation;
 
 use crate::Planner;
-use crate::lookup::facts::value_layout::FunctionLayout;
+use crate::lookup::facts::value_layout::{FunctionLayout, ValueLayout};
 use crate::lookup::state::bindings::BindingValue;
 use crate::lookup::state::enclosing::ReturnContext;
 use crate::lowering::abi::coercion_plan::CoercionPlan;
@@ -25,7 +24,7 @@ use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
 use crate::lowering::calls::call_plan::{CallPlan, CallableOrigin, FunctionLayoutChange};
 use crate::lowering::planner::written_span;
 use crate::lowering::statements::assignments::PlaceOrdering;
-use crate::lowering::value_plans::context::ExpressionContext;
+use crate::lowering::value_plans::context::{ExpressionContext, FunctionTarget};
 use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::target::ir::bodies::{
     LoweredBlock, LoweredStatement, Statement, async_statement, discard, effect_statement,
@@ -51,9 +50,10 @@ impl Planner<'_> {
         expression: &Expression,
         context: ExpressionContext<'_>,
     ) -> ValuePlan {
-        let conversion = self.slot_conversion(expression, context, SlotTarget::Recorded);
-        self.plan_unconverted_value(expression, context)
-            .map_expression(|setup, value| conversion.apply(self, setup, value))
+        let mut conversion = self.slot_conversion(expression, SlotTarget::Recorded);
+        let plan = self.plan_unconverted_value(expression, context);
+        conversion.resolve(self, expression, &plan);
+        conversion.apply_to(self, plan)
     }
 
     pub(in crate::lowering) fn plan_composite_value(
@@ -73,7 +73,7 @@ impl Planner<'_> {
         context: ExpressionContext<'_>,
         target: SlotTarget<'_>,
     ) -> ValuePlan {
-        let conversion = self.slot_conversion(expression, context, target);
+        let conversion = self.slot_conversion(expression, target);
         self.plan_converted(expression, context, conversion)
     }
 
@@ -83,8 +83,9 @@ impl Planner<'_> {
         context: ExpressionContext<'_>,
         target: SlotTarget<'_>,
     ) -> (ValuePlan, SlotConversion) {
-        let conversion = self.slot_conversion(expression, context, target);
+        let mut conversion = self.slot_conversion(expression, target);
         let plan = self.plan_unconverted_composite_value(expression, context);
+        conversion.resolve(self, expression, &plan);
         (plan, conversion)
     }
 
@@ -92,10 +93,11 @@ impl Planner<'_> {
         &mut self,
         expression: &Expression,
         context: ExpressionContext<'_>,
-        conversion: SlotConversion,
+        mut conversion: SlotConversion,
     ) -> ValuePlan {
-        self.plan_unconverted_composite_value(expression, context)
-            .map_expression(|setup, value| conversion.apply(self, setup, value))
+        let plan = self.plan_unconverted_composite_value(expression, context);
+        conversion.resolve(self, expression, &plan);
+        conversion.apply_to(self, plan)
     }
 
     fn plan_unconverted_composite_value(
@@ -136,11 +138,11 @@ impl Planner<'_> {
         context: ExpressionContext<'_>,
     ) -> ValuePlan {
         let expression = self.queries().peel_go_slot_alias_cast(expression, context);
-        if let Some(change) = self
+        match self
             .queries()
             .function_value_layout_change(expression, context)
         {
-            return self
+            Some(change) => self
                 .plan_operand(expression, context)
                 .map_expression(|statements, value| {
                     self.plan_function_layout_change(
@@ -149,9 +151,13 @@ impl Planner<'_> {
                         &change.source,
                         &change.target,
                     )
-                });
+                })
+                .with_layout(ValueLayout::Function {
+                    function_type: expression.get_type(),
+                    layout: change.target,
+                }),
+            None => self.plan_operand(expression, context),
         }
-        self.plan_operand(expression, context)
     }
 
     pub(in crate::lowering) fn plan_call_value(
@@ -161,23 +167,25 @@ impl Planner<'_> {
         context: ExpressionContext<'_>,
     ) -> ValuePlan {
         let plan = self.queries().plan_call(site);
+        if self.facts.resolve_to_function_type(result_type).is_some() {
+            return self.plan_call_with_plan(plan, Some(result_type), context);
+        }
         let layout_change = self.queries().call_result_layout_change(&plan, result_type);
         let wraps_result = plan.wraps_result();
-
-        if let Some(change) = layout_change {
-            let call_type = (!wraps_result).then_some(result_type);
-            let call = self.plan_call_with_plan(plan, call_type, context);
-            return call.map_observable_expression(|setup, call| {
-                let (layout_change_setup, value) = change.lower(self, call);
-                setup.extend(layout_change_setup);
-                value
-            });
+        if layout_change.is_none() && !wraps_result {
+            return self.plan_call_with_plan(plan, Some(result_type), context);
         }
-
-        if wraps_result {
-            self.plan_go_abi_wrapped_call(&plan, result_type)
-        } else {
-            self.plan_call_with_plan(plan, Some(result_type), context)
+        match layout_change {
+            Some(change) => {
+                let call_type = (!wraps_result).then_some(result_type);
+                let call = self.plan_call_with_plan(plan, call_type, context);
+                call.map_observable_expression(|setup, call| {
+                    let (layout_change_setup, value) = change.lower(self, call);
+                    setup.extend(layout_change_setup);
+                    value
+                })
+            }
+            None => self.plan_go_abi_wrapped_call(&plan, result_type),
         }
     }
 
@@ -204,13 +212,11 @@ impl Planner<'_> {
             }
             Expression::Lambda {
                 params, body, ty, ..
-            } => ValuePlan::computed(Vec::new(), self.plan_lambda(params, body, ty, ctx)),
+            } => self.plan_lambda(params, body, ty, ctx),
             Expression::Function {
                 params, body, ty, ..
             } => match body.definition() {
-                Some(body) => {
-                    ValuePlan::computed(Vec::new(), self.plan_lambda(params, body, ty, ctx))
-                }
+                Some(body) => self.plan_lambda(params, body, ty, ctx),
                 None => ValuePlan::without_value(Vec::new()),
             },
             Expression::If { ty, .. }
@@ -311,12 +317,12 @@ impl Planner<'_> {
             .enumerate()
             .map(|(i, e)| {
                 let slot = slot_types.get(i);
-                let origin = slot.map_or(SlotOrigin::Lisette, |ty| {
-                    self.facts.function_type_origin(ty, SlotOrigin::Lisette)
-                });
-                let element_ctx = ExpressionContext::value()
-                    .with_expected_slot_type(slot)
-                    .with_function_slot_origin(origin);
+                let function_slot = slot.map(|ty| self.facts.function_slot(ty, None));
+                let element_ctx = ExpressionContext::value().with_expected_slot_type(slot);
+                let element_ctx = match &function_slot {
+                    Some((target, origin)) => element_ctx.with_function_slot(target, *origin),
+                    None => element_ctx,
+                };
                 self.plan_into_slot_deferred(e, element_ctx, placement.target(i, slot))
             })
             .unzip();
@@ -338,8 +344,8 @@ impl Planner<'_> {
         ty: &Type,
         ctx: ExpressionContext<'_>,
     ) -> ValuePlan {
-        let slot_origin = self.facts.function_type_origin(ty, SlotOrigin::Lisette);
-        let ctx = ctx.with_function_slot_origin(slot_origin);
+        let (function_target, slot_origin) = self.facts.function_slot(ty, None);
+        let ctx = ctx.with_function_slot(&function_target, slot_origin);
 
         if let Some(coercion) = self.cast_operand_coercion(cast, &expression.get_type(), ty) {
             let inner = self.plan_value(expression, ctx);
@@ -354,10 +360,19 @@ impl Planner<'_> {
             return converted;
         }
 
-        let inner = self.plan_value(expression, ctx);
+        let inner = match self.facts.resolve_to_function_type(ty) {
+            Some(_) => self.plan_into_slot(expression, ctx, SlotTarget::Unconverted),
+            None => self.plan_value(expression, ctx),
+        };
         let go_type = self.queries().go_type(ty);
 
-        let function_layout_change = self.queries().function_slot_layout_change(expression, ty);
+        let function_layout_change = match (
+            self.queries().function_slot_target(expression, ty),
+            inner.layout(),
+        ) {
+            (Some(target), Some(source)) => CoercionPlan::change(&self.queries(), source, &target),
+            _ => CoercionPlan::Identity,
+        };
         if function_layout_change.changes_layout() {
             return inner
                 .map_expression(|setup, value| {
@@ -533,6 +548,15 @@ impl Planner<'_> {
         ctx: ExpressionContext<'_>,
     ) -> ValuePlan {
         let plan = self.plan_unpositioned_operand(expression, ctx);
+        let layout = plan
+            .layout()
+            .is_none()
+            .then(|| self.queries().operand_layout(expression))
+            .flatten();
+        let plan = match layout {
+            Some(layout) => plan.with_layout(layout),
+            None => plan,
+        };
         with_source_positions(&self.facts, &written_span(expression), plan)
     }
 
@@ -641,7 +665,7 @@ impl Planner<'_> {
             | Expression::Select { .. }
                 if let Some(branching) = Branching::of(expression) =>
             {
-                self.plan_branching_as_operand_temp(expression, branching)
+                self.plan_branching_as_operand_temp(expression, branching, ctx)
             }
             _ => self.plan_operand_leaf(expression, ctx),
         }
@@ -711,10 +735,39 @@ pub(in crate::lowering) fn with_source_positions(
     let (Some(start), Some(end)) = (facts.source_position(span), facts.end_position(span)) else {
         return plan;
     };
-    plan.map_expression(|_, mut value| {
+    plan.map_same_value(|_, mut value| {
         value.node_mut().fill_positions(&start, &end);
         value.positioned(start.clone())
     })
+}
+
+impl PlannerQueries<'_, '_> {
+    pub(in crate::lowering) fn operand_layout(
+        &self,
+        expression: &Expression,
+    ) -> Option<ValueLayout> {
+        let ty = expression.get_type();
+        self.facts.resolve_to_function_type(&ty)?;
+        if matches!(
+            expression,
+            Expression::Call { .. } | Expression::Lambda { .. } | Expression::Function { .. }
+        ) {
+            return None;
+        }
+        if let (Some(_), _) = self.resolve_callee_definition(expression)
+            && let Some(callee) = self.resolve_callable_value(expression)
+        {
+            return Some(ValueLayout::Function {
+                function_type: ty,
+                layout: callee.function_layout(self.facts),
+            });
+        }
+        if let Some(layout) = self.scope.binding_layout(expression) {
+            return Some(layout.clone());
+        }
+        let origin = self.facts.function_type_origin(&ty, SlotOrigin::Lisette);
+        Some(self.facts.value_layout(&ty, origin))
+    }
 }
 
 impl PlannerQueries<'_, '_> {
@@ -727,31 +780,21 @@ impl PlannerQueries<'_, '_> {
             return None;
         }
         let callee = self.resolve_callable_value(expression)?;
+        self.resolve_callee_definition(expression).0.as_ref()?;
         let from_go = matches!(callee.origin, CallableOrigin::GoInterop);
-        if from_go {
-            if !self.is_go_callable(expression) {
-                return None;
-            }
-        } else if context.forces_tagged_go_function()
-            || is_closure_literal(expression)
-            || self
-                .go_slot_declaration_layout(expression, context)
-                .is_some()
+        if from_go && !self.is_go_callable(expression)
+            || !from_go && context.forces_tagged_go_function()
         {
             return None;
         }
-        let origin = if from_go || callee.is_prelude_dispatch {
-            context.function_slot_origin()
-        } else {
-            SlotOrigin::Lisette
-        };
-        let return_abi = if from_go {
-            Some(self.go_fn_slot_abi(expression, context)?)
-        } else {
-            None
+        let FunctionTarget::Function(target) = context.function_target() else {
+            return None;
         };
         let source = callee.function_layout(self.facts);
-        self.callable_slot_layout_change(source, &expression.get_type(), return_abi, origin)
+        (!source.same_representation(target)).then(|| FunctionLayoutChange {
+            source,
+            target: target.clone(),
+        })
     }
 
     pub(in crate::lowering) fn never_result_layout_change(
@@ -815,24 +858,6 @@ impl PlannerQueries<'_, '_> {
             GoResultLayoutChange::Whole(change) => Some(change),
             GoResultLayoutChange::Tuple(_) | GoResultLayoutChange::Payload(_) => None,
         }
-    }
-
-    fn go_fn_slot_abi(
-        &self,
-        expression: &Expression,
-        ctx: ExpressionContext<'_>,
-    ) -> Option<CallableReturnAbi> {
-        let expression_ty = expression.get_type();
-        let origin = self
-            .facts
-            .function_type_origin(&expression_ty, ctx.function_slot_origin());
-        let fn_ty = self.facts.resolve_to_function_type(&expression_ty)?;
-        let f = fn_ty.as_function_type()?;
-        Some(return_abi(
-            self.facts,
-            &f.return_type,
-            ReturnSlot::FunctionExpression(ctx.with_function_slot_origin(origin)),
-        ))
     }
 
     pub(in crate::lowering) fn make_tuple_callee(

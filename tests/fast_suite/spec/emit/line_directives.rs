@@ -255,7 +255,7 @@ import "go:strconv"
 
 fn main() {
   {
-    let f = strconv.Atoi
+    let mut f: fn(string) -> Result<int, error> = strconv.Atoi
     let _ = f("1")
   }
 }

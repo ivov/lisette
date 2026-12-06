@@ -430,6 +430,7 @@ impl EmitFacts<'_> {
             result_layout: Box::new(result.clone()),
             returns: Box::new(returns),
             producer: ResultProducer::Go,
+            result_declaration: declaration.cloned(),
         }
     }
 
@@ -451,6 +452,19 @@ impl EmitFacts<'_> {
         } else {
             self.value_layout(return_ty, SlotOrigin::Lisette)
         }
+    }
+
+    pub(crate) fn function_slot(
+        &self,
+        ty: &Type,
+        declaration: Option<&Type>,
+    ) -> (ValueLayout, SlotOrigin) {
+        let origin = self.function_type_origin(ty, SlotOrigin::Lisette);
+        let layout = match declaration {
+            Some(declaration) => self.value_layout_with_declaration(ty, origin, declaration),
+            None => self.value_layout(ty, origin),
+        };
+        (layout, origin)
     }
 
     pub(crate) fn function_type_origin(&self, fn_ty: &Type, origin: SlotOrigin) -> SlotOrigin {

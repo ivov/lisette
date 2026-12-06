@@ -1,0 +1,90 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:flag"
+  import "go:fmt"
+  import "go:strconv"
+  import "go:sync"
+  
+  fn run(cb: fn()) { cb() }
+  
+  fn apply(f: fn(string) -> Result<int, error>) -> bool { f("1").is_ok() }
+  
+  fn main() {
+    let usage = sync.OnceFunc(|| {})
+    flag.Usage = usage
+    run(usage)
+    let parse = strconv.Atoi
+    match parse("2") {
+      Ok(n) => fmt.Println(n),
+      Err(e) => fmt.Println(e),
+    }
+    fmt.Println(apply(parse))
+    let stored: Unknown = parse
+    fmt.Println(stored)
+    let typed: fn(string) -> Result<int, error> = strconv.Atoi
+    fmt.Println(typed("3"))
+    let mut changing: fn(string) -> Result<int, error> = strconv.Atoi
+    changing = |s| Ok(s.length())
+    fmt.Println(changing("44"))
+  }
+---
+package main
+
+import (
+	"flag"
+	"fmt"
+	"strconv"
+	"sync"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func run(cb func() struct{}) {
+	cb()
+}
+
+func apply(f func(string) lisette.Result[int, error]) bool {
+	return f("1").IsOk()
+}
+
+func main() {
+	usage := sync.OnceFunc(func() {
+	})
+	flag.Usage = usage
+	cb := usage
+	var adapted func() struct{}
+	if cb != nil {
+		adapted = func() struct{} {
+			cb()
+			return struct{}{}
+		}
+	}
+	run(adapted)
+	parse := strconv.Atoi
+	if n, e := parse("2"); e == nil {
+		fmt.Println(n)
+	} else {
+		fmt.Println(e)
+	}
+	cb2 := parse
+	var adapted2 func(string) lisette.Result[int, error]
+	if cb2 != nil {
+		adapted2 = func(arg0 string) lisette.Result[int, error] {
+			return lisette.ResultFromPair[int](cb2(arg0))
+		}
+	}
+	fmt.Println(apply(adapted2))
+	var stored any = parse
+	fmt.Println(stored)
+	typed := strconv.Atoi
+	fmt.Println(lisette.ResultFromPair[int](typed("3")))
+	changing := func(arg0 string) lisette.Result[int, error] {
+		return lisette.ResultFromPair[int](strconv.Atoi(arg0))
+	}
+	changing = func(s string) lisette.Result[int, error] {
+		return lisette.MakeResultOk[int, error](len(s))
+	}
+	fmt.Println(changing("44"))
+}

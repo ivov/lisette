@@ -88,11 +88,7 @@ impl Planner<'_> {
             );
         }
 
-        let conversion = self.slot_conversion(
-            expression,
-            ExpressionContext::value(),
-            SlotTarget::Layout(&written_ty),
-        );
+        let conversion = self.slot_conversion(expression, SlotTarget::Layout(&written_ty));
         if conversion.is_identity()
             && let Some(site) = CallSite::of(expression)
         {
@@ -460,17 +456,26 @@ impl Planner<'_> {
         let plan = match TupleLiteral::of(last) {
             Some(literal) => {
                 let target = whole.map_or(SlotTarget::Unconverted, SlotTarget::Layout);
-                let conversion = self.slot_conversion(last, ExpressionContext::value(), target);
+                let conversion = self.slot_conversion(last, target);
                 self.plan_tuple_value(literal, TuplePosition::Tail)
                     .map_expression(|setup, value| conversion.apply(self, setup, value))
             }
-            None => {
-                let target = whole.map_or(SlotTarget::Recorded, SlotTarget::Layout);
-                self.plan_into_slot(last, ExpressionContext::value(), target)
-            }
+            None => match whole {
+                Some(ty) => {
+                    let (function_target, origin) = self.facts.function_slot(ty, None);
+                    self.plan_into_slot(
+                        last,
+                        ExpressionContext::value().with_function_slot(&function_target, origin),
+                        SlotTarget::Layout(ty),
+                    )
+                }
+                None => self.plan_into_slot(last, ExpressionContext::value(), SlotTarget::Recorded),
+            },
         };
         let (mut statements, expression) = plan.into_parts();
-        statements.push(plain_return(expression));
+        statements.push(plain_return(
+            expression.without_function_literal_conversion(),
+        ));
         statements
     }
 }

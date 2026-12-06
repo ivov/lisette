@@ -22,28 +22,31 @@ func pair[T any](x T) (T, T) {
 
 func main() {
 	x := 3
-	stored := func(arg0 lisette.Option[*int]) lisette.Tuple2[lisette.Option[*int], lisette.Option[*int]] {
-		ret, ret2 := pair[lisette.Option[*int]](arg0)
-		tup := lisette.MakeTuple2(ret, ret2)
-		return tup
-	}
-	subject := stored(lisette.MakeOptionSome(&x))
-	if !(subject.First.Tag == lisette.OptionSome && subject.Second.Tag == lisette.OptionSome) {
+	stored := pair[lisette.Option[*int]]
+	ret, ret2 := stored(lisette.MakeOptionSome(&x))
+	tup := lisette.MakeTuple2(ret, ret2)
+	if !(tup.First.Tag == lisette.OptionSome && tup.Second.Tag == lisette.OptionSome) {
 		panic("stored generic tuple")
 	}
-	first := subject.First.SomeVal
-	second := subject.Second.SomeVal
-	inferred := func(arg0 lisette.Option[*int]) lisette.Tuple2[lisette.Option[*int], lisette.Option[*int]] {
-		ret3, ret4 := pair[lisette.Option[*int]](arg0)
-		tup2 := lisette.MakeTuple2(ret3, ret4)
-		return tup2
+	first := tup.First.SomeVal
+	second := tup.Second.SomeVal
+	inferred := pair[lisette.Option[*int]]
+	arg := lisette.MakeOptionSome(lisette.MakeOptionSome(&x))
+	cb := inferred
+	var adapted func(lisette.Option[*int]) lisette.Tuple2[lisette.Option[*int], lisette.Option[*int]]
+	if cb != nil {
+		adapted = func(arg0 lisette.Option[*int]) lisette.Tuple2[lisette.Option[*int], lisette.Option[*int]] {
+			ret3, ret4 := cb(arg0)
+			tup2 := lisette.MakeTuple2(ret3, ret4)
+			return tup2
+		}
 	}
-	subject2 := lisette.OptionMap(lisette.MakeOptionSome(lisette.MakeOptionSome(&x)), inferred)
-	if !(subject2.Tag == lisette.OptionSome && subject2.SomeVal.First.Tag == lisette.OptionSome && subject2.SomeVal.Second.Tag == lisette.OptionSome) {
+	subject := lisette.OptionMap(arg, adapted)
+	if !(subject.Tag == lisette.OptionSome && subject.SomeVal.First.Tag == lisette.OptionSome && subject.SomeVal.Second.Tag == lisette.OptionSome) {
 		panic("inferred generic tuple")
 	}
-	third := subject2.SomeVal.First.SomeVal
-	fourth := subject2.SomeVal.Second.SomeVal
+	third := subject.SomeVal.First.SomeVal
+	fourth := subject.SomeVal.Second.SomeVal
 	if first != &x || second != &x || third != &x || fourth != &x {
 		panic("generic tuple payloads")
 	}

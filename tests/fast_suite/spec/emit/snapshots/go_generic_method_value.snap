@@ -26,19 +26,14 @@ import (
 
 func main() {
 	decoder := json.NewDecoder(strings.NewReader("1"))
-	cb := decoder.Decode
-	var adapted func(*int) lisette.Result[struct{}, error]
-	if cb != nil {
-		adapted = func(arg0 *int) lisette.Result[struct{}, error] {
-			ret := cb(arg0)
-			if ret != nil {
-				return lisette.MakeResultErr[struct{}, error](ret)
-			}
-			return lisette.MakeResultOk[struct{}, error](struct{}{})
-		}
-	}
-	decode := adapted
+	decode := decoder.Decode
 	n := 0
-	result := decode(&n)
+	ret := decode(&n)
+	var result lisette.Result[struct{}, error]
+	if ret != nil {
+		result = lisette.MakeResultErr[struct{}, error](ret)
+	} else {
+		result = lisette.MakeResultOk[struct{}, error](struct{}{})
+	}
 	fmt.Println(result.IsOk(), n)
 }

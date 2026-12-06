@@ -25,7 +25,6 @@ use crate::target::ir::go_expression::GoUnaryOperator;
 use crate::target::ir::prelude::{option_variant, prelude_call};
 use crate::target::ir::values::{GoExpression, OperandForm, Stability};
 use crate::target::types::go_type::GoType;
-use syntax::program::SlotOrigin;
 
 enum SliceLoop<Init> {
     Map { element: Type },
@@ -349,12 +348,10 @@ impl Planner<'_> {
             self.pin_to_temp(&mut source_operand, "src");
         }
         let fold = kind.split_fold().map_err(|init| {
-            let origin = self
-                .facts
-                .function_type_origin(result_ty, SlotOrigin::Lisette);
+            let (function_target, origin) = self.facts.function_slot(result_ty, None);
             let (plan, conversion) = self.plan_into_slot_deferred(
                 init,
-                ExpressionContext::value().with_function_slot_origin(origin),
+                ExpressionContext::value().with_function_slot(&function_target, origin),
                 SlotTarget::Layout(result_ty),
             );
             if !plan.effects().can_move_across(source_operand.effects()) {

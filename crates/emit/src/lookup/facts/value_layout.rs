@@ -13,6 +13,7 @@ pub(crate) struct FunctionLayout {
     pub(crate) result_layout: Box<ValueLayout>,
     pub(crate) returns: Box<ReturnLayout>,
     pub(crate) producer: ResultProducer,
+    pub(crate) result_declaration: Option<Type>,
 }
 
 #[derive(Debug, Clone)]
@@ -229,6 +230,13 @@ pub(crate) enum ValueLayout {
 }
 
 impl ValueLayout {
+    pub(crate) fn is_go_function(&self) -> bool {
+        matches!(
+            self.underlying(),
+            Self::Function { layout, .. } if layout.producer == ResultProducer::Go
+        )
+    }
+
     pub(crate) fn underlying(&self) -> &Self {
         if let Self::Named { underlying, .. } = self {
             underlying.underlying()

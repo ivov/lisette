@@ -12,30 +12,13 @@ description: |
 ---
 package main
 
-import (
-	"example.com/callback"
-	lisette "github.com/ivov/lisette/prelude"
-)
+import "example.com/callback"
 
 func make_() (int, error) {
 	return 7, nil
 }
 
 func main() {
-	f := func() lisette.Result[int, error] {
-		return lisette.ResultFromPair[int](make_())
-	}
-	cb := f
-	var adapted func() (int, error)
-	if cb != nil {
-		adapted = func() (int, error) {
-			res := cb()
-			if res.Tag == lisette.ResultOk {
-				return res.OkVal, nil
-			}
-			return 0, res.ErrVal
-		}
-	}
-	b := callback.Box{F: callback.Callback(adapted)}
+	b := callback.Box{F: callback.Callback(make_)}
 	_ = b
 }

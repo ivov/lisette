@@ -25,19 +25,17 @@ import (
 )
 
 func main() {
-	f := func() []lisette.Option[string] {
-		src := aws.Make()
-		wrapped := make([]lisette.Option[string], len(src))
-		for i, v := range src {
-			if v != nil {
-				wrapped[i] = lisette.MakeOptionSome[string](*v)
-			} else {
-				wrapped[i] = lisette.MakeOptionNone[string]()
-			}
+	f := aws.Make
+	src := f()
+	wrapped := make([]lisette.Option[string], len(src))
+	for i, v := range src {
+		if v != nil {
+			wrapped[i] = lisette.MakeOptionSome[string](*v)
+		} else {
+			wrapped[i] = lisette.MakeOptionNone[string]()
 		}
-		return wrapped
 	}
-	for _, x := range f() {
+	for _, x := range wrapped {
 		if x.Tag == lisette.OptionSome {
 			fmt.Println(x.SomeVal)
 		} else {

@@ -20,14 +20,7 @@ import "github.com/user/myproject/lib"
 
 func main() {
 	c := lib.Counter{Count: 0}
-	cb := (*lib.Counter).Increment
-	var adapted func(*lib.Counter) struct{}
-	if cb != nil {
-		adapted = func(arg0 *lib.Counter) struct{} {
-			cb(arg0)
-			return struct{}{}
-		}
-	}
-	adapted(&c)
+	f := (*lib.Counter).Increment
+	f(&c)
 	_ = c.Count
 }

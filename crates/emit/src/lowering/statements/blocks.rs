@@ -2,6 +2,7 @@ use crate::Planner;
 use crate::lookup::facts::component_uses::component_demand;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::emit_facts::produces_no_go_value;
+use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lowering::control_flow::branches::if_let_match_arms;
 use crate::lowering::control_flow::propagation::{ForwardedTail, plain_return};
 use crate::lowering::definitions::top_level::ConstPlacement;
@@ -30,6 +31,26 @@ impl Planner<'_> {
         let declaration = declare(result_var.clone(), self.queries().go_type(ty));
         self.scope.declare_go_name(&result_var);
         (result_var, declaration)
+    }
+
+    pub(in crate::lowering) fn operand_temp_declaration_of(
+        &mut self,
+        layout: ValueLayout,
+    ) -> (GoIdentifier, Statement) {
+        let result_var = self.fresh_local("tmp");
+        let declaration = self.declare_with_layout(&result_var, layout);
+        self.scope.declare_go_name(&result_var);
+        (result_var, declaration)
+    }
+
+    pub(in crate::lowering) fn declare_with_layout(
+        &mut self,
+        name: &GoIdentifier,
+        layout: ValueLayout,
+    ) -> Statement {
+        let declaration = declare(name.clone(), layout.go_type(&self.queries()));
+        self.scope.record_local_layout(name, layout);
+        declaration
     }
 
     pub(in crate::lowering) fn lower_block_items(

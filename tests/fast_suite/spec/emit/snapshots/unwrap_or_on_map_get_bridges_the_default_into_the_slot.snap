@@ -62,27 +62,18 @@ func seven() (int, bool) {
 func main() {
 	m := make(map[string]any)
 	value, ok := m["k"]
-	cb := func() lisette.Option[int] {
-		return lisette.OptionFromCommaOk[int](seven())
-	}
 	if !ok {
-		value = func() (int, bool) {
-			res := cb()
-			if res.Tag == lisette.OptionSome {
-				return res.SomeVal, true
-			}
-			return 0, false
-		}
+		value = seven
 	}
 	src := lisette.AssertType[func() (int, bool)](value)
 	var adapted lisette.Option[func() lisette.Option[int]]
 	adapted.Tag = src.Tag
 	if src.Tag == lisette.OptionSome {
-		cb2 := src.SomeVal
+		cb := src.SomeVal
 		var adapted2 func() lisette.Option[int]
-		if cb2 != nil {
+		if cb != nil {
 			adapted2 = func() lisette.Option[int] {
-				return lisette.OptionFromCommaOk[int](cb2())
+				return lisette.OptionFromCommaOk[int](cb())
 			}
 		}
 		adapted.SomeVal = adapted2

@@ -1,0 +1,55 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:flag"
+  import "go:sync"
+  
+  fn usage() -> fn() {
+    || {}
+  }
+  
+  fn main() {
+    flag.Usage = sync.OnceFunc(|| {})
+    flag.Usage = usage()
+    let mut fs = flag.NewFlagSet("demo", flag.ContinueOnError)
+    fs.Usage = Some(sync.OnceFunc(|| {}))
+    fs.Usage = Some(usage())
+  }
+---
+package main
+
+import (
+	"flag"
+	"sync"
+)
+
+func usage() func() struct{} {
+	return func() struct{} {
+		return struct{}{}
+	}
+}
+
+func main() {
+	flag.Usage = sync.OnceFunc(func() {
+	})
+	cb := usage()
+	var adapted func()
+	if cb != nil {
+		adapted = func() {
+			cb()
+		}
+	}
+	flag.Usage = adapted
+	fs := flag.NewFlagSet("demo", flag.ContinueOnError)
+	fs.Usage = sync.OnceFunc(func() {
+	})
+	cb2 := usage()
+	var adapted2 func()
+	if cb2 != nil {
+		adapted2 = func() {
+			cb2()
+		}
+	}
+	fs.Usage = adapted2
+}

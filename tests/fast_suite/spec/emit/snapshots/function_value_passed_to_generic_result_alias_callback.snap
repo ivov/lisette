@@ -35,7 +35,7 @@ func apply(f func(int) Res[int]) (int, error) {
 }
 
 func main() {
-	apply(func(arg0 int) lisette.Result[int, error] {
+	apply(func(arg0 int) Res[int] {
 		return lisette.ResultFromPair[int](make_(arg0))
 	})
 }

@@ -37,28 +37,23 @@ func pick() func(lisette.Option[int]) struct{} {
 }
 
 func main() {
-	cb2 := func(arg0 lisette.Option[int]) struct{} {
-		show(arg0)
-		return struct{}{}
-	}
 	cb.Each(func(arg0 *int) {
 		option := lisette.OptionFromPointer[int](arg0)
-		cb2(option)
+		show(option)
 	})
-	cb3 := func(v lisette.Option[int]) struct{} {
+	cb2 := func(v lisette.Option[int]) {
 		_ = v
-		return struct{}{}
 	}
 	cb.Each(func(arg0 *int) {
 		option2 := lisette.OptionFromPointer[int](arg0)
-		cb3(option2)
+		cb2(option2)
 	})
-	cb4 := pick()
+	cb3 := pick()
 	var adapted func(*int)
-	if cb4 != nil {
+	if cb3 != nil {
 		adapted = func(arg0 *int) {
 			option3 := lisette.OptionFromPointer[int](arg0)
-			cb4(option3)
+			cb3(option3)
 		}
 	}
 	cb.Each(adapted)

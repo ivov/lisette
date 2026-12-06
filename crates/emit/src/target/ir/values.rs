@@ -424,6 +424,15 @@ impl GoExpression {
         Self::new(node)
     }
 
+    pub(crate) fn without_function_literal_conversion(self) -> Self {
+        if let GoExpressionNode::Conversion { operand, .. } = &self.node
+            && matches!(**operand, GoExpressionNode::FunctionLiteral { .. })
+        {
+            return self.peeled(operand);
+        }
+        self
+    }
+
     pub(crate) fn conversion(go_type: impl Into<GoType>, value: GoExpression) -> Self {
         let node = GoExpressionNode::Conversion {
             go_type: go_type.into(),

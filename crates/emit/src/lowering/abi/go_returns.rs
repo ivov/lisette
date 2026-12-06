@@ -350,14 +350,14 @@ impl Planner<'_> {
                     (value, SlotConversion::identity())
                 }
                 slot => {
-                    let origin = slot.map_or(SlotOrigin::Lisette, |ty| {
-                        self.facts.function_type_origin(ty, SlotOrigin::Lisette)
-                    });
-                    self.plan_into_slot_deferred(
-                        e,
-                        ExpressionContext::value().with_function_slot_origin(origin),
-                        placement.target(i, slot),
-                    )
+                    let function_slot = slot.map(|ty| self.facts.function_slot(ty, None));
+                    let context = match &function_slot {
+                        Some((target, origin)) => {
+                            ExpressionContext::value().with_function_slot(target, *origin)
+                        }
+                        None => ExpressionContext::value(),
+                    };
+                    self.plan_into_slot_deferred(e, context, placement.target(i, slot))
                 }
             })
             .unzip();
@@ -411,14 +411,19 @@ impl Planner<'_> {
                 return Some(statements);
             }
         }
-        if !matches!(expression, Expression::Tuple { .. }) {
+        if !matches!(expression, Expression::Tuple { .. })
+            && self
+                .facts
+                .resolve_to_function_type(&expression.get_type())
+                .is_none()
+        {
             let abi = shape.clone().map_or_else(
                 || CallableReturnAbi::unlowered(&return_ty),
                 CallableReturnAbi::Lowered,
             );
             let source = self
-                .queries()
-                .emitted_value_layout(expression, ExpressionContext::value());
+                .facts
+                .value_layout(&expression.get_type(), SlotOrigin::Lisette);
             let target = self.facts.callable_result_layout(
                 &return_ty,
                 SlotOrigin::Lisette,
@@ -428,7 +433,6 @@ impl Planner<'_> {
 
             let conversion = self.slot_conversion(
                 expression,
-                ExpressionContext::value(),
                 SlotTarget::GoLayout {
                     source: &source,
                     target: &target,

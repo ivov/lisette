@@ -53,42 +53,21 @@ func splitWords(data []byte, atEof bool) (lisette.Tuple2[int, []byte], error) {
 }
 
 func pick() bufio.SplitFunc {
-	cb := func(arg0 []byte, arg1 bool) lisette.Result[lisette.Tuple2[int, []byte], error] {
-		return lisette.ResultFromPair[lisette.Tuple2[int, []byte]](splitWords(arg0, arg1))
-	}
 	return func(arg0 []byte, arg1 bool) (int, []byte, error) {
-		res := cb(arg0, arg1)
-		if res.Tag == lisette.ResultOk {
-			tup := res.OkVal
-			return tup.First, tup.Second, nil
-		}
-		return 0, nil, res.ErrVal
+		ret, ret2 := splitWords(arg0, arg1)
+		return ret.First, ret.Second, ret2
 	}
 }
 
 func main() {
 	var assigned bufio.SplitFunc = bufio.ScanWords
-	cb := func(arg0 []byte, arg1 bool) lisette.Result[lisette.Tuple2[int, []byte], error] {
-		return lisette.ResultFromPair[lisette.Tuple2[int, []byte]](splitWords(arg0, arg1))
-	}
 	assigned = func(arg0 []byte, arg1 bool) (int, []byte, error) {
-		res := cb(arg0, arg1)
-		if res.Tag == lisette.ResultOk {
-			tup := res.OkVal
-			return tup.First, tup.Second, nil
-		}
-		return 0, nil, res.ErrVal
-	}
-	cb2 := func(arg0 []byte, arg1 bool) lisette.Result[lisette.Tuple2[int, []byte], error] {
-		return lisette.ResultFromPair[lisette.Tuple2[int, []byte]](splitWords(arg0, arg1))
+		ret, ret2 := splitWords(arg0, arg1)
+		return ret.First, ret.Second, ret2
 	}
 	holder := Splitter{split: func(arg0 []byte, arg1 bool) (int, []byte, error) {
-		res2 := cb2(arg0, arg1)
-		if res2.Tag == lisette.ResultOk {
-			tup2 := res2.OkVal
-			return tup2.First, tup2.Second, nil
-		}
-		return 0, nil, res2.ErrVal
+		ret3, ret4 := splitWords(arg0, arg1)
+		return ret3.First, ret3.Second, ret4
 	}}
 	pick()
 	_ = assigned

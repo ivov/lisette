@@ -20,13 +20,6 @@ import (
 
 func main() {
 	var header zip.FileHeader
-	cb := (*zip.FileHeader).SetMode
-	var adapted func(*zip.FileHeader, fs.FileMode) struct{}
-	if cb != nil {
-		adapted = func(arg0 *zip.FileHeader, arg1 fs.FileMode) struct{} {
-			cb(arg0, arg1)
-			return struct{}{}
-		}
-	}
-	adapted(&header, fs.FileMode(0o644))
+	setMode := (*zip.FileHeader).SetMode
+	setMode(&header, fs.FileMode(0o644))
 }

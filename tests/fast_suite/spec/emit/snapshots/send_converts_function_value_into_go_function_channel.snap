@@ -25,20 +25,14 @@ func split(data []byte, _ bool) (lisette.Tuple2[int, []byte], error) {
 }
 
 func main() {
-	f := func(arg0 []byte, arg1 bool) lisette.Result[lisette.Tuple2[int, []byte], error] {
-		return lisette.ResultFromPair[lisette.Tuple2[int, []byte]](split(arg0, arg1))
-	}
+	f := split
 	c := make(chan bufio.SplitFunc, 1)
 	cb := f
 	var adapted func([]byte, bool) (int, []byte, error)
 	if cb != nil {
 		adapted = func(arg0 []byte, arg1 bool) (int, []byte, error) {
-			res := cb(arg0, arg1)
-			if res.Tag == lisette.ResultOk {
-				tup := res.OkVal
-				return tup.First, tup.Second, nil
-			}
-			return 0, nil, res.ErrVal
+			ret, ret2 := cb(arg0, arg1)
+			return ret.First, ret.Second, ret2
 		}
 	}
 	lisette.ChannelSend(c, adapted)

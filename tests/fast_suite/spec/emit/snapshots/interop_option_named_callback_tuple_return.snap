@@ -26,7 +26,6 @@ import (
 	"errors"
 
 	"example.com/lib"
-	lisette "github.com/ivov/lisette/prelude"
 )
 
 func lookup(path string) (string, error) {
@@ -41,19 +40,5 @@ func pick(n int) (lib.Lookup, int) {
 }
 
 func main() {
-	cb := func(arg0 int) lisette.Tuple2[lisette.Option[lib.Lookup], int] {
-		ret, ret2 := pick(arg0)
-		option := lisette.OptionFromNilable[lib.Lookup](ret, ret == nil)
-		tup := lisette.MakeTuple2(option, ret2)
-		return tup
-	}
-	lib.Take(func(arg0 int) (lib.Lookup, int) {
-		res := cb(arg0)
-		opt := res.First
-		var unwrap lib.Lookup
-		if opt.Tag == lisette.OptionSome {
-			unwrap = opt.SomeVal
-		}
-		return unwrap, res.Second
-	})
+	lib.Take(pick)
 }

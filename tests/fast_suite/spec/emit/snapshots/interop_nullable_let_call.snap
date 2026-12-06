@@ -22,11 +22,9 @@ import (
 )
 
 func main() {
-	f := func(arg0 string) lisette.Option[*flag.Flag] {
-		raw := flag.Lookup(arg0)
-		return lisette.OptionFromNilable[*flag.Flag](raw, raw == nil)
-	}
-	r := f("verbose")
+	f := flag.Lookup
+	raw := f("verbose")
+	r := lisette.OptionFromNilable[*flag.Flag](raw, raw == nil)
 	if r.Tag == lisette.OptionSome {
 		_ = r.SomeVal
 	}

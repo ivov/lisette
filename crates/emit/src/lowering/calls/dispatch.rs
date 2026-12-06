@@ -28,7 +28,6 @@ use crate::target::names::go_name::{GeneratedPackage, GoExport};
 use crate::target::types::go_type::GoType;
 use syntax::ast::Expression;
 use syntax::program::NativeTypeKind;
-use syntax::program::SlotOrigin;
 use syntax::program::{CallOperation, FieldSelection};
 use syntax::program::{NativeOperation, strip_prelude_prefix};
 use syntax::types::Type;
@@ -104,7 +103,15 @@ impl<'a> Planner<'a> {
         ctx: ExpressionContext<'_>,
     ) -> ValuePlan {
         let call_expression = plan.site.expression;
+        let layout = self
+            .facts
+            .resolve_to_function_type(plan.site.ty)
+            .map(|_| plan.resolved.abi.return_layout.clone());
         let lowered = self.plan_unpositioned_call(plan, call_ty, ctx);
+        let lowered = match layout {
+            Some(layout) => lowered.with_layout(layout),
+            None => lowered,
+        };
         with_source_positions(&self.facts, &written_span(call_expression), lowered)
     }
 
@@ -253,8 +260,8 @@ impl<'a> Planner<'a> {
             .zip(&target.field_tys)
             .zip(&field_layouts)
             .map(|((a, slot), layout)| {
-                let origin = self.facts.function_type_origin(slot, SlotOrigin::Lisette);
-                let ctx = arg_ctx.with_function_slot_origin(origin);
+                let (function_target, origin) = self.facts.function_slot(slot, None);
+                let ctx = arg_ctx.with_function_slot(&function_target, origin);
                 self.plan_into_slot(a, ctx, SlotTarget::go_or_layout(layout.as_ref(), slot))
             })
             .collect();

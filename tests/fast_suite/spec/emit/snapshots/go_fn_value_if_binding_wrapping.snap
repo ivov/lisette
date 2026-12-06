@@ -23,16 +23,12 @@ import (
 
 func main() {
 	cond := true
-	var f func(string) lisette.Result[int, error]
+	var f func(string) (int, error)
 	if cond {
-		f = func(arg0 string) lisette.Result[int, error] {
-			return lisette.ResultFromPair[int](strconv.Atoi(arg0))
-		}
+		f = strconv.Atoi
 	} else {
-		f = func(arg0 string) lisette.Result[int, error] {
-			return lisette.ResultFromPair[int](strconv.Atoi(arg0))
-		}
+		f = strconv.Atoi
 	}
-	r := f("99")
+	r := lisette.ResultFromPair[int](f("99"))
 	fmt.Println(r)
 }

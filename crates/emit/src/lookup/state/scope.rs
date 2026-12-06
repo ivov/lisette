@@ -7,6 +7,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::reusable_bindings::ReusableBindings;
+use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lookup::state::bindings::{
     BindingValue, ComponentBinding, InlineExpression, TupleBinding,
 };
@@ -29,6 +30,7 @@ pub(crate) struct ScopeState {
     type_params: Vec<ScopedTypeParameter>,
     reusable_bindings: ReusableBindings,
     local_constants: FxHashMap<BindingId, Constant>,
+    local_layouts: FxHashMap<LocalId, ValueLayout>,
 }
 
 #[derive(Clone)]
@@ -131,6 +133,7 @@ impl ScopeState {
             type_params: Vec::new(),
             reusable_bindings: ReusableBindings::default(),
             local_constants: FxHashMap::default(),
+            local_layouts: FxHashMap::default(),
         }
     }
 
@@ -168,6 +171,31 @@ impl ScopeState {
 
     pub(crate) fn local_constant(&self, binding: BindingId) -> Option<Constant> {
         self.local_constants.get(&binding).cloned()
+    }
+
+    pub(crate) fn record_local_layout(&mut self, local: &GoIdentifier, layout: ValueLayout) {
+        if let Some(id) = local.id() {
+            self.local_layouts.insert(id, layout);
+        }
+    }
+
+    pub(crate) fn local_layout(&self, local: &GoIdentifier) -> Option<&ValueLayout> {
+        self.local_layouts.get(&local.id()?)
+    }
+
+    pub(crate) fn binding_layout(&self, expression: &Expression) -> Option<&ValueLayout> {
+        if self.local_layouts.is_empty() {
+            return None;
+        }
+        let Expression::Identifier {
+            value, resolution, ..
+        } = expression.unwrap_parens()
+        else {
+            return None;
+        };
+        self.resolve_identifier_with_resolution(value, resolution)?
+            .as_go_identifier()
+            .and_then(|local| self.local_layout(local))
     }
 
     pub(crate) fn bind_new_const(

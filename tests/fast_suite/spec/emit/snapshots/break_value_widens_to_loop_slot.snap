@@ -135,13 +135,7 @@ func test() (any, lisette.Option[int]) {
 	payload = tmp3
 	var callback any
 	for {
-		cb := func() struct{} {
-			unit()
-			return struct{}{}
-		}
-		callback = func() {
-			cb()
-		}
+		callback = unit
 		break
 	}
 	var fallible lisette.Option[int]

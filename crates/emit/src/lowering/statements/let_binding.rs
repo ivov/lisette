@@ -36,7 +36,6 @@ use syntax::ast::{Binding, BindingId, Expression, LetMode, Pattern};
 use syntax::program::GoOptionRepresentation;
 use syntax::program::NativeTypeKind;
 use syntax::program::ReceiverCoercion;
-use syntax::program::SlotOrigin;
 use syntax::types::Type;
 
 #[derive(Clone, Copy)]
@@ -53,6 +52,7 @@ struct DirectLetValue {
     value: GoExpression,
     coercion_is_identity: bool,
     typed: bool,
+    kept_layout: Option<ValueLayout>,
 }
 
 impl<'a> Planner<'a> {
@@ -83,7 +83,7 @@ impl<'a> Planner<'a> {
             binding_id,
             value,
             binding_ty,
-            ..
+            mutable,
         } = let_spec;
 
         let ids = binding_id.as_slice();
@@ -91,7 +91,7 @@ impl<'a> Planner<'a> {
         let Some(raw_go_name) = raw_go_name else {
             self.scope.bind_new_local(identifier, ids, "_");
             return if needs_temp {
-                self.lower_let_temp(&GoIdentifier::blank(), value, binding_ty)
+                self.lower_let_temp(&GoIdentifier::blank(), value, binding_ty, mutable)
             } else {
                 self.lower_discard_value(value)
             };
@@ -109,12 +109,12 @@ impl<'a> Planner<'a> {
                 || self.scope.expression_reads_go_name(value, &go_identifier)
             {
                 let fresh = self.fresh_local(&SourceName::new(identifier));
-                let statements = self.lower_let_temp(&fresh, value, binding_ty);
+                let statements = self.lower_let_temp(&fresh, value, binding_ty, mutable);
                 self.scope.bind_existing_identifier(identifier, ids, fresh);
                 return statements;
             }
             let bound = self.scope.bind_new_local(identifier, ids, raw_go_name);
-            return self.lower_let_temp(&bound, value, binding_ty);
+            return self.lower_let_temp(&bound, value, binding_ty, mutable);
         }
         self.lower_let_direct(let_spec, raw_go_name)
     }
@@ -342,7 +342,7 @@ impl<'a> Planner<'a> {
             binding_id,
             value,
             binding_ty,
-            ..
+            mutable,
         } = let_spec;
 
         let ids = binding_id.as_slice();
@@ -351,26 +351,33 @@ impl<'a> Planner<'a> {
             value: value_expression,
             coercion_is_identity,
             typed,
-        } = self.plan_direct_let_value(value, binding_ty);
+            kept_layout,
+        } = self.plan_direct_let_value(value, binding_ty, mutable);
 
         let go_identifier = self.claim_binding(identifier, ids, raw_go_name.clone());
+        if let Some(layout) = &kept_layout {
+            self.scope
+                .record_local_layout(&go_identifier, layout.clone());
+        }
+        let var_ty = |planner: &Self| match &kept_layout {
+            Some(layout) => layout.go_type(&planner.queries()),
+            None => planner.queries().go_type(binding_ty),
+        };
 
         if is_zero_call(&self.facts, value)
             && statements.is_empty()
             && coercion_is_identity
             && !needs_explicit_type_declaration(&self.facts, value, binding_ty)
         {
-            let var_ty = self.queries().go_type(binding_ty);
-            statements.push(declare(go_identifier, var_ty));
+            statements.push(declare(go_identifier, var_ty(self)));
             return statements;
         }
 
         if typed {
-            let var_ty = self.queries().go_type(binding_ty);
             statements.push(
                 LoweredStatement::VarDeclaration {
                     name: go_identifier,
-                    go_type: var_ty,
+                    go_type: var_ty(self),
                     value: Some(value_expression),
                 }
                 .into(),
@@ -389,15 +396,37 @@ impl<'a> Planner<'a> {
         statements
     }
 
-    fn plan_direct_let_value(&mut self, value: &Expression, binding_ty: &Type) -> DirectLetValue {
-        let origin = self
-            .facts
-            .function_type_origin(binding_ty, SlotOrigin::Lisette);
-        let (plan, conversion) = self.plan_into_slot_deferred(
-            value,
-            ExpressionContext::value().with_function_slot_origin(origin),
-            SlotTarget::Layout(binding_ty),
-        );
+    fn plan_direct_let_value(
+        &mut self,
+        value: &Expression,
+        binding_ty: &Type,
+        mutable: bool,
+    ) -> DirectLetValue {
+        let (function_target, origin) = self.facts.function_slot(binding_ty, None);
+        let keeps_source_form = !mutable
+            && self.facts.resolve_to_function_type(binding_ty).is_some()
+            && !matches!(function_target, ValueLayout::Named { .. });
+        let context = if keeps_source_form {
+            ExpressionContext::value()
+        } else {
+            ExpressionContext::value().with_function_slot(&function_target, origin)
+        };
+        let (plan, conversion) =
+            self.plan_into_slot_deferred(value, context, SlotTarget::Layout(binding_ty));
+        let kept_layout = plan
+            .layout()
+            .filter(|layout| {
+                keeps_source_form
+                    && matches!(layout.underlying(), ValueLayout::Function { .. })
+                    && !layout
+                        .underlying()
+                        .same_representation(function_target.underlying())
+            })
+            .cloned();
+        let conversion = match kept_layout {
+            Some(_) => conversion.keeping_source(),
+            None => conversion,
+        };
         let constant = plan.expression().and_then(GoExpression::constant_kind);
         let (mut statements, plan_value) = plan.into_parts();
         let coercion_is_identity = conversion.is_identity();
@@ -410,6 +439,7 @@ impl<'a> Planner<'a> {
             value: value_expression,
             coercion_is_identity,
             typed,
+            kept_layout,
         }
     }
 
@@ -458,6 +488,7 @@ impl<'a> Planner<'a> {
         identifier: &GoIdentifier,
         value: &Expression,
         binding_ty: &Type,
+        mutable: bool,
     ) -> Vec<Statement> {
         let name = identifier.spelling();
         if let Expression::TryBlock { items, ty, .. } = value
@@ -468,7 +499,12 @@ impl<'a> Planner<'a> {
         }
         let mut statements = Vec::new();
         if !self.scope.is_go_name_declared(name) {
-            if let Some(declaration) = self
+            let kept_layout = (!mutable && !identifier.is_blank())
+                .then(|| self.join_function_target(value, binding_ty, ExpressionContext::value()))
+                .flatten();
+            if let Some(layout) = kept_layout {
+                statements.push(self.declare_with_layout(identifier, layout));
+            } else if let Some(declaration) = self
                 .queries()
                 .let_temp_var_declaration(identifier, value, binding_ty)
             {
@@ -603,6 +639,14 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
         else {
             return None;
         };
+        if self
+            .planner
+            .facts
+            .resolve_to_function_type(&self.value.get_type())
+            .is_some()
+        {
+            return None;
+        }
         let conversion = self.binding_conversion();
         if !conversion.is_identity() {
             return None;
@@ -612,11 +656,8 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
     }
 
     fn binding_conversion(&self) -> SlotConversion {
-        self.planner.slot_conversion(
-            self.value,
-            ExpressionContext::value(),
-            SlotTarget::Layout(&self.binding.ty),
-        )
+        self.planner
+            .slot_conversion(self.value, SlotTarget::Layout(&self.binding.ty))
     }
 
     fn try_lower_converted_destructuring(&mut self) -> Option<LoweredBlock> {

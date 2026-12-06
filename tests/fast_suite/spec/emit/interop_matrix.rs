@@ -3921,6 +3921,93 @@ fn main() {
 }
 
 #[test]
+fn interop_callback_call_result_into_go_variable_and_field_converts_once() {
+    let input = r#"
+import "go:flag"
+import "go:sync"
+
+fn usage() -> fn() {
+  || {}
+}
+
+fn main() {
+  flag.Usage = sync.OnceFunc(|| {})
+  flag.Usage = usage()
+  let mut fs = flag.NewFlagSet("demo", flag.ContinueOnError)
+  fs.Usage = Some(sync.OnceFunc(|| {}))
+  fs.Usage = Some(usage())
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn interop_binding_of_go_callback_keeps_go_form() {
+    let input = r#"
+import "go:flag"
+import "go:fmt"
+import "go:strconv"
+import "go:sync"
+
+fn run(cb: fn()) { cb() }
+
+fn apply(f: fn(string) -> Result<int, error>) -> bool { f("1").is_ok() }
+
+fn main() {
+  let usage = sync.OnceFunc(|| {})
+  flag.Usage = usage
+  run(usage)
+  let parse = strconv.Atoi
+  match parse("2") {
+    Ok(n) => fmt.Println(n),
+    Err(e) => fmt.Println(e),
+  }
+  fmt.Println(apply(parse))
+  let stored: Unknown = parse
+  fmt.Println(stored)
+  let typed: fn(string) -> Result<int, error> = strconv.Atoi
+  fmt.Println(typed("3"))
+  let mut changing: fn(string) -> Result<int, error> = strconv.Atoi
+  changing = |s| Ok(s.length())
+  fmt.Println(changing("44"))
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn interop_branch_join_into_go_function_slot_takes_go_form() {
+    let input = r#"
+import "go:flag"
+import "go:fmt"
+import "go:net/http"
+import "go:sync"
+
+fn first() { fmt.Println("first") }
+
+fn other() {}
+
+fn main() {
+  let verbose = flag.Args().length() > 0
+  flag.Usage = if verbose { || fmt.Println("verbose") } else { other }
+  let once = sync.OnceFunc(|| {})
+  flag.Usage = match verbose {
+    true => once,
+    false => other,
+  }
+  let chosen = if verbose { first } else { other }
+  flag.Usage = chosen
+  let _ = pick(verbose)
+}
+
+fn pick(verbose: bool) -> http.HandlerFunc {
+  if verbose { |_, r| fmt.Println(r.URL) } else { |_, _| {} }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn interop_named_fn_passes_to_go_fn_slot_directly() {
     let input = r#"
 import "go:flag"

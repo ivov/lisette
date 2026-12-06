@@ -22,11 +22,7 @@ import (
 )
 
 func main() {
-	f := func(arg0 *flag.Flag) lisette.Tuple2[string, string] {
-		ret, ret2 := flag.UnquoteUsage(arg0)
-		tup := lisette.MakeTuple2(ret, ret2)
-		return tup
-	}
+	f := flag.UnquoteUsage
 	raw := flag.Lookup("verbose")
 	fl := lisette.OptionFromNilable[*flag.Flag](raw, raw == nil)
 	if fl.Tag == lisette.OptionSome {

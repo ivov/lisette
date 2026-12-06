@@ -48,47 +48,20 @@ func main() {
 	lambda := func(_ string) lisette.Result[int, error] {
 		return lisette.MakeResultOk[int, error](1)
 	}
-	cb := func(arg0 string) lisette.Result[string, error] {
-		return lisette.ResultFromPair[string](fail(arg0))
-	}
-	var stored any = func(arg0 string) (string, error) {
-		res := cb(arg0)
-		if res.Tag == lisette.ResultOk {
-			return res.OkVal, nil
-		}
-		return "", res.ErrVal
-	}
-	cb2 := func(arg0 string) lisette.Option[int] {
-		return lisette.OptionFromCommaOk[int](find(arg0))
-	}
-	cb3 := func() struct{} {
-		unit()
-		return struct{}{}
-	}
-	values := []any{
-		func(arg0 string) (int, bool) {
-			res2 := cb2(arg0)
-			if res2.Tag == lisette.OptionSome {
-				return res2.SomeVal, true
-			}
-			return 0, false
-		},
-		func() {
-			cb3()
-		},
-	}
+	var stored any = fail
+	values := []any{find, unit}
 	if kind(stored) != "func(string) (string, error)" {
 		panic("let binding")
 	}
-	cb4 := lambda
+	cb := lambda
 	var adapted func(string) (int, error)
-	if cb4 != nil {
+	if cb != nil {
 		adapted = func(arg0 string) (int, error) {
-			res3 := cb4(arg0)
-			if res3.Tag == lisette.ResultOk {
-				return res3.OkVal, nil
+			res := cb(arg0)
+			if res.Tag == lisette.ResultOk {
+				return res.OkVal, nil
 			}
-			return 0, res3.ErrVal
+			return 0, res.ErrVal
 		}
 	}
 	if kind(adapted) != "func(string) (int, error)" {
@@ -104,11 +77,11 @@ func main() {
 	var adapted2 lisette.Option[func(string) lisette.Result[string, error]]
 	adapted2.Tag = src.Tag
 	if src.Tag == lisette.OptionSome {
-		cb5 := src.SomeVal
+		cb2 := src.SomeVal
 		var adapted3 func(string) lisette.Result[string, error]
-		if cb5 != nil {
+		if cb2 != nil {
 			adapted3 = func(arg0 string) lisette.Result[string, error] {
-				return lisette.ResultFromPair[string](cb5(arg0))
+				return lisette.ResultFromPair[string](cb2(arg0))
 			}
 		}
 		adapted2.SomeVal = adapted3

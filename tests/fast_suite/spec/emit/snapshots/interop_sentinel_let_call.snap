@@ -21,11 +21,9 @@ import (
 )
 
 func main() {
-	f := func(arg0, arg1 string) lisette.Option[int] {
-		ret := idx.Find(arg0, arg1)
-		return lisette.OptionFromCommaOk[int](ret, ret != -1)
-	}
-	r := f("hello", "ll")
+	f := idx.Find
+	ret := f("hello", "ll")
+	r := lisette.OptionFromCommaOk[int](ret, ret != -1)
 	if r.Tag == lisette.OptionSome {
 		_ = r.SomeVal
 	}

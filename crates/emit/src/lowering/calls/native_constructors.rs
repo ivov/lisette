@@ -19,7 +19,6 @@ use crate::target::types::go_type::{ChannelDirection, GoType};
 use crate::target::types::return_abi::{CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi};
 use syntax::ast::{Expression, Literal};
 use syntax::program::NativeTypeKind;
-use syntax::program::SlotOrigin;
 use syntax::types::{SimpleKind, Type};
 
 fn keys_checked_as_go_constants(keys: &[&Expression], key_kind: Option<SimpleKind>) -> bool {
@@ -186,13 +185,15 @@ impl Planner<'_> {
 
         let mut operands = Vec::with_capacity(pairs.len() * 2);
         let mut conversions = Vec::with_capacity(pairs.len() * 2);
+        let key_slot = self.facts.function_slot(&key_ty, None);
+        let value_slot = self.facts.function_slot(&value_ty, None);
         for (entry, (key, value)) in entries.iter().zip(&pairs) {
             let adaptations = self.applied_element_adaptations(entry);
-            for (index, (element, slot)) in [(*key, &key_ty), (*value, &value_ty)]
-                .into_iter()
-                .enumerate()
+            for (index, (element, slot, (function_target, origin))) in
+                [(*key, &key_ty, &key_slot), (*value, &value_ty, &value_slot)]
+                    .into_iter()
+                    .enumerate()
             {
-                let origin = self.facts.function_type_origin(slot, SlotOrigin::Lisette);
                 let target = match adaptations.get(index) {
                     Some(adaptation) => SlotTarget::Element {
                         adaptation,
@@ -203,7 +204,7 @@ impl Planner<'_> {
                 };
                 let (operand, conversion) = self.plan_into_slot_deferred(
                     element,
-                    ExpressionContext::value().with_function_slot_origin(origin),
+                    ExpressionContext::value().with_function_slot(function_target, *origin),
                     target,
                 );
                 operands.push(operand);

@@ -32,7 +32,7 @@ func first(f PairFn) int {
 }
 
 func main() {
-	gs := []func(func(int) lisette.Tuple2[int, int]) lisette.Tuple2[int, int]{func(arg0 PairFn) lisette.Tuple2[int, int] {
+	gs := []func(func(int) lisette.Tuple2[int, int]) lisette.Tuple2[int, int]{func(arg0 func(int) lisette.Tuple2[int, int]) lisette.Tuple2[int, int] {
 		ret, ret2 := invoke(arg0)
 		tup := lisette.MakeTuple2(ret, ret2)
 		return tup

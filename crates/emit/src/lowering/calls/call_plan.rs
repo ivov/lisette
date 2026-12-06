@@ -10,7 +10,7 @@ use crate::lowering::planner::queries::PlannerQueries;
 use syntax::ast::Expression;
 use syntax::program::SlotOrigin;
 use syntax::program::{CallOperation, CalleeName, CheckedCallee, is_go_import, resolved_callee};
-use syntax::types::{CompoundKind, FunctionParameter, Type, TypeScheme};
+use syntax::types::{CompoundKind, FunctionParameter, FunctionType, Type, TypeScheme};
 
 #[derive(Debug)]
 pub(in crate::lowering) struct CallPlan<'a, 'e> {
@@ -237,18 +237,21 @@ impl<'a> PlannerQueries<'_, 'a> {
                 instantiated_function.return_type.as_ref(),
             )
         };
-        let abi = self.callable_abi(
-            params,
-            CalleeSignature {
-                callee: function,
-                origin: &origin,
-                named: id.as_ref().zip(declaration),
-                function: instantiated_function,
-                declared_return,
-                return_type,
-                method_use,
-            },
-        );
+        let abi = match self.binding_function_layout(function, &instantiated) {
+            Some(layout) => binding_abi(instantiated_function, layout),
+            None => self.callable_abi(
+                params,
+                CalleeSignature {
+                    callee: function,
+                    origin: &origin,
+                    named: id.as_ref().zip(declaration),
+                    function: instantiated_function,
+                    declared_return,
+                    return_type,
+                    method_use,
+                },
+            ),
+        };
         let is_prelude_dispatch = is_prelude_dispatch(id.as_ref(), &origin);
 
         ResolvedCallee {
@@ -259,6 +262,22 @@ impl<'a> PlannerQueries<'_, 'a> {
             abi,
             is_prelude_dispatch,
         }
+    }
+
+    fn binding_function_layout(
+        &self,
+        function: &Expression,
+        instantiated: &Type,
+    ) -> Option<&FunctionLayout> {
+        if instantiated.is_variadic().is_some() {
+            return None;
+        }
+        if let ValueLayout::Function { layout, .. } =
+            self.scope.binding_layout(function)?.underlying()
+        {
+            return Some(layout);
+        }
+        None
     }
 
     fn conversion_param(&self, callee_ty: &Type) -> CallableParamAbi {
@@ -325,6 +344,10 @@ impl<'a> PlannerQueries<'_, 'a> {
 
     pub(in crate::lowering) fn is_go_callable(&self, expression: &Expression) -> bool {
         resolved_callee(expression).is_some_and(|name| name.is_go())
+            || self
+                .scope
+                .binding_layout(expression)
+                .is_some_and(ValueLayout::is_go_function)
             || self.constructs_go_newtype(expression)
             || self.go_bound_requirement(expression).is_some()
             || self
@@ -465,5 +488,25 @@ impl<'a> PlannerQueries<'_, 'a> {
             layout: element_layout,
             variadic: Some(slot.layout),
         }
+    }
+}
+
+fn binding_abi(function: &FunctionType, layout: &FunctionLayout) -> CallableAbi {
+    CallableAbi {
+        params: function
+            .params
+            .iter()
+            .zip(&layout.parameters)
+            .map(|(param, layout)| CallableParamAbi {
+                instantiated: param.ty.clone(),
+                declared: None,
+                origin: SlotOrigin::GoParameter,
+                layout: layout.clone(),
+                variadic: None,
+            })
+            .collect(),
+        result: layout.return_abi(),
+        return_layout: (*layout.result_layout).clone(),
+        result_declaration: layout.result_declaration.clone(),
     }
 }

@@ -24,12 +24,13 @@ import (
 )
 
 func main() {
-	f := func() lisette.Partial[[]lisette.Option[string], error] {
-		ret, ret2 := aws.Read()
-		if ret2 != nil {
-			if ret == nil {
-				return lisette.MakePartialErr[[]lisette.Option[string], error](ret2)
-			}
+	f := aws.Read
+	ret, ret2 := f()
+	var result lisette.Partial[[]lisette.Option[string], error]
+	if ret2 != nil {
+		if ret == nil {
+			result = lisette.MakePartialErr[[]lisette.Option[string], error](ret2)
+		} else {
 			wrapped := make([]lisette.Option[string], len(ret))
 			for i, v := range ret {
 				if v != nil {
@@ -38,8 +39,9 @@ func main() {
 					wrapped[i] = lisette.MakeOptionNone[string]()
 				}
 			}
-			return lisette.MakePartialBoth[[]lisette.Option[string], error](wrapped, ret2)
+			result = lisette.MakePartialBoth[[]lisette.Option[string], error](wrapped, ret2)
 		}
+	} else {
 		wrapped2 := make([]lisette.Option[string], len(ret))
 		for i2, v2 := range ret {
 			if v2 != nil {
@@ -48,16 +50,15 @@ func main() {
 				wrapped2[i2] = lisette.MakeOptionNone[string]()
 			}
 		}
-		return lisette.MakePartialOk[[]lisette.Option[string], error](wrapped2)
+		result = lisette.MakePartialOk[[]lisette.Option[string], error](wrapped2)
 	}
-	subject := f()
-	switch subject.Tag {
+	switch result.Tag {
 	case lisette.PartialOk:
-		fmt.Println("ok", len(subject.OkVal))
+		fmt.Println("ok", len(result.OkVal))
 	case lisette.PartialBoth:
-		e := subject.ErrVal
-		fmt.Println("both", len(subject.OkVal), e)
+		e := result.ErrVal
+		fmt.Println("both", len(result.OkVal), e)
 	default:
-		fmt.Println("err", subject.ErrVal)
+		fmt.Println("err", result.ErrVal)
 	}
 }

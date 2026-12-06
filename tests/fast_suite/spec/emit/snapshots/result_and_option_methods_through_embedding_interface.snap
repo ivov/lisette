@@ -24,11 +24,7 @@ description: |
 ---
 package main
 
-import (
-	"io"
-
-	lisette "github.com/ivov/lisette/prelude"
-)
+import "io"
 
 type Base interface {
 	load() (int, error)
@@ -57,12 +53,6 @@ func main() {
 	if _, ok := c.find(); !ok {
 		panic("lost")
 	}
-	cb := c.load
-	var adapted func() lisette.Result[int, error]
-	if cb != nil {
-		adapted = func() lisette.Result[int, error] {
-			return lisette.ResultFromPair[int](cb())
-		}
-	}
-	adapted()
+	f := c.load
+	f()
 }

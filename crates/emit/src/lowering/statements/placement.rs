@@ -3,6 +3,7 @@ use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::emit_facts::has_no_go_value;
 use crate::lookup::facts::emit_facts::produces_no_go_value;
 use crate::lookup::facts::queries::is_scalar_literal;
+use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lookup::state::enclosing::LoopSlot;
 use crate::lowering::abi::slot_conversion::SlotTarget;
 use crate::lowering::calls::call_site::CallSite;
@@ -14,7 +15,7 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::assignments::PlaceOrdering;
 use crate::lowering::statements::assignments::is_lvalue_chain;
 use crate::lowering::statements::blocks::{BlockTail, TailTarget};
-use crate::lowering::value_plans::context::ExpressionContext;
+use crate::lowering::value_plans::context::{ExpressionContext, FunctionTarget};
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::target::ir::bodies::with_setup;
@@ -30,7 +31,7 @@ use crate::target::ir::values::Stability;
 use crate::target::ir::values::{CaptureBoundary, GoExpression};
 use crate::target::types::go_type::GoType;
 use std::slice;
-use syntax::ast::Expression;
+use syntax::ast::{Expression, IfLetAlternative};
 use syntax::program::CallOperation;
 use syntax::program::SlotOrigin;
 use syntax::types::Type;
@@ -738,12 +739,22 @@ impl<'p> Planner<'p> {
         {
             return statements;
         }
-        let origin = self
-            .facts
-            .function_type_origin(target_ty, SlotOrigin::Lisette);
+        if let Some(layout) = target
+            .as_identifier()
+            .and_then(|local| self.scope.local_layout(local))
+            .cloned()
+        {
+            let value = self.plan_into_slot(
+                last,
+                ExpressionContext::value().with_function_slot(&layout, SlotOrigin::GoField),
+                SlotTarget::Go { target: &layout },
+            );
+            return simple_assign(target, value);
+        }
+        let (function_target, origin) = self.facts.function_slot(target_ty, None);
         let value = self.plan_into_slot(
             last,
-            ExpressionContext::value().with_function_slot_origin(origin),
+            ExpressionContext::value().with_function_slot(&function_target, origin),
             SlotTarget::Layout(target_ty),
         );
         simple_assign(target, value)
@@ -877,6 +888,30 @@ impl<'p> Planner<'p> {
         ValuePlan::captured(statements, result_var)
     }
 
+    pub(in crate::lowering) fn join_function_target(
+        &self,
+        expression: &Expression,
+        ty: &Type,
+        context: ExpressionContext<'_>,
+    ) -> Option<ValueLayout> {
+        self.facts.resolve_to_function_type(ty)?;
+        let target = match context.function_target() {
+            FunctionTarget::Function(layout) => ValueLayout::Function {
+                function_type: ty.clone(),
+                layout: layout.clone(),
+            },
+            FunctionTarget::Storage if !context.forces_tagged_go_function() => {
+                self.queries().branch_function_layout(expression)?
+            }
+            FunctionTarget::Storage | FunctionTarget::Any => return None,
+        };
+        let (storage, _) = self.facts.function_slot(ty, None);
+        (!target
+            .underlying()
+            .same_representation(storage.underlying()))
+        .then_some(target)
+    }
+
     pub(in crate::lowering) fn build_break_value_plan(
         &mut self,
         break_value: &Expression,
@@ -953,4 +988,67 @@ impl<'p> PlannerQueries<'_, 'p> {
                 .call_operation(expression)
                 .is_some_and(|operation| *operation != CallOperation::Zero)
     }
+}
+
+impl PlannerQueries<'_, '_> {
+    fn branch_function_layout(&self, expression: &Expression) -> Option<ValueLayout> {
+        let mut values = Vec::new();
+        collect_branch_values(expression, &mut values)?;
+        let mut layouts = values
+            .into_iter()
+            .filter(|value| !matches!(value.unwrap_parens(), Expression::Lambda { .. }))
+            .map(|value| self.operand_layout(value));
+        let first = layouts.next()??;
+        layouts
+            .all(|layout| {
+                layout.is_some_and(|layout| {
+                    layout.underlying().same_representation(first.underlying())
+                })
+            })
+            .then_some(first)
+    }
+}
+
+fn collect_branch_values<'e>(
+    expression: &'e Expression,
+    values: &mut Vec<&'e Expression>,
+) -> Option<()> {
+    let expression = expression.unwrap_parens();
+    if let Expression::If {
+        consequence,
+        alternative,
+        ..
+    } = expression
+    {
+        collect_branch_values(consequence, values)?;
+        return collect_branch_values(alternative.as_deref()?, values);
+    }
+    if let Expression::IfLet {
+        consequence,
+        alternative,
+        ..
+    } = expression
+    {
+        let IfLetAlternative::Present { expression, .. } = alternative else {
+            return None;
+        };
+        collect_branch_values(consequence, values)?;
+        return collect_branch_values(expression, values);
+    }
+    if let Expression::Match { arms, .. } = expression {
+        return arms
+            .iter()
+            .try_for_each(|arm| collect_branch_values(&arm.expression, values));
+    }
+    if let Expression::Block { items, .. } = expression {
+        return collect_branch_values(items.last()?, values);
+    }
+    if matches!(
+        expression,
+        Expression::Select { .. } | Expression::Loop { .. }
+    ) {
+        return None;
+    }
+    values.push(expression);
+    Some(())
 }

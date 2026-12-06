@@ -28,10 +28,8 @@ func main() {
 	}) {
 		panic("generic callback unit result")
 	}
-	stored := func(arg0 struct{}) lisette.Result[struct{}, error] {
-		return lisette.ResultFromPair[struct{}](okay[struct{}](arg0))
-	}
-	if stored(struct{}{}).IsErr() {
+	stored := okay[struct{}]
+	if _, err := stored(struct{}{}); err != nil {
 		panic("stored generic unit result")
 	}
 }
