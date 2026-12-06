@@ -30,7 +30,7 @@ impl InferCtx<'_> {
             let resolved_definition =
                 self.resolve_instance_method_name(&arguments.deref_ty, arguments.member_name);
             if let Some(method) = resolved_definition.as_ref() {
-                self.record_method_use(method, arguments.member_span(self.store));
+                self.record_method_use(method, arguments.member_span);
             }
             (selected, true, resolved_definition)
         } else {
@@ -226,7 +226,7 @@ impl InferCtx<'_> {
             .or_else(|| self.resolve_instance_method_name(deref_ty, args.member_name));
         if let Some(method_key) = resolved_definition.as_ref() {
             let declaring = method_key.owner.as_str();
-            self.record_method_use(method_key, args.member_span(self.store));
+            self.record_method_use(method_key, args.member_span);
 
             if deref_ty.is_nominal()
                 && self.is_other_lisette_package_type(declaring)
@@ -513,7 +513,7 @@ impl InferCtx<'_> {
             self.sink.push(infer::static_method_on_instance(
                 arguments.member_name,
                 type_simple_name,
-                arguments.member_span(self.store),
+                arguments.member_span,
             ));
         }
 

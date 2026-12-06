@@ -1623,6 +1623,7 @@ pub enum Expression {
         value: EcoString,
         ty: Type,
         span: Span,
+        name_span: Span,
         resolution: IdentifierResolution,
         id: ExpressionId,
     },
@@ -1667,6 +1668,7 @@ pub enum Expression {
     },
     StructCall {
         name: EcoString,
+        name_span: Span,
         field_assignments: Vec<StructFieldAssignment>,
         spread: StructSpread,
         ty: Type,
@@ -1678,6 +1680,7 @@ pub enum Expression {
         member: EcoString,
         ty: Type,
         span: Span,
+        member_span: Span,
         resolution: DotAccessResolution,
         id: ExpressionId,
     },

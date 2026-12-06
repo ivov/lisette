@@ -249,8 +249,11 @@ impl InferCtx<'_> {
             Expression::Unit { ty, span, .. } => self.infer_unit(ty, span, expected_ty),
 
             Expression::Identifier {
-                ref value, span, ..
-            } => self.infer_identifier(value.clone(), span, expected_ty),
+                ref value,
+                span,
+                name_span,
+                ..
+            } => self.infer_identifier(value.clone(), span, name_span, expected_ty),
 
             Expression::Call { .. } => self.infer_call(expression, expected_ty),
 
@@ -264,8 +267,15 @@ impl InferCtx<'_> {
                 expression,
                 member,
                 span,
+                member_span,
                 ..
-            } => self.infer_dot_access_or_qualified_path(expression, member, span, expected_ty),
+            } => self.infer_dot_access_or_qualified_path(
+                expression,
+                member,
+                span,
+                member_span,
+                expected_ty,
+            ),
 
             Expression::Enum { .. } => expression,
 

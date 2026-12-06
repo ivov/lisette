@@ -17,6 +17,7 @@ impl InferCtx<'_> {
         expression: Box<Expression>,
         member: EcoString,
         span: Span,
+        member_span: Span,
         expected_ty: &Type,
     ) -> Expression {
         let store = self.store;
@@ -33,6 +34,7 @@ impl InferCtx<'_> {
                         .delay_error("a member of a failed import has no diagnostic"),
                 ),
                 span,
+                member_span,
                 resolution: DotAccessResolution::Unresolved,
             };
         }
@@ -60,12 +62,15 @@ impl InferCtx<'_> {
                     member,
                     ty: Type::error(reported),
                     span,
+                    member_span,
                     resolution: DotAccessResolution::Unresolved,
                 };
             }
         }
 
-        if let Some(resolved) = self.infer_qualified_path(&expression, &member, span, expected_ty) {
+        if let Some(resolved) =
+            self.infer_qualified_path(&expression, &member, span, member_span, expected_ty)
+        {
             return resolved;
         }
 
@@ -100,11 +105,12 @@ impl InferCtx<'_> {
                 member,
                 ty: Type::error(self.sink.report(diagnostic)),
                 span,
+                member_span,
                 resolution: DotAccessResolution::Unresolved,
             };
         }
 
-        self.infer_dot_access(expression, member, span, expected_ty)
+        self.infer_dot_access(expression, member, span, member_span, expected_ty)
     }
 
     fn infer_qualified_path(
@@ -112,6 +118,7 @@ impl InferCtx<'_> {
         expression: &Expression,
         member: &EcoString,
         span: Span,
+        member_span: Span,
         expected_ty: &Type,
     ) -> Option<Expression> {
         let store = self.store;
@@ -124,6 +131,7 @@ impl InferCtx<'_> {
             return None;
         }
         let base = expression.as_dotted_path()?;
+        let name_span = expression.get_span().merge(member_span);
 
         let direct = format!("{}.{}", base, member);
         let path = if self.lookup_type(store, &direct).is_some() {
@@ -152,6 +160,7 @@ impl InferCtx<'_> {
                 value: path.into(),
                 ty: Type::uninferred(),
                 span,
+                name_span,
                 resolution: IdentifierResolution::Unresolved,
             },
             Position::Value(expected_ty),

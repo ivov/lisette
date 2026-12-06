@@ -83,8 +83,9 @@ impl InferCtx<'_> {
             let checked =
                 self.with_value_context(|this| this.check_reference(operand, reference_span));
             if let ReferenceKind::Fresh(_) = checked.kind {
-                let value = self.take_reference_operand(checked);
+                let mut value = self.take_reference_operand(checked);
                 self.unify(expected_ty, &value.get_type(), &span);
+                value.set_span(span);
                 return value;
             }
             self.finish_reference_recorded(checked, reference_span, &operand_expected_ty)

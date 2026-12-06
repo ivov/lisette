@@ -101,6 +101,11 @@ description: |
                                 byte_offset: 48,
                                 byte_length: 3,
                             },
+                            name_span: Span {
+                                file_id: 0,
+                                byte_offset: 48,
+                                byte_length: 3,
+                            },
                             resolution: Unresolved,
                         },
                         consequence: Block {
@@ -116,6 +121,11 @@ description: |
                                             byte_offset: 58,
                                             byte_length: 5,
                                         },
+                                        name_span: Span {
+                                            file_id: 0,
+                                            byte_offset: 58,
+                                            byte_length: 5,
+                                        },
                                         resolution: Unresolved,
                                     },
                                     args: [
@@ -125,6 +135,11 @@ description: |
                                                 id: uninferred,
                                             },
                                             span: Span {
+                                                file_id: 0,
+                                                byte_offset: 64,
+                                                byte_length: 1,
+                                            },
+                                            name_span: Span {
                                                 file_id: 0,
                                                 byte_offset: 64,
                                                 byte_length: 1,
@@ -163,6 +178,11 @@ description: |
                                                 id: uninferred,
                                             },
                                             span: Span {
+                                                file_id: 0,
+                                                byte_offset: 83,
+                                                byte_length: 5,
+                                            },
+                                            name_span: Span {
                                                 file_id: 0,
                                                 byte_offset: 83,
                                                 byte_length: 5,

@@ -1,7 +1,7 @@
 use diagnostics::Fix;
 use diagnostics::lint;
 use rustc_hash::FxHashSet;
-use syntax::ast::{Expression, Literal, Span, StructFieldAssignment, StructSpread};
+use syntax::ast::{Expression, Literal, StructFieldAssignment, StructSpread};
 use syntax::program::{DefinitionBody, DotAccessResolution};
 use syntax::types::{SubstitutionMap, Type, TypeKind, substitute, unqualified_name};
 
@@ -15,6 +15,7 @@ const ZERO_FIELD_THRESHOLD: usize = 3;
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::StructCall {
         name,
+        name_span,
         field_assignments,
         spread,
         ty,
@@ -47,13 +48,12 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     let kept = render_kept_fields(state.source(), field_assignments, state.store);
-    let struct_name_span = Span::new(span.file_id, span.byte_offset, name.len() as u32);
     let replacement = if kept.is_empty() {
         format!("{name} {{ .. }}")
     } else {
         format!("{name} {{ {kept}, .. }}")
     };
-    let mut diagnostic = lint::replaceable_with_autofill(&struct_name_span, &kept, name);
+    let mut diagnostic = lint::replaceable_with_autofill(name_span, &kept, name);
     if !replacement_drops_comment(state.source(), *span, &replacement) {
         diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
     }

@@ -42,6 +42,11 @@ description: |
                         },
                         value: StructCall {
                             name: "Outer",
+                            name_span: Span {
+                                file_id: 0,
+                                byte_offset: 26,
+                                byte_length: 5,
+                            },
                             field_assignments: [
                                 StructFieldAssignment {
                                     name: "inner",
@@ -52,6 +57,11 @@ description: |
                                     },
                                     value: StructCall {
                                         name: "Inner",
+                                        name_span: Span {
+                                            file_id: 0,
+                                            byte_offset: 41,
+                                            byte_length: 5,
+                                        },
                                         field_assignments: [
                                             StructFieldAssignment {
                                                 name: "x",

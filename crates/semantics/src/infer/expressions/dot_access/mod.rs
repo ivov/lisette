@@ -10,7 +10,6 @@ use syntax::program::{
 use syntax::types::{Symbol, Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::InferCtx;
-use crate::model::store::Store;
 use crate::types::promotion::{self, SelectorResolution};
 
 mod members;
@@ -28,17 +27,11 @@ pub(super) struct DotAccess<'a> {
     pub(super) deref_ty: Type,
     pub(super) member_name: &'a str,
     pub(super) span: &'a Span,
+    pub(super) member_span: Span,
     expected_ty: &'a Type,
 }
 
 impl DotAccess<'_> {
-    pub(super) fn member_span(&self, store: &Store) -> Span {
-        store
-            .get_file(self.span.file_id)
-            .and_then(|file| self.span.trailing_name(&file.source, self.member_name))
-            .unwrap_or_else(|| self.span.trailing(self.member_name.len() as u32))
-    }
-
     pub(super) fn build_dot_access(&self, ty: Type, resolution: DotAccessResolution) -> Expression {
         Expression::DotAccess {
             id: self.id,
@@ -46,6 +39,7 @@ impl DotAccess<'_> {
             member: self.member_name.into(),
             ty,
             span: *self.span,
+            member_span: self.member_span,
             resolution,
         }
     }
@@ -53,8 +47,7 @@ impl DotAccess<'_> {
 
 impl<'a> InferCtx<'a> {
     pub(super) fn record_member_use(&mut self, args: &DotAccess<'_>, definition_span: Span) {
-        let member_span = args.member_span(self.store);
-        self.facts.add_usage(member_span, definition_span);
+        self.facts.add_usage(args.member_span, definition_span);
     }
 
     pub(super) fn unify_member_expectation(&mut self, args: &DotAccess<'_>, method_ty: &Type) {
@@ -75,6 +68,7 @@ impl<'a> InferCtx<'a> {
         expression: Box<Expression>,
         member: EcoString,
         span: Span,
+        member_span: Span,
         expected_ty: &Type,
     ) -> Expression {
         let expression_ty = self.new_type_var();
@@ -90,6 +84,7 @@ impl<'a> InferCtx<'a> {
             deref_ty,
             member_name: &member,
             span: &span,
+            member_span,
             expected_ty,
         };
 
@@ -327,6 +322,7 @@ impl<'a> InferCtx<'a> {
             member,
             ty,
             span,
+            member_span,
             resolution,
         } = expression
         else {
@@ -358,6 +354,7 @@ impl<'a> InferCtx<'a> {
             member,
             ty,
             span,
+            member_span,
             resolution,
         }
     }

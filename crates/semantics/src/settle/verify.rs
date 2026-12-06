@@ -112,27 +112,28 @@ impl Verifier<'_> {
             Expression::Identifier {
                 value,
                 resolution,
-                span,
+                name_span,
                 ..
             } => (
-                *span,
-                source(*span).and_then(|source| {
-                    span.name_segments(source, value)
+                *name_span,
+                source(*name_span).and_then(|source| {
+                    name_span
+                        .name_segments(source, value)
                         .and_then(|segments| segments.last().copied())
                         .or_else(|| {
-                            span.trailing_name(source, value.rsplit('.').next().unwrap_or(value))
+                            name_span
+                                .trailing_name(source, value.rsplit('.').next().unwrap_or(value))
                         })
                 }),
                 self.identifier_definition_span(resolution),
             ),
             Expression::DotAccess {
-                member,
                 resolution,
-                span,
+                member_span,
                 ..
             } => (
-                *span,
-                source(*span).and_then(|source| span.trailing_name(source, member)),
+                *member_span,
+                Some(*member_span),
                 self.member_definition_span(resolution),
             ),
             _ => return,

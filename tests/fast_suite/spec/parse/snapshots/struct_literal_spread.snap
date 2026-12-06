@@ -70,6 +70,11 @@ description: |
                         },
                         value: StructCall {
                             name: "Config",
+                            name_span: Span {
+                                file_id: 0,
+                                byte_offset: 41,
+                                byte_length: 6,
+                            },
                             field_assignments: [
                                 StructFieldAssignment {
                                     name: "enabled",
@@ -100,6 +105,11 @@ description: |
                                         id: uninferred,
                                     },
                                     span: Span {
+                                        file_id: 0,
+                                        byte_offset: 67,
+                                        byte_length: 8,
+                                    },
+                                    name_span: Span {
                                         file_id: 0,
                                         byte_offset: 67,
                                         byte_length: 8,

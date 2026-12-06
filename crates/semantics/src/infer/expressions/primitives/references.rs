@@ -175,7 +175,7 @@ impl InferCtx<'_> {
         expected_ty: &Type,
     ) -> Expression {
         let CheckedReference {
-            operand,
+            mut operand,
             operand_ty,
             witnesses,
             kind,
@@ -185,6 +185,7 @@ impl InferCtx<'_> {
             ReferenceKind::Collapsed => {
                 self.facts.add_selected_witnesses(witnesses);
                 self.unify(expected_ty, &operand_ty, &span);
+                operand.set_span(span);
                 return operand;
             }
             ReferenceKind::Fresh(ref_ty) => {

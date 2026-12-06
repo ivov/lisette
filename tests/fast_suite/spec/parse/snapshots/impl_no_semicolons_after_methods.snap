@@ -181,6 +181,11 @@ description: |
                             Return {
                                 expression: StructCall {
                                     name: "Point",
+                                    name_span: Span {
+                                        file_id: 0,
+                                        byte_offset: 99,
+                                        byte_length: 5,
+                                    },
                                     field_assignments: [
                                         StructFieldAssignment {
                                             name: "x",
@@ -195,6 +200,11 @@ description: |
                                                     id: uninferred,
                                                 },
                                                 span: Span {
+                                                    file_id: 0,
+                                                    byte_offset: 107,
+                                                    byte_length: 1,
+                                                },
+                                                name_span: Span {
                                                     file_id: 0,
                                                     byte_offset: 107,
                                                     byte_length: 1,
@@ -215,6 +225,11 @@ description: |
                                                     id: uninferred,
                                                 },
                                                 span: Span {
+                                                    file_id: 0,
+                                                    byte_offset: 110,
+                                                    byte_length: 1,
+                                                },
+                                                name_span: Span {
                                                     file_id: 0,
                                                     byte_offset: 110,
                                                     byte_length: 1,
@@ -327,6 +342,11 @@ description: |
                                             byte_offset: 163,
                                             byte_length: 4,
                                         },
+                                        name_span: Span {
+                                            file_id: 0,
+                                            byte_offset: 163,
+                                            byte_length: 4,
+                                        },
                                         resolution: Unresolved,
                                     },
                                     member: "x",
@@ -337,6 +357,11 @@ description: |
                                         file_id: 0,
                                         byte_offset: 163,
                                         byte_length: 6,
+                                    },
+                                    member_span: Span {
+                                        file_id: 0,
+                                        byte_offset: 168,
+                                        byte_length: 1,
                                     },
                                     resolution: Unresolved,
                                 },

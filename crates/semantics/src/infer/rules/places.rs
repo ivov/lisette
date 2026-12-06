@@ -447,6 +447,7 @@ mod tests {
                 value: format!("value_{index}").into(),
                 ty: Type::int(),
                 span: Span::new(0, index, 1),
+                name_span: Span::new(0, index, 1),
                 resolution: IdentifierResolution::Unresolved,
             })
             .collect();

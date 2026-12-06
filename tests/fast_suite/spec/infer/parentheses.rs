@@ -90,3 +90,11 @@ fn enum_in_parentheses_as_let_value_names_enum_type() {
 fn empty_slice_in_parentheses_as_let_value_names_binding() {
     infer("fn test() {\n  let x = ([])\n  let _ = x\n}").assert_infer_code("type_not_inferred");
 }
+
+#[test]
+fn elided_reference_read_keeps_its_name_position() {
+    infer(
+        "struct P { x: int }\n\nfn test() {\n  let p = P { x: 1 }\n  let _ = ((&p).*)\n  let _ = (((&p)).*)\n  let _ = ((&p).*).x\n  let _ = ((&p.x).*)\n  let _ = (&P { x: 2 }).*\n  let _ = ((&P { x: 2 }).*)\n}",
+    )
+    .assert_no_errors();
+}
