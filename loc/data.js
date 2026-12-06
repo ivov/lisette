@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796495118836,
+  "lastUpdate": 1796557230417,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -63261,6 +63261,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "cli",
             "value": 14968,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10098,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7059,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b8807cd30f55f441045b6926b4c95b3069c18296",
+          "message": "fix: apply multi-pass fixes in one `lis check --fix` run (#1785)",
+          "timestamp": "2026-12-06T12:40:06+01:00",
+          "tree_id": "a5ad6a82f01655080738aef952f6bc9524958450",
+          "url": "https://github.com/ivov/lisette/commit/b8807cd30f55f441045b6926b4c95b3069c18296"
+        },
+        "date": 1796557228637,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 175625,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57082,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48410,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20262,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15017,
             "unit": "lines"
           },
           {
