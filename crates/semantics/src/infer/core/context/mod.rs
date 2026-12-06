@@ -320,6 +320,18 @@ impl<'a> InferCtx<'a> {
         result
     }
 
+    pub(crate) fn is_in_name_path(&self) -> bool {
+        self.is_dot_access_base() || self.is_callee_context()
+    }
+
+    pub(crate) fn without_name_path<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let use_context = match self.traversal.use_context {
+            UseContext::Callee => UseContext::Value,
+            other => other,
+        };
+        self.without_dot_access_base(|this| this.with_use_context(use_context, f))
+    }
+
     pub(crate) fn with_pattern<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         let previous = mem::replace(&mut self.traversal.in_pattern, true);
         let result = f(self);
