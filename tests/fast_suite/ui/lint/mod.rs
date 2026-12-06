@@ -6,7 +6,10 @@ use crate::_harness::filesystem::MockFileSystem;
 use crate::_harness::formatting::format_result_diagnostic_for_snapshot;
 use crate::_harness::infer::infer;
 use crate::_harness::lint::lint;
-use crate::{assert_diagnostic_count, assert_lint_snapshot, assert_no_lint_warnings};
+use crate::{
+    assert_all_lints_snapshot, assert_diagnostic_count, assert_lint_snapshot,
+    assert_no_lint_warnings,
+};
 use diagnostics::Lint;
 use syntax::ENTRY_PACKAGE_ID;
 
@@ -9345,6 +9348,358 @@ type Hidden = Secret
 
 pub fn leak() -> Hidden {
   Secret { _value: 1 }
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_in_public_field() {
+    assert_all_lints_snapshot!(
+        r#"
+struct Hidden {
+  pub n: int,
+}
+
+pub struct Wrapper {
+  pub hidden: Hidden,
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_in_public_method() {
+    assert_all_lints_snapshot!(
+        r#"
+struct Hidden {
+  pub n: int,
+}
+
+pub struct Maker {}
+
+impl Maker {
+  pub fn make(self) -> Hidden {
+    Hidden { n: 1 }
+  }
+
+  pub fn read(self, hidden: Hidden, again: Hidden) -> int {
+    hidden.n + again.n
+  }
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_through_exposed_private_type() {
+    assert_all_lints_snapshot!(
+        r#"
+struct Leaf {
+  pub n: int,
+}
+
+struct Hidden {
+  pub leaf: Leaf,
+}
+
+impl Hidden {
+  pub fn copy(self) -> Hidden {
+    self
+  }
+}
+
+pub fn make() -> Hidden {
+  Hidden { leaf: Leaf { n: 7 } }
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_through_recursive_private_type() {
+    assert_all_lints_snapshot!(
+        r#"
+struct Node {
+  pub value: int,
+  pub next: Option<Ref<Node>>,
+}
+
+pub fn head() -> Node {
+  Node { value: 1, next: None }
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_in_interface_method() {
+    assert_all_lints_snapshot!(
+        r#"
+struct Hidden {
+  pub n: int,
+}
+
+pub interface Source {
+  fn read() -> Hidden
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_through_exposed_private_enum() {
+    assert_all_lints_snapshot!(
+        r#"
+struct Leaf {
+  pub n: int,
+}
+
+enum Shape {
+  Empty,
+  Full(Leaf),
+}
+
+pub fn shape() -> Shape {
+  Shape.Empty
+}
+
+fn main() {
+  let _ = Shape.Full(Leaf { n: 1 })
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_through_public_alias() {
+    assert_all_lints_snapshot!(
+        r#"
+struct Leaf {
+  pub n: int,
+}
+
+struct Hidden {
+  pub leaf: Leaf,
+}
+
+pub type Api = Hidden
+
+pub fn make() -> Api {
+  Hidden { leaf: Leaf { n: 7 } }
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_through_promoted_members() {
+    assert_all_lints_snapshot!(
+        r#"
+struct Leaf {
+  pub n: int,
+}
+
+struct Hidden {
+  pub leaf: Leaf,
+}
+
+impl Hidden {
+  pub fn other(self) -> Leaf {
+    self.leaf
+  }
+}
+
+pub struct Api {
+  embed Hidden
+}
+
+pub fn make() -> Api {
+  Api { Hidden: Hidden { leaf: Leaf { n: 7 } } }
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_through_inherited_interface_method() {
+    assert_all_lints_snapshot!(
+        r#"
+struct Leaf {
+  pub n: int,
+}
+
+pub interface Parent<T> {
+  fn read() -> T
+}
+
+pub interface Child {
+  embed Parent<Leaf>
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_through_imported_interface_method() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+import "util"
+
+struct Leaf {
+  pub n: int,
+}
+
+pub interface Child {
+  embed util.Parent<Leaf>
+}
+
+fn main() {
+  ()
+}
+"#,
+    );
+    fs.add_file(
+        "util",
+        "util.lis",
+        "pub interface Parent<T> {\n  fn read() -> T\n}\n",
+    );
+    let result = compile_check(fs);
+    let leaks: Vec<_> = result
+        .lints()
+        .iter()
+        .filter(|d| d.code_str() == Some("lint.internal_type_leak"))
+        .map(|d| format!("{d:?}"))
+        .collect();
+    assert_eq!(leaks.len(), 1, "expected one leak warning: {leaks:?}");
+    assert!(
+        leaks[0].contains("`Leaf` is private but exposed by `Child.read`"),
+        "unexpected leak warning: {leaks:?}"
+    );
+}
+
+#[test]
+fn shadowed_promoted_member_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+struct Leaf {
+  pub n: int,
+}
+
+struct Hidden {
+  pub leaf: Leaf,
+}
+
+pub struct Api {
+  embed Hidden,
+  pub leaf: int,
+}
+
+pub fn make() -> Api {
+  Api { Hidden: Hidden { leaf: Leaf { n: 7 } }, leaf: 1 }
+}
+
+fn main() {
+  let _ = make().Hidden.leaf.n
+}
+"#
+    );
+}
+
+#[test]
+fn internal_type_leak_skips_private_interface_method() {
+    assert_all_lints_snapshot!(
+        r#"
+struct Hidden {
+  pub n: int,
+}
+
+interface Internal {
+  fn read() -> Hidden
+}
+
+struct Impl {}
+
+impl Impl {
+  fn read(self) -> Hidden {
+    Hidden { n: 1 }
+  }
+}
+
+pub fn make() -> Internal {
+  Impl {}
+}
+
+fn main() {
+  ()
+}
+"#
+    );
+}
+
+#[test]
+fn private_member_of_public_type_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+struct Hidden {
+  pub n: int,
+}
+
+pub struct Wrapper {
+  hidden: Hidden,
+}
+
+impl Wrapper {
+  pub fn new() -> Wrapper {
+    Wrapper { hidden: Hidden { n: 1 } }
+  }
+
+  pub fn total(self) -> int {
+    self.read().n
+  }
+
+  fn read(self) -> Hidden {
+    self.hidden
+  }
 }
 
 fn main() {

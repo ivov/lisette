@@ -144,7 +144,7 @@ fn package_lint_result(package: &Package, facts: &FrozenFacts, store: &Store) ->
 
     check_redundant_aliases(files, store, &unused_import_spans, &mut diagnostics);
 
-    check_internal_type_leak(package, files, &mut diagnostics);
+    check_internal_type_leak(package, store, files, &mut diagnostics);
 
     for (kind, span) in graph.unused_members() {
         diagnostics.push(match kind {

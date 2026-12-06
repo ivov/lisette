@@ -1,0 +1,22 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Private type `Leaf` in public API
+   ╭─[test.lis:8:8]
+ 7 │   Empty,
+ 8 │   Full(Leaf),
+   ·        ──┬─
+   ·          ╰── exposed by `Shape.Full`
+ 9 │ }
+   ╰────
+  help: Add `pub` to the private type or remove it from the public API. `Leaf` is private but exposed by `Shape.Full`, which is public · code: [lint.internal_type_leak]
+
+  ▲ Private type `Shape` in public API
+    ╭─[test.lis:11:19]
+ 10 │ 
+ 11 │ pub fn shape() -> Shape {
+    ·                   ──┬──
+    ·                     ╰── exposed by `shape`
+ 12 │   Shape.Empty
+    ╰────
+  help: Add `pub` to the private type or remove it from the public API. `Shape` is private but exposed by `shape`, which is public · code: [lint.internal_type_leak]

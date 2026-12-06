@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Private type `Hidden` in public API
+   ╭─[test.lis:7:6]
+ 6 │ pub interface Source {
+ 7 │   fn read() -> Hidden
+   ·      ──┬─
+   ·        ╰── exposed by `Source.read`
+ 8 │ }
+   ╰────
+  help: Add `pub` to the private type or remove it from the public API. `Hidden` is private but exposed by `Source.read`, which is public · code: [lint.internal_type_leak]

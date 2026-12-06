@@ -1,0 +1,22 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Private type `Leaf` in public API
+   ╭─[test.lis:7:13]
+ 6 │ struct Hidden {
+ 7 │   pub leaf: Leaf,
+   ·             ──┬─
+   ·               ╰── exposed by `Hidden.leaf`
+ 8 │ }
+   ╰────
+  help: Add `pub` to the private type or remove it from the public API. `Leaf` is private but exposed by `Hidden.leaf`, which is public · code: [lint.internal_type_leak]
+
+  ▲ Private type `Hidden` in public API
+    ╭─[test.lis:16:18]
+ 15 │ 
+ 16 │ pub fn make() -> Hidden {
+    ·                  ───┬──
+    ·                     ╰── exposed by `make`
+ 17 │   Hidden { leaf: Leaf { n: 7 } }
+    ╰────
+  help: Add `pub` to the private type or remove it from the public API. `Hidden` is private but exposed by `make`, which is public · code: [lint.internal_type_leak]

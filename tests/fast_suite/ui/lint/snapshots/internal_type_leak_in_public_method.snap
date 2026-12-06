@@ -1,0 +1,22 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Private type `Hidden` in public API
+    ╭─[test.lis:9:10]
+  8 │ impl Maker {
+  9 │   pub fn make(self) -> Hidden {
+    ·          ──┬─
+    ·            ╰── exposed by `Maker.make`
+ 10 │     Hidden { n: 1 }
+    ╰────
+  help: Add `pub` to the private type or remove it from the public API. `Hidden` is private but exposed by `Maker.make`, which is public · code: [lint.internal_type_leak]
+
+  ▲ Private type `Hidden` in public API
+    ╭─[test.lis:13:10]
+ 12 │ 
+ 13 │   pub fn read(self, hidden: Hidden, again: Hidden) -> int {
+    ·          ──┬─
+    ·            ╰── exposed by `Maker.read`
+ 14 │     hidden.n + again.n
+    ╰────
+  help: Add `pub` to the private type or remove it from the public API. `Hidden` is private but exposed by `Maker.read`, which is public · code: [lint.internal_type_leak]
