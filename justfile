@@ -11,8 +11,8 @@ grammar:
     npm --prefix editors/tree-sitter-lisette run build
 
 # `fast_*` tests: the compiler and language server as a library, without `lis` or Go.
-test-fast:
-    cargo test -p tests --locked --test fast_suite --test fast_lsp --test fast_release -- --format terse
+test-fast profile="test":
+    cargo test --profile {{profile}} -p tests --locked --test fast_suite --test fast_lsp --test fast_release -- --format terse
 
 # Unit tests inside each crate.
 test-unit:
