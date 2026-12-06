@@ -1238,6 +1238,29 @@ fn document_symbols_lists_constants() {
 }
 
 #[test]
+fn constant_declarations_show_their_declared_type() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(
+        TEST_URI,
+        "const PI = 3.14\n\nfn main() {\n  const N = 1\n  let _ = N\n}",
+    );
+
+    let Some(DocumentSymbolResponse::Nested(symbols)) = client.document_symbol(TEST_URI) else {
+        panic!("expected nested document symbols");
+    };
+    let pi = symbols.iter().find(|symbol| symbol.name == "PI").unwrap();
+    assert_eq!(pi.detail.as_deref(), Some("float64"));
+
+    let package_hover = hover_content(&client.hover(TEST_URI, 0, 7).unwrap());
+    assert!(package_hover.contains("float64"), "{package_hover}");
+    let local_hover = hover_content(&client.hover(TEST_URI, 3, 9).unwrap());
+    assert!(local_hover.contains("int"), "{local_hover}");
+
+    client.shutdown();
+}
+
+#[test]
 fn hover_updates_after_document_change() {
     let mut client = TestClient::new();
     client.initialize();

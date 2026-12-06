@@ -2072,7 +2072,6 @@ impl Expression {
             | Self::Binary { ty, .. }
             | Self::Paren { ty, .. }
             | Self::Unary { ty, .. }
-            | Self::Const { ty, .. }
             | Self::VariableDeclaration { ty, .. }
             | Self::Defer { ty, .. }
             | Self::Assert { ty, .. }
@@ -2084,7 +2083,8 @@ impl Expression {
             | Self::Loop { ty, .. }
             | Self::Range { ty, .. }
             | Self::Cast { ty, .. } => Some(ty),
-            Self::Enum { .. }
+            Self::Const { .. }
+            | Self::Enum { .. }
             | Self::Struct { .. }
             | Self::Assignment { .. }
             | Self::ImplBlock { .. }

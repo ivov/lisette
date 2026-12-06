@@ -122,6 +122,8 @@ pub(crate) fn get_hover_type_and_span(
             }
         }
 
+        Expression::Const { ty, .. } => return Some((ty.clone(), expression.get_span())),
+
         _ => {}
     }
 
