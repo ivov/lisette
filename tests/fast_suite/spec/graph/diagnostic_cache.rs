@@ -392,6 +392,52 @@ fn type_leak_and_conversion_warnings_replay_from_the_cache() {
 }
 
 #[test]
+fn type_leak_warnings_through_imported_members_leave_the_cache_after_a_fix() {
+    for (base, exposing) in [
+        (
+            "pub interface Parent<T> {\n  fn read() -> T\n}\n",
+            "pub interface Child {\n  embed base.Parent<Leaf>\n}\n",
+        ),
+        (
+            "pub struct Holder<T> {\n  pub item: T,\n}\n\nimpl<T> Holder<T> {\n  pub fn get(self) -> T {\n    self.item\n  }\n}\n",
+            "pub struct Api {\n  embed base.Holder<Leaf>\n}\n",
+        ),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let mut loader = MemoryLoader::new();
+        loader.add_file("base", "base.lis", base);
+        let dependency = |leaf: &str| {
+            format!(
+                "import \"base\"\n\n{leaf}struct Leaf {{\n  pub n: int,\n}}\n\n{exposing}\npub fn value(input: int) -> int {{\n  input\n}}\n"
+            )
+        };
+        loader.add_file("dependency", "value.lis", &dependency(""));
+        let cold = check_project(root.path(), &loader, MAIN);
+        let leaks: Vec<_> = diagnostics(&cold)
+            .into_iter()
+            .filter(|value| value.to_string().contains("lint.internal_type_leak"))
+            .collect();
+        assert!(!leaks.is_empty(), "{:?}", cold.lints());
+        for leak in &leaks {
+            let leak = leak.to_string();
+            assert!(leak.contains("dependency/value.lis"), "{leak}");
+            assert!(!leak.contains("base/base.lis"), "{leak}");
+        }
+
+        loader.add_file("dependency", "value.lis", &dependency("pub "));
+        let fixed = check_project(root.path(), &loader, MAIN);
+        assert!(
+            fixed
+                .lints()
+                .iter()
+                .all(|d| d.code_str() != Some("lint.internal_type_leak")),
+            "{:?}",
+            fixed.lints()
+        );
+    }
+}
+
+#[test]
 fn diagnostic_cache_preserves_internal_test_warnings_and_test_discovery() {
     let root = tempfile::tempdir().unwrap();
     let mut loader = MemoryLoader::new();

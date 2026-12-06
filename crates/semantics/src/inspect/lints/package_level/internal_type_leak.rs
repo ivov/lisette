@@ -1,30 +1,29 @@
 use diagnostics::lint;
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::mem;
 
 use diagnostics::LisetteDiagnostic;
 use syntax::ast::{Annotation, Expression, Span};
 use syntax::program::File;
-use syntax::program::{AliasKind, DefinitionBody, Package, Visibility};
+use syntax::program::{
+    AliasKind, Definition, DefinitionBody, EnumVariants, Package, Visibility,
+    interface_requirements,
+};
 use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
+
+use crate::model::store::Store;
+use crate::types::promotion::{MemberKind, promoted_members};
 
 pub(super) fn check_internal_type_leak(
     package: &Package,
+    store: &Store,
     files: &FxHashMap<u32, File>,
     diagnostics: &mut Vec<LisetteDiagnostic>,
 ) {
     let public_definitions: Vec<_> = package
         .definitions
         .iter()
-        .filter(|(_, definition)| {
-            definition.visibility == Visibility::Public
-                && !matches!(
-                    definition.body,
-                    DefinitionBody::TypeAlias {
-                        alias: AliasKind::Transparent { .. },
-                        ..
-                    }
-                )
-        })
+        .filter(|(_, definition)| definition.visibility == Visibility::Public)
         .collect();
     let function_annotations = function_return_annotations(
         files,
@@ -33,19 +32,46 @@ pub(super) fn check_internal_type_leak(
             .map(|(qualified_name, _)| item_name(qualified_name)),
     );
 
+    let mut checker = InternalTypeLeakChecker {
+        package,
+        store,
+        public_item_name: String::new(),
+        fallback_span: None,
+        owner: None,
+        reports: true,
+        exposed_types: Vec::new(),
+        diagnostics,
+    };
     for (qualified_name, definition) in public_definitions {
         let item_name = item_name(qualified_name);
+        checker.public_item_name = item_name.to_string();
+        checker.fallback_span = definition.name_span;
+        checker.reports = !is_transparent_alias(definition);
         let annotation = function_annotations.get(item_name).copied();
-
-        let mut checker = InternalTypeLeakChecker {
-            package,
-            public_item_name: item_name,
-            fallback_span: definition.name_span,
-            diagnostics,
-        };
-
         checker.check_type(&definition.ty.body, annotation);
+        checker.exposed_types.push(qualified_name.clone());
     }
+
+    checker.reports = true;
+    let mut visited = FxHashSet::default();
+    while let Some(type_id) = checker.exposed_types.pop() {
+        if let Some(definition) = package.definitions.get(type_id.as_str())
+            && visited.insert(type_id.clone())
+        {
+            checker.owner = Some(type_id.clone());
+            checker.check_members(unqualified_name(&type_id), definition);
+        }
+    }
+}
+
+fn is_transparent_alias(definition: &Definition) -> bool {
+    matches!(
+        definition.body,
+        DefinitionBody::TypeAlias {
+            alias: AliasKind::Transparent { .. },
+            ..
+        }
+    )
 }
 
 fn item_name(qualified_name: &str) -> &str {
@@ -85,23 +111,156 @@ fn function_return_annotations<'files, 'names>(
 
 struct InternalTypeLeakChecker<'a> {
     package: &'a Package,
-    public_item_name: &'a str,
+    store: &'a Store,
+    public_item_name: String,
     fallback_span: Option<Span>,
+    owner: Option<Symbol>,
+    reports: bool,
+    exposed_types: Vec<Symbol>,
     diagnostics: &'a mut Vec<LisetteDiagnostic>,
 }
 
 impl InternalTypeLeakChecker<'_> {
+    fn check_members(&mut self, type_name: &str, definition: &Definition) {
+        let methods = match &definition.body {
+            DefinitionBody::Struct {
+                fields, methods, ..
+            } => {
+                for field in fields.as_slice() {
+                    if field.visibility == Visibility::Public {
+                        self.check_member(
+                            type_name,
+                            &field.name,
+                            Some(field.name_span),
+                            &field.ty,
+                            Some(&field.annotation),
+                        );
+                    }
+                }
+                self.check_promoted_members(type_name, definition);
+                methods
+            }
+            DefinitionBody::Enum {
+                variants, methods, ..
+            } => {
+                if definition.visibility == Visibility::Private {
+                    self.check_variants(type_name, variants);
+                }
+                methods
+            }
+            DefinitionBody::TypeAlias { methods, .. } => methods,
+            DefinitionBody::Interface { .. } => {
+                self.check_interface_requirements(type_name, definition);
+                return;
+            }
+            DefinitionBody::Value { .. } => return,
+        };
+        for (name, method) in methods.iter() {
+            if method.visibility == Visibility::Public {
+                self.check_method(type_name, name, method.name_span, &method.ty.body);
+            }
+        }
+    }
+
+    fn check_interface_requirements(&mut self, type_name: &str, definition: &Definition) {
+        let store = self.store;
+        for requirement in
+            interface_requirements(&definition.ty.body, |id| store.get_definition(id))
+        {
+            if requirement.method.visibility == Visibility::Public {
+                let span = if self.owner.as_ref() == Some(&requirement.declaring_interface) {
+                    requirement.method.name_span
+                } else {
+                    definition.name_span
+                };
+                self.check_method(type_name, &requirement.name, span, &requirement.ty);
+            }
+        }
+    }
+
+    fn check_promoted_members(&mut self, type_name: &str, definition: &Definition) {
+        let store = self.store;
+        for (name, member) in promoted_members(&definition.ty.body, |id| store.get_definition(id)) {
+            match &member.kind {
+                MemberKind::Field { ty, visibility } => {
+                    if *visibility == Visibility::Public {
+                        self.check_member(type_name, &name, definition.name_span, ty, None);
+                    }
+                }
+                MemberKind::Method(method) => {
+                    if method.visibility == Visibility::Public {
+                        self.check_method(type_name, &name, definition.name_span, &method.ty.body);
+                    }
+                }
+            }
+        }
+    }
+
+    fn check_method(&mut self, type_name: &str, name: &str, span: Option<Span>, ty: &Type) {
+        self.enter_member(type_name, name, span);
+        let Some(function) = ty.as_function_type() else {
+            self.check_type(ty, None);
+            return;
+        };
+        for param in &function.params {
+            if param.name.as_deref() != Some("self") {
+                self.check_type(&param.ty, None);
+            }
+        }
+        self.check_type(&function.return_type, None);
+    }
+
+    fn check_unreported(&mut self, ty: &Type) {
+        let reports = mem::replace(&mut self.reports, false);
+        self.check_kind(ty, None);
+        self.reports = reports;
+    }
+
+    fn check_variants(&mut self, type_name: &str, variants: &EnumVariants) {
+        for variant in variants {
+            for field in &variant.fields {
+                self.check_member(
+                    type_name,
+                    &variant.name,
+                    Some(field.name_span),
+                    &field.ty,
+                    Some(&field.annotation),
+                );
+            }
+        }
+    }
+
+    fn check_member(
+        &mut self,
+        type_name: &str,
+        member_name: &str,
+        span: Option<Span>,
+        ty: &Type,
+        annotation: Option<&Annotation>,
+    ) {
+        self.enter_member(type_name, member_name, span);
+        self.check_type(ty, annotation);
+    }
+
+    fn enter_member(&mut self, type_name: &str, member_name: &str, span: Option<Span>) {
+        self.public_item_name = format!("{type_name}.{member_name}");
+        self.fallback_span = span;
+    }
+
     fn check_named(&mut self, id: &Symbol, params: &[Type], annotation: Option<&Annotation>) {
-        if let Some(definition) = self.package.definitions.get(id.as_str())
+        if self.owner.as_ref() != Some(id)
+            && let Some(definition) = self.package.definitions.get(id.as_str())
             && definition.visibility == Visibility::Private
         {
-            let span = annotation.map(|ann| ann.get_span()).or(self.fallback_span);
-            let type_name = unqualified_name(id);
-            self.diagnostics.push(lint::internal_type_leak(
-                span.as_ref(),
-                type_name,
-                self.public_item_name,
-            ));
+            if self.reports {
+                let span = annotation.map(|ann| ann.get_span()).or(self.fallback_span);
+                self.diagnostics.push(lint::internal_type_leak(
+                    span.as_ref(),
+                    unqualified_name(id),
+                    &self.public_item_name,
+                ));
+            }
+            self.exposed_types.push(id.clone());
         }
         for (i, param) in params.iter().enumerate() {
             let param_ann = annotation.and_then(|a| match a {
@@ -115,8 +274,13 @@ impl InternalTypeLeakChecker<'_> {
     fn check_type(&mut self, ty: &Type, annotation: Option<&Annotation>) {
         if let Some(spelling) = ty.spelling() {
             self.check_named(&spelling.alias, &spelling.args, annotation);
+            self.check_unreported(ty);
             return;
         }
+        self.check_kind(ty, annotation);
+    }
+
+    fn check_kind(&mut self, ty: &Type, annotation: Option<&Annotation>) {
         match ty.kind() {
             TypeKind::Nominal { id, params, .. } => self.check_named(id, params, annotation),
             TypeKind::Function(function) => {

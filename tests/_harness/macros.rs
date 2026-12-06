@@ -195,6 +195,33 @@ macro_rules! assert_lint_snapshot {
 }
 
 #[macro_export]
+macro_rules! assert_all_lints_snapshot {
+    ($source:expr) => {
+        let warnings = $crate::_harness::lint::lint($source);
+        if warnings.is_empty() {
+            panic!("Expected lint warnings but none were produced");
+        }
+
+        let output = warnings
+            .iter()
+            .map(|warning| {
+                $crate::_harness::formatting::format_diagnostic_for_snapshot(
+                    warning, $source, "test.lis",
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        insta::with_settings!({
+            prepend_module_to_snapshot => false,
+            omit_expression => true,
+        }, {
+            insta::assert_snapshot!(output);
+        });
+    };
+}
+
+#[macro_export]
 macro_rules! assert_fix_snapshot {
     ($source:expr) => {
         let fixed = $crate::_harness::lint::apply_lint_fixes($source);

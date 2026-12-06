@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Private type `Hidden` in public API
+   ╭─[test.lis:7:15]
+ 6 │ pub struct Wrapper {
+ 7 │   pub hidden: Hidden,
+   ·               ───┬──
+   ·                  ╰── exposed by `Wrapper.hidden`
+ 8 │ }
+   ╰────
+  help: Add `pub` to the private type or remove it from the public API. `Hidden` is private but exposed by `Wrapper.hidden`, which is public · code: [lint.internal_type_leak]

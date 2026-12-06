@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Private type `Leaf` in public API
+    ╭─[test.lis:10:15]
+  9 │ 
+ 10 │ pub interface Child {
+    ·               ──┬──
+    ·                 ╰── exposed by `Child.read`
+ 11 │   embed Parent<Leaf>
+    ╰────
+  help: Add `pub` to the private type or remove it from the public API. `Leaf` is private but exposed by `Child.read`, which is public · code: [lint.internal_type_leak]
