@@ -37,6 +37,10 @@ pub(crate) fn tuple_struct_field(index: usize) -> String {
     format!("F{index}")
 }
 
+pub(crate) fn declared_type_go_name(type_id: &str) -> Cow<'_, str> {
+    escape_type_name(unqualified_name(type_id))
+}
+
 pub(crate) fn enum_tag_type(enum_id: &str) -> String {
     format!("{}Tag", unqualified_name(enum_id))
 }
@@ -109,10 +113,11 @@ pub fn go_test_function_name(fn_name: &str) -> String {
 }
 
 pub(crate) fn associated_function_go_name(
-    type_name: &str,
+    type_id: &str,
     function: &str,
     export: GoExport,
 ) -> String {
+    let type_name = unqualified_name(type_id);
     let camel = snake_to_camel(function);
     let suffix = if camel.is_empty() { function } else { &camel };
     match (function == "new", export) {
@@ -228,12 +233,8 @@ pub(crate) fn enum_tag_constant(enum_id: &str, variant_name: &str) -> String {
     }
 }
 
-pub(crate) fn declared_type_go_name(id: &str) -> Cow<'_, str> {
-    escape_type_name(unqualified_name(id))
-}
-
-pub(crate) fn enum_make_function(enum_go_name: &str, variant_name: &str) -> String {
-    format!("Make{enum_go_name}{variant_name}")
+pub(crate) fn enum_make_function(enum_id: &str, variant_name: &str) -> String {
+    format!("Make{}{variant_name}", declared_type_go_name(enum_id))
 }
 
 pub(crate) fn make_tuple_constructor(arity: usize) -> String {

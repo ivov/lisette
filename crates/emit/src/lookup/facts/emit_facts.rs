@@ -523,10 +523,7 @@ impl<'a> EmitFacts<'a> {
         'a: 'e,
     {
         let enum_id = self.variant_enum_id(symbol)?;
-        let make_function = go_name::enum_make_function(
-            &go_name::declared_type_go_name(enum_id),
-            types::unqualified_name(symbol),
-        );
+        let make_function = go_name::enum_make_function(enum_id, types::unqualified_name(symbol));
         Some((enum_id, make_function))
     }
 

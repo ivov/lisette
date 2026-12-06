@@ -241,19 +241,22 @@ impl<'a> PlannerQueries<'_, 'a> {
         method: &str,
         export: GoExport,
     ) -> GoExpression {
-        let type_name = unqualified_name(type_id);
         match self.facts.package_for_qualified_name(type_id) {
             Some(PRELUDE_PACKAGE_ID) => self.package_member_reference(
                 PRELUDE_PACKAGE_ID,
-                format!("{}{}", type_name, go_name::snake_to_camel(method)),
+                format!(
+                    "{}{}",
+                    unqualified_name(type_id),
+                    go_name::snake_to_camel(method)
+                ),
             ),
             Some(package) if self.facts.is_foreign_package(package) => self
                 .package_member_reference(
                     package,
-                    go_name::associated_function_go_name(type_name, method, GoExport::Exported),
+                    go_name::associated_function_go_name(type_id, method, GoExport::Exported),
                 ),
             _ => GoExpression::external_name(go_name::associated_function_go_name(
-                type_name, method, export,
+                type_id, method, export,
             )),
         }
     }

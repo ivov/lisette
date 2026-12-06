@@ -452,7 +452,7 @@ fn collect_impl_block(
                 .claim(method_go, *name_span);
             continue;
         } else {
-            go_name::associated_function_go_name(receiver_name.as_str(), name, export)
+            go_name::associated_function_go_name(&qualified_type, name, export)
         };
 
         check_reserved_prefix(name, name_span, &mut collected.diagnostics);
@@ -515,7 +515,7 @@ fn collect_enum(facts: &EmitFacts<'_>, item: &Expression, collected: &mut Collec
         .any(|attribute| attribute.name == "iterate")
     {
         let variants_fn = go_name::associated_function_go_name(
-            name,
+            &enum_id,
             "variants",
             GoExport::from_visibility(*visibility),
         );
@@ -530,7 +530,7 @@ fn collect_enum(facts: &EmitFacts<'_>, item: &Expression, collected: &mut Collec
             variant.name_span,
         );
         package_block.claim(
-            go_name::enum_make_function(&type_go, &variant.name),
+            go_name::enum_make_function(&enum_id, &variant.name),
             variant.name_span,
         );
     }

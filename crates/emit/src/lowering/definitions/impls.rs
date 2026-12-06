@@ -11,7 +11,6 @@ use syntax::types::{Symbol, Type, type_args_match_params};
 type ReceiverGenerics<'a> = &'a [(EcoString, Vec<Type>)];
 
 struct ImplContext<'a> {
-    receiver_name: &'a str,
     ty: &'a Type,
     generics: &'a [Generic],
     receiver_generics: ReceiverGenerics<'a>,
@@ -28,7 +27,6 @@ impl Planner<'_> {
         receiver_generics: &[(EcoString, Vec<Type>)],
     ) -> Vec<GoDeclaration> {
         let ctx = ImplContext {
-            receiver_name: receiver_name.as_str(),
             ty,
             generics,
             receiver_generics,
@@ -65,9 +63,12 @@ impl Planner<'_> {
             .emits_go_method(&context.qualified_type, function.name);
 
         let (go_name, mut declarations) = if is_free_function {
-            let free_name =
-                go_name::associated_function_go_name(context.receiver_name, function.name, export)
-                    .into();
+            let free_name = go_name::associated_function_go_name(
+                &context.qualified_type,
+                function.name,
+                export,
+            )
+            .into();
             let (generics, owner) =
                 free_function_type_parameters(&self.facts, context, function.generics);
             let free_function = FunctionDefinitionView {

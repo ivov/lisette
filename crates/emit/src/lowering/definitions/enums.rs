@@ -70,7 +70,7 @@ impl Planner<'_> {
             let definition = self.facts.definition(&enum_id);
             let export = GoExport::from_visibility(definition.visibility);
 
-            let fn_name = go_name::associated_function_go_name(name.as_str(), "variants", export);
+            let fn_name = go_name::associated_function_go_name(&enum_id, "variants", export);
             result.push(layout.variants_declaration(&fn_name));
         }
 
@@ -214,7 +214,7 @@ impl Planner<'_> {
 
         GoDeclaration::function(
             None,
-            go_name::enum_make_function(&go_name::declared_type_go_name(enum_id), &variant.name),
+            go_name::enum_make_function(enum_id, &variant.name),
             self.queries().plan_generics(
                 &layout
                     .generics

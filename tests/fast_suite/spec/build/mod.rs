@@ -2145,6 +2145,46 @@ fn main() {
 }
 
 #[test]
+fn derived_names_of_go_keyword_types() {
+    let mut fs = MockFileSystem::new();
+
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+#[iterate]
+enum map {
+  Tag,
+  A,
+}
+
+struct func {
+  pub n: int,
+}
+
+impl func {
+  fn new(n: int) -> func {
+    func { n: n }
+  }
+
+  fn create(n: int) -> func {
+    func.new(n)
+  }
+}
+
+fn main() {
+  let make = func.new
+  let _ = make(1)
+  let _ = func.create(3)
+  let _ = map.variants()
+}
+"#,
+    );
+
+    assert_build_snapshot!(fs, "github.com/user/myproject");
+}
+
+#[test]
 fn iterate_enum_export_name_consistency() {
     let mut fs = MockFileSystem::new();
 
