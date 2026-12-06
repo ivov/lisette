@@ -22,6 +22,10 @@ inputs:
     description: Cargo workspaces for the Rust cache, one `path -> target` per line
     required: false
     default: '. -> target'
+  cache-key:
+    description: Extra key for the Rust cache, added to the job-based key
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -41,4 +45,5 @@ runs:
       uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # ratchet:Swatinem/rust-cache@v2
       with:
         workspaces: ${{ inputs.cache-workspaces }}
+        key: ${{ inputs.cache-key }}
         save-if: ${{ github.ref == 'refs/heads/main' }}

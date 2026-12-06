@@ -151,7 +151,8 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           just: 'true'
-      - run: just test-fast
+          cache-key: go-tests
+      - run: just test-fast go-tests
 
   test-unit:
     name: Unit tests
@@ -291,29 +292,39 @@ jobs:
           exit $fail
 
   test-go:
-    name: Go toolchain tests (${{ matrix.test }})
+    name: Go toolchain tests (${{ matrix.shard }})
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        test: [go_emit, go_rejections]
+        include:
+          - shard: go_emit
+            test: go_emit
+          - shard: go_rejections_conversions
+            test: go_rejections
+            filters: conversions
+          - shard: go_rejections_constants
+            test: go_rejections
+            filters: constants_
+          - shard: go_rejections_rest
+            test: go_rejections
+            filters: --skip conversions --skip constants_
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # ratchet:actions/checkout@v6
       - uses: ./.github/actions/setup-rust
         with:
-          just: 'true'
           go: 'true'
           go-cache: 'false'
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # ratchet:actions/cache@v6
         id: go-build-cache
         with:
           path: ~/.cache/go-build
-          key: go-build-${{ matrix.test }}-${{ runner.os }}-${{ hashFiles('go-toolchain', 'go-language', 'Cargo.lock', 'crates/**', 'tests/**', 'prelude/**') }}
+          key: go-build-${{ matrix.shard }}-${{ runner.os }}-${{ hashFiles('go-toolchain', 'go-language', 'Cargo.lock', 'crates/**', 'tests/**', 'prelude/**') }}
           restore-keys: |
-            go-build-${{ matrix.test }}-${{ runner.os }}-
-      - run: just test-go ${{ matrix.test }}
+            go-build-${{ matrix.shard }}-${{ runner.os }}-
+      - run: cargo test --profile go-tests -p tests --locked --test ${{ matrix.test }} -- --nocapture ${{ matrix.filters }}
       - if: github.ref == 'refs/heads/main' && steps.go-build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # ratchet:actions/cache@v6
         with:
