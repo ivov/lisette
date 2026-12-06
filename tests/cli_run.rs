@@ -77,6 +77,18 @@ fn lis(project: &Path, subcommand: &str) -> Output {
         .expect("failed to invoke lisette")
 }
 
+fn lis_check_fix(project: &Path) -> Output {
+    let manifest = repo().join("Cargo.toml");
+    Command::new("cargo")
+        .args(["run", "--quiet", "--manifest-path"])
+        .arg(&manifest)
+        .args(["-p", "lisette", "--", "check", "--fix"])
+        .arg(project)
+        .env("NO_COLOR", "1")
+        .output()
+        .expect("failed to invoke lisette")
+}
+
 #[test]
 fn unreachable_partial_err_through_go_interface() {
     if !go_available() {
@@ -5806,4 +5818,90 @@ fn check_warns_about_a_package_that_nothing_imports() {
         combined.contains("resolve.unreachable_package"),
         "{combined}"
     );
+}
+
+#[test]
+fn check_fix_applies_fixes_that_need_several_passes() {
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let project = scratch.path().join("proj");
+    fs::create_dir_all(project.join("src")).unwrap();
+    fs::write(
+        project.join("lisette.toml"),
+        "[project]\nname = \"fixpasses\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/main.lis"),
+        r#"import "go:crypto/x509"
+import "go:fmt"
+import "go:math"
+import "go:strings"
+import "go:os"
+
+import "go:sort"
+
+fn main() {
+  let a = true
+  let b = !!(!!a)
+  let n = 3
+  let d = n + 0 + 0
+  let _ = b
+  let _ = d
+}
+"#,
+    )
+    .unwrap();
+
+    let first = lis_check_fix(&project);
+    let stderr = String::from_utf8_lossy(&first.stderr);
+    assert!(first.status.success(), "{stderr}");
+    assert!(stderr.contains("Applied 10 fixes in 1 file"), "{stderr}");
+    assert_eq!(
+        fs::read_to_string(project.join("src/main.lis")).unwrap(),
+        r#"
+
+fn main() {
+  let a = true
+  let b = a
+  let n = 3
+  let d = n
+  let _ = b
+  let _ = d
+}
+"#
+    );
+
+    let second = lis_check_fix(&project);
+    let stderr = String::from_utf8_lossy(&second.stderr);
+    assert!(stderr.contains("No fixes applied"), "{stderr}");
+}
+
+#[test]
+fn check_fix_reports_remaining_errors() {
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let project = scratch.path().join("proj");
+    fs::create_dir_all(project.join("src")).unwrap();
+    fs::write(
+        project.join("lisette.toml"),
+        "[project]\nname = \"fixremaining\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/main.lis"),
+        r#"import "go:sort"
+
+fn main() {
+  let x: int = "no"
+  let _ = x
+}
+"#,
+    )
+    .unwrap();
+
+    let output = lis_check_fix(&project);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("Applied 1 fix in 1 file"), "{stderr}");
+    assert!(stderr.contains("Type mismatch"), "{stderr}");
+    assert!(stderr.contains("1 error · 1 file"), "{stderr}");
 }
