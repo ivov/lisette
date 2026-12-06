@@ -2,6 +2,24 @@
 
 Lisette is under active development. Any version before 1.0.0 may include breaking changes.
 
+## [0.13.3](https://github.com/ivov/lisette/compare/lisette-v0.13.2...lisette-v0.13.3) - 2026-12-06
+
+### Fixes
+
+- fix: handle `(&x).*` inside parens and struct fields [#1794](https://github.com/ivov/lisette/pull/1794) [`4248aae`](https://github.com/ivov/lisette/commit/4248aae3d68a91f71988cd952d52d92f879b0157)
+- fix: reject types as values inside blocks and f-strings [#1793](https://github.com/ivov/lisette/pull/1793) [`b42b416`](https://github.com/ivov/lisette/commit/b42b4169e4b31eae790c7890264c33b02ad16562)
+- fix: convert closures sent via channel as Go functions [#1792](https://github.com/ivov/lisette/pull/1792) [`acb4cb8`](https://github.com/ivov/lisette/commit/acb4cb850922d51ea361daaaadf448ba323959fd)
+- fix: reject `const` declaration as block result [#1791](https://github.com/ivov/lisette/pull/1791) [`0c3e039`](https://github.com/ivov/lisette/commit/0c3e039e4b4ef22da7038a4928fbfb60de6cb00a)
+- fix: check public fields and methods for leaked private types [#1790](https://github.com/ivov/lisette/pull/1790) [`50b2ed4`](https://github.com/ivov/lisette/commit/50b2ed4b0464c26b29db96ed63870b3581ff9d34)
+- fix: apply multi-pass fixes in one `lis check --fix` run [#1785](https://github.com/ivov/lisette/pull/1785) [`b8807cd`](https://github.com/ivov/lisette/commit/b8807cd30f55f441045b6926b4c95b3069c18296)
+
+### Internals
+
+- refactor: centralize Go spelling of user-defined types [#1789](https://github.com/ivov/lisette/pull/1789) [`19ed7d5`](https://github.com/ivov/lisette/commit/19ed7d5364252199a7a7f800237edb92ac195d6f)
+- refactor: enforce structure in diagnostics crate [#1788](https://github.com/ivov/lisette/pull/1788) [`453d4c1`](https://github.com/ivov/lisette/commit/453d4c18bb4f93021e252639a8a614b3bc26cafc)
+- ci: allow version bumps in satellite lock files [#1782](https://github.com/ivov/lisette/pull/1782) [`0ff6f58`](https://github.com/ivov/lisette/commit/0ff6f588acb7fb2262d6b2f946b9433d794f05fc)
+
+
 ## [0.13.2](https://github.com/ivov/lisette/compare/lisette-v0.13.1...lisette-v0.13.2) - 2026-12-05
 
 ### Features
