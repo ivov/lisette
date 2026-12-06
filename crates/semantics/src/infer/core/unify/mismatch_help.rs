@@ -6,6 +6,7 @@ use crate::task::EnvResolve;
 use crate::types::relate::identical;
 use TypeKind::{Function, Nominal};
 use diagnostics::LisetteDiagnostic;
+use diagnostics::infer;
 use syntax::ast::Span;
 use syntax::types::{Bound, Type, TypeKind, contains_unknown};
 
@@ -264,7 +265,7 @@ fn arity_mismatch_diagnostic(expected: &Type, actual: &Type, span: &Span) -> Lis
         (differing_expected.array_len(), differing_actual.array_len())
         && !is_nested
     {
-        return diagnostics::infer::array_length_mismatch(expected_len, actual_len, *span);
+        return infer::array_length_mismatch(expected_len, actual_len, *span);
     }
 
     if let (Some(expected_arity), Some(actual_arity)) = (
@@ -274,8 +275,8 @@ fn arity_mismatch_diagnostic(expected: &Type, actual: &Type, span: &Span) -> Lis
         let element_word = |count: usize| if count == 1 { "element" } else { "elements" };
         if !is_nested {
             return LisetteDiagnostic::error("Tuple size mismatch")
-                .with_infer_code("tuple_element_count_mismatch")
-                .with_span_label(
+                .infer_code("tuple_element_count_mismatch")
+                .label(
                     span,
                     format!(
                         "expected {} {}, found {} {}",
@@ -285,7 +286,7 @@ fn arity_mismatch_diagnostic(expected: &Type, actual: &Type, span: &Span) -> Lis
                         element_word(actual_arity)
                     ),
                 )
-                .with_help(format!(
+                .help(format!(
                     "Give the tuple {} {}",
                     expected_arity,
                     element_word(expected_arity)
@@ -293,9 +294,9 @@ fn arity_mismatch_diagnostic(expected: &Type, actual: &Type, span: &Span) -> Lis
         }
         let (expected_name, actual_name) = Type::stringify_pair(expected, actual);
         return LisetteDiagnostic::error("Type mismatch")
-            .with_infer_code("type_mismatch")
-            .with_expected_found_label(span, &expected_name, &actual_name)
-            .with_help(format!(
+            .infer_code("type_mismatch")
+            .expected_found_label(span, &expected_name, &actual_name)
+            .help(format!(
                 "The tuples must have the same number of elements: expected {} {}, found {}",
                 expected_arity,
                 element_word(expected_arity),
@@ -305,16 +306,16 @@ fn arity_mismatch_diagnostic(expected: &Type, actual: &Type, span: &Span) -> Lis
 
     let (expected_name, actual_name) = Type::stringify_pair(expected, actual);
     let diagnostic = LisetteDiagnostic::error("Type mismatch")
-        .with_infer_code("type_mismatch")
-        .with_expected_found_label(span, &expected_name, &actual_name);
+        .infer_code("type_mismatch")
+        .expected_found_label(span, &expected_name, &actual_name);
     if let (Some(expected_len), Some(actual_len)) =
         (differing_expected.array_len(), differing_actual.array_len())
     {
-        diagnostic.with_help(format!(
+        diagnostic.help(format!(
             "The arrays must have the same length: expected {expected_len}, found {actual_len}"
         ))
     } else {
-        diagnostic.with_help("The function types must have the same number of parameters")
+        diagnostic.help("The function types must have the same number of parameters")
     }
 }
 
@@ -334,8 +335,8 @@ impl InferCtx<'_> {
 
         match error {
             UnifyError::InfiniteType => LisetteDiagnostic::error("Infinite type")
-                .with_infer_code("infinite_type")
-                .with_span_label(span, "infinite type detected here"),
+                .infer_code("infinite_type")
+                .label(span, "infinite type detected here"),
 
             UnifyError::ArityMismatch => arity_mismatch_diagnostic(expected, actual, span),
 
@@ -362,7 +363,7 @@ impl InferCtx<'_> {
         let concrete_expected = fill_parameters_from_actual(expected, actual);
         let (expected_name, actual_name) = Type::stringify_pair(&concrete_expected, actual);
         if let Some(components) = self.read_only_constructions.get(span) {
-            return diagnostics::infer::read_only_construction(
+            return infer::read_only_construction(
                 &expected_name,
                 &actual_name,
                 &actual.strip_refs().to_string(),
@@ -375,18 +376,20 @@ impl InferCtx<'_> {
         {
             return diagnostic;
         }
-        let diagnostic = LisetteDiagnostic::error("Missing write permission")
-            .with_infer_code("needs_writable")
-            .with_primary_expected_found_label(span, &expected_name, &actual_name);
+        let diagnostic = infer::missing_write_permission().primary_expected_found_label(
+            span,
+            &expected_name,
+            &actual_name,
+        );
         if matches!(actual.kind(), Function(_)) {
-            return diagnostic.with_help(format!(
+            return diagnostic.help(format!(
                 "Match `mut` on each differing parameter, or expect \
                  `{actual_name}` instead. A function value may demand less \
                  permission than its type promises, never more"
             ));
         }
         if concrete_expected.is_writable() == actual.is_writable() {
-            return diagnostic.with_help(format!(
+            return diagnostic.help(format!(
                 "`{expected_name}` and `{actual_name}` differ in a nested `mut`. \
                  The element permission of a container must match exactly"
             ));
@@ -395,23 +398,21 @@ impl InferCtx<'_> {
         let context = expectation.and_then(|e| e.write_context.clone());
         let requirement = expectation.and_then(|e| e.argument_requirement(&expected_name));
         let diagnostic = match &context {
-            Some(diagnostics::infer::WriteContext::CallResult {
+            Some(infer::WriteContext::CallResult {
                 binding_source_span: Some(call_span),
                 ..
-            }) => diagnostic.with_span_label(call_span, format!("returns `{actual_name}`")),
+            }) => diagnostic.label(call_span, format!("returns `{actual_name}`")),
             _ => diagnostic,
         };
 
         let help = match (context, requirement) {
             (None, Some(requirement)) => {
-                diagnostics::infer::needs_writable_argument_help(&actual_name, &requirement)
+                infer::needs_writable_argument_help(&actual_name, &requirement)
             }
-            (context, _) => {
-                diagnostics::infer::needs_writable_help(&expected_name, &actual_name, context)
-            }
+            (context, _) => infer::needs_writable_help(&expected_name, &actual_name, context),
         };
 
-        diagnostic.with_help(help)
+        diagnostic.help(help)
     }
 
     fn type_mismatch_diagnostic(
@@ -427,9 +428,9 @@ impl InferCtx<'_> {
             self.type_mismatch_help(expected, actual, &expected_name, &actual_name, expectation);
 
         let mut diagnostic = LisetteDiagnostic::error("Type mismatch")
-            .with_infer_code("type_mismatch")
-            .with_expected_found_label(span, &expected_name, &actual_name)
-            .with_help(help);
+            .infer_code("type_mismatch")
+            .expected_found_label(span, &expected_name, &actual_name)
+            .help(help);
         if let Some(Expectation {
             role:
                 ExpectationRole::TailReturn {
@@ -440,8 +441,7 @@ impl InferCtx<'_> {
         }) = expectation
         {
             let return_annotation_span = *return_annotation_span;
-            diagnostic =
-                diagnostic.with_span_label(&return_annotation_span, "return type declared here");
+            diagnostic = diagnostic.label(&return_annotation_span, "return type declared here");
         }
         diagnostic
     }
@@ -477,10 +477,9 @@ impl InferCtx<'_> {
             "Create the value with a function that takes writable input, or fill it in place after creating it"
         };
         Some(
-            LisetteDiagnostic::error("Missing write permission")
-                .with_infer_code("needs_writable")
-                .with_span_label(span, format!("`{parameter_name}` is read-only"))
-                .with_help(format!(
+            infer::missing_write_permission()
+                .label(span, format!("`{parameter_name}` is read-only"))
+                .help(format!(
                     "{remedy}. {callee_label} takes `{parameter_name}` as read-only, so it \
                      cannot build a result with writable contents"
                 )),

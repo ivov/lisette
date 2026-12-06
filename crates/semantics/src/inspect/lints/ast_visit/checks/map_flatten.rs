@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 use super::helpers::method_call;
@@ -22,5 +23,5 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state.sink.push(diagnostics::lint::map_flatten(span));
+    state.sink.push(lint::map_flatten(span));
 }

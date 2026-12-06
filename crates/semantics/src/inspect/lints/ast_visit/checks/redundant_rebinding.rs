@@ -1,5 +1,6 @@
 use crate::inspect::lints::span_edit::statement_deletion;
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, IdentifierResolution, Pattern};
 
@@ -68,10 +69,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     let deletion = statement_deletion(state.source(), *span);
-    state.sink.push(
-        diagnostics::lint::redundant_rebinding(span, identifier).with_fix(Fix::new(
+    state
+        .sink
+        .push(lint::redundant_rebinding(span, identifier).fix(Fix::new(
             "Remove the redundant rebinding",
             Edit::deletion(deletion),
-        )),
-    );
+        )));
 }

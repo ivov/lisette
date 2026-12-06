@@ -1,0 +1,27 @@
+mod collections;
+mod combinators;
+mod comparisons;
+mod concurrency;
+mod control_flow;
+mod declarations;
+mod expressions;
+mod go_library;
+mod matching;
+mod naming;
+mod printf;
+mod strings;
+mod unused;
+
+pub use collections::*;
+pub use combinators::*;
+pub use comparisons::*;
+pub use concurrency::*;
+pub use control_flow::*;
+pub use declarations::*;
+pub use expressions::*;
+pub use go_library::*;
+pub use matching::*;
+pub use naming::*;
+pub use printf::*;
+pub use strings::*;
+pub use unused::*;

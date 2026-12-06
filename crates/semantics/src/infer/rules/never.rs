@@ -1,4 +1,5 @@
 use diagnostics::LisetteDiagnostic;
+use diagnostics::infer;
 use syntax::ast::{Expression, Span};
 use syntax::program::{CalleeName, CheckedCallee};
 use syntax::types::{Type, TypeKind, TypeScheme};
@@ -26,8 +27,7 @@ impl InferCtx<'_> {
         if let Expression::Call { span, .. } = inferred.unwrap_parens()
             && inferred.get_type().resolve_in(&self.env).is_never()
         {
-            self.sink
-                .push(diagnostics::infer::never_call_in_expression(*span));
+            self.sink.push(infer::never_call_in_expression(*span));
         }
     }
 
@@ -36,7 +36,7 @@ impl InferCtx<'_> {
             && deferred.get_type().resolve_in(&self.env).is_never()
         {
             self.sink
-                .push(diagnostics::infer::defer_never_returns(deferred.get_span()));
+                .push(infer::defer_never_returns(deferred.get_span()));
         }
     }
 
@@ -48,10 +48,7 @@ impl InferCtx<'_> {
         let asserted_ty = asserted_ty.resolve_in(&self.env);
         if !has_values(self.store, &asserted_ty) {
             self.sink
-                .push(diagnostics::infer::assert_type_without_values(
-                    &asserted_ty,
-                    span,
-                ));
+                .push(infer::assert_type_without_values(&asserted_ty, span));
         }
     }
 }
@@ -68,7 +65,7 @@ pub(crate) fn type_argument_without_values(
             .type_arguments
             .types()
             .find(|argument| !has_values(store, argument))?;
-        return Some(diagnostics::infer::go_type_argument_without_values(
+        return Some(infer::go_type_argument_without_values(
             argument,
             go_call_label?,
             checked.span,
@@ -101,7 +98,7 @@ pub(crate) fn type_argument_without_values(
         })
         .any(|argument| !has_values(store, argument))
         .then(|| {
-            diagnostics::infer::never_callback_result(
+            infer::never_callback_result(
                 &format!("{}.{}", method.owner.last_segment(), method.name),
                 checked.span,
             )

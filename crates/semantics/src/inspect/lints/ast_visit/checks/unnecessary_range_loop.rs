@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BindingId, Expression, IdentifierResolution};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -41,7 +42,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if search.outcome == SearchOutcome::FoundIndexing {
         state
             .sink
-            .push(diagnostics::lint::unnecessary_range_loop(span, collection));
+            .push(lint::unnecessary_range_loop(span, collection));
     }
 }
 

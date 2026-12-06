@@ -1,6 +1,6 @@
 use crate::cli_error;
 use crate::output::{format_backticks, use_color};
-use diagnostics::infer::levenshtein_distance;
+use diagnostics::text::levenshtein_distance;
 use semantics::{GoPackageCache, try_load_go_stdlib_cache};
 use std::mem;
 use stdlib::{

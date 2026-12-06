@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use syntax::ast::{Expression, IdentifierResolution, Span, StructFieldAssignment};
 
 use super::helpers::struct_field_names;
@@ -39,12 +40,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             continue;
         };
         state.sink.push(
-            diagnostics::lint::redundant_field_names(&span, written, &assignment.name).with_fix(
-                Fix::new(
-                    format!("Use shorthand `{}`", assignment.name),
-                    Edit::replacement(span, assignment.name.to_string()),
-                ),
-            ),
+            lint::redundant_field_names(&span, written, &assignment.name).fix(Fix::new(
+                format!("Use shorthand `{}`", assignment.name),
+                Edit::replacement(span, assignment.name.to_string()),
+            )),
         );
     }
 }

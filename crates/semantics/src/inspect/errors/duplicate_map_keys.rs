@@ -1,4 +1,5 @@
 use crate::model::facts::Selections;
+use diagnostics::infer;
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;
 use syntax::ast::{Expression, Literal, Span};
@@ -22,9 +23,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
         };
         let first = *seen.entry(key).or_insert(*span);
         if first != *span {
-            state
-                .sink
-                .push(diagnostics::infer::duplicate_map_keys(first, *span));
+            state.sink.push(infer::duplicate_map_keys(first, *span));
         }
     }
 }

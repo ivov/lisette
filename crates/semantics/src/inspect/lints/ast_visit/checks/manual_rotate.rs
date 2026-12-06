@@ -1,5 +1,6 @@
 use super::helpers::{expressions_equivalent, is_repeatable};
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::SimpleKind;
 
@@ -42,9 +43,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state
-        .sink
-        .push(diagnostics::lint::manual_rotate(span, width));
+    state.sink.push(lint::manual_rotate(span, width));
 }
 
 struct Shift<'a> {

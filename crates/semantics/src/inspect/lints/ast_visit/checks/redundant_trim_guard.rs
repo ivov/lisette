@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{Expression, Literal};
 
 use super::helpers::expression_text;
@@ -91,8 +92,8 @@ fn check_trim_guard(statement: &Expression, state: &FileVisitState) {
     }
 
     state.sink.push(
-        diagnostics::lint::redundant_trim_guard(span, namespace, is_prefix, replacement)
-            .with_fix(Fix::replace_with(*span, replacement)),
+        lint::redundant_trim_guard(span, namespace, is_prefix, replacement)
+            .fix(Fix::replace_with(*span, replacement)),
     );
 }
 

@@ -1,6 +1,7 @@
 use crate::task::EnvResolve;
 use crate::types::relate;
 use TypeKind::{Function, Nominal};
+use diagnostics::infer;
 use syntax::ast::Span;
 use syntax::constant::ConstantSource;
 use syntax::program::is_go_import;
@@ -75,7 +76,7 @@ impl InferCtx<'_> {
             }
             let expected = expected_ty.resolve_in(&self.env);
             let (types, _) = Type::remove_vars(&[&expected]);
-            self.sink.push(diagnostics::infer::loop_produces_no_value(
+            self.sink.push(infer::loop_produces_no_value(
                 span,
                 keyword,
                 &types[0].to_string(),
@@ -544,7 +545,7 @@ impl InferCtx<'_> {
                 bound,
                 span,
                 BoundSite::FunctionValue,
-                Some(diagnostics::infer::BoundParameterHint {
+                Some(infer::BoundParameterHint {
                     generic: &bound.param_name,
                     parameter: None,
                 }),
@@ -592,7 +593,7 @@ impl InferCtx<'_> {
         bound: &Bound,
         span: &Span,
         site: BoundSite<'_>,
-        parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
+        parameter_hint: Option<infer::BoundParameterHint<'_>>,
     ) {
         let resolved_ty = bound.generic.resolve_in(&self.env);
         if resolved_ty.is_variable() {

@@ -1,5 +1,6 @@
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 use super::helpers::{contains_jump_or_defer, expression_text, is_postfix_tight};
@@ -41,12 +42,12 @@ pub(crate) fn check(expression: &Expression, state: &mut FileVisitState) {
 
     state.claim(ClaimKind::RedundantClosure, *lambda_span);
 
-    let mut diagnostic = diagnostics::lint::redundant_closure_call(span);
+    let mut diagnostic = lint::redundant_closure_call(span);
     if return_annotation.is_unknown()
         && let Some(inner) = inlinable_value(body)
         && let Some(text) = expression_text(state.source(), inner)
     {
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, text));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, text));
     }
     state.sink.push(diagnostic);
 }

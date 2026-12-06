@@ -1,5 +1,6 @@
 use super::helpers::{LoopJumps, reaches_loop_jump};
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Expression, Literal};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -27,7 +28,5 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state
-        .sink
-        .push(diagnostics::lint::single_element_loop(iterable_span));
+    state.sink.push(lint::single_element_loop(iterable_span));
 }

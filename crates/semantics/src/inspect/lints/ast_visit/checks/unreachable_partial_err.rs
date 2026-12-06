@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{ConstructorPatternResolution, Expression, Pattern};
 use syntax::program::{CallOperation, CalleeName, resolved_callee};
 use syntax::types::{contains_unknown, unqualified_name};
@@ -54,7 +55,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {
     {
         return;
     }
-    state.sink.push(diagnostics::lint::unreachable_partial_err(
+    state.sink.push(lint::unreachable_partial_err(
         span,
         go_callee.last_segment(),
     ));

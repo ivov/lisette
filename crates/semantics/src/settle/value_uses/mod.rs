@@ -6,6 +6,7 @@ use crate::settle::value_uses::adaptation::Mismatch;
 use crate::settle::value_uses::uninferred::{
     Uninferred, UninferredKind, has_unhinted_variable_or_uninferred,
 };
+use diagnostics::infer;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::iter;
 
@@ -194,8 +195,8 @@ fn report_uninferred_values(ctx: &mut InferCtx<'_>, uninferred: Vec<Uninferred>)
             continue;
         }
         ctx.sink.push(match value.kind {
-            UninferredKind::Closure => diagnostics::infer::closure_not_inferred(value.span),
-            UninferredKind::Value => diagnostics::infer::type_must_be_known(value.span),
+            UninferredKind::Closure => infer::closure_not_inferred(value.span),
+            UninferredKind::Value => infer::type_must_be_known(value.span),
         });
     }
 }
@@ -213,14 +214,13 @@ fn report_value_use_failures(
                 (TypeKind::Function(source), TypeKind::Function(slot))
                     if source.return_type.is_never() && !slot.return_type.is_never() =>
                 {
-                    diagnostics::infer::never_function_value(&expected, &found, mismatch.span)
+                    infer::never_function_value(&expected, &found, mismatch.span)
                 }
-                _ => diagnostics::infer::no_go_conversion(&expected, &found, mismatch.span),
+                _ => infer::no_go_conversion(&expected, &found, mismatch.span),
             });
     }
     for (span, reason) in failures {
-        ctx.sink
-            .push(diagnostics::infer::unchecked_value_use(reason, span));
+        ctx.sink.push(infer::unchecked_value_use(reason, span));
     }
 }
 

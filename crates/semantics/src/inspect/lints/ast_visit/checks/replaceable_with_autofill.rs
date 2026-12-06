@@ -1,4 +1,5 @@
 use diagnostics::Fix;
+use diagnostics::lint;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Literal, Span, StructFieldAssignment, StructSpread};
 use syntax::program::{DefinitionBody, DotAccessResolution};
@@ -52,10 +53,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     } else {
         format!("{name} {{ {kept}, .. }}")
     };
-    let mut diagnostic =
-        diagnostics::lint::replaceable_with_autofill(&struct_name_span, &kept, name);
+    let mut diagnostic = lint::replaceable_with_autofill(&struct_name_span, &kept, name);
     if !replacement_drops_comment(state.source(), *span, &replacement) {
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

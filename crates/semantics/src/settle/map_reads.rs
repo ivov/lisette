@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use diagnostics::infer::MapReadNoZeroCause;
 use syntax::types::CompoundKind;
 
@@ -48,7 +49,7 @@ pub(crate) fn check_map_bracket_reads(ctx: &InferCtx<'_>, reads: Vec<MapReadObli
         } else {
             continue;
         };
-        ctx.sink.push(diagnostics::infer::map_read_no_zero(
+        ctx.sink.push(infer::map_read_no_zero(
             value_ty,
             &read.receiver,
             cause,

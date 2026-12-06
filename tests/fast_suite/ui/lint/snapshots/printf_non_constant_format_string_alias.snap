@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·                 ╰── not constant
  8 │ }
    ╰────
-  help: Write `fmt.Printf("%s", message)` to print `message` as plain text. `fmt.Printf` reads a `%` in `message` as a verb · code: [lint.printf_verb_mismatch]
+  help: Write `fmt.Printf("%s", message)` to print `message` as plain text. `fmt.Printf` reads a `%` in `message` as a verb · code: [lint.printf]

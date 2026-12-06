@@ -4,6 +4,7 @@ use crate::infer::expressions::dot_access::DotAccess;
 use crate::input::loader;
 use crate::task::EnvResolve;
 use crate::types::promotion::{self, MemberKind, SelectorResolution};
+use diagnostics::resolve;
 use syntax::ast::{Expression, StructKind, tuple_field_name};
 use syntax::go_names;
 use syntax::program::{
@@ -77,7 +78,7 @@ impl InferCtx<'_> {
         if let Some(struct_package) = struct_package
             && !field_is_pub
         {
-            self.sink.push(diagnostics::infer::private_field_access(
+            self.sink.push(resolve::private_field_access(
                 args.member_name,
                 qualified_name,
                 struct_package,
@@ -162,7 +163,7 @@ impl InferCtx<'_> {
         if let Some(declaring_package) = declaring_package
             && !visibility.is_public()
         {
-            self.sink.push(diagnostics::infer::private_field_access(
+            self.sink.push(resolve::private_field_access(
                 args.member_name,
                 qualified_name.as_str(),
                 declaring_package,
@@ -258,19 +259,18 @@ impl InferCtx<'_> {
                 reported
             } else if let Some(reason) = store.unsupported_go_symbol(&package_id, args.member_name)
             {
-                self.sink.report(diagnostics::infer::unsupported_go_symbol(
+                self.sink.report(resolve::unsupported_go_symbol(
                     args.member_name,
                     go_import_default_name(&package_id),
                     reason,
                     *args.span,
                 ))
             } else {
-                self.sink
-                    .report(diagnostics::infer::function_or_value_not_found_in_package(
-                        args.member_name,
-                        display_package,
-                        *args.span,
-                    ))
+                self.sink.report(resolve::not_found_in_package(
+                    args.member_name,
+                    display_package,
+                    *args.span,
+                ))
             };
             return Some(args.build_dot_access(
                 Type::error(reported),

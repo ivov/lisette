@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·                       ╰── not constant
  6 │ }
    ╰────
-  help: Write `fmt.Printf("%s", [letter] as string)` to print `[letter] as string` as plain text. `fmt.Printf` reads a `%` in `[letter] as string` as a verb · code: [lint.printf_verb_mismatch]
+  help: Write `fmt.Printf("%s", [letter] as string)` to print `[letter] as string` as plain text. `fmt.Printf` reads a `%` in `[letter] as string` as a verb · code: [lint.printf]

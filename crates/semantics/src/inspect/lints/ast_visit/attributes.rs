@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::{Lint, LocalSink};
 use rustc_hash::FxHashSet;
 use syntax::ast::{Attribute, AttributeArg, Expression, StructFieldDefinition};
@@ -94,7 +95,7 @@ fn check_unknown_attribute(attribute: &Attribute, sink: &LocalSink) {
     let name = &attribute.name;
 
     if !attributes::is_known_attribute(name) {
-        sink.push(diagnostics::lint::unknown_attribute(
+        sink.push(lint::unknown_attribute(
             &attribute.span,
             name,
             &attributes::known_attribute_names(),
@@ -106,7 +107,7 @@ fn check_unknown_attribute(attribute: &Attribute, sink: &LocalSink) {
             if let AttributeArg::Flag(lint_name) = arg
                 && Lint::from_name(lint_name).is_none()
             {
-                sink.push(diagnostics::lint::unknown_lint(&attribute.span, lint_name));
+                sink.push(lint::unknown_lint(&attribute.span, lint_name));
             }
         }
     }
@@ -129,17 +130,15 @@ fn check_field_attributes(
             && is_serialization_key(key)
             && !struct_keys.contains(key)
         {
-            sink.push(
-                diagnostics::attribute::field_attribute_without_struct_attribute(
-                    &attribute.span,
-                    key,
-                ),
-            );
+            sink.push(diagnostics::attribute::orphan_field_attribute(
+                &attribute.span,
+                key,
+            ));
         }
 
         if let Some(key) = attribute_key {
             if let Some((_, first_attribute)) = seen_keys.iter().find(|(k, _)| *k == key) {
-                sink.push(diagnostics::attribute::duplicate_tag_key(
+                sink.push(diagnostics::attribute::duplicate_tag(
                     &attribute.span,
                     key,
                     &first_attribute.span,
@@ -206,11 +205,11 @@ fn check_unknown_tag_options(attribute: &Attribute, sink: &LocalSink) {
         match arg {
             AttributeArg::Flag(flag) => {
                 if !KNOWN_TAG_OPTIONS.contains(&flag.as_str()) {
-                    sink.push(diagnostics::lint::unknown_tag_option(&attribute.span, flag));
+                    sink.push(lint::unknown_tag_option(&attribute.span, flag));
                 }
             }
             AttributeArg::NegatedFlag(flag) if !NEGATABLE_TAG_OPTIONS.contains(&flag.as_str()) => {
-                sink.push(diagnostics::lint::unknown_tag_option(
+                sink.push(lint::unknown_tag_option(
                     &attribute.span,
                     &format!("!{}", flag),
                 ));
@@ -255,6 +254,6 @@ fn check_tag_with_alias(attribute: &Attribute, sink: &LocalSink) {
     if let Some(key) = key
         && is_serialization_key(key)
     {
-        sink.push(diagnostics::lint::tag_has_alias(&attribute.span, key));
+        sink.push(lint::tag_has_alias(&attribute.span, key));
     }
 }

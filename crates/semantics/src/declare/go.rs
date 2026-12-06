@@ -3,6 +3,7 @@ use crate::declare::*;
 use crate::input::GoTypedef;
 use deps::TypedefLocator;
 use diagnostics::LocalSink;
+use diagnostics::resolve;
 use ecow::EcoString;
 use rustc_hash::FxHashMap;
 use syntax::ast::ImportAlias;
@@ -48,12 +49,11 @@ impl Declarer<'_> {
                 locator.discard_typedef(path);
                 !path.exists()
             });
-            self.sink
-                .push(diagnostics::package_graph::corrupt_go_typedef(
-                    strip_go_prefix(package_id).unwrap_or(package_id),
-                    discarded,
-                    self.script.is_some(),
-                ));
+            self.sink.push(resolve::corrupt_go_typedef(
+                strip_go_prefix(package_id).unwrap_or(package_id),
+                discarded,
+                self.script.is_some(),
+            ));
         }
 
         let (mut file, _) = File::from_parse(
@@ -142,7 +142,7 @@ impl Declarer<'_> {
         self.sink
             .extend(diagnostics.into_iter().map(|diagnostic| match user_import {
                 Some(span) => {
-                    diagnostic.with_leading_label(&span, format!("this import needs `{go_pkg}`"))
+                    diagnostic.leading_label(&span, format!("this import needs `{go_pkg}`"))
                 }
                 None => diagnostic,
             }));

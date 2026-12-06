@@ -1,21 +1,27 @@
-mod diagnostic;
-mod fix;
-mod graphical;
-mod lint_registry;
-mod sink;
+#![deny(
+    clippy::too_many_lines,
+    clippy::unwrap_used,
+    clippy::redundant_clone,
+    clippy::assigning_clones,
+    clippy::implicit_clone,
+    clippy::clone_on_ref_ptr,
+    clippy::needless_pass_by_ref_mut,
+    clippy::unused_self,
+    clippy::match_same_arms
+)]
+
+mod model;
 
 pub mod attribute;
-pub mod embed;
 pub mod emit;
 pub mod infer;
 pub mod lint;
-pub mod package_graph;
-pub mod pattern;
+pub mod parse;
 pub mod render;
+pub mod resolve;
+pub mod text;
 
-pub use diagnostic::{IndexedSource, LisetteDiagnostic, stacked_rows};
-pub use fix::{Edit, Fix, FixApplicationOutcome, apply_fixes};
-pub use sink::{DiagnosticCheckpoint, LocalSink};
-
-pub use lint::{IssueKind, UnusedExpressionKind};
-pub use lint_registry::Lint;
+pub use model::diagnostic::{IndexedSource, LisetteDiagnostic, stacked_rows};
+pub use model::fix::{Edit, Fix, apply_fixes};
+pub use model::lint_registry::Lint;
+pub use model::sink::LocalSink;

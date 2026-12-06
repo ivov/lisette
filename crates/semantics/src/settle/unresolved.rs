@@ -2,6 +2,7 @@ use crate::model::facts::obligations::{
     GenericBoundOrigin, PackageObligations, SliceMakeObligation,
 };
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use rustc_hash::FxHashSet;
 use syntax::ast::Expression;
 use syntax::types::{CompoundKind, Symbol, Type, TypeVarId};
@@ -123,7 +124,7 @@ pub(super) fn report_failed_package_obligations(
                 GenericBoundOrigin::FunctionReference { is_call: true, .. }
                 | GenericBoundOrigin::Written { .. } => continue,
                 GenericBoundOrigin::FunctionReference { name, .. } => {
-                    diagnostics::infer::cannot_infer_bounded_function_reference(
+                    infer::cannot_infer_bounded_function_reference(
                         name,
                         &obligation.param_name,
                         &required_name,
@@ -131,7 +132,7 @@ pub(super) fn report_failed_package_obligations(
                     )
                 }
                 GenericBoundOrigin::Construction { name, .. } => {
-                    diagnostics::infer::cannot_infer_struct_type_argument(
+                    infer::cannot_infer_struct_type_argument(
                         name,
                         &obligation.param_name,
                         &required_name,
@@ -148,19 +149,14 @@ pub(super) fn report_failed_package_obligations(
         if obligation.ty.has_unbound_variables()
             && record_new_variables(&obligation.ty, &obligation.package_id)
         {
-            sink.push(diagnostics::infer::cannot_infer_type_argument(
-                obligation.span,
-            ));
+            sink.push(infer::missing_type_argument(obligation.span));
         }
     }
     for obligation in empty_collections {
         if obligation.ty.has_unbound_variables()
             && record_new_variables(&obligation.ty, &obligation.package_id)
         {
-            sink.push(diagnostics::infer::uninferred_binding(
-                &obligation.name,
-                obligation.span,
-            ));
+            sink.push(infer::uninferred_binding(&obligation.name, obligation.span));
         }
     }
     let mut reported_literal_spans = FxHashSet::default();
@@ -177,9 +173,7 @@ pub(super) fn report_failed_package_obligations(
             continue;
         }
         if reported_literal_spans.insert(obligation.span) {
-            sink.push(diagnostics::infer::empty_slice_no_element_type(
-                obligation.span,
-            ));
+            sink.push(infer::empty_slice_no_element_type(obligation.span));
         }
     }
     report_slice_makes_without_zero(store, slice_makes, sink);
@@ -208,7 +202,7 @@ fn report_slice_makes_without_zero(
             MapZero::Built,
             &obligation.param_bounds,
         ) {
-            sink.push(diagnostics::infer::slice_make_no_zero(
+            sink.push(infer::slice_make_no_zero(
                 &no_zero.leaf_ty.stringify(),
                 no_zero.hidden_go_state(),
                 no_zero.leaf_ty.is_type_parameter(),

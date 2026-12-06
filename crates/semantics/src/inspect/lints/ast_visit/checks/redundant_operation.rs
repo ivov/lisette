@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::Type;
 
@@ -44,13 +45,12 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             return;
         }
         state.sink.push(
-            diagnostics::lint::redundant_operation(span, Some(value))
-                .with_fix(Fix::replace_with(*span, value)),
+            lint::redundant_operation(span, Some(value)).fix(Fix::replace_with(*span, value)),
         );
     } else {
-        let mut diagnostic = diagnostics::lint::redundant_operation(span, None);
+        let mut diagnostic = lint::redundant_operation(span, None);
         if let Some(text) = expression_text(state.source(), other_with_parens) {
-            diagnostic = diagnostic.with_fix(Fix::replace_with(*span, text));
+            diagnostic = diagnostic.fix(Fix::replace_with(*span, text));
         }
         state.sink.push(diagnostic);
     }

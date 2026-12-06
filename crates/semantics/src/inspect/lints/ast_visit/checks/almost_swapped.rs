@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use crate::types::relate::identical;
+use diagnostics::lint;
 use syntax::ast::{BindingId, Expression};
 
 use super::helpers::binding_identifier;
@@ -60,11 +61,9 @@ fn check_swapped_pair(first: &Expression, second: &Expression, state: &FileVisit
     }
 
     let span = first.get_span().merge(second.get_span());
-    state.sink.push(diagnostics::lint::almost_swapped(
-        &span,
-        first_to.name,
-        first_from.name,
-    ));
+    state
+        .sink
+        .push(lint::almost_swapped(&span, first_to.name, first_from.name));
     true
 }
 

@@ -294,8 +294,8 @@ impl<'source> Parser<'source> {
                             .saturating_sub(first_span.byte_offset),
                     );
                     let error = ParseError::new(title, span, format!("belongs on `{}`", method))
-                        .with_parse_code("misplaced_type_arguments")
-                        .with_help(help);
+                        .parse_code("misplaced_type_arguments")
+                        .help(help);
                     self.errors.push(error);
 
                     let dot_access = self.parse_field_access(lhs);

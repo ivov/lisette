@@ -1,5 +1,6 @@
 use super::helpers::{expression_text, is_zero_literal, method_call};
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -25,7 +26,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    state.sink.push(diagnostics::lint::replace_count_zero(
+    state.sink.push(lint::replace_count_zero(
         span,
         namespace_text,
         subject_text,

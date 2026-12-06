@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::Expression;
 
 use crate::model::store::Store;
@@ -22,9 +23,7 @@ fn check_function_shadowing(item: &Expression, prelude_package: &Package, sink: 
     {
         let qualified = format!("{PRELUDE_PREFIX}{name}");
         if prelude_package.definitions.contains_key(qualified.as_str()) {
-            sink.push(diagnostics::infer::prelude_function_shadowed(
-                name, *name_span,
-            ));
+            sink.push(infer::prelude_function_shadowed(name, *name_span));
         }
     }
 }
@@ -47,7 +46,7 @@ fn check_type_shadowing(expression: &Expression, prelude_package: &Package, sink
             if prelude_package.definitions.contains_key(qualified.as_str())
                 || NativeTypeKind::from_name(name).is_some()
             {
-                sink.push(diagnostics::infer::prelude_type_shadowed(name, *name_span));
+                sink.push(infer::prelude_type_shadowed(name, *name_span));
             }
         }
         _ => {}

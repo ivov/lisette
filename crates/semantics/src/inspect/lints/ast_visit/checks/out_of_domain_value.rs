@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use syntax::ast::{Expression, Literal, Span, UnaryOperator};
 use syntax::program::CallOperation;
 use syntax::types::{SimpleKind, Type, TypeKind};
@@ -118,7 +119,7 @@ fn is_member(domain: &ClosedDomain, value: &DomainValue) -> bool {
 }
 
 fn report_out_of_domain(span: Span, domain: &ClosedDomain, state: &FileVisitState) {
-    state.sink.push(diagnostics::lint::out_of_domain_value(
+    state.sink.push(lint::out_of_domain_value(
         &span,
         domain.type_display(),
         &render_valid_members(domain),

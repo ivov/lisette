@@ -2,6 +2,7 @@ use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::position::Position;
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use syntax::ast::{Expression, Literal, Span, UnaryOperator};
 use syntax::program::ConformanceWitness;
 use syntax::types::{CompoundKind, ErrorReported, Type, TypeKind};
@@ -125,10 +126,9 @@ impl InferCtx<'_> {
                 .add_overused_reference(span, operand.get_var_name());
             ReferenceKind::Collapsed
         } else if resolved_inner.is_nominal() && store.is_interface(&resolved_inner) {
-            let reported = self.sink.report(diagnostics::infer::ref_of_interface_value(
-                &resolved_inner,
-                span,
-            ));
+            let reported = self
+                .sink
+                .report(infer::ref_of_interface_value(&resolved_inner, span));
             ReferenceKind::Failed(Type::error(reported), reported)
         } else {
             let access = self.access(&operand);
@@ -139,26 +139,22 @@ impl InferCtx<'_> {
             if let Some(kind) = access.borrow_error {
                 let reported = self
                     .sink
-                    .report(diagnostics::infer::non_addressable_expression(kind, span));
+                    .report(infer::non_addressable_expression(kind, span));
                 ReferenceKind::Failed(ref_ty, reported)
             } else if restricted == Some("constant") {
-                let reported = self
-                    .sink
-                    .report(diagnostics::infer::non_addressable_const(span));
+                let reported = self.sink.report(infer::non_addressable_const(span));
                 ReferenceKind::Failed(ref_ty, reported)
             } else if let Some(kind) = restricted {
                 let reported = self
                     .sink
-                    .report(diagnostics::infer::non_addressable_expression(kind, span));
+                    .report(infer::non_addressable_expression(kind, span));
                 ReferenceKind::Failed(ref_ty, reported)
             } else if let Some(slot) = &access.converted_slot {
-                let reported = self
-                    .sink
-                    .report(diagnostics::infer::converted_go_slot_reference(
-                        slot.kind.noun(),
-                        &slot.name,
-                        span,
-                    ));
+                let reported = self.sink.report(infer::converted_go_slot_reference(
+                    slot.kind.noun(),
+                    &slot.name,
+                    span,
+                ));
                 ReferenceKind::Failed(Type::error(reported), reported)
             } else {
                 ReferenceKind::Fresh(ref_ty)

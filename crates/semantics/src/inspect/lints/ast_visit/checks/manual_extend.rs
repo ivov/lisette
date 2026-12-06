@@ -7,6 +7,7 @@ use crate::model::facts::Selections;
 use crate::model::store::Store;
 use crate::types::relate::identical;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{BindingId, Expression, Literal, Pattern, Span};
 use syntax::program::{CallOperation, NativeTypeKind};
 
@@ -189,9 +190,9 @@ fn report_manual_extend(
     state: &FileVisitState,
 ) {
     let replacement = format!("{accumulator_name} = {accumulator_name}.append({iterable_name}...)");
-    let mut diagnostic = diagnostics::lint::manual_extend(&span, &replacement);
+    let mut diagnostic = lint::manual_extend(&span, &replacement);
     if !replacement_drops_comment(state.source(), span, &replacement) {
-        diagnostic = diagnostic.with_fix(Fix::replace_with(span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(span, replacement));
     }
     state.sink.push(diagnostic);
 }

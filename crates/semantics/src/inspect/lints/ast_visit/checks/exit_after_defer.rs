@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -44,7 +45,7 @@ fn check_exit_calls(
             ..
         } => {
             if preceding_defer == PrecedingDefer::Present && is_os_exit(callee) {
-                state.sink.push(diagnostics::lint::exit_after_defer(span));
+                state.sink.push(lint::exit_after_defer(span));
             }
             for child in expression.children() {
                 check_exit_calls(child, preceding_defer, state);

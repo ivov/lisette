@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use syntax::EcoString;
 use syntax::ast::{Expression, Span};
 use syntax::types::{CompoundKind, Type, parameter_grants_write};
@@ -70,7 +71,7 @@ fn check_sibling_reference_aliasing(ctx: &InferCtx<'_>, siblings: &[&Expression]
                     .iter()
                     .find(|reference| reference.place.overlaps(&read.place))
             {
-                ctx.sink.push(diagnostics::infer::reference_aliases_sibling(
+                ctx.sink.push(infer::reference_aliases_sibling(
                     reference.span,
                     read.span,
                     &reference.name,

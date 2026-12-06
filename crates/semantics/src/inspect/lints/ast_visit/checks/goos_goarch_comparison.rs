@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression, Literal};
 use syntax::go_platform::{GO_ARCHITECTURE_NAMES, GO_OPERATING_SYSTEM_NAMES};
 use syntax::types::TypeKind;
@@ -57,7 +58,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     let (const_name, platform_noun, examples) = runtime_const.diagnostic_parts();
-    state.sink.push(diagnostics::lint::goos_goarch_comparison(
+    state.sink.push(lint::goos_goarch_comparison(
         span,
         always_true,
         const_name,

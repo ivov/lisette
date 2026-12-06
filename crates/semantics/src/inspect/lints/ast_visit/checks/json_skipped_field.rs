@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use diagnostics::lint::JsonDirection;
 use syntax::ast::{Expression, Span, StructFieldDefinition, StructFields};
 use syntax::go_names::struct_field_is_exported;
@@ -65,7 +66,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state.sink.push(diagnostics::lint::json_skipped_field(
+    state.sink.push(lint::json_skipped_field(
         &argument.get_span(),
         unqualified_name(&id),
         &hidden,

@@ -1,9 +1,8 @@
-use owo_colors::OwoColorize;
 use std::fmt;
+use std::iter;
 use std::sync::Arc;
 
 use crate::Lint;
-use crate::graphical::FrameLabel;
 use std::cmp::Ordering;
 use std::error::Error;
 use syntax::ParseError;
@@ -11,13 +10,12 @@ use syntax::ast::Span;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-enum Severity {
+pub(crate) enum Severity {
     Error,
     Warning,
     Advice,
 }
 
-/// Source text with a precomputed line-offset index for O(log n) span lookups.
 #[derive(Clone, Debug)]
 pub struct IndexedSource {
     source: Arc<str>,
@@ -26,12 +24,9 @@ pub struct IndexedSource {
 
 impl IndexedSource {
     pub fn new(s: &str) -> Self {
-        let mut line_starts = vec![0usize];
-        for (i, byte) in s.bytes().enumerate() {
-            if byte == b'\n' {
-                line_starts.push(i + 1);
-            }
-        }
+        let line_starts: Vec<usize> = iter::once(0)
+            .chain(s.match_indices('\n').map(|(index, _)| index + 1))
+            .collect();
         Self {
             source: Arc::from(s),
             line_starts: Arc::from(line_starts),
@@ -61,18 +56,15 @@ impl IndexedSource {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-struct Label {
-    span: Span,
-    text: String,
-    primary: bool,
-    /// Terminal form of a long label, with one row per value.
-    stacked: Option<String>,
+pub(crate) struct Label {
+    pub(crate) span: Span,
+    pub(crate) text: String,
+    pub(crate) primary: bool,
+    pub(crate) stacked: Option<String>,
 }
 
-/// Inline labels longer than this are stacked in the terminal.
 const STACK_LABEL_AT: usize = 60;
 
-/// Lay out one `name: value` row per entry, with the values aligned.
 pub fn stacked_rows(rows: &[(&str, &str)]) -> String {
     let width = rows
         .iter()
@@ -94,62 +86,19 @@ impl From<ParseError> for LisetteDiagnostic {
         let mut diagnostic = LisetteDiagnostic::error(&err.message);
 
         for (span, label) in &err.labels {
-            diagnostic = diagnostic.with_span_label(span, label);
+            diagnostic = diagnostic.label(span, label);
         }
 
         if let Some(help) = err.help {
-            diagnostic = diagnostic.with_help(help);
+            diagnostic = diagnostic.help(help);
         }
 
         if !err.code.is_empty() {
-            diagnostic = diagnostic.with_code(err.code);
+            diagnostic = diagnostic.code(err.code);
         }
 
         diagnostic
     }
-}
-
-fn format_with_backticks<F>(text: &str, use_color: bool, base_style: F) -> String
-where
-    F: Fn(&str) -> String,
-{
-    if !use_color {
-        return text.to_string();
-    }
-
-    let mut result = String::new();
-    let mut chars = text.char_indices().peekable();
-    let mut segment_start = 0;
-
-    while let Some((i, ch)) = chars.next() {
-        if ch == '`' {
-            if i > segment_start {
-                result.push_str(&base_style(&text[segment_start..i]));
-            }
-
-            let mut found_closing = false;
-            for (j, inner_ch) in chars.by_ref() {
-                if inner_ch == '`' {
-                    let quoted = &text[i + 1..j];
-                    result.push_str(&format!("{}", quoted.bright_magenta()));
-                    segment_start = j + 1;
-                    found_closing = true;
-                    break;
-                }
-            }
-
-            if !found_closing {
-                result.push_str(&base_style(&text[i..]));
-                segment_start = text.len();
-            }
-        }
-    }
-
-    if segment_start < text.len() {
-        result.push_str(&base_style(&text[segment_start..]));
-    }
-
-    result
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -173,28 +122,8 @@ impl fmt::Display for LisetteDiagnostic {
 
 impl Error for LisetteDiagnostic {}
 
-fn style_help(text: &str, use_color: bool) -> String {
-    if use_color {
-        format_with_backticks(text, true, |s| format!("{}", s.dimmed()))
-    } else {
-        text.to_string()
-    }
-}
-
-fn style_code(code: &str, prefix: &str, use_color: bool) -> String {
-    if use_color {
-        format!(
-            "{}{}",
-            format!("{}code: ", prefix).dimmed(),
-            format!("[{}]", code).dimmed()
-        )
-    } else {
-        format!("{}code: [{}]", prefix, code)
-    }
-}
-
 impl LisetteDiagnostic {
-    pub fn reports_same_as(&self, other: &LisetteDiagnostic) -> bool {
+    pub(crate) fn reports_same_as(&self, other: &LisetteDiagnostic) -> bool {
         self.severity == other.severity
             && self.code == other.code
             && self.message == other.message
@@ -256,17 +185,27 @@ impl LisetteDiagnostic {
         Self::new(message, Severity::Advice)
     }
 
-    pub fn with_span_label(mut self, span: &Span, text: impl Into<String>) -> Self {
+    pub fn internal_error(detail: &str, span: Option<&Span>) -> Self {
+        let diagnostic = Self::error("Internal compiler error")
+            .infer_code("internal_error")
+            .help(format!("Lisette has a bug: {detail}. Please report it"));
+        match span {
+            Some(span) => diagnostic.primary_label(span, "the compiler failed here"),
+            None => diagnostic,
+        }
+    }
+
+    pub fn label(mut self, span: &Span, text: impl Into<String>) -> Self {
         self.push_label(span, text.into(), false);
         self
     }
 
-    pub fn with_span_primary_label(mut self, span: &Span, text: impl Into<String>) -> Self {
+    pub fn primary_label(mut self, span: &Span, text: impl Into<String>) -> Self {
         self.push_label(span, text.into(), true);
         self
     }
 
-    pub fn with_leading_label(mut self, span: &Span, text: impl Into<String>) -> Self {
+    pub fn leading_label(mut self, span: &Span, text: impl Into<String>) -> Self {
         self.labels.insert(
             0,
             Label {
@@ -279,17 +218,11 @@ impl LisetteDiagnostic {
         self
     }
 
-    /// Label an expected and a found value, stacked in the terminal when the line is long.
-    pub fn with_expected_found_label(self, span: &Span, expected: &str, found: &str) -> Self {
+    pub fn expected_found_label(self, span: &Span, expected: &str, found: &str) -> Self {
         self.push_expected_found_label(span, expected, found, false)
     }
 
-    pub fn with_primary_expected_found_label(
-        self,
-        span: &Span,
-        expected: &str,
-        found: &str,
-    ) -> Self {
+    pub fn primary_expected_found_label(self, span: &Span, expected: &str, found: &str) -> Self {
         self.push_expected_found_label(span, expected, found, true)
     }
 
@@ -321,12 +254,12 @@ impl LisetteDiagnostic {
         });
     }
 
-    pub fn with_help(mut self, help: impl Into<String>) -> Self {
+    pub fn help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
         self
     }
 
-    pub fn with_fix(mut self, fix: crate::Fix) -> Self {
+    pub fn fix(mut self, fix: crate::Fix) -> Self {
         assert_eq!(
             self.file_id(),
             Some(fix.file_id()),
@@ -336,29 +269,29 @@ impl LisetteDiagnostic {
         self
     }
 
-    pub fn fix(&self) -> Option<&crate::Fix> {
+    pub fn suggested_fix(&self) -> Option<&crate::Fix> {
         self.fix.as_ref()
     }
 
-    pub(crate) fn with_parse_code(mut self, code: &str) -> Self {
+    pub(crate) fn parse_code(mut self, code: &str) -> Self {
         self.code = Some(format!("parse.{code}"));
         self
     }
 
-    pub fn with_resolve_code(mut self, code: &str) -> Self {
+    pub fn resolve_code(mut self, code: &str) -> Self {
         self.code = Some(format!("resolve.{code}"));
         self
     }
 
-    pub fn with_infer_code(mut self, code: &str) -> Self {
+    pub fn infer_code(mut self, code: &str) -> Self {
         self.code = Some(format!("infer.{code}"));
         self
     }
 
-    pub(crate) fn with_lint(mut self, lint: Lint) -> Self {
+    pub(crate) fn lint(mut self, lint: Lint) -> Self {
         debug_assert!(
             matches!(self.severity, Severity::Warning | Severity::Advice),
-            "with_lint requires Warning or Advice severity (got {:?}); \
+            "lint requires Warning or Advice severity (got {:?}); \
              use a phase-specific code constructor for errors",
             self.severity,
         );
@@ -366,62 +299,19 @@ impl LisetteDiagnostic {
         self
     }
 
-    pub(crate) fn with_attribute_code(mut self, code: &str) -> Self {
+    pub(crate) fn attribute_code(mut self, code: &str) -> Self {
         self.code = Some(format!("attribute.{code}"));
         self
     }
 
-    pub(crate) fn with_emit_code(mut self, code: &str) -> Self {
+    pub(crate) fn emit_code(mut self, code: &str) -> Self {
         self.code = Some(format!("emit.{code}"));
         self
     }
 
-    fn with_code(mut self, code: impl Into<String>) -> Self {
+    fn code(mut self, code: impl Into<String>) -> Self {
         self.code = Some(code.into());
         self
-    }
-
-    pub(crate) fn styled_message(&self, use_color: bool) -> String {
-        if !use_color {
-            return self.message.clone();
-        }
-        match self.severity {
-            Severity::Error => {
-                format_with_backticks(&self.message, true, |s| format!("{}", s.red().bold()))
-            }
-            Severity::Warning => {
-                format_with_backticks(&self.message, true, |s| format!("{}", s.yellow().bold()))
-            }
-            Severity::Advice => {
-                format_with_backticks(&self.message, true, |s| format!("{}", s.blue().bold()))
-            }
-        }
-    }
-
-    pub(crate) fn styled_help_parts(&self, use_color: bool) -> (Option<String>, Option<String>) {
-        let combined = self
-            .rendered_help()
-            .filter(|text| !text.is_empty())
-            .map(str::to_string);
-        let code = self.code.as_deref();
-
-        match (combined, code) {
-            (None, None) => (None, None),
-            (None, Some(code)) => (None, Some(style_code(code, "", use_color))),
-            (Some(text), None) => (Some(style_help(&text, use_color)), None),
-            (Some(text), Some(code)) if text.contains('\n') => (
-                Some(style_help(&text, use_color)),
-                Some(style_code(code, "", use_color)),
-            ),
-            (Some(text), Some(code)) => (
-                Some(format!(
-                    "{}{}",
-                    style_help(&text, use_color),
-                    style_code(code, " · ", use_color)
-                )),
-                None,
-            ),
-        }
     }
 
     pub fn secondary_labels(&self) -> impl Iterator<Item = (Span, &str)> {
@@ -435,43 +325,14 @@ impl LisetteDiagnostic {
         self.labels.len()
     }
 
-    pub(crate) fn label_file_ids(&self) -> Vec<u32> {
-        let mut file_ids: Vec<u32> = Vec::new();
-        for label in &self.labels {
-            if !file_ids.contains(&label.span.file_id) {
-                file_ids.push(label.span.file_id);
-            }
-        }
-        file_ids
+    pub(crate) fn labels(&self) -> &[Label] {
+        &self.labels
     }
 
-    pub(crate) fn frame_labels(&self, file_id: u32, use_color: bool) -> Vec<FrameLabel> {
-        self.labels
-            .iter()
-            .filter(|label| label.span.file_id == file_id)
-            .map(|label| {
-                let text = label.stacked.as_ref().unwrap_or(&label.text);
-                let formatted = if use_color {
-                    let style = |s: &str| match self.severity {
-                        Severity::Error => format!("{}", s.red()),
-                        Severity::Warning => format!("{}", s.yellow()),
-                        Severity::Advice => format!("{}", s.blue()),
-                    };
-                    format_with_backticks(text, true, style)
-                } else {
-                    text.clone()
-                };
-                FrameLabel::new(
-                    label.span.byte_offset as usize,
-                    label.span.byte_length as usize,
-                    formatted,
-                    label.primary,
-                )
-            })
-            .collect()
+    pub(crate) fn severity(&self) -> Severity {
+        self.severity
     }
 
-    /// Byte offset and length of the first label, which anchors the diagnostic.
     pub fn first_label_span(&self) -> Option<(usize, usize)> {
         self.labels.first().map(|label| {
             (
@@ -485,8 +346,16 @@ impl LisetteDiagnostic {
         self.code.as_deref()
     }
 
-    pub fn lint_name(&self) -> Option<&str> {
-        self.code.as_deref()?.strip_prefix("lint.")
+    pub(crate) fn has_code(&self, phase: &str, name: &str) -> bool {
+        self.code
+            .as_deref()
+            .and_then(|code| code.strip_prefix(phase))
+            .and_then(|code| code.strip_prefix('.'))
+            == Some(name)
+    }
+
+    pub fn reported_lint(&self) -> Option<Lint> {
+        Lint::from_name(self.code.as_deref()?.strip_prefix("lint.")?)
     }
 
     pub fn primary_offset(&self) -> usize {
@@ -521,12 +390,12 @@ impl LisetteDiagnostic {
             .map(|label| label.span.byte_offset as usize)
     }
 
-    pub fn with_file_location(mut self, display_path: impl Into<String>) -> Self {
+    pub fn file_location(mut self, display_path: impl Into<String>) -> Self {
         self.file_location = Some(display_path.into());
         self
     }
 
-    pub fn file_location(&self) -> Option<&str> {
+    pub fn display_path(&self) -> Option<&str> {
         self.file_location.as_deref()
     }
 
@@ -535,14 +404,6 @@ impl LisetteDiagnostic {
             .map(|label| label.text.as_str())
             .filter(|text| !text.is_empty())
             .or_else(|| self.plain_label())
-    }
-
-    pub(crate) fn severity_word(&self) -> &'static str {
-        match self.severity {
-            Severity::Error => "error",
-            Severity::Warning => "warning",
-            Severity::Advice => "info",
-        }
     }
 
     pub fn file_id(&self) -> Option<u32> {
@@ -562,7 +423,6 @@ impl LisetteDiagnostic {
         self.severity == Severity::Advice
     }
 
-    /// Everything the reader sees, so equal keys look the same on screen.
     pub fn dedup_key(&self) -> String {
         let mut key = format!(
             "{:?}\u{1}{}\u{1}{}\u{1}{}",
@@ -600,7 +460,6 @@ mod tests {
         assert!(diagnostic.is_info());
         assert!(!diagnostic.is_error());
         assert!(!diagnostic.is_warning());
-        assert_eq!(diagnostic.severity_word(), "info");
     }
 
     #[test]
@@ -608,41 +467,17 @@ mod tests {
     fn rejects_fix_for_a_different_file() {
         let fix = crate::Fix::new("invalid", crate::Edit::deletion(Span::new(1, 0, 1)));
         let _ = LisetteDiagnostic::error("invalid")
-            .with_span_label(&Span::new(0, 0, 1), "label")
-            .with_fix(fix);
-    }
-
-    #[test]
-    fn expected_found_label_stacks_only_when_long() {
-        let span = Span::new(0, 0, 1);
-        let short =
-            LisetteDiagnostic::error("short").with_expected_found_label(&span, "int", "string");
-        let long = LisetteDiagnostic::error("long").with_expected_found_label(
-            &span,
-            "(mut Slice<int>, mut Slice<int>)",
-            "(Slice<int>, Slice<int>)",
-        );
-
-        let frame = |text: &str| vec![FrameLabel::new(0, 1, text.to_string(), false)];
-        assert!(short.frame_labels(0, false) == frame("expected `int`, found `string`"));
-        assert!(
-            long.frame_labels(0, false)
-                == frame(
-                    "expected: `(mut Slice<int>, mut Slice<int>)`\nfound:    `(Slice<int>, Slice<int>)`"
-                )
-        );
+            .label(&Span::new(0, 0, 1), "label")
+            .fix(fix);
     }
 
     #[test]
     fn labels_keep_their_own_file_identity() {
         let diagnostic = LisetteDiagnostic::error("cross-file")
-            .with_span_primary_label(&Span::new(3, 4, 1), "first")
-            .with_span_label(&Span::new(7, 8, 1), "second");
+            .primary_label(&Span::new(3, 4, 1), "first")
+            .label(&Span::new(7, 8, 1), "second");
 
         assert_eq!(diagnostic.file_id(), Some(3));
         assert_eq!(diagnostic.label_points(), vec![(3, 4), (7, 8)]);
-        assert_eq!(diagnostic.label_file_ids(), vec![3, 7]);
-        assert_eq!(diagnostic.frame_labels(3, false).len(), 1);
-        assert_eq!(diagnostic.frame_labels(7, false).len(), 1);
     }
 }

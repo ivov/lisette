@@ -1,5 +1,6 @@
 use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Expression, Pattern, Span};
 
 use super::helpers::{
@@ -49,7 +50,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     let loop_keyword = Span::new(span.file_id, span.byte_offset, 4);
-    state.sink.push(diagnostics::lint::while_let_loop(
+    state.sink.push(lint::while_let_loop(
         &loop_keyword,
         pattern_text,
         subject_text,

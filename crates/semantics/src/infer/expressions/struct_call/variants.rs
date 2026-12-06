@@ -2,6 +2,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::struct_call::fields::index_by_name;
 use crate::infer::expressions::struct_call::{LiteralFields, LiteralTarget, StructLiteral};
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use syntax::ast::{EnumFieldDefinition, Expression, StructSpread};
 use syntax::program::{AliasKind, Definition, DefinitionBody};
 use syntax::types::{SubstitutionMap, Type, TypeKind, unqualified_name};
@@ -156,9 +157,8 @@ impl InferCtx<'_> {
         }
 
         if let StructSpread::From(spread_expression) = &new_spread {
-            self.sink.push(diagnostics::infer::enum_variant_spread(
-                spread_expression.get_span(),
-            ));
+            self.sink
+                .push(infer::enum_variant_spread(spread_expression.get_span()));
         }
 
         self.mark_writable_initializer_uses(

@@ -1,5 +1,6 @@
 use crate::inspect::comparison::{MaskComparison, MaskOp, mask_comparison};
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -12,9 +13,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some(always_true) = constant_result(&mask) else {
         return;
     };
-    state
-        .sink
-        .push(diagnostics::lint::bad_bit_mask(span, always_true));
+    state.sink.push(lint::bad_bit_mask(span, always_true));
 }
 
 fn constant_result(mask: &MaskComparison) -> Option<bool> {

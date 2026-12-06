@@ -396,7 +396,7 @@ impl Command {
             "sync", "learn", "doc", "complete", "lsp", "bindgen", "upgrade",
         ];
         let candidates: Vec<String> = COMMANDS.iter().map(|s| s.to_string()).collect();
-        diagnostics::infer::find_similar_name(typo, &candidates)
+        diagnostics::text::find_similar_name(typo, &candidates)
     }
 }
 

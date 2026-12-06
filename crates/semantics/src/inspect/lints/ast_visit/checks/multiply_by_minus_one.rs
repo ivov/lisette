@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression, UnaryOperator};
 
 use super::helpers::{expression_text, signed_integer_literal};
@@ -58,8 +59,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     let replacement = format!("-{text}");
-    state.sink.push(
-        diagnostics::lint::multiply_by_minus_one(span, text)
-            .with_fix(Fix::replace_with(*span, replacement)),
-    );
+    state
+        .sink
+        .push(lint::multiply_by_minus_one(span, text).fix(Fix::replace_with(*span, replacement)));
 }

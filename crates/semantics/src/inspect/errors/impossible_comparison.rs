@@ -4,6 +4,7 @@ use crate::inspect::comparison::{
 };
 use crate::inspect::equivalence::{expressions_equivalent, is_repeatable, is_stable_boolean};
 use crate::inspect::walk::{ClaimKind, FileVisitState};
+use diagnostics::infer;
 use syntax::ast::{BinaryOperator, Expression};
 
 pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
@@ -60,9 +61,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
     impossible |= satisfying_sets.iter().any(|set| set.is_empty());
 
     if impossible {
-        state
-            .sink
-            .push(diagnostics::infer::impossible_comparison(root_span));
+        state.sink.push(infer::impossible_comparison(root_span));
     }
 }
 

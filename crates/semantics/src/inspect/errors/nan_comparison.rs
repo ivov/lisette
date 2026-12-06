@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::infer;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::program::resolved_definition_name;
 
@@ -14,9 +15,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
         use BinaryOperator::*;
         if operator.is_comparison() && (is_math_nan_call(left) || is_math_nan_call(right)) {
             let always_true = matches!(operator, NotEqual);
-            state
-                .sink
-                .push(diagnostics::infer::nan_comparison(span, always_true));
+            state.sink.push(infer::nan_comparison(span, always_true));
         }
     }
 }

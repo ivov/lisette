@@ -194,8 +194,8 @@ impl<'source> Parser<'source> {
                 underlying_span,
                 "enums cannot have an underlying type",
             )
-            .with_parse_code("enum_underlying_type")
-            .with_help(
+            .parse_code("enum_underlying_type")
+            .help(
                 "Remove the `: type` annotation. To model a Go defined primitive type, use a named primitive type, e.g. `pub struct Weekday(int)`, with package-level constants.",
             );
             self.errors.push(error);
@@ -280,8 +280,8 @@ impl<'source> Parser<'source> {
                 eq_span,
                 "enum variants cannot have assigned values",
             )
-            .with_parse_code("enum_assigned_variant")
-            .with_help(
+            .parse_code("enum_assigned_variant")
+            .help(
                 "To model a Go defined primitive type, use a named primitive type, e.g. `pub struct Weekday(int)`, with package-level constants. A Lisette enum is not a group of Go constants, so its variants take no values.",
             );
             self.errors.push(error);
@@ -534,8 +534,8 @@ impl<'source> Parser<'source> {
             if !self.too_many_errors() {
                 self.errors.push(
                     ParseError::new("Misplaced `mut`", span, "`mut` goes on the field's type")
-                        .with_parse_code("misplaced_mut")
-                        .with_help(
+                        .parse_code("misplaced_mut")
+                        .help(
                             "Place the permission right before the type, e.g. `items: mut Slice<int>`.",
                         ),
                 );

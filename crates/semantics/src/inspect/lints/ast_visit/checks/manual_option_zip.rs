@@ -1,6 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use crate::types::relate::identical;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::Expression;
 use syntax::types::{Type, TypeKind};
 
@@ -75,7 +76,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let mut diagnostic = diagnostics::lint::manual_option_zip(span);
+    let mut diagnostic = lint::manual_option_zip(span);
     if !lambda_is_annotated(outer_closure)
         && !lambda_is_annotated(inner_closure)
         && reads_as_method_call(outer_receiver, outer_args)
@@ -88,7 +89,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             "{}.zip({other_text})",
             as_tight_operand(receiver_text, outer_receiver)
         );
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

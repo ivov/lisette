@@ -1,4 +1,5 @@
 use crate::infer::core::access::AccessOperation;
+use diagnostics::infer;
 use ecow::EcoString;
 use syntax::ast::{Expression, IdentifierResolution, Span};
 use syntax::program::{
@@ -48,13 +49,11 @@ impl InferCtx<'_> {
                             || self.imports.namespace(root).is_some())
                 })
             {
-                let reported = self
-                    .sink
-                    .report(diagnostics::infer::parenthesized_qualifier(
-                        &path,
-                        &member,
-                        expression.get_span(),
-                    ));
+                let reported = self.sink.report(infer::parenthesized_qualifier(
+                    &path,
+                    &member,
+                    expression.get_span(),
+                ));
                 return Expression::DotAccess {
                     id: self.fresh_expression_id(),
                     expression,
@@ -77,15 +76,15 @@ impl InferCtx<'_> {
             && !generics.is_empty()
         {
             let diagnostic = if qualified_root == "prelude.Ref" {
-                diagnostics::infer::ref_qualifier(&member, expression.get_span())
+                infer::ref_qualifier(&member, expression.get_span())
             } else if let Some(native) = strip_prelude_prefix(&qualified_root)
                 .filter(|name| NativeTypeKind::from_name(name).is_some())
             {
                 let path = format!("{native}.{member}");
                 if NativeTypeKind::from_constructor_path(&path).is_some() {
-                    diagnostics::infer::native_constructor_value(&path, span)
+                    infer::native_constructor_value(&path, span)
                 } else {
-                    diagnostics::infer::unknown_native_static(native, &member, span)
+                    infer::unknown_native_static(native, &member, span)
                 }
             } else {
                 let type_name = if let TypeKind::Nominal { id, .. } = def.ty.body.kind() {
@@ -93,12 +92,7 @@ impl InferCtx<'_> {
                 } else {
                     "the original type".to_string()
                 };
-                diagnostics::infer::type_alias_as_qualifier(
-                    root,
-                    &type_name,
-                    &member,
-                    expression.get_span(),
-                )
+                infer::type_alias_as_qualifier(root, &type_name, &member, expression.get_span())
             };
             return Expression::DotAccess {
                 id: self.fresh_expression_id(),

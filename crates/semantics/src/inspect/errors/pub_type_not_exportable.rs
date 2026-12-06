@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::infer;
 use syntax::ast::{Expression, Span, Visibility};
 
 use syntax::casing::to_pascal_case;
@@ -8,7 +9,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
         && visibility.is_public()
         && !is_exportable(name)
     {
-        state.sink.push(diagnostics::infer::pub_type_not_exportable(
+        state.sink.push(infer::pub_type_not_exportable(
             name,
             &to_pascal_case(name),
             *name_span,

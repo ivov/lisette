@@ -4,8 +4,10 @@ use std::time::Duration;
 use rustc_hash::FxHashMap;
 
 use crate::LisetteDiagnostic;
-use crate::diagnostic::IndexedSource;
-use crate::graphical::{self, FrameReport, FrameSource, FrameTheme};
+mod graphical;
+
+use crate::model::diagnostic::{IndexedSource, Severity};
+use graphical::{FrameLabel, FrameReport, FrameSource, FrameTheme};
 use owo_colors::{OwoColorize, Style};
 use std::env;
 use std::io::{self, IsTerminal};
@@ -84,45 +86,45 @@ pub fn print_summary(
         };
         eprintln!("  {} {} · {} {}", mark, message, files_str, time_display);
     } else {
-        let mut parts = Vec::new();
-        if errors > 0 {
-            let count = if errors == 1 {
-                "1 error".to_string()
-            } else {
-                format!("{} errors", errors)
-            };
-            parts.push(if use_color {
-                count.red().to_string()
-            } else {
-                count
-            });
-        }
-        if warnings > 0 {
-            let count = if warnings == 1 {
-                "1 warning".to_string()
-            } else {
-                format!("{} warnings", warnings)
-            };
-            parts.push(if use_color {
-                count.yellow().to_string()
-            } else {
-                count
-            });
-        }
-        if info > 0 {
-            let count = if info == 1 {
-                "1 advisory".to_string()
-            } else {
-                format!("{} advisories", info)
-            };
-            parts.push(if use_color {
-                count.blue().to_string()
-            } else {
-                count
-            });
-        }
+        let parts: Vec<String> = [
+            summary_count(errors, "error", "errors", use_color.then_some(red)),
+            summary_count(warnings, "warning", "warnings", use_color.then_some(yellow)),
+            summary_count(info, "advisory", "advisories", use_color.then_some(blue)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         eprintln!("  {} · {} {}", parts.join(" · "), files_str, time_display);
     }
+}
+
+fn red(text: String) -> String {
+    text.red().to_string()
+}
+
+fn yellow(text: String) -> String {
+    text.yellow().to_string()
+}
+
+fn blue(text: String) -> String {
+    text.blue().to_string()
+}
+
+fn summary_count(
+    count: usize,
+    singular: &str,
+    plural: &str,
+    paint: Option<fn(String) -> String>,
+) -> Option<String> {
+    let text = match count {
+        0 => return None,
+        1 => format!("1 {singular}"),
+        _ => format!("{count} {plural}"),
+    };
+    Some(match paint {
+        Some(paint) => paint(text),
+        None => text,
+    })
 }
 
 fn frame_theme(diagnostic: &LisetteDiagnostic, use_color: bool) -> FrameTheme {
@@ -160,32 +162,168 @@ fn frame_theme(diagnostic: &LisetteDiagnostic, use_color: bool) -> FrameTheme {
     }
 }
 
-/// Draws a frame for every file the labels point into.
+fn format_with_backticks<F>(text: &str, use_color: bool, base_style: F) -> String
+where
+    F: Fn(&str) -> String,
+{
+    if !use_color {
+        return text.to_string();
+    }
+
+    let mut result = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('`') {
+        if !before.is_empty() {
+            result.push_str(&base_style(before));
+        }
+        let Some((quoted, tail)) = after.split_once('`') else {
+            result.push_str(&base_style(&rest[before.len()..]));
+            return result;
+        };
+        result.push_str(&format!("{}", quoted.bright_magenta()));
+        rest = tail;
+    }
+    if !rest.is_empty() {
+        result.push_str(&base_style(rest));
+    }
+    result
+}
+
+fn style_help(text: &str, use_color: bool) -> String {
+    if use_color {
+        format_with_backticks(text, true, |s| format!("{}", s.dimmed()))
+    } else {
+        text.to_string()
+    }
+}
+
+fn style_code(code: &str, prefix: &str, use_color: bool) -> String {
+    if use_color {
+        format!(
+            "{}{}",
+            format!("{}code: ", prefix).dimmed(),
+            format!("[{}]", code).dimmed()
+        )
+    } else {
+        format!("{}code: [{}]", prefix, code)
+    }
+}
+
+fn styled_message(diagnostic: &LisetteDiagnostic, use_color: bool) -> String {
+    if !use_color {
+        return diagnostic.plain_message().to_string();
+    }
+    match diagnostic.severity() {
+        Severity::Error => format_with_backticks(diagnostic.plain_message(), true, |s| {
+            format!("{}", s.red().bold())
+        }),
+        Severity::Warning => format_with_backticks(diagnostic.plain_message(), true, |s| {
+            format!("{}", s.yellow().bold())
+        }),
+        Severity::Advice => format_with_backticks(diagnostic.plain_message(), true, |s| {
+            format!("{}", s.blue().bold())
+        }),
+    }
+}
+
+fn styled_help_parts(
+    diagnostic: &LisetteDiagnostic,
+    use_color: bool,
+) -> (Option<String>, Option<String>) {
+    let combined = diagnostic
+        .rendered_help()
+        .filter(|text| !text.is_empty())
+        .map(str::to_string);
+    let code = diagnostic.code_str();
+
+    match (combined, code) {
+        (None, None) => (None, None),
+        (None, Some(code)) => (None, Some(style_code(code, "", use_color))),
+        (Some(text), None) => (Some(style_help(&text, use_color)), None),
+        (Some(text), Some(code)) if text.contains('\n') => (
+            Some(style_help(&text, use_color)),
+            Some(style_code(code, "", use_color)),
+        ),
+        (Some(text), Some(code)) => (
+            Some(format!(
+                "{}{}",
+                style_help(&text, use_color),
+                style_code(code, " · ", use_color)
+            )),
+            None,
+        ),
+    }
+}
+
+pub(crate) fn label_file_ids(diagnostic: &LisetteDiagnostic) -> Vec<u32> {
+    let mut file_ids: Vec<u32> = Vec::new();
+    for label in diagnostic.labels() {
+        if !file_ids.contains(&label.span.file_id) {
+            file_ids.push(label.span.file_id);
+        }
+    }
+    file_ids
+}
+
+fn frame_labels(diagnostic: &LisetteDiagnostic, file_id: u32, use_color: bool) -> Vec<FrameLabel> {
+    diagnostic
+        .labels()
+        .iter()
+        .filter(|label| label.span.file_id == file_id)
+        .map(|label| {
+            let text = label.stacked.as_ref().unwrap_or(&label.text);
+            let formatted = if use_color {
+                let style = |s: &str| match diagnostic.severity() {
+                    Severity::Error => format!("{}", s.red()),
+                    Severity::Warning => format!("{}", s.yellow()),
+                    Severity::Advice => format!("{}", s.blue()),
+                };
+                format_with_backticks(text, true, style)
+            } else {
+                text.clone()
+            };
+            FrameLabel::new(
+                label.span.byte_offset as usize,
+                label.span.byte_length as usize,
+                formatted,
+                label.primary,
+            )
+        })
+        .collect()
+}
+
+fn severity_word(diagnostic: &LisetteDiagnostic) -> &'static str {
+    match diagnostic.severity() {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Advice => "info",
+    }
+}
+
 pub fn render_with_sources<F: Fn(u32) -> Option<(String, String)>>(
     diagnostic: &LisetteDiagnostic,
     sources: &mut SourceCache<F>,
     use_color: bool,
     context_lines: usize,
 ) -> String {
-    let frames: Vec<FrameSource> = diagnostic
-        .label_file_ids()
+    let frames: Vec<FrameSource> = label_file_ids(diagnostic)
         .into_iter()
         .filter_map(|file_id| {
             let (source, filename) = sources.get(Some(file_id))?;
             Some(FrameSource {
                 source,
                 filename,
-                labels: diagnostic.frame_labels(file_id, use_color),
+                labels: frame_labels(diagnostic, file_id, use_color),
             })
         })
         .collect();
 
-    let (help, code) = diagnostic.styled_help_parts(use_color);
+    let (help, code) = styled_help_parts(diagnostic, use_color);
     let mut output = String::new();
     let _ = graphical::render_report(
         &mut output,
         &FrameReport {
-            message: &diagnostic.styled_message(use_color),
+            message: &styled_message(diagnostic, use_color),
             sources: &frames,
             help: help.as_deref(),
             code: code.as_deref(),
@@ -227,7 +365,6 @@ pub struct Counts {
     pub info: usize,
 }
 
-/// Resolves the file a diagnostic's spans are measured against.
 pub struct SourceCache<F> {
     get_source: F,
     cache: FxHashMap<u32, Option<(IndexedSource, String)>>,
@@ -305,7 +442,7 @@ pub fn render_all(
     let groups = partition_diagnostics(diagnostics, filter);
 
     if !groups.is_empty() {
-        eprintln!(); // Blank line before first diagnostic
+        eprintln!();
     }
 
     let use_color = use_color();
@@ -354,7 +491,6 @@ fn flatten_to_one_line(text: &str) -> Cow<'_, str> {
     Cow::Owned(flattened.trim().to_string())
 }
 
-/// Renders one diagnostic as `file:line:col: severity: message: label · help [code flags]`.
 pub fn unix_line(diagnostic: &LisetteDiagnostic, source: Option<(&IndexedSource, &str)>) -> String {
     let mut line = String::new();
     if let Some((source, filename)) = source
@@ -367,11 +503,11 @@ pub fn unix_line(diagnostic: &LisetteDiagnostic, source: Option<(&IndexedSource,
             lineno,
             column
         ));
-    } else if let Some(path) = diagnostic.file_location() {
+    } else if let Some(path) = diagnostic.display_path() {
         line.push_str(&format!("{}:1:1: ", flatten_to_one_line(path)));
     }
 
-    line.push_str(diagnostic.severity_word());
+    line.push_str(severity_word(diagnostic));
     line.push_str(": ");
     line.push_str(&flatten_to_one_line(diagnostic.plain_message()));
 
@@ -388,15 +524,13 @@ pub fn unix_line(diagnostic: &LisetteDiagnostic, source: Option<(&IndexedSource,
     if let Some(code) = diagnostic.code_str() {
         line.push_str(&format!(" [{}]", code));
     }
-    if diagnostic.fix().is_some() {
+    if diagnostic.suggested_fix().is_some() {
         line.push_str(" [autofixable]");
     }
 
     line
 }
 
-/// Builds the stdout text (one diagnostic per line, no color, no banner) and the
-/// counts the caller needs for the stderr summary and exit code.
 pub fn render_unix(
     diagnostics: &[LisetteDiagnostic],
     mut sources: SourceCache<impl Fn(u32) -> Option<(String, String)>>,
@@ -439,7 +573,7 @@ mod tests {
 
     fn points_into(file_id: u32) -> LisetteDiagnostic {
         LisetteDiagnostic::error("Points into another file")
-            .with_span_primary_label(&Span::new(file_id, 32, 6), "over here")
+            .primary_label(&Span::new(file_id, 32, 6), "over here")
     }
 
     fn graphical_output(diagnostic: &LisetteDiagnostic) -> String {
@@ -501,8 +635,8 @@ mod tests {
     fn distant_labels_render_separate_frames() {
         let source = hundred_line_source();
         let diagnostic = LisetteDiagnostic::warn("Two places")
-            .with_span_primary_label(&Span::new(0, line_offset(&source, 50), 4), "first")
-            .with_span_label(&Span::new(0, line_offset(&source, 80), 4), "second");
+            .primary_label(&Span::new(0, line_offset(&source, 50), 4), "first")
+            .label(&Span::new(0, line_offset(&source, 80), 4), "second");
         let output = render_to_string(&diagnostic, &source, "src/main.lis", false, 1);
         assert_eq!(output.matches("╭─[").count(), 2);
         assert!(!output.contains("line number 65"));
@@ -512,8 +646,8 @@ mod tests {
     fn touching_labels_share_one_frame() {
         let source = hundred_line_source();
         let diagnostic = LisetteDiagnostic::warn("Two neighbors")
-            .with_span_primary_label(&Span::new(0, line_offset(&source, 50), 4), "first")
-            .with_span_label(&Span::new(0, line_offset(&source, 52), 4), "second");
+            .primary_label(&Span::new(0, line_offset(&source, 50), 4), "first")
+            .label(&Span::new(0, line_offset(&source, 52), 4), "second");
         let output = render_to_string(&diagnostic, &source, "src/main.lis", false, 1);
         assert_eq!(output.matches("╭─[").count(), 1);
         assert!(output.contains("first"));
@@ -569,5 +703,41 @@ mod tests {
         assert_eq!(counts.warnings, 0);
         assert_eq!(counts.info, 1);
         assert!(output.contains("info: advisory"));
+    }
+
+    #[test]
+    fn expected_found_label_stacks_only_when_long() {
+        let span = Span::new(0, 0, 1);
+        let short = LisetteDiagnostic::error("short").expected_found_label(&span, "int", "string");
+        let long = LisetteDiagnostic::error("long").expected_found_label(
+            &span,
+            "(mut Slice<int>, mut Slice<int>)",
+            "(Slice<int>, Slice<int>)",
+        );
+
+        let frame = |text: &str| vec![FrameLabel::new(0, 1, text.to_string(), false)];
+        assert!(frame_labels(&short, 0, false) == frame("expected `int`, found `string`"));
+        assert!(
+            frame_labels(&long, 0, false)
+                == frame(
+                    "expected: `(mut Slice<int>, mut Slice<int>)`\nfound:    `(Slice<int>, Slice<int>)`"
+                )
+        );
+    }
+
+    #[test]
+    fn frames_follow_the_files_of_the_labels() {
+        let diagnostic = LisetteDiagnostic::error("cross-file")
+            .primary_label(&Span::new(3, 4, 1), "first")
+            .label(&Span::new(7, 8, 1), "second");
+
+        assert_eq!(label_file_ids(&diagnostic), vec![3, 7]);
+        assert_eq!(frame_labels(&diagnostic, 3, false).len(), 1);
+        assert_eq!(frame_labels(&diagnostic, 7, false).len(), 1);
+    }
+
+    #[test]
+    fn advice_severity_renders_as_info() {
+        assert_eq!(severity_word(&LisetteDiagnostic::info("advisory")), "info");
     }
 }

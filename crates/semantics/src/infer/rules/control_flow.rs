@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use syntax::ast::{Expression, Span};
 use syntax::types::{Type, TypeKind};
 
@@ -53,18 +54,16 @@ impl InferCtx<'_> {
             return;
         }
 
-        self.sink
-            .push(diagnostics::infer::deferred_lock(*span, locked, unlock));
+        self.sink.push(infer::deferred_lock(*span, locked, unlock));
     }
 
     pub(crate) fn check_defer_in_fallible_block(&mut self, span: Span) {
         match self.scopes.lookup_fallible_block_kind() {
             Some(FallibleBlockKind::Try) => {
-                self.sink.push(diagnostics::infer::defer_in_try_block(span));
+                self.sink.push(infer::try_block_defer(span));
             }
             Some(FallibleBlockKind::Recover) => {
-                self.sink
-                    .push(diagnostics::infer::defer_in_recover_block(span));
+                self.sink.push(infer::recover_block_defer(span));
             }
             None => {}
         }
@@ -77,46 +76,43 @@ impl InferCtx<'_> {
             && !self.is_inside_defer_block()
         {
             self.sink.push(match exit {
-                LoopExit::Break => diagnostics::infer::break_outside_loop(span),
-                LoopExit::Continue => diagnostics::infer::continue_outside_loop(span),
+                LoopExit::Break => infer::break_outside_loop(span),
+                LoopExit::Continue => infer::continue_outside_loop(span),
             });
         }
         if let Some(context) = self.scopes.lookup_try_block_context()
             && self.loop_depth() == context.entry_loop_depth
         {
             self.sink.push(match exit {
-                LoopExit::Break => diagnostics::infer::break_in_try_block(span),
-                LoopExit::Continue => diagnostics::infer::continue_in_try_block(span),
+                LoopExit::Break => infer::try_block_break(span),
+                LoopExit::Continue => infer::try_block_continue(span),
             });
         }
         if let Some(context) = self.scopes.lookup_recover_block_context()
             && self.loop_depth() == context.entry_loop_depth
         {
             self.sink.push(match exit {
-                LoopExit::Break => diagnostics::infer::break_in_recover_block(span),
-                LoopExit::Continue => diagnostics::infer::continue_in_recover_block(span),
+                LoopExit::Break => infer::recover_block_break(span),
+                LoopExit::Continue => infer::recover_block_continue(span),
             });
         }
         if self.is_inside_defer_block() && self.loop_depth() == 0 {
             self.sink.push(match exit {
-                LoopExit::Break => diagnostics::infer::break_in_defer_block(span),
-                LoopExit::Continue => diagnostics::infer::continue_in_defer_block(span),
+                LoopExit::Break => infer::break_in_defer_block(span),
+                LoopExit::Continue => infer::continue_in_defer_block(span),
             });
         }
     }
 
     pub(crate) fn check_return_in_block(&mut self, span: Span) {
         if self.scopes.lookup_try_block_context().is_some() {
-            self.sink
-                .push(diagnostics::infer::return_in_try_block(span));
+            self.sink.push(infer::try_block_return(span));
         }
         if self.scopes.lookup_recover_block_context().is_some() {
-            self.sink
-                .push(diagnostics::infer::return_in_recover_block(span));
+            self.sink.push(infer::recover_block_return(span));
         }
         if self.is_inside_defer_block() {
-            self.sink
-                .push(diagnostics::infer::return_in_defer_block(span));
+            self.sink.push(infer::return_in_defer_block(span));
         }
     }
 }

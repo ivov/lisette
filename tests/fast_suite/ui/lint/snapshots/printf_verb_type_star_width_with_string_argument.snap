@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·                            ╰── `string` argument for the `*` width
  6 │ }
    ╰────
-  help: Use a fixed width, or convert the argument. `fmt.Printf` takes the `*` width from an argument of type `string`, but a width must be an integer · code: [lint.printf_verb_mismatch]
+  help: Use a fixed width, or convert the argument. `fmt.Printf` takes the `*` width from an argument of type `string`, but a width must be an integer · code: [lint.printf]

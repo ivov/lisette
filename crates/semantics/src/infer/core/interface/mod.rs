@@ -1,9 +1,11 @@
 use crate::infer::core::interface::violations::blocked_by_type_parameter_permission;
+use diagnostics::infer;
 
 use crate::task::EnvResolve;
 use crate::types::promotion;
 use crate::types::sealing::is_seal_key;
-use diagnostics::infer::{InterfaceMethodViolation, InterfaceUse, InterfaceViolation};
+use diagnostics::infer::InterfaceUse;
+use diagnostics::infer::{InterfaceMethodViolation, InterfaceViolation};
 use syntax::ast::Span;
 use syntax::program::{
     CheckedMethod, ConformanceWitness, GoHint, InterfaceRequirement, Methods,
@@ -92,7 +94,7 @@ impl InferCtx<'_> {
         ty: &Type,
         bound: &Type,
         span: &Span,
-        parameter_hint: Option<diagnostics::infer::BoundParameterHint<'_>>,
+        parameter_hint: Option<infer::BoundParameterHint<'_>>,
     ) {
         let bound = bound.clone();
         if !self.store.is_interface(&bound) {
@@ -169,12 +171,11 @@ impl InferCtx<'_> {
         let core = resolved.receiver_shape();
         let behind_ref = resolved.is_ref();
         if behind_ref && self.store.is_interface(&core) && requires_methods {
-            self.sink
-                .push(diagnostics::infer::ref_to_interface_does_not_implement(
-                    unqualified_name(interface_qualified_id),
-                    &resolved,
-                    *span,
-                ));
+            self.sink.push(infer::ref_to_interface_does_not_implement(
+                unqualified_name(interface_qualified_id),
+                &resolved,
+                *span,
+            ));
             return Err(vec![]);
         }
 
@@ -263,21 +264,20 @@ impl InferCtx<'_> {
             let type_name = resolved
                 .display_name()
                 .map_or_else(|| resolved.to_string(), |name| name.to_string());
-            self.sink
-                .push(diagnostics::infer::sealed_interface_not_satisfiable(
-                    &sealed.interface_name,
-                    &type_name,
-                    resolved.get_qualified_id().is_some_and(is_go_import),
-                    *span,
-                ));
+            self.sink.push(infer::sealed_interface(
+                &sealed.interface_name,
+                &type_name,
+                resolved.get_qualified_id().is_some_and(is_go_import),
+                *span,
+            ));
             return;
         }
         let wrapper = if resolved.is_result() {
-            Some(diagnostics::infer::WrapperKind::Result)
+            Some(infer::WrapperKind::Result)
         } else if resolved.is_option() {
-            Some(diagnostics::infer::WrapperKind::Option)
+            Some(infer::WrapperKind::Option)
         } else if resolved.is_partial() {
-            Some(diagnostics::infer::WrapperKind::Partial)
+            Some(infer::WrapperKind::Partial)
         } else {
             None
         };
@@ -286,25 +286,25 @@ impl InferCtx<'_> {
             .display_name()
             .map_or_else(|| resolved.to_string(), |name| name.to_string());
         let diagnostic = if let Some(wrapper) = wrapper {
-            diagnostics::infer::wrapper_does_not_implement_interface(
+            infer::wrapper_does_not_implement_interface(
                 unqualified_name(interface_qualified_id),
                 wrapper,
                 &resolved,
                 *span,
             )
         } else if resolved.is_unknown() {
-            diagnostics::infer::unknown_cannot_implement_interface(
+            infer::unknown_cannot_implement_interface(
                 unqualified_name(interface_qualified_id),
                 *span,
             )
         } else if builtin_receiver {
-            diagnostics::infer::builtin_type_cannot_implement_interface(
+            infer::builtin_type_cannot_implement_interface(
                 unqualified_name(interface_qualified_id),
                 &type_name,
                 *span,
             )
         } else if blocked_by_type_parameter_permission(violations) {
-            diagnostics::infer::unsupported_generic_go_interface(
+            infer::unsupported_generic_go_interface(
                 unqualified_name(interface_qualified_id),
                 &type_name,
                 *span,
@@ -314,7 +314,7 @@ impl InferCtx<'_> {
                 .get_qualified_id()
                 .filter(|id| is_go_import(id))
                 .and_then(|id| id.rsplit_once('.').map(|(package, _)| package));
-            diagnostics::infer::interface_not_implemented(
+            infer::interface_not_implemented(
                 unqualified_name(interface_qualified_id),
                 &type_name,
                 violations,

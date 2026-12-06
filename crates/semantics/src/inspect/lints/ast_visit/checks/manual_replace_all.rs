@@ -1,6 +1,7 @@
 use super::helpers::{expression_text, is_one_literal, method_call};
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{Expression, UnaryOperator};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -29,8 +30,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let replacement = format!("{namespace_text}.ReplaceAll({input_text}, {old_text}, {new_text})");
 
     state.sink.push(
-        diagnostics::lint::manual_replace_all(span, namespace_text, input_text, old_text, new_text)
-            .with_fix(Fix::replace_with(*span, replacement)),
+        lint::manual_replace_all(span, namespace_text, input_text, old_text, new_text)
+            .fix(Fix::replace_with(*span, replacement)),
     );
 }
 

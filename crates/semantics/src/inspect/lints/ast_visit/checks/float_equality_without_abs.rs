@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression, Literal};
 
 use super::helpers::is_float_operand;
@@ -43,9 +44,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state
-        .sink
-        .push(diagnostics::lint::float_equality_without_abs(span));
+    state.sink.push(lint::float_equality_without_abs(span));
 }
 
 fn is_positive_numeric_literal(expression: &Expression) -> bool {

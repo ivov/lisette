@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use diagnostics::{Lint, LocalSink};
 use syntax::ast::{
     Binding, Expression, Generic, Pattern, PatternSite, RestPattern, Span, Visibility,
@@ -211,11 +212,7 @@ fn check_pascal_case(name: &str, span: &Span, code: Lint, sink: &LocalSink) {
 
     let first_char = name.chars().next().unwrap_or('A');
     if !first_char.is_uppercase() {
-        sink.push(diagnostics::lint::miscased_pascal(
-            span,
-            code,
-            &to_pascal_case(name),
-        ));
+        sink.push(lint::miscased_pascal(span, code, &to_pascal_case(name)));
     }
 }
 
@@ -224,9 +221,5 @@ fn check_snake_case(name: &str, span: &Span, code: Lint, sink: &LocalSink) {
         return;
     }
 
-    sink.push(diagnostics::lint::miscased_snake(
-        span,
-        code,
-        &to_snake_case(name),
-    ));
+    sink.push(lint::miscased_snake(span, code, &to_snake_case(name)));
 }

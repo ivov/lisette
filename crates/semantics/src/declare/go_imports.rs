@@ -1,6 +1,7 @@
 use crate::input::ScriptUnit;
 use deps::{BindgenFailure, DeclarationStatus, TypedefLocatorResult};
 use diagnostics::LocalSink;
+use diagnostics::resolve;
 use stdlib::Target;
 use syntax::ast::Span;
 
@@ -50,9 +51,7 @@ pub(crate) fn report_unless_found(
             );
         }
         TypedefLocatorResult::InternalPackage { module } => {
-            sink.push(diagnostics::package_graph::internal_go_package(
-                go_pkg, module, span,
-            ));
+            sink.push(resolve::internal_go_package(go_pkg, module, span));
         }
         TypedefLocatorResult::MissingTypedef {
             module,
@@ -61,11 +60,9 @@ pub(crate) fn report_unless_found(
             local,
         } => {
             if *local {
-                sink.push(diagnostics::package_graph::missing_local_go_typedef(
-                    module, span,
-                ));
+                sink.push(resolve::missing_local_go_typedef(module, span));
             } else {
-                sink.push(diagnostics::package_graph::missing_go_typedef(
+                sink.push(resolve::missing_go_typedef(
                     go_pkg,
                     module,
                     version,
@@ -76,9 +73,7 @@ pub(crate) fn report_unless_found(
             }
         }
         TypedefLocatorResult::UnreadableTypedef { path, error } => {
-            sink.push(diagnostics::package_graph::unreadable_go_typedef(
-                path, error, span,
-            ));
+            sink.push(resolve::unreadable_go_typedef(path, error, span));
         }
         TypedefLocatorResult::BindgenFailed {
             module,
@@ -87,13 +82,11 @@ pub(crate) fn report_unless_found(
             ..
         } => match kind {
             BindgenFailure::GoToolchainMissing => {
-                sink.push(diagnostics::package_graph::go_toolchain_missing(
-                    go_pkg, span,
-                ));
+                sink.push(resolve::go_toolchain_missing(go_pkg, span));
             }
             BindgenFailure::InvocationFailed { stderr, hint } => {
-                sink.push(diagnostics::package_graph::bindgen_failed(
-                    diagnostics::package_graph::BindgenFailureDetails {
+                sink.push(resolve::bindgen_failed(
+                    resolve::BindgenFailureDetails {
                         go_pkg,
                         module,
                         version,
@@ -138,9 +131,7 @@ pub(crate) fn report_unless_declared(
             false
         }
         DeclarationStatus::InternalPackage { module } => {
-            sink.push(diagnostics::package_graph::internal_go_package(
-                go_pkg, module, span,
-            ));
+            sink.push(resolve::internal_go_package(go_pkg, module, span));
             false
         }
     }
@@ -154,14 +145,14 @@ fn report_unknown_stdlib(
     sink: &LocalSink,
 ) {
     if let Some(targets) = stdlib::get_go_stdlib_package_targets(go_pkg) {
-        sink.push(diagnostics::package_graph::go_stdlib_unavailable_on_target(
+        sink.push(resolve::go_stdlib_unavailable_on_target(
             go_pkg,
             &target.to_string(),
             &stdlib::format_targets(targets),
             span,
         ));
     } else {
-        sink.push(diagnostics::package_graph::unknown_go_stdlib_package(
+        sink.push(resolve::unknown_go_stdlib_package(
             go_pkg,
             span,
             script.is_some(),
@@ -183,39 +174,33 @@ fn report_undeclared_go_import(
             None => transitive_importer,
         };
         sink.push(match importer {
-            Some(importer) => diagnostics::package_graph::prelude_in_go_api(importer, span),
-            None => diagnostics::package_graph::cannot_import_prelude(span),
+            Some(importer) => resolve::prelude_in_go_api(importer, span),
+            None => resolve::cannot_import_prelude(span),
         });
     } else if let (Some(_), Some(importer)) = (script, transitive_importer) {
-        sink.push(diagnostics::package_graph::script_transitive_go_dependency(
+        sink.push(resolve::script_transitive_go_dependency(
             go_pkg, importer, span,
         ));
     } else if script.is_some() {
-        sink.push(diagnostics::package_graph::script_undeclared_dependency(
+        sink.push(resolve::script_undeclared_dependency(span));
+    } else if let Some(ReplaceImporter::Module(replaced_module)) = replace_importer {
+        sink.push(resolve::undeclared_go_import_via_replace(
+            go_pkg,
+            replaced_module,
             span,
         ));
-    } else if let Some(ReplaceImporter::Module(replaced_module)) = replace_importer {
-        sink.push(
-            diagnostics::package_graph::undeclared_go_import_via_replace(
-                go_pkg,
-                replaced_module,
-                span,
-            ),
-        );
     } else if let Some(ReplaceImporter::Local(local_package)) = replace_importer {
-        sink.push(diagnostics::package_graph::undeclared_go_import_via_local(
+        sink.push(resolve::undeclared_go_import_via_local(
             go_pkg,
             local_package,
             span,
         ));
     } else if let Some(importer) = transitive_importer {
-        sink.push(diagnostics::package_graph::undeclared_transitive_go_import(
+        sink.push(resolve::undeclared_transitive_go_import(
             go_pkg, importer, span,
         ));
     } else {
-        sink.push(diagnostics::package_graph::undeclared_go_import(
-            go_pkg, span,
-        ));
+        sink.push(resolve::undeclared_go_import(go_pkg, span));
     }
 }
 

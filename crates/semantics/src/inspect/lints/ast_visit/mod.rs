@@ -139,7 +139,7 @@ fn run_expression_checks(
         (checks::invisible_in_string::check_expression, &[Literal]),
         (checks::verbose_failure_propagation::check, &[Match, IfLet]),
         (checks::duplicate_arguments::check, &[Call]),
-        (checks::printf_verb_mismatch::check, &[Call]),
+        (checks::printf::check, &[Call]),
         (checks::trim_charset_misuse::check, &[Call]),
         (attributes::check_struct, &[Struct]),
         (checks::ineffective_omitempty::check, &[Struct]),

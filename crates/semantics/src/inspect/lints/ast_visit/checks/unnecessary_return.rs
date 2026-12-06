@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::LocalSink;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Span};
 
@@ -28,8 +29,8 @@ fn check_tail_returns(expression: &Expression, sink: &LocalSink) {
                     value.get_span().byte_offset - span.byte_offset,
                 );
                 sink.push(
-                    diagnostics::lint::unnecessary_return(span)
-                        .with_fix(Fix::new("Drop `return`", Edit::deletion(prefix))),
+                    lint::unnecessary_return(span)
+                        .fix(Fix::new("Drop `return`", Edit::deletion(prefix))),
                 );
             }
         }

@@ -6,7 +6,6 @@ use syntax::ast::Span;
 use syntax::types::ErrorReported;
 
 use crate::LisetteDiagnostic;
-use crate::infer::internal_error;
 
 #[derive(Debug, Default)]
 pub struct LocalSink {
@@ -99,7 +98,7 @@ impl LocalSink {
             if cfg!(debug_assertions) {
                 panic!("internal error: {detail}");
             }
-            diagnostics.push(internal_error(detail, None));
+            diagnostics.push(LisetteDiagnostic::internal_error(detail, None));
         }
         diagnostics
     }
@@ -126,20 +125,14 @@ impl LocalSink {
         }
     }
 
-    pub fn has_code_since(&self, checkpoint: DiagnosticCheckpoint, code: &str) -> bool {
-        self.diagnostics.borrow()[checkpoint.diagnostics..]
-            .iter()
-            .any(|diagnostic| diagnostic.code_str() == Some(code))
-    }
-
-    pub fn drop_code_since(&self, checkpoint: &DiagnosticCheckpoint, code: &str) {
+    pub fn drop_since(
+        &self,
+        checkpoint: &DiagnosticCheckpoint,
+        drops: impl Fn(&LisetteDiagnostic) -> bool,
+    ) {
         let mut diagnostics = self.diagnostics.borrow_mut();
         let since = diagnostics.split_off(checkpoint.diagnostics);
-        diagnostics.extend(
-            since
-                .into_iter()
-                .filter(|diagnostic| diagnostic.code_str() != Some(code)),
-        );
+        diagnostics.extend(since.into_iter().filter(|diagnostic| !drops(diagnostic)));
     }
 
     pub fn has_errors_since(&self, checkpoint: &DiagnosticCheckpoint) -> bool {

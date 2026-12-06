@@ -3,6 +3,7 @@ use crate::inspect::walk::FileVisitState;
 use crate::task::TypeEnv;
 use crate::types::comparability::not_comparable_reason;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{Expression, Pattern, Span};
 
 use super::helpers::{enum_has_multiple_variants, expression_text, replacement_drops_comment};
@@ -63,10 +64,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         scrutinee.get_span().end() - span.byte_offset,
     );
     let replacement = format!("if {subject_text} == {pattern_text}");
-    let mut diagnostic =
-        diagnostics::lint::equatable_if_let(&if_keyword_span, pattern_text, subject_text);
+    let mut diagnostic = lint::equatable_if_let(&if_keyword_span, pattern_text, subject_text);
     if !replacement_drops_comment(state.source(), condition_span, &replacement) {
-        diagnostic = diagnostic.with_fix(Fix::replace_with(condition_span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(condition_span, replacement));
     }
     state.sink.push(diagnostic);
 }

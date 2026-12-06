@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Literal};
 
@@ -41,9 +42,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     if has_duplicate_char(value) {
-        state
-            .sink
-            .push(diagnostics::lint::trim_charset_misuse(span, member));
+        state.sink.push(lint::trim_charset_misuse(span, member));
     }
 }
 

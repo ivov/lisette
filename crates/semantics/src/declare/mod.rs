@@ -1,3 +1,4 @@
+use diagnostics::infer;
 mod attributes;
 mod builtins;
 pub(crate) use builtins::prelude_type;
@@ -250,7 +251,7 @@ impl<'a> Declarer<'a> {
             .get(qualified_name.as_str())
             .is_some_and(|existing| item.kind.conflicts_with(existing));
         if taken && !self.in_typedef_file(&*store) {
-            self.sink.push(diagnostics::infer::duplicate_definition(
+            self.sink.push(infer::duplicate_definition(
                 item.kind.label(),
                 item.name,
                 item.name_span,

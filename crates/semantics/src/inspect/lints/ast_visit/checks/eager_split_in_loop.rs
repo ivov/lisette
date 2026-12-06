@@ -1,6 +1,7 @@
 use super::helpers::{expression_text, replacement_drops_comment};
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 const SEQ_FORMS: [(&str, &str, usize); 3] = [
@@ -65,9 +66,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let original = format!("{namespace_text}.{member}({arg_list})");
     let replacement = format!("{renamed}({arg_list})");
 
-    let mut diagnostic = diagnostics::lint::eager_split_in_loop(span, &original, &replacement);
+    let mut diagnostic = lint::eager_split_in_loop(span, &original, &replacement);
     if !replacement_drops_comment(state.source(), *callee_span, &renamed) {
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*callee_span, renamed));
+        diagnostic = diagnostic.fix(Fix::replace_with(*callee_span, renamed));
     }
     state.sink.push(diagnostic);
 }

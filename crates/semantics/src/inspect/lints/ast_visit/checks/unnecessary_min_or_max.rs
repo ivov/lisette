@@ -1,6 +1,7 @@
 use crate::inspect::comparison::{MinMaxOp, prelude_min_max};
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::Expression;
 use syntax::types::SimpleKind;
 
@@ -45,10 +46,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     let span = expression.get_span();
-    let mut diagnostic = diagnostics::lint::unnecessary_min_or_max(&span, op);
+    let mut diagnostic = lint::unnecessary_min_or_max(&span, op);
     if let Some(text) = expression_text(state.source(), survivor) {
         let replacement = as_tight_operand(text, survivor);
-        diagnostic = diagnostic.with_fix(Fix::replace_with(span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(span, replacement));
     }
     state.sink.push(diagnostic);
 }

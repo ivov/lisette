@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::{Expression, IdentifierResolution, Span};
 use syntax::types::{TypeKind, unqualified_name};
 
@@ -63,8 +64,5 @@ fn check_struct_variant_as_value(
     if !variant.fields.is_struct() {
         return;
     }
-    sink.push(diagnostics::infer::enum_variant_constructor_value(
-        display_name,
-        span,
-    ));
+    sink.push(infer::enum_variant_constructor_value(display_name, span));
 }

@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use rustc_hash::FxHashMap;
 use syntax::ast::{Expression, Pattern, Span};
 
@@ -18,7 +19,7 @@ fn check_pattern(pattern: &Pattern, sink: &LocalSink) {
             if let Some(first_span) = seen.get(name.as_str()) {
                 if !reported.contains(&(*first_span, *span)) {
                     reported.push((*first_span, *span));
-                    sink.push(diagnostics::infer::duplicate_binding_in_pattern(
+                    sink.push(infer::duplicate_binding_in_pattern(
                         name,
                         *first_span,
                         *span,

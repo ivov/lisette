@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::Expression;
 use syntax::program::{ValueUseKey, resolved_callee};
 
@@ -46,8 +47,5 @@ fn check_unit_lambda_result(expression: &Expression, state: &FileVisitState) {
     }
     state
         .sink
-        .push(diagnostics::lint::unit_lambda_into_go_interface_result(
-            span,
-            &return_ty.to_string(),
-        ));
+        .push(lint::unit_go_callback_result(span, &return_ty.to_string()));
 }

@@ -1,7 +1,7 @@
 use super::chains::split_chain_with_catchall_lift;
 use super::{
     BranchTest, MatchSubject, TreePlanner, WalkContext, apply_leaf_terminator, capture_diverge,
-    join_and,
+    english_list,
 };
 use crate::lookup::facts::queries::contains_call;
 use crate::lowering::patterns::tree_planner::guard_renders_inline;
@@ -74,7 +74,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
         let mut labeled = Vec::new();
         let mut default_case = None;
         for case in collected {
-            match join_and(&case.conditions) {
+            match english_list(&case.conditions) {
                 Some(label) => labeled.push((label, case)),
                 None => {
                     default_case = Some(case);

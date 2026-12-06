@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
+use diagnostics::lint;
 use syntax::ast::{Expression, Pattern};
 use syntax::types::{Type, TypeKind};
 
@@ -33,7 +34,7 @@ fn check_slot(pattern: &Pattern, ty: &Type, state: &FileVisitState) {
             }
         }
         Pattern::WildCard { span } if contains_cancel_func(ty, state) => {
-            state.sink.push(diagnostics::lint::lost_cancel(span));
+            state.sink.push(lint::lost_cancel(span));
         }
         Pattern::Identifier { span, .. }
             if contains_cancel_func(ty, state)
@@ -43,7 +44,7 @@ fn check_slot(pattern: &Pattern, ty: &Type, state: &FileVisitState) {
                     .values()
                     .any(|binding| binding.span == *span && !binding.used) =>
         {
-            state.sink.push(diagnostics::lint::lost_cancel(span));
+            state.sink.push(lint::lost_cancel(span));
         }
         _ => {}
     }

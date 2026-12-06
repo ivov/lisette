@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Span};
 
 use super::helpers::{
@@ -25,10 +26,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     let match_keyword_span = Span::new(span.file_id, span.byte_offset, 5);
-    state.sink.push(diagnostics::lint::manual_ok_or(
-        &match_keyword_span,
-        needs_lazy,
-    ));
+    state
+        .sink
+        .push(lint::manual_ok_or(&match_keyword_span, needs_lazy));
 }
 
 fn err_arg<'a>(some_arm: &'a MatchArm, none_arm: &'a MatchArm) -> Option<&'a Expression> {

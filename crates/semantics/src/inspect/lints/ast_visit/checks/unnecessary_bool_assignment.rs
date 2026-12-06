@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 use super::helpers::{bool_literal, expression_text, expressions_equivalent, unparenthesized_text};
@@ -51,13 +52,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     state.sink.push(
-        diagnostics::lint::unnecessary_bool_assignment(
-            span,
-            target_text,
-            condition_text,
-            needs_negation,
-        )
-        .with_fix(Fix::replace_with(*span, replacement)),
+        lint::unnecessary_bool_assignment(span, target_text, condition_text, needs_negation)
+            .fix(Fix::replace_with(*span, replacement)),
     );
 }
 

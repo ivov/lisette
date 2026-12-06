@@ -61,7 +61,7 @@ fn unix_diagnostic_without_code_omits_bracket() {
         byte_offset: 4,
         byte_length: 1,
     };
-    let diagnostic = LisetteDiagnostic::error("Custom message").with_span_label(&span, "here");
+    let diagnostic = LisetteDiagnostic::error("Custom message").label(&span, "here");
 
     let output = format_diagnostic_unix(&diagnostic, source, "src/main.lis");
 
@@ -76,7 +76,7 @@ fn unix_column_is_byte_offset_within_line() {
         byte_offset: 6,
         byte_length: 1,
     };
-    let diagnostic = LisetteDiagnostic::error("Bad token").with_span_label(&span, "here");
+    let diagnostic = LisetteDiagnostic::error("Bad token").label(&span, "here");
 
     let output = format_diagnostic_unix(&diagnostic, source, "src/main.lis");
 
@@ -120,8 +120,8 @@ fn unix_flattens_multi_line_help_onto_one_line() {
         byte_length: 1,
     };
     let diagnostic = LisetteDiagnostic::error("Broken")
-        .with_span_label(&span, "here")
-        .with_help("First line.\n\n  - second\n  - third");
+        .label(&span, "here")
+        .help("First line.\n\n  - second\n  - third");
 
     let output = format_diagnostic_unix(&diagnostic, source, "src/main.lis");
 
@@ -152,9 +152,9 @@ fn unix_marks_a_diagnostic_that_carries_a_fix() {
         byte_length: 1,
     };
     let diagnostic = LisetteDiagnostic::warn("Removable")
-        .with_span_label(&span, "drop this")
-        .with_resolve_code("removable")
-        .with_fix(Fix::new("Remove it", Edit::deletion(span)));
+        .label(&span, "drop this")
+        .resolve_code("removable")
+        .fix(Fix::new("Remove it", Edit::deletion(span)));
 
     let output = format_diagnostic_unix(&diagnostic, source, "src/main.lis");
 
@@ -167,8 +167,8 @@ fn unix_marks_a_diagnostic_that_carries_a_fix() {
 #[test]
 fn unix_locates_a_whole_file_diagnostic_at_its_first_column() {
     let diagnostic = LisetteDiagnostic::error("Test file `tests/thing_test.lis` is misnamed")
-        .with_resolve_code("wrong_test_file_suffix")
-        .with_file_location("tests/thing_test.lis");
+        .resolve_code("wrong_test_file_suffix")
+        .file_location("tests/thing_test.lis");
 
     let output = format_diagnostic_unix(&diagnostic, "", "src/main.lis");
 
@@ -186,7 +186,7 @@ fn unix_reports_only_the_start_of_a_span_that_crosses_lines() {
         byte_offset: 10,
         byte_length: 15,
     };
-    let diagnostic = LisetteDiagnostic::error("Spans lines").with_span_label(&span, "block");
+    let diagnostic = LisetteDiagnostic::error("Spans lines").label(&span, "block");
 
     let output = format_diagnostic_unix(&diagnostic, source, "src/main.lis");
 
@@ -201,7 +201,7 @@ fn unix_renders_a_zero_length_span_at_its_position() {
         byte_offset: 4,
         byte_length: 0,
     };
-    let diagnostic = LisetteDiagnostic::error("Points at a spot").with_span_label(&span, "here");
+    let diagnostic = LisetteDiagnostic::error("Points at a spot").label(&span, "here");
 
     let output = format_diagnostic_unix(&diagnostic, source, "src/main.lis");
 
@@ -217,8 +217,8 @@ fn unix_drops_the_final_period_of_the_help() {
         byte_length: 1,
     };
     let diagnostic = LisetteDiagnostic::error("Invalid or-pattern")
-        .with_span_label(&span, "here")
-        .with_help("Use a single binding. Or-patterns can only be used in `match`, `if let`, and `while let`.");
+        .label(&span, "here")
+        .help("Use a single binding. Or-patterns can only be used in `match`, `if let`, and `while let`.");
 
     let output = format_diagnostic_unix(&diagnostic, source, "src/main.lis");
 
@@ -247,7 +247,7 @@ fn unix_flattens_a_newline_inside_a_filename() {
         byte_offset: 4,
         byte_length: 1,
     };
-    let diagnostic = LisetteDiagnostic::error("Broken").with_span_label(&span, "here");
+    let diagnostic = LisetteDiagnostic::error("Broken").label(&span, "here");
 
     let output = format_diagnostic_unix(&diagnostic, source, "src/inject\nevil.lis");
 
@@ -258,8 +258,8 @@ fn unix_flattens_a_newline_inside_a_filename() {
 #[test]
 fn unix_flattens_a_newline_inside_a_file_location() {
     let diagnostic = LisetteDiagnostic::error("Misnamed file")
-        .with_resolve_code("wrong_test_file_suffix")
-        .with_file_location("tests/inject\nevil.lis");
+        .resolve_code("wrong_test_file_suffix")
+        .file_location("tests/inject\nevil.lis");
 
     let output = format_diagnostic_unix(&diagnostic, "", "src/main.lis");
 

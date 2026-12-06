@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Expression, Literal};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -21,6 +22,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
 
     if let Some(span) = span {
-        state.sink.push(diagnostics::lint::match_on_literal(span));
+        state.sink.push(lint::match_on_literal(span));
     }
 }

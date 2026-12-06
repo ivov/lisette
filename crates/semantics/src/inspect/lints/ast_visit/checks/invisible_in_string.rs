@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Expression, FormatStringPart, Literal, Pattern};
 
 pub(crate) fn check_expression(expression: &Expression, state: &FileVisitState) {
@@ -15,9 +16,9 @@ pub(crate) fn check_expression(expression: &Expression, state: &FileVisitState) 
     };
 
     if let Some((codepoint, name, is_bidi)) = found {
-        state.sink.push(diagnostics::lint::invisible_in_string(
-            span, codepoint, name, is_bidi,
-        ));
+        state
+            .sink
+            .push(lint::invisible_in_string(span, codepoint, name, is_bidi));
     }
 }
 
@@ -31,9 +32,9 @@ pub(crate) fn check_pattern(pattern: &Pattern, state: &FileVisitState) {
         return;
     };
     if let Some((codepoint, name, is_bidi)) = first_invisible(value) {
-        state.sink.push(diagnostics::lint::invisible_in_string(
-            span, codepoint, name, is_bidi,
-        ));
+        state
+            .sink
+            .push(lint::invisible_in_string(span, codepoint, name, is_bidi));
     }
 }
 

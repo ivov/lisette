@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·               ╰── 0 verbs, 1 argument
  6 │ }
    ╰────
-  help: Add a verb, or remove the extra argument. `fmt.Printf` finds no verb for the extra argument, so it will print as `%!(EXTRA ...)` at the end of the output · code: [lint.printf_verb_mismatch]
+  help: Add a verb, or remove the extra argument. `fmt.Printf` finds no verb for the extra argument, so it will print as `%!(EXTRA ...)` at the end of the output · code: [lint.printf]

@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::{Annotation, AttributeArg, Expression, StructFieldDefinition};
 
 pub(crate) fn run(items: &[Expression], sink: &LocalSink) {
@@ -16,7 +17,7 @@ fn check_item(expression: &Expression, sink: &LocalSink) {
                 if let Some(kind) = unserializable_kind(&field.annotation)
                     && !is_json_skipped(field)
                 {
-                    sink.push(diagnostics::infer::json_non_serializable_field(
+                    sink.push(infer::json_non_serializable_field(
                         &field.annotation.get_span(),
                         kind,
                         true,
@@ -32,7 +33,7 @@ fn check_item(expression: &Expression, sink: &LocalSink) {
             for variant in variants {
                 for field in &variant.fields {
                     if let Some(kind) = unserializable_kind(&field.annotation) {
-                        sink.push(diagnostics::infer::json_non_serializable_field(
+                        sink.push(infer::json_non_serializable_field(
                             &field.annotation.get_span(),
                             kind,
                             false,

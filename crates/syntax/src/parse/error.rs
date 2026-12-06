@@ -18,22 +18,22 @@ impl ParseError {
         }
     }
 
-    pub(crate) fn with_span_label(mut self, span: Span, label: impl Into<String>) -> Self {
+    pub(crate) fn label(mut self, span: Span, label: impl Into<String>) -> Self {
         self.labels.push((span, label.into()));
         self
     }
 
-    pub(crate) fn with_help(mut self, help: impl Into<String>) -> Self {
+    pub(crate) fn help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
         self
     }
 
-    pub(crate) fn with_lex_code(mut self, code: &str) -> Self {
+    pub(crate) fn lex_code(mut self, code: &str) -> Self {
         self.code = format!("lex.{}", code);
         self
     }
 
-    pub(crate) fn with_parse_code(mut self, code: &str) -> Self {
+    pub(crate) fn parse_code(mut self, code: &str) -> Self {
         self.code = format!("parse.{}", code);
         self
     }

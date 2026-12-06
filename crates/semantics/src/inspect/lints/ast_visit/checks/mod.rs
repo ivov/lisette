@@ -71,7 +71,7 @@ pub(super) mod nested_fstring;
 pub(super) mod non_negative_comparison;
 pub(super) mod or_fn_call;
 pub(super) mod out_of_domain_value;
-pub(super) mod printf_verb_mismatch;
+pub(super) mod printf;
 pub(super) mod redundant_closure;
 pub(super) mod redundant_closure_call;
 pub(super) mod redundant_comparison;

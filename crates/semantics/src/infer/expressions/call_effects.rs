@@ -1,6 +1,7 @@
 use crate::declare::prelude_type;
 use crate::infer::core::aliasing::{PlaceKey, render_place};
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use syntax::ast::{CallTypeArguments, Expression, IdentifierResolution, StructFields};
 use syntax::program::{
     CallOperation, Definition, DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PREFIX,
@@ -411,12 +412,11 @@ impl InferCtx<'_> {
                 reported_places.push(place);
                 let indices_may_differ =
                     !aliased.iter().any(|other| other.certainly_overlaps(place));
-                self.sink
-                    .push(diagnostics::infer::aliased_writable_argument(
-                        &render_place(argument),
-                        argument.get_span(),
-                        indices_may_differ,
-                    ));
+                self.sink.push(infer::aliased_writable_argument(
+                    &render_place(argument),
+                    argument.get_span(),
+                    indices_may_differ,
+                ));
             }
         }
     }

@@ -571,7 +571,7 @@ fn compile_with_fixes(
 fn apply_result_fixes(result: &CompileResult, summary: &mut FixSummary) {
     let mut by_file: FxHashMap<u32, Vec<&Fix>> = FxHashMap::default();
     for diagnostic in result.diagnostics.iter() {
-        let Some(fix) = diagnostic.fix() else {
+        let Some(fix) = diagnostic.suggested_fix() else {
             continue;
         };
         let Some(file_id) = diagnostic.file_id() else {

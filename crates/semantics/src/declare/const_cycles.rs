@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use ecow::EcoString;
@@ -105,10 +106,7 @@ fn walk_constant<'a>(
                 && let Some(representative_node) = nodes.get(representative)
             {
                 let names: Vec<String> = cycle.iter().map(|name| name.to_string()).collect();
-                let error = sink.report(diagnostics::infer::const_cycle(
-                    &names,
-                    representative_node.span,
-                ));
+                let error = sink.report(infer::const_cycle(&names, representative_node.span));
                 cyclic.extend(cycle.iter().map(|name| (*name, error)));
             }
             return;

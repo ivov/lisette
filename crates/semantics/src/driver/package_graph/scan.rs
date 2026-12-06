@@ -4,6 +4,7 @@ use crate::input::loader::Loader;
 use crate::model::map_above_threshold;
 use crate::model::store::Store;
 use diagnostics::LocalSink;
+use diagnostics::resolve;
 use rustc_hash::FxHashMap;
 use syntax::imports::scan_imports;
 use syntax::program::PackageId;
@@ -36,15 +37,11 @@ pub(super) fn batch_scan_packages(
             if is_external_test {
                 match semantics_loader::external_test_file_rejection(&filename) {
                     Some(semantics_loader::ExternalTestFileRejection::WrongSuffix) => {
-                        sink.push(diagnostics::package_graph::wrong_test_file_suffix(
-                            &content.display_path,
-                        ));
+                        sink.push(resolve::wrong_test_file_suffix(&content.display_path));
                         continue;
                     }
                     Some(semantics_loader::ExternalTestFileRejection::NotATestFile) => {
-                        sink.push(diagnostics::package_graph::non_test_file_under_tests(
-                            &content.display_path,
-                        ));
+                        sink.push(resolve::non_test_file_under_tests(&content.display_path));
                         continue;
                     }
                     None => {}

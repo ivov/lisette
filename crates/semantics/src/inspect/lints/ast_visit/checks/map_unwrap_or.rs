@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 use super::helpers::{is_eager_safe, is_eager_safe_mapper, method_call};
@@ -30,5 +31,5 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state.sink.push(diagnostics::lint::map_unwrap_or(span));
+    state.sink.push(lint::map_unwrap_or(span));
 }

@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::infer;
 use syntax::ast::Expression;
 use syntax::types::SimpleKind;
 
@@ -28,5 +29,5 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
 
     state
         .sink
-        .push(diagnostics::infer::cast_nan_to_int(span, &ty.to_string()));
+        .push(infer::convert_nan_to_int(span, &ty.to_string()));
 }

@@ -11,6 +11,7 @@ use crate::infer::rules::names::uninferable_type_params;
 use crate::model::facts::obligations::{GenericCallObligation, SliceMakeObligation};
 use crate::task::EnvResolve;
 use crate::types::relate;
+use diagnostics::infer;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span, UnaryOperator};
 use syntax::program::{
     AliasKind, DefinitionBody, DotAccessResolution, MethodName, NativeTypeKind, PRELUDE_PREFIX,
@@ -92,7 +93,7 @@ impl InferCtx<'_> {
             .get_var_name()
             .filter(|_| is_constructor)
             .and_then(|name| self.local_enum_variant_with_arity(&name, args.len()));
-        self.sink.push(diagnostics::infer::arity_mismatch(
+        self.sink.push(infer::arg_count_mismatch(
             &expected,
             &actual,
             &type_param_names,
@@ -169,8 +170,8 @@ impl InferCtx<'_> {
 
                 return self.infer_array_from_call(call, expected_ty);
             }
-            "Map.make" => diagnostics::infer::map_no_make_constructor(span),
-            _ => diagnostics::infer::channel_no_make_constructor(span),
+            "Map.make" => infer::map_no_make_constructor(span),
+            _ => infer::channel_no_make_constructor(span),
         };
 
         let call = MissingConstructorCall {
@@ -519,8 +520,7 @@ impl InferCtx<'_> {
         if site.type_args.is_empty()
             && self.has_unsolved_uninferable_param(site, declared_callee_ty)
         {
-            self.sink
-                .push(diagnostics::infer::cannot_infer_type_argument(span));
+            self.sink.push(infer::missing_type_argument(span));
         }
     }
 
@@ -679,7 +679,7 @@ impl InferCtx<'_> {
                         .and_then(|params| params.first().cloned())
                         .is_some_and(|element| element.resolve_in(&self.env).is_writable());
                     if !element_writable && !actual.is_error() {
-                        self.sink.push(diagnostics::infer::spread_needs_writable(
+                        self.sink.push(infer::spread_needs_writable(
                             &param_ty.to_string(),
                             &actual.to_string(),
                             inferred.get_span(),
@@ -693,8 +693,7 @@ impl InferCtx<'_> {
                     self.sink
                         .delay_error("a spread on an unresolved callee has no diagnostic")
                 } else {
-                    self.sink
-                        .report(diagnostics::infer::spread_on_non_variadic(span))
+                    self.sink.report(infer::spread_on_non_variadic(span))
                 };
 
                 self.with_value_context(|s| {
@@ -814,10 +813,8 @@ impl InferCtx<'_> {
             _ => None,
         };
 
-        self.sink.push(diagnostics::infer::range_to_for_variadic(
-            arg.get_span(),
-            var_name,
-        ));
+        self.sink
+            .push(infer::range_to_for_variadic(arg.get_span(), var_name));
     }
 }
 

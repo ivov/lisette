@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·                       ╰── not constant
  8 │ }
    ╰────
-  help: Write `fmt.Printf("%s", f"{COUNT}: done\n")` to print `f"{COUNT}: done\n"` as plain text. `fmt.Printf` reads a `%` in `f"{COUNT}: done\n"` as a verb · code: [lint.printf_verb_mismatch]
+  help: Write `fmt.Printf("%s", f"{COUNT}: done\n")` to print `f"{COUNT}: done\n"` as plain text. `fmt.Printf` reads a `%` in `f"{COUNT}: done\n"` as a verb · code: [lint.printf]

@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression, UnaryOperator};
 
 use super::helpers::expression_text;
@@ -31,14 +32,14 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    let mut diagnostic = diagnostics::lint::negated_equality(span, is_equal);
+    let mut diagnostic = lint::negated_equality(span, is_equal);
 
     if let (Some(lhs), Some(rhs)) = (
         expression_text(state.source(), left),
         expression_text(state.source(), right),
     ) {
         let replacement = format!("{lhs} {flipped} {rhs}");
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
     }
 
     state.sink.push(diagnostic);

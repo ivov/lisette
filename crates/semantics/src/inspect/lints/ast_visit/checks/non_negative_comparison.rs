@@ -1,4 +1,5 @@
 use crate::model::facts::Selections;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::program::CallOperation;
 
@@ -38,10 +39,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    state.sink.push(diagnostics::lint::non_negative_comparison(
-        span,
-        always_true,
-    ));
+    state
+        .sink
+        .push(lint::non_negative_comparison(span, always_true));
 }
 
 fn is_native_length_call(expression: &Expression, selections: &Selections) -> bool {

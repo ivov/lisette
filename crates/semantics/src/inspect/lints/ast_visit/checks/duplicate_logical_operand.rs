@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{expression_text, expressions_equivalent, is_repeatable};
@@ -33,8 +34,5 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     state
         .sink
-        .push(diagnostics::lint::duplicate_logical_operand(
-            span,
-            operand_text,
-        ));
+        .push(lint::duplicate_logical_operand(span, operand_text));
 }

@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 use syntax::types::TypeKind;
 
@@ -30,7 +31,7 @@ fn check_interpolation(interpolated: &Expression, store: &Store, sink: &LocalSin
     let Some(definition) = store.get_definition(id.as_str()) else {
         return;
     };
-    sink.push(diagnostics::infer::interpolation_without_stringer(
+    sink.push(infer::interpolation_without_stringer(
         id.last_segment(),
         interpolated.get_span(),
         definition.is_pointer_backed_newtype(),

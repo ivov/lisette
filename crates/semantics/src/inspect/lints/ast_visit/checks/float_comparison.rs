@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression, Literal, UnaryOperator};
 use syntax::program::resolved_definition_name;
 
@@ -40,9 +41,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state
-        .sink
-        .push(diagnostics::lint::float_comparison(span, is_equal));
+    state.sink.push(lint::float_comparison(span, is_equal));
 }
 
 fn is_exact_operand(expression: &Expression) -> bool {

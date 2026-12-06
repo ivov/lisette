@@ -3,6 +3,7 @@ use crate::infer::expressions::struct_call::LiteralFields;
 use crate::task::EnvResolve;
 use crate::types::zero;
 use crate::types::zero::{MapZero, NoZero, NoZeroReason};
+use diagnostics::infer;
 use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{Span, StructFieldAssignment};
@@ -43,7 +44,7 @@ impl InferCtx<'_> {
                         let available: Vec<String> =
                             ctx.all_fields.clone().map(|(n, _)| n.to_string()).collect();
                         unknown_fields.push(field.name.clone());
-                        self.sink.push(diagnostics::infer::member_not_found(
+                        self.sink.push(infer::member_not_found(
                             ctx.target_ty,
                             &field.name,
                             ctx.span,
@@ -78,14 +79,14 @@ impl InferCtx<'_> {
                 let suggested: Vec<String> = unknown_fields
                     .iter()
                     .filter_map(|unknown| {
-                        diagnostics::infer::find_similar_name(unknown, &all_field_names)
+                        diagnostics::text::find_similar_name(unknown, &all_field_names)
                     })
                     .collect();
                 missing.retain(|field| !suggested.contains(field));
             }
             if !missing.is_empty() {
                 missing.sort();
-                self.sink.push(diagnostics::infer::struct_missing_fields(
+                self.sink.push(infer::missing_struct_fields(
                     ctx.owner_name,
                     &missing,
                     ctx.span,
@@ -119,26 +120,22 @@ impl InferCtx<'_> {
                     struct_name,
                     field,
                     owning_package,
-                } => diagnostics::infer::FieldNoZeroCause::PrivateField {
+                } => infer::FieldNoZeroCause::PrivateField {
                     struct_name,
                     field,
                     owning_package,
                 },
                 NoZeroReason::HiddenGoState { go_type } => {
-                    diagnostics::infer::FieldNoZeroCause::HiddenGoState { go_type }
+                    infer::FieldNoZeroCause::HiddenGoState { go_type }
                 }
-                NoZeroReason::EnumWithoutDefault => {
-                    diagnostics::infer::FieldNoZeroCause::EnumWithoutDefault
-                }
+                NoZeroReason::EnumWithoutDefault => infer::FieldNoZeroCause::EnumWithoutDefault,
                 NoZeroReason::TypeParameterNotZeroable => {
-                    diagnostics::infer::FieldNoZeroCause::TypeParameterNotZeroable
+                    infer::FieldNoZeroCause::TypeParameterNotZeroable
                 }
-                NoZeroReason::NoZeroForType | NoZeroReason::NilMap => {
-                    diagnostics::infer::FieldNoZeroCause::Type
-                }
+                NoZeroReason::NoZeroForType | NoZeroReason::NilMap => infer::FieldNoZeroCause::Type,
             };
 
-            self.sink.push(diagnostics::infer::field_no_zero(
+            self.sink.push(infer::field_no_zero(
                 owner_name,
                 name,
                 &no_zero.leaf_ty,

@@ -1,5 +1,6 @@
 use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, Pattern, Span};
 
@@ -112,11 +113,11 @@ pub(crate) fn check(expression: &Expression, state: &mut FileVisitState) {
         inner.span.byte_offset,
         inner.keyword_len,
     );
-    let mut diagnostic = diagnostics::lint::collapsible_match(&inner_keyword_span);
+    let mut diagnostic = lint::collapsible_match(&inner_keyword_span);
     if matches!(expression, Expression::Match { .. })
         && let Some(fix) = merge_fix(state.source(), &outer, &inner)
     {
-        diagnostic = diagnostic.with_fix(fix);
+        diagnostic = diagnostic.fix(fix);
     }
     state.sink.push(diagnostic);
 }

@@ -1,4 +1,5 @@
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use syntax::ast::{Expression, FormatStringPart, Literal, Span};
 use syntax::lex::interpolation_holes;
 use syntax::types::{CompoundKind, SimpleKind, Type, TypeKind};
@@ -85,12 +86,11 @@ impl InferCtx<'_> {
         let resolved = expected_ty.resolve_in(&self.env);
         let element_expected_ty = if let TypeKind::Array { length, element } = resolved.kind() {
             if elements.len() as u64 != *length {
-                self.sink
-                    .push(diagnostics::infer::array_literal_length_mismatch(
-                        *length,
-                        elements.len(),
-                        span,
-                    ));
+                self.sink.push(infer::array_literal_length_mismatch(
+                    *length,
+                    elements.len(),
+                    span,
+                ));
             }
             element.as_ref().clone()
         } else if resolved.is_slice() {

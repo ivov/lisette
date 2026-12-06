@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·                      ╰── `complex64` argument for `%d`
  6 │ }
    ╰────
-  help: Use `%f`, or convert the argument. `fmt.Printf` formats `%d`, which needs an integer, but the argument has type `complex64` · code: [lint.printf_verb_mismatch]
+  help: Use `%f`, or convert the argument. `fmt.Printf` formats `%d`, which needs an integer, but the argument has type `complex64` · code: [lint.printf]

@@ -1,5 +1,6 @@
 use super::helpers::expression_text;
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 const CASE_FUNCTIONS: &[&str] = &["ToLower", "ToUpper"];
@@ -40,7 +41,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    state.sink.push(diagnostics::lint::manual_equal_fold(
+    state.sink.push(lint::manual_equal_fold(
         span,
         negated,
         namespace_text,

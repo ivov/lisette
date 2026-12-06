@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use rustc_hash::FxHashSet;
 use std::slice;
 use syntax::ast::{BindingId, Expression, IdentifierResolution, Literal, Span, UnaryOperator};
@@ -36,9 +37,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let mut add_in_task_spans: FxHashSet<Span> = FxHashSet::default();
     for (binding, span) in adds_in_task {
         if waited.contains(&binding) && !added_outside_task.contains(&binding) {
-            state
-                .sink
-                .push(diagnostics::lint::waitgroup_add_in_task(&span));
+            state.sink.push(lint::waitgroup_add_in_task(&span));
             add_in_task_spans.insert(span);
         }
     }
@@ -118,9 +117,7 @@ fn check_manual_waitgroup_go(
                 };
                 if !add_in_task_spans.contains(&span) && task_only_signals_done(task_body, binding)
                 {
-                    state
-                        .sink
-                        .push(diagnostics::lint::manual_waitgroup_go(&span));
+                    state.sink.push(lint::manual_waitgroup_go(&span));
                 }
             }
         }

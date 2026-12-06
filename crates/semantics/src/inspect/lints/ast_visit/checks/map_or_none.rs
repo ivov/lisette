@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use crate::types::relate::identical;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 use super::helpers::{is_bare_identifier, method_call, unary_lambda, wrapped_single_arg};
@@ -23,9 +24,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             .get_function_ret()
             .is_some_and(|returned| returned.is_option())
         {
-            state
-                .sink
-                .push(diagnostics::lint::map_or_none(span, "and_then"));
+            state.sink.push(lint::map_or_none(span, "and_then"));
         }
     } else if receiver_ty.is_result() && returns_some(mapper) {
         let result_ty = &expression.get_type();
@@ -38,7 +37,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         if let (Some(ok_ty), Some(result_inner_ty)) = (ok_ty, result_inner_ty)
             && identical(state.store, ok_ty, result_inner_ty)
         {
-            state.sink.push(diagnostics::lint::map_or_none(span, "ok"));
+            state.sink.push(lint::map_or_none(span, "ok"));
         }
     }
 }

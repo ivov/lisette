@@ -1,5 +1,6 @@
 use crate::declare::types::canonical_type;
 use crate::declare::*;
+use diagnostics::resolve;
 use syntax::program::{PRELUDE_PACKAGE_ID, ValueKind};
 use syntax::types::SELF_TYPE_NAME;
 
@@ -191,7 +192,7 @@ impl Declarer<'_> {
 
             if name == SELF_TYPE_NAME {
                 self.sink
-                    .push(diagnostics::infer::self_type_is_reserved(kind, *name_span));
+                    .push(resolve::self_type_is_reserved(kind, *name_span));
             }
         }
     }

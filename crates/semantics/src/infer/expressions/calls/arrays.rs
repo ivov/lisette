@@ -2,6 +2,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::call_effects::CallKind;
 use crate::task::EnvResolve;
 use crate::types::zero::MapZero;
+use diagnostics::infer;
 use syntax::ast::{
     Annotation, CallTypeArguments, Expression, IdentifierResolution, Literal, Span, UnaryOperator,
 };
@@ -68,10 +69,8 @@ impl InferCtx<'_> {
         if let Some((what, arg)) = sized
             && is_negative_integer_literal(arg)
         {
-            self.sink.push(diagnostics::infer::negative_size_literal(
-                what,
-                arg.get_span(),
-            ));
+            self.sink
+                .push(infer::negative_size_literal(what, arg.get_span()));
         }
     }
 
@@ -90,8 +89,7 @@ impl InferCtx<'_> {
             match peeled.kind() {
                 TypeKind::Array { length, element } => Some((element.as_ref().clone(), *length)),
                 _ => {
-                    self.sink
-                        .push(diagnostics::infer::array_new_cannot_infer_size(span));
+                    self.sink.push(infer::array_new_cannot_infer_size(span));
                     None
                 }
             }
@@ -102,16 +100,13 @@ impl InferCtx<'_> {
                 .map(|length| (elem, length))
         } else {
             self.sink
-                .push(diagnostics::infer::array_type_arity(type_args.len(), span));
+                .push(infer::array_type_arity(type_args.len(), span));
             None
         };
 
         if !args.is_empty() {
             self.sink
-                .push(diagnostics::infer::array_new_takes_no_arguments(
-                    args.len(),
-                    span,
-                ));
+                .push(infer::array_new_takes_no_arguments(args.len(), span));
         }
         let new_args: Vec<Expression> = args
             .into_iter()
@@ -130,7 +125,7 @@ impl InferCtx<'_> {
                 .into();
                 let from_package = self.cursor.package_id().to_string();
                 if let Err(no_zero) = self.has_zero(&array_ty, &from_package, MapZero::Built) {
-                    self.sink.push(diagnostics::infer::array_new_no_zero(
+                    self.sink.push(infer::array_new_no_zero(
                         &no_zero.leaf_ty.stringify(),
                         no_zero.leaf_ty.is_type_parameter(),
                         span,
@@ -196,14 +191,11 @@ impl InferCtx<'_> {
         let store = self.store;
 
         let resolved = if type_args.is_empty() {
-            match self.expected_option_array_element_and_length(expected_ty) {
-                Some(shape) => Some(shape),
-                None => {
-                    self.sink
-                        .push(diagnostics::infer::array_from_cannot_infer_size(span));
-                    None
-                }
+            let shape = self.expected_option_array_element_and_length(expected_ty);
+            if shape.is_none() {
+                self.sink.push(infer::array_from_cannot_infer_size(span));
             }
+            shape
         } else if type_args.len() == 2 {
             let elem = self.declarer().convert_to_type(store, &type_args[0], &span);
             self.declarer()
@@ -211,21 +203,18 @@ impl InferCtx<'_> {
                 .map(|length| (elem, length))
         } else {
             self.sink
-                .push(diagnostics::infer::array_type_arity(type_args.len(), span));
+                .push(infer::array_type_arity(type_args.len(), span));
             None
         };
 
         if let Some(spread_expr) = spread {
-            let reported = self.sink.report(diagnostics::infer::spread_on_non_variadic(
-                spread_expr.get_span(),
-            ));
+            let reported = self
+                .sink
+                .report(infer::spread_on_non_variadic(spread_expr.get_span()));
             self.with_value_context(|s| s.infer_expression(*spread_expr, &Type::error(reported)));
         } else if args.len() != 1 {
             self.sink
-                .push(diagnostics::infer::array_from_takes_one_argument(
-                    args.len(),
-                    span,
-                ));
+                .push(infer::array_from_takes_one_argument(args.len(), span));
         }
 
         let element_ty = resolved.as_ref().map(|(elem, _)| elem.clone());

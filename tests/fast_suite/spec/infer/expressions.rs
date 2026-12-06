@@ -1638,7 +1638,7 @@ fn immutable_destructured_binding_gets_no_fix() {
         result
             .errors
             .iter()
-            .all(|diagnostic| diagnostic.fix().is_none()),
+            .all(|diagnostic| diagnostic.suggested_fix().is_none()),
         "`mut` is not spellable in a pattern, so no fix may be offered"
     );
 }
@@ -2148,7 +2148,7 @@ fn float_modulo_rejected() {
     }
         "#,
     )
-    .assert_infer_code("float_modulo");
+    .assert_infer_code("unsupported_modulo");
 }
 
 #[test]
@@ -3398,7 +3398,7 @@ fn remainder_on_named_float_is_rejected() {
     }
         "#,
     )
-    .assert_infer_code("float_modulo");
+    .assert_infer_code("unsupported_modulo");
 }
 
 #[test]
@@ -3411,7 +3411,7 @@ fn remainder_on_complex_is_rejected() {
     }
         "#,
     )
-    .assert_infer_code("float_modulo");
+    .assert_infer_code("unsupported_modulo");
 }
 
 #[test]

@@ -1,4 +1,5 @@
 use crate::inspect::walk::{FileVisitState, FunctionRole};
+use diagnostics::lint;
 use std::iter;
 use syntax::ast::{BinaryOperator, Expression, LetMode, MatchArm, Span};
 use syntax::program::resolved_callee;
@@ -20,9 +21,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState, role: Funct
     };
 
     if let Flow::SelfCall(span) = scan(body, own_name.as_str()) {
-        state
-            .sink
-            .push(diagnostics::lint::unconditional_recursion(&span, name));
+        state.sink.push(lint::unconditional_recursion(&span, name));
     }
 }
 

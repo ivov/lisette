@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use syntax::ast::{
     BindingId, BindingKind, ConstructorPatternResolution, Expression, Pattern, RestPattern,
     SequencePatternResolution, Span,
@@ -55,12 +56,11 @@ impl InferCtx<'_> {
         if !narrowed.has_variables() || self.sink.has_errors_since(&checkpoint) {
             return inferred;
         }
-        self.sink
-            .push(diagnostics::pattern::interface_pattern_type_not_fixed(
-                span,
-                &interface.to_string(),
-                &narrowed.to_string(),
-            ));
+        self.sink.push(infer::interface_pattern_type_not_fixed(
+            span,
+            &interface.to_string(),
+            &narrowed.to_string(),
+        ));
         self.reject_pattern(span)
     }
 
@@ -120,7 +120,7 @@ impl InferCtx<'_> {
                 let element_types: Vec<Type> = match peeled.kind() {
                     TypeKind::Tuple(types) if types.len() == elements.len() => types.clone(),
                     TypeKind::Tuple(types) => {
-                        let reported = self.sink.report(diagnostics::infer::tuple_arity_mismatch(
+                        let reported = self.sink.report(infer::tuple_element_count_mismatch(
                             elements.len(),
                             types.len(),
                             span,
@@ -186,21 +186,18 @@ impl InferCtx<'_> {
                 ..
             } => {
                 if name.chars().next().is_some_and(|c| c.is_uppercase()) {
-                    self.sink
-                        .push(diagnostics::infer::uppercase_binding(name_span, &name));
+                    self.sink.push(infer::uppercase_binding(name_span, &name));
                 }
                 match pattern.as_ref() {
                     Pattern::Identifier { identifier, .. } => {
-                        self.sink.push(diagnostics::infer::redundant_as_identifier(
-                            identifier, &name, span,
-                        ));
+                        self.sink
+                            .push(infer::redundant_as_identifier(identifier, &name, span));
                     }
                     Pattern::WildCard { .. } => {
-                        self.sink
-                            .push(diagnostics::infer::redundant_as_wildcard(&name, span));
+                        self.sink.push(infer::redundant_as_wildcard(&name, span));
                     }
                     Pattern::Literal { literal, .. } => {
-                        self.sink.push(diagnostics::infer::redundant_as_literal(
+                        self.sink.push(infer::redundant_as_literal(
                             &literal.diagnostic_text(),
                             &name,
                             span,
@@ -399,9 +396,9 @@ impl InferCtx<'_> {
                 return None;
             }
             self.sink.push(if kind.is_match_arm() {
-                diagnostics::infer::const_pattern_not_eligible(identifier, span)
+                infer::const_pattern_not_eligible(identifier, span)
             } else {
-                diagnostics::infer::const_pattern_outside_match_arm(identifier, span)
+                infer::const_pattern_outside_match_arm(identifier, span)
             });
             return Some(self.reject_pattern(span));
         }
@@ -409,9 +406,7 @@ impl InferCtx<'_> {
         let outside_match_arm = !kind.is_match_arm();
         if outside_match_arm {
             self.sink
-                .push(diagnostics::infer::const_pattern_outside_match_arm(
-                    identifier, span,
-                ));
+                .push(infer::const_pattern_outside_match_arm(identifier, span));
             if !kind.is_pattern_position() {
                 return Some(self.reject_pattern(span));
             }

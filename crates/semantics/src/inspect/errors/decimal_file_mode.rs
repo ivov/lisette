@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::infer;
 use syntax::ast::{Expression, Literal};
 
 const FILE_MODE_ID: &str = "go:io/fs.FileMode";
@@ -14,8 +15,6 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
         && *value > PERM_MASK
         && ty.get_qualified_id() == Some(FILE_MODE_ID)
     {
-        state
-            .sink
-            .push(diagnostics::infer::decimal_file_mode(span, *value));
+        state.sink.push(infer::decimal_file_mode(span, *value));
     }
 }

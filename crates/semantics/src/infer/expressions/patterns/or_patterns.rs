@@ -2,6 +2,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::patterns::clear_bindings;
 use crate::model::facts::BindingOrigin;
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{BindingKind, Pattern, Span, collect_pattern_bindings, expand_or_patterns};
 use syntax::types::Type;
@@ -149,12 +150,11 @@ impl InferCtx<'_> {
             &missing_in_first,
         );
 
-        self.sink
-            .push(diagnostics::infer::or_pattern_binding_mismatch(
-                error_span.unwrap_or(span),
-                &missing_in_alt,
-                &missing_in_first,
-            ));
+        self.sink.push(infer::or_pattern_binding_mismatch(
+            error_span.unwrap_or(span),
+            &missing_in_alt,
+            &missing_in_first,
+        ));
         self.facts.add_pattern_error_span(span);
         alt_bindings
             .iter()
@@ -185,7 +185,7 @@ impl InferCtx<'_> {
                 let first_resolved = first_ty.resolve_in(&self.env);
                 let alt_resolved = alt_ty.body.resolve_in(&self.env);
                 if first_resolved != alt_resolved {
-                    self.sink.push(diagnostics::infer::or_pattern_type_mismatch(
+                    self.sink.push(infer::or_pattern_type_mismatch(
                         *alt_span,
                         &first_resolved.to_string(),
                         &alt_resolved.to_string(),

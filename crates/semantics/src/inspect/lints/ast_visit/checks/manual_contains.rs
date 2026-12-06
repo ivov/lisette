@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{
@@ -52,7 +53,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let mut diagnostic = diagnostics::lint::manual_contains(span);
+    let mut diagnostic = lint::manual_contains(span);
     if !lambda_is_annotated(closure)
         && reads_as_method_call(receiver, args)
         && let (Some(receiver_text), Some(value_text)) = (
@@ -64,7 +65,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             "{}.contains({value_text})",
             as_tight_operand(receiver_text, receiver)
         );
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

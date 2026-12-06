@@ -16,7 +16,10 @@ macro_rules! declare_lints {
             }
 
             pub fn from_name(name: &str) -> Option<Lint> {
-                Self::ALL.iter().copied().find(|lint| lint.name() == name)
+                match name {
+                    $(stringify!($name) => Some(Lint::$name),)*
+                    _ => None,
+                }
             }
         }
     };
@@ -116,7 +119,7 @@ declare_lints! {
     non_snake_case_variable,
     or_fn_call,
     out_of_domain_value,
-    printf_verb_mismatch,
+    printf,
     redundant_closure,
     redundant_closure_call,
     redundant_comparison,

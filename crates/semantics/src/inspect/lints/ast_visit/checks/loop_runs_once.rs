@@ -1,5 +1,6 @@
 use super::helpers::{LoopJumps, reaches_loop_jump};
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{Expression, Span};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -14,9 +15,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     if always_exits(body) && !reaches_loop_jump(body, LoopJumps::Continue) {
         let keyword_span = Span::new(span.file_id, span.byte_offset, keyword_len);
-        state
-            .sink
-            .push(diagnostics::lint::loop_runs_once(&keyword_span));
+        state.sink.push(lint::loop_runs_once(&keyword_span));
     }
 }
 

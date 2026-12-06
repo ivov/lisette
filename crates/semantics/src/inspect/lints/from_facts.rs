@@ -1,3 +1,4 @@
+use diagnostics::lint;
 use rustc_hash::FxHashSet;
 
 use crate::inspect::lints::span_edit::span_text;
@@ -66,10 +67,10 @@ fn collect_redundant_pipeline_placeholders(
         .redundant_pipeline_placeholders()
         .iter()
         .map(|placeholder| {
-            let diagnostic = diagnostics::lint::redundant_pipeline_placeholder(placeholder);
+            let diagnostic = lint::redundant_pipeline_placeholder(placeholder);
             match placeholder_removal(store, *placeholder) {
                 Some(removal) => {
-                    diagnostic.with_fix(Fix::new("Remove the `_`", Edit::deletion(removal)))
+                    diagnostic.fix(Fix::new("Remove the `_`", Edit::deletion(removal)))
                 }
                 None => diagnostic,
             }
@@ -87,12 +88,12 @@ fn collect_parenthesized_conditions(
         .parenthesized_conditions()
         .iter()
         .map(|fact| {
-            let diagnostic = diagnostics::lint::unnecessary_parens(&fact.span, fact.keyword);
+            let diagnostic = lint::excess_parens_on_condition(&fact.span, fact.keyword);
             let inner = store
                 .get_file(fact.inner.file_id)
                 .and_then(|file| span_text(&file.source, fact.inner));
             match inner {
-                Some(inner) => diagnostic.with_fix(Fix::new(
+                Some(inner) => diagnostic.fix(Fix::new(
                     "Remove redundant parentheses",
                     Edit::replacement(fact.span, inner.to_string()),
                 )),
@@ -129,7 +130,7 @@ fn collect_unprefixed_fstrings(
     let produced: Vec<LisetteDiagnostic> = facts
         .unprefixed_fstrings()
         .iter()
-        .map(|fact| diagnostics::lint::unprefixed_fstring(&fact.span, &fact.first_hole_name))
+        .map(|fact| lint::unprefixed_fstring(&fact.span, &fact.first_hole_name))
         .collect();
     push_suppressible(store, produced, out);
 }
@@ -179,16 +180,13 @@ fn collect_binding_lints(
 
         if !binding.used {
             if !is_underscore_named && binding.kind.is_param() && binding.name != "self" {
-                out.push(diagnostics::lint::unused_parameter(
-                    &binding.span,
-                    &binding.name,
-                ));
+                out.push(lint::unused_param(&binding.span, &binding.name));
             } else if !written_but_not_read
                 && !is_underscore_named
                 && !binding.kind.is_param()
                 && (!binding.kind.is_pattern_position() || binding.origin.is_as_alias())
             {
-                out.push(diagnostics::lint::unused_variable(
+                out.push(lint::unused_variable(
                     &binding.span,
                     &binding.name,
                     binding.origin.is_struct_field(),
@@ -200,19 +198,15 @@ fn collect_binding_lints(
             && binding.mutation.is_none()
             && !within_any(erroring_functions, binding.span)
         {
-            let mut diagnostic = diagnostics::lint::unused_mut(&binding.span);
+            let mut diagnostic = lint::unnecessary_mut(&binding.span);
             if let Some(deletion) = mut_keyword_deletion(store, binding.span) {
-                diagnostic =
-                    diagnostic.with_fix(Fix::new("Remove `mut`", Edit::deletion(deletion)));
+                diagnostic = diagnostic.fix(Fix::new("Remove `mut`", Edit::deletion(deletion)));
             }
             out.push(diagnostic);
         }
 
         if written_but_not_read {
-            out.push(diagnostics::lint::written_but_not_read(
-                &binding.span,
-                &binding.name,
-            ));
+            out.push(lint::assigned_but_never_read(&binding.span, &binding.name));
         }
     }
 }
@@ -223,7 +217,7 @@ fn collect_shadowed_captures(store: &Store, facts: &FrozenFacts, out: &mut Vec<L
         .values()
         .filter_map(|binding| {
             let outer = binding.shadows?;
-            Some(diagnostics::lint::shadowed_capture(
+            Some(lint::shadowed_capture(
                 &binding.span,
                 &outer,
                 &binding.name,
@@ -259,26 +253,24 @@ fn push_suppressible(
 
 fn collect_dead_code(facts: &FrozenFacts, out: &mut Vec<LisetteDiagnostic>) {
     for dc in facts.dead_code() {
-        out.push(diagnostics::lint::dead_code(&dc.span, dc.cause));
+        out.push(lint::dead_code(&dc.span, dc.cause));
     }
 }
 
 fn collect_overused_references(facts: &FrozenFacts, out: &mut Vec<LisetteDiagnostic>) {
     for fact in facts.overused_references() {
         out.push(
-            diagnostics::lint::unnecessary_reference(&fact.span, fact.name.as_deref()).with_fix(
-                Fix::new(
-                    "Remove the redundant `&`",
-                    Edit::deletion(Span::new(fact.span.file_id, fact.span.byte_offset, 1)),
-                ),
-            ),
+            lint::unnecessary_reference(&fact.span, fact.name.as_deref()).fix(Fix::new(
+                "Remove the redundant `&`",
+                Edit::deletion(Span::new(fact.span.file_id, fact.span.byte_offset, 1)),
+            )),
         );
     }
 }
 
 fn collect_always_failing_try_blocks(facts: &FrozenFacts, out: &mut Vec<LisetteDiagnostic>) {
     for span in facts.always_failing_try_blocks() {
-        out.push(diagnostics::lint::ineffective_try_block(span));
+        out.push(lint::try_block_no_success_path(span));
     }
 }
 
@@ -288,14 +280,14 @@ fn collect_expression_only_fstrings(
     out: &mut Vec<LisetteDiagnostic>,
 ) {
     for fact in facts.expression_only_fstrings() {
-        let mut diagnostic = diagnostics::lint::expression_only_fstring(&fact.span);
+        let mut diagnostic = lint::expression_only_fstring(&fact.span);
         if let Some(inner) = fstring_inner(store, fact.span) {
             let replacement = if fact.needs_parens {
                 format!("({inner})")
             } else {
                 inner.to_string()
             };
-            diagnostic = diagnostic.with_fix(Fix::replace_with(fact.span, replacement));
+            diagnostic = diagnostic.fix(Fix::replace_with(fact.span, replacement));
         }
         out.push(diagnostic);
     }

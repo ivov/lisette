@@ -1,6 +1,7 @@
 use super::helpers::expression_text;
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 use syntax::types::{SimpleKind, is_rune};
 
@@ -28,8 +29,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             continue;
         };
         state.sink.push(
-            diagnostics::lint::redundant_fstring_conversion(&value.get_span(), method, arg_text)
-                .with_fix(Fix::replace_with(value.get_span(), arg_text)),
+            lint::redundant_fstring_conversion(&value.get_span(), method, arg_text)
+                .fix(Fix::replace_with(value.get_span(), arg_text)),
         );
     }
 }

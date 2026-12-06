@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use ecow::EcoString;
 use syntax::ast::{Annotation, Expression, Generic, ParentInterface, Span};
 use syntax::program::Definition;
@@ -154,9 +155,7 @@ impl InferCtx<'_> {
         if self.store.is_interface(&core) {
             return;
         }
-        self.sink.push(diagnostics::embed::non_interface_parent(
-            &parent_ty.to_string(),
-            span,
-        ));
+        self.sink
+            .push(infer::embed_non_interface(&parent_ty.to_string(), span));
     }
 }

@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
+use diagnostics::lint;
 use syntax::ast::Expression;
 use syntax::program::CallOperation;
 
@@ -62,11 +63,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state.sink.push(diagnostics::lint::or_fn_call(
-        &eager_argument.get_span(),
-        eager,
-        lazy,
-    ));
+    state
+        .sink
+        .push(lint::or_fn_call(&eager_argument.get_span(), eager, lazy));
 }
 
 fn contains_non_constructor_call(argument: &Expression, selections: &Selections) -> bool {

@@ -3,6 +3,7 @@ use crate::infer::core::unify::BoundSite;
 use crate::infer::expressions::calls::single_argument_name;
 use crate::infer::rules::callee;
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use ecow::EcoString;
 use std::sync::Arc;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span};
@@ -113,10 +114,8 @@ impl InferCtx<'_> {
         let store = self.store;
         if !scheme.is_generic() {
             if !type_args.is_empty() && !scheme.body.resolve_in(&self.env).is_error() {
-                self.sink.push(diagnostics::infer::type_args_on_non_generic(
-                    type_args.len(),
-                    *span,
-                ));
+                self.sink
+                    .push(infer::type_arg_on_non_generic(type_args.len(), *span));
             }
             return (scheme.body.resolve_in(&self.env), CallTypeArguments::none());
         }
@@ -173,14 +172,12 @@ impl InferCtx<'_> {
             .collect::<Vec<_>>();
         if !is_full_arity && !is_method_only_arity {
             let vars_as_str: Vec<String> = vars.iter().map(|s| s.to_string()).collect();
-            let reported = self
-                .sink
-                .report(diagnostics::infer::generics_arity_mismatch(
-                    &vars_as_str,
-                    type_args,
-                    &resolved_types,
-                    *span,
-                ));
+            let reported = self.sink.report(infer::type_arg_count_mismatch(
+                &vars_as_str,
+                type_args,
+                &resolved_types,
+                *span,
+            ));
             let map: SubstitutionMap = vars
                 .iter()
                 .map(|var| (var.clone(), Type::error(reported)))
@@ -289,7 +286,7 @@ impl InferCtx<'_> {
                 (parameters, None, Type::error(reported))
             }
             None => {
-                let reported = self.sink.report(diagnostics::infer::not_callable(
+                let reported = self.sink.report(infer::not_callable(
                     &callee_ty,
                     callee::names_type(self.store, callee_expression),
                     single_argument_name(args),
@@ -355,7 +352,7 @@ impl InferCtx<'_> {
                         Some((CompoundKind::Ref, [parameter]))
                             if matches!(parameter.kind(), TypeKind::Parameter(name) if *name == bound.param_name)
                     )
-                    .then_some(diagnostics::infer::BoundParameterHint {
+                    .then_some(infer::BoundParameterHint {
                         generic: &bound.param_name,
                         parameter: Some(parameter),
                     })

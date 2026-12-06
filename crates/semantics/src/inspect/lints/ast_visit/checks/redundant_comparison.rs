@@ -4,6 +4,7 @@ use crate::inspect::comparison::{
 };
 use crate::inspect::equivalence::is_repeatable;
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::expressions_equivalent;
@@ -49,9 +50,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         _ => return,
     };
 
-    state
-        .sink
-        .push(diagnostics::lint::redundant_comparison(&redundant_span));
+    state.sink.push(lint::redundant_comparison(&redundant_span));
 }
 
 type Interval = (Option<RangeLimit>, Option<RangeLimit>);

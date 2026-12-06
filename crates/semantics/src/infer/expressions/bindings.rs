@@ -1,6 +1,7 @@
 use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::bindings::{BindingMutFacts, LetMutFacts, LetMutFix};
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use diagnostics::infer::NeverLetExit;
 use syntax::EcoString;
 use syntax::ast::{Binding, BindingKind, Expression, IdentifierResolution, Literal, Pattern, Span};
@@ -131,9 +132,7 @@ impl InferCtx<'_> {
             let ty = self.declarer().convert_to_type(store, annotation, &span);
             if contains_unknown(&ty) {
                 self.sink
-                    .push(diagnostics::infer::unknown_in_const_annotation(
-                        annotation.get_span(),
-                    ));
+                    .push(infer::unknown_in_const_annotation(annotation.get_span()));
             }
             ty
         } else {
@@ -149,29 +148,26 @@ impl InferCtx<'_> {
                 None => {}
                 Some(ConstInitReject::NotSimple) => {
                     self.sink
-                        .drop_code_since(&checkpoint, "infer.control_flow_in_expression");
+                        .drop_since(&checkpoint, infer::is_control_flow_in_expression);
                     let literal_form = self.newtype_literal(&expression).map(|literal| {
                         format!(
                             "const {identifier}: {} = {literal}",
                             ty.resolve_in(&self.env)
                         )
                     });
-                    self.sink
-                        .push(diagnostics::infer::const_requires_simple_expression(
-                            expression.get_span(),
-                            literal_form.as_deref(),
-                            self.scopes.lookup_fn_return_type().is_some(),
-                        ));
+                    self.sink.push(infer::const_requires_simple_expression(
+                        expression.get_span(),
+                        literal_form.as_deref(),
+                        self.scopes.lookup_fn_return_type().is_some(),
+                    ));
                 }
                 Some(ConstInitReject::Composite) => {
                     self.sink
-                        .push(diagnostics::infer::const_disallows_composite(
-                            expression.get_span(),
-                        ));
+                        .push(infer::const_disallows_composite(expression.get_span()));
                 }
                 Some(ConstInitReject::RuntimeValue(name, span)) => {
                     self.sink
-                        .push(diagnostics::infer::const_reads_runtime_value(&name, span));
+                        .push(infer::const_reads_runtime_value(&name, span));
                 }
             }
             expression
@@ -221,9 +217,7 @@ impl InferCtx<'_> {
         let is_assert = mode.is_assert();
         if is_assert && !self.scopes.has_test_context() {
             self.sink
-                .push(diagnostics::infer::assert_without_test_context(
-                    pattern_span,
-                ));
+                .push(infer::assert_without_test_context(pattern_span));
         }
 
         let ty = if let Some(annotation) = &binding.annotation {
@@ -294,9 +288,8 @@ impl InferCtx<'_> {
         }
 
         if mutable && !new_binding.pattern.is_identifier() {
-            self.sink.push(diagnostics::infer::disallowed_mut_use(
-                mut_span.unwrap_or(span),
-            ));
+            self.sink
+                .push(infer::mut_not_allowed(mut_span.unwrap_or(span)));
         }
 
         if let Position::Value(expected_ty) = position {
@@ -330,9 +323,7 @@ impl InferCtx<'_> {
             && !self.sink.has_errors_since(&checkpoint)
             && let Some((exit, exit_span)) = never_let_exit(&new_value)
         {
-            let reported = self
-                .sink
-                .report(diagnostics::infer::never_let_value(exit, exit_span));
+            let reported = self.sink.report(infer::never_let_value(exit, exit_span));
             self.close_with_error(ty, reported);
         }
         new_value
@@ -354,8 +345,7 @@ impl InferCtx<'_> {
 
         let resolved_else_ty = else_ty.resolve_in(&self.env);
         if new_else.diverges().is_none() && !resolved_else_ty.is_never() {
-            self.sink
-                .push(diagnostics::infer::let_else_must_diverge(else_span));
+            self.sink.push(infer::let_else_must_diverge(else_span));
         }
         let never_ty = Type::never();
         self.unify(&else_ty, &never_ty, span);

@@ -1,5 +1,6 @@
 use crate::task::TypeEnv;
 use crate::types::comparability::never_comparable_reason;
+use diagnostics::infer;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Span};
 use syntax::program::{CallOperation, Definition, NativeTypeKind};
@@ -72,9 +73,9 @@ fn check_map_key_comparable(
         && let Some(reason) =
             never_comparable_reason(&TypeEnv::default(), state.store, key_ty, &mut |_| false)
     {
-        state.sink.push(diagnostics::infer::non_comparable_map_key(
-            key_ty, reason, span,
-        ));
+        state
+            .sink
+            .push(infer::non_comparable_map_key(key_ty, reason, span));
         true
     } else {
         ty.children()

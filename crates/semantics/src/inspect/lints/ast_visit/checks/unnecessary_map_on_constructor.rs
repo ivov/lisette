@@ -1,6 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
 use diagnostics::Fix;
+use diagnostics::lint;
 use std::slice;
 use syntax::ast::{Expression, Span};
 
@@ -58,7 +59,7 @@ fn report_map_on_constructor(
     mapper: &Expression,
 ) {
     let method = if variant == "Err" { "map_err" } else { "map" };
-    let mut diagnostic = diagnostics::lint::unnecessary_map_on_constructor(span, variant, method);
+    let mut diagnostic = lint::unnecessary_map_on_constructor(span, variant, method);
     if !matches!(mapper, Expression::Lambda { .. })
         && reads_as_method_call(receiver, slice::from_ref(mapper))
         && let (Some(mapper_text), Some(payload_text)) = (
@@ -70,7 +71,7 @@ fn report_map_on_constructor(
             "{variant}({}({payload_text}))",
             as_tight_operand(mapper_text, mapper)
         );
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

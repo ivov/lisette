@@ -7,6 +7,7 @@ use crate::_harness::formatting::format_result_diagnostic_for_snapshot;
 use crate::_harness::infer::infer;
 use crate::_harness::lint::lint;
 use crate::{assert_diagnostic_count, assert_lint_snapshot, assert_no_lint_warnings};
+use diagnostics::Lint;
 use syntax::ENTRY_PACKAGE_ID;
 
 #[test]
@@ -2227,7 +2228,7 @@ fn main() {
     );
 }
 
-/// Narrowed to one code because `printf_verb_mismatch` reports the `%s` too.
+/// Narrowed to one code because `printf` reports the `%s` too.
 #[test]
 fn redundant_sprintf_non_string_argument_no_warning() {
     let diagnostics = lint(
@@ -20114,7 +20115,7 @@ fn main() {
         result
             .lints()
             .iter()
-            .any(|d| d.lint_name() == Some("non_pascal_case_type")),
+            .any(|d| d.reported_lint() == Some(Lint::non_pascal_case_type)),
         "reference-graph allow scoping must not silence AST-walk naming lints: {:?}",
         result.lints()
     );
@@ -20145,7 +20146,7 @@ fn main() {
         result
             .lints()
             .iter()
-            .any(|d| d.lint_name() == Some("internal_type_leak")),
+            .any(|d| d.reported_lint() == Some(Lint::internal_type_leak)),
         "allow must not suppress the internal_type_leak guardrail: {:?}",
         result.lints()
     );

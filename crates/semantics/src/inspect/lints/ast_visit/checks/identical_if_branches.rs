@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 use super::helpers::{cannot_panic_or_mutate, expressions_equivalent, is_empty_block};
@@ -37,7 +38,5 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    state
-        .sink
-        .push(diagnostics::lint::identical_if_branches(span));
+    state.sink.push(lint::identical_if_branches(span));
 }

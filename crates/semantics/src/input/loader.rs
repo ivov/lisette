@@ -1,3 +1,4 @@
+use diagnostics::resolve;
 use rustc_hash::FxHashMap;
 use syntax::ROOT_IMPORT;
 use syntax::parse::ParseResult;
@@ -65,12 +66,8 @@ pub(crate) enum FileRejection {
 impl FileRejection {
     pub(crate) fn diagnostic(self, display_path: &str) -> diagnostics::LisetteDiagnostic {
         match self {
-            Self::WrongTestSuffix => {
-                diagnostics::package_graph::wrong_test_file_suffix(display_path)
-            }
-            Self::TypedefInProject => {
-                diagnostics::package_graph::typedef_file_in_project(display_path)
-            }
+            Self::WrongTestSuffix => resolve::wrong_test_file_suffix(display_path),
+            Self::TypedefInProject => resolve::typedef_file_in_project(display_path),
         }
     }
 }

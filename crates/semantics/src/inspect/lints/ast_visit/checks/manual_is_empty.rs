@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 use syntax::types::{CompoundKind, Type};
 
@@ -44,10 +45,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     let replacement = format!("{receiver_text}.is_empty()");
 
-    state.sink.push(
-        diagnostics::lint::manual_is_empty(span, &replacement)
-            .with_fix(Fix::replace_with(*span, replacement)),
-    );
+    state
+        .sink
+        .push(lint::manual_is_empty(span, &replacement).fix(Fix::replace_with(*span, replacement)));
 }
 
 fn length_call_receiver(expression: &Expression) -> Option<&Expression> {

@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·                          ╰── not constant
  6 │ }
    ╰────
-  help: Write `fmt.Printf("%s", fmt.Sprintf("%s\n", name))` to print `fmt.Sprintf("%s\n", name)` as plain text. `fmt.Printf` reads a `%` in `fmt.Sprintf("%s\n", name)` as a verb · code: [lint.printf_verb_mismatch]
+  help: Write `fmt.Printf("%s", fmt.Sprintf("%s\n", name))` to print `fmt.Sprintf("%s\n", name)` as plain text. `fmt.Printf` reads a `%` in `fmt.Sprintf("%s\n", name)` as a verb · code: [lint.printf]

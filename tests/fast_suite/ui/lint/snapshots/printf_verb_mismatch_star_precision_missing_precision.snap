@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·              ╰── 2 operands (`*`, `f`), no argument
  6 │ }
    ╰────
-  help: Add the precision argument, or write a fixed precision. `fmt.Printf` finds no argument for the `*` precision, so it will print `%!(BADPREC)` · code: [lint.printf_verb_mismatch]
+  help: Add the precision argument, or write a fixed precision. `fmt.Printf` finds no argument for the `*` precision, so it will print `%!(BADPREC)` · code: [lint.printf]

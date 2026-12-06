@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::{Expression, IdentifierResolution};
 use syntax::program::{DefinitionBody, NativeTypeKind};
 use syntax::types::{CompoundKind, Symbol, TypeKind, unqualified_name};
@@ -41,10 +42,7 @@ fn check_native_value_uses(
             }
             if let Some(spread) = spread.as_ref() {
                 if let Some(builtin) = fixed_arity_go_builtin(callee) {
-                    sink.push(diagnostics::infer::spread_into_go_builtin(
-                        builtin,
-                        spread.get_span(),
-                    ));
+                    sink.push(infer::spread_into_go_builtin(builtin, spread.get_span()));
                 }
                 check_native_value_uses(spread, IdentifierRole::Value, package_id, store, sink);
             }
@@ -60,6 +58,20 @@ fn check_native_value_uses(
             });
         }
     }
+}
+
+fn is_native_type_name(type_part: &str) -> bool {
+    matches!(
+        type_part,
+        "Slice"
+            | "EnumeratedSlice"
+            | "Map"
+            | "Channel"
+            | "Sender"
+            | "Receiver"
+            | "string"
+            | "Array"
+    )
 }
 
 fn check_identifier_value(
@@ -84,7 +96,7 @@ fn check_identifier_value(
         return;
     }
     if let Some(builtin) = fixed_arity_go_builtin(identifier) {
-        sink.push(diagnostics::infer::go_builtin_value(builtin, span));
+        sink.push(infer::go_builtin_value(builtin, span));
         return;
     }
     if matches!(
@@ -98,7 +110,7 @@ fn check_identifier_value(
                 | "prelude.zero"
         )
     ) {
-        sink.push(diagnostics::infer::native_constructor_value(value, span));
+        sink.push(infer::native_constructor_value(value, span));
         return;
     }
 
@@ -109,25 +121,13 @@ fn check_identifier_value(
         return;
     }
 
-    let is_native = matches!(
-        type_part,
-        "Slice"
-            | "EnumeratedSlice"
-            | "Map"
-            | "Channel"
-            | "Sender"
-            | "Receiver"
-            | "string"
-            | "Array"
-    );
-
-    if is_native {
+    if is_native_type_name(type_part) {
         if NativeTypeKind::is_constructor_method(method_part) {
-            sink.push(diagnostics::infer::native_constructor_value(value, span));
+            sink.push(infer::native_constructor_value(value, span));
         } else {
-            sink.push(diagnostics::infer::native_method_value(
+            sink.push(infer::native_method_value(
                 method_part,
-                diagnostics::infer::NativeMethodForm::Static,
+                infer::NativeMethodForm::Static,
                 span,
             ));
         }
@@ -144,7 +144,7 @@ fn check_identifier_value(
                 Some(CompoundKind::Channel | CompoundKind::Map | CompoundKind::Slice)
             );
             if is_native_ret {
-                sink.push(diagnostics::infer::native_constructor_value(value, span));
+                sink.push(infer::native_constructor_value(value, span));
                 return;
             }
         }
@@ -169,7 +169,7 @@ fn check_identifier_value(
         .unwrap_or(true);
 
     if !is_public {
-        sink.push(diagnostics::infer::private_method_expression(span));
+        sink.push(infer::private_method_expression(span));
     }
 }
 

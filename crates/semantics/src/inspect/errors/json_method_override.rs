@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use rustc_hash::FxHashSet;
 use syntax::ast::Expression;
 
@@ -45,7 +46,7 @@ fn check_method(method: &Expression, sink: &LocalSink) {
         return;
     };
     if is_reserved_json_method_name(name) {
-        sink.push(diagnostics::infer::json_method_override(name, *name_span));
+        sink.push(infer::json_method_override(name, *name_span));
     }
 }
 

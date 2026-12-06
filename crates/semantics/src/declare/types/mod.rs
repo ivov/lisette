@@ -1,5 +1,7 @@
 use crate::declare::types::embeds::embed_field_visibility;
 use crate::declare::{Declarer, PredeclaredPackage, scheme_over_generics};
+use diagnostics::infer;
+use diagnostics::resolve;
 use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{Annotation, Expression, Generic, Span, StructFieldDefinition, StructFields};
@@ -120,8 +122,7 @@ impl Declarer<'_> {
                 &flagged,
                 |id| store.get_definition(id),
             ) {
-                self.sink
-                    .push(diagnostics::infer::recursive_type(name, span));
+                self.sink.push(infer::recursive_type(name, span));
                 flagged.insert(qualified_name.to_string());
             } else if let Some(field_ty) = store
                 .get_definition(qualified_name)
@@ -129,7 +130,7 @@ impl Declarer<'_> {
                 && newtype_contains_itself(qualified_name, &flagged, |id| store.get_definition(id))
             {
                 self.sink
-                    .push(diagnostics::infer::recursive_newtype(name, field_ty, span));
+                    .push(infer::recursive_newtype(name, field_ty, span));
                 flagged.insert(qualified_name.to_string());
             }
         }
@@ -156,9 +157,9 @@ impl Declarer<'_> {
                 continue;
             };
             let site = &sites[reported_at];
-            let reported = self.sink.report(diagnostics::infer::circular_type_alias(
-                &site.name, site.span,
-            ));
+            let reported = self
+                .sink
+                .report(resolve::circular_type_alias(&site.name, site.span));
             for member in cycle {
                 circular.insert(member, reported);
             }
@@ -266,8 +267,7 @@ impl Declarer<'_> {
 
         if annotation.is_opaque() {
             if !self.in_typedef_file(&*store) {
-                self.sink
-                    .push(diagnostics::infer::opaque_type_outside_typedef(*span));
+                self.sink.push(infer::undefined_type_outside_typedef(*span));
             }
 
             let visibility = self.placeholder_visibility(&*store, &qualified_name);

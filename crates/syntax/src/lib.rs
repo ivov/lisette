@@ -74,7 +74,7 @@ fn oversize(source: &str, file_id: u32) -> Option<AstBuildResult> {
                     MAX_SOURCE_BYTES,
                 ),
             )
-            .with_parse_code("file_too_large"),
+            .parse_code("file_too_large"),
         ],
         file_comment: None,
         truncated: true,

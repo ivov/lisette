@@ -2,6 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
 use crate::types::relate::identical;
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::{Expression, Pattern};
 use syntax::types::Type;
 
@@ -37,9 +38,7 @@ fn check_method_receiver(method: &Expression, impl_ty: &Type, store: &Store, sin
     let types_match = identical(store, &receiver_ty, &impl_ty_without_refs);
 
     if types_match && identifier != "self" {
-        sink.push(diagnostics::infer::receiver_must_be_named_self(
-            identifier, *span,
-        ));
+        sink.push(infer::receiver_not_self(identifier, *span));
     }
 
     if !types_match && identifier == "self" && !receiver_ty.contains_error() {
@@ -48,7 +47,7 @@ fn check_method_receiver(method: &Expression, impl_ty: &Type, store: &Store, sin
             .as_ref()
             .map(|a| a.get_span())
             .unwrap_or(*span);
-        sink.push(diagnostics::infer::receiver_type_mismatch(
+        sink.push(infer::receiver_type_mismatch(
             &impl_ty.stringify(),
             &first_param.ty.strip_refs().stringify(),
             annotation_span,

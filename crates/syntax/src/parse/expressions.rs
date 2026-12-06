@@ -335,8 +335,8 @@ impl<'source> Parser<'source> {
         if !self.too_many_errors() {
             self.errors.push(
                 ParseError::new("Unsupported macro call", span, "Lisette has no macros")
-                    .with_parse_code("macro_call")
-                    .with_help(help),
+                    .parse_code("macro_call")
+                    .help(help),
             );
         }
 
@@ -523,8 +523,8 @@ impl<'source> Parser<'source> {
 
             self.errors.push(
                 ParseError::new("Missing call parentheses", span, label)
-                    .with_parse_code("call_missing_parens")
-                    .with_help(format!("Add parentheses to call it: `{called}()`")),
+                    .parse_code("call_missing_parens")
+                    .help(format!("Add parentheses to call it: `{called}()`")),
             );
         }
 
@@ -560,8 +560,8 @@ impl<'source> Parser<'source> {
                     span,
                     "Lisette has no `make` builtin",
                 )
-                .with_parse_code("go_make_builtin")
-                .with_help(help),
+                .parse_code("go_make_builtin")
+                .help(help),
             );
         }
 
@@ -738,8 +738,8 @@ impl<'source> Parser<'source> {
         let start = self.current_token();
         let span = Span::new(self.file_id, start.byte_offset, start.byte_length + 1);
         let error = ParseError::new("`fn` used as a lambda", span, "expected a lambda")
-            .with_parse_code("fn_as_lambda")
-            .with_help("Use a lambda instead: `|x| x * 2`");
+            .parse_code("fn_as_lambda")
+            .help("Use a lambda instead: `|x| x * 2`");
         self.errors.push(error);
         span
     }
@@ -1228,8 +1228,8 @@ impl<'source> Parser<'source> {
             let span = self.span_from_token(equal);
             self.errors.push(
                 ParseError::new("Missing initializer", span, "expected expression after `=`")
-                    .with_parse_code("expected_expression")
-                    .with_help("Add a value to initialize the binding"),
+                    .parse_code("expected_expression")
+                    .help("Add a value to initialize the binding"),
             );
             self.error_expression(span)
         } else {
@@ -1530,8 +1530,8 @@ impl<'source> Parser<'source> {
                             span,
                             "not supported in format strings",
                         )
-                        .with_parse_code("format_specifier")
-                        .with_help(
+                        .parse_code("format_specifier")
+                        .help(
                             "Use `fmt.Sprintf` for formatted output, e.g. `fmt.Sprintf(\"%02x\", n)`",
                         );
                         self.errors.push(error);
@@ -1571,8 +1571,8 @@ impl<'source> Parser<'source> {
         ) {
             let span = expression.get_span();
             let error = ParseError::new("Invalid `task`", span, "expected `()`")
-                .with_parse_code("task_missing_parens")
-                .with_help("Add parentheses to call the function");
+                .parse_code("task_missing_parens")
+                .help("Add parentheses to call the function");
 
             self.errors.push(error);
         }
@@ -1602,8 +1602,8 @@ impl<'source> Parser<'source> {
         ) {
             let span = expression.get_span();
             let error = ParseError::new("Invalid `defer`", span, "expected `()`")
-                .with_parse_code("defer_missing_parens")
-                .with_help("Add parentheses to call the function");
+                .parse_code("defer_missing_parens")
+                .help("Add parentheses to call the function");
 
             self.errors.push(error);
         }
@@ -1625,8 +1625,8 @@ impl<'source> Parser<'source> {
         if !self.is(LeftCurlyBrace) {
             let span = self.span_from_offset(start.byte_offset);
             let error = ParseError::new("Invalid `try`", span, "requires a block")
-                .with_parse_code("try_without_block")
-                .with_help("Use `try { expression }` instead of `try expression`");
+                .parse_code("try_without_block")
+                .help("Use `try { expression }` instead of `try expression`");
             self.errors.push(error);
             let expression = self.parse_expression();
             return Expression::TryBlock {
@@ -1660,8 +1660,8 @@ impl<'source> Parser<'source> {
         if !self.is(LeftCurlyBrace) {
             let span = self.span_from_offset(start.byte_offset);
             let error = ParseError::new("Invalid `recover`", span, "requires a block")
-                .with_parse_code("recover_without_block")
-                .with_help("Use `recover { expression }` instead of `recover expression`");
+                .parse_code("recover_without_block")
+                .help("Use `recover { expression }` instead of `recover expression`");
             self.errors.push(error);
             let expression = self.parse_expression();
             return Expression::RecoverBlock {
@@ -1830,12 +1830,12 @@ impl<'source> Parser<'source> {
         let span = self.span_from_token(token);
         let error = if token.kind == Var {
             ParseError::new("Missing `let`", span, "expected `let`")
-                .with_parse_code("expected_let")
-                .with_help("Use `let` to declare a variable: `let x = 0`")
+                .parse_code("expected_let")
+                .help("Use `let` to declare a variable: `let x = 0`")
         } else {
             ParseError::new("Reserved keyword", span, "cannot be used as an identifier")
-                .with_parse_code("keyword_as_identifier")
-                .with_help(format!("Rename `{}`", keyword))
+                .parse_code("keyword_as_identifier")
+                .help(format!("Rename `{}`", keyword))
         };
         self.errors.push(error);
         self.next();
@@ -1874,8 +1874,8 @@ impl<'source> Parser<'source> {
         let token_span = self.span_from_token(token);
         let opening_span = Span::new(self.file_id, token.byte_offset, 1);
         let error = ParseError::new("Unexpected backtick", opening_span, "not allowed here")
-            .with_parse_code("unexpected_backtick")
-            .with_help(
+            .parse_code("unexpected_backtick")
+            .help(
                 "Use a regular string `\"...\"` or a raw string `r\"...\"` for single- or multi-line strings. Backticks in Lisette are reserved for struct-tag attributes.",
             );
         self.errors.push(error);

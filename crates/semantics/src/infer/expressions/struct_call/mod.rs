@@ -1,5 +1,7 @@
 use crate::infer::expressions::struct_call::fields::index_by_name;
 use crate::types::{relate, zero};
+use diagnostics::infer;
+use diagnostics::resolve;
 use rustc_hash::FxHashSet;
 
 use crate::task::EnvResolve;
@@ -114,10 +116,8 @@ impl InferCtx<'_> {
                 .has_zero(&instantiated_ty, &from_package, MapZero::Built)
                 .is_err()
             {
-                self.sink.push(diagnostics::infer::hidden_state_no_zero(
-                    &instantiated_ty,
-                    literal.span,
-                ));
+                self.sink
+                    .push(infer::hidden_state_no_zero(&instantiated_ty, literal.span));
             }
             let id = self.fresh_expression_id();
             self.facts.add_struct_literal(
@@ -145,10 +145,8 @@ impl InferCtx<'_> {
             self.sink
                 .delay_error("a struct from a package that was not inferred has no diagnostic")
         } else {
-            self.sink.report(diagnostics::infer::struct_not_found(
-                &literal.name,
-                literal.span,
-            ))
+            self.sink
+                .report(resolve::struct_not_found(&literal.name, literal.span))
         };
         let error_ty = Type::error(reported);
         self.unify(expected_ty, &error_ty, &literal.span);
@@ -238,7 +236,7 @@ impl InferCtx<'_> {
             |checker, assignment| {
                 let def = *declared.get(assignment.name.as_str())?;
                 if is_cross_package && !def.visibility.is_public() {
-                    checker.sink.push(diagnostics::infer::private_field_access(
+                    checker.sink.push(resolve::private_field_access(
                         &assignment.name,
                         &struct_name,
                         struct_package,
@@ -352,10 +350,8 @@ impl InferCtx<'_> {
                 .get_definition(&target.qualified_name)
                 .is_some_and(|def| zero::go_struct_denies_zero(def, &target.fields));
         if denies_zero {
-            self.sink.push(diagnostics::infer::hidden_state_no_zero(
-                struct_call_ty,
-                span,
-            ));
+            self.sink
+                .push(infer::hidden_state_no_zero(struct_call_ty, span));
         }
         denies_zero
     }
@@ -402,18 +398,15 @@ impl InferCtx<'_> {
             return;
         };
         let diag = match spread {
-            StructSpread::Autofill { .. } => diagnostics::infer::private_field_in_autofill(
+            StructSpread::Autofill { .. } => resolve::private_field_autofill(
                 &field.name,
                 struct_name,
                 owning_package,
                 spread_span,
             ),
-            _ => diagnostics::infer::private_field_in_spread(
-                &field.name,
-                struct_name,
-                owning_package,
-                spread_span,
-            ),
+            _ => {
+                resolve::private_field_spread(&field.name, struct_name, owning_package, spread_span)
+            }
         };
 
         self.sink.push(diag);

@@ -1,5 +1,6 @@
 use crate::infer::core::context::file_obligations::{BranchArm, SelectExhaustivenessObligation};
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use syntax::ast::{BindingKind, Expression, MatchArm, Pattern, SelectArm, Span};
 use syntax::program::{ChannelOperation, ValueUseKey, channel_operation};
 use syntax::types::{CompoundKind, Type, unqualified_name};
@@ -48,9 +49,7 @@ impl InferCtx<'_> {
             let resolved = check.result_ty.resolve_in(&self.env);
             if !resolved.is_unit() && !resolved.is_variable() {
                 self.sink
-                    .push(diagnostics::infer::non_exhaustive_select_expression(
-                        check.span,
-                    ));
+                    .push(infer::non_exhaustive_select_expression(check.span));
             }
         }
     }
@@ -62,7 +61,7 @@ impl InferCtx<'_> {
         position: Position<'_>,
     ) -> Expression {
         if arms.is_empty() {
-            self.sink.push(diagnostics::infer::empty_select(span));
+            self.sink.push(infer::empty_select(span));
             let ty = match position {
                 Position::Value(expected_ty) => {
                     self.unify(expected_ty, &Type::unit(), &span);
@@ -192,13 +191,10 @@ impl InferCtx<'_> {
         let element_ty = if self.is_channel_receive_call(&new_receive_expression) {
             receive_ty.clone()
         } else {
-            Type::error(
-                self.sink
-                    .report(diagnostics::infer::expected_channel_receive(
-                        &receive_ty,
-                        new_receive_expression.get_span(),
-                    )),
-            )
+            Type::error(self.sink.report(infer::expected_channel_receive(
+                &receive_ty,
+                new_receive_expression.get_span(),
+            )))
         };
 
         let inner_binding: &Pattern = match binding.as_ref() {
@@ -206,13 +202,10 @@ impl InferCtx<'_> {
                 let is_some = matches!(pattern.as_ref(), Pattern::EnumVariant { identifier, .. }
                     if unqualified_name(identifier) == "Some");
                 if is_some {
-                    self.sink
-                        .push(diagnostics::infer::select_some_as_binding_not_supported(
-                            *span,
-                        ));
+                    self.sink.push(infer::select_some_as_not_supported(*span));
                 } else {
                     self.sink
-                        .push(diagnostics::infer::as_binding_in_irrefutable_context(*span));
+                        .push(infer::as_binding_in_irrefutable_context(*span));
                 }
                 pattern.as_ref()
             }
@@ -221,18 +214,14 @@ impl InferCtx<'_> {
 
         if matches!(inner_binding, Pattern::Identifier { .. }) {
             self.sink
-                .push(diagnostics::infer::bare_identifier_in_select_receive(
-                    binding.get_span(),
-                ));
+                .push(infer::bare_identifier_in_select_receive(binding.get_span()));
         }
 
         if let Pattern::EnumVariant { identifier, .. } = inner_binding {
             let variant_name = unqualified_name(identifier);
             if variant_name == "None" {
                 self.sink
-                    .push(diagnostics::infer::none_pattern_in_select_receive(
-                        binding.get_span(),
-                    ));
+                    .push(infer::none_pattern_in_select_receive(binding.get_span()));
             }
         }
 
@@ -266,9 +255,8 @@ impl InferCtx<'_> {
         if !self.is_channel_send_call(&new_send_expression)
             && !self.is_channel_receive_call(&new_send_expression)
         {
-            self.sink.push(diagnostics::infer::expected_channel_send(
-                new_send_expression.get_span(),
-            ));
+            self.sink
+                .push(infer::expected_channel_send(new_send_expression.get_span()));
         }
 
         let new_body = self.infer_root_expression(*body, position);
@@ -292,7 +280,7 @@ impl InferCtx<'_> {
         self.check_complex_select_expression(&new_receive_expression);
 
         if !self.is_channel_receive_call(&new_receive_expression) {
-            self.sink.push(diagnostics::infer::expected_channel_receive(
+            self.sink.push(infer::expected_channel_receive(
                 &receive_ty,
                 new_receive_expression.get_span(),
             ));
@@ -419,9 +407,7 @@ impl InferCtx<'_> {
         {
             if operand.is_temp_producing() {
                 self.sink
-                    .push(diagnostics::infer::complex_select_expression(
-                        operand.get_span(),
-                    ));
+                    .push(infer::complex_select_expression(operand.get_span()));
             }
         }
     }

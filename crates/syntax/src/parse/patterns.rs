@@ -104,8 +104,8 @@ impl<'source> Parser<'source> {
             };
             let error =
                 ParseError::new("Reserved keyword", span, "cannot be used as a binding name")
-                    .with_parse_code("keyword_as_binding")
-                    .with_help(help);
+                    .parse_code("keyword_as_binding")
+                    .help(help);
             self.errors.push(error);
             self.next();
             return Pattern::Identifier {
@@ -364,8 +364,8 @@ impl<'source> Parser<'source> {
                 self.parse_pattern_allowing_or();
                 let suffix_span = self.span_from_offset(suffix_start.byte_offset);
                 let error = ParseError::new("Invalid pattern", suffix_span, "not supported")
-                    .with_parse_code("suffix_slice_pattern")
-                    .with_help(
+                    .parse_code("suffix_slice_pattern")
+                    .help(
                         "Use `[first, ..rest]` instead of `[..rest, last]`. Elements after rest pattern are not supported",
                     );
                 self.errors.push(error);
@@ -730,16 +730,16 @@ impl<'source> Parser<'source> {
         };
         let error = if refuses_permission {
             ParseError::new("Misplaced `mut`", span, "parameters are immutable")
-                .with_parse_code("misplaced_mut")
-                .with_help("Rebind with `let mut` inside the body to mutate a local copy.")
+                .parse_code("misplaced_mut")
+                .help("Rebind with `let mut` inside the body to mutate a local copy.")
         } else {
             ParseError::new(
                 "Misplaced `mut`",
                 span,
                 "`mut` goes on the parameter's type",
             )
-            .with_parse_code("misplaced_mut")
-            .with_help(
+            .parse_code("misplaced_mut")
+            .help(
                 "Place the permission right before the type, e.g. `items: mut Slice<int>`, \
                      or rebind with `let mut` inside the body for a local copy.",
             )
@@ -752,8 +752,8 @@ impl<'source> Parser<'source> {
     fn reject_self_marker(&mut self, marker_span: Option<Span>) {
         let Some(span) = marker_span else { return };
         let error = ParseError::new("Misplaced `mut`", span, "`mut` goes on the receiver's type")
-            .with_parse_code("misplaced_mut")
-            .with_help(
+            .parse_code("misplaced_mut")
+            .help(
                 "A writable receiver is `self: mut Ref<T>`, where `T` is the type \
                  this `impl` targets.",
             );

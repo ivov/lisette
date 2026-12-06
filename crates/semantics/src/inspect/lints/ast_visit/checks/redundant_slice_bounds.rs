@@ -3,6 +3,7 @@ use super::helpers::{
 };
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -72,8 +73,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     let brackets = span.after(receiver.get_span());
     state.sink.push(
-        diagnostics::lint::redundant_slice_bounds(&brackets, &replacement)
-            .with_fix(Fix::replace_with(*span, replacement)),
+        lint::redundant_slice_bounds(&brackets, &replacement)
+            .fix(Fix::replace_with(*span, replacement)),
     );
 }
 

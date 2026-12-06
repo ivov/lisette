@@ -3,6 +3,7 @@ use crate::declare::convert::ConvertMode;
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use crate::task::state::ArraySizeObligation;
+use diagnostics::infer;
 use std::mem;
 use syntax::ast::{Annotation, Span};
 use syntax::program::{ConstantValue, PRELUDE_PACKAGE_ID};
@@ -17,9 +18,9 @@ enum ArraySizeError {
 impl ArraySizeError {
     fn into_diagnostic(self, name: &str, value: u64, span: Span) -> diagnostics::LisetteDiagnostic {
         match self {
-            Self::NotInteger => diagnostics::infer::array_size_not_integer_constant(name, span),
-            Self::Negative => diagnostics::infer::array_size_negative_constant(name, span),
-            Self::TooLarge => diagnostics::infer::array_size_too_large(value, span),
+            Self::NotInteger => infer::array_size_not_integer_constant(name, span),
+            Self::Negative => infer::array_size_negative_constant(name, span),
+            Self::TooLarge => infer::array_size_too_large(value, span),
         }
     }
 }
@@ -58,10 +59,9 @@ impl Declarer<'_> {
         }
 
         if params.len() != 2 {
-            let reported = self.sink.report(diagnostics::infer::array_type_arity(
-                params.len(),
-                annotation_span,
-            ));
+            let reported = self
+                .sink
+                .report(infer::array_type_arity(params.len(), annotation_span));
             for param in params {
                 let _ = self.convert_with_mode(store, param, span, mode.nested());
             }
@@ -102,8 +102,7 @@ impl Declarer<'_> {
                 self.resolve_named_array_size(store, name, span)
             }
             _ => {
-                self.sink
-                    .push(diagnostics::infer::array_size_not_literal(span));
+                self.sink.push(infer::array_size_not_literal(span));
                 None
             }
         }
@@ -112,9 +111,9 @@ impl Declarer<'_> {
     fn resolve_named_array_size(&mut self, store: &Store, name: &str, span: Span) -> Option<u64> {
         if self.scopes.lookup_value(name).is_some() {
             self.sink.push(if self.scopes.is_local_const(name) {
-                diagnostics::infer::array_size_local_constant(name, span)
+                infer::array_size_local_constant(name, span)
             } else {
-                diagnostics::infer::array_size_not_constant(name, span)
+                infer::array_size_not_constant(name, span)
             });
             return None;
         }
@@ -122,21 +121,21 @@ impl Declarer<'_> {
         let Some(qualified_name) = self.lookup_qualified_name(store, name) else {
             let error = self
                 .unsupported_go_name_error(store, name, span)
-                .unwrap_or_else(|| diagnostics::infer::array_size_unknown_constant(name, span));
+                .unwrap_or_else(|| infer::array_size_unknown_constant(name, span));
             self.sink.push(error);
             return None;
         };
 
         let Some(definition) = store.get_definition(&qualified_name) else {
             self.sink
-                .push(diagnostics::infer::array_size_unknown_constant(name, span));
+                .push(infer::array_size_unknown_constant(name, span));
             return None;
         };
         if !definition.is_const() {
             self.sink.push(if definition.is_value(&qualified_name) {
-                diagnostics::infer::array_size_not_constant(name, span)
+                infer::array_size_not_constant(name, span)
             } else {
-                diagnostics::infer::array_size_not_literal(span)
+                infer::array_size_not_literal(span)
             });
             return None;
         }
@@ -144,14 +143,12 @@ impl Declarer<'_> {
 
         let Some(literal) = definition.const_value() else {
             self.sink
-                .push(diagnostics::infer::array_size_computed_constant(name, span));
+                .push(infer::array_size_computed_constant(name, span));
             return None;
         };
         let ConstantValue::Integer { value, .. } = literal else {
             self.sink
-                .push(diagnostics::infer::array_size_not_integer_constant(
-                    name, span,
-                ));
+                .push(infer::array_size_not_integer_constant(name, span));
             return None;
         };
 
@@ -204,8 +201,7 @@ impl Declarer<'_> {
 
     fn check_array_size_in_bounds(&mut self, value: u64, span: Span) -> bool {
         if value > i64::MAX as u64 {
-            self.sink
-                .push(diagnostics::infer::array_size_too_large(value, span));
+            self.sink.push(infer::array_size_too_large(value, span));
             false
         } else {
             true

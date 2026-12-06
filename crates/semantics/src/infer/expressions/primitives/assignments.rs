@@ -6,6 +6,8 @@ use crate::infer::expressions::primitives::is_placeholder_identifier;
 use crate::infer::expressions::primitives::references::contains_stored_reference_to;
 use crate::infer::rules::never::Nesting;
 use crate::task::EnvResolve;
+use diagnostics::infer;
+use diagnostics::resolve;
 use syntax::ast::{BinaryOperator, Expression, Span};
 use syntax::types::Type;
 
@@ -48,12 +50,11 @@ impl InferCtx<'_> {
 
         self.require_unadapted_value(&new_target);
         if self.access(&new_target).map_field {
-            self.sink
-                .push(diagnostics::infer::map_field_chain_assignment(span));
+            self.sink.push(infer::map_field_chain_assignment(span));
         }
         if let Some(kind) = self.access(&new_target).assignment_error {
             self.sink
-                .push(diagnostics::infer::non_addressable_assignment(kind, span));
+                .push(infer::non_addressable_assignment(kind, span));
         }
 
         if compound_operator.is_some()
@@ -100,8 +101,7 @@ impl InferCtx<'_> {
             }
 
             if contains_stored_reference_to(&new_value, &var_name) {
-                self.sink
-                    .push(diagnostics::infer::self_reference_in_assignment(span));
+                self.sink.push(infer::self_reference_in_assignment(span));
             }
         }
 
@@ -129,7 +129,7 @@ impl InferCtx<'_> {
         span: Span,
     ) -> Expression {
         let is_discard = compound_operator.is_none() && is_placeholder_identifier(&target);
-        self.sink.push(diagnostics::infer::underscore_assignment(
+        self.sink.push(resolve::underscore_assignment(
             target.get_span(),
             is_discard,
         ));
@@ -200,7 +200,7 @@ impl InferCtx<'_> {
                 .get(&id)
                 .and_then(|binding| binding.as_loop_element())
         {
-            self.sink.push(diagnostics::infer::immutable_loop_binding(
+            self.sink.push(infer::immutable_loop_binding(
                 var_name,
                 inference.collection.as_deref(),
                 span,
@@ -227,7 +227,7 @@ impl InferCtx<'_> {
             .map(|ty| ty.body.resolve_in(&self.env))
             .filter(|ty| ty.is_ref() && ty.is_writable())
             .map(|ty| ty.to_string());
-        let mut diagnostic = diagnostics::infer::disallowed_mutation(
+        let mut diagnostic = infer::disallowed_mutation(
             var_name,
             span,
             self_type_name.as_deref(),
@@ -249,7 +249,7 @@ impl InferCtx<'_> {
                 .is_some_and(|inference| inference.mutability.can_add_mut())
             && let Some(declaration) = self.facts.binding(id).map(|b| b.span)
         {
-            diagnostic = diagnostic.with_fix(diagnostics::Fix::new(
+            diagnostic = diagnostic.fix(diagnostics::Fix::new(
                 format!("Declare `{var_name}` mutable"),
                 diagnostics::Edit::replacement(
                     Span::new(declaration.file_id, declaration.byte_offset, 0),

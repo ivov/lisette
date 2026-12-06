@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::lint;
 use rustc_hash::FxHashMap;
 use syntax::ast::Span;
 
@@ -41,10 +42,7 @@ pub(super) fn check<'a>(
 ) {
     for usage in usages {
         if let Some(message) = index.get(&usage.definition_span) {
-            sink.push(diagnostics::lint::deprecated_api(
-                &usage.usage_span,
-                message,
-            ));
+            sink.push(lint::deprecated(&usage.usage_span, message));
         }
     }
 }

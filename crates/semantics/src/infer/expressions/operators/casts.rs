@@ -4,6 +4,7 @@ use crate::infer::expressions::operators::numeric::{
     is_integer_adaptation_target, is_integer_type,
 };
 use crate::task::EnvResolve;
+use diagnostics::infer;
 use syntax::ast::{Annotation, Expression, Span};
 use syntax::program::ValueUseKey;
 use syntax::types::Type;
@@ -39,7 +40,7 @@ impl InferCtx<'_> {
         let source_ty = source_ty_var.resolve_in(&self.env);
 
         if is_cast_expression(&new_expression) {
-            self.sink.push(diagnostics::infer::chained_cast(span));
+            self.sink.push(infer::chained_conversion(span));
         }
 
         if !shift_takes_target && !self.check_redundant_cast(&source_ty, &target_ty, span) {
@@ -58,8 +59,7 @@ impl InferCtx<'_> {
         );
 
         if is_integer_type(&target_ty, &self.env, self.store) && is_float_literal(&new_expression) {
-            self.sink
-                .push(diagnostics::infer::float_literal_int_cast(span));
+            self.sink.push(infer::float_literal_int_conversion(span));
         }
 
         let result_ty = if let Some(reported) = source_ty

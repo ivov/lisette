@@ -6,6 +6,7 @@ use crate::infer::core::interface::signatures::{
 use crate::infer::core::interface::{ConformanceSite, ConformanceTraversal};
 use crate::types::promotion;
 use crate::types::promotion::MethodSelection;
+use diagnostics::infer;
 use diagnostics::infer::{InterfaceMethodViolation, InterfaceViolation, MissingMethod};
 use std::slice;
 use syntax::EcoString;
@@ -243,15 +244,14 @@ impl InferCtx<'_> {
         let type_name = resolved_receiver
             .display_name()
             .map_or_else(|| resolved_receiver.to_string(), |name| name.to_string());
-        self.sink.push(
-            diagnostics::infer::specialized_impl_cannot_satisfy_interface(
+        self.sink
+            .push(infer::specialized_impl_cannot_satisfy_interface(
                 &type_name,
                 unqualified_name(&requirement.declaring_interface),
                 &requirement.name,
                 receiver_generics,
                 check.span,
-            ),
-        );
+            ));
         check.reported_violations += 1;
     }
 

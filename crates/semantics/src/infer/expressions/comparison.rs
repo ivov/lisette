@@ -1,3 +1,4 @@
+use diagnostics::infer;
 use std::cell::RefCell;
 
 use crate::infer::core::context::InferCtx;
@@ -132,47 +133,42 @@ impl InferCtx<'_> {
         let bound_fix = self.parameters_missing_comparable_bound(&resolved);
         let equals_bound_fix = self.params_missing_comparable_bound_for_equals(&resolved);
         if resolved.is_unknown() || store.is_interface(&resolved) {
-            self.sink.push(diagnostics::infer::not_comparable_interface(
-                &resolved, *span,
-            ));
+            self.sink
+                .push(infer::not_comparable_interface(&resolved, *span));
         } else if operands_match && let Some(element) = self.container_equals_element(&resolved) {
             match self.not_equatable_reason(&element) {
-                Some(_) if !equals_bound_fix.is_empty() => self.sink.push(
-                    diagnostics::infer::param_needs_comparable_bound_then_equals(
-                        &resolved,
-                        &equals_bound_fix,
-                        *span,
-                    ),
-                ),
-                Some(element_reason) => self.sink.push(
-                    diagnostics::infer::not_comparable_no_equals(&resolved, element_reason, *span),
-                ),
+                Some(_) if !equals_bound_fix.is_empty() => {
+                    self.sink
+                        .push(infer::param_needs_comparable_bound_then_equals(
+                            &resolved,
+                            &equals_bound_fix,
+                            *span,
+                        ))
+                }
+                Some(element_reason) => self.sink.push(infer::not_comparable_no_equals(
+                    &resolved,
+                    element_reason,
+                    *span,
+                )),
                 None => self
                     .sink
-                    .push(diagnostics::infer::not_comparable_use_equals(
-                        &resolved, reason, *span,
-                    )),
+                    .push(infer::not_comparable_use_equals(&resolved, reason, *span)),
             }
         } else if !bound_fix.is_empty() {
-            self.sink
-                .push(diagnostics::infer::param_needs_comparable_bound(
-                    &resolved, &bound_fix, *span,
-                ));
+            self.sink.push(infer::param_needs_comparable_bound(
+                &resolved, &bound_fix, *span,
+            ));
         } else if operands_match
             && type_has_usable_equals(store, &resolved, self.cursor.package_id())
         {
             self.sink
-                .push(diagnostics::infer::not_comparable_value_use_equals(
-                    &resolved, *span,
-                ));
+                .push(infer::not_comparable_value_use_equals(&resolved, *span));
         } else if operands_match && self.is_equality_derivable(&resolved) {
             self.sink
-                .push(diagnostics::infer::not_comparable_derive_equality(
-                    &resolved, *span,
-                ));
+                .push(infer::not_comparable_derive_equality(&resolved, *span));
         } else {
             self.sink
-                .push(diagnostics::infer::not_comparable(&resolved, reason, *span));
+                .push(infer::not_comparable(&resolved, reason, *span));
         }
         false
     }
@@ -244,10 +240,10 @@ impl InferCtx<'_> {
             let bound_fix = self.params_missing_comparable_bound_for_equals(&receiver);
             if bound_fix.is_empty() {
                 self.sink
-                    .push(diagnostics::infer::not_equatable(&receiver, reason, span));
+                    .push(infer::not_equatable(&receiver, reason, span));
             } else {
                 self.sink
-                    .push(diagnostics::infer::param_needs_comparable_bound_for_equals(
+                    .push(infer::param_needs_comparable_bound_for_equals(
                         &receiver, &bound_fix, span,
                     ));
             }

@@ -2,6 +2,7 @@ use crate::declare::prelude_type;
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::task::EnvResolve;
 use crate::task::scopes::{RecoverBlockContext, TryBlockContext, TryCarrier, TryUsage};
+use diagnostics::infer;
 use syntax::ast::{Expression, Span};
 use syntax::program::{ValueUseKey, prelude_constructor};
 use syntax::types::{ErrorReported, Type, TypeKind};
@@ -26,7 +27,7 @@ impl InferCtx<'_> {
             && self.scopes.lookup_try_block_context().is_none();
         let recover_error = in_recover_block.then(|| {
             self.sink
-                .report(diagnostics::infer::recover_cannot_use_question_mark(span))
+                .report(infer::recover_cannot_use_question_mark(span))
         });
 
         let id = self.fresh_expression_id();
@@ -73,8 +74,7 @@ impl InferCtx<'_> {
         let resolved_tried_ty = new_expression.get_type().resolve_in(&self.env);
 
         if resolved_tried_ty.is_partial() {
-            self.sink
-                .push(diagnostics::infer::propagate_on_partial(span));
+            self.sink.push(infer::propagate_on_partial(span));
         }
 
         if let Some(ctx) = self.scopes.lookup_try_block_context_mut() {
@@ -99,12 +99,10 @@ impl InferCtx<'_> {
                 && !resolved_tried_ty.is_partial()
                 && !resolved_tried_ty.is_error()
             {
-                self.sink
-                    .push(diagnostics::infer::try_requires_result_or_option(span));
+                self.sink.push(infer::try_requires_result_or_option(span));
             }
             if has_mismatch {
-                self.sink
-                    .push(diagnostics::infer::mixed_carriers_in_try_block(span));
+                self.sink.push(infer::try_block_mixed_carriers(span));
             }
 
             return self.infer_propagate_in_try_block(
@@ -185,7 +183,7 @@ impl InferCtx<'_> {
                     &span,
                 );
             } else if !resolved_fn_return.is_error() {
-                self.sink.push(diagnostics::infer::try_return_type_mismatch(
+                self.sink.push(infer::try_return_type_mismatch(
                     "Result<T, E>",
                     &resolved_fn_return,
                     span,
@@ -203,7 +201,7 @@ impl InferCtx<'_> {
                 let expected_return = Type::option_of(new_some);
                 self.unify(&expected_return, &resolved_fn_return, &span);
             } else if !resolved_fn_return.is_error() {
-                self.sink.push(diagnostics::infer::try_return_type_mismatch(
+                self.sink.push(infer::try_return_type_mismatch(
                     "Option<T>",
                     &resolved_fn_return,
                     span,
@@ -218,9 +216,7 @@ impl InferCtx<'_> {
                 .delay_error("a `?` on a `Partial` has no diagnostic");
             self.unify_with_error(expected_ty, span, reported)
         } else {
-            let reported = self
-                .sink
-                .report(diagnostics::infer::try_requires_result_or_option(span));
+            let reported = self.sink.report(infer::try_requires_result_or_option(span));
             self.unify_with_error(expected_ty, span, reported)
         }
     }
@@ -248,7 +244,7 @@ impl InferCtx<'_> {
                 let operand = operand_err.resolve_in(&self.env);
                 let (types, _) = Type::remove_vars(&[&declared, &operand]);
                 let (declared_name, operand_name) = Type::stringify_pair(&types[0], &types[1]);
-                self.sink.push(diagnostics::infer::cannot_propagate_error(
+                self.sink.push(infer::cannot_propagate_error(
                     &declared_name,
                     &operand_name,
                     *span,
@@ -265,8 +261,7 @@ impl InferCtx<'_> {
         expected_ty: &Type,
     ) -> Expression {
         if items.is_empty() {
-            self.sink
-                .push(diagnostics::infer::try_block_empty(try_keyword_span));
+            self.sink.push(infer::try_block_empty(try_keyword_span));
             let unit_ty = Type::unit();
             let err_ty = self.new_type_var();
             let block_ty = prelude_type("Result", vec![unit_ty, err_ty]);
@@ -311,9 +306,7 @@ impl InferCtx<'_> {
 
         if !usage.was_used() {
             self.sink
-                .push(diagnostics::infer::try_block_no_question_mark(
-                    try_keyword_span,
-                ));
+                .push(infer::try_block_no_question_mark(try_keyword_span));
         }
 
         let last_item = new_items.last().expect("block must have at least one item");
@@ -359,9 +352,8 @@ impl InferCtx<'_> {
         let inner_ty = self.new_type_var();
 
         if items.is_empty() {
-            self.sink.push(diagnostics::infer::recover_block_empty(
-                recover_keyword_span,
-            ));
+            self.sink
+                .push(infer::recover_block_empty(recover_keyword_span));
             let unit_ty = Type::unit();
             let panic_value_ty = prelude_type("PanicValue", vec![]);
             let block_ty = prelude_type("Result", vec![unit_ty, panic_value_ty]);
@@ -449,7 +441,7 @@ impl InferCtx<'_> {
     ) {
         if always_fails(inner) {
             self.sink
-                .push(diagnostics::infer::failure_propagation_in_expression(span));
+                .push(infer::failure_propagation_in_expression(span));
         }
     }
 }

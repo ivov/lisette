@@ -1,5 +1,6 @@
 use crate::inspect::lints::span_edit::statement_deletion;
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{Expression, LetMode, Pattern, Span};
 
@@ -46,7 +47,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         }
     };
 
-    state.sink.push(
-        diagnostics::lint::discarded_unit_binding(span).with_fix(Fix::new(fix_message, edit)),
-    );
+    state
+        .sink
+        .push(lint::discarded_unit_binding(span).fix(Fix::new(fix_message, edit)));
 }

@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{Pattern, RestPattern};
 
 pub(crate) fn check(pattern: &Pattern, state: &FileVisitState) {
@@ -22,9 +23,8 @@ pub(crate) fn check(pattern: &Pattern, state: &FileVisitState) {
         };
         let help = format!("Use `let {replacement}` instead");
 
-        state.sink.push(
-            diagnostics::lint::rest_only_pattern(span, help)
-                .with_fix(Fix::replace_with(*span, replacement)),
-        );
+        state
+            .sink
+            .push(lint::rest_only_pattern(span, help).fix(Fix::replace_with(*span, replacement)));
     }
 }

@@ -1,6 +1,7 @@
 use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::expectation::{Expectation, ExpectationRole};
 use crate::task::{EnvResolve, resolved_generic_bounds};
+use diagnostics::infer;
 use syntax::EcoString;
 use syntax::ast::{Annotation, Binding, BindingKind, Expression, Pattern, Span};
 use syntax::types::{CompoundKind, FunctionParameter, Type, TypeKind};
@@ -68,8 +69,7 @@ impl InferCtx<'_> {
         };
 
         if self.scopes.lookup_fn_return_type().is_some() {
-            self.sink
-                .push(diagnostics::infer::nested_function(name_span));
+            self.sink.push(infer::nested_function(name_span));
         }
 
         let (generics, new_params, return_ty, base_fn_ty, new_body) = self.with_scope(|this| {
@@ -260,12 +260,10 @@ impl InferCtx<'_> {
             && *return_annotation != Annotation::Unknown
             && !return_ty.is_unit()
         {
-            let reported = self
-                .sink
-                .report(diagnostics::infer::empty_body_return_mismatch(
-                    return_ty,
-                    return_annotation.get_span(),
-                ));
+            let reported = self.sink.report(infer::empty_body_return_mismatch(
+                return_ty,
+                return_annotation.get_span(),
+            ));
             return Expression::Block {
                 id: self.fresh_expression_id(),
                 items: vec![],

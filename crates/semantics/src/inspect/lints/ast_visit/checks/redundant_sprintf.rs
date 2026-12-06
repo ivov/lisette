@@ -1,6 +1,7 @@
 use super::helpers::{as_tight_operand, expression_text, method_call};
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{Expression, Literal};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -40,7 +41,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     let replacement = as_tight_operand(value_text, value);
     state.sink.push(
-        diagnostics::lint::redundant_sprintf(span, namespace_text, value_text)
-            .with_fix(Fix::replace_with(*span, replacement)),
+        lint::redundant_sprintf(span, namespace_text, value_text)
+            .fix(Fix::replace_with(*span, replacement)),
     );
 }

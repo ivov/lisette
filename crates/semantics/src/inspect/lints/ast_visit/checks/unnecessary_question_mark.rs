@@ -1,6 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use crate::types::relate::identical;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::Expression;
 
 use super::helpers::{expression_text, wrapped_single_arg};
@@ -85,9 +86,9 @@ fn check_rewrapped_propagation(value: &Expression, state: &FileVisitState) {
     }
 
     let span = value.get_span();
-    let mut diagnostic = diagnostics::lint::unnecessary_question_mark(&span, wrapper);
+    let mut diagnostic = lint::unnecessary_question_mark(&span, wrapper);
     if let Some(inner_text) = expression_text(state.source(), inner) {
-        diagnostic = diagnostic.with_fix(Fix::replace_with(span, inner_text));
+        diagnostic = diagnostic.fix(Fix::replace_with(span, inner_text));
     }
     state.sink.push(diagnostic);
 }

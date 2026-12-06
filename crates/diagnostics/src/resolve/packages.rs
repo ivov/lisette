@@ -1,5 +1,5 @@
 use crate::LisetteDiagnostic;
-use crate::pattern::join_and;
+use crate::text::english_list;
 use std::path::Path;
 use syntax::ast::Span;
 
@@ -42,12 +42,11 @@ pub fn package_not_found(
     };
 
     LisetteDiagnostic::error("Package not found")
-        .with_resolve_code("package_not_found")
-        .with_span_label(&span, "not a package in this project")
-        .with_help(help)
+        .resolve_code("package_not_found")
+        .label(&span, "not a package in this project")
+        .help(help)
 }
 
-/// A path with a dotted first segment and nonempty following segments, like `github.com/gorilla/mux`.
 pub fn is_go_package_shaped(package_name: &str) -> bool {
     let Some((first_segment, rest)) = package_name.split_once('/') else {
         return false;
@@ -85,15 +84,15 @@ pub fn invalid_package_path(
     };
 
     LisetteDiagnostic::error(format!("Invalid package path `{}`", package_name))
-        .with_resolve_code("invalid_package_path")
-        .with_span_label(&span, "package paths cannot contain `.`")
-        .with_help(help)
+        .resolve_code("invalid_package_path")
+        .label(&span, "package paths cannot contain `.`")
+        .help(help)
 }
 
 pub fn dotted_package_directory(package_id: &str) -> LisetteDiagnostic {
     LisetteDiagnostic::error(format!("Dotted package directory `{}`", package_id))
-        .with_resolve_code("dotted_package_directory")
-        .with_help(
+        .resolve_code("dotted_package_directory")
+        .help(
             "Rename the directory. `.` separates a package path from the name it qualifies, e.g. `v1.VConf`, so a package path cannot contain one.",
         )
 }
@@ -105,9 +104,9 @@ pub fn missing_go_prefix(package_name: &str, span: Span, is_blank: bool) -> Lise
         format!("import \"go:{}\"", package_name)
     };
     LisetteDiagnostic::error("Missing `go:` prefix")
-        .with_resolve_code("missing_go_prefix")
-        .with_span_label(&span, "Go imports require the `go:` prefix")
-        .with_help(format!(
+        .resolve_code("missing_go_prefix")
+        .label(&span, "Go imports require the `go:` prefix")
+        .help(format!(
             "`{}` is a declared Go dependency. Did you mean `{}`?",
             package_name, suggestion
         ))
@@ -115,60 +114,60 @@ pub fn missing_go_prefix(package_name: &str, span: Span, is_blank: bool) -> Lise
 
 pub fn cannot_import_prelude(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Unnecessary prelude import")
-        .with_resolve_code("cannot_import_prelude")
-        .with_span_label(&span, "prelude is automatically available")
-        .with_help("Remove this import. Use e.g. `Option` or `prelude.Option` directly.")
+        .resolve_code("cannot_import_prelude")
+        .label(&span, "prelude is automatically available")
+        .help("Remove this import. Use e.g. `Option` or `prelude.Option` directly.")
 }
 
 pub fn prelude_in_go_api(importer: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Unsupported Go dependency")
-        .with_resolve_code("prelude_in_go_api")
-        .with_span_label(&span, "not supported yet")
-        .with_help(format!(
+        .resolve_code("prelude_in_go_api")
+        .label(&span, "not supported yet")
+        .help(format!(
             "`{importer}` uses Lisette's `Option` and `Result` types in its Go API, and Lisette cannot use such an API yet"
         ))
 }
 
 pub fn reserved_package_import(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Reserved package path")
-        .with_resolve_code("reserved_package_import")
-        .with_span_label(&span, "the `**` prefix is reserved for the compiler")
-        .with_help("Rename the package so its import path does not begin with `**`.")
+        .resolve_code("reserved_package_import")
+        .label(&span, "the `**` prefix is reserved for the compiler")
+        .help("Rename the package so its import path does not begin with `**`.")
 }
 
 pub fn cannot_import_external_tests(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Unimportable `tests` package")
-        .with_resolve_code("cannot_import_external_tests")
-        .with_span_label(&span, "reserved package name")
-        .with_help("The `tests` package at project root is reserved for external tests")
+        .resolve_code("cannot_import_external_tests")
+        .label(&span, "reserved package name")
+        .help("The `tests` package at project root is reserved for external tests")
 }
 
 pub fn cannot_import_entry(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Unimportable internal package")
-        .with_resolve_code("cannot_import_entry")
-        .with_span_label(&span, "reserved package name")
-        .with_help("Import a library's root package with `root`. `_entry_` is an internal package")
+        .resolve_code("cannot_import_entry")
+        .label(&span, "reserved package name")
+        .help("Import a library's root package with `root`. `_entry_` is an internal package")
 }
 
 pub fn cannot_import_root_from_src(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("`root` import outside tests")
-        .with_resolve_code("cannot_import_root_from_src")
-        .with_span_label(&span, "reserved package name")
-        .with_help("`root` names the library's root package and is importable only from external tests under `tests/`")
+        .resolve_code("cannot_import_root_from_src")
+        .label(&span, "reserved package name")
+        .help("`root` names the library's root package and is importable only from external tests under `tests/`")
 }
 
 pub fn cannot_import_root_in_binary(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("`root` import in a binary")
-        .with_resolve_code("cannot_import_root_in_binary")
-        .with_span_label(&span, "reserved package name")
-        .with_help("Move testable code into a sub-package under `src/`, or make the project a library. A binary has no importable root")
+        .resolve_code("cannot_import_root_in_binary")
+        .label(&span, "reserved package name")
+        .help("Move testable code into a sub-package under `src/`, or make the project a library. A binary has no importable root")
 }
 
 pub fn cannot_import_root_without_source(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Missing root package")
-        .with_resolve_code("cannot_import_root_without_source")
-        .with_span_label(&span, "no root package")
-        .with_help("Import a sub-package by name, or add a source file under `src/`. This library has no root package because `src/` holds no source files directly")
+        .resolve_code("cannot_import_root_without_source")
+        .label(&span, "no root package")
+        .help("Import a sub-package by name, or add a source file under `src/`. This library has no root package because `src/` holds no source files directly")
 }
 
 pub fn wrong_test_file_suffix(display_path: &str) -> LisetteDiagnostic {
@@ -184,9 +183,9 @@ pub fn wrong_test_file_suffix(display_path: &str) -> LisetteDiagnostic {
         "Test file `{}` has an unsupported suffix",
         display_path
     ))
-    .with_resolve_code("wrong_test_file_suffix")
-    .with_file_location(display_path)
-    .with_help(help)
+    .resolve_code("wrong_test_file_suffix")
+    .file_location(display_path)
+    .help(help)
 }
 
 pub fn typedef_file_in_project(display_path: &str) -> LisetteDiagnostic {
@@ -194,16 +193,16 @@ pub fn typedef_file_in_project(display_path: &str) -> LisetteDiagnostic {
         "Typedef file `{}` is not supported in a project",
         display_path
     ))
-    .with_resolve_code("typedef_file_in_project")
-    .with_file_location(display_path)
-    .with_help("Lisette writes no Go code for a `.d.lis` file, so its declarations have no body. Write the code in a `.lis` file, or import a Go package with `import \"go:...\"`")
+    .resolve_code("typedef_file_in_project")
+    .file_location(display_path)
+    .help("Lisette writes no Go code for a `.d.lis` file, so its declarations have no body. Write the code in a `.lis` file, or import a Go package with `import \"go:...\"`")
 }
 
 pub fn non_test_file_under_tests(display_path: &str) -> LisetteDiagnostic {
     LisetteDiagnostic::error(format!("`{}` is not a test file", display_path))
-        .with_resolve_code("non_test_file_under_tests")
-        .with_file_location(display_path)
-        .with_help("Rename this file or move it into `src/`. Files under `tests/` must use the `.test.lis` suffix")
+        .resolve_code("non_test_file_under_tests")
+        .file_location(display_path)
+        .help("Rename this file or move it into `src/`. Files under `tests/` must use the `.test.lis` suffix")
 }
 
 pub fn cannot_emit_test_file(display_path: &str) -> LisetteDiagnostic {
@@ -211,9 +210,9 @@ pub fn cannot_emit_test_file(display_path: &str) -> LisetteDiagnostic {
         "Test file `{}` cannot be built or run as a program",
         display_path
     ))
-    .with_resolve_code("cannot_emit_test_file")
-    .with_file_location(display_path)
-    .with_help("Use `lis check` to type-check this file. Test files are not entry points.")
+    .resolve_code("cannot_emit_test_file")
+    .file_location(display_path)
+    .help("Use `lis check` to type-check this file. Test files are not entry points.")
 }
 
 pub fn go_stdlib_unavailable_on_target(
@@ -223,9 +222,9 @@ pub fn go_stdlib_unavailable_on_target(
     span: Span,
 ) -> LisetteDiagnostic {
     LisetteDiagnostic::error(format!("`go:{}` is not available on `{}`", go_pkg, target))
-        .with_resolve_code("go_stdlib_unavailable_on_target")
-        .with_span_label(&span, "standard library package not available on this target")
-        .with_help(format!(
+        .resolve_code("go_stdlib_unavailable_on_target")
+        .label(&span, "standard library package not available on this target")
+        .help(format!(
             "This Go standard library package exists, but its surface differs across platforms. Available on: {}",
             available
         ))
@@ -239,34 +238,34 @@ pub fn unknown_go_stdlib_package(go_pkg: &str, span: Span, script: bool) -> Lise
     };
 
     LisetteDiagnostic::error(format!("`{}` is not a Go standard library package", go_pkg))
-        .with_resolve_code("unknown_go_stdlib_package")
-        .with_span_label(&span, "no such package in the Go standard library")
-        .with_help(format!("Check the spelling: {}", third_party))
+        .resolve_code("unknown_go_stdlib_package")
+        .label(&span, "no such package in the Go standard library")
+        .help(format!("Check the spelling: {}", third_party))
 }
 
 pub fn empty_import_path(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Empty import path")
-        .with_resolve_code("empty_import_path")
-        .with_span_label(&span, "no package named")
-        .with_help(
+        .resolve_code("empty_import_path")
+        .label(&span, "no package named")
+        .help(
             "Name the package after `go:`, as `import \"go:fmt\"` or `import \"go:github.com/google/uuid\"`",
         )
 }
 
 pub fn invalid_go_package_path(go_pkg: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error(format!("Invalid Go package path `{}`", go_pkg))
-        .with_resolve_code("invalid_go_package_path")
-        .with_span_label(&span, "not a path Go can resolve")
-        .with_help(
+        .resolve_code("invalid_go_package_path")
+        .label(&span, "not a path Go can resolve")
+        .help(
             "Write the path as Go does, with no empty, `.`, or `..` segments, e.g. `github.com/google/uuid`",
         )
 }
 
 pub fn invalid_dependency_table(message: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Invalid dependency table")
-        .with_resolve_code("invalid_dependency_table")
-        .with_span_label(&span, "not a valid entry")
-        .with_help(format!(
+        .resolve_code("invalid_dependency_table")
+        .label(&span, "not a valid entry")
+        .help(format!(
             "{}. The table holds one Go module per line, as `\"github.com/google/uuid\" = \"v1.6.0\"`",
             message.trim_end_matches('.')
         ))
@@ -274,25 +273,25 @@ pub fn invalid_dependency_table(message: &str, span: Span) -> LisetteDiagnostic 
 
 pub fn duplicate_dependency_table(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Duplicate dependency table")
-        .with_resolve_code("duplicate_dependency_table")
-        .with_span_label(&span, "a second `[dependencies.go]` table")
-        .with_help("Merge the entries into the first table and delete this one")
+        .resolve_code("duplicate_dependency_table")
+        .label(&span, "a second `[dependencies.go]` table")
+        .help("Merge the entries into the first table and delete this one")
 }
 
 pub fn dependency_table_in_project(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Dependency table in a project file")
-        .with_resolve_code("dependency_table_in_project")
-        .with_span_label(&span, "not read here")
-        .with_help(
+        .resolve_code("dependency_table_in_project")
+        .label(&span, "not read here")
+        .help(
             "Move these entries to `lisette.toml`, where `lis add` and `lis sync` maintain them. A project records dependencies in `lisette.toml`",
         )
 }
 
 pub fn script_undeclared_dependency(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Undeclared Go dependency")
-        .with_resolve_code("script_undeclared_dependency")
-        .with_span_label(&span, "not in this script's dependency table")
-        .with_help("Declare the module that provides it in the `[dependencies.go]` table")
+        .resolve_code("script_undeclared_dependency")
+        .label(&span, "not in this script's dependency table")
+        .help("Declare the module that provides it in the `[dependencies.go]` table")
 }
 
 pub fn script_transitive_go_dependency(
@@ -301,9 +300,9 @@ pub fn script_transitive_go_dependency(
     span: Span,
 ) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Undeclared transitive Go dependency")
-        .with_resolve_code("script_transitive_go_dependency")
-        .with_span_label(&span, "not in this script's dependency table")
-        .with_help(format!(
+        .resolve_code("script_transitive_go_dependency")
+        .label(&span, "not in this script's dependency table")
+        .help(format!(
             "`{}` appears in `{}`'s API, so the `[dependencies.go]` table has to declare its module too",
             go_pkg, importer
         ))
@@ -311,9 +310,9 @@ pub fn script_transitive_go_dependency(
 
 pub fn undeclared_go_import(go_pkg: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Undeclared Go dependency")
-        .with_resolve_code("undeclared_go_import")
-        .with_span_label(&span, "not in lisette.toml")
-        .with_help(format!(
+        .resolve_code("undeclared_go_import")
+        .label(&span, "not in lisette.toml")
+        .help(format!(
             "Run `lis sync` to add the module of this import, or `lis add {}` to add it at a version that you choose",
             go_pkg
         ))
@@ -325,9 +324,9 @@ pub fn undeclared_transitive_go_import(
     span: Span,
 ) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Undeclared Go dependency")
-        .with_resolve_code("undeclared_go_import")
-        .with_span_label(&span, "not in lisette.toml")
-        .with_help(format!(
+        .resolve_code("undeclared_go_import")
+        .label(&span, "not in lisette.toml")
+        .help(format!(
             "Run `lis sync` to declare the modules that `{}` needs, or `lis add {}` to add this dependency directly",
             importer, go_pkg
         ))
@@ -339,9 +338,9 @@ pub fn undeclared_go_import_via_replace(
     span: Span,
 ) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Undeclared Go dependency")
-        .with_resolve_code("undeclared_go_import")
-        .with_span_label(&span, "not in lisette.toml")
-        .with_help(format!(
+        .resolve_code("undeclared_go_import")
+        .label(&span, "not in lisette.toml")
+        .help(format!(
             "Run `lis sync` to reconcile the replacement's dependencies, or `lis add {}` to add it directly. `{}` is a dependency of the replaced module `{}`",
             go_pkg, go_pkg, replaced_module
         ))
@@ -353,9 +352,9 @@ pub fn undeclared_go_import_via_local(
     span: Span,
 ) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Undeclared Go dependency")
-        .with_resolve_code("undeclared_go_import")
-        .with_span_label(&span, "not in lisette.toml")
-        .with_help(format!(
+        .resolve_code("undeclared_go_import")
+        .label(&span, "not in lisette.toml")
+        .help(format!(
             "Run `lis sync` if `{}` is published, or `lis add --path <dir>` if `{}` resolves it from a local directory. `{}` is a dependency of the local module `{}`",
             go_pkg, local_package, go_pkg, local_package
         ))
@@ -363,9 +362,9 @@ pub fn undeclared_go_import_via_local(
 
 pub fn internal_go_package(go_pkg: &str, module: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Internal Go package")
-        .with_resolve_code("internal_go_package")
-        .with_span_label(&span, "not importable outside its module")
-        .with_help(format!(
+        .resolve_code("internal_go_package")
+        .label(&span, "not importable outside its module")
+        .help(format!(
             "Use the public API of `{}`. `{}` is an `internal` package of that module, and Go forbids importing internal packages across module boundaries",
             module, go_pkg
         ))
@@ -373,9 +372,9 @@ pub fn internal_go_package(go_pkg: &str, module: &str, span: Span) -> LisetteDia
 
 pub fn missing_local_go_typedef(module: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Missing Go typedef")
-        .with_resolve_code("missing_go_typedef")
-        .with_span_label(&span, "no .d.lis file found")
-        .with_help(format!(
+        .resolve_code("missing_go_typedef")
+        .label(&span, "no .d.lis file found")
+        .help(format!(
             "Run `lis sync` to regenerate the typedef. Module `{}` is sourced from a local directory but has no typedef.",
             module
         ))
@@ -412,9 +411,9 @@ pub fn missing_go_typedef(
     };
 
     LisetteDiagnostic::error("Missing Go typedef")
-        .with_resolve_code("missing_go_typedef")
-        .with_span_label(&span, "no .d.lis file found")
-        .with_help(help)
+        .resolve_code("missing_go_typedef")
+        .label(&span, "no .d.lis file found")
+        .help(help)
 }
 
 pub fn corrupt_go_typedef(go_pkg: &str, discarded: bool, script: bool) -> LisetteDiagnostic {
@@ -430,15 +429,15 @@ pub fn corrupt_go_typedef(go_pkg: &str, discarded: bool, script: bool) -> Lisett
     };
 
     LisetteDiagnostic::error(format!("Corrupt Go typedef for `{}`", go_pkg))
-        .with_resolve_code("corrupt_go_typedef")
-        .with_help(help)
+        .resolve_code("corrupt_go_typedef")
+        .help(help)
 }
 
 pub fn unreadable_go_typedef(path: &Path, error: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Failed to read Go typedef")
-        .with_resolve_code("unreadable_go_typedef")
-        .with_span_label(&span, "typedef exists but could not be read")
-        .with_help(format!("Failed to read `{}`: {}", path.display(), error,))
+        .resolve_code("unreadable_go_typedef")
+        .label(&span, "typedef exists but could not be read")
+        .help(format!("Failed to read `{}`: {}", path.display(), error,))
 }
 
 pub fn go_toolchain_missing(go_pkg: &str, span: Span) -> LisetteDiagnostic {
@@ -446,9 +445,9 @@ pub fn go_toolchain_missing(go_pkg: &str, span: Span) -> LisetteDiagnostic {
         "Cannot generate Go typedef for `{}`: `go` is not installed",
         go_pkg
     ))
-    .with_resolve_code("go_toolchain_missing")
-    .with_span_label(&span, "needs the Go toolchain")
-    .with_help("Install Go from https://go.dev/dl/")
+    .resolve_code("go_toolchain_missing")
+    .label(&span, "needs the Go toolchain")
+    .help("Install Go from https://go.dev/dl/")
 }
 
 fn indent_reported_output(reported: &str) -> String {
@@ -510,9 +509,9 @@ pub fn bindgen_failed(details: BindgenFailureDetails<'_>, span: Span) -> Lisette
         "Failed to generate Go typedef for `{}` ({})",
         go_pkg, origin
     ))
-    .with_resolve_code("bindgen_failed")
-    .with_span_label(&span, "bindgen failed for this import")
-    .with_help(help)
+    .resolve_code("bindgen_failed")
+    .label(&span, "bindgen failed for this import")
+    .help(help)
 }
 
 pub fn unreachable_package(package_id: &str, importers: &[String]) -> LisetteDiagnostic {
@@ -522,12 +521,12 @@ pub fn unreachable_package(package_id: &str, importers: &[String]) -> LisetteDia
         let names: Vec<String> = importers.iter().map(|name| format!("`{name}`")).collect();
         format!(
             "Use or remove this package. Only unreachable packages import it: {}",
-            join_and(&names)
+            english_list(&names)
         )
     };
     LisetteDiagnostic::warn(format!("Unreachable package: `{}`", package_id))
-        .with_resolve_code("unreachable_package")
-        .with_help(help)
+        .resolve_code("unreachable_package")
+        .help(help)
 }
 
 pub struct CycleHop<'a> {
@@ -552,8 +551,8 @@ pub fn import_cycle(hops: &[CycleHop<'_>]) -> LisetteDiagnostic {
 
     let mut diagnostic =
         LisetteDiagnostic::error(format!("Import cycle detected: {}", chain.join(" -> ")))
-            .with_resolve_code("import_cycle")
-            .with_help(help);
+            .resolve_code("import_cycle")
+            .help(help);
 
     for (index, hop) in hops.iter().enumerate() {
         let label = if is_self_import {
@@ -566,9 +565,9 @@ pub fn import_cycle(hops: &[CycleHop<'_>]) -> LisetteDiagnostic {
             )
         };
         diagnostic = if index == 0 {
-            diagnostic.with_span_primary_label(&hop.span, label)
+            diagnostic.primary_label(&hop.span, label)
         } else {
-            diagnostic.with_span_label(&hop.span, label)
+            diagnostic.label(&hop.span, label)
         };
     }
 
@@ -578,6 +577,7 @@ pub fn import_cycle(hops: &[CycleHop<'_>]) -> LisetteDiagnostic {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render::label_file_ids;
 
     #[test]
     fn invalid_package_path_suggests_go_import_for_go_shaped_path() {
@@ -690,7 +690,7 @@ mod tests {
     fn import_cycle_labels_the_import_of_every_hop() {
         let diagnostic = import_cycle(&[hop("alpha", 1), hop("beta", 2)]);
 
-        assert_eq!(diagnostic.label_file_ids(), vec![1, 2]);
+        assert_eq!(label_file_ids(&diagnostic), vec![1, 2]);
         assert_eq!(diagnostic.plain_label(), Some("`alpha` imports `beta`"));
         assert_eq!(diagnostic.file_id(), Some(1));
     }

@@ -1,4 +1,5 @@
 use crate::inspect::walk::FileVisitState;
+use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression};
 
 use super::helpers::{is_zero_literal, swap_comparison_sides};
@@ -48,5 +49,5 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
     state
         .sink
-        .push(diagnostics::lint::unsigned_comparison(span, always_true));
+        .push(lint::unsigned_comparison(span, always_true));
 }

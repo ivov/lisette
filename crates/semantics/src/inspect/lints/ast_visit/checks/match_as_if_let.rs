@@ -1,5 +1,6 @@
 use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
+use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
 use syntax::types::{Type, TypeKind, unqualified_name};
 
@@ -37,10 +38,9 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    state.sink.push(diagnostics::lint::match_as_if_let(
-        &match_keyword_span,
-        pattern_text,
-    ));
+    state
+        .sink
+        .push(lint::match_as_if_let(&match_keyword_span, pattern_text));
 }
 
 fn is_matched_arm(arm: &MatchArm) -> bool {

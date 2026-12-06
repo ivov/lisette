@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
+use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
 use syntax::types::unqualified_name;
 
@@ -46,11 +47,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     }
 
     let match_keyword_span = Span::new(span.file_id, span.byte_offset, 5);
-    let mut diagnostic =
-        diagnostics::lint::redundant_pattern_matching(&match_keyword_span, predicate);
+    let mut diagnostic = lint::redundant_pattern_matching(&match_keyword_span, predicate);
     if let Some(subject_text) = expression_text(state.source(), subject) {
         let replacement = format!("{}.{predicate}()", as_tight_operand(subject_text, subject));
-        diagnostic = diagnostic.with_fix(Fix::replace_with(*span, replacement));
+        diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
     }
     state.sink.push(diagnostic);
 }

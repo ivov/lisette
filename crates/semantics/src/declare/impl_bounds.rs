@@ -1,4 +1,5 @@
 use crate::declare::Declarer;
+use diagnostics::infer;
 use syntax::ast::Generic;
 use syntax::program::DefinitionBody;
 use syntax::types::{Bound, Symbol, Type, unqualified_name};
@@ -74,11 +75,10 @@ impl Declarer<'_> {
                     continue;
                 }
                 if !bound_implied(store, type_bounds, &impl_bound) {
-                    self.sink
-                        .push(diagnostics::infer::impl_bound_strengthens_type(
-                            unqualified_name(receiver_qualified.as_str()),
-                            annotation.get_span(),
-                        ));
+                    self.sink.push(infer::impl_bound_strengthens_type(
+                        unqualified_name(receiver_qualified.as_str()),
+                        annotation.get_span(),
+                    ));
                 }
             }
         }

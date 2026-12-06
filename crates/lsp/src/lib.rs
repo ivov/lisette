@@ -622,7 +622,7 @@ impl Backend {
             if diagnostic.file_id() != Some(file_id) {
                 continue;
             }
-            let Some(fix) = diagnostic.fix() else {
+            let Some(fix) = diagnostic.suggested_fix() else {
                 continue;
             };
 

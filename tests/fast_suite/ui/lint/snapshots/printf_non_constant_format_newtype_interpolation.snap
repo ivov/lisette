@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
     ·                      ╰── not constant
  16 │ }
     ╰────
-  help: Write `fmt.Printf("%s", f"today {SALE}\n")` to print `f"today {SALE}\n"` as plain text. `fmt.Printf` reads a `%` in `f"today {SALE}\n"` as a verb · code: [lint.printf_verb_mismatch]
+  help: Write `fmt.Printf("%s", f"today {SALE}\n")` to print `f"today {SALE}\n"` as plain text. `fmt.Printf` reads a `%` in `f"today {SALE}\n"` as a verb · code: [lint.printf]

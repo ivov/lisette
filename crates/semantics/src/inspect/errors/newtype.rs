@@ -1,4 +1,5 @@
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::{Expression, Span, UnaryOperator};
 use syntax::program::DotAccessResolution;
 use syntax::types::{TypeKind, unqualified_name};
@@ -15,7 +16,7 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
         Expression::Reference {
             expression, span, ..
         } if targets_newtype_field(expression) => {
-            sink.push(diagnostics::infer::reference_through_newtype(*span));
+            sink.push(infer::reference_through_newtype(*span));
         }
         _ => {}
     }
@@ -37,9 +38,7 @@ fn check_newtype_field_assignment(
                 && def.is_newtype()
             {
                 let type_name = unqualified_name(&id);
-                sink.push(diagnostics::infer::newtype_field_assignment(
-                    type_name, span,
-                ));
+                sink.push(infer::newtype_field_assignment(type_name, span));
                 return;
             }
             check_newtype_field_assignment(expression, span, store, sink);

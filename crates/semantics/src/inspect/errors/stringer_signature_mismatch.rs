@@ -1,5 +1,6 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::LocalSink;
+use diagnostics::infer;
 use syntax::ast::Expression;
 use syntax::types::{SimpleKind, TypeKind};
 
@@ -35,9 +36,7 @@ fn check_method(method: &Expression, sink: &LocalSink) {
         return;
     }
 
-    sink.push(diagnostics::infer::stringer_signature_mismatch(
-        name, *name_span,
-    ));
+    sink.push(infer::stringer_signature_mismatch(name, *name_span));
 }
 
 fn is_reserved_stringer_name(name: &str) -> bool {
