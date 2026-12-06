@@ -111,7 +111,7 @@ impl InferCtx<'_> {
         is_subexpression: bool,
         operation: AccessOperation,
     ) -> Expression {
-        if self.is_dot_access_base()
+        if self.is_in_name_path()
             && !matches!(
                 expression,
                 Expression::Identifier { .. }
@@ -119,7 +119,7 @@ impl InferCtx<'_> {
                     | Expression::Paren { .. }
             )
         {
-            return self.without_dot_access_base(|state| {
+            return self.without_name_path(|state| {
                 state.infer_expression_kind(expression, position, is_subexpression, operation)
             });
         }

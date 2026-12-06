@@ -80,3 +80,23 @@ fn an_imported_enum_type_is_rejected_inside_a_let_value() {
         ["infer.type_used_as_value"]
     );
 }
+
+#[test]
+fn a_name_inside_a_callee_or_receiver_subexpression_is_checked_as_a_value() {
+    for (wrapped, count) in [
+        ("{ Slice }", 1),
+        ("(if true { Slice } else { Slice })", 2),
+        ("(match 1 { _ => Slice })", 1),
+        ("f\"x{Slice}\"", 1),
+    ] {
+        infer(&format!("let _ = {wrapped}.length()"))
+            .assert_infer_code_count("type_used_as_value", count);
+    }
+    for (callee, count) in [
+        ("({ xs.length })", 1),
+        ("(if true { xs.length } else { xs.length })", 2),
+    ] {
+        infer(&format!("let xs = [1]\nlet _ = {callee}()"))
+            .assert_infer_code_count("native_method_value", count);
+    }
+}
