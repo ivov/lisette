@@ -1,0 +1,49 @@
+---
+source: tests/fast_suite/spec/build/mod.rs
+---
+// === main.go ===
+package main
+
+func Makemap_Tag() map_ {
+	return map_{Tag: mapTag_}
+}
+
+func Makemap_A() map_ {
+	return map_{Tag: mapA}
+}
+
+type mapTag uint8
+
+const (
+	mapTag_ mapTag = iota
+	mapA
+)
+
+type map_ struct {
+	Tag mapTag
+}
+
+func mapVariants() []map_ {
+	return []map_{
+		{Tag: mapTag_},
+		{Tag: mapA},
+	}
+}
+
+type func_ struct {
+	N int
+}
+
+func newfunc(n int) func_ {
+	return func_{N: n}
+}
+
+func funcCreate(n int) func_ {
+	return newfunc(n)
+}
+
+func main() {
+	newfunc(1)
+	funcCreate(3)
+	mapVariants()
+}
