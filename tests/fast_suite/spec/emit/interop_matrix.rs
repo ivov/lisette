@@ -3466,6 +3466,28 @@ fn main() {
 }
 
 #[test]
+fn interop_lisette_fn_value_reaches_go_fn_type_through_prelude_methods() {
+    let input = r#"
+import "go:bufio"
+
+fn split_words(data: mut Slice<byte>, at_eof: bool) -> Result<(int, Slice<byte>), error> {
+  bufio.ScanWords(data, at_eof)
+}
+
+fn main() {
+  let mut splits: Slice<bufio.SplitFunc> = []
+  splits = splits.append(split_words)
+  splits = splits.append(|data, at_eof| bufio.ScanWords(data, at_eof))
+  let c = Channel.buffered<bufio.SplitFunc>(2)
+  let _ = c.send(split_words)
+  let _ = c.send(|data, at_eof| bufio.ScanWords(data, at_eof))
+  let _ = splits
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn interop_lisette_fn_value_casts_to_go_fn_type() {
     let input = r#"
 import "go:bufio"
