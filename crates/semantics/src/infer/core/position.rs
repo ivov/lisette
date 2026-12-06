@@ -18,6 +18,7 @@ pub(crate) fn is_statement_only(expression: &Expression) -> bool {
         expression,
         Expression::Let { .. }
             | Expression::Assignment { .. }
+            | Expression::Const { .. }
             | Expression::Task { .. }
             | Expression::Defer { .. }
             | Expression::Assert { .. }

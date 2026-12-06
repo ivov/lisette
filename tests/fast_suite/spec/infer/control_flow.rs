@@ -3698,3 +3698,11 @@ fn main() {
         "{errors:?}"
     );
 }
+
+#[test]
+fn constant_as_block_tail_is_a_statement() {
+    infer("fn test() -> int { const X = 1 }").assert_infer_code("statement_as_tail");
+    infer("fn test() -> int { match 1 { _ => { const X = 1 } } }")
+        .assert_infer_code("statement_as_tail");
+    infer("{ const X = 1 }").assert_type_unit();
+}
