@@ -405,7 +405,7 @@ impl<'a> Planner<'a> {
         let (function_target, origin) = self.facts.function_slot(binding_ty, None);
         let keeps_source_form = !mutable
             && self.facts.resolve_to_function_type(binding_ty).is_some()
-            && !matches!(function_target, ValueLayout::Named { .. });
+            && !self.facts.is_go_named_function_type(binding_ty);
         let context = if keeps_source_form {
             ExpressionContext::value()
         } else {

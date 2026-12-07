@@ -1995,6 +1995,55 @@ fn main() {
 }
 
 #[test]
+fn go_fn_value_binding_with_alias_annotation_keeps_go_form() {
+    let input = r#"
+import "go:strconv"
+
+type Parse = fn(string) -> Result<int, error>
+
+fn take(parse: Parse) -> int {
+  parse("7").unwrap_or(0)
+}
+
+fn main() {
+  let f: Parse = strconv.Atoi
+  let r = f("1")
+  match r {
+    Ok(v) => { let _ = v },
+    Err(_) => { let _ = 0 },
+  }
+  let _ = take(f)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn go_variadic_fn_value_binding_calls_use_go_results() {
+    let input = r#"
+import "go:fmt"
+import "go:strconv"
+
+fn main() {
+  let f = strconv.Atoi
+  let f = fmt.Println
+  let r = f("42")
+  fmt.Println(r.is_ok())
+  let print = fmt.Println
+  fmt.Println(fmt.Sprintf("%T", print), print())
+  let items: Slice<Unknown> = ["a", "b"]
+  match print(items...) {
+    Ok(n) => { let _ = n },
+    Err(_) => { let _ = 0 },
+  }
+  let format = fmt.Sprintf
+  let _ = format("%v-%v", items...)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn go_method_value_receiver_hoisted() {
     let input = r#"
 import "go:bytes"

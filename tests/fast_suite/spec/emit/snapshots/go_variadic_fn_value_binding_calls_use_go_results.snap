@@ -1,0 +1,44 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:fmt"
+  import "go:strconv"
+  
+  fn main() {
+    let f = strconv.Atoi
+    let f = fmt.Println
+    let r = f("42")
+    fmt.Println(r.is_ok())
+    let print = fmt.Println
+    fmt.Println(fmt.Sprintf("%T", print), print())
+    let items: Slice<Unknown> = ["a", "b"]
+    match print(items...) {
+      Ok(n) => { let _ = n },
+      Err(_) => { let _ = 0 },
+    }
+    let format = fmt.Sprintf
+    let _ = format("%v-%v", items...)
+  }
+---
+package main
+
+import (
+	"fmt"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func main() {
+	f := fmt.Println
+	_, err := f("42")
+	fmt.Println(err == nil)
+	print := fmt.Println
+	fmt.Println(fmt.Sprintf("%T", print), lisette.ResultFromPair[int](print()))
+	items := []any{"a", "b"}
+	if n, err := print(items...); err == nil {
+		_ = n
+	}
+	format := fmt.Sprintf
+	format("%v-%v", items...)
+}

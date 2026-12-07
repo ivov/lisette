@@ -1,0 +1,51 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:strconv"
+  
+  type Parse = fn(string) -> Result<int, error>
+  
+  fn take(parse: Parse) -> int {
+    parse("7").unwrap_or(0)
+  }
+  
+  fn main() {
+    let f: Parse = strconv.Atoi
+    let r = f("1")
+    match r {
+      Ok(v) => { let _ = v },
+      Err(_) => { let _ = 0 },
+    }
+    let _ = take(f)
+  }
+---
+package main
+
+import (
+	"strconv"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+type Parse = func(string) lisette.Result[int, error]
+
+func take(parse Parse) int {
+	return parse("7").UnwrapOr(0)
+}
+
+func main() {
+	f := strconv.Atoi
+	r, err := f("1")
+	if err == nil {
+		_ = r
+	}
+	cb := f
+	var adapted func(string) lisette.Result[int, error]
+	if cb != nil {
+		adapted = func(arg0 string) lisette.Result[int, error] {
+			return lisette.ResultFromPair[int](cb(arg0))
+		}
+	}
+	take(adapted)
+}
