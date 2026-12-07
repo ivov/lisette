@@ -1544,6 +1544,52 @@ fn main() {
     .assert_infer_code_once("interface_not_implemented");
 }
 
+const UNKNOWN_TYPE_ARGUMENT_TYPEDEF: &str = r#"
+pub interface ValueCreator<T> {
+  fn ToString(t: T) -> string
+}
+
+pub struct FlagBase<T, VC: ValueCreator<T>> {
+  pub Name: string,
+}
+
+pub type BoolFlag = FlagBase<bool, Unknown>
+
+pub fn Flags() -> Slice<FlagBase<int, Unknown>>
+"#;
+
+#[test]
+fn unknown_type_argument_in_go_typedef_skips_its_bound() {
+    infer_with_go_typedefs(
+        r#"
+import "go:example.com/cli"
+
+fn main() {
+  let flag = cli.BoolFlag { Name: "verbose" }
+  let _ = (flag, cli.Flags())
+}
+"#,
+        &[("go:example.com/cli", UNKNOWN_TYPE_ARGUMENT_TYPEDEF)],
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn written_unknown_type_argument_of_go_type_violating_bound_errors() {
+    infer_with_go_typedefs(
+        r#"
+import "go:example.com/cli"
+
+fn main() {
+  let flag: cli.FlagBase<bool, Unknown> = cli.FlagBase { Name: "verbose" }
+  let _ = flag
+}
+"#,
+        &[("go:example.com/cli", UNKNOWN_TYPE_ARGUMENT_TYPEDEF)],
+    )
+    .assert_infer_code_once("interface_not_implemented");
+}
+
 #[test]
 fn outer_bound_returns_after_method_shadows_its_parameter() {
     infer(

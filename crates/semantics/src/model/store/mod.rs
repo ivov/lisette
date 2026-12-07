@@ -133,6 +133,13 @@ impl Store {
             .get_mut(&file_id)
     }
 
+    pub(crate) fn is_go_typedef_file(&self, file_id: u32) -> bool {
+        self.file_packages
+            .get(&file_id)
+            .is_some_and(|package| is_go_import(package))
+            && self.get_file(file_id).is_some_and(File::is_d_lis)
+    }
+
     pub fn packages(&self) -> &FxHashMap<String, Arc<Package>> {
         &self.packages
     }

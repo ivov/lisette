@@ -8,8 +8,8 @@ use crate::task::{EnvResolve, TypeOwner};
 use crate::types::zero::MapZero;
 use ecow::EcoString;
 use syntax::ast::{
-    Expression, ExpressionId, Span, StructCallResolution, StructFieldAssignment, StructFields,
-    StructSpread,
+    Expression, ExpressionId, OwnerName, Span, StructCallResolution, StructFieldAssignment,
+    StructFields, StructSpread,
 };
 use syntax::program::{
     AliasKind, CheckedStructLiteral, Definition, DefinitionBody, FieldKey, is_go_import,
@@ -373,12 +373,14 @@ impl InferCtx<'_> {
                 this.try_unify(&peeled_expected, &struct_call_ty, &span)
             });
         }
-        self.record_construction_obligations(
-            &literal.name,
-            &struct_call_ty,
-            Some(&declared_ty),
-            span,
-        );
+        if !matches!(&target.owner.written, OwnerName::Alias(alias) if is_go_import(alias)) {
+            self.record_construction_obligations(
+                &literal.name,
+                &struct_call_ty,
+                Some(&declared_ty),
+                span,
+            );
+        }
         (struct_call_ty, map)
     }
 
