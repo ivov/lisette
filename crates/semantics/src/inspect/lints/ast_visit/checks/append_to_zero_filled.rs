@@ -1,8 +1,9 @@
-use super::helpers::{is_bare_identifier, is_zero_literal};
+use super::helpers::is_zero_literal;
 use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
 use diagnostics::lint;
 use syntax::ast::{BindingId, Expression, IdentifierResolution, Literal, Pattern, Span};
+use syntax::program::resolved_type_member;
 use syntax::program::{CallOperation, NativeTypeKind};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -69,7 +70,7 @@ fn zero_filled_make_call(expression: &Expression, selections: &Selections) -> Op
     if is_zero_literal(length_arg) {
         return None;
     }
-    if !is_bare_identifier(callee, "Slice.make") {
+    if resolved_type_member(callee).as_deref() != Some("prelude.Slice.make") {
         return None;
     }
     let length = match length_arg {
@@ -233,11 +234,13 @@ fn growing_append_receiver<'e>(
         Expression::DotAccess {
             expression: receiver,
             member,
+            resolution,
             ..
-        } => (member == "append" && (!args.is_empty() || spread.is_some()))
-            .then(|| receiver.as_ref()),
+        } if !resolution.is_type_member() => (member == "append"
+            && (!args.is_empty() || spread.is_some()))
+        .then(|| receiver.as_ref()),
         _ => {
-            if !is_bare_identifier(callee, "Slice.append") {
+            if resolved_type_member(callee).as_deref() != Some("prelude.Slice.append") {
                 return None;
             }
             (args.len() > 1 || spread.is_some())

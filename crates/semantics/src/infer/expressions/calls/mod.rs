@@ -14,12 +14,11 @@ use crate::types::relate;
 use diagnostics::infer;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span, UnaryOperator};
 use syntax::program::{
-    AliasKind, DefinitionBody, DotAccessResolution, MethodName, NativeTypeKind, PRELUDE_PREFIX,
-    ReceiverCoercion, method_lookup_key, resolved_instantiation,
+    DefinitionBody, DotAccessResolution, MethodName, NativeTypeKind, PRELUDE_PREFIX,
+    ReceiverCoercion, resolved_instantiation,
 };
 use syntax::types::{
-    CompoundKind, FunctionParameter, Symbol, Type, TypeKind, TypeScheme, contains_unknown,
-    unqualified_name,
+    CompoundKind, FunctionParameter, Type, TypeKind, TypeScheme, contains_unknown, unqualified_name,
 };
 
 use crate::infer::core::context::{InferCtx, UseContext};
@@ -149,10 +148,15 @@ impl InferCtx<'_> {
             type_args,
         } = call;
 
-        if let Some((owner, _)) = path.split_once('.') {
+        if let Some((owner, _)) = path.split_once('.')
+            && let Expression::DotAccess {
+                expression: owner_expression,
+                ..
+            } = expression.unwrap_parens()
+        {
             let store = self.store;
             let qualified_owner = format!("{PRELUDE_PREFIX}{owner}");
-            self.track_name_usage(store, &qualified_owner, owner, expression.get_span());
+            self.track_name_usage(store, &qualified_owner, owner, owner_expression.get_span());
         }
 
         let diagnostic = match path {
@@ -161,7 +165,7 @@ impl InferCtx<'_> {
             }
             "Array.from" => {
                 let call = ArrayFromCall {
-                    callee_span: expression.get_span(),
+                    callee: expression,
                     args,
                     spread,
                     type_args,
@@ -586,18 +590,22 @@ impl InferCtx<'_> {
         } = qualified;
 
         let (receiver, rest) = args.split_first()?;
-        let path = callee.unwrap_parens().as_dotted_path()?;
-        let Expression::DotAccess { member_span, .. } = callee.unwrap_parens() else {
+        let Expression::DotAccess {
+            expression: owner_expression,
+            member,
+            member_span,
+            ..
+        } = callee.unwrap_parens()
+        else {
             return None;
         };
-        let (owner, member) = path.rsplit_once('.')?;
-        let root = owner.split('.').next().unwrap_or(owner);
-        if self.scopes.lookup_binding_id(root).is_some() {
+        let store = self.store;
+        let owner = self.resolve_type_owner(store, owner_expression)?;
+        if owner.is_generic_alias() || owner.ty.body.is_array() {
             return None;
         }
-        let qualified_owner = self.lookup_qualified_name(self.store, owner)?;
-        let owner_id = self.method_owner(&qualified_owner, member)?;
-        let definition = MethodName::new(Symbol::from_raw(owner_id), member);
+        store.get_method(&owner.target, member)?;
+        let definition = MethodName::new(owner.target.clone(), member);
         let receiver = receiver.unwrap_parens();
         let call = Expression::Call {
             id: self.fresh_expression_id(),
@@ -624,34 +632,21 @@ impl InferCtx<'_> {
                 .then_some(inferred)
         })?;
 
+        if let Expression::Call {
+            expression: method, ..
+        } = &inferred
+            && let Expression::DotAccess {
+                expression: receiver,
+                ..
+            } = method.as_ref()
+        {
+            self.constrain_to_owner(&owner, &receiver.get_type().strip_refs(), span);
+        }
         if let Some((owner_span, owner_name)) = owner_name_span(callee) {
-            let store = self.store;
-            self.track_name_usage(store, &qualified_owner, owner_name, owner_span);
+            self.track_name_usage(store, owner.written.symbol(), owner_name, owner_span);
         }
+        self.facts.add_written_owner(inferred.id(), owner.written);
         Some(inferred)
-    }
-
-    fn method_owner(&self, owner_id: &str, member: &str) -> Option<String> {
-        let definition = self.store.get_definition(owner_id)?;
-        if self.store.get_method(owner_id, member).is_some() {
-            return Some(owner_id.to_string());
-        }
-        let DefinitionBody::TypeAlias {
-            alias: AliasKind::Transparent { target, .. },
-            generics,
-            ..
-        } = &definition.body
-        else {
-            return None;
-        };
-        if target.is_array() {
-            return None;
-        }
-        let target_id = method_lookup_key(target)?.to_string();
-        if !generics.is_empty() || target_id == owner_id {
-            return None;
-        }
-        self.method_owner(&target_id, member)
     }
 
     fn infer_spread_argument(

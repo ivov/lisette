@@ -1,6 +1,5 @@
 use super::helpers::{
-    binding_identifier, is_bare_identifier, mentions_identifier, method_call,
-    replacement_drops_comment,
+    binding_identifier, mentions_identifier, method_call, replacement_drops_comment,
 };
 use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
@@ -9,6 +8,7 @@ use crate::types::relate::identical;
 use diagnostics::Fix;
 use diagnostics::lint;
 use syntax::ast::{BindingId, Expression, Literal, Pattern, Span};
+use syntax::program::resolved_type_member;
 use syntax::program::{CallOperation, NativeTypeKind};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -84,7 +84,7 @@ fn fresh_slice_declaration<'a>(
                     ..
                 })
             ) && args.is_empty()
-                && is_bare_identifier(callee, "Slice.new")
+                && resolved_type_member(callee).as_deref() == Some("prelude.Slice.new")
         }
         _ => false,
     };

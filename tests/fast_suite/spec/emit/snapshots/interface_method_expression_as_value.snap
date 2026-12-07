@@ -1,0 +1,35 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  interface Counter { fn count() -> int }
+  
+  struct Fixed {}
+  
+  impl Fixed {
+    fn count(self) -> int { 7 }
+  }
+  
+  fn main() {
+    let f = Counter.count
+    let c: Counter = Fixed {}
+    let _ = f(c)
+  }
+---
+package main
+
+type Counter interface {
+	count() int
+}
+
+type Fixed struct{}
+
+func (f Fixed) count() int {
+	return 7
+}
+
+func main() {
+	f := Counter.count
+	var c Counter = Fixed{}
+	f(c)
+}

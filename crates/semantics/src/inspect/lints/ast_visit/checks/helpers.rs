@@ -3,11 +3,12 @@ use rustc_hash::FxHashSet;
 use std::slice;
 use syntax::ast::{
     BinaryOperator, Binding, BindingId, Expression, FormatStringPart, IdentifierResolution,
-    Literal, MatchArm, Pattern, Span, UnaryOperator,
+    Literal, MatchArm, Pattern, Span, StructCallResolution, UnaryOperator,
 };
 use syntax::lex::{Lexer, TokenKind};
-use syntax::program::{DefinitionBody, is_go_import};
-use syntax::types::{SimpleKind, Type, TypeKind, unqualified_name};
+use syntax::program::{DefinitionBody, PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::program::{prelude_variant, prelude_variant_pattern};
+use syntax::types::{SimpleKind, Type, TypeKind};
 
 use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::walk_ast;
@@ -27,7 +28,7 @@ pub(super) fn first_param_is_self(params: &[Binding]) -> bool {
 pub(super) fn struct_field_names(
     store: &Store,
     ty: &Type,
-    variant_name: &str,
+    resolution: &StructCallResolution,
 ) -> Option<FxHashSet<EcoString>> {
     let TypeKind::Nominal { id, .. } = ty.strip_refs().into_kind() else {
         return None;
@@ -38,7 +39,7 @@ pub(super) fn struct_field_names(
             Some(fields.iter().map(|f| f.name.clone()).collect())
         }
         DefinitionBody::Enum { variants, .. } => {
-            let variant = variants.by_name(unqualified_name(variant_name))?;
+            let variant = variants.by_name(resolution.variant_name()?)?;
             Some(variant.fields.iter().map(|f| f.name.clone()).collect())
         }
         _ => None,
@@ -288,16 +289,10 @@ pub(super) fn reads_as_method_call(receiver: &Expression, args: &[Expression]) -
 }
 
 pub(super) fn enum_variant_binding<'a>(pattern: &'a Pattern, variant: &str) -> Option<&'a str> {
-    let Pattern::EnumVariant {
-        identifier,
-        fields,
-        rest,
-        ..
-    } = pattern
-    else {
+    let Pattern::EnumVariant { fields, rest, .. } = pattern else {
         return None;
     };
-    if unqualified_name(identifier) != variant || *rest || fields.len() != 1 {
+    if prelude_variant_pattern(pattern) != Some(variant) || *rest || fields.len() != 1 {
         return None;
     }
     let Pattern::Identifier {
@@ -321,13 +316,7 @@ pub(super) fn wrapped_single_arg<'a>(
     else {
         return None;
     };
-    if args.len() != 1 {
-        return None;
-    }
-    let Expression::Identifier { value, .. } = callee.as_ref() else {
-        return None;
-    };
-    if unqualified_name(value) != variant {
+    if args.len() != 1 || prelude_variant(callee) != Some(variant) {
         return None;
     }
     Some(&args[0])
@@ -397,8 +386,9 @@ pub(super) fn wraps_binding(body: &Expression, variant: &str, binding: &str) -> 
 }
 
 pub(super) fn is_none_pattern(pattern: &Pattern) -> bool {
-    matches!(pattern, Pattern::EnumVariant { identifier, fields, rest, .. }
-        if unqualified_name(identifier) == "None" && fields.is_empty() && !*rest)
+    prelude_variant_pattern(pattern) == Some("None")
+        && matches!(pattern, Pattern::EnumVariant { fields, rest, .. }
+            if fields.is_empty() && !*rest)
 }
 
 pub(super) fn two_arm_match(
@@ -440,14 +430,11 @@ pub(super) fn failure_default<'a>(
     arm: &'a MatchArm,
     failure_variant: &str,
 ) -> Option<&'a Expression> {
-    let Pattern::EnumVariant {
-        identifier, fields, ..
-    } = &arm.pattern
-    else {
+    let Pattern::EnumVariant { fields, .. } = &arm.pattern else {
         return None;
     };
     (!arm.has_guard()
-        && unqualified_name(identifier) == failure_variant
+        && prelude_variant_pattern(&arm.pattern) == Some(failure_variant)
         && fields
             .iter()
             .all(|field| matches!(field, Pattern::WildCard { .. })))
@@ -548,4 +535,17 @@ pub(super) fn binding_identifier(expression: &Expression) -> Option<BindingIdent
         name: value.as_str(),
         ty,
     })
+}
+
+pub(super) fn is_variant_constructor(qualified: &str, store: &Store) -> bool {
+    let Some((prefix, variant)) = qualified.rsplit_once('.') else {
+        return false;
+    };
+    if store.variant_of(prefix, variant).is_some() {
+        return true;
+    }
+    prefix == PRELUDE_PACKAGE_ID
+        && ["prelude.Option", "prelude.Result", "prelude.Partial"]
+            .iter()
+            .any(|enum_name| store.variant_of(enum_name, variant).is_some())
 }

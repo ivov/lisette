@@ -5,7 +5,7 @@ use crate::target::types::go_type::GoType;
 use syntax::ast::{ConstructorPatternResolution, Expression, Pattern};
 use syntax::go_names::ENUM_TAG_FIELD;
 use syntax::program;
-use syntax::types::{Type, unqualified_name};
+use syntax::types::Type;
 
 #[derive(Clone, Copy)]
 pub(crate) struct TaggedVariant {
@@ -267,6 +267,7 @@ pub(crate) fn prelude_variant(pattern: &Pattern) -> Option<(PreludeVariant, &[Pa
             ConstructorPatternResolution::EnumVariant {
                 enum_name,
                 variant_name,
+                ..
             },
         ..
     } = pattern
@@ -274,7 +275,7 @@ pub(crate) fn prelude_variant(pattern: &Pattern) -> Option<(PreludeVariant, &[Pa
         return None;
     };
 
-    let variant = PreludeVariant::from_resolution(enum_name, unqualified_name(variant_name))?;
+    let variant = PreludeVariant::from_resolution(enum_name, variant_name)?;
     Some((variant, fields))
 }
 

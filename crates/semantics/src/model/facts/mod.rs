@@ -22,7 +22,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use syntax::EcoString;
-use syntax::ast::{BindingId, BindingKind, DeadCodeCause, Expression, ExpressionId, Span};
+use syntax::ast::{
+    BindingId, BindingKind, DeadCodeCause, Expression, ExpressionId, OwnerName, Span,
+};
 use syntax::types::{IterableKind, RangeKind, Type};
 
 use crate::model::store::Store;
@@ -439,6 +441,10 @@ impl Facts {
         recipe: EqualityRecipe,
     ) {
         self.parts.selections.equalities.insert(expression, recipe);
+    }
+
+    pub(crate) fn add_written_owner(&mut self, call: ExpressionId, owner: OwnerName) {
+        self.parts.usages.insert_written_owner(call, owner);
     }
 
     pub(crate) fn add_selected_operation(

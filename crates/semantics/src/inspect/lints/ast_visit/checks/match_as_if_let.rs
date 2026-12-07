@@ -1,8 +1,8 @@
 use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use diagnostics::lint;
-use syntax::ast::{Expression, MatchArm, Pattern, Span};
-use syntax::types::{Type, TypeKind, unqualified_name};
+use syntax::ast::{ConstructorPatternResolution, Expression, MatchArm, Pattern, Span};
+use syntax::types::{Type, TypeKind};
 
 use crate::inspect::is_trivial_expression;
 use crate::model::store::Store;
@@ -68,7 +68,10 @@ fn is_leading_fallback(fallback_arm: &MatchArm, matched_arm: &MatchArm) -> bool 
 
 fn variant_name(pattern: &Pattern) -> Option<&str> {
     match pattern {
-        Pattern::EnumVariant { identifier, .. } => Some(unqualified_name(identifier)),
+        Pattern::EnumVariant {
+            resolution: ConstructorPatternResolution::EnumVariant { variant_name, .. },
+            ..
+        } => Some(variant_name.as_str()),
         _ => None,
     }
 }

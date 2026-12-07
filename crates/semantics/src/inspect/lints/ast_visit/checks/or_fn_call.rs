@@ -1,10 +1,11 @@
 use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
+use crate::model::store::Store;
 use diagnostics::lint;
 use syntax::ast::Expression;
-use syntax::program::CallOperation;
+use syntax::program::{CallOperation, resolved_definition_name};
 
-use super::helpers::contains_jump_or_defer;
+use super::helpers::{contains_jump_or_defer, is_variant_constructor};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
@@ -51,7 +52,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if !contains_non_constructor_call(eager_argument, state.facts.selections()) {
+    if !contains_non_constructor_call(eager_argument, state.facts.selections(), state.store) {
         return;
     }
 
@@ -68,7 +69,11 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         .push(lint::or_fn_call(&eager_argument.get_span(), eager, lazy));
 }
 
-fn contains_non_constructor_call(argument: &Expression, selections: &Selections) -> bool {
+fn contains_non_constructor_call(
+    argument: &Expression,
+    selections: &Selections,
+    store: &Store,
+) -> bool {
     match argument {
         Expression::Lambda { .. } => false,
         call @ Expression::Call {
@@ -76,9 +81,9 @@ fn contains_non_constructor_call(argument: &Expression, selections: &Selections)
             args,
             ..
         } => {
-            if is_value_constructor(callee, selections.call_operation(call)) {
+            if is_value_constructor(callee, selections.call_operation(call), store) {
                 args.iter()
-                    .any(|arg| contains_non_constructor_call(arg, selections))
+                    .any(|arg| contains_non_constructor_call(arg, selections, store))
             } else {
                 true
             }
@@ -86,11 +91,15 @@ fn contains_non_constructor_call(argument: &Expression, selections: &Selections)
         other => other
             .children()
             .into_iter()
-            .any(|child| contains_non_constructor_call(child, selections)),
+            .any(|child| contains_non_constructor_call(child, selections, store)),
     }
 }
 
-fn is_value_constructor(callee: &Expression, operation: Option<&CallOperation>) -> bool {
+fn is_value_constructor(
+    callee: &Expression,
+    operation: Option<&CallOperation>,
+    store: &Store,
+) -> bool {
     match operation {
         Some(CallOperation::TupleStructConstructor { .. }) => true,
         None
@@ -98,22 +107,8 @@ fn is_value_constructor(callee: &Expression, operation: Option<&CallOperation>) 
             CallOperation::Function
             | CallOperation::BoundMethod { .. }
             | CallOperation::Unavailable,
-        ) => has_uppercase_leaf_name(callee),
-        _ => false,
-    }
-}
-
-fn has_uppercase_leaf_name(callee: &Expression) -> bool {
-    match callee {
-        Expression::Identifier { value, .. } => value.starts_with(char::is_uppercase),
-        Expression::DotAccess {
-            expression: receiver,
-            member,
-            ..
-        } => {
-            member.starts_with(char::is_uppercase)
-                && receiver.get_type().as_import_namespace().is_none()
-        }
+        ) => resolved_definition_name(callee)
+            .is_some_and(|qualified| is_variant_constructor(qualified, store)),
         _ => false,
     }
 }

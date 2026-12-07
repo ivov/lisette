@@ -140,6 +140,7 @@ fn constructor_field_types(
     let ConstructorPatternResolution::EnumVariant {
         enum_name,
         variant_name,
+        ..
     } = resolution
     else {
         return vec![];
@@ -164,10 +165,11 @@ pub(crate) fn record_pattern_field<'s>(
     field_name: &str,
 ) -> Option<ConstructorField<'s>> {
     let (owner, variant) = match resolution {
-        RecordPatternResolution::Struct { struct_name } => (struct_name.as_str(), None),
+        RecordPatternResolution::Struct { struct_name, .. } => (struct_name.as_str(), None),
         RecordPatternResolution::EnumVariant {
             enum_name,
             variant_name,
+            ..
         } => (enum_name.as_str(), Some(variant_name.as_str())),
         RecordPatternResolution::Unresolved => return None,
     };

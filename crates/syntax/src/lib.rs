@@ -29,7 +29,7 @@ pub type AstBuildResult = parse::ParseResult;
 mod size_assertions {
     use std::mem::size_of;
     const _: () = assert!(size_of::<super::ast::Expression>() == 312);
-    const _: () = assert!(size_of::<super::ast::Pattern>() == 152);
+    const _: () = assert!(size_of::<super::ast::Pattern>() == 160);
     const _: () = assert!(size_of::<super::types::Type>() == 40);
     const _: () = assert!(size_of::<super::ast::Span>() == 12);
 }

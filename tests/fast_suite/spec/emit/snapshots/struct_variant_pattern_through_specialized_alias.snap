@@ -7,9 +7,9 @@ description: |
     Rect { w: T, h: T },
   }
   
-  type Two<A> = Shape<A>
+  type Two = Shape<int>
   
-  fn area(s: Two<int>) -> int {
+  fn area(s: Two) -> int {
     match s {
       Two.Rect { w: 0, h: _ } => 0,
       Two.Rect { w, h } => w * h,
@@ -41,9 +41,9 @@ type Shape[T any] struct {
 	H   T
 }
 
-type Two[A any] = Shape[A]
+type Two = Shape[int]
 
-func area(s Two[int]) int {
+func area(s Two) int {
 	if s.Tag == ShapeRect {
 		if s.W == 0 {
 			return 0

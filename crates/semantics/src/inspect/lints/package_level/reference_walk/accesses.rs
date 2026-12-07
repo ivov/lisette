@@ -2,7 +2,9 @@ use crate::types::promotion::{has_direct_embed, resolve_selector};
 use rustc_hash::FxHashSet;
 
 use crate::types::promotion::{MemberKind, SelectorResolution};
-use syntax::ast::{Expression, StructFieldAssignment, StructSpread};
+use syntax::ast::{
+    Expression, OwnerName, StructCallResolution, StructFieldAssignment, StructSpread,
+};
 use syntax::program::{DefinitionBody, DotAccessResolution, Package};
 use syntax::types::{Type, TypeKind, unqualified_name};
 
@@ -38,21 +40,69 @@ pub(super) fn walk_identifier(
     };
     let owner_name = unqualified_name(owner);
     insert_item_reference(graph, enclosing_item, alias_map, package, owner_name);
-    let is_enum = package
-        .definitions
-        .get(owner)
-        .is_some_and(|definition| matches!(definition.body, DefinitionBody::Enum { .. }));
-    if is_enum {
-        graph.mark_enum_variant_used(EnumVariantId::new(owner_name, member));
-    }
+    mark_local_variant_used(package, graph, owner, member);
     if let Some(from) = enclosing_item {
         graph.insert_reference(from, PackageItemId::method(member, owner_name));
     }
 }
 
-fn local_member<'n>(package: &Package, name: &'n str) -> Option<(&'n str, &'n str)> {
-    let local = name.strip_prefix(package.id.as_str())?.strip_prefix('.')?;
-    let (_, member) = local.rsplit_once('.')?;
+pub(super) fn insert_owner_reference(
+    package: &Package,
+    written: &str,
+    owner: Option<&OwnerName>,
+    graph: &mut ReferenceGraph,
+    alias_map: &AliasMap,
+    enclosing_item: Option<&PackageItemId>,
+) {
+    if let Some(owner) = owner {
+        insert_resolved_owner_reference(package, owner, graph, alias_map, enclosing_item);
+    } else if let Some((prefix, _)) = written.split_once('.')
+        && alias_map.is_import_alias(prefix)
+    {
+        insert_item_reference(graph, enclosing_item, alias_map, package, prefix);
+    }
+}
+
+fn insert_resolved_owner_reference(
+    package: &Package,
+    owner: &OwnerName,
+    graph: &mut ReferenceGraph,
+    alias_map: &AliasMap,
+    enclosing_item: Option<&PackageItemId>,
+) {
+    let symbol = owner.symbol();
+    if let Some(local) = local_name(package, symbol) {
+        insert_item_reference(graph, enclosing_item, alias_map, package, local);
+    } else if let Some(alias) = alias_map
+        .store
+        .package_for_qualified_name(symbol)
+        .and_then(|package_id| alias_map.import_alias_of(package_id))
+    {
+        insert_item_reference(graph, enclosing_item, alias_map, package, alias);
+    }
+}
+
+pub(super) fn mark_local_variant_used(
+    package: &Package,
+    graph: &mut ReferenceGraph,
+    enum_name: &str,
+    variant: &str,
+) {
+    let is_enum = package
+        .definitions
+        .get(enum_name)
+        .is_some_and(|definition| matches!(definition.body, DefinitionBody::Enum { .. }));
+    if is_enum {
+        graph.mark_enum_variant_used(EnumVariantId::new(unqualified_name(enum_name), variant));
+    }
+}
+
+fn local_name<'n>(package: &Package, name: &'n str) -> Option<&'n str> {
+    name.strip_prefix(package.id.as_str())?.strip_prefix('.')
+}
+
+pub(super) fn local_member<'n>(package: &Package, name: &'n str) -> Option<(&'n str, &'n str)> {
+    let (_, member) = local_name(package, name)?.rsplit_once('.')?;
     let owner = &name[..name.len() - member.len() - 1];
     package
         .definitions
@@ -86,6 +136,9 @@ pub(super) fn walk_call(
             walk_annotation(package, type_arg, graph, alias_map, from);
         }
     }
+    if let Some(owner) = alias_map.usages.written_owner(expression.id()) {
+        insert_resolved_owner_reference(package, owner, graph, alias_map, enclosing_item);
+    }
 }
 
 pub(super) fn walk_struct_call(
@@ -99,40 +152,27 @@ pub(super) fn walk_struct_call(
         name,
         field_assignments,
         spread,
+        resolution,
         ty,
         ..
     } = expression
     else {
         return;
     };
-    let mut segments = name.split('.');
-    let first = segments.next().unwrap_or("");
-    let second = segments.next();
-    let third = segments.next();
-    if !first.starts_with(char::is_uppercase) {
-        insert_item_reference(graph, enclosing_item, alias_map, package, first);
-    } else {
-        insert_item_reference(
-            graph,
-            enclosing_item,
-            alias_map,
-            package,
-            referenced_item_name(name),
-        );
-    }
-    match (second, third) {
-        (Some(second), _)
-            if first.starts_with(char::is_uppercase) && second.starts_with(char::is_uppercase) =>
-        {
-            graph.mark_enum_variant_used(EnumVariantId::new(first, second));
+    let owner = match resolution {
+        StructCallResolution::Struct { owner, .. } => Some(owner),
+        StructCallResolution::Variant {
+            name: variant,
+            owner,
+        } => {
+            if let Some((enum_name, variant)) = local_member(package, variant) {
+                mark_local_variant_used(package, graph, enum_name, variant);
+            }
+            Some(owner)
         }
-        (Some(second), Some(third))
-            if second.starts_with(char::is_uppercase) && third.starts_with(char::is_uppercase) =>
-        {
-            graph.mark_enum_variant_used(EnumVariantId::new(second, third));
-        }
-        _ => {}
-    }
+        StructCallResolution::Unresolved => None,
+    };
+    insert_owner_reference(package, name, owner, graph, alias_map, enclosing_item);
     for f in field_assignments {
         walk_expression(package, &f.value, graph, alias_map, enclosing_item);
     }
@@ -187,6 +227,11 @@ pub(super) fn walk_dot_access(
         unreachable!("walk_dot_access called with non-DotAccess expression");
     };
     walk_expression(package, expression, graph, alias_map, enclosing_item);
+    if let DotAccessResolution::EnumVariant { definition, .. } = resolution
+        && let Some((owner, variant)) = local_member(package, definition)
+    {
+        mark_local_variant_used(package, graph, owner, variant);
+    }
     let receiver_ty = expression.get_type();
     if let Some(ty_name) = qualified_type_name(&receiver_ty) {
         graph.mark_struct_field_used(StructFieldId::new(ty_name.as_str(), member));

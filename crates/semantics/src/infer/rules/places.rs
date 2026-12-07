@@ -82,7 +82,7 @@ impl InferCtx<'_> {
                 IdentifierResolution::Definition { name, .. } => {
                     self.definition_place(name.as_str())
                 }
-                IdentifierResolution::Method { .. } | IdentifierResolution::Unresolved => None,
+                IdentifierResolution::Unresolved => None,
             },
             root: Some((value.clone(), binding)),
             write: if self.imports.namespace(value).is_some() {

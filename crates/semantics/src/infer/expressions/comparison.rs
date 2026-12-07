@@ -8,7 +8,9 @@ use crate::types::comparability::{
     BuiltinBound, not_comparable_reason, not_equatable_reason, type_has_usable_equals,
 };
 use syntax::ast::{Expression, ExpressionId, Generic, Span, StructFields};
-use syntax::program::{CallOperation, DefinitionBody, NativeTypeKind, is_go_import};
+use syntax::program::{
+    CallOperation, DefinitionBody, DotAccessResolution, NativeTypeKind, is_go_import,
+};
 use syntax::types::{CompoundKind, Type, substitute};
 
 fn dedup_sorted(mut names: Vec<String>) -> Vec<String> {
@@ -264,12 +266,20 @@ impl InferCtx<'_> {
         callee: &Expression,
         args: &[Expression],
     ) {
-        let Expression::Identifier { value, .. } = callee.unwrap_parens() else {
+        let Expression::DotAccess {
+            resolution:
+                DotAccessResolution::InstanceMethodValue {
+                    method: Some(method),
+                    ..
+                },
+            ..
+        } = callee.unwrap_parens()
+        else {
             return;
         };
         if !matches!(
-            value.as_str(),
-            "Slice.equals" | "Map.equals" | "Slice.contains"
+            (method.owner.as_str(), method.name.as_str()),
+            ("prelude.Slice", "equals" | "contains") | ("prelude.Map", "equals")
         ) {
             return;
         }

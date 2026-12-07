@@ -12,10 +12,9 @@ use std::iter;
 
 use syntax::ast::{Expression, ExpressionId, Span};
 use syntax::program::{
-    Adaptation, CalleeName, CheckedBodiesBuilder, CheckedValueUse, ReceiverCoercion, ValueUseKey,
-    is_go_import,
+    Adaptation, CheckedBodiesBuilder, CheckedValueUse, ReceiverCoercion, ValueUseKey, is_go_import,
 };
-use syntax::types::{CompoundKind, Type, TypeKind, TypeScheme};
+use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::rules::never;
@@ -362,7 +361,7 @@ impl<'s> ValueUseChecker<'s> {
             let declared = checked
                 .name
                 .as_ref()
-                .and_then(|name| self.declared_type(name));
+                .and_then(|name| self.store.callee_type(name));
             if let Some(diagnostic) = never::type_argument_without_values(
                 self.store,
                 obligation.go_call_label.as_deref(),
@@ -390,19 +389,6 @@ impl<'s> ValueUseChecker<'s> {
             return;
         }
         self.bodies.insert_callee(key, checked);
-    }
-
-    fn declared_type(&self, name: &CalleeName) -> Option<&'s TypeScheme> {
-        match name {
-            CalleeName::Definition(definition) => self
-                .store
-                .get_definition(definition)
-                .map(|declared| &declared.ty),
-            CalleeName::Method(method) => self
-                .store
-                .get_method(&method.owner, &method.name)
-                .map(|declared| &declared.ty),
-        }
     }
 
     fn receiver_slot(&mut self, source: &Type, change: ReceiverCoercion, span: Span) -> Type {

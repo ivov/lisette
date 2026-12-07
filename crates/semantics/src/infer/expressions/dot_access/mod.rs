@@ -29,6 +29,7 @@ pub(super) struct DotAccess<'a> {
     pub(super) span: &'a Span,
     pub(super) member_span: Span,
     expected_ty: &'a Type,
+    expects_unknown_value: bool,
 }
 
 impl DotAccess<'_> {
@@ -52,6 +53,7 @@ impl<'a> InferCtx<'a> {
 
     pub(super) fn unify_member_expectation(&mut self, args: &DotAccess<'_>, method_ty: &Type) {
         if !self.is_callee_context()
+            && !self.is_type_level_receiver(args.expression)
             && NativeTypeKind::from_type(&args.expression_ty.receiver_shape()).is_some()
         {
             let reported = self
@@ -76,6 +78,11 @@ impl<'a> InferCtx<'a> {
         let resolved_expression_ty = expression_ty.resolve_in(&self.env);
 
         let deref_ty = resolved_expression_ty.strip_refs();
+        let expects_unknown_value =
+            !self.is_callee_context() && !self.is_assignment_target_context() && {
+                let expected = expected_ty.resolve_in(&self.env);
+                expected.is_variable() || expected.is_unknown()
+            };
 
         let args = DotAccess {
             id: self.fresh_expression_id(),
@@ -86,6 +93,7 @@ impl<'a> InferCtx<'a> {
             span: &span,
             member_span,
             expected_ty,
+            expects_unknown_value,
         };
 
         if let TypeKind::Error(reported) = args.deref_ty.kind() {
@@ -104,12 +112,12 @@ impl<'a> InferCtx<'a> {
         let resolved = match self.dot_access_base(&args) {
             DotAccessBase::Module => self.as_package_member(&args),
             DotAccessBase::Type => self
-                .as_struct_field(&args)
-                .or_else(|| self.as_promoted_field(&args))
-                .or_else(|| self.as_tuple_element(&args))
-                .or_else(|| self.as_enum_variant(&args))
+                .as_enum_variant(&args)
                 .or_else(|| self.as_instance_method(&args))
-                .or_else(|| self.as_static_method(&args)),
+                .or_else(|| self.as_static_method(&args))
+                .or_else(|| self.as_struct_field(&args))
+                .or_else(|| self.as_promoted_field(&args))
+                .or_else(|| self.as_tuple_element(&args)),
             DotAccessBase::Value => {
                 if let Some(rejected) = self.reject_variant_through_value(&args) {
                     return rejected;
@@ -214,6 +222,12 @@ impl<'a> InferCtx<'a> {
         if matches!(member, "equals" | "contains") && self.is_callee_context() {
             self.check_container_equatable(&args.deref_ty, args.expression.get_span());
         }
+        if let Expression::DotAccess { resolution, .. } = &expression
+            && resolution.is_type_member()
+        {
+            self.check_type_member_value(args, &expression);
+            return self.normalize_receiver(expression);
+        }
         if !self.is_callee_context()
             && expression.get_type().resolve_in(&self.env).is_function()
             && NativeTypeKind::from_type(&args.expression_ty.receiver_shape()).is_some()
@@ -229,6 +243,36 @@ impl<'a> InferCtx<'a> {
             return args.build_dot_access(Type::error(reported), DotAccessResolution::Unresolved);
         }
         self.normalize_receiver(expression)
+    }
+
+    fn check_type_member_value(&mut self, args: &DotAccess<'_>, expression: &Expression) {
+        let Expression::DotAccess { resolution, ty, .. } = expression else {
+            return;
+        };
+        let store = self.store;
+        if !self.skips_value_reference_checks()
+            && let Some(declared) = resolution
+                .callee_name()
+                .and_then(|name| store.callee_type(&name))
+            && let Some(instantiation) = resolution.instantiation()
+        {
+            self.check_type_member_reference(
+                declared,
+                instantiation,
+                (args.expression, args.member_name),
+                *args.span,
+            );
+        }
+        if args.expects_unknown_value {
+            self.record_function_value_obligations(args.member_name, ty, *args.span);
+        }
+        if let DotAccessResolution::EnumVariant { definition, .. } = resolution
+            && let Some((enum_id, _)) = definition.as_str().rsplit_once('.')
+        {
+            let resolved = ty.resolve_in(&self.env);
+            let constructed = resolved.get_function_ret().unwrap_or(&resolved);
+            self.record_construction_obligations(enum_id, constructed, None, *args.span);
+        }
     }
 
     fn report_unresolved_member(&mut self, args: &DotAccess<'_>) -> Expression {
@@ -396,7 +440,7 @@ impl<'a> InferCtx<'a> {
             .then(|| definition.ty.clone())
     }
 
-    pub(super) fn is_type_level_receiver(&self, expression: &Expression) -> bool {
+    pub(crate) fn is_type_level_receiver(&self, expression: &Expression) -> bool {
         let store = self.store;
         let names_a_type = |definition: &Definition| {
             definition.is_type_definition()

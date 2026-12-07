@@ -21,6 +21,7 @@ source: tests/fast_suite/spec/checker_output/mod.rs
 @19:1+242 `fn main() {...` : fn () -> ()
 @19:11+232 `{...` : ()
 @20:3+27 `let counter = Counter.new()` : ()
+@20:17+7 `Counter` : Counter
 @20:17+11 `Counter.new` : fn () -> Counter
 @20:17+13 `Counter.new()` : Counter
 @21:3+21 `let a = counter.get()` : ()
@@ -91,6 +92,7 @@ use ValueUseKey { expression: @16:5+5, role: Value } CheckedValueUse { slot: Par
 use ValueUseKey { expression: @19:1+242, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Simple(Unit) }, adaptation: Identity, span: @19:1+242 }
 use ValueUseKey { expression: @19:11+232, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Delegated { converts: false }, span: @19:11+232 }
 use ValueUseKey { expression: @20:3+27, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @20:3+27 }
+use ValueUseKey { expression: @20:17+7, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Counter"), params: [] }, adaptation: Identity, span: @20:17+7 }
 use ValueUseKey { expression: @20:17+11, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Nominal { id: Symbol("test.Counter"), params: [] } }, adaptation: Identity, span: @20:17+11 }
 use ValueUseKey { expression: @20:17+13, role: Value } CheckedValueUse { slot: Nominal { id: Symbol("test.Counter"), params: [] }, adaptation: Identity, span: @20:17+13 }
 use ValueUseKey { expression: @21:3+21, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @21:3+21 }

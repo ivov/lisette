@@ -3,6 +3,7 @@ use crate::model::store::Store;
 use crate::types::relate::identical;
 use diagnostics::lint;
 use syntax::ast::{Expression, Pattern, Span};
+use syntax::program::prelude_variant;
 use syntax::types::Type;
 
 use super::helpers::{
@@ -80,7 +81,7 @@ fn is_verbose_option_propagation(arm_a: Arm, arm_b: Arm) -> bool {
         (matches!(fail_arm.0, Pattern::WildCard { .. }) || is_none_pattern(fail_arm.0))
             && is_bare_identifier(unwrap_block(some_arm.1), name)
             && matches!(unwrap_block(fail_arm.1), Expression::Return { expression, .. }
-                if is_bare_identifier(expression, "None"))
+                if prelude_variant(expression) == Some("None"))
     };
 
     try_pair(arm_a, arm_b) || try_pair(arm_b, arm_a)

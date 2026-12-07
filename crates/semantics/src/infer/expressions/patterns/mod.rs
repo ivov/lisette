@@ -452,6 +452,19 @@ impl InferCtx<'_> {
         self.facts.add_pattern_error_span(span);
         Pattern::WildCard { span }
     }
+
+    fn reject_pattern_with_fields(
+        &mut self,
+        fields: impl Iterator<Item = (Pattern, bool)>,
+        reported: ErrorReported,
+        kind: BindingKind,
+        span: Span,
+    ) -> Pattern {
+        for (field, is_shorthand) in fields {
+            self.infer_pattern_inner(field, Type::error(reported), kind, is_shorthand);
+        }
+        self.reject_pattern(span)
+    }
 }
 
 pub(super) fn clear_bindings(pattern: &mut Pattern) {

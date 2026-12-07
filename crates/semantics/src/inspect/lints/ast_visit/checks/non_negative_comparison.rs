@@ -65,9 +65,6 @@ fn is_native_length_call(expression: &Expression, selections: &Selections) -> bo
 fn native_method_name(callee: &Expression) -> Option<&str> {
     match callee {
         Expression::DotAccess { member, .. } => Some(member),
-        Expression::Identifier { value, .. } => {
-            Some(value.split_once('.').map_or(value, |(_, m)| m))
-        }
         _ => None,
     }
 }

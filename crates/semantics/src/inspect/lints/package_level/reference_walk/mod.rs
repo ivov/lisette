@@ -7,7 +7,7 @@ mod types;
 
 use rustc_hash::FxHashMap;
 
-use crate::model::facts::Selections;
+use crate::model::facts::{Selections, UsageFacts};
 use crate::model::store::Store;
 use syntax::ast::{Expression, Span};
 use syntax::program::File;
@@ -24,9 +24,11 @@ use types::walk_annotation;
 
 pub(super) struct AliasMap<'a> {
     aliases: FxHashMap<String, ImportSpans>,
+    package_aliases: FxHashMap<String, String>,
     file_id: u32,
     store: &'a Store,
     selections: &'a Selections,
+    usages: &'a UsageFacts,
 }
 
 struct ImportSpans {
@@ -35,11 +37,18 @@ struct ImportSpans {
 }
 
 impl<'a> AliasMap<'a> {
-    pub(super) fn build(file: &File, store: &'a Store, selections: &'a Selections) -> Self {
+    pub(super) fn build(
+        file: &File,
+        store: &'a Store,
+        selections: &'a Selections,
+        usages: &'a UsageFacts,
+    ) -> Self {
         let mut aliases = FxHashMap::default();
+        let mut package_aliases = FxHashMap::default();
 
         for import in file.imports() {
             if let Some(effective) = import.effective_alias(&store.go_package_names) {
+                package_aliases.insert(import.name.to_string(), effective.clone());
                 aliases.insert(
                     effective,
                     ImportSpans {
@@ -52,9 +61,11 @@ impl<'a> AliasMap<'a> {
 
         Self {
             aliases,
+            package_aliases,
             file_id: file.id,
             store,
             selections,
+            usages,
         }
     }
 
@@ -71,6 +82,10 @@ impl<'a> AliasMap<'a> {
 
     fn is_import_alias(&self, name: &str) -> bool {
         self.aliases.contains_key(name)
+    }
+
+    fn import_alias_of(&self, package_id: &str) -> Option<&str> {
+        self.package_aliases.get(package_id).map(String::as_str)
     }
 
     pub(super) fn imports(&self) -> impl Iterator<Item = (&str, Span, Span)> {

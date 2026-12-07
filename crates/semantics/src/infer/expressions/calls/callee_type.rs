@@ -66,6 +66,13 @@ impl InferCtx<'_> {
             Expression::Identifier { value, .. } => self
                 .lookup_type(store, value)
                 .unwrap_or_else(|| TypeScheme::mono(expression.get_type())),
+            Expression::DotAccess { resolution, .. }
+                if let Some(definition) = resolution
+                    .defined_name()
+                    .and_then(|name| store.get_definition(name)) =>
+            {
+                definition.ty.clone()
+            }
             Expression::DotAccess {
                 expression: receiver,
                 member,

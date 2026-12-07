@@ -3,8 +3,56 @@ use crate::task::*;
 use crate::types::promotion::{self, MethodSelection};
 use diagnostics::resolve;
 use std::iter;
-use syntax::program::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, go_import_default_name, is_go_import};
+use syntax::ast::OwnerName;
+use syntax::program::{
+    AliasKind, PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, go_import_default_name, is_go_import,
+    method_lookup_key,
+};
 use syntax::types::{TypeKind, TypeScheme};
+
+pub(crate) struct TypeOwner {
+    pub(crate) written: OwnerName,
+    pub(crate) target: Symbol,
+    pub(crate) ty: TypeScheme,
+}
+
+impl TypeOwner {
+    pub(crate) fn is_specialized_alias(&self) -> bool {
+        matches!(self.written, OwnerName::Alias(_)) && !self.ty.is_generic()
+    }
+
+    pub(crate) fn of(store: &Store, name: Symbol) -> Option<Self> {
+        let definition = store.get_definition(&name)?;
+        match &definition.body {
+            DefinitionBody::Struct { .. }
+            | DefinitionBody::Enum { .. }
+            | DefinitionBody::TypeAlias {
+                alias: AliasKind::Opaque(_),
+                ..
+            } => Some(Self {
+                written: OwnerName::Type(name.clone()),
+                target: name,
+                ty: definition.ty.clone(),
+            }),
+            DefinitionBody::TypeAlias { .. } => Some(Self {
+                written: OwnerName::Alias(name),
+                target: transparent_alias_target(definition)?,
+                ty: definition.ty.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_generic_alias(&self) -> bool {
+        matches!(self.written, OwnerName::Alias(_)) && self.ty.is_generic()
+    }
+}
+
+fn transparent_alias_target(definition: &Definition) -> Option<Symbol> {
+    definition
+        .alias_target()
+        .and_then(|_| method_lookup_key(&definition.ty.body))
+}
 
 enum MethodSource<'a> {
     Bounds(&'a [Type]),
@@ -136,6 +184,36 @@ impl TaskState {
                     && qualified_name[package_prefix.len()..].contains('.')
             })
             .map(|(qualified_name, definition)| (qualified_name.to_string(), definition))
+    }
+
+    pub(crate) fn resolve_type_owner(
+        &self,
+        store: &Store,
+        written: &Expression,
+    ) -> Option<TypeOwner> {
+        let root = written.root_identifier()?;
+        if self.scopes.lookup_binding_id(root).is_some() {
+            return None;
+        }
+        self.resolve_type_owner_path(store, &written.as_dotted_path()?)
+    }
+
+    pub(crate) fn resolve_type_owner_path(&self, store: &Store, path: &str) -> Option<TypeOwner> {
+        if self.imports.namespace(path).is_some() {
+            return None;
+        }
+        let name = self.lookup_qualified_name(store, path)?;
+        TypeOwner::of(store, Symbol::from_raw(name))
+    }
+
+    pub(crate) fn resolve_qualifier_owner<'p>(
+        &self,
+        store: &Store,
+        path: &'p str,
+    ) -> Option<(TypeOwner, &'p str, &'p str)> {
+        let (owner_path, member) = path.rsplit_once('.')?;
+        let owner = self.resolve_type_owner_path(store, owner_path)?;
+        Some((owner, owner_path, member))
     }
 
     pub(crate) fn lookup_qualified_name(
@@ -291,10 +369,9 @@ impl TaskState {
             return constructor_ty;
         }
 
-        if let DefinitionBody::TypeAlias { .. } = &definition.body
-            && let TypeKind::Nominal { id, .. } = definition.ty.body.kind()
+        if let Some(target) = transparent_alias_target(definition)
             && let Some(constructor_ty) = store
-                .get_definition(id)
+                .get_definition(&target)
                 .and_then(Definition::constructor_type)
         {
             return constructor_ty;
@@ -317,18 +394,10 @@ impl TaskState {
         if let Some((prefix, rest)) = value_name.split_once('.')
             && let Some(package_id) = self.imports.package_id(prefix)
             && let Some(imported_package) = store.get_package(package_id)
-        {
-            if let Some((_, definition)) =
+            && let Some((_, definition)) =
                 self.resolve_in_imported_package(store, imported_package, rest)
-            {
-                return Some(self.definition_value_type(store, definition));
-            }
-            if let Some((owner, method)) = rest.rsplit_once('.') {
-                let owner = Symbol::from_parts(&imported_package.id, owner);
-                if let Some(method) = store.get_method(&owner, method) {
-                    return Some(method.ty.clone());
-                }
-            }
+        {
+            return Some(self.definition_value_type(store, definition));
         }
 
         let in_test_file = self.current_file_is_test(store);
@@ -339,12 +408,6 @@ impl TaskState {
             && self.is_definition_visible_here(store, definition, &package.id, in_test_file)
         {
             return Some(self.definition_value_type(store, definition));
-        }
-        if let Some((owner, method)) = value_name.rsplit_once('.') {
-            let owner = Symbol::from_parts(&package.id, owner);
-            if let Some(method) = store.get_method(&owner, method) {
-                return Some(method.ty.clone());
-            }
         }
 
         for imported_package_id in &self.imports.unprefixed_imports {

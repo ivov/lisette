@@ -7,7 +7,7 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::names::go_name::GoExport;
 use rustc_hash::FxHashSet;
 
-use syntax::ast::{Expression, StructFieldAssignment, StructSpread};
+use syntax::ast::{Expression, StructCallResolution, StructFieldAssignment, StructSpread};
 use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 use crate::Planner;
@@ -67,13 +67,13 @@ impl Planner<'_> {
     pub(in crate::lowering) fn plan_struct_call(
         &mut self,
         expression: &Expression,
-        name: &str,
+        resolution: &StructCallResolution,
         field_assignments: &[StructFieldAssignment],
         spread: &StructSpread,
         ty: &Type,
     ) -> ValuePlan {
         let checked = self.facts.checked(expression);
-        let ctx = self.analyze_struct_call(name, ty, checked, field_assignments);
+        let ctx = self.analyze_struct_call(resolution, ty, checked, field_assignments);
 
         let is_go_struct = self.facts.is_go_abi_type(ty);
         let PlannedStructFields {
@@ -305,21 +305,17 @@ impl Planner<'_> {
 
     fn analyze_struct_call<'t>(
         &self,
-        name: &'t str,
+        resolution: &StructCallResolution,
         ty: &'t Type,
         checked: CheckedExpression<'t, 't>,
         field_assignments: &[StructFieldAssignment],
     ) -> StructCallContext<'t> {
-        let enum_id = self.facts.as_enum(ty);
+        let go_type = self.compute_struct_call_go_type(resolution, ty, checked.struct_literal());
 
-        let go_type = self.compute_struct_call_go_type(
-            name,
-            ty,
-            checked.struct_literal(),
-            enum_id.as_deref(),
-        );
-
-        let enum_ctx = enum_id.map(|id| self.queries().compute_enum_call_context(name, &id));
+        let enum_ctx = self.facts.as_enum(ty).and_then(|id| {
+            let variant_name = resolution.variant_name()?;
+            Some(self.queries().compute_enum_call_context(variant_name, &id))
+        });
 
         let fields_on_several_lines = field_assignments
             .first()
@@ -345,10 +341,9 @@ impl Planner<'_> {
 
     fn compute_struct_call_go_type(
         &self,
-        name: &str,
+        resolution: &StructCallResolution,
         ty: &Type,
         literal: &CheckedStructLiteral,
-        enum_id: Option<&str>,
     ) -> GoType {
         if let TypeKind::Nominal { id, .. } = ty.kind()
             && self.facts.definition(id).is_anon_struct()
@@ -356,34 +351,26 @@ impl Planner<'_> {
             return self.queries().go_type(ty);
         }
 
-        if !is_prelude_nominal(ty) {
-            let parts: Vec<&str> = name.split('.').collect();
-            let qualified = match (enum_id, parts.as_slice()) {
-                (Some(_), [package, type_name, _]) | (None, [package, type_name]) => {
-                    Some((*package, *type_name))
-                }
-                _ => None,
+        if !is_prelude_nominal(ty)
+            && let StructCallResolution::Struct { owner, .. }
+            | StructCallResolution::Variant { owner, .. } = resolution
+            && let Some(package) = self.facts.package_for_qualified_name(owner.symbol())
+            && !self.facts.is_current_package(package)
+        {
+            let type_args: Vec<GoType> = if let TypeKind::Nominal { params, .. } = ty.kind()
+                && !literal.via_alias
+            {
+                params
+                    .iter()
+                    .map(|param| self.queries().go_type(param))
+                    .collect()
+            } else {
+                Vec::new()
             };
 
-            if let Some((package, type_name)) = qualified
-                && !self.facts.is_current_package(package)
-            {
-                let type_args: Vec<GoType> = if let TypeKind::Nominal { params, .. } = ty.kind()
-                    && !literal.via_alias
-                {
-                    params
-                        .iter()
-                        .map(|param| self.queries().go_type(param))
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-
-                let canonical = self.canonical_package(package);
-                let member = queries::type_member_go_name(&canonical, type_name);
-                let package = self.queries().package_use_for_package(&canonical);
-                return GoType::named(&member, &type_args, Some(package));
-            }
+            let member = queries::type_member_go_name(package, unqualified_name(owner.symbol()));
+            let package = self.queries().package_use_for_package(package);
+            return GoType::named(&member, &type_args, Some(package));
         }
 
         self.queries().go_type(ty)
@@ -466,10 +453,9 @@ impl PlannerQueries<'_, '_> {
         }
     }
 
-    fn compute_enum_call_context(&self, name: &str, enum_id: &Symbol) -> EnumCallContext {
-        let variant_name = unqualified_name(name).to_string();
-
-        let tag_constant = self.resolve_variant(name, enum_id);
+    fn compute_enum_call_context(&self, variant_name: &str, enum_id: &Symbol) -> EnumCallContext {
+        let tag_constant = self.resolve_variant(variant_name, enum_id);
+        let variant_name = variant_name.to_string();
 
         let pointer_fields = self
             .facts

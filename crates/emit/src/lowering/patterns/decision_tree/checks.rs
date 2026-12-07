@@ -17,6 +17,7 @@ use syntax::types::TypeKind;
 struct EnumVariantData<'a> {
     identifier: &'a str,
     enum_id: &'a str,
+    variant_name: &'a str,
     fields: &'a [Pattern],
     ty: &'a Type,
     field_types: &'a [Type],
@@ -34,7 +35,6 @@ struct EnumVariantPattern<'a> {
 
 #[derive(Clone, Copy)]
 struct StructPattern<'a> {
-    identifier: &'a str,
     fields: &'a [StructFieldPattern],
     resolution: &'a RecordPatternResolution,
     ty: &'a Type,
@@ -64,10 +64,7 @@ fn detect_enum_info(resolution: &RecordPatternResolution) -> Option<(Symbol, Str
             enum_name,
             variant_name,
             ..
-        } => Some((
-            enum_name.clone(),
-            unqualified_name(variant_name).to_string(),
-        )),
+        } => Some((enum_name.clone(), variant_name.to_string())),
         RecordPatternResolution::Struct { .. } | RecordPatternResolution::Unresolved => None,
     }
 }
@@ -128,7 +125,6 @@ impl Planner<'_> {
             }
 
             Pattern::Struct {
-                identifier,
                 fields,
                 resolution,
                 ty,
@@ -136,7 +132,6 @@ impl Planner<'_> {
             } => {
                 collector.requires_materialized_subject = true;
                 let pattern = StructPattern {
-                    identifier,
                     fields,
                     resolution,
                     ty,
@@ -438,6 +433,7 @@ impl Planner<'_> {
             ConstructorPatternResolution::EnumVariant {
                 enum_name,
                 variant_name,
+                ..
             } => (enum_name, variant_name),
             ConstructorPatternResolution::Unresolved => return None,
         };
@@ -468,6 +464,7 @@ impl Planner<'_> {
         let variant_data = EnumVariantData {
             identifier,
             enum_id: enum_name,
+            variant_name,
             fields,
             ty,
             field_types: &field_types,
@@ -570,9 +567,9 @@ impl Planner<'_> {
             payload_path,
         } = nilable;
 
-        let some = unqualified_name(variant_name) == "Some";
+        let some = variant_name == "Some";
         assert!(
-            some || unqualified_name(variant_name) == "None",
+            some || variant_name == "None",
             "nilable option patterns require Some or None"
         );
         collector.checks.push(Check::Nilable {
@@ -668,14 +665,10 @@ impl Planner<'_> {
             path: path.clone(),
             tag_constant: self
                 .queries()
-                .resolve_variant(variant.identifier, variant.enum_id),
+                .resolve_variant(variant.variant_name, variant.enum_id),
         });
 
-        let variant_name = variant
-            .identifier
-            .split('.')
-            .next_back()
-            .unwrap_or(variant.identifier);
+        let variant_name = variant.variant_name;
         for (i, field) in variant.fields.iter().enumerate() {
             let field_ty = &variant.field_types[i];
             let is_unit = field_ty.is_unit() || field_ty.is_never();
@@ -735,7 +728,6 @@ impl Planner<'_> {
         collector: &mut PatternInfo,
     ) -> Option<Narrowed> {
         let StructPattern {
-            identifier,
             fields,
             resolution,
             ty,
@@ -743,10 +735,10 @@ impl Planner<'_> {
 
         let enum_info = detect_enum_info(resolution);
         let child_path = self.narrow(place, ty, collector);
-        if let Some((enum_id, _)) = &enum_info {
+        if let Some((enum_id, variant_name)) = &enum_info {
             collector.checks.push(Check::EnumTag {
                 path: child_path.clone(),
-                tag_constant: self.queries().resolve_variant(identifier, enum_id),
+                tag_constant: self.queries().resolve_variant(variant_name, enum_id),
             });
         }
         for field in fields {
@@ -839,8 +831,8 @@ impl PlannerQueries<'_, '_> {
             .zip(field_types)
             .enumerate()
             .map(|(index, (selection, ty))| {
-                let inherited = path_layout
-                    .and_then(|layout| layout.variant_field(unqualified_name(variant_name), index));
+                let inherited =
+                    path_layout.and_then(|layout| layout.variant_field(variant_name, index));
                 inherited.cloned().unwrap_or_else(|| {
                     self.facts.value_layout_with_declaration(
                         ty,

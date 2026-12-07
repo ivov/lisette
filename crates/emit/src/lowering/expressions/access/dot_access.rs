@@ -19,7 +19,7 @@ use crate::target::names::packages::PackageUse;
 use crate::target::types::return_abi::CallableReturnAbi;
 use syntax::ast::Expression;
 use syntax::constant;
-use syntax::program::{DefinitionBody, DotAccessResolution, ReceiverCoercion};
+use syntax::program::{CalleeName, DefinitionBody, DotAccessResolution, ReceiverCoercion};
 use syntax::program::{SlotOrigin, is_go_import};
 use syntax::types::{Symbol, Type, TypeKind};
 
@@ -425,6 +425,7 @@ impl PlannerQueries<'_, '_> {
                 ))
             }
             DotAccessResolution::Unresolved
+            | DotAccessResolution::BuiltinConstructor
             | DotAccessResolution::StructField { .. }
             | DotAccessResolution::PackageMember { .. }
             | DotAccessResolution::EnumVariant { .. }
@@ -530,6 +531,16 @@ impl PlannerQueries<'_, '_> {
             DotAccessResolution::StaticMethod { definition, .. } => {
                 Some(self.plan_static_method_dot(dot_access, definition, ctx))
             }
+            DotAccessResolution::InstanceMethodValue {
+                method: Some(method),
+                declared_on_owner: true,
+                ..
+            } => Some(self.plan_definition_identifier(
+                dot_access,
+                &CalleeName::Method(method.clone()),
+                result_ty,
+                ctx,
+            )),
             DotAccessResolution::InstanceMethodValue { is_exported, .. } => {
                 let export = if *is_exported {
                     GoExport::Exported
@@ -539,6 +550,7 @@ impl PlannerQueries<'_, '_> {
                 self.try_plan_instance_method_value_dot(member, result_ty, export, spelling)
             }
             DotAccessResolution::Unresolved
+            | DotAccessResolution::BuiltinConstructor
             | DotAccessResolution::StructField { .. }
             | DotAccessResolution::TupleStructField { .. }
             | DotAccessResolution::TupleElement { .. }

@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
 use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
-use syntax::types::unqualified_name;
+use syntax::program::prelude_variant_pattern;
 
 use super::helpers::{as_tight_operand, bool_literal, expression_text, two_arm_match};
 
@@ -59,12 +59,10 @@ fn arm_variant_bool(arm: &MatchArm) -> Option<(&str, bool)> {
     if arm.has_guard() {
         return None;
     }
-    let Pattern::EnumVariant {
-        identifier, fields, ..
-    } = &arm.pattern
-    else {
+    let Pattern::EnumVariant { fields, .. } = &arm.pattern else {
         return None;
     };
+    let variant = prelude_variant_pattern(&arm.pattern)?;
     if !fields
         .iter()
         .all(|field| matches!(field, Pattern::WildCard { .. }))
@@ -72,5 +70,5 @@ fn arm_variant_bool(arm: &MatchArm) -> Option<(&str, bool)> {
         return None;
     }
     let value = bool_literal(&arm.expression)?;
-    Some((unqualified_name(identifier), value))
+    Some((variant, value))
 }

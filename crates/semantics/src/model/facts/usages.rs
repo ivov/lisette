@@ -3,7 +3,7 @@ use std::{collections::hash_map, iter::Flatten, mem};
 use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use syntax::ast::Span;
+use syntax::ast::{ExpressionId, OwnerName, Span};
 
 use crate::model::facts::Usage;
 
@@ -12,6 +12,7 @@ pub struct UsageFacts {
     files: FxHashMap<u32, FxHashSet<Usage>>,
     method_links: FxHashSet<(Span, Span)>,
     unresolved_names: FxHashSet<EcoString>,
+    written_owners: FxHashMap<ExpressionId, OwnerName>,
 }
 
 impl UsageFacts {
@@ -20,6 +21,14 @@ impl UsageFacts {
             .entry(usage.usage_span.file_id)
             .or_default()
             .insert(usage);
+    }
+
+    pub(super) fn insert_written_owner(&mut self, call: ExpressionId, owner: OwnerName) {
+        self.written_owners.insert(call, owner);
+    }
+
+    pub(crate) fn written_owner(&self, call: ExpressionId) -> Option<&OwnerName> {
+        self.written_owners.get(&call)
     }
 
     pub(super) fn link_methods(&mut self, implementing: Span, required: Span) {
@@ -32,6 +41,7 @@ impl UsageFacts {
 
     pub(super) fn merge(&mut self, other: Self) {
         self.method_links.extend(other.method_links);
+        self.written_owners.extend(other.written_owners);
         for (file, mut incoming) in other.files {
             match self.files.entry(file) {
                 hash_map::Entry::Vacant(entry) => {

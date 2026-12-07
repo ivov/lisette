@@ -2152,7 +2152,7 @@ fn generic_alias_method_value_and_struct_pattern() {
 struct Box<T> { value: T }
 
 impl<T> Box<T> {
-  fn get(self) -> T { self.value }
+  pub fn get(self) -> T { self.value }
 }
 
 type IntBox = Box<int>

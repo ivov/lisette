@@ -1,6 +1,6 @@
 use ecow::EcoString;
 
-use crate::program::{CalleeName, DotAccessResolution, MethodName};
+use crate::program::{CalleeName, DotAccessResolution};
 use crate::types;
 use crate::types::{Symbol, Type};
 use fmt::Formatter;
@@ -77,47 +77,33 @@ pub enum IdentifierResolution {
         name: Symbol,
         instantiation: types::SubstitutionMap,
     },
-    Method {
-        method: MethodName,
-        instantiation: types::SubstitutionMap,
-    },
 }
 
 impl IdentifierResolution {
     pub fn binding_id(&self) -> Option<BindingId> {
         match self {
             Self::Binding(id) => Some(*id),
-            Self::Unresolved | Self::Definition { .. } | Self::Method { .. } => None,
+            Self::Unresolved | Self::Definition { .. } => None,
         }
     }
 
     pub fn definition(&self) -> Option<&str> {
         match self {
             Self::Definition { name, .. } => Some(name),
-            Self::Unresolved | Self::Binding(_) | Self::Method { .. } => None,
-        }
-    }
-
-    pub fn method(&self) -> Option<&MethodName> {
-        match self {
-            Self::Method { method, .. } => Some(method),
-            Self::Unresolved | Self::Binding(_) | Self::Definition { .. } => None,
+            Self::Unresolved | Self::Binding(_) => None,
         }
     }
 
     pub fn callee_name(&self) -> Option<CalleeName> {
         match self {
             Self::Definition { name, .. } => Some(CalleeName::Definition(name.clone())),
-            Self::Method { method, .. } => Some(CalleeName::Method(method.clone())),
             Self::Unresolved | Self::Binding(_) => None,
         }
     }
 
     pub fn instantiation(&self) -> Option<&types::SubstitutionMap> {
         match self {
-            Self::Definition { instantiation, .. } | Self::Method { instantiation, .. } => {
-                Some(instantiation)
-            }
+            Self::Definition { instantiation, .. } => Some(instantiation),
             Self::Unresolved | Self::Binding(_) => None,
         }
     }
@@ -374,6 +360,36 @@ impl RestPattern {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OwnerName {
+    Type(Symbol),
+    Alias(Symbol),
+}
+
+impl OwnerName {
+    pub fn symbol(&self) -> &Symbol {
+        match self {
+            Self::Type(name) | Self::Alias(name) => name,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum StructCallResolution {
+    Unresolved,
+    Struct { name: Symbol, owner: OwnerName },
+    Variant { name: Symbol, owner: OwnerName },
+}
+
+impl StructCallResolution {
+    pub fn variant_name(&self) -> Option<&str> {
+        match self {
+            Self::Variant { name, .. } => name.rsplit_once('.').map(|(_, variant)| variant),
+            Self::Struct { .. } | Self::Unresolved => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConstructorPatternResolution {
     Unresolved,
@@ -387,6 +403,7 @@ pub enum ConstructorPatternResolution {
     EnumVariant {
         enum_name: Symbol,
         variant_name: EcoString,
+        owner: OwnerName,
     },
 }
 
@@ -394,11 +411,13 @@ pub enum ConstructorPatternResolution {
 pub enum RecordPatternResolution {
     Unresolved,
     Struct {
-        struct_name: EcoString,
+        struct_name: Symbol,
+        owner: OwnerName,
     },
     EnumVariant {
         enum_name: Symbol,
         variant_name: EcoString,
+        owner: OwnerName,
     },
 }
 
@@ -1671,6 +1690,7 @@ pub enum Expression {
         name_span: Span,
         field_assignments: Vec<StructFieldAssignment>,
         spread: StructSpread,
+        resolution: StructCallResolution,
         ty: Type,
         span: Span,
         id: ExpressionId,

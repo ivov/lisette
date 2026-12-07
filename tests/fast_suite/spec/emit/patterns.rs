@@ -2228,16 +2228,16 @@ fn area(s: Shape<int>) -> int {
 }
 
 #[test]
-fn struct_variant_pattern_through_generic_alias() {
+fn struct_variant_pattern_through_specialized_alias() {
     let input = r#"
 enum Shape<T> {
   Dot(T),
   Rect { w: T, h: T },
 }
 
-type Two<A> = Shape<A>
+type Two = Shape<int>
 
-fn area(s: Two<int>) -> int {
+fn area(s: Two) -> int {
   match s {
     Two.Rect { w: 0, h: _ } => 0,
     Two.Rect { w, h } => w * h,

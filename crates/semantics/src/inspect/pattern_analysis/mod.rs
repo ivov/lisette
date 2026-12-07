@@ -23,11 +23,11 @@ use diagnostics::lint::PatternIssueKind;
 use std::slice;
 use syntax::ast::MatchArm;
 use syntax::ast::{
-    ConstructorPatternResolution, Expression, IfLetAlternative, OrChoice, Pattern, SelectArm, Span,
-    expand_or_patterns, outermost_or_patterns,
+    Expression, IfLetAlternative, OrChoice, Pattern, SelectArm, Span, expand_or_patterns,
+    outermost_or_patterns,
 };
-use syntax::program::PatternPositions;
-use syntax::types::{Type, unqualified_name};
+use syntax::program::{PatternPositions, prelude_variant_pattern};
+use syntax::types::Type;
 
 use maranget::{is_useful, useful_rows};
 use normalize::normalize_arm;
@@ -741,27 +741,11 @@ fn refutable_pattern<'a>(pattern: &Pattern, witness: &'a str) -> infer::Refutabl
             infer::RefutablePattern::SlicePrefix(prefix.len())
         }
         Pattern::Slice { prefix, .. } => infer::RefutablePattern::ExactSlice(prefix.len()),
-        Pattern::EnumVariant {
-            resolution:
-                ConstructorPatternResolution::EnumVariant {
-                    enum_name,
-                    variant_name,
-                },
-            ..
-        } if unqualified_name(enum_name) == "Option" && variant_name == "Some" => {
-            infer::RefutablePattern::Some
-        }
-        Pattern::EnumVariant {
-            resolution:
-                ConstructorPatternResolution::EnumVariant {
-                    enum_name,
-                    variant_name,
-                },
-            ..
-        } if unqualified_name(enum_name) == "Result" && variant_name == "Ok" => {
-            infer::RefutablePattern::Ok
-        }
-        _ => infer::RefutablePattern::Other(witness),
+        _ => match prelude_variant_pattern(pattern) {
+            Some("Some") => infer::RefutablePattern::Some,
+            Some("Ok") => infer::RefutablePattern::Ok,
+            _ => infer::RefutablePattern::Other(witness),
+        },
     }
 }
 
@@ -770,17 +754,14 @@ fn check_select_payload(
     receive_expression: &Expression,
     ctx: &PatternAnalysisContext,
 ) {
-    let Pattern::EnumVariant {
-        identifier, fields, ..
-    } = pattern
-    else {
+    let Pattern::EnumVariant { fields, .. } = pattern else {
         return;
     };
     let [payload] = fields.as_slice() else {
         return;
     };
     let received = &receive_expression.get_type();
-    if unqualified_name(identifier) != "Some"
+    if prelude_variant_pattern(pattern) != Some("Some")
         || !received.is_option()
         || has_rejected_pattern(pattern, ctx.pattern_error_spans)
     {

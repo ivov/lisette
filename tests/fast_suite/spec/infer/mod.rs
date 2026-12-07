@@ -21,6 +21,7 @@ mod post_inference;
 mod recover;
 mod refutability;
 mod r#try;
+mod type_paths;
 mod types;
 mod unsupported_go_symbol;
 mod write_permission;

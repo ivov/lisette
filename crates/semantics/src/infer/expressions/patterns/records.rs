@@ -1,8 +1,7 @@
 use crate::infer::core::context::InferCtx;
-use crate::task::EnvResolve;
+use crate::task::{EnvResolve, TypeOwner};
 use diagnostics::infer;
 use diagnostics::resolve;
-use syntax::EcoString;
 use syntax::ast::{
     BindingKind, Pattern, RecordPatternResolution, Span, StructFieldDefinition, StructFieldPattern,
     StructFields,
@@ -11,40 +10,23 @@ use syntax::program::{Definition, DefinitionBody, FieldKey};
 use syntax::types::{Type, TypeKind, substitute};
 
 pub(crate) struct NamedStruct<'s> {
-    pub(crate) written_name: EcoString,
-    pub(crate) struct_name: EcoString,
+    pub(crate) owner: TypeOwner,
     pub(crate) definition: &'s Definition,
     pub(crate) fields: &'s StructFields,
-    pub(crate) alias_underlying: Option<Type>,
 }
 
 impl<'a> InferCtx<'a> {
     pub(crate) fn named_struct(&self, identifier: &str) -> Option<NamedStruct<'a>> {
         let store = self.store;
-        let written_name = self.lookup_qualified_name(store, identifier)?;
-        let written = store.get_definition(&written_name)?;
-        let (struct_name, alias_underlying) = match &written.body {
-            DefinitionBody::Struct { .. } => (written_name.clone(), None),
-            DefinitionBody::TypeAlias { .. } => {
-                let underlying = written.ty.body.clone();
-                let TypeKind::Nominal { id, .. } = underlying.kind() else {
-                    return None;
-                };
-                (id.into(), (!written.ty.is_generic()).then_some(underlying))
-            }
-            _ => return None,
-        };
-
-        let definition = store.get_definition(&struct_name)?;
+        let owner = self.resolve_type_owner_path(store, identifier)?;
+        let definition = store.get_definition(&owner.target)?;
         let DefinitionBody::Struct { fields, .. } = &definition.body else {
             return None;
         };
         Some(NamedStruct {
-            written_name,
-            struct_name,
+            owner,
             definition,
             fields,
-            alias_underlying,
         })
     }
 
@@ -200,8 +182,8 @@ impl<'a> InferCtx<'a> {
                 });
         };
 
-        self.track_name_usage(store, &named.written_name, identifier, span);
-        let qualified_name = named.struct_name;
+        self.track_name_usage(store, named.owner.written.symbol(), identifier, span);
+        let qualified_name = named.owner.target.clone();
         let struct_fields = named.fields;
 
         let (struct_ty, map) = self.instantiate(&named.definition.ty);
@@ -211,6 +193,7 @@ impl<'a> InferCtx<'a> {
             &struct_ty,
             &span,
         );
+        self.constrain_to_owner(&named.owner, &struct_ty, span);
 
         let scrutinee_error = match expected_ty.shallow_resolve_in(&self.env).into_kind() {
             TypeKind::Error(reported) => Some(reported),
@@ -255,7 +238,8 @@ impl<'a> InferCtx<'a> {
             return self.reject_pattern(span);
         };
         let resolution = RecordPatternResolution::Struct {
-            struct_name: id.into(),
+            struct_name: id.clone(),
+            owner: named.owner.written,
         };
 
         Pattern::Struct {

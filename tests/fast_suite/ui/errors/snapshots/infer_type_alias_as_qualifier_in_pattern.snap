@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Cannot use generic type alias as qualifier
+   ╭─[test.lis:6:5]
+ 5 │   match o {
+ 6 │     O.Has(v) => v,
+   ·     ┬
+   ·     ╰── `O` aliases `Opt`
+ 7 │     Opt.Nope => 0,
+   ╰────
+  help: Use the original type directly: `Opt.Has`. Aliases for types with generic parameters are not supported as qualifiers · code: [infer.type_alias_as_qualifier]

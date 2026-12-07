@@ -78,6 +78,7 @@ description: |
                                     byte_length: 2,
                                 },
                             },
+                            resolution: Unresolved,
                             ty: Var {
                                 id: uninferred,
                             },

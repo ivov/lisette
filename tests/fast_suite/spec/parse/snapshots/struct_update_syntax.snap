@@ -90,6 +90,7 @@ description: |
                                     resolution: Unresolved,
                                 },
                             ),
+                            resolution: Unresolved,
                             ty: Var {
                                 id: uninferred,
                             },

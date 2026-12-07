@@ -5,7 +5,7 @@ description: |
   struct Box<T> { value: T }
   
   impl<T> Box<T> {
-    fn get(self) -> T { self.value }
+    pub fn get(self) -> T { self.value }
   }
   
   type IntBox = Box<int>
@@ -22,14 +22,14 @@ type Box[T any] struct {
 	value T
 }
 
-func (b Box[T]) get() T {
+func (b Box[T]) Get() T {
 	return b.value
 }
 
 type IntBox = Box[int]
 
 func test(b IntBox) int {
-	get := Box[int].get
+	get := Box[int].Get
 	value := b.value
 	return get(b) + value
 }

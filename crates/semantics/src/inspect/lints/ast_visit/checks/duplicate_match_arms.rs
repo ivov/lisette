@@ -7,7 +7,6 @@ use syntax::ast::{
     ConstructorPatternResolution, Expression, Literal, MatchArm, Pattern, RecordPatternResolution,
     StructFieldPattern, collect_pattern_bindings,
 };
-use syntax::types::unqualified_name;
 
 use super::helpers::{expressions_equivalent, is_empty_block};
 
@@ -127,6 +126,7 @@ fn constructor_arity(resolution: &ConstructorPatternResolution, store: &Store) -
     let ConstructorPatternResolution::EnumVariant {
         enum_name,
         variant_name,
+        ..
     } = resolution
     else {
         return None;
@@ -139,21 +139,20 @@ fn constructor_arity(resolution: &ConstructorPatternResolution, store: &Store) -
 
 fn record_arity(resolution: &RecordPatternResolution, store: &Store) -> Option<usize> {
     match resolution {
-        RecordPatternResolution::Struct { struct_name } => {
+        RecordPatternResolution::Struct { struct_name, .. } => {
             store.fields_of(struct_name).map(<[_]>::len)
         }
         RecordPatternResolution::EnumVariant {
             enum_name,
             variant_name,
+            ..
         } => variant_arity(store, enum_name, variant_name),
         RecordPatternResolution::Unresolved => None,
     }
 }
 
 fn variant_arity(store: &Store, enum_name: &str, variant_name: &str) -> Option<usize> {
-    let variant = store
-        .variants_of(enum_name)?
-        .by_name(unqualified_name(variant_name))?;
+    let variant = store.variants_of(enum_name)?.by_name(variant_name)?;
     Some(variant.fields.len())
 }
 
@@ -268,7 +267,7 @@ fn enum_variant_patterns_provably_disjoint(left: &Pattern, right: &Pattern) -> b
         return false;
     };
     left_enum == right_enum
-        && (unqualified_name(left_variant) != unqualified_name(right_variant)
+        && (left_variant != right_variant
             || (left_fields.len() == right_fields.len()
                 && left_fields
                     .iter()
@@ -301,7 +300,7 @@ fn struct_patterns_provably_disjoint(left: &Pattern, right: &Pattern) -> bool {
             },
         ) => {
             left_enum == right_enum
-                && (unqualified_name(left_variant) != unqualified_name(right_variant)
+                && (left_variant != right_variant
                     || struct_fields_provably_disjoint(left_fields, right_fields))
         }
         (

@@ -1,7 +1,7 @@
 use crate::_harness::infer;
 use syntax::ast::{
     Annotation, BinaryOperator, CallTypeArguments, ConstructorPatternResolution, Expression,
-    IfLetAlternative, Pattern, SelectArm, Span, StructFieldKind, StructFields,
+    IfLetAlternative, OwnerName, Pattern, SelectArm, Span, StructFieldKind, StructFields,
 };
 use syntax::lex::Lexer;
 use syntax::parse::Parser;
@@ -449,19 +449,23 @@ fn unwrap(item: Item) -> int {
         });
     }
     let Some(Pattern::EnumVariant {
+        identifier,
         fields,
         ty,
         resolution:
             ConstructorPatternResolution::EnumVariant {
                 enum_name,
                 variant_name,
+                owner,
             },
         ..
     }) = checked_pattern
     else {
         panic!("expected a resolved constructor pattern");
     };
-    assert_eq!(variant_name, "Item.Value");
+    assert_eq!(identifier, "Item.Value");
+    assert_eq!(variant_name, "Value");
+    assert_eq!(owner, OwnerName::Type(enum_name.clone()));
     assert_eq!(ty.get_qualified_id(), Some(enum_name.as_str()));
     assert!(
         matches!(fields.as_slice(), [Pattern::Identifier { identifier, .. }] if identifier == "value")

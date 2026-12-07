@@ -3622,6 +3622,44 @@ fn main() {
 }
 
 #[test]
+fn interface_method_expression_as_value() {
+    let input = r#"
+interface Counter { fn count() -> int }
+
+struct Fixed {}
+
+impl Fixed {
+  fn count(self) -> int { 7 }
+}
+
+fn main() {
+  let f = Counter.count
+  let c: Counter = Fixed {}
+  let _ = f(c)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn static_method_with_name_of_field_as_value() {
+    let input = r#"
+struct Box { size: int }
+
+impl Box {
+  fn size() -> int { 42 }
+}
+
+fn main() {
+  let f = Box.size
+  let b = Box { size: 1 }
+  let _ = Box.size() + f() + b.size
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn promoted_method_expression_value_receiver() {
     let input = r#"
 struct Base { pub id: int }

@@ -1,10 +1,10 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use syntax::ast::{Expression, Span};
+use syntax::program::prelude_variant;
 
 use super::helpers::{
-    contains_jump_or_defer, enum_variant_binding, is_bare_identifier, is_catch_all, two_arm_match,
-    wraps_binding,
+    contains_jump_or_defer, enum_variant_binding, is_catch_all, two_arm_match, wraps_binding,
 };
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
@@ -26,7 +26,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    if !is_catch_all(&dismiss.pattern) || !is_bare_identifier(&dismiss.expression, "None") {
+    if !is_catch_all(&dismiss.pattern) || prelude_variant(&dismiss.expression) != Some("None") {
         return;
     }
 

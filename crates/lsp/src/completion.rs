@@ -4,7 +4,7 @@ use semantics::promoted_members;
 use syntax::ast::{Expression, IdentifierResolution};
 use syntax::attributes::{AttributeInfo, AttributeTarget, attributes_for};
 use syntax::lex::{Lexer, Token, TokenKind as Tk};
-use syntax::program::{DefinitionBody, PRELUDE_PACKAGE_ID, method_lookup_key};
+use syntax::program::{DefinitionBody, method_lookup_key};
 use syntax::types::TypeList;
 use syntax::types::{Type, TypeKind};
 
@@ -13,7 +13,7 @@ use crate::scope::visible_bindings;
 use crate::snapshot::AnalysisSnapshot;
 use crate::traversal::{find_enclosing_impl_type, find_expression_at};
 use crate::type_name;
-use syntax::ast::StructFieldAssignment;
+use syntax::ast::{StructCallResolution, StructFieldAssignment};
 use syntax::attributes;
 use syntax::program;
 use syntax::program::AliasKind;
@@ -142,15 +142,16 @@ pub(crate) fn detect_dot_context(
         return None;
     }
 
-    if let Expression::Identifier { value, .. } = expression.as_ref() {
-        for prefix in [file.package_id.as_str(), PRELUDE_PACKAGE_ID] {
-            let qualified = format!("{prefix}.{value}");
-            if let Some(definition) = snapshot.definitions().get(qualified.as_str())
-                && definition.is_type_definition()
-            {
-                return Some(DotContext::TypeLevel(qualified));
-            }
-        }
+    if let Expression::Identifier {
+        resolution: IdentifierResolution::Definition { name, .. },
+        ..
+    } = expression.as_ref()
+        && snapshot
+            .definitions()
+            .get(name.as_str())
+            .is_some_and(|definition| definition.is_type_definition())
+    {
+        return Some(DotContext::TypeLevel(name.to_string()));
     }
 
     let ty = expression.get_type();
@@ -272,11 +273,11 @@ fn struct_field_completions(
     }
 }
 
-/// The struct literal's name, type, and assignments when `offset` is at a field name.
+/// The struct literal's resolution, type, and assignments when `offset` is at a field name.
 pub(crate) fn detect_struct_literal_field_context(
     file: &File,
     offset: u32,
-) -> Option<(&str, &Type, &[StructFieldAssignment])> {
+) -> Option<(&StructCallResolution, &Type, &[StructFieldAssignment])> {
     let tokens = Lexer::new(&file.source, 0).lex().tokens;
     let split = tokens.partition_point(|t| (t.byte_offset as usize) < offset as usize);
     if !in_field_name_position(&tokens[..split]) {
@@ -284,7 +285,7 @@ pub(crate) fn detect_struct_literal_field_context(
     }
 
     let Expression::StructCall {
-        name,
+        resolution,
         ty,
         field_assignments,
         spread,
@@ -300,7 +301,7 @@ pub(crate) fn detect_struct_literal_field_context(
         return None;
     }
 
-    Some((name.as_str(), ty, field_assignments))
+    Some((resolution, ty, field_assignments))
 }
 
 /// Whether the token before any partial name is `{` or `,` (field name), not `:` (value).
@@ -315,7 +316,7 @@ fn in_field_name_position(before: &[Token]) -> bool {
 /// A struct or enum-variant literal's unset fields, plus the one being typed. No methods.
 pub(crate) fn get_struct_literal_completions(
     type_id: &str,
-    call_name: &str,
+    resolution: &StructCallResolution,
     snapshot: &AnalysisSnapshot,
     same_package: bool,
     assigned: &[StructFieldAssignment],
@@ -323,7 +324,7 @@ pub(crate) fn get_struct_literal_completions(
 ) -> Vec<CompletionItem> {
     let mut items = Vec::new();
     struct_field_completions(type_id, snapshot, same_package, &mut items);
-    enum_variant_field_completions(type_id, call_name, snapshot, &mut items);
+    enum_variant_field_completions(type_id, resolution, snapshot, &mut items);
     items.retain(|item| {
         !assigned
             .iter()
@@ -332,10 +333,10 @@ pub(crate) fn get_struct_literal_completions(
     items
 }
 
-/// An enum struct-variant's fields, resolved from the literal's `Enum.Variant` name.
+/// An enum struct-variant's fields, from the literal's resolved variant.
 fn enum_variant_field_completions(
     type_id: &str,
-    call_name: &str,
+    resolution: &StructCallResolution,
     snapshot: &AnalysisSnapshot,
     items: &mut Vec<CompletionItem>,
 ) {
@@ -346,8 +347,10 @@ fn enum_variant_field_completions(
     else {
         return;
     };
-    let variant_name = call_name.rsplit_once('.').map_or(call_name, |(_, v)| v);
-    let Some(variant) = variants.by_name(variant_name) else {
+    let Some(variant) = resolution
+        .variant_name()
+        .and_then(|variant_name| variants.by_name(variant_name))
+    else {
         return;
     };
     for field in variant.fields.iter() {
