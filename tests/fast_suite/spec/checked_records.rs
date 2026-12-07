@@ -230,7 +230,7 @@ fn make() -> Strs {
 }
 
 #[test]
-fn field_selection_of_a_pattern_field_through_a_generic_alias() {
+fn field_selection_of_a_pattern_field_through_a_specialized_alias() {
     let result = check(
         r#"
 enum Shape<T> {
@@ -238,9 +238,9 @@ enum Shape<T> {
   Rect { w: T, h: T },
 }
 
-type Two<A> = Shape<A>
+type Two = Shape<bool>
 
-fn width(s: Two<bool>) -> bool {
+fn width(s: Two) -> bool {
   match s {
     Two.Rect { w, h: _ } => w,
     Two.Dot(d) => d,
@@ -265,7 +265,7 @@ fn width(s: Two<bool>) -> bool {
 }
 
 #[test]
-fn field_selections_of_a_tuple_variant_pattern_through_a_generic_alias() {
+fn field_selections_of_a_tuple_variant_pattern_through_a_specialized_alias() {
     let result = check(
         r#"
 enum Shape<T> {
@@ -273,9 +273,9 @@ enum Shape<T> {
   Empty,
 }
 
-type Two<A> = Shape<A>
+type Two = Shape<bool>
 
-fn first(s: Two<bool>) -> bool {
+fn first(s: Two) -> bool {
   match s {
     Two.Dot(d, _) => d,
     Two.Empty => false,

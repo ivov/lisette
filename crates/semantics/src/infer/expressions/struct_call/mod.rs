@@ -4,16 +4,19 @@ use diagnostics::infer;
 use diagnostics::resolve;
 use rustc_hash::FxHashSet;
 
-use crate::task::EnvResolve;
+use crate::task::{EnvResolve, TypeOwner};
 use crate::types::zero::MapZero;
 use ecow::EcoString;
 use syntax::ast::{
-    Expression, ExpressionId, Span, StructFieldAssignment, StructFields, StructSpread,
+    Expression, ExpressionId, Span, StructCallResolution, StructFieldAssignment, StructFields,
+    StructSpread,
 };
 use syntax::program::{
     AliasKind, CheckedStructLiteral, Definition, DefinitionBody, FieldKey, is_go_import,
 };
-use syntax::types::{SubstitutionMap, Type, TypeScheme, contains_unknown, substitute};
+use syntax::types::{
+    ErrorReported, SubstitutionMap, Type, TypeScheme, contains_unknown, substitute,
+};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSource};
@@ -46,13 +49,14 @@ struct LiteralTarget<'a> {
 }
 
 impl StructLiteral {
-    fn with_type(self, ty: Type, id: ExpressionId) -> Expression {
+    fn with_type(self, ty: Type, id: ExpressionId, resolution: StructCallResolution) -> Expression {
         Expression::StructCall {
             id,
             name: self.name,
             name_span: self.name_span,
             field_assignments: self.fields,
             spread: self.spread,
+            resolution,
             ty,
             span: self.span,
         }
@@ -60,10 +64,16 @@ impl StructLiteral {
 }
 
 struct ResolvedStruct {
-    qualified_name: EcoString,
+    owner: TypeOwner,
     ty: TypeScheme,
     fields: StructFields,
-    alias_underlying: Option<Type>,
+}
+
+fn struct_resolution(owner: &TypeOwner) -> StructCallResolution {
+    StructCallResolution::Struct {
+        name: owner.target.clone(),
+        owner: owner.written.clone(),
+    }
 }
 
 impl InferCtx<'_> {
@@ -97,8 +107,7 @@ impl InferCtx<'_> {
             return self.infer_struct_call_for_struct(literal, resolved, expected_ty);
         }
 
-        if let Some(written_name) = self.lookup_qualified_name(store, &literal.name)
-            && let Some(qualified_name) = store.nominal_name(&written_name)
+        if let Some(owner) = self.resolve_type_owner_path(store, &literal.name)
             && let Some(Definition {
                 ty: alias_ty,
                 body:
@@ -106,13 +115,18 @@ impl InferCtx<'_> {
                         alias, generics, ..
                     },
                 ..
-            }) = store.get_definition(&qualified_name)
+            }) = store.get_definition(&owner.target)
             && matches!(alias, AliasKind::Opaque(_))
             && literal.fields.is_empty()
         {
             let via_alias = generics.is_empty();
             let alias_ty = alias_ty.clone();
-            self.track_name_usage(store, &written_name, &literal.name, literal.name_span);
+            self.track_name_usage(
+                store,
+                owner.written.symbol(),
+                &literal.name,
+                literal.name_span,
+            );
             let (instantiated_ty, _) = self.instantiate(&alias_ty);
             self.unify(expected_ty, &instantiated_ty, &literal.span);
             let from_package = self.cursor.package_id().to_string();
@@ -131,11 +145,17 @@ impl InferCtx<'_> {
                     via_alias,
                 },
             );
-            return literal.with_type(instantiated_ty, id);
+            return literal.with_type(instantiated_ty, id, struct_resolution(&owner));
+        }
+
+        if let Some(reported) =
+            self.report_generic_alias_qualifier(&literal.name, literal.name_span)
+        {
+            return self.reject_struct_call(literal, expected_ty, reported);
         }
 
         if let Some(resolved) = self
-            .as_alias_variant(&literal.name)
+            .as_qualified_variant(&literal.name, literal.span)
             .or_else(|| self.as_variant(&literal.name))
         {
             return self.infer_struct_call_for_enum_variant(literal, resolved, expected_ty);
@@ -152,10 +172,23 @@ impl InferCtx<'_> {
             self.sink
                 .report(resolve::struct_not_found(&literal.name, literal.span))
         };
+        self.reject_struct_call(literal, expected_ty, reported)
+    }
+
+    fn reject_struct_call(
+        &mut self,
+        literal: StructLiteral,
+        expected_ty: &Type,
+        reported: ErrorReported,
+    ) -> Expression {
         let error_ty = Type::error(reported);
         self.unify(expected_ty, &error_ty, &literal.span);
         self.infer_unresolved_struct_values(literal, &error_ty)
-            .with_type(error_ty, self.fresh_expression_id())
+            .with_type(
+                error_ty,
+                self.fresh_expression_id(),
+                StructCallResolution::Unresolved,
+            )
     }
 
     fn infer_unresolved_struct_values(
@@ -185,12 +218,16 @@ impl InferCtx<'_> {
     fn as_struct(&mut self, literal: &StructLiteral) -> Option<ResolvedStruct> {
         let store = self.store;
         let named = self.named_struct(&literal.name)?;
-        self.track_name_usage(store, &named.written_name, &literal.name, literal.name_span);
+        self.track_name_usage(
+            store,
+            named.owner.written.symbol(),
+            &literal.name,
+            literal.name_span,
+        );
         Some(ResolvedStruct {
-            qualified_name: named.struct_name,
             ty: named.definition.ty.clone(),
             fields: named.fields.clone(),
-            alias_underlying: named.alias_underlying,
+            owner: named.owner,
         })
     }
 
@@ -209,20 +246,17 @@ impl InferCtx<'_> {
             span,
         } = literal;
 
-        let qualified_name = &target.qualified_name;
+        let qualified_name = &target.owner.target;
         let struct_fields = &target.fields;
         let store = self.store;
-        let via_alias = target.alias_underlying.is_some();
+        let via_alias = target.owner.is_specialized_alias();
 
         let new_spread = self.infer_struct_spread(spread, &struct_call_ty);
 
         let struct_package = store
             .package_for_qualified_name(qualified_name)
             .unwrap_or(qualified_name);
-        let is_cross_package = struct_package != self.cursor.package_id()
-            || struct_name
-                .split_once('.')
-                .is_some_and(|(prefix, _)| self.imports.namespace(prefix).is_some());
+        let is_cross_package = self.is_cross_package_literal(struct_package, &struct_name);
         let is_go_imported = is_go_import(qualified_name);
         let denies_zero =
             self.report_go_struct_without_zero(&target, &new_spread, &struct_call_ty, span);
@@ -306,9 +340,17 @@ impl InferCtx<'_> {
             name_span,
             field_assignments: new_field_assignments,
             spread: new_spread,
+            resolution: struct_resolution(&target.owner),
             ty: struct_call_ty,
             span,
         }
+    }
+
+    fn is_cross_package_literal(&self, struct_package: &str, struct_name: &str) -> bool {
+        struct_package != self.cursor.package_id()
+            || struct_name
+                .split_once('.')
+                .is_some_and(|(prefix, _)| self.imports.namespace(prefix).is_some())
     }
 
     fn instantiate_struct_target(
@@ -321,9 +363,7 @@ impl InferCtx<'_> {
         let declared_ty = expected_ty.resolve_in(&self.env);
         let (struct_call_ty, map) = self.instantiate(&target.ty);
 
-        if let Some(underlying) = &target.alias_underlying {
-            self.unify(&struct_call_ty, underlying, &span);
-        }
+        self.constrain_to_owner(&target.owner, &struct_call_ty, span);
 
         let peeled_expected = expected_ty.resolve_in(&self.env);
         if relate::same_definition(&peeled_expected, &struct_call_ty)
@@ -349,11 +389,11 @@ impl InferCtx<'_> {
         struct_call_ty: &Type,
         span: Span,
     ) -> bool {
-        let denies_zero = is_go_import(&target.qualified_name)
+        let denies_zero = is_go_import(&target.owner.target)
             && !matches!(spread, StructSpread::From(_))
             && self
                 .store
-                .get_definition(&target.qualified_name)
+                .get_definition(&target.owner.target)
                 .is_some_and(|def| zero::go_struct_denies_zero(def, &target.fields));
         if denies_zero {
             self.sink
@@ -370,7 +410,7 @@ impl InferCtx<'_> {
         map: &SubstitutionMap,
         spread_span: Span,
     ) {
-        let is_go_imported = is_go_import(&target.qualified_name);
+        let is_go_imported = is_go_import(&target.owner.target);
         self.check_autofill_fields(
             struct_name,
             target
@@ -394,8 +434,8 @@ impl InferCtx<'_> {
     ) {
         let owning_package = self
             .store
-            .package_for_qualified_name(&target.qualified_name)
-            .unwrap_or(&target.qualified_name);
+            .package_for_qualified_name(&target.owner.target)
+            .unwrap_or(&target.owner.target);
         let Some(field) = target
             .fields
             .iter()

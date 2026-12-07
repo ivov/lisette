@@ -3,7 +3,7 @@ use crate::infer::expressions::call_effects::CallKind;
 use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSource};
 use crate::task::EnvResolve;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span};
-use syntax::program::{CallOperation, NativeTypeKind};
+use syntax::program::{CallOperation, DotAccessResolution, NativeTypeKind};
 use syntax::types::{FunctionParameter, SubstitutionMap, Type};
 
 pub(super) struct MissingConstructorCall {
@@ -19,9 +19,13 @@ impl InferCtx<'_> {
         callee: &Expression,
         parameters: &[FunctionParameter],
     ) -> bool {
-        let is_constructor = callee
-            .get_var_name()
-            .is_some_and(|name| self.enum_of_variant(&name).is_some());
+        let is_constructor = matches!(
+            callee.unwrap_parens(),
+            Expression::DotAccess {
+                resolution: DotAccessResolution::EnumVariant { .. },
+                ..
+            }
+        );
         is_constructor
             && parameters
                 .iter()
@@ -80,8 +84,8 @@ impl InferCtx<'_> {
                     expression, member, ..
                 },
             ) if member == "clone" && container(kind) => expression.as_ref(),
-            (CallKind::NativeMethodIdentifier(kind), Expression::Identifier { value, .. })
-                if value.ends_with(".clone") && container(kind) =>
+            (CallKind::NativeMethodIdentifier(kind), Expression::DotAccess { member, .. })
+                if member == "clone" && container(kind) =>
             {
                 args.first()?
             }

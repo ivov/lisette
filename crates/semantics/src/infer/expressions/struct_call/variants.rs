@@ -1,67 +1,40 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::struct_call::fields::index_by_name;
 use crate::infer::expressions::struct_call::{LiteralFields, LiteralTarget, StructLiteral};
-use crate::task::EnvResolve;
+use crate::task::{EnvResolve, TypeOwner};
 use diagnostics::infer;
-use syntax::ast::{EnumFieldDefinition, Expression, StructSpread};
-use syntax::program::{AliasKind, Definition, DefinitionBody};
+use syntax::ast::{
+    EnumFieldDefinition, Expression, OwnerName, Span, StructCallResolution, StructSpread,
+};
 use syntax::types::{SubstitutionMap, Type, TypeKind, unqualified_name};
 
 pub(super) struct ResolvedVariant {
     fields: Vec<EnumFieldDefinition>,
     substitutions: SubstitutionMap,
     ty: Type,
-    via_alias: bool,
+    owner: Option<TypeOwner>,
 }
 
 impl InferCtx<'_> {
-    pub(super) fn as_alias_variant(&mut self, name: &str) -> Option<ResolvedVariant> {
+    pub(super) fn as_qualified_variant(
+        &mut self,
+        name: &str,
+        span: Span,
+    ) -> Option<ResolvedVariant> {
         let store = self.store;
-        let (type_part, variant_name) = name.rsplit_once('.')?;
-        let qualified_name = self.lookup_qualified_name(store, type_part)?;
-        let Definition {
-            ty: alias_ty,
-            body:
-                DefinitionBody::TypeAlias {
-                    alias: AliasKind::Transparent { .. },
-                    generics: alias_generics,
-                    ..
-                },
-            ..
-        } = store.get_definition(&qualified_name)?
-        else {
-            return None;
-        };
-        let via_alias = alias_generics.is_empty();
-        let alias_ty = alias_ty.clone();
-        let TypeKind::Nominal { id: enum_id, .. } = alias_ty.body.kind() else {
-            return None;
-        };
-        let variant = store.variant_of(enum_id, variant_name)?;
+        let (owner, _, variant_name) = self.resolve_qualifier_owner(store, name)?;
+        let variant = store.variant_of(&owner.target, variant_name)?;
         if !variant.fields.is_struct() {
             return None;
         }
         let variant_fields: Vec<_> = variant.fields.iter().cloned().collect();
-
-        let (instantiated_ty, mut map) = self.instantiate(&alias_ty);
-        let enum_ty = match instantiated_ty.kind() {
-            TypeKind::Function(f) => (*f.return_type).clone(),
-            _ => instantiated_ty,
-        };
-        if let TypeKind::Nominal { params, .. } = enum_ty.kind()
-            && let Some(generics) = store
-                .get_definition(enum_id)
-                .and_then(|definition| definition.body.generics())
-        {
-            for (generic, arg) in generics.iter().zip(params.iter()) {
-                map.insert(generic.name.clone(), arg.clone());
-            }
-        }
+        let (enum_ty, map) = self.instantiate(&store.get_definition(&owner.target)?.ty);
+        let enum_ty = self.constrain_to_owner(&owner, &enum_ty, span);
         Some(ResolvedVariant {
             fields: variant_fields,
             substitutions: map,
             ty: enum_ty,
-            via_alias,
+            owner: Some(owner),
         })
     }
 
@@ -91,8 +64,27 @@ impl InferCtx<'_> {
             fields: variant_fields,
             substitutions: map,
             ty: enum_ty,
-            via_alias: false,
+            owner: None,
         })
+    }
+
+    fn variant_literal_resolution(
+        &mut self,
+        enum_ty: &Type,
+        variant_name: &str,
+        name_span: Span,
+        owner: Option<OwnerName>,
+    ) -> StructCallResolution {
+        let TypeKind::Nominal { id, .. } = enum_ty.resolve_in(&self.env).into_kind() else {
+            return StructCallResolution::Unresolved;
+        };
+        let qualified = id.with_segment(unqualified_name(variant_name));
+        let store = self.store;
+        self.track_name_usage(store, &qualified, variant_name, name_span);
+        StructCallResolution::Variant {
+            name: qualified,
+            owner: owner.unwrap_or(OwnerName::Type(id)),
+        }
     }
 
     pub(super) fn infer_struct_call_for_enum_variant(
@@ -114,16 +106,16 @@ impl InferCtx<'_> {
             fields: variant_fields,
             substitutions: map,
             ty: enum_ty,
-            via_alias,
+            owner,
         } = target;
 
-        let store = self.store;
-        let resolved_enum = enum_ty.resolve_in(&self.env);
-        if let TypeKind::Nominal { id, .. } = resolved_enum.kind() {
-            let variant_last = unqualified_name(&variant_name);
-            let qualified = id.with_segment(variant_last).to_string();
-            self.track_name_usage(store, &qualified, &variant_name, name_span);
-        }
+        let via_alias = owner.as_ref().is_some_and(TypeOwner::is_specialized_alias);
+        let resolution = self.variant_literal_resolution(
+            &enum_ty,
+            &variant_name,
+            name_span,
+            owner.map(|owner| owner.written),
+        );
 
         let new_spread = self.infer_struct_spread(spread, &enum_ty);
 
@@ -204,6 +196,7 @@ impl InferCtx<'_> {
             name_span,
             field_assignments: new_field_assignments,
             spread: new_spread,
+            resolution,
             ty: enum_ty,
             span,
         }

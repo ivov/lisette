@@ -3,9 +3,10 @@ use crate::types::relate::identical;
 use diagnostics::Fix;
 use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Span};
+use syntax::program::prelude_variant;
 
 use super::helpers::{
-    as_tight_operand, enum_variant_binding, expression_text, is_bare_identifier, is_none_pattern,
+    as_tight_operand, enum_variant_binding, expression_text, is_none_pattern,
     unguarded_two_arm_match, wraps_binding,
 };
 
@@ -48,7 +49,7 @@ fn arms_rebuild_option(first_arm: &MatchArm, second_arm: &MatchArm) -> bool {
     let pair = |some_arm: &MatchArm, none_arm: &MatchArm| {
         rewraps_own_binding(some_arm, "Some")
             && is_none_pattern(&none_arm.pattern)
-            && is_bare_identifier(&none_arm.expression, "None")
+            && prelude_variant(&none_arm.expression) == Some("None")
     };
     pair(first_arm, second_arm) || pair(second_arm, first_arm)
 }

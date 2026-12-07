@@ -35,7 +35,6 @@ impl InferCtx<'_> {
                 let is_constant = match resolution {
                     IdentifierResolution::Binding(_) => self.scopes.is_local_const(value),
                     IdentifierResolution::Definition { name, .. } => self.store.is_const(name),
-                    IdentifierResolution::Method { .. } => false,
                     IdentifierResolution::Unresolved => true,
                 };
 

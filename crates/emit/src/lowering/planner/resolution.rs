@@ -169,7 +169,7 @@ impl<'a> PlannerQueries<'_, 'a> {
             .collect();
         Ok(GoExpression::enum_variant(
             self.go_type(enum_ty),
-            self.resolve_variant(symbol, enum_id),
+            self.resolve_variant(unqualified_name(symbol), enum_id),
             payload,
             CompositeLayout::ByWidth,
         ))
@@ -263,10 +263,9 @@ impl<'a> PlannerQueries<'_, 'a> {
 
     pub(in crate::lowering) fn resolve_variant(
         &self,
-        identifier: &str,
+        variant_name: &str,
         enum_id: &str,
     ) -> GoExpression {
-        let variant_name = unqualified_name(identifier);
         let tag_constant = go_name::enum_tag_constant(enum_id, variant_name);
         let enum_package = if is_prelude_symbol(enum_id) {
             PRELUDE_PACKAGE_ID

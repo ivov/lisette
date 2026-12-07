@@ -184,14 +184,11 @@ impl<'a> FreezeFolder<'a> {
         }
     }
 
-    #[expect(clippy::too_many_lines)]
     fn freeze_own_types(&mut self, expression: &mut Expression) {
         match expression {
             Expression::Identifier { ty, resolution, .. } => {
                 self.freeze_and_normalize_ref_aliases(ty);
-                if let IdentifierResolution::Definition { instantiation, .. }
-                | IdentifierResolution::Method { instantiation, .. } = resolution
-                {
+                if let IdentifierResolution::Definition { instantiation, .. } = resolution {
                     self.freeze_instantiation(instantiation);
                 }
             }

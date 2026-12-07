@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
-use syntax::types::unqualified_name;
+use syntax::program::prelude_variant_pattern;
 
 use super::helpers::{
     contains_jump_or_defer, failure_default, is_eager_safe, success_and_failure_variants,
@@ -51,13 +51,10 @@ fn unguarded_variant_fields<'a>(arm: &'a MatchArm, variant: &str) -> Option<&'a 
     if arm.has_guard() {
         return None;
     }
-    let Pattern::EnumVariant {
-        identifier, fields, ..
-    } = &arm.pattern
-    else {
+    let Pattern::EnumVariant { fields, .. } = &arm.pattern else {
         return None;
     };
-    if unqualified_name(identifier) != variant {
+    if prelude_variant_pattern(&arm.pattern) != Some(variant) {
         return None;
     }
     Some(fields)

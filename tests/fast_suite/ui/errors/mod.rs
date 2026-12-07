@@ -8270,6 +8270,17 @@ fn test(opt: Option<int>) {
 }
 
 #[test]
+fn infer_refutable_qualified_enum_pattern_in_let() {
+    let input = r#"
+fn test(opt: Option<int>, res: Result<int, string>) {
+  let Option.Some(x) = opt;
+  let Result.Ok(y) = res;
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_literal_pattern_in_let() {
     let input = r#"
 fn test(x: int) {
@@ -15928,6 +15939,37 @@ fn infer_type_alias_as_qualifier_parameterized() {
 type O<T> = Option<T>
 fn main() {
   let f: fn(int) -> O<int> = O.Some
+  let _ = f
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_type_alias_as_qualifier_in_pattern() {
+    let input = r#"
+enum Opt<T> { Has(T), Nope }
+type O<T> = Opt<T>
+fn read(o: Opt<int>) -> int {
+  match o {
+    O.Has(v) => v,
+    Opt.Nope => 0,
+  }
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_private_method_expression_through_specialized_alias() {
+    let input = r#"
+struct Box<T> { v: T }
+type IntBox = Box<int>
+impl<T> Box<T> {
+  fn get(self) -> T { self.v }
+}
+fn main() {
+  let f = IntBox.get
   let _ = f
 }
 "#;

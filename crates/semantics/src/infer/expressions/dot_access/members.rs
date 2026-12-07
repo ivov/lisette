@@ -351,6 +351,8 @@ impl InferCtx<'_> {
         }
 
         let (variant_ty, instantiation) = self.instantiate(&variant_ty);
+        let enum_ty = variant_ty.get_function_ret().unwrap_or(&variant_ty).clone();
+        self.unify(&args.deref_ty, &enum_ty, args.span);
         self.unify(args.expected_ty, &variant_ty, args.span);
         Some(args.build_dot_access(
             variant_ty,

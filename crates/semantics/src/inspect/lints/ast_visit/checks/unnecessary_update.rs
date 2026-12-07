@@ -12,7 +12,7 @@ use diagnostics::{Edit, Fix};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::StructCall {
-        name,
+        resolution,
         field_assignments,
         spread,
         ty,
@@ -35,7 +35,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let Some(fields) = struct_field_names(state.store, ty, name) else {
+    let Some(fields) = struct_field_names(state.store, ty, resolution) else {
         return;
     };
     let assigned: FxHashSet<&str> = field_assignments.iter().map(|f| f.name.as_str()).collect();

@@ -294,7 +294,7 @@ impl NameWalker<'_> {
 
     fn require_member(&mut self, member_span: Span, member: &str) {
         if !member_span.is_dummy() {
-            self.require_span(Some(member_span), member_span, member);
+            self.require_span(member_span, member);
         }
     }
 
@@ -306,21 +306,20 @@ impl NameWalker<'_> {
             return self.push(span, name, true);
         };
         let Some(segments) = span.name_segments(source, name) else {
-            let last = name.rsplit('.').next().unwrap_or(name);
-            return self.require_span(span.trailing_name(source, last), span, last);
+            return self.push(span, name, true);
         };
         for (index, (segment, segment_name)) in
             segments.into_iter().zip(name.split('.')).enumerate()
         {
             if !(index == 0 && segment_name == PRELUDE_PACKAGE_ID) {
-                self.require_span(Some(segment), segment, segment_name);
+                self.require_span(segment, segment_name);
             }
         }
     }
 
-    fn require_span(&mut self, name_span: Option<Span>, span: Span, name: &str) {
-        if name_span.is_none_or(|name_span| !self.recorded.contains(&name_span)) {
-            self.push(name_span.unwrap_or(span), name, true);
+    fn require_span(&mut self, span: Span, name: &str) {
+        if !self.recorded.contains(&span) {
+            self.push(span, name, true);
         }
     }
 

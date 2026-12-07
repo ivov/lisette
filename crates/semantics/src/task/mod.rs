@@ -23,6 +23,7 @@ use syntax::program::{
 use syntax::types::{Bound, SubstitutionMap, Symbol, Type, substitute};
 
 pub(super) use context::FileContext;
+pub(crate) use resolution::TypeOwner;
 pub use state::TaskState;
 pub(super) use state::{BoundMapKey, InferredFile, TaskOutput, WrittenTypeArguments};
 pub(super) use type_env::EnvResolve;

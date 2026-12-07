@@ -1,11 +1,11 @@
 use crate::infer::core::access::AccessOperation;
 use crate::model::facts::obligations::{StatementTailObligation, ValueUseMode};
-use crate::task::EnvResolve;
+use crate::task::{EnvResolve, TypeOwner};
 use diagnostics::infer;
 use diagnostics::resolve;
 use syntax::EcoString;
 use syntax::ast::{BindingId, DeadCodeCause, Expression, IdentifierResolution, Span};
-use syntax::program::{MethodName, ValueUseKey};
+use syntax::program::ValueUseKey;
 use syntax::types::{CompoundKind, Symbol, Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::{InferCtx, UseContext};
@@ -119,24 +119,12 @@ impl InferCtx<'_> {
         binding_id: Option<BindingId>,
     ) -> NameTarget {
         let store = self.store;
-        let method_name = || {
-            let (owner, method) = value.rsplit_once('.')?;
-            let owner = self.lookup_qualified_name(store, owner)?;
-            let name_span = store.get_method(&owner, method)?.name_span;
-            Some((MethodName::new(Symbol::from_raw(owner), method), name_span))
-        };
-
         let target = if let Some(id) = binding_id {
             NameTarget::Binding(id)
         } else if let Some(qualified) = self.lookup_qualified_name(store, value) {
             NameTarget::Definition(qualified)
         } else {
-            method_name().map_or(NameTarget::Unresolved, |(method, name_span)| {
-                if let Some(definition_span) = name_span {
-                    self.record_name_use(store, value, span, definition_span);
-                }
-                NameTarget::Method(method)
-            })
+            NameTarget::Unresolved
         };
         if matches!(target, NameTarget::Unresolved)
             && let Some(statement) = self.imports.statement_span(value)
@@ -167,11 +155,12 @@ impl InferCtx<'_> {
 
         let qualified = match &target {
             NameTarget::Definition(qualified) => Some(qualified),
-            NameTarget::Binding(_) | NameTarget::Method(_) | NameTarget::Unresolved => None,
+            NameTarget::Binding(_) | NameTarget::Unresolved => None,
         };
 
+        let definition = qualified.and_then(|qname| store.get_definition(qname.as_str()));
         if let Some(qname) = qualified
-            && let Some(definition) = store.get_definition(qname.as_str())
+            && let Some(definition) = definition
         {
             if let Some(definition_span) = definition.name_span {
                 self.record_name_use(store, &value, name_span, definition_span);
@@ -183,9 +172,10 @@ impl InferCtx<'_> {
                     .push(infer::test_function_not_callable(span, &value));
             }
         }
-        let base_ty = qualified
-            .and_then(|qname| store.get_definition(qname.as_str()))
-            .and_then(|definition| self.type_named_as_base(definition));
+        let base_ty = definition.and_then(|definition| self.type_named_as_base(definition));
+        let constructor_owner = qualified
+            .filter(|_| base_ty.is_none() && definition.is_some_and(|d| d.alias_target().is_some()))
+            .and_then(|qname| TypeOwner::of(store, Symbol::from_raw(qname.clone())));
         let ty = match base_ty.or_else(|| self.lookup_type(store, &value)) {
             Some(ty) => ty,
             None => {
@@ -204,10 +194,14 @@ impl InferCtx<'_> {
                 .push(infer::package_namespace_used_as_value(&value, span));
         }
 
-        let definition = qualified.and_then(|qname| store.get_definition(qname.as_str()));
         self.check_value_reference(definition, &ty, &value, span);
 
         let (identifier_ty, instantiation) = self.instantiate(&ty);
+        if let Some(owner) = &constructor_owner
+            && let TypeKind::Function(function) = identifier_ty.kind()
+        {
+            self.constrain_to_owner(owner, &function.return_type, span);
+        }
 
         let expected = expected_ty.resolve_in(&self.env);
         if !self.is_callee_context()
@@ -219,20 +213,10 @@ impl InferCtx<'_> {
 
         self.unify(expected_ty, &identifier_ty, &span);
 
-        if let Some(enum_id) = self.enum_of_variant(&value) {
-            let resolved = identifier_ty.resolve_in(&self.env);
-            let constructed = resolved.get_function_ret().unwrap_or(&resolved);
-            self.record_construction_obligations(&enum_id, constructed, None, span);
-        }
-
         let resolution = match target {
             NameTarget::Binding(id) => IdentifierResolution::Binding(id),
             NameTarget::Definition(name) => IdentifierResolution::Definition {
                 name: Symbol::from_raw(name),
-                instantiation,
-            },
-            NameTarget::Method(method) => IdentifierResolution::Method {
-                method,
                 instantiation,
             },
             NameTarget::Unresolved => IdentifierResolution::Unresolved,
@@ -246,15 +230,6 @@ impl InferCtx<'_> {
             name_span,
             resolution,
         }
-    }
-
-    pub(crate) fn enum_of_variant(&self, value: &str) -> Option<EcoString> {
-        let store = self.store;
-        let (type_part, variant_name) = value.rsplit_once('.')?;
-        let qualified = self.lookup_qualified_name(store, type_part)?;
-        store
-            .variant_of(qualified.as_str(), variant_name)
-            .map(|_| qualified)
     }
 
     pub(super) fn infer_tuple(
@@ -387,6 +362,5 @@ pub(super) fn is_placeholder_identifier(expression: &Expression) -> bool {
 enum NameTarget {
     Binding(BindingId),
     Definition(EcoString),
-    Method(MethodName),
     Unresolved,
 }

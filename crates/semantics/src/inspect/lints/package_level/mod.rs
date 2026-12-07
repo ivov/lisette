@@ -96,7 +96,12 @@ fn package_lint_result(package: &Package, facts: &FrozenFacts, store: &Store) ->
     let files_with_aliases: Vec<_> = files
         .values()
         .filter(|file| !file.is_d_lis())
-        .map(|file| (file, AliasMap::build(file, store, facts.selections())))
+        .map(|file| {
+            (
+                file,
+                AliasMap::build(file, store, facts.selections(), facts.usages()),
+            )
+        })
         .collect();
     insert_package_items(&files_with_aliases, &package.id, equality_index, &mut graph);
 

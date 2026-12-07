@@ -1,11 +1,10 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
-use syntax::ast::{Expression, MatchArm, Pattern, Span};
-use syntax::types::unqualified_name;
+use syntax::ast::{Expression, MatchArm, Span};
+use syntax::program::prelude_variant;
+use syntax::program::prelude_variant_pattern;
 
-use super::helpers::{
-    enum_variant_binding, is_bare_identifier, unguarded_two_arm_match, wraps_binding,
-};
+use super::helpers::{enum_variant_binding, unguarded_two_arm_match, wraps_binding};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((subject, first, second, span)) = unguarded_two_arm_match(expression) else {
@@ -46,7 +45,6 @@ fn keeps(arm: &MatchArm, variant: &str) -> bool {
 }
 
 fn discards(arm: &MatchArm, variant: &str) -> bool {
-    matches!(&arm.pattern, Pattern::EnumVariant { identifier, .. }
-        if unqualified_name(identifier) == variant)
-        && is_bare_identifier(&arm.expression, "None")
+    prelude_variant_pattern(&arm.pattern) == Some(variant)
+        && prelude_variant(&arm.expression) == Some("None")
 }

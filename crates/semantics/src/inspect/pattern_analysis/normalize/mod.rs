@@ -8,7 +8,7 @@ use syntax::ast::{
     SequencePatternResolution, StructFieldPattern, expand_or_patterns,
 };
 use syntax::program::{DefinitionBody, PatternPositions, constructor_fields};
-use syntax::types::{Type, TypeKind, unqualified_name};
+use syntax::types::{Type, TypeKind};
 
 use super::normalized_pattern::NormalizedPattern::Wildcard;
 use super::normalized_pattern::{
@@ -255,6 +255,7 @@ fn normalize_enum_variant_pattern(
         ConstructorPatternResolution::EnumVariant {
             enum_name,
             variant_name,
+            ..
         } => {
             let Some(resolved_fields) =
                 constructor_fields(enum_name, Some(variant_name), ty, |id| {
@@ -290,7 +291,7 @@ fn normalize_enum_variant_pattern(
             let tag = if is_struct_def {
                 enum_name.to_string()
             } else {
-                format!("{}.{}", enum_name, unqualified_name(variant_name))
+                format!("{}.{}", enum_name, variant_name)
             };
 
             insert_union_if_absent(unions, &type_name, || match definition_body {
@@ -340,6 +341,7 @@ fn normalize_record_pattern(
         RecordPatternResolution::EnumVariant {
             enum_name,
             variant_name,
+            ..
         } => {
             let Some(resolved_fields) =
                 constructor_fields(enum_name, Some(variant_name), ty, |id| {
@@ -374,7 +376,7 @@ fn normalize_record_pattern(
                     .collect()
             });
 
-            let tag = format!("{}.{}", enum_name, unqualified_name(variant_name));
+            let tag = format!("{}.{}", enum_name, variant_name);
 
             NormalizedPattern::Constructor {
                 type_name,
@@ -383,7 +385,7 @@ fn normalize_record_pattern(
             }
         }
 
-        RecordPatternResolution::Struct { struct_name } => {
+        RecordPatternResolution::Struct { struct_name, .. } => {
             let Some(resolved_fields) =
                 constructor_fields(struct_name, None, ty, |id| ctx.store.get_definition(id))
             else {

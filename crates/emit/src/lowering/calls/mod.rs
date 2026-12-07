@@ -37,9 +37,17 @@ pub(super) enum NativeCallForm<'a> {
 
 impl<'a> NativeCallForm<'a> {
     pub(super) fn method(function: &'a Expression) -> Self {
-        let Expression::DotAccess { expression, .. } = function else {
+        let Expression::DotAccess {
+            expression,
+            resolution,
+            ..
+        } = function
+        else {
             return Self::Identifier;
         };
+        if resolution.is_type_member() {
+            return Self::Identifier;
+        }
         Self::Dot {
             receiver: expression,
         }

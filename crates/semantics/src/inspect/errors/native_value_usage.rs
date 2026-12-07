@@ -1,8 +1,8 @@
 use diagnostics::LocalSink;
 use diagnostics::infer;
 use syntax::ast::{Expression, IdentifierResolution};
-use syntax::program::{DefinitionBody, NativeTypeKind};
-use syntax::types::{CompoundKind, Symbol, TypeKind, unqualified_name};
+use syntax::program::{DefinitionBody, DotAccessResolution, NativeTypeKind};
+use syntax::types::{CompoundKind, Type};
 
 use crate::model::store::Store;
 
@@ -25,8 +25,14 @@ fn check_native_value_uses(
     store: &Store,
     sink: &LocalSink,
 ) {
-    if matches!(expression, Expression::Identifier { .. }) && role != IdentifierRole::Callee {
-        check_identifier_value(expression, package_id, store, sink);
+    if role != IdentifierRole::Callee {
+        match expression {
+            Expression::Identifier { .. } => check_identifier_value(expression, sink),
+            Expression::DotAccess { resolution, .. } if resolution.is_type_member() => {
+                check_type_member_value(expression, package_id, store, sink);
+            }
+            _ => {}
+        }
     }
 
     match expression {
@@ -60,29 +66,9 @@ fn check_native_value_uses(
     }
 }
 
-fn is_native_type_name(type_part: &str) -> bool {
-    matches!(
-        type_part,
-        "Slice"
-            | "EnumeratedSlice"
-            | "Map"
-            | "Channel"
-            | "Sender"
-            | "Receiver"
-            | "string"
-            | "Array"
-    )
-}
-
-fn check_identifier_value(
-    identifier: &Expression,
-    package_id: &str,
-    store: &Store,
-    sink: &LocalSink,
-) {
+fn check_identifier_value(identifier: &Expression, sink: &LocalSink) {
     let Expression::Identifier {
         value,
-        ty,
         span,
         resolution,
         ..
@@ -90,13 +76,11 @@ fn check_identifier_value(
     else {
         return;
     };
-    let value = value.as_str();
-    let span = *span;
     if matches!(resolution, IdentifierResolution::Binding(_)) {
         return;
     }
     if let Some(builtin) = fixed_arity_go_builtin(identifier) {
-        sink.push(infer::go_builtin_value(builtin, span));
+        sink.push(infer::go_builtin_value(builtin, *span));
         return;
     }
     if matches!(
@@ -110,23 +94,38 @@ fn check_identifier_value(
                 | "prelude.zero"
         )
     ) {
-        sink.push(infer::native_constructor_value(value, span));
-        return;
+        sink.push(infer::native_constructor_value(value, *span));
     }
+}
 
-    let Some((type_part, method_part)) = value.split_once('.') else {
+fn check_type_member_value(
+    expression: &Expression,
+    package_id: &str,
+    store: &Store,
+    sink: &LocalSink,
+) {
+    let Expression::DotAccess {
+        expression: owner,
+        member,
+        resolution,
+        ty,
+        span,
+        ..
+    } = expression
+    else {
         return;
     };
-    if method_part.contains('.') {
-        return;
-    }
-
-    if is_native_type_name(type_part) {
-        if NativeTypeKind::is_constructor_method(method_part) {
-            sink.push(infer::native_constructor_value(value, span));
+    let span = *span;
+    let owner_ty = owner.get_type().strip_refs();
+    if let Some(kind) = NativeTypeKind::from_type_owner(owner, &owner_ty) {
+        if kind.constructs(member) {
+            sink.push(infer::native_constructor_value(
+                &format!("{}.{member}", kind.name()),
+                span,
+            ));
         } else {
             sink.push(infer::native_method_value(
-                method_part,
+                member,
                 infer::NativeMethodForm::Static,
                 span,
             ));
@@ -134,41 +133,33 @@ fn check_identifier_value(
         return;
     }
 
-    if NativeTypeKind::is_constructor_method(method_part)
-        && !is_struct_or_enum(type_part, package_id, store)
-    {
-        let ret_ty = ty.as_function_type().map(|f| f.return_type.as_ref());
-        if let Some(ret) = ret_ty {
-            let is_native_ret = matches!(
-                ret.as_compound().map(|(kind, _)| kind),
+    if NativeTypeKind::is_constructor_method(member)
+        && !is_struct_or_enum(&owner_ty, store)
+        && ty.as_function_type().is_some_and(|function| {
+            matches!(
+                function.return_type.as_compound().map(|(kind, _)| kind),
                 Some(CompoundKind::Channel | CompoundKind::Map | CompoundKind::Slice)
-            );
-            if is_native_ret {
-                sink.push(infer::native_constructor_value(value, span));
-                return;
-            }
-        }
-    }
-
-    let Some(signature) = ty.as_function_type() else {
-        return;
-    };
-    let Some(first_param) = signature.params.first() else {
-        return;
-    };
-    let first_param_ty = first_param.ty.strip_refs();
-    let takes_self = matches!(first_param_ty.kind(), TypeKind::Nominal { id, .. }
-        if unqualified_name(id) == type_part);
-    if !takes_self {
+            )
+        })
+    {
+        let written = format!("{}.{member}", owner.as_dotted_path().unwrap_or_default());
+        sink.push(infer::native_constructor_value(&written, span));
         return;
     }
 
-    let is_public = store
-        .get_method(&format!("{package_id}.{type_part}"), method_part)
-        .map(|method| method.visibility.is_public())
-        .unwrap_or(true);
-
-    if !is_public {
+    let DotAccessResolution::InstanceMethodValue {
+        method: Some(method),
+        declared_on_owner: true,
+        ..
+    } = resolution
+    else {
+        return;
+    };
+    let in_package = store.package_for_qualified_name(&method.owner) == Some(package_id);
+    let is_private = store
+        .get_method(&method.owner, &method.name)
+        .is_some_and(|method| !method.visibility.is_public());
+    if in_package && is_private {
         sink.push(infer::private_method_expression(span));
     }
 }
@@ -184,14 +175,11 @@ fn fixed_arity_go_builtin(callee: &Expression) -> Option<&'static str> {
     }
 }
 
-fn is_struct_or_enum(type_part: &str, package_id: &str, store: &Store) -> bool {
-    let qualified = if type_part.contains('.') {
-        type_part.to_string()
-    } else {
-        Symbol::from_parts(package_id, type_part).to_string()
-    };
+fn is_struct_or_enum(ty: &Type, store: &Store) -> bool {
     matches!(
-        store.get_definition(&qualified).map(|d| &d.body),
+        store
+            .nominal_definition(ty)
+            .map(|definition| &definition.body),
         Some(DefinitionBody::Struct { .. } | DefinitionBody::Enum { .. })
     )
 }

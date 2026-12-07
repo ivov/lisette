@@ -12523,7 +12523,7 @@ fn test() -> IntShape {
 }
 
 #[test]
-fn struct_variant_through_generic_alias_accepted() {
+fn struct_variant_through_specialized_alias_accepted() {
     infer(
         r#"
 enum Shape<T> {
@@ -12531,12 +12531,13 @@ enum Shape<T> {
   Rect { w: T, h: T },
 }
 
-type Two<A> = Shape<A>
+type Floats = Shape<float64>
+type Strings = Shape<string>
 
-fn test() -> Two<string> {
-  let s: Two<float64> = Two.Rect { w: 1.5, h: 2.0 }
+fn test() -> Strings {
+  let s: Floats = Floats.Rect { w: 1.5, h: 2.0 }
   let _ = s
-  Two.Rect { w: "a", h: "b" }
+  Strings.Rect { w: "a", h: "b" }
 }
 "#,
     )

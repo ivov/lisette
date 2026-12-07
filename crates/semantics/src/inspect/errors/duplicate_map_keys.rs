@@ -4,6 +4,7 @@ use rustc_hash::FxHashMap;
 use std::borrow::Cow;
 use syntax::ast::{Expression, Literal, Span};
 use syntax::lex::{rune_codepoint, string_bytes};
+use syntax::program::resolved_type_member;
 use syntax::program::{CallOperation, NativeTypeKind};
 
 use crate::inspect::walk::FileVisitState;
@@ -60,10 +61,7 @@ fn map_from_call_entries<'e>(
         return None;
     }
 
-    let Expression::Identifier { value, .. } = callee.as_ref() else {
-        return None;
-    };
-    if value != "Map.from" || !ty.is_map() {
+    if resolved_type_member(callee).as_deref() != Some("prelude.Map.from") || !ty.is_map() {
         return None;
     }
 

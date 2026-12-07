@@ -209,6 +209,7 @@ impl InferCtx<'_> {
             DotAccessResolution::InstanceMethodValue {
                 is_exported,
                 method: Some(resolved_definition),
+                declared_on_owner: false,
                 instantiation,
             },
         ))
@@ -248,6 +249,7 @@ impl InferCtx<'_> {
         let is_go_method = resolved_definition.as_ref().is_some_and(MethodName::is_go);
         if !self.is_callee_context()
             && !is_go_method
+            && !self.is_type_level_receiver(args.expression)
             && (matches!(deref_ty.kind(), TypeKind::Nominal { id, .. }
                     if self.store.is_ufcs_method(id.as_str(), args.member_name))
                 || matches!(deref_ty.clone().into_kind(), TypeKind::Nominal { id, .. }
@@ -343,11 +345,16 @@ impl InferCtx<'_> {
 
         self.unify_member_expectation(args, method_ty);
 
+        let declared_on_owner = resolved_definition.as_ref().is_some_and(|method| {
+            matches!(args.deref_ty.kind(), TypeKind::Nominal { id, .. } if *id == method.owner)
+                && self.store.get_interface(&method.owner).is_none()
+        });
         Some(args.build_dot_access(
             method_ty.clone(),
             DotAccessResolution::InstanceMethodValue {
                 is_exported,
                 method: resolved_definition,
+                declared_on_owner,
                 instantiation: instantiation.clone(),
             },
         ))

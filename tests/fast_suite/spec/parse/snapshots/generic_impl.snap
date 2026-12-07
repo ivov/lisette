@@ -130,6 +130,7 @@ description: |
                                         },
                                     ],
                                     spread: None,
+                                    resolution: Unresolved,
                                     ty: Var {
                                         id: uninferred,
                                     },

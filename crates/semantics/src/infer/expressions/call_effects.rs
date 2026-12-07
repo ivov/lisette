@@ -4,7 +4,7 @@ use crate::task::EnvResolve;
 use diagnostics::infer;
 use syntax::ast::{CallTypeArguments, Expression, IdentifierResolution, StructFields};
 use syntax::program::{
-    CallOperation, Definition, DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PREFIX,
+    CallOperation, Definition, DefinitionBody, DotAccessResolution, NativeTypeKind,
 };
 use syntax::program::{resolved_callee, resolved_instantiation};
 use syntax::types::{
@@ -14,7 +14,6 @@ use syntax::types::{
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::obligations::is_instance_method_access;
-use syntax::program::AliasKind;
 use syntax::walk::{Visit, Walk};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +56,33 @@ impl InferCtx<'_> {
         let store = self.store;
         let callee = callee.unwrap_parens();
         match callee {
+            Expression::DotAccess {
+                expression: receiver,
+                member,
+                resolution,
+                ..
+            } if resolution.is_type_member() => {
+                let owner_ty = receiver.get_type().resolve_in(&self.env);
+                if let Some(kind) = NativeTypeKind::from_type_owner(receiver, &owner_ty) {
+                    return if kind.constructs(member) {
+                        CallKind::NativeConstructor(kind)
+                    } else {
+                        CallKind::NativeMethodIdentifier(kind)
+                    };
+                }
+                if let DotAccessResolution::InstanceMethodValue {
+                    method: Some(method),
+                    declared_on_owner: true,
+                    ..
+                } = resolution
+                    && !store.is_ufcs_method(&method.owner, &method.name)
+                {
+                    let is_public = store
+                        .get_method(&method.owner, &method.name)
+                        .is_some_and(|method| method.visibility.is_public());
+                    return CallKind::MethodByTypePath { is_public };
+                }
+            }
             Expression::DotAccess {
                 expression: receiver,
                 member,
@@ -110,20 +136,6 @@ impl InferCtx<'_> {
                 if self.is_tuple_struct_definition(definition, callee) {
                     return CallKind::TupleStructConstructor;
                 }
-
-                if let Some(kind) = NativeTypeKind::from_constructor_path(value) {
-                    return CallKind::NativeConstructor(kind);
-                }
-
-                if let Some((prefix, _method)) = value.split_once('.')
-                    && let Some(kind) = NativeTypeKind::from_name(prefix)
-                {
-                    return CallKind::NativeMethodIdentifier(kind);
-                }
-
-                if let Some(kind) = self.classify_method_by_type_path(value) {
-                    return kind;
-                }
             }
             _ => {}
         }
@@ -154,9 +166,6 @@ impl InferCtx<'_> {
         let callee = callee.unwrap_value_wrappers();
         let native_method = || match callee {
             Expression::DotAccess { member, .. } => member.clone(),
-            Expression::Identifier { value, .. } => value
-                .split_once('.')
-                .map_or_else(|| value.clone(), |(_, method)| method.into()),
             _ => Default::default(),
         };
 
@@ -213,62 +222,6 @@ impl InferCtx<'_> {
             }
         }
         type_arguments
-    }
-
-    fn classify_method_by_type_path(&self, value: &str) -> Option<CallKind> {
-        let store = self.store;
-        let last_dot = value.rfind('.')?;
-        let method = &value[last_dot + 1..];
-        let type_part = &value[..last_dot];
-
-        let qualified_name = self.lookup_qualified_name(store, type_part)?;
-
-        let method_ty = store
-            .get_definition(&qualified_name)
-            .and_then(|definition| match &definition.body {
-                DefinitionBody::Struct { methods, .. } => methods.get(method).cloned(),
-                DefinitionBody::Enum { methods, .. } => methods.get(method).cloned(),
-                DefinitionBody::TypeAlias { alias, methods, .. } => {
-                    methods.get(method).cloned().or_else(|| {
-                        let underlying = match alias {
-                            AliasKind::Transparent { target, .. } => target,
-                            AliasKind::Opaque(_) => return None,
-                        };
-                        let underlying_key: Option<String> = match underlying.kind() {
-                            TypeKind::Simple(kind) => {
-                                Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name()))
-                            }
-                            TypeKind::Compound { kind, .. } => {
-                                Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name()))
-                            }
-                            _ => None,
-                        };
-
-                        underlying_key.and_then(|k| store.get_own_methods(&k)?.get(method).cloned())
-                    })
-                }
-                _ => None,
-            })?;
-
-        let has_self = match method_ty.ty.body.kind() {
-            TypeKind::Function(f) => !f.params.is_empty(),
-            _ => false,
-        };
-
-        if !has_self {
-            return None;
-        }
-
-        if store.is_ufcs_method(&qualified_name, method) {
-            return None;
-        }
-
-        let is_public = store
-            .get_method(&qualified_name, method)
-            .map(|method| method.visibility.is_public())
-            .unwrap_or(false);
-
-        Some(CallKind::MethodByTypePath { is_public })
     }
 
     fn is_tuple_struct_definition(

@@ -102,7 +102,7 @@ impl PlannerQueries<'_, '_> {
         ctx: ExpressionContext<'_>,
     ) -> GoExpression {
         let binding = match resolution {
-            IdentifierResolution::Definition { .. } | IdentifierResolution::Method { .. } => {
+            IdentifierResolution::Definition { .. } => {
                 let name = resolution
                     .callee_name()
                     .expect("a definition or method identifier has a callee name");
@@ -142,7 +142,7 @@ impl PlannerQueries<'_, '_> {
         GoExpression::identifier(local)
     }
 
-    fn plan_definition_identifier(
+    pub(in crate::lowering) fn plan_definition_identifier(
         &self,
         identifier: &Expression,
         name: &CalleeName,

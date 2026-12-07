@@ -3,7 +3,7 @@ use std::fmt::{self, Display, Formatter};
 use ecow::EcoString;
 
 use super::{PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
-use crate::ast::Expression;
+use crate::ast::{ConstructorPatternResolution, Expression, Pattern};
 use crate::types::Symbol;
 use crate::types::{CompoundKind, SimpleKind, SubstitutionMap, Type, TypeKind};
 
@@ -99,6 +99,40 @@ pub fn resolved_callee(expression: &Expression) -> Option<CalleeName> {
     }
 }
 
+pub fn prelude_variant(expression: &Expression) -> Option<&str> {
+    let (enum_name, variant) = prelude_constructor(expression)?;
+    prelude_variant_of(enum_name, variant)
+}
+
+pub fn prelude_variant_pattern(pattern: &Pattern) -> Option<&str> {
+    let Pattern::EnumVariant {
+        resolution:
+            ConstructorPatternResolution::EnumVariant {
+                enum_name,
+                variant_name,
+                ..
+            },
+        ..
+    } = pattern
+    else {
+        return None;
+    };
+    prelude_variant_of(enum_name, variant_name)
+}
+
+fn prelude_variant_of<'a>(enum_name: &str, variant: &'a str) -> Option<&'a str> {
+    matches!(enum_name, "prelude.Option" | "prelude.Result").then_some(variant)
+}
+
+pub fn resolved_type_member(expression: &Expression) -> Option<Symbol> {
+    match expression {
+        Expression::DotAccess { resolution, .. } if resolution.is_type_member() => {
+            resolution.callee_name().map(|name| name.qualified_name())
+        }
+        _ => None,
+    }
+}
+
 pub fn resolved_definition_name(expression: &Expression) -> Option<&str> {
     match expression {
         Expression::Identifier { resolution, .. } => resolution.definition(),
@@ -164,14 +198,23 @@ pub fn channel_operation(expression: &Expression) -> Option<ChannelOperation<'_>
 
     let (channel, method, operands): (&Expression, &str, &[Expression]) = match callee.as_ref() {
         Expression::DotAccess {
+            member,
+            resolution:
+                DotAccessResolution::InstanceMethodValue {
+                    method: Some(method),
+                    ..
+                },
+            ..
+        } if is_channel_type(&method.owner) => {
+            let (channel, operands) = args.split_first()?;
+            (channel, member, operands)
+        }
+        Expression::DotAccess {
             expression: channel,
             member,
+            resolution,
             ..
-        } => (channel, member, args),
-        Expression::Identifier { value, .. } if has_channel_ufcs_prefix(value) => {
-            let (channel, operands) = args.split_first()?;
-            (channel, value.rsplit('.').next()?, operands)
-        }
+        } if !resolution.is_type_member() => (channel, member, args),
         _ => return None,
     };
 
@@ -182,13 +225,10 @@ pub fn channel_operation(expression: &Expression) -> Option<ChannelOperation<'_>
     }
 }
 
-fn has_channel_ufcs_prefix(identifier: &str) -> bool {
-    let Some((prefix, _)) = identifier.rsplit_once('.') else {
-        return false;
-    };
+fn is_channel_type(owner: &str) -> bool {
     matches!(
-        prefix.rsplit('.').next(),
-        Some("Channel" | "Sender" | "Receiver")
+        owner,
+        "prelude.Channel" | "prelude.Sender" | "prelude.Receiver"
     )
 }
 
@@ -204,6 +244,9 @@ pub enum ReceiverCoercion {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DotAccessResolution {
     Unresolved,
+    /// A constructor that the compiler provides without a prelude declaration:
+    /// `Array.new` and `Array.from`. The call operation holds its signature.
+    BuiltinConstructor,
     /// Named struct field access
     StructField {
         is_exported: bool,
@@ -239,9 +282,12 @@ pub enum DotAccessResolution {
     },
     /// Instance method used as a first-class value (not called).
     /// E.g., `Point.area` used as a callback.
+    /// `declared_on_owner` is true when the method is declared on the concrete
+    /// type written before the dot, and false for a promoted or interface method.
     InstanceMethodValue {
         is_exported: bool,
         method: Option<MethodName>,
+        declared_on_owner: bool,
         instantiation: SubstitutionMap,
     },
     /// Static method (no `self` receiver)
@@ -261,6 +307,16 @@ impl DotAccessResolution {
                 | Self::TupleElement { .. }
                 | Self::InstanceMethod { .. }
                 | Self::InstanceMethodValue { .. }
+        )
+    }
+
+    pub fn is_type_member(&self) -> bool {
+        matches!(
+            self,
+            Self::EnumVariant { .. }
+                | Self::StaticMethod { .. }
+                | Self::InstanceMethodValue { .. }
+                | Self::BuiltinConstructor
         )
     }
 
@@ -294,6 +350,7 @@ impl DotAccessResolution {
                 Some(definition)
             }
             Self::Unresolved
+            | Self::BuiltinConstructor
             | Self::StructField { .. }
             | Self::TupleStructField { .. }
             | Self::TupleElement { .. }
@@ -326,6 +383,7 @@ impl DotAccessResolution {
             | Self::InstanceMethodValue { instantiation, .. }
             | Self::StaticMethod { instantiation, .. } => Some(instantiation),
             Self::Unresolved
+            | Self::BuiltinConstructor
             | Self::StructField { .. }
             | Self::TupleStructField { .. }
             | Self::TupleElement { .. } => None,
@@ -365,14 +423,22 @@ impl NativeTypeKind {
         })
     }
 
-    pub fn from_constructor_path(path: &str) -> Option<Self> {
-        match path {
-            "Channel.new" | "Channel.buffered" => Some(Self::Channel),
-            "Map.new" => Some(Self::Map),
-            "Slice.new" | "Slice.make" => Some(Self::Slice),
-            "Array.new" | "Array.from" => Some(Self::Array),
-            _ => None,
-        }
+    pub fn from_type_owner(owner: &Expression, owner_ty: &Type) -> Option<Self> {
+        Self::from_type(&owner_ty.receiver_shape()).or_else(|| {
+            resolved_definition_name(owner)
+                .and_then(super::strip_prelude_prefix)
+                .and_then(Self::from_name)
+        })
+    }
+
+    pub fn constructs(self, member: &str) -> bool {
+        matches!(
+            (self, member),
+            (Self::Channel, "new" | "buffered")
+                | (Self::Map, "new")
+                | (Self::Slice, "new" | "make")
+                | (Self::Array, "new" | "from")
+        )
     }
 
     pub fn is_constructor_method(name: &str) -> bool {

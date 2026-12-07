@@ -10,7 +10,7 @@ use syntax::ast::{
     RestPattern, SequencePatternResolution, StructFieldPattern, expand_or_patterns,
 };
 use syntax::lex::{rune_codepoint, string_bytes};
-use syntax::types::{SimpleKind, Type, unqualified_name};
+use syntax::types::{SimpleKind, Type};
 
 use crate::Planner;
 use crate::lookup::facts::value_layout::ValueLayout;

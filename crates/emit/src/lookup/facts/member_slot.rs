@@ -13,6 +13,7 @@ impl<'a> MemberSlot<'a> {
             DotAccessResolution::TupleElement { index } => Self::TupleElement(index),
             DotAccessResolution::TupleStructField { index, .. } => Self::TupleStructField(index),
             DotAccessResolution::Unresolved
+            | DotAccessResolution::BuiltinConstructor
             | DotAccessResolution::StructField { .. }
             | DotAccessResolution::PackageMember { .. }
             | DotAccessResolution::EnumVariant { .. }

@@ -26,8 +26,9 @@ pub use package::{
 };
 pub use resolution::{
     CalleeName, ChannelOperation, DotAccessResolution, MethodName, NativeTypeKind,
-    ReceiverCoercion, channel_operation, prelude_constructor, resolved_callee,
-    resolved_definition_name, resolved_instantiation,
+    ReceiverCoercion, channel_operation, prelude_constructor, prelude_variant,
+    prelude_variant_pattern, resolved_callee, resolved_definition_name, resolved_instantiation,
+    resolved_type_member,
 };
 
 mod native_operation;

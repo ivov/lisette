@@ -1,9 +1,9 @@
 use diagnostics::Fix;
 use diagnostics::lint;
 use rustc_hash::FxHashSet;
-use syntax::ast::{Expression, Literal, StructFieldAssignment, StructSpread};
-use syntax::program::{DefinitionBody, DotAccessResolution};
-use syntax::types::{SubstitutionMap, Type, TypeKind, substitute, unqualified_name};
+use syntax::ast::{Expression, Literal, StructCallResolution, StructFieldAssignment, StructSpread};
+use syntax::program::{DefinitionBody, DotAccessResolution, prelude_variant};
+use syntax::types::{SubstitutionMap, Type, TypeKind, substitute};
 
 use super::helpers::{is_go_imported, replacement_drops_comment};
 use crate::inspect::walk::FileVisitState;
@@ -18,6 +18,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         name_span,
         field_assignments,
         spread,
+        resolution,
         ty,
         span,
         ..
@@ -37,13 +38,19 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     }
 
-    let Some(unassigned) = unassigned_fields(state.store, ty, name, field_assignments) else {
+    let Some(unassigned) = unassigned_fields(state.store, ty, resolution, field_assignments) else {
         return;
     };
     if !unassigned.is_empty() {
         return;
     }
-    if !rewrite_would_typecheck(state.store, ty, name, field_assignments, state.package_id()) {
+    if !rewrite_would_typecheck(
+        state.store,
+        ty,
+        resolution,
+        field_assignments,
+        state.package_id(),
+    ) {
         return;
     }
 
@@ -86,7 +93,7 @@ fn is_obvious_zero(value: &Expression, store: &Store) -> bool {
             Literal::String { value, .. } => value.is_empty(),
             _ => false,
         },
-        Expression::Identifier { value, .. } => value.as_str() == "None",
+        Expression::Identifier { .. } => prelude_variant(value) == Some("None"),
         Expression::DotAccess { resolution, .. } => is_default_variant(resolution, store),
         _ => false,
     }
@@ -122,14 +129,15 @@ fn struct_package(ty: &Type) -> Option<String> {
 fn rewrite_would_typecheck(
     store: &Store,
     ty: &Type,
-    name: &str,
+    resolution: &StructCallResolution,
     field_assignments: &[StructFieldAssignment],
     from_package: &str,
 ) -> bool {
     if is_go_imported(ty) {
         return true;
     }
-    let Some(unassigned) = unassigned_fields_after_rewrite(store, ty, name, field_assignments)
+    let Some(unassigned) =
+        unassigned_fields_after_rewrite(store, ty, resolution, field_assignments)
     else {
         return false;
     };
@@ -148,17 +156,17 @@ struct UnassignedField {
 fn unassigned_fields(
     store: &Store,
     ty: &Type,
-    name: &str,
+    resolution: &StructCallResolution,
     field_assignments: &[StructFieldAssignment],
 ) -> Option<Vec<UnassignedField>> {
     let assigned: FxHashSet<&str> = field_assignments.iter().map(|f| f.name.as_str()).collect();
-    fields_not_in(store, ty, name, &assigned)
+    fields_not_in(store, ty, resolution, &assigned)
 }
 
 fn unassigned_fields_after_rewrite(
     store: &Store,
     ty: &Type,
-    name: &str,
+    resolution: &StructCallResolution,
     field_assignments: &[StructFieldAssignment],
 ) -> Option<Vec<UnassignedField>> {
     let kept: FxHashSet<&str> = field_assignments
@@ -166,13 +174,13 @@ fn unassigned_fields_after_rewrite(
         .filter(|f| !is_obvious_zero(&f.value, store))
         .map(|f| f.name.as_str())
         .collect();
-    fields_not_in(store, ty, name, &kept)
+    fields_not_in(store, ty, resolution, &kept)
 }
 
 fn fields_not_in(
     store: &Store,
     ty: &Type,
-    name: &str,
+    resolution: &StructCallResolution,
     assigned_names: &FxHashSet<&str>,
 ) -> Option<Vec<UnassignedField>> {
     let stripped = ty.strip_refs();
@@ -203,7 +211,7 @@ fn fields_not_in(
         DefinitionBody::Enum {
             variants, generics, ..
         } => {
-            let variant = variants.by_name(unqualified_name(name))?;
+            let variant = variants.by_name(resolution.variant_name()?)?;
             let mut map = SubstitutionMap::default();
             if generics.len() == type_args.len() {
                 for (type_param, type_arg) in generics.iter().zip(type_args.iter()) {

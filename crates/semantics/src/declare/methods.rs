@@ -189,14 +189,9 @@ impl Declarer<'_> {
         functions: &mut [Expression],
         span: &Span,
     ) {
-        let static_methods = self.with_scope(|this| {
+        self.with_scope(|this| {
             this.declare_impl_methods_inside_new_scope(store, annotation, generics, functions, span)
         });
-
-        let scope = self.scopes.current_mut();
-        for (name, ty) in static_methods {
-            scope.insert_value(name, ty);
-        }
     }
 
     fn declare_impl_methods_inside_new_scope(
@@ -206,9 +201,9 @@ impl Declarer<'_> {
         generics: &mut [Generic],
         functions: &mut [Expression],
         span: &Span,
-    ) -> Vec<(String, TypeScheme)> {
+    ) {
         let Some(resolved) = self.resolve_impl_receiver(store, annotation, generics, span) else {
-            return Vec::new();
+            return;
         };
         let type_name = resolved.qualified_name.last_segment();
         let receiver = ImplReceiver {
@@ -221,20 +216,15 @@ impl Declarer<'_> {
         self.scopes
             .set_impl_receiver_type(resolved.receiver_ty.clone());
 
-        let mut static_methods: Vec<(String, TypeScheme)> = Vec::new();
         for function in functions {
-            if let Some(entry) = self.declare_impl_method(
+            self.declare_impl_method(
                 store,
                 &receiver,
                 function,
                 &resolved.generics,
                 &resolved.impl_bounds,
-            ) {
-                static_methods.push(entry);
-            }
+            );
         }
-
-        static_methods
     }
 
     fn reject_writable_impl_target(&mut self, annotation: &Annotation) {
@@ -366,7 +356,7 @@ impl Declarer<'_> {
         function: &mut Expression,
         generics: &[Generic],
         impl_bounds: &[Bound],
-    ) -> Option<(String, TypeScheme)> {
+    ) {
         let in_typedef_file = self.in_typedef_file(&*store);
         let Expression::Function {
             attributes: fn_attrs,
@@ -398,8 +388,8 @@ impl Declarer<'_> {
             fn_span,
         );
 
-        let qualified_name = format!("{}.{}", receiver.type_name, fn_name);
-        let package_qualified_name = Symbol::from_parts(receiver.package_id, &qualified_name);
+        let package_qualified_name =
+            Symbol::from_parts(receiver.package_id, receiver.type_name).with_segment(fn_name);
         let is_instance_method = fn_params.first().is_some_and(|p| {
             matches!(p.pattern, Pattern::Identifier { ref identifier, .. } if identifier == "self")
         });
@@ -445,10 +435,9 @@ impl Declarer<'_> {
 
         if is_instance_method {
             self.declare_instance_method(store, receiver, &method_key, *fn_name_span, method);
-            return None;
+            return;
         }
 
-        let static_entry = Some((qualified_name, method.ty.clone()));
         let package = store
             .edit_package(receiver.package_id)
             .expect("current package must exist in store");
@@ -456,7 +445,6 @@ impl Declarer<'_> {
             package_qualified_name,
             static_method_definition(method, receiver.receiver_ty),
         );
-        static_entry
     }
 
     pub(super) fn declare_interface(&mut self, store: &mut Store, expression: &mut Expression) {

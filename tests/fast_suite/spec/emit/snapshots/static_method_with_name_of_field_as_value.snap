@@ -1,0 +1,31 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  struct Box { size: int }
+  
+  impl Box {
+    fn size() -> int { 42 }
+  }
+  
+  fn main() {
+    let f = Box.size
+    let b = Box { size: 1 }
+    let _ = Box.size() + f() + b.size
+  }
+---
+package main
+
+type Box struct {
+	size int
+}
+
+func boxSize() int {
+	return 42
+}
+
+func main() {
+	f := boxSize
+	b := Box{size: 1}
+	_ = boxSize() + f() + b.size
+}

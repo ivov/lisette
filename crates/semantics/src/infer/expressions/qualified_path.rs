@@ -1,17 +1,44 @@
-use crate::infer::core::access::AccessOperation;
+use diagnostics::LisetteDiagnostic;
 use diagnostics::infer;
 use ecow::EcoString;
-use syntax::ast::{Expression, IdentifierResolution, Span};
-use syntax::program::{
-    DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PREFIX, strip_prelude_prefix,
-};
-use syntax::types::{Type, TypeKind, unqualified_name};
+use syntax::ast::{Expression, OwnerName, Span};
+use syntax::program::{DotAccessResolution, NativeTypeKind, strip_prelude_prefix};
+use syntax::types::{ErrorReported, Symbol, Type, TypeKind, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
-use crate::infer::core::position::Position;
+use crate::task::TypeOwner;
 use std::ptr;
 
+fn generic_alias_qualifier_error(
+    owner: &TypeOwner,
+    written: &str,
+    member: &str,
+    span: Span,
+) -> Option<LisetteDiagnostic> {
+    if !owner.is_generic_alias() {
+        return None;
+    }
+    let type_name = match owner.ty.body.kind() {
+        TypeKind::Nominal { id, .. } => unqualified_name(id).to_string(),
+        _ => "the original type".to_string(),
+    };
+    Some(infer::type_alias_as_qualifier(
+        written, &type_name, member, span,
+    ))
+}
+
 impl InferCtx<'_> {
+    pub(super) fn report_generic_alias_qualifier(
+        &mut self,
+        path: &str,
+        span: Span,
+    ) -> Option<ErrorReported> {
+        let (owner, owner_path, member) = self.resolve_qualifier_owner(self.store, path)?;
+        let owner_span = Span::new(span.file_id, span.byte_offset, owner_path.len() as u32);
+        let diagnostic = generic_alias_qualifier_error(&owner, owner_path, member, owner_span)?;
+        Some(self.sink.report(diagnostic))
+    }
+
     pub(super) fn infer_dot_access_or_qualified_path(
         &mut self,
         expression: Box<Expression>,
@@ -68,37 +95,7 @@ impl InferCtx<'_> {
             }
         }
 
-        if let Some(resolved) =
-            self.infer_qualified_path(&expression, &member, span, member_span, expected_ty)
-        {
-            return resolved;
-        }
-
-        if let Some(root) = expression.root_identifier()
-            && let Some(qualified_root) = self.lookup_qualified_name(store, root)
-            && let Some(def) = store.get_definition(&qualified_root)
-            && let DefinitionBody::TypeAlias { generics, .. } = &def.body
-            && !generics.is_empty()
-        {
-            let diagnostic = if qualified_root == "prelude.Ref" {
-                infer::ref_qualifier(&member, expression.get_span())
-            } else if let Some(native) = strip_prelude_prefix(&qualified_root)
-                .filter(|name| NativeTypeKind::from_name(name).is_some())
-            {
-                let path = format!("{native}.{member}");
-                if NativeTypeKind::from_constructor_path(&path).is_some() {
-                    infer::native_constructor_value(&path, span)
-                } else {
-                    infer::unknown_native_static(native, &member, span)
-                }
-            } else {
-                let type_name = if let TypeKind::Nominal { id, .. } = def.ty.body.kind() {
-                    unqualified_name(id).to_string()
-                } else {
-                    "the original type".to_string()
-                };
-                infer::type_alias_as_qualifier(root, &type_name, &member, expression.get_span())
-            };
+        if let Some(diagnostic) = self.type_qualifier_error(&expression, &member, span) {
             return Expression::DotAccess {
                 id: self.fresh_expression_id(),
                 expression,
@@ -113,82 +110,49 @@ impl InferCtx<'_> {
         self.infer_dot_access(expression, member, span, member_span, expected_ty)
     }
 
-    fn infer_qualified_path(
-        &mut self,
+    fn type_qualifier_error(
+        &self,
         expression: &Expression,
-        member: &EcoString,
+        member: &str,
         span: Span,
-        member_span: Span,
-        expected_ty: &Type,
-    ) -> Option<Expression> {
+    ) -> Option<LisetteDiagnostic> {
         let store = self.store;
-        let root = expression.root_identifier()?;
-        if self.imports.namespace(root).is_some() {
-            return None;
+        let owner = self.resolve_type_owner(store, expression)?;
+        let written = owner.written.symbol();
+        if written == "prelude.Ref" {
+            return Some(infer::ref_qualifier(member, expression.get_span()));
         }
-        let qualified_root = self.lookup_qualified_name(store, root)?;
-        if store.get_interface(&qualified_root).is_some() {
-            return None;
-        }
-        let base = expression.as_dotted_path()?;
-        let name_span = expression.get_span().merge(member_span);
-
-        let direct = format!("{}.{}", base, member);
-        let path = if self.lookup_type(store, &direct).is_some() {
-            direct
-        } else {
-            let resolved_id = self.nongeneric_alias_target(&qualified_root)?;
-            if store.variant_of(&resolved_id, member).is_some() {
+        if let Some((native, kind)) = strip_prelude_prefix(written)
+            .and_then(|name| Some((name, NativeTypeKind::from_name(name)?)))
+        {
+            if self.type_has_member(&owner.target, member) {
                 return None;
             }
-            let short_name = unqualified_name(&resolved_id);
-            let mut candidates = Vec::with_capacity(2);
-            if short_name != resolved_id {
-                candidates.push(format!("{}.{}", short_name, member));
-            }
-            candidates.push(format!("{}.{}", resolved_id, member));
-            candidates
-                .into_iter()
-                .find(|candidate| self.lookup_type(store, candidate).is_some())?
-        };
-
-        self.track_name_usage(store, &qualified_root, root, span);
-
-        Some(self.infer_expression_kind(
-            Expression::Identifier {
-                id: self.fresh_expression_id(),
-                value: path.into(),
-                ty: Type::uninferred(),
-                span,
-                name_span,
-                resolution: IdentifierResolution::Unresolved,
-            },
-            Position::Value(expected_ty),
-            true,
-            AccessOperation::Read,
-        ))
+            return Some(if kind.constructs(member) {
+                infer::native_constructor_value(&format!("{native}.{member}"), span)
+            } else {
+                infer::unknown_native_static(native, member, span)
+            });
+        }
+        if !owner.is_generic_alias() {
+            return None;
+        }
+        let written = expression.as_dotted_path().unwrap_or_default();
+        generic_alias_qualifier_error(&owner, &written, member, expression.get_span())
     }
 
-    fn nongeneric_alias_target(&self, qualified_root: &str) -> Option<String> {
+    pub(crate) fn constrain_to_owner(&mut self, owner: &TypeOwner, ty: &Type, span: Span) -> Type {
+        if !matches!(owner.written, OwnerName::Alias(_)) {
+            return ty.clone();
+        }
+        let (owner_ty, _) = self.instantiate(&owner.ty);
+        self.unify(&owner_ty, ty, &span);
+        owner_ty
+    }
+
+    fn type_has_member(&self, owner: &Symbol, member: &str) -> bool {
         let store = self.store;
-        let definition = store.get_definition(qualified_root)?;
-        let DefinitionBody::TypeAlias { generics, .. } = &definition.body else {
-            return None;
-        };
-        if !generics.is_empty() {
-            return None;
-        }
-        match definition.ty.body.clone().into_kind() {
-            TypeKind::Nominal { id, params, .. }
-                if params.is_empty() && id.as_str() != qualified_root =>
-            {
-                Some(id.to_string())
-            }
-            TypeKind::Simple(kind) => Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name())),
-            TypeKind::Compound { kind, args, .. } if args.is_empty() => {
-                Some(format!("{PRELUDE_PREFIX}{}", kind.leaf_name()))
-            }
-            _ => None,
-        }
+        store.get_definition(&owner.with_segment(member)).is_some()
+            || store.get_method(owner, member).is_some()
     }
 }

@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Cannot use private method as a value
+   ╭─[test.lis:8:11]
+ 7 │ fn main() {
+ 8 │   let f = IntBox.get
+   ·           ─────┬────
+   ·                ╰── private methods must be called directly
+ 9 │   let _ = f
+   ╰────
+  help: Use a closure instead: `|self_, args| self_.method(args)` · code: [infer.private_method_expression]

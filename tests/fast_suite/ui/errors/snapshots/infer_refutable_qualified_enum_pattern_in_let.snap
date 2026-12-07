@@ -1,0 +1,22 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Pattern might not match
+   ╭─[test.lis:3:7]
+ 2 │ fn test(opt: Option<int>, res: Result<int, string>) {
+ 3 │   let Option.Some(x) = opt;
+   ·       ───────┬──────
+   ·              ╰── only matches `Some`
+ 4 │   let Result.Ok(y) = res;
+   ╰────
+  help: Use `if let Some(x) = opt { ... }` to handle only `Some`, or `match opt { Some(x) => ..., None => ... }` to also handle `None` · code: [infer.refutable_pattern]
+
+  ✕ Pattern might not match
+   ╭─[test.lis:4:7]
+ 3 │   let Option.Some(x) = opt;
+ 4 │   let Result.Ok(y) = res;
+   ·       ──────┬─────
+   ·             ╰── only matches `Ok`
+ 5 │ }
+   ╰────
+  help: Use `if let Ok(x) = result { ... }` to handle only `Ok`, or `match result { Ok(x) => ..., Err(e) => ... }` to also handle `Err` · code: [infer.refutable_pattern]

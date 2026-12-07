@@ -614,12 +614,12 @@ impl Planner<'_> {
             }
             Expression::Range { start, end, ty, .. } => self.plan_range_value(start, end, ty),
             Expression::StructCall {
-                name,
                 field_assignments,
                 spread,
+                resolution,
                 ty,
                 ..
-            } => self.plan_struct_call(expression, name, field_assignments, spread, ty),
+            } => self.plan_struct_call(expression, resolution, field_assignments, spread, ty),
             Expression::Reference {
                 expression: inner, ..
             } => self.plan_reference(inner),

@@ -6,11 +6,11 @@ use diagnostics::infer;
 use syntax::ast::{
     Annotation, CallTypeArguments, Expression, IdentifierResolution, Literal, Span, UnaryOperator,
 };
-use syntax::program::{CallOperation, NativeTypeKind};
-use syntax::types::{CompoundKind, SubstitutionMap, Type, TypeKind};
+use syntax::program::{CallOperation, DotAccessResolution, NativeTypeKind, PRELUDE_PACKAGE_ID};
+use syntax::types::{CompoundKind, SubstitutionMap, Symbol, Type, TypeKind};
 
 pub(super) struct ArrayFromCall {
-    pub(super) callee_span: Span,
+    pub(super) callee: Box<Expression>,
     pub(super) args: Vec<Expression>,
     pub(super) spread: Option<Box<Expression>>,
     pub(super) type_args: Vec<Annotation>,
@@ -142,20 +142,7 @@ impl InferCtx<'_> {
         self.unify(expected_ty, &array_ty, &span);
 
         let callee_ty = Type::function(Vec::new(), Vec::new(), Box::new(array_ty.clone()));
-        let callee_expression = Expression::Identifier {
-            id: self.fresh_expression_id(),
-            value: "Array.new".into(),
-            ty: callee_ty,
-            span: callee.get_span(),
-            name_span: callee.get_span(),
-            resolution: IdentifierResolution::Unresolved,
-        };
-
-        self.record_value_use(
-            &callee_expression,
-            &callee_expression.get_type(),
-            Vec::new(),
-        );
+        let callee_expression = self.array_constructor_callee(callee, &array_ty, callee_ty);
         self.record_callee(
             &callee_expression,
             CallOperation::NativeConstructor {
@@ -182,7 +169,7 @@ impl InferCtx<'_> {
         expected_ty: &Type,
     ) -> Expression {
         let ArrayFromCall {
-            callee_span,
+            callee,
             args,
             spread,
             type_args,
@@ -248,20 +235,7 @@ impl InferCtx<'_> {
         self.unify(expected_ty, &call_ty, &span);
 
         let callee_ty = Type::function(Vec::new(), Vec::new(), Box::new(call_ty.clone()));
-        let callee_expression = Expression::Identifier {
-            id: self.fresh_expression_id(),
-            value: "Array.from".into(),
-            ty: callee_ty,
-            span: callee_span,
-            name_span: callee_span,
-            resolution: IdentifierResolution::Unresolved,
-        };
-
-        self.record_value_use(
-            &callee_expression,
-            &callee_expression.get_type(),
-            Vec::new(),
-        );
+        let callee_expression = self.array_constructor_callee(&callee, &call_ty, callee_ty);
         self.record_callee(
             &callee_expression,
             CallOperation::NativeConstructor {
@@ -280,6 +254,51 @@ impl InferCtx<'_> {
             ty: call_ty,
             span,
         }
+    }
+
+    fn array_constructor_callee(
+        &mut self,
+        callee: &Expression,
+        owner_ty: &Type,
+        callee_ty: Type,
+    ) -> Expression {
+        let callee = callee.unwrap_parens();
+        let (owner_span, member, member_span) = match callee {
+            Expression::DotAccess {
+                expression,
+                member,
+                member_span,
+                ..
+            } => (expression.get_span(), member.clone(), *member_span),
+            _ => (callee.get_span(), Default::default(), callee.get_span()),
+        };
+        let owner = Expression::Identifier {
+            id: self.fresh_expression_id(),
+            value: "Array".into(),
+            ty: owner_ty.clone(),
+            span: owner_span,
+            name_span: owner_span,
+            resolution: IdentifierResolution::Definition {
+                name: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Array"),
+                instantiation: SubstitutionMap::default(),
+            },
+        };
+        self.record_value_use(&owner, owner_ty, Vec::new());
+        let callee_expression = Expression::DotAccess {
+            id: self.fresh_expression_id(),
+            expression: Box::new(owner),
+            member,
+            ty: callee_ty,
+            span: callee.get_span(),
+            member_span,
+            resolution: DotAccessResolution::BuiltinConstructor,
+        };
+        self.record_value_use(
+            &callee_expression,
+            &callee_expression.get_type(),
+            Vec::new(),
+        );
+        callee_expression
     }
 
     fn expected_option_array_element_and_length(&self, expected_ty: &Type) -> Option<(Type, u64)> {

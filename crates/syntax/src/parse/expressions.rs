@@ -7,7 +7,7 @@ use super::{MAX_TUPLE_ARITY, ParamMode, ParseError, Parser};
 use crate::ast::{
     Annotation, Attribute, BinaryOperator, Binding, CallTypeArguments, Expression,
     FormatStringPart, FunctionBody, IdentifierResolution, ImportAlias, LetMode, Literal, SelectArm,
-    Span, StructFieldAssignment, StructSpread, UnaryOperator, Visibility,
+    Span, StructCallResolution, StructFieldAssignment, StructSpread, UnaryOperator, Visibility,
 };
 use crate::lex::Token;
 use crate::lex::TokenKind::{self, *};
@@ -432,6 +432,7 @@ impl<'source> Parser<'source> {
             name_span,
             field_assignments,
             spread,
+            resolution: StructCallResolution::Unresolved,
             span: self.span_from_offset(start_offset),
         }
     }

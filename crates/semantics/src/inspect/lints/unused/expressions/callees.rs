@@ -1,4 +1,5 @@
 use syntax::ast::Expression;
+use syntax::program::{CalleeName, resolved_callee};
 use syntax::types::{CompoundKind, Symbol, Type, TypeKind};
 
 use crate::model::store::Store;
@@ -15,28 +16,24 @@ pub(super) fn callee_allowed_lints(
         return vec![];
     };
 
-    if let Expression::Identifier {
-        value, resolution, ..
-    } = callee.as_ref()
+    match resolved_callee(callee) {
+        Some(CalleeName::Definition(name)) => {
+            if let Some(definition) = store.get_definition(&name) {
+                return definition.allowed_lints().to_vec();
+            }
+        }
+        Some(CalleeName::Method(method)) => {
+            if let Some(method) = store.get_method(&method.owner, &method.name) {
+                return method.allowed_lints.clone();
+            }
+        }
+        None => {}
+    }
+
+    if let Expression::Identifier { value, .. } = callee.as_ref()
+        && let Some(definition) = store.get_definition(&Symbol::from_parts(package_id, value))
     {
-        if let Some(qualified_name) = resolution.definition()
-            && let Some(definition) = store.get_definition(qualified_name)
-        {
-            return definition.allowed_lints().to_vec();
-        }
-        if let Some(method) = resolution.method()
-            && let Some(method) = store.get_method(&method.owner, &method.name)
-        {
-            return method.allowed_lints.clone();
-        }
-        let qualified_guess = if value.contains('.') {
-            value.to_string()
-        } else {
-            Symbol::from_parts(package_id, value).to_string()
-        };
-        if let Some(definition) = store.get_definition(&qualified_guess) {
-            return definition.allowed_lints().to_vec();
-        }
+        return definition.allowed_lints().to_vec();
     }
 
     if let Expression::DotAccess {

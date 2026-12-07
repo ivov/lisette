@@ -49,6 +49,7 @@ source: tests/fast_suite/spec/checker_output/mod.rs
 @18:10+1 `0` : int
 @18:15+1 `4` : int
 @19:3+39 `let mut counts = Map.new<string, int>()` : ()
+@19:20+3 `Map` : Map<string, int>
 @19:20+7 `Map.new` : fn () -> mut Map<string, int>
 @19:20+22 `Map.new<string, int>()` : mut Map<string, int>
 @20:3+6 `counts` : mut Map<string, int>
@@ -113,6 +114,7 @@ use ValueUseKey { expression: @18:3+9, role: Value } CheckedValueUse { slot: Sim
 use ValueUseKey { expression: @18:10+1, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @18:10+1 }
 use ValueUseKey { expression: @18:15+1, role: Value } CheckedValueUse { slot: Simple(Int), adaptation: Identity, span: @18:15+1 }
 use ValueUseKey { expression: @19:3+39, role: Value } CheckedValueUse { slot: Simple(Unit), adaptation: Identity, span: @19:3+39 }
+use ValueUseKey { expression: @19:20+3, role: Value } CheckedValueUse { slot: Compound { kind: Map, args: [Simple(String), Simple(Int)] }, adaptation: Identity, span: @19:20+3 }
 use ValueUseKey { expression: @19:20+7, role: Value } CheckedValueUse { slot: Function { params: [], bounds: [], return_type: Compound { kind: Map, args: [Simple(String), Simple(Int)], writable: true } }, adaptation: Identity, span: @19:20+7 }
 use ValueUseKey { expression: @19:20+22, role: Value } CheckedValueUse { slot: Compound { kind: Map, args: [Simple(String), Simple(Int)], writable: true }, adaptation: Identity, span: @19:20+22 }
 use ValueUseKey { expression: @20:3+6, role: Value } CheckedValueUse { slot: Compound { kind: Map, args: [Simple(String), Simple(Int)], writable: true }, adaptation: Identity, span: @20:3+6 }

@@ -4,7 +4,9 @@ use std::iter::once;
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
 use syntax::ast::Expression;
-use syntax::program::{CallOperation, Definition, PRELUDE_PACKAGE_ID, resolved_definition_name};
+use syntax::program::{CallOperation, Definition, resolved_definition_name};
+
+use super::helpers::is_variant_constructor;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Task {
@@ -74,17 +76,4 @@ fn constructs_value(callee: &Expression, operation: &CallOperation, store: &Stor
             .is_some_and(Definition::is_type_definition)
             || is_variant_constructor(qualified, store)
     })
-}
-
-fn is_variant_constructor(qualified: &str, store: &Store) -> bool {
-    let Some((prefix, variant)) = qualified.rsplit_once('.') else {
-        return false;
-    };
-    if store.variant_of(prefix, variant).is_some() {
-        return true;
-    }
-    prefix == PRELUDE_PACKAGE_ID
-        && ["prelude.Option", "prelude.Result", "prelude.Partial"]
-            .iter()
-            .any(|enum_name| store.variant_of(enum_name, variant).is_some())
 }

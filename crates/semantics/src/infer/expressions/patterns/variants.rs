@@ -6,7 +6,7 @@ use diagnostics::infer;
 use diagnostics::resolve;
 use std::sync::Arc;
 use syntax::ast::{
-    BindingKind, ConstructorPatternResolution, Pattern, RecordPatternResolution, Span,
+    BindingKind, ConstructorPatternResolution, OwnerName, Pattern, RecordPatternResolution, Span,
     StructFieldPattern,
 };
 use syntax::program::{DefinitionBody, FieldKey, constructor_fields};
@@ -39,6 +39,11 @@ impl InferCtx<'_> {
             return result;
         }
 
+        if let Some(reported) = self.report_generic_alias_qualifier(&identifier, span) {
+            let fields = fields.into_iter().map(|field| (field, false));
+            return self.reject_pattern_with_fields(fields, reported, kind, span);
+        }
+
         let constructor_ty = match self.resolve_variant_pattern_constructor(
             &identifier,
             &fields,
@@ -57,9 +62,9 @@ impl InferCtx<'_> {
             }
             other => (other.into(), vec![]),
         };
-
         let unify_expected = expected_ty.resolve_in(&self.env);
         self.unify(&unify_expected.shallow_demoted(), &pattern_ty, &span);
+        let owner = self.constrain_pattern_owner(&identifier, &pattern_ty, span);
 
         let new_fields: Vec<_> = fields
             .iter()
@@ -97,8 +102,9 @@ impl InferCtx<'_> {
         }
         self.record_variant_pattern_fields(span, &id, &identifier, &pattern_ty);
         let resolution = ConstructorPatternResolution::EnumVariant {
+            owner: owner.unwrap_or_else(|| OwnerName::Type(id.clone())),
             enum_name: id,
-            variant_name: identifier.clone(),
+            variant_name: unqualified_name(&identifier).into(),
         };
 
         Pattern::EnumVariant {
@@ -140,8 +146,8 @@ impl InferCtx<'_> {
                         fields,
                     ))
                 })
-        } else if let Some((alias_ty, _)) = self.try_resolve_type_alias_variant(identifier) {
-            Ok(alias_ty)
+        } else if let Some(ty) = self.qualified_variant_type(identifier) {
+            Ok(ty)
         } else {
             Err(Box::new(self.reject_non_constructor_pattern(
                 identifier,
@@ -372,23 +378,38 @@ impl InferCtx<'_> {
         simple.to_string()
     }
 
-    fn try_resolve_type_alias_variant(&self, identifier: &str) -> Option<(TypeScheme, String)> {
+    fn qualified_variant_type(&self, identifier: &str) -> Option<TypeScheme> {
         let store = self.store;
-        let (type_part, variant_name) = identifier.rsplit_once('.')?;
+        let (owner, _, variant_name) = self.resolve_qualifier_owner(store, identifier)?;
+        variant_value_type(store, &owner.target, variant_name, || {
+            store
+                .get_definition(&owner.target)
+                .map(|definition| definition.ty.clone())
+        })
+    }
 
-        let qualified_name = self.lookup_qualified_name(store, type_part)?;
-        let def = store.get_definition(&qualified_name)?;
-        let DefinitionBody::TypeAlias { .. } = &def.body else {
+    fn constrain_pattern_owner(
+        &mut self,
+        identifier: &str,
+        pattern_ty: &Type,
+        span: Span,
+    ) -> Option<OwnerName> {
+        let TypeKind::Nominal { id, .. } = pattern_ty.kind() else {
             return None;
         };
-        let underlying = def.ty.body.clone();
-        let TypeKind::Nominal { id: enum_id, .. } = underlying.kind() else {
-            return None;
-        };
-        let ty = variant_value_type(store, enum_id, variant_name, || {
-            Some(TypeScheme::mono(underlying.clone()))
-        })?;
-        Some((ty, variant_name.to_string()))
+        let store = self.store;
+        let names_struct = store.variants_of(id.as_str()).is_none();
+        let owner = self
+            .resolve_qualifier_owner(store, identifier)
+            .map(|(owner, ..)| owner)
+            .or_else(|| {
+                names_struct
+                    .then(|| self.resolve_type_owner_path(store, identifier))
+                    .flatten()
+            })
+            .filter(|owner| owner.target == *id)?;
+        self.constrain_to_owner(&owner, pattern_ty, span);
+        Some(owner.written)
     }
 
     fn resolved_enum(&self, ty: &Type) -> Option<Type> {
@@ -420,6 +441,19 @@ impl InferCtx<'_> {
         })
     }
 
+    fn struct_variant_constructor(
+        &self,
+        identifier: &str,
+        expected_ty: &Type,
+        kind: BindingKind,
+    ) -> Option<TypeScheme> {
+        kind.is_match_arm()
+            .then(|| self.resolve_bare_variant_type(identifier, expected_ty))
+            .flatten()
+            .or_else(|| self.lookup_type(self.store, identifier))
+            .or_else(|| self.qualified_variant_type(identifier))
+    }
+
     pub(super) fn try_infer_enum_struct_variant(
         &mut self,
         pattern: &Pattern,
@@ -437,25 +471,17 @@ impl InferCtx<'_> {
         };
         let rest = *rest;
         let store = self.store;
-        let bare_variant = if kind.is_match_arm() {
-            self.resolve_bare_variant_type(identifier, expected_ty)
-                .map(|ty| (ty, unqualified_name(identifier).to_string()))
-        } else {
-            None
-        };
-
-        let (ty, variant_name) = if let Some(resolved) = bare_variant {
-            resolved
-        } else if let Some(ty) = self.lookup_type(store, identifier) {
-            let variant_name = unqualified_name(identifier);
-            (ty, variant_name.to_string())
-        } else if let Some((alias_ty, variant_name)) =
-            self.try_resolve_type_alias_variant(identifier)
-        {
-            (alias_ty, variant_name)
-        } else {
-            return None;
-        };
+        if let Some(reported) = self.report_generic_alias_qualifier(identifier, *span) {
+            let Pattern::Struct { fields, .. } = pattern else {
+                unreachable!("try_infer_enum_struct_variant called with non-Struct pattern");
+            };
+            let fields = fields
+                .iter()
+                .map(|field| (field.value.clone(), field.is_shorthand()));
+            return Some(self.reject_pattern_with_fields(fields, reported, kind, *span));
+        }
+        let ty = self.struct_variant_constructor(identifier, expected_ty, kind)?;
+        let variant_name = unqualified_name(identifier);
 
         let (value_constructor_type, map) = self.instantiate(&ty);
 
@@ -464,16 +490,16 @@ impl InferCtx<'_> {
             TypeKind::Nominal { .. } => value_constructor_type,
             _ => return None,
         };
-
         let unify_expected = expected_ty.resolve_in(&self.env);
         self.unify(&unify_expected.shallow_demoted(), &pattern_ty, span);
+        let owner = self.constrain_pattern_owner(identifier, &pattern_ty, *span);
 
         let resolved_ty = pattern_ty.resolve_in(&self.env);
 
         let TypeKind::Nominal { id, .. } = resolved_ty.kind() else {
             return None;
         };
-        let variant = store.variant_of(id, &variant_name)?;
+        let variant = store.variant_of(id, variant_name)?;
         if !variant.fields.is_struct() {
             return None;
         }
@@ -503,13 +529,14 @@ impl InferCtx<'_> {
             },
         );
 
-        let variant_qualified = id.with_segment(&variant_name);
+        let variant_qualified = id.with_segment(variant_name);
         if let Some(definition_span) = self.get_definition_name_span(store, &variant_qualified) {
             self.record_name_use(store, identifier, *span, definition_span);
         }
         let resolution = RecordPatternResolution::EnumVariant {
             enum_name: id.clone(),
-            variant_name: identifier.into(),
+            variant_name: variant_name.into(),
+            owner: owner.unwrap_or_else(|| OwnerName::Type(id.clone())),
         };
 
         Some(Pattern::Struct {

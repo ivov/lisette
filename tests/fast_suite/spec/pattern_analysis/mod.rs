@@ -2204,8 +2204,6 @@ enum Shape<T> {
   Dot(T),
   Rect { w: T, h: T },
 }
-
-type Two<A> = Shape<A>
 "#;
 
 #[test]
@@ -2236,14 +2234,16 @@ fn test(s: Shape<bool>) -> int {{
 }
 
 #[test]
-fn struct_variant_pattern_through_generic_alias_substitutes_fields() {
+fn struct_variant_pattern_through_specialized_alias_substitutes_fields() {
     let covered = format!(
         "{SHAPE}
-fn test(s: Two<bool>) -> int {{
+type Bools = Shape<bool>
+
+fn test(s: Bools) -> int {{
   match s {{
-    Two.Rect {{ w: true, h: _ }} => 1,
-    Two.Rect {{ w: false, h: _ }} => 2,
-    Two.Dot(_) => 3,
+    Bools.Rect {{ w: true, h: _ }} => 1,
+    Bools.Rect {{ w: false, h: _ }} => 2,
+    Bools.Dot(_) => 3,
   }}
 }}
 "
@@ -2251,10 +2251,12 @@ fn test(s: Two<bool>) -> int {{
     infer(&covered).assert_no_errors();
     let missing = format!(
         "{SHAPE}
-fn test(s: Two<bool>) -> int {{
+type Bools = Shape<bool>
+
+fn test(s: Bools) -> int {{
   match s {{
-    Two.Rect {{ w: false, h: _ }} => 2,
-    Two.Dot(_) => 3,
+    Bools.Rect {{ w: false, h: _ }} => 2,
+    Bools.Dot(_) => 3,
   }}
 }}
 "

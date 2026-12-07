@@ -1,13 +1,46 @@
-use syntax::ast::{ConstructorPatternResolution, Pattern};
+use syntax::ast::{ConstructorPatternResolution, Pattern, RecordPatternResolution};
 use syntax::program::Package;
-use syntax::types::{Symbol, Type, unqualified_name};
 
 use crate::inspect::lints::package_level::reference_graph::{
-    EnumVariantId, PackageItemId, ReferenceGraph, StructFieldId,
+    PackageItemId, ReferenceGraph, StructFieldId,
 };
 
-use super::accesses::walk_identifier;
-use super::{AliasMap, insert_item_reference, qualified_type_name, unqualified_type_name};
+use super::accesses::{insert_owner_reference, mark_local_variant_used, walk_identifier};
+use super::{AliasMap, qualified_type_name};
+
+fn walk_constructor_resolution(
+    package: &Package,
+    identifier: &str,
+    resolution: &ConstructorPatternResolution,
+    graph: &mut ReferenceGraph,
+    alias_map: &AliasMap,
+    enclosing_item: Option<&PackageItemId>,
+) {
+    let owner = match resolution {
+        ConstructorPatternResolution::Const { qualified_name }
+        | ConstructorPatternResolution::ConstValue { qualified_name, .. } => {
+            walk_identifier(
+                package,
+                identifier,
+                Some(qualified_name.as_str()),
+                graph,
+                alias_map,
+                enclosing_item,
+            );
+            return;
+        }
+        ConstructorPatternResolution::EnumVariant {
+            enum_name,
+            variant_name,
+            owner,
+        } => {
+            mark_local_variant_used(package, graph, enum_name, variant_name);
+            Some(owner)
+        }
+        ConstructorPatternResolution::Unresolved => None,
+    };
+    insert_owner_reference(package, identifier, owner, graph, alias_map, enclosing_item);
+}
 
 pub(super) fn walk_pattern(
     package: &Package,
@@ -21,33 +54,16 @@ pub(super) fn walk_pattern(
             identifier,
             fields,
             resolution,
-            ty,
             ..
         } => {
-            if matches!(
+            walk_constructor_resolution(
+                package,
+                identifier,
                 resolution,
-                ConstructorPatternResolution::Const { .. }
-                    | ConstructorPatternResolution::ConstValue { .. }
-            ) {
-                let definition = match resolution {
-                    ConstructorPatternResolution::Const { qualified_name }
-                    | ConstructorPatternResolution::ConstValue { qualified_name, .. } => {
-                        Some(qualified_name.as_str())
-                    }
-                    _ => None,
-                };
-
-                walk_identifier(
-                    package,
-                    identifier,
-                    definition,
-                    graph,
-                    alias_map,
-                    enclosing_item,
-                );
-            } else {
-                walk_constructor_pattern(package, identifier, ty, graph, alias_map, enclosing_item);
-            }
+                graph,
+                alias_map,
+                enclosing_item,
+            );
             for f in fields {
                 walk_pattern(package, f, graph, alias_map, enclosing_item);
             }
@@ -55,13 +71,25 @@ pub(super) fn walk_pattern(
         Pattern::Struct {
             identifier,
             fields,
+            resolution,
             ty,
             ..
         } => {
-            walk_constructor_pattern(package, identifier, ty, graph, alias_map, enclosing_item);
-            let struct_name = qualified_type_name(ty).or_else(|| {
-                (!identifier.contains('.')).then(|| Symbol::from_parts(&package.id, identifier))
-            });
+            let (owner, struct_name) = match resolution {
+                RecordPatternResolution::Struct { struct_name, owner } => {
+                    (Some(owner), Some(struct_name.clone()))
+                }
+                RecordPatternResolution::EnumVariant {
+                    enum_name,
+                    variant_name,
+                    owner,
+                } => {
+                    mark_local_variant_used(package, graph, enum_name, variant_name);
+                    (Some(owner), qualified_type_name(ty))
+                }
+                RecordPatternResolution::Unresolved => (None, None),
+            };
+            insert_owner_reference(package, identifier, owner, graph, alias_map, enclosing_item);
             for field in fields {
                 walk_pattern(package, &field.value, graph, alias_map, enclosing_item);
                 if let Some(struct_name) = &struct_name {
@@ -94,31 +122,5 @@ pub(super) fn walk_pattern(
         | Pattern::Identifier { .. }
         | Pattern::WildCard { .. }
         | Pattern::Unit { .. } => {}
-    }
-}
-
-fn walk_constructor_pattern(
-    package: &Package,
-    identifier: &str,
-    ty: &Type,
-    graph: &mut ReferenceGraph,
-    alias_map: &AliasMap,
-    enclosing_item: Option<&PackageItemId>,
-) {
-    if let Some((alias, _)) = identifier.split_once('.')
-        && alias_map.is_import_alias(alias)
-    {
-        insert_item_reference(graph, enclosing_item, alias_map, package, alias);
-        return;
-    }
-
-    let enum_name = unqualified_type_name(ty).or_else(|| {
-        identifier
-            .split_once('.')
-            .map(|(first, _)| first.to_string())
-    });
-    if let Some(enum_name) = enum_name {
-        insert_item_reference(graph, enclosing_item, alias_map, package, &enum_name);
-        graph.mark_enum_variant_used(EnumVariantId::new(&enum_name, unqualified_name(identifier)));
     }
 }

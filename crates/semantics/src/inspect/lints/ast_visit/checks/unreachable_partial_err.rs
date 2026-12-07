@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use syntax::ast::{ConstructorPatternResolution, Expression, Pattern};
 use syntax::program::{CallOperation, CalleeName, resolved_callee};
-use syntax::types::{contains_unknown, unqualified_name};
+use syntax::types::contains_unknown;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {
     let Expression::IfLet {
@@ -13,6 +13,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {
                     ConstructorPatternResolution::EnumVariant {
                         enum_name,
                         variant_name,
+                        ..
                     },
                 span,
                 ..
@@ -22,7 +23,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {
     else {
         return;
     };
-    if enum_name != "prelude.Partial" || unqualified_name(variant_name) != "Err" {
+    if enum_name != "prelude.Partial" || variant_name != "Err" {
         return;
     }
     let Expression::Call {

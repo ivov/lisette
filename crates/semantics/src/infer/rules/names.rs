@@ -1,8 +1,10 @@
 use diagnostics::LisetteDiagnostic;
 use diagnostics::infer;
-use syntax::ast::{Span, StructKind};
+use syntax::ast::{Expression, Span, StructKind};
 use syntax::program::{Definition, DefinitionBody};
-use syntax::types::{Type, TypeKind, TypeScheme};
+use syntax::types::{SubstitutionMap, Type, TypeKind, TypeScheme};
+
+use crate::task::EnvResolve;
 
 use crate::infer::core::context::InferCtx;
 
@@ -14,11 +16,7 @@ impl InferCtx<'_> {
         name: &str,
         span: Span,
     ) {
-        if self.is_callee_context()
-            || self.is_dot_access_base()
-            || self.is_assignment_target_context()
-            || self.is_inside_rejected_go_builtin_args()
-        {
+        if self.skips_value_reference_checks() {
             return;
         }
         if let Some(diagnostic) = definition
@@ -31,6 +29,42 @@ impl InferCtx<'_> {
             self.sink
                 .push(infer::uninferable_generic_reference(name, &phantom, span));
         }
+    }
+
+    pub(crate) fn check_type_member_reference(
+        &mut self,
+        declared: &TypeScheme,
+        instantiation: &SubstitutionMap,
+        (qualifier, member): (&Expression, &str),
+        span: Span,
+    ) {
+        if self.skips_value_reference_checks() {
+            return;
+        }
+        let phantom: Vec<String> = uninferable_type_params(declared)
+            .into_iter()
+            .filter(|var| {
+                instantiation
+                    .get(var.as_str())
+                    .is_none_or(|ty| ty.resolve_in(&self.env).is_variable())
+            })
+            .collect();
+        if !phantom.is_empty() {
+            let written = format!(
+                "{}.{member}",
+                qualifier.as_dotted_path().unwrap_or_default()
+            );
+            self.sink.push(infer::uninferable_generic_reference(
+                &written, &phantom, span,
+            ));
+        }
+    }
+
+    pub(crate) fn skips_value_reference_checks(&self) -> bool {
+        self.is_callee_context()
+            || self.is_dot_access_base()
+            || self.is_assignment_target_context()
+            || self.is_inside_rejected_go_builtin_args()
     }
 
     fn type_used_as_value_diagnostic(

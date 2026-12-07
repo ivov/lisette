@@ -269,6 +269,7 @@ impl<'a> EmitFacts<'a> {
                 );
             }
             DotAccessResolution::Unresolved
+            | DotAccessResolution::BuiltinConstructor
             | DotAccessResolution::TupleStructField { .. }
             | DotAccessResolution::TupleElement { .. }
             | DotAccessResolution::PackageMember { .. }

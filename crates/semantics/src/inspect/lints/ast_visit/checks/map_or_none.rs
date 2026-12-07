@@ -2,6 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use crate::types::relate::identical;
 use diagnostics::lint;
 use syntax::ast::Expression;
+use syntax::program::prelude_variant;
 
 use super::helpers::{is_bare_identifier, method_call, unary_lambda, wrapped_single_arg};
 
@@ -13,7 +14,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         return;
     };
 
-    if !is_bare_identifier(default, "None") || !default.get_type().is_option() {
+    if prelude_variant(default) != Some("None") || !default.get_type().is_option() {
         return;
     }
 
@@ -43,7 +44,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 }
 
 fn returns_some(mapper: &Expression) -> bool {
-    if is_bare_identifier(mapper, "Some") {
+    if prelude_variant(mapper) == Some("Some") {
         return true;
     }
     let Some((param, body)) = unary_lambda(mapper) else {

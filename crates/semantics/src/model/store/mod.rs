@@ -8,9 +8,9 @@ use rustc_hash::FxHashMap;
 
 use syntax::ast::{EnumVariant, Expression, StructFieldDefinition, StructKind};
 use syntax::program::{
-    Definition, DefinitionBody, EnumVariants, EqualityIndex, File, GoMethodPolicy, Interface,
-    Method, Methods, PRELUDE_PACKAGE_ID, Package, TestIndex, UninferredExports, is_go_import,
-    method_for_type, methods_for_type, type_has_any_method,
+    CalleeName, Definition, DefinitionBody, EnumVariants, EqualityIndex, File, GoMethodPolicy,
+    Interface, Method, Methods, PRELUDE_PACKAGE_ID, Package, TestIndex, UninferredExports,
+    is_go_import, method_for_type, methods_for_type, type_has_any_method,
 };
 use syntax::types::{CompoundKind, SimpleKind, Symbol, Type, TypeKind, TypeScheme};
 use syntax::{EcoString, types};
@@ -518,6 +518,17 @@ impl Store {
 
     pub(crate) fn get_own_methods(&self, qualified_name: &str) -> Option<&Methods> {
         self.get_definition(qualified_name)?.methods()
+    }
+
+    pub(crate) fn callee_type(&self, name: &CalleeName) -> Option<&TypeScheme> {
+        match name {
+            CalleeName::Definition(definition) => {
+                self.get_definition(definition).map(|declared| &declared.ty)
+            }
+            CalleeName::Method(method) => self
+                .get_method(&method.owner, &method.name)
+                .map(|declared| &declared.ty),
+        }
     }
 
     pub(crate) fn get_method(&self, qualified_type: &str, method: &str) -> Option<&Method> {

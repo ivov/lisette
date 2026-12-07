@@ -1,6 +1,9 @@
 use diagnostics::LocalSink;
 use rustc_hash::FxHashMap;
-use syntax::ast::{Expression, IdentifierResolution, Span};
+use syntax::ast::{
+    ConstructorPatternResolution, Expression, IdentifierResolution, Pattern,
+    RecordPatternResolution, Span, StructCallResolution,
+};
 use syntax::program::{CallOperation, DotAccessResolution, EqualityRecipe};
 
 use crate::model::facts::{Selections, UsageFacts};
@@ -96,46 +99,104 @@ impl Verifier<'_> {
                 &format!("the call at {span:?} has no recorded call kind"),
             );
         }
+        if let Expression::StructCall {
+            resolution: StructCallResolution::Unresolved,
+            ..
+        } = expression
+        {
+            report_internal_error(
+                self.sink,
+                Some(&span),
+                &format!("the struct literal at {span:?} has no recorded resolution"),
+            );
+        }
+        if let Expression::DotAccess {
+            resolution: DotAccessResolution::Unresolved,
+            ..
+        } = expression
+        {
+            report_internal_error(
+                self.sink,
+                Some(&span),
+                &format!("the member access at {span:?} has no recorded resolution"),
+            );
+        }
         self.verify_name_use(expression);
+        expression.introduced_patterns(|pattern, _| self.verify_pattern(pattern));
         for child in expression.children() {
             self.verify_expression(child);
         }
     }
 
-    fn verify_name_use(&self, expression: &Expression) {
-        let source = |span: Span| {
-            self.store
-                .get_file(span.file_id)
-                .map(|file| file.source.as_str())
+    fn verify_pattern(&self, pattern: &Pattern) {
+        let unresolved = match pattern {
+            Pattern::EnumVariant {
+                resolution, fields, ..
+            } => {
+                fields.iter().for_each(|field| self.verify_pattern(field));
+                matches!(resolution, ConstructorPatternResolution::Unresolved)
+            }
+            Pattern::Struct {
+                resolution, fields, ..
+            } => {
+                fields
+                    .iter()
+                    .for_each(|field| self.verify_pattern(&field.value));
+                matches!(resolution, RecordPatternResolution::Unresolved)
+            }
+            Pattern::Tuple { elements, .. }
+            | Pattern::Or {
+                patterns: elements, ..
+            }
+            | Pattern::Slice {
+                prefix: elements, ..
+            } => {
+                elements
+                    .iter()
+                    .for_each(|element| self.verify_pattern(element));
+                false
+            }
+            Pattern::AsBinding { pattern, .. } => {
+                self.verify_pattern(pattern);
+                false
+            }
+            Pattern::Literal { .. }
+            | Pattern::Unit { .. }
+            | Pattern::WildCard { .. }
+            | Pattern::Identifier { .. } => false,
         };
-        let (span, name_span, definition_span) = match expression {
+        if unresolved {
+            let span = pattern.get_span();
+            report_internal_error(
+                self.sink,
+                Some(&span),
+                &format!("the pattern at {span:?} has no recorded resolution"),
+            );
+        }
+    }
+
+    fn verify_name_use(&self, expression: &Expression) {
+        let (span, definition_span) = match expression {
             Expression::Identifier {
                 value,
                 resolution,
                 name_span,
                 ..
-            } => (
-                *name_span,
-                source(*name_span).and_then(|source| {
-                    name_span
-                        .name_segments(source, value)
-                        .and_then(|segments| segments.last().copied())
-                        .or_else(|| {
-                            name_span
-                                .trailing_name(source, value.rsplit('.').next().unwrap_or(value))
-                        })
-                }),
-                self.identifier_definition_span(resolution),
-            ),
+            } => {
+                if value.contains('.') {
+                    report_internal_error(
+                        self.sink,
+                        Some(name_span),
+                        &format!("the identifier `{value}` at {name_span:?} holds a dotted path"),
+                    );
+                }
+                (*name_span, self.identifier_definition_span(resolution))
+            }
             Expression::DotAccess {
                 resolution,
                 member_span,
                 ..
-            } => (
-                *member_span,
-                Some(*member_span),
-                self.member_definition_span(resolution),
-            ),
+            } => (*member_span, self.member_definition_span(resolution)),
             _ => return,
         };
 
@@ -145,7 +206,7 @@ impl Verifier<'_> {
         let is_recorded = self
             .recorded_uses
             .get(&definition_span)
-            .is_some_and(|uses| uses.iter().any(|usage| Some(*usage) == name_span));
+            .is_some_and(|uses| uses.contains(&span));
         if !is_recorded {
             report_internal_error(
                 self.sink,
@@ -159,11 +220,6 @@ impl Verifier<'_> {
         match resolution {
             IdentifierResolution::Definition { name, .. } => {
                 self.store.get_definition(name)?.name_span
-            }
-            IdentifierResolution::Method { method, .. } => {
-                self.store
-                    .get_method(&method.owner, &method.name)?
-                    .name_span
             }
             IdentifierResolution::Unresolved | IdentifierResolution::Binding(_) => None,
         }

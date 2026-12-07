@@ -247,6 +247,7 @@ description: |
                                     },
                                     field_assignments: [],
                                     spread: None,
+                                    resolution: Unresolved,
                                     ty: Var {
                                         id: uninferred,
                                     },
@@ -381,6 +382,7 @@ description: |
                                         },
                                         field_assignments: [],
                                         spread: None,
+                                        resolution: Unresolved,
                                         ty: Var {
                                             id: uninferred,
                                         },

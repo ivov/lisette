@@ -1,6 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Span};
+use syntax::program::prelude_variant;
 
 use super::helpers::{
     contains_jump_or_defer, enum_variant_binding, is_bare_identifier, is_none_pattern,
@@ -36,7 +37,7 @@ fn is_option_map_arms(arm_a: &MatchArm, arm_b: &MatchArm) -> bool {
             return false;
         };
         is_none_pattern(&none_arm.pattern)
-            && is_bare_identifier(&none_arm.expression, "None")
+            && prelude_variant(&none_arm.expression) == Some("None")
             && is_mapped(&some_arm.expression, "Some", binding)
     };
 
