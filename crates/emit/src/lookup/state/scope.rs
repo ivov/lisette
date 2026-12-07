@@ -343,6 +343,10 @@ impl ScopeState {
         self.reusable_bindings = bindings;
     }
 
+    pub(crate) fn is_addressed_binding(&self, id: BindingId) -> bool {
+        self.reusable_bindings.is_addressed(id)
+    }
+
     pub(crate) fn reusable_binding(&self, id: BindingId) -> Option<GoIdentifier> {
         let hidden = self.reusable_bindings.hidden_by(id)?;
         let Some(BindingValue::GoName(name)) = self.resolve_binding_id(hidden) else {

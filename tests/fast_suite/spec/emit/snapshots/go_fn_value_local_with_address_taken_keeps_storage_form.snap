@@ -1,0 +1,47 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:fmt"
+  import "go:sync"
+  
+  fn call_ref(r: Ref<fn()>) {
+    (r.*)()
+  }
+  
+  fn main() {
+    let g = sync.OnceFunc(|| { fmt.Println("once") })
+    call_ref(&g)
+    let h = sync.OnceFunc(|| { fmt.Println("kept") })
+    h()
+  }
+---
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+func callRef(r *func() struct{}) {
+	(*r)()
+}
+
+func main() {
+	cb := sync.OnceFunc(func() {
+		fmt.Println("once")
+	})
+	var adapted func() struct{}
+	if cb != nil {
+		adapted = func() struct{} {
+			cb()
+			return struct{}{}
+		}
+	}
+	g := adapted
+	callRef(&g)
+	h := sync.OnceFunc(func() {
+		fmt.Println("kept")
+	})
+	h()
+}

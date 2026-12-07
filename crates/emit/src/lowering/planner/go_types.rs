@@ -77,6 +77,20 @@ impl ValueLayout {
             Self::Plain(ty) | Self::Named { named_type: ty, .. } => planner.leaf_go_type(ty),
         }
     }
+    pub(in crate::lowering) fn parameter_go_type(
+        &self,
+        planner: &PlannerQueries<'_, '_>,
+    ) -> GoType {
+        if let Self::Slice {
+            collection_type,
+            element,
+        } = self
+            && collection_type.is_native(CompoundKind::VarArgs)
+        {
+            return GoType::variadic(&element.go_type(planner));
+        }
+        self.go_type(planner)
+    }
 }
 
 impl FunctionLayout {
@@ -84,7 +98,7 @@ impl FunctionLayout {
         let parameters: Vec<GoType> = self
             .parameters
             .iter()
-            .map(|parameter| parameter.go_type(planner))
+            .map(|parameter| parameter.parameter_go_type(planner))
             .collect();
         let result = self.result_go_type(planner);
         GoType::function(&parameters, result.as_ref())
@@ -148,6 +162,12 @@ impl PlannerQueries<'_, '_> {
         self.facts
             .value_layout(ty, SlotOrigin::Lisette)
             .go_type(self)
+    }
+
+    pub(in crate::lowering) fn parameter_go_type(&self, ty: &Type) -> GoType {
+        self.facts
+            .value_layout(ty, SlotOrigin::Lisette)
+            .parameter_go_type(self)
     }
 
     pub(in crate::lowering) fn receiver_go_type(&self, receiver: &Type) -> GoType {
@@ -269,11 +289,7 @@ impl PlannerQueries<'_, '_> {
     fn compound_go_type(&self, kind: CompoundKind, arguments: &[Type], ty: &Type) -> GoType {
         match kind {
             CompoundKind::Ref => unreachable!("the value layout renders a reference"),
-            CompoundKind::VarArgs => {
-                let element =
-                    self.go_type(arguments.first().expect("varargs have an element type"));
-                GoType::variadic(&element)
-            }
+            CompoundKind::VarArgs => unreachable!("the value layout renders varargs"),
             CompoundKind::Slice
             | CompoundKind::EnumeratedSlice
             | CompoundKind::Map

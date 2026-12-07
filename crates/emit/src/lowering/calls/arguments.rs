@@ -1,9 +1,7 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::member_slot::MemberSlot;
-use crate::lowering::abi::ReturnSlot;
 use crate::lowering::abi::go_result_wrapping::NilGuard;
 use crate::lowering::abi::is_closure_literal;
-use crate::lowering::abi::return_abi;
 use crate::lowering::abi::slot_conversion::SlotTarget;
 use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
@@ -384,39 +382,20 @@ impl PlannerQueries<'_, '_> {
             return None;
         }
         let parameter = parameter?;
-        let param_fn_ty = self
-            .facts
-            .resolve_to_function_type(&parameter.instantiated)?;
-
-        let TypeKind::Function(param_f) = param_fn_ty.kind() else {
+        let ValueLayout::Function { layout: target, .. } = parameter.layout.underlying() else {
             return None;
         };
-        let CallableReturnAbi::Lowered(target) = return_abi(
-            self.facts,
-            &param_f.return_type,
-            ReturnSlot::FunctionValue(parameter.origin),
-        ) else {
+        if !target.return_abi().is_lowered() {
             return None;
-        };
-
+        }
         let source = self
             .resolve_callable_value(argument)?
             .abi
             .function_layout(self.facts);
-        if !source.return_abi().is_lowered()
-            || source.return_abi() == CallableReturnAbi::Lowered(target.clone())
-        {
+        if !source.return_abi().is_lowered() || source.return_abi() == target.return_abi() {
             return None;
         }
-        let layout = self.facts.value_layout(&param_fn_ty, SlotOrigin::Lisette);
-        let ValueLayout::Function { layout, .. } = layout.underlying() else {
-            return None;
-        };
-        let target = layout.with_return_abi(
-            self.facts,
-            CallableReturnAbi::Lowered(target),
-            parameter.origin,
-        );
+        let target = target.clone();
         Some(FunctionLayoutChange { source, target })
     }
 

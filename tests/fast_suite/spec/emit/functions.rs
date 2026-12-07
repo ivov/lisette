@@ -1905,6 +1905,48 @@ fn main() {
 }
 
 #[test]
+fn go_fn_value_local_with_address_taken_keeps_storage_form() {
+    let input = r#"
+import "go:fmt"
+import "go:sync"
+
+fn call_ref(r: Ref<fn()>) {
+  (r.*)()
+}
+
+fn main() {
+  let g = sync.OnceFunc(|| { fmt.Println("once") })
+  call_ref(&g)
+  let h = sync.OnceFunc(|| { fmt.Println("kept") })
+  h()
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn direct_call_of_method_with_generic_interface_counterpart() {
+    let input = r#"
+interface Perform<T> { fn perform() -> T }
+
+struct Worker {}
+
+impl Worker {
+  fn perform(self) {}
+}
+
+fn invoke<T, A: Perform<T>>(a: A) -> T { a.perform() }
+
+fn main() {
+  let w = Worker {}
+  invoke<(), Worker>(w)
+  w.perform()
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn go_nullable_return_discarded() {
     let input = r#"
 import "go:html/template"

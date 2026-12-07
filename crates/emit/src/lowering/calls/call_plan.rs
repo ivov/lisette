@@ -160,24 +160,8 @@ pub(in crate::lowering) fn is_prelude_dispatch(
 
 impl<'a> PlannerQueries<'_, 'a> {
     pub(in crate::lowering) fn plan_call<'e>(&self, site: CallSite<'e>) -> CallPlan<'a, 'e> {
-        let callee = site.callee;
         let args = site.args;
-
-        let checked = self.facts.checked(callee).callee();
-        let origin = if self.is_go_callable(callee) {
-            CallableOrigin::GoInterop
-        } else {
-            CallableOrigin::Source(&checked.operation)
-        };
-        let definition = checked.name.clone();
-
-        let resolved = self.resolve_callee(
-            callee,
-            origin,
-            definition,
-            checked.receiver_offset(),
-            MethodUse::Call,
-        );
+        let resolved = self.resolve_call_callee(site.callee);
         let arguments = args
             .iter()
             .enumerate()
@@ -192,6 +176,22 @@ impl<'a> PlannerQueries<'_, 'a> {
             resolved,
             arguments,
         }
+    }
+
+    fn resolve_call_callee(&self, callee: &Expression) -> ResolvedCallee<'a> {
+        let checked = self.facts.checked(callee).callee();
+        let origin = if self.is_go_callable(callee) {
+            CallableOrigin::GoInterop
+        } else {
+            CallableOrigin::Source(&checked.operation)
+        };
+        self.resolve_callee(
+            callee,
+            origin,
+            checked.name.clone(),
+            checked.receiver_offset(),
+            MethodUse::Call,
+        )
     }
 
     fn resolve_callee(
@@ -220,7 +220,7 @@ impl<'a> PlannerQueries<'_, 'a> {
         let declared_function = declared_type.and_then(Type::as_function_type);
         let declared_params = declared_function.map(|function| function.params.as_slice());
         let declared_return = declared_function.map(|function| function.return_type.as_ref());
-        let binding = self.binding_function_layout(function);
+        let binding = self.callee_value_layout(function);
         let converts = method_use == MethodUse::Call
             && self.facts.checked(function).callee().operation == CallOperation::TypeConversion;
         let (params, return_type) = if converts {
@@ -234,13 +234,13 @@ impl<'a> PlannerQueries<'_, 'a> {
                         receiver_offset,
                         callee_id: id.as_ref(),
                         origin,
-                        binding,
+                        binding: binding.as_ref(),
                     },
                 ),
                 instantiated_function.return_type.as_ref(),
             )
         };
-        let abi = match binding {
+        let abi = match &binding {
             Some(layout) => CallableAbi {
                 params,
                 result: layout.return_abi(),
@@ -272,13 +272,23 @@ impl<'a> PlannerQueries<'_, 'a> {
         }
     }
 
-    fn binding_function_layout(&self, function: &Expression) -> Option<&FunctionLayout> {
-        if let ValueLayout::Function { layout, .. } =
-            self.scope.binding_layout(function)?.underlying()
-        {
-            return Some(layout);
+    fn callee_value_layout(&self, function: &Expression) -> Option<FunctionLayout> {
+        if self.names_definition(function) {
+            return None;
         }
-        None
+        let computed = self.known_function_layout(function)?;
+        let ValueLayout::Function { layout, .. } = computed.underlying() else {
+            return None;
+        };
+        Some(layout.clone())
+    }
+
+    pub(in crate::lowering) fn call_function_layout(
+        &self,
+        callee: &Expression,
+    ) -> Option<ValueLayout> {
+        let layout = self.resolve_call_callee(callee).abi.return_layout;
+        matches!(layout.underlying(), ValueLayout::Function { .. }).then_some(layout)
     }
 
     fn conversion_param(&self, callee_ty: &Type) -> CallableParamAbi {
@@ -397,7 +407,7 @@ impl<'a> PlannerQueries<'_, 'a> {
                     .then(|| variadic_element.clone())
                     .flatten();
                 match element {
-                    Some(element) => self.variadic_param_abi(slot, element),
+                    Some(element) => variadic_param_abi(slot, element),
                     None => CallableParamAbi {
                         instantiated: instantiated.ty.clone(),
                         declared: slot.declared,
@@ -473,31 +483,34 @@ impl<'a> PlannerQueries<'_, 'a> {
             layout,
         }
     }
+}
 
-    fn variadic_param_abi(&self, slot: ParamSlot, element: Type) -> CallableParamAbi {
-        let declared_element = slot.declared.map(|declared| {
-            if declared.is_native(CompoundKind::VarArgs) {
-                declared
-                    .inner()
-                    .expect("a variadic parameter has an element type")
-            } else {
-                declared
-            }
-        });
-
-        let element_layout = declared_element.as_ref().map_or_else(
-            || self.facts.value_layout(&element, slot.origin),
-            |declared| {
-                self.facts
-                    .value_layout_with_declaration(&element, slot.origin, declared)
-            },
-        );
-        CallableParamAbi {
-            instantiated: element,
-            declared: declared_element,
-            origin: slot.origin,
-            layout: element_layout,
-            variadic: Some(slot.layout),
+fn variadic_param_abi(slot: ParamSlot, element: Type) -> CallableParamAbi {
+    let declared_element = slot.declared.map(|declared| {
+        if declared.is_native(CompoundKind::VarArgs) {
+            declared
+                .inner()
+                .expect("a variadic parameter has an element type")
+        } else {
+            declared
         }
+    });
+
+    let element_layout = slot
+        .layout
+        .element()
+        .unwrap_or_else(|| {
+            panic!(
+                "internal error: the variadic layout {:?} has no element layout",
+                slot.layout
+            )
+        })
+        .clone();
+    CallableParamAbi {
+        instantiated: element,
+        declared: declared_element,
+        origin: slot.origin,
+        layout: element_layout,
+        variadic: Some(slot.layout),
     }
 }

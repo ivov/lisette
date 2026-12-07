@@ -86,12 +86,13 @@ impl<'a> Planner<'a> {
             mutable,
         } = let_spec;
 
+        let fixed_form = self.form_is_fixed(mutable, binding_id);
         let ids = binding_id.as_slice();
         let needs_temp = requires_temp_var(value);
         let Some(raw_go_name) = raw_go_name else {
             self.scope.bind_new_local(identifier, ids, "_");
             return if needs_temp {
-                self.lower_let_temp(&GoIdentifier::blank(), value, binding_ty, mutable)
+                self.lower_let_temp(&GoIdentifier::blank(), value, binding_ty, fixed_form)
             } else {
                 self.lower_discard_value(value)
             };
@@ -109,14 +110,14 @@ impl<'a> Planner<'a> {
                 || self.scope.expression_reads_go_name(value, &go_identifier)
             {
                 let fresh = self.fresh_local(&SourceName::new(identifier));
-                let statements = self.lower_let_temp(&fresh, value, binding_ty, mutable);
+                let statements = self.lower_let_temp(&fresh, value, binding_ty, fixed_form);
                 self.scope.bind_existing_identifier(identifier, ids, fresh);
                 return statements;
             }
             let bound = self.scope.bind_new_local(identifier, ids, raw_go_name);
-            return self.lower_let_temp(&bound, value, binding_ty, mutable);
+            return self.lower_let_temp(&bound, value, binding_ty, fixed_form);
         }
-        self.lower_let_direct(let_spec, raw_go_name)
+        self.lower_let_direct(let_spec, raw_go_name, fixed_form)
     }
 
     fn try_lower_let_into_name(
@@ -336,13 +337,14 @@ impl<'a> Planner<'a> {
         &mut self,
         let_spec: LetSpec,
         raw_go_name: &GoIdentifier,
+        fixed_form: bool,
     ) -> Vec<Statement> {
         let LetSpec {
             identifier,
             binding_id,
             value,
             binding_ty,
-            mutable,
+            ..
         } = let_spec;
 
         let ids = binding_id.as_slice();
@@ -352,7 +354,7 @@ impl<'a> Planner<'a> {
             coercion_is_identity,
             typed,
             kept_layout,
-        } = self.plan_direct_let_value(value, binding_ty, mutable);
+        } = self.plan_direct_let_value(value, binding_ty, fixed_form);
 
         let go_identifier = self.claim_binding(identifier, ids, raw_go_name.clone());
         if let Some(layout) = &kept_layout {
@@ -396,14 +398,18 @@ impl<'a> Planner<'a> {
         statements
     }
 
+    fn form_is_fixed(&self, mutable: bool, binding_id: Option<BindingId>) -> bool {
+        mutable || binding_id.is_some_and(|id| self.scope.is_addressed_binding(id))
+    }
+
     fn plan_direct_let_value(
         &mut self,
         value: &Expression,
         binding_ty: &Type,
-        mutable: bool,
+        fixed_form: bool,
     ) -> DirectLetValue {
         let (function_target, origin) = self.facts.function_slot(binding_ty, None);
-        let keeps_source_form = !mutable
+        let keeps_source_form = !fixed_form
             && self.facts.resolve_to_function_type(binding_ty).is_some()
             && !self.facts.is_go_named_function_type(binding_ty);
         let context = if keeps_source_form {
@@ -488,7 +494,7 @@ impl<'a> Planner<'a> {
         identifier: &GoIdentifier,
         value: &Expression,
         binding_ty: &Type,
-        mutable: bool,
+        fixed_form: bool,
     ) -> Vec<Statement> {
         let name = identifier.spelling();
         if let Expression::TryBlock { items, ty, .. } = value
@@ -499,7 +505,7 @@ impl<'a> Planner<'a> {
         }
         let mut statements = Vec::new();
         if !self.scope.is_go_name_declared(name) {
-            let kept_layout = (!mutable && !identifier.is_blank())
+            let kept_layout = (!fixed_form && !identifier.is_blank())
                 .then(|| self.join_function_target(value, binding_ty, ExpressionContext::value()))
                 .flatten();
             if let Some(layout) = kept_layout {

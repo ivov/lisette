@@ -1,0 +1,73 @@
+---
+source: tests/fast_suite/spec/emit/go_interface_adapter.rs
+description: |
+  
+  import "go:example.com/sink"
+  
+  struct Collector {}
+  
+  impl Collector {
+    fn Run(self, steps: VarArgs<fn(int) -> Result<int, error>>) -> int {
+      steps.length()
+    }
+  }
+  
+  fn use_sink(s: sink.Sink) {
+    let _ = s.Run(Ok, Ok)
+  }
+  
+  fn main() {
+    use_sink(Collector {} as sink.Sink)
+  }
+---
+package main
+
+import (
+	"example.com/sink"
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+type Collector struct{}
+
+func (c Collector) Run(steps ...func(int) lisette.Result[int, error]) int {
+	return len(steps)
+}
+
+func useSink(s sink.Sink) {
+	s.Run(func(arg0 int) (int, error) {
+		res := lisette.MakeResultOk[int, error](arg0)
+		if res.Tag == lisette.ResultOk {
+			return res.OkVal, nil
+		}
+		return 0, res.ErrVal
+	}, func(arg0 int) (int, error) {
+		res2 := lisette.MakeResultOk[int, error](arg0)
+		if res2.Tag == lisette.ResultOk {
+			return res2.OkVal, nil
+		}
+		return 0, res2.ErrVal
+	})
+}
+
+func main() {
+	useSink(_lisAdapter_Collector_Sink_0{inner: Collector{}})
+}
+
+type _lisAdapter_Collector_Sink_0 struct {
+	inner Collector
+}
+
+func (a _lisAdapter_Collector_Sink_0) Run(arg0 ...func(int) (int, error)) int {
+	adapted := make([]func(int) lisette.Result[int, error], len(arg0))
+	for i, v := range arg0 {
+		cb := v
+		var adapted2 func(int) lisette.Result[int, error]
+		if cb != nil {
+			adapted2 = func(arg0 int) lisette.Result[int, error] {
+				return lisette.ResultFromPair[int](cb(arg0))
+			}
+		}
+		adapted[i] = adapted2
+	}
+	return a.inner.Run(adapted...)
+}

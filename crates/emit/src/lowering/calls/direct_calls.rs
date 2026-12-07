@@ -7,12 +7,14 @@ use crate::lowering::calls::type_arguments::{CallArgumentShape, CallTypeArgument
 use crate::lowering::expressions::literals::format_string_lowers_to_sprintf;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::go_expression::GoLiteral;
-use syntax::program::{Definition, ReceiverCoercion};
+use syntax::program::{CallOperation, Definition, ReceiverCoercion};
 
 use crate::Planner;
+use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lowering::calls::call_plan::{CallPlan, ResolvedCallee};
 use crate::lowering::expressions::operand_order::SpreadSequenceOptions;
 use crate::lowering::expressions::operand_order::{LaterOperands, SequencedArray};
+use crate::lowering::statements::placement::check_function_form;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::{SequencedValues, ValuePlan};
 use crate::target::ir::bodies::Statement;
@@ -152,6 +154,21 @@ impl<'a> Planner<'a> {
         self.queries().assemble_direct_call(function, args, parts)
     }
 
+    fn check_callee_form(&self, callee: &ValuePlan, call_plan: &CallPlan<'a, '_>) {
+        let function = call_plan.site.callee;
+        if !cfg!(debug_assertions)
+            || self.facts.checked(function).callee().operation == CallOperation::TypeConversion
+            || self.queries().names_definition(function)
+        {
+            return;
+        }
+        let planned = ValueLayout::Function {
+            function_type: function.get_type(),
+            layout: call_plan.resolved.function_layout(&self.facts),
+        };
+        check_function_form("callee", function, callee, &planned);
+    }
+
     fn plan_direct_call_parts(
         &mut self,
         call_plan: &CallPlan<'a, '_>,
@@ -160,6 +177,7 @@ impl<'a> Planner<'a> {
     ) -> RegularCallParts {
         let function = call_plan.site.callee;
         let callee_operand = self.plan_operand(function, expression_ctx.callee());
+        self.check_callee_form(&callee_operand, call_plan);
         let (mut setup, mut callee) = callee_operand.into_parts();
 
         let (type_args_string, builtin_conversion) =

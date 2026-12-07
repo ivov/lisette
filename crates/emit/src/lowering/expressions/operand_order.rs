@@ -1,6 +1,7 @@
 use crate::Planner;
 use crate::lookup::facts::queries::is_scalar_literal;
 use crate::lookup::facts::queries::reads_value_member;
+use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lowering::abi::callable::CallableAbi;
 use crate::lowering::abi::slot_conversion::SlotTarget;
 use crate::lowering::calls::call_plan::{CallableOrigin, FunctionLayoutChange};
@@ -23,7 +24,7 @@ use syntax::types::Type;
 
 #[derive(Clone)]
 pub(in crate::lowering) struct VariadicCombine {
-    pub element_ty: Type,
+    pub element: ValueLayout,
     pub fixed_count: usize,
 }
 
@@ -617,7 +618,7 @@ impl PlannerQueries<'_, '_> {
         if let Some(combine) = combine
             && values.len() > combine.fixed_count
         {
-            let element_go = self.go_type(&combine.element_ty);
+            let element_go = combine.element.go_type(self);
             let leading = GoExpression::composite(
                 Some(GoType::slice_of(&element_go)),
                 values

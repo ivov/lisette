@@ -2831,6 +2831,42 @@ pub fn UseMany(fs: VarArgs<fn(int) -> Result<int, error>>)
 }
 
 #[test]
+fn interop_go_variadic_callback_local_with_arguments_and_spread() {
+    let input = r#"
+import "go:example.com/aws"
+
+fn main() {
+  let fs: Slice<fn(int) -> Result<int, error>> = [Ok]
+  let use_many = aws.UseMany
+  use_many(Ok, fs...)
+}
+"#;
+    let typedef = r#"
+pub fn UseMany(fs: VarArgs<fn(int) -> Result<int, error>>)
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/aws", typedef)]);
+}
+
+#[test]
+fn interop_go_variadic_callback_function_as_lisette_value() {
+    let input = r#"
+import "go:example.com/aws"
+
+fn apply(use_many: fn(VarArgs<fn(int) -> Result<int, error>>)) {
+  use_many(Ok)
+}
+
+fn main() {
+  apply(aws.UseMany)
+}
+"#;
+    let typedef = r#"
+pub fn UseMany(fs: VarArgs<fn(int) -> Result<int, error>>)
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/aws", typedef)]);
+}
+
+#[test]
 fn interop_closure_into_go_flattened_result_with_nilable_element() {
     let input = r#"
 import "go:example.com/aws"

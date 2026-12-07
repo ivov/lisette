@@ -749,6 +749,7 @@ impl<'p> Planner<'p> {
                 ExpressionContext::value().with_function_slot(&layout, SlotOrigin::GoField),
                 SlotTarget::Go { target: &layout },
             );
+            check_function_form("join tail", last, &value, &layout);
             return simple_assign(target, value);
         }
         let (function_target, origin) = self.facts.function_slot(target_ty, None);
@@ -757,6 +758,7 @@ impl<'p> Planner<'p> {
             ExpressionContext::value().with_function_slot(&function_target, origin),
             SlotTarget::Layout(target_ty),
         );
+        check_function_form("join tail", last, &value, &function_target);
         simple_assign(target, value)
     }
 
@@ -863,6 +865,7 @@ impl<'p> Planner<'p> {
         &mut self,
         expression: &Expression,
         ty: &Type,
+        context: ExpressionContext<'_>,
     ) -> ValuePlan {
         if let Expression::Block { .. } = expression {
             if has_no_go_value(ty) {
@@ -872,20 +875,47 @@ impl<'p> Planner<'p> {
                 .facts
                 .value_use_slot(expression)
                 .expect("a block in a value position has a slot type");
-            let (result_var, declaration) = self.operand_temp_declaration(slot);
+            let (result_var, declaration, layout) =
+                self.declare_join_temp(expression, slot, context);
             let target = GoExpression::identifier(result_var.clone());
             let mut statements = vec![declaration];
             statements.extend(self.lower_braced_block_to_var(expression, &target, slot));
-            return ValuePlan::captured(statements, result_var);
+            return with_join_layout(ValuePlan::captured(statements, result_var), layout);
         }
         if let Expression::Loop { body, .. } = expression {
             return self.plan_loop_as_operand_temp(body, ty);
         }
-        let (result_var, declaration) = self.operand_temp_declaration(ty);
+        let (result_var, declaration, layout) = self.declare_join_temp(expression, ty, context);
         let mut statements = vec![declaration];
         let target = GoExpression::identifier(result_var.clone());
         statements.extend(self.lower_assign(expression, &target, ty));
-        ValuePlan::captured(statements, result_var)
+        with_join_layout(ValuePlan::captured(statements, result_var), layout)
+    }
+
+    pub(in crate::lowering) fn declare_join_temp(
+        &mut self,
+        expression: &Expression,
+        slot: &Type,
+        context: ExpressionContext<'_>,
+    ) -> (GoIdentifier, Statement, Option<ValueLayout>) {
+        let (result_var, declaration, join_target) = match self
+            .join_function_target(expression, slot, context)
+        {
+            Some(target) => {
+                let (result_var, declaration) = self.operand_temp_declaration_of(target.clone());
+                (result_var, declaration, Some(target))
+            }
+            None => {
+                let (result_var, declaration) = self.operand_temp_declaration(slot);
+                (result_var, declaration, None)
+            }
+        };
+        let layout = join_target.or_else(|| {
+            self.facts
+                .resolve_to_function_type(slot)
+                .map(|_| self.facts.function_slot(slot, None).0)
+        });
+        (result_var, declaration, layout)
     }
 
     pub(in crate::lowering) fn join_function_target(
@@ -901,7 +931,7 @@ impl<'p> Planner<'p> {
                 layout: layout.clone(),
             },
             FunctionTarget::Storage if !context.forces_tagged_go_function() => {
-                self.queries().branch_function_layout(expression)?
+                self.queries().known_function_layout(expression)?
             }
             FunctionTarget::Storage | FunctionTarget::Any => return None,
         };
@@ -991,13 +1021,12 @@ impl<'p> PlannerQueries<'_, 'p> {
 }
 
 impl PlannerQueries<'_, '_> {
-    fn branch_function_layout(&self, expression: &Expression) -> Option<ValueLayout> {
+    pub(in crate::lowering) fn join_layout(&self, expression: &Expression) -> Option<ValueLayout> {
         let mut values = Vec::new();
         collect_branch_values(expression, &mut values)?;
         let mut layouts = values
             .into_iter()
-            .filter(|value| !matches!(value.unwrap_parens(), Expression::Lambda { .. }))
-            .map(|value| self.operand_layout(value));
+            .map(|value| self.known_function_layout(value));
         let first = layouts.next()??;
         layouts
             .all(|layout| {
@@ -1006,6 +1035,40 @@ impl PlannerQueries<'_, '_> {
                 })
             })
             .then_some(first)
+    }
+}
+
+pub(in crate::lowering) fn check_function_form(
+    role: &str,
+    expression: &Expression,
+    value: &ValuePlan,
+    expected: &ValueLayout,
+) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let ValueLayout::Function {
+        layout: expected, ..
+    } = expected.underlying()
+    else {
+        return;
+    };
+    let Some(ValueLayout::Function {
+        layout: carried, ..
+    }) = value.layout().map(ValueLayout::underlying)
+    else {
+        panic!("internal error: the {role} `{expression:?}` carries no function layout");
+    };
+    assert!(
+        carried.same_representation(expected),
+        "internal error: the {role} `{expression:?}` has the form {carried:?}, but {expected:?} is expected"
+    );
+}
+
+fn with_join_layout(plan: ValuePlan, layout: Option<ValueLayout>) -> ValuePlan {
+    match layout {
+        Some(layout) => plan.with_layout(layout),
+        None => plan,
     }
 }
 
