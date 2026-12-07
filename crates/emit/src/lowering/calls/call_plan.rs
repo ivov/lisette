@@ -10,7 +10,7 @@ use crate::lowering::planner::queries::PlannerQueries;
 use syntax::ast::Expression;
 use syntax::program::SlotOrigin;
 use syntax::program::{CallOperation, CalleeName, CheckedCallee, is_go_import, resolved_callee};
-use syntax::types::{CompoundKind, FunctionParameter, FunctionType, Type, TypeScheme};
+use syntax::types::{CompoundKind, FunctionParameter, Type, TypeScheme};
 
 #[derive(Debug)]
 pub(in crate::lowering) struct CallPlan<'a, 'e> {
@@ -114,6 +114,7 @@ struct ParamAbiSource<'s> {
     receiver_offset: usize,
     callee_id: Option<&'s CalleeName>,
     origin: CallableOrigin<'s>,
+    binding: Option<&'s FunctionLayout>,
 }
 
 struct ParamSlot {
@@ -219,6 +220,7 @@ impl<'a> PlannerQueries<'_, 'a> {
         let declared_function = declared_type.and_then(Type::as_function_type);
         let declared_params = declared_function.map(|function| function.params.as_slice());
         let declared_return = declared_function.map(|function| function.return_type.as_ref());
+        let binding = self.binding_function_layout(function);
         let converts = method_use == MethodUse::Call
             && self.facts.checked(function).callee().operation == CallOperation::TypeConversion;
         let (params, return_type) = if converts {
@@ -232,13 +234,19 @@ impl<'a> PlannerQueries<'_, 'a> {
                         receiver_offset,
                         callee_id: id.as_ref(),
                         origin,
+                        binding,
                     },
                 ),
                 instantiated_function.return_type.as_ref(),
             )
         };
-        let abi = match self.binding_function_layout(function, &instantiated) {
-            Some(layout) => binding_abi(instantiated_function, layout),
+        let abi = match binding {
+            Some(layout) => CallableAbi {
+                params,
+                result: layout.return_abi(),
+                return_layout: (*layout.result_layout).clone(),
+                result_declaration: layout.result_declaration.clone(),
+            },
             None => self.callable_abi(
                 params,
                 CalleeSignature {
@@ -264,14 +272,7 @@ impl<'a> PlannerQueries<'_, 'a> {
         }
     }
 
-    fn binding_function_layout(
-        &self,
-        function: &Expression,
-        instantiated: &Type,
-    ) -> Option<&FunctionLayout> {
-        if instantiated.is_variadic().is_some() {
-            return None;
-        }
+    fn binding_function_layout(&self, function: &Expression) -> Option<&FunctionLayout> {
         if let ValueLayout::Function { layout, .. } =
             self.scope.binding_layout(function)?.underlying()
         {
@@ -415,6 +416,16 @@ impl<'a> PlannerQueries<'_, 'a> {
         index: usize,
         instantiated: &Type,
     ) -> ParamSlot {
+        if let Some(layout) = source
+            .binding
+            .and_then(|binding| binding.parameters.get(index))
+        {
+            return ParamSlot {
+                declared: None,
+                origin: SlotOrigin::GoParameter,
+                layout: layout.clone(),
+            };
+        }
         let position = source.receiver_offset + index;
         let declared = source
             .declared
@@ -488,25 +499,5 @@ impl<'a> PlannerQueries<'_, 'a> {
             layout: element_layout,
             variadic: Some(slot.layout),
         }
-    }
-}
-
-fn binding_abi(function: &FunctionType, layout: &FunctionLayout) -> CallableAbi {
-    CallableAbi {
-        params: function
-            .params
-            .iter()
-            .zip(&layout.parameters)
-            .map(|(param, layout)| CallableParamAbi {
-                instantiated: param.ty.clone(),
-                declared: None,
-                origin: SlotOrigin::GoParameter,
-                layout: layout.clone(),
-                variadic: None,
-            })
-            .collect(),
-        result: layout.return_abi(),
-        return_layout: (*layout.result_layout).clone(),
-        result_declaration: layout.result_declaration.clone(),
     }
 }

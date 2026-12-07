@@ -33,43 +33,29 @@ func make_() ast.Node {
 }
 
 func main() {
-	maker := func() MaybeNode {
-		raw := make_()
-		return lisette.OptionFromNilable[ast.Node](raw, lisette.IsNilInterface(raw))
-	}
-	cb := maker
-	var adapted func() ast.Node
-	if cb != nil {
-		adapted = func() ast.Node {
-			res := cb()
-			if res.Tag == lisette.OptionSome {
-				return res.SomeVal
-			}
-			return nil
-		}
-	}
-	var stored any = adapted
+	maker := make_
+	var stored any = maker
 	if fmt.Sprintf("%T", stored) != "func() ast.Node" {
 		panic("stored signature")
 	}
 	src := lisette.AssertType[func() ast.Node](stored)
-	var adapted2 lisette.Option[Maker]
-	adapted2.Tag = src.Tag
+	var adapted lisette.Option[Maker]
+	adapted.Tag = src.Tag
 	if src.Tag == lisette.OptionSome {
-		cb2 := src.SomeVal
-		var adapted3 func() MaybeNode
-		if cb2 != nil {
-			adapted3 = func() MaybeNode {
-				raw2 := cb2()
-				return lisette.OptionFromNilable[ast.Node](raw2, lisette.IsNilInterface(raw2))
+		cb := src.SomeVal
+		var adapted2 func() MaybeNode
+		if cb != nil {
+			adapted2 = func() MaybeNode {
+				raw := cb()
+				return lisette.OptionFromNilable[ast.Node](raw, lisette.IsNilInterface(raw))
 			}
 		}
-		adapted2.SomeVal = adapted3
+		adapted.SomeVal = adapted2
 	}
-	if adapted2.Tag != lisette.OptionSome {
+	if adapted.Tag != lisette.OptionSome {
 		panic("assert")
 	}
-	back := adapted2.SomeVal
+	back := adapted.SomeVal
 	subject := back()
 	if subject.Tag != lisette.OptionNone {
 		panic("call after assert")
