@@ -3,7 +3,7 @@ use std::mem;
 
 use ecow::EcoString;
 use syntax::ast::Span;
-use syntax::types::{Type, TypeKind, unqualified_name};
+use syntax::types::{Type, TypeKind, contains_unknown, unqualified_name};
 
 use crate::declare::Declarer;
 use crate::infer::core::context::InferCtx;
@@ -198,7 +198,10 @@ fn written_type_argument_bounds(
                 continue;
             }
             let argument = applied.argument.clone();
-            if argument.contains_error() || argument.has_unbound_variables() {
+            if argument.contains_error()
+                || argument.has_unbound_variables()
+                || (contains_unknown(&argument) && store.is_go_typedef_file(position.span.file_id))
+            {
                 continue;
             }
             let span = match argument.kind() {
