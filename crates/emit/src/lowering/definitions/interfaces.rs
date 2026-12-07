@@ -67,7 +67,7 @@ impl PlannerQueries<'_, '_> {
         let arguments: Vec<GoType> = signature
             .params
             .iter()
-            .map(|parameter| self.go_type(&parameter.ty))
+            .map(|parameter| self.parameter_go_type(&parameter.ty))
             .collect();
         let raw_return_ty = signature.return_type.as_ref().clone();
         let qualified_id = self.facts.qualified_current(interface_name);

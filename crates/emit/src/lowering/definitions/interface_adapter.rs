@@ -210,7 +210,7 @@ impl Planner<'_> {
                 .iter()
                 .zip(&method.target.parameters)
                 .map(|(name, layout)| {
-                    GoParameter::new(name.clone(), layout.go_type(&this.queries()))
+                    GoParameter::new(name.clone(), layout.parameter_go_type(&this.queries()))
                 })
                 .collect();
 

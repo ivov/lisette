@@ -94,6 +94,35 @@ pub interface Service {
 }
 
 #[test]
+fn go_interface_adapter_keeps_variadic_parameter() {
+    let input = r#"
+import "go:example.com/sink"
+
+struct Collector {}
+
+impl Collector {
+  fn Run(self, steps: VarArgs<fn(int) -> Result<int, error>>) -> int {
+    steps.length()
+  }
+}
+
+fn use_sink(s: sink.Sink) {
+  let _ = s.Run(Ok, Ok)
+}
+
+fn main() {
+  use_sink(Collector {} as sink.Sink)
+}
+"#;
+    let typedef = r#"
+pub interface Sink {
+  fn Run(steps: VarArgs<fn(int) -> Result<int, error>>) -> int
+}
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/sink", typedef)]);
+}
+
+#[test]
 fn repeated_cast_to_go_interface_uses_lowered_struct_directly() {
     let input = r#"
 import "go:io"

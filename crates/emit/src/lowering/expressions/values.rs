@@ -223,7 +223,7 @@ impl Planner<'_> {
             | Expression::IfLet { ty, .. }
             | Expression::Match { ty, .. }
             | Expression::Select { ty, .. }
-            | Expression::Block { ty, .. } => self.plan_to_operand_temp(expression, ty),
+            | Expression::Block { ty, .. } => self.plan_to_operand_temp(expression, ty, ctx),
             Expression::Assignment {
                 target,
                 value,
@@ -551,7 +551,7 @@ impl Planner<'_> {
         let layout = plan
             .layout()
             .is_none()
-            .then(|| self.queries().operand_layout(expression))
+            .then(|| self.queries().function_value_layout(expression))
             .flatten();
         let plan = match layout {
             Some(layout) => plan.with_layout(layout),
@@ -742,31 +742,48 @@ pub(in crate::lowering) fn with_source_positions(
 }
 
 impl PlannerQueries<'_, '_> {
-    pub(in crate::lowering) fn operand_layout(
+    pub(in crate::lowering) fn function_value_layout(
         &self,
         expression: &Expression,
     ) -> Option<ValueLayout> {
         let ty = expression.get_type();
         self.facts.resolve_to_function_type(&ty)?;
-        if matches!(
-            expression,
-            Expression::Call { .. } | Expression::Lambda { .. } | Expression::Function { .. }
-        ) {
-            return None;
+        self.known_form(expression)
+            .or_else(|| Some(self.facts.function_slot(&ty, None).0))
+    }
+
+    pub(in crate::lowering) fn known_function_layout(
+        &self,
+        expression: &Expression,
+    ) -> Option<ValueLayout> {
+        self.facts
+            .resolve_to_function_type(&expression.get_type())?;
+        self.known_form(expression)
+    }
+
+    #[expect(clippy::wildcard_enum_match_arm)]
+    fn known_form(&self, expression: &Expression) -> Option<ValueLayout> {
+        let expression = expression.unwrap_parens();
+        match expression {
+            Expression::Lambda { .. } | Expression::Function { .. } => None,
+            Expression::Call { .. } => self.call_function_layout(CallSite::of(expression)?.callee),
+            Expression::If { .. }
+            | Expression::IfLet { .. }
+            | Expression::Match { .. }
+            | Expression::Block { .. } => self.join_layout(expression),
+            _ => self
+                .definition_layout(expression)
+                .or_else(|| self.scope.binding_layout(expression).cloned()),
         }
-        if let (Some(_), _) = self.resolve_callee_definition(expression)
-            && let Some(callee) = self.resolve_callable_value(expression)
-        {
-            return Some(ValueLayout::Function {
-                function_type: ty,
-                layout: callee.function_layout(self.facts),
-            });
-        }
-        if let Some(layout) = self.scope.binding_layout(expression) {
-            return Some(layout.clone());
-        }
-        let origin = self.facts.function_type_origin(&ty, SlotOrigin::Lisette);
-        Some(self.facts.value_layout(&ty, origin))
+    }
+
+    fn definition_layout(&self, expression: &Expression) -> Option<ValueLayout> {
+        self.resolve_callee_definition(expression).0?;
+        let callee = self.resolve_callable_value(expression)?;
+        Some(ValueLayout::Function {
+            function_type: expression.get_type(),
+            layout: callee.function_layout(self.facts),
+        })
     }
 }
 

@@ -1,10 +1,9 @@
-use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::target::ir::prelude::Fallible;
 use crate::target::types::return_abi::{
     CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi, PayloadLayout,
 };
 use std::slice;
-use syntax::program::{GoOptionRepresentation, SlotOrigin};
+use syntax::program::GoOptionRepresentation;
 use syntax::types::Type;
 
 #[derive(Debug, Clone)]
@@ -121,19 +120,6 @@ impl FunctionLayout {
             | ReturnLayout::CommaOk(_)
             | ReturnLayout::Sentinel { .. }
             | ReturnLayout::Tuple { .. } => None,
-        }
-    }
-
-    pub(crate) fn with_return_abi(
-        &self,
-        facts: &EmitFacts<'_>,
-        return_abi: CallableReturnAbi,
-        origin: SlotOrigin,
-    ) -> Self {
-        let result = facts.value_layout(self.result_layout.logical_type(), origin);
-        FunctionLayout {
-            producer: self.producer,
-            ..facts.function_layout(self.parameters.clone(), &result, return_abi, None)
         }
     }
 

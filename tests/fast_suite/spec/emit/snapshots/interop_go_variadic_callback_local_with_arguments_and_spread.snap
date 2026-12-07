@@ -1,0 +1,45 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:example.com/aws"
+  
+  fn main() {
+    let fs: Slice<fn(int) -> Result<int, error>> = [Ok]
+    let use_many = aws.UseMany
+    use_many(Ok, fs...)
+  }
+---
+package main
+
+import (
+	"example.com/aws"
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func main() {
+	fs := []func(int) lisette.Result[int, error]{lisette.MakeResultOk[int, error]}
+	useMany := aws.UseMany
+	adapted := make([]func(int) (int, error), len(fs))
+	for i, v := range fs {
+		cb := v
+		var adapted2 func(int) (int, error)
+		if cb != nil {
+			adapted2 = func(arg0 int) (int, error) {
+				res2 := cb(arg0)
+				if res2.Tag == lisette.ResultOk {
+					return res2.OkVal, nil
+				}
+				return 0, res2.ErrVal
+			}
+		}
+		adapted[i] = adapted2
+	}
+	useMany(append([]func(int) (int, error){func(arg0 int) (int, error) {
+		res := lisette.MakeResultOk[int, error](arg0)
+		if res.Tag == lisette.ResultOk {
+			return res.OkVal, nil
+		}
+		return 0, res.ErrVal
+	}}, adapted...)...)
+}

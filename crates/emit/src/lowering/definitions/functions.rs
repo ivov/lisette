@@ -1,7 +1,7 @@
 use crate::Planner;
 use crate::lookup::facts::queries::go_name_for_binding;
 use crate::lookup::facts::reusable_bindings::ReusableBindings;
-use crate::lookup::facts::value_layout::ValueLayout;
+use crate::lookup::facts::value_layout::{FunctionLayout, ValueLayout};
 use crate::lookup::state::enclosing::ReturnContext;
 use crate::lowering::abi::ReturnSlot;
 use crate::lowering::abi::return_abi;
@@ -472,7 +472,7 @@ impl Planner<'_> {
 
             lowered
                 .pairs
-                .push((name, self.queries().go_type(&param.ty)));
+                .push((name, self.queries().parameter_go_type(&param.ty)));
         }
         lowered
     }
@@ -625,7 +625,17 @@ impl PlannerQueries<'_, '_> {
         {
             Some(ValueLayout::Function {
                 function_type,
-                layout: layout.with_return_abi(self.facts, abi.clone(), SlotOrigin::Lisette),
+                layout: FunctionLayout {
+                    producer: layout.producer,
+                    ..self.facts.function_layout(
+                        layout.parameters,
+                        &self
+                            .facts
+                            .value_layout(layout.result_layout.logical_type(), SlotOrigin::Lisette),
+                        abi.clone(),
+                        None,
+                    )
+                },
             })
         } else {
             None

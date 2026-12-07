@@ -88,7 +88,7 @@ impl CallableAbi {
     ) -> Option<VariadicCombine> {
         let variadic = self.variadic_param()?;
         Some(VariadicCombine {
-            element_ty: variadic.instantiated.clone(),
+            element: variadic.layout.clone(),
             fixed_count: self.params.len() - 1 + extra_leading,
         })
     }

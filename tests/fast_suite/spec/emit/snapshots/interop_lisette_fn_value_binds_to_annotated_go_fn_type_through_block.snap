@@ -48,13 +48,14 @@ func main() {
 		ret, ret2 := splitWords(arg0, arg1)
 		return ret.First, ret.Second, ret2
 	}
-	var staged func([]byte, bool) lisette.Result[lisette.Tuple2[int, []byte], error]
+	var staged bufio.SplitFunc
 	{
 		cb := splitWords
-		var adapted func([]byte, bool) lisette.Result[lisette.Tuple2[int, []byte], error]
+		var adapted func([]byte, bool) (int, []byte, error)
 		if cb != nil {
-			adapted = func(arg0 []byte, arg1 bool) lisette.Result[lisette.Tuple2[int, []byte], error] {
-				return lisette.ResultFromPair[lisette.Tuple2[int, []byte]](cb(arg0, arg1))
+			adapted = func(arg0 []byte, arg1 bool) (int, []byte, error) {
+				ret3, ret4 := cb(arg0, arg1)
+				return ret3.First, ret3.Second, ret4
 			}
 		}
 		staged = adapted

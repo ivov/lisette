@@ -9,6 +9,7 @@ use syntax::types::Type;
 #[derive(Clone, Default)]
 pub(crate) struct ReusableBindings {
     hidden: FxHashMap<BindingId, BindingId>,
+    addressed: FxHashSet<BindingId>,
 }
 
 impl ReusableBindings {
@@ -21,17 +22,25 @@ impl ReusableBindings {
             facts,
             hidden: FxHashMap::default(),
             shared: FxHashSet::default(),
+            addressed: FxHashSet::default(),
         };
         collector.collect(body, params, CaptureContext::Function);
         let Collector {
-            mut hidden, shared, ..
+            mut hidden,
+            shared,
+            addressed,
+            ..
         } = collector;
-        hidden.retain(|_, id| !shared.contains(id));
-        Self { hidden }
+        hidden.retain(|_, id| !shared.contains(id) && !addressed.contains(id));
+        Self { hidden, addressed }
     }
 
     pub(crate) fn hidden_by(&self, id: BindingId) -> Option<BindingId> {
         self.hidden.get(&id).copied()
+    }
+
+    pub(crate) fn is_addressed(&self, id: BindingId) -> bool {
+        self.addressed.contains(&id)
     }
 }
 
@@ -63,6 +72,7 @@ struct Collector<'f, 'a> {
     facts: &'f EmitFacts<'a>,
     hidden: FxHashMap<BindingId, BindingId>,
     shared: FxHashSet<BindingId>,
+    addressed: FxHashSet<BindingId>,
 }
 
 impl Collector<'_, '_> {
@@ -94,7 +104,7 @@ impl Collector<'_, '_> {
                     | DotAccessResolution::InstanceMethodValue { .. },
                 ..
             } => {
-                self.shared.extend(expression.root_binding_id());
+                self.addressed.extend(expression.root_binding_id());
                 context
             }
             Expression::Call {
@@ -111,7 +121,7 @@ impl Collector<'_, '_> {
                 if self.facts.dot_receiver_coercion(receiver, member)
                     == Some(ReceiverCoercion::AutoAddress)
                 {
-                    self.shared.extend(receiver.root_binding_id());
+                    self.addressed.extend(receiver.root_binding_id());
                 }
                 for child in iter::once(receiver.as_ref())
                     .chain(args)

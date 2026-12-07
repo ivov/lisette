@@ -43,9 +43,12 @@ impl<'a> ExpressionContext<'a> {
         Self::default()
     }
 
-    pub(in crate::lowering) fn callee(mut self) -> Self {
-        self.callee_role = CalleeRole::Callee;
-        self
+    pub(in crate::lowering) fn callee(self) -> Self {
+        Self {
+            callee_role: CalleeRole::Callee,
+            capture_boundary: self.capture_boundary,
+            ..Self::value()
+        }
     }
 
     pub(in crate::lowering) fn with_expected_slot_type(mut self, ty: Option<&'a Type>) -> Self {

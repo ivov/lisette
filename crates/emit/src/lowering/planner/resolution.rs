@@ -136,6 +136,12 @@ impl<'a> PlannerQueries<'_, 'a> {
         Some(self.package_member_reference(package, make_function))
     }
 
+    pub(in crate::lowering) fn names_definition(&self, expression: &Expression) -> bool {
+        self.resolve_callee_definition(expression.unwrap_parens())
+            .0
+            .is_some()
+    }
+
     pub(in crate::lowering) fn resolve_callee_definition(
         &self,
         function: &Expression,

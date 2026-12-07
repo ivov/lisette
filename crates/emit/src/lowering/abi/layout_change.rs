@@ -711,7 +711,7 @@ impl Planner<'_> {
             let name = self
                 .scope
                 .new_unreserved_local(format!("arg{index}"), self.names);
-            let target_type = target.go_type(&self.queries());
+            let target_type = target.parameter_go_type(&self.queries());
             parameters.push(GoParameter::new(name.clone(), target_type));
             names.push(GoExpression::identifier(name));
         }

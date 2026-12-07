@@ -672,7 +672,8 @@ impl EmitFacts<'_> {
                 }
             }
             TypeKind::Compound {
-                kind: kind @ (CompoundKind::Slice | CompoundKind::EnumeratedSlice),
+                kind:
+                    kind @ (CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::VarArgs),
                 args,
                 ..
             } => {

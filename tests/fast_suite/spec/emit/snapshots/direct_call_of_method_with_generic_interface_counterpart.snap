@@ -1,0 +1,44 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  interface Perform<T> { fn perform() -> T }
+  
+  struct Worker {}
+  
+  impl Worker {
+    fn perform(self) {}
+  }
+  
+  fn invoke<T, A: Perform<T>>(a: A) -> T { a.perform() }
+  
+  fn main() {
+    let w = Worker {}
+    invoke<(), Worker>(w)
+    w.perform()
+  }
+---
+package main
+
+type Perform[T any] interface {
+	perform_() T
+}
+
+type Worker struct{}
+
+func (w Worker) perform() {}
+
+func (w Worker) perform_() struct{} {
+	w.perform()
+	return struct{}{}
+}
+
+func invoke[T any, A Perform[T]](a A) T {
+	return a.perform_()
+}
+
+func main() {
+	w := Worker{}
+	invoke[struct{}, Worker](w)
+	w.perform()
+}
