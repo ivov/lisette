@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796747651495,
+  "lastUpdate": 1796748441302,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -64694,6 +64694,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "diagnostics",
             "value": 10186,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7066,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "45b39ecdcb7d32624cf1d879ef788ac698fef4e1",
+          "message": "refactor: centralize slicing, inlining and block tails in emit (#1807)",
+          "timestamp": "2026-12-08T17:46:53+01:00",
+          "tree_id": "994f5fd606777a104aefb6ca36261c51cd75f9bb",
+          "url": "https://github.com/ivov/lisette/commit/45b39ecdcb7d32624cf1d879ef788ac698fef4e1"
+        },
+        "date": 1796748438680,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 176584,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57235,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49036,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20347,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15018,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10185,
             "unit": "lines"
           },
           {
