@@ -1,4 +1,4 @@
-use super::helpers::{expression_text, replacement_drops_comment};
+use super::helpers::expression_text;
 use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
 use diagnostics::lint;
@@ -66,9 +66,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let original = format!("{namespace_text}.{member}({arg_list})");
     let replacement = format!("{renamed}({arg_list})");
 
-    let mut diagnostic = lint::eager_split_in_loop(span, &original, &replacement);
-    if !replacement_drops_comment(state.source(), *callee_span, &renamed) {
-        diagnostic = diagnostic.fix(Fix::replace_with(*callee_span, renamed));
-    }
-    state.sink.push(diagnostic);
+    state.sink.push(
+        lint::eager_split_in_loop(span, &original, &replacement)
+            .fix(Fix::replace_with(*callee_span, renamed)),
+    );
 }

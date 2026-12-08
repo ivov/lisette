@@ -3,7 +3,7 @@ use diagnostics::lint;
 use diagnostics::{Edit, Fix};
 use syntax::ast::{BinaryOperator, Expression, Span};
 
-use super::helpers::{expression_text, replacement_drops_comment, unparenthesized_text};
+use super::helpers::{expression_text, unparenthesized_text};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::If {
@@ -51,13 +51,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         as_and_operand(state.source(), inner_condition),
         expression_text(state.source(), inner_consequence),
     ) {
-        let replacement = format!("if {outer} && {inner} {body}");
-        if !replacement_drops_comment(state.source(), *span, &replacement) {
-            diagnostic = diagnostic.fix(Fix::new(
-                format!("Collapse into `if {outer} && {inner}`"),
-                Edit::replacement(*span, replacement),
-            ));
-        }
+        diagnostic = diagnostic.fix(Fix::new(
+            format!("Collapse into `if {outer} && {inner}`"),
+            Edit::replacement(*span, format!("if {outer} && {inner} {body}")),
+        ));
     }
     state.sink.push(diagnostic);
 }

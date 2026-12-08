@@ -273,6 +273,10 @@ impl LisetteDiagnostic {
         self.fix.as_ref()
     }
 
+    pub(crate) fn drop_fix(&mut self) {
+        self.fix = None;
+    }
+
     pub(crate) fn parse_code(mut self, code: &str) -> Self {
         self.code = Some(format!("parse.{code}"));
         self

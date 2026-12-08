@@ -6,7 +6,7 @@ use diagnostics::Fix;
 use diagnostics::lint;
 use syntax::ast::{Expression, Pattern, Span};
 
-use super::helpers::{enum_has_multiple_variants, expression_text, replacement_drops_comment};
+use super::helpers::{enum_has_multiple_variants, expression_text};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::IfLet {
@@ -63,12 +63,14 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
         span.byte_offset,
         scrutinee.get_span().end() - span.byte_offset,
     );
-    let replacement = format!("if {subject_text} == {pattern_text}");
-    let mut diagnostic = lint::equatable_if_let(&if_keyword_span, pattern_text, subject_text);
-    if !replacement_drops_comment(state.source(), condition_span, &replacement) {
-        diagnostic = diagnostic.fix(Fix::replace_with(condition_span, replacement));
-    }
-    state.sink.push(diagnostic);
+    state.sink.push(
+        lint::equatable_if_let(&if_keyword_span, pattern_text, subject_text).fix(
+            Fix::replace_with(
+                condition_span,
+                format!("if {subject_text} == {pattern_text}"),
+            ),
+        ),
+    );
 }
 
 fn is_qualified_unit_variant_pattern(pattern: &Pattern) -> bool {

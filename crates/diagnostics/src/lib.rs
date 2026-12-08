@@ -22,6 +22,6 @@ pub mod resolve;
 pub mod text;
 
 pub use model::diagnostic::{IndexedSource, LisetteDiagnostic, stacked_rows};
-pub use model::fix::{Edit, Fix, apply_fixes};
+pub use model::fix::{Edit, Fix, apply_fixes, drop_fixes_that_change_comments};
 pub use model::lint_registry::Lint;
 pub use model::sink::LocalSink;

@@ -228,6 +228,7 @@ macro_rules! assert_fix_snapshot {
         if fixed == $source {
             panic!("Expected a fix to change the source but it was unchanged");
         }
+        $crate::_harness::lint::assert_fixes_keep_comments($source);
         let combined = format!(
             "{}\n=== fixed ===\n{}",
             $source.trim_matches('\n'),

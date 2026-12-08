@@ -6,7 +6,7 @@ use syntax::ast::{Expression, Pattern, Span};
 
 use super::helpers::{
     expression_text, expressions_equivalent, is_bare_identifier, is_catch_all, mentions_identifier,
-    replacement_drops_comment, unguarded_two_arm_match, unwrap_block,
+    unguarded_two_arm_match, unwrap_block,
 };
 
 struct TwoArm<'a> {
@@ -147,9 +147,6 @@ fn merge_fix(source: &str, outer: &TwoArm, inner: &TwoArm) -> Option<Fix> {
         outer_pattern_span.byte_offset,
         outer.matched_body.get_span().end() - outer_pattern_span.byte_offset,
     );
-    if replacement_drops_comment(source, arm_span, &arm) {
-        return None;
-    }
     Some(Fix::new(
         "Merge the inner pattern into the outer arm",
         Edit::replacement(arm_span, arm),

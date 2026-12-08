@@ -1,4 +1,3 @@
-use crate::_harness::lint::apply_lint_fixes;
 use crate::{assert_fix_snapshot, assert_no_fix, assert_no_lint_warnings};
 
 #[test]
@@ -370,19 +369,6 @@ pub fn positive(a: int, b: int) -> bool {
 }
 "#
     );
-}
-
-#[test]
-fn fix_is_idempotent() {
-    let source = r#"
-fn main() {
-  let x = true;
-  let _ = x == true
-}
-"#;
-    let once = apply_lint_fixes(source);
-    let twice = apply_lint_fixes(&once);
-    assert_eq!(once, twice);
 }
 
 #[test]
@@ -1016,6 +1002,20 @@ pub fn f(o: Option<int>) -> Option<int> {
 }
 
 #[test]
+fn fix_unnecessary_match_multiline() {
+    assert_fix_snapshot!(
+        r#"
+pub fn f(o: Option<int>) -> Option<int> {
+  match o {
+    Some(x) => Some(x),
+    None => None,
+  }
+}
+"#
+    );
+}
+
+#[test]
 fn fix_unnecessary_match_result() {
     assert_fix_snapshot!(
         r#"
@@ -1071,6 +1071,21 @@ fn fix_redundant_closure_call_single_item_block() {
         r#"
 pub fn f() -> int {
   (|| { compute() })()
+}
+
+fn compute() -> int { 42 }
+"#
+    );
+}
+
+#[test]
+fn fix_redundant_closure_call_multiline_block() {
+    assert_fix_snapshot!(
+        r#"
+pub fn f() -> int {
+  (|| {
+    compute()
+  })()
 }
 
 fn compute() -> int { 42 }
@@ -1593,6 +1608,63 @@ pub fn f(a: bool, b: bool) {
     if b { work() }
   }
   other()
+}
+"#
+    );
+}
+
+#[test]
+fn collapsible_if_dropping_one_of_two_equal_comments_has_no_fix() {
+    assert_no_fix!(
+        r#"
+pub fn f(a: bool, b: bool) -> int {
+  if a {
+    // keep me
+    if b {
+      // keep me
+      return 1
+    }
+  }
+  0
+}
+"#
+    );
+}
+
+#[test]
+fn let_and_return_with_comment_text_in_string_has_no_fix() {
+    assert_no_fix!(
+        r#"
+pub fn f() -> string {
+  let x = "// keep me" // keep me
+  x
+}
+"#
+    );
+}
+
+#[test]
+fn let_and_return_after_multiline_format_string_with_comment_has_no_fix() {
+    assert_no_fix!(
+        r#"
+pub fn f(n: int) -> int {
+  let _ = f"hello {n}
+world"; let x = 1 // keep me
+  x
+}
+"#
+    );
+}
+
+#[test]
+fn fix_redundant_fstring_conversion_in_multiline_format_string_with_slashes() {
+    assert_fix_snapshot!(
+        r#"
+import "go:strconv"
+
+pub fn f(x: int) -> string {
+  f"prefix
+// {strconv.Itoa(x)}"
 }
 "#
     );

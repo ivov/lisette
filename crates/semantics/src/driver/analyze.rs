@@ -5,7 +5,7 @@ use syntax::collections::DenseMap;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use diagnostics::{Lint, LisetteDiagnostic};
+use diagnostics::{Lint, LisetteDiagnostic, drop_fixes_that_change_comments};
 use std::path::Path;
 use stdlib::Target;
 use syntax::FileParseStatus;
@@ -157,6 +157,9 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
     if !has_pre_check_errors && lint_mode == inspect::LintMode::Run {
         all_diagnostics.extend(cached_diagnostics);
     }
+    drop_fixes_that_change_comments(&mut all_diagnostics, |file_id| {
+        store.get_file(file_id).map(|file| file.source.as_str())
+    });
     sort_and_dedup_diagnostics(&store, &mut all_diagnostics, entry_parse_errors);
     drop_unnecessary_mut_after_permission_errors(&mut all_diagnostics);
 
