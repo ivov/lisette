@@ -11,8 +11,6 @@ fn main() {
   let _ = size("x", "y")
 }
 === fixed ===
-import "go:fmt"
-
 fn size(a: string, b: string) -> int {
   (a + b).length()
 }

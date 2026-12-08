@@ -93,14 +93,7 @@ fn active_parameter(
         .tokens
         .into_iter()
         .filter(|token| {
-            !matches!(
-                token.kind,
-                TokenKind::Comment
-                    | TokenKind::DocComment
-                    | TokenKind::FileComment
-                    | TokenKind::Semicolon
-                    | TokenKind::EOF
-            )
+            !token.kind.is_comment() && !matches!(token.kind, TokenKind::Semicolon | TokenKind::EOF)
         })
         .collect();
     let callee_end = callee.get_span().end() - call_span.byte_offset;

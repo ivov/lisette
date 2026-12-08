@@ -8,8 +8,6 @@ fn main() {
   let _ = fmt.Sprintf("%s", s)
 }
 === fixed ===
-import "go:fmt"
-
 fn main() {
   let s = "hello"
   let _ = s

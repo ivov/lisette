@@ -1,6 +1,4 @@
-use super::helpers::{
-    binding_identifier, mentions_identifier, method_call, replacement_drops_comment,
-};
+use super::helpers::{binding_identifier, mentions_identifier, method_call};
 use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
 use crate::model::store::Store;
@@ -190,9 +188,7 @@ fn report_manual_extend(
     state: &FileVisitState,
 ) {
     let replacement = format!("{accumulator_name} = {accumulator_name}.append({iterable_name}...)");
-    let mut diagnostic = lint::manual_extend(&span, &replacement);
-    if !replacement_drops_comment(state.source(), span, &replacement) {
-        diagnostic = diagnostic.fix(Fix::replace_with(span, replacement));
-    }
-    state.sink.push(diagnostic);
+    state
+        .sink
+        .push(lint::manual_extend(&span, &replacement).fix(Fix::replace_with(span, replacement)));
 }

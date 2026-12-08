@@ -1,0 +1,14 @@
+---
+source: tests/fast_suite/ui/lint/fixes.rs
+---
+import "go:strconv"
+
+pub fn f(x: int) -> string {
+  f"prefix
+// {strconv.Itoa(x)}"
+}
+=== fixed ===
+pub fn f(x: int) -> string {
+  f"prefix
+// {x}"
+}

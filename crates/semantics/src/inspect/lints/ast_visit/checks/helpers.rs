@@ -212,13 +212,6 @@ pub(super) fn expression_text<'a>(source: &'a str, expression: &Expression) -> O
     span_text(source, expression.get_span())
 }
 
-pub(super) fn replacement_drops_comment(source: &str, span: Span, replacement: &str) -> bool {
-    let Some(original) = span_text(source, span) else {
-        return false;
-    };
-    original.matches("//").count() > replacement.matches("//").count()
-}
-
 pub(super) fn is_postfix_tight(expression: &Expression) -> bool {
     match expression {
         Expression::Identifier { .. }

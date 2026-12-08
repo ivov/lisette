@@ -4,6 +4,7 @@ pub use types::LexResult;
 use crate::parse::ParseError;
 use std::borrow::Cow;
 use std::iter::Peekable;
+use std::ops::Range;
 use std::str::Chars;
 
 mod errors;
@@ -17,6 +18,51 @@ pub(crate) fn bom_len(source: &str) -> usize {
     } else {
         0
     }
+}
+
+pub fn sorted_comment_texts(source: &str) -> Option<Vec<&str>> {
+    let lexed = Lexer::new(source, 0).lex();
+    if !lexed.errors.is_empty() {
+        return None;
+    }
+    let mut texts: Vec<&str> = lexed
+        .tokens
+        .into_iter()
+        .filter(|token| token.kind.is_comment())
+        .filter_map(|token| {
+            source
+                .get(token.byte_offset as usize..token.end_offset() as usize)
+                .map(str::trim_end)
+        })
+        .collect();
+    texts.sort_unstable();
+    Some(texts)
+}
+
+pub fn top_level_token_ranges(source: &str) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut format_string_depth = 0usize;
+    let mut format_string_start = 0;
+    for token in Lexer::new(source, 0).lex().tokens {
+        let range = token.byte_offset as usize..token.end_offset() as usize;
+        match token.kind {
+            TokenKind::FormatStringStart => {
+                if format_string_depth == 0 {
+                    format_string_start = range.start;
+                }
+                format_string_depth += 1;
+            }
+            TokenKind::FormatStringEnd => {
+                format_string_depth = format_string_depth.saturating_sub(1);
+                if format_string_depth == 0 {
+                    ranges.push(format_string_start..range.end);
+                }
+            }
+            _ if format_string_depth == 0 => ranges.push(range),
+            _ => {}
+        }
+    }
+    ranges
 }
 
 pub(crate) fn shebang_len(source: &str) -> Option<usize> {
@@ -188,12 +234,10 @@ impl<'source> Lexer<'source> {
         tokens: &'a [Token<'source>],
         start_index: usize,
     ) -> Option<&'a Token<'source>> {
-        tokens.iter().skip(start_index).find(|&token| {
-            !matches!(
-                token.kind,
-                TokenKind::Comment | TokenKind::DocComment | TokenKind::FileComment
-            )
-        })
+        tokens
+            .iter()
+            .skip(start_index)
+            .find(|token| !token.kind.is_comment())
     }
 
     fn has_newline_between(&self, start: usize, end: usize) -> bool {

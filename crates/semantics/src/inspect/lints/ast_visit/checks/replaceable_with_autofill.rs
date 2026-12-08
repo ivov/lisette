@@ -5,7 +5,7 @@ use syntax::ast::{Expression, Literal, StructCallResolution, StructFieldAssignme
 use syntax::program::{DefinitionBody, DotAccessResolution, prelude_variant};
 use syntax::types::{SubstitutionMap, Type, TypeKind, substitute};
 
-use super::helpers::{is_go_imported, replacement_drops_comment};
+use super::helpers::is_go_imported;
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
 use crate::types::zero::{MapZero, build_substitution, has_zero};
@@ -60,11 +60,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     } else {
         format!("{name} {{ {kept}, .. }}")
     };
-    let mut diagnostic = lint::replaceable_with_autofill(name_span, &kept, name);
-    if !replacement_drops_comment(state.source(), *span, &replacement) {
-        diagnostic = diagnostic.fix(Fix::replace_with(*span, replacement));
-    }
-    state.sink.push(diagnostic);
+    state.sink.push(
+        lint::replaceable_with_autofill(name_span, &kept, name)
+            .fix(Fix::replace_with(*span, replacement)),
+    );
 }
 
 fn render_kept_fields(source: &str, fields: &[StructFieldAssignment], store: &Store) -> String {

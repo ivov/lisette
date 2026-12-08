@@ -230,6 +230,13 @@ impl fmt::Display for TokenKind {
 }
 
 impl TokenKind {
+    pub fn is_comment(self) -> bool {
+        matches!(
+            self,
+            TokenKind::Comment | TokenKind::DocComment | TokenKind::FileComment
+        )
+    }
+
     pub(crate) fn from_keyword(s: &str) -> Option<Self> {
         use TokenKind::*;
 

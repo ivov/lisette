@@ -1,5 +1,8 @@
-use diagnostics::{Fix, LisetteDiagnostic, apply_fixes};
-use syntax::{lex::Lexer, parse::Parser};
+use diagnostics::{Fix, LisetteDiagnostic, apply_fixes, drop_fixes_that_change_comments};
+use syntax::{
+    lex::{Lexer, sorted_comment_texts},
+    parse::Parser,
+};
 
 use super::pipeline::{InferredTestFile, TEST_FILE_ID, infer_test_file};
 
@@ -52,6 +55,7 @@ pub fn lint_with_go_typedefs(source: &str, typedefs: &[(&str, &str)]) -> Vec<Lis
                 .code_str()
                 .is_some_and(|code| deferred_codes.contains(&code))
     }));
+    drop_fixes_that_change_comments(&mut diagnostics, |_| Some(source));
     diagnostics
 }
 
@@ -66,12 +70,37 @@ pub fn apply_infer_fixes(source: &str) -> String {
     apply_fixes(source, fixes).source
 }
 
+const MAX_FIX_PASSES: usize = 10;
+
 pub fn apply_lint_fixes(source: &str) -> String {
+    let checked = super::infer::infer(source);
+    if !checked.errors.is_empty() {
+        panic!(
+            "Fix test input does not check:\n{source}\nerrors: {:?}",
+            checked.errors
+        );
+    }
+
+    let mut current = source.to_string();
+    for _ in 0..MAX_FIX_PASSES {
+        let fixed = apply_lint_fixes_once(&current);
+        if fixed == current {
+            return fixed;
+        }
+        current = fixed;
+    }
+    panic!("Fixes did not reach a stable result after {MAX_FIX_PASSES} passes:\n{current}");
+}
+
+fn apply_lint_fixes_once(source: &str) -> String {
     let lints = lint(source);
     let fixes: Vec<&Fix> = lints
         .iter()
         .filter_map(LisetteDiagnostic::suggested_fix)
         .collect();
+    if fixes.is_empty() {
+        return source.to_string();
+    }
     let fixed = apply_fixes(source, fixes).source;
 
     let reparsed = syntax::build_ast(&fixed, TEST_FILE_ID);
@@ -82,14 +111,6 @@ pub fn apply_lint_fixes(source: &str) -> String {
         );
     }
 
-    let checked = super::infer::infer(source);
-    if !checked.errors.is_empty() {
-        panic!(
-            "Fix test input does not check:\n{source}\nerrors: {:?}",
-            checked.errors
-        );
-    }
-
     let rechecked = super::infer::infer(&fixed);
     if !rechecked.errors.is_empty() {
         panic!(
@@ -97,5 +118,31 @@ pub fn apply_lint_fixes(source: &str) -> String {
             rechecked.errors
         );
     }
+
+    let comments_before = sorted_comment_texts(source);
+    let comments_after = sorted_comment_texts(&fixed);
+    if comments_before != comments_after {
+        panic!(
+            "Applied fix changed the comments:\n{source}\n=== fixed ===\n{fixed}\nbefore: {comments_before:?}\nafter: {comments_after:?}"
+        );
+    }
     fixed
+}
+
+pub fn assert_fixes_keep_comments(source: &str) {
+    let mut trailing = Vec::new();
+    let mut leading = Vec::new();
+    for (index, line) in source.lines().enumerate() {
+        if line.trim().is_empty() {
+            trailing.push(line.to_string());
+            leading.push(line.to_string());
+            continue;
+        }
+        let indent = &line[..line.len() - line.trim_start().len()];
+        trailing.push(format!("{line} // trailing {index}"));
+        leading.push(format!("{indent}// leading {index}"));
+        leading.push(line.to_string());
+    }
+    apply_lint_fixes(&(trailing.join("\n") + "\n"));
+    apply_lint_fixes(&(leading.join("\n") + "\n"));
 }

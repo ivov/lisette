@@ -1,5 +1,11 @@
 use std::iter;
+use std::ops::Range;
+
+use rustc_hash::FxHashMap;
 use syntax::ast::Span;
+use syntax::lex::{sorted_comment_texts, top_level_token_ranges};
+
+use crate::LisetteDiagnostic;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -93,6 +99,38 @@ impl Fix {
         self.first.span.file_id
     }
 
+    fn changes_comments(&self, source: &str, multiline_ranges: &[Range<usize>]) -> bool {
+        let mut edits: Vec<&Edit> = self.edits().collect();
+        edits.sort_by_key(|edit| edit.span.byte_offset);
+        let Some(window) = edit_window(source, &edits, multiline_ranges) else {
+            return true;
+        };
+
+        let mut changed = String::with_capacity(window.len());
+        let mut cursor = window.start;
+        for edit in edits {
+            let start = edit.span.byte_offset as usize;
+            let Some(kept) = source.get(cursor..start) else {
+                return true;
+            };
+            changed.push_str(kept);
+            changed.push_str(&edit.content);
+            cursor = edit.span.end() as usize;
+        }
+        let Some(rest) = source.get(cursor..window.end) else {
+            return true;
+        };
+        changed.push_str(rest);
+
+        match (
+            sorted_comment_texts(&source[window]),
+            sorted_comment_texts(&changed),
+        ) {
+            (Some(before), Some(after)) => before != after,
+            _ => true,
+        }
+    }
+
     fn earliest_offset(&self) -> u32 {
         self.rest
             .iter()
@@ -145,6 +183,68 @@ pub fn apply_fixes(source: &str, mut fixes: Vec<&Fix>) -> FixApplicationOutcome 
         source: out,
         applied,
     }
+}
+
+pub fn drop_fixes_that_change_comments<'a>(
+    diagnostics: &mut [LisetteDiagnostic],
+    source_of: impl Fn(u32) -> Option<&'a str>,
+) {
+    let mut multiline_ranges_by_file: FxHashMap<u32, Vec<Range<usize>>> = FxHashMap::default();
+    for diagnostic in diagnostics {
+        let Some(fix) = diagnostic.suggested_fix() else {
+            continue;
+        };
+        let file_id = fix.file_id();
+        let Some(source) = source_of(file_id) else {
+            continue;
+        };
+        let multiline_ranges = multiline_ranges_by_file
+            .entry(file_id)
+            .or_insert_with(|| multiline_top_level_ranges(source));
+        if fix.changes_comments(source, multiline_ranges) {
+            diagnostic.drop_fix();
+        }
+    }
+}
+
+fn multiline_top_level_ranges(source: &str) -> Vec<Range<usize>> {
+    top_level_token_ranges(source)
+        .into_iter()
+        .filter(|range| {
+            source
+                .get(range.clone())
+                .is_some_and(|text| text.contains('\n'))
+        })
+        .collect()
+}
+
+fn edit_window(
+    source: &str,
+    edits: &[&Edit],
+    multiline_ranges: &[Range<usize>],
+) -> Option<Range<usize>> {
+    let first = edits.first()?.span.byte_offset as usize;
+    let last = edits.iter().map(|edit| edit.span.end() as usize).max()?;
+    let mut start = source
+        .get(..first)?
+        .rfind('\n')
+        .map_or(0, |index| index + 1);
+    let mut end = source
+        .get(last..)?
+        .find('\n')
+        .map_or(source.len(), |index| last + index);
+    if let Some(range) = range_around(multiline_ranges, start) {
+        start = range.start;
+    }
+    if let Some(range) = range_around(multiline_ranges, end) {
+        end = range.end;
+    }
+    Some(start..end)
+}
+
+fn range_around(ranges: &[Range<usize>], offset: usize) -> Option<&Range<usize>> {
+    let index = ranges.partition_point(|range| range.end <= offset);
+    ranges.get(index).filter(|range| range.start < offset)
 }
 
 fn spans_overlap(a: Span, b: Span) -> bool {

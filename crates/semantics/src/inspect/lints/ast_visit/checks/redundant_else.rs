@@ -1,4 +1,4 @@
-use super::helpers::{is_empty_block, mentions_identifier, replacement_drops_comment};
+use super::helpers::{is_empty_block, mentions_identifier};
 use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use diagnostics::{Edit, Fix};
@@ -84,13 +84,9 @@ fn denest_fix(
         consequence_span.end(),
         alternative_span.end() - consequence_span.end(),
     );
-    let replacement = format!("\n{body}");
-    if replacement_drops_comment(source, removed, &replacement) {
-        return None;
-    }
     Some(Fix::new(
         "Drop the `else` and lift its body out",
-        Edit::replacement(removed, replacement),
+        Edit::replacement(removed, format!("\n{body}")),
     ))
 }
 
