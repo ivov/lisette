@@ -26,6 +26,7 @@ impl TypeOwner {
         match &definition.body {
             DefinitionBody::Struct { .. }
             | DefinitionBody::Enum { .. }
+            | DefinitionBody::Interface { .. }
             | DefinitionBody::TypeAlias {
                 alias: AliasKind::Opaque(_),
                 ..
