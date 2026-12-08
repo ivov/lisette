@@ -33,6 +33,7 @@ use _harness::wrap::wrap;
 
 const SITES_PER_REWRITE: usize = 3;
 const REPORT_LIMIT: usize = 15_000;
+const EXAMPLES_PER_ENTRY: usize = 3;
 
 #[derive(Default)]
 struct Sites {
@@ -82,6 +83,13 @@ struct Failure<'a> {
     repro: PathBuf,
 }
 
+#[derive(PartialEq)]
+struct Signature {
+    severity: u8,
+    rewrite: &'static str,
+    message: Option<String>,
+}
+
 enum Problem {
     Compiler(String),
     Go(String),
@@ -99,26 +107,71 @@ impl Problem {
         }
     }
 
-    fn markdown(&self) -> (&'static str, String) {
+    fn kind(&self) -> &'static str {
         match self {
-            Self::Compiler(message) => (
-                "Panic",
-                code_span(
-                    message
-                        .strip_prefix("panic: ")
-                        .unwrap_or(message)
-                        .lines()
-                        .next()
-                        .unwrap_or_default(),
-                ),
-            ),
-            Self::Go(line) => ("Build error", code_span(go_error_message(line))),
-            Self::DifferentGo { original, variant } => {
-                let lines = format!("- {original}\n+ {variant}");
-                let fence = backticks_around(&lines, 3);
-                ("Changed Go", format!("{fence}diff\n{lines}\n{fence}"))
-            }
+            Self::Compiler(_) => "Panic",
+            Self::Go(_) => "Build error",
+            Self::DifferentGo { .. } => "Changed Go",
         }
+    }
+
+    fn severity(&self) -> u8 {
+        match self {
+            Self::Compiler(_) => 0,
+            Self::Go(_) => 1,
+            Self::DifferentGo { .. } => 2,
+        }
+    }
+
+    fn message(&self) -> Option<&str> {
+        match self {
+            Self::Compiler(message) => Some(
+                message
+                    .strip_prefix("panic: ")
+                    .unwrap_or(message)
+                    .lines()
+                    .next()
+                    .unwrap_or_default(),
+            ),
+            Self::Go(line) => Some(go_error_message(line)),
+            Self::DifferentGo { .. } => None,
+        }
+    }
+
+    fn diff(&self) -> Option<String> {
+        let Self::DifferentGo { original, variant } = self else {
+            return None;
+        };
+        let lines = format!("- {original}\n+ {variant}");
+        let fence = backticks_around(&lines, 3);
+        let block = format!("{fence}diff\n{lines}\n{fence}");
+        Some(block.lines().map(|line| format!("  {line}\n")).collect())
+    }
+}
+
+fn rewrite_description(rewrite: &str) -> (&'static str, &'static str) {
+    match rewrite {
+        "call" => (
+            "a method call rewrite",
+            "Change: each method call `x.m(a)` becomes `Type.m(x, a)`, where `Type` is the type that declares `m`.",
+        ),
+        "wrap" => (
+            "a block rewrite",
+            "Change: an expression `e` becomes `{ e }`.",
+        ),
+        "paren" => (
+            "a parentheses rewrite",
+            "Change: an expression `e` becomes `(e)`.",
+        ),
+        "ref" => (
+            "a reference rewrite",
+            "Change: a read of a place `e` becomes `(&e).*`.",
+        ),
+        "alias" => (
+            "a type alias rewrite",
+            "Change: a type annotation becomes `MmAlias`, an alias of that type. The Go output must be equivalent, not the same.",
+        ),
+        other => panic!("no description for the `{other}` rewrite"),
     }
 }
 
@@ -273,41 +326,64 @@ fn equivalent_programs_give_valid_go() {
 }
 
 fn report(failures: &[Failure]) -> String {
-    let mut groups: Vec<(&str, (&str, String), Vec<String>)> = Vec::new();
-    for Failure {
-        program,
-        variant,
-        problem,
-        ..
-    } in failures
-    {
-        let problem = problem.markdown();
-        let mut change = variant.change.clone();
-        if let Some(first) = change.get_mut(0..1) {
-            first.make_ascii_uppercase();
-        }
-        match groups
-            .iter_mut()
-            .find(|(name, text, _)| name == program && *text == problem)
-        {
-            Some((_, _, changes)) if changes.contains(&change) => {}
-            Some((_, _, changes)) => changes.push(change),
-            None => groups.push((program, problem, vec![change])),
+    let mut groups: Vec<(Signature, Vec<&Failure>)> = Vec::new();
+    for failure in failures {
+        let signature = Signature {
+            severity: failure.problem.severity(),
+            rewrite: failure.variant.rewrite,
+            message: failure.problem.message().map(|message| {
+                message
+                    .chars()
+                    .filter(|character| !character.is_ascii_digit())
+                    .collect()
+            }),
+        };
+        match groups.iter_mut().find(|(key, _)| *key == signature) {
+            Some((_, members)) => members.push(failure),
+            None => groups.push((signature, vec![failure])),
         }
     }
-    let mut body = String::new();
+    groups.sort_by_key(|(signature, _)| signature.severity);
+
+    let mut body = String::from(
+        "Metamorphic testing takes each program from the emit snapshots and changes it in a way that must not change the Go output. Each entry below names one kind of change and gives examples where the Go output changed.\n",
+    );
     let mut shown = 0;
     let mut omitted = 0;
-    for (program, (kind, detail), changes) in &groups {
-        let bullets: String = changes
-            .iter()
-            .map(|change| format!("- {change}\n"))
-            .collect();
-        let entry = format!(
-            "\n**{}. {kind} in {}**\n\n{detail}\n\n{bullets}",
+    for (Signature { rewrite, .. }, members) in &groups {
+        let mut first_per_program: Vec<&Failure> = Vec::new();
+        for member in members {
+            if !first_per_program
+                .iter()
+                .any(|seen| seen.program == member.program)
+            {
+                first_per_program.push(member);
+            }
+        }
+        let first = members[0];
+        let (name, change) = rewrite_description(rewrite);
+        let count = first_per_program.len();
+        let noun = if count == 1 { "program" } else { "programs" };
+        let mut entry = format!(
+            "\n**{}. {} after {name} in {count} {noun}**\n\n{change}\n\n",
             shown + 1,
-            code_span(program)
+            first.problem.kind(),
         );
+        if let Some(message) = first.problem.message() {
+            entry.push_str(&format!("{}\n\n", code_span(message)));
+        }
+        let examples = count.min(EXAMPLES_PER_ENTRY);
+        for index in 0..examples {
+            let example = first_per_program[index * count / examples];
+            entry.push_str(&format!(
+                "- {}, {}\n",
+                code_span(example.program),
+                example.variant.change
+            ));
+            if let Some(diff) = example.problem.diff() {
+                entry.push_str(&diff);
+            }
+        }
         if body.len() + entry.len() > REPORT_LIMIT {
             omitted += 1;
             continue;
@@ -317,10 +393,10 @@ fn report(failures: &[Failure]) -> String {
     }
     if omitted > 0 {
         body.push_str(&format!(
-            "\n{omitted} more failures do not fit in this issue. See the run log.\n"
+            "\n{omitted} more entries do not fit in this issue. See the run log.\n"
         ));
     }
-    body.trim_start().to_string()
+    body
 }
 
 fn compile(name: &str, source: &str) -> Compiled {
