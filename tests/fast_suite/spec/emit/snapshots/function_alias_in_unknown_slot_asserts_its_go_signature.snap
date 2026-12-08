@@ -38,26 +38,23 @@ func main() {
 	if fmt.Sprintf("%T", stored) != "func() ast.Node" {
 		panic("stored signature")
 	}
-	src := lisette.AssertType[func() ast.Node](stored)
-	var adapted lisette.Option[Maker]
-	adapted.Tag = src.Tag
-	if src.Tag == lisette.OptionSome {
-		cb := src.SomeVal
-		var adapted2 func() MaybeNode
+	subject := lisette.AssertEitherNonNil[Maker, func() ast.Node](stored, func(value func() ast.Node) Maker {
+		cb := value
+		var adapted func() MaybeNode
 		if cb != nil {
-			adapted2 = func() MaybeNode {
+			adapted = func() MaybeNode {
 				raw := cb()
 				return lisette.OptionFromNilable[ast.Node](raw, lisette.IsNilInterface(raw))
 			}
 		}
-		adapted.SomeVal = adapted2
-	}
-	if adapted.Tag != lisette.OptionSome {
+		return adapted
+	})
+	if subject.Tag != lisette.OptionSome {
 		panic("assert")
 	}
-	back := adapted.SomeVal
-	subject := back()
-	if subject.Tag != lisette.OptionNone {
+	back := subject.SomeVal
+	subject2 := back()
+	if subject2.Tag != lisette.OptionNone {
 		panic("call after assert")
 	}
 }

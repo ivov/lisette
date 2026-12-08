@@ -36,8 +36,9 @@ func (s Sq) area() int {
 type P = lisette.Tuple2[Shape, int]
 
 func size(p P) int {
-	if func() bool { _, ok := p.First.(Sq); return ok }() {
-		return p.First.(Sq).side + p.Second
+	if func() bool { _, ok := lisette.Cast[Sq](p.First); return ok }() {
+		asserted := lisette.AssertedValue[Sq](p.First)
+		return asserted.side + p.Second
 	}
 	return 0
 }

@@ -11,10 +11,13 @@ description: |
 ---
 package main
 
-import "example.com/shapes"
+import (
+	"example.com/shapes"
+	lisette "github.com/ivov/lisette/prelude"
+)
 
 func tryArea(s shapes.Shape) int {
-	asserted, ok := s.(shapes.Rect)
+	asserted, ok := lisette.Cast[shapes.Rect](s)
 	if !ok {
 		return -1
 	}

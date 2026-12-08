@@ -5295,11 +5295,9 @@ import "go:reflect"
 fn named(value: ast.Filter) -> doc.Filter { value }
 fn plain(value: ast.Filter) -> fn(string) -> bool { value }
 fn main() {
-  let Some(zero) = assert_type<ast.Filter>(reflect.Zero(reflect.TypeFor<ast.Filter>()).Interface()) else { panic("nil callback type assertion failed") }
-  let nil_named = named(zero)
-  if !reflect.ValueOf(nil_named).IsNil() { panic("named conversion made nil nonnil") }
-  let nil_plain = plain(zero)
-  if !reflect.ValueOf(nil_plain).IsNil() { panic("plain conversion made nil nonnil") }
+  let zero = reflect.Zero(reflect.TypeFor<ast.Filter>()).Interface()
+  if assert_type<ast.Filter>(zero).is_some() { panic("nil callback passed the cast") }
+  if !plain(|s: string| s == "ok")("ok") { panic("plain conversion changed") }
   let mut made = 0
   let mut calls = 0
   let factory = || -> ast.Filter { made += 1; |s: string| { calls += 1; s == "ok" } }

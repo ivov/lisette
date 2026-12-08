@@ -8,6 +8,7 @@ use crate::lowering::patterns::tree_planner::guard_renders_inline;
 use std::iter;
 
 use crate::lookup::state::bindings::InlineExpression;
+use crate::lowering::abi::dynamic_cast::CastProbe;
 use crate::lowering::patterns::decision_tree::{
     ArmLeaf, ChainArm, ChainTail, ChainTest, Decision, GuardedLeaf, PatternBinding, SwitchBranch,
     SwitchKind as PatternSwitchKind, SwitchShape, ValueSwitch, render_condition,
@@ -20,7 +21,7 @@ use crate::target::ir::bodies::{
 use crate::target::ir::go_expression::{GoBinaryOperator, GoExpressionNode};
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
-use crate::target::types::go_type::GoType;
+use crate::target::names::go_name::GeneratedPackage;
 
 impl<'a, 'e> TreePlanner<'a, 'e> {
     pub(super) fn guarded_tree_flattens(&self, tree: &Decision) -> bool {
@@ -257,7 +258,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
     ) -> Option<GoExpression> {
         if bindings
             .iter()
-            .any(|binding| binding.coercion.changes_layout())
+            .any(|binding| binding.coercion.changes_layout() || binding.path.has_helper_cast())
         {
             return None;
         }
@@ -437,14 +438,26 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
     pub(super) fn lower_type_switch(
         &mut self,
         subject: GoExpression,
-        branches: &[SwitchBranch<Vec<GoType>>],
+        branches: &[SwitchBranch<Vec<CastProbe>>],
         fallback: Option<&Decision>,
         place: &PlacePlan,
     ) -> Vec<Statement> {
         let (regular, default) = (branches, fallback);
         let arms = self.arms;
         let subject_ty = self.subject_ty.clone();
-        let binding_name = self.type_switch_binding_name(&subject);
+        let switched = if branches
+            .iter()
+            .flat_map(|branch| &branch.label)
+            .any(CastProbe::unwraps)
+        {
+            GoExpression::call(
+                GoExpression::generated(GeneratedPackage::Prelude, "Underlying"),
+                vec![subject.clone()],
+            )
+        } else {
+            subject.clone()
+        };
+        let binding_name = self.type_switch_binding_name(&switched);
         let case_value = GoExpression::identifier(binding_name.clone());
 
         let mut case_plans: Vec<SwitchCasePlan> = Vec::with_capacity(regular.len());
@@ -452,12 +465,12 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
             let labels = branch
                 .label
                 .iter()
-                .map(|go_type| GoExpression::type_name(go_type.clone()))
+                .map(|probe| GoExpression::type_name(probe.go_type().clone()))
                 .collect();
             let root = match branch.label.as_slice() {
-                [go_type] => MatchSubject::Narrowed {
+                [probe] => MatchSubject::Narrowed {
                     subject: subject.clone(),
-                    go_type: go_type.clone(),
+                    probe: probe.clone(),
                     value: case_value.clone(),
                 },
                 _ => MatchSubject::Var(subject.clone()),
@@ -466,18 +479,14 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
             case_plans.push(nested.lower_switch_case(labels, None, &branch.decision, place));
         }
 
-        let default_block = TreePlanner::new(
-            self.planner,
-            arms,
-            MatchSubject::Var(subject.clone()),
-            subject_ty,
-        )
-        .try_lower_switch_default(default, place);
+        let default_block =
+            TreePlanner::new(self.planner, arms, MatchSubject::Var(subject), subject_ty)
+                .try_lower_switch_default(default, place);
 
         switch_statements(
             SwitchStatementPlan {
                 kind: SwitchKind::Type {
-                    subject,
+                    subject: switched,
                     binding: Some(binding_name),
                 },
                 cases: case_plans,

@@ -15,6 +15,7 @@ use syntax::types::{SimpleKind, Type};
 use crate::Planner;
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lowering::abi::coercion_plan::CoercionPlan;
+use crate::lowering::abi::dynamic_cast::CastProbe;
 use crate::lowering::abi::go_result_wrapping::NilGuard;
 use crate::lowering::control_flow::propagation::plain_return;
 use crate::lowering::patterns::binding_declarations::pattern_literal;
@@ -63,7 +64,7 @@ pub(in crate::lowering) enum Check {
     },
     TypeAssert {
         path: AccessPath,
-        go_type: GoType,
+        probe: CastProbe,
     },
 }
 
@@ -145,8 +146,8 @@ impl Check {
                 .map(|checks| render_condition(scope, checks, subject))
                 .reduce(|left, right| GoExpression::binary(left, GoBinaryOperator::Or, right))
                 .expect("an or-check has at least one alternative"),
-            Check::TypeAssert { path, go_type } if !negative => {
-                render_type_assert_check(scope, path.render(subject), go_type)
+            Check::TypeAssert { path, probe } if !negative => {
+                render_type_assert_check(scope, path.render(subject), probe)
             }
             Check::Or { .. } | Check::TypeAssert { .. } => GoExpression::unary(
                 GoUnaryOperator::Not,
@@ -291,7 +292,7 @@ fn render_length_check(
 fn render_type_assert_check(
     scope: &mut ScopeState,
     rendered_path: GoExpression,
-    go_type: &GoType,
+    probe: &CastProbe,
 ) -> GoExpression {
     let ok = scope.new_local_identifier("ok");
     immediate_call(
@@ -300,7 +301,7 @@ fn render_type_assert_check(
             statements: vec![
                 define_many(
                     vec![GoIdentifier::blank(), ok.clone()],
-                    GoExpression::type_assertion(rendered_path, go_type.clone()),
+                    probe.pair(rendered_path),
                 ),
                 plain_return(GoExpression::identifier(ok)),
             ],
@@ -429,7 +430,7 @@ pub(in crate::lowering) enum Decision {
     Guard(GuardedLeaf),
     Switch(ValueSwitch),
     TypeSwitch {
-        branches: Vec<SwitchBranch<Vec<GoType>>>,
+        branches: Vec<SwitchBranch<Vec<CastProbe>>>,
         fallback: Option<Box<Decision>>,
     },
     Chain {
@@ -695,6 +696,9 @@ fn try_build_switch(arms: &[ArmInfo]) -> Option<Decision> {
             .map(|arm| {
                 let mut arm = arm.clone();
                 let label = lift_root_assertion(&mut arm.checks)?;
+                if !label.iter().all(CastProbe::fits_type_switch) {
+                    return None;
+                }
                 Some(LabeledCase {
                     label,
                     extra_labels: Vec::new(),
@@ -966,15 +970,15 @@ pub(super) fn share_alternative_bindings(alternatives: &mut [&mut Vec<PatternBin
 }
 
 enum RootAssertion<'a> {
-    Single(&'a GoType),
-    Alternatives(Vec<&'a GoType>),
+    Single(&'a CastProbe),
+    Alternatives(Vec<&'a CastProbe>),
 }
 
-fn root_asserted_type(check: &Check) -> Option<&GoType> {
-    if let Check::TypeAssert { path, go_type } = check
+fn root_asserted_type(check: &Check) -> Option<&CastProbe> {
+    if let Check::TypeAssert { path, probe } = check
         && path.is_root()
     {
-        Some(go_type)
+        Some(probe)
     } else {
         None
     }
@@ -1001,7 +1005,7 @@ fn root_assertion_position(checks: &[Check]) -> Option<usize> {
         .position(|check| root_assertion(check).is_some())
 }
 
-pub(super) fn lift_root_assertion(checks: &mut Vec<Check>) -> Option<Vec<GoType>> {
+pub(super) fn lift_root_assertion(checks: &mut Vec<Check>) -> Option<Vec<CastProbe>> {
     let (position, assertion) = checks
         .iter()
         .enumerate()

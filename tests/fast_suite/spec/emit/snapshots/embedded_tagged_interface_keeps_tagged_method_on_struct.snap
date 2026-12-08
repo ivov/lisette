@@ -87,7 +87,7 @@ func main() {
 	var back Getter[int] = w
 	var u any = back
 	fmt.Println(w.Get_().UnwrapOr(0), f().UnwrapOr(0), back.Get_().UnwrapOr(0), Wrapped.Get_(w).UnwrapOr(0))
-	_, ok := u.(Wrapped)
+	_, ok := lisette.Cast[Wrapped](u)
 	fmt.Println(ok)
 	wp := WrappedPlain{Plain: P{}}
 	h := wp.Get

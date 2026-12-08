@@ -57,6 +57,10 @@ type _lisAdapter_Collector_Sink_0 struct {
 	inner Collector
 }
 
+func (a _lisAdapter_Collector_Sink_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_Collector_Sink_0) Run(arg0 ...func(int) (int, error)) int {
 	adapted := make([]func(int) lisette.Result[int, error], len(arg0))
 	for i, v := range arg0 {

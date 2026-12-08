@@ -20,7 +20,11 @@ description: |
 ---
 package main
 
-import "bytes"
+import (
+	"bytes"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
 
 type Lener interface {
 	Len() int
@@ -37,7 +41,7 @@ func main() {
 	}
 	var l Lener = b
 	var u any = l
-	if _, ok := u.(*bytes.Buffer); !ok {
+	if ret, ok := lisette.Cast[*bytes.Buffer](u); !ok || ret == nil {
 		panic("interface value hides Buffer")
 	}
 }

@@ -20,6 +20,8 @@ description: |
 ---
 package main
 
+import lisette "github.com/ivov/lisette/prelude"
+
 type Shape interface {
 	area() int
 }
@@ -44,7 +46,7 @@ func test(shapes []Shape) int {
 	i := 0
 	for {
 		subject := shapes[i]
-		if func() bool { _, ok := subject.(Sq); return ok }() && subject.(Sq).side == 1 || func() bool { _, ok := subject.(Ci); return ok }() && subject.(Ci).r == 2 {
+		if func() bool { _, ok := lisette.Cast[Sq](subject); return ok }() && lisette.AssertedValue[Sq](subject).side == 1 || func() bool { _, ok := lisette.Cast[Ci](subject); return ok }() && lisette.AssertedValue[Ci](subject).r == 2 {
 			i++
 		} else {
 			break

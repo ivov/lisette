@@ -42,9 +42,10 @@ func main() {
 	ch := make(chan int, 1)
 	lisette.ChannelSend(ch, 2)
 	f := func() int {
-		switch subject2 := value(effects).(type) {
+		subject2 := value(effects)
+		switch subject3 := lisette.Underlying(subject2).(type) {
 		case time.Duration:
-			subject := int64(subject2)
+			subject := int64(subject3)
 			read := func() int {
 				return int(subject)
 			}

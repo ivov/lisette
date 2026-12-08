@@ -14,6 +14,10 @@ type _lisAdapter_First_Cache_1 struct {
 	inner First
 }
 
+func (a _lisAdapter_First_Cache_1) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_First_Cache_1) get() (*Entry, bool) {
 	raw := a.inner.get()
 	option := lisette.OptionFromNilable[*Entry](raw, raw == nil)
@@ -36,6 +40,10 @@ func main() {
 
 type _lisAdapter_Second_Cache_0 struct {
 	inner Second
+}
+
+func (a _lisAdapter_Second_Cache_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
 }
 
 func (a _lisAdapter_Second_Cache_0) get() (*Entry, bool) {

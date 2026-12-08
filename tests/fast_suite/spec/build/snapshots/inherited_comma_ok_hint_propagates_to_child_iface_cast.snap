@@ -38,6 +38,10 @@ type _lisAdapter_MyCache_ExtendedCache_0 struct {
 	inner MyCache
 }
 
+func (a _lisAdapter_MyCache_ExtendedCache_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_MyCache_ExtendedCache_0) Touch() {
 	a.inner.Touch()
 }

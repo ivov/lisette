@@ -57,6 +57,10 @@ type _lisAdapter_Counter_Visitor_0 struct {
 	inner *Counter
 }
 
+func (a _lisAdapter_Counter_Visitor_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_Counter_Visitor_0) Visit(arg0 ast.Node) ast.Visitor {
 	option := lisette.OptionFromNilable[ast.Node](arg0, lisette.IsNilInterface(arg0))
 	return a.inner.Visit(option)

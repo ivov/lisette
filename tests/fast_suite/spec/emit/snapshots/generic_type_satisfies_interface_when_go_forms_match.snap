@@ -115,6 +115,6 @@ func main() {
 	ret3, ret4 := p.pair()
 	tup := lisette.MakeTuple2(ret3, ret4)
 	fmt.Println(arg, ret+ret2+tup.First+q.plain())
-	_, ok2 := u.(Box[int])
+	_, ok2 := lisette.Cast[Box[int]](u)
 	fmt.Println(ok2)
 }

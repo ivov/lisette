@@ -49,11 +49,17 @@ const GO_STDLIB_PKG: &str = "lisette";
 
 pub(crate) const ADAPTER_TYPE_PREFIX: &str = "_lisAdapter_";
 
+pub(crate) const ADAPTER_INNER_METHOD: &str = "LisetteAdapterInner";
+
 const TEST_HANDLE_PREFIX: &str = "_lisTest_";
 
 pub(crate) const TEST_CTX_PARAM: &str = "_lisTest_ctx";
 
-const RESERVED_GO_PREFIXES: &[&str] = &[ADAPTER_TYPE_PREFIX, TEST_HANDLE_PREFIX];
+const RESERVED_GO_PREFIXES: &[&str] = &[
+    ADAPTER_TYPE_PREFIX,
+    ADAPTER_INNER_METHOD,
+    TEST_HANDLE_PREFIX,
+];
 
 pub(crate) fn reserved_prefix_of(go: &str) -> Option<&'static str> {
     RESERVED_GO_PREFIXES

@@ -15,20 +15,23 @@ description: |
 ---
 package main
 
-import "example.com/events"
+import (
+	"example.com/events"
+	lisette "github.com/ivov/lisette/prelude"
+)
 
 func handle(e events.Event) (int, bool) {
-	switch e := e.(type) {
+	switch subject := lisette.Underlying(e).(type) {
 	case events.Click:
-		x := e.X
+		x := subject.X
 		if x > 100 {
 			return x * 10, true
 		}
-		x2 := e.X
+		x2 := subject.X
 		if x2 > 0 {
 			return x2, true
 		}
-		return -e.X, true
+		return -subject.X, true
 	default:
 		return 0, false
 	}

@@ -2,15 +2,16 @@ use crate::Planner;
 use crate::lookup::facts::inline_uses::is_inline_candidate;
 use crate::lookup::state::bindings::{BindingValue, InlineExpression};
 use crate::lookup::state::scope::ScopeState;
+use crate::lowering::abi::dynamic_cast::CastProbe;
 use crate::lowering::patterns::decision_tree::{
-    Check, PatternBinding, PatternInfo, SubjectRoot, lift_root_assertion, render_condition,
+    AccessPath, Check, PatternBinding, PatternInfo, SubjectRoot, lift_root_assertion,
+    render_condition,
 };
 use crate::lowering::patterns::tree_planner::MatchSubject;
 use crate::target::ir::bodies::{Definition, LoweredStatement, Statement, assign, define_many};
 use crate::target::ir::go_expression::GoBinaryOperator;
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::{GoExpression, Stability};
-use crate::target::types::go_type::GoType;
 use syntax::ast::Expression;
 
 pub(in crate::lowering) struct AssertedPattern {
@@ -56,15 +57,15 @@ impl Planner<'_> {
             ..
         } = info;
         let narrowed = match lift_root_assertion(&mut checks) {
-            Some(go_types) if requires_asserted_subject(&checks, &bindings) => {
-                let [go_type] = go_types.as_slice() else {
+            Some(probes) if requires_asserted_subject(&checks, &bindings) => {
+                let [probe] = probes.as_slice() else {
                     unreachable!("multi-type root assertions only reach match destructure paths")
                 };
-                let expression = GoExpression::type_assertion(subject.clone(), go_type.clone());
+                let expression = probe.value(subject.clone());
                 let var = self.hoist_temp(statements, "asserted", expression);
                 MatchSubject::Narrowed {
                     subject: subject.clone(),
-                    go_type: go_type.clone(),
+                    probe: probe.clone(),
                     value: GoExpression::identifier(var),
                 }
             }
@@ -90,7 +91,7 @@ impl Planner<'_> {
             bindings,
             ..
         } = info;
-        let Some(go_types) = lift_root_assertion(&mut checks) else {
+        let Some(probes) = lift_root_assertion(&mut checks) else {
             return AssertedPattern {
                 subject: MatchSubject::Var(subject.clone()),
                 ok_test: None,
@@ -100,10 +101,8 @@ impl Planner<'_> {
         };
 
         let needs_asserted = requires_asserted_subject(&checks, &bindings);
-        let assertion_of =
-            |go_type: &GoType| GoExpression::type_assertion(subject.clone(), go_type.clone());
-        let (narrowed, ok_test) = match go_types.as_slice() {
-            [go_type] => {
+        let (narrowed, ok_test) = match probes.as_slice() {
+            [probe] => {
                 let asserted_lhs = if needs_asserted {
                     self.fresh_declared("asserted")
                 } else {
@@ -112,11 +111,11 @@ impl Planner<'_> {
                 let ok = self.fresh_declared("ok");
                 statements.push(define_many(
                     vec![asserted_lhs.clone(), ok.clone()],
-                    assertion_of(go_type),
+                    probe.pair(subject.clone()),
                 ));
                 let narrowed = needs_asserted.then(|| MatchSubject::Narrowed {
                     subject: subject.clone(),
-                    go_type: go_type.clone(),
+                    probe: probe.clone(),
                     value: GoExpression::identifier(asserted_lhs),
                 });
                 (narrowed, Some(GoExpression::identifier(ok)))
@@ -139,15 +138,15 @@ impl Planner<'_> {
         &mut self,
         statements: &mut Vec<Statement>,
         subject: &GoExpression,
-        go_types: &[GoType],
+        probes: &[CastProbe],
     ) -> GoExpression {
-        go_types
+        probes
             .iter()
-            .map(|go_type| {
+            .map(|probe| {
                 let ok = self.fresh_declared("ok");
                 statements.push(define_many(
                     vec![GoIdentifier::blank(), ok.clone()],
-                    GoExpression::type_assertion(subject.clone(), go_type.clone()),
+                    probe.pair(subject.clone()),
                 ));
                 GoExpression::identifier(ok)
             })
@@ -162,13 +161,15 @@ impl Planner<'_> {
         subject: SubjectRoot<'_>,
         consumers: &[&Expression],
     ) {
+        let mut casts = Vec::new();
         for binding in bindings {
             let Some(go_name) = binding.target.go_name() else {
                 self.bind_inline_unit(binding);
                 continue;
             };
 
-            let access_expression = binding.path.render(subject);
+            let access_expression =
+                self.render_binding_path(statements, &binding.path, subject, &mut casts);
             if binding.coercion.is_identity()
                 && self.queries().path_local_stability(&access_expression) != Stability::Observable
                 && is_inline_candidate(&binding.binding_ids, consumers)
@@ -189,6 +190,33 @@ impl Planner<'_> {
             statements
                 .push(LoweredStatement::Define(Definition::single(name, access_expression)).into());
         }
+    }
+
+    fn render_binding_path(
+        &mut self,
+        statements: &mut Vec<Statement>,
+        path: &AccessPath,
+        subject: SubjectRoot<'_>,
+        casts: &mut Vec<(AccessPath, GoExpression)>,
+    ) -> GoExpression {
+        let Some((cast_path, before, probe, after)) = path.split_last_helper_cast(subject) else {
+            return path.render(subject);
+        };
+        let cached = casts
+            .iter()
+            .find(|(path, _)| *path == cast_path)
+            .map(|(_, value)| value.clone());
+        let value = match cached {
+            Some(value) => value,
+            None => {
+                let operand = self.render_binding_path(statements, &before, subject, casts);
+                let local = self.hoist_temp(statements, "asserted", probe.value(operand));
+                let value = GoExpression::identifier(local);
+                casts.push((cast_path, value.clone()));
+                value
+            }
+        };
+        after.render(SubjectRoot::Var(&value))
     }
 
     pub(in crate::lowering) fn bind_inline_unit(&mut self, binding: &PatternBinding) {
@@ -220,6 +248,7 @@ impl Planner<'_> {
         bindings: &[PatternBinding],
         subject: SubjectRoot<'_>,
     ) {
+        let mut casts = Vec::new();
         for binding in bindings {
             if !binding.target.is_named() {
                 continue;
@@ -233,7 +262,8 @@ impl Planner<'_> {
                 .expect("a named alternative binding is registered")
                 .clone();
 
-            let access_expression = binding.path.render(subject);
+            let access_expression =
+                self.render_binding_path(statements, &binding.path, subject, &mut casts);
             let (setup, access_expression) =
                 binding.coercion.clone().lower(self, access_expression);
             statements.extend(setup);

@@ -1,0 +1,30 @@
+import "go:syscall"
+
+pub struct Remote {
+  pub n: int,
+}
+
+impl Remote {
+  pub fn control(self, f: fn(uintptr)) -> Result<(), error> {
+    f(0)
+    Ok(())
+  }
+
+  pub fn read(self, f: fn(uintptr) -> bool) -> Result<(), error> {
+    let _ = f(0)
+    Ok(())
+  }
+
+  pub fn write(self, f: fn(uintptr) -> bool) -> Result<(), error> {
+    let _ = f(0)
+    Ok(())
+  }
+}
+
+pub fn conn(n: int) -> syscall.RawConn {
+  Remote { n }
+}
+
+pub fn erase<T>(value: T) -> Unknown {
+  value
+}

@@ -8000,6 +8000,40 @@ fn main() {
 }
 
 #[test]
+fn reserved_go_prefix_rejects_adapter_protocol_method() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+pub interface Cache {
+  fn LisetteAdapterInner() -> int
+}
+
+struct MyCache {}
+
+impl MyCache {
+  pub fn lisette_adapter_inner(self) -> int { 42 }
+}
+
+fn main() {
+  let _ = MyCache {}
+}
+"#,
+    );
+
+    let codes = emit_diagnostic_codes(fs);
+    let reserved = codes
+        .iter()
+        .filter(|code| *code == "emit.reserved_go_prefix")
+        .count();
+    assert_eq!(
+        reserved, 2,
+        "the adapter protocol method is reserved, once per declaration; got: {codes:?}"
+    );
+}
+
+#[test]
 fn reserved_go_prefix_rejects_import_alias() {
     let mut fs = MockFileSystem::new();
     fs.add_file(

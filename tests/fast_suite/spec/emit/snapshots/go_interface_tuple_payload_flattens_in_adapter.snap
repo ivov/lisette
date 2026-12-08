@@ -52,6 +52,10 @@ type _lisAdapter_Conn_Hijacker_0 struct {
 	inner Conn
 }
 
+func (a _lisAdapter_Conn_Hijacker_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_Conn_Hijacker_0) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	ret, ret2 := a.inner.Hijack()
 	return ret.First, ret.Second, ret2

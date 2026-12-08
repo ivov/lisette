@@ -27,6 +27,10 @@ type _lisAdapter_Store_Cache_0 struct {
 	inner Store
 }
 
+func (a _lisAdapter_Store_Cache_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_Store_Cache_0) get() (*Entry, bool) {
 	raw := a.inner.get()
 	option := lisette.OptionFromNilable[*Entry](raw, raw == nil)

@@ -30,6 +30,8 @@ description: |
 ---
 package main
 
+import lisette "github.com/ivov/lisette/prelude"
+
 type Shape interface {
 	area() int
 }
@@ -55,7 +57,7 @@ type Holder struct {
 }
 
 func describe(h *Holder) int {
-	switch subject := h.shape.(type) {
+	switch subject := lisette.Underlying(h.shape).(type) {
 	case Circle:
 		return subject.r
 	case Square:

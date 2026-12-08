@@ -31,8 +31,9 @@ import (
 func inspect(pair lisette.Tuple2[fmt.Stringer, int]) int {
 	ok := 7
 	f := func() int {
-		if func() bool { _, ok := pair.First.(time.Duration); return ok }() {
-			return int(int64(pair.First.(time.Duration))) + pair.Second
+		if func() bool { _, ok := lisette.Cast[time.Duration](pair.First); return ok }() {
+			asserted := lisette.AssertedValue[time.Duration](pair.First)
+			return int(int64(asserted)) + pair.Second
 		}
 		return ok
 	}

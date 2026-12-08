@@ -19,6 +19,7 @@ use crate::target::ir::go_expression::Position;
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
 use crate::target::names::go_name;
+use crate::target::names::go_name::GeneratedPackage;
 use crate::target::names::go_name::{GoExport, MemberSpelling};
 use crate::target::names::receiver::fresh_receiver_name;
 use crate::target::types::go_type::GoType;
@@ -168,6 +169,7 @@ impl Planner<'_> {
             }],
         })];
 
+        declarations.push(self.emit_adapter_inner_method(&receiver_type));
         for method in &plan.methods {
             let line = adapter_method_line(&self.facts, &plan, method);
             declarations.push(self.emit_adapter_method(
@@ -179,6 +181,32 @@ impl Planner<'_> {
         }
         self.namespace.collect_adapters(declarations);
         receiver_type
+    }
+
+    fn emit_adapter_inner_method(&mut self, receiver_type: &GoType) -> GoDeclaration {
+        self.with_declaration_scope(|this| {
+            let receiver = this.declare_adapter_method_binding("a".to_string());
+            let inner = GoExpression::selector(
+                GoExpression::identifier(receiver.clone()),
+                "inner".to_string(),
+            );
+            let wrapped = GoExpression::call(
+                GoExpression::generated(GeneratedPackage::Prelude, "WrapAdapterInner"),
+                vec![inner],
+            );
+            GoDeclaration::new(DeclarationKind::Function {
+                signature: FunctionSignature {
+                    receiver: Some(GoParameter::new(receiver, receiver_type.clone())),
+                    name: go_name::ADAPTER_INNER_METHOD.to_string(),
+                    generics: Vec::new(),
+                    parameters: Vec::new(),
+                    result: Some(GoType::prelude("AdapterInner", &[])),
+                },
+                body: LoweredBlock {
+                    statements: vec![plain_return(wrapped)],
+                },
+            })
+        })
     }
 
     fn emit_adapter_method(
@@ -576,6 +604,22 @@ impl PlannerQueries<'_, '_> {
             return None;
         };
         let methods = self.adapted_methods(target, conversion.witness.as_ref())?;
+        if methods
+            .iter()
+            .any(|method| method.go_name == go_name::ADAPTER_INNER_METHOD)
+        {
+            self.namespace
+                .rejections()
+                .reject(go_name::ADAPTER_INNER_METHOD, |span| {
+                    diagnostics::emit::reserved_go_method(
+                        &source_ty.to_string(),
+                        &target.to_string(),
+                        go_name::ADAPTER_INNER_METHOD,
+                        span,
+                    )
+                });
+            return None;
+        }
         Some(AdapterPlan {
             concrete_id: source_id.clone(),
             interface_id: target_id.clone(),

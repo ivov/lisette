@@ -21,6 +21,8 @@ description: |
 ---
 package main
 
+import lisette "github.com/ivov/lisette/prelude"
+
 type Shape interface {
 	area() int
 }
@@ -46,14 +48,14 @@ func g(_ Shape) bool {
 }
 
 func f(s Shape) string {
-	switch s.(type) {
+	switch lisette.Underlying(s).(type) {
 	case Sq:
 		return "sq"
 	default:
 		if g(s) {
 			return "g"
 		}
-		switch s.(type) {
+		switch lisette.Underlying(s).(type) {
 		case Ci:
 			return "ci"
 		default:

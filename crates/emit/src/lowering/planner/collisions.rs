@@ -195,8 +195,7 @@ impl NameCollector<'_, '_> {
         let export = GoExport::from_visibility(*visibility);
         if export == GoExport::Exported || private_functions == PrivateFunctions::Include {
             let go = self.names.free_function_go_name(name, export);
-            check_reserved_prefix(name, &name_span, &mut collected.diagnostics);
-            check_reserved_prefix(&go, &name_span, &mut collected.diagnostics);
+            check_reserved_names(name, &go, &name_span, &mut collected.diagnostics);
             collected.package_block.claim(go, name_span);
         }
         if attributes::has_test_attribute(attributes) {
@@ -370,6 +369,19 @@ fn collect_enum_payload_fields(
     }
 }
 
+fn check_reserved_names(name: &str, go: &str, span: &Span, out: &mut Vec<LisetteDiagnostic>) {
+    let reserved = go_name::reserved_prefix_of(go)
+        .map(|prefix| (go, prefix))
+        .or_else(|| go_name::reserved_prefix_of(name).map(|prefix| (name, prefix)));
+    if let Some((reserved_name, prefix)) = reserved {
+        out.push(emit_diagnostic::reserved_go_prefix(
+            reserved_name,
+            prefix,
+            span,
+        ));
+    }
+}
+
 fn check_reserved_prefix(go: &str, span: &Span, out: &mut Vec<LisetteDiagnostic>) {
     if let Some(prefix) = go_name::reserved_prefix_of(go) {
         out.push(emit_diagnostic::reserved_go_prefix(go, prefix, span));
@@ -384,8 +396,12 @@ fn check_reserved_qualifier(go: &str, span: &Span, out: &mut Vec<LisetteDiagnost
 
 fn collect_const(identifier: &str, identifier_span: Span, collected: &mut CollectedNames) {
     let go = go_name::screaming_snake_to_camel(identifier);
-    check_reserved_prefix(identifier, &identifier_span, &mut collected.diagnostics);
-    check_reserved_prefix(&go, &identifier_span, &mut collected.diagnostics);
+    check_reserved_names(
+        identifier,
+        &go,
+        &identifier_span,
+        &mut collected.diagnostics,
+    );
     collected.package_block.claim(go, identifier_span);
 }
 
@@ -443,8 +459,7 @@ fn collect_impl_block(
         let export = GoExport::from_visibility(*visibility);
         let go = if facts.emits_go_method(&qualified_type, name) {
             let method_go = facts.method_go_name(name, export);
-            check_reserved_prefix(name, name_span, &mut collected.diagnostics);
-            check_reserved_prefix(&method_go, name_span, &mut collected.diagnostics);
+            check_reserved_names(name, &method_go, name_span, &mut collected.diagnostics);
             collected
                 .selectors
                 .entry(type_go.clone())
@@ -455,8 +470,7 @@ fn collect_impl_block(
             go_name::associated_function_go_name(&qualified_type, name, export)
         };
 
-        check_reserved_prefix(name, name_span, &mut collected.diagnostics);
-        check_reserved_prefix(&go, name_span, &mut collected.diagnostics);
+        check_reserved_names(name, &go, name_span, &mut collected.diagnostics);
         collected.package_block.claim(go, *name_span);
     }
 }
@@ -485,6 +499,12 @@ fn collect_interface(
         {
             let method_go =
                 facts.interface_method_go_name(method_name, &signature.get_type(), export);
+            check_reserved_names(
+                method_name,
+                &method_go,
+                method_span,
+                &mut collected.diagnostics,
+            );
             methods.claim(method_go, *method_span);
         }
     }

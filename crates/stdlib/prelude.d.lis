@@ -1276,8 +1276,11 @@ interface error {
 //       Functions
 // -----------------------
 
-/// Checks at runtime whether an `Unknown` value is type `T`. Equivalent to Go's
-/// `v, ok := x.(T)`.
+/// Checks at runtime whether an `Unknown` value is type `T`.
+///
+/// A value of a Lisette type keeps its type after it passes through a Go
+/// interface or a generic function. A nil `Ref` or a nil function gives
+/// `None`. A nil `Map` gives an empty map.
 ///
 /// Example:
 ///   let value: Unknown = get_unknown_value()
