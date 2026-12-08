@@ -1,3 +1,4 @@
+use crate::_harness::emit::{emit_diagnostics_with_go_typedefs, emit_with_go_typedefs};
 use crate::assert_emit_snapshot;
 use crate::assert_emit_snapshot_with_go_typedefs;
 
@@ -2058,4 +2059,60 @@ fn main() {
 }
 "#;
     assert_emit_snapshot!(input);
+}
+
+#[test]
+fn adapter_rejects_inherited_reserved_go_method() {
+    let input = r#"
+import "go:example.com/foreign"
+
+struct Service { embed foreign.Base }
+
+impl Service {
+  pub fn fetch(self) -> Option<Ref<int>> { None }
+}
+
+fn main() {
+  let value: foreign.API = Service { Base: foreign.Base {} }
+  let _ = value.LisetteAdapterInner()
+}
+"#;
+    let typedef = r#"
+pub struct Base {}
+impl Base { pub fn LisetteAdapterInner(self) -> int }
+pub interface API {
+  fn LisetteAdapterInner() -> int
+  #[go(comma_ok)]
+  fn Fetch() -> Option<Ref<int>>
+}
+"#;
+    let diagnostics =
+        emit_diagnostics_with_go_typedefs(input, &[("go:example.com/foreign", typedef)]);
+    let codes: Vec<_> = diagnostics
+        .iter()
+        .filter_map(|diagnostic| diagnostic.code_str())
+        .collect();
+    assert_eq!(codes, ["emit.reserved_go_method"], "got: {diagnostics:?}");
+}
+
+#[test]
+fn cast_to_go_imported_struct_looks_through_adapters() {
+    let input = r#"
+import "go:example.com/producer"
+
+fn main() {
+  let x = producer.Make()
+  let n = if let Some(local) = assert_type<producer.Local>(x) { local.N } else { -1 }
+  let _ = n
+}
+"#;
+    let typedef = r#"
+pub struct Local { pub N: int }
+pub fn Make() -> Unknown
+"#;
+    let go = emit_with_go_typedefs(input, &[("go:example.com/producer", typedef)]).go_code();
+    assert!(
+        go.contains("lisette.Cast[producer.Local](x)"),
+        "a Go-imported struct can arrive inside a compiler-generated adapter, got:\n{go}"
+    );
 }

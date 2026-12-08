@@ -17,7 +17,10 @@ description: |
 ---
 package main
 
-import "example.com/pb"
+import (
+	"example.com/pb"
+	lisette "github.com/ivov/lisette/prelude"
+)
 
 type Sized interface {
 	XXXSize() int
@@ -34,6 +37,10 @@ func sizes() int {
 
 type _lisAdapter_Msg_Sized_0 struct {
 	inner pb.Msg
+}
+
+func (a _lisAdapter_Msg_Sized_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
 }
 
 func (a _lisAdapter_Msg_Sized_0) XXXSize() int {

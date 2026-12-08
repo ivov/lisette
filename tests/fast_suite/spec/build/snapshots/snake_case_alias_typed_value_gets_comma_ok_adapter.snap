@@ -29,6 +29,10 @@ type _lisAdapter_CacheBase_ClientSessionCache_0 struct {
 	inner MyCache
 }
 
+func (a _lisAdapter_CacheBase_ClientSessionCache_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_CacheBase_ClientSessionCache_0) Put(arg0 string, arg1 *tls.ClientSessionState) {
 	a.inner.Put(arg0, arg1)
 }

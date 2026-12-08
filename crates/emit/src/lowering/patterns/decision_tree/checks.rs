@@ -200,7 +200,10 @@ impl Planner<'_> {
     }
 
     fn narrow(&self, place: &Place, ty: &Type, collector: &mut PatternInfo) -> ConcretePath {
-        place.concrete(|| self.queries().go_type(ty), &mut collector.checks)
+        place.concrete(
+            || self.queries().dynamic_cast(ty).pattern_probe(),
+            &mut collector.checks,
+        )
     }
 
     fn narrowed(place: &Place, path: &ConcretePath, ty: &Type) -> Option<Narrowed> {

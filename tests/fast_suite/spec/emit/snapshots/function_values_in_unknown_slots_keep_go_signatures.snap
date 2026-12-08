@@ -73,28 +73,25 @@ func main() {
 	if kind(values[1]) != "func()" {
 		panic("unit result")
 	}
-	src := lisette.AssertType[func(string) (string, error)](stored)
-	var adapted2 lisette.Option[func(string) lisette.Result[string, error]]
-	adapted2.Tag = src.Tag
-	if src.Tag == lisette.OptionSome {
-		cb2 := src.SomeVal
-		var adapted3 func(string) lisette.Result[string, error]
+	subject := lisette.AssertEitherNonNil[func(string) lisette.Result[string, error], func(string) (string, error)](stored, func(value func(string) (string, error)) func(string) lisette.Result[string, error] {
+		cb2 := value
+		var adapted2 func(string) lisette.Result[string, error]
 		if cb2 != nil {
-			adapted3 = func(arg0 string) lisette.Result[string, error] {
+			adapted2 = func(arg0 string) lisette.Result[string, error] {
 				return lisette.ResultFromPair[string](cb2(arg0))
 			}
 		}
-		adapted2.SomeVal = adapted3
-	}
-	if adapted2.Tag != lisette.OptionSome {
+		return adapted2
+	})
+	if subject.Tag != lisette.OptionSome {
 		panic("assert")
 	}
-	f := adapted2.SomeVal
-	subject := f("x")
-	if subject.Tag != lisette.ResultErr {
+	f := subject.SomeVal
+	subject2 := f("x")
+	if subject2.Tag != lisette.ResultErr {
 		panic("call after assert")
 	}
-	e := subject.ErrVal
+	e := subject2.ErrVal
 	if e.Error() != "bad x" {
 		panic("wrong error")
 	}

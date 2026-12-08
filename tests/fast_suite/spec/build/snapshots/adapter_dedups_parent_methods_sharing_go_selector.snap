@@ -37,6 +37,10 @@ type _lisAdapter_S_Combined_0 struct {
 	inner S
 }
 
+func (a _lisAdapter_S_Combined_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_S_Combined_0) GetItem(arg0 string) (*Entry, bool) {
 	raw := a.inner.GetItem(arg0)
 	option := lisette.OptionFromNilable[*Entry](raw, raw == nil)

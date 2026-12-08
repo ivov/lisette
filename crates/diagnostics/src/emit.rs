@@ -48,6 +48,21 @@ pub fn reserved_go_prefix(name: &str, prefix: &str, span: &Span) -> LisetteDiagn
         ))
 }
 
+pub fn reserved_go_method(
+    source: &str,
+    interface: &str,
+    method: &str,
+    span: &Span,
+) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Reserved Go method name")
+        .emit_code("reserved_go_method")
+        .primary_label(span, format!("converts `{source}` to `{interface}`"))
+        .help(format!(
+            "`{interface}` requires `{method}`, which is reserved for compiler-generated code. \
+             Convert `{source}` to an interface without this method"
+        ))
+}
+
 pub fn unnamable_go_type(go_type: &str, span: &Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Private Go type in a typed position")
         .emit_code(UNNAMABLE_GO_TYPE)

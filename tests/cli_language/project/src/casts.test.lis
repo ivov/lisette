@@ -1,0 +1,311 @@
+import "go:fmt"
+import "go:syscall"
+import "go:reflect"
+import "casts_remote"
+
+type Op = fn(int) -> int
+
+struct Handler(fn(int) -> int)
+
+impl Handler {
+  pub fn fire(self, x: int) -> int {
+    self.0(x)
+  }
+}
+
+struct Tally(Map<string, int>)
+
+impl Tally {
+  pub fn fire(self, x: int) -> int {
+    self.0.length() + x
+  }
+}
+
+interface Firer {
+  fn fire(x: int) -> int
+}
+
+fn fire_label(f: Firer) -> string {
+  match f {
+    Handler(g) => f"handler {g(10)}",
+    Tally(m) => f"tally {m.length()}",
+    _ => "other",
+  }
+}
+
+struct Local {
+  n: int,
+}
+
+impl Local {
+  pub fn control(self, f: fn(uintptr)) -> Result<(), error> {
+    f(0)
+    Ok(())
+  }
+
+  pub fn read(self, f: fn(uintptr) -> bool) -> Result<(), error> {
+    let _ = f(0)
+    Ok(())
+  }
+
+  pub fn write(self, f: fn(uintptr) -> bool) -> Result<(), error> {
+    let _ = f(0)
+    Ok(())
+  }
+
+  #[allow(non_snake_case_function)]
+  pub fn String(self) -> string {
+    f"local {self.n}"
+  }
+}
+
+struct Other {
+  label: string,
+}
+
+impl Other {
+  pub fn control(self, f: fn(uintptr)) -> Result<(), error> {
+    f(0)
+    Ok(())
+  }
+
+  pub fn read(self, f: fn(uintptr) -> bool) -> Result<(), error> {
+    let _ = f(0)
+    Ok(())
+  }
+
+  pub fn write(self, f: fn(uintptr) -> bool) -> Result<(), error> {
+    let _ = f(0)
+    Ok(())
+  }
+}
+
+struct Gen<T> {
+  value: T,
+}
+
+impl<T> Gen<T> {
+  pub fn control(self, f: fn(uintptr)) -> Result<(), error> {
+    f(0)
+    Ok(())
+  }
+
+  pub fn read(self, f: fn(uintptr) -> bool) -> Result<(), error> {
+    let _ = f(0)
+    Ok(())
+  }
+
+  pub fn write(self, f: fn(uintptr) -> bool) -> Result<(), error> {
+    let _ = f(0)
+    Ok(())
+  }
+}
+
+struct FetchBase {}
+
+impl FetchBase {
+  pub fn fetch(self) -> Option<Ref<int>> {
+    None
+  }
+}
+
+struct FetchWrapper {
+  embed FetchBase
+}
+
+interface Fetcher {
+  #[go(comma_ok)]
+  fn fetch() -> Option<Ref<int>>
+}
+
+struct Holder {
+  conn: syscall.RawConn,
+}
+
+fn erase<T>(value: T) -> Unknown {
+  value
+}
+
+fn conn_label(c: syscall.RawConn) -> string {
+  match c {
+    Local { n } => f"local {n}",
+    Other { label } => label,
+    _ => "unknown",
+  }
+}
+
+#[test]
+fn cast_recovers_function_from_generic_producer() {
+  let double = |x: int| x * 2
+  let Some(f) = assert_type<fn(int) -> int>(erase(double)) else { panic("generic producer hid the function") }
+  assert f(4) == 8
+  let direct: Unknown = double
+  let Some(g) = assert_type<fn(int) -> int>(direct) else { panic("direct producer hid the function") }
+  assert g(5) == 10
+}
+
+#[test]
+fn cast_recovers_unit_and_fallible_functions() {
+  let mut seen = 0
+  let record = |x: int| { seen += x }
+  let Some(r) = assert_type<fn(int)>(erase(record)) else { panic("unit function lost") }
+  r(3)
+  assert seen == 3
+  let parse = |x: int| -> Result<int, error> {
+    if x > 0 { Ok(x) } else { Err(fmt.Errorf("negative")) }
+  }
+  let Some(p) = assert_type<fn(int) -> Result<int, error>>(erase(parse)) else { panic("fallible function lost") }
+  assert p(2).unwrap_or(0) == 2
+  assert p(-1).is_err()
+}
+
+#[test]
+fn cast_recovers_alias_and_nominal_function_types() {
+  let op: Op = |x: int| x + 1
+  let Some(back) = assert_type<Op>(erase(op)) else { panic("alias function lost") }
+  assert back(1) == 2
+  let h = Handler(|x: int| x * 3)
+  let Some(handler) = assert_type<Handler>(erase(h)) else { panic("nominal function lost") }
+  assert handler.fire(2) == 6
+  assert assert_type<fn(int) -> int>(erase(h)).is_none()
+}
+
+#[test]
+fn cast_looks_through_interface_adapter() {
+  let c: syscall.RawConn = Local { n: 7 }
+  let u: Unknown = c
+  let Some(local) = assert_type<Local>(u) else { panic("adapter hid the original value") }
+  assert local.n == 7
+  assert assert_type<syscall.RawConn>(u).is_some()
+  let Some(stringer) = assert_type<fmt.Stringer>(u) else { panic("adapter hid an interface of the original value") }
+  assert stringer.String() == "local 7"
+  assert assert_type<Other>(u).is_none()
+  assert assert_type<int>(u).is_none()
+}
+
+#[test]
+fn cast_looks_through_generic_adapter() {
+  let c: syscall.RawConn = Gen { value: 4 }
+  let u: Unknown = c
+  let Some(g) = assert_type<Gen<int>>(u) else { panic("generic adapter hid the original value") }
+  assert g.value == 4
+  assert assert_type<Gen<string>>(u).is_none()
+}
+
+#[test]
+fn cast_looks_through_adapter_from_other_package() {
+  let u: Unknown = casts_remote.conn(3)
+  let Some(remote) = assert_type<casts_remote.Remote>(u) else { panic("foreign adapter hid the original value") }
+  assert remote.n == 3
+  assert assert_type<Local>(u).is_none()
+  let triple = |x: int| x * 3
+  let Some(f) = assert_type<fn(int) -> int>(casts_remote.erase(triple)) else { panic("foreign generic producer hid the function") }
+  assert f(2) == 6
+}
+
+#[test]
+fn cast_in_if_let_looks_through_adapter() {
+  let c: syscall.RawConn = Local { n: 9 }
+  let u: Unknown = c
+  let n = if let Some(local) = assert_type<Local>(u) { local.n } else { -1 }
+  assert n == 9
+  let missing = if let Some(other) = assert_type<Other>(u) { other.label } else { "none" }
+  assert missing == "none"
+}
+
+#[test]
+fn pattern_on_interface_looks_through_adapter() {
+  assert conn_label(Local { n: 2 }) == "local 2"
+  assert conn_label(Other { label: "other" }) == "other"
+  assert conn_label(Gen { value: 1 }) == "unknown"
+  let holder = Holder { conn: Local { n: 5 } }
+  let n = match holder {
+    Holder { conn: Local { n } } => n,
+    _ => -1,
+  }
+  assert n == 5
+}
+
+#[test]
+fn cast_rejects_typed_nil_ref_and_function() {
+  assert assert_type<Ref<Local>>(reflect.Zero(reflect.TypeFor<Ref<Local>>()).Interface()).is_none()
+  assert assert_type<fn(int) -> int>(reflect.Zero(reflect.TypeFor<fn(int) -> int>()).Interface()).is_none()
+  let nil_ref = reflect.Zero(reflect.TypeFor<Ref<Local>>()).Interface()
+  let accepted = if let Some(_) = assert_type<Ref<Local>>(nil_ref) { true } else { false }
+  assert !accepted
+}
+
+#[test]
+fn cast_allocates_typed_nil_map() {
+  let Some(m) = assert_type<Map<string, int>>(reflect.Zero(reflect.TypeFor<Map<string, int>>()).Interface()) else { panic("nil map was rejected") }
+  assert m.is_empty()
+  assert !reflect.ValueOf(m).IsNil()
+}
+
+#[test]
+fn cast_keeps_typed_nil_channel_and_interface_match() {
+  assert assert_type<Channel<int>>(reflect.Zero(reflect.TypeFor<Channel<int>>()).Interface()).is_some()
+  let nil_local = reflect.Zero(reflect.TypeFor<Ref<Local>>()).Interface()
+  assert assert_type<fmt.Stringer>(nil_local).is_some()
+}
+
+#[test]
+fn cast_evaluates_subject_once() {
+  let mut calls = 0
+  let next = || -> Unknown {
+    calls += 1
+    let c: syscall.RawConn = Local { n: calls }
+    c
+  }
+  assert assert_type<Local>(next()).is_some()
+  assert calls == 1
+  let label = match assert_type<Local>(next()) {
+    Some(local) if local.n == 2 => "second",
+    Some(_) => "wrong",
+    None => "none",
+  }
+  assert label == "second"
+  assert calls == 2
+}
+
+#[test]
+fn pattern_rejects_typed_nil_function_newtype() {
+  assert fire_label(Handler(|x: int| x * 2)) == "handler 20"
+  let Some(nil_handler) = assert_type<Firer>(reflect.Zero(reflect.TypeFor<Handler>()).Interface()) else { panic("interface match lost") }
+  assert fire_label(nil_handler) == "other"
+}
+
+#[test]
+fn pattern_allocates_typed_nil_map_newtype() {
+  let Some(nil_tally) = assert_type<Firer>(reflect.Zero(reflect.TypeFor<Tally>()).Interface()) else { panic("interface match lost") }
+  assert fire_label(nil_tally) == "tally 0"
+  let tally = match nil_tally {
+    Tally(m) => m,
+    _ => Map.new<string, int>(),
+  }
+  assert !reflect.ValueOf(tally).IsNil()
+}
+
+#[test]
+fn pattern_binds_one_allocated_map_per_cast() {
+  let Some(nil_tally) = assert_type<Firer>(reflect.Zero(reflect.TypeFor<Tally>()).Interface()) else { panic("interface match lost") }
+  let same = match nil_tally {
+    Tally(m) as whole => reflect.ValueOf(m).Pointer() == reflect.ValueOf(whole.0).Pointer(),
+    _ => false,
+  }
+  assert same
+}
+
+#[test]
+fn cast_looks_through_adapter_of_inherited_methods() {
+  let f: Fetcher = FetchWrapper { FetchBase: FetchBase {} }
+  let u: Unknown = f
+  assert assert_type<FetchWrapper>(u).is_some()
+  let found = if let Some(_) = assert_type<FetchWrapper>(u) { true } else { false }
+  assert found
+  let matched = match f {
+    FetchWrapper { FetchBase: _ } => true,
+    _ => false,
+  }
+  assert matched
+}

@@ -69,9 +69,9 @@ func (d Dev) String() string {
 }
 
 func which(r io.Reader) string {
-	switch r := r.(type) {
+	switch subject := lisette.Underlying(r).(type) {
 	case Dev:
-		return fmt.Sprintf("dev %d", r.id)
+		return fmt.Sprintf("dev %d", subject.id)
 	default:
 		return "other"
 	}

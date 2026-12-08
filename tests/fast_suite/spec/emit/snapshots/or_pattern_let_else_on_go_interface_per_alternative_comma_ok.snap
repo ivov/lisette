@@ -11,13 +11,16 @@ description: |
 ---
 package main
 
-import "example.com/shapes"
+import (
+	"example.com/shapes"
+	lisette "github.com/ivov/lisette/prelude"
+)
 
 func areaOrNeg(s shapes.Shape) int {
 	var w int
 	var h int
-	asserted, ok := s.(shapes.Rect)
-	asserted2, ok2 := s.(shapes.Box)
+	asserted, ok := lisette.Cast[shapes.Rect](s)
+	asserted2, ok2 := lisette.Cast[shapes.Box](s)
 	if ok {
 		w = asserted.W
 		h = asserted.H

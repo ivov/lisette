@@ -1,6 +1,7 @@
 use crate::Planner;
 use crate::lookup::state::bindings::{BindingValue, ComponentBinding, ComponentKind};
 use crate::lookup::state::scope::PairStatusKind;
+use crate::lowering::abi::dynamic_cast::CastProbe;
 use crate::lowering::abi::go_result_wrapping::NilGuard;
 use crate::lowering::calls::bound_value::{BoundPair, BoundValue, PairValue, opens_if};
 use crate::lowering::calls::call_plan::CallableOrigin;
@@ -19,16 +20,23 @@ use syntax::program::NativeOperation;
 use syntax::program::NativeTypeKind;
 
 pub(in crate::lowering) enum CommaOkSource<'a> {
-    LoweredCall { nil_guard: Option<NilGuard> },
-    MapIndex { receiver: &'a Expression },
-    TypeAssert,
+    LoweredCall {
+        nil_guard: Option<NilGuard>,
+    },
+    MapIndex {
+        receiver: &'a Expression,
+    },
+    TypeAssert {
+        probe: CastProbe,
+        nil_guard: Option<NilGuard>,
+    },
 }
 
 impl<'a> CommaOkSource<'a> {
     fn nil_guard(&self) -> Option<NilGuard> {
         match self {
-            Self::LoweredCall { nil_guard } => *nil_guard,
-            Self::MapIndex { .. } | Self::TypeAssert => None,
+            Self::LoweredCall { nil_guard } | Self::TypeAssert { nil_guard, .. } => *nil_guard,
+            Self::MapIndex { .. } => None,
         }
     }
 
@@ -39,7 +47,7 @@ impl<'a> CommaOkSource<'a> {
     pub(in crate::lowering) fn map_index_receiver(&self) -> Option<&'a Expression> {
         match self {
             Self::MapIndex { receiver } => Some(receiver),
-            Self::LoweredCall { .. } | Self::TypeAssert => None,
+            Self::LoweredCall { .. } | Self::TypeAssert { .. } => None,
         }
     }
 }
@@ -298,15 +306,11 @@ impl Planner<'_> {
                 .plan_call_expression(site, None, ExpressionContext::value())
                 .into_parts(),
             CommaOkSource::MapIndex { receiver } => self.plan_map_index_pair(site, receiver),
-            CommaOkSource::TypeAssert => {
-                let args = site.args;
-                let expression = site.expression;
+            CommaOkSource::TypeAssert { probe, .. } => {
                 let (setup, operand) = self
-                    .plan_composite_value(&args[0], ExpressionContext::value())
+                    .plan_composite_value(&site.args[0], ExpressionContext::value())
                     .into_parts();
-                let target_ty = expression.get_type().ok_type();
-                let target = self.queries().go_type(&target_ty);
-                (setup, GoExpression::type_assertion(operand, target))
+                (setup, probe.pair(operand))
             }
         }
     }
@@ -352,9 +356,12 @@ impl PlannerQueries<'_, '_> {
                 let asserts_on_interface = self.facts.is_interface(&operand_ty)
                     || operand_ty.is_unknown()
                     || operand_ty.is_error();
-                let asserted = expression.get_type().ok_type();
-                let asserts_function = self.facts.box_layouts(&asserted).is_some();
-                (asserts_on_interface && !asserts_function).then_some(CommaOkSource::TypeAssert)
+                if !asserts_on_interface {
+                    return None;
+                }
+                let plan = self.dynamic_cast(&expression.get_type().ok_type());
+                let (probe, nil_guard) = plan.comma_ok()?;
+                Some(CommaOkSource::TypeAssert { probe, nil_guard })
             }
             CallableOrigin::Source(CallOperation::Native {
                 kind: kind @ NativeTypeKind::Map,

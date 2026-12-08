@@ -2,6 +2,7 @@ use syntax::ast::{Literal, Pattern};
 use syntax::types::Type;
 
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lowering::abi::dynamic_cast::CastProbe;
 use crate::target::ir::values::GoExpression;
 use crate::target::names::go_name;
 use crate::target::types::go_type::GoType;
@@ -18,7 +19,7 @@ enum PathSegment {
     ArraySliceFrom { offset: usize, go_type: GoType },
     Deref,
     NewtypeCast(GoType),
-    AssertedAs(GoType),
+    AssertedAs(CastProbe),
 }
 
 #[derive(Clone, Copy)]
@@ -27,12 +28,16 @@ pub(in crate::lowering) enum SubjectRoot<'a> {
     Elements(&'a [GoExpression]),
     Narrowed {
         subject: &'a GoExpression,
-        go_type: &'a GoType,
+        probe: &'a CastProbe,
         value: &'a GoExpression,
     },
 }
 
 impl SubjectRoot<'_> {
+    fn narrows(&self, cast: &CastProbe) -> bool {
+        matches!(self, Self::Narrowed { probe, .. } if *probe == cast)
+    }
+
     fn resolve<'p>(&self, segments: &'p [PathSegment]) -> (GoExpression, &'p [PathSegment]) {
         match self {
             Self::Var(var) => ((*var).clone(), segments),
@@ -44,10 +49,10 @@ impl SubjectRoot<'_> {
             }
             Self::Narrowed {
                 subject,
-                go_type,
+                probe,
                 value,
             } => match segments.split_first() {
-                Some((PathSegment::AssertedAs(asserted), rest)) if asserted == *go_type => {
+                Some((PathSegment::AssertedAs(asserted), rest)) if asserted == *probe => {
                     ((*value).clone(), rest)
                 }
                 _ => ((*subject).clone(), segments),
@@ -116,10 +121,43 @@ impl AccessPath {
                 PathSegment::NewtypeCast(go_type) => {
                     GoExpression::conversion(go_type.clone(), result)
                 }
-                PathSegment::AssertedAs(ty) => GoExpression::type_assertion(result, ty.clone()),
+                PathSegment::AssertedAs(probe) => probe.value(result),
             };
         }
         result
+    }
+
+    pub(in crate::lowering) fn split_last_helper_cast(
+        &self,
+        subject: SubjectRoot<'_>,
+    ) -> Option<(AccessPath, AccessPath, CastProbe, AccessPath)> {
+        let position = self.segments.iter().rposition(
+            |segment| matches!(segment, PathSegment::AssertedAs(probe) if probe.calls_helper()),
+        )?;
+        let PathSegment::AssertedAs(probe) = &self.segments[position] else {
+            unreachable!("the position names a cast segment")
+        };
+        if position == 0 && subject.narrows(probe) {
+            return None;
+        }
+        Some((
+            AccessPath {
+                segments: self.segments[..=position].to_vec(),
+            },
+            AccessPath {
+                segments: self.segments[..position].to_vec(),
+            },
+            probe.clone(),
+            AccessPath {
+                segments: self.segments[position + 1..].to_vec(),
+            },
+        ))
+    }
+
+    pub(in crate::lowering) fn has_helper_cast(&self) -> bool {
+        self.segments.iter().any(
+            |segment| matches!(segment, PathSegment::AssertedAs(probe) if probe.calls_helper()),
+        )
     }
 
     pub(in crate::lowering) fn payload_is_index(&self) -> bool {
@@ -182,7 +220,7 @@ impl Place {
 
     pub(super) fn concrete(
         &self,
-        narrowed_go_type: impl FnOnce() -> GoType,
+        narrowed_probe: impl FnOnce() -> CastProbe,
         checks: &mut Vec<Check>,
     ) -> ConcretePath {
         if !self.interface {
@@ -190,13 +228,13 @@ impl Place {
                 path: self.path.clone(),
             };
         }
-        let go_type = narrowed_go_type();
+        let probe = narrowed_probe();
         checks.push(Check::TypeAssert {
             path: self.path.clone(),
-            go_type: go_type.clone(),
+            probe: probe.clone(),
         });
         ConcretePath {
-            path: self.path.push(PathSegment::AssertedAs(go_type)),
+            path: self.path.push(PathSegment::AssertedAs(probe)),
         }
     }
 }

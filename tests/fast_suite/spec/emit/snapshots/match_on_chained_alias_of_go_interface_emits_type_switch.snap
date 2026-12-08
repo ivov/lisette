@@ -14,14 +14,17 @@ description: |
 ---
 package main
 
-import "example.com/events"
+import (
+	"example.com/events"
+	lisette "github.com/ivov/lisette/prelude"
+)
 
 func handle(m events.Outer) int {
-	switch m := m.(type) {
+	switch subject := lisette.Underlying(m).(type) {
 	case events.Click:
-		return m.X + m.Y
+		return subject.X + subject.Y
 	case events.KeyPress:
-		return len(m.Key)
+		return len(subject.Key)
 	default:
 		return 0
 	}

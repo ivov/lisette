@@ -40,6 +40,10 @@ type _lisAdapter_Finder_Indexer_0 struct {
 	inner Finder
 }
 
+func (a _lisAdapter_Finder_Indexer_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_Finder_Indexer_0) Find(arg0 string) int {
 	option := lisette.OptionFromCommaOk[int](a.inner.Find(arg0))
 	if option.Tag == lisette.OptionSome {

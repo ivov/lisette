@@ -20,7 +20,11 @@ description: |
 ---
 package main
 
-import "bytes"
+import (
+	"bytes"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
 
 type Byteser[T any] interface {
 	Bytes() []T
@@ -37,7 +41,7 @@ func main() {
 	}
 	var v Byteser[byte] = b
 	var u any = v
-	if _, ok := u.(*bytes.Buffer); !ok {
+	if ret, ok := lisette.Cast[*bytes.Buffer](u); !ok || ret == nil {
 		panic("interface value hides Buffer")
 	}
 }

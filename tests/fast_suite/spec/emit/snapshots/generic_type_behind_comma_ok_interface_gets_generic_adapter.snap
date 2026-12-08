@@ -57,6 +57,10 @@ type _lisAdapter_MyCache_Cache_0[T any] struct {
 	inner MyCache[T]
 }
 
+func (a _lisAdapter_MyCache_Cache_0[T]) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_MyCache_Cache_0[T]) Get(arg0 string) (*Entry, bool) {
 	raw := a.inner.Get(arg0)
 	option := lisette.OptionFromNilable[*Entry](raw, raw == nil)

@@ -6,6 +6,7 @@ use crate::target::names::go_name::MemberSpelling;
 use crate::target::types::return_abi::{CallableReturnAbi, go_return_abi};
 pub(in crate::lowering) mod callable;
 pub(in crate::lowering) mod coercion_plan;
+pub(in crate::lowering) mod dynamic_cast;
 pub(in crate::lowering) mod fallible_producer;
 pub(in crate::lowering) mod go_result_wrapping;
 pub(in crate::lowering) mod go_returns;

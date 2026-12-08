@@ -1,6 +1,6 @@
 use crate::lookup::facts::callables::CallableDeclaration;
 use crate::lookup::facts::definition_key::{DeclaredName, known_definition, type_query_lookup};
-use crate::lookup::facts::queries::is_clone_container;
+use crate::lookup::facts::queries::{is_clone_container, is_native_shape};
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::program::{
     CallOperation, CalleeName, CheckedExpression, CheckedValueUse, EqualityRecipe, FieldSelection,
@@ -12,7 +12,7 @@ use crate::target::ir::values::Stability;
 use ecow::EcoString;
 use syntax::ast::{BindingId, Expression, Span};
 use syntax::program::{
-    AliasKind, Definition, DefinitionBody, EmitInput, ImportKey, Method, PackageId,
+    AliasKind, Definition, DefinitionBody, EmitInput, ImportKey, Method, NativeTypeKind, PackageId,
 };
 use syntax::types;
 use syntax::types::{CompoundKind, RangeKind, SimpleKind};
@@ -375,6 +375,19 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn is_reference_underneath(&self, ty: &Type) -> bool {
         self.underlying_type(ty).is_ref()
+    }
+
+    pub(crate) fn is_function_underneath(&self, ty: &Type) -> bool {
+        self.underlying_type(ty).is_function()
+    }
+
+    pub(crate) fn is_map_underneath(&self, ty: &Type) -> bool {
+        is_native_shape(&self.underlying_type(ty), NativeTypeKind::Map)
+    }
+
+    pub(crate) fn may_arrive_in_adapter(&self, ty: &Type) -> bool {
+        let target = ty.strip_refs().without_spelling();
+        matches!(target.kind(), TypeKind::Nominal { .. }) && !self.accepts_any_value(&target)
     }
 
     pub(crate) fn is_interface(&self, ty: &Type) -> bool {

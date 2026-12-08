@@ -11,6 +11,7 @@ use syntax::types::Type;
 
 use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lowering::abi::dynamic_cast::CastProbe;
 use crate::lowering::control_flow::branches::Divergence;
 use crate::lowering::patterns::decision_tree::{
     AccessPath, ArmLeaf, ChainTail, CompiledMatch, Decision, GuardedLeaf, PatternBinding,
@@ -24,7 +25,6 @@ use crate::target::ir::bodies::{
 };
 use crate::target::ir::go_expression::GoBinaryOperator;
 use crate::target::ir::values::GoExpression;
-use crate::target::types::go_type::GoType;
 
 #[expect(clippy::wildcard_enum_match_arm)]
 fn guard_renders_inline(facts: &EmitFacts<'_>, guard: &Expression) -> bool {
@@ -156,7 +156,7 @@ pub(in crate::lowering) enum MatchSubject {
     Elements(Vec<GoExpression>),
     Narrowed {
         subject: GoExpression,
-        go_type: GoType,
+        probe: CastProbe,
         value: GoExpression,
     },
 }
@@ -168,11 +168,11 @@ impl MatchSubject {
             Self::Elements(elements) => SubjectRoot::Elements(elements),
             Self::Narrowed {
                 subject,
-                go_type,
+                probe,
                 value,
             } => SubjectRoot::Narrowed {
                 subject,
-                go_type,
+                probe,
                 value,
             },
         }

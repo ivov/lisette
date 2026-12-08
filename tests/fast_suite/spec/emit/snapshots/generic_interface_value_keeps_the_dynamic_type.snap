@@ -55,7 +55,7 @@ func main() {
 	s := S{X: &X{V: 1}}
 	var g Get[*X] = s
 	var u any = g
-	back, ok := u.(S)
+	back, ok := lisette.Cast[S](u)
 	if !ok {
 		panic("interface value hides S")
 	}

@@ -6,13 +6,11 @@ use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
 use crate::lowering::expressions::values::with_source_positions;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::go_expression::{CompositeLayout, GoLiteral};
-use syntax::program::GoOptionRepresentation;
 
 use super::{NativeCallContext, NativeCallForm};
 use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::value_layout::ValueLayout;
-use crate::lowering::abi::coercion_plan::CoercionPlan;
 use crate::lowering::abi::slot_conversion::SlotTarget;
 use crate::lowering::calls::call_plan::{CallPlan, CallableOrigin};
 use crate::lowering::calls::call_site::CallSite;
@@ -24,7 +22,7 @@ use crate::target::ir::bodies::discard;
 use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::values::{CaptureBoundary, ConstantKind, GoExpression, Stability};
 use crate::target::names::go_name;
-use crate::target::names::go_name::{GeneratedPackage, GoExport};
+use crate::target::names::go_name::GoExport;
 use crate::target::types::go_type::GoType;
 use syntax::ast::Expression;
 use syntax::program::NativeTypeKind;
@@ -286,54 +284,20 @@ impl<'a> Planner<'a> {
     }
 
     fn plan_assert_type(&mut self, site: CallSite<'_>) -> (Vec<Statement>, GoExpression) {
-        let function = site.callee;
         let asserted = self
             .facts
-            .checked(function)
+            .checked(site.callee)
             .callee()
             .first_type_argument()
             .clone();
-
-        let box_layouts = self.facts.box_layouts(&asserted);
-        let target_ty = match &box_layouts {
-            Some(layouts) => layouts.go.go_type(&self.queries()),
-            None => self.queries().go_type(&asserted),
+        let plan = self.queries().dynamic_cast(&asserted);
+        let [argument] = site.args else {
+            panic!("internal error: `assert_type` takes one argument");
         };
-        let (mut setup, arguments) = match site.args.first() {
-            Some(a) => {
-                let (setup, value) = self
-                    .plan_composite_value(a, ExpressionContext::value())
-                    .into_parts();
-                (setup, vec![value])
-            }
-            None => (Vec::new(), Vec::new()),
-        };
-
-        let call = GoExpression::call(
-            GoExpression::instantiation(
-                GoExpression::generated(GeneratedPackage::Prelude, "AssertType"),
-                GoType::type_arguments(&[target_ty]),
-            ),
-            arguments,
-        );
-
-        let Some(layouts) = box_layouts else {
-            return (setup, call);
-        };
-        let option_type = site.ty.clone();
-        let option_layout = |payload| ValueLayout::Option {
-            option_type: option_type.clone(),
-            representation: GoOptionRepresentation::Tagged,
-            payload: Box::new(payload),
-        };
-        let change = CoercionPlan::change(
-            &self.queries(),
-            &option_layout(layouts.go),
-            &option_layout(layouts.storage),
-        );
-        let (layout_change_setup, value) = change.lower(self, call);
-        setup.extend(layout_change_setup);
-        (setup, value)
+        let (setup, subject) = self
+            .plan_composite_value(argument, ExpressionContext::value())
+            .into_parts();
+        (setup, self.lower_assert_type(plan, subject))
     }
 }
 

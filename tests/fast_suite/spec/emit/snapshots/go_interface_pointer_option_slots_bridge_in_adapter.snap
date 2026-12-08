@@ -79,6 +79,10 @@ type _lisAdapter_Holder_Box_0 struct {
 	inner Holder
 }
 
+func (a _lisAdapter_Holder_Box_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
 func (a _lisAdapter_Holder_Box_0) Value() (int, bool) {
 	return a.inner.Value()
 }
