@@ -151,6 +151,9 @@ impl CoercionPlan {
                 }
             }
             Adaptation::Newtype => Self::WrapNewtype { ty: to.clone() },
+            Adaptation::NamedGoFunction => Self::Layout(LayoutChange::Conversion {
+                target: Box::new(planner.facts.value_layout(to, SlotOrigin::Lisette)),
+            }),
             Adaptation::ImplicitSome { payload } => {
                 let payload_type = to.ok_type();
                 let payload = Self::adapted(planner, payload, from, &payload_type, None);
@@ -245,6 +248,7 @@ impl CoercionPlan {
             | Adaptation::Interface(_)
             | Adaptation::ImplicitSome { .. }
             | Adaptation::Newtype
+            | Adaptation::NamedGoFunction
             | Adaptation::Tuple(_)
             | Adaptation::Array(_)
             | Adaptation::Receiver(_) => Self::adapted(planner, adaptation, from, to, None),

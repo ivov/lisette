@@ -76,6 +76,7 @@ pub enum Adaptation {
         payload: Box<Adaptation>,
     },
     Newtype,
+    NamedGoFunction,
     Tuple(Vec<Adaptation>),
     Array(Box<Adaptation>),
     /// A method receiver that takes its address or reads through its reference.
@@ -90,6 +91,7 @@ impl Adaptation {
             Self::Delegated { converts } => *converts,
             Self::Interface(_)
             | Self::Newtype
+            | Self::NamedGoFunction
             | Self::ImplicitSome { .. }
             | Self::Tuple(_)
             | Self::Array(_)

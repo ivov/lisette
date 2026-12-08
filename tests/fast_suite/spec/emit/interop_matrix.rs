@@ -3524,6 +3524,45 @@ fn main() {
 }
 
 #[test]
+fn interop_fn_value_converts_between_named_go_fn_types() {
+    let input = r#"
+import "go:go/ast"
+import "go:go/doc"
+
+fn take(f: ast.Filter) -> bool { f("ok") }
+
+fn make() -> doc.Filter { |s: string| s == "ok" }
+
+fn rename(f: ast.Filter) -> doc.Filter { f }
+
+fn from_param(f: doc.Filter) -> bool { take(f) }
+
+type LocalFilter = ast.Filter
+
+fn take_local(f: LocalFilter) -> bool { f("ok") }
+
+struct Holder { f: ast.Filter }
+
+fn main() {
+  let local: doc.Filter = |s: string| s == "ok"
+  let from_call = make()
+  let same: doc.Filter = from_call
+  let holder = Holder { f: local }
+  let mut assigned: ast.Filter = |s: string| s == "no"
+  assigned = local
+  let _ = holder.f("ok") && assigned("ok")
+  let _ = take(local)
+  let _ = take_local(local)
+  let _ = take(from_call)
+  let _ = take(make())
+  let _ = from_param(rename(|s: string| s == "ok"))
+  let _ = same
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn interop_lisette_fn_value_casts_to_go_fn_type() {
     let input = r#"
 import "go:bufio"

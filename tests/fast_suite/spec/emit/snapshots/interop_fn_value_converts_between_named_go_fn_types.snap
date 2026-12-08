@@ -1,0 +1,93 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:go/ast"
+  import "go:go/doc"
+  
+  fn take(f: ast.Filter) -> bool { f("ok") }
+  
+  fn make() -> doc.Filter { |s: string| s == "ok" }
+  
+  fn rename(f: ast.Filter) -> doc.Filter { f }
+  
+  fn from_param(f: doc.Filter) -> bool { take(f) }
+  
+  type LocalFilter = ast.Filter
+  
+  fn take_local(f: LocalFilter) -> bool { f("ok") }
+  
+  struct Holder { f: ast.Filter }
+  
+  fn main() {
+    let local: doc.Filter = |s: string| s == "ok"
+    let from_call = make()
+    let same: doc.Filter = from_call
+    let holder = Holder { f: local }
+    let mut assigned: ast.Filter = |s: string| s == "no"
+    assigned = local
+    let _ = holder.f("ok") && assigned("ok")
+    let _ = take(local)
+    let _ = take_local(local)
+    let _ = take(from_call)
+    let _ = take(make())
+    let _ = from_param(rename(|s: string| s == "ok"))
+    let _ = same
+  }
+---
+package main
+
+import (
+	"go/ast"
+	"go/doc"
+)
+
+func take(f ast.Filter) bool {
+	return f("ok")
+}
+
+func make_() doc.Filter {
+	return func(s string) bool {
+		return s == "ok"
+	}
+}
+
+func rename(f ast.Filter) doc.Filter {
+	return doc.Filter(f)
+}
+
+func fromParam(f doc.Filter) bool {
+	return take(ast.Filter(f))
+}
+
+type LocalFilter = ast.Filter
+
+func takeLocal(f LocalFilter) bool {
+	return f("ok")
+}
+
+type Holder struct {
+	f ast.Filter
+}
+
+func main() {
+	var local doc.Filter = func(s string) bool {
+		return s == "ok"
+	}
+	var fromCall doc.Filter = make_()
+	var same doc.Filter = fromCall
+	holder := Holder{f: ast.Filter(local)}
+	var assigned ast.Filter = func(s string) bool {
+		return s == "no"
+	}
+	assigned = ast.Filter(local)
+	_ = holder.f("ok") && assigned("ok")
+	take(ast.Filter(local))
+	takeLocal(LocalFilter(local))
+	take(ast.Filter(fromCall))
+	take(ast.Filter(make_()))
+	fromParam(rename(func(s string) bool {
+		return s == "ok"
+	}))
+	_ = same
+}
