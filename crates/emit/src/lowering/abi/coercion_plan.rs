@@ -468,7 +468,7 @@ impl PlannerQueries<'_, '_> {
                     layout,
                 },
                 Plain(slot),
-            ) if self.facts.is_interface(slot) || slot.is_unknown() => {
+            ) if self.facts.accepts_any_value(slot) => {
                 self.any_slot_layout_change(function_type, layout)
             }
             _ => self.container_layout_change(source, target),
@@ -581,7 +581,10 @@ impl PlannerQueries<'_, '_> {
         function_type: &Type,
         source: &FunctionLayout,
     ) -> LayoutChange {
-        let layout = self.facts.value_layout(function_type, SlotOrigin::GoAny);
+        let layout = self.facts.box_layouts(function_type).map_or_else(
+            || self.facts.value_layout(function_type, SlotOrigin::Lisette),
+            |layouts| layouts.go,
+        );
         let ValueLayout::Function { layout: stored, .. } = layout.underlying() else {
             panic!("internal error: a function type has the layout {layout:?}")
         };

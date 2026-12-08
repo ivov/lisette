@@ -398,3 +398,80 @@ fn emit_exempts_only_owner_modules_from_disallowed_methods() {
         failures.join("\n")
     );
 }
+
+fn lines_outside_owners(needle: &str, owners: &[(&str, &str)]) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (path, text) in &source_files("crates/emit/src") {
+        let mut function = "";
+        for (index, line) in text.lines().enumerate() {
+            if let Some((_, rest)) = line.split_once("fn ") {
+                function = identifier(rest).0;
+            }
+            if line.contains(needle) && !owners.contains(&(path.as_str(), function)) {
+                failures.push(format!("{path}:{}: {}", index + 1, line.trim()));
+            }
+        }
+    }
+    failures
+}
+
+#[test]
+fn emit_lowering_splits_a_block_only_through_block_items() {
+    let failures = lines_outside_owners(
+        "items.split_last()",
+        &[
+            (
+                "crates/emit/src/lowering/statements/blocks.rs",
+                "block_items",
+            ),
+            (
+                "crates/emit/src/lowering/control_flow/try_recover_blocks.rs",
+                "lower_try_items",
+            ),
+            (
+                "crates/emit/src/lowering/control_flow/try_recover_blocks.rs",
+                "lower_recover_body_block",
+            ),
+        ],
+    );
+    assert!(
+        failures.is_empty(),
+        "split a block into items and a tail with `block_items`, which gives `{{}}` a unit tail:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn emit_decides_the_box_form_only_in_box_layouts() {
+    let failures = lines_outside_owners(
+        "SlotOrigin::GoAny",
+        &[
+            (
+                "crates/emit/src/lookup/facts/type_layouts.rs",
+                "box_layouts",
+            ),
+            (
+                "crates/emit/src/lookup/facts/return_abi_rules.rs",
+                "slot_return_abi",
+            ),
+        ],
+    );
+    assert!(
+        failures.is_empty(),
+        "decide the Go form of a boxed value with `EmitFacts::box_layouts`:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn emit_reads_the_range_fact_only_through_indexed_form() {
+    let failures = lines_outside_owners(
+        ".range_kind()",
+        &[("crates/emit/src/lookup/facts/emit_facts.rs", "indexed_form")],
+    );
+    assert!(
+        failures.is_empty(),
+        "decide between an element and a sub-slice with `EmitFacts::indexed_form`:\n{}",
+        failures.join("\n")
+    );
+}

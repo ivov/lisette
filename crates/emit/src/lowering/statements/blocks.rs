@@ -18,7 +18,8 @@ use crate::target::ir::bodies::{
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::prelude::Fallible;
 use crate::target::ir::values::GoExpression;
-use std::{iter, slice};
+use std::borrow::Cow;
+use std::iter;
 use syntax::ast::{Expression, Pattern};
 use syntax::types::Type;
 
@@ -161,21 +162,7 @@ impl Planner<'_> {
             return block;
         }
 
-        let items: &[Expression] = if let Expression::Block { items, .. } = body {
-            items
-        } else {
-            slice::from_ref(body)
-        };
-
-        let Some((last, rest)) = items.split_last() else {
-            return LoweredBlock {
-                statements: Vec::new(),
-            };
-        };
-
-        LoweredBlock {
-            statements: self.lower_block_items(rest, last, BlockTail::Value(TailTarget::Return)),
-        }
+        self.lower_block_to_return(body)
     }
 
     pub(in crate::lowering) fn lower_block_item<'r>(
@@ -403,16 +390,10 @@ impl Planner<'_> {
         &mut self,
         expression: &Expression,
     ) -> LoweredBlock {
-        let items: &[Expression] = if let Expression::Block { items, .. } = expression {
-            items
-        } else {
-            slice::from_ref(expression)
-        };
-        let statements = match items.split_last() {
-            Some((last, rest)) => self.lower_block_items(rest, last, BlockTail::Statement),
-            None => Vec::new(),
-        };
-        LoweredBlock { statements }
+        let (rest, last) = block_items(expression);
+        LoweredBlock {
+            statements: self.lower_block_items(rest, &last, BlockTail::Statement),
+        }
     }
 
     pub(in crate::lowering) fn lower_block_to_place(
@@ -443,6 +424,31 @@ impl Planner<'_> {
         LoweredBlock {
             statements: self.lower_block_to_var(expression, local, target_ty),
         }
+    }
+}
+
+pub(in crate::lowering) fn block_items(
+    expression: &Expression,
+) -> (&[Expression], Cow<'_, Expression>) {
+    let Expression::Block {
+        items,
+        ty,
+        span,
+        id,
+    } = expression
+    else {
+        return (&[], Cow::Borrowed(expression));
+    };
+    match items.split_last() {
+        Some((last, rest)) => (rest, Cow::Borrowed(last)),
+        None => (
+            &[],
+            Cow::Owned(Expression::Unit {
+                ty: ty.clone(),
+                span: *span,
+                id: *id,
+            }),
+        ),
     }
 }
 

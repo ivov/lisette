@@ -257,7 +257,9 @@ impl InferCtx<'_> {
             } else {
                 base.borrow_error
             },
-            assignment_error: if owner_ty.is_array() {
+            assignment_error: if range {
+                Some("sub-slice expression")
+            } else if owner_ty.is_array() {
                 base.borrow_error.or(base.assignment_error)
             } else {
                 None

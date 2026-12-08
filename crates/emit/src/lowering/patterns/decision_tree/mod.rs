@@ -439,7 +439,52 @@ pub(in crate::lowering) enum Decision {
     Unreachable,
 }
 
+pub(in crate::lowering) struct CompiledMatch {
+    pub(in crate::lowering) tree: Decision,
+    pub(in crate::lowering) unplaced_arms: Vec<usize>,
+}
+
 impl Decision {
+    fn mark_placed_arms(&self, placed: &mut [bool]) {
+        match self {
+            Decision::Success(leaf) => placed[leaf.arm_index] = true,
+            Decision::Guard(guard) => {
+                placed[guard.leaf.arm_index] = true;
+                guard.failure.mark_placed_arms(placed);
+            }
+            Decision::Switch(ValueSwitch {
+                branches, fallback, ..
+            }) => {
+                for branch in branches {
+                    branch.decision.mark_placed_arms(placed);
+                }
+                if let Some(fallback) = fallback {
+                    fallback.mark_placed_arms(placed);
+                }
+            }
+            Decision::TypeSwitch { branches, fallback } => {
+                for branch in branches {
+                    branch.decision.mark_placed_arms(placed);
+                }
+                if let Some(fallback) = fallback {
+                    fallback.mark_placed_arms(placed);
+                }
+            }
+            Decision::Chain { tests, tail } => {
+                for test in tests {
+                    placed[test.arm.leaf().arm_index] = true;
+                    if let ChainArm::Guard(guard) = &test.arm {
+                        guard.failure.mark_placed_arms(placed);
+                    }
+                }
+                if let ChainTail::Catchall(leaf) = tail {
+                    placed[leaf.arm_index] = true;
+                }
+            }
+            Decision::Unreachable => {}
+        }
+    }
+
     pub(in crate::lowering) fn first_arm(&self) -> Option<usize> {
         match self {
             Decision::Success(leaf) => Some(leaf.arm_index),
@@ -985,7 +1030,7 @@ pub(super) fn render_condition(
 }
 
 impl Planner<'_> {
-    pub(super) fn compile_match_arms(&self, arms: &[MatchArm], subject_ty: &Type) -> Decision {
+    pub(super) fn compile_match_arms(&self, arms: &[MatchArm], subject_ty: &Type) -> CompiledMatch {
         let mut arm_infos = Vec::new();
         for (arm_index, arm) in arms.iter().enumerate() {
             let split = |pattern: &Pattern| arm.has_guard() || pattern_has_bindings(pattern);
@@ -1007,7 +1052,19 @@ impl Planner<'_> {
             share_alternative_bindings(&mut bindings);
         }
 
-        build_tree(arm_infos)
+        let tree = build_tree(arm_infos);
+        let mut placed = vec![false; arms.len()];
+        tree.mark_placed_arms(&mut placed);
+        let unplaced_arms = placed
+            .iter()
+            .enumerate()
+            .filter(|(_, placed)| !**placed)
+            .map(|(index, _)| index)
+            .collect();
+        CompiledMatch {
+            tree,
+            unplaced_arms,
+        }
     }
 
     pub(in crate::lowering) fn collect_pattern_info(

@@ -1,0 +1,124 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: |
+  
+  fn branch(c: bool) -> Unknown {
+    if c { 1 } else {}
+  }
+  
+  fn arm(r: Result<int, string>) -> Unknown {
+    match r {
+      Ok(v) => v,
+      Err(_) => {},
+    }
+  }
+  
+  fn early(a: bool, b: bool) -> Unknown {
+    if a {
+      return if b { 1 } else {}
+    }
+    2
+  }
+  
+  fn in_loop(r: Result<int, string>) -> Unknown {
+    for _ in 0..1 {
+      return match r {
+        Ok(v) => v,
+        Err(_) => {},
+      }
+    }
+    "after loop"
+  }
+  
+  fn main() {
+    let lambda = |c: bool| -> Unknown { if c { 1 } else {} }
+    if !(assert_type<int>(branch(true)) == Some(1)) {
+      panic("failed: assert_type<int>(branch(true)) == Some(1)")
+    }
+    if !(assert_type<()>(branch(false)).is_some()) {
+      panic("failed: assert_type<()>(branch(false)).is_some()")
+    }
+    if !(assert_type<()>(arm(Err("x"))).is_some()) {
+      panic("failed: assert_type<()>(arm(Err('x'))).is_some()")
+    }
+    if !(assert_type<()>(early(true, false)).is_some()) {
+      panic("failed: assert_type<()>(early(true, false)).is_some()")
+    }
+    if !(assert_type<int>(early(false, false)) == Some(2)) {
+      panic("failed: assert_type<int>(early(false, false)) == Some(2)")
+    }
+    if !(assert_type<()>(in_loop(Err("x"))).is_some()) {
+      panic("failed: assert_type<()>(in_loop(Err('x'))).is_some()")
+    }
+    if !(assert_type<()>(lambda(false)).is_some()) {
+      panic("failed: assert_type<()>(lambda(false)).is_some()")
+    }
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+func branch(c bool) any {
+	if c {
+		return 1
+	}
+	return struct{}{}
+}
+
+func arm(r lisette.Result[int, string]) any {
+	if r.Tag == lisette.ResultOk {
+		return r.OkVal
+	}
+	return struct{}{}
+}
+
+func early(a, b bool) any {
+	if a {
+		if b {
+			return 1
+		}
+		return struct{}{}
+	}
+	return 2
+}
+
+func inLoop(r lisette.Result[int, string]) any {
+	for range 1 {
+		if r.Tag == lisette.ResultOk {
+			return r.OkVal
+		}
+		return struct{}{}
+	}
+	return "after loop"
+}
+
+func main() {
+	lambda := func(c bool) any {
+		if c {
+			return 1
+		}
+		return struct{}{}
+	}
+	if lisette.AssertType[int](branch(true)) != lisette.MakeOptionSome(1) {
+		panic("failed: assert_type<int>(branch(true)) == Some(1)")
+	}
+	if _, ok := branch(false).(struct{}); !ok {
+		panic("failed: assert_type<()>(branch(false)).is_some()")
+	}
+	if _, ok := arm(lisette.MakeResultErr[int, string]("x")).(struct{}); !ok {
+		panic("failed: assert_type<()>(arm(Err('x'))).is_some()")
+	}
+	if _, ok := early(true, false).(struct{}); !ok {
+		panic("failed: assert_type<()>(early(true, false)).is_some()")
+	}
+	if lisette.AssertType[int](early(false, false)) != lisette.MakeOptionSome(2) {
+		panic("failed: assert_type<int>(early(false, false)) == Some(2)")
+	}
+	if _, ok := inLoop(lisette.MakeResultErr[int, string]("x")).(struct{}); !ok {
+		panic("failed: assert_type<()>(in_loop(Err('x'))).is_some()")
+	}
+	if _, ok := lambda(false).(struct{}); !ok {
+		panic("failed: assert_type<()>(lambda(false)).is_some()")
+	}
+}

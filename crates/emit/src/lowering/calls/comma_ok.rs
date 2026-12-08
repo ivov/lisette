@@ -352,9 +352,8 @@ impl PlannerQueries<'_, '_> {
                 let asserts_on_interface = self.facts.is_interface(&operand_ty)
                     || operand_ty.is_unknown()
                     || operand_ty.is_error();
-                let asserts_function = self
-                    .any_slot_function_layouts(&expression.get_type().ok_type())
-                    .is_some();
+                let asserted = expression.get_type().ok_type();
+                let asserts_function = self.facts.box_layouts(&asserted).is_some();
                 (asserts_on_interface && !asserts_function).then_some(CommaOkSource::TypeAssert)
             }
             CallableOrigin::Source(CallOperation::Native {

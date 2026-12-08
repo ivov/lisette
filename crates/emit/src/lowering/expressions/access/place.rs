@@ -1,3 +1,4 @@
+use crate::lookup::facts::emit_facts::{EmitFacts, IndexedForm};
 use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
 use syntax::EcoString;
 use syntax::ast::{Expression, IdentifierResolution, UnaryOperator};
@@ -21,7 +22,7 @@ pub(in crate::lowering) enum Place<'e> {
 }
 
 impl<'e> Place<'e> {
-    pub(in crate::lowering) fn of(expression: &'e Expression) -> Self {
+    pub(in crate::lowering) fn of(facts: &EmitFacts<'_>, expression: &'e Expression) -> Self {
         match expression {
             Expression::Identifier {
                 value, resolution, ..
@@ -43,7 +44,10 @@ impl<'e> Place<'e> {
                 expression: base,
                 index,
                 ..
-            } => Self::Index { base, index },
+            } => match facts.indexed_form(index) {
+                IndexedForm::Element => Self::Index { base, index },
+                IndexedForm::LiteralRange(_) | IndexedForm::StoredRange(_) => Self::Value,
+            },
             Expression::Unary {
                 operator,
                 expression: pointee,

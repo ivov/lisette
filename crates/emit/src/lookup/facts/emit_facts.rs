@@ -4,8 +4,8 @@ use crate::lookup::facts::queries::is_clone_container;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::program::{
     CallOperation, CalleeName, CheckedExpression, CheckedValueUse, EqualityRecipe, FieldSelection,
-    GoReturnForm, PRELUDE_PACKAGE_ID, PatternPosition, ValueUseKey, go_return_form, is_go_import,
-    is_prelude_symbol,
+    GoReturnForm, PRELUDE_PACKAGE_ID, PatternPosition, ValueUseKey, go_return_form,
+    interface_declares_any_method, is_go_import, is_prelude_symbol,
 };
 
 use crate::target::ir::values::Stability;
@@ -15,7 +15,7 @@ use syntax::program::{
     AliasKind, Definition, DefinitionBody, EmitInput, ImportKey, Method, PackageId,
 };
 use syntax::types;
-use syntax::types::{CompoundKind, SimpleKind};
+use syntax::types::{CompoundKind, RangeKind, SimpleKind};
 use syntax::types::{Symbol, Type};
 
 use crate::lookup::facts::catalog::{GoAbiCatalog, GoSlotDescriptor};
@@ -31,6 +31,38 @@ pub(crate) struct EmitFacts<'a> {
     input: &'a EmitInput,
     shared: &'a SharedEmitContext<'a>,
     current_package: PackageId,
+}
+
+pub(crate) enum IndexedForm<'e> {
+    Element,
+    LiteralRange(LiteralRange<'e>),
+    StoredRange(RangeKind),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct LiteralRange<'e> {
+    pub(crate) start: Option<&'e Expression>,
+    pub(crate) end: Option<&'e Expression>,
+    pub(crate) inclusive: bool,
+}
+
+impl<'e> LiteralRange<'e> {
+    pub(crate) fn of(expression: &'e Expression) -> Option<Self> {
+        let Expression::Range {
+            start,
+            end,
+            inclusive,
+            ..
+        } = expression
+        else {
+            return None;
+        };
+        Some(Self {
+            start: start.as_deref(),
+            end: end.as_deref(),
+            inclusive: *inclusive,
+        })
+    }
 }
 
 impl<'a> EmitFacts<'a> {
@@ -87,6 +119,16 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn checked<'e>(&self, expression: &'e Expression) -> CheckedExpression<'e, 'a> {
         self.input.checked_bodies.occurrence(expression)
+    }
+
+    pub(crate) fn indexed_form<'e>(&self, index: &'e Expression) -> IndexedForm<'e> {
+        if let Some(range) = LiteralRange::of(index) {
+            return IndexedForm::LiteralRange(range);
+        }
+        match self.checked(index).range_kind() {
+            Some(kind) => IndexedForm::StoredRange(kind),
+            None => IndexedForm::Element,
+        }
     }
 
     pub(crate) fn value_use_slot(&self, expression: &Expression) -> Option<&'a Type> {
@@ -283,6 +325,22 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn is_transparent_alias(&self, ty: &Type) -> bool {
         ty.spelling().is_some() && self.peel_go_alias(ty).spelling().is_none()
+    }
+
+    pub(crate) fn is_lisette_named_function_type(&self, ty: &Type) -> bool {
+        let TypeKind::Nominal { id, .. } = ty.kind() else {
+            return false;
+        };
+        !is_go_import(id)
+            && (self.type_query_lookup())(id.as_str())
+                .and_then(Definition::newtype_field)
+                .is_some_and(Type::is_function)
+    }
+
+    pub(crate) fn accepts_any_value(&self, slot: &Type) -> bool {
+        slot.is_unknown()
+            || (self.is_interface(slot)
+                && !interface_declares_any_method(slot, self.type_query_lookup()))
     }
 
     pub(crate) fn is_go_named_function_type(&self, ty: &Type) -> bool {

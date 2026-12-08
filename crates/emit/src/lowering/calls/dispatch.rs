@@ -294,9 +294,9 @@ impl<'a> Planner<'a> {
             .first_type_argument()
             .clone();
 
-        let function_layouts = self.queries().any_slot_function_layouts(&asserted);
-        let target_ty = match &function_layouts {
-            Some((stored, _)) => stored.go_type(&self.queries()),
+        let box_layouts = self.facts.box_layouts(&asserted);
+        let target_ty = match &box_layouts {
+            Some(layouts) => layouts.go.go_type(&self.queries()),
             None => self.queries().go_type(&asserted),
         };
         let (mut setup, arguments) = match site.args.first() {
@@ -317,7 +317,7 @@ impl<'a> Planner<'a> {
             arguments,
         );
 
-        let Some((stored, lisette)) = function_layouts else {
+        let Some(layouts) = box_layouts else {
             return (setup, call);
         };
         let option_type = site.ty.clone();
@@ -328,8 +328,8 @@ impl<'a> Planner<'a> {
         };
         let change = CoercionPlan::change(
             &self.queries(),
-            &option_layout(stored),
-            &option_layout(lisette),
+            &option_layout(layouts.go),
+            &option_layout(layouts.storage),
         );
         let (layout_change_setup, value) = change.lower(self, call);
         setup.extend(layout_change_setup);

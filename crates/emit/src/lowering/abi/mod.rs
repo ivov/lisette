@@ -296,16 +296,6 @@ impl PlannerQueries<'_, '_> {
         CoercionPlan::change(self, &source, &target)
     }
 
-    pub(in crate::lowering) fn any_slot_function_layouts(
-        &self,
-        ty: &Type,
-    ) -> Option<(ValueLayout, ValueLayout)> {
-        self.facts.resolve_to_function_type(ty)?;
-        let stored = self.facts.value_layout(ty, SlotOrigin::GoAny);
-        let lisette = self.facts.value_layout(ty, SlotOrigin::Lisette);
-        (!stored.same_representation(&lisette)).then_some((stored, lisette))
-    }
-
     fn go_function_slot_origin(&self, value_ty: &Type, target_ty: &Type) -> Option<SlotOrigin> {
         let slot_origin = self
             .facts

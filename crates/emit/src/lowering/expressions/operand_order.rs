@@ -423,6 +423,10 @@ impl PlannerQueries<'_, '_> {
         if path.effects().reads() == Stability::Observable {
             return Stability::Observable;
         }
+        self.path_local_stability(path)
+    }
+
+    pub(in crate::lowering) fn path_local_stability(&self, path: &GoExpression) -> Stability {
         let mut stability = Stability::Fixed;
         path.node().visit(&mut |node| {
             if let GoExpressionNode::Identifier(name) = node {

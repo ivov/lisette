@@ -36,11 +36,11 @@ func test() {
 	}
 	var got []int
 	{
+		f := ops.f
 		src := []int{0, 0}
-		callee := ops.f
 		result := make([]int, len(src))
 		for i, v := range src {
-			result[i] = callee(v)
+			result[i] = f(v)
 		}
 		got = result
 	}

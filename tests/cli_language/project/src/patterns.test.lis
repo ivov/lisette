@@ -895,6 +895,132 @@ fn mutually_recursive_enums() {
   assert ping_depth(p) == 4
 }
 
+#[test]
+fn match_binding_keeps_subject_value_before_slice_literal_call() {
+  let mut c = 1
+  let bump = || -> int {
+    c += 1
+    0
+  }
+  let result = match c {
+    0 => 0,
+    n => {
+      let x = [bump(), 0][0]
+      x + n
+    },
+  }
+  assert result == 1
+}
+
+#[test]
+fn match_binding_keeps_subject_value_before_struct_spread_call() {
+  let mut c = 1
+  let bump = || -> int {
+    c += 1
+    0
+  }
+  let result = match c {
+    0 => 0,
+    n => {
+      let p = SpreadPair { a: 0, ..make_spread_pair(bump) }
+      p.a + p.b + n
+    },
+  }
+  assert result == 1
+}
+
+#[test]
+fn if_let_binding_keeps_subject_value_before_slice_literal_call() {
+  let mut c = 1
+  let bump = || -> int {
+    c += 1
+    0
+  }
+  let result = if let n = c {
+    let x = [bump(), 0][0]
+    x + n
+  } else {
+    0
+  }
+  assert result == 1
+}
+
+#[test]
+fn payload_binding_keeps_subject_value_before_slice_literal_call() {
+  let mut o = Some(1)
+  let bump = || -> int {
+    o = Some(50)
+    0
+  }
+  let result = match o {
+    Some(n) => {
+      let x = [bump(), 0][0]
+      x + n
+    },
+    None => 0,
+  }
+  assert result == 1
+}
+
+#[test]
+fn field_binding_keeps_subject_value_before_slice_literal_call() {
+  let mut s = BumpBox { v: 1 }
+  let bump = || -> int {
+    s.v = 50
+    0
+  }
+  let result = match s {
+    BumpBox { v } => {
+      let x = [bump(), 0][0]
+      x + v
+    },
+  }
+  assert result == 1
+}
+
+#[test]
+fn match_binding_keeps_reference_subject_before_slice_literal_call() {
+  let mut b = &BumpBox { v: 1 }
+  let result = match b.v {
+    0 => 0,
+    n => {
+      let x = [bump_through(b), 0][0]
+      x + n
+    },
+  }
+  assert result == 1
+}
+
+#[test]
+fn match_binding_keeps_reference_subject_before_struct_spread_call() {
+  let mut b = &BumpBox { v: 1 }
+  let result = match b.v {
+    0 => 0,
+    n => {
+      let p = SpreadPair { a: 0, ..pair_after_bump_through(b) }
+      p.a + p.b + n
+    },
+  }
+  assert result == 1
+}
+
+struct SpreadPair { a: int, b: int }
+
+fn make_spread_pair(f: fn() -> int) -> SpreadPair {
+  SpreadPair { a: f(), b: 0 }
+}
+
+struct BumpBox { v: int }
+
+fn bump_through(r: mut Ref<BumpBox>) -> int {
+  r.v = 50
+  0
+}
+
+fn pair_after_bump_through(r: mut Ref<BumpBox>) -> SpreadPair {
+  SpreadPair { a: bump_through(r), b: 0 }
+}
+
 pub enum Color {
   Red,
   Green,

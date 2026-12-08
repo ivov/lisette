@@ -13,7 +13,9 @@ use crate::lowering::control_flow::propagation::plain_return;
 use crate::lowering::expressions::tuple_literal::TupleLiteral;
 use crate::lowering::expressions::values::TuplePosition;
 use crate::lowering::planner::queries::PlannerQueries;
-use crate::lowering::statements::blocks::{BlockTail, TailKind, TailTarget, tail_kind};
+use crate::lowering::statements::blocks::{
+    BlockTail, TailKind, TailTarget, block_items, tail_kind,
+};
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::target::ir::bodies::{LoweredBlock, LoweredStatement, Statement};
@@ -24,7 +26,6 @@ use crate::target::ir::values::GoExpression;
 use crate::target::types::return_abi::{
     LoweredFailure, LoweredReturnAbi, OptionReturnAbi, PayloadLayout,
 };
-use std::slice;
 use syntax::ast::Expression;
 use syntax::types::Type;
 
@@ -404,20 +405,9 @@ impl Planner<'_> {
         &mut self,
         expression: &Expression,
     ) -> LoweredBlock {
-        let items: &[Expression] = if let Expression::Block { items, .. } = expression {
-            items
-        } else {
-            slice::from_ref(expression)
-        };
-
-        let Some((last, rest)) = items.split_last() else {
-            return LoweredBlock {
-                statements: Vec::new(),
-            };
-        };
-
+        let (rest, last) = block_items(expression);
         LoweredBlock {
-            statements: self.lower_block_items(rest, last, BlockTail::Value(TailTarget::Return)),
+            statements: self.lower_block_items(rest, &last, BlockTail::Value(TailTarget::Return)),
         }
     }
 

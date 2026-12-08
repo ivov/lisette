@@ -48,8 +48,8 @@ func readThenMutate() int {
 		return 0
 	}
 	{
-		left := s.x
-		return left + bump()
+		x := s.x
+		return x + bump()
 	}
 }
 
@@ -60,8 +60,8 @@ func tupleThenMutate() int {
 		return 0
 	}
 	{
-		left := t.First
-		return left + bump()
+		a := t.First
+		return a + bump()
 	}
 }
 

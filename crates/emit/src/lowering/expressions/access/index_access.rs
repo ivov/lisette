@@ -1,3 +1,4 @@
+use crate::lookup::facts::emit_facts::{IndexedForm, LiteralRange};
 use crate::lookup::facts::queries::is_native_shape;
 use crate::target::names::go_name;
 use syntax::ast::Expression;
@@ -18,6 +19,16 @@ enum RangeEnd {
     Inclusive,
 }
 
+impl RangeEnd {
+    fn of(inclusive: bool) -> Self {
+        if inclusive {
+            Self::Inclusive
+        } else {
+            Self::Exclusive
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CapacityClip {
     Clip,
@@ -30,30 +41,27 @@ impl Planner<'_> {
         expression: &Expression,
         index: &Expression,
     ) -> ValuePlan {
-        if let Expression::Range {
-            start,
-            end,
-            inclusive,
-            ..
-        } = index
-        {
-            let range_end = if *inclusive {
-                RangeEnd::Inclusive
-            } else {
-                RangeEnd::Exclusive
-            };
-            return self.plan_range_slice(
-                expression,
-                start.as_deref(),
-                end.as_deref(),
-                range_end,
-                CapacityClip::Clip,
-            );
-        }
+        let range_kind = match self.facts.indexed_form(index) {
+            IndexedForm::LiteralRange(LiteralRange {
+                start,
+                end,
+                inclusive,
+            }) => {
+                return self.plan_range_slice(
+                    expression,
+                    start,
+                    end,
+                    RangeEnd::of(inclusive),
+                    CapacityClip::Clip,
+                );
+            }
+            IndexedForm::StoredRange(range_kind) => Some(range_kind),
+            IndexedForm::Element => None,
+        };
 
         let mut base_operand = self.plan_base_with_deref(expression);
 
-        if let Some(range_kind) = self.facts.checked(index).range_kind() {
+        if let Some(range_kind) = range_kind {
             let needs_cap = is_native_shape(&expression.get_type(), NativeTypeKind::Slice);
             if base_operand.effects().must_evaluate_once() {
                 self.pin_to_temp(&mut base_operand, "base");
@@ -102,23 +110,17 @@ impl Planner<'_> {
         if let Expression::IndexedAccess {
             expression, index, ..
         } = spread
-            && let Expression::Range {
+            && let IndexedForm::LiteralRange(LiteralRange {
                 start,
                 end,
                 inclusive,
-                ..
-            } = index.as_ref()
+            }) = self.facts.indexed_form(index)
         {
-            let range_end = if *inclusive {
-                RangeEnd::Inclusive
-            } else {
-                RangeEnd::Exclusive
-            };
             return self.plan_range_slice(
                 expression,
-                start.as_deref(),
-                end.as_deref(),
-                range_end,
+                start,
+                end,
+                RangeEnd::of(inclusive),
                 CapacityClip::Keep,
             );
         }

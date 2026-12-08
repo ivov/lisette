@@ -956,3 +956,64 @@ fn lookup(m: Map<string, Colour>) -> Colour {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn sub_slice_in_assignment_target_slices_the_base() {
+    let input = r#"
+struct Cell { v: int }
+
+fn check(got: Slice<int>, want: Slice<int>) {
+  if got.length() != want.length() {
+    panic("length differs")
+  }
+  for i in 0..got.length() {
+    if got[i] != want[i] {
+      panic("element differs")
+    }
+  }
+}
+
+fn five() -> int { 5 }
+
+fn main() {
+  let mut xs = [1, 2, 3]
+  xs[..2][0] = 5
+  check(xs, [5, 2, 3])
+
+  let mut ys = [1, 2, 3]
+  let r = 1..
+  ys[r][0] = five()
+  check(ys, [1, 5, 3])
+
+  let mut zs = [1, 2, 3]
+  zs[1..=2][1] += 10
+  check(zs, [1, 2, 13])
+
+  let mut cells = [Cell { v: 1 }, Cell { v: 2 }]
+  cells[1..][0].v = 9
+  if cells[1].v != 9 {
+    panic("field differs")
+  }
+
+  let mut nested = [1, 2, 3, 4]
+  nested[1..][1..][0] = 30
+  check(nested, [1, 2, 30, 4])
+
+  let mut table = Map.from([("a", [1, 2, 3])])
+  table["a"][1..][0] = 20
+  check(table["a"], [1, 20, 3])
+
+  let c = true
+  let grown = if c { xs[1..].append(9) } else { xs }
+  check(grown, [2, 3, 9])
+
+  let tail = 1..
+  let grown_again = {
+    let n = 1
+    xs[tail].append(n)
+  }
+  check(grown_again, [2, 3, 1])
+}
+"#;
+    assert_emit_snapshot!(input);
+}

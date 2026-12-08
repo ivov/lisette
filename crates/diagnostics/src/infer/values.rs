@@ -35,12 +35,11 @@ pub fn non_addressable_const(span: Span) -> LisetteDiagnostic {
 }
 
 pub fn non_addressable_assignment(expression_kind: &str, span: Span) -> LisetteDiagnostic {
-    let help = if matches!(
-        expression_kind,
-        "map index expression" | "sub-slice expression"
-    ) {
+    let help = if expression_kind == "map index expression" {
         "Modify a local copy, then assign it back into the collection. \
          Indexing yields a copy of the element"
+    } else if expression_kind == "sub-slice expression" {
+        "A sub-slice is a new slice value. Assign to its elements instead, for example `xs[1..][0] = v`"
     } else {
         "Assign the value to a variable first, then modify it"
     };
