@@ -327,6 +327,7 @@ impl Planner<'_> {
             | other @ Adaptation::Interface(_)
             | other @ Adaptation::ImplicitSome { .. }
             | other @ Adaptation::Newtype
+            | other @ Adaptation::NamedGoFunction
             | other @ Adaptation::Array(_)
             | other @ Adaptation::Receiver(_) => {
                 panic!("internal error: a tuple literal has the adaptation {other:?}")

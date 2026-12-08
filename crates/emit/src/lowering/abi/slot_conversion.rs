@@ -398,6 +398,7 @@ impl<'a> Planner<'a> {
             | adaptation @ Adaptation::Interface(_)
             | adaptation @ Adaptation::ImplicitSome { .. }
             | adaptation @ Adaptation::Newtype
+            | adaptation @ Adaptation::NamedGoFunction
             | adaptation @ Adaptation::Tuple(_)
             | adaptation @ Adaptation::Array(_)
             | adaptation @ Adaptation::Receiver(_) => CoercionPlan::adapted(
@@ -499,6 +500,7 @@ impl<'a> Planner<'a> {
             | Adaptation::Delegated { .. }
             | Adaptation::Interface(_)
             | Adaptation::Newtype
+            | Adaptation::NamedGoFunction
             | Adaptation::Tuple(_)
             | Adaptation::Array(_)
             | Adaptation::Receiver(_) => CoercionPlan::change(&self.queries(), source, target),
@@ -564,6 +566,7 @@ fn adaptation_kind(adaptation: &Adaptation) -> &'static str {
         Adaptation::Interface(_) => "interface",
         Adaptation::ImplicitSome { .. } => "implicit Some",
         Adaptation::Newtype => "newtype",
+        Adaptation::NamedGoFunction => "named Go function",
         Adaptation::Tuple(_) => "tuple",
         Adaptation::Array(_) => "array",
         Adaptation::Receiver(_) => "receiver",
