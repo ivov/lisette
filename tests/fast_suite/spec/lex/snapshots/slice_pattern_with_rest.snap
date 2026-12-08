@@ -1,6 +1,6 @@
 ---
 source: tests/fast_suite/spec/lex/mod.rs
-description: "[first, ..rest]"
+description: "[first, .. as rest]"
 ---
 LexResult {
     tokens: [
@@ -29,21 +29,27 @@ LexResult {
             byte_length: 2,
         },
         Token {
+            kind: As,
+            text: "as",
+            byte_offset: 11,
+            byte_length: 2,
+        },
+        Token {
             kind: Identifier,
             text: "rest",
-            byte_offset: 10,
+            byte_offset: 14,
             byte_length: 4,
         },
         Token {
             kind: RightSquareBracket,
             text: "]",
-            byte_offset: 14,
+            byte_offset: 18,
             byte_length: 1,
         },
         Token {
             kind: EOF,
             text: "",
-            byte_offset: 15,
+            byte_offset: 19,
             byte_length: 0,
         },
     ],

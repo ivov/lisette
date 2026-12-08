@@ -36,29 +36,16 @@ impl<'source> Parser<'source> {
         if let Some(result) = self.with_recursion(|parser| {
             let start = parser.current_token();
             let mut result = parser.parse_pattern_inner();
-            if parser.advance_if(As) {
-                if !parser.is(Identifier) {
-                    parser.track_error("expected identifier after `as`", "Use `as <name>`");
-                } else if parser.current_token().text == "_" {
-                    parser.track_coded_error(
-                        "Invalid `as` binding",
-                        "invalid_as_binding",
-                        "`_` is not a valid `as` alias",
-                        "Use a named binding, or omit `as _`",
-                    );
-                    parser.next();
-                } else {
-                    let name: EcoString = parser.current_token().text.into();
-                    let name_span = parser.span_from_token(parser.current_token());
-                    parser.next();
-                    result = Pattern::AsBinding {
-                        pattern: Box::new(result),
-                        name,
-                        name_span,
-                        span: parser.span_from_offset(start.byte_offset),
-                        binding: None,
-                    };
-                }
+            if parser.advance_if(As)
+                && let Some((name, name_span)) = parser.parse_as_name("Use `as <name>`")
+            {
+                result = Pattern::AsBinding {
+                    pattern: Box::new(result),
+                    name,
+                    name_span,
+                    span: parser.span_from_offset(start.byte_offset),
+                    binding: None,
+                };
             }
             result
         }) {
@@ -67,6 +54,27 @@ impl<'source> Parser<'source> {
         let span = self.span_from_token(self.current_token());
         self.resync_on_error();
         Pattern::WildCard { span }
+    }
+
+    fn parse_as_name(&mut self, missing_name_help: &str) -> Option<(EcoString, Span)> {
+        if !self.is(Identifier) {
+            self.track_error("expected identifier after `as`", missing_name_help);
+            return None;
+        }
+        if self.current_token().text == "_" {
+            self.track_coded_error(
+                "Invalid `as` binding",
+                "invalid_as_binding",
+                "`_` is not a valid `as` alias",
+                "Use a named binding, or omit `as _`",
+            );
+            self.next();
+            return None;
+        }
+        let name: EcoString = self.current_token().text.into();
+        let name_span = self.span_from_token(self.current_token());
+        self.next();
+        Some((name, name_span))
     }
 
     fn parse_pattern_inner(&mut self) -> Pattern {
@@ -350,7 +358,7 @@ impl<'source> Parser<'source> {
                         "Multiple rest patterns",
                         "multiple_rest_patterns",
                         "second rest pattern",
-                        "Only one `..` or `..rest` is allowed.",
+                        "Only one `..` or `.. as rest` is allowed.",
                     );
                 } else {
                     rest = parsed_rest;
@@ -363,12 +371,13 @@ impl<'source> Parser<'source> {
                 let suffix_start = self.current_token();
                 self.parse_pattern_allowing_or();
                 let suffix_span = self.span_from_offset(suffix_start.byte_offset);
-                let error = ParseError::new("Invalid pattern", suffix_span, "not supported")
-                    .parse_code("suffix_slice_pattern")
-                    .help(
-                        "Use `[first, ..rest]` instead of `[..rest, last]`. Elements after rest pattern are not supported",
-                    );
-                self.errors.push(error);
+                self.track_coded_error_at(
+                    suffix_span,
+                    "Misplaced rest pattern",
+                    "suffix_slice_pattern",
+                    "element after the rest pattern",
+                    "The rest pattern must come last in a slice pattern",
+                );
                 self.expect_comma_or(RightSquareBracket);
                 continue;
             }
@@ -477,11 +486,8 @@ impl<'source> Parser<'source> {
         let mut rest = false;
 
         while self.is_not(RightCurlyBrace) {
-            if self.advance_if(DotDot) {
+            if self.parse_record_rest("struct") {
                 rest = true;
-                if self.is(Identifier) {
-                    self.next();
-                }
                 if self.advance_if(Comma) && self.is_not(RightCurlyBrace) {
                     self.track_coded_error(
                         "Misplaced rest pattern",
@@ -551,7 +557,7 @@ impl<'source> Parser<'source> {
         let mut rest = false;
 
         while self.is_not(RightParen) {
-            if self.advance_if(DotDot) {
+            if self.parse_record_rest("variant") {
                 rest = true;
                 self.advance_if(Comma);
                 break;
@@ -776,42 +782,84 @@ impl<'source> Parser<'source> {
     }
 
     fn try_parse_rest(&mut self) -> Option<RestPattern> {
-        if self.is(DotDot) {
-            let rest_start = self.current_token();
-            self.ensure(DotDot);
-            if self.is(Identifier) {
-                let name_token = self.current_token();
-                let name: EcoString = name_token.text.into();
-                self.next();
-                return Some(RestPattern::Bind {
-                    name,
-                    span: self.span_from_token(name_token),
-                    binding: None,
-                });
-            }
-            return Some(RestPattern::Discard(
-                self.span_from_offset(rest_start.byte_offset),
-            ));
+        if self.is_not(DotDot) {
+            return None;
+        }
+        let rest_start = self.current_token();
+        self.next();
+
+        if self.advance_if(As) {
+            return Some(
+                match self.parse_as_name("Bind the rest with `.. as rest`") {
+                    Some((name, span)) => RestPattern::Bind {
+                        name,
+                        span,
+                        binding: None,
+                    },
+                    None => RestPattern::Discard(self.span_from_token(rest_start)),
+                },
+            );
         }
 
         if self.is(Identifier) {
-            let token = self.current_token();
-            if let Some(binding) = token.text.strip_prefix("..") {
-                self.next();
-                if binding.is_empty() {
-                    return Some(RestPattern::Discard(self.span_from_token(token)));
-                }
-                let name_span =
-                    Span::new(self.file_id, token.byte_offset + 2, binding.len() as u32);
-                return Some(RestPattern::Bind {
-                    name: EcoString::from(binding),
-                    span: name_span,
-                    binding: None,
-                });
+            let name_token = self.current_token();
+            let name: EcoString = name_token.text.into();
+            self.next();
+            let old_span = self.span_from_offset(rest_start.byte_offset);
+            if name == "_" {
+                let error =
+                    ParseError::new("Named rest pattern", old_span, "`..` cannot have a name")
+                        .parse_code("named_rest_pattern")
+                        .help("`..` ignores the remaining elements. Remove `_`");
+                self.push_fixable_error(error, old_span, "..");
+                return Some(RestPattern::Discard(old_span));
             }
+            let replacement = format!(".. as {name}");
+            let error = ParseError::new(
+                "Rest pattern capture without `as`",
+                old_span,
+                "missing `as`",
+            )
+            .parse_code("rest_capture_without_as")
+            .help(format!("Bind the rest with `{replacement}`"));
+            self.push_fixable_error(error, old_span, replacement);
+            return Some(RestPattern::Bind {
+                name,
+                span: self.span_from_token(name_token),
+                binding: None,
+            });
         }
 
-        None
+        Some(RestPattern::Discard(self.span_from_token(rest_start)))
+    }
+
+    fn parse_record_rest(&mut self, pattern_kind: &str) -> bool {
+        let rest_start = self.current_token();
+        if !self.advance_if(DotDot) {
+            return false;
+        }
+        let name_start = self.current_token();
+        let label = if self.advance_if(As) {
+            if self.parse_as_name("Use `as <name>`").is_none() {
+                return true;
+            }
+            "`..` cannot have an `as` binding"
+        } else if self.is(Identifier) {
+            self.next();
+            "`..` cannot have a name"
+        } else {
+            return true;
+        };
+        let span = self.span_from_offset(name_start.byte_offset);
+        let written = &self.source[span.byte_offset as usize..span.end() as usize];
+        let error = ParseError::new("Named rest pattern", span, label)
+            .parse_code("named_rest_pattern")
+            .help(format!(
+                "A {pattern_kind} pattern cannot name the remaining fields. Remove `{written}`"
+            ));
+        let rest_span = self.span_from_offset(rest_start.byte_offset);
+        self.push_fixable_error(error, rest_span, "..");
+        true
     }
 
     fn is_uppercase(&self, identifier: &str) -> bool {

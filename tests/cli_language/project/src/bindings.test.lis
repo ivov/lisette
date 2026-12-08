@@ -203,7 +203,7 @@ fn let_slice_destructure() {
 fn let_slice_rest() {
   let arr = [1, 2, 3, 4, 5]
   let result = match arr {
-    [first, ..rest] => first + rest[0] + rest[1],
+    [first, .. as rest] => first + rest[0] + rest[1],
     _ => 0,
   }
   assert result == 6
@@ -253,7 +253,7 @@ fn slice_param_destructure() {
 fn slice_param_rest() {
   let slice = [5, 10, 15]
   let result = match slice {
-    [head, ..tail] => head + tail[0],
+    [head, .. as tail] => head + tail[0],
     _ => 0,
   }
   assert result == 15
@@ -307,7 +307,7 @@ fn underscore_prefix_binding_result() {
 fn underscore_prefix_slice_rest() {
   let items = [1, 2, 3, 4, 5]
   let result = match items {
-    [first, .._rest] => first,
+    [first, .. as _rest] => first,
     _ => 0,
   }
   assert result == 1

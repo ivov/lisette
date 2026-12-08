@@ -34,6 +34,7 @@ LexResult {
                 "Use `//` for regular comments or `///` for doc comments",
             ),
             code: "lex.excess_slashes_in_comment",
+            replacement: None,
         },
     ],
     blank_lines: [],

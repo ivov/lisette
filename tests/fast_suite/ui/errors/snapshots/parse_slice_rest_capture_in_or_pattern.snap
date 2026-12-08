@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Syntax error
+   ╭─[test.lis:4:17]
+ 3 │   match xs {
+ 4 │     [.. as rest | other] => 0,
+   ·                 ┬
+   ·                 ╰── expected `,` or `]`
+ 5 │   }
+   ╰────
+  help: Add a comma between elements · code: [parse.syntax_error]

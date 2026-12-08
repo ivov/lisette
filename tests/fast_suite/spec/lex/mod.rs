@@ -565,7 +565,7 @@ fn slice_pattern_empty() {
 
 #[test]
 fn slice_pattern_with_rest() {
-    let input = "[first, ..rest]";
+    let input = "[first, .. as rest]";
     assert_lex_snapshot!(input);
 }
 

@@ -28,6 +28,7 @@ LexResult {
                 "Use a regular f-string with escaped backslashes for now",
             ),
             code: "lex.unsupported_raw_format_string",
+            replacement: None,
         },
     ],
     blank_lines: [],

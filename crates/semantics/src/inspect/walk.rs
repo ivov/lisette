@@ -27,6 +27,7 @@ pub(super) enum ClaimKind {
     MinMax,
     OutOfDomain,
     RedundantClosure,
+    RestOnlyPattern,
 }
 
 impl<'a> FileVisitState<'a> {

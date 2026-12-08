@@ -1,12 +1,12 @@
 ---
 source: tests/fast_suite/ui/errors/mod.rs
 ---
-  ✕ Invalid pattern
-   ╭─[test.lis:4:14]
+  ✕ Misplaced rest pattern
+   ╭─[test.lis:4:18]
  3 │   match xs {
- 4 │     [..rest, 1 | 2] => 1,
-   ·              ──┬──
-   ·                ╰── not supported
+ 4 │     [.. as rest, 1 | 2] => 1,
+   ·                  ──┬──
+   ·                    ╰── element after the rest pattern
  5 │     _ => 0,
    ╰────
-  help: Use `[first, ..rest]` instead of `[..rest, last]`. Elements after rest pattern are not supported · code: [parse.suffix_slice_pattern]
+  help: The rest pattern must come last in a slice pattern · code: [parse.suffix_slice_pattern]

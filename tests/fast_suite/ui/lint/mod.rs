@@ -11992,7 +11992,7 @@ fn rest_only_pattern_bind() {
     assert_lint_snapshot!(
         r#"
 pub fn test(slice: Slice<int>) {
-  let [..rest] = slice;
+  let [.. as rest] = slice;
   let _ = rest
 }
 "#
@@ -12004,7 +12004,7 @@ fn rest_only_pattern_array() {
     assert_lint_snapshot!(
         r#"
 pub fn test(arr: Array<int, 3>) {
-  let [..all] = arr;
+  let [.. as all] = arr;
   let _ = all
 }
 "#
@@ -12281,7 +12281,7 @@ fn non_snake_case_slice_rest_binding() {
         r#"
 fn head_and_tail(xs: Slice<int>) -> int {
   match xs {
-    [first, ..tailItems] => first + tailItems.length(),
+    [first, .. as tailItems] => first + tailItems.length(),
     [] => 0,
   }
 }
@@ -12299,7 +12299,7 @@ fn snake_case_slice_rest_binding_no_warning() {
         r#"
 fn head_and_tail(xs: Slice<int>) -> int {
   match xs {
-    [first, ..tail_items] => first + tail_items.length(),
+    [first, .. as tail_items] => first + tail_items.length(),
     [] => 0,
   }
 }

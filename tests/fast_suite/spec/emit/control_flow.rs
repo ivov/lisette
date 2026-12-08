@@ -1247,7 +1247,7 @@ fn match_slice_pattern_with_rest() {
 fn test(items: Slice<int>) -> int {
   match items {
     [] => 0,
-    [first, ..rest] => first,
+    [first, .. as rest] => first,
   }
 }
 "#;
@@ -1260,7 +1260,7 @@ fn match_slice_pattern_rest_binding() {
 fn len(items: Slice<int>) -> int {
   match items {
     [] => 0,
-    [first, ..rest] => 1 + len(rest),
+    [first, .. as rest] => 1 + len(rest),
   }
 }
 "#;
@@ -2345,7 +2345,7 @@ fn near(p: Point) -> bool {
 
 fn head(xs: Slice<int>) -> int {
   match xs {
-    [1 | 2, ..rest] => rest.length(),
+    [1 | 2, .. as rest] => rest.length(),
     _ => -1,
   }
 }

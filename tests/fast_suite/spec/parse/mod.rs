@@ -2990,7 +2990,20 @@ fn slice_pattern_with_rest() {
 fn test(items: Slice<int>) {
   match items {
     [] => print("empty"),
-    [first, ..rest] => print("head", first),
+    [first, .. as rest] => print("head", first),
+  }
+}
+"#;
+    assert_parse_snapshot!(input);
+}
+
+#[test]
+fn slice_pattern_rest_capture_inside_as_binding() {
+    let input = r#"
+fn test(items: Slice<int>) {
+  match items {
+    [first, .. as rest] as whole => print(first, rest, whole),
+    _ => print("other"),
   }
 }
 "#;
@@ -3014,7 +3027,7 @@ fn slice_pattern_suffix() {
     let input = r#"
 fn test(items: Slice<int>) {
   match items {
-    [..init, last] => print("last is", last),
+    [.. as init, last] => print("last is", last),
     [] => print("empty"),
   }
 }

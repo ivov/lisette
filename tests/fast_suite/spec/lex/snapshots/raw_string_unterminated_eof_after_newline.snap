@@ -36,6 +36,7 @@ LexResult {
                 "Add a closing double quote",
             ),
             code: "lex.unterminated_raw_string",
+            replacement: None,
         },
     ],
     blank_lines: [],

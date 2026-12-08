@@ -49,7 +49,7 @@ const OPERATIONS: &[&str] = &[
     "if let Some(v) = x { let _ = v }",
     "let Some(v) = x else { return }\n  let _ = v",
     "let (a, b) = x\n  let _ = a\n  let _ = b",
-    "match x { [a, ..rest] => { let _ = a; let _ = rest }, _ => {} }",
+    "match x { [a, .. as rest] => { let _ = a; let _ = rest }, _ => {} }",
     "match x { Some(1) | None => {}, _ => {} }",
     "match x { Some(v) if v > 0 => {}, _ => {} }",
     "match x { Some(_) as s => { let _ = s }, _ => {} }",
@@ -287,7 +287,7 @@ fn slice_patterns_on_a_poisoned_value_still_report_unknown_names() {
 fn main() {
   match missing_value {
     [Missing(_)] => (),
-    [a, ..rest] => {
+    [a, .. as rest] => {
       let _ = a
       let _ = rest
     },

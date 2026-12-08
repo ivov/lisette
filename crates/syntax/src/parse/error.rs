@@ -6,6 +6,7 @@ pub struct ParseError {
     pub labels: Vec<(Span, String)>,
     pub help: Option<String>,
     pub code: String,
+    pub replacement: Option<(Span, String)>,
 }
 
 impl ParseError {
@@ -15,6 +16,7 @@ impl ParseError {
             labels: vec![(span, label.into())],
             help: None,
             code: String::new(),
+            replacement: None,
         }
     }
 

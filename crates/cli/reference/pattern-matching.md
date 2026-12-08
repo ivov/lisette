@@ -193,19 +193,19 @@ fn summarize(items: Slice<int>) -> string {
     [] => "empty",
     [n] => f"single: {n}",
     [first, second] => f"pair: {first}, {second}",
-    // !callout-center[/\.\.rest/] `Slice<int>`
-    [first, ..rest] => f"first is {first}, {rest.length()} more",
+    // !callout-center[/\.\. as others/] `Slice<int>`
+    [first, .. as others] => f"first is {first}, {others.length()} more",
   }
 }
 ```
 
-The rest pattern `..rest` captures the remaining elements. On a slice it gives a `Slice`, and on an array an `Array`. The rest pattern must come last:
+The rest pattern `..` matches the remaining elements, and `as others` binds them to a name of your choice. On a slice the name holds a `Slice`, and on an array an `Array`. The rest pattern must come last:
 
 ```lisette
 fn last(items: Slice<int>) -> int {
   match items {
-    // !callout-error[/last/] error: elements after rest pattern are not supported
-    [..rest, last] => last,
+    // !callout-error[/last/] error: element after the rest pattern
+    [.. as others, last] => last,
     _ => 0,
   }
 }
@@ -332,11 +332,11 @@ A slice pattern that constrains the length can fail, because a slice has no fixe
 
 ```lisette
 fn run(args: Slice<string>) {
-  let [_, command, ..] = args else {
+  let [_, command, .. as options] = args else {
     fmt.Println("usage: tool <command>")
     return
   }
-  fmt.Println(f"running {command}")
+  fmt.Println(f"running {command} with {options.length()} options")
 }
 ```
 

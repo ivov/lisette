@@ -124,7 +124,7 @@ impl<'a> Formatter<'a> {
                         ..
                     } => {
                         self.push_pattern_entry(&mut entries, rest_span.byte_offset, |_| {
-                            Document::str("..").append(Document::string(name.to_string()))
+                            Document::string(format!(".. as {name}"))
                         });
                     }
                 }

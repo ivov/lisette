@@ -69,6 +69,7 @@ LexResult {
                 "Extract the expression into a `let` binding and interpolate the variable",
             ),
             code: "lex.format_string_multiline_interpolation",
+            replacement: None,
         },
     ],
     blank_lines: [],

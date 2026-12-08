@@ -930,10 +930,7 @@ module.exports = grammar({
       ),
     ),
 
-    remaining_field_pattern: $ => seq(
-      '..',
-      optional($.identifier),
-    ),
+    remaining_field_pattern: _ => '..',
 
     or_pattern: $ => prec.left(-2, seq(
       $._pattern,

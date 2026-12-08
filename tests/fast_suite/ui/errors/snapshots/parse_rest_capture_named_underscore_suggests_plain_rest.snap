@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Named rest pattern
+   ╭─[test.lis:4:13]
+ 3 │   match xs {
+ 4 │     [first, .._] => first,
+   ·             ─┬─
+   ·              ╰── `..` cannot have a name
+ 5 │     _ => 0,
+   ╰────
+  help: `..` ignores the remaining elements. Remove `_` · code: [parse.named_rest_pattern]

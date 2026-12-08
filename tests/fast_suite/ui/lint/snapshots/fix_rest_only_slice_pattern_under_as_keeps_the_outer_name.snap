@@ -1,0 +1,22 @@
+---
+source: tests/fast_suite/ui/lint/fixes.rs
+---
+fn count(xs: Slice<int>) -> int {
+  match xs {
+    [..] as whole => whole.length(),
+  }
+}
+
+fn main() {
+  let _ = count([1, 2])
+}
+=== fixed ===
+fn count(xs: Slice<int>) -> int {
+  match xs {
+    whole => whole.length(),
+  }
+}
+
+fn main() {
+  let _ = count([1, 2])
+}

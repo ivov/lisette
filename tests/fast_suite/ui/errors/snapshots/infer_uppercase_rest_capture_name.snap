@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Invalid binding name
+   ╭─[test.lis:4:15]
+ 3 │   match xs {
+ 4 │     [h, .. as Tail] => h + Tail.length(),
+   ·               ──┬─
+   ·                 ╰── binding names must start with a lowercase letter
+ 5 │     _ => 0,
+   ╰────
+  help: Use a lowercase name instead of `Tail` · code: [infer.uppercase_binding]

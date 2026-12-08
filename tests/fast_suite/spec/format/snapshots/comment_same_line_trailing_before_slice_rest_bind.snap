@@ -4,7 +4,7 @@ description: |-
   fn test() {
     match items {
       [first, // trailing
-      ..rest] => first,
+      .. as rest] => first,
       [] => 0,
     }
   }
@@ -13,7 +13,7 @@ fn test() {
   match items {
     [
       first, // trailing
-      ..rest,
+      .. as rest,
     ] => first,
     [] => 0,
   }

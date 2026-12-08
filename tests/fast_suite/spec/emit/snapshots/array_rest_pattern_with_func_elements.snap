@@ -3,7 +3,7 @@ source: tests/fast_suite/spec/emit/arrays.rs
 description: |
   
   fn f(arr: Array<fn(int) -> (), 3>) -> Array<fn(int) -> (), 2> {
-    let [_first, ..rest] = arr
+    let [_first, .. as rest] = arr
     rest
   }
 ---

@@ -1737,7 +1737,7 @@ fn match_slice_pattern_with_rest() {
     let test = |items: Slice<int>| -> int {
       match items {
         [] => 0,
-        [first, ..rest] => first,
+        [first, .. as rest] => first,
       }
     };
     test([1, 2, 3])
@@ -1754,7 +1754,7 @@ fn match_slice_pattern_rest_binding_type() {
     let test = |items: Slice<int>| -> Slice<int> {
       match items {
         [] => items,
-        [first, ..rest] => rest,
+        [first, .. as rest] => rest,
       }
     };
     test([1, 2, 3])

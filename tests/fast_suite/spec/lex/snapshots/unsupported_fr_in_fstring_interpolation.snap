@@ -52,6 +52,7 @@ LexResult {
                 "Use a regular f-string with escaped backslashes for now. When supported, the spelling will be `rf\"...\"`",
             ),
             code: "lex.unsupported_raw_format_string",
+            replacement: None,
         },
     ],
     blank_lines: [],

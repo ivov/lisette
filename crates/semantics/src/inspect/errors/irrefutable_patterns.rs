@@ -46,7 +46,7 @@ fn check_select_arm(arm: &SelectArm, sink: &LocalSink) {
 fn check_as_bindings(pattern: &Pattern, sink: &LocalSink) {
     match pattern {
         Pattern::AsBinding { span, .. } => {
-            sink.push(infer::as_binding_in_irrefutable_context(*span));
+            sink.push(infer::as_binding_outside_match(*span));
         }
         Pattern::Tuple { elements, .. } => {
             for elem in elements {

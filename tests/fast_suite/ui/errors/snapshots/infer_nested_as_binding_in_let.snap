@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/errors/mod.rs
    ·                  ╰── `as` is disallowed here
  6 │   p.x + z
    ╰────
-  help: Use `as` only in `match`, `if let`, and `while let` · code: [infer.as_binding_in_irrefutable_context]
+  help: `as` can name the whole value only in `match`, `if let`, and `while let`. Bind the value with a separate `let` instead · code: [infer.as_binding_outside_match]

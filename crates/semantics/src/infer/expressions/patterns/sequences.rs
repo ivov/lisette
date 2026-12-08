@@ -117,6 +117,9 @@ impl InferCtx<'_> {
         let RestPattern::Bind { name, span, .. } = rest else {
             return rest;
         };
+        if name.starts_with(char::is_uppercase) {
+            self.sink.push(infer::uppercase_binding(span, &name));
+        }
         let rest_ty = if let TypeKind::Error(reported) =
             element_ty.shallow_resolve_in(&self.env).into_kind()
         {
