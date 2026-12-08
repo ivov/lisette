@@ -1,0 +1,43 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  import "go:errors"
+  import "go:fmt"
+  
+  interface Counter { fn count() -> int }
+  
+  struct Fixed {}
+  
+  impl Fixed {
+    fn count(self) -> int { 7 }
+  }
+  
+  fn main() {
+    let c: Counter = Fixed {}
+    let e = errors.New("boom")
+    fmt.Println(Counter.count(c), error.Error(e))
+  }
+---
+package main
+
+import (
+	"errors"
+	"fmt"
+)
+
+type Counter interface {
+	count() int
+}
+
+type Fixed struct{}
+
+func (f Fixed) count() int {
+	return 7
+}
+
+func main() {
+	var c Counter = Fixed{}
+	e := errors.New("boom")
+	fmt.Println(c.count(), e.Error())
+}

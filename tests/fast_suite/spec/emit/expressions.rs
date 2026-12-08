@@ -3642,6 +3642,29 @@ fn main() {
 }
 
 #[test]
+fn interface_method_called_through_interface_type() {
+    let input = r#"
+import "go:errors"
+import "go:fmt"
+
+interface Counter { fn count() -> int }
+
+struct Fixed {}
+
+impl Fixed {
+  fn count(self) -> int { 7 }
+}
+
+fn main() {
+  let c: Counter = Fixed {}
+  let e = errors.New("boom")
+  fmt.Println(Counter.count(c), error.Error(e))
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn static_method_with_name_of_field_as_value() {
     let input = r#"
 struct Box { size: int }
