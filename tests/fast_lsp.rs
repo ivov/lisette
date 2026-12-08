@@ -320,6 +320,24 @@ fn hover_on_varargs_param_in_body_shows_a_slice() {
 }
 
 #[test]
+fn hover_on_rest_capture_shows_the_rest_type() {
+    let mut client = TestClient::new();
+    client.initialize();
+    let (source, line, character) =
+        cursor("fn f(xs: Array<int, 3>) -> int {\n  let [_, .. as ~rest] = xs\n  rest[0]\n}");
+    client.open(TEST_URI, &source);
+
+    let hover = client.hover(TEST_URI, line, character).expect("hover");
+    let content = hover_content(&hover);
+    assert!(
+        content.contains("Array<int, 2>"),
+        "expected the rest capture to hover as `Array<int, 2>`, got: {content}"
+    );
+
+    client.shutdown();
+}
+
+#[test]
 fn hover_on_explicit_type_arg_call_shows_substituted_signature() {
     let mut client = TestClient::new();
     client.initialize();
@@ -755,6 +773,41 @@ fn code_action_offers_quick_fix() {
 }
 
 #[test]
+fn code_action_offers_fix_for_rest_capture_without_as() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(
+        TEST_URI,
+        "fn f(xs: Slice<int>) -> int {\n  match xs {\n    [_, ..rest] => rest.length(),\n    _ => 0,\n  }\n}",
+    );
+
+    let actions = client
+        .code_action(TEST_URI, (2, 9), (2, 9))
+        .expect("expected code actions");
+
+    let CodeActionOrCommand::CodeAction(action) = &actions[0] else {
+        panic!("expected a CodeAction");
+    };
+    assert_eq!(action.kind, Some(CodeActionKind::QUICKFIX));
+
+    let edits = action
+        .edit
+        .as_ref()
+        .unwrap()
+        .changes
+        .as_ref()
+        .unwrap()
+        .get(&Url::parse(TEST_URI).unwrap())
+        .unwrap();
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0].range.start, Position::new(2, 8));
+    assert_eq!(edits[0].range.end, Position::new(2, 14));
+    assert_eq!(edits[0].new_text, ".. as rest");
+
+    client.shutdown();
+}
+
+#[test]
 fn code_action_absent_away_from_diagnostic() {
     let mut client = TestClient::new();
     client.initialize();
@@ -851,7 +904,7 @@ fn f(o: int, s: Slice<int>) -> int {
     _ => 0,
   }
   match s {
-    [1, ..xs] | [2, ..xs] => xs.length(),
+    [1, .. as xs] | [2, .. as xs] => xs.length(),
     _ => 0,
   }
 }",
@@ -860,8 +913,8 @@ fn f(o: int, s: Slice<int>) -> int {
     let alias = edited_columns(client.rename(TEST_URI, 2, 18, "y"));
     assert_eq!(alias, vec![(2, 9), (2, 18), (2, 23)]);
 
-    let rest = edited_columns(client.rename(TEST_URI, 6, 22, "ys"));
-    assert_eq!(rest, vec![(6, 10), (6, 22), (6, 29)]);
+    let rest = edited_columns(client.rename(TEST_URI, 6, 30, "ys"));
+    assert_eq!(rest, vec![(6, 14), (6, 30), (6, 37)]);
 
     client.shutdown();
 }
@@ -4102,7 +4155,7 @@ fn stress_slice_pattern() {
         "\
 fn first(xs: [int]) -> int {
   match xs {
-    [x, ..rest] => x,
+    [x, .. as rest] => x,
     [] => 0,
   }
 }"
@@ -5593,7 +5646,7 @@ fn describe(xs: Slice<int>) -> string {
     [] => \"empty\",
     [x] => \"one\",
     [x, y] => \"two\",
-    [first, ..rest] => \"many\",
+    [first, .. as rest] => \"many\",
   }
 }"
     ));
@@ -11314,7 +11367,7 @@ fn goto_definition_match_slice_pattern_binding() {
     client
         .open(
             TEST_URI,
-            "fn main() {\n  let items = [1, 2, 3]\n  match items {\n    [first, ..rest] => first,\n    _ => 0,\n  }\n}",
+            "fn main() {\n  let items = [1, 2, 3]\n  match items {\n    [first, .. as rest] => first,\n    _ => 0,\n  }\n}",
         )
         ;
 
@@ -11334,7 +11387,7 @@ fn goto_definition_if_let_slice_pattern_binding() {
     client
         .open(
             TEST_URI,
-            "fn main() {\n  let items = [1, 2, 3]\n  if let [head, ..tail] = items {\n    head\n  } else {\n    0\n  }\n}",
+            "fn main() {\n  let items = [1, 2, 3]\n  if let [head, .. as tail] = items {\n    head\n  } else {\n    0\n  }\n}",
         )
         ;
 
@@ -12408,8 +12461,7 @@ fn inlay_hint_parameter_position_for_index_arg() {
 fn inlay_hint_match_slice_prefix_and_rest() {
     let mut client = TestClient::new();
     client.initialize();
-    let source =
-        "fn head(items: Slice<int>) -> int { match items { [] => 0, [first, ..rest] => first } }";
+    let source = "fn head(items: Slice<int>) -> int { match items { [] => 0, [first, .. as rest] => first } }";
     client.open(TEST_URI, source);
     let hints = client
         .inlay_hint(TEST_URI, (0, 0), doc_end(source))
@@ -12419,7 +12471,7 @@ fn inlay_hint_match_slice_prefix_and_rest() {
         inlay_hint_triples(&hints),
         vec![
             (0, 65, ": int".to_string()),
-            (0, 73, ": Slice<int>".to_string())
+            (0, 77, ": Slice<int>".to_string())
         ]
     );
     client.shutdown();
@@ -12430,7 +12482,7 @@ fn inlay_hint_nested_array_rest_binds_sub_array() {
     let mut client = TestClient::new();
     client.initialize();
     let source =
-        "fn f(m: Array<Array<int, 3>, 1>) -> int { match m { [[first, ..rest]] => first[0] } }";
+        "fn f(m: Array<Array<int, 3>, 1>) -> int { match m { [[first, .. as rest]] => first[0] } }";
     client.open(TEST_URI, source);
     let hints = client
         .inlay_hint(TEST_URI, (0, 0), doc_end(source))

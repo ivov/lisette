@@ -4,7 +4,7 @@ description: |
   
   fn test(nums: Slice<int>) -> int {
     match nums {
-      [first, ..rest] => first,
+      [first, .. as rest] => first,
       _ => 0,
     }
   }

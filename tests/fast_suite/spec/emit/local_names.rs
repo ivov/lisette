@@ -24,7 +24,7 @@ fn main() {
     item_total += item_index * item_value
   }
   match item_list {
-    [first_item, ..rest_items] => fmt.Println(first_item, rest_items),
+    [first_item, .. as rest_items] => fmt.Println(first_item, rest_items),
     [] => fmt.Println("none"),
   }
   let mut stack_items = [5]

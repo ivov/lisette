@@ -238,7 +238,7 @@ fn run_pattern_checks(pattern: &Pattern, state: &mut FileVisitState<'_>, site: P
     apply_pattern_checks!(
         pattern,
         state,
-        (checks::rest_only_pattern::check, &[Slice, Or],),
+        (checks::rest_only_pattern::check, &[Slice, AsBinding],),
         (checks::unnecessary_raw_string::check_pattern, &[Literal],),
         (checks::invisible_in_string::check_pattern, &[Literal]),
     );

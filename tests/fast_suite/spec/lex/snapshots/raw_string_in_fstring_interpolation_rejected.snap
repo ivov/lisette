@@ -52,6 +52,7 @@ LexResult {
                 "Extract the raw string into a `let` binding above the f-string",
             ),
             code: "lex.raw_string_in_interpolation",
+            replacement: None,
         },
     ],
     blank_lines: [],

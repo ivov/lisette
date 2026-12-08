@@ -174,7 +174,7 @@ fn slice_pattern_rest_or_pattern() {
 enum E { A(Slice<int>), B(Slice<int>) }
 
 fn test(e: E) -> int {
-  let E.A([first, ..rest]) | E.B([first, ..rest]) = e else { return 0; };
+  let E.A([first, .. as rest]) | E.B([first, .. as rest]) = e else { return 0; };
   first
 }
 "#;
@@ -186,7 +186,7 @@ fn slice_pattern_unused_rest() {
     let input = r#"
 fn test(nums: Slice<int>) -> int {
   match nums {
-    [first, ..rest] => first,
+    [first, .. as rest] => first,
     _ => 0,
   }
 }
@@ -915,7 +915,7 @@ import "go:fmt"
 fn main() {
   let rest = [99]
   fmt.Println(rest[0])
-  let [x, ..rest] | [x, ..rest] = [1, 2] else {
+  let [x, .. as rest] | [x, .. as rest] = [1, 2] else {
     return
   }
   fmt.Println(x, rest[0])
@@ -2137,7 +2137,7 @@ import "go:os"
 fn main() {
   let attr = os.ProcAttr { Dir: "", Env: [], Files: [None, Some(os.Stdout)], Sys: None }
   match attr {
-    os.ProcAttr { Files: [_, ..rest], .. } => {
+    os.ProcAttr { Files: [_, .. as rest], .. } => {
       let n = rest.length()
       match rest.get(0) {
         Some(Some(f)) => fmt.Println(n, f.Name()),

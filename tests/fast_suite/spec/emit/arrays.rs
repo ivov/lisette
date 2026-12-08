@@ -27,7 +27,7 @@ fn f(arr: Array<int, 3>) -> int {
 fn array_rest_pattern_binds_sub_array() {
     let input = r#"
 fn f(arr: Array<int, 3>) -> Array<int, 2> {
-  let [_first, ..rest] = arr
+  let [_first, .. as rest] = arr
   rest
 }
 "#;
@@ -38,7 +38,7 @@ fn f(arr: Array<int, 3>) -> Array<int, 2> {
 fn array_let_else_rest_declares_sub_array() {
     let input = r#"
 fn f(arr: Array<int, 3>) -> Array<int, 2> {
-  let [0, ..rest] = arr else { return [9, 9] }
+  let [0, .. as rest] = arr else { return [9, 9] }
   rest
 }
 "#;
@@ -577,7 +577,7 @@ fn build() -> Holder {
 fn array_rest_pattern_with_func_elements() {
     let input = r#"
 fn f(arr: Array<fn(int) -> (), 3>) -> Array<fn(int) -> (), 2> {
-  let [_first, ..rest] = arr
+  let [_first, .. as rest] = arr
   rest
 }
 "#;

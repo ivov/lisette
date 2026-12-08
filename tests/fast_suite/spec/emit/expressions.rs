@@ -1974,7 +1974,7 @@ fn slice_pattern_match_with_rest() {
 fn test() -> int {
   let arr = [1, 2, 3, 4, 5];
   match arr {
-    [first, ..rest] => first + rest[0],
+    [first, .. as rest] => first + rest[0],
     [] => 0,
   }
 }

@@ -5,7 +5,7 @@ description: |
   fn test(items: Slice<int>) {
     match items {
       [] => print("empty"),
-      [first, ..rest] => print("head", first),
+      [first, .. as rest] => print("head", first),
     }
   }
 ---
@@ -158,7 +158,7 @@ description: |
                                         name: "rest",
                                         span: Span {
                                             file_id: 0,
-                                            byte_offset: 86,
+                                            byte_offset: 90,
                                             byte_length: 4,
                                         },
                                         binding: None,
@@ -167,7 +167,7 @@ description: |
                                     span: Span {
                                         file_id: 0,
                                         byte_offset: 76,
-                                        byte_length: 15,
+                                        byte_length: 19,
                                     },
                                 },
                                 expression: Call {
@@ -178,12 +178,12 @@ description: |
                                         },
                                         span: Span {
                                             file_id: 0,
-                                            byte_offset: 95,
+                                            byte_offset: 99,
                                             byte_length: 5,
                                         },
                                         name_span: Span {
                                             file_id: 0,
-                                            byte_offset: 95,
+                                            byte_offset: 99,
                                             byte_length: 5,
                                         },
                                         resolution: Unresolved,
@@ -199,7 +199,7 @@ description: |
                                             },
                                             span: Span {
                                                 file_id: 0,
-                                                byte_offset: 101,
+                                                byte_offset: 105,
                                                 byte_length: 6,
                                             },
                                         },
@@ -210,12 +210,12 @@ description: |
                                             },
                                             span: Span {
                                                 file_id: 0,
-                                                byte_offset: 109,
+                                                byte_offset: 113,
                                                 byte_length: 5,
                                             },
                                             name_span: Span {
                                                 file_id: 0,
-                                                byte_offset: 109,
+                                                byte_offset: 113,
                                                 byte_length: 5,
                                             },
                                             resolution: Unresolved,
@@ -228,7 +228,7 @@ description: |
                                     },
                                     span: Span {
                                         file_id: 0,
-                                        byte_offset: 95,
+                                        byte_offset: 99,
                                         byte_length: 20,
                                     },
                                 },
@@ -240,7 +240,7 @@ description: |
                         span: Span {
                             file_id: 0,
                             byte_offset: 32,
-                            byte_length: 88,
+                            byte_length: 92,
                         },
                     },
                 ],
@@ -250,7 +250,7 @@ description: |
                 span: Span {
                     file_id: 0,
                     byte_offset: 28,
-                    byte_length: 94,
+                    byte_length: 98,
                 },
             },
         ),
@@ -260,7 +260,7 @@ description: |
         span: Span {
             file_id: 0,
             byte_offset: 1,
-            byte_length: 121,
+            byte_length: 125,
         },
     },
 ]

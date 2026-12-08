@@ -1023,7 +1023,7 @@ fn match_pattern_slice_fixed() {
 
 #[test]
 fn match_pattern_slice_rest() {
-    assert_format_snapshot!("fn test() { match items { [first, ..rest] => first, [] => 0 } }");
+    assert_format_snapshot!("fn test() { match items { [first, .. as rest] => first, [] => 0 } }");
 }
 
 #[test]
@@ -2049,7 +2049,7 @@ fn comment_same_line_trailing_on_enum_variant_pattern_element() {
 #[test]
 fn comment_same_line_trailing_before_slice_rest_bind() {
     assert_format_snapshot!(
-        "fn test() {\n  match items {\n    [first, // trailing\n    ..rest] => first,\n    [] => 0,\n  }\n}"
+        "fn test() {\n  match items {\n    [first, // trailing\n    .. as rest] => first,\n    [] => 0,\n  }\n}"
     );
 }
 

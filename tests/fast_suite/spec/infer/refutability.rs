@@ -427,3 +427,47 @@ fn generic_struct_pattern_on_interface_needs_fixed_type_arguments() {
     );
     infer(&input).assert_infer_code("interface_pattern_type_not_fixed");
 }
+
+#[test]
+fn rest_capture_with_as_is_allowed_in_let_else() {
+    let input = r#"
+fn test(args: Slice<string>) -> int {
+  let [_, .. as options] = args else { return 0 };
+  options.length()
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn rest_capture_with_as_is_allowed_in_for() {
+    let input = r#"
+fn test(rows: Slice<Array<int, 3>>) -> int {
+  let mut sum = 0;
+  for [_, .. as rest] in rows { sum += rest[0] }
+  sum
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn rest_capture_with_as_is_allowed_in_parameter() {
+    let input = r#"
+fn test([first, .. as rest]: Array<int, 3>) -> int {
+  first + rest[1]
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn as_binding_in_let_else_is_rejected() {
+    let input = r#"
+fn test(opt: Option<int>) -> int {
+  let Some(n) as whole = opt else { return 0 };
+  n
+}
+"#;
+    infer(input).assert_infer_code("as_binding_outside_match");
+}

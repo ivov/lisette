@@ -8,7 +8,7 @@ description: |
   fn main() {
     let attr = os.ProcAttr { Dir: "", Env: [], Files: [None, Some(os.Stdout)], Sys: None }
     match attr {
-      os.ProcAttr { Files: [_, ..rest], .. } => {
+      os.ProcAttr { Files: [_, .. as rest], .. } => {
         let n = rest.length()
         match rest.get(0) {
           Some(Some(f)) => fmt.Println(n, f.Name()),

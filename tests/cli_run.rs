@@ -5905,3 +5905,140 @@ fn main() {
     assert!(stderr.contains("Type mismatch"), "{stderr}");
     assert!(stderr.contains("1 error · 1 file"), "{stderr}");
 }
+
+#[test]
+fn check_fix_rewrites_every_rest_capture_without_as() {
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let project = cache_project(
+        scratch.path(),
+        "restfix",
+        &[(
+            "src/main.lis",
+            r#"fn count(xs: Slice<int>) -> int {
+  match xs {
+    [_, ..rest] => 1 + rest.length(),
+    [] => 0,
+  }
+}
+
+fn total([first, ..others]: Array<int, 3>) -> int {
+  first + others[0] + others[1]
+}
+
+fn main() {
+  let numbers: Array<int, 3> = [1, 2, 3]
+  let [_, ..tail] = numbers
+  let _ = tail
+  let _ = count([1, 2])
+  let _ = total([1, 2, 3])
+}
+"#,
+        )],
+    );
+
+    let check = lis(&project, "check");
+    let stderr = String::from_utf8_lossy(&check.stderr);
+    assert_eq!(check.status.code(), Some(1), "{stderr}");
+    assert_eq!(
+        stderr.matches("Rest pattern capture without `as`").count(),
+        3,
+        "{stderr}"
+    );
+
+    let fixed = lis_check_fix(&project);
+    let stderr = String::from_utf8_lossy(&fixed.stderr);
+    assert!(fixed.status.success(), "{stderr}");
+    assert!(stderr.contains("Applied 3 fixes in 1 file"), "{stderr}");
+    assert_eq!(
+        fs::read_to_string(project.join("src/main.lis")).unwrap(),
+        r#"fn count(xs: Slice<int>) -> int {
+  match xs {
+    [_, .. as rest] => 1 + rest.length(),
+    [] => 0,
+  }
+}
+
+fn total([first, .. as others]: Array<int, 3>) -> int {
+  first + others[0] + others[1]
+}
+
+fn main() {
+  let numbers: Array<int, 3> = [1, 2, 3]
+  let [_, .. as tail] = numbers
+  let _ = tail
+  let _ = count([1, 2])
+  let _ = total([1, 2, 3])
+}
+"#
+    );
+}
+
+#[test]
+fn check_fix_removes_names_after_rest_in_struct_and_variant_patterns() {
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let source = |struct_rest: &str, variant_rest: &str| {
+        format!(
+            r#"struct Point {{ x: int, y: int }}
+
+enum Shape {{ Rect(int, int) }}
+
+fn f(p: Point, s: Shape) -> int {{
+  let Point {{ x, {struct_rest} }} = p
+  match s {{
+    Shape.Rect(w, {variant_rest}) => x + w,
+  }}
+}}
+
+fn main() {{
+  let _ = f(Point {{ x: 1, y: 2 }}, Shape.Rect(3, 4))
+}}
+"#
+        )
+    };
+    let project = cache_project(
+        scratch.path(),
+        "namedrest",
+        &[("src/main.lis", &source("..rest", ".. as r"))],
+    );
+
+    let fixed = lis_check_fix(&project);
+    let stderr = String::from_utf8_lossy(&fixed.stderr);
+    assert!(fixed.status.success(), "{stderr}");
+    assert!(stderr.contains("Applied 2 fixes in 1 file"), "{stderr}");
+    assert_eq!(
+        fs::read_to_string(project.join("src/main.lis")).unwrap(),
+        source("..", "..")
+    );
+}
+
+#[test]
+fn check_fix_rewrites_rest_captures_past_the_parse_error_limit() {
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let functions = |rest: &str| {
+        (0..60)
+            .map(|index| format!("fn f{index}([_, {rest}]: Array<int, 2>) -> int {{ r[0] }}\n"))
+            .collect::<String>()
+    };
+    let project = cache_project(
+        scratch.path(),
+        "restfixmany",
+        &[("src/main.lis", &(functions("..r") + "\nfn main() {}\n"))],
+    );
+
+    let check = lis(&project, "check");
+    let stderr = String::from_utf8_lossy(&check.stderr);
+    assert_eq!(
+        stderr.matches("Rest pattern capture without `as`").count(),
+        60,
+        "{stderr}"
+    );
+    assert!(stderr.contains("60 errors · 1 file"), "{stderr}");
+
+    let fixed = lis_check_fix(&project);
+    let stderr = String::from_utf8_lossy(&fixed.stderr);
+    assert!(stderr.contains("Applied 60 fixes in 1 file"), "{stderr}");
+    assert_eq!(
+        fs::read_to_string(project.join("src/main.lis")).unwrap(),
+        functions(".. as r") + "\nfn main() {}\n",
+    );
+}

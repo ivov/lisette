@@ -79,7 +79,7 @@ match p { Point { x, y } => x + y }
 Slice pattern
 ================================================================================
 
-match items { [] => 0, [first, ..rest] => first }
+match items { [] => 0, [first, .. as rest] => first }
 
 --------------------------------------------------------------------------------
 
@@ -96,8 +96,9 @@ match items { [] => 0, [first, ..rest] => first }
           pattern: (match_pattern
             (slice_pattern
               (identifier)
-              (remaining_field_pattern
-                (identifier))))
+              (as_binding_pattern
+                pattern: (remaining_field_pattern)
+                name: (identifier))))
           value: (identifier))))))
 
 ================================================================================

@@ -34,6 +34,7 @@ LexResult {
                 "Valid escapes are `\\a`, `\\b`, `\\f`, `\\n`, `\\r`, `\\t`, `\\v`, `\\\\`, `\\\"`, `\\xHH` (hex), `\\ooo` (octal), and `\\u{HEX}` or `\\UHHHHHHHH` (unicode)",
             ),
             code: "lex.invalid_escape_sequence",
+            replacement: None,
         },
     ],
     blank_lines: [],

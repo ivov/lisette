@@ -457,7 +457,7 @@ fn slice_rest_discard() {
 fn slice_rest_bind() {
   let arr = [1, 2, 3, 4, 5]
   let result = match arr {
-    [first, ..rest] => first + rest[0],
+    [first, .. as rest] => first + rest[0],
     _ => 0,
   }
   assert result == 3

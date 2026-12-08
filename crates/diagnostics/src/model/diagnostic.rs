@@ -97,6 +97,10 @@ impl From<ParseError> for LisetteDiagnostic {
             diagnostic = diagnostic.code(err.code);
         }
 
+        if let Some((span, content)) = err.replacement {
+            diagnostic = diagnostic.fix(crate::Fix::replace_with(span, content));
+        }
+
         diagnostic
     }
 }

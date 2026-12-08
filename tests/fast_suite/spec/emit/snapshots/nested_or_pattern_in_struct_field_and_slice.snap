@@ -13,7 +13,7 @@ description: |
   
   fn head(xs: Slice<int>) -> int {
     match xs {
-      [1 | 2, ..rest] => rest.length(),
+      [1 | 2, .. as rest] => rest.length(),
       _ => -1,
     }
   }

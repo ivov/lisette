@@ -106,11 +106,13 @@ pub fn literal_in_binding(span: Span) -> LisetteDiagnostic {
         .help("Use `match` or `if` to compare values")
 }
 
-pub fn as_binding_in_irrefutable_context(span: Span) -> LisetteDiagnostic {
+pub fn as_binding_outside_match(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Invalid `as` binding")
-        .infer_code("as_binding_in_irrefutable_context")
+        .infer_code("as_binding_outside_match")
         .label(&span, "`as` is disallowed here")
-        .help("Use `as` only in `match`, `if let`, and `while let`")
+        .help(
+            "`as` can name the whole value only in `match`, `if let`, and `while let`. Bind the value with a separate `let` instead",
+        )
 }
 
 pub fn redundant_as_identifier(inner: &str, alias: &str, span: Span) -> LisetteDiagnostic {

@@ -34,6 +34,7 @@ LexResult {
                 "Remove this byte. Go source cannot contain NUL",
             ),
             code: "lex.disallowed_byte_in_raw_string",
+            replacement: None,
         },
     ],
     blank_lines: [],

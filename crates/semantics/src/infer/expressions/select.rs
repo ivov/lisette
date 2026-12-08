@@ -204,8 +204,7 @@ impl InferCtx<'_> {
                 if is_some {
                     self.sink.push(infer::select_some_as_not_supported(*span));
                 } else {
-                    self.sink
-                        .push(infer::as_binding_in_irrefutable_context(*span));
+                    self.sink.push(infer::as_binding_outside_match(*span));
                 }
                 pattern.as_ref()
             }

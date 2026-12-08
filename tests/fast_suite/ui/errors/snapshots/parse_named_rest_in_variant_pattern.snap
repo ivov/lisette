@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Named rest pattern
+   ╭─[test.lis:6:21]
+ 5 │   match s {
+ 6 │     Shape.Rect(w, ..rest) => w,
+   ·                     ──┬─
+   ·                       ╰── `..` cannot have a name
+ 7 │   }
+   ╰────
+  help: A variant pattern cannot name the remaining fields. Remove `rest` · code: [parse.named_rest_pattern]

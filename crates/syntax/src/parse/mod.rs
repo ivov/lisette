@@ -69,6 +69,7 @@ impl ParseResult {
 pub struct Parser<'source> {
     stream: TokenStream<'source>,
     errors: Vec<ParseError>,
+    fixable_errors: usize,
     file_id: u32,
     source: &'source str,
     depth: u32,
@@ -149,6 +150,7 @@ impl<'source> Parser<'source> {
         Parser {
             stream,
             errors: Default::default(),
+            fixable_errors: 0,
             file_id,
             source,
             depth: 0,
@@ -839,7 +841,18 @@ impl<'source> Parser<'source> {
     }
 
     fn too_many_errors(&self) -> bool {
-        self.errors.len() >= MAX_ERRORS
+        self.errors.len() - self.fixable_errors >= MAX_ERRORS
+    }
+
+    fn push_fixable_error(
+        &mut self,
+        mut error: ParseError,
+        span: Span,
+        content: impl Into<string::String>,
+    ) {
+        error.replacement = Some((span, content.into()));
+        self.fixable_errors += 1;
+        self.errors.push(error);
     }
 
     fn position(&self) -> u32 {

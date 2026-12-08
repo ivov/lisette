@@ -500,7 +500,7 @@ fn array_match_literal_element_is_not_exhaustive() {
 
 #[test]
 fn array_rest_pattern_binds_sub_array() {
-    infer("{ let arr: Array<int, 3> = [1, 2, 3]; let [_first, ..rest] = arr; rest }")
+    infer("{ let arr: Array<int, 3> = [1, 2, 3]; let [_first, .. as rest] = arr; rest }")
         .assert_last_type(array_type(2, int_type()));
 }
 
@@ -518,7 +518,7 @@ fn array_alias_destructure_peels_to_array() {
 
 #[test]
 fn huge_array_rest_pattern_terminates() {
-    infer("fn f(arr: Array<int, 2000000000>) -> int { let [head, ..rest] = arr; head }")
+    infer("fn f(arr: Array<int, 2000000000>) -> int { let [head, .. as rest] = arr; head }")
         .assert_no_errors();
 }
 

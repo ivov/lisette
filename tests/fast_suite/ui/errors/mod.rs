@@ -477,6 +477,19 @@ fn test(p: Point) -> int {
 }
 
 #[test]
+fn infer_uppercase_rest_capture_name() {
+    let input = r#"
+fn test(xs: Slice<int>) -> int {
+  match xs {
+    [h, .. as Tail] => h + Tail.length(),
+    _ => 0,
+  }
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_redundant_as_identifier() {
     let input = r#"
 fn test(x: int) -> int {
@@ -6476,7 +6489,7 @@ fn parse_slice_pattern_suffix() {
     let input = r#"
 fn test(items: Slice<int>) {
   match items {
-    [..rest, last] => 0,
+    [.. as rest, last] => 0,
   }
 }
 "#;
@@ -8221,7 +8234,7 @@ fn main() {
 fn infer_duplicate_binding_in_slice_rest_pattern() {
     let input = r#"
 fn main() {
-  match [1, 2, 3] { [x, ..x] => {}, _ => {} }
+  match [1, 2, 3] { [x, .. as x] => {}, _ => {} }
 }
 "#;
     assert_infer_error_snapshot!(input);
@@ -8948,8 +8961,114 @@ fn parse_or_pattern_after_slice_rest() {
     let input = r#"
 fn test(xs: Slice<int>) -> int {
   match xs {
-    [..rest, 1 | 2] => 1,
+    [.. as rest, 1 | 2] => 1,
     _ => 0,
+  }
+}
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
+fn parse_rest_capture_without_as_suggests_as() {
+    let input = r#"
+fn test(xs: Slice<int>) -> int {
+  match xs {
+    [first, ..rest] => first + rest.length(),
+    _ => 0,
+  }
+}
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
+fn parse_rest_capture_named_underscore_suggests_plain_rest() {
+    let input = r#"
+fn test(xs: Slice<int>) -> int {
+  match xs {
+    [first, .._] => first,
+    _ => 0,
+  }
+}
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
+fn parse_rest_capture_with_as_and_no_name() {
+    let input = r#"
+fn test(xs: Slice<int>) -> int {
+  match xs {
+    [first, .. as] => first,
+    _ => 0,
+  }
+}
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
+fn parse_slice_rest_capture_in_or_pattern() {
+    let input = r#"
+fn test(xs: Slice<int>) -> int {
+  match xs {
+    [.. as rest | other] => 0,
+  }
+}
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
+fn parse_named_rest_in_struct_pattern() {
+    let input = r#"
+struct Point { x: int, y: int }
+
+fn test(p: Point) -> int {
+  match p {
+    Point { x, ..rest } => x,
+  }
+}
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
+fn parse_as_binding_on_rest_in_struct_pattern() {
+    let input = r#"
+struct Point { x: int, y: int }
+
+fn test(p: Point) -> int {
+  match p {
+    Point { x, .. as rest } => x,
+  }
+}
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
+fn parse_named_rest_in_let_struct_pattern() {
+    let input = r#"
+struct Point { x: int, y: int }
+
+fn test(p: Point) -> int {
+  let Point { x, ..rest } = p
+  x
+}
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
+fn parse_named_rest_in_variant_pattern() {
+    let input = r#"
+enum Shape { Rect(int, int) }
+
+fn test(s: Shape) -> int {
+  match s {
+    Shape.Rect(w, ..rest) => w,
   }
 }
 "#;
@@ -9428,7 +9547,7 @@ fn parse_struct_pattern_rest_not_last() {
     let input = r#"
 struct Point { x: int, y: int }
 fn f(p: Point) -> int {
-  match p { Point { ..rest, x } => 1 }
+  match p { Point { .., x } => 1 }
 }
 "#;
     assert_parse_error_snapshot!(input);

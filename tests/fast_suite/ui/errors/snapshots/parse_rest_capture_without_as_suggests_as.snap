@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Rest pattern capture without `as`
+   ╭─[test.lis:4:13]
+ 3 │   match xs {
+ 4 │     [first, ..rest] => first + rest.length(),
+   ·             ───┬──
+   ·                ╰── missing `as`
+ 5 │     _ => 0,
+   ╰────
+  help: Bind the rest with `.. as rest` · code: [parse.rest_capture_without_as]

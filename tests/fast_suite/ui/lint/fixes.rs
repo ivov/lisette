@@ -1,3 +1,4 @@
+use crate::_harness::lint::lint;
 use crate::{assert_fix_snapshot, assert_no_fix, assert_no_lint_warnings};
 
 #[test]
@@ -863,11 +864,89 @@ fn fix_rest_only_slice_pattern_bind() {
         r#"
 fn main() {
   let xs = [1, 2, 3]
-  let [..rest] = xs
+  let [.. as rest] = xs
   let _ = rest
 }
 "#
     );
+}
+
+#[test]
+fn fix_rest_only_slice_pattern_under_as_keeps_the_outer_name() {
+    assert_fix_snapshot!(
+        r#"
+fn count(xs: Slice<int>) -> int {
+  match xs {
+    [..] as whole => whole.length(),
+  }
+}
+
+fn main() {
+  let _ = count([1, 2])
+}
+"#
+    );
+}
+
+#[test]
+fn fix_rest_only_slice_pattern_skips_rest_capture_under_as() {
+    assert_no_fix!(
+        r#"
+fn count(xs: Slice<int>) -> int {
+  match xs {
+    [.. as rest] as whole => rest.length() + whole.length(),
+  }
+}
+
+fn main() {
+  let _ = count([1, 2])
+}
+"#
+    );
+}
+
+#[test]
+fn fix_rest_only_slice_pattern_skips_uppercase_name() {
+    let lints = lint(
+        r#"
+fn count(xs: Slice<int>) -> int {
+  match xs {
+    [.. as LIMIT] => LIMIT.length(),
+  }
+}
+
+fn main() {
+  let _ = count([1, 2])
+}
+"#,
+    );
+    let rest_only = lints
+        .iter()
+        .find(|lint| lint.code_str() == Some("lint.rest_only_pattern"))
+        .expect("rest_only_pattern lint");
+    assert!(rest_only.suggested_fix().is_none());
+}
+
+#[test]
+fn fix_rest_only_slice_pattern_under_as_skips_uppercase_name() {
+    let lints = lint(
+        r#"
+fn count(xs: Slice<int>) -> int {
+  match xs {
+    [..] as Whole => Whole.length(),
+  }
+}
+
+fn main() {
+  let _ = count([1, 2])
+}
+"#,
+    );
+    let rest_only = lints
+        .iter()
+        .find(|lint| lint.code_str() == Some("lint.rest_only_pattern"))
+        .expect("rest_only_pattern lint");
+    assert!(rest_only.suggested_fix().is_none());
 }
 
 #[test]

@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Named rest pattern
+   ╭─[test.lis:6:19]
+ 5 │   match p {
+ 6 │     Point { x, .. as rest } => x,
+   ·                   ───┬───
+   ·                      ╰── `..` cannot have an `as` binding
+ 7 │   }
+   ╰────
+  help: A struct pattern cannot name the remaining fields. Remove `as rest` · code: [parse.named_rest_pattern]

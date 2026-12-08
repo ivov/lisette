@@ -2,11 +2,11 @@
 source: tests/fast_suite/ui/lint/mod.rs
 ---
   ▲ Miscased name
-   ╭─[test.lis:4:15]
+   ╭─[test.lis:4:19]
  3 │   match xs {
- 4 │     [first, ..tailItems] => first + tailItems.length(),
-   ·               ────┬────
-   ·                   ╰── expected snake_case
+ 4 │     [first, .. as tailItems] => first + tailItems.length(),
+   ·                   ────┬────
+   ·                       ╰── expected snake_case
  5 │     [] => 0,
    ╰────
   help: Rename to `tail_items` · code: [lint.non_snake_case_variable]

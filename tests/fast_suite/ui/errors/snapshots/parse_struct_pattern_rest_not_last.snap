@@ -2,11 +2,11 @@
 source: tests/fast_suite/ui/errors/mod.rs
 ---
   ✕ Misplaced rest pattern
-   ╭─[test.lis:4:29]
+   ╭─[test.lis:4:25]
  3 │ fn f(p: Point) -> int {
- 4 │   match p { Point { ..rest, x } => 1 }
-   ·                             ┬
-   ·                             ╰── field after the rest pattern
+ 4 │   match p { Point { .., x } => 1 }
+   ·                         ┬
+   ·                         ╰── field after the rest pattern
  5 │ }
    ╰────
   help: Move `..` to the end of the struct pattern · code: [parse.misplaced_rest_pattern]

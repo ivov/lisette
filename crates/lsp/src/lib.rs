@@ -618,7 +618,7 @@ impl Backend {
 
         let mut actions: Vec<CodeActionOrCommand> = Vec::new();
 
-        for diagnostic in snapshot.analysis.lints() {
+        for diagnostic in snapshot.analysis.diagnostics().iter() {
             if diagnostic.file_id() != Some(file_id) {
                 continue;
             }
