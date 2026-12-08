@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796687036464,
+  "lastUpdate": 1796747651495,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -64580,6 +64580,90 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/ivov/lisette/commit/3b9f45a836b7dd606a19bf0e718af5cff15b2919"
         },
         "date": 1796687034447,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 176520,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57233,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 48973,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20347,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15018,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10186,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7066,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a4e0c0b0cfc6bd6b0a8dd589c88d6c595aebe6f9",
+          "message": "ci: group nightly metamorphic findings by cause (#1806)",
+          "timestamp": "2026-12-08T17:33:32+01:00",
+          "tree_id": "b5ee8db9b06721be72dd7d792ca4789511e943ee",
+          "url": "https://github.com/ivov/lisette/commit/a4e0c0b0cfc6bd6b0a8dd589c88d6c595aebe6f9"
+        },
+        "date": 1796747648454,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
