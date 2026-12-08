@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796753686132,
+  "lastUpdate": 1796760869288,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -65030,6 +65030,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "diagnostics",
             "value": 10279,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7059,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0359482ea6500ac14737dd88793e29696367e181",
+          "message": "feat!: `as` for rest pattern capture (#1811)",
+          "timestamp": "2026-12-08T21:14:04+01:00",
+          "tree_id": "2413845c91011e5f0369f288bf713b6cbdc7aeb8",
+          "url": "https://github.com/ivov/lisette/commit/0359482ea6500ac14737dd88793e29696367e181"
+        },
+        "date": 1796760866061,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 176825,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57268,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49044,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20455,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15018,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10284,
             "unit": "lines"
           },
           {
