@@ -169,16 +169,15 @@ impl Planner<'_> {
             };
 
             let access_expression = binding.path.render(subject);
-
             if binding.coercion.is_identity()
+                && self.queries().path_local_stability(&access_expression) != Stability::Observable
                 && is_inline_candidate(&binding.binding_ids, consumers)
             {
-                let composable = binding.path.render(subject);
-                let stability = self.queries().path_read_stability(&composable);
+                let stability = self.queries().path_read_stability(&access_expression);
                 self.scope.bind_inline_expression(
                     &binding.lisette_name,
                     &binding.binding_ids,
-                    InlineExpression::new(composable, stability),
+                    InlineExpression::new(access_expression, stability),
                 );
                 continue;
             }

@@ -1,7 +1,7 @@
 use super::{NativeCallContext, NativeCallForm, split_native_receiver};
 use crate::Planner;
-use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::emit_facts::clone_container;
+use crate::lookup::facts::emit_facts::{EmitFacts, IndexedForm, LiteralRange};
 use crate::lookup::facts::queries::contains_call;
 use crate::lookup::facts::queries::native_kind;
 use crate::lowering::calls::arguments::converts_for_inference;
@@ -16,8 +16,8 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::assignments::lvalues_match;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
-use crate::output::finish::function_literals::function_literal;
 use crate::output::finish::function_literals::immediate_call;
+use crate::output::finish::function_literals::returning_function_literal;
 use crate::target::ir::bodies::{ElseArm, IfPlan, LoweredBlock, LoweredStatement, Statement};
 use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::go_expression::{
@@ -739,20 +739,19 @@ impl Planner<'_> {
         range: &Expression,
         capture_boundary: CaptureBoundary,
     ) -> NativeCallResult {
-        let operands = if let Expression::Range {
+        let operands = if let Some(LiteralRange {
             start,
             end,
             inclusive,
-            ..
-        } = range
+        }) = LiteralRange::of(range)
         {
             let mut operands = self.sequence_range_literal_substring(
                 receiver_expression,
-                start.as_deref(),
-                end.as_deref(),
+                start,
+                end,
                 capture_boundary,
             );
-            if *inclusive {
+            if inclusive {
                 operands.end = operands.end.map(|end| {
                     GoExpression::binary(end, GoBinaryOperator::Addition, GoExpression::integer(1))
                 });
@@ -799,11 +798,9 @@ impl Planner<'_> {
         range: &Expression,
         capture_boundary: CaptureBoundary,
     ) -> SubstringOperands {
-        let range_kind = self
-            .facts
-            .checked(range)
-            .range_kind()
-            .expect("substring arg should resolve to a known range type");
+        let IndexedForm::StoredRange(range_kind) = self.facts.indexed_form(range) else {
+            panic!("internal error: a substring argument has no stored range type")
+        };
         let receiver_operand = self.plan_operand(receiver_expression, ExpressionContext::value());
         let range_operand = self.plan_or_capture(range, "range");
         let SequencedArray {
@@ -873,11 +870,12 @@ impl Planner<'_> {
             GoBinaryOperator::Equal,
         );
 
-        predicate_literal(
+        returning_function_literal(
             vec![
                 GoParameter::new(a, go_ty.clone()),
                 GoParameter::new(b, go_ty),
             ],
+            GoType::new("bool"),
             body,
         )
     }
@@ -896,19 +894,12 @@ impl Planner<'_> {
             GoBinaryOperator::Equal,
         );
 
-        predicate_literal(vec![GoParameter::new(candidate, go_ty)], body)
+        returning_function_literal(
+            vec![GoParameter::new(candidate, go_ty)],
+            GoType::new("bool"),
+            body,
+        )
     }
-}
-
-fn predicate_literal(parameters: Vec<GoParameter>, body: GoExpression) -> GoExpression {
-    function_literal(
-        parameters,
-        Some(GoType::new("bool")),
-        LoweredBlock {
-            statements: vec![plain_return(body)],
-        },
-        FunctionLiteralLayout::Inline,
-    )
 }
 
 fn substring_call(
@@ -1011,7 +1002,7 @@ impl PlannerQueries<'_, '_> {
         if expression.get_type().is_ref() {
             return true;
         }
-        match Place::of(expression) {
+        match Place::of(self.facts, expression) {
             Place::Name { .. } | Place::Deref { .. } | Place::ReferenceCall => true,
             Place::Field(site) => {
                 !site.reads_newtype() && self.receiver_is_addressable(site.receiver)

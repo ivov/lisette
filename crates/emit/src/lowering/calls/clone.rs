@@ -1,6 +1,6 @@
 use crate::lookup::facts::queries::is_clone_container;
 use crate::lowering::planner::queries::PlannerQueries;
-use crate::output::finish::function_literals::function_literal;
+use crate::output::finish::function_literals::{function_literal, returning_function_literal};
 use crate::target::names::go_name;
 use syntax::types::{CompoundKind, Type};
 
@@ -63,14 +63,7 @@ impl Planner<'_> {
             }
             _ => {
                 let body = self.clone_expression(element, ty);
-                Some(function_literal(
-                    parameters,
-                    Some(go_ty),
-                    LoweredBlock {
-                        statements: vec![plain_return(body)],
-                    },
-                    FunctionLiteralLayout::Inline,
-                ))
+                Some(returning_function_literal(parameters, go_ty, body))
             }
         }
     }

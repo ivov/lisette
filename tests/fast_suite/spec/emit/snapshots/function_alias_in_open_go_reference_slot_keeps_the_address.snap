@@ -1,0 +1,53 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:sync/atomic"
+  
+  type Cb = fn(int)
+  
+  fn main() {
+    let mut seen = 0
+    let mut p: atomic.Pointer<Cb> = atomic.Pointer { .. }
+    let mut f: Cb = |n| { seen = n }
+    p.Store(&f)
+    f = |n| { seen = n * 10 }
+    match p.Load() {
+      Some(r) => (r.*)(3),
+      None => panic("stored pointer is missing"),
+    }
+    if seen != 30 {
+      panic(f"got {seen}, want 30")
+    }
+  }
+---
+package main
+
+import (
+	"fmt"
+	"sync/atomic"
+)
+
+type Cb = func(int) struct{}
+
+func main() {
+	seen := 0
+	p := atomic.Pointer[Cb]{}
+	f := func(n int) struct{} {
+		seen = n
+		return struct{}{}
+	}
+	p.Store(&f)
+	f = func(n int) struct{} {
+		seen = n * 10
+		return struct{}{}
+	}
+	r := p.Load()
+	if r == nil {
+		panic("stored pointer is missing")
+	}
+	(*r)(3)
+	if seen != 30 {
+		panic(fmt.Sprintf("got %d, want 30", seen))
+	}
+}

@@ -1,5 +1,5 @@
 use crate::Planner;
-use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::emit_facts::{EmitFacts, LiteralRange};
 use crate::lookup::facts::queries::dereference_refs;
 use crate::lookup::facts::queries::go_name_for_binding;
 use crate::lookup::state::enclosing::LoopSlot;
@@ -599,13 +599,6 @@ impl Planner<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
-struct LiteralRange<'a> {
-    start: Option<&'a Expression>,
-    end: Option<&'a Expression>,
-    inclusive: bool,
-}
-
 enum ForShape<'a> {
     Range(LiteralRange<'a>),
     StoredRange(StoredRangeEnd),
@@ -663,18 +656,8 @@ fn classify_for<'a>(
     iterable: &'a Expression,
     kind: IterableKind,
 ) -> ForShape<'a> {
-    if let Expression::Range {
-        start,
-        end,
-        inclusive,
-        ..
-    } = iterable
-    {
-        return ForShape::Range(LiteralRange {
-            start: start.as_deref(),
-            end: end.as_deref(),
-            inclusive: *inclusive,
-        });
+    if let Some(range) = LiteralRange::of(iterable) {
+        return ForShape::Range(range);
     }
     if let IterableKind::Range(range) = kind
         && let Some(range_end) = StoredRangeEnd::of(range)

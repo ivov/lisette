@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Cannot assign to non-addressable expression
+   ╭─[test.lis:4:3]
+ 3 │   let mut xs = [1, 2, 3]
+ 4 │   xs[..2] = [9, 9]
+   ·   ────────┬───────
+   ·           ╰── cannot assign to sub-slice expression
+ 5 │   let _ = xs
+   ╰────
+  help: A sub-slice is a new slice value. Assign to its elements instead, for example `xs[1..][0] = v` · code: [infer.non_addressable_assignment]

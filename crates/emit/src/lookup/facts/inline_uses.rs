@@ -1,4 +1,5 @@
-use syntax::ast::{BindingId, Expression, FormatStringPart, Literal, SelectArm};
+use std::ptr;
+use syntax::ast::{BindingId, Expression, Literal, SelectArm};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum InlineDecision {
@@ -49,145 +50,100 @@ impl<'a> Walker<'a> {
         };
     }
 
-    #[expect(clippy::wildcard_enum_match_arm)]
     fn walk(&mut self, expression: &Expression, role: AccessRole) {
-        match expression {
-            Expression::Identifier { resolution, .. } => {
-                let names_local = resolution
-                    .binding_id()
-                    .is_some_and(|id| self.binding_ids.contains(&id));
-                if names_local {
-                    self.record_use(role);
-                }
+        if let Expression::Identifier { resolution, .. } = expression {
+            if resolution
+                .binding_id()
+                .is_some_and(|id| self.binding_ids.contains(&id))
+            {
+                self.record_use(role);
             }
-            Expression::Literal { literal, .. } => {
-                if let Literal::FormatString(parts) = literal {
-                    for part in parts {
-                        if let FormatStringPart::Expression(expression) = part {
-                            self.walk(expression, role);
-                        }
-                    }
-                    self.crossed_barrier = true;
-                }
-            }
-
-            Expression::Call { .. } | Expression::Propagate { .. } => {
-                for child in expression.children() {
-                    self.walk(child, role);
-                }
-                self.crossed_barrier = true;
-            }
-            Expression::Assignment { target, value, .. } => {
-                self.walk(target, AccessRole::Write);
-                self.walk(value, role);
-                self.crossed_barrier = true;
-            }
-            Expression::Reference { expression, .. } => {
-                self.walk(expression, AccessRole::Address);
-            }
-
-            Expression::Block { items, .. } => {
-                self.walk_block(items, role);
-            }
-
-            Expression::StructCall {
-                field_assignments, ..
-            } => {
-                for field_assignment in field_assignments {
-                    self.walk(&field_assignment.value, role);
-                }
-            }
-
-            Expression::Loop { body, .. } | Expression::Lambda { body, .. } => {
-                self.walk(body, AccessRole::Capture)
-            }
-            Expression::While {
-                condition, body, ..
-            } => {
-                let role = AccessRole::Capture;
-                self.walk(condition, role);
-                self.walk(body, role);
-            }
-            Expression::WhileLet {
-                scrutinee, body, ..
-            } => {
-                let role = AccessRole::Capture;
-                self.walk(scrutinee, role);
-                self.walk(body, role);
-            }
-            Expression::For { iterable, body, .. } => {
-                self.walk(iterable, role);
-                self.walk(body, AccessRole::Capture);
-            }
-
-            Expression::Function { body, .. } => {
-                if let Some(body) = body.definition() {
-                    self.walk(body, AccessRole::Capture);
-                }
-            }
-            Expression::Task { expression, .. } | Expression::Defer { expression, .. } => {
-                self.walk(expression, AccessRole::Capture);
-                self.crossed_barrier = true;
-            }
-
-            Expression::Select { arms, .. } => {
-                self.crossed_barrier = true;
-                for arm in arms {
-                    self.walk_select_arm(arm, role);
-                }
-            }
-            Expression::TryBlock { items, .. } | Expression::RecoverBlock { items, .. } => {
-                self.walk_block(items, role);
-                self.crossed_barrier = true;
-            }
-            Expression::Interface { .. } => {}
-            _ => {
-                for child in expression.children() {
-                    self.walk(child, role);
-                }
-            }
+            return;
+        }
+        let barrier = barrier(expression);
+        if barrier == Barrier::Stop {
+            return;
+        }
+        if barrier == Barrier::Before {
+            self.crossed_barrier = true;
+        }
+        expression.for_each_child(|child| {
+            self.walk(child, child_role(expression, child, role));
+        });
+        if barrier == Barrier::After {
+            self.crossed_barrier = true;
         }
     }
+}
 
-    fn walk_block(&mut self, items: &[Expression], role: AccessRole) {
-        for item in items {
-            self.walk(item, role);
+#[derive(PartialEq, Eq)]
+enum Barrier {
+    None,
+    Before,
+    After,
+    Stop,
+}
+
+#[expect(clippy::wildcard_enum_match_arm)]
+fn barrier(expression: &Expression) -> Barrier {
+    match expression {
+        Expression::Select { .. } => Barrier::Before,
+        Expression::Interface { .. } => Barrier::Stop,
+        Expression::Literal {
+            literal: Literal::FormatString(_),
+            ..
         }
+        | Expression::Call { .. }
+        | Expression::Propagate { .. }
+        | Expression::Assignment { .. }
+        | Expression::Task { .. }
+        | Expression::Defer { .. }
+        | Expression::TryBlock { .. }
+        | Expression::RecoverBlock { .. } => Barrier::After,
+        _ => Barrier::None,
     }
+}
 
-    fn walk_select_arm(&mut self, pattern: &SelectArm, role: AccessRole) {
-        match pattern {
-            SelectArm::Receive {
-                receive_expression,
-                body,
-                ..
-            } => {
-                self.walk(receive_expression, role);
-                self.walk(body, AccessRole::Capture);
-            }
-            SelectArm::Send {
-                send_expression,
-                body,
-            } => {
-                self.walk(send_expression, role);
-                self.walk(body, AccessRole::Capture);
-            }
-            SelectArm::MatchReceive {
-                receive_expression,
-                arms,
-            } => {
-                self.walk(receive_expression, role);
-                let role = AccessRole::Capture;
-                for arm in arms {
-                    if let Some(guard) = arm.guard.as_ref() {
-                        self.walk(guard, role);
-                    }
-                    self.walk(&arm.expression, role);
-                }
-            }
-            SelectArm::WildCard { body, .. } => {
-                self.walk(body, AccessRole::Capture);
-            }
+#[expect(clippy::wildcard_enum_match_arm)]
+fn child_role(parent: &Expression, child: &Expression, role: AccessRole) -> AccessRole {
+    match parent {
+        Expression::Assignment { target, .. } if ptr::eq(child, target.as_ref()) => {
+            AccessRole::Write
         }
+        Expression::Reference { .. } => AccessRole::Address,
+        Expression::Loop { .. }
+        | Expression::Lambda { .. }
+        | Expression::Function { .. }
+        | Expression::While { .. }
+        | Expression::WhileLet { .. }
+        | Expression::Task { .. }
+        | Expression::Defer { .. } => AccessRole::Capture,
+        Expression::For { iterable, .. } if !ptr::eq(child, iterable.as_ref()) => {
+            AccessRole::Capture
+        }
+        Expression::Select { arms, .. }
+            if !arms
+                .iter()
+                .filter_map(select_arm_operation)
+                .any(|operation| ptr::eq(child, operation)) =>
+        {
+            AccessRole::Capture
+        }
+        _ => role,
+    }
+}
+
+fn select_arm_operation(arm: &SelectArm) -> Option<&Expression> {
+    match arm {
+        SelectArm::Receive {
+            receive_expression, ..
+        }
+        | SelectArm::MatchReceive {
+            receive_expression, ..
+        } => Some(receive_expression),
+        SelectArm::Send {
+            send_expression, ..
+        } => Some(send_expression),
+        SelectArm::WildCard { .. } => None,
     }
 }

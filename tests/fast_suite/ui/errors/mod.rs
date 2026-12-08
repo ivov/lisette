@@ -18597,3 +18597,15 @@ fn test() {
 "#;
     assert_infer_error_snapshot!(input);
 }
+
+#[test]
+fn infer_sub_slice_assignment_target() {
+    let input = r#"
+fn main() {
+  let mut xs = [1, 2, 3]
+  xs[..2] = [9, 9]
+  let _ = xs
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}

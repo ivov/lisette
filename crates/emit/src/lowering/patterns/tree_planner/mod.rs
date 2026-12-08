@@ -4,6 +4,7 @@ mod switches;
 use crate::lookup::facts::queries::is_scalar_literal;
 use crate::target::ir::go_expression::Position;
 
+use std::iter;
 use syntax::ast::{BinaryOperator, Expression, MatchArm, UnaryOperator};
 use syntax::program::DotAccessResolution;
 use syntax::types::Type;
@@ -12,7 +13,8 @@ use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lowering::control_flow::branches::Divergence;
 use crate::lowering::patterns::decision_tree::{
-    AccessPath, ArmLeaf, ChainTail, Decision, GuardedLeaf, PatternBinding, SubjectRoot,
+    AccessPath, ArmLeaf, ChainTail, CompiledMatch, Decision, GuardedLeaf, PatternBinding,
+    SubjectRoot,
 };
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
@@ -200,7 +202,18 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
     }
 
     pub(in crate::lowering) fn lower(mut self, place: &PlacePlan) -> LoweredBlock {
-        let tree = self.planner.compile_match_arms(self.arms, &self.subject_ty);
+        let CompiledMatch {
+            tree,
+            unplaced_arms,
+        } = self.planner.compile_match_arms(self.arms, &self.subject_ty);
+        for index in unplaced_arms {
+            let arm = &self.arms[index];
+            for dropped in arm.guard.iter().chain(iter::once(&arm.expression)) {
+                self.planner
+                    .conversions
+                    .record_dropped_code(dropped.get_span());
+            }
+        }
 
         let mut statements: Vec<Statement> = Vec::new();
         match &tree {

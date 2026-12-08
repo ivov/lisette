@@ -5424,3 +5424,115 @@ fn main() {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn if_let_irrefutable_pattern_with_else_keeps_only_then_branch() {
+    let input = r#"
+fn doubled(x: int) -> int {
+  if let y = x {
+    y * 2
+  } else {
+    panic("never")
+  }
+}
+
+fn pair_sum(p: (int, int)) -> int {
+  if let (a, b) = p {
+    a + b
+  } else {
+    panic("never")
+  }
+}
+
+fn chained(x: int, c: bool) -> int {
+  if let y = x {
+    y * 2
+  } else if c {
+    panic("never")
+  } else {
+    0
+  }
+}
+
+fn main() {
+  let mut seen = 0
+  if let y = 3 {
+    seen = y
+  } else {
+    panic("never")
+  }
+  if !(doubled(3) == 6) {
+    panic("failed: doubled(3) == 6")
+  }
+  if !(pair_sum((1, 2)) == 3) {
+    panic("failed: pair_sum((1, 2)) == 3")
+  }
+  if !(chained(3, true) == 6) {
+    panic("failed: chained(3, true) == 6")
+  }
+  if !(seen == 3) {
+    panic("failed: seen == 3")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn empty_block_tail_into_unknown_result_returns_unit() {
+    let input = r#"
+fn branch(c: bool) -> Unknown {
+  if c { 1 } else {}
+}
+
+fn arm(r: Result<int, string>) -> Unknown {
+  match r {
+    Ok(v) => v,
+    Err(_) => {},
+  }
+}
+
+fn early(a: bool, b: bool) -> Unknown {
+  if a {
+    return if b { 1 } else {}
+  }
+  2
+}
+
+fn in_loop(r: Result<int, string>) -> Unknown {
+  for _ in 0..1 {
+    return match r {
+      Ok(v) => v,
+      Err(_) => {},
+    }
+  }
+  "after loop"
+}
+
+fn main() {
+  let lambda = |c: bool| -> Unknown { if c { 1 } else {} }
+  if !(assert_type<int>(branch(true)) == Some(1)) {
+    panic("failed: assert_type<int>(branch(true)) == Some(1)")
+  }
+  if !(assert_type<()>(branch(false)).is_some()) {
+    panic("failed: assert_type<()>(branch(false)).is_some()")
+  }
+  if !(assert_type<()>(arm(Err("x"))).is_some()) {
+    panic("failed: assert_type<()>(arm(Err('x'))).is_some()")
+  }
+  if !(assert_type<()>(early(true, false)).is_some()) {
+    panic("failed: assert_type<()>(early(true, false)).is_some()")
+  }
+  if !(assert_type<int>(early(false, false)) == Some(2)) {
+    panic("failed: assert_type<int>(early(false, false)) == Some(2)")
+  }
+  if !(assert_type<()>(in_loop(Err("x"))).is_some()) {
+    panic("failed: assert_type<()>(in_loop(Err('x'))).is_some()")
+  }
+  if !(assert_type<()>(lambda(false)).is_some()) {
+    panic("failed: assert_type<()>(lambda(false)).is_some()")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}

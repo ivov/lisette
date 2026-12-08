@@ -15,6 +15,11 @@ use syntax::program::{
 };
 use syntax::types::{CompoundKind, FunctionType, Symbol, Type, TypeKind};
 
+pub(crate) struct BoxLayouts {
+    pub(crate) go: ValueLayout,
+    pub(crate) storage: ValueLayout,
+}
+
 impl EmitFacts<'_> {
     pub(crate) fn lowered_tuple_slot_layouts(&self, tuple_ty: &Type) -> Vec<ValueLayout> {
         let layout = self.value_layout(tuple_ty, SlotOrigin::Lisette);
@@ -228,6 +233,13 @@ impl EmitFacts<'_> {
 
     pub(crate) fn value_layout(&self, ty: &Type, origin: SlotOrigin) -> ValueLayout {
         self.value_layout_with_hint(ty, origin, None)
+    }
+
+    pub(crate) fn box_layouts(&self, ty: &Type) -> Option<BoxLayouts> {
+        self.resolve_to_function_type(ty)?;
+        let go = self.value_layout(ty, SlotOrigin::GoAny);
+        let storage = self.value_layout(ty, SlotOrigin::Lisette);
+        (!go.same_representation(&storage)).then_some(BoxLayouts { go, storage })
     }
 
     pub(crate) fn callable_result_layout(
@@ -468,7 +480,9 @@ impl EmitFacts<'_> {
     }
 
     pub(crate) fn function_type_origin(&self, fn_ty: &Type, origin: SlotOrigin) -> SlotOrigin {
-        if origin.declared_by_go() {
+        if self.is_lisette_named_function_type(fn_ty) {
+            SlotOrigin::Lisette
+        } else if origin.declared_by_go() {
             origin
         } else if self.is_go_named_function_type(fn_ty) {
             SlotOrigin::GoParameter
@@ -565,6 +579,9 @@ impl EmitFacts<'_> {
         origin: SlotOrigin,
         declaration: Option<&Type>,
     ) -> ValueLayout {
+        if declaration.is_some_and(declaration_is_open) {
+            return self.value_layout_with_hint(ty, SlotOrigin::Lisette, None);
+        }
         if let Some(layout) = self.go_alias_layout(ty, origin, declaration) {
             return layout;
         }
@@ -576,12 +593,6 @@ impl EmitFacts<'_> {
             .as_ref()
             .and_then(Type::as_function_type)
             .map(|function| function.return_type.as_ref());
-        if resolved_declaration
-            .as_ref()
-            .is_some_and(declaration_is_open)
-        {
-            return self.value_layout_with_hint(ty, SlotOrigin::Lisette, None);
-        }
 
         let origin = self.function_type_origin(ty, origin);
         let resolved = ty.without_spelling();

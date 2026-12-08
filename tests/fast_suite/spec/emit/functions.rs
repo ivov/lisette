@@ -5954,3 +5954,71 @@ fn test() {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn function_alias_in_open_go_reference_slot_keeps_the_address() {
+    let input = r#"
+import "go:sync/atomic"
+
+type Cb = fn(int)
+
+fn main() {
+  let mut seen = 0
+  let mut p: atomic.Pointer<Cb> = atomic.Pointer { .. }
+  let mut f: Cb = |n| { seen = n }
+  p.Store(&f)
+  f = |n| { seen = n * 10 }
+  match p.Load() {
+    Some(r) => (r.*)(3),
+    None => panic("stored pointer is missing"),
+  }
+  if seen != 30 {
+    panic(f"got {seen}, want 30")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn named_function_type_boxes_as_its_own_go_type() {
+    let input = r#"
+import "go:fmt"
+import "go:strings"
+
+struct Handler(fn(int))
+
+impl Handler {
+  pub fn Fire(self, x: int) {
+    self.0(x)
+  }
+}
+
+interface Firer {
+  fn Fire(x: int)
+}
+
+fn check(ok: bool, what: string) {
+  if !ok {
+    panic(what)
+  }
+}
+
+fn main() {
+  let f = |x: int| { let _ = x }
+  let h = Handler(f)
+  let boxed: Unknown = h
+  check(assert_type<Handler>(boxed).is_some(), "boxed Handler asserts as Handler")
+  check(assert_type<Firer>(boxed).is_some(), "boxed Handler asserts as Firer")
+  check(assert_type<fn(int)>(boxed).is_none(), "boxed Handler is not a plain function")
+  let fi: Firer = h
+  fi.Fire(1)
+  let through_interface: Unknown = fi
+  check(assert_type<Handler>(through_interface).is_some(), "Firer asserts back to Handler")
+  let plain: Unknown = f
+  check(assert_type<Handler>(plain).is_none(), "plain function is not a Handler")
+  check(strings.HasSuffix(fmt.Sprintf("%T", boxed), ".Handler"), "boxed Handler keeps its Go type")
+}
+"#;
+    assert_emit_snapshot!(input);
+}

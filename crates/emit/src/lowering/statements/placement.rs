@@ -14,7 +14,7 @@ use crate::lowering::patterns::binding_declarations::pattern_binds_name;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::assignments::PlaceOrdering;
 use crate::lowering::statements::assignments::is_lvalue_chain;
-use crate::lowering::statements::blocks::{BlockTail, TailTarget};
+use crate::lowering::statements::blocks::{BlockTail, TailTarget, block_items};
 use crate::lowering::value_plans::context::{ExpressionContext, FunctionTarget};
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::lowering::value_plans::value_plan::ValuePlan;
@@ -30,7 +30,6 @@ use crate::target::ir::prelude::{ConstructorCall, ConstructorKind, Fallible};
 use crate::target::ir::values::Stability;
 use crate::target::ir::values::{CaptureBoundary, GoExpression};
 use crate::target::types::go_type::GoType;
-use std::slice;
 use syntax::ast::{Expression, IfLetAlternative};
 use syntax::program::CallOperation;
 use syntax::program::SlotOrigin;
@@ -646,22 +645,11 @@ impl<'p> Planner<'p> {
         target: &GoExpression,
         target_ty: &Type,
     ) -> Vec<Statement> {
-        let items: &[Expression] = if let Expression::Block { items, .. } = expression {
-            items
-        } else {
-            slice::from_ref(expression)
-        };
-        let Some((last, rest)) = items.split_last() else {
-            if !target_ty.is_unit() {
-                return self.lower_unit_into(expression, None, target, target_ty);
-            }
-            return Vec::new();
-        };
-
+        let (rest, last) = block_items(expression);
         self.with_assign_target(target, |this| {
             this.lower_block_items(
                 rest,
-                last,
+                &last,
                 BlockTail::Value(TailTarget::Assign { target, target_ty }),
             )
         })
@@ -770,7 +758,7 @@ impl<'p> Planner<'p> {
         let site = CallSite::of(last)?;
         let (growth, receiver) = slice_growth_method(&self.facts, site.callee)?;
 
-        let (value, mut statements) = if is_lvalue_chain(receiver) {
+        let (value, mut statements) = if is_lvalue_chain(&self.facts, receiver) {
             self.lower_slice_growth_in_place(target, site, growth, receiver)
         } else {
             let (setup, value) = self

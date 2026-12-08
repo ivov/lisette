@@ -1,0 +1,109 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:fmt"
+  import "go:strings"
+  
+  struct Handler(fn(int))
+  
+  impl Handler {
+    pub fn Fire(self, x: int) {
+      self.0(x)
+    }
+  }
+  
+  interface Firer {
+    fn Fire(x: int)
+  }
+  
+  fn check(ok: bool, what: string) {
+    if !ok {
+      panic(what)
+    }
+  }
+  
+  fn main() {
+    let f = |x: int| { let _ = x }
+    let h = Handler(f)
+    let boxed: Unknown = h
+    check(assert_type<Handler>(boxed).is_some(), "boxed Handler asserts as Handler")
+    check(assert_type<Firer>(boxed).is_some(), "boxed Handler asserts as Firer")
+    check(assert_type<fn(int)>(boxed).is_none(), "boxed Handler is not a plain function")
+    let fi: Firer = h
+    fi.Fire(1)
+    let through_interface: Unknown = fi
+    check(assert_type<Handler>(through_interface).is_some(), "Firer asserts back to Handler")
+    let plain: Unknown = f
+    check(assert_type<Handler>(plain).is_none(), "plain function is not a Handler")
+    check(strings.HasSuffix(fmt.Sprintf("%T", boxed), ".Handler"), "boxed Handler keeps its Go type")
+  }
+---
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+type Handler func(int) struct{}
+
+func (h Handler) Fire(x int) {
+	(func(int) struct{})(h)(x)
+}
+
+type Firer interface {
+	Fire(int)
+}
+
+func check(ok bool, what string) {
+	if !ok {
+		panic(what)
+	}
+}
+
+func main() {
+	f := func(x int) struct{} {
+		_ = x
+		return struct{}{}
+	}
+	h := Handler(f)
+	var boxed any = h
+	_, ok := boxed.(Handler)
+	check(ok, "boxed Handler asserts as Handler")
+	_, ok2 := boxed.(Firer)
+	check(ok2, "boxed Handler asserts as Firer")
+	src := lisette.AssertType[func(int)](boxed)
+	var adapted lisette.Option[func(int) struct{}]
+	adapted.Tag = src.Tag
+	if src.Tag == lisette.OptionSome {
+		cb := src.SomeVal
+		var adapted2 func(int) struct{}
+		if cb != nil {
+			adapted2 = func(arg0 int) struct{} {
+				cb(arg0)
+				return struct{}{}
+			}
+		}
+		adapted.SomeVal = adapted2
+	}
+	check(adapted.IsNone(), "boxed Handler is not a plain function")
+	var fi Firer = h
+	fi.Fire(1)
+	var throughInterface any = fi
+	_, ok3 := throughInterface.(Handler)
+	check(ok3, "Firer asserts back to Handler")
+	cb2 := f
+	var adapted3 func(int)
+	if cb2 != nil {
+		adapted3 = func(arg0 int) {
+			cb2(arg0)
+		}
+	}
+	var plain any = adapted3
+	_, ok4 := plain.(Handler)
+	check(!ok4, "plain function is not a Handler")
+	check(strings.HasSuffix(fmt.Sprintf("%T", boxed), ".Handler"), "boxed Handler keeps its Go type")
+}
