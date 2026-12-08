@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796760869288,
+  "lastUpdate": 1796767231647,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -65144,6 +65144,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "prelude",
             "value": 944,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "13420cfe3ac59edae5f3cd084fc76cd85307ecd3",
+          "message": "refactor: move adapter unwrapping for casts into emit (#1812)",
+          "timestamp": "2026-12-08T23:00:04+01:00",
+          "tree_id": "6f5dfcec60c5413425a0b15960881619655cf6c2",
+          "url": "https://github.com/ivov/lisette/commit/13420cfe3ac59edae5f3cd084fc76cd85307ecd3"
+        },
+        "date": 1796767229082,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 177226,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57268,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49339,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20455,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15018,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10298,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7059,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
             "unit": "lines"
           }
         ]
