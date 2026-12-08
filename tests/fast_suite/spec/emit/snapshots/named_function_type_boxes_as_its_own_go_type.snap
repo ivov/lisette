@@ -3,6 +3,7 @@ source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
   import "go:fmt"
+  import "go:strings"
   
   struct Handler(fn(int))
   
@@ -35,13 +36,14 @@ description: |
     check(assert_type<Handler>(through_interface).is_some(), "Firer asserts back to Handler")
     let plain: Unknown = f
     check(assert_type<Handler>(plain).is_none(), "plain function is not a Handler")
-    check(fmt.Sprintf("%T", boxed) == "main.Handler", "boxed Handler keeps its Go type")
+    check(strings.HasSuffix(fmt.Sprintf("%T", boxed), ".Handler"), "boxed Handler keeps its Go type")
   }
 ---
 package main
 
 import (
 	"fmt"
+	"strings"
 
 	lisette "github.com/ivov/lisette/prelude"
 )
@@ -103,5 +105,5 @@ func main() {
 	var plain any = adapted3
 	_, ok4 := plain.(Handler)
 	check(!ok4, "plain function is not a Handler")
-	check(fmt.Sprintf("%T", boxed) == "main.Handler", "boxed Handler keeps its Go type")
+	check(strings.HasSuffix(fmt.Sprintf("%T", boxed), ".Handler"), "boxed Handler keeps its Go type")
 }

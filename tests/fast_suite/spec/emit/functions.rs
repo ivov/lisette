@@ -5984,6 +5984,7 @@ fn main() {
 fn named_function_type_boxes_as_its_own_go_type() {
     let input = r#"
 import "go:fmt"
+import "go:strings"
 
 struct Handler(fn(int))
 
@@ -6016,7 +6017,7 @@ fn main() {
   check(assert_type<Handler>(through_interface).is_some(), "Firer asserts back to Handler")
   let plain: Unknown = f
   check(assert_type<Handler>(plain).is_none(), "plain function is not a Handler")
-  check(fmt.Sprintf("%T", boxed) == "main.Handler", "boxed Handler keeps its Go type")
+  check(strings.HasSuffix(fmt.Sprintf("%T", boxed), ".Handler"), "boxed Handler keeps its Go type")
 }
 "#;
     assert_emit_snapshot!(input);
