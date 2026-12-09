@@ -55,7 +55,7 @@ impl ScriptTable {
     }
 
     pub(crate) fn deps(&self) -> BTreeMap<String, deps::GoDependency> {
-        deps::go_deps_of_document(&self.document).unwrap_or_default()
+        deps::go_dependencies_of_document(&self.document).unwrap_or_default()
     }
 
     pub(crate) fn write(&self, source: &str) -> String {

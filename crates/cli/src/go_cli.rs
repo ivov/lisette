@@ -206,7 +206,7 @@ pub fn go_mod_content(
     let mut requires = vec![format!("\t{} v{}", PRELUDE_GO_MODULE, prelude_version)];
     let mut replace_lines: Vec<String> = Vec::new();
 
-    for (module_path, dep) in locator.deps() {
+    for (module_path, dep) in locator.go_dependencies() {
         match dep {
             deps::GoDependency::Remote { version, .. } => {
                 requires.push(format!("\t{} {}", module_path, version));

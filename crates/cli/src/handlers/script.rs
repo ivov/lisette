@@ -139,7 +139,8 @@ pub(super) fn emit(
     }
 
     let go_source = go_file.to_go_unformatted();
-    let needs_module = !locator.deps().is_empty() || go_source.contains(PRELUDE_GO_MODULE);
+    let needs_module =
+        !locator.go_dependencies().is_empty() || go_source.contains(PRELUDE_GO_MODULE);
 
     if let Err(e) = fs::write(&destination, go_source) {
         cli_error!(

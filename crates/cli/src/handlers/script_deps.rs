@@ -47,7 +47,7 @@ pub(crate) fn locator(
     target: Target,
 ) -> TypedefLocator {
     let locator = TypedefLocator::new(deps, Some(dir.to_path_buf()), target);
-    if mode == Mode::Offline || locator.deps().is_empty() {
+    if mode == Mode::Offline || locator.go_dependencies().is_empty() {
         return locator;
     }
 
