@@ -9,7 +9,7 @@ use crate::model::facts::obligations::{
 use syntax::collections::DenseMap;
 use syntax::program::{
     BindingMutation, CallOperation, CheckedBodiesBuilder, CheckedStructLiteral, ConformanceIndex,
-    ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection, PatternPositions,
+    ConformanceKey, ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection, PatternPositions,
     ReceiverCoercion, ValueUseKey,
 };
 mod usages;
@@ -150,6 +150,7 @@ impl FactParts {
 pub struct Facts {
     allocator: Arc<BindingIdAllocator>,
     conformances: ConformanceIndex,
+    conformance_keys_to_freeze: Vec<ConformanceKey>,
     value_uses: ValueUseObligations,
     package_obligations: PackageObligations,
     pattern_scrutinees: Vec<(Span, Type)>,
@@ -161,6 +162,7 @@ impl Facts {
         Self {
             allocator,
             conformances: ConformanceIndex::default(),
+            conformance_keys_to_freeze: Vec::new(),
             value_uses: ValueUseObligations::default(),
             package_obligations: PackageObligations::default(),
             pattern_scrutinees: Vec::new(),
@@ -372,7 +374,7 @@ impl Facts {
     }
 
     pub(crate) fn take_generic_bound_obligations(&mut self) -> Vec<GenericBoundObligation> {
-        mem::take(&mut self.package_obligations.generic_bounds)
+        self.package_obligations.take_generic_bounds()
     }
 
     pub(crate) fn add_empty_collection_obligation(
@@ -395,20 +397,37 @@ impl Facts {
         self.package_obligations.slice_makes.push(obligation);
     }
 
-    pub(crate) fn walk_obligation_types_mut(&mut self, visitor: impl FnMut(&mut Type)) {
-        self.package_obligations.walk_types_mut(visitor);
+    pub(crate) fn walk_obligation_types_to_freeze_mut(&mut self, visitor: impl FnMut(&mut Type)) {
+        self.package_obligations.walk_types_to_freeze_mut(visitor);
     }
 
     pub(crate) fn add_conformance(&mut self, witness: ConformanceWitness) {
-        self.conformances.insert(witness);
+        let key = self.conformances.insert(witness);
+        self.conformance_keys_to_freeze.push(key);
     }
 
     pub(crate) fn conformances(&self) -> &ConformanceIndex {
         &self.conformances
     }
 
-    pub(crate) fn walk_conformance_types_mut(&mut self, visitor: impl FnMut(&mut Type)) {
-        self.conformances.visit_types_mut(visitor);
+    pub(crate) fn walk_conformance_types_to_freeze_mut(
+        &mut self,
+        mut visitor: impl FnMut(&mut Type),
+    ) {
+        for key in mem::take(&mut self.conformance_keys_to_freeze) {
+            let Some(mut witness) = self.conformances.remove(&key) else {
+                continue;
+            };
+            let mut has_variables = false;
+            witness.visit_types_mut(|ty| {
+                visitor(ty);
+                has_variables |= ty.has_variables();
+            });
+            let key = self.conformances.insert(witness);
+            if has_variables {
+                self.conformance_keys_to_freeze.push(key);
+            }
+        }
     }
 
     pub(crate) fn add_range_kind(&mut self, range: ExpressionId, kind: RangeKind) {
@@ -598,6 +617,7 @@ impl Facts {
         let Facts {
             allocator: _,
             conformances,
+            conformance_keys_to_freeze,
             value_uses,
             package_obligations,
             pattern_scrutinees,
@@ -605,6 +625,8 @@ impl Facts {
         } = other;
 
         self.conformances.merge(conformances);
+        self.conformance_keys_to_freeze
+            .extend(conformance_keys_to_freeze);
         self.value_uses.merge(value_uses);
         self.package_obligations.merge(package_obligations);
         self.pattern_scrutinees.extend(pattern_scrutinees);
