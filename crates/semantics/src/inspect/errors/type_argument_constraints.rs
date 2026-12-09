@@ -3,7 +3,8 @@ use std::ptr;
 
 use diagnostics::LocalSink;
 use syntax::ast::{Expression, Generic, Span};
-use syntax::program::{GoTypeTerm, GoTypeTerms, resolved_callee, resolved_instantiation};
+use syntax::program::{GoTypeTerm, GoTypeTerms};
+use syntax::resolution::{resolved_callee, resolved_instantiation};
 use syntax::types::{SimpleKind, SubstitutionMap, Type, TypeKind, unqualified_name};
 
 use crate::model::store::Store;

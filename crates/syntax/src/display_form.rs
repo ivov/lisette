@@ -1,5 +1,6 @@
 use crate::program::Definition;
-use crate::types::{SimpleKind, Type, TypeKind, is_rune};
+use crate::type_queries::is_rune;
+use crate::types::{SimpleKind, Type, TypeKind};
 
 pub const UNIT_DISPLAY: &str = "()";
 

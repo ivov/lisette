@@ -1,6 +1,6 @@
 use crate::LisetteDiagnostic;
 use syntax::ast::Span;
-use syntax::program::suggested_import_alias;
+use syntax::imports::suggested_import_alias;
 
 pub fn blank_import_non_go(blank_span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Blank import of a Lisette package")

@@ -25,7 +25,8 @@ use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::target::ir::values::CaptureBoundary;
 use syntax::ast::Expression;
-use syntax::program::{CallOperation, NativeTypeKind};
+use syntax::program::CallOperation;
+use syntax::resolution::NativeTypeKind;
 use syntax::types::{Type, TypeScheme};
 
 #[derive(Clone, Copy)]

@@ -6,8 +6,8 @@ use diagnostics::resolve;
 use std::iter;
 use syntax::EcoString;
 use syntax::ast::{Annotation, Span, VariantFields};
-use syntax::display::annotation_to_string;
 use syntax::program::{AliasKind, DefinitionBody};
+use syntax::stringify::annotation_to_string;
 use syntax::types::{
     CompoundKind, ErrorReported, FunctionParameter, SELF_TYPE_NAME, Type, TypeKind, TypeScheme,
     build_named_substitution_map, substitute,

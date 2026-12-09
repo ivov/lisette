@@ -1,5 +1,5 @@
 use crate::lex::Token;
-use crate::parse::ParseError;
+use crate::parse_error::ParseError;
 
 #[derive(Debug)]
 pub struct LexResult<'source> {

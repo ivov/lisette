@@ -1,5 +1,6 @@
 use syntax::ast::Expression;
-use syntax::program::{is_go_import, resolved_definition_name};
+use syntax::package_id::is_go_import;
+use syntax::resolution::resolved_definition_name;
 use syntax::types::Type;
 
 use crate::model::store::Store;

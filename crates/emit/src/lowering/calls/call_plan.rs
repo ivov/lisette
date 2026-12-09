@@ -8,8 +8,10 @@ use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::definitions::interface_adapter::MethodUse;
 use crate::lowering::planner::queries::PlannerQueries;
 use syntax::ast::Expression;
+use syntax::package_id::is_go_import;
 use syntax::program::SlotOrigin;
-use syntax::program::{CallOperation, CalleeName, CheckedCallee, is_go_import, resolved_callee};
+use syntax::program::{CallOperation, CheckedCallee};
+use syntax::resolution::{CalleeName, resolved_callee};
 use syntax::types::{CompoundKind, FunctionParameter, Type, TypeScheme};
 
 #[derive(Debug)]

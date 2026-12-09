@@ -3,7 +3,8 @@ use crate::types::comparability::never_comparable_reason;
 use diagnostics::infer;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Span};
-use syntax::program::{CallOperation, Definition, NativeTypeKind};
+use syntax::program::{CallOperation, Definition};
+use syntax::resolution::NativeTypeKind;
 use syntax::types::{CompoundKind, Symbol, Type, TypeKind};
 
 use crate::inspect::walk::{ClaimKind, FileVisitState};

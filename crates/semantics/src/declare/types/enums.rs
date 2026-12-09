@@ -8,7 +8,8 @@ use rustc_hash::FxHashMap;
 use syntax::ast::{EnumFieldDefinition, EnumVariant, Expression, Generic, Span, VariantFields};
 use syntax::go_names;
 use syntax::go_names::EnumFieldShape;
-use syntax::program::{Definition, DefinitionBody, Methods, PRELUDE_PACKAGE_ID, ValueKind};
+use syntax::package_id::PRELUDE_PACKAGE_ID;
+use syntax::program::{Definition, DefinitionBody, Methods, ValueKind};
 use syntax::types::{Type, TypeKind, TypeScheme};
 
 struct EnumFieldSlot<'a> {

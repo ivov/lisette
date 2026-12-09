@@ -1,6 +1,6 @@
 use crate::{Lint, LisetteDiagnostic};
 use syntax::ast::Span;
-use syntax::program::strip_go_prefix;
+use syntax::package_id::strip_go_prefix;
 use syntax::types::SimpleKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

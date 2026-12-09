@@ -9,7 +9,9 @@ use crate::target::names::go_name::{GeneratedPackage, GoExport, MemberSpelling};
 use crate::target::names::packages::PackageUse;
 use crate::target::types::go_type::GoType;
 use syntax::ast::{Expression, IdentifierResolution};
-use syntax::program::{CallOperation, CalleeName, strip_prelude_prefix};
+use syntax::package_id::strip_prelude_prefix;
+use syntax::program::CallOperation;
+use syntax::resolution::CalleeName;
 use syntax::types::{Type, TypeKind};
 
 fn resolve(name: &str) -> GoExpression {

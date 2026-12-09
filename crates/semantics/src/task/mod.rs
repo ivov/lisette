@@ -16,10 +16,10 @@ use diagnostics::LocalSink;
 use ecow::EcoString;
 use scopes::Scopes;
 use syntax::ast::{Expression, Generic, ImportAlias, Span};
-use syntax::program::{
-    Definition, DefinitionBody, FileImport, Methods, NativeTypeKind, Package,
-    go_import_default_name,
-};
+use syntax::imports::FileImport;
+use syntax::package_id::go_import_default_name;
+use syntax::program::{Definition, DefinitionBody, Methods, Package};
+use syntax::resolution::NativeTypeKind;
 use syntax::types::{Bound, SubstitutionMap, Symbol, Type, substitute};
 
 pub(super) use context::FileContext;

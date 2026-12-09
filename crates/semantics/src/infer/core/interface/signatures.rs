@@ -2,7 +2,8 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::core::interface::ConformanceSite;
 use crate::model::store::Store;
 use syntax::ast::Span;
-use syntax::program::{GoInteropContract, is_go_import};
+use syntax::package_id::is_go_import;
+use syntax::program::GoInteropContract;
 use syntax::types::{Type, TypeKind, TypeScheme};
 
 pub(super) enum SignatureMatch {

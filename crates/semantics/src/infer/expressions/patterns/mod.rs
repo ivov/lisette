@@ -76,6 +76,15 @@ impl InferCtx<'_> {
             Pattern::Identifier {
                 identifier, span, ..
             } => {
+                if kind.is_pattern_position() && self.is_const_var(self.store, &identifier) {
+                    self.sink.push(infer::pattern_binding_hides_constant(
+                        &identifier,
+                        kind,
+                        span,
+                    ));
+                    return self.reject_pattern(span);
+                }
+
                 let binding = self.bind_name_in_scope(
                     identifier.to_string(),
                     span,

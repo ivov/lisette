@@ -2,7 +2,8 @@ use diagnostics::LisetteDiagnostic;
 use diagnostics::infer;
 use ecow::EcoString;
 use syntax::ast::{Expression, OwnerName, Span};
-use syntax::program::{DotAccessResolution, NativeTypeKind, strip_prelude_prefix};
+use syntax::package_id::strip_prelude_prefix;
+use syntax::resolution::{DotAccessResolution, NativeTypeKind};
 use syntax::types::{ErrorReported, Symbol, Type, TypeKind, unqualified_name};
 
 use crate::infer::core::context::InferCtx;

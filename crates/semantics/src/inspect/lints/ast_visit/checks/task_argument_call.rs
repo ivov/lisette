@@ -4,7 +4,8 @@ use std::iter::once;
 use crate::inspect::walk::FileVisitState;
 use crate::model::store::Store;
 use syntax::ast::Expression;
-use syntax::program::{CallOperation, Definition, resolved_definition_name};
+use syntax::program::{CallOperation, Definition};
+use syntax::resolution::resolved_definition_name;
 
 use super::helpers::is_variant_constructor;
 

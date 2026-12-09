@@ -4,12 +4,15 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use syntax::ast::{Generic, StructFieldDefinition, Visibility};
+use syntax::casing;
 use syntax::go_names;
+use syntax::package_id::is_go_import;
 use syntax::program::{
-    Definition, DefinitionBody, Method, Methods, is_go_import, method_for_type, methods_for_type,
+    Definition, DefinitionBody, Method, Methods, method_for_type, methods_for_type,
 };
+use syntax::type_queries;
 use syntax::types::{
-    self, CompoundKind, SubstitutionMap, Symbol, Type, TypeKind, TypeScheme,
+    CompoundKind, SubstitutionMap, Symbol, Type, TypeKind, TypeScheme,
     build_named_substitution_map, build_substitution_map, substitute,
 };
 
@@ -379,7 +382,7 @@ fn method_go_name(key: &str, method: &Method, go_import: bool) -> String {
     } else if go_import {
         key.to_string()
     } else if method.visibility.is_public() {
-        go_names::snake_to_camel(key)
+        casing::snake_to_camel(key)
     } else {
         go_names::unexported_method_go_name(key)
     }
@@ -467,7 +470,7 @@ where
                 let replacement = match (pointer, receiver_writable) {
                     (true, true) => Type::qualified_compound(
                         CompoundKind::Ref,
-                        vec![types::writable_ref_pointee(outer, &lookup)],
+                        vec![type_queries::writable_ref_pointee(outer, &lookup)],
                         true,
                     ),
                     (true, false) => Type::compound(CompoundKind::Ref, vec![outer.clone()]),

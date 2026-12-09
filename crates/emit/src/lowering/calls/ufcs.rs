@@ -17,7 +17,7 @@ use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::values::{CaptureBoundary, GoExpression, Stability};
 use crate::target::types::go_type::GoType;
 use syntax::ast::{Expression, Literal};
-use syntax::program::ReceiverCoercion;
+use syntax::resolution::ReceiverCoercion;
 use syntax::types::Type;
 
 impl Planner<'_> {

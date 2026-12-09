@@ -27,13 +27,12 @@ use crate::target::types::return_abi::CallableReturnAbi;
 use ecow::EcoString;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Binding, Expression, FunctionDefinitionView};
+use syntax::package_id::{is_go_import, is_prelude_symbol, strip_go_prefix};
+use syntax::program::SlotOrigin;
 use syntax::program::requirement_uses_tagged_counterpart;
 use syntax::program::{CallOperation, CheckedMethod, ConformanceWitness, InterfaceConversion};
-use syntax::program::{
-    CalleeName, CheckedCallee, DotAccessResolution, InterfaceRequirement, MethodName,
-    interface_requirements,
-};
-use syntax::program::{SlotOrigin, is_go_import, is_prelude_symbol, strip_go_prefix};
+use syntax::program::{CheckedCallee, InterfaceRequirement, interface_requirements};
+use syntax::resolution::{CalleeName, DotAccessResolution, MethodName};
 use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 #[derive(Debug, Clone)]

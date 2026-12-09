@@ -2,7 +2,7 @@ use crate::lookup::facts::emit_facts::{IndexedForm, LiteralRange};
 use crate::lookup::facts::queries::is_native_shape;
 use crate::target::names::go_name;
 use syntax::ast::Expression;
-use syntax::program::NativeTypeKind;
+use syntax::resolution::NativeTypeKind;
 use syntax::types::RangeKind;
 
 use crate::Planner;

@@ -11,5 +11,6 @@ mod parse;
 mod pattern_analysis;
 mod prelude_type_parameter_order;
 mod representation;
+mod syntax_crate;
 mod type_name_guard;
 mod type_reductions;

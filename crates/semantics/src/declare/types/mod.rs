@@ -6,7 +6,8 @@ use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{Annotation, Expression, Generic, Span, StructFieldDefinition, StructFields};
 use syntax::containment::{EnumPayloads, definition_contains_by_value, newtype_contains_itself};
-use syntax::program::{AliasKind, Definition, DefinitionBody, PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::program::{AliasKind, Definition, DefinitionBody};
 use syntax::types::{
     CompoundKind, ErrorReported, SimpleKind, Spelling, Symbol, Type, TypeKind, TypeScheme,
 };

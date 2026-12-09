@@ -1,7 +1,8 @@
 use diagnostics::LisetteDiagnostic;
 use diagnostics::infer;
 use syntax::ast::{Expression, Span};
-use syntax::program::{CalleeName, CheckedCallee};
+use syntax::program::CheckedCallee;
+use syntax::resolution::CalleeName;
 use syntax::types::{Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::InferCtx;

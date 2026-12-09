@@ -1,34 +1,24 @@
 use std::cmp::Ordering;
-use std::fmt;
 
 use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
+use super::value::{Value, literal_value};
 use crate::ast::{
     BinaryOperator, BindingId, Expression, FormatStringPart, Literal, Span, UnaryOperator,
 };
 use crate::display_form::DisplayForm;
-use crate::lex::{rune_codepoint, string_bytes};
-use crate::program::{
-    Definition, DotAccessResolution, is_go_import, resolved_definition_name, strip_prelude_prefix,
-};
-use crate::types::{self, SimpleKind, Type};
+use crate::lex::string_bytes;
+use crate::package_id::{is_go_import, strip_prelude_prefix};
+use crate::program::Definition;
+use crate::resolution::{DotAccessResolution, resolved_definition_name};
+use crate::type_queries;
+use crate::types::{SimpleKind, Type};
 
 pub const MAX_CONSTANT_SHIFT: u32 = 1074;
 
 const MAX_INTEGER_BITS: u64 = 512;
-
-#[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum Value {
-    Bool(bool),
-    String(Vec<u8>),
-    Integer(BigInt),
-    Rune(BigInt),
-    Float(BigRational),
-    Complex(BigRational, BigRational),
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Constant {
@@ -58,7 +48,7 @@ pub enum ConstantError {
     },
 }
 
-pub type Evaluation = Result<Option<Constant>, ConstantError>;
+pub(crate) type Evaluation = Result<Option<Constant>, ConstantError>;
 
 pub trait ConstantSource {
     fn definition(&self, qualified_name: &str) -> Option<&Definition>;
@@ -77,12 +67,12 @@ pub trait ConstantSource {
     }
 
     fn underlying_kind(&self, ty: &Type) -> Option<SimpleKind> {
-        types::underlying_simple_kind(ty, |id| self.definition(id))
+        type_queries::underlying_simple_kind(ty, |id| self.definition(id))
     }
 
     fn array_length(&self, ty: &Type) -> Option<u64> {
         let lookup = |id: &str| self.definition(id);
-        types::underlying_type(&ty.receiver_shape(), lookup).array_len()
+        type_queries::underlying_type(&ty.receiver_shape(), lookup).array_len()
     }
 
     fn is_newtype(&self, qualified_name: &str) -> bool {
@@ -102,6 +92,7 @@ pub fn local_constant(
         Some(kind) => represent(value, kind, initializer.get_span()).ok()?,
         None => value,
     };
+
     let go_type = kind.filter(|kind| !matches!(kind, SimpleKind::String | SimpleKind::Bool));
     Some(Constant { value, go_type })
 }
@@ -192,6 +183,7 @@ fn format_string(parts: &[FormatStringPart], source: &dyn ConstantSource) -> Eva
                 let Some(decoded) = string_bytes(&text, false) else {
                     return Ok(None);
                 };
+
                 bytes.extend_from_slice(&decoded);
             }
             FormatStringPart::Expression(part) => {
@@ -203,6 +195,7 @@ fn format_string(parts: &[FormatStringPart], source: &dyn ConstantSource) -> Eva
                 let Value::String(value) = constant!(evaluate(part, source)).value else {
                     return Ok(None);
                 };
+
                 bytes.extend(value);
             }
         }
@@ -220,6 +213,7 @@ fn convert_to(
     let Some(kind) = source.underlying_kind(ty) else {
         return Ok(None);
     };
+
     convert(operand, kind, span).map(|constant| constant.map(typed_as(kind)))
 }
 
@@ -251,6 +245,7 @@ fn named(name: &str, ty: &Type, source: &dyn ConstantSource) -> Option<Constant>
     } else {
         true
     };
+
     let go_type = source
         .underlying_kind(ty)
         .filter(|kind| typed && kind.is_arithmetic());
@@ -272,6 +267,7 @@ pub fn builtin_length_receiver(call: &Expression) -> Option<&Expression> {
     else {
         return None;
     };
+
     match callee.unwrap_parens() {
         Expression::DotAccess {
             expression: receiver,
@@ -304,6 +300,7 @@ fn evaluate_call(expression: &Expression, source: &dyn ConstantSource) -> Evalua
     else {
         return Ok(None);
     };
+
     if spread.is_some() {
         return Ok(None);
     }
@@ -313,10 +310,12 @@ fn evaluate_call(expression: &Expression, source: &dyn ConstantSource) -> Evalua
     let Some(callee) = resolved_definition_name(callee) else {
         return Ok(None);
     };
+
     if source.is_newtype(callee) {
         let [argument] = args.as_slice() else {
             return Ok(None);
         };
+
         return convert_to(argument, ty, *span, source);
     }
     let ordering = match strip_prelude_prefix(callee) {
@@ -327,50 +326,60 @@ fn evaluate_call(expression: &Expression, source: &dyn ConstantSource) -> Evalua
             let [argument] = args.as_slice() else {
                 return Ok(None);
             };
+
             let argument = constant!(evaluate(argument, source));
             let (real, imaginary) = match raise(argument.value, NumericKind::Complex) {
                 Value::Complex(real, imaginary) => (real, imaginary),
                 _ => return Ok(None),
             };
+
             let part = if callee == "prelude.real" {
                 real
             } else {
                 imaginary
             };
+
             let go_type = argument.go_type.map(|kind| match kind {
                 SimpleKind::Complex64 => SimpleKind::Float32,
                 _ => SimpleKind::Float64,
             });
+
             return finish(Value::Float(part), go_type, *span).map(Some);
         }
         Some("complex") => {
             let [real, imaginary] = args.as_slice() else {
                 return Ok(None);
             };
+
             let real = constant!(evaluate(real, source));
             let imaginary = constant!(evaluate(imaginary, source));
             let go_type = real.go_type.or(imaginary.go_type).map(|kind| match kind {
                 SimpleKind::Float32 => SimpleKind::Complex64,
                 _ => SimpleKind::Complex128,
             });
+
             let (Some(real), Some(imaginary)) = (rational(&real.value), rational(&imaginary.value))
             else {
                 return Ok(None);
             };
+
             return finish(Value::Complex(real, imaginary), go_type, *span).map(Some);
         }
         _ => return Ok(None),
     };
+
     let mut arguments = args.iter();
     let Some(first) = arguments.next() else {
         return Ok(None);
     };
+
     let mut chosen = constant!(evaluate(first, source));
     for argument in arguments {
         let candidate = constant!(evaluate(argument, source));
         let Some(next) = choose(chosen, candidate, ordering, *span)? else {
             return Ok(None);
         };
+
         chosen = next;
     }
     if !type_arguments.is_empty()
@@ -393,6 +402,7 @@ fn zero_value(ty: &Type, source: &dyn ConstantSource) -> Option<Constant> {
         }
         _ => return None,
     };
+
     Some(typed_as(kind)(value))
 }
 
@@ -415,6 +425,7 @@ fn choose(current: Constant, candidate: Constant, ordering: Ordering, span: Span
         Some(_) => right,
         None => return Ok(None),
     };
+
     Ok(Some(Constant { value, go_type }))
 }
 
@@ -431,6 +442,7 @@ fn align(
         ),
         None => promote(left.value, right.value),
     };
+
     Ok((go_type, left, right))
 }
 
@@ -448,6 +460,7 @@ fn unary(operator: &UnaryOperator, operand: Constant, span: Span) -> Evaluation 
         }
         _ => return Ok(None),
     };
+
     finish(value, operand.go_type, span).map(Some)
 }
 
@@ -476,6 +489,7 @@ fn binary(
         let ordering = compare(&left, &right).ok_or(ConstantError::Truncated { span })?;
         Ok(untyped(Value::Bool(accepts(ordering))))
     };
+
     match operator {
         Equal => return Ok(untyped(Value::Bool(left == right))),
         NotEqual => return Ok(untyped(Value::Bool(left != right))),
@@ -571,28 +585,33 @@ fn shift(
         Value::Float(count) => float_integer(&count, span)?,
         _ => return Err(ConstantError::Truncated { span }),
     };
+
     let Some(amount) = count
         .to_u32()
         .filter(|amount| *amount <= MAX_CONSTANT_SHIFT)
     else {
         return Err(ConstantError::ShiftCount { span });
     };
+
     let (shifted, rune) = match left.value {
         Value::Integer(value) => (value, false),
         Value::Rune(value) => (value, true),
         Value::Float(value) => (float_integer(&value, span)?, false),
         _ => return Err(ConstantError::Truncated { span }),
     };
+
     let shifted = if operator == BinaryOperator::ShiftLeft {
         shifted << amount
     } else {
         shifted >> amount
     };
+
     let value = if rune {
         Value::Rune(shifted)
     } else {
         Value::Integer(shifted)
     };
+
     finish(fits(value, span)?, left.go_type, span)
 }
 
@@ -658,6 +677,7 @@ fn convert(
         }
         _ => return Ok(None),
     };
+
     Ok(Some(value))
 }
 
@@ -668,6 +688,7 @@ pub fn represent(value: Value, kind: SimpleKind, span: Span) -> Result<Value, Co
         kind,
         in_conversion: false,
     };
+
     if let Some((min, max)) = kind.integer_range() {
         let integer = match value {
             Value::Integer(value) | Value::Rune(value) => value,
@@ -678,6 +699,7 @@ pub fn represent(value: Value, kind: SimpleKind, span: Span) -> Result<Value, Co
             Value::Float(_) | Value::Complex(..) => return Err(ConstantError::Truncated { span }),
             _ => return Err(overflow(value)),
         };
+
         if integer < BigInt::from(min) || integer > BigInt::from(max) {
             return Err(overflow(Value::Integer(integer)));
         }
@@ -691,6 +713,7 @@ pub fn represent(value: Value, kind: SimpleKind, span: Span) -> Result<Value, Co
                 Value::Complex(..) => return Err(ConstantError::Truncated { span }),
                 value => rational(&value).ok_or_else(|| overflow(value))?,
             };
+
             let rounded = round_float(&real, single).ok_or_else(|| overflow(Value::Float(real)))?;
             Ok(Value::Float(rounded))
         }
@@ -702,6 +725,7 @@ pub fn represent(value: Value, kind: SimpleKind, span: Span) -> Result<Value, Co
                     BigRational::zero(),
                 ),
             };
+
             match (round_float(&real, single), round_float(&imaginary, single)) {
                 (Some(real), Some(imaginary)) => Ok(Value::Complex(real, imaginary)),
                 _ => Err(overflow(Value::Complex(real, imaginary))),
@@ -719,6 +743,7 @@ fn round_float(value: &BigRational, single: bool) -> Option<BigRational> {
     } else {
         (53, -1074, f64::MAX)
     };
+
     if value.is_zero() {
         return Some(BigRational::zero());
     }
@@ -811,128 +836,4 @@ fn compare(left: &Value, right: &Value) -> Option<Ordering> {
 
 fn is_numeric_value(value: &Value) -> bool {
     !matches!(value, Value::Bool(_) | Value::String(_))
-}
-
-pub fn literal_value(literal: &Literal) -> Option<Value> {
-    Some(match literal {
-        Literal::Integer { value, text } => {
-            Value::Integer(integer_literal(*value, text.as_deref())?)
-        }
-        Literal::Float { value, text } => Value::Float(
-            decimal(text.as_deref().unwrap_or(&value.to_string()))
-                .or_else(|| BigRational::from_float(*value))?,
-        ),
-        Literal::Imaginary(coefficient) => Value::Complex(
-            BigRational::zero(),
-            decimal(&coefficient.to_string()).or_else(|| BigRational::from_float(*coefficient))?,
-        ),
-        Literal::Boolean(value) => Value::Bool(*value),
-        Literal::String { value, raw } => Value::String(string_bytes(value, *raw)?.into_owned()),
-        Literal::Char(text) => Value::Rune(rune_codepoint(text)?.into()),
-        Literal::FormatString(_) | Literal::Slice(_) => return None,
-    })
-}
-
-pub fn exceeds_u64(text: &str) -> bool {
-    integer_literal(0, Some(text)).is_none_or(|value| value > BigInt::from(u64::MAX))
-}
-
-fn integer_literal(value: u64, text: Option<&str>) -> Option<BigInt> {
-    let Some(text) = text else {
-        return Some(value.into());
-    };
-    let text = text.replace('_', "");
-    let (negative, digits) = match text.strip_prefix('-') {
-        Some(digits) => (true, digits),
-        None => (false, text.as_str()),
-    };
-    let (radix, digits) = match digits.get(..2) {
-        Some("0x" | "0X") => (16, &digits[2..]),
-        Some("0o" | "0O") => (8, &digits[2..]),
-        Some("0b" | "0B") => (2, &digits[2..]),
-        _ => (10, digits),
-    };
-    let magnitude = match u64::from_str_radix(digits, radix) {
-        Ok(small) => BigInt::from(small),
-        Err(_) => BigInt::parse_bytes(digits.as_bytes(), radix)?,
-    };
-    Some(if negative { -magnitude } else { magnitude })
-}
-
-fn decimal(text: &str) -> Option<BigRational> {
-    let text = text.replace('_', "");
-    let (negative, text) = match text.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, text.as_str()),
-    };
-    let (mantissa, exponent) = match text.find(['e', 'E']) {
-        Some(at) => (&text[..at], text[at + 1..].parse::<i64>().ok()?),
-        None => (text, 0),
-    };
-    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
-    let digits = format!("{whole}{fraction}");
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let significand = BigInt::parse_bytes(digits.as_bytes(), 10)?;
-    let scale = exponent - fraction.len() as i64;
-    let power = num_traits::pow(
-        BigInt::from(10),
-        usize::try_from(scale.unsigned_abs()).ok()?,
-    );
-    let magnitude = if scale < 0 {
-        BigRational::new(significand, power)
-    } else {
-        BigRational::from_integer(significand * power)
-    };
-    Some(if negative { -magnitude } else { magnitude })
-}
-
-impl Value {
-    pub fn from_i128(value: i128) -> Self {
-        Value::Integer(value.into())
-    }
-
-    pub fn from_f64(value: f64) -> Option<Self> {
-        BigRational::from_float(value).map(Value::Float)
-    }
-
-    pub fn as_integer(&self) -> Option<i128> {
-        match self {
-            Value::Integer(value) | Value::Rune(value) => value.to_i128(),
-            _ => None,
-        }
-    }
-
-    pub fn is_zero(&self) -> bool {
-        match self {
-            Value::Integer(value) | Value::Rune(value) => value.is_zero(),
-            Value::Float(value) => value.is_zero(),
-            Value::Complex(real, imaginary) => real.is_zero() && imaginary.is_zero(),
-            Value::Bool(_) | Value::String(_) => false,
-        }
-    }
-}
-
-impl fmt::Display for Value {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let float = |value: &BigRational| match value.to_f64().filter(|value| value.is_finite()) {
-            Some(approximate)
-                if approximate != 0.0 && !(1e-6..1e21).contains(&approximate.abs()) =>
-            {
-                format!("{approximate:e}")
-            }
-            Some(approximate) => approximate.to_string(),
-            None => value.to_integer().to_string(),
-        };
-        match self {
-            Value::Bool(value) => write!(f, "{value}"),
-            Value::String(bytes) => write!(f, "{:?}", String::from_utf8_lossy(bytes)),
-            Value::Integer(value) | Value::Rune(value) => write!(f, "{value}"),
-            Value::Float(value) => write!(f, "{}", float(value)),
-            Value::Complex(real, imaginary) => {
-                write!(f, "({} + {}i)", float(real), float(imaginary))
-            }
-        }
-    }
 }

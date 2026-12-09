@@ -1,8 +1,8 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Span};
-use syntax::program::prelude_variant;
-use syntax::program::prelude_variant_pattern;
+use syntax::resolution::prelude_variant;
+use syntax::resolution::prelude_variant_pattern;
 
 use super::helpers::{enum_variant_binding, unguarded_two_arm_match, wraps_binding};
 

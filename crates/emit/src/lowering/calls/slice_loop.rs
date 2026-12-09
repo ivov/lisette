@@ -4,8 +4,8 @@ use crate::target::ir::local::GoIdentifier;
 use crate::target::names::source_name::SourceName;
 use syntax::EcoString;
 use syntax::ast::{Binding, BindingId, Expression, Pattern};
-use syntax::program::NativeTypeKind;
-use syntax::program::ReceiverCoercion;
+use syntax::resolution::NativeTypeKind;
+use syntax::resolution::ReceiverCoercion;
 use syntax::types::Type;
 
 use super::NativeCallContext;

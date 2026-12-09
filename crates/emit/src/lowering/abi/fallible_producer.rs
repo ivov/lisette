@@ -26,7 +26,7 @@ use crate::target::types::go_type::GoType;
 use crate::target::types::return_abi::{LoweredReturnAbi, OptionReturnAbi, PayloadLayout};
 use syntax::ast::{Expression, Literal};
 use syntax::program::NativeOperation;
-use syntax::program::NativeTypeKind;
+use syntax::resolution::NativeTypeKind;
 use syntax::types::Type;
 
 pub(in crate::lowering) struct ResultFusePlan<'a> {

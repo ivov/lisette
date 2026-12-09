@@ -25,7 +25,8 @@ use std::path::{Path, PathBuf};
 
 use diagnostics::{LisetteDiagnostic, LocalSink};
 use syntax::FileParseStatus;
-use syntax::program::{File, Package, strip_go_prefix};
+use syntax::package_id::strip_go_prefix;
+use syntax::program::{File, Package};
 
 use deps::TypedefLocator;
 

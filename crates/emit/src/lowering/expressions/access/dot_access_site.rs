@@ -1,7 +1,7 @@
 use crate::lookup::facts::member_slot::MemberSlot;
 use ecow::EcoString;
 use syntax::ast::Expression;
-use syntax::program::DotAccessResolution;
+use syntax::resolution::DotAccessResolution;
 use syntax::types::Type;
 
 #[derive(Debug, Clone, Copy)]

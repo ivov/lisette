@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use syntax::ast::{BinaryOperator, Expression, Literal, UnaryOperator};
-use syntax::program::resolved_definition_name;
+use syntax::resolution::resolved_definition_name;
 
 use super::helpers::{expressions_equivalent, is_float_operand, is_repeatable};
 

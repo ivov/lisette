@@ -1,6 +1,6 @@
 use crate::collections::SharedMap;
-use crate::constant;
-use crate::program::PRELUDE_PACKAGE_ID;
+use crate::constant::value;
+use crate::package_id::PRELUDE_PACKAGE_ID;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt;
 use std::ops::Deref;
@@ -33,18 +33,12 @@ pub enum TypeAttribute {
     Display,
     ClosedDomain,
     AnonStruct,
-    /// Go struct that looks flat but hides an embed bindgen could not emit, so it
-    /// cannot be soundly embedded.
     HiddenEmbed,
     Serialized,
     ZeroSafe,
-    /// Go type whose zero value is documented broken, so it must come from
-    /// its constructor.
     ZeroUnsafe,
     HiddenFields,
-    /// Go type that Go cannot compare for a reason its rendering hides.
     Incomparable,
-    /// Go interface that Go allows only as a type constraint.
     Constraint,
 }
 
@@ -69,7 +63,6 @@ impl TypeAttribute {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Attributes {
     flags: u16,
-    /// Type parameter positions whose arguments Go needs comparable to compare the type.
     comparable_arguments: Vec<usize>,
 }
 
@@ -113,14 +106,14 @@ pub enum ConstantValue {
     Boolean(bool),
     String(String),
     Char(String),
-    Evaluated(constant::Value),
+    Evaluated(value::Value),
 }
 
 impl ConstantValue {
-    pub fn value(&self) -> Option<constant::Value> {
+    pub fn value(&self) -> Option<value::Value> {
         match self {
             Self::Evaluated(value) => Some(value.clone()),
-            literal => constant::literal_value(&literal.to_literal()?),
+            literal => value::literal_value(&literal.to_literal()?),
         }
     }
 
@@ -159,7 +152,6 @@ pub enum DefinitionBody {
         variants: EnumVariants,
         methods: Methods,
         attributes: Attributes,
-        /// Index into `variants`, if the enum marks one.
         default_variant: Option<usize>,
     },
     Struct {
@@ -176,14 +168,9 @@ pub enum DefinitionBody {
         allowed_lints: Vec<String>,
         go_hints: Vec<super::GoHint>,
         go_name: Option<String>,
-        /// Go's full type-parameter list for a `#[go(collapsed_type_params)]`
-        /// function, in declaration order, each entry as a Lisette type (e.g.
-        /// `"Slice<E>, E"`). Lets emit rebuild Go's type arguments when the
-        /// collapsed Lisette list cannot be projected onto Go's positionally.
         go_type_param_recipe: Option<Vec<super::GoTypeRecipe>>,
         go_type_terms: Vec<super::GoTypeTerms>,
         superseded_by: Option<String>,
-        /// The impl receiver of a static method in terms of the impl's generics.
         impl_receiver: Option<Type>,
     },
 }
@@ -232,10 +219,6 @@ impl DefinitionBody {
 }
 
 impl Definition {
-    /// A newtype is a single-field, non-generic tuple struct. Relevant
-    /// because Go compiles newtypes to named scalar types, so `.0` is a cast
-    /// rather than a field access, it cannot be assigned to, and taking
-    /// its address is invalid.
     pub fn is_newtype(&self) -> bool {
         matches!(
             &self.body,
@@ -287,6 +270,7 @@ impl Definition {
         else {
             return None;
         };
+
         let map = build_substitution_map(generics, params);
         if writable {
             Some(substitute(&target.clone().make_writable(), &map))
@@ -309,11 +293,6 @@ impl Definition {
         }
     }
 
-    /// Returns the callable type of a tuple struct constructor.
-    ///
-    /// The constructor is derived from the struct's resolved fields and type
-    /// rather than stored separately, so it cannot become stale when either
-    /// source changes.
     pub fn constructor_type(&self) -> Option<TypeScheme> {
         let DefinitionBody::Struct {
             fields: StructFields::Tuple(fields),
@@ -380,13 +359,6 @@ impl Definition {
         }
     }
 
-    pub fn impl_receiver(&self) -> Option<&Type> {
-        match &self.body {
-            DefinitionBody::Value { impl_receiver, .. } => impl_receiver.as_ref(),
-            _ => None,
-        }
-    }
-
     pub fn superseded_by(&self) -> Option<&str> {
         match &self.body {
             DefinitionBody::Value { superseded_by, .. } => superseded_by.as_deref(),
@@ -414,7 +386,6 @@ impl Definition {
         )
     }
 
-    /// A Go var that the bindings type wider than Go, so Go rejects writes and `&`.
     pub fn is_read_only(&self) -> bool {
         self.is_variable() && self.go_hints().contains(&super::GoHint::ReadOnly)
     }
@@ -431,9 +402,9 @@ impl Definition {
 
     pub fn methods_mut(&mut self) -> Option<&mut Methods> {
         match &mut self.body {
-            DefinitionBody::Struct { methods, .. } => Some(methods),
-            DefinitionBody::TypeAlias { methods, .. } => Some(methods),
-            DefinitionBody::Enum { methods, .. } => Some(methods),
+            DefinitionBody::Struct { methods, .. }
+            | DefinitionBody::TypeAlias { methods, .. }
+            | DefinitionBody::Enum { methods, .. } => Some(methods),
             DefinitionBody::Interface { definition } => Some(&mut definition.methods),
             DefinitionBody::Value { .. } => None,
         }
@@ -473,6 +444,7 @@ impl Definition {
             } => (methods, generics.len()),
             DefinitionBody::Interface { .. } | DefinitionBody::Value { .. } => return false,
         };
+
         methods
             .get(method)
             .is_some_and(|method| is_ufcs_method_type(&method.ty, base_generics_count))
@@ -704,9 +676,6 @@ pub struct InterfaceInstance {
     pub parent_of: Option<Symbol>,
 }
 
-/// Instantiate an interface and its complete parent hierarchy exactly once.
-/// Package-qualified structural identity prevents same-named interfaces from
-/// collapsing, while the active path guard terminates malformed cycles.
 pub fn interface_instances<'d, F>(interface_ty: &Type, lookup: F) -> Vec<InterfaceInstance>
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
@@ -725,6 +694,7 @@ where
         let TypeKind::Nominal { id, params, .. } = resolved.kind() else {
             return;
         };
+
         if !visited.insert(resolved.clone()) || !visiting.insert(id.clone()) {
             return;
         }
@@ -736,11 +706,13 @@ where
             visiting.remove(id);
             return;
         };
+
         let map = build_substitution_map(&definition.generics, params);
         instances.push(InterfaceInstance {
             ty: resolved.clone(),
             parent_of: parent_of.cloned(),
         });
+
         for parent in &definition.parents {
             collect(
                 &substitute(parent, &map),
@@ -763,6 +735,7 @@ where
         &mut FxHashSet::default(),
         &mut instances,
     );
+
     instances
 }
 
@@ -794,6 +767,7 @@ where
         TypeKind::Nominal { params, .. } => params,
         _ => TypeList::new(),
     };
+
     let (generics, declared): (&'d [Generic], Vec<(&'d EcoString, Span, &'d Type)>) =
         match (&definition.body, variant) {
             (
@@ -849,17 +823,10 @@ pub struct InterfaceRequirement {
     pub declaring_interface: Symbol,
     pub parent_of: Option<Symbol>,
     pub name: EcoString,
-    /// The method as declared. Its type determines the generic declaration's
-    /// physical ABI even when substitution reveals a special logical type.
     pub method: Method,
-    /// The logical signature after applying all interface type arguments.
     pub ty: Type,
 }
 
-/// Flatten an interface and its instantiated parents into declaration-tagged
-/// method requirements. Cycles and repeated generic instantiations are handled
-/// here so registration, inference, and emission cannot disagree about the
-/// inherited signatures.
 pub fn interface_requirements<'d, F>(interface_ty: &Type, lookup: F) -> Vec<InterfaceRequirement>
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
@@ -869,6 +836,7 @@ where
         let TypeKind::Nominal { id, params, .. } = instance.ty.kind() else {
             continue;
         };
+
         let Some(Definition {
             body: DefinitionBody::Interface { definition },
             ..
@@ -876,6 +844,7 @@ where
         else {
             continue;
         };
+
         let map = build_substitution_map(&definition.generics, params);
         requirements.extend(
             definition
@@ -893,7 +862,6 @@ where
     requirements
 }
 
-/// Resolve the complete method set for a type, including inherited and alias methods.
 pub fn methods_for_type<'d, F>(
     ty: &Type,
     trait_bounds: &FxHashMap<Symbol, Vec<Type>>,
@@ -953,7 +921,6 @@ where
     collect(ty, trait_bounds, lookup, &mut FxHashSet::default())
 }
 
-/// Whether an interface or any of its parents declares a method.
 pub fn interface_declares_any_method<'d, F>(interface_ty: &Type, lookup: F) -> bool
 where
     F: Copy + Fn(&str) -> Option<&'d Definition>,
@@ -964,6 +931,7 @@ where
             let TypeKind::Nominal { id, .. } = instance.ty.kind() else {
                 return false;
             };
+
             matches!(
                 lookup(id),
                 Some(Definition {
@@ -1014,15 +982,11 @@ where
                 });
         }
 
-        // The shared visited set makes bound order matter.
         if let Some(bounds) = trait_bounds.get(&qualified_name) {
-            let mut found = None;
-            for bound in bounds {
-                if let Some(method) = collect(bound, trait_bounds, lookup, visited, wanted) {
-                    found = Some(method);
-                }
-            }
-            return found;
+            return bounds
+                .iter()
+                .filter_map(|bound| collect(bound, trait_bounds, lookup, visited, wanted))
+                .last();
         }
 
         lookup(&qualified_name)
@@ -1089,331 +1053,4 @@ pub struct Interface {
     pub parents: Vec<Type>,
     pub methods: Methods,
     pub attributes: Attributes,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::types::Symbol;
-
-    #[test]
-    fn attributes_track_independent_flags() {
-        let mut attributes = Attributes::default();
-
-        attributes.insert(TypeAttribute::Display);
-        attributes.insert(TypeAttribute::Serialized);
-
-        assert_eq!(
-            [
-                attributes.contains(&TypeAttribute::Display),
-                attributes.contains(&TypeAttribute::Serialized),
-                attributes.contains(&TypeAttribute::HiddenFields),
-            ],
-            [true, true, false]
-        );
-    }
-
-    #[test]
-    fn inserting_an_existing_attribute_reports_it_present() {
-        let mut attributes = Attributes::default();
-
-        assert!(attributes.insert(TypeAttribute::Display));
-        assert!(!attributes.insert(TypeAttribute::Display));
-    }
-
-    fn generic(name: &str) -> Generic {
-        Generic::new(name, vec![], Span::dummy())
-    }
-
-    fn receiver(params: Vec<Type>) -> Type {
-        TypeKind::Nominal {
-            id: Symbol::from_raw("m.Box"),
-            params: params.into(),
-            writable: false,
-        }
-        .into()
-    }
-
-    fn method(vars: &[&str], receiver: Type) -> TypeScheme {
-        TypeScheme {
-            vars: vars.iter().map(|name| EcoString::from(*name)).collect(),
-            body: Type::function(
-                vec![FunctionParameter::new(receiver)],
-                Default::default(),
-                Box::new(Type::unit()),
-            ),
-        }
-    }
-
-    fn definition(method_ty: TypeScheme) -> Definition {
-        Definition {
-            visibility: Visibility::Public,
-            ty: TypeScheme {
-                vars: vec!["T".into()],
-                body: receiver(vec![Type::parameter("T".into())]),
-            },
-            name_span: None,
-            doc: None,
-            body: DefinitionBody::Struct {
-                generics: vec![generic("T")],
-                fields: StructFields::Record(vec![]),
-                methods: Methods::from_iter([(
-                    "map".into(),
-                    Method {
-                        source_name: "map".into(),
-                        ty: method_ty,
-                        visibility: Visibility::Public,
-                        origin: MethodOrigin::Declared,
-                        name_span: None,
-                        doc: None,
-                        allowed_lints: vec![],
-                        go_hints: vec![],
-                        superseded_by: None,
-                    },
-                )]),
-                attributes: Attributes::default(),
-            },
-        }
-    }
-
-    #[test]
-    fn full_generic_receiver_is_a_selector_method() {
-        let definition = definition(method(&["T"], receiver(vec![Type::parameter("T".into())])));
-
-        assert!(!definition.is_ufcs_method("map"));
-    }
-
-    #[test]
-    fn extra_method_generic_requires_ufcs() {
-        let definition = definition(method(
-            &["T", "U"],
-            receiver(vec![Type::parameter("T".into())]),
-        ));
-
-        assert!(definition.is_ufcs_method("map"));
-    }
-
-    #[test]
-    fn specialized_receiver_requires_ufcs() {
-        let definition = definition(method(&["T"], receiver(vec![Type::int()])));
-
-        assert!(definition.is_ufcs_method("map"));
-    }
-
-    fn nominal(id: &str) -> Type {
-        TypeKind::Nominal {
-            id: Symbol::from_raw(id),
-            params: TypeList::new(),
-            writable: false,
-        }
-        .into()
-    }
-
-    fn named_method(name: &str, return_type: Type) -> (EcoString, Method) {
-        let ty = Type::function(
-            vec![FunctionParameter::new(nominal("m.Receiver"))],
-            Default::default(),
-            Box::new(return_type),
-        );
-        (
-            name.into(),
-            Method {
-                source_name: name.into(),
-                ty: TypeScheme::mono(ty),
-                visibility: Visibility::Public,
-                origin: MethodOrigin::Declared,
-                name_span: None,
-                doc: None,
-                allowed_lints: vec![],
-                go_hints: vec![],
-                superseded_by: None,
-            },
-        )
-    }
-
-    fn interface_definition(id: &str, parents: Vec<Type>, methods: Methods) -> Definition {
-        Definition {
-            visibility: Visibility::Public,
-            ty: TypeScheme::mono(nominal(id)),
-            name_span: None,
-            doc: None,
-            body: DefinitionBody::Interface {
-                definition: Interface {
-                    generics: vec![],
-                    parents,
-                    methods,
-                    attributes: Attributes::default(),
-                },
-            },
-        }
-    }
-
-    fn table(entries: Vec<(&str, Definition)>) -> FxHashMap<String, Definition> {
-        entries
-            .into_iter()
-            .map(|(id, definition)| (id.to_string(), definition))
-            .collect()
-    }
-
-    /// The narrow lookup must answer exactly what the whole method set holds.
-    fn assert_narrow_matches_broad(
-        table: &FxHashMap<String, Definition>,
-        trait_bounds: &FxHashMap<Symbol, Vec<Type>>,
-        ty: &Type,
-        name: &str,
-    ) {
-        let lookup = |id: &str| table.get(id);
-        let broad = methods_for_type(ty, trait_bounds, lookup)
-            .get(name)
-            .cloned();
-        let narrow = method_for_type(ty, trait_bounds, lookup, name);
-
-        assert_eq!(narrow, broad);
-    }
-
-    #[test]
-    fn a_parent_interface_method_shadows_the_child_declaration() {
-        let table = table(vec![
-            (
-                "m.Child",
-                interface_definition(
-                    "m.Child",
-                    vec![nominal("m.Parent")],
-                    Methods::from_iter([named_method("run", Type::int())]),
-                ),
-            ),
-            (
-                "m.Parent",
-                interface_definition(
-                    "m.Parent",
-                    vec![],
-                    Methods::from_iter([named_method("run", Type::string())]),
-                ),
-            ),
-        ]);
-
-        assert_narrow_matches_broad(&table, &FxHashMap::default(), &nominal("m.Child"), "run");
-    }
-
-    #[test]
-    fn the_last_bound_that_declares_a_method_wins() {
-        let table = table(vec![
-            (
-                "m.First",
-                interface_definition(
-                    "m.First",
-                    vec![],
-                    Methods::from_iter([named_method("run", Type::int())]),
-                ),
-            ),
-            (
-                "m.Second",
-                interface_definition(
-                    "m.Second",
-                    vec![],
-                    Methods::from_iter([named_method("run", Type::string())]),
-                ),
-            ),
-        ]);
-        let trait_bounds = FxHashMap::from_iter([(
-            Symbol::from_raw("m.T"),
-            vec![nominal("m.First"), nominal("m.Second")],
-        )]);
-
-        assert_narrow_matches_broad(&table, &trait_bounds, &nominal("m.T"), "run");
-    }
-
-    fn generic_interface_definition(id: &str, methods: Methods) -> Definition {
-        Definition {
-            visibility: Visibility::Public,
-            ty: TypeScheme::mono(nominal(id)),
-            name_span: None,
-            doc: None,
-            body: DefinitionBody::Interface {
-                definition: Interface {
-                    generics: vec![generic("T")],
-                    parents: vec![],
-                    methods,
-                    attributes: Attributes::default(),
-                },
-            },
-        }
-    }
-
-    fn instantiated(id: &str, argument: Type) -> Type {
-        TypeKind::Nominal {
-            id: Symbol::from_raw(id),
-            params: vec![argument].into(),
-            writable: false,
-        }
-        .into()
-    }
-
-    #[test]
-    fn bounds_that_share_a_nominal_key_agree_with_the_whole_method_set() {
-        let table = table(vec![(
-            "m.Boxed",
-            generic_interface_definition(
-                "m.Boxed",
-                Methods::from_iter([named_method("run", Type::parameter("T".into()))]),
-            ),
-        )]);
-        let trait_bounds = FxHashMap::from_iter([(
-            Symbol::from_raw("m.T"),
-            vec![
-                instantiated("m.Boxed", Type::int()),
-                instantiated("m.Boxed", Type::string()),
-            ],
-        )]);
-
-        assert_narrow_matches_broad(&table, &trait_bounds, &nominal("m.T"), "run");
-    }
-
-    #[test]
-    fn a_self_referential_bound_terminates() {
-        let table = table(vec![]);
-        let trait_bounds = FxHashMap::from_iter([(Symbol::from_raw("m.T"), vec![nominal("m.T")])]);
-
-        assert_narrow_matches_broad(&table, &trait_bounds, &nominal("m.T"), "run");
-    }
-
-    #[test]
-    fn an_interface_declares_a_method_through_its_parent() {
-        let table = table(vec![
-            (
-                "m.Child",
-                interface_definition("m.Child", vec![nominal("m.Parent")], Methods::default()),
-            ),
-            (
-                "m.Parent",
-                interface_definition(
-                    "m.Parent",
-                    vec![],
-                    Methods::from_iter([named_method("run", Type::int())]),
-                ),
-            ),
-        ]);
-        let lookup = |id: &str| table.get(id);
-
-        assert!(interface_declares_any_method(&nominal("m.Child"), lookup));
-        assert!(type_has_any_method(&nominal("m.Child"), lookup));
-    }
-
-    #[test]
-    fn an_interface_without_any_declared_method_is_reported_empty() {
-        let table = table(vec![
-            (
-                "m.Child",
-                interface_definition("m.Child", vec![nominal("m.Parent")], Methods::default()),
-            ),
-            (
-                "m.Parent",
-                interface_definition("m.Parent", vec![], Methods::default()),
-            ),
-        ]);
-        let lookup = |id: &str| table.get(id);
-
-        assert!(!interface_declares_any_method(&nominal("m.Child"), lookup));
-        assert!(!type_has_any_method(&nominal("m.Child"), lookup));
-    }
 }

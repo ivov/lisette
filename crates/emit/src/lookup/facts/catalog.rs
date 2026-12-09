@@ -1,7 +1,9 @@
 use crate::lookup::facts::definition_key::type_query_lookup;
 use rustc_hash::FxHashMap;
-use syntax::program::{CalleeName, GoHint, MethodName, is_go_import};
+use syntax::package_id::is_go_import;
+use syntax::program::GoHint;
 use syntax::program::{Definition, DefinitionBody, ValueKind};
+use syntax::resolution::{CalleeName, MethodName};
 use syntax::types::{Symbol, Type, TypeKind};
 
 use crate::target::types::return_abi::LoweredReturnAbi;

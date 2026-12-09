@@ -11,6 +11,7 @@ impl<'source> Parser<'source> {
             "no such directive",
             "Lisette has no directives",
         );
+
         self.next();
         if self.is(LeftParen) {
             self.collect_delimited_expressions(LeftParen, RightParen);

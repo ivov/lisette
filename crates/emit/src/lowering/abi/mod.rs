@@ -26,9 +26,8 @@ use crate::lowering::value_plans::context::{ExpressionContext, FunctionTarget};
 use crate::target::ir::prelude::prelude_constructor;
 use coercion_plan::CoercionPlan;
 use syntax::ast::Expression;
-use syntax::program::{
-    CallOperation, CalleeName, CheckedCallee, GoHint, NativeTypeKind, SlotOrigin,
-};
+use syntax::program::{CallOperation, CheckedCallee, GoHint, SlotOrigin};
+use syntax::resolution::{CalleeName, NativeTypeKind};
 use syntax::types::{FunctionType, Type};
 
 #[derive(Clone, Copy)]

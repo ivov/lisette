@@ -27,7 +27,8 @@ pub use emit::{emit_with_go_typedefs, emit_with_sourcemap};
 pub use filesystem::MockFileSystem;
 pub use formatting::{snapshot_description, syntax_tree_snapshot};
 pub use infer::{InferResult, infer, infer_package, infer_with_go_typedefs};
-use syntax::program::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, ValueKind};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX};
+use syntax::program::ValueKind;
 
 pub const TEST_PACKAGE_ID: &str = "test";
 

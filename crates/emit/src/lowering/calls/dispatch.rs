@@ -25,9 +25,10 @@ use crate::target::names::go_name;
 use crate::target::names::go_name::GoExport;
 use crate::target::types::go_type::GoType;
 use syntax::ast::Expression;
-use syntax::program::NativeTypeKind;
+use syntax::package_id::strip_prelude_prefix;
+use syntax::program::NativeOperation;
 use syntax::program::{CallOperation, FieldSelection};
-use syntax::program::{NativeOperation, strip_prelude_prefix};
+use syntax::resolution::NativeTypeKind;
 use syntax::types::Type;
 
 struct TupleStructTarget<'a> {

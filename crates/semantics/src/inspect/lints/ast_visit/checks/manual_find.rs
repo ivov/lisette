@@ -9,7 +9,8 @@ use diagnostics::Fix;
 use diagnostics::lint;
 use std::slice;
 use syntax::ast::{Expression, Span};
-use syntax::program::{CallOperation, NativeTypeKind};
+use syntax::program::CallOperation;
+use syntax::resolution::NativeTypeKind;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Some((span, filter_call, index)) =

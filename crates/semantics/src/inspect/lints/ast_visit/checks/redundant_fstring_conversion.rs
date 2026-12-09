@@ -3,7 +3,8 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
 use diagnostics::lint;
 use syntax::ast::{Expression, FormatStringPart, Literal};
-use syntax::types::{SimpleKind, is_rune};
+use syntax::type_queries::is_rune;
+use syntax::types::SimpleKind;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Literal {

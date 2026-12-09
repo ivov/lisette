@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use syntax::program::strip_go_prefix;
+use syntax::package_id::strip_go_prefix;
 
 use syntax::ast::{Expression, ImportAlias};
 use syntax::parse::Parser;

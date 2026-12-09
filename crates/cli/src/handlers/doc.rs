@@ -10,9 +10,10 @@ use stdlib::{
 use syntax::ast::EnumVariant;
 use syntax::ast::{Annotation, Binding, Expression, Generic, Pattern, StructFields, VariantFields};
 use syntax::attributes::unsupported_go_symbol;
-use syntax::display::annotation_to_string;
-use syntax::doc::{dedent, drop_callout_lines, split_example};
-use syntax::program::{DefinitionBody, GO_IMPORT_PREFIX, is_go_import, strip_go_prefix};
+use syntax::doc_text::{dedent, drop_callout_lines, split_example};
+use syntax::package_id::{GO_IMPORT_PREFIX, is_go_import, strip_go_prefix};
+use syntax::program::DefinitionBody;
+use syntax::stringify::annotation_to_string;
 
 #[derive(Debug, Clone, Copy)]
 enum TypeKind {

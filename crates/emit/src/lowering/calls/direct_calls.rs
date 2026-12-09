@@ -7,7 +7,8 @@ use crate::lowering::calls::type_arguments::{CallArgumentShape, CallTypeArgument
 use crate::lowering::expressions::literals::format_string_lowers_to_sprintf;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::go_expression::GoLiteral;
-use syntax::program::{CallOperation, Definition, ReceiverCoercion};
+use syntax::program::{CallOperation, Definition};
+use syntax::resolution::ReceiverCoercion;
 
 use crate::Planner;
 use crate::lookup::facts::value_layout::ValueLayout;

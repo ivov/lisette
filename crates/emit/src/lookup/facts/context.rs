@@ -6,7 +6,8 @@ use crate::target::types::enum_layout::EnumLayout;
 use rustc_hash::FxHashMap;
 use std::sync::{Arc, OnceLock};
 use syntax::ast::Span;
-use syntax::program::{Definition, DefinitionBody, GoMethodPolicy, is_prelude_symbol};
+use syntax::package_id::is_prelude_symbol;
+use syntax::program::{Definition, DefinitionBody, GoMethodPolicy};
 use syntax::types::Symbol;
 
 pub(crate) struct GlobalEmitData<'a> {

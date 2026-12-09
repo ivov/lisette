@@ -1,9 +1,10 @@
 use crate::ast::{self, Span};
 use crate::attributes::has_test_attribute;
-use crate::constant;
+use crate::constant::value;
 use crate::lex;
 use crate::lex::TokenKind::*;
 use crate::lex::{Token, TokenKind};
+use crate::parse_error::ParseError;
 use crate::types::{ErrorReported, Type};
 use std::borrow::Cow;
 use std::ops::{Deref, DerefMut};
@@ -22,6 +23,12 @@ pub(crate) enum ParamMode {
     TestFunction,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MultiValueReturn {
+    Recover,
+    Reject,
+}
+
 struct TypeArgsScan {
     end: usize,
     crossed_newline: bool,
@@ -31,17 +38,11 @@ mod annotations;
 mod control_flow;
 mod definitions;
 mod directives;
-mod error;
 mod expressions;
 mod identifiers;
 mod patterns;
 mod pratt;
 mod strings;
-
-#[cfg(test)]
-mod recovery_tests;
-
-pub use error::ParseError;
 
 pub struct ParseResult {
     pub ast: Vec<ast::Expression>,
@@ -51,7 +52,6 @@ pub struct ParseResult {
     pub status: FileParseStatus,
 }
 
-/// How much of a file survived parsing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FileParseStatus {
     #[default]
@@ -76,8 +76,6 @@ pub struct Parser<'source> {
     expressions: u32,
 }
 
-/// A recursion frame owns the parser depth it opened and restores the previous
-/// depth even when parsing exits early or panics.
 struct RecursionScope<'parser, 'source> {
     parser: &'parser mut Parser<'source>,
     previous_depth: u32,
@@ -175,16 +173,7 @@ impl<'source> Parser<'source> {
             let position = self.position();
             let item = self.parse_top_item();
             if !matches!(item, ast::Expression::Unit { .. }) {
-                if let ast::Expression::PackageImport {
-                    span, name_span, ..
-                } = &item
-                {
-                    if seen_non_import {
-                        self.error_import_after_item(*span, *name_span);
-                    }
-                } else {
-                    seen_non_import = true;
-                }
+                self.check_import_order(&item, &mut seen_non_import);
                 top_items.push(item);
             }
             self.advance_if(Semicolon);
@@ -247,6 +236,7 @@ impl<'source> Parser<'source> {
         } else {
             None
         };
+
         let is_public = pub_token.is_some();
         if is_public {
             self.next();
@@ -287,6 +277,7 @@ impl<'source> Parser<'source> {
             Interface | Var => attributes.iter().find(|attribute| attribute.name != "go"),
             _ => attributes.first(),
         };
+
         if let Some(attribute) = misplaced {
             self.error_misplaced_attribute(attribute.span);
         }
@@ -296,12 +287,12 @@ impl<'source> Parser<'source> {
             Struct => self.parse_struct_definition(doc, attributes),
             Interface => self.parse_interface_definition(doc, attributes),
             Function => {
-                // Only a top-level `#[test]` declaration may write a bare handle parameter.
                 let mode = if has_test_attribute(&attributes) {
                     ParamMode::TestFunction
                 } else {
                     ParamMode::Strict
                 };
+
                 self.parse_function(doc, attributes, mode)
             }
             Impl => self.parse_impl_block(),
@@ -342,6 +333,7 @@ impl<'source> Parser<'source> {
                     "must be at the top level",
                     "Move this enum definition to the top level of the file.",
                 );
+
                 self.parse_enum_definition(None, vec![])
             }
             Struct => {
@@ -351,6 +343,7 @@ impl<'source> Parser<'source> {
                     "must be at the top level",
                     "Move this struct definition to the top level of the file.",
                 );
+
                 self.parse_struct_definition(None, vec![])
             }
             Type => {
@@ -360,6 +353,7 @@ impl<'source> Parser<'source> {
                     "must be at the top level",
                     "Move this type alias to the top level of the file.",
                 );
+
                 self.parse_type_alias_with_doc(None, vec![])
             }
             Import => {
@@ -369,6 +363,7 @@ impl<'source> Parser<'source> {
                     "must be at the top level",
                     "Move this import to the top level of the file.",
                 );
+
                 self.parse_import()
             }
             Impl => {
@@ -378,6 +373,7 @@ impl<'source> Parser<'source> {
                     "must be at the top level",
                     "Move this `impl` block to the top level of the file.",
                 );
+
                 self.parse_impl_block()
             }
             Interface => {
@@ -387,6 +383,7 @@ impl<'source> Parser<'source> {
                     "must be at the top level",
                     "Move this interface definition to the top level of the file.",
                 );
+
                 self.parse_interface_definition(None, vec![])
             }
             Function => self.parse_function(None, vec![], ParamMode::Strict),
@@ -405,7 +402,7 @@ impl<'source> Parser<'source> {
             }
 
             Let => self.parse_let(),
-            Return => self.parse_return(true),
+            Return => self.parse_return(MultiValueReturn::Recover),
             For => self.parse_for(),
             While => self.parse_while(),
             Loop => self.parse_loop(),
@@ -506,23 +503,26 @@ impl<'source> Parser<'source> {
     }
 
     fn collect_doc_comments(&mut self) -> Option<(string::String, Span)> {
+        if !self.is(DocComment) {
+            return None;
+        }
+        let first_span = self.span_from_token(self.current_token());
         let mut docs = Vec::new();
-        let mut first_span: Option<Span> = None;
-
         while self.is(DocComment) {
-            let token = self.current_token();
-            if first_span.is_none() {
-                first_span = Some(self.span_from_token(token));
-            }
-            docs.push(token.text.to_string());
+            docs.push(self.current_token().text.to_string());
             self.stream.consume();
             self.skip_comments();
         }
+        Some((docs.join("\n"), first_span))
+    }
 
-        if docs.is_empty() {
-            None
-        } else {
-            Some((docs.join("\n"), first_span.unwrap()))
+    fn check_import_order(&mut self, item: &ast::Expression, seen_non_import: &mut bool) {
+        match item {
+            ast::Expression::PackageImport {
+                span, name_span, ..
+            } if *seen_non_import => self.error_import_after_item(*span, *name_span),
+            ast::Expression::PackageImport { .. } => {}
+            _ => *seen_non_import = true,
         }
     }
 
@@ -632,7 +632,7 @@ impl<'source> Parser<'source> {
     }
 
     fn scan_type_args(&self) -> Option<TypeArgsScan> {
-        let mut position = 1; // 0 is <
+        let mut position = 1;
         let mut depth = 1;
         let mut crossed_newline = false;
 
@@ -658,21 +658,7 @@ impl<'source> Parser<'source> {
                 }
                 ShiftRight => depth -= 2,
                 LeftParen => {
-                    let mut paren_depth = 1;
-                    position += 1;
-                    while paren_depth > 0 {
-                        if position > MAX_LOOKAHEAD {
-                            return None;
-                        }
-                        crossed_newline |= self.newline_before_peek(position);
-                        match self.stream.peek_ahead(position).kind {
-                            LeftParen => paren_depth += 1,
-                            RightParen => paren_depth -= 1,
-                            EOF => return None,
-                            _ => {}
-                        }
-                        position += 1;
-                    }
+                    position = self.skip_parenthesized(position + 1, &mut crossed_newline)?;
                     continue;
                 }
                 EOF | Plus | Minus | Star | Slash | Percent | EqualDouble | NotEqual
@@ -682,6 +668,24 @@ impl<'source> Parser<'source> {
             }
             position += 1;
         }
+    }
+
+    fn skip_parenthesized(&self, mut position: usize, crossed_newline: &mut bool) -> Option<usize> {
+        let mut paren_depth = 1;
+        while paren_depth > 0 {
+            if position > MAX_LOOKAHEAD {
+                return None;
+            }
+            *crossed_newline |= self.newline_before_peek(position);
+            match self.stream.peek_ahead(position).kind {
+                LeftParen => paren_depth += 1,
+                RightParen => paren_depth -= 1,
+                EOF => return None,
+                _ => {}
+            }
+            position += 1;
+        }
+        Some(position)
     }
 
     fn opens_type_args(&self) -> bool {
@@ -725,13 +729,13 @@ impl<'source> Parser<'source> {
 
     fn has_block_after_struct(&self) -> bool {
         let mut depth = 1;
-        let mut i = 0;
+        let mut distance = 0;
         while depth > 0 {
-            i += 1;
-            if i > MAX_LOOKAHEAD {
+            distance += 1;
+            if distance > MAX_LOOKAHEAD {
                 return false;
             }
-            let token = self.stream.peek_ahead(i);
+            let token = self.stream.peek_ahead(distance);
             match token.kind {
                 LeftCurlyBrace => depth += 1,
                 RightCurlyBrace => depth -= 1,
@@ -739,7 +743,7 @@ impl<'source> Parser<'source> {
                 _ => {}
             }
         }
-        let after = self.stream.peek_ahead(i + 1);
+        let after = self.stream.peek_ahead(distance + 1);
         matches!(
             after.kind,
             LeftCurlyBrace
@@ -785,11 +789,8 @@ impl<'source> Parser<'source> {
             return match second_ahead.kind {
                 Colon => self.stream.peek_ahead(3).kind != Colon,
                 Comma | RightCurlyBrace => {
-                    if context.is_control_flow_header() {
-                        is_uppercase && self.has_block_after_struct()
-                    } else {
-                        is_uppercase
-                    }
+                    is_uppercase
+                        && (!context.is_control_flow_header() || self.has_block_after_struct())
                 }
                 _ => false,
             };
@@ -814,6 +815,7 @@ impl<'source> Parser<'source> {
                 "too deeply nested",
                 "Reduce nesting depth",
             );
+
             self.next();
             return None;
         }
@@ -834,6 +836,7 @@ impl<'source> Parser<'source> {
                 "too deeply nested",
                 "Reduce nesting depth",
             );
+
             return false;
         }
         self.depth += 1;
@@ -1305,6 +1308,7 @@ impl<'source> Parser<'source> {
             statement.byte_offset,
             path.end() - statement.byte_offset,
         );
+
         let error = ParseError::new("Misplaced import", span, "not allowed here")
             .parse_code("import_after_item")
             .help(
@@ -1340,6 +1344,7 @@ impl<'source> Parser<'source> {
         } else {
             "type parameters not allowed"
         };
+
         let error = ParseError::new("Invalid interface method", span, label)
             .parse_code("interface_method_with_type_parameters")
             .help(
@@ -1361,14 +1366,10 @@ impl<'source> Parser<'source> {
         self.errors.push(error);
     }
 
-    fn parse_integer_text(&mut self, text: &str) -> ast::Literal {
-        self.parse_integer_text_with(text, false)
-    }
-
     fn parse_expression_integer_text(&mut self, text: &str) -> ast::Literal {
         let leading_zero =
             text.len() > 1 && text.starts_with('0') && text.as_bytes()[1].is_ascii_digit();
-        if constant::exceeds_u64(text) && !leading_zero {
+        if value::exceeds_u64(text) && !leading_zero {
             return ast::Literal::Integer {
                 value: u64::MAX,
                 text: Some(text.to_string()),
@@ -1377,14 +1378,14 @@ impl<'source> Parser<'source> {
         self.parse_integer_text(text)
     }
 
-    fn parse_integer_text_with(&mut self, text: &str, preserve_decimal_text: bool) -> ast::Literal {
+    fn parse_integer_text(&mut self, text: &str) -> ast::Literal {
         let clean = if text.contains('_') {
             Cow::Owned(text.replace('_', ""))
         } else {
             Cow::Borrowed(text)
         };
 
-        let (n, is_decimal) = if clean.starts_with("0x") || clean.starts_with("0X") {
+        let (parsed, is_decimal) = if clean.starts_with("0x") || clean.starts_with("0X") {
             let value = u64::from_str_radix(&clean[2..], 16).unwrap_or_else(|_| {
                 self.track_coded_error(
                     "Literal out of range",
@@ -1392,8 +1393,10 @@ impl<'source> Parser<'source> {
                     format!("hex literal '{text}' is too large"),
                     "Maximum value is `0xFFFFFFFFFFFFFFFF`.",
                 );
+
                 0
             });
+
             (value, false)
         } else if clean.starts_with("0o") || clean.starts_with("0O") {
             let value = u64::from_str_radix(&clean[2..], 8).unwrap_or_else(|_| {
@@ -1403,8 +1406,10 @@ impl<'source> Parser<'source> {
                     format!("octal literal '{text}' is too large"),
                     "Maximum value is `0o1777777777777777777777`.",
                 );
+
                 0
             });
+
             (value, false)
         } else if clean.starts_with("0b") || clean.starts_with("0B") {
             let value = u64::from_str_radix(&clean[2..], 2).unwrap_or_else(|_| {
@@ -1414,8 +1419,10 @@ impl<'source> Parser<'source> {
                     format!("binary literal '{text}' is too large"),
                     "Value must fit in 64 bits.",
                 );
+
                 0
             });
+
             (value, false)
         } else if clean.len() > 1 && clean.starts_with('0') {
             self.error_leading_zero();
@@ -1428,19 +1435,21 @@ impl<'source> Parser<'source> {
                     format!("integer literal '{text}' is too large"),
                     "Maximum value is `18446744073709551615`.",
                 );
+
                 0
             });
+
             (value, true)
         };
 
-        let original_text = if is_decimal && !preserve_decimal_text {
+        let original_text = if is_decimal {
             None
         } else {
             Some(text.to_string())
         };
 
         ast::Literal::Integer {
-            value: n,
+            value: parsed,
             text: original_text,
         }
     }
@@ -1542,6 +1551,7 @@ impl<'source> TokenStream<'source> {
             !tokens.is_empty(),
             "lexer must always produce at least an EOF token",
         );
+
         Self {
             tokens,
             position: 0,
@@ -1552,10 +1562,10 @@ impl<'source> TokenStream<'source> {
         self.tokens[self.position]
     }
 
-    fn peek_ahead(&self, n: usize) -> Token<'source> {
+    fn peek_ahead(&self, distance: usize) -> Token<'source> {
         let last_index = self.tokens.len() - 1;
-        let idx = self.position.saturating_add(n).min(last_index);
-        self.tokens[idx]
+        let index = self.position.saturating_add(distance).min(last_index);
+        self.tokens[index]
     }
 
     fn read_keyword_as_qualifier(&mut self, keyword: &str) {
@@ -1601,10 +1611,12 @@ impl<'source> TokenStream<'source> {
                     byte_offset: token.byte_offset,
                     byte_length: 1,
                 };
+
                 let second = Token {
                     byte_offset: token.byte_offset + 1,
                     ..first
                 };
+
                 self.tokens[self.position] = first;
                 self.tokens.insert(self.position + 1, second);
                 Some(self.consume())
@@ -1614,306 +1626,49 @@ impl<'source> TokenStream<'source> {
     }
 }
 
-#[cfg(test)]
-mod import_order_tests {
-    use super::IMPORT_AFTER_ITEM_CODE;
-    use crate::ast::Expression;
-    use crate::build_ast;
+pub fn build_ast(source: &str, file_id: u32) -> ParseResult {
+    let parse_result = match oversize(source, file_id) {
+        Some(result) => return result,
+        None => Parser::lex_and_parse_file(source, file_id),
+    };
 
-    fn codes(source: &str) -> Vec<String> {
-        build_ast(source, 0)
-            .errors
-            .iter()
-            .map(|error| error.code.clone())
-            .collect()
+    if parse_result.has_errors() {
+        return ParseResult {
+            ast: vec![],
+            errors: parse_result.errors,
+            file_comment: None,
+            truncated: true,
+            status: FileParseStatus::Failed,
+        };
     }
 
-    #[test]
-    fn imports_before_every_other_item_are_allowed() {
-        for source in [
-            "import \"go:fmt\"\nimport _ \"go:os\"\nimport alias \"go:io\"\nfn f() {}",
-            "//! header\n\nimport \"go:fmt\"\n\nfn f() {}",
-            "// note\nimport \"go:fmt\"\n\n/// docs\nfn f() {}",
-            "import \"go:fmt\"\n\n#[test]\nfn f(t: T) {}",
-            "import \"go:fmt\"",
-        ] {
-            assert!(codes(source).is_empty(), "for source: {source:?}");
-        }
-    }
+    parse_result
+}
 
-    #[test]
-    fn a_public_import_is_rejected() {
-        for source in [
-            "pub import \"go:fmt\"",
-            "pub import _ \"go:fmt\"",
-            "pub import alias \"go:fmt\"",
-            "pub // note\nimport \"go:fmt\"",
-            "import \"go:os\"\npub import \"go:fmt\"\nfn f() {}",
-        ] {
-            assert_eq!(
-                codes(source),
-                ["parse.pub_import"],
-                "for source: {source:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn visibility_on_definitions_is_untouched() {
-        for source in [
-            "pub fn f() {}",
-            "pub struct S {}",
-            "pub enum E { A }",
-            "pub const N: int = 1",
-            "pub type T = int",
-            "pub interface I {}",
-        ] {
-            assert!(codes(source).is_empty(), "for source: {source:?}");
-        }
-    }
-
-    #[test]
-    fn import_after_a_definition_is_rejected() {
-        for source in [
-            "fn f() {}\nimport \"go:fmt\"",
-            "struct S {}\nimport _ \"go:fmt\"",
-            "const N: int = 1\nimport alias \"go:fmt\"",
-            "type T = int\nimport \"go:fmt\"",
-            "import \"go:os\"\nfn f() {}\nimport \"go:fmt\"",
-        ] {
-            assert_eq!(
-                codes(source),
-                [IMPORT_AFTER_ITEM_CODE],
-                "for source: {source:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn every_misplaced_import_is_reported() {
-        let source = "fn f() {}\nimport \"go:fmt\"\nimport \"go:os\"";
-        assert_eq!(
-            codes(source),
-            [IMPORT_AFTER_ITEM_CODE, IMPORT_AFTER_ITEM_CODE]
-        );
-    }
-
-    #[test]
-    fn a_misplaced_import_still_reaches_the_ast() {
-        let result = super::Parser::lex_and_parse_file("fn f() {}\nimport \"go:fmt\"", 0);
-        assert!(matches!(
-            result.ast.last(),
-            Some(Expression::PackageImport { .. })
-        ));
-    }
-
-    #[test]
-    fn a_parse_stopped_by_the_error_cap_is_truncated() {
-        let mut source = String::from("fn f() {}\n");
-        for index in 0..60 {
-            source.push_str(&format!("import \"go:pkg{index}\"\n"));
-        }
-        source.push_str("fn last() {}\n");
-
-        let result = super::Parser::lex_and_parse_file(&source, 0);
-        assert!(result.truncated);
-        assert!(!result.ast.iter().any(|item| matches!(
-            item,
-            Expression::Function { name, .. } if name == "last"
-        )));
-    }
-
-    #[test]
-    fn a_parse_that_reaches_the_end_is_not_truncated() {
-        let result = super::Parser::lex_and_parse_file("fn f() {}\nimport \"go:fmt\"", 0);
-        assert!(!result.truncated);
-    }
-
-    #[test]
-    fn an_import_inside_a_block_keeps_its_own_error() {
-        let source = "fn f() {\n  import \"go:fmt\"\n}";
-        assert_eq!(codes(source), ["parse.nested_definition"]);
-    }
-
-    #[test]
-    fn comments_between_imports_do_not_count_as_items() {
-        let source = "import \"go:fmt\"\n// note\n\n// another note\nimport \"go:os\"\nfn f() {}";
-        assert!(codes(source).is_empty());
+pub fn build_ast_recovering(source: &str, file_id: u32) -> ParseResult {
+    match oversize(source, file_id) {
+        Some(result) => result,
+        None => Parser::lex_and_parse_file(source, file_id),
     }
 }
 
-#[cfg(test)]
-mod unexpected_token_tests {
-    use crate::build_ast;
-
-    #[test]
-    fn inserted_semicolon_reads_as_end_of_line() {
-        let source = "fn foo(a: int, b: int) -> int { a + b }\nfn main() {\n  let x = foo([]int(1), 2)\n  let y = 3\n}\n";
-        let labels: Vec<String> = build_ast(source, 0)
-            .errors
-            .into_iter()
-            .flat_map(|error| error.labels)
-            .map(|(_, label)| label)
-            .collect();
-        assert!(
-            labels
-                .iter()
-                .any(|label| label == "expected expression, found end of line"),
-            "{labels:?}"
-        );
-        assert!(!labels.iter().any(|label| label.contains("Semicolon")));
-    }
-}
-
-#[cfg(test)]
-mod file_comment_tests {
-    use crate::build_ast;
-
-    fn file_comment(source: &str) -> Option<String> {
-        let result = build_ast(source, 0);
-        assert!(
-            result.errors.is_empty(),
-            "unexpected errors: {:?}",
-            result.errors
-        );
-        result.file_comment
-    }
-
-    #[test]
-    fn consecutive_lines_join_with_newlines() {
-        assert_eq!(
-            file_comment("//! a\n//! b\nfn f() {}").as_deref(),
-            Some("a\nb")
-        );
-    }
-
-    #[test]
-    fn bare_line_contributes_empty_line() {
-        assert_eq!(
-            file_comment("//! a\n//!\n//! b\nfn f() {}").as_deref(),
-            Some("a\n\nb")
-        );
-    }
-
-    #[test]
-    fn blank_line_between_runs_is_an_error() {
-        for source in [
-            "//! a\n\n//! b\n\nfn f() {}",
-            "//! a\r\n\r\n//! b\r\n\r\nfn f() {}",
-            "//! a\n//!\n\n//! b\nfn f() {}",
-        ] {
-            let result = build_ast(source, 0);
-            let codes: Vec<_> = result.errors.iter().map(|e| e.code.as_str()).collect();
-            assert_eq!(
-                codes,
-                ["parse.split_file_comment"],
-                "for source: {source:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn anything_before_the_block_is_rejected() {
-        for source in ["\n//! a\nfn f() {}", " //! a\nfn f() {}"] {
-            let result = build_ast(source, 0);
-            let codes: Vec<_> = result.errors.iter().map(|e| e.code.as_str()).collect();
-            assert_eq!(
-                codes,
-                ["parse.misplaced_file_comment"],
-                "for source: {source:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn blank_lines_after_the_block_are_allowed() {
-        assert_eq!(
-            file_comment("//! a\n//! b\n\n\nfn f() {}").as_deref(),
-            Some("a\nb")
-        );
-    }
-
-    #[test]
-    fn leading_comment_makes_the_header_misplaced() {
-        let result = build_ast("// leading\n//! too late\nfn f() {}", 0);
-        let codes: Vec<_> = result.errors.iter().map(|e| e.code.as_str()).collect();
-        assert_eq!(codes, ["parse.misplaced_file_comment"]);
-    }
-
-    #[test]
-    fn interleaved_comment_ends_the_block() {
-        let result = build_ast("//! a\n// note\n//! b\nfn f() {}", 0);
-        let codes: Vec<_> = result.errors.iter().map(|e| e.code.as_str()).collect();
-        assert_eq!(codes, ["parse.misplaced_file_comment"]);
-    }
-
-    #[test]
-    fn comment_after_the_block_is_allowed() {
-        assert_eq!(
-            file_comment("//! a\n\n// section note\nfn f() {}").as_deref(),
-            Some("a")
-        );
-    }
-
-    #[test]
-    fn file_without_header_has_no_file_comment() {
-        assert_eq!(file_comment("fn f() {}"), None);
-    }
-
-    #[test]
-    fn header_without_items_is_valid() {
-        assert_eq!(
-            file_comment("//! header only").as_deref(),
-            Some("header only")
-        );
-    }
-
-    #[test]
-    fn header_before_doc_commented_item() {
-        let result = build_ast("//! header\n/// item doc\nfn f() {}", 0);
-        assert!(result.errors.is_empty(), "{:?}", result.errors);
-        assert_eq!(result.file_comment.as_deref(), Some("header"));
-    }
-
-    #[test]
-    fn misplaced_file_comment_reports_one_error_per_run() {
-        let result = build_ast("fn f() {}\n//! a\n//! b\nfn g() {}", 0);
-        let codes: Vec<_> = result.errors.iter().map(|e| e.code.as_str()).collect();
-        assert_eq!(codes, ["parse.misplaced_file_comment"]);
-    }
-
-    #[test]
-    fn build_constraint_lines_are_rejected() {
-        for source in [
-            "//!+build ignore\nfn f() {}",
-            "//! +build ignore\nfn f() {}",
-            "//!  \t+build linux\nfn f() {}",
-            "//! +build\nfn f() {}",
-            "//! +build ignore\r\nfn f() {}",
-            "//! +build\r\nfn f() {}",
-            "//!\u{00A0}+build ignore\nfn f() {}",
-            "//! +build\u{00A0}ignore\nfn f() {}",
-            "//! +build\u{3000}ignore\nfn f() {}",
-        ] {
-            let result = build_ast(source, 0);
-            let codes: Vec<_> = result.errors.iter().map(|e| e.code.as_str()).collect();
-            assert_eq!(
-                codes,
-                ["parse.file_comment_build_constraint"],
-                "for source: {source:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn build_constraint_lookalikes_are_allowed() {
-        for source in [
-            "//! +buildx tag\nfn f() {}",
-            "//! use +build wisely\nfn f() {}",
-            "//! +builder pattern\nfn f() {}",
-        ] {
-            let result = build_ast(source, 0);
-            assert!(result.errors.is_empty(), "for source: {source:?}");
-        }
-    }
+fn oversize(source: &str, file_id: u32) -> Option<ParseResult> {
+    (source.len() > lex::MAX_SOURCE_BYTES).then(|| ParseResult {
+        ast: vec![],
+        errors: vec![
+            ParseError::new(
+                "File too large",
+                Span::new(file_id, 0, 0),
+                format!(
+                    "file is {} bytes, maximum is {} bytes",
+                    source.len(),
+                    lex::MAX_SOURCE_BYTES,
+                ),
+            )
+            .parse_code("file_too_large"),
+        ],
+        file_comment: None,
+        truncated: true,
+        status: FileParseStatus::Failed,
+    })
 }

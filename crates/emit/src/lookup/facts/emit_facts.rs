@@ -2,18 +2,21 @@ use crate::lookup::facts::callables::CallableDeclaration;
 use crate::lookup::facts::definition_key::{DeclaredName, known_definition, type_query_lookup};
 use crate::lookup::facts::queries::{is_clone_container, is_native_shape};
 use rustc_hash::{FxHashMap, FxHashSet};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
 use syntax::program::{
-    CallOperation, CalleeName, CheckedExpression, CheckedValueUse, EqualityRecipe, FieldSelection,
-    GoReturnForm, PRELUDE_PACKAGE_ID, PatternPosition, ValueUseKey, go_return_form,
-    interface_declares_any_method, is_go_import, is_prelude_symbol,
+    CallOperation, CheckedExpression, CheckedValueUse, EqualityRecipe, FieldSelection,
+    GoReturnForm, PatternPosition, ValueUseKey, go_return_form, interface_declares_any_method,
 };
+use syntax::resolution::CalleeName;
+use syntax::type_queries;
 
 use crate::target::ir::values::Stability;
 use ecow::EcoString;
 use syntax::ast::{BindingId, Expression, Span};
-use syntax::program::{
-    AliasKind, Definition, DefinitionBody, EmitInput, ImportKey, Method, NativeTypeKind, PackageId,
-};
+use syntax::imports::ImportKey;
+use syntax::package_id::PackageId;
+use syntax::program::{AliasKind, Definition, DefinitionBody, EmitInput, Method};
+use syntax::resolution::NativeTypeKind;
 use syntax::types;
 use syntax::types::{CompoundKind, RangeKind, SimpleKind};
 use syntax::types::{Symbol, Type};
@@ -212,15 +215,15 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn newtype_underlying(&self, ty: &Type) -> Option<Type> {
-        types::newtype_underlying(ty, self.type_query_lookup())
+        type_queries::newtype_underlying(ty, self.type_query_lookup())
     }
 
     pub(crate) fn underlying_simple_kind(&self, ty: &Type) -> Option<SimpleKind> {
-        types::underlying_simple_kind(ty, self.type_query_lookup())
+        type_queries::underlying_simple_kind(ty, self.type_query_lookup())
     }
 
     pub(crate) fn is_lisette_enum(&self, ty: &Type) -> bool {
-        types::is_lisette_enum(ty, self.type_query_lookup())
+        type_queries::is_lisette_enum(ty, self.type_query_lookup())
     }
 
     pub(crate) fn nominal_zero(&self, ty: &Type) -> NominalZero {
@@ -391,7 +394,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn is_interface(&self, ty: &Type) -> bool {
-        types::as_interface(ty, self.type_query_lookup()).is_some()
+        type_queries::as_interface(ty, self.type_query_lookup()).is_some()
     }
 
     pub(crate) fn is_nilable_go_type(&self, ty: &Type) -> bool {
@@ -399,23 +402,23 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn nil_can_mean_absent(&self, ty: &Type) -> bool {
-        types::nil_can_mean_absent(ty, self.type_query_lookup())
+        type_queries::nil_can_mean_absent(ty, self.type_query_lookup())
     }
 
-    pub(crate) fn go_nil_form(&self, ty: &Type) -> types::GoNilForm {
-        types::go_nil_form(ty, self.type_query_lookup())
+    pub(crate) fn go_nil_form(&self, ty: &Type) -> type_queries::GoNilForm {
+        type_queries::go_nil_form(ty, self.type_query_lookup())
     }
 
     pub(in crate::lookup::facts) fn underlying_type(&self, ty: &Type) -> Type {
-        types::underlying_type(ty, self.type_query_lookup())
+        type_queries::underlying_type(ty, self.type_query_lookup())
     }
 
     pub(crate) fn partial_ok_is_nilable(&self, ty: &Type) -> bool {
-        types::partial_ok_is_nilable(ty, self.type_query_lookup())
+        type_queries::partial_ok_is_nilable(ty, self.type_query_lookup())
     }
 
     pub(crate) fn resolve_to_function_type(&self, ty: &Type) -> Option<Type> {
-        types::resolve_to_function_type(ty, self.type_query_lookup())
+        type_queries::resolve_to_function_type(ty, self.type_query_lookup())
     }
 
     pub(crate) fn function_alias_declaration(&self, ty: &Type) -> Option<Type> {
@@ -683,7 +686,7 @@ impl<'a> EmitFacts<'a> {
 }
 
 fn is_nilable_go_type(definitions: &FxHashMap<Symbol, Definition>, ty: &Type) -> bool {
-    types::is_nilable_go_type(ty, type_query_lookup(definitions))
+    type_queries::is_nilable_go_type(ty, type_query_lookup(definitions))
 }
 
 pub(crate) enum NominalZero {

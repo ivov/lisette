@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::Fix;
 use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Pattern, Span};
-use syntax::program::prelude_variant_pattern;
+use syntax::resolution::prelude_variant_pattern;
 
 use super::helpers::{as_tight_operand, bool_literal, expression_text, two_arm_match};
 

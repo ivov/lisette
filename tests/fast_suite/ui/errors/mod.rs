@@ -10232,6 +10232,36 @@ fn test(day: weekday.Weekday) {
 }
 
 #[test]
+fn infer_match_arm_binding_with_constant_name_suggests_guard() {
+    let source = r#"
+const _TEXT = 1
+
+fn choose(x: int) -> int {
+  match x {
+    _TEXT if x > 0 => 10,
+    _ => 20,
+  }
+}
+"#;
+    assert_infer_error_snapshot!(source);
+}
+
+#[test]
+fn infer_if_let_binding_with_constant_name_suggests_equality() {
+    let source = r#"
+const _TEXT = 1
+
+fn check(value: Option<int>) -> bool {
+  if let Some(_TEXT) = value {
+    return true
+  }
+  false
+}
+"#;
+    assert_infer_error_snapshot!(source);
+}
+
+#[test]
 fn infer_const_pattern_not_case_eligible() {
     let typedef_source = "pub struct Weekday(int)\npub fn Today() -> Weekday\n";
     let main_source = r#"

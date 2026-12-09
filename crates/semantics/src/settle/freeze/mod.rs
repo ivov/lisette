@@ -13,10 +13,9 @@ use syntax::ast::{
     Binding, BindingId, Expression, ExpressionId, IdentifierResolution, Span, VariantFields,
 };
 use syntax::collections::DenseMap;
-use syntax::program::{
-    CheckedBodies, CheckedBodiesBuilder, DotAccessResolution, EmitBindings, PRELUDE_PACKAGE_ID,
-    PatternPositions, strip_go_prefix,
-};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, strip_go_prefix};
+use syntax::program::{CheckedBodies, CheckedBodiesBuilder, EmitBindings, PatternPositions};
+use syntax::resolution::DotAccessResolution;
 use syntax::types::{SubstitutionMap, Symbol, Type, TypeKind};
 
 use crate::model::store::Store;

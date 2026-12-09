@@ -2,8 +2,8 @@ use diagnostics::infer;
 use diagnostics::resolve;
 use rustc_hash::FxHashMap;
 use syntax::ast::{BindingKind, Expression, Span};
-use syntax::program::FileImport;
-use syntax::program::PRELUDE_PACKAGE_ID;
+use syntax::imports::FileImport;
+use syntax::package_id::PRELUDE_PACKAGE_ID;
 
 use crate::infer::core::context::InferCtx;
 use crate::input::loader;

@@ -5,7 +5,8 @@ use diagnostics::lint::{PrintfClass, PrintfOperand};
 use diagnostics::{Edit, Fix};
 use std::{iter, str};
 use syntax::ast::Expression;
-use syntax::constant::{self, Value};
+use syntax::constant::evaluation;
+use syntax::constant::value::Value;
 use syntax::types::SimpleKind;
 
 const PRINTF_FORMAT_ARG_INDEX: &[(&str, &str, usize)] = &[
@@ -61,7 +62,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     };
     let supplied_arg_count = args.len() - format_index - 1;
 
-    let Some(Value::String(constant_format)) = constant::value_of(format_argument, state) else {
+    let Some(Value::String(constant_format)) = evaluation::value_of(format_argument, state) else {
         if supplied_arg_count == 0 {
             check_non_constant_format(expression, callee, args, package_id, function, state);
         }

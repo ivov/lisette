@@ -3,7 +3,8 @@ use crate::infer::expressions::calls::single_argument_name;
 use crate::task::EnvResolve;
 use diagnostics::infer;
 use syntax::ast::{CallTypeArguments, Expression, Span};
-use syntax::program::{CallOperation, resolved_instantiation};
+use syntax::program::CallOperation;
+use syntax::resolution::resolved_instantiation;
 use syntax::types::{SubstitutionMap, Type, contains_write_permission, unqualified_name};
 
 pub(super) struct TypeConversionCall {

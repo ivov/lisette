@@ -1,5 +1,5 @@
 use syntax::ast::Expression;
-use syntax::constant;
+use syntax::constant::{evaluation, value};
 use syntax::program::{ConstantValue, Definition, DefinitionBody, ValueKind};
 use syntax::types::Symbol;
 
@@ -82,7 +82,7 @@ fn value_in_own_type(
     store: &Store,
     name: &Symbol,
     initializer: &Expression,
-) -> Option<constant::Value> {
+) -> Option<value::Value> {
     let ty = &store.get_definition(name.as_str())?.ty.body;
-    constant::local_constant(initializer, ty, store).map(|constant| constant.value)
+    evaluation::local_constant(initializer, ty, store).map(|constant| constant.value)
 }

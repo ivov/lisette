@@ -8,7 +8,8 @@ use semantics::Analysis;
 use semantics::{BindingFact, UsageIndex};
 use syntax::FileParseStatus::Failed;
 use syntax::ast::BindingId;
-use syntax::program::{Definition, File, PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::program::{Definition, File};
 use syntax::types::Symbol;
 
 use crate::analysis::offset_in_span;

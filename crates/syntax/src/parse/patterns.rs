@@ -1,14 +1,15 @@
 use ecow::EcoString;
 use rustc_hash::FxHashMap;
 
-use super::strings::cook_string_contents;
-use super::{MAX_TUPLE_ARITY, ParamMode, ParseError, Parser};
+use super::strings::normalize_line_endings;
+use super::{MAX_TUPLE_ARITY, ParamMode, Parser};
 use crate::ast::{
     Annotation, Binding, ConstructorPatternResolution, Literal, Pattern, RecordPatternResolution,
     RestPattern, SequencePatternResolution, Span, StructFieldPattern,
 };
 use crate::lex::Token;
 use crate::lex::TokenKind::*;
+use crate::parse_error::ParseError;
 use crate::types::{CompoundKind, SimpleKind, Type};
 use std::string;
 
@@ -68,6 +69,7 @@ impl<'source> Parser<'source> {
                 "`_` is not a valid `as` alias",
                 "Use a named binding, or omit `as _`",
             );
+
             self.next();
             return None;
         }
@@ -110,6 +112,7 @@ impl<'source> Parser<'source> {
                 }
                 _ => format!("Rename binding `{}`", keyword),
             };
+
             let error =
                 ParseError::new("Reserved keyword", span, "cannot be used as a binding name")
                     .parse_code("keyword_as_binding")
@@ -127,8 +130,7 @@ impl<'source> Parser<'source> {
             Integer => self.parse_integer_pattern(),
             Float => self.parse_float_pattern(),
             Boolean => self.parse_boolean_pattern(),
-            String => self.parse_string_pattern(),
-            RawString => self.parse_string_pattern(),
+            String | RawString => self.parse_string_pattern(),
             Char => self.parse_char_pattern(),
 
             Imaginary => {
@@ -138,6 +140,7 @@ impl<'source> Parser<'source> {
                     "not allowed in a pattern",
                     "Imaginary literals are not supported in patterns",
                 );
+
                 self.next();
                 Pattern::WildCard {
                     span: self.span_from_offset(start.byte_offset),
@@ -175,6 +178,7 @@ impl<'source> Parser<'source> {
                 else {
                     return int_pattern;
                 };
+
                 let span = self.span_from_offset(start.byte_offset);
                 if value > i64::MIN.unsigned_abs() {
                     self.track_coded_error_at(
@@ -184,12 +188,14 @@ impl<'source> Parser<'source> {
                         "negative integer out of range",
                         "Negative integer must be ≥ -9223372036854775808 (the `int64` minimum).",
                     );
+
                     return Pattern::WildCard { span };
                 }
                 let neg_text = match text {
                     Some(t) => format!("-{t}"),
                     None => format!("-{value}"),
                 };
+
                 Pattern::Literal {
                     literal: Literal::Integer {
                         value: value.wrapping_neg(),
@@ -208,6 +214,7 @@ impl<'source> Parser<'source> {
                     "not allowed in a pattern",
                     "Float literals are not supported in patterns",
                 );
+
                 self.next();
                 Pattern::WildCard {
                     span: self.span_from_offset(start.byte_offset),
@@ -218,6 +225,7 @@ impl<'source> Parser<'source> {
                     "expected number after `-`",
                     "Negative patterns require a number, e.g. `-5`",
                 );
+
                 Pattern::WildCard {
                     span: self.span_from_offset(start.byte_offset),
                 }
@@ -251,11 +259,11 @@ impl<'source> Parser<'source> {
 
     fn parse_boolean_pattern(&mut self) -> Pattern {
         let start = self.current_token();
-        let b = start.text == "true";
+        let value = start.text == "true";
         self.next();
 
         Pattern::Literal {
-            literal: Literal::Boolean(b),
+            literal: Literal::Boolean(value),
             ty: Type::uninferred(),
             span: self.span_from_offset(start.byte_offset),
         }
@@ -263,25 +271,27 @@ impl<'source> Parser<'source> {
 
     fn parse_string_pattern(&mut self) -> Pattern {
         let start = self.current_token();
-        let s = start.text;
+        let text = start.text;
         let kind = start.kind;
         self.next();
         let (value, raw) = if kind == RawString {
-            let stripped = if s.len() >= 3 && s.starts_with("r\"") && s.ends_with('"') {
-                &s[2..s.len() - 1]
-            } else if s.len() >= 2 && s.starts_with("r\"") {
-                &s[2..]
+            let stripped = if text.len() >= 3 && text.starts_with("r\"") && text.ends_with('"') {
+                &text[2..text.len() - 1]
+            } else if text.len() >= 2 && text.starts_with("r\"") {
+                &text[2..]
             } else {
-                s
+                text
             };
-            (cook_string_contents(stripped), true)
+
+            (normalize_line_endings(stripped), true)
         } else {
-            let stripped = if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
-                &s[1..s.len() - 1]
+            let stripped = if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
+                &text[1..text.len() - 1]
             } else {
-                s
+                text
             };
-            (cook_string_contents(stripped), false)
+
+            (normalize_line_endings(stripped), false)
         };
 
         Pattern::Literal {
@@ -293,16 +303,16 @@ impl<'source> Parser<'source> {
 
     fn parse_char_pattern(&mut self) -> Pattern {
         let start = self.current_token();
-        let s = start.text;
+        let text = start.text;
         self.next();
-        let char_str = if s.len() >= 2 && s.starts_with('\'') && s.ends_with('\'') {
-            s[1..s.len() - 1].to_string()
+        let character_text = if text.len() >= 2 && text.starts_with('\'') && text.ends_with('\'') {
+            text[1..text.len() - 1].to_string()
         } else {
-            s.to_string()
+            text.to_string()
         };
 
         Pattern::Literal {
-            literal: Literal::Char(char_str),
+            literal: Literal::Char(character_text),
             ty: Type::uninferred(),
             span: self.span_from_offset(start.byte_offset),
         }
@@ -353,16 +363,7 @@ impl<'source> Parser<'source> {
 
         while self.is_not(RightSquareBracket) {
             if let Some(parsed_rest) = self.try_parse_rest() {
-                if rest.is_present() {
-                    self.track_coded_error(
-                        "Multiple rest patterns",
-                        "multiple_rest_patterns",
-                        "second rest pattern",
-                        "Only one `..` or `.. as rest` is allowed.",
-                    );
-                } else {
-                    rest = parsed_rest;
-                }
+                self.record_slice_rest(&mut rest, parsed_rest);
                 self.expect_comma_or(RightSquareBracket);
                 continue;
             }
@@ -378,6 +379,7 @@ impl<'source> Parser<'source> {
                     "element after the rest pattern",
                     "The rest pattern must come last in a slice pattern",
                 );
+
                 self.expect_comma_or(RightSquareBracket);
                 continue;
             }
@@ -413,6 +415,7 @@ impl<'source> Parser<'source> {
             } else {
                 format!("{}.<variant>", name)
             };
+
             self.track_coded_error_at(
                 span,
                 "`::` in a path",
@@ -423,8 +426,9 @@ impl<'source> Parser<'source> {
                     example
                 ),
             );
-            self.next(); // consume first `:`
-            self.next(); // consume second `:`
+
+            self.next();
+            self.next();
             let mut full_name = name;
             if self.is(Identifier) {
                 full_name.push('.');
@@ -433,7 +437,7 @@ impl<'source> Parser<'source> {
             }
             self.parse_qualified_pattern_name(full_name)
         } else {
-            name.clone()
+            name
         };
 
         match self.current_token().kind {
@@ -443,7 +447,7 @@ impl<'source> Parser<'source> {
                 let span = self.span_from_offset(start.byte_offset);
                 if full_name == "_" {
                     Pattern::WildCard { span }
-                } else if full_name.contains('.') || self.is_uppercase(&full_name) {
+                } else if full_name.contains('.') || starts_uppercase(&full_name) {
                     Pattern::EnumVariant {
                         identifier: full_name.into(),
                         fields: vec![],
@@ -478,6 +482,31 @@ impl<'source> Parser<'source> {
         name
     }
 
+    fn reject_fields_after_struct_rest(&mut self) {
+        if self.advance_if(Comma) && self.is_not(RightCurlyBrace) {
+            self.track_coded_error(
+                "Misplaced rest pattern",
+                "misplaced_rest_pattern",
+                "field after the rest pattern",
+                "Move `..` to the end of the struct pattern",
+            );
+        }
+    }
+
+    fn record_slice_rest(&mut self, rest: &mut RestPattern, parsed_rest: RestPattern) {
+        if rest.is_present() {
+            self.track_coded_error(
+                "Multiple rest patterns",
+                "multiple_rest_patterns",
+                "second rest pattern",
+                "Only one `..` or `.. as rest` is allowed.",
+            );
+            return;
+        }
+
+        *rest = parsed_rest;
+    }
+
     fn parse_struct_pattern(&mut self, name: string::String, start: Token<'source>) -> Pattern {
         self.ensure(LeftCurlyBrace);
 
@@ -488,14 +517,7 @@ impl<'source> Parser<'source> {
         while self.is_not(RightCurlyBrace) {
             if self.parse_record_rest("struct") {
                 rest = true;
-                if self.advance_if(Comma) && self.is_not(RightCurlyBrace) {
-                    self.track_coded_error(
-                        "Misplaced rest pattern",
-                        "misplaced_rest_pattern",
-                        "field after the rest pattern",
-                        "Move `..` to the end of the struct pattern",
-                    );
-                }
+                self.reject_fields_after_struct_rest();
                 break;
             }
 
@@ -509,16 +531,15 @@ impl<'source> Parser<'source> {
 
             let field_pattern = if self.advance_if(Colon) {
                 self.parse_pattern_allowing_or()
+            } else if field_name == "_" {
+                Pattern::WildCard {
+                    span: field_name_span,
+                }
             } else {
-                let span = field_name_span;
-                if field_name == "_" {
-                    Pattern::WildCard { span }
-                } else {
-                    Pattern::Identifier {
-                        identifier: field_name.clone(),
-                        span,
-                        binding: None,
-                    }
+                Pattern::Identifier {
+                    identifier: field_name.clone(),
+                    span: field_name_span,
+                    binding: None,
                 }
             };
 
@@ -596,6 +617,50 @@ impl<'source> Parser<'source> {
         }
     }
 
+    fn recover_rust_style_receiver(&mut self) {
+        if self.is_not(Ampersand) {
+            return;
+        }
+
+        let ampersand_token = self.current_token();
+        let next = self.stream.peek_ahead(1);
+        let is_mut_self = next.kind == Mut && self.stream.peek_ahead(2).text == "self";
+        let is_ref_self = next.kind == Identifier && next.text == "self";
+        if !is_ref_self && !is_mut_self {
+            return;
+        }
+
+        let receiver_end = if is_mut_self {
+            self.stream.peek_ahead(2)
+        } else {
+            next
+        };
+
+        let span_length =
+            receiver_end.byte_offset + receiver_end.byte_length - ampersand_token.byte_offset;
+        let span = Span::new(self.file_id, ampersand_token.byte_offset, span_length);
+        let help = if is_mut_self {
+            "A writable receiver is `self: mut Ref<T>`, where `T` is the type \
+             this `impl` targets."
+        } else {
+            "A read-only receiver is `self: Ref<T>`, where `T` is the type \
+             this `impl` targets. For a copy, use `self`."
+        };
+
+        self.track_coded_error_at(
+            span,
+            "Rust-style receiver",
+            "rust_style_receiver",
+            "not a receiver form",
+            help,
+        );
+
+        self.next();
+        if is_mut_self {
+            self.next();
+        }
+    }
+
     fn parse_optional_type_annotation(&mut self) -> Option<Annotation> {
         if self.advance_if(Colon) {
             if self.can_start_annotation() {
@@ -605,6 +670,7 @@ impl<'source> Parser<'source> {
                     "expected type after `:`",
                     "Annotate the type, e.g. `x: int`.",
                 );
+
                 None
             }
         } else {
@@ -633,42 +699,7 @@ impl<'source> Parser<'source> {
             };
         }
 
-        if self.is(Ampersand) {
-            let amp_token = self.current_token();
-            let next = self.stream.peek_ahead(1);
-            let is_mut_self = next.kind == Mut && self.stream.peek_ahead(2).text == "self";
-            let is_ref_self = next.kind == Identifier && next.text == "self";
-
-            if is_ref_self || is_mut_self {
-                let span_len = if is_mut_self {
-                    // &mut self
-                    self.stream.peek_ahead(2).byte_offset + self.stream.peek_ahead(2).byte_length
-                        - amp_token.byte_offset
-                } else {
-                    // &self
-                    next.byte_offset + next.byte_length - amp_token.byte_offset
-                };
-                let span = Span::new(self.file_id, amp_token.byte_offset, span_len);
-                let help = if is_mut_self {
-                    "A writable receiver is `self: mut Ref<T>`, where `T` is the type \
-                     this `impl` targets."
-                } else {
-                    "A read-only receiver is `self: Ref<T>`, where `T` is the type \
-                     this `impl` targets. For a copy, use `self`."
-                };
-                self.track_coded_error_at(
-                    span,
-                    "Rust-style receiver",
-                    "rust_style_receiver",
-                    "not a receiver form",
-                    help,
-                );
-                self.next();
-                if is_mut_self {
-                    self.next();
-                }
-            }
-        }
+        self.recover_rust_style_receiver();
 
         let marker_span = self.parse_mut_span();
         let mut_span = None;
@@ -734,6 +765,7 @@ impl<'source> Parser<'source> {
             Some(Annotation::Tuple { .. } | Annotation::Function { .. }) => true,
             _ => false,
         };
+
         let error = if refuses_permission {
             ParseError::new("Misplaced `mut`", span, "parameters are immutable")
                 .parse_code("misplaced_mut")
@@ -750,6 +782,7 @@ impl<'source> Parser<'source> {
                      or rebind with `let mut` inside the body for a local copy.",
             )
         };
+
         if !self.too_many_errors() {
             self.errors.push(error);
         }
@@ -850,6 +883,7 @@ impl<'source> Parser<'source> {
         } else {
             return true;
         };
+
         let span = self.span_from_offset(name_start.byte_offset);
         let written = &self.source[span.byte_offset as usize..span.end() as usize];
         let error = ParseError::new("Named rest pattern", span, label)
@@ -862,12 +896,8 @@ impl<'source> Parser<'source> {
         true
     }
 
-    fn is_uppercase(&self, identifier: &str) -> bool {
-        identifier.chars().next().unwrap_or('a').is_uppercase()
-    }
-
     fn is_current_uppercase(&self) -> bool {
-        self.is(Identifier) && self.is_uppercase(self.current_token().text)
+        self.is(Identifier) && starts_uppercase(self.current_token().text)
     }
 
     pub(crate) fn can_start_pattern(&self) -> bool {
@@ -885,4 +915,8 @@ impl<'source> Parser<'source> {
                 | Minus
         )
     }
+}
+
+fn starts_uppercase(identifier: &str) -> bool {
+    identifier.chars().next().is_some_and(char::is_uppercase)
 }

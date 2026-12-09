@@ -1,5 +1,5 @@
 use crate::ast::Span;
-use crate::parse::ParseError;
+use crate::parse_error::ParseError;
 
 use super::Lexer;
 
@@ -150,6 +150,7 @@ impl<'source> Lexer<'source> {
         } else {
             "Use a regular f-string with escaped backslashes for now"
         };
+
         let error = ParseError::new(
             "Raw format strings are not supported yet",
             span,
@@ -188,6 +189,7 @@ impl<'source> Lexer<'source> {
                 "Remove this byte or use a non-raw string literal",
             ),
         };
+
         let error = ParseError::new("Disallowed byte in raw string", span, label)
             .lex_code("disallowed_byte_in_raw_string")
             .help(help);
@@ -270,18 +272,24 @@ impl<'source> Lexer<'source> {
         self.errors.push(error);
     }
 
-    pub(super) fn error_invalid_escape(&mut self, ch: char, offset: usize, closing_quote: u8) {
+    pub(super) fn error_invalid_escape(
+        &mut self,
+        character: char,
+        offset: usize,
+        closing_quote: u8,
+    ) {
         let quote_escape = closing_quote as char;
         let span = self.span(offset as u32, 2);
         let error = ParseError::new(
             "Invalid escape sequence",
             span,
-            format!("`\\{ch}` is not a valid escape"),
+            format!("`\\{character}` is not a valid escape"),
         )
         .lex_code("invalid_escape_sequence")
         .help(format!(
             "Valid escapes are `\\a`, `\\b`, `\\f`, `\\n`, `\\r`, `\\t`, `\\v`, `\\\\`, `\\{quote_escape}`, `\\xHH` (hex), `\\ooo` (octal), and `\\u{{HEX}}` or `\\UHHHHHHHH` (unicode)"
         ));
+
         self.errors.push(error);
     }
 
@@ -361,10 +369,10 @@ impl<'source> Lexer<'source> {
         self.errors.push(error);
     }
 
-    pub(super) fn error_unexpected_char(&mut self, offset: usize, ch: char) {
+    pub(super) fn error_unexpected_char(&mut self, offset: usize, character: char) {
         let help = "Remove this character";
 
-        let span = self.span(offset as u32, ch.len_utf8() as u32);
+        let span = self.span(offset as u32, character.len_utf8() as u32);
         let error = ParseError::new("Unexpected character", span, "not part of any token")
             .lex_code("unexpected_char")
             .help(help);

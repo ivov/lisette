@@ -3,7 +3,7 @@ use crate::task::resolution::{ImportState, PrefixedImport};
 use crate::task::state::Cursor;
 use crate::task::*;
 use std::mem;
-use syntax::program::PRELUDE_PACKAGE_ID;
+use syntax::package_id::PRELUDE_PACKAGE_ID;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum FileContext<'a> {

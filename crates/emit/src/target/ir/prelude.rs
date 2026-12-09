@@ -4,7 +4,7 @@ use crate::target::names::go_name::GeneratedPackage;
 use crate::target::types::go_type::GoType;
 use syntax::ast::{ConstructorPatternResolution, Expression, Pattern};
 use syntax::go_names::ENUM_TAG_FIELD;
-use syntax::program;
+use syntax::resolution;
 use syntax::types::Type;
 
 #[derive(Clone, Copy)]
@@ -280,7 +280,7 @@ pub(crate) fn prelude_variant(pattern: &Pattern) -> Option<(PreludeVariant, &[Pa
 }
 
 pub(crate) fn prelude_constructor(expression: &Expression) -> Option<PreludeVariant> {
-    let (enum_name, variant_name) = program::prelude_constructor(expression)?;
+    let (enum_name, variant_name) = resolution::prelude_constructor(expression)?;
     PreludeVariant::from_resolution(enum_name, variant_name)
 }
 

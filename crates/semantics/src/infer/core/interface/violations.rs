@@ -11,9 +11,9 @@ use diagnostics::infer::{InterfaceMethodViolation, InterfaceViolation, MissingMe
 use std::slice;
 use syntax::EcoString;
 use syntax::go_names;
+use syntax::package_id::is_go_import;
 use syntax::program::{
-    CheckedMethod, DefinitionBody, GoHint, InterfaceRequirement, Methods, is_go_import,
-    supplying_requirement,
+    CheckedMethod, DefinitionBody, GoHint, InterfaceRequirement, Methods, supplying_requirement,
 };
 use syntax::types::{
     Symbol, Type, TypeKind, TypeScheme, method_receiver_substitution, substitute, unqualified_name,

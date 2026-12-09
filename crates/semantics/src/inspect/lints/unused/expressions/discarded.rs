@@ -3,7 +3,8 @@ use diagnostics::lint;
 use diagnostics::lint::UnusedExpressionKind;
 use diagnostics::{Lint, LisetteDiagnostic};
 use syntax::ast::{Expression, SelectArm, Span, UnaryOperator};
-use syntax::program::{CallOperation, NativeTypeKind};
+use syntax::program::CallOperation;
+use syntax::resolution::NativeTypeKind;
 use syntax::types::Type;
 
 use crate::model::facts::Selections;

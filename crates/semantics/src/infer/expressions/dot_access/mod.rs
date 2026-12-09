@@ -3,10 +3,9 @@ use crate::task::EnvResolve;
 use diagnostics::infer;
 use ecow::EcoString;
 use syntax::ast::{Expression, ExpressionId, IdentifierResolution, Span, UnaryOperator};
-use syntax::program::{
-    Definition, DefinitionBody, DotAccessResolution, NativeTypeKind, PRELUDE_PACKAGE_ID,
-    is_go_import,
-};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::program::{Definition, DefinitionBody};
+use syntax::resolution::{DotAccessResolution, NativeTypeKind};
 use syntax::types::{Symbol, Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::InferCtx;

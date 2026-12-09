@@ -1,6 +1,6 @@
 use crate::LisetteDiagnostic;
 use crate::text::english_list;
-use syntax::ast::Span;
+use syntax::ast::{BindingKind, Span};
 
 pub fn uppercase_binding(span: Span, name: &str) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Invalid binding name")
@@ -26,6 +26,24 @@ pub fn const_pattern_outside_match_arm(name: &str, span: Span) -> LisetteDiagnos
         .help(format!(
             "Match on `{0}` inside a `match` expression, or compare with `==` in a `let` or function parameter. `{0}` is a constant, so this pattern can fail to match.",
             name
+        ))
+}
+
+pub fn pattern_binding_hides_constant(
+    name: &str,
+    kind: BindingKind,
+    span: Span,
+) -> LisetteDiagnostic {
+    let comparison = if kind.is_match_arm() {
+        format!("use a guard, e.g. `value if value == {name}`")
+    } else {
+        format!("use `==`, e.g. `value == {name}`")
+    };
+    LisetteDiagnostic::error("Binding hides a constant")
+        .infer_code("pattern_binding_hides_constant")
+        .label(&span, format!("`{name}` is a constant"))
+        .help(format!(
+            "A pattern name that starts with a lowercase letter or `_` binds a new variable, which matches every value. To compare with the constant, {comparison}. To bind a new variable, choose another name"
         ))
 }
 

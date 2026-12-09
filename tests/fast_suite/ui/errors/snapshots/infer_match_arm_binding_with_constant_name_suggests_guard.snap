@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Binding hides a constant
+   ╭─[test.lis:6:5]
+ 5 │   match x {
+ 6 │     _TEXT if x > 0 => 10,
+   ·     ──┬──
+   ·       ╰── `_TEXT` is a constant
+ 7 │     _ => 20,
+   ╰────
+  help: A pattern name that starts with a lowercase letter or `_` binds a new variable, which matches every value. To compare with the constant, use a guard, e.g. `value if value == _TEXT`. To bind a new variable, choose another name · code: [infer.pattern_binding_hides_constant]

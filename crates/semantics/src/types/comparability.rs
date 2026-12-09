@@ -2,10 +2,11 @@ use rustc_hash::FxHashSet;
 
 use crate::model::store::Store;
 use syntax::ast::{Annotation, Generic};
-use syntax::program::{AliasKind, ElementEquality, EqualityRecipe, is_go_import};
+use syntax::cycle_walk::{CycleWalk, Visit};
+use syntax::package_id::is_go_import;
+use syntax::program::{AliasKind, ElementEquality, EqualityRecipe};
 use syntax::program::{Definition, DefinitionBody, Visibility, interface_requirements};
 use syntax::types::{CompoundKind, Type, TypeKind, substitute};
-use syntax::walk::{Visit, Walk};
 
 pub(crate) trait Resolve {
     fn resolve(&self, ty: &Type) -> Type;
@@ -246,7 +247,7 @@ fn definition_reaches_itself(env: &dyn Resolve, store: &Store, target: &str) -> 
     let Some(definition) = store.get_definition(target) else {
         return false;
     };
-    let mut walk = Walk::default();
+    let mut walk = CycleWalk::default();
     let mut field_reaches =
         |field_ty: &Type| reaches_definition(env, store, &env.resolve(field_ty), target, &mut walk);
     match &definition.body {
@@ -264,7 +265,7 @@ fn reaches_definition(
     store: &Store,
     ty: &Type,
     target: &str,
-    walk: &mut Walk<Type>,
+    walk: &mut CycleWalk<Type>,
 ) -> bool {
     if walk.path().len() > REACHES_DEPTH_LIMIT {
         return false;
@@ -294,7 +295,7 @@ fn nominal_reaches_definition(
     id: &str,
     params: &[Type],
     target: &str,
-    walk: &mut Walk<Type>,
+    walk: &mut CycleWalk<Type>,
 ) -> bool {
     let field_types: Vec<(Type, &[Generic])> = match store.get_definition(id).map(|d| &d.body) {
         Some(DefinitionBody::Struct {

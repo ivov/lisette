@@ -1,4 +1,3 @@
-/// Operating systems recognized by Go's `internal/syslist`.
 pub const GO_OPERATING_SYSTEM_NAMES: &[&str] = &[
     "aix",
     "android",
@@ -20,7 +19,6 @@ pub const GO_OPERATING_SYSTEM_NAMES: &[&str] = &[
     "zos",
 ];
 
-/// Architectures recognized by Go's `internal/syslist`.
 pub const GO_ARCHITECTURE_NAMES: &[&str] = &[
     "386",
     "amd64",

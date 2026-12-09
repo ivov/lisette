@@ -2,7 +2,7 @@ use crate::inspect::walk::{FileVisitState, FunctionRole};
 use diagnostics::lint;
 use std::iter;
 use syntax::ast::{BinaryOperator, Expression, LetMode, MatchArm, Span};
-use syntax::program::resolved_callee;
+use syntax::resolution::resolved_callee;
 use syntax::types::{Symbol, Type};
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState, role: FunctionRole) {

@@ -6,8 +6,9 @@ use crate::types::relate::identical;
 use diagnostics::Fix;
 use diagnostics::lint;
 use syntax::ast::{BindingId, Expression, Literal, Pattern, Span};
-use syntax::program::resolved_type_member;
-use syntax::program::{CallOperation, NativeTypeKind};
+use syntax::program::CallOperation;
+use syntax::resolution::NativeTypeKind;
+use syntax::resolution::resolved_type_member;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let (Expression::Block { items, .. }

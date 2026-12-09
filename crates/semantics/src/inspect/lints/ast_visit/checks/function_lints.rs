@@ -1,6 +1,6 @@
 use crate::inspect::walk::{FileVisitState, FunctionRole};
 use syntax::ast::Expression;
-use syntax::program::resolved_callee;
+use syntax::resolution::resolved_callee;
 
 use super::{exit_after_defer, unconditional_recursion, waitgroup};
 

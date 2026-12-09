@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::infer;
 use syntax::ast::{BinaryOperator, Expression};
-use syntax::program::resolved_definition_name;
+use syntax::resolution::resolved_definition_name;
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     if let Expression::Binary {

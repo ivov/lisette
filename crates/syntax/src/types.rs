@@ -7,54 +7,34 @@ use std::sync::Arc;
 
 use ecow::EcoString;
 
-use crate::ast::{Generic, VariantFields};
-use crate::program::{
-    Definition, DefinitionBody, PRELUDE_PACKAGE_ID, is_go_import, strip_go_prefix,
-};
+use crate::ast::Generic;
+use crate::package_id::{PRELUDE_PACKAGE_ID, is_go_import, strip_go_prefix};
 use fmt::Formatter;
 use std::fmt;
 use std::fmt::Display;
 use std::ops::Deref;
 
-/// Dot-qualified identifier for a named type, method, value, or variant.
-///
-/// Wraps the qualified name (`"main.Point.sum"`, `"prelude.Option"`,
-/// `"go:net/http.Handler"`) as a single `EcoString` and exposes structured
-/// accessors. Centralizes the join/split logic that used to live in ad-hoc
-/// `format!("{}.{}", ..)` and `split_once('.')` call sites.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Symbol(EcoString);
 
 impl Symbol {
-    /// Joins a package id and a local (possibly multi-segment) name.
-    ///
-    /// `Symbol::from_parts("main", "Point.sum")` → `"main.Point.sum"`.
     pub fn from_parts(package: &str, local: &str) -> Self {
-        // Build straight into the EcoString: results up to its 15-byte inline
-        // limit never touch the heap, and longer ones allocate once instead of
-        // twice (a temporary `String` plus the `EcoString` copy).
-        let mut s = EcoString::with_capacity(package.len() + 1 + local.len());
-        s.push_str(package);
-        s.push('.');
-        s.push_str(local);
-        Self(s)
+        let mut qualified = EcoString::with_capacity(package.len() + 1 + local.len());
+        qualified.push_str(package);
+        qualified.push('.');
+        qualified.push_str(local);
+        Self(qualified)
     }
 
-    /// Appends an additional dot-segment to an already-qualified symbol.
-    ///
-    /// `Symbol::from_raw("main.Shape").with_segment("Circle")` →
-    /// `"main.Shape.Circle"`.
     pub fn with_segment(&self, segment: &str) -> Self {
-        let mut s = EcoString::with_capacity(self.0.len() + 1 + segment.len());
-        s.push_str(&self.0);
-        s.push('.');
-        s.push_str(segment);
-        Self(s)
+        let mut qualified = EcoString::with_capacity(self.0.len() + 1 + segment.len());
+        qualified.push_str(&self.0);
+        qualified.push('.');
+        qualified.push_str(segment);
+        Self(qualified)
     }
 
-    /// Wraps an already-constructed qualified string. Prefer `from_parts`
-    /// when the package id and local name are available separately.
     pub fn from_raw(qualified: impl Into<EcoString>) -> Self {
         Self(qualified.into())
     }
@@ -67,14 +47,11 @@ impl Symbol {
         &self.0
     }
 
-    /// Last dot-separated segment. `"main.Point.sum"` → `"sum"`.
     pub fn last_segment(&self) -> &str {
         self.0.rsplit('.').next().unwrap_or(&self.0)
     }
 
-    /// Strips the last dot-separated segment. `"main.Point.sum"` → `"main.Point"`.
-    /// Returns `None` if the symbol has no dot.
-    pub fn without_last_segment(&self) -> Option<&str> {
+    pub(crate) fn without_last_segment(&self) -> Option<&str> {
         self.0.rsplit_once('.').map(|(rest, _)| rest)
     }
 }
@@ -100,8 +77,8 @@ impl Deref for Symbol {
 }
 
 impl From<&Symbol> for EcoString {
-    fn from(s: &Symbol) -> Self {
-        s.0.clone()
+    fn from(symbol: &Symbol) -> Self {
+        symbol.0.clone()
     }
 }
 
@@ -112,8 +89,8 @@ impl Display for Symbol {
 }
 
 impl From<Symbol> for EcoString {
-    fn from(s: Symbol) -> Self {
-        s.0
+    fn from(symbol: Symbol) -> Self {
+        symbol.0
     }
 }
 
@@ -129,20 +106,12 @@ impl PartialEq<&str> for Symbol {
     }
 }
 
-/// Extract the unqualified name from a dot-qualified identifier.
-///
-/// `"prelude.Option"` → `"Option"`, `"**nominal.int"` → `"int"`, `"foo"` → `"foo"`
 pub fn unqualified_name(id: &str) -> &str {
     id.rsplit('.').next().unwrap_or(id)
 }
 
 pub const SELF_TYPE_NAME: &str = "Self";
 
-/// Resolve the package of a qualified ID. For `go:` IDs containing `/`,
-/// does a longest-prefix match against known packages to disambiguate paths
-/// whose package segment contains dots (e.g. `gopkg.in/yaml.v3`). Otherwise
-/// splits on the first dot. Returns `None` when the id has no dot and is
-/// not a registered `go:` package.
 pub fn package_for_qualified_name(
     id: &str,
     mut contains_package: impl FnMut(&str) -> bool,
@@ -229,7 +198,6 @@ impl IterableKind {
     }
 }
 
-/// Gives out no `&str`, so no code can decide a type property by its spelling.
 #[derive(Debug, Clone, Copy)]
 pub struct DisplayName<'a>(&'a str);
 
@@ -239,7 +207,6 @@ impl Display for DisplayName<'_> {
     }
 }
 
-/// Type parameter name -> concrete type.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SubstitutionMap(Vec<(EcoString, Type)>);
 
@@ -285,8 +252,6 @@ impl FromIterator<(EcoString, Type)> for SubstitutionMap {
     }
 }
 
-/// Build a substitution map from a list of generics and their type arguments,
-/// pairing each generic's name with the type at the same position.
 pub fn build_substitution_map(generics: &[Generic], type_args: &[Type]) -> SubstitutionMap {
     generics
         .iter()
@@ -331,7 +296,6 @@ pub fn substitute(ty: &Type, map: &SubstitutionMap) -> Type {
 
 fn substitute_structure(ty: &Type, map: &SubstitutionMap) -> Type {
     match ty.kind() {
-        TypeKind::Parameter(_) => ty.clone(),
         TypeKind::Nominal {
             id,
             params,
@@ -357,7 +321,6 @@ fn substitute_structure(ty: &Type, map: &SubstitutionMap) -> Type {
                 .collect(),
             Box::new(substitute(&f.return_type, map)),
         ),
-        TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::Error(_) => ty.clone(),
         TypeKind::Tuple(elements) => {
             Type::tuple(elements.iter().map(|e| substitute(e, map)).collect())
         }
@@ -375,7 +338,11 @@ fn substitute_structure(ty: &Type, map: &SubstitutionMap) -> Type {
             args.iter().map(|a| substitute(a, map)).collect(),
             *writable,
         ),
-        TypeKind::Simple(_)
+        TypeKind::Parameter(_)
+        | TypeKind::Var { .. }
+        | TypeKind::Uninferred
+        | TypeKind::Error(_)
+        | TypeKind::Simple(_)
         | TypeKind::Never
         | TypeKind::ImportNamespace(_)
         | TypeKind::ReceiverPlaceholder => ty.clone(),
@@ -458,7 +425,6 @@ impl FunctionType {
     }
 }
 
-/// A unique handle identifying an inference variable in a checker's type environment.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TypeVarId(u32);
@@ -497,7 +463,9 @@ pub struct Type {
     spelling: Option<Arc<Spelling>>,
 }
 
-const RUNE_ALIAS: &str = "prelude.rune";
+pub(crate) const RUNE_ALIAS: &str = "prelude.rune";
+
+pub(crate) const PRELUDE_ERROR_ID: &str = "prelude.error";
 
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -589,401 +557,10 @@ impl Type {
                 args: spelling.args.iter().map(&mut map).collect(),
             })
         });
+
         Type { kind, spelling }
     }
-}
 
-#[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct TypeScheme {
-    pub vars: Vec<EcoString>,
-    pub body: Type,
-}
-
-impl TypeScheme {
-    pub fn mono(body: Type) -> Self {
-        Self {
-            vars: Vec::new(),
-            body,
-        }
-    }
-
-    pub fn is_generic(&self) -> bool {
-        !self.vars.is_empty()
-    }
-
-    pub fn equals_receiver_vars(
-        &self,
-        owner_id: &str,
-        arity: usize,
-        peel: impl Fn(&Type) -> Type,
-    ) -> Option<Vec<EcoString>> {
-        if !self.body.is_equals_signature(&peel) || self.vars.len() != arity {
-            return None;
-        }
-        let TypeKind::Function(f) = self.body.kind() else {
-            return None;
-        };
-        let TypeKind::Nominal { id, params, .. } = peel(&f.params[0].ty).into_kind() else {
-            return None;
-        };
-        if id.as_str() != owner_id || params.len() != arity {
-            return None;
-        }
-        let mut vars = Vec::with_capacity(arity);
-        for param in params.iter().cloned() {
-            let TypeKind::Parameter(name) = param.into_kind() else {
-                return None;
-            };
-            if vars.contains(&name) {
-                return None;
-            }
-            vars.push(name);
-        }
-        if !self.vars.iter().all(|v| vars.contains(v)) {
-            return None;
-        }
-        Some(vars)
-    }
-}
-
-impl From<TypeKind> for Type {
-    fn from(kind: TypeKind) -> Self {
-        Self {
-            kind,
-            spelling: None,
-        }
-    }
-}
-
-impl PartialEq for Type {
-    fn eq(&self, other: &Self) -> bool {
-        self.kind == other.kind
-    }
-}
-
-impl Eq for Type {}
-
-impl Hash for Type {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.kind.hash(state);
-    }
-}
-
-impl fmt::Debug for Type {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        self.kind.fmt(f)
-    }
-}
-
-#[derive(Clone)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum TypeKind {
-    Simple(SimpleKind),
-
-    Compound {
-        kind: CompoundKind,
-        args: TypeList,
-        /// Write permission through this reference. Only `Slice`, `Map`,
-        /// and `Ref` can carry it.
-        writable: bool,
-    },
-
-    Nominal {
-        id: Symbol,
-        params: TypeList,
-        writable: bool,
-    },
-
-    /// Package namespace handle. Produced by imports (e.g. `import http "net/http"`
-    /// produces an `ImportNamespace("go:net/http")` on the local identifier).
-    /// Dot-access on this type resolves to the package's exports.
-    ImportNamespace(EcoString),
-
-    Function(Arc<FunctionType>),
-
-    /// Type variable handle. Binding state lives in a `TypeEnv` owned by the
-    /// checker; the inline `hint` is display metadata set at allocation time
-    /// so `Display`/`Debug` work without env access.
-    Var {
-        id: TypeVarId,
-        hint: Option<EcoString>,
-    },
-
-    /// Placeholder on syntax that has not entered type inference yet.
-    Uninferred,
-
-    Parameter(EcoString),
-
-    Never,
-
-    Tuple(Vec<Type>),
-
-    /// Fixed-size array `Array<T, N>`, lowered to Go `[N]T`. The length is part
-    /// of the type, so different-length arrays never unify.
-    Array {
-        length: u64,
-        element: Box<Type>,
-    },
-
-    /// Poison type returned after an error has been reported.
-    /// Unifies with everything silently, preventing cascading diagnostics.
-    Error(ErrorReported),
-
-    /// Sentinel occupying the receiver slot of an interface method type.
-    /// Unifies silently so an implementing type's receiver does not conflict
-    /// with the abstract method shape. Previously encoded as
-    /// `Constructor { id: "**nominal.__receiver__" }`.
-    ReceiverPlaceholder,
-}
-
-#[derive(Clone, Default, PartialEq, Eq, Hash)]
-pub struct TypeList(Option<Arc<Box<[Type]>>>);
-
-impl TypeList {
-    pub const fn new() -> Self {
-        Self(None)
-    }
-
-    pub fn as_slice(&self) -> &[Type] {
-        self.0.as_deref().map_or(&[], |items| items)
-    }
-}
-
-impl Deref for TypeList {
-    type Target = [Type];
-
-    fn deref(&self) -> &[Type] {
-        self.as_slice()
-    }
-}
-
-impl fmt::Debug for TypeList {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        self.as_slice().fmt(f)
-    }
-}
-
-impl From<Vec<Type>> for TypeList {
-    fn from(items: Vec<Type>) -> Self {
-        Self((!items.is_empty()).then(|| Arc::new(items.into_boxed_slice())))
-    }
-}
-
-impl From<&[Type]> for TypeList {
-    fn from(items: &[Type]) -> Self {
-        Self((!items.is_empty()).then(|| Arc::new(Box::from(items))))
-    }
-}
-
-impl FromIterator<Type> for TypeList {
-    fn from_iter<I: IntoIterator<Item = Type>>(iter: I) -> Self {
-        Self::from(iter.into_iter().collect::<Vec<_>>())
-    }
-}
-
-impl<'a> IntoIterator for &'a TypeList {
-    type Item = &'a Type;
-    type IntoIter = slice::Iter<'a, Type>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.as_slice().iter()
-    }
-}
-
-#[cfg(feature = "serde")]
-impl serde::Serialize for TypeList {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.as_slice().serialize(serializer)
-    }
-}
-
-#[cfg(feature = "serde")]
-impl<'de> serde::Deserialize<'de> for TypeList {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Vec::<Type>::deserialize(deserializer).map(Self::from)
-    }
-}
-
-struct TypePlaceholder(&'static str);
-
-impl fmt::Debug for TypePlaceholder {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(self.0)
-    }
-}
-
-impl fmt::Debug for TypeKind {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        match self {
-            TypeKind::Nominal {
-                id,
-                params,
-                writable,
-            } => {
-                let mut s = f.debug_struct("Nominal");
-                s.field("id", id).field("params", params);
-                if *writable {
-                    s.field("writable", writable);
-                }
-                s.finish()
-            }
-            TypeKind::Function(f_ty) => {
-                let mut s = f.debug_struct("Function");
-                s.field("params", &f_ty.params)
-                    .field("bounds", &f_ty.bounds)
-                    .field("return_type", &f_ty.return_type)
-                    .finish()
-            }
-            TypeKind::Var { id, hint } => {
-                let mut s = f.debug_struct("Var");
-                s.field("id", id);
-                if let Some(h) = hint {
-                    s.field("hint", h);
-                }
-                s.finish()
-            }
-            TypeKind::Uninferred => f
-                .debug_struct("Var")
-                .field("id", &TypePlaceholder("uninferred"))
-                .finish(),
-            TypeKind::Parameter(name) => f.debug_tuple("Parameter").field(name).finish(),
-            TypeKind::Never => write!(f, "Never"),
-            TypeKind::Tuple(elements) => f.debug_tuple("Tuple").field(elements).finish(),
-            TypeKind::Array { length, element } => f
-                .debug_struct("Array")
-                .field("length", length)
-                .field("element", element)
-                .finish(),
-            TypeKind::Error(_) => write!(f, "Error"),
-            TypeKind::ImportNamespace(package_id) => {
-                f.debug_tuple("ImportNamespace").field(package_id).finish()
-            }
-            TypeKind::ReceiverPlaceholder => write!(f, "ReceiverPlaceholder"),
-            TypeKind::Simple(kind) => f.debug_tuple("Simple").field(kind).finish(),
-            TypeKind::Compound {
-                kind,
-                args,
-                writable,
-            } => {
-                let mut s = f.debug_struct("Compound");
-                s.field("kind", kind).field("args", args);
-                if *writable {
-                    s.field("writable", writable);
-                }
-                s.finish()
-            }
-        }
-    }
-}
-
-impl PartialEq for TypeKind {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (
-                TypeKind::Nominal {
-                    id: id1,
-                    params: params1,
-                    writable: w1,
-                },
-                TypeKind::Nominal {
-                    id: id2,
-                    params: params2,
-                    writable: w2,
-                },
-            ) => id1 == id2 && params1 == params2 && w1 == w2,
-            (TypeKind::Function(f1), TypeKind::Function(f2)) => f1 == f2,
-            (TypeKind::Var { id: id1, .. }, TypeKind::Var { id: id2, .. }) => id1 == id2,
-            (TypeKind::Uninferred, TypeKind::Uninferred)
-            | (TypeKind::Error(_), TypeKind::Error(_)) => true,
-            (TypeKind::Parameter(name1), TypeKind::Parameter(name2)) => name1 == name2,
-            (TypeKind::Never, TypeKind::Never) => true,
-            (TypeKind::Tuple(elems1), TypeKind::Tuple(elems2)) => elems1 == elems2,
-            (
-                TypeKind::Array {
-                    length: length1,
-                    element: element1,
-                },
-                TypeKind::Array {
-                    length: length2,
-                    element: element2,
-                },
-            ) => length1 == length2 && element1 == element2,
-            (TypeKind::ImportNamespace(m1), TypeKind::ImportNamespace(m2)) => m1 == m2,
-            (TypeKind::ReceiverPlaceholder, TypeKind::ReceiverPlaceholder) => true,
-            (TypeKind::Simple(k1), TypeKind::Simple(k2)) => k1 == k2,
-            (
-                TypeKind::Compound {
-                    kind: k1,
-                    args: a1,
-                    writable: w1,
-                },
-                TypeKind::Compound {
-                    kind: k2,
-                    args: a2,
-                    writable: w2,
-                },
-            ) => k1 == k2 && a1 == a2 && w1 == w2,
-            _ => false,
-        }
-    }
-}
-
-impl Eq for TypeKind {}
-
-impl Hash for TypeKind {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        mem::discriminant(self).hash(state);
-        match self {
-            TypeKind::Simple(kind) => kind.hash(state),
-            TypeKind::Compound {
-                kind,
-                args,
-                writable,
-            } => {
-                kind.hash(state);
-                args.hash(state);
-                writable.hash(state);
-            }
-            TypeKind::Nominal {
-                id,
-                params,
-                writable,
-            } => {
-                id.hash(state);
-                params.hash(state);
-                writable.hash(state);
-            }
-            TypeKind::ImportNamespace(package_id) => package_id.hash(state),
-            TypeKind::Function(function) => {
-                function.params.len().hash(state);
-                for parameter in &function.params {
-                    parameter.ty.hash(state);
-                }
-                function.bounds.len().hash(state);
-                for bound in &function.bounds {
-                    bound.param_name.hash(state);
-                    bound.generic.hash(state);
-                    bound.ty.hash(state);
-                }
-                function.return_type.hash(state);
-            }
-            TypeKind::Var { id, .. } => id.hash(state),
-            TypeKind::Parameter(name) => name.hash(state),
-            TypeKind::Tuple(elements) => elements.hash(state),
-            TypeKind::Array { length, element } => {
-                length.hash(state);
-                element.hash(state);
-            }
-            TypeKind::Uninferred
-            | TypeKind::Never
-            | TypeKind::Error(_)
-            | TypeKind::ReceiverPlaceholder => {}
-        }
-    }
-}
-
-impl Type {
     pub fn simple(kind: SimpleKind) -> Type {
         TypeKind::Simple(kind).into()
     }
@@ -1013,6 +590,7 @@ impl Type {
             !writable || kind.accepts_write_qualifier(),
             "writable flag is restricted to Slice, Map, Ref, and VarArgs"
         );
+
         let args = if kind.carries_write_permission()
             && !writable
             && args.iter().any(Type::demotion_changes)
@@ -1021,6 +599,7 @@ impl Type {
         } else {
             args
         };
+
         TypeKind::Compound {
             kind,
             args: args.into(),
@@ -1029,7 +608,6 @@ impl Type {
         .into()
     }
 
-    /// Whether a write permission appears anywhere in this type.
     pub fn contains_write_permission(&self) -> bool {
         match self.kind() {
             TypeKind::Compound { args, writable, .. } => {
@@ -1044,7 +622,6 @@ impl Type {
         }
     }
 
-    /// Whether a type parameter appears anywhere in this type.
     pub fn contains_type_parameter(&self) -> bool {
         self.is_type_parameter()
             || self
@@ -1073,11 +650,10 @@ impl Type {
             },
             other => other,
         };
+
         Type { kind, spelling }
     }
 
-    /// A deep clone's type: fresh writable storage at every built-in
-    /// container layer, nominal elements copied shallowly.
     pub fn writable_clone_result(&self) -> Type {
         match self.kind() {
             TypeKind::Compound { kind, args, .. }
@@ -1086,6 +662,7 @@ impl Type {
                 let [element] = args.as_slice() else {
                     return self.clone();
                 };
+
                 let result =
                     Type::qualified_compound(*kind, vec![element.writable_clone_result()], true);
                 self.carry_spelling(result, Type::writable_clone_result)
@@ -1098,6 +675,7 @@ impl Type {
                 let [key, value] = args.as_slice() else {
                     return self.clone();
                 };
+
                 Type::qualified_compound(
                     CompoundKind::Map,
                     vec![key.clone(), value.writable_clone_result()],
@@ -1111,7 +689,6 @@ impl Type {
         }
     }
 
-    /// This type with its own write permission removed, type arguments untouched.
     pub fn shallow_demoted(&self) -> Type {
         let kind = match self.kind() {
             TypeKind::Compound {
@@ -1134,10 +711,10 @@ impl Type {
             },
             _ => return self.clone(),
         };
+
         self.rebuilt(kind, Type::clone)
     }
 
-    /// Whether `demoted` would return a different type. Must mirror `demoted`.
     pub fn demotion_changes(&self) -> bool {
         match self.kind() {
             TypeKind::Compound { args, writable, .. } => {
@@ -1180,8 +757,6 @@ impl Type {
                 length: *length,
                 element: Box::new(element.demoted()),
             },
-            // A read-only owner hands out a function whose result is read-only.
-            // Parameters are contravariant, so they keep their permission.
             TypeKind::Function(f) => {
                 f.rebuild(
                     f.params.clone(),
@@ -1192,6 +767,7 @@ impl Type {
             }
             _ => return self.clone(),
         };
+
         self.rebuilt(kind, Type::demoted)
     }
 
@@ -1246,36 +822,7 @@ impl Type {
     pub fn is_test_context(&self) -> bool {
         self.strip_refs().get_qualified_id() == Some(TEST_CONTEXT_ID)
     }
-}
 
-pub const TEST_CONTEXT_ID: &str = "**test_prelude.TestContext";
-
-#[derive(Clone, Copy)]
-pub enum ScaledImaginary {
-    FloatLeft(f64),
-    FloatRight(f64),
-}
-
-pub fn scaled_imaginary(
-    left_coefficient: Option<f64>,
-    left_is_float: bool,
-    right_coefficient: Option<f64>,
-    right_is_float: bool,
-) -> Option<ScaledImaginary> {
-    if let Some(coefficient) = right_coefficient
-        && left_is_float
-    {
-        Some(ScaledImaginary::FloatLeft(coefficient))
-    } else if let Some(coefficient) = left_coefficient
-        && right_is_float
-    {
-        Some(ScaledImaginary::FloatRight(coefficient))
-    } else {
-        None
-    }
-}
-
-impl Type {
     pub fn uninferred() -> Self {
         TypeKind::Uninferred.into()
     }
@@ -1355,10 +902,10 @@ impl Type {
                 self.kind.clone()
             }
         };
+
         self.rebuilt(kind, map)
     }
 
-    /// Direct child types, for read-only walks. Excludes `Function.bounds`.
     pub fn children(&self) -> TypeChildren<'_> {
         match self.kind() {
             TypeKind::Nominal { params, .. } => TypeChildren::Types(params.iter()),
@@ -1371,292 +918,7 @@ impl Type {
             _ => TypeChildren::One(None),
         }
     }
-}
 
-#[derive(Clone)]
-pub enum TypeChildren<'a> {
-    Types(slice::Iter<'a, Type>),
-    Function(slice::Iter<'a, FunctionParameter>, Option<&'a Type>),
-    One(Option<&'a Type>),
-}
-
-impl<'a> Iterator for TypeChildren<'a> {
-    type Item = &'a Type;
-
-    fn next(&mut self) -> Option<&'a Type> {
-        match self {
-            TypeChildren::Types(types) => types.next(),
-            TypeChildren::Function(params, return_type) => params
-                .next()
-                .map(|param| &param.ty)
-                .or_else(|| return_type.take()),
-            TypeChildren::One(child) => child.take(),
-        }
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let len = self.len();
-        (len, Some(len))
-    }
-}
-
-impl ExactSizeIterator for TypeChildren<'_> {
-    fn len(&self) -> usize {
-        match self {
-            TypeChildren::Types(types) => types.len(),
-            TypeChildren::Function(params, return_type) => {
-                params.len() + usize::from(return_type.is_some())
-            }
-            TypeChildren::One(child) => usize::from(child.is_some()),
-        }
-    }
-}
-
-impl DoubleEndedIterator for TypeChildren<'_> {
-    fn next_back(&mut self) -> Option<Self::Item> {
-        match self {
-            TypeChildren::Types(types) => types.next_back(),
-            TypeChildren::Function(params, return_type) => return_type
-                .take()
-                .or_else(|| params.next_back().map(|param| &param.ty)),
-            TypeChildren::One(child) => child.take(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NumericFamily {
-    SignedInt,
-    UnsignedInt,
-    Float,
-    Complex,
-}
-
-impl NumericFamily {
-    pub fn is_integer(self) -> bool {
-        matches!(self, Self::SignedInt | Self::UnsignedInt)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum CompoundKind {
-    Ref,
-    Slice,
-    EnumeratedSlice,
-    Map,
-    Channel,
-    Sender,
-    Receiver,
-    VarArgs,
-}
-
-impl CompoundKind {
-    pub fn carries_write_permission(self) -> bool {
-        matches!(
-            self,
-            CompoundKind::Slice
-                | CompoundKind::EnumeratedSlice
-                | CompoundKind::Map
-                | CompoundKind::Ref
-        )
-    }
-
-    /// Whether `mut` may qualify this kind. A `VarArgs` accepts it for the
-    /// storage a spread hands over, without being a hop that gates elements.
-    pub fn accepts_write_qualifier(self) -> bool {
-        self.carries_write_permission() || matches!(self, CompoundKind::VarArgs)
-    }
-
-    pub fn leaf_name(self) -> &'static str {
-        match self {
-            CompoundKind::Ref => "Ref",
-            CompoundKind::Slice => "Slice",
-            CompoundKind::EnumeratedSlice => "EnumeratedSlice",
-            CompoundKind::Map => "Map",
-            CompoundKind::Channel => "Channel",
-            CompoundKind::Sender => "Sender",
-            CompoundKind::Receiver => "Receiver",
-            CompoundKind::VarArgs => "VarArgs",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<CompoundKind> {
-        Some(match name {
-            "Ref" => CompoundKind::Ref,
-            "Slice" => CompoundKind::Slice,
-            "EnumeratedSlice" => CompoundKind::EnumeratedSlice,
-            "Map" => CompoundKind::Map,
-            "Channel" => CompoundKind::Channel,
-            "Sender" => CompoundKind::Sender,
-            "Receiver" => CompoundKind::Receiver,
-            "VarArgs" => CompoundKind::VarArgs,
-            _ => return None,
-        })
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub enum SimpleKind {
-    Int,
-    Int8,
-    Int16,
-    Int32,
-    Int64,
-    Uint,
-    Uint8,
-    Uint16,
-    Uint32,
-    Uint64,
-    Uintptr,
-    Float32,
-    Float64,
-    Complex64,
-    Complex128,
-    Bool,
-    String,
-    Unit,
-}
-
-impl SimpleKind {
-    pub fn leaf_name(self) -> &'static str {
-        match self {
-            SimpleKind::Int => "int",
-            SimpleKind::Int8 => "int8",
-            SimpleKind::Int16 => "int16",
-            SimpleKind::Int32 => "int32",
-            SimpleKind::Int64 => "int64",
-            SimpleKind::Uint => "uint",
-            SimpleKind::Uint8 => "uint8",
-            SimpleKind::Uint16 => "uint16",
-            SimpleKind::Uint32 => "uint32",
-            SimpleKind::Uint64 => "uint64",
-            SimpleKind::Uintptr => "uintptr",
-            SimpleKind::Float32 => "float32",
-            SimpleKind::Float64 => "float64",
-            SimpleKind::Complex64 => "complex64",
-            SimpleKind::Complex128 => "complex128",
-            SimpleKind::Bool => "bool",
-            SimpleKind::String => "string",
-            SimpleKind::Unit => "Unit",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<SimpleKind> {
-        Some(match name {
-            "int" => SimpleKind::Int,
-            "int8" => SimpleKind::Int8,
-            "int16" => SimpleKind::Int16,
-            "int32" => SimpleKind::Int32,
-            "int64" => SimpleKind::Int64,
-            "uint" => SimpleKind::Uint,
-            "uint8" => SimpleKind::Uint8,
-            "uint16" => SimpleKind::Uint16,
-            "uint32" => SimpleKind::Uint32,
-            "uint64" => SimpleKind::Uint64,
-            "uintptr" => SimpleKind::Uintptr,
-            "byte" => SimpleKind::Uint8,
-            "float32" => SimpleKind::Float32,
-            "float64" => SimpleKind::Float64,
-            "complex64" => SimpleKind::Complex64,
-            "complex128" => SimpleKind::Complex128,
-            "rune" => SimpleKind::Int32,
-            "bool" => SimpleKind::Bool,
-            "string" => SimpleKind::String,
-            "Unit" => SimpleKind::Unit,
-            _ => return None,
-        })
-    }
-
-    pub fn is_arithmetic(self) -> bool {
-        !matches!(
-            self,
-            SimpleKind::Bool | SimpleKind::String | SimpleKind::Unit
-        )
-    }
-
-    pub fn is_ordered(self) -> bool {
-        self.is_arithmetic() && !matches!(self, SimpleKind::Complex64 | SimpleKind::Complex128)
-    }
-
-    pub fn integer_range(self) -> Option<(i128, i128)> {
-        use SimpleKind::*;
-        Some(match self {
-            Int8 => (i8::MIN as i128, i8::MAX as i128),
-            Int16 => (i16::MIN as i128, i16::MAX as i128),
-            Int32 => (i32::MIN as i128, i32::MAX as i128),
-            Int | Int64 => (i64::MIN as i128, i64::MAX as i128),
-            Uint8 => (0, u8::MAX as i128),
-            Uint16 => (0, u16::MAX as i128),
-            Uint32 => (0, u32::MAX as i128),
-            Uint | Uint64 | Uintptr => (0, u64::MAX as i128),
-            _ => return None,
-        })
-    }
-
-    pub fn is_integer(self) -> bool {
-        self.is_signed_int() || self.is_unsigned_int()
-    }
-
-    pub fn is_unsigned_int(self) -> bool {
-        matches!(
-            self,
-            SimpleKind::Uint
-                | SimpleKind::Uint8
-                | SimpleKind::Uint16
-                | SimpleKind::Uint32
-                | SimpleKind::Uint64
-        )
-    }
-
-    pub fn is_unsigned(self) -> bool {
-        self.is_unsigned_int() || self == SimpleKind::Uintptr
-    }
-
-    pub fn sized_name(self) -> &'static str {
-        match self {
-            SimpleKind::Int | SimpleKind::Int64 => "int64",
-            SimpleKind::Uint | SimpleKind::Uint64 | SimpleKind::Uintptr => "uint64",
-            kind => kind.leaf_name(),
-        }
-    }
-
-    pub fn is_signed_int(self) -> bool {
-        matches!(
-            self,
-            SimpleKind::Int
-                | SimpleKind::Int8
-                | SimpleKind::Int16
-                | SimpleKind::Int32
-                | SimpleKind::Int64
-        )
-    }
-
-    pub fn is_float(self) -> bool {
-        matches!(self, SimpleKind::Float32 | SimpleKind::Float64)
-    }
-
-    fn is_complex(self) -> bool {
-        matches!(self, SimpleKind::Complex64 | SimpleKind::Complex128)
-    }
-
-    fn numeric_family(self) -> Option<NumericFamily> {
-        if self.is_signed_int() {
-            Some(NumericFamily::SignedInt)
-        } else if self.is_unsigned() {
-            Some(NumericFamily::UnsignedInt)
-        } else if self.is_float() {
-            Some(NumericFamily::Float)
-        } else if self.is_complex() {
-            Some(NumericFamily::Complex)
-        } else {
-            None
-        }
-    }
-}
-
-impl Type {
     pub fn get_function_ret(&self) -> Option<&Type> {
         match self.kind() {
             TypeKind::Function(f) => Some(&f.return_type),
@@ -1880,8 +1142,6 @@ impl Type {
         matches!(self.kind(), TypeKind::Var { .. })
     }
 
-    /// A transparent alias over this keeps its name, wrapped in a `Nominal`
-    /// that unification peels back to it.
     pub fn is_structural_alias_body(&self) -> bool {
         matches!(
             self.kind(),
@@ -1974,7 +1234,6 @@ impl Type {
                     bound.ty.remove_found_type_names(names);
                 }
             }
-            TypeKind::Var { .. } => {}
             TypeKind::Parameter(name) => {
                 names.remove(name);
             }
@@ -1996,16 +1255,15 @@ impl Type {
             TypeKind::Simple(kind) => {
                 names.remove(kind.leaf_name());
             }
-            TypeKind::Never
+            TypeKind::Var { .. }
+            | TypeKind::Never
             | TypeKind::Uninferred
             | TypeKind::Error(_)
             | TypeKind::ImportNamespace(_)
             | TypeKind::ReceiverPlaceholder => {}
         }
     }
-}
 
-impl Type {
     pub fn display_name(&self) -> Option<DisplayName<'_>> {
         if let Some(spelling) = self.spelling() {
             return Some(DisplayName(spelling.alias.last_segment()));
@@ -2027,6 +1285,7 @@ impl Type {
         let TypeKind::ImportNamespace(package_id) = self.kind() else {
             return None;
         };
+
         let path = strip_go_prefix(package_id).unwrap_or(package_id);
         path.rsplit('/').next()
     }
@@ -2101,6 +1360,7 @@ impl Type {
             self.is_result() || self.is_option() || self.is_partial(),
             "ok_type called on non-Result/Option/Partial type"
         );
+
         self.inner()
             .expect("Result/Option/Partial should have inner type")
     }
@@ -2110,354 +1370,12 @@ impl Type {
             self.is_result() || self.is_partial(),
             "err_type called on non-Result/Partial type"
         );
+
         self.get_type_params()
             .and_then(|args| args.get(1).cloned())
             .expect("Result/Partial should have error type")
     }
-}
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum IterSeqKind {
-    Seq,
-    Seq2,
-}
-
-pub fn is_rune<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let mut current = ty.clone();
-    let mut seen: Vec<Symbol> = Vec::new();
-    while current.is_simple(SimpleKind::Int32) {
-        let Some(spelling) = current.spelling() else {
-            return false;
-        };
-        if spelling.alias.as_str() == RUNE_ALIAS {
-            return true;
-        }
-        if seen.contains(&spelling.alias) {
-            return false;
-        }
-        seen.push(spelling.alias.clone());
-        let Some(next) = lookup(spelling.alias.as_str()).and_then(|alias| {
-            alias.instantiate_alias_target(&spelling.args, current.is_writable())
-        }) else {
-            return false;
-        };
-        current = next.clone();
-    }
-    false
-}
-
-pub fn peel_to_iter_seq<'d, F>(ty: &Type, lookup: F) -> Option<(IterSeqKind, Type)>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let mut current = ty.clone();
-    let mut seen: Vec<Symbol> = Vec::new();
-    loop {
-        let spelling = current.spelling()?;
-        match spelling.alias.as_str() {
-            "go:iter.Seq" => return Some((IterSeqKind::Seq, current)),
-            "go:iter.Seq2" => return Some((IterSeqKind::Seq2, current)),
-            _ => {}
-        }
-        if seen.contains(&spelling.alias) {
-            return None;
-        }
-        seen.push(spelling.alias.clone());
-        let next = lookup(spelling.alias.as_str())?
-            .instantiate_alias_target(&spelling.args, current.is_writable())?;
-        current = next.strip_refs();
-    }
-}
-
-/// Return the field type of a newtype occurrence, demoted when the occurrence
-/// is read-only.
-pub fn newtype_underlying<'d, F>(ty: &Type, lookup: F) -> Option<Type>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let TypeKind::Nominal { id, writable, .. } = ty.kind() else {
-        return None;
-    };
-    lookup(id.as_str())?.newtype_underlying(*writable)
-}
-
-/// Follow newtype fields to their canonical representation. The cycle guard
-/// also makes this safe for recovery types built from invalid recursive
-/// declarations.
-pub fn underlying_type<'d, F>(ty: &Type, lookup: F) -> Type
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let mut current = ty.clone();
-    let mut seen: FxHashSet<Symbol> = FxHashSet::default();
-    while let TypeKind::Nominal { id, writable, .. } = current.kind() {
-        let writable = *writable;
-        if !seen.insert(id.clone()) {
-            break;
-        }
-        let Some(underlying) =
-            lookup(id.as_str()).and_then(|definition| definition.newtype_underlying(writable))
-        else {
-            break;
-        };
-        current = underlying.clone();
-    }
-    current
-}
-
-pub const PRELUDE_ERROR_ID: &str = "prelude.error";
-
-pub fn as_interface<'d, F>(ty: &Type, lookup: F) -> Option<Symbol>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let TypeKind::Nominal { id, .. } = ty.without_spelling().into_kind() else {
-        return None;
-    };
-    matches!(
-        lookup(id.as_str()).map(|definition| &definition.body),
-        Some(DefinitionBody::Interface { .. })
-    )
-    .then_some(id)
-}
-
-pub fn is_lisette_enum<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    matches!(ty.without_spelling().kind(), TypeKind::Nominal { id, .. }
-    if !is_go_import(id)
-        && matches!(
-            lookup(id.as_str()).map(|definition| &definition.body),
-            Some(DefinitionBody::Enum { .. })
-        ))
-}
-
-pub fn resolve_to_function_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let resolved = ty.without_spelling();
-    if resolved.is_function() {
-        return Some(resolved);
-    }
-    newtype_underlying(&resolved, &lookup).filter(|underlying| underlying.is_function())
-}
-
-pub fn contains_unknown(ty: &Type) -> bool {
-    ty.is_unknown() || ty.children().into_iter().any(contains_unknown)
-}
-
-pub fn contains_write_permission(ty: &Type) -> bool {
-    ty.is_writable() || ty.children().into_iter().any(contains_write_permission)
-}
-
-/// Whether a parameter of this type grants the callee write permission over
-/// the argument's storage.
-pub fn parameter_grants_write(ty: &Type) -> bool {
-    match ty.kind() {
-        TypeKind::Compound { args, writable, .. } => {
-            *writable || args.iter().any(parameter_grants_write)
-        }
-        TypeKind::Nominal {
-            params, writable, ..
-        } => *writable || params.iter().any(parameter_grants_write),
-        TypeKind::Tuple(elements) => elements.iter().any(parameter_grants_write),
-        TypeKind::Array { element, .. } => parameter_grants_write(element),
-        _ => false,
-    }
-}
-
-/// Whether a struct or enum declares a component that carries write permission.
-pub fn declares_writable_components<'d, F>(id: &str, lookup: &F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    match lookup(id).map(|definition| &definition.body) {
-        Some(DefinitionBody::Struct { fields, .. }) => fields
-            .as_slice()
-            .iter()
-            .any(|field| field.ty.demotion_changes()),
-        Some(DefinitionBody::Enum { variants, .. }) => variants
-            .iter()
-            .flat_map(|variant| match &variant.fields {
-                VariantFields::Unit => [].as_slice(),
-                VariantFields::Tuple(fields) | VariantFields::Struct(fields) => fields,
-            })
-            .any(|field| field.ty.demotion_changes()),
-        _ => false,
-    }
-}
-
-/// The pointee of a `mut Ref`, which is writable when its type declares writable components.
-pub fn writable_ref_pointee<'d, F>(pointee: &Type, lookup: &F) -> Type
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    match pointee.without_spelling().kind() {
-        TypeKind::Nominal {
-            id,
-            writable: false,
-            ..
-        } if declares_writable_components(id.as_str(), lookup) => pointee.clone().make_writable(),
-        _ => pointee.clone(),
-    }
-}
-
-pub fn underlying_simple_kind<'d, F>(ty: &Type, lookup: F) -> Option<SimpleKind>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    underlying_type(ty, lookup).as_simple()
-}
-
-pub fn underlying_numeric_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let underlying = underlying_type(ty, lookup);
-    underlying.is_numeric().then_some(underlying)
-}
-
-pub fn literal_adaptation_target<'d, F>(ty: &Type, lookup: F) -> Option<Type>
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    underlying_numeric_type(ty, &lookup).or_else(|| {
-        (ty.is_nominal() && underlying_simple_kind(ty, &lookup) == Some(SimpleKind::Uintptr))
-            .then_some(Type::simple(SimpleKind::Uintptr))
-    })
-}
-
-pub fn is_numeric_compatible_with<'d, F>(left: &Type, right: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    match (
-        underlying_numeric_type(left, &lookup),
-        underlying_numeric_type(right, &lookup),
-    ) {
-        (Some(left), Some(right)) => left.numeric_family() == right.numeric_family(),
-        _ => false,
-    }
-}
-
-pub fn is_named_numeric_type<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let ty = ty.without_spelling();
-    ty.is_nominal()
-        && newtype_underlying(&ty, &lookup).is_some()
-        && underlying_numeric_type(&ty, lookup).is_some()
-}
-
-pub fn has_byte_or_rune_slice_underlying<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let peeled = underlying_type(ty, &lookup);
-    let Some((CompoundKind::Slice, [element])) = peeled.as_compound() else {
-        return false;
-    };
-    matches!(
-        element.without_spelling().as_simple(),
-        Some(SimpleKind::Uint8 | SimpleKind::Int32)
-    )
-}
-
-pub fn is_orderable<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    matches!(
-        underlying_simple_kind(ty, lookup),
-        Some(kind) if kind.is_ordered() || kind == SimpleKind::String
-    )
-}
-
-/// True for Go's `cmp.Ordered` set: ints, floats, strings, parameters, and
-/// named aliases over those types.
-pub fn satisfies_ordered_constraint<'d, F>(ty: &Type, lookup: F) -> bool
-where
-    F: Fn(&str) -> Option<&'d Definition>,
-{
-    let Some(kind) = underlying_simple_kind(ty, lookup) else {
-        return ty.is_type_parameter();
-    };
-    matches!(
-        kind,
-        SimpleKind::Int
-            | SimpleKind::Int8
-            | SimpleKind::Int16
-            | SimpleKind::Int32
-            | SimpleKind::Int64
-            | SimpleKind::Uint
-            | SimpleKind::Uint8
-            | SimpleKind::Uint16
-            | SimpleKind::Uint32
-            | SimpleKind::Uint64
-            | SimpleKind::Uintptr
-            | SimpleKind::Float32
-            | SimpleKind::Float64
-            | SimpleKind::String
-    )
-}
-
-/// True when the Go representation carries `nil`, so an `Option` over it
-/// encodes `None` as `nil` instead of a tag.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GoNilForm {
-    Never,
-    Pointer,
-    Interface,
-}
-
-pub fn go_nil_form<'a>(ty: &Type, lookup: impl Fn(&str) -> Option<&'a Definition>) -> GoNilForm {
-    let core = underlying_type(ty, &lookup);
-    if let TypeKind::Nominal { id, .. } = core.kind() {
-        return if matches!(lookup(id.as_str()), Some(d) if matches!(d.body, DefinitionBody::Interface { .. }))
-        {
-            GoNilForm::Interface
-        } else {
-            GoNilForm::Never
-        };
-    }
-    let pointer = core.is_ref()
-        || core.is_function()
-        || core.is_map()
-        || core.is_channel()
-        || core.is_native(CompoundKind::Sender)
-        || core.is_receiver();
-    if pointer {
-        GoNilForm::Pointer
-    } else {
-        GoNilForm::Never
-    }
-}
-
-pub fn is_nilable_go_type<'a>(ty: &Type, lookup: impl Fn(&str) -> Option<&'a Definition>) -> bool {
-    go_nil_form(ty, lookup) != GoNilForm::Never
-}
-
-pub fn nil_can_mean_absent<'a>(ty: &Type, lookup: impl Fn(&str) -> Option<&'a Definition>) -> bool {
-    let core = underlying_type(ty, &lookup);
-    let channel = core.is_channel() || core.is_native(CompoundKind::Sender) || core.is_receiver();
-    !channel && is_nilable_go_type(&core, lookup)
-}
-
-/// Whether a Go `Partial` value can be nil, which makes the bare `Err` reachable.
-pub fn partial_ok_is_nilable<'a>(
-    ty: &Type,
-    lookup: impl Fn(&str) -> Option<&'a Definition>,
-) -> bool {
-    is_nilable_go_type(ty, &lookup) || ty.without_spelling().is_slice()
-}
-
-impl Type {
     pub fn as_function_type(&self) -> Option<&FunctionType> {
         match self.kind() {
             TypeKind::Function(f) => Some(f),
@@ -2510,15 +1428,15 @@ impl Type {
             .then(|| self.without_spelling())
     }
 
-    pub fn with_receiver_placeholder(self) -> Type {
+    pub(crate) fn with_receiver_placeholder(self) -> Type {
         match self.kind() {
-            TypeKind::Function(f) => {
-                let f = FunctionType::clone(f);
+            TypeKind::Function(function) => {
+                let function = FunctionType::clone(function);
                 let mut new_params =
                     vec![FunctionParameter::new(TypeKind::ReceiverPlaceholder.into())];
-                new_params.extend(f.params);
+                new_params.extend(function.params);
 
-                Type::function(new_params, f.bounds, f.return_type)
+                Type::function(new_params, function.bounds, function.return_type)
             }
             _ => unreachable!(
                 "with_receiver_placeholder called on non-function type: {:?}",
@@ -2610,8 +1528,9 @@ impl Type {
                 element: Box::new(Self::remove_vars_impl(element, vars)),
             }
             .into(),
-            TypeKind::Simple(_) | TypeKind::Parameter(_) => ty.clone(),
-            TypeKind::Never
+            TypeKind::Simple(_)
+            | TypeKind::Parameter(_)
+            | TypeKind::Never
             | TypeKind::Uninferred
             | TypeKind::Error(_)
             | TypeKind::ImportNamespace(_)
@@ -2626,24 +1545,726 @@ impl Type {
                 .into_iter()
                 .any(|child| child.contains_type(target))
     }
-}
 
-impl Type {
     pub fn numeric_family(&self) -> Option<NumericFamily> {
         self.as_simple()?.numeric_family()
     }
 }
 
-/// 0 → "A", 25 → "Z", 26 → "AA", 27 → "AB", ... (bijective base-26 over A-Z).
-fn alpha_index(idx: usize) -> String {
-    let mut s = String::new();
-    let mut n = idx + 1;
-    while n > 0 {
-        n -= 1;
-        s.insert(0, (b'A' + (n % 26) as u8) as char);
-        n /= 26;
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct TypeScheme {
+    pub vars: Vec<EcoString>,
+    pub body: Type,
+}
+
+impl TypeScheme {
+    pub fn mono(body: Type) -> Self {
+        Self {
+            vars: Vec::new(),
+            body,
+        }
     }
-    s
+
+    pub fn is_generic(&self) -> bool {
+        !self.vars.is_empty()
+    }
+
+    pub fn equals_receiver_vars(
+        &self,
+        owner_id: &str,
+        arity: usize,
+        peel: impl Fn(&Type) -> Type,
+    ) -> Option<Vec<EcoString>> {
+        if !self.body.is_equals_signature(&peel) || self.vars.len() != arity {
+            return None;
+        }
+        let TypeKind::Function(f) = self.body.kind() else {
+            return None;
+        };
+
+        let TypeKind::Nominal { id, params, .. } = peel(&f.params[0].ty).into_kind() else {
+            return None;
+        };
+
+        if id.as_str() != owner_id || params.len() != arity {
+            return None;
+        }
+        let mut vars = Vec::with_capacity(arity);
+        for param in params.iter().cloned() {
+            let TypeKind::Parameter(name) = param.into_kind() else {
+                return None;
+            };
+
+            if vars.contains(&name) {
+                return None;
+            }
+            vars.push(name);
+        }
+        if !self.vars.iter().all(|v| vars.contains(v)) {
+            return None;
+        }
+        Some(vars)
+    }
+}
+
+impl From<TypeKind> for Type {
+    fn from(kind: TypeKind) -> Self {
+        Self {
+            kind,
+            spelling: None,
+        }
+    }
+}
+
+impl PartialEq for Type {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind
+    }
+}
+
+impl Eq for Type {}
+
+impl Hash for Type {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.kind.hash(state);
+    }
+}
+
+impl fmt::Debug for Type {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        self.kind.fmt(f)
+    }
+}
+
+#[derive(Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum TypeKind {
+    Simple(SimpleKind),
+
+    Compound {
+        kind: CompoundKind,
+        args: TypeList,
+        writable: bool,
+    },
+
+    Nominal {
+        id: Symbol,
+        params: TypeList,
+        writable: bool,
+    },
+
+    ImportNamespace(EcoString),
+
+    Function(Arc<FunctionType>),
+
+    Var {
+        id: TypeVarId,
+        hint: Option<EcoString>,
+    },
+
+    Uninferred,
+
+    Parameter(EcoString),
+
+    Never,
+
+    Tuple(Vec<Type>),
+
+    Array {
+        length: u64,
+        element: Box<Type>,
+    },
+
+    Error(ErrorReported),
+
+    ReceiverPlaceholder,
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
+pub struct TypeList(Option<Arc<Box<[Type]>>>);
+
+impl TypeList {
+    pub const fn new() -> Self {
+        Self(None)
+    }
+
+    pub fn as_slice(&self) -> &[Type] {
+        self.0.as_deref().map_or(&[], |items| items)
+    }
+}
+
+impl Deref for TypeList {
+    type Target = [Type];
+
+    fn deref(&self) -> &[Type] {
+        self.as_slice()
+    }
+}
+
+impl fmt::Debug for TypeList {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        self.as_slice().fmt(f)
+    }
+}
+
+impl From<Vec<Type>> for TypeList {
+    fn from(items: Vec<Type>) -> Self {
+        Self((!items.is_empty()).then(|| Arc::new(items.into_boxed_slice())))
+    }
+}
+
+impl From<&[Type]> for TypeList {
+    fn from(items: &[Type]) -> Self {
+        Self((!items.is_empty()).then(|| Arc::new(Box::from(items))))
+    }
+}
+
+impl FromIterator<Type> for TypeList {
+    fn from_iter<I: IntoIterator<Item = Type>>(iter: I) -> Self {
+        Self::from(iter.into_iter().collect::<Vec<_>>())
+    }
+}
+
+impl<'a> IntoIterator for &'a TypeList {
+    type Item = &'a Type;
+    type IntoIter = slice::Iter<'a, Type>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.as_slice().iter()
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for TypeList {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.as_slice().serialize(serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for TypeList {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Vec::<Type>::deserialize(deserializer).map(Self::from)
+    }
+}
+
+struct TypePlaceholder(&'static str);
+
+impl fmt::Debug for TypePlaceholder {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl fmt::Debug for TypeKind {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            TypeKind::Nominal {
+                id,
+                params,
+                writable,
+            } => {
+                let mut debug = f.debug_struct("Nominal");
+                debug.field("id", id).field("params", params);
+                if *writable {
+                    debug.field("writable", writable);
+                }
+                debug.finish()
+            }
+            TypeKind::Function(function) => {
+                let mut debug = f.debug_struct("Function");
+                debug
+                    .field("params", &function.params)
+                    .field("bounds", &function.bounds)
+                    .field("return_type", &function.return_type)
+                    .finish()
+            }
+            TypeKind::Var { id, hint } => {
+                let mut debug = f.debug_struct("Var");
+                debug.field("id", id);
+                if let Some(hint) = hint {
+                    debug.field("hint", hint);
+                }
+                debug.finish()
+            }
+            TypeKind::Uninferred => f
+                .debug_struct("Var")
+                .field("id", &TypePlaceholder("uninferred"))
+                .finish(),
+            TypeKind::Parameter(name) => f.debug_tuple("Parameter").field(name).finish(),
+            TypeKind::Never => write!(f, "Never"),
+            TypeKind::Tuple(elements) => f.debug_tuple("Tuple").field(elements).finish(),
+            TypeKind::Array { length, element } => f
+                .debug_struct("Array")
+                .field("length", length)
+                .field("element", element)
+                .finish(),
+            TypeKind::Error(_) => write!(f, "Error"),
+            TypeKind::ImportNamespace(package_id) => {
+                f.debug_tuple("ImportNamespace").field(package_id).finish()
+            }
+            TypeKind::ReceiverPlaceholder => write!(f, "ReceiverPlaceholder"),
+            TypeKind::Simple(kind) => f.debug_tuple("Simple").field(kind).finish(),
+            TypeKind::Compound {
+                kind,
+                args,
+                writable,
+            } => {
+                let mut debug = f.debug_struct("Compound");
+                debug.field("kind", kind).field("args", args);
+                if *writable {
+                    debug.field("writable", writable);
+                }
+                debug.finish()
+            }
+        }
+    }
+}
+
+impl PartialEq for TypeKind {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                TypeKind::Nominal {
+                    id: id1,
+                    params: params1,
+                    writable: w1,
+                },
+                TypeKind::Nominal {
+                    id: id2,
+                    params: params2,
+                    writable: w2,
+                },
+            ) => id1 == id2 && params1 == params2 && w1 == w2,
+            (TypeKind::Function(f1), TypeKind::Function(f2)) => f1 == f2,
+            (TypeKind::Var { id: id1, .. }, TypeKind::Var { id: id2, .. }) => id1 == id2,
+            (TypeKind::Uninferred, TypeKind::Uninferred)
+            | (TypeKind::Error(_), TypeKind::Error(_))
+            | (TypeKind::Never, TypeKind::Never)
+            | (TypeKind::ReceiverPlaceholder, TypeKind::ReceiverPlaceholder) => true,
+            (TypeKind::Parameter(name1), TypeKind::Parameter(name2)) => name1 == name2,
+            (TypeKind::Tuple(elems1), TypeKind::Tuple(elems2)) => elems1 == elems2,
+            (
+                TypeKind::Array {
+                    length: length1,
+                    element: element1,
+                },
+                TypeKind::Array {
+                    length: length2,
+                    element: element2,
+                },
+            ) => length1 == length2 && element1 == element2,
+            (TypeKind::ImportNamespace(m1), TypeKind::ImportNamespace(m2)) => m1 == m2,
+            (TypeKind::Simple(k1), TypeKind::Simple(k2)) => k1 == k2,
+            (
+                TypeKind::Compound {
+                    kind: k1,
+                    args: a1,
+                    writable: w1,
+                },
+                TypeKind::Compound {
+                    kind: k2,
+                    args: a2,
+                    writable: w2,
+                },
+            ) => k1 == k2 && a1 == a2 && w1 == w2,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for TypeKind {}
+
+impl Hash for TypeKind {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        mem::discriminant(self).hash(state);
+        match self {
+            TypeKind::Simple(kind) => kind.hash(state),
+            TypeKind::Compound {
+                kind,
+                args,
+                writable,
+            } => {
+                kind.hash(state);
+                args.hash(state);
+                writable.hash(state);
+            }
+            TypeKind::Nominal {
+                id,
+                params,
+                writable,
+            } => {
+                id.hash(state);
+                params.hash(state);
+                writable.hash(state);
+            }
+            TypeKind::ImportNamespace(package_id) => package_id.hash(state),
+            TypeKind::Function(function) => {
+                function.params.len().hash(state);
+                for parameter in &function.params {
+                    parameter.ty.hash(state);
+                }
+                function.bounds.len().hash(state);
+                for bound in &function.bounds {
+                    bound.param_name.hash(state);
+                    bound.generic.hash(state);
+                    bound.ty.hash(state);
+                }
+                function.return_type.hash(state);
+            }
+            TypeKind::Var { id, .. } => id.hash(state),
+            TypeKind::Parameter(name) => name.hash(state),
+            TypeKind::Tuple(elements) => elements.hash(state),
+            TypeKind::Array { length, element } => {
+                length.hash(state);
+                element.hash(state);
+            }
+            TypeKind::Uninferred
+            | TypeKind::Never
+            | TypeKind::Error(_)
+            | TypeKind::ReceiverPlaceholder => {}
+        }
+    }
+}
+
+pub(crate) const TEST_CONTEXT_ID: &str = "**test_prelude.TestContext";
+
+#[derive(Clone, Copy)]
+pub enum ScaledImaginary {
+    FloatLeft(f64),
+    FloatRight(f64),
+}
+
+pub fn scaled_imaginary(
+    left_coefficient: Option<f64>,
+    left_is_float: bool,
+    right_coefficient: Option<f64>,
+    right_is_float: bool,
+) -> Option<ScaledImaginary> {
+    if let Some(coefficient) = right_coefficient
+        && left_is_float
+    {
+        Some(ScaledImaginary::FloatLeft(coefficient))
+    } else if let Some(coefficient) = left_coefficient
+        && right_is_float
+    {
+        Some(ScaledImaginary::FloatRight(coefficient))
+    } else {
+        None
+    }
+}
+
+#[derive(Clone)]
+pub enum TypeChildren<'a> {
+    Types(slice::Iter<'a, Type>),
+    Function(slice::Iter<'a, FunctionParameter>, Option<&'a Type>),
+    One(Option<&'a Type>),
+}
+
+impl<'a> Iterator for TypeChildren<'a> {
+    type Item = &'a Type;
+
+    fn next(&mut self) -> Option<&'a Type> {
+        match self {
+            TypeChildren::Types(types) => types.next(),
+            TypeChildren::Function(params, return_type) => params
+                .next()
+                .map(|param| &param.ty)
+                .or_else(|| return_type.take()),
+            TypeChildren::One(child) => child.take(),
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let length = self.len();
+        (length, Some(length))
+    }
+}
+
+impl ExactSizeIterator for TypeChildren<'_> {
+    fn len(&self) -> usize {
+        match self {
+            TypeChildren::Types(types) => types.len(),
+            TypeChildren::Function(params, return_type) => {
+                params.len() + usize::from(return_type.is_some())
+            }
+            TypeChildren::One(child) => usize::from(child.is_some()),
+        }
+    }
+}
+
+impl DoubleEndedIterator for TypeChildren<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        match self {
+            TypeChildren::Types(types) => types.next_back(),
+            TypeChildren::Function(params, return_type) => return_type
+                .take()
+                .or_else(|| params.next_back().map(|param| &param.ty)),
+            TypeChildren::One(child) => child.take(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NumericFamily {
+    SignedInt,
+    UnsignedInt,
+    Float,
+    Complex,
+}
+
+impl NumericFamily {
+    pub fn is_integer(self) -> bool {
+        matches!(self, Self::SignedInt | Self::UnsignedInt)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum CompoundKind {
+    Ref,
+    Slice,
+    EnumeratedSlice,
+    Map,
+    Channel,
+    Sender,
+    Receiver,
+    VarArgs,
+}
+
+impl CompoundKind {
+    pub fn carries_write_permission(self) -> bool {
+        matches!(
+            self,
+            CompoundKind::Slice
+                | CompoundKind::EnumeratedSlice
+                | CompoundKind::Map
+                | CompoundKind::Ref
+        )
+    }
+
+    pub fn accepts_write_qualifier(self) -> bool {
+        self.carries_write_permission() || matches!(self, CompoundKind::VarArgs)
+    }
+
+    pub fn leaf_name(self) -> &'static str {
+        match self {
+            CompoundKind::Ref => "Ref",
+            CompoundKind::Slice => "Slice",
+            CompoundKind::EnumeratedSlice => "EnumeratedSlice",
+            CompoundKind::Map => "Map",
+            CompoundKind::Channel => "Channel",
+            CompoundKind::Sender => "Sender",
+            CompoundKind::Receiver => "Receiver",
+            CompoundKind::VarArgs => "VarArgs",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<CompoundKind> {
+        Some(match name {
+            "Ref" => CompoundKind::Ref,
+            "Slice" => CompoundKind::Slice,
+            "EnumeratedSlice" => CompoundKind::EnumeratedSlice,
+            "Map" => CompoundKind::Map,
+            "Channel" => CompoundKind::Channel,
+            "Sender" => CompoundKind::Sender,
+            "Receiver" => CompoundKind::Receiver,
+            "VarArgs" => CompoundKind::VarArgs,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum SimpleKind {
+    Int,
+    Int8,
+    Int16,
+    Int32,
+    Int64,
+    Uint,
+    Uint8,
+    Uint16,
+    Uint32,
+    Uint64,
+    Uintptr,
+    Float32,
+    Float64,
+    Complex64,
+    Complex128,
+    Bool,
+    String,
+    Unit,
+}
+
+impl SimpleKind {
+    pub fn leaf_name(self) -> &'static str {
+        match self {
+            SimpleKind::Int => "int",
+            SimpleKind::Int8 => "int8",
+            SimpleKind::Int16 => "int16",
+            SimpleKind::Int32 => "int32",
+            SimpleKind::Int64 => "int64",
+            SimpleKind::Uint => "uint",
+            SimpleKind::Uint8 => "uint8",
+            SimpleKind::Uint16 => "uint16",
+            SimpleKind::Uint32 => "uint32",
+            SimpleKind::Uint64 => "uint64",
+            SimpleKind::Uintptr => "uintptr",
+            SimpleKind::Float32 => "float32",
+            SimpleKind::Float64 => "float64",
+            SimpleKind::Complex64 => "complex64",
+            SimpleKind::Complex128 => "complex128",
+            SimpleKind::Bool => "bool",
+            SimpleKind::String => "string",
+            SimpleKind::Unit => "Unit",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<SimpleKind> {
+        Some(match name {
+            "int" => SimpleKind::Int,
+            "int8" => SimpleKind::Int8,
+            "int16" => SimpleKind::Int16,
+            "int32" | "rune" => SimpleKind::Int32,
+            "int64" => SimpleKind::Int64,
+            "uint" => SimpleKind::Uint,
+            "uint8" | "byte" => SimpleKind::Uint8,
+            "uint16" => SimpleKind::Uint16,
+            "uint32" => SimpleKind::Uint32,
+            "uint64" => SimpleKind::Uint64,
+            "uintptr" => SimpleKind::Uintptr,
+            "float32" => SimpleKind::Float32,
+            "float64" => SimpleKind::Float64,
+            "complex64" => SimpleKind::Complex64,
+            "complex128" => SimpleKind::Complex128,
+            "bool" => SimpleKind::Bool,
+            "string" => SimpleKind::String,
+            "Unit" => SimpleKind::Unit,
+            _ => return None,
+        })
+    }
+
+    pub fn is_arithmetic(self) -> bool {
+        !matches!(
+            self,
+            SimpleKind::Bool | SimpleKind::String | SimpleKind::Unit
+        )
+    }
+
+    pub fn is_ordered(self) -> bool {
+        self.is_arithmetic() && !matches!(self, SimpleKind::Complex64 | SimpleKind::Complex128)
+    }
+
+    pub fn integer_range(self) -> Option<(i128, i128)> {
+        use SimpleKind::*;
+        Some(match self {
+            Int8 => (i8::MIN as i128, i8::MAX as i128),
+            Int16 => (i16::MIN as i128, i16::MAX as i128),
+            Int32 => (i32::MIN as i128, i32::MAX as i128),
+            Int | Int64 => (i64::MIN as i128, i64::MAX as i128),
+            Uint8 => (0, u8::MAX as i128),
+            Uint16 => (0, u16::MAX as i128),
+            Uint32 => (0, u32::MAX as i128),
+            Uint | Uint64 | Uintptr => (0, u64::MAX as i128),
+            _ => return None,
+        })
+    }
+
+    pub fn is_integer(self) -> bool {
+        self.is_signed_int() || self.is_unsigned_int()
+    }
+
+    pub fn is_unsigned_int(self) -> bool {
+        matches!(
+            self,
+            SimpleKind::Uint
+                | SimpleKind::Uint8
+                | SimpleKind::Uint16
+                | SimpleKind::Uint32
+                | SimpleKind::Uint64
+        )
+    }
+
+    pub fn is_unsigned(self) -> bool {
+        self.is_unsigned_int() || self == SimpleKind::Uintptr
+    }
+
+    pub fn sized_name(self) -> &'static str {
+        match self {
+            SimpleKind::Int | SimpleKind::Int64 => "int64",
+            SimpleKind::Uint | SimpleKind::Uint64 | SimpleKind::Uintptr => "uint64",
+            kind => kind.leaf_name(),
+        }
+    }
+
+    pub fn is_signed_int(self) -> bool {
+        matches!(
+            self,
+            SimpleKind::Int
+                | SimpleKind::Int8
+                | SimpleKind::Int16
+                | SimpleKind::Int32
+                | SimpleKind::Int64
+        )
+    }
+
+    pub fn is_float(self) -> bool {
+        matches!(self, SimpleKind::Float32 | SimpleKind::Float64)
+    }
+
+    fn is_complex(self) -> bool {
+        matches!(self, SimpleKind::Complex64 | SimpleKind::Complex128)
+    }
+
+    fn numeric_family(self) -> Option<NumericFamily> {
+        if self.is_signed_int() {
+            Some(NumericFamily::SignedInt)
+        } else if self.is_unsigned() {
+            Some(NumericFamily::UnsignedInt)
+        } else if self.is_float() {
+            Some(NumericFamily::Float)
+        } else if self.is_complex() {
+            Some(NumericFamily::Complex)
+        } else {
+            None
+        }
+    }
+}
+
+pub fn contains_unknown(ty: &Type) -> bool {
+    ty.is_unknown() || ty.children().into_iter().any(contains_unknown)
+}
+
+pub fn contains_write_permission(ty: &Type) -> bool {
+    ty.is_writable() || ty.children().into_iter().any(contains_write_permission)
+}
+
+pub fn parameter_grants_write(ty: &Type) -> bool {
+    match ty.kind() {
+        TypeKind::Compound { args, writable, .. } => {
+            *writable || args.iter().any(parameter_grants_write)
+        }
+        TypeKind::Nominal {
+            params, writable, ..
+        } => *writable || params.iter().any(parameter_grants_write),
+        TypeKind::Tuple(elements) => elements.iter().any(parameter_grants_write),
+        TypeKind::Array { element, .. } => parameter_grants_write(element),
+        _ => false,
+    }
+}
+
+fn alpha_index(index: usize) -> String {
+    let mut letters = String::new();
+    let mut remaining = index + 1;
+    while remaining > 0 {
+        remaining -= 1;
+        letters.insert(0, (b'A' + (remaining % 26) as u8) as char);
+        remaining /= 26;
+    }
+    letters
 }
 
 pub fn method_receiver_substitution(
@@ -2667,6 +2288,7 @@ pub fn method_receiver_substitution(
     else {
         return None;
     };
+
     if receiver_id != concrete_id || receiver_params.len() != concrete_params.len() {
         return None;
     }
@@ -2678,212 +2300,8 @@ pub fn method_receiver_substitution(
             let TypeKind::Parameter(name) = receiver_param.kind() else {
                 return None;
             };
+
             Some((name.clone(), concrete_param.clone()))
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    use std::iter;
-
-    fn hash(ty: &Type) -> u64 {
-        let mut state = DefaultHasher::new();
-        ty.hash(&mut state);
-        state.finish()
-    }
-
-    #[test]
-    fn error_type_equals_itself() {
-        let nominal_over_error = || -> Type {
-            TypeKind::Nominal {
-                id: Symbol::from_parts(PRELUDE_PACKAGE_ID, "Option"),
-                params: vec![Type::error(ErrorReported::unchecked())].into(),
-                writable: false,
-            }
-            .into()
-        };
-
-        assert_eq!(
-            TypeKind::Error(ErrorReported::unchecked()),
-            TypeKind::Error(ErrorReported::unchecked())
-        );
-        assert_eq!(nominal_over_error(), nominal_over_error());
-    }
-
-    #[test]
-    fn function_equality_ignores_param_names() {
-        let named = Type::function(
-            vec![FunctionParameter::named(Type::int(), Some("width".into()))],
-            vec![],
-            Box::new(Type::bool()),
-        );
-        let differently_named = Type::function(
-            vec![FunctionParameter::named(Type::int(), Some("height".into()))],
-            vec![],
-            Box::new(Type::bool()),
-        );
-        let unnamed = Type::function(
-            vec![FunctionParameter::new(Type::int())],
-            vec![],
-            Box::new(Type::bool()),
-        );
-
-        assert_eq!(named, differently_named);
-        assert_eq!(named, unnamed);
-    }
-
-    #[test]
-    fn equal_function_types_have_equal_hashes() {
-        let named = Type::function(
-            vec![FunctionParameter::named(Type::int(), Some("width".into()))],
-            vec![],
-            Box::new(Type::bool()),
-        );
-        let unnamed = Type::function(
-            vec![FunctionParameter::new(Type::int())],
-            vec![],
-            Box::new(Type::bool()),
-        );
-
-        assert_eq!(hash(&named), hash(&unnamed));
-    }
-
-    #[test]
-    fn equal_type_variables_have_equal_hashes() {
-        let named: Type = TypeKind::Var {
-            id: TypeVarId::new(1),
-            hint: Some("value".into()),
-        }
-        .into();
-        let unnamed: Type = TypeKind::Var {
-            id: TypeVarId::new(1),
-            hint: None,
-        }
-        .into();
-
-        assert_eq!(hash(&named), hash(&unnamed));
-    }
-
-    #[test]
-    fn signature_queries_ignore_function_bound_types() {
-        let variable: Type = TypeKind::Var {
-            id: TypeVarId::new(1),
-            hint: Some("value".into()),
-        }
-        .into();
-        let signature = Type::function(
-            vec![FunctionParameter::new(Type::int())],
-            vec![Bound {
-                param_name: "T".into(),
-                generic: variable.clone(),
-                ty: TypeKind::Tuple(vec![
-                    variable.clone(),
-                    Type::error(ErrorReported::unchecked()),
-                ])
-                .into(),
-            }],
-            Box::new(Type::bool()),
-        );
-        let mut variables = Vec::new();
-        signature.collect_unbound_variables(&mut variables);
-
-        assert!(!signature.contains_error());
-        assert!(!signature.has_unbound_variables());
-        assert!(!signature.contains_type(&variable));
-        assert!(!signature.contains_type(&Type::error(ErrorReported::unchecked())));
-        assert!(variables.is_empty());
-    }
-
-    #[test]
-    fn signature_queries_find_errors_in_nested_return_types() {
-        let signature = Type::function(
-            vec![FunctionParameter::new(Type::int())],
-            vec![],
-            Box::new(
-                TypeKind::Array {
-                    length: 1,
-                    element: Box::new(Type::error(ErrorReported::unchecked())),
-                }
-                .into(),
-            ),
-        );
-
-        assert!(signature.contains_error());
-        assert!(signature.contains_type(&Type::error(ErrorReported::unchecked())));
-    }
-
-    #[test]
-    fn alpha_index_single() {
-        assert_eq!(alpha_index(0), "A");
-        assert_eq!(alpha_index(5), "F");
-        assert_eq!(alpha_index(25), "Z");
-    }
-
-    #[test]
-    fn alpha_index_double() {
-        assert_eq!(alpha_index(26), "AA");
-        assert_eq!(alpha_index(27), "AB");
-        assert_eq!(alpha_index(51), "AZ");
-        assert_eq!(alpha_index(52), "BA");
-        assert_eq!(alpha_index(701), "ZZ");
-    }
-
-    #[test]
-    fn alpha_index_triple() {
-        assert_eq!(alpha_index(702), "AAA");
-    }
-
-    fn unhinted_var(id: u32) -> Type {
-        TypeKind::Var {
-            id: TypeVarId::new(id),
-            hint: None,
-        }
-        .into()
-    }
-
-    #[test]
-    fn remove_vars_handles_more_than_six_unhinted_vars() {
-        let func = Type::function(
-            (0..6)
-                .map(unhinted_var)
-                .map(FunctionParameter::new)
-                .collect(),
-            vec![],
-            Box::new(unhinted_var(6)),
-        );
-
-        let (resolved, generics) = Type::remove_vars(&[&func]);
-
-        assert_eq!(generics.len(), 7);
-        let TypeKind::Function(f) = resolved[0].kind() else {
-            panic!("expected function type");
-        };
-        let names: Vec<_> = f
-            .params
-            .iter()
-            .map(|param| &param.ty)
-            .chain(iter::once(f.return_type.as_ref()))
-            .map(|p| match p.kind() {
-                TypeKind::Parameter(name) => name.to_string(),
-                other => panic!("expected parameter, got {:?}", other),
-            })
-            .collect();
-        assert_eq!(names, vec!["A", "B", "C", "D", "E", "F", "G"]);
-    }
-
-    #[test]
-    fn remove_vars_handles_dozens_of_unhinted_vars() {
-        let params: Vec<Type> = (0..30).map(unhinted_var).collect();
-        let func = Type::function(
-            params.iter().cloned().map(FunctionParameter::new).collect(),
-            vec![],
-            Box::new(Type::simple(SimpleKind::Unit)),
-        );
-        let (_, generics) = Type::remove_vars(&[&func]);
-        assert_eq!(generics.len(), 30);
-    }
 }

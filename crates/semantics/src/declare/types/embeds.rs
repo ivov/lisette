@@ -3,7 +3,8 @@ use crate::model::store::Store;
 use diagnostics::infer;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Span, StructFields};
-use syntax::program::{Definition, DefinitionBody, Visibility, is_go_import};
+use syntax::package_id::is_go_import;
+use syntax::program::{Definition, DefinitionBody, Visibility};
 use syntax::types::{Type, TypeKind};
 
 fn is_embeddable_nominal(ty: &Type) -> bool {

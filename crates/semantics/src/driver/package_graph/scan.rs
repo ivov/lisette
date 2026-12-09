@@ -7,7 +7,7 @@ use diagnostics::LocalSink;
 use diagnostics::resolve;
 use rustc_hash::FxHashMap;
 use syntax::imports::scan_imports;
-use syntax::program::PackageId;
+use syntax::package_id::PackageId;
 
 struct ScanJob {
     package_id: PackageId,

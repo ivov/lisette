@@ -1,6 +1,7 @@
-use super::{MAX_DEPTH, Parser};
-use crate::ast::Expression;
-use crate::{build_ast, build_ast_recovering};
+use super::MAX_DEPTH;
+use syntax::ast::Expression;
+use syntax::parse::Parser;
+use syntax::{build_ast, build_ast_recovering};
 
 fn body_items(ast: &[Expression]) -> &[Expression] {
     let Expression::Function { body, .. } = &ast[0] else {

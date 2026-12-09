@@ -6,8 +6,9 @@ use syntax::ast::{
     Literal, MatchArm, Pattern, Span, StructCallResolution, UnaryOperator,
 };
 use syntax::lex::{Lexer, TokenKind};
-use syntax::program::{DefinitionBody, PRELUDE_PACKAGE_ID, is_go_import};
-use syntax::program::{prelude_variant, prelude_variant_pattern};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::program::DefinitionBody;
+use syntax::resolution::{prelude_variant, prelude_variant_pattern};
 use syntax::types::{SimpleKind, Type, TypeKind};
 
 use crate::inspect::lints::span_edit::span_text;

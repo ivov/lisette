@@ -1,6 +1,6 @@
 use crate::{Lint, LisetteDiagnostic};
 use syntax::ast::Span;
-use syntax::program::strip_go_prefix;
+use syntax::package_id::strip_go_prefix;
 
 pub fn unit_go_callback_result(span: &Span, result: &str) -> LisetteDiagnostic {
     LisetteDiagnostic::warn("Unit returned to a Go callback")

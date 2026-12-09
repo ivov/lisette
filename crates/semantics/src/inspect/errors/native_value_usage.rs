@@ -1,7 +1,8 @@
 use diagnostics::LocalSink;
 use diagnostics::infer;
 use syntax::ast::{Expression, IdentifierResolution};
-use syntax::program::{DefinitionBody, DotAccessResolution, NativeTypeKind};
+use syntax::program::DefinitionBody;
+use syntax::resolution::{DotAccessResolution, NativeTypeKind};
 use syntax::types::{CompoundKind, Type};
 
 use crate::model::store::Store;

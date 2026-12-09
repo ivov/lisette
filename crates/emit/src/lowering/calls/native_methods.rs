@@ -28,8 +28,9 @@ use crate::target::names::go_name;
 use crate::target::names::go_name::GeneratedPackage;
 use crate::target::types::go_type::GoType;
 use syntax::ast::{Expression, Literal};
-use syntax::program::{CallOperation, ElementEquality, EqualityRecipe, NativeTypeKind};
+use syntax::program::{CallOperation, ElementEquality, EqualityRecipe};
 use syntax::program::{NativeInlineForm, NativeInlinePackage, NativeOperation};
+use syntax::resolution::NativeTypeKind;
 use syntax::types::Type;
 
 pub(super) struct NativeCallResult {

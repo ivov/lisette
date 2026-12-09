@@ -9,7 +9,7 @@ use crate::driver::cache::{GlobalCacheStamp, PRELUDE_HASH};
 use crate::model::store::PRELUDE_FILE_ID;
 use crate::model::store::Store;
 use std::fs;
-use syntax::program::PRELUDE_PACKAGE_ID;
+use syntax::package_id::PRELUDE_PACKAGE_ID;
 use syntax::types::Symbol;
 
 #[derive(Serialize, Deserialize)]

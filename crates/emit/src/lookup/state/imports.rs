@@ -2,7 +2,10 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::target::names::go_name;
 use syntax::ast::{ImportAlias, Span};
-use syntax::program::{File, FileImport, ImportKey, strip_go_prefix};
+use syntax::imports::FileImport;
+use syntax::imports::ImportKey;
+use syntax::package_id::strip_go_prefix;
+use syntax::program::File;
 
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::package_names::PackageNames;

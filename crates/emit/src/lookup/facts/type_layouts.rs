@@ -9,10 +9,11 @@ use crate::target::types::go_type::GoTypeKind;
 use crate::target::types::return_abi::{
     CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi, PayloadLayout,
 };
+use syntax::package_id::is_go_import;
 use syntax::program::{
-    CalleeName, FieldSelection, GoOptionRepresentation, SlotOrigin, go_option_representation,
-    is_go_import,
+    FieldSelection, GoOptionRepresentation, SlotOrigin, go_option_representation,
 };
+use syntax::resolution::CalleeName;
 use syntax::types::{CompoundKind, FunctionType, Symbol, Type, TypeKind};
 
 pub(crate) struct BoxLayouts {

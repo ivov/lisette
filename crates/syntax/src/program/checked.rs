@@ -4,15 +4,12 @@ use std::fmt::{self, Debug};
 use std::hash::Hash;
 use std::mem;
 
-use super::{
-    CalleeName, ConformanceWitness, InterfaceRequirement, NativeOperation, NativeTypeKind,
-    ReceiverCoercion,
-};
+use super::{ConformanceWitness, InterfaceRequirement, NativeOperation};
 use crate::EcoString;
 use crate::ast::{Expression, ExpressionId, Span};
+use crate::resolution::{CalleeName, MethodName, NativeTypeKind, ReceiverCoercion};
 use crate::types::{IterableKind, RangeKind, SubstitutionMap, Symbol, Type, substitute};
 
-/// Names one value use: the occurrence that produces the value, and its role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ValueUseKey {
     expression: ExpressionId,
@@ -27,7 +24,6 @@ enum ValueUseRole {
 }
 
 impl ValueUseKey {
-    /// The value of `expression` where it goes into its slot.
     pub fn value(expression: &Expression) -> Self {
         Self::value_id(expression.id())
     }
@@ -39,7 +35,6 @@ impl ValueUseKey {
         }
     }
 
-    /// The error that the `?` applied to `operand` returns from its function or `try` block.
     pub fn propagated_error(operand: &Expression) -> Self {
         Self {
             expression: operand.id(),
@@ -47,12 +42,10 @@ impl ValueUseKey {
         }
     }
 
-    /// The occurrence that produces the value.
     pub fn expression(&self) -> ExpressionId {
         self.expression
     }
 
-    /// The operand of the cast with the occurrence `cast`, converted to the cast type.
     pub fn cast_operand(cast: ExpressionId) -> Self {
         Self {
             expression: cast,
@@ -61,30 +54,20 @@ impl ValueUseKey {
     }
 }
 
-/// How a value of its source type becomes a value of its slot type.
 #[derive(Debug, Clone)]
 pub enum Adaptation {
     Identity,
-    /// The children that produce the value adapt it to the slot type.
-    Delegated {
-        /// Whether a child that produces the value changes its type.
-        converts: bool,
-    },
+    Delegated { converts: bool },
     Interface(Box<InterfaceConversion>),
-    /// A Go interface value where an `Option` is expected.
-    ImplicitSome {
-        payload: Box<Adaptation>,
-    },
+    ImplicitSome { payload: Box<Adaptation> },
     Newtype,
     NamedGoFunction,
     Tuple(Vec<Adaptation>),
     Array(Box<Adaptation>),
-    /// A method receiver that takes its address or reads through its reference.
     Receiver(ReceiverCoercion),
 }
 
 impl Adaptation {
-    /// Whether the adapted value has another type than the value before adaptation.
     pub fn converts(&self) -> bool {
         match self {
             Self::Identity => false,
@@ -100,40 +83,30 @@ impl Adaptation {
     }
 }
 
-/// A value converted to an interface type, with the conformance the checker selected.
 #[derive(Debug, Clone)]
 pub struct InterfaceConversion {
     pub source: Type,
     pub target: Type,
     pub source_shape: Type,
     pub target_interface: Option<Type>,
-    /// Absent when the target requires no method, or when the source is no named type or type parameter.
     pub witness: Option<ConformanceWitness>,
 }
 
-/// The slot type of one value use, and the adaptation into it.
 #[derive(Debug, Clone)]
 pub struct CheckedValueUse {
     pub slot: Type,
     pub adaptation: Adaptation,
-    /// Where the value is written, for diagnostics.
     pub span: Span,
 }
 
-/// What a callee runs and with which type arguments, as the checker selected it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckedCallee {
     pub operation: CallOperation,
-    /// The declaration that the callee names, with an aliased owner type replaced by its target.
     pub name: Option<CalleeName>,
-    /// The solved type arguments of a generic callee, in the order of its type parameters.
     pub type_arguments: SubstitutionMap,
-    /// Whether the call must write into storage that no other name sees, as slice growth must.
     pub copies_storage: bool,
-    /// Whether the callee holds the receiver that the first parameter of its declaration takes, as `x.m(a)` does.
     pub binds_receiver: bool,
     pub interface_method: Option<Box<InterfaceRequirement>>,
-    /// Where the callee is written, for diagnostics.
     pub span: Span,
 }
 
@@ -145,7 +118,7 @@ impl CheckedCallee {
             .map(Symbol::as_str)
     }
 
-    pub fn method(&self) -> Option<&super::MethodName> {
+    pub fn method(&self) -> Option<&MethodName> {
         self.name.as_ref().and_then(CalleeName::method)
     }
 
@@ -156,7 +129,6 @@ impl CheckedCallee {
         }
     }
 
-    /// The built-in method this callee runs, if any.
     pub fn native(&self) -> Option<NativeOperation<'_>> {
         match &self.operation {
             CallOperation::Native { kind, method } => Some(NativeOperation::new(*kind, method)),
@@ -164,12 +136,10 @@ impl CheckedCallee {
         }
     }
 
-    /// The index of the declared parameter that the first argument of the call fills.
     pub fn receiver_offset(&self) -> usize {
         usize::from(self.binds_receiver)
     }
 
-    /// The type argument of a callee whose first type parameter decides its result.
     pub fn first_type_argument(&self) -> &Type {
         self.type_arguments
             .types()
@@ -178,28 +148,21 @@ impl CheckedCallee {
     }
 }
 
-/// The function, method or built-in operation that a callee selects.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CallOperation {
-    /// A function value, such as a local, a field, a closure or a declared function.
     Function,
-    /// A method that lowers to a free function, called on its receiver.
     UfcsFunction,
-    /// A receiver method called through its type, with the receiver as the first argument.
     ReceiverMethod {
         is_public: bool,
     },
-    /// A method that a type parameter takes from the bound that declares it.
     BoundMethod {
         bound: Type,
         requirement: Box<InterfaceRequirement>,
     },
-    /// A method of a built-in type.
     Native {
         kind: NativeTypeKind,
         method: EcoString,
     },
-    /// A constructor of a built-in type.
     NativeConstructor {
         kind: NativeTypeKind,
         method: EcoString,
@@ -211,24 +174,17 @@ pub enum CallOperation {
     AssertType,
     Zero,
     TypeConversion,
-    /// No operation, because inference rejected the call before it could select one.
     Unavailable,
 }
 
-/// How a program tests two values of one type for equality, as the checker selected it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EqualityRecipe {
-    /// Go `==`.
     Operator,
-    /// The `equals` method of `owner`, or of a type parameter whose bound declares it when `owner` is absent.
     Method { owner: Option<Symbol> },
-    /// `slices.Equal`, or `slices.EqualFunc` with the equality of the elements when they need one.
     Slice(Option<Box<ElementEquality>>),
-    /// `maps.Equal`, or `maps.EqualFunc` with the equality of the values when they need one.
     Map(Option<Box<ElementEquality>>),
 }
 
-/// The equality of the elements of a container, which Go `==` cannot test.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ElementEquality {
     pub ty: Type,
@@ -236,7 +192,6 @@ pub struct ElementEquality {
 }
 
 impl EqualityRecipe {
-    /// The types whose `equals` method this equality calls, at any depth.
     pub fn owners(&self) -> Vec<&Symbol> {
         match self {
             Self::Operator | Self::Method { owner: None } => Vec::new(),
@@ -319,7 +274,6 @@ pub struct CheckedStructLiteral {
     pub via_alias: bool,
 }
 
-/// The records that the checker published for the bodies it checked, which no consumer changes.
 #[derive(Debug, Clone, Default)]
 pub struct CheckedBodies {
     files: FxHashMap<u32, FileBodies>,
@@ -329,9 +283,7 @@ pub struct CheckedBodies {
 struct FileBodies {
     uses: FxHashMap<ValueUseKey, CheckedValueUse>,
     callees: FxHashMap<ValueUseKey, CheckedCallee>,
-    /// Keyed by the callee of a built-in operation that compares elements, or by an `assert` of an `equals` call.
     equalities: FxHashMap<ExpressionId, EqualityRecipe>,
-    /// The unit value of each `if let` with no `else`, keyed by the `if let`.
     implicit_units: FxHashMap<ExpressionId, ExpressionId>,
     struct_literals: FxHashMap<ExpressionId, CheckedStructLiteral>,
     field_selections: FxHashMap<FieldKey, FieldSelection>,
@@ -389,7 +341,6 @@ impl CheckedBodies {
             .collect()
     }
 
-    /// A lookup of the records for the occurrence `expression`, which does not check that `expression` belongs to these bodies.
     pub fn occurrence<'e>(&self, expression: &'e Expression) -> CheckedExpression<'e, '_> {
         CheckedExpression {
             expression,
@@ -425,13 +376,13 @@ impl CheckedBodies {
                 "forwarded_failure",
                 file.forwarded_failures.iter().map(|id| (id, ())),
             );
+
             push(&mut lines, "receiver_generics", &file.receiver_generics);
         }
         lines
     }
 }
 
-/// The records that the checker collects while it checks bodies, which only it changes before it publishes them.
 #[derive(Debug, Clone, Default)]
 pub struct CheckedBodiesBuilder {
     records: CheckedBodies,
@@ -442,7 +393,6 @@ impl CheckedBodiesBuilder {
         self.records.value_use(key)
     }
 
-    /// Record `value_use` for `key`, which no other record names.
     pub fn insert_use(&mut self, key: ValueUseKey, value_use: CheckedValueUse) {
         insert_unique(
             &mut self.records.file_mut(key.expression().file_id()).uses,
@@ -451,7 +401,6 @@ impl CheckedBodiesBuilder {
         );
     }
 
-    /// Record `callee` for `key`, which no other callee names.
     pub fn insert_callee(&mut self, key: ValueUseKey, callee: CheckedCallee) {
         insert_unique(
             &mut self.records.file_mut(key.expression().file_id()).callees,
@@ -460,7 +409,6 @@ impl CheckedBodiesBuilder {
         );
     }
 
-    /// Record the equality that the comparison `expression` tests with.
     pub fn insert_equality(&mut self, expression: ExpressionId, recipe: EqualityRecipe) {
         insert_unique(
             &mut self.records.file_mut(expression.file_id()).equalities,
@@ -469,7 +417,6 @@ impl CheckedBodiesBuilder {
         );
     }
 
-    /// Record `unit` as the value that the `if let` with no `else` `if_let` produces when its pattern does not match.
     pub fn insert_implicit_unit(&mut self, if_let: ExpressionId, unit: ExpressionId) {
         insert_unique(
             &mut self.records.file_mut(if_let.file_id()).implicit_units,
@@ -596,12 +543,10 @@ impl CheckedBodiesBuilder {
         }
     }
 
-    /// The records collected so far.
     pub fn records(&self) -> &CheckedBodies {
         &self.records
     }
 
-    /// The records as consumers receive them.
     pub fn publish(self) -> CheckedBodies {
         self.records
     }
@@ -621,7 +566,6 @@ fn insert_unique<K: Eq + Hash + Debug, V>(map: &mut FxHashMap<K, V>, key: K, val
     }
 }
 
-/// One expression occurrence with a lookup of the records the checker published for it.
 #[derive(Clone, Copy)]
 pub struct CheckedExpression<'e, 'a> {
     expression: &'e Expression,
@@ -629,23 +573,19 @@ pub struct CheckedExpression<'e, 'a> {
 }
 
 impl<'a> CheckedExpression<'_, 'a> {
-    /// The adaptation that the checker decided for this value into its slot.
     pub fn value_use(&self) -> &'a CheckedValueUse {
         self.record(ValueUseKey::value(self.expression))
     }
 
-    /// The operand of this cast, converted to the cast type.
     pub fn cast_operand(&self) -> &'a CheckedValueUse {
         self.record(ValueUseKey::cast_operand(self.expression.id()))
     }
 
-    /// The error that a `?` on this operand returns, converted to the error slot of its function or `try` block.
     pub fn propagated_error(&self) -> Option<&'a CheckedValueUse> {
         self.bodies
             .value_use(&ValueUseKey::propagated_error(self.expression))
     }
 
-    /// The reference change that this method receiver takes, as the checker recorded it.
     pub fn receiver_change(&self) -> Option<ReceiverCoercion> {
         match self.value_use().adaptation {
             Adaptation::Receiver(change) => Some(change),
@@ -653,22 +593,18 @@ impl<'a> CheckedExpression<'_, 'a> {
         }
     }
 
-    /// The operation and type arguments that the checker selected for this callee.
     pub fn callee(&self) -> &'a CheckedCallee {
         self.expect(self.function_value(), format_args!("selected callee"))
     }
 
-    /// The definition and type arguments of this function value, or None when the checker records none for it.
     pub fn function_value(&self) -> Option<&'a CheckedCallee> {
         self.bodies.callee(&ValueUseKey::value(self.expression))
     }
 
-    /// The equality that this comparison tests with, as the checker selected it, or None when it selects none.
     pub fn equality(&self) -> Option<&'a EqualityRecipe> {
         self.bodies.equality(self.expression.id())
     }
 
-    /// The unit value that this `if let` produces when its pattern does not match, or None when it has an `else`.
     pub fn implicit_unit(&self) -> Option<ExpressionId> {
         self.table()?
             .implicit_units

@@ -4,11 +4,13 @@ use syntax::ast::{
     IfLetAlternative, OwnerName, Pattern, SelectArm, Span, StructFieldKind, StructFields,
 };
 use syntax::lex::Lexer;
+use syntax::package_id::PRELUDE_PACKAGE_ID;
 use syntax::parse::Parser;
 use syntax::program::{
-    BindingMutation, Definition, DefinitionBody, EqualityIndex, File, NativeTypeKind,
-    PRELUDE_PACKAGE_ID, Package, TestFunction, ValueKind, Visibility,
+    BindingMutation, Definition, DefinitionBody, EqualityIndex, File, Package, TestFunction,
+    ValueKind, Visibility,
 };
+use syntax::resolution::NativeTypeKind;
 use syntax::types::{
     CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, TypeList, TypeScheme,
     TypeVarId, substitute,

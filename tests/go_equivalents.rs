@@ -18,7 +18,8 @@ use std::process::Command;
 
 use rayon::prelude::*;
 use syntax::ast::{Annotation, Expression, LetMode, Span, UnaryOperator};
-use syntax::program::{DotAccessResolution, ReceiverCoercion, strip_go_prefix};
+use syntax::package_id::strip_go_prefix;
+use syntax::resolution::{DotAccessResolution, ReceiverCoercion};
 use syntax::types::TypeKind;
 
 use _harness::go::{

@@ -33,7 +33,8 @@ use crate::target::types::go_type::GoType;
 use crate::target::types::return_abi::{CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi};
 use syntax::ast::Expression;
 use syntax::go_names::ENUM_TAG_FIELD;
-use syntax::program::{Definition, GO_IMPORT_PREFIX, SlotOrigin};
+use syntax::package_id::GO_IMPORT_PREFIX;
+use syntax::program::{Definition, SlotOrigin};
 use syntax::types::{CompoundKind, Type};
 
 fn some_condition(option: &GoExpression) -> GoExpression {

@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Binding hides a constant
+   ╭─[test.lis:5:15]
+ 4 │ fn check(value: Option<int>) -> bool {
+ 5 │   if let Some(_TEXT) = value {
+   ·               ──┬──
+   ·                 ╰── `_TEXT` is a constant
+ 6 │     return true
+   ╰────
+  help: A pattern name that starts with a lowercase letter or `_` binds a new variable, which matches every value. To compare with the constant, use `==`, e.g. `value == _TEXT`. To bind a new variable, choose another name · code: [infer.pattern_binding_hides_constant]

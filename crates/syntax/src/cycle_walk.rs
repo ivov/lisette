@@ -14,12 +14,12 @@ pub enum Visit<'w, K> {
     Done,
 }
 
-pub struct Walk<K> {
+pub struct CycleWalk<K> {
     marks: FxHashMap<K, Mark>,
     path: Vec<K>,
 }
 
-impl<K: Clone + Eq + Hash> Default for Walk<K> {
+impl<K: Clone + Eq + Hash> Default for CycleWalk<K> {
     fn default() -> Self {
         Self {
             marks: FxHashMap::default(),
@@ -28,7 +28,7 @@ impl<K: Clone + Eq + Hash> Default for Walk<K> {
     }
 }
 
-impl<K: Clone + Eq + Hash> Walk<K> {
+impl<K: Clone + Eq + Hash> CycleWalk<K> {
     pub fn enter(&mut self, key: K) -> Visit<'_, K> {
         match self.marks.get(&key) {
             Some(Mark::OnPath) => {
@@ -66,35 +66,5 @@ impl<K: Clone + Eq + Hash> Walk<K> {
         self.path
             .pop()
             .expect("internal error: a walk leaves only a key it entered")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Visit, Walk};
-
-    #[test]
-    fn a_key_on_the_path_gives_the_cycle_from_that_key() {
-        let mut walk = Walk::default();
-        assert!(matches!(walk.enter("a"), Visit::First));
-        assert!(matches!(walk.enter("b"), Visit::First));
-        assert!(matches!(walk.enter("c"), Visit::First));
-        let Visit::OnPath(cycle) = walk.enter("b") else {
-            panic!("`b` is on the path");
-        };
-        assert_eq!(cycle, ["b", "c"]);
-    }
-
-    #[test]
-    fn a_left_key_is_done_and_a_backtracked_key_is_new() {
-        let mut walk = Walk::default();
-        assert!(matches!(walk.enter("a"), Visit::First));
-        assert!(matches!(walk.enter("b"), Visit::First));
-        walk.leave();
-        assert!(matches!(walk.enter("c"), Visit::First));
-        walk.backtrack();
-        assert!(matches!(walk.enter("b"), Visit::Done));
-        assert!(matches!(walk.enter("c"), Visit::First));
-        assert_eq!(walk.path(), ["a", "c"]);
     }
 }

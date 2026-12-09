@@ -1,7 +1,7 @@
 use ecow::EcoString;
 use syntax::ast::Literal;
 use syntax::lex::rune_codepoint;
-use syntax::program::strip_go_prefix;
+use syntax::package_id::strip_go_prefix;
 use syntax::types::{SimpleKind, TypeKind};
 
 use crate::model::store::Store;

@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use syntax::program::is_go_import;
+use syntax::package_id::is_go_import;
 
 /// A node's identity: its index into [`Scenario::nodes`].
 pub type NodeId = usize;

@@ -1,4 +1,5 @@
 use super::Definition;
+use crate::type_queries;
 use crate::types::{self, CompoundKind, Type, TypeKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +86,7 @@ pub fn go_return_contract<'a>(
             return GoReturnContract::Sentinel(-1);
         }
         return if hints.contains(&GoHint::CommaOk)
-            || !types::is_nilable_go_type(&ty.ok_type(), lookup)
+            || !type_queries::is_nilable_go_type(&ty.ok_type(), lookup)
         {
             GoReturnContract::CommaOk
         } else {
@@ -117,13 +118,16 @@ pub fn go_return_form<'a>(
     let peeled = return_ty.without_spelling();
     let err_is_nilable = || {
         let err = peeled.err_type();
-        err.is_prelude_error() || types::nil_can_mean_absent(&err, &lookup)
+        err.is_prelude_error() || type_queries::nil_can_mean_absent(&err, &lookup)
     };
+
     match go_return_contract(&peeled, &[], &lookup) {
         GoReturnContract::Error if err_is_nilable() => GoReturnForm::BareError,
         GoReturnContract::Result if err_is_nilable() => GoReturnForm::Result,
         GoReturnContract::Partial if err_is_nilable() => GoReturnForm::Partial,
-        GoReturnContract::Nullable if types::nil_can_mean_absent(&peeled.ok_type(), &lookup) => {
+        GoReturnContract::Nullable
+            if type_queries::nil_can_mean_absent(&peeled.ok_type(), &lookup) =>
+        {
             GoReturnForm::NullableOption
         }
         GoReturnContract::Nullable | GoReturnContract::CommaOk => GoReturnForm::CommaOkOption,
@@ -139,6 +143,7 @@ pub struct GoInteropContract {
     pub instantiated: Type,
     pub hints: Vec<GoHint>,
 }
+
 impl GoInteropContract {
     pub fn new(declared: &Type, instantiated: &Type, hints: &[GoHint]) -> Self {
         Self {
@@ -147,7 +152,8 @@ impl GoInteropContract {
             hints: hints.to_vec(),
         }
     }
-    pub fn return_contract<'a>(
+
+    pub(crate) fn return_contract<'a>(
         &self,
         lookup: impl Fn(&str) -> Option<&'a Definition>,
     ) -> GoReturnContract {
@@ -157,6 +163,7 @@ impl GoInteropContract {
                 go_return_contract(ty, &self.hints, lookup)
             })
     }
+
     pub fn permits_nullable_lift<'a>(
         &self,
         implementation_return: &Type,
@@ -165,6 +172,7 @@ impl GoInteropContract {
         let Some(required) = self.instantiated.get_function_ret() else {
             return false;
         };
+
         required.is_option()
             && required.ok_type() == *implementation_return
             && self.return_contract(lookup) == GoReturnContract::Nullable
@@ -186,6 +194,7 @@ impl SlotOrigin {
             Some((CompoundKind::VarArgs, [element])) => element,
             _ => declared,
         };
+
         if slot.is_unknown() {
             Self::GoAny
         } else {
@@ -222,7 +231,7 @@ pub fn go_option_representation<'a>(
         return GoOptionRepresentation::Tagged;
     }
     let inner = ty.ok_type();
-    if types::is_nilable_go_type(&inner, &lookup) {
+    if type_queries::is_nilable_go_type(&inner, &lookup) {
         GoOptionRepresentation::Nullable
     } else if types::contains_unknown(&inner) || inner.has_name("any") {
         GoOptionRepresentation::Tagged
@@ -266,6 +275,7 @@ pub enum GoTypeRecipe {
     Map(Box<GoTypeRecipe>, Box<GoTypeRecipe>),
     Array(Box<GoTypeRecipe>, u64),
 }
+
 impl GoTypeRecipe {
     pub fn parse_list(input: &str) -> Option<Vec<Self>> {
         let mut depth = 0u32;
@@ -288,20 +298,19 @@ impl GoTypeRecipe {
         entries.push(Self::parse(&input[start..])?);
         Some(entries)
     }
+
     fn parse(input: &str) -> Option<Self> {
         let input = input.trim();
         if let Some((name, arguments)) = input.split_once('<') {
             let arguments = arguments.strip_suffix('>')?;
             return match name.trim() {
                 "Slice" => {
-                    let mut arguments = Self::parse_list(arguments)?;
-                    (arguments.len() == 1).then(|| Self::Slice(Box::new(arguments.remove(0))))
+                    let [element] = <[Self; 1]>::try_from(Self::parse_list(arguments)?).ok()?;
+                    Some(Self::Slice(Box::new(element)))
                 }
                 "Map" => {
-                    let mut arguments = Self::parse_list(arguments)?;
-                    (arguments.len() == 2).then(|| {
-                        Self::Map(Box::new(arguments.remove(0)), Box::new(arguments.remove(0)))
-                    })
+                    let [key, value] = <[Self; 2]>::try_from(Self::parse_list(arguments)?).ok()?;
+                    Some(Self::Map(Box::new(key), Box::new(value)))
                 }
                 "Array" => {
                     let (element, length) = arguments.rsplit_once(',')?;
@@ -381,6 +390,7 @@ fn parse_term_type(input: &str) -> Option<Type> {
             .filter(|kind| *kind != types::SimpleKind::Unit)
             .map(Type::simple);
     };
+
     let arguments = split_top_level(arguments.strip_suffix('>')?)?;
     let compound = |kind, arguments: &[&str]| {
         Some(
@@ -395,6 +405,7 @@ fn parse_term_type(input: &str) -> Option<Type> {
             .into(),
         )
     };
+
     match (name.trim(), arguments.as_slice()) {
         ("Slice", [_]) => compound(CompoundKind::Slice, &arguments),
         ("Ref", [_]) => compound(CompoundKind::Ref, &arguments),
@@ -427,91 +438,4 @@ fn split_top_level(input: &str) -> Option<Vec<&str>> {
     }
     parts.push(&input[start..]);
     (depth == 0).then_some(parts)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::types::TypeList;
-    #[test]
-    fn option_conversion_respects_slot_origin_and_payload_representation() {
-        use crate::types::CompoundKind;
-        let reference: Type = TypeKind::Compound {
-            kind: CompoundKind::Ref,
-            args: vec![Type::int()].into(),
-            writable: false,
-        }
-        .into();
-        for origin in [
-            SlotOrigin::GoParameter,
-            SlotOrigin::GoReturn,
-            SlotOrigin::GoField,
-        ] {
-            assert_eq!(
-                go_option_representation(&Type::option_of(reference.clone()), origin, |_| None),
-                GoOptionRepresentation::Nullable
-            );
-            assert_eq!(
-                go_option_representation(&Type::option_of(Type::int()), origin, |_| None),
-                GoOptionRepresentation::Pointer
-            );
-            assert_eq!(
-                go_option_representation(
-                    &Type::option_of(
-                        TypeKind::Nominal {
-                            id: types::Symbol::from_raw("prelude.Unknown"),
-                            params: TypeList::new(),
-                            writable: false
-                        }
-                        .into()
-                    ),
-                    origin,
-                    |_| None
-                ),
-                GoOptionRepresentation::Tagged
-            );
-        }
-        for origin in [SlotOrigin::Lisette, SlotOrigin::GoAny] {
-            assert_eq!(
-                go_option_representation(&Type::option_of(reference.clone()), origin, |_| None),
-                GoOptionRepresentation::Tagged
-            );
-        }
-        let container: Type = TypeKind::Compound {
-            kind: CompoundKind::Slice,
-            args: vec![Type::option_of(reference)].into(),
-            writable: true,
-        }
-        .into();
-        assert!(go_boundary_converts_container(
-            &container,
-            SlotOrigin::GoField,
-            |_| None
-        ));
-        assert!(!go_boundary_converts_container(
-            &container,
-            SlotOrigin::Lisette,
-            |_| None
-        ));
-    }
-
-    #[test]
-    fn nested_recipes_are_checked_at_registration_boundary() {
-        let recipe = GoTypeRecipe::parse_list("Map<K, Slice<Array<V, 2>>>, K, V").unwrap();
-        assert_eq!(recipe.len(), 3);
-        assert!(
-            matches!(&recipe[0], GoTypeRecipe::Map(_, value) if matches!(value.as_ref(), GoTypeRecipe::Slice(_)))
-        );
-        for invalid in [
-            "",
-            "Map<K>",
-            "Slice<T>>",
-            "Array<T, -1>",
-            "Unknown<T>",
-            "T,",
-            "Slice<>",
-        ] {
-            assert!(GoTypeRecipe::parse_list(invalid).is_none(), "{invalid}");
-        }
-    }
 }

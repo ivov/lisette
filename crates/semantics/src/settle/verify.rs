@@ -4,7 +4,8 @@ use syntax::ast::{
     ConstructorPatternResolution, Expression, IdentifierResolution, Pattern,
     RecordPatternResolution, Span, StructCallResolution,
 };
-use syntax::program::{CallOperation, DotAccessResolution, EqualityRecipe};
+use syntax::program::{CallOperation, EqualityRecipe};
+use syntax::resolution::DotAccessResolution;
 
 use crate::model::facts::{Selections, UsageFacts};
 use crate::model::store::Store;

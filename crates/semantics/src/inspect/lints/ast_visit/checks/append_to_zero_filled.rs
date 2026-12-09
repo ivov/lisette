@@ -3,8 +3,9 @@ use crate::inspect::walk::FileVisitState;
 use crate::model::facts::Selections;
 use diagnostics::lint;
 use syntax::ast::{BindingId, Expression, IdentifierResolution, Literal, Pattern, Span};
-use syntax::program::resolved_type_member;
-use syntax::program::{CallOperation, NativeTypeKind};
+use syntax::program::CallOperation;
+use syntax::resolution::NativeTypeKind;
+use syntax::resolution::resolved_type_member;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let selections = state.facts.selections();

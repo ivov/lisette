@@ -1,4 +1,4 @@
-use super::{MAX_TUPLE_ARITY, Parser};
+use super::{MAX_TUPLE_ARITY, MultiValueReturn, Parser};
 use crate::ast::{Expression, IfLetAlternative, MatchArm, Span};
 use crate::lex::TokenKind::*;
 use crate::types::Type;
@@ -53,6 +53,7 @@ impl<'source> Parser<'source> {
                 "not allowed in a pattern",
                 "Imaginary literals are not supported in patterns",
             );
+
             self.next();
             return None;
         }
@@ -91,14 +92,12 @@ impl<'source> Parser<'source> {
             let condition = parser.parse_control_flow_header();
             let consequence = parser.parse_block_expression();
 
-            let alternative = if parser.advance_if(Else) {
-                if parser.is(If) {
-                    Some(parser.parse_if().into())
-                } else {
-                    Some(parser.parse_block_expression().into())
-                }
-            } else {
+            let alternative = if !parser.advance_if(Else) {
                 None
+            } else if parser.is(If) {
+                Some(parser.parse_if().into())
+            } else {
+                Some(parser.parse_block_expression().into())
             };
 
             Expression::If {
@@ -128,12 +127,13 @@ impl<'source> Parser<'source> {
         let alternative = if self.is(Else) {
             let else_token = self.current_token();
             let else_span = Span::new(self.file_id, else_token.byte_offset, else_token.byte_length);
-            self.next(); // consume `else`
+            self.next();
             let alt = if self.is(If) {
                 self.parse_if()
             } else {
                 self.parse_block_expression()
             };
+
             IfLetAlternative::Present {
                 expression: alt.into(),
                 else_span,
@@ -153,7 +153,7 @@ impl<'source> Parser<'source> {
         }
     }
 
-    pub(super) fn parse_return(&mut self, recover_bare_multi_value: bool) -> Expression {
+    pub(super) fn parse_return(&mut self, multi_value: MultiValueReturn) -> Expression {
         let start = self.current_token();
 
         self.ensure(Return);
@@ -167,7 +167,7 @@ impl<'source> Parser<'source> {
             _ => self.parse_expression(),
         };
 
-        let expression = if recover_bare_multi_value && self.is(Comma) {
+        let expression = if multi_value == MultiValueReturn::Recover && self.is(Comma) {
             self.recover_bare_multi_return(expression)
         } else {
             expression
@@ -206,6 +206,7 @@ impl<'source> Parser<'source> {
                 "unexpected trailing comma",
                 "Remove the trailing comma after the return value.",
             );
+
             return elements.into_iter().next().expect("len is 1");
         }
 
@@ -223,6 +224,7 @@ impl<'source> Parser<'source> {
                 "return ({})",
                 &self.source[span.byte_offset as usize..span.end() as usize]
             );
+
             self.error_bare_multi_return(span, &suggestion);
         }
 

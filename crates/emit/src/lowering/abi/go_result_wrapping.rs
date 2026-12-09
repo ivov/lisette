@@ -22,7 +22,8 @@ use crate::target::types::return_abi::{
     CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi, PayloadLayout,
 };
 use syntax::program::SlotOrigin;
-use syntax::types::{GoNilForm, Type};
+use syntax::type_queries::GoNilForm;
+use syntax::types::Type;
 
 pub(in crate::lowering) fn nil_condition(value: GoExpression) -> GoExpression {
     GoExpression::binary(value, GoBinaryOperator::Equal, GoExpression::nil())

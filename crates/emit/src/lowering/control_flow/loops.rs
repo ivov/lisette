@@ -22,7 +22,8 @@ use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::{CaptureBoundary, ConstantKind, GoExpression};
 use crate::target::names::go_name;
 use syntax::ast::{Binding, Expression, Literal, Pattern};
-use syntax::program::{CallOperation, NativeTypeKind};
+use syntax::program::CallOperation;
+use syntax::resolution::NativeTypeKind;
 use syntax::types::{IterableKind, RangeKind, Type, TypeKind};
 
 fn range_header(

@@ -2,10 +2,9 @@ use std::borrow::Cow;
 
 use syntax::ast::{StructFieldDefinition, Visibility};
 use syntax::go_names::{ENUM_TAG_FIELD, struct_field_go_name};
+use syntax::package_id::go_import_default_name;
+use syntax::package_id::{is_go_import, strip_go_prefix, strip_prelude_prefix};
 use syntax::parse::TUPLE_FIELDS;
-use syntax::program::{
-    go_import_default_name, is_go_import, strip_go_prefix, strip_prelude_prefix,
-};
 use syntax::types::Type;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,9 +75,10 @@ const PRELUDE_IMPORT_PATH: &str = "github.com/ivov/lisette/prelude";
 pub const TESTKIT_IMPORT_PATH: &str = "github.com/ivov/lisette/prelude/testkit";
 const TESTKIT_PKG: &str = "testkit";
 
+pub(crate) use syntax::casing::{screaming_snake_to_camel, snake_to_camel, snake_to_lower_camel};
 pub(crate) use syntax::go_names::{
     GO_BUILTINS, GO_KEYWORDS, escape_keyword, escape_type_name, is_go_reserved_word,
-    screaming_snake_to_camel, snake_to_camel, snake_to_lower_camel, unexported_method_go_name,
+    unexported_method_go_name,
 };
 pub(crate) use syntax::types::unqualified_name;
 

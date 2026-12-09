@@ -1,6 +1,6 @@
 use super::{Definition, DefinitionBody, InterfaceRequirement, interface_requirements};
-use super::{is_go_import, is_prelude_symbol};
-use crate::go_names::snake_to_camel;
+use crate::casing::snake_to_camel;
+use crate::package_id::{is_go_import, is_prelude_symbol};
 use crate::types::{Symbol, Type, TypeKind, unqualified_name};
 use std::collections::BTreeSet;
 
@@ -42,6 +42,7 @@ impl GoMethodPolicy {
                 .filter(|name| self.tagged_method_names.contains(name))
                 .collect()
         };
+
         Self {
             exported_method_names: selectors
                 .iter()
@@ -71,6 +72,7 @@ impl GoMethodPolicy {
         else {
             return;
         };
+
         for method in interface_definition.methods.values() {
             if interface_method_is_tagged(&method.ty.body) {
                 self.tagged_method_names
@@ -121,6 +123,7 @@ pub fn interface_method_is_tagged(method_ty: &Type) -> bool {
     let Some(return_ty) = method_ty.get_function_ret() else {
         return false;
     };
+
     let peeled = return_ty.without_spelling();
     match peeled.kind() {
         TypeKind::Parameter(_) => true,

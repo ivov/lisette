@@ -5,7 +5,9 @@ use crate::model::store::Store;
 use diagnostics::{Edit, Fix, LisetteDiagnostic};
 use syntax::ENTRY_PACKAGE_ID;
 use syntax::ast::{Expression, ImportAlias, Span};
-use syntax::program::{File, Package, is_go_import, unaliased_binding_name};
+use syntax::imports::unaliased_binding_name;
+use syntax::package_id::is_go_import;
+use syntax::program::{File, Package};
 
 pub(super) fn check_redundant_aliases(
     files: &FxHashMap<u32, File>,

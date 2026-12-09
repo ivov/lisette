@@ -1,4 +1,4 @@
-use super::NativeTypeKind;
+use crate::resolution::NativeTypeKind;
 
 #[derive(Clone, Copy)]
 pub struct NativeOperation<'a> {
@@ -10,15 +10,18 @@ impl<'a> NativeOperation<'a> {
     pub fn new(kind: NativeTypeKind, method: &'a str) -> Self {
         Self { kind, method }
     }
+
     pub fn mutates_receiver(self) -> bool {
         matches!(
             (self.kind, self.method),
             (NativeTypeKind::Map, "delete") | (NativeTypeKind::Slice, "copy_from")
         )
     }
+
     pub fn grows_slice(self) -> bool {
         self.kind == NativeTypeKind::Slice && matches!(self.method, "append" | "reserve")
     }
+
     pub fn returns_fresh_slice(self) -> bool {
         matches!(
             (self.kind, self.method),
@@ -77,6 +80,42 @@ impl<'a> NativeOperation<'a> {
             }
             NativeTypeKind::EnumeratedSlice => method == "clone",
         }
+    }
+
+    pub fn inline_rule(self, arity: usize) -> Option<&'static NativeInlineRule> {
+        INLINE_METHODS
+            .iter()
+            .find(|rule| rule.matches(self.kind, self.method, arity))
+    }
+
+    pub(crate) fn reads_array_in_place(self) -> bool {
+        self.kind == NativeTypeKind::Array && matches!(self.method, "to_slice" | "get")
+    }
+
+    pub fn reads_elements_only(self, arity: usize) -> bool {
+        matches!(
+            (self.method, arity),
+            ("length" | "is_empty" | "clone", 0) | ("get" | "contains" | "equals" | "join", 1)
+        )
+    }
+
+    pub fn lowers_to_plain_call(self, arity: usize) -> bool {
+        if matches!(self.method, "substring" | "equals" | "clone") || self.reads_array_in_place() {
+            return true;
+        }
+        self.inline_rule(arity).is_none_or(|rule| {
+            matches!(
+                rule.method,
+                "delete"
+                    | "contains"
+                    | "split"
+                    | "starts_with"
+                    | "ends_with"
+                    | "rune_at"
+                    | "join"
+                    | "any"
+            )
+        })
     }
 }
 
@@ -291,39 +330,3 @@ static INLINE_METHODS: &[NativeInlineRule] = &[
         package: NativeInlinePackage::None,
     },
 ];
-
-impl NativeOperation<'_> {
-    pub fn inline_rule(self, arity: usize) -> Option<&'static NativeInlineRule> {
-        INLINE_METHODS
-            .iter()
-            .find(|rule| rule.matches(self.kind, self.method, arity))
-    }
-    pub fn reads_array_in_place(self) -> bool {
-        self.kind == NativeTypeKind::Array && matches!(self.method, "to_slice" | "get")
-    }
-
-    pub fn reads_elements_only(self, arity: usize) -> bool {
-        matches!(
-            (self.method, arity),
-            ("length" | "is_empty" | "clone", 0) | ("get" | "contains" | "equals" | "join", 1)
-        )
-    }
-    pub fn lowers_to_plain_call(self, arity: usize) -> bool {
-        if matches!(self.method, "substring" | "equals" | "clone") || self.reads_array_in_place() {
-            return true;
-        }
-        self.inline_rule(arity).is_none_or(|rule| {
-            matches!(
-                rule.method,
-                "delete"
-                    | "contains"
-                    | "split"
-                    | "starts_with"
-                    | "ends_with"
-                    | "rune_at"
-                    | "join"
-                    | "any"
-            )
-        })
-    }
-}

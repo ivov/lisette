@@ -11,7 +11,8 @@ use std::mem;
 use std::path::PathBuf;
 use std::thread;
 use stdlib::{Target, get_go_stdlib_typedef};
-use syntax::program::{File, strip_go_prefix};
+use syntax::package_id::strip_go_prefix;
+use syntax::program::File;
 use syntax::types::CompoundKind;
 use syntax::{ast::Expression, types::Type};
 

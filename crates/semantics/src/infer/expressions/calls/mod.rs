@@ -13,9 +13,10 @@ use crate::task::EnvResolve;
 use crate::types::relate;
 use diagnostics::infer;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span, UnaryOperator};
-use syntax::program::{
-    DefinitionBody, DotAccessResolution, MethodName, NativeTypeKind, PRELUDE_PREFIX,
-    ReceiverCoercion, resolved_instantiation,
+use syntax::package_id::PRELUDE_PREFIX;
+use syntax::program::DefinitionBody;
+use syntax::resolution::{
+    DotAccessResolution, MethodName, NativeTypeKind, ReceiverCoercion, resolved_instantiation,
 };
 use syntax::types::{
     CompoundKind, FunctionParameter, Type, TypeKind, TypeScheme, contains_unknown, unqualified_name,

@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::LocalSink;
 use diagnostics::infer;
 use syntax::ast::{Expression, FormatStringPart, Literal};
-use syntax::program::ReceiverCoercion;
+use syntax::resolution::ReceiverCoercion;
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     let sink = state.sink;

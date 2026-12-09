@@ -49,9 +49,10 @@ use std::sync::Arc;
 use syntax::ast::Expression;
 use syntax::ast::Span;
 use syntax::casing::{is_screaming_snake_case, to_screaming_snake_case};
-use syntax::doc::to_markdown;
+use syntax::doc_text::to_markdown;
+use syntax::package_id::PRELUDE_PACKAGE_ID;
+use syntax::program::File;
 use syntax::program::is_test_file;
-use syntax::program::{File, PRELUDE_PACKAGE_ID};
 use syntax::types::SELF_TYPE_NAME;
 
 pub use crate::state::{Backend, SharedState};
