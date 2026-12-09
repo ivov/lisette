@@ -1,13 +1,15 @@
 use diagnostics::LisetteDiagnostic;
 use diagnostics::infer;
 use ecow::EcoString;
-use syntax::ast::{Expression, OwnerName, Span};
+use syntax::ast::{Expression, Span};
 use syntax::package_id::strip_prelude_prefix;
 use syntax::resolution::{DotAccessResolution, NativeTypeKind};
 use syntax::types::{ErrorReported, Symbol, Type, TypeKind, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
+use crate::task::EnvResolve;
 use crate::task::TypeOwner;
+use crate::types::relate;
 use std::ptr;
 
 fn generic_alias_qualifier_error(
@@ -26,6 +28,47 @@ fn generic_alias_qualifier_error(
     Some(infer::type_alias_as_qualifier(
         written, &type_name, member, span,
     ))
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ConstructorShape {
+    Record,
+    Tuple,
+    Unit,
+}
+
+impl ConstructorShape {
+    fn suffix(self) -> &'static str {
+        match self {
+            Self::Record => " { ... }",
+            Self::Tuple => "(...)",
+            Self::Unit => "",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Construction<'a> {
+    owner: &'a str,
+    member: Option<&'a str>,
+    shape: ConstructorShape,
+    span: Span,
+}
+
+impl<'a> Construction<'a> {
+    pub(crate) fn new(
+        owner: &'a str,
+        member: Option<&'a str>,
+        shape: ConstructorShape,
+        span: Span,
+    ) -> Self {
+        Self {
+            owner,
+            member,
+            shape,
+            span,
+        }
+    }
 }
 
 impl InferCtx<'_> {
@@ -143,12 +186,65 @@ impl InferCtx<'_> {
     }
 
     pub(crate) fn constrain_to_owner(&mut self, owner: &TypeOwner, ty: &Type, span: Span) -> Type {
-        if !matches!(owner.written, OwnerName::Alias(_)) {
+        if !owner.fixes_arguments {
             return ty.clone();
         }
         let (owner_ty, _) = self.instantiate(&owner.ty);
         self.unify(&owner_ty, ty, &span);
         owner_ty
+    }
+
+    pub(crate) fn expected_constructed_type(&self, expected_ty: &Type, value_ty: &Type) -> Type {
+        let expected = expected_ty.resolve_in(&self.env);
+        match expected.get_function_ret() {
+            Some(constructed) if value_ty.is_function() => constructed.clone(),
+            _ => expected,
+        }
+    }
+
+    pub(crate) fn constrain_construction(
+        &mut self,
+        owner: &TypeOwner,
+        expected_ty: &Type,
+        ty: &Type,
+        construction: Construction<'_>,
+    ) -> Type {
+        if !owner.fixes_arguments {
+            return ty.clone();
+        }
+        let span = construction.span;
+        let expected = expected_ty.resolve_in(&self.env);
+        if relate::same_definition(&expected, ty) {
+            let _ = self.unify_speculatively(|this| this.try_unify(&expected, ty, &span));
+        }
+        let (owner_ty, _) = self.instantiate(&owner.ty);
+        if self
+            .unify_speculatively(|this| this.try_unify(&owner_ty, ty, &span))
+            .is_ok()
+        {
+            return owner_ty;
+        }
+        let resolved = ty.resolve_in(&self.env);
+        if resolved.is_error() {
+            return ty.clone();
+        }
+        let member = construction
+            .member
+            .map(|member| format!(".{member}"))
+            .unwrap_or_default();
+        let suggestion = format!(
+            "{}{member}{}",
+            unqualified_name(&owner.target),
+            construction.shape.suffix()
+        );
+        self.sink.push(infer::owner_instantiation_mismatch(
+            construction.owner,
+            &owner_ty.without_spelling().to_string(),
+            &resolved.to_string(),
+            &suggestion,
+            span,
+        ));
+        ty.clone()
     }
 
     fn type_has_member(&self, owner: &Symbol, member: &str) -> bool {

@@ -6,10 +6,11 @@ use crate::infer::expressions::calls::arrays::ArrayFromCall;
 use crate::infer::expressions::calls::callee_type::{CallSignature, VariadicParameter};
 use crate::infer::expressions::calls::constructors::MissingConstructorCall;
 use crate::infer::expressions::calls::conversions::TypeConversionCall;
+use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 use crate::infer::rules::callee::{self, TypeConversion};
 use crate::infer::rules::names::uninferable_type_params;
 use crate::model::facts::obligations::{GenericCallObligation, SliceMakeObligation};
-use crate::task::EnvResolve;
+use crate::task::{EnvResolve, TypeOwner};
 use crate::types::relate;
 use diagnostics::infer;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span, UnaryOperator};
@@ -315,6 +316,7 @@ impl InferCtx<'_> {
             &signature.return_type,
             span,
         );
+        self.constrain_constructor_call(&callee_expression, expected_ty, &signature.return_type);
 
         let site = CallSite {
             call_kind: self.classify_call(&callee_expression),
@@ -327,6 +329,50 @@ impl InferCtx<'_> {
         };
 
         self.infer_site_call(site, args, spread, signature, expected_ty)
+    }
+
+    fn constructor_owner(
+        &self,
+        callee: &Expression,
+    ) -> Option<(TypeOwner, String, Option<String>)> {
+        let (owner_expression, member) = match callee.unwrap_parens() {
+            identifier @ Expression::Identifier { ty, .. } if ty.is_function() => {
+                (identifier, None)
+            }
+            Expression::DotAccess {
+                expression,
+                member,
+                resolution: DotAccessResolution::EnumVariant { .. },
+                ..
+            } => (expression.as_ref(), Some(member.to_string())),
+            _ => return None,
+        };
+        let owner = self
+            .resolve_type_owner(self.store, owner_expression)
+            .filter(|owner| owner.fixes_arguments)?;
+        Some((owner, owner_expression.as_dotted_path()?, member))
+    }
+
+    fn constrain_constructor_call(
+        &mut self,
+        callee: &Expression,
+        expected_ty: &Type,
+        return_ty: &Type,
+    ) {
+        let Some((owner, owner_path, member)) = self.constructor_owner(callee) else {
+            return;
+        };
+        self.constrain_construction(
+            &owner,
+            expected_ty,
+            return_ty,
+            Construction::new(
+                &owner_path,
+                member.as_deref(),
+                ConstructorShape::Tuple,
+                callee.get_span(),
+            ),
+        );
     }
 
     fn infer_site_call(

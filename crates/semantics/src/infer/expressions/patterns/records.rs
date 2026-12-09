@@ -1,4 +1,5 @@
 use crate::infer::core::context::InferCtx;
+use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 use crate::task::{EnvResolve, TypeOwner};
 use diagnostics::infer;
 use diagnostics::resolve;
@@ -193,7 +194,12 @@ impl<'a> InferCtx<'a> {
             &struct_ty,
             &span,
         );
-        self.constrain_to_owner(&named.owner, &struct_ty, span);
+        self.constrain_construction(
+            &named.owner,
+            &expected_ty,
+            &struct_ty,
+            Construction::new(identifier, None, ConstructorShape::Record, span),
+        );
 
         let scrutinee_error = match expected_ty.shallow_resolve_in(&self.env).into_kind() {
             TypeKind::Error(reported) => Some(reported),

@@ -1,11 +1,12 @@
 use crate::infer::core::access::AccessOperation;
+use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 use crate::model::facts::obligations::{StatementTailObligation, ValueUseMode};
-use crate::task::{EnvResolve, TypeOwner};
+use crate::task::EnvResolve;
 use diagnostics::infer;
 use diagnostics::resolve;
 use syntax::EcoString;
 use syntax::ast::{BindingId, DeadCodeCause, Expression, IdentifierResolution, Span};
-use syntax::program::ValueUseKey;
+use syntax::program::{Definition, ValueUseKey};
 use syntax::types::{CompoundKind, Symbol, Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::{InferCtx, UseContext};
@@ -172,10 +173,16 @@ impl InferCtx<'_> {
                     .push(infer::test_function_not_callable(span, &value));
             }
         }
-        let base_ty = definition.and_then(|definition| self.type_named_as_base(definition));
-        let constructor_owner = qualified
-            .filter(|_| base_ty.is_none() && definition.is_some_and(|d| d.alias_target().is_some()))
-            .and_then(|qname| TypeOwner::of(store, Symbol::from_raw(qname.clone())));
+        let owner = (binding_id.is_none()
+            && definition.is_some_and(Definition::is_type_definition))
+        .then(|| self.resolve_type_owner_path(store, &value))
+        .flatten()
+        .filter(|owner| owner.fixes_arguments);
+        let is_base = self.is_dot_access_base();
+        let base_ty = match &owner {
+            Some(owner) if is_base => Some(owner.ty.clone()),
+            _ => definition.and_then(|definition| self.type_named_as_base(definition)),
+        };
         let ty = match base_ty.or_else(|| self.lookup_type(store, &value)) {
             Some(ty) => ty,
             None => {
@@ -197,10 +204,24 @@ impl InferCtx<'_> {
         self.check_value_reference(definition, &ty, &value, span);
 
         let (identifier_ty, instantiation) = self.instantiate(&ty);
-        if let Some(owner) = &constructor_owner
-            && let TypeKind::Function(function) = identifier_ty.kind()
+        if let Some(owner) = &owner
+            && !is_base
+            && !self.is_callee_context()
         {
-            self.constrain_to_owner(owner, &function.return_type, span);
+            let (constructed, shape) = match identifier_ty.kind() {
+                TypeKind::Function(function) => (
+                    function.return_type.as_ref().clone(),
+                    ConstructorShape::Tuple,
+                ),
+                _ => (identifier_ty.clone(), ConstructorShape::Unit),
+            };
+            let expected = self.expected_constructed_type(expected_ty, &identifier_ty);
+            self.constrain_construction(
+                owner,
+                &expected,
+                &constructed,
+                Construction::new(&value, None, shape, span),
+            );
         }
 
         let expected = expected_ty.resolve_in(&self.env);

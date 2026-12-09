@@ -142,37 +142,56 @@ fn a_private_method_value_through_a_specialized_alias_is_rejected() {
 #[test]
 fn a_specialized_alias_constrains_its_members() {
     let tuple = "struct P<T>(T)\ntype A = P<int>";
-    for (declarations, body, mismatches) in [
-        (tuple, "fn main() { let _ = A(\"s\") }", 1),
-        (BOX, "fn main() { let _ = A.peek(Box { v: \"s\" }) }", 1),
+    let plain = "type_mismatch";
+    let owner = "owner_instantiation_mismatch";
+    for (declarations, body, code, count) in [
+        (tuple, "fn main() { let _ = A(\"s\") }", plain, 1),
+        (
+            BOX,
+            "fn main() { let _ = A.peek(Box { v: \"s\" }) }",
+            plain,
+            1,
+        ),
         (
             OPT,
             "fn main() { let h: Opt<string> = A.Has(\"s\")\n let _ = h }",
-            2,
+            owner,
+            1,
         ),
         (
             OPT,
             "fn main() { let n: Opt<string> = A.Nope\n let _ = n }",
+            owner,
             1,
         ),
-        (OPT, "fn main() { let f = A.Has\n let _ = f(\"s\") }", 1),
+        (
+            OPT,
+            "fn main() { let f = A.Has\n let _ = f(\"s\") }",
+            plain,
+            1,
+        ),
         (
             BOX,
             "fn read(b: Box<string>) -> string { match b { A { v } => v } }\nfn main() { let _ = read }",
+            owner,
             1,
         ),
         (
             OPT,
             "fn read(o: Opt<string>) -> string { match o { A.Has(v) => v, A.Nope => \"\" } }\nfn main() { let _ = read }",
+            owner,
             2,
         ),
         (
             tuple,
             "fn read(p: P<string>) -> string { match p { A(x) => x } }\nfn main() { let _ = read }",
+            owner,
             1,
         ),
     ] {
-        infer(&program(declarations, body)).assert_infer_code_count("type_mismatch", mismatches);
+        infer(&program(declarations, body))
+            .assert_infer_code_count(code, count)
+            .assert_error_count(count);
     }
 }
 
@@ -197,6 +216,50 @@ fn a_specialized_alias_accepts_its_own_arguments() {
     ] {
         infer(&program(declarations, body)).assert_no_errors();
     }
+}
+
+#[test]
+fn a_specialized_alias_construction_for_another_instantiation_is_rejected_once() {
+    let tuple = "struct P<T>(T)\ntype A = P<int>";
+    for (declarations, body) in [
+        (
+            BOX,
+            "fn main() { let b: Box<string> = A { v: \"s\" }\n let _ = b }",
+        ),
+        (
+            tuple,
+            "fn main() { let p: P<string> = A(\"s\")\n let _ = p }",
+        ),
+        (
+            OPT,
+            "fn main() { let h: Opt<string> = A.Has(\"s\")\n let _ = h }",
+        ),
+    ] {
+        infer(&program(declarations, body))
+            .assert_infer_code_once("owner_instantiation_mismatch")
+            .assert_error_count(1);
+    }
+}
+
+#[test]
+fn a_specialized_alias_fixes_the_impl_arguments_of_associated_functions() {
+    let declarations = r#"
+struct B<T> { v: T }
+type A = B<int>
+impl<T> B<T> {
+  fn factory<U>(u: U) -> U { u }
+}
+impl B<string> {
+  fn word() -> int { 1 }
+}
+"#;
+    infer(&program(
+        declarations,
+        "fn main() { let _ = A.factory<string>(\"a\") }",
+    ))
+    .assert_no_errors();
+    infer(&program(declarations, "fn main() { let _ = A.word() }"))
+        .assert_infer_code_once("type_mismatch");
 }
 
 #[test]

@@ -1,6 +1,7 @@
 use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::dot_access::DotAccess;
+use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 use crate::input::loader;
 use crate::task::EnvResolve;
 use crate::types::promotion::{self, MemberKind, SelectorResolution};
@@ -352,7 +353,30 @@ impl InferCtx<'_> {
 
         let (variant_ty, instantiation) = self.instantiate(&variant_ty);
         let enum_ty = variant_ty.get_function_ret().unwrap_or(&variant_ty).clone();
-        self.unify(&args.deref_ty, &enum_ty, args.span);
+        let owner = self
+            .resolve_type_owner(store, args.expression)
+            .filter(|owner| owner.fixes_arguments);
+        match &owner {
+            None => {
+                self.unify(&args.deref_ty, &enum_ty, args.span);
+            }
+            Some(_) if self.is_callee_context() => {}
+            Some(owner) => {
+                let expected = self.expected_constructed_type(args.expected_ty, &variant_ty);
+                let owner_path = args.expression.as_dotted_path().unwrap_or_default();
+                self.constrain_construction(
+                    owner,
+                    &expected,
+                    &enum_ty,
+                    Construction::new(
+                        &owner_path,
+                        Some(args.member_name),
+                        ConstructorShape::Unit,
+                        *args.span,
+                    ),
+                );
+            }
+        }
         self.unify(args.expected_ty, &variant_ty, args.span);
         Some(args.build_dot_access(
             variant_ty,

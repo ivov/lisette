@@ -113,6 +113,25 @@ pub fn type_alias_as_qualifier(
         ))
 }
 
+pub fn owner_instantiation_mismatch(
+    owner: &str,
+    owner_ty: &str,
+    expected: &str,
+    suggestion: &str,
+    span: Span,
+) -> LisetteDiagnostic {
+    let owner_span = Span::new(span.file_id, span.byte_offset, owner.len() as u32);
+    LisetteDiagnostic::error("Type mismatch")
+        .infer_code("owner_instantiation_mismatch")
+        .label(
+            &owner_span,
+            format!("expected `{expected}`, found `{owner}` (`{owner_ty}`)"),
+        )
+        .help(format!(
+            "`{owner}` means `{owner_ty}` here. Use the type name instead: `{suggestion}`"
+        ))
+}
+
 pub fn ref_qualifier(member: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Invalid `Ref` construction")
         .infer_code("ref_qualifier")
