@@ -6,7 +6,7 @@ mod top_level_item;
 use crate::comments::{Comments, SplitComments};
 use crate::lindig::{Document, concat};
 use syntax::ast::{Attribute, Expression, ImportAlias, Visibility};
-use syntax::program::is_go_import;
+use syntax::package_id::is_go_import;
 
 pub struct Formatter<'a> {
     comments: Comments<'a>,

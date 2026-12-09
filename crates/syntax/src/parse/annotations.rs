@@ -37,6 +37,7 @@ impl<'source> Parser<'source> {
                     "incomplete function type",
                     "A function type is written `fn(int) -> int`",
                 );
+
                 self.next();
                 let return_type = self.parse_function_return_annotation();
                 Annotation::Function {
@@ -50,39 +51,7 @@ impl<'source> Parser<'source> {
                 let start = self.current_token();
                 self.next();
                 if self.advance_if(RightSquareBracket) {
-                    let type_token = self.current_token();
-                    let type_name = if type_token.kind == Identifier {
-                        type_token.text.to_string()
-                    } else {
-                        "T".to_string()
-                    };
-                    let span_end = if type_token.kind == Identifier {
-                        type_token.byte_offset + type_token.byte_length
-                    } else {
-                        start.byte_offset + 2
-                    };
-                    let error_span = Span::new(
-                        self.file_id,
-                        start.byte_offset,
-                        span_end - start.byte_offset,
-                    );
-                    self.track_coded_error_at(
-                        error_span,
-                        "Go-style slice type",
-                        "go_slice_type",
-                        "`[]T` is Go syntax",
-                        format!("Use `Slice<{}>` instead of `[]{}`", type_name, type_name),
-                    );
-                    if self.current_token().kind == Identifier {
-                        return self.parse_named_annotation();
-                    }
-                    return Annotation::Constructor {
-                        name: "Slice".into(),
-                        params: vec![],
-                        writable: false,
-                        mut_span: None,
-                        span: error_span,
-                    };
+                    return self.recover_go_slice_annotation(start);
                 }
                 let span = self.span_from_offset(start.byte_offset);
                 self.track_coded_error(
@@ -91,6 +60,7 @@ impl<'source> Parser<'source> {
                     "unexpected `[` in type",
                     "Use `Slice<T>` for slice types.",
                 );
+
                 Annotation::Constructor {
                     name: "".into(),
                     params: vec![],
@@ -111,6 +81,7 @@ impl<'source> Parser<'source> {
             Literal::Integer { value, text } => (value, text),
             _ => (0, None),
         };
+
         self.next();
         Annotation::Constant { value, text, span }
     }
@@ -126,6 +97,7 @@ impl<'source> Parser<'source> {
                 "duplicate `mut` qualifier",
                 "Write `mut` once.",
             );
+
             self.next();
         }
         let inner = self.parse_annotation_inner();
@@ -152,8 +124,50 @@ impl<'source> Parser<'source> {
                     "Write `mut` on the reference type it protects, e.g. `mut Slice<int>`. \
                      A tuple or function type cannot carry it.",
                 );
+
                 other
             }
+        }
+    }
+
+    fn recover_go_slice_annotation(&mut self, start: Token<'source>) -> Annotation {
+        let type_token = self.current_token();
+        let type_name = if type_token.kind == Identifier {
+            type_token.text.to_string()
+        } else {
+            "T".to_string()
+        };
+
+        let span_end = if type_token.kind == Identifier {
+            type_token.byte_offset + type_token.byte_length
+        } else {
+            start.byte_offset + 2
+        };
+
+        let error_span = Span::new(
+            self.file_id,
+            start.byte_offset,
+            span_end - start.byte_offset,
+        );
+
+        self.track_coded_error_at(
+            error_span,
+            "Go-style slice type",
+            "go_slice_type",
+            "`[]T` is Go syntax",
+            format!("Use `Slice<{}>` instead of `[]{}`", type_name, type_name),
+        );
+
+        if self.current_token().kind == Identifier {
+            return self.parse_named_annotation();
+        }
+
+        Annotation::Constructor {
+            name: "Slice".into(),
+            params: vec![],
+            writable: false,
+            mut_span: None,
+            span: error_span,
         }
     }
 
@@ -162,29 +176,7 @@ impl<'source> Parser<'source> {
         let name = self.read_identifier_sequence();
 
         if self.advance_if(LeftAngleBracket) {
-            let mut type_params = vec![];
-
-            // A type-arg is a type or an integer size (the `N` in `Array<T, N>`).
-            while self.can_start_annotation() || self.at_size_position_value() {
-                if self.can_start_annotation() {
-                    type_params.push(self.parse_annotation());
-                } else {
-                    type_params.push(self.parse_size_type_arg());
-                }
-                match self.current_token().kind {
-                    RightAngleBracket | ShiftRight => break,
-                    Comma => self.next(),
-                    _ => break,
-                }
-                if self.is_right_angle_like() {
-                    self.track_error("expected type", "Add a type or remove the trailing comma.");
-                }
-            }
-
-            if !self.advance_if_right_angle() {
-                self.track_error("expected `>`", "Add `>` to close the type arguments.");
-            }
-
+            let type_params = self.parse_annotation_type_args();
             return Annotation::Constructor {
                 name,
                 params: type_params,
@@ -207,6 +199,31 @@ impl<'source> Parser<'source> {
         }
     }
 
+    fn parse_annotation_type_args(&mut self) -> Vec<Annotation> {
+        let mut type_params = vec![];
+
+        while self.can_start_annotation() || self.at_size_position_value() {
+            if self.can_start_annotation() {
+                type_params.push(self.parse_annotation());
+            } else {
+                type_params.push(self.parse_size_type_arg());
+            }
+            if self.current_token().kind != Comma {
+                break;
+            }
+            self.next();
+            if self.is_right_angle_like() {
+                self.track_error("expected type", "Add a type or remove the trailing comma.");
+            }
+        }
+
+        if !self.advance_if_right_angle() {
+            self.track_error("expected `>`", "Add `>` to close the type arguments.");
+        }
+
+        type_params
+    }
+
     fn parse_misdelimited_type_args(
         &mut self,
         name: EcoString,
@@ -218,6 +235,7 @@ impl<'source> Parser<'source> {
         } else {
             RightSquareBracket
         };
+
         let open_end = (open.byte_offset + open.byte_length) as usize;
         self.next();
 
@@ -254,6 +272,7 @@ impl<'source> Parser<'source> {
             open.byte_offset,
             (close_end as u32).saturating_sub(open.byte_offset),
         );
+
         self.error_angle_brackets_for_generics(
             label_span,
             format!("Write `{corrected}` instead of `{original}`"),
@@ -268,8 +287,6 @@ impl<'source> Parser<'source> {
         }
     }
 
-    /// A value literal where an `Array` size goes. Non-integers are matched too,
-    /// so `parse_size_type_arg` can reject them with one clear error.
     pub(crate) fn at_size_position_value(&self) -> bool {
         matches!(
             self.current_token().kind,
@@ -277,15 +294,12 @@ impl<'source> Parser<'source> {
         )
     }
 
-    /// Parse an `Array` size. Only an integer literal is valid, anything else
-    /// gets one clear error instead of derailing into a parse cascade.
     pub(crate) fn parse_size_type_arg(&mut self) -> Annotation {
         let start = self.current_token();
         if start.kind == Integer {
             return self.parse_constant_annotation();
         }
 
-        // A signed number is two tokens, so consume both to keep `<...>` closing.
         self.next();
         if matches!(start.kind, Minus | Plus)
             && matches!(self.current_token().kind, Integer | Float)
@@ -299,6 +313,7 @@ impl<'source> Parser<'source> {
             "not a whole number",
             "Array sizes are whole numbers, e.g. `Array<string, 3>`",
         );
+
         Annotation::Unknown
     }
 
@@ -409,6 +424,7 @@ impl<'source> Parser<'source> {
                 "expected bound after `:`",
                 "Provide a bound, e.g. `T: Display`.",
             );
+
             return vec![];
         }
 
@@ -426,6 +442,7 @@ impl<'source> Parser<'source> {
                     "expected `+`",
                     "Use `+` to separate multiple bounds.",
                 );
+
                 break;
             }
             if self.is_right_angle_like() || self.is(Comma) {
@@ -461,7 +478,7 @@ impl<'source> Parser<'source> {
 
         if self.is(LeftAngleBracket) {
             let generics_start = self.current_token();
-            let generics = self.parse_generics(); // consume and discard
+            let generics = self.parse_generics();
             let generics_span = self.span_from_offset(generics_start.byte_offset);
             self.error_interface_method_with_type_parameters(generics_span, generics.len());
         }

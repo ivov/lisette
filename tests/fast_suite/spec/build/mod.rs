@@ -3,6 +3,7 @@ mod diagnostics_layers;
 mod emit_layers;
 mod package_namespace;
 mod semantics_layers;
+mod syntax_layers;
 mod use_paths;
 
 use crate::_harness::build::{

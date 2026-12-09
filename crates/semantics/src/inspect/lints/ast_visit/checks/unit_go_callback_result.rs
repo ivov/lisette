@@ -1,7 +1,8 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use syntax::ast::Expression;
-use syntax::program::{ValueUseKey, resolved_callee};
+use syntax::program::ValueUseKey;
+use syntax::resolution::resolved_callee;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     match expression {

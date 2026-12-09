@@ -4,7 +4,8 @@ use crate::task::EnvResolve;
 use crate::task::scopes::{RecoverBlockContext, TryBlockContext, TryCarrier, TryUsage};
 use diagnostics::infer;
 use syntax::ast::{Expression, Span};
-use syntax::program::{ValueUseKey, prelude_constructor};
+use syntax::program::ValueUseKey;
+use syntax::resolution::prelude_constructor;
 use syntax::types::{ErrorReported, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;

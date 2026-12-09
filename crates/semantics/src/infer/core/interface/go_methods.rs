@@ -5,9 +5,10 @@ use diagnostics::infer;
 use diagnostics::infer::InterfaceUse;
 use diagnostics::infer::InterfaceViolation;
 use syntax::ast::Span;
+use syntax::package_id::is_go_import;
 use syntax::program::{
     CheckedMethod, ConformanceWitness, GoHint, GoReturnForm, InterfaceRequirement, go_return_form,
-    interface_requirements, is_go_import, requirement_uses_tagged_counterpart,
+    interface_requirements, requirement_uses_tagged_counterpart,
 };
 use syntax::types::{Type, unqualified_name};
 

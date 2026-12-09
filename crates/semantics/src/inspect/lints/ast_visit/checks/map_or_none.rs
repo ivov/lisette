@@ -2,7 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use crate::types::relate::identical;
 use diagnostics::lint;
 use syntax::ast::Expression;
-use syntax::program::prelude_variant;
+use syntax::resolution::prelude_variant;
 
 use super::helpers::{is_bare_identifier, method_call, unary_lambda, wrapped_single_arg};
 

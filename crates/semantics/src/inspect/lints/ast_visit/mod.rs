@@ -15,7 +15,8 @@ use crate::settle::freeze::FrozenFacts;
 use diagnostics::{LisetteDiagnostic, LocalSink};
 use rustc_hash::FxHashMap;
 use syntax::ast::{Expression, Pattern, PatternSite, Span};
-use syntax::program::{Package, is_internal_package_id};
+use syntax::package_id::is_internal_package_id;
+use syntax::program::Package;
 
 #[expect(clippy::too_many_lines)]
 fn run_expression_checks(

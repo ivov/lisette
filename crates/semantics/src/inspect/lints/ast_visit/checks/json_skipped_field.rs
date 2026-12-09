@@ -2,7 +2,8 @@ use diagnostics::lint;
 use diagnostics::lint::JsonDirection;
 use syntax::ast::{Expression, Span, StructFieldDefinition, StructFields};
 use syntax::go_names::struct_field_is_exported;
-use syntax::program::{DefinitionBody, TypeAttribute, is_internal_package_id};
+use syntax::package_id::is_internal_package_id;
+use syntax::program::{DefinitionBody, TypeAttribute};
 use syntax::types::{CompoundKind, Symbol, Type, TypeKind, unqualified_name};
 
 use crate::inspect::walk::FileVisitState;

@@ -8,7 +8,7 @@ use semantics::Store;
 use semantics::{AnalysisScope, ProjectKind};
 use semantics::{PackageGraphOptions, Roots, build_package_graph};
 use syntax::ast::Span;
-use syntax::program::is_internal_package_id;
+use syntax::package_id::is_internal_package_id;
 
 use crate::loader::AnalysisLoader;
 use crate::paths::{ENTRY_PACKAGE_ID, uri_to_package_file};

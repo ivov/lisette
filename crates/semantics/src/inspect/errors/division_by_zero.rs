@@ -1,7 +1,7 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::infer;
 use syntax::ast::{BinaryOperator, Expression, Literal, Span};
-use syntax::constant;
+use syntax::constant::evaluation;
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     let (operator, left, right, span) = match expression {
@@ -36,8 +36,7 @@ fn check_zero_divisor(
     span: Span,
     state: &FileVisitState,
 ) {
-    let is_zero =
-        matches!(constant::evaluate(right, state), Ok(Some(constant)) if constant.value.is_zero());
+    let is_zero = matches!(evaluation::evaluate(right, state), Ok(Some(constant)) if constant.value.is_zero());
     let divisor_ty = right.get_type();
     if !is_zero || divisor_ty.contains_error() {
         return;
@@ -48,7 +47,7 @@ fn check_zero_divisor(
         .is_some_and(|kind| kind.integer_range().is_none());
     if is_float_or_complex {
         let constant_dividend =
-            left.is_some_and(|left| matches!(constant::evaluate(left, state), Ok(Some(_))));
+            left.is_some_and(|left| matches!(evaluation::evaluate(left, state), Ok(Some(_))));
         if operator == BinaryOperator::Remainder
             || !(constant_dividend || is_numeric_literal(right))
         {

@@ -4,10 +4,9 @@ use crate::types::promotion::{self, MethodSelection};
 use diagnostics::resolve;
 use std::iter;
 use syntax::ast::OwnerName;
-use syntax::program::{
-    AliasKind, PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, go_import_default_name, is_go_import,
-    method_lookup_key,
-};
+use syntax::package_id::go_import_default_name;
+use syntax::package_id::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, is_go_import};
+use syntax::program::{AliasKind, method_lookup_key};
 use syntax::types::{TypeKind, TypeScheme};
 
 pub(crate) struct TypeOwner {

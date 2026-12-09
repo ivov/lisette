@@ -3,7 +3,7 @@ use crate::model::store::Store;
 use crate::types::relate::identical;
 use diagnostics::lint;
 use syntax::ast::{Expression, Pattern, Span};
-use syntax::program::prelude_variant;
+use syntax::resolution::prelude_variant;
 use syntax::types::Type;
 
 use super::helpers::{

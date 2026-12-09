@@ -1,5 +1,5 @@
-use syntax::constant::ConstantSource;
-use syntax::program::is_go_import;
+use syntax::constant::evaluation::ConstantSource;
+use syntax::package_id::is_go_import;
 use syntax::types::{FunctionType, Type, TypeKind};
 
 use crate::model::store::Store;

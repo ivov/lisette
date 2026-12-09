@@ -3,7 +3,7 @@ use std::iter;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{Binding, BindingId, Expression, LetMode, Pattern};
-use syntax::program::{DotAccessResolution, ReceiverCoercion};
+use syntax::resolution::{DotAccessResolution, ReceiverCoercion};
 use syntax::types::Type;
 
 #[derive(Clone, Default)]

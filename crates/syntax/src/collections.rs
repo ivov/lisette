@@ -1,6 +1,3 @@
-//! Collections with private keys: callers can update values without invalidating
-//! a lookup index or the ordering of a compact table.
-
 use std::{borrow::Borrow, hash::Hash, mem, ops::Index, slice, vec};
 
 use rustc_hash::FxHashMap;
@@ -11,8 +8,6 @@ struct Slot(u32);
 
 const _: () = assert!(size_of::<Slot>() == 4);
 
-/// An associative index over densely packed records. Hash buckets contain only
-/// keys and slots, so growing the index does not move large compiler records.
 #[derive(Debug, Clone)]
 pub struct DenseMap<K, V> {
     index: FxHashMap<K, Slot>,
@@ -34,6 +29,7 @@ impl<K: Eq + Hash + Clone, V> DenseMap<K, V> {
             self.insert(key, value);
         }
     }
+
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         if let Some(slot) = self.index.get(&key) {
             return Some(mem::replace(&mut self.entries[slot.0 as usize].1, value));
@@ -42,6 +38,7 @@ impl<K: Eq + Hash + Clone, V> DenseMap<K, V> {
             key.clone(),
             Slot(u32::try_from(self.entries.len()).expect("too many indexed records")),
         );
+
         self.entries.push((key, value));
         None
     }
@@ -84,8 +81,6 @@ impl<K: Eq + Hash + Clone, V> DenseMap<K, V> {
             if let Some((moved, _)) = self.entries.get(slot) {
                 *self.index.get_mut(moved).expect("moved record is indexed") = Slot(slot as u32);
             }
-            // Restore the index before dropping the removed value or invoking
-            // the predicate again, including when either unwinds.
             drop(removed);
         }
     }
@@ -95,18 +90,23 @@ impl<K, V> DenseMap<K, V> {
     pub fn len(&self) -> usize {
         self.entries.len()
     }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
+
     pub fn iter(&self) -> Entries<'_, K, V> {
         Entries(self.entries.iter())
     }
+
     pub fn keys(&self) -> impl Iterator<Item = &K> {
         self.entries.iter().map(|(key, _)| key)
     }
+
     pub fn values(&self) -> impl Iterator<Item = &V> {
         self.entries.iter().map(|(_, value)| value)
     }
+
     pub fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
         self.entries.iter_mut().map(|(_, value)| value)
     }
@@ -161,15 +161,14 @@ impl<'a, K, V> Iterator for Entries<'a, K, V> {
     fn next(&mut self) -> Option<Self::Item> {
         self.0.next().map(|(key, value)| (key, value))
     }
+
     fn size_hint(&self) -> (usize, Option<usize>) {
         self.0.size_hint()
     }
 }
+
 impl<K, V> ExactSizeIterator for Entries<'_, K, V> {}
 
-/// A compact lexical-frame dictionary. Replacement retains one entry per key;
-/// reverse lookup favors recently introduced locals without a hash allocation
-/// until the frame grows past `FLAT_MAP_INDEX_THRESHOLD` entries.
 #[derive(Debug, Clone)]
 pub struct FlatMap<K, V> {
     entries: Vec<(K, V)>,
@@ -195,17 +194,20 @@ impl<K: Eq + Hash + Clone, V> FlatMap<K, V> {
         self.push(key, value);
         None
     }
+
     pub fn insert_if_absent(&mut self, key: K, value: V) {
         if self.get(&key).is_none() {
             self.push(key, value);
         }
     }
+
     pub fn get<Q: Eq + Hash + ?Sized>(&self, key: &Q) -> Option<&V>
     where
         K: Borrow<Q>,
     {
         self.position(key).map(|position| &self.entries[position].1)
     }
+
     pub fn get_mut<Q: Eq + Hash + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
     where
         K: Borrow<Q>,
@@ -213,12 +215,15 @@ impl<K: Eq + Hash + Clone, V> FlatMap<K, V> {
         self.position(key)
             .map(|position| &mut self.entries[position].1)
     }
+
     pub fn iter(&self) -> Entries<'_, K, V> {
         Entries(self.entries.iter())
     }
+
     pub fn keys(&self) -> impl Iterator<Item = &K> {
         self.entries.iter().map(|(key, _)| key)
     }
+
     pub fn values(&self) -> impl Iterator<Item = &V> {
         self.entries.iter().map(|(_, value)| value)
     }
@@ -254,9 +259,6 @@ impl<K: Eq + Hash + Clone, V> FlatMap<K, V> {
     }
 }
 
-/// Read-mostly dictionaries share their storage until a value changes. Empty
-/// dictionaries allocate nothing. Hash iteration order remains the same as the
-/// producer's table because emission and diagnostic ordering depend on it.
 #[derive(Debug, Clone)]
 pub struct SharedMap<K, V>(Option<Arc<FxHashMap<K, V>>>);
 
@@ -270,14 +272,17 @@ impl<K: Eq + Hash + Clone, V: Clone> SharedMap<K, V> {
     fn make_mut(&mut self) -> &mut FxHashMap<K, V> {
         Arc::make_mut(self.0.get_or_insert_with(|| Arc::new(FxHashMap::default())))
     }
+
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         self.make_mut().insert(key, value)
     }
+
     pub fn insert_if_absent(&mut self, key: K, value: V) {
         if !self.contains_key(&key) {
             self.make_mut().entry(key).or_insert(value);
         }
     }
+
     pub fn get_mut<Q: Eq + Hash + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
     where
         K: Borrow<Q>,
@@ -287,6 +292,7 @@ impl<K: Eq + Hash + Clone, V: Clone> SharedMap<K, V> {
         }
         self.make_mut().get_mut(key)
     }
+
     pub fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
         self.0
             .iter_mut()
@@ -301,12 +307,14 @@ impl<K: Eq + Hash, V> SharedMap<K, V> {
     {
         self.0.as_ref()?.get(key)
     }
-    pub fn get_key_value<Q: Eq + Hash + ?Sized>(&self, key: &Q) -> Option<(&K, &V)>
+
+    pub(crate) fn get_key_value<Q: Eq + Hash + ?Sized>(&self, key: &Q) -> Option<(&K, &V)>
     where
         K: Borrow<Q>,
     {
         self.0.as_ref()?.get_key_value(key)
     }
+
     pub fn contains_key<Q: Eq + Hash + ?Sized>(&self, key: &Q) -> bool
     where
         K: Borrow<Q>,
@@ -319,18 +327,23 @@ impl<K, V> SharedMap<K, V> {
     pub fn len(&self) -> usize {
         self.0.as_ref().map_or(0, |map| map.len())
     }
+
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+
     pub fn iter(&self) -> SharedEntries<'_, K, V> {
         SharedEntries(self.0.as_ref().map(|map| map.iter()))
     }
+
     pub fn keys(&self) -> impl Iterator<Item = &K> {
         self.iter().map(|(key, _)| key)
     }
+
     pub fn values(&self) -> impl Iterator<Item = &V> {
         self.iter().map(|(_, value)| value)
     }
+
     pub fn into_values(self) -> impl Iterator<Item = V>
     where
         K: Clone,
@@ -370,6 +383,7 @@ impl<K: Clone, V: Clone> IntoIterator for SharedMap<K, V> {
             .into_iter()
     }
 }
+
 impl<'a, K, V> IntoIterator for &'a SharedMap<K, V> {
     type Item = (&'a K, &'a V);
     type IntoIter = SharedEntries<'a, K, V>;
@@ -377,6 +391,7 @@ impl<'a, K, V> IntoIterator for &'a SharedMap<K, V> {
         self.iter()
     }
 }
+
 impl<K: Eq + Hash + Borrow<Q>, V, Q: Eq + Hash + ?Sized> Index<&Q> for SharedMap<K, V> {
     type Output = V;
     fn index(&self, key: &Q) -> &V {
@@ -390,10 +405,12 @@ impl<'a, K, V> Iterator for SharedEntries<'a, K, V> {
     fn next(&mut self) -> Option<Self::Item> {
         self.0.as_mut()?.next()
     }
+
     fn size_hint(&self) -> (usize, Option<usize>) {
         self.0.as_ref().map_or((0, Some(0)), Iterator::size_hint)
     }
 }
+
 impl<K, V> ExactSizeIterator for SharedEntries<'_, K, V> {}
 
 #[cfg(feature = "serde")]
@@ -407,6 +424,7 @@ mod serde_impl {
             serializer.collect_map(self.iter())
         }
     }
+
     impl<'de, K: Deserialize<'de> + Eq + Hash, V: Deserialize<'de>> Deserialize<'de>
         for SharedMap<K, V>
     {
@@ -423,6 +441,3 @@ mod serde_impl {
 
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(size_of::<SharedMap<u32, u32>>() == 8);
-
-#[cfg(test)]
-mod tests;

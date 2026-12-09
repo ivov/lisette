@@ -2,14 +2,14 @@ use crate::declare::*;
 use diagnostics::infer;
 use syntax::ast::{Literal, UnaryOperator};
 use syntax::attributes;
-use syntax::constant;
+use syntax::constant::evaluation;
 use syntax::program::{ConstantValue, ValueKind};
 use syntax::types::SimpleKind;
 
 fn canonical_const_value(expression: &Expression) -> Option<ConstantValue> {
     literal_const_value(expression).or_else(|| {
         is_literal_value(expression)
-            .then(|| constant::value_of(expression, &constant::Literals))?
+            .then(|| evaluation::value_of(expression, &evaluation::Literals))?
             .map(ConstantValue::Evaluated)
     })
 }

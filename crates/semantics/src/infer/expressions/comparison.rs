@@ -8,9 +8,9 @@ use crate::types::comparability::{
     BuiltinBound, not_comparable_reason, not_equatable_reason, type_has_usable_equals,
 };
 use syntax::ast::{Expression, ExpressionId, Generic, Span, StructFields};
-use syntax::program::{
-    CallOperation, DefinitionBody, DotAccessResolution, NativeTypeKind, is_go_import,
-};
+use syntax::package_id::is_go_import;
+use syntax::program::{CallOperation, DefinitionBody};
+use syntax::resolution::{DotAccessResolution, NativeTypeKind};
 use syntax::types::{CompoundKind, Type, substitute};
 
 fn dedup_sorted(mut names: Vec<String>) -> Vec<String> {

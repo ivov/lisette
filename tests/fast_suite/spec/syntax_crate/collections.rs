@@ -1,4 +1,4 @@
-use super::*;
+use syntax::collections::{DenseMap, FlatMap, SharedMap};
 
 #[test]
 fn dense_replacement_and_first_wins_insertion_keep_one_record_per_key() {

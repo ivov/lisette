@@ -19,8 +19,8 @@ use crate::target::names::go_name::MemberSpelling;
 use syntax::EcoString;
 use syntax::ast::Literal;
 use syntax::ast::{BinaryOperator, Expression, IdentifierResolution, UnaryOperator};
-use syntax::program::NativeTypeKind;
 use syntax::program::SlotOrigin;
+use syntax::resolution::NativeTypeKind;
 
 #[derive(Clone, Copy)]
 pub(in crate::lowering) struct PlaceOrdering<'a> {

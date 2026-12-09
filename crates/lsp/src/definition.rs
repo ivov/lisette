@@ -1,5 +1,5 @@
 use syntax::ast::{Expression, Span};
-use syntax::program::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
 
 use crate::snapshot::AnalysisSnapshot;
 

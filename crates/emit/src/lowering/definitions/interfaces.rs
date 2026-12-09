@@ -6,7 +6,7 @@ use crate::target::names::generics::generic_bounds;
 use crate::target::names::go_name::GoExport;
 use crate::target::types::go_type::GoType;
 use syntax::ast::{Expression, Generic, ParentInterface};
-use syntax::program::PRELUDE_PACKAGE_ID;
+use syntax::package_id::PRELUDE_PACKAGE_ID;
 
 impl PlannerQueries<'_, '_> {
     pub(in crate::lowering) fn emit_interface(

@@ -5,8 +5,9 @@ use syntax::EcoString;
 use syntax::ast::{ExpressionId, Span};
 use syntax::program::{
     CallOperation, CheckedCallee, CheckedStructLiteral, ConformanceWitness, FieldKey,
-    FieldSelection, ReceiverCoercion, ValueUseKey,
+    FieldSelection, ValueUseKey,
 };
+use syntax::resolution::ReceiverCoercion;
 use syntax::types::{CompoundKind, Type};
 
 #[derive(Debug, Default)]

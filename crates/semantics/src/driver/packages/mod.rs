@@ -18,7 +18,8 @@ use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use syntax::ParseError;
 use syntax::ast::Span;
-use syntax::program::{UninferredExports, is_go_import, strip_go_prefix};
+use syntax::package_id::{is_go_import, strip_go_prefix};
+use syntax::program::UninferredExports;
 
 mod cache_loading;
 mod go_method_hashes;

@@ -5,10 +5,12 @@ use std::sync::Arc;
 
 use crate::task::EnvResolve;
 use syntax::ast::{BindingId, Expression, Span};
+use syntax::package_id::PRELUDE_PACKAGE_ID;
 use syntax::program::{
-    CallOperation, Definition, DefinitionBody, DotAccessResolution, InterfaceRequirement,
-    MethodName, PRELUDE_PACKAGE_ID, ReceiverCoercion, interface_requirements, method_lookup_key,
+    CallOperation, Definition, DefinitionBody, InterfaceRequirement, interface_requirements,
+    method_lookup_key,
 };
+use syntax::resolution::{DotAccessResolution, MethodName, ReceiverCoercion};
 use syntax::types::{
     FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, TypeScheme, parameter_grants_write,
     substitute, unqualified_name,

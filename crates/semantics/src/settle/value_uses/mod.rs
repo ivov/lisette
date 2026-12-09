@@ -11,9 +11,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use std::iter;
 
 use syntax::ast::{Expression, ExpressionId, Span};
-use syntax::program::{
-    Adaptation, CheckedBodiesBuilder, CheckedValueUse, ReceiverCoercion, ValueUseKey, is_go_import,
-};
+use syntax::package_id::is_go_import;
+use syntax::program::{Adaptation, CheckedBodiesBuilder, CheckedValueUse, ValueUseKey};
+use syntax::resolution::ReceiverCoercion;
 use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;

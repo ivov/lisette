@@ -16,9 +16,10 @@ use crate::target::names::go_name;
 use crate::target::names::go_name::GeneratedPackage;
 use crate::target::names::go_name::GoExport;
 use crate::target::types::go_type::GoType;
+use syntax::package_id::is_go_import;
 use syntax::program::GoOptionRepresentation;
+use syntax::program::SlotOrigin;
 use syntax::program::{AliasKind, DefinitionBody, FieldSelection};
-use syntax::program::{SlotOrigin, is_go_import};
 use syntax::types::{CompoundKind, SimpleKind, Symbol, Type, TypeKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

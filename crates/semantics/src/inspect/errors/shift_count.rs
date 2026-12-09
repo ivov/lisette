@@ -1,8 +1,8 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::infer;
 use syntax::ast::{BinaryOperator, Expression};
-use syntax::constant;
-use syntax::constant::MAX_CONSTANT_SHIFT;
+use syntax::constant::evaluation;
+use syntax::constant::evaluation::MAX_CONSTANT_SHIFT;
 use syntax::types::SimpleKind;
 
 use super::constant_overflow::claim_constant_subtree;
@@ -33,7 +33,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
         return;
     }
 
-    let Ok(Some(count)) = constant::evaluate(right, state) else {
+    let Ok(Some(count)) = evaluation::evaluate(right, state) else {
         return;
     };
 
@@ -56,7 +56,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
         return;
     }
 
-    if !matches!(constant::evaluate(left, state), Ok(None)) {
+    if !matches!(evaluation::evaluate(left, state), Ok(None)) {
         if amount > i128::from(MAX_CONSTANT_SHIFT) {
             state.sink.push(infer::constant_shift_too_large(
                 span,

@@ -9,7 +9,7 @@ use rustc_hash::FxHashMap;
 use syntax::ast::ImportAlias;
 use syntax::ast::Span;
 use syntax::attributes::unsupported_go_symbol;
-use syntax::program::{GO_IMPORT_PREFIX, strip_go_prefix};
+use syntax::package_id::{GO_IMPORT_PREFIX, strip_go_prefix};
 
 pub trait GoPackageLoader<'a> {
     fn locator(&self) -> &'a TypedefLocator;

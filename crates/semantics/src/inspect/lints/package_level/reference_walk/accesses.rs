@@ -5,7 +5,8 @@ use crate::types::promotion::{MemberKind, SelectorResolution};
 use syntax::ast::{
     Expression, OwnerName, StructCallResolution, StructFieldAssignment, StructSpread,
 };
-use syntax::program::{DefinitionBody, DotAccessResolution, Package};
+use syntax::program::{DefinitionBody, Package};
+use syntax::resolution::DotAccessResolution;
 use syntax::types::{Type, TypeKind, unqualified_name};
 
 use crate::inspect::lints::package_level::reference_graph::{

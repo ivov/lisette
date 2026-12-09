@@ -18,7 +18,7 @@ use crate::target::ir::values::{CaptureBoundary, GoExpression};
 use crate::target::types::go_type::{ChannelDirection, GoType};
 use crate::target::types::return_abi::{CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi};
 use syntax::ast::{Expression, Literal};
-use syntax::program::NativeTypeKind;
+use syntax::resolution::NativeTypeKind;
 use syntax::types::{SimpleKind, Type};
 
 fn keys_checked_as_go_constants(keys: &[&Expression], key_kind: Option<SimpleKind>) -> bool {

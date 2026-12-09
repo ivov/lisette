@@ -3,7 +3,7 @@ use rustc_hash::FxHashSet;
 use syntax::ast::{
     BindingId, Expression, IdentifierResolution, MatchArm, Pattern, collect_pattern_bindings,
 };
-use syntax::program::DotAccessResolution;
+use syntax::resolution::DotAccessResolution;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum ValueDemand {

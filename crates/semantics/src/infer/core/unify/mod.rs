@@ -3,8 +3,8 @@ use crate::types::relate;
 use TypeKind::{Function, Nominal};
 use diagnostics::infer;
 use syntax::ast::Span;
-use syntax::constant::ConstantSource;
-use syntax::program::is_go_import;
+use syntax::constant::evaluation::ConstantSource;
+use syntax::package_id::is_go_import;
 use syntax::types::{Bound, ErrorReported, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;

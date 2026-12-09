@@ -4,8 +4,9 @@ use rustc_hash::FxHashMap;
 use std::borrow::Cow;
 use syntax::ast::{Expression, Literal, Span};
 use syntax::lex::{rune_codepoint, string_bytes};
-use syntax::program::resolved_type_member;
-use syntax::program::{CallOperation, NativeTypeKind};
+use syntax::program::CallOperation;
+use syntax::resolution::NativeTypeKind;
+use syntax::resolution::resolved_type_member;
 
 use crate::inspect::walk::FileVisitState;
 

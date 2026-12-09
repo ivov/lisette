@@ -1,6 +1,17 @@
+mod build_ast;
+mod expressions;
+mod file_comment;
+mod import_order;
+mod nesting;
+mod recovery;
+mod strings;
+mod unexpected_token;
+
 use crate::{assert_parse_error_snapshot, assert_parse_snapshot};
 use std::fmt;
 use std::fmt::Error;
+
+const MAX_DEPTH: u32 = 64;
 
 #[test]
 fn array_literal_operand() {

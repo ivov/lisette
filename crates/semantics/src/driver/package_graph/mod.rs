@@ -10,7 +10,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use deps::TypedefLocator;
 use syntax::ast::Span;
-use syntax::program::{File, FileImport, PackageId, is_go_import};
+use syntax::imports::FileImport;
+use syntax::package_id::{PackageId, is_go_import};
+use syntax::program::File;
 
 use crate::input::loader as semantics_loader;
 use crate::input::loader::{Loader, ParseMode};

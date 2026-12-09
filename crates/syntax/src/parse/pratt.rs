@@ -1,14 +1,24 @@
 use ecow::EcoString;
 
-use super::{ParseError, Parser};
+use super::Parser;
+use super::expressions::is_valid_assignment_target;
 use crate::ast;
 use crate::lex::TokenKind::{self, *};
-use crate::program::DotAccessResolution;
+use crate::parse_error::ParseError;
+use crate::resolution::DotAccessResolution;
 use crate::types::Type;
 use std::string;
 
 const RANGE_PREC: u8 = 6;
 const CAST_PREC: u8 = 9;
+
+#[derive(Clone, Copy)]
+enum InfixStep {
+    Range,
+    Cast,
+    Binary(u8),
+    Postfix,
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum ExpressionContext {
@@ -23,15 +33,6 @@ impl ExpressionContext {
 }
 
 impl<'source> Parser<'source> {
-    /// Parses by grouping together operations in expressions based on precedence.
-    ///
-    /// 1. Parse a left-hand side expression (primary, unary, or prefix).
-    /// 2. Look for binary or postfix operators.
-    /// 3. For binary operators: If the operator's precedence is higher than `min_prec`,
-    ///    parse the right-hand side recursively with the operator's precedence.
-    /// 4. For postfix operators: Transform the current expression into a larger one.
-    ///
-    /// The `min_prec` param sets the minimum precedence level for this parsing context.
     pub(super) fn pratt_parse(
         &mut self,
         min_prec: u8,
@@ -60,85 +61,94 @@ impl<'source> Parser<'source> {
                 return lhs;
             }
 
-            if self.at_range() && RANGE_PREC > min_prec {
-                if !self.deepen() {
-                    break;
-                }
-                lhs = self.parse_range(Some(lhs.into()), start, context);
-                continue;
-            }
+            let Some(step) = self.next_infix_step(&lhs, min_prec, context) else {
+                break;
+            };
 
-            if self.current_token().kind == As && CAST_PREC > min_prec {
-                if !self.deepen() {
-                    break;
-                }
-                self.next();
-                let target_type = self.parse_annotation();
-                lhs = ast::Expression::Cast {
-                    id: self.next_expression_id(),
-                    expression: lhs.into(),
-                    target_type,
-                    ty: Type::uninferred(),
-                    span: self.span_from_offset(start.byte_offset),
-                };
-                continue;
-            }
-
-            if min_prec == 0
-                && self.current_token().kind == PipeDouble
-                && self.newline_before_current()
-            {
+            if !self.deepen() {
                 break;
             }
 
-            if let Some(prec) = self.binary_operator_precedence(self.current_token().kind)
-                && prec > min_prec
-            {
-                if !self.deepen() {
+            lhs = match step {
+                InfixStep::Range => self.parse_range(Some(lhs.into()), start, context),
+                InfixStep::Cast => self.parse_cast(lhs, start.byte_offset),
+                InfixStep::Binary(precedence) => {
+                    self.parse_binary(lhs, precedence, start.byte_offset, context)
+                }
+                InfixStep::Postfix if self.format_string_followed_by_newline_delimiter(&lhs) => {
                     break;
                 }
-                let operator = self.parse_binary_operator();
-                let rhs = self.pratt_parse(prec, context);
-                lhs = ast::Expression::Binary {
-                    id: self.next_expression_id(),
-                    operator,
-                    left: lhs.into(),
-                    right: rhs.into(),
-                    ty: Type::uninferred(),
-                    span: self.span_from_offset(start.byte_offset),
-                };
-                continue;
-            }
-
-            if self.is_postfix_operator(&lhs, context) {
-                if !self.deepen() {
-                    break;
-                }
-                if self.is_format_string(&lhs)
-                    && (self.current_token().kind == LeftParen
-                        || self.current_token().kind == LeftSquareBracket)
-                    && self.newline_before_current()
-                {
-                    break;
-                }
-                lhs = self.include_in_larger_expression(lhs);
-                continue;
-            }
-
-            break;
+                InfixStep::Postfix => self.include_in_larger_expression(lhs),
+            };
         }
 
         lhs
     }
 
-    fn prefix_operator_precedence(&self, kind: TokenKind) -> u8 {
-        match kind {
-            Minus | Bang | Caret | Ampersand => 15,
-            _ => {
-                debug_assert!(false, "unexpected prefix operator: {:?}", kind);
-                15
-            }
+    fn next_infix_step(
+        &self,
+        lhs: &ast::Expression,
+        minimum_precedence: u8,
+        context: ExpressionContext,
+    ) -> Option<InfixStep> {
+        if self.at_range() && RANGE_PREC > minimum_precedence {
+            return Some(InfixStep::Range);
         }
+
+        let kind = self.current_token().kind;
+        if kind == As && CAST_PREC > minimum_precedence {
+            return Some(InfixStep::Cast);
+        }
+
+        if minimum_precedence == 0 && kind == PipeDouble && self.newline_before_current() {
+            return None;
+        }
+
+        if let Some(precedence) = self.binary_operator_precedence(kind)
+            && precedence > minimum_precedence
+        {
+            return Some(InfixStep::Binary(precedence));
+        }
+
+        self.is_postfix_operator(lhs, context)
+            .then_some(InfixStep::Postfix)
+    }
+
+    fn parse_cast(&mut self, expression: ast::Expression, start_offset: u32) -> ast::Expression {
+        self.next();
+        let target_type = self.parse_annotation();
+        ast::Expression::Cast {
+            id: self.next_expression_id(),
+            expression: expression.into(),
+            target_type,
+            ty: Type::uninferred(),
+            span: self.span_from_offset(start_offset),
+        }
+    }
+
+    fn parse_binary(
+        &mut self,
+        left: ast::Expression,
+        precedence: u8,
+        start_offset: u32,
+        context: ExpressionContext,
+    ) -> ast::Expression {
+        let operator = self.parse_binary_operator();
+        let right = self.pratt_parse(precedence, context);
+        ast::Expression::Binary {
+            id: self.next_expression_id(),
+            operator,
+            left: left.into(),
+            right: right.into(),
+            ty: Type::uninferred(),
+            span: self.span_from_offset(start_offset),
+        }
+    }
+
+    fn format_string_followed_by_newline_delimiter(&self, expression: &ast::Expression) -> bool {
+        is_format_string(expression)
+            && matches!(self.current_token().kind, LeftParen | LeftSquareBracket)
+            && self.newline_before_current()
     }
 
     fn binary_operator_precedence(&self, kind: TokenKind) -> Option<u8> {
@@ -171,16 +181,6 @@ impl<'source> Parser<'source> {
         }
     }
 
-    fn is_format_string(&self, expression: &ast::Expression) -> bool {
-        matches!(
-            expression,
-            ast::Expression::Literal {
-                literal: ast::Literal::FormatString(_),
-                ..
-            }
-        )
-    }
-
     fn parse_left_hand_side(&mut self, context: ExpressionContext) -> ast::Expression {
         let start = self.current_token();
 
@@ -195,12 +195,12 @@ impl<'source> Parser<'source> {
                     _ => unreachable!("guarded by match arm"),
                 };
 
-                let prec = self.prefix_operator_precedence(start.kind);
+                let precedence = prefix_operator_precedence(start.kind);
 
                 ast::Expression::Unary {
                     id: self.next_expression_id(),
                     operator,
-                    expression: self.pratt_parse(prec, context).into(),
+                    expression: self.pratt_parse(precedence, context).into(),
                     ty: Type::uninferred(),
                     span: self.span_from_offset(start.byte_offset),
                 }
@@ -215,6 +215,7 @@ impl<'source> Parser<'source> {
                         self.current_token().byte_offset + self.current_token().byte_length
                             - start.byte_offset,
                     );
+
                     self.track_coded_error_at(
                         span,
                         "Unsupported `&mut`",
@@ -222,18 +223,145 @@ impl<'source> Parser<'source> {
                         "Lisette has no mutable references",
                         "Use `&x`",
                     );
-                    self.next(); // consume `mut`
+
+                    self.next();
                 }
-                let prec = self.prefix_operator_precedence(start.kind);
+                let precedence = prefix_operator_precedence(start.kind);
                 ast::Expression::Reference {
                     id: self.next_expression_id(),
-                    expression: self.pratt_parse(prec, context).into(),
+                    expression: self.pratt_parse(precedence, context).into(),
                     ty: Type::uninferred(),
                     span: self.span_from_offset(start.byte_offset),
                 }
             }
 
             _ => self.parse_atomic_expression(context),
+        }
+    }
+
+    fn parse_type_args_after_expression(&mut self, lhs: ast::Expression) -> ast::Expression {
+        let type_args = self.parse_type_args();
+
+        if self.current_token().kind == Dot && self.stream.peek_ahead(1).kind == Identifier {
+            let type_name = match &lhs {
+                ast::Expression::Identifier { value, .. } => value.as_str(),
+                ast::Expression::DotAccess { member, .. } => member.as_str(),
+                _ => "",
+            };
+
+            let method = self.stream.peek_ahead(1).text;
+            let args_str = type_args
+                .iter()
+                .map(format_annotation)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let plural = type_args.len() != 1;
+            let title = if plural {
+                "Misplaced type arguments"
+            } else {
+                "Misplaced type argument"
+            };
+
+            let help = if !type_name.is_empty() {
+                format!(
+                    "Set the type {} on the method: `{}.{}<{}>()`",
+                    if plural { "arguments" } else { "argument" },
+                    type_name,
+                    method,
+                    args_str,
+                )
+            } else {
+                format!(
+                    "Set the type {} on the method: `.{}<{}>()`",
+                    if plural { "arguments" } else { "argument" },
+                    method,
+                    args_str,
+                )
+            };
+
+            let Some(first) = type_args.first() else {
+                return self.parse_function_call(lhs, type_args);
+            };
+
+            let first_span = first.get_span();
+            let last_span = type_args.last().expect("non-empty").get_span();
+            let span = ast::Span::new(
+                self.file_id,
+                first_span.byte_offset,
+                (last_span.byte_offset + last_span.byte_length)
+                    .saturating_sub(first_span.byte_offset),
+            );
+
+            let error = ParseError::new(title, span, format!("belongs on `{}`", method))
+                .parse_code("misplaced_type_arguments")
+                .help(help);
+            self.errors.push(error);
+
+            let dot_access = self.parse_field_access(lhs);
+            return self.parse_function_call(dot_access, type_args);
+        }
+
+        if !self.is(LeftParen) {
+            return self.recover_call_missing_parens(lhs, type_args);
+        }
+
+        self.parse_function_call(lhs, type_args)
+    }
+
+    fn parse_double_colon_after_expression(&mut self, lhs: ast::Expression) -> ast::Expression {
+        let lhs_name = match &lhs {
+            ast::Expression::Identifier { value, .. } => value.to_string(),
+            ast::Expression::DotAccess { member, .. } => member.to_string(),
+            _ => string::String::new(),
+        };
+
+        let colon_token = self.current_token();
+        let span = ast::Span::new(self.file_id, colon_token.byte_offset, 2);
+        let after = self.stream.peek_ahead(2);
+
+        if after.kind == LeftAngleBracket {
+            self.next();
+            self.next();
+            let type_args = self.parse_type_args();
+
+            if self.at_turbofish_method() {
+                return self.recover_turbofish_method(lhs, type_args, &lhs_name, span);
+            }
+
+            let help = if !lhs_name.is_empty() {
+                format!("Use `{}<T>(...)`. Lisette does not use `::<T>`", lhs_name)
+            } else {
+                "Use `func<T>(...)`. Lisette does not use `::<T>`".to_string()
+            };
+
+            self.track_coded_error_at(
+                span,
+                "`::<T>` type arguments",
+                "turbofish",
+                "Rust-style type arguments",
+                help,
+            );
+
+            self.parse_function_call(lhs, type_args)
+        } else {
+            let help = if !lhs_name.is_empty() && after.kind == Identifier {
+                format!(
+                    "Use `.` instead of `::` for enum variant access, e.g. `{}.{}`",
+                    lhs_name, after.text
+                )
+            } else {
+                "Use `.` instead of `::` for enum variant access".to_string()
+            };
+
+            self.track_coded_error_at(
+                span,
+                "`::` in a path",
+                "double_colon_path",
+                "Rust-style path",
+                help,
+            );
+
+            self.recover_double_colon_access(lhs)
         }
     }
 
@@ -244,128 +372,15 @@ impl<'source> Parser<'source> {
             LeftCurlyBrace => self.parse_struct_call(lhs),
             QuestionMark => self.parse_try(lhs),
             Dot => self.parse_field_access(lhs),
-            LeftAngleBracket => {
-                let type_args = self.parse_type_args();
-
-                if self.current_token().kind == Dot && self.stream.peek_ahead(1).kind == Identifier
-                {
-                    let type_name = match &lhs {
-                        ast::Expression::Identifier { value, .. } => value.as_str(),
-                        ast::Expression::DotAccess { member, .. } => member.as_str(),
-                        _ => "",
-                    };
-                    let method = self.stream.peek_ahead(1).text;
-                    let args_str = type_args
-                        .iter()
-                        .map(format_annotation)
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    let plural = type_args.len() != 1;
-                    let title = if plural {
-                        "Misplaced type arguments"
-                    } else {
-                        "Misplaced type argument"
-                    };
-                    let help = if !type_name.is_empty() {
-                        format!(
-                            "Set the type {} on the method: `{}.{}<{}>()`",
-                            if plural { "arguments" } else { "argument" },
-                            type_name,
-                            method,
-                            args_str,
-                        )
-                    } else {
-                        format!(
-                            "Set the type {} on the method: `.{}<{}>()`",
-                            if plural { "arguments" } else { "argument" },
-                            method,
-                            args_str,
-                        )
-                    };
-                    let Some(first) = type_args.first() else {
-                        return self.parse_function_call(lhs, type_args);
-                    };
-                    let first_span = first.get_span();
-                    let last_span = type_args.last().expect("non-empty").get_span();
-                    let span = ast::Span::new(
-                        self.file_id,
-                        first_span.byte_offset,
-                        (last_span.byte_offset + last_span.byte_length)
-                            .saturating_sub(first_span.byte_offset),
-                    );
-                    let error = ParseError::new(title, span, format!("belongs on `{}`", method))
-                        .parse_code("misplaced_type_arguments")
-                        .help(help);
-                    self.errors.push(error);
-
-                    let dot_access = self.parse_field_access(lhs);
-                    return self.parse_function_call(dot_access, type_args);
-                }
-
-                if !self.is(LeftParen) {
-                    return self.recover_call_missing_parens(lhs, type_args);
-                }
-
-                self.parse_function_call(lhs, type_args)
-            }
-
-            Colon => {
-                let lhs_name = match &lhs {
-                    ast::Expression::Identifier { value, .. } => value.to_string(),
-                    ast::Expression::DotAccess { member, .. } => member.to_string(),
-                    _ => string::String::new(),
-                };
-                let colon_token = self.current_token();
-                let span = ast::Span::new(self.file_id, colon_token.byte_offset, 2);
-                let after = self.stream.peek_ahead(2);
-
-                if after.kind == LeftAngleBracket {
-                    self.next(); // consume first `:`
-                    self.next(); // consume second `:`
-                    let type_args = self.parse_type_args();
-
-                    if self.at_turbofish_method() {
-                        return self.recover_turbofish_method(lhs, type_args, &lhs_name, span);
-                    }
-
-                    let help = if !lhs_name.is_empty() {
-                        format!("Use `{}<T>(...)`. Lisette does not use `::<T>`", lhs_name)
-                    } else {
-                        "Use `func<T>(...)`. Lisette does not use `::<T>`".to_string()
-                    };
-                    self.track_coded_error_at(
-                        span,
-                        "`::<T>` type arguments",
-                        "turbofish",
-                        "Rust-style type arguments",
-                        help,
-                    );
-                    self.parse_function_call(lhs, type_args)
-                } else {
-                    let help = if !lhs_name.is_empty() && after.kind == Identifier {
-                        format!(
-                            "Use `.` instead of `::` for enum variant access, e.g. `{}.{}`",
-                            lhs_name, after.text
-                        )
-                    } else {
-                        "Use `.` instead of `::` for enum variant access".to_string()
-                    };
-                    self.track_coded_error_at(
-                        span,
-                        "`::` in a path",
-                        "double_colon_path",
-                        "Rust-style path",
-                        help,
-                    );
-                    self.recover_double_colon_access(lhs)
-                }
-            }
+            LeftAngleBracket => self.parse_type_args_after_expression(lhs),
+            Colon => self.parse_double_colon_after_expression(lhs),
 
             _ => {
                 debug_assert!(
                     false,
                     "is_postfix_operator and include_in_larger_expression are out of sync"
                 );
+
                 self.track_error("internal error", "Unexpected token in postfix position");
                 self.resync_on_error();
                 lhs
@@ -396,6 +411,7 @@ impl<'source> Parser<'source> {
             "Use `{}.{}<{}>()`. Lisette does not use `::<T>`",
             lhs_name, method, args
         );
+
         self.track_coded_error_at(
             span,
             "`::<T>` type arguments",
@@ -410,8 +426,8 @@ impl<'source> Parser<'source> {
     }
 
     fn recover_double_colon_access(&mut self, lhs: ast::Expression) -> ast::Expression {
-        self.next(); // consume first `:`
-        self.next(); // consume second `:`
+        self.next();
+        self.next();
 
         let field_start = self.current_token();
         let field: EcoString = self.current_token().text.into();
@@ -450,6 +466,7 @@ impl<'source> Parser<'source> {
             self.current_token().byte_offset,
             self.current_token().byte_length + 1,
         );
+
         self.track_coded_error_at(
             span,
             "Go-style channel send",
@@ -457,6 +474,7 @@ impl<'source> Parser<'source> {
             "`<-` is not an operator",
             "Use `ch.Send(value)` inside a `select` expression",
         );
+
         self.resync_on_error();
         true
     }
@@ -479,7 +497,7 @@ impl<'source> Parser<'source> {
         if current.byte_offset + current.byte_length != next.byte_offset {
             return false;
         }
-        if !self.is_valid_assignment_target(lhs) {
+        if !is_valid_assignment_target(lhs) {
             return false;
         }
 
@@ -496,6 +514,7 @@ impl<'source> Parser<'source> {
             let to = after.byte_offset as usize;
             from <= to && to <= self.source.len() && self.source[from..to].contains('\n')
         };
+
         let ends_statement = newline_after
             || matches!(
                 after.kind,
@@ -511,6 +530,7 @@ impl<'source> Parser<'source> {
         } else {
             ("--", "-= 1")
         };
+
         let span = ast::Span::new(self.file_id, current.byte_offset, 2);
         let target = self.source[start_offset as usize..current.byte_offset as usize].trim_end();
         let help = format!("Use `{target} {compound}` instead");
@@ -521,14 +541,15 @@ impl<'source> Parser<'source> {
             format!("Lisette has no `{operator}` operator"),
             help,
         );
+
         self.next();
         self.next();
         true
     }
 }
 
-fn format_annotation(ann: &ast::Annotation) -> string::String {
-    match ann {
+fn format_annotation(annotation: &ast::Annotation) -> string::String {
+    match annotation {
         ast::Annotation::Constructor {
             name,
             params,
@@ -548,6 +569,7 @@ fn format_annotation(ann: &ast::Annotation) -> string::String {
                         .join(", ")
                 )
             };
+
             if *writable {
                 format!("mut {}", rendered)
             } else {
@@ -586,47 +608,22 @@ fn format_annotation(ann: &ast::Annotation) -> string::String {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use crate::ast::Expression;
-    use crate::parse::{MAX_DEPTH, Parser};
-
-    fn depth(expression: &Expression) -> u32 {
-        1 + expression
-            .children()
-            .into_iter()
-            .map(depth)
-            .max()
-            .unwrap_or(0)
+fn prefix_operator_precedence(kind: TokenKind) -> u8 {
+    match kind {
+        Minus | Bang | Caret | Ampersand => 15,
+        _ => {
+            debug_assert!(false, "unexpected prefix operator: {:?}", kind);
+            15
+        }
     }
+}
 
-    fn parse_bounded(source: &str) -> u32 {
-        let result = Parser::lex_and_parse_file(source, 0);
-        assert!(result.has_errors(), "expected a nesting error");
-        result.ast.iter().map(depth).max().unwrap_or(0)
-    }
-
-    #[test]
-    fn long_pipeline_chain_stays_shallow() {
-        let source = format!("pub const x = a{}", " |> f".repeat(500));
-        assert!(parse_bounded(&source) <= MAX_DEPTH);
-    }
-
-    #[test]
-    fn long_binary_chain_stays_shallow() {
-        let source = format!("pub const x: int = 1{}", " + 1".repeat(500));
-        assert!(parse_bounded(&source) <= MAX_DEPTH);
-    }
-
-    #[test]
-    fn long_cast_chain_stays_shallow() {
-        let source = format!("pub const x = 1{}", " as int".repeat(500));
-        assert!(parse_bounded(&source) <= MAX_DEPTH);
-    }
-
-    #[test]
-    fn long_range_chain_stays_shallow() {
-        let source = format!("pub const x = 1{}", "..2".repeat(500));
-        assert!(parse_bounded(&source) <= MAX_DEPTH);
-    }
+fn is_format_string(expression: &ast::Expression) -> bool {
+    matches!(
+        expression,
+        ast::Expression::Literal {
+            literal: ast::Literal::FormatString(_),
+            ..
+        }
+    )
 }

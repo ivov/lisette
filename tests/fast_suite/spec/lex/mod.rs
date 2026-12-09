@@ -1,3 +1,5 @@
+mod escapes;
+
 use crate::assert_lex_snapshot;
 
 #[test]

@@ -1,6 +1,7 @@
 use diagnostics::LocalSink;
 use stdlib::{LIS_PRELUDE_SOURCE, LIS_TEST_PRELUDE_SOURCE};
-use syntax::program::{File, PRELUDE_PACKAGE_ID};
+use syntax::package_id::PRELUDE_PACKAGE_ID;
+use syntax::program::File;
 
 use crate::declare::{Declarer, PackageSource};
 use crate::model::store::{PRELUDE_FILE_ID, Store, TEST_PRELUDE_PACKAGE_ID};

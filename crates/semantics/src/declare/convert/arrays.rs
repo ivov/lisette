@@ -6,7 +6,8 @@ use crate::task::state::ArraySizeObligation;
 use diagnostics::infer;
 use std::mem;
 use syntax::ast::{Annotation, Span};
-use syntax::program::{ConstantValue, PRELUDE_PACKAGE_ID};
+use syntax::package_id::PRELUDE_PACKAGE_ID;
+use syntax::program::ConstantValue;
 use syntax::types::{SimpleKind, Symbol, Type, TypeKind};
 
 enum ArraySizeError {

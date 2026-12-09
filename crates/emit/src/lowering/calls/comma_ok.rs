@@ -17,7 +17,7 @@ use crate::target::types::return_abi::{LoweredReturnAbi, OptionReturnAbi};
 use syntax::ast::Expression;
 use syntax::program::CallOperation;
 use syntax::program::NativeOperation;
-use syntax::program::NativeTypeKind;
+use syntax::resolution::NativeTypeKind;
 
 pub(in crate::lowering) enum CommaOkSource<'a> {
     LoweredCall {

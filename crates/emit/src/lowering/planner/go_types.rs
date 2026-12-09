@@ -5,10 +5,11 @@ use crate::target::names::go_name;
 use crate::target::names::packages::PackageUse;
 use crate::target::types::go_type::{ChannelDirection, GoType, is_prelude_type};
 use crate::target::types::return_abi::CallableReturnAbi;
+use syntax::package_id::{GO_IMPORT_PREFIX, strip_go_prefix, strip_prelude_prefix};
 use syntax::program::DefinitionBody;
 use syntax::program::GoOptionRepresentation;
 use syntax::program::SlotOrigin;
-use syntax::program::{GO_IMPORT_PREFIX, NativeTypeKind, strip_go_prefix, strip_prelude_prefix};
+use syntax::resolution::NativeTypeKind;
 use syntax::types::{CompoundKind, SimpleKind, Symbol, Type, TypeKind};
 
 impl ValueLayout {

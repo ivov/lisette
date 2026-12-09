@@ -2,7 +2,9 @@ use crate::infer::expressions::operators::literals::is_float_literal;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use diagnostics::infer;
 use syntax::ast::{Expression, Literal, UnaryOperator};
-use syntax::constant::{self, ConstantError, Value};
+use syntax::constant::evaluation;
+use syntax::constant::evaluation::ConstantError;
+use syntax::constant::value::Value;
 use syntax::types::{SimpleKind, Type};
 
 pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
@@ -10,7 +12,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
     if state.is_claimed(ClaimKind::ConstantOverflow, &span) {
         return;
     }
-    let evaluation = constant::evaluate(expression, state);
+    let evaluation = evaluation::evaluate(expression, state);
     if matches!(evaluation, Ok(None)) {
         return;
     }
@@ -30,7 +32,7 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
             let Some(kind) = target_kind(&ty, &constant.value, state) else {
                 return;
             };
-            match constant::represent(constant.value, kind, span) {
+            match evaluation::represent(constant.value, kind, span) {
                 Ok(_) => return,
                 Err(error) => error,
             }
@@ -48,7 +50,7 @@ pub(super) fn claim_constant_subtree(expression: &Expression, state: &mut FileVi
 }
 
 fn claim_operands(expression: &Expression, state: &mut FileVisitState) {
-    if constant::builtin_length_receiver(expression).is_some() {
+    if evaluation::builtin_length_receiver(expression).is_some() {
         return;
     }
     for child in expression.children() {

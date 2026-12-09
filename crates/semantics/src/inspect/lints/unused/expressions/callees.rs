@@ -1,5 +1,5 @@
 use syntax::ast::Expression;
-use syntax::program::{CalleeName, resolved_callee};
+use syntax::resolution::{CalleeName, resolved_callee};
 use syntax::types::{CompoundKind, Symbol, Type, TypeKind};
 
 use crate::model::store::Store;

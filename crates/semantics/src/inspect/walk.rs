@@ -1,7 +1,8 @@
 use diagnostics::LocalSink;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{BindingId, Expression, Pattern, PatternSite, Span};
-use syntax::constant::{self, Constant, ConstantSource};
+use syntax::constant::evaluation;
+use syntax::constant::evaluation::{Constant, ConstantSource};
 use syntax::program::{Definition, File, Package};
 
 use crate::model::store::Store;
@@ -57,7 +58,7 @@ impl<'a> FileVisitState<'a> {
             ..
         } = expression
             && let Some(initializer) = expression.value()
-            && let Some(constant) = constant::local_constant(initializer, ty, self)
+            && let Some(constant) = evaluation::local_constant(initializer, ty, self)
         {
             self.local_constants.insert(*binding, constant);
         }

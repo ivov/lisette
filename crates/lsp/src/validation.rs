@@ -1,6 +1,6 @@
 use crate::protocol::Error;
 use std::borrow::Cow;
-use syntax::program::{is_go_import, is_prelude_symbol};
+use syntax::package_id::{is_go_import, is_prelude_symbol};
 /// All keywords, including contextual ones (`var`, `self`).
 pub(crate) const KEYWORDS: &[&str] = &[
     "fn",

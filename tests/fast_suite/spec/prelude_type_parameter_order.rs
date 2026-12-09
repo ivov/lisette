@@ -2,7 +2,7 @@ use std::fs;
 
 use rustc_hash::FxHashMap;
 use syntax::ast::{Annotation, Expression};
-use syntax::go_names::snake_to_camel;
+use syntax::casing::snake_to_camel;
 
 use crate::_harness::go::prelude_dir;
 

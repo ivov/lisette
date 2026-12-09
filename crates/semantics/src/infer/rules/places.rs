@@ -5,10 +5,9 @@ use crate::infer::core::aliasing::{PlaceKey, index_key};
 use crate::infer::core::context::file_obligations::MapReadObligation;
 use syntax::EcoString;
 use syntax::ast::{Expression, IdentifierResolution, Span, UnaryOperator};
-use syntax::program::{
-    DefinitionBody, DotAccessResolution, SlotOrigin, ValueKind, go_boundary_converts_container,
-    is_go_import,
-};
+use syntax::package_id::is_go_import;
+use syntax::program::{DefinitionBody, SlotOrigin, ValueKind, go_boundary_converts_container};
+use syntax::resolution::DotAccessResolution;
 use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;

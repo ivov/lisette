@@ -2,8 +2,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use lisette_syntax::ast::Expression;
-use lisette_syntax::imports::scan_imports;
-use lisette_syntax::program::FileImport;
+use lisette_syntax::imports::{FileImport, scan_imports};
 
 // The graph reads imports with the scanner, which must agree with the parser.
 fuzz_target!(|data: &[u8]| {

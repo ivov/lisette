@@ -3,7 +3,7 @@ use std::collections::BinaryHeap;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use syntax::ast::Span;
-use syntax::walk::{Visit, Walk};
+use syntax::cycle_walk::{CycleWalk, Visit};
 
 use crate::driver::package_graph::{DependencyGraph, PackageId};
 
@@ -64,7 +64,7 @@ fn find_cycles(edges: &DependencyGraph, processed: &[PackageId]) -> Vec<Cycle> {
         .collect();
 
     let mut cycles = Vec::new();
-    let mut walk = Walk::default();
+    let mut walk = CycleWalk::default();
     let mut hops = Vec::new();
     for start in unprocessed {
         if let Visit::First = walk.enter(start) {
@@ -78,7 +78,7 @@ fn find_cycles(edges: &DependencyGraph, processed: &[PackageId]) -> Vec<Cycle> {
 fn walk_imports<'g>(
     edges: &'g DependencyGraph,
     package: &'g PackageId,
-    walk: &mut Walk<&'g PackageId>,
+    walk: &mut CycleWalk<&'g PackageId>,
     hops: &mut Vec<CycleHop>,
     cycles: &mut Vec<Cycle>,
 ) {

@@ -15,7 +15,7 @@ use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::prelude::{PreludeVariant, prelude_variant};
 use crate::target::ir::values::{CaptureBoundary, GoExpression};
 use syntax::ast::{Expression, MatchArm, Pattern, SelectArm, Span};
-use syntax::program::{ChannelOperation, channel_operation};
+use syntax::resolution::{ChannelOperation, channel_operation};
 use syntax::types::Type;
 
 #[derive(Clone, Copy)]

@@ -3,7 +3,7 @@ use crate::types::relate::identical;
 use diagnostics::Fix;
 use diagnostics::lint;
 use syntax::ast::{Expression, MatchArm, Span};
-use syntax::program::prelude_variant;
+use syntax::resolution::prelude_variant;
 
 use super::helpers::{
     as_tight_operand, enum_variant_binding, expression_text, is_none_pattern,

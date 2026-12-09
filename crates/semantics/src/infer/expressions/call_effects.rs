@@ -3,10 +3,9 @@ use crate::infer::core::aliasing::{PlaceKey, render_place};
 use crate::task::EnvResolve;
 use diagnostics::infer;
 use syntax::ast::{CallTypeArguments, Expression, IdentifierResolution, StructFields};
-use syntax::program::{
-    CallOperation, Definition, DefinitionBody, DotAccessResolution, NativeTypeKind,
-};
-use syntax::program::{resolved_callee, resolved_instantiation};
+use syntax::program::{CallOperation, Definition, DefinitionBody};
+use syntax::resolution::{DotAccessResolution, NativeTypeKind};
+use syntax::resolution::{resolved_callee, resolved_instantiation};
 use syntax::types::{
     FunctionParameter, RangeKind, SubstitutionMap, Symbol, Type, TypeKind, TypeList, TypeScheme,
     parameter_grants_write,
@@ -14,7 +13,7 @@ use syntax::types::{
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::obligations::is_instance_method_access;
-use syntax::walk::{Visit, Walk};
+use syntax::cycle_walk::{CycleWalk, Visit};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CallKind {
@@ -387,7 +386,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn type_shares_storage(&self, ty: &Type, on_path: &mut Walk<(Symbol, TypeList)>) -> bool {
+    fn type_shares_storage(&self, ty: &Type, on_path: &mut CycleWalk<(Symbol, TypeList)>) -> bool {
         use syntax::types::{build_substitution_map, substitute};
         match ty.clone().into_kind() {
             TypeKind::Compound { .. }

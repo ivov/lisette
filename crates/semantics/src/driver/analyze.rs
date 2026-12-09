@@ -10,9 +10,8 @@ use std::path::Path;
 use stdlib::Target;
 use syntax::FileParseStatus;
 use syntax::ast::BindingId;
-use syntax::program::{
-    Definition, EmitInput, File, UnusedImports, is_go_import, is_internal_package_id,
-};
+use syntax::package_id::{is_go_import, is_internal_package_id};
+use syntax::program::{Definition, EmitInput, File, UnusedImports};
 use syntax::types::Symbol;
 
 use crate::driver::cache::{CachedInterfaceSatisfactions, EmitStamp, save_package_cache};

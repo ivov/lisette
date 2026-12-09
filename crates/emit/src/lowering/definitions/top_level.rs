@@ -10,7 +10,7 @@ use crate::target::names::source_name::SourceName;
 use syntax::EcoString;
 use syntax::ast::BindingId;
 use syntax::ast::{Expression, Generic};
-use syntax::constant;
+use syntax::constant::evaluation;
 use syntax::types::{SimpleKind, Type, TypeKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -44,7 +44,7 @@ impl Planner<'_> {
         .then(|| self.queries().go_type(ty));
 
         if let Some(binding) = binding
-            && let Some(constant) = constant::local_constant(expression, ty, &self.queries())
+            && let Some(constant) = evaluation::local_constant(expression, ty, &self.queries())
         {
             self.scope.record_local_constant(binding, constant);
         }

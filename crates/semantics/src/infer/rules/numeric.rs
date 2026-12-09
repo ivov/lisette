@@ -1,6 +1,8 @@
 use diagnostics::infer;
 use syntax::ast::{Expression, Literal, Span};
-use syntax::constant::{self, ConstantError, Value};
+use syntax::constant::evaluation::ConstantError;
+use syntax::constant::value::Value;
+use syntax::constant::{evaluation, value};
 use syntax::types::{SimpleKind, Type};
 
 use crate::infer::core::context::InferCtx;
@@ -20,7 +22,7 @@ impl InferCtx<'_> {
         let Some(value) = Value::from_f64(value) else {
             return;
         };
-        if constant::represent(value, SimpleKind::Float32, span).is_err() {
+        if evaluation::represent(value, SimpleKind::Float32, span).is_err() {
             self.sink
                 .push(infer::float_literal_overflow(kind.leaf_name(), span));
         }
@@ -38,11 +40,11 @@ impl InferCtx<'_> {
         let Some(kind) = self.store.underlying_simple_kind(ty) else {
             return;
         };
-        let Some(value) = constant::literal_value(literal) else {
+        let Some(value) = value::literal_value(literal) else {
             return;
         };
         if !matches!(
-            constant::represent(value, kind, span),
+            evaluation::represent(value, kind, span),
             Err(ConstantError::Overflow { .. })
         ) {
             return;
@@ -93,7 +95,7 @@ impl InferCtx<'_> {
             return;
         };
         let value = Value::from_i128(-i128::from(magnitude));
-        if constant::represent(value, kind, span).is_err() {
+        if evaluation::represent(value, kind, span).is_err() {
             self.sink.push(infer::integer_literal_overflow(
                 kind.sized_name(),
                 min,

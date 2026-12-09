@@ -7,9 +7,9 @@ use crate::types::promotion::{self, MemberKind, SelectorResolution};
 use diagnostics::resolve;
 use syntax::ast::{Expression, StructKind, tuple_field_name};
 use syntax::go_names;
-use syntax::program::{
-    Definition, DefinitionBody, DotAccessResolution, FieldKey, go_import_default_name,
-};
+use syntax::package_id::go_import_default_name;
+use syntax::program::{Definition, DefinitionBody, FieldKey};
+use syntax::resolution::DotAccessResolution;
 use syntax::types::{SubstitutionMap, Symbol, Type, TypeKind, substitute};
 
 impl InferCtx<'_> {

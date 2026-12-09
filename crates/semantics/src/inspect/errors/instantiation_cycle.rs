@@ -6,10 +6,9 @@ use diagnostics::LocalSink;
 use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
 use syntax::ast::{Binding, EnumVariant, Expression, Generic, Pattern, Span};
-use syntax::program::{
-    AliasKind, CalleeName, Definition, DefinitionBody, is_go_import, resolved_callee,
-    resolved_instantiation,
-};
+use syntax::package_id::is_go_import;
+use syntax::program::{AliasKind, Definition, DefinitionBody};
+use syntax::resolution::{CalleeName, resolved_callee, resolved_instantiation};
 use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 pub(crate) fn run(store: &Store, sink: &LocalSink) {

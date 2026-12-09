@@ -2,8 +2,9 @@ use std::borrow::Cow;
 use std::fmt;
 
 use crate::ast::Annotation;
-use crate::program::is_internal_package_id;
-use crate::program::{go_import_default_name, is_go_import, strip_go_prefix};
+use crate::package_id::go_import_default_name;
+use crate::package_id::is_internal_package_id;
+use crate::package_id::{is_go_import, strip_go_prefix};
 use crate::types::SimpleKind;
 use crate::types::{Symbol, Type, TypeKind};
 
@@ -69,24 +70,10 @@ impl Type {
                     .collect::<Vec<_>>()
                     .join(", ");
 
-                let leaf = id.last_segment();
-
-                if !is_go_import(id) {
-                    if leaf == "Unit" {
-                        return "()".to_string();
-                    }
-
-                    if leaf == "bool" {
-                        return "bool".to_string();
-                    }
-
-                    if leaf.starts_with("Tuple") {
-                        return format!("({})", args_formatted);
-                    }
-
-                    if leaf == "Ref" {
-                        return format!("Ref<{}>", args_formatted);
-                    }
+                if !is_go_import(id)
+                    && let Some(builtin) = builtin_nominal_text(id.last_segment(), &args_formatted)
+                {
+                    return builtin;
                 }
 
                 let name = qualified_name(id, qualifier);
@@ -171,6 +158,16 @@ impl Type {
     }
 }
 
+fn builtin_nominal_text(leaf: &str, args_formatted: &str) -> Option<String> {
+    match leaf {
+        "Unit" => Some("()".to_string()),
+        "bool" => Some("bool".to_string()),
+        "Ref" => Some(format!("Ref<{}>", args_formatted)),
+        _ if leaf.starts_with("Tuple") => Some(format!("({})", args_formatted)),
+        _ => None,
+    }
+}
+
 fn qualified_name(id: &Symbol, qualifier: Qualifier) -> Cow<'_, str> {
     if let Some(path) = strip_go_prefix(id) {
         if qualifier == Qualifier::Package
@@ -219,8 +216,8 @@ impl fmt::Display for Type {
     }
 }
 
-pub fn annotation_to_string(ann: &Annotation) -> String {
-    match ann {
+pub fn annotation_to_string(annotation: &Annotation) -> String {
+    match annotation {
         Annotation::Constructor {
             name,
             params,
@@ -240,6 +237,7 @@ pub fn annotation_to_string(ann: &Annotation) -> String {
                         .join(", ")
                 )
             };
+
             if *writable {
                 format!("mut {}", rendered)
             } else {
@@ -251,19 +249,19 @@ pub fn annotation_to_string(ann: &Annotation) -> String {
             return_type,
             ..
         } => {
-            let params_str = params
+            let params_text = params
                 .iter()
                 .map(annotation_to_string)
                 .collect::<Vec<_>>()
                 .join(", ");
             if matches!(return_type.as_ref(), Annotation::Unknown) {
-                return format!("fn({})", params_str);
+                return format!("fn({})", params_text);
             }
-            let ret = annotation_to_string(return_type);
-            if ret == "Unit" || ret == "()" {
-                format!("fn({})", params_str)
+            let return_text = annotation_to_string(return_type);
+            if return_text == "Unit" || return_text == "()" {
+                format!("fn({})", params_text)
             } else {
-                format!("fn({}) -> {}", params_str, ret)
+                format!("fn({}) -> {}", params_text, return_text)
             }
         }
         Annotation::Tuple { elements, .. } => {
@@ -279,34 +277,5 @@ pub fn annotation_to_string(ann: &Annotation) -> String {
         }
         Annotation::Unknown => "Unknown".to_string(),
         Annotation::Opaque { .. } => String::new(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::go_package_qualified_name;
-
-    #[test]
-    fn a_go_type_takes_the_name_of_an_unaliased_import() {
-        assert_eq!(
-            go_package_qualified_name("net/http.Request", "Request").as_deref(),
-            Some("http.Request")
-        );
-        assert_eq!(
-            go_package_qualified_name("github.com/jackc/pgx/v5.Conn", "Conn").as_deref(),
-            Some("pgx.Conn")
-        );
-    }
-
-    #[test]
-    fn a_package_name_that_is_not_an_identifier_keeps_the_path() {
-        assert_eq!(
-            go_package_qualified_name("gopkg.in/yaml.v3.Node", "Node"),
-            None
-        );
-        assert_eq!(
-            go_package_qualified_name("github.com/google/go-github.Client", "Client"),
-            None
-        );
     }
 }

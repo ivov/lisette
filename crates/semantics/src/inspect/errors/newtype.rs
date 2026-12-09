@@ -1,7 +1,7 @@
 use diagnostics::LocalSink;
 use diagnostics::infer;
 use syntax::ast::{Expression, Span, UnaryOperator};
-use syntax::program::DotAccessResolution;
+use syntax::resolution::DotAccessResolution;
 use syntax::types::{TypeKind, unqualified_name};
 
 use crate::inspect::walk::FileVisitState;

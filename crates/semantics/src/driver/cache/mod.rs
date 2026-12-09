@@ -11,9 +11,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::{env, fs, io, mem};
 use syntax::ast::Span;
-use syntax::program::{
-    File, PRELUDE_PACKAGE_ID, Package, SourceFileKind, go_filename, is_go_import, is_test_file,
-};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::program::{File, Package, SourceFileKind, go_filename, is_test_file};
 
 use serde::{Deserialize, Serialize};
 use stdlib::Target;

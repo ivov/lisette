@@ -16,7 +16,7 @@ use crate::target::ir::bodies::{
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
 use syntax::ast::{BinaryOperator, Expression, Literal};
-use syntax::program::strip_prelude_prefix;
+use syntax::package_id::strip_prelude_prefix;
 use syntax::types::{SimpleKind, Type};
 
 struct DefaultedCall<'a> {

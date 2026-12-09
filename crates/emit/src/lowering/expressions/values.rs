@@ -34,8 +34,9 @@ use crate::target::ir::values::{CaptureBoundary, GoExpression, OperandForm};
 use crate::target::names::go_name::GeneratedPackage;
 use crate::target::types::return_abi::CallableReturnAbi;
 use syntax::ast::{Expression, IdentifierResolution, Span, UnaryOperator};
+use syntax::program::CallOperation;
 use syntax::program::SlotOrigin;
-use syntax::program::{CallOperation, DotAccessResolution};
+use syntax::resolution::DotAccessResolution;
 use syntax::types::{Type, TypeKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

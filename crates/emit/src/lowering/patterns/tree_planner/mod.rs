@@ -6,7 +6,7 @@ use crate::target::ir::go_expression::Position;
 
 use std::iter;
 use syntax::ast::{BinaryOperator, Expression, MatchArm, UnaryOperator};
-use syntax::program::DotAccessResolution;
+use syntax::resolution::DotAccessResolution;
 use syntax::types::Type;
 
 use crate::Planner;

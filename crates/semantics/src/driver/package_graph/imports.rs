@@ -11,9 +11,9 @@ use syntax::ENTRY_PACKAGE_ID;
 use syntax::ast::{ImportAlias, Span};
 use syntax::dependency_block;
 use syntax::dependency_block::DependencyBlock;
-use syntax::program::{
-    File, FileImport, PRELUDE_PACKAGE_ID, PackageId, is_go_import, strip_go_prefix,
-};
+use syntax::imports::FileImport;
+use syntax::package_id::{PRELUDE_PACKAGE_ID, PackageId, is_go_import, strip_go_prefix};
+use syntax::program::File;
 
 #[derive(Clone)]
 pub(super) struct ClassifiedImport {

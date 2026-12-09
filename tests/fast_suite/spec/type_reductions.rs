@@ -1,6 +1,7 @@
 use crate::_harness::pipeline::{InferenceResult, TestPipeline};
 use syntax::program::Definition;
-use syntax::types::{self, Type};
+use syntax::type_queries;
+use syntax::types::Type;
 
 const SOURCE: &str = r#"
 interface Named { fn name() -> string }
@@ -66,14 +67,14 @@ fn each_shape_query_sees_through_an_alias_but_not_through_a_reference_to_it() {
             t.tuple_or_type_arguments().len() == 2
         }),
         ("ShapeAlias", Some("ShapeRef"), &|t| {
-            types::is_lisette_enum(t, &lookup)
+            type_queries::is_lisette_enum(t, &lookup)
         }),
         ("ErrorAlias", None, &|t| t.is_prelude_error()),
         ("NamedAlias", None, &|t| {
-            types::as_interface(t, &lookup).is_some()
+            type_queries::as_interface(t, &lookup).is_some()
         }),
         ("FnAlias", Some("FnRef"), &|t| {
-            types::resolve_to_function_type(t, &lookup).is_some()
+            type_queries::resolve_to_function_type(t, &lookup).is_some()
         }),
         ("ResultAlias", None, &|t| t.err_type().is_string()),
     ];

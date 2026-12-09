@@ -3,7 +3,8 @@ use rustc_hash::FxHashSet;
 use syntax::ast::{
     Annotation, Binding, Expression, Generic, IdentifierResolution, Pattern, Span, VariantFields,
 };
-use syntax::program::{DotAccessResolution, PRELUDE_PACKAGE_ID};
+use syntax::package_id::PRELUDE_PACKAGE_ID;
+use syntax::resolution::DotAccessResolution;
 use syntax::types::SELF_TYPE_NAME;
 
 use crate::model::facts::UsageFacts;

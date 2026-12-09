@@ -1,6 +1,6 @@
 use crate::declare::Declarer;
 use crate::task::EnvResolve;
-use syntax::program::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
 use syntax::types::{Symbol, Type, TypeKind};
 
 use crate::model::store::Store;

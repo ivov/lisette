@@ -1,7 +1,8 @@
 use crate::declare::types::canonical_type;
 use crate::declare::*;
 use diagnostics::resolve;
-use syntax::program::{PRELUDE_PACKAGE_ID, ValueKind};
+use syntax::package_id::PRELUDE_PACKAGE_ID;
+use syntax::program::ValueKind;
 use syntax::types::SELF_TYPE_NAME;
 
 impl Declarer<'_> {

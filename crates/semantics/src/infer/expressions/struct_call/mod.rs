@@ -11,9 +11,8 @@ use syntax::ast::{
     Expression, ExpressionId, OwnerName, Span, StructCallResolution, StructFieldAssignment,
     StructFields, StructSpread,
 };
-use syntax::program::{
-    AliasKind, CheckedStructLiteral, Definition, DefinitionBody, FieldKey, is_go_import,
-};
+use syntax::package_id::is_go_import;
+use syntax::program::{AliasKind, CheckedStructLiteral, Definition, DefinitionBody, FieldKey};
 use syntax::types::{
     ErrorReported, SubstitutionMap, Type, TypeScheme, contains_unknown, substitute,
 };

@@ -6,7 +6,9 @@ use crate::task::EnvResolve;
 use BinaryOperator::*;
 use UnaryOperator::*;
 use syntax::ast::{BinaryOperator, Expression, Literal, Span, UnaryOperator};
-use syntax::constant::{self, Literals, Value};
+use syntax::constant::evaluation;
+use syntax::constant::evaluation::Literals;
+use syntax::constant::value::Value;
 use syntax::types::{self, ScaledImaginary, SimpleKind, Type};
 
 pub(crate) fn is_float_literal(expression: &Expression) -> bool {
@@ -38,7 +40,7 @@ pub(super) fn is_numeric_literal(expression: &Expression) -> bool {
 fn folds_to_integer(expression: &Expression) -> bool {
     is_literal_operation(expression)
         && matches!(
-            constant::value_of(expression, &Literals),
+            evaluation::value_of(expression, &Literals),
             Some(Value::Integer(_) | Value::Rune(_))
         )
 }

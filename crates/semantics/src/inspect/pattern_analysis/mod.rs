@@ -26,7 +26,8 @@ use syntax::ast::{
     Expression, IfLetAlternative, OrChoice, Pattern, SelectArm, Span, expand_or_patterns,
     outermost_or_patterns,
 };
-use syntax::program::{PatternPositions, prelude_variant_pattern};
+use syntax::program::PatternPositions;
+use syntax::resolution::prelude_variant_pattern;
 use syntax::types::Type;
 
 use maranget::{is_useful, useful_rows};

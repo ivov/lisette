@@ -1,15 +1,16 @@
 use ecow::EcoString;
 use syntax::ast::StructFieldDefinition;
 use syntax::ast::StructFields;
-use syntax::display::type_display_name;
+use syntax::cycle_walk::{CycleWalk, Visit};
+use syntax::package_id::is_go_import;
+use syntax::program::AliasKind;
 use syntax::program::Definition;
 use syntax::program::DefinitionBody;
-use syntax::program::{AliasKind, is_go_import};
+use syntax::stringify::type_display_name;
 use syntax::types::{
     CompoundKind, SimpleKind, SubstitutionMap, Symbol, Type, TypeKind, TypeScheme,
     build_named_substitution_map, substitute,
 };
-use syntax::walk::{Visit, Walk};
 
 use crate::model::store::Store;
 
@@ -108,7 +109,7 @@ pub(crate) fn has_zero_in_scope(
         from_package,
         map_zero,
         param_bounds,
-        ancestors: Walk::default(),
+        ancestors: CycleWalk::default(),
     }
     .walk(ty)
 }
@@ -118,7 +119,7 @@ struct ZeroWalk<'a> {
     from_package: &'a str,
     map_zero: MapZero,
     param_bounds: &'a [(EcoString, Vec<Type>)],
-    ancestors: Walk<Type>,
+    ancestors: CycleWalk<Type>,
 }
 
 impl ZeroWalk<'_> {

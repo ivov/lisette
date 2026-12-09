@@ -1,4 +1,4 @@
-use syntax::program::DotAccessResolution;
+use syntax::resolution::DotAccessResolution;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MemberSlot<'a> {

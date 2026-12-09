@@ -35,8 +35,9 @@ use syntax::ast::{
     StructFields, VariantFields, Visibility as SyntacticVisibility,
 };
 use syntax::attributes::struct_attribute_forces_field_export;
+use syntax::imports::FileImport;
 use syntax::program::{
-    AliasKind, Attributes, Definition, DefinitionBody, File, FileImport, TypeAttribute, Visibility,
+    AliasKind, Attributes, Definition, DefinitionBody, File, TypeAttribute, Visibility,
 };
 use syntax::types::{Bound, FunctionParameter, Symbol, Type, TypeScheme};
 

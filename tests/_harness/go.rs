@@ -13,8 +13,9 @@ use stdlib::PRELUDE_GO_MODULE;
 use stdlib::{Target, get_go_stdlib_typedef};
 use syntax::ast::Expression;
 use syntax::lex::Lexer;
+use syntax::package_id::strip_go_prefix;
 use syntax::parse::Parser;
-use syntax::program::{EmitInput, File, strip_go_prefix};
+use syntax::program::{EmitInput, File};
 
 use crate::_harness::pipeline::TestPipeline;
 use std::io;

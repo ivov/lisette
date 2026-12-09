@@ -1,7 +1,8 @@
 use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use syntax::ast::{ConstructorPatternResolution, Expression, Pattern};
-use syntax::program::{CallOperation, CalleeName, resolved_callee};
+use syntax::program::CallOperation;
+use syntax::resolution::{CalleeName, resolved_callee};
 use syntax::types::contains_unknown;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState<'_>) {

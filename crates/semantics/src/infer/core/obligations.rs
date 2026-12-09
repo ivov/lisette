@@ -1,9 +1,12 @@
 use syntax::ast::{Expression, ExpressionId, Span};
 use syntax::program::{
-    CallOperation, CalleeName, CheckedCallee, ConformanceWitness, Definition, DefinitionBody,
-    DotAccessResolution, FieldKey, FieldSelection, InterfaceRequirement, MethodName,
-    NativeOperation, ReceiverCoercion, ValueUseKey, constructor_fields, resolved_callee,
-    resolved_instantiation, supplying_requirement,
+    CallOperation, CheckedCallee, ConformanceWitness, Definition, DefinitionBody, FieldKey,
+    FieldSelection, InterfaceRequirement, NativeOperation, ValueUseKey, constructor_fields,
+    supplying_requirement,
+};
+use syntax::resolution::{
+    CalleeName, DotAccessResolution, MethodName, ReceiverCoercion, resolved_callee,
+    resolved_instantiation,
 };
 use syntax::types::{SubstitutionMap, Symbol, Type, TypeKind, build_substitution_map};
 

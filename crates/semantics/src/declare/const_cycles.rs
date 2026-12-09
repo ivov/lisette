@@ -3,8 +3,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use ecow::EcoString;
 use syntax::ast::{Expression, IdentifierResolution, Span};
+use syntax::cycle_walk::{CycleWalk, Visit};
 use syntax::types::{ErrorReported, Symbol, Type, TypeKind};
-use syntax::walk::{Visit, Walk};
 
 use crate::model::store::Store;
 use crate::task::TaskState;
@@ -66,7 +66,7 @@ pub(crate) fn check_const_cycles(
         );
     }
 
-    let mut walk = Walk::default();
+    let mut walk = CycleWalk::default();
     let mut reported: FxHashSet<&EcoString> = FxHashSet::default();
     let mut cyclic: Vec<(&EcoString, ErrorReported)> = Vec::new();
     for entry in &consts {
@@ -93,7 +93,7 @@ pub(crate) fn check_const_cycles(
 fn walk_constant<'a>(
     node: &'a EcoString,
     nodes: &FxHashMap<&'a EcoString, ConstNode<'a>>,
-    walk: &mut Walk<&'a EcoString>,
+    walk: &mut CycleWalk<&'a EcoString>,
     reported: &mut FxHashSet<&'a EcoString>,
     cyclic: &mut Vec<(&'a EcoString, ErrorReported)>,
     sink: &diagnostics::LocalSink,

@@ -1,6 +1,6 @@
 use ecow::EcoString;
 
-use crate::program::{CalleeName, DotAccessResolution};
+use crate::resolution::{CalleeName, DotAccessResolution};
 use crate::types;
 use crate::types::{Symbol, Type};
 use fmt::Formatter;
@@ -15,6 +15,12 @@ use std::ops::Index;
 use std::ptr;
 use std::slice::Iter;
 use std::slice::IterMut;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ChildPosition {
+    Statement,
+    Value,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeadCodeCause {
@@ -43,14 +49,14 @@ impl Binding {
 
 impl fmt::Debug for Binding {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let mut s = f.debug_struct("Binding");
-        s.field("pattern", &self.pattern);
-        s.field("annotation", &self.annotation);
-        s.field("ty", &self.ty);
+        let mut debug = f.debug_struct("Binding");
+        debug.field("pattern", &self.pattern);
+        debug.field("annotation", &self.annotation);
+        debug.field("ty", &self.ty);
         if self.mut_span.is_some() {
-            s.field("mut_span", &self.mut_span);
+            debug.field("mut_span", &self.mut_span);
         }
-        s.finish()
+        debug.finish()
     }
 }
 
@@ -117,7 +123,6 @@ pub enum LetMode {
         block: Box<Expression>,
         else_span: Span,
     },
-    /// Parser recovery for the invalid combination `let assert ... else ...`.
     InvalidAssertElse {
         block: Box<Expression>,
         else_span: Span,
@@ -136,7 +141,7 @@ impl LetMode {
         }
     }
 
-    pub fn else_block_mut(&mut self) -> Option<&mut Expression> {
+    pub(crate) fn else_block_mut(&mut self) -> Option<&mut Expression> {
         match self {
             Self::Else { block, .. } | Self::InvalidAssertElse { block, .. } => Some(block),
             Self::Plain | Self::Assert => None,
@@ -173,7 +178,7 @@ impl FunctionBody {
         }
     }
 
-    pub fn definition_mut(&mut self) -> Option<&mut Expression> {
+    pub(crate) fn definition_mut(&mut self) -> Option<&mut Expression> {
         match self {
             Self::Declaration => None,
             Self::Definition(body) => Some(body),
@@ -211,7 +216,7 @@ impl IfLetAlternative {
         }
     }
 
-    pub fn expression_mut(&mut self) -> Option<&mut Expression> {
+    pub(crate) fn expression_mut(&mut self) -> Option<&mut Expression> {
         match self {
             Self::Absent => None,
             Self::Present { expression, .. } => Some(expression),
@@ -234,7 +239,7 @@ impl ConstInitializer {
         }
     }
 
-    pub fn value_mut(&mut self) -> Option<&mut Expression> {
+    pub(crate) fn value_mut(&mut self) -> Option<&mut Expression> {
         match self {
             Self::Declaration => None,
             Self::Value(value) => Some(value),
@@ -308,13 +313,13 @@ pub enum PatternSite {
 
 impl fmt::Debug for MatchArm {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let mut s = f.debug_struct("MatchArm");
-        s.field("pattern", &self.pattern);
+        let mut debug = f.debug_struct("MatchArm");
+        debug.field("pattern", &self.pattern);
         if self.guard.is_some() {
-            s.field("guard", &self.guard);
+            debug.field("guard", &self.guard);
         }
-        s.field("expression", &self.expression);
-        s.finish()
+        debug.field("expression", &self.expression);
+        debug.finish()
     }
 }
 
@@ -339,6 +344,80 @@ pub enum SelectArm {
     },
 }
 
+impl SelectArm {
+    fn introduced_patterns<'a>(&'a self, mut f: impl FnMut(&'a Pattern, PatternSite)) {
+        match self {
+            SelectArm::Receive { binding, .. } => f(binding, PatternSite::Binding),
+            SelectArm::MatchReceive { arms, .. } => arms
+                .iter()
+                .for_each(|arm| f(&arm.pattern, arm.pattern_site())),
+            SelectArm::Send { .. } | SelectArm::WildCard { .. } => {}
+        }
+    }
+
+    fn for_each_child<'a>(&'a self, mut f: impl FnMut(&'a Expression)) {
+        match self {
+            SelectArm::Receive {
+                receive_expression,
+                body,
+                ..
+            } => {
+                f(receive_expression);
+                f(body);
+            }
+            SelectArm::Send {
+                send_expression,
+                body,
+            } => {
+                f(send_expression);
+                f(body);
+            }
+            SelectArm::MatchReceive {
+                receive_expression,
+                arms: match_arms,
+            } => {
+                f(receive_expression);
+                for match_arm in match_arms {
+                    match_arm.guard.as_deref().into_iter().for_each(&mut f);
+                    f(&match_arm.expression);
+                }
+            }
+            SelectArm::WildCard { body, .. } => f(body),
+        }
+    }
+
+    fn for_each_child_mut<'a>(&'a mut self, mut f: impl FnMut(&'a mut Expression)) {
+        match self {
+            SelectArm::Receive {
+                receive_expression,
+                body,
+                ..
+            } => {
+                f(receive_expression);
+                f(body);
+            }
+            SelectArm::Send {
+                send_expression,
+                body,
+            } => {
+                f(send_expression);
+                f(body);
+            }
+            SelectArm::MatchReceive {
+                receive_expression,
+                arms: match_arms,
+            } => {
+                f(receive_expression);
+                for match_arm in match_arms {
+                    match_arm.guard.as_deref_mut().into_iter().for_each(&mut f);
+                    f(&mut match_arm.expression);
+                }
+            }
+            SelectArm::WildCard { body, .. } => f(body),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum RestPattern {
     Absent,
@@ -346,7 +425,6 @@ pub enum RestPattern {
     Bind {
         name: EcoString,
         span: Span,
-        /// Set by the checker. See `Pattern::Identifier::binding`.
         binding: Option<BindingId>,
     },
 }
@@ -357,6 +435,10 @@ impl RestPattern {
             Self::Bind { binding, .. } => *binding,
             Self::Absent | Self::Discard(_) => None,
         }
+    }
+
+    pub fn is_present(&self) -> bool {
+        !matches!(self, RestPattern::Absent)
     }
 }
 
@@ -428,12 +510,6 @@ pub enum SequencePatternResolution {
     Array { element_type: Type, length: u64 },
 }
 
-impl RestPattern {
-    pub fn is_present(&self) -> bool {
-        !matches!(self, RestPattern::Absent)
-    }
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pattern {
     Literal {
@@ -471,7 +547,6 @@ pub enum Pattern {
     Identifier {
         identifier: EcoString,
         span: Span,
-        /// The binding this pattern introduces, filled in by the checker.
         binding: Option<BindingId>,
     },
     Slice {
@@ -489,12 +564,10 @@ pub enum Pattern {
         name: EcoString,
         name_span: Span,
         span: Span,
-        /// Set by the checker. See `Pattern::Identifier::binding`.
         binding: Option<BindingId>,
     },
 }
 
-/// Binding names introduced by a pattern, paired with their spans, in source order.
 pub fn collect_pattern_bindings(pattern: &Pattern) -> Vec<(String, Span)> {
     match pattern {
         Pattern::Identifier {
@@ -571,7 +644,6 @@ pub struct OrChoice {
     pub alternative_span: Span,
 }
 
-/// One pattern per combination of alternatives of the or-patterns that `split` accepts.
 pub fn expand_or_patterns<'a>(
     pattern: &'a Pattern,
     split: &impl Fn(&Pattern) -> bool,
@@ -584,6 +656,7 @@ pub fn expand_or_patterns<'a>(
                     or_span: *span,
                     alternative_span: alternative.get_span(),
                 };
+
                 expand_or_patterns(alternative, split)
                     .into_iter()
                     .map(move |mut expansion| {
@@ -729,30 +802,30 @@ fn expand_children<'a>(
 impl Pattern {
     pub fn get_span(&self) -> Span {
         match self {
-            Pattern::Identifier { span, .. } => *span,
-            Pattern::Literal { span, .. } => *span,
-            Pattern::EnumVariant { span, .. } => *span,
-            Pattern::Struct { span, .. } => *span,
-            Pattern::WildCard { span } => *span,
-            Pattern::Unit { span, .. } => *span,
-            Pattern::Tuple { span, .. } => *span,
-            Pattern::Slice { span, .. } => *span,
-            Pattern::Or { span, .. } => *span,
-            Pattern::AsBinding { span, .. } => *span,
+            Pattern::Identifier { span, .. }
+            | Pattern::Literal { span, .. }
+            | Pattern::EnumVariant { span, .. }
+            | Pattern::Struct { span, .. }
+            | Pattern::WildCard { span }
+            | Pattern::Unit { span, .. }
+            | Pattern::Tuple { span, .. }
+            | Pattern::Slice { span, .. }
+            | Pattern::Or { span, .. }
+            | Pattern::AsBinding { span, .. } => *span,
         }
     }
 
     pub fn get_type(&self) -> Option<Type> {
         match self {
-            Pattern::Identifier { .. } => None,
-            Pattern::Literal { ty, .. } => Some(ty.clone()),
-            Pattern::EnumVariant { ty, .. } => Some(ty.clone()),
-            Pattern::Struct { ty, .. } => Some(ty.clone()),
-            Pattern::WildCard { .. } => None,
-            Pattern::Unit { ty, .. } => Some(ty.clone()),
-            Pattern::Tuple { .. } => None,
-            Pattern::Slice { .. } => None,
-            Pattern::Or { .. } => None,
+            Pattern::Identifier { .. }
+            | Pattern::WildCard { .. }
+            | Pattern::Tuple { .. }
+            | Pattern::Slice { .. }
+            | Pattern::Or { .. } => None,
+            Pattern::Literal { ty, .. }
+            | Pattern::EnumVariant { ty, .. }
+            | Pattern::Struct { ty, .. }
+            | Pattern::Unit { ty, .. } => Some(ty.clone()),
             Pattern::AsBinding { pattern, .. } => pattern.get_type(),
         }
     }
@@ -785,7 +858,6 @@ pub struct StructFieldPattern {
 }
 
 impl StructFieldPattern {
-    /// Whether this field binds its own name without a separate value pattern.
     pub fn is_shorthand(&self) -> bool {
         matches!(&self.value, Pattern::Identifier { identifier, .. } if identifier == &self.name)
     }
@@ -880,13 +952,9 @@ pub struct Attribute {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum AttributeArg {
-    /// A flag option, e.g., `omitempty`, `skip`, `snake_case`
     Flag(String),
-    /// A negated flag, e.g., `!omitempty`
     NegatedFlag(String),
-    /// A quoted string, e.g., `"custom_name"` (name override)
     String(String),
-    /// A raw backtick literal, e.g., `json:"name,string"`
     Raw(String),
 }
 
@@ -897,8 +965,6 @@ pub enum StructKind {
     Tuple,
 }
 
-/// The field collection carries the struct's shape so it cannot disagree with
-/// the fields it describes.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum StructFields {
@@ -921,7 +987,6 @@ impl StructFields {
     }
 }
 
-/// The stored name of the tuple struct field accessed as `.{index}`.
 pub fn tuple_field_name(index: usize) -> EcoString {
     format!("_{index}").into()
 }
@@ -1025,14 +1090,14 @@ impl StructSpread {
         }
     }
 
-    pub fn as_expression(&self) -> Option<&Expression> {
+    pub(crate) fn as_expression(&self) -> Option<&Expression> {
         match self {
             Self::From(e) => Some(e),
             Self::None | Self::Autofill { .. } => None,
         }
     }
 
-    pub fn as_expression_mut(&mut self) -> Option<&mut Expression> {
+    pub(crate) fn as_expression_mut(&mut self) -> Option<&mut Expression> {
         match self {
             Self::From(e) => Some(e),
             Self::None | Self::Autofill { .. } => None,
@@ -1159,13 +1224,14 @@ impl CallTypeArguments {
     pub fn annotations(
         &self,
     ) -> impl ExactSizeIterator<Item = &Annotation> + DoubleEndedIterator + Clone {
-        let len = match &self.0 {
+        let length = match &self.0 {
             CallTypeArgumentState::None => 0,
             CallTypeArgumentState::Unresolved(annotations)
             | CallTypeArgumentState::CheckedWithoutTypes(annotations) => annotations.len(),
             CallTypeArgumentState::Resolved(arguments) => arguments.len(),
         };
-        (0..len).map(move |index| match &self.0 {
+
+        (0..length).map(move |index| match &self.0 {
             CallTypeArgumentState::None => unreachable!(),
             CallTypeArgumentState::Unresolved(annotations)
             | CallTypeArgumentState::CheckedWithoutTypes(annotations) => &annotations[index],
@@ -1179,6 +1245,7 @@ impl CallTypeArguments {
             CallTypeArgumentState::Unresolved(_) => return None,
             CallTypeArgumentState::Resolved(arguments) => arguments,
         };
+
         Some(ResolvedCallTypeArguments { arguments })
     }
 
@@ -1228,8 +1295,6 @@ pub enum Annotation {
     Opaque {
         span: Span,
     },
-    /// An integer literal in type-argument position, e.g. the `3` in
-    /// `Array<int, 3>`. Valid only as an `Array` size, rejected elsewhere.
     Constant {
         value: u64,
         text: Option<String>,
@@ -1247,12 +1312,12 @@ impl fmt::Debug for Annotation {
                 mut_span: _,
                 span,
             } => {
-                let mut s = f.debug_struct("Constructor");
-                s.field("name", name).field("params", params);
+                let mut debug = f.debug_struct("Constructor");
+                debug.field("name", name).field("params", params);
                 if *writable {
-                    s.field("writable", writable);
+                    debug.field("writable", writable);
                 }
-                s.field("span", span).finish()
+                debug.field("span", span).finish()
             }
             Self::Function {
                 params,
@@ -1294,11 +1359,11 @@ impl Annotation {
 
     pub fn get_span(&self) -> Span {
         match self {
-            Self::Constructor { span, .. } => *span,
-            Self::Function { span, .. } => *span,
-            Self::Tuple { span, .. } => *span,
-            Self::Opaque { span } => *span,
-            Self::Constant { span, .. } => *span,
+            Self::Constructor { span, .. }
+            | Self::Function { span, .. }
+            | Self::Tuple { span, .. }
+            | Self::Opaque { span }
+            | Self::Constant { span, .. } => *span,
             Self::Unknown => Span::dummy(),
         }
     }
@@ -1366,6 +1431,7 @@ impl Generic {
         } else {
             GenericBounds::Unresolved(bounds)
         };
+
         Self {
             name: name.into(),
             bounds,
@@ -1373,11 +1439,6 @@ impl Generic {
         }
     }
 
-    /// Constructs a generic whose bound annotations have already been resolved.
-    ///
-    /// This is primarily used when restoring semantic data from a cache: the
-    /// annotation remains available for diagnostics and emission, while the
-    /// resolved type remains the canonical semantic meaning of the bound.
     pub fn resolved(
         name: impl Into<EcoString>,
         bounds: impl IntoIterator<Item = (Annotation, Type)>,
@@ -1400,10 +1461,12 @@ impl Generic {
             GenericBounds::Unresolved(bounds) => Some(bounds.as_slice()),
             GenericBounds::Resolved(_) => None,
         };
+
         let resolved = match &self.bounds {
             GenericBounds::Unresolved(_) => None,
             GenericBounds::Resolved(bounds) => Some(bounds.as_slice()),
         };
+
         unresolved.into_iter().flatten().chain(
             resolved
                 .into_iter()
@@ -1427,6 +1490,7 @@ impl Generic {
         let GenericBounds::Resolved(bounds) = &self.bounds else {
             return None;
         };
+
         Some(bounds.iter().map(|bound| &bound.ty))
     }
 
@@ -1457,6 +1521,7 @@ impl Generic {
                 return;
             }
         };
+
         self.bounds = GenericBounds::Resolved(resolved);
     }
 }
@@ -1505,6 +1570,7 @@ impl Span {
             self.file_id, other.file_id,
             "cannot merge spans from different files"
         );
+
         let start = self.byte_offset.min(other.byte_offset);
         let end = self.end().max(other.end());
         Span::new(self.file_id, start, end - start)
@@ -1549,6 +1615,7 @@ impl Span {
             } else {
                 remaining.trim_start()
             };
+
             offset += remaining.len() - trimmed.len();
             remaining = trimmed.strip_prefix(segment)?;
             if remaining.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
@@ -1561,7 +1628,6 @@ impl Span {
     }
 }
 
-/// Names one expression occurrence of a program.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ExpressionId {
     file_id: u32,
@@ -1573,12 +1639,10 @@ impl ExpressionId {
         self.file_id
     }
 
-    /// The occurrence that the parser numbered `index` in its file.
     pub fn parsed(file_id: u32, index: u32) -> Self {
         Self { file_id, index }
     }
 
-    /// The occurrence that the checker built as its `index`th node of a file.
     pub fn generated(file_id: u32, index: u32) -> Self {
         Self {
             file_id,
@@ -1949,7 +2013,6 @@ impl Expression {
         }
     }
 
-    /// The occurrence that this node is, which names its checked records.
     pub fn id(&self) -> ExpressionId {
         match self {
             Self::Literal { id, .. }
@@ -2116,8 +2179,9 @@ impl Expression {
             | Self::Interface { .. }
             | Self::While { .. }
             | Self::WhileLet { .. }
-            | Self::For { .. } => None,
-            Self::Break { .. } | Self::Continue { .. } => None,
+            | Self::For { .. }
+            | Self::Break { .. }
+            | Self::Continue { .. } => None,
         }
     }
 
@@ -2223,15 +2287,9 @@ impl Expression {
         match self {
             Expression::Break { .. } => true,
 
-            Expression::Loop { .. }
-            | Expression::While { .. }
-            | Expression::WhileLet { .. }
-            | Expression::For { .. } => false,
-
-            Expression::Block { items, .. } => items.iter().any(Self::contains_break),
-
-            Expression::TryBlock { items, .. } => items.iter().any(Self::contains_break),
-            Expression::RecoverBlock { items, .. } => items.iter().any(Self::contains_break),
+            Expression::Block { items, .. }
+            | Expression::TryBlock { items, .. }
+            | Expression::RecoverBlock { items, .. } => items.iter().any(Self::contains_break),
 
             Expression::If {
                 condition,
@@ -2259,13 +2317,13 @@ impl Expression {
                 subject.contains_break() || arms.iter().any(|arm| arm.expression.contains_break())
             }
 
-            Expression::Paren { expression, .. } => expression.contains_break(),
+            Expression::Paren { expression, .. }
+            | Expression::Unary { expression, .. }
+            | Expression::Cast { expression, .. } => expression.contains_break(),
 
             Expression::Binary { left, right, .. } => {
                 left.contains_break() || right.contains_break()
             }
-
-            Expression::Unary { expression, .. } => expression.contains_break(),
 
             Expression::Call {
                 expression,
@@ -2278,18 +2336,14 @@ impl Expression {
                     || spread.as_deref().is_some_and(Self::contains_break)
             }
 
-            Expression::Function { .. } | Expression::Lambda { .. } => false,
-
             Expression::Select { arms, .. } => arms.iter().any(|arm| match arm {
-                SelectArm::Receive { body, .. } => body.contains_break(),
-                SelectArm::Send { body, .. } => body.contains_break(),
+                SelectArm::Receive { body, .. }
+                | SelectArm::Send { body, .. }
+                | SelectArm::WildCard { body, .. } => body.contains_break(),
                 SelectArm::MatchReceive { arms, .. } => {
                     arms.iter().any(|a| a.expression.contains_break())
                 }
-                SelectArm::WildCard { body, .. } => body.contains_break(),
             }),
-
-            Expression::Cast { expression, .. } => expression.contains_break(),
 
             Expression::Let { value, mode, .. } => {
                 value.contains_break() || mode.else_block().is_some_and(Self::contains_break)
@@ -2347,23 +2401,9 @@ impl Expression {
                 }
             }
 
-            Expression::Block { items, .. } => {
-                for item in items {
-                    if let Some(cause) = item.diverges() {
-                        return Some(cause);
-                    }
-                }
-                None
-            }
-
-            Expression::TryBlock { items, .. } | Expression::RecoverBlock { items, .. } => {
-                for item in items {
-                    if let Some(cause) = item.diverges() {
-                        return Some(cause);
-                    }
-                }
-                None
-            }
+            Expression::Block { items, .. }
+            | Expression::TryBlock { items, .. }
+            | Expression::RecoverBlock { items, .. } => items.iter().find_map(Expression::diverges),
 
             Expression::Paren { expression, .. } | Expression::Cast { expression, .. } => {
                 expression.diverges()
@@ -2397,10 +2437,6 @@ impl Expression {
         }
     }
 
-    /// Returns references to all direct child expressions.
-    ///
-    /// This is the single source of truth for expression tree recursion. Use this
-    /// instead of writing per-variant match arms when you need to walk an expression tree.
     pub fn children(&self) -> Vec<&Expression> {
         let mut children = Vec::new();
         self.for_each_child(|child| children.push(child));
@@ -2411,13 +2447,13 @@ impl Expression {
         match self {
             Expression::Literal { literal, .. } => match literal {
                 Literal::Slice(elements) => elements.iter().for_each(f),
-                Literal::FormatString(parts) => {
-                    for part in parts {
-                        if let FormatStringPart::Expression(e) = part {
-                            f(e);
-                        }
-                    }
-                }
+                Literal::FormatString(parts) => parts
+                    .iter()
+                    .filter_map(|part| match part {
+                        FormatStringPart::Expression(expression) => Some(&**expression),
+                        FormatStringPart::Text(_) => None,
+                    })
+                    .for_each(f),
                 _ => {}
             },
             Expression::Function { body, .. } => body.definition().into_iter().for_each(f),
@@ -2429,7 +2465,6 @@ impl Expression {
                     f(else_block);
                 }
             }
-            Expression::Identifier { .. } => {}
             Expression::Call {
                 expression,
                 args,
@@ -2442,39 +2477,10 @@ impl Expression {
                     f(spread);
                 }
             }
-            Expression::If {
-                condition,
-                consequence,
-                alternative,
-                ..
-            } => {
-                f(condition);
-                f(consequence);
-                if let Some(alternative) = alternative {
-                    f(alternative);
-                }
-            }
-            Expression::IfLet {
-                scrutinee,
-                consequence,
-                alternative,
-                ..
-            } => {
-                f(scrutinee);
-                f(consequence);
-                if let Some(alternative) = alternative.expression() {
-                    f(alternative);
-                }
-            }
-            Expression::Match { subject, arms, .. } => {
-                f(subject);
-                for arm in arms {
-                    if let Some(guard) = &arm.guard {
-                        f(guard);
-                    }
-                    f(&arm.expression);
-                }
-            }
+            Expression::If { .. }
+            | Expression::IfLet { .. }
+            | Expression::Match { .. }
+            | Expression::Select { .. } => self.for_each_branch_child(f),
             Expression::Tuple { elements, .. } => elements.iter().for_each(f),
             Expression::StructCall {
                 field_assignments,
@@ -2511,6 +2517,76 @@ impl Expression {
                 f(right);
             }
             Expression::Const { expression, .. } => expression.value().into_iter().for_each(f),
+            Expression::Loop { .. }
+            | Expression::While { .. }
+            | Expression::WhileLet { .. }
+            | Expression::For { .. }
+            | Expression::Break { .. }
+            | Expression::Range { .. } => self.for_each_loop_child(f),
+            Expression::IndexedAccess {
+                expression, index, ..
+            } => {
+                f(expression);
+                f(index);
+            }
+            Expression::Interface {
+                method_signatures, ..
+            } => method_signatures.iter().for_each(f),
+            Expression::Identifier { .. }
+            | Expression::Unit { .. }
+            | Expression::Continue { .. }
+            | Expression::Enum { .. }
+            | Expression::Struct { .. }
+            | Expression::TypeAlias { .. }
+            | Expression::VariableDeclaration { .. }
+            | Expression::PackageImport { .. } => {}
+        }
+    }
+
+    fn for_each_branch_child<'a>(&'a self, mut f: impl FnMut(&'a Expression)) {
+        match self {
+            Expression::If {
+                condition,
+                consequence,
+                alternative,
+                ..
+            } => {
+                f(condition);
+                f(consequence);
+                if let Some(alternative) = alternative {
+                    f(alternative);
+                }
+            }
+            Expression::IfLet {
+                scrutinee,
+                consequence,
+                alternative,
+                ..
+            } => {
+                f(scrutinee);
+                f(consequence);
+                if let Some(alternative) = alternative.expression() {
+                    f(alternative);
+                }
+            }
+            Expression::Match { subject, arms, .. } => {
+                f(subject);
+                for arm in arms {
+                    arm.guard.as_deref().into_iter().for_each(&mut f);
+                    f(&arm.expression);
+                }
+            }
+            Expression::Select { arms, .. } => {
+                for arm in arms {
+                    arm.for_each_child(&mut f);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn for_each_loop_child<'a>(&'a self, mut f: impl FnMut(&'a Expression)) {
+        match self {
             Expression::Loop { body, .. } => f(body),
             Expression::While {
                 condition, body, ..
@@ -2528,49 +2604,9 @@ impl Expression {
                 f(iterable);
                 f(body);
             }
-            Expression::Break { value, .. } => {
-                if let Some(value) = value {
-                    f(value);
-                }
-            }
-            Expression::IndexedAccess {
-                expression, index, ..
-            } => {
-                f(expression);
-                f(index);
-            }
-            Expression::Select { arms, .. } => {
-                for arm in arms {
-                    match arm {
-                        SelectArm::Receive {
-                            receive_expression,
-                            body,
-                            ..
-                        } => {
-                            f(receive_expression);
-                            f(body);
-                        }
-                        SelectArm::Send {
-                            send_expression,
-                            body,
-                        } => {
-                            f(send_expression);
-                            f(body);
-                        }
-                        SelectArm::MatchReceive {
-                            receive_expression,
-                            arms: match_arms,
-                        } => {
-                            f(receive_expression);
-                            for match_arm in match_arms {
-                                match_arm.guard.as_deref().into_iter().for_each(&mut f);
-                                f(&match_arm.expression);
-                            }
-                        }
-                        SelectArm::WildCard { body, .. } => f(body),
-                    }
-                }
-            }
+            Expression::Break {
+                value: Some(value), ..
+            } => f(value),
             Expression::Range { start, end, .. } => {
                 if let Some(start) = start {
                     f(start);
@@ -2579,16 +2615,7 @@ impl Expression {
                     f(end);
                 }
             }
-            Expression::Interface {
-                method_signatures, ..
-            } => method_signatures.iter().for_each(f),
-            Expression::Unit { .. }
-            | Expression::Continue { .. }
-            | Expression::Enum { .. }
-            | Expression::Struct { .. }
-            | Expression::TypeAlias { .. }
-            | Expression::VariableDeclaration { .. }
-            | Expression::PackageImport { .. } => {}
+            _ => {}
         }
     }
 
@@ -2612,13 +2639,7 @@ impl Expression {
             }
             Expression::Select { arms, .. } => {
                 for select_arm in arms {
-                    match select_arm {
-                        SelectArm::Receive { binding, .. } => f(binding, PatternSite::Binding),
-                        SelectArm::MatchReceive { arms, .. } => arms
-                            .iter()
-                            .for_each(|arm| f(&arm.pattern, arm.pattern_site())),
-                        SelectArm::Send { .. } | SelectArm::WildCard { .. } => {}
-                    }
+                    select_arm.introduced_patterns(&mut f);
                 }
             }
             _ => {}
@@ -2629,13 +2650,13 @@ impl Expression {
         match self {
             Expression::Literal { literal, .. } => match literal {
                 Literal::Slice(elements) => elements.iter_mut().for_each(f),
-                Literal::FormatString(parts) => {
-                    for part in parts {
-                        if let FormatStringPart::Expression(e) = part {
-                            f(e);
-                        }
-                    }
-                }
+                Literal::FormatString(parts) => parts
+                    .iter_mut()
+                    .filter_map(|part| match part {
+                        FormatStringPart::Expression(expression) => Some(&mut **expression),
+                        FormatStringPart::Text(_) => None,
+                    })
+                    .for_each(f),
                 _ => {}
             },
             Expression::Function { body, .. } => body.definition_mut().into_iter().for_each(f),
@@ -2647,7 +2668,6 @@ impl Expression {
                     f(else_block);
                 }
             }
-            Expression::Identifier { .. } => {}
             Expression::Call {
                 expression,
                 args,
@@ -2660,39 +2680,10 @@ impl Expression {
                     f(spread);
                 }
             }
-            Expression::If {
-                condition,
-                consequence,
-                alternative,
-                ..
-            } => {
-                f(condition);
-                f(consequence);
-                if let Some(alternative) = alternative {
-                    f(alternative);
-                }
-            }
-            Expression::IfLet {
-                scrutinee,
-                consequence,
-                alternative,
-                ..
-            } => {
-                f(scrutinee);
-                f(consequence);
-                if let Some(alternative) = alternative.expression_mut() {
-                    f(alternative);
-                }
-            }
-            Expression::Match { subject, arms, .. } => {
-                f(subject);
-                for arm in arms {
-                    if let Some(guard) = &mut arm.guard {
-                        f(guard);
-                    }
-                    f(&mut arm.expression);
-                }
-            }
+            Expression::If { .. }
+            | Expression::IfLet { .. }
+            | Expression::Match { .. }
+            | Expression::Select { .. } => self.for_each_branch_child_mut(f),
             Expression::Tuple { elements, .. } => elements.iter_mut().for_each(f),
             Expression::StructCall {
                 field_assignments,
@@ -2729,6 +2720,76 @@ impl Expression {
                 f(right);
             }
             Expression::Const { expression, .. } => expression.value_mut().into_iter().for_each(f),
+            Expression::Loop { .. }
+            | Expression::While { .. }
+            | Expression::WhileLet { .. }
+            | Expression::For { .. }
+            | Expression::Break { .. }
+            | Expression::Range { .. } => self.for_each_loop_child_mut(f),
+            Expression::IndexedAccess {
+                expression, index, ..
+            } => {
+                f(expression);
+                f(index);
+            }
+            Expression::Interface {
+                method_signatures, ..
+            } => method_signatures.iter_mut().for_each(f),
+            Expression::Identifier { .. }
+            | Expression::Unit { .. }
+            | Expression::Continue { .. }
+            | Expression::Enum { .. }
+            | Expression::Struct { .. }
+            | Expression::TypeAlias { .. }
+            | Expression::VariableDeclaration { .. }
+            | Expression::PackageImport { .. } => {}
+        }
+    }
+
+    fn for_each_branch_child_mut<'a>(&'a mut self, mut f: impl FnMut(&'a mut Expression)) {
+        match self {
+            Expression::If {
+                condition,
+                consequence,
+                alternative,
+                ..
+            } => {
+                f(condition);
+                f(consequence);
+                if let Some(alternative) = alternative {
+                    f(alternative);
+                }
+            }
+            Expression::IfLet {
+                scrutinee,
+                consequence,
+                alternative,
+                ..
+            } => {
+                f(scrutinee);
+                f(consequence);
+                if let Some(alternative) = alternative.expression_mut() {
+                    f(alternative);
+                }
+            }
+            Expression::Match { subject, arms, .. } => {
+                f(subject);
+                for arm in arms {
+                    arm.guard.as_deref_mut().into_iter().for_each(&mut f);
+                    f(&mut arm.expression);
+                }
+            }
+            Expression::Select { arms, .. } => {
+                for arm in arms {
+                    arm.for_each_child_mut(&mut f);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn for_each_loop_child_mut<'a>(&'a mut self, mut f: impl FnMut(&'a mut Expression)) {
+        match self {
             Expression::Loop { body, .. } => f(body),
             Expression::While {
                 condition, body, ..
@@ -2746,49 +2807,9 @@ impl Expression {
                 f(iterable);
                 f(body);
             }
-            Expression::Break { value, .. } => {
-                if let Some(value) = value {
-                    f(value);
-                }
-            }
-            Expression::IndexedAccess {
-                expression, index, ..
-            } => {
-                f(expression);
-                f(index);
-            }
-            Expression::Select { arms, .. } => {
-                for arm in arms {
-                    match arm {
-                        SelectArm::Receive {
-                            receive_expression,
-                            body,
-                            ..
-                        } => {
-                            f(receive_expression);
-                            f(body);
-                        }
-                        SelectArm::Send {
-                            send_expression,
-                            body,
-                        } => {
-                            f(send_expression);
-                            f(body);
-                        }
-                        SelectArm::MatchReceive {
-                            receive_expression,
-                            arms: match_arms,
-                        } => {
-                            f(receive_expression);
-                            for match_arm in match_arms {
-                                match_arm.guard.as_deref_mut().into_iter().for_each(&mut f);
-                                f(&mut match_arm.expression);
-                            }
-                        }
-                        SelectArm::WildCard { body, .. } => f(body),
-                    }
-                }
-            }
+            Expression::Break {
+                value: Some(value), ..
+            } => f(value),
             Expression::Range { start, end, .. } => {
                 if let Some(start) = start {
                     f(start);
@@ -2797,16 +2818,7 @@ impl Expression {
                     f(end);
                 }
             }
-            Expression::Interface {
-                method_signatures, ..
-            } => method_signatures.iter_mut().for_each(f),
-            Expression::Unit { .. }
-            | Expression::Continue { .. }
-            | Expression::Enum { .. }
-            | Expression::Struct { .. }
-            | Expression::TypeAlias { .. }
-            | Expression::VariableDeclaration { .. }
-            | Expression::PackageImport { .. } => {}
+            _ => {}
         }
     }
 
@@ -2825,50 +2837,62 @@ impl Expression {
                 .map(|child| slots.iter().any(|slot| ptr::eq(*slot, child)))
                 .collect()
         };
-        let is_statement_list = self.is_block();
+
+        let position = self.child_position();
         let mut index = 0;
         self.for_each_child_mut(|child| {
             let keeps_block = keeps_block.get(index).copied().unwrap_or(false);
             index += 1;
-            child.peel_wrappers((!keeps_block).then_some(is_statement_list));
+            child.peel_wrappers((!keeps_block).then_some(position));
             child.strip_child_wrappers();
         });
     }
 
     pub fn contains_wrapper(&self) -> bool {
         let slots = self.block_slots();
-        let is_statement_list = self.is_block();
+        let position = self.child_position();
         self.reads_reference_once()
             || self.children().into_iter().any(|child| {
                 let keeps_block = slots.iter().any(|slot| ptr::eq(*slot, child));
-                (!keeps_block && child.removable_block(is_statement_list))
-                    || child.contains_wrapper()
+                (!keeps_block && child.removable_block(position)) || child.contains_wrapper()
             })
     }
 
-    fn removable_block(&self, is_statement: bool) -> bool {
+    fn child_position(&self) -> ChildPosition {
+        if self.is_block() {
+            ChildPosition::Statement
+        } else {
+            ChildPosition::Value
+        }
+    }
+
+    fn removable_block(&self, position: ChildPosition) -> bool {
         match self {
             Expression::Block { items, .. } => match items.as_slice() {
-                [item] => item.is_plain_block_item() && (is_statement || item.is_value_form()),
+                [item] => {
+                    item.is_plain_block_item()
+                        && (position == ChildPosition::Statement || item.is_value_form())
+                }
                 _ => false,
             },
             _ => false,
         }
     }
 
-    fn peel_wrappers(&mut self, blocks: Option<bool>) {
+    fn peel_wrappers(&mut self, blocks: Option<ChildPosition>) {
         loop {
-            let removes_block =
-                blocks.is_some_and(|is_statement| self.removable_block(is_statement));
+            let removes_block = blocks.is_some_and(|position| self.removable_block(position));
             let inner = match self {
                 Expression::Block { items, .. } if removes_block => &mut items[0],
                 _ => return,
             };
+
             let placeholder = Expression::Unit {
                 ty: Type::unit(),
                 span: inner.get_span(),
                 id: inner.id(),
             };
+
             *self = mem::replace(inner, placeholder);
         }
     }
@@ -2940,7 +2964,7 @@ impl Expression {
         }
     }
 
-    pub fn reads_reference_once(&self) -> bool {
+    pub(crate) fn reads_reference_once(&self) -> bool {
         match self {
             Expression::Reference { expression, ty, .. } => *ty == expression.get_type(),
             Expression::Unary {
@@ -2988,7 +3012,7 @@ impl Expression {
     pub fn unwrap_value_wrappers(&self) -> &Expression {
         match self {
             Expression::Paren { expression, .. } => expression.unwrap_value_wrappers(),
-            Expression::Block { items, .. } if self.removable_block(false) => {
+            Expression::Block { items, .. } if self.removable_block(ChildPosition::Value) => {
                 items[0].unwrap_value_wrappers()
             }
             other => other,
@@ -3005,6 +3029,7 @@ impl Expression {
         else {
             return false;
         };
+
         let callee_start = callee.get_span().byte_offset;
         args.iter()
             .chain(spread.as_deref())
@@ -3028,7 +3053,6 @@ impl Expression {
         }
     }
 
-    /// Inner expression of an explicit `x.*` deref, or `None` for anything else.
     #[inline]
     pub fn deref_inner(&self) -> Option<&Expression> {
         match self.unwrap_parens() {
@@ -3100,11 +3124,11 @@ impl Expression {
     pub fn get_var_name(&self) -> Option<String> {
         match self {
             Expression::Identifier { value, .. } => Some(value.to_string()),
-            Expression::DotAccess { expression, .. } => expression.get_var_name(),
+            Expression::DotAccess { expression, .. }
+            | Expression::IndexedAccess { expression, .. }
+            | Expression::Paren { expression, .. }
+            | Expression::Reference { expression, .. } => expression.get_var_name(),
             Expression::Assignment { target, .. } => target.get_var_name(),
-            Expression::IndexedAccess { expression, .. } => expression.get_var_name(),
-            Expression::Paren { expression, .. } => expression.get_var_name(),
-            Expression::Reference { expression, .. } => expression.get_var_name(),
             Expression::Unary {
                 operator,
                 expression,
@@ -3126,9 +3150,9 @@ impl Expression {
                 fields, visibility, ..
             } => {
                 if let StructFields::Tuple(fields) = fields {
-                    for field in fields {
-                        field.visibility = Visibility::Public;
-                    }
+                    fields
+                        .iter_mut()
+                        .for_each(|field| field.visibility = Visibility::Public);
                 }
                 *visibility = Visibility::Public;
             }
@@ -3142,42 +3166,21 @@ impl Expression {
         }
         self
     }
-
-    pub fn has_else(&self) -> bool {
-        match self {
-            Self::Block { items, .. } if items.is_empty() => false,
-            Self::Unit { .. } => false,
-            Self::If { alternative, .. } => alternative.as_deref().is_some_and(Self::has_else),
-            Self::IfLet { alternative, .. } => alternative.expression().is_some_and(Self::has_else),
-            _ => true,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Literal {
-    Integer {
-        value: u64,
-        text: Option<String>,
-    },
-    Float {
-        value: f64,
-        text: Option<String>,
-    },
-    /// Imaginary coefficient, e.g. `4i` stores `4.0`
+    Integer { value: u64, text: Option<String> },
+    Float { value: f64, text: Option<String> },
     Imaginary(f64),
     Boolean(bool),
-    String {
-        value: String,
-        raw: bool,
-    },
+    String { value: String, raw: bool },
     FormatString(Vec<FormatStringPart>),
     Char(String),
     Slice(Vec<Expression>),
 }
 
 impl Literal {
-    /// Render a literal for diagnostics, abbreviating collections and format strings.
     pub fn diagnostic_text(&self) -> String {
         match self {
             Literal::Integer { text, value } => text.as_ref().unwrap_or(&value.to_string()).clone(),
@@ -3232,9 +3235,6 @@ pub enum BinaryOperator {
 }
 
 impl BinaryOperator {
-    /// The compound-assignment form (`+=`, `<<=`, ...) for operators that have
-    /// one. Comparison, logical, and pipeline operators return `None`. Mirrors
-    /// the compound-assignment tokens accepted by `parse_assignment`.
     pub fn compound_assignment_symbol(&self) -> Option<&'static str> {
         match self {
             BinaryOperator::Addition => Some("+="),
@@ -3289,6 +3289,7 @@ impl Display for BinaryOperator {
             BinaryOperator::Or => "||",
             BinaryOperator::Pipeline => "|>",
         };
+
         write!(f, "{}", symbol)
     }
 }

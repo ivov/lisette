@@ -1,15 +1,17 @@
+pub use result::LexResult;
 pub use token::{Token, TokenKind};
-pub use types::LexResult;
 
-use crate::parse::ParseError;
+use crate::parse_error::ParseError;
 use std::borrow::Cow;
 use std::iter::Peekable;
 use std::ops::Range;
 use std::str::Chars;
 
+pub(crate) const MAX_SOURCE_BYTES: usize = 10 * 1024 * 1024;
+
 mod errors;
+mod result;
 mod token;
-mod types;
 
 pub(crate) fn bom_len(source: &str) -> usize {
     const BOM: char = '\u{feff}';
@@ -154,15 +156,17 @@ impl<'source> Lexer<'source> {
                 continue;
             }
 
-            if let Some(next_token) = self.find_next_non_comment_token(&tokens, i + 1) {
-                if Self::continues_expression(next_token.kind) {
-                    continue;
-                }
+            let Some(next_token) = find_next_non_comment_token(&tokens, i + 1) else {
+                continue;
+            };
 
-                let token_end = (token.byte_offset + token.byte_length) as usize;
-                if self.has_newline_between(token_end, next_token.byte_offset as usize) {
-                    result.push(self.make_synthetic_semicolon(token_end));
-                }
+            if Self::continues_expression(next_token.kind) {
+                continue;
+            }
+
+            let token_end = (token.byte_offset + token.byte_length) as usize;
+            if self.has_newline_between(token_end, next_token.byte_offset as usize) {
+                result.push(synthetic_semicolon(token_end));
             }
         }
 
@@ -229,28 +233,8 @@ impl<'source> Lexer<'source> {
         )
     }
 
-    fn find_next_non_comment_token<'a>(
-        &self,
-        tokens: &'a [Token<'source>],
-        start_index: usize,
-    ) -> Option<&'a Token<'source>> {
-        tokens
-            .iter()
-            .skip(start_index)
-            .find(|token| !token.kind.is_comment())
-    }
-
     fn has_newline_between(&self, start: usize, end: usize) -> bool {
         self.input[start..end].contains('\n')
-    }
-
-    fn make_synthetic_semicolon(&self, position: usize) -> Token<'source> {
-        Token {
-            kind: TokenKind::Semicolon,
-            text: "",
-            byte_offset: position as u32,
-            byte_length: 0,
-        }
     }
 
     fn create_token(&mut self) -> Token<'source> {
@@ -258,11 +242,11 @@ impl<'source> Lexer<'source> {
             return token;
         }
 
-        let c = self.current_char();
-        match c {
+        let character = self.current_char();
+        match character {
             '0'..='9' => self.lex_number(),
             'r' if self.peek_byte() == b'"' => self.lex_raw_string_literal(),
-            _ if c.is_alphabetic() || c == '_' => self.lex_identifier(),
+            _ if character.is_alphabetic() || character == '_' => self.lex_identifier(),
             '"' => self.lex_string_literal(),
             '`' => self.lex_backtick_literal(),
             '\'' => self.lex_char(),
@@ -300,8 +284,8 @@ impl<'source> Lexer<'source> {
     }
 
     #[inline]
-    fn peek_byte_at(&self, n: usize) -> u8 {
-        let offset = self.current_offset + n;
+    fn peek_byte_at(&self, distance: usize) -> u8 {
+        let offset = self.current_offset + distance;
         self.input.as_bytes().get(offset).copied().unwrap_or(0)
     }
 
@@ -312,17 +296,18 @@ impl<'source> Lexer<'source> {
         } else {
             self.current_offset + self.current_char().len_utf8()
         };
+
         self.input[next_offset..].chars().next().unwrap_or('\0')
     }
 
-    fn peek_char_n(&self, n: usize) -> char {
+    fn peek_char_at(&self, distance: usize) -> char {
         let mut offset = self.current_offset;
-        for _ in 0..n {
+        for _ in 0..distance {
             if offset >= self.input.len() {
                 return '\0';
             }
-            let c = self.input[offset..].chars().next().unwrap_or('\0');
-            offset += c.len_utf8();
+            let character = self.input[offset..].chars().next().unwrap_or('\0');
+            offset += character.len_utf8();
         }
         self.input[offset..].chars().next().unwrap_or('\0')
     }
@@ -402,12 +387,11 @@ impl<'source> Lexer<'source> {
         }
     }
 
-    /// Lex a symbol that requires a lookahead to disambiguate, e.g. `=` and `==`
     fn lex_lookahead_symbol(&mut self) -> Option<Token<'source>> {
         let start_offset = self.current_offset;
         let current_char = self.current_char();
         let next_char = self.peek_char();
-        let third_char = self.peek_char_n(2);
+        let third_char = self.peek_char_at(2);
 
         if let Some(kind) = TokenKind::from_three_char_symbol(current_char, next_char, third_char) {
             self.skip(3);
@@ -452,21 +436,21 @@ impl<'source> Lexer<'source> {
             let next = self.peek_byte();
             match next {
                 b'x' | b'X' => {
-                    self.next(); // consume '0'
-                    self.next(); // consume 'x'
+                    self.next();
+                    self.next();
                     return self.lex_hex_number(start_offset);
                 }
                 b'o' | b'O' => {
-                    self.next(); // consume '0'
-                    self.next(); // consume 'o'
+                    self.next();
+                    self.next();
                     return self.lex_octal_number(start_offset);
                 }
                 b'b' | b'B' => {
-                    self.next(); // consume '0'
-                    self.next(); // consume 'b'
+                    self.next();
+                    self.next();
                     return self.lex_binary_number(start_offset);
                 }
-                _ => {} // decimal zero, leading-zero literal, or float
+                _ => {}
             }
         }
 
@@ -494,7 +478,7 @@ impl<'source> Lexer<'source> {
         if self.current_byte() == b'e' || self.current_byte() == b'E' {
             kind = TokenKind::Float;
             let exponent_start = self.current_offset;
-            self.next(); // consume 'e' or 'E'
+            self.next();
 
             if self.current_byte() == b'+' || self.current_byte() == b'-' {
                 self.next();
@@ -512,7 +496,7 @@ impl<'source> Lexer<'source> {
         }
 
         if self.current_byte() == b'i' && !self.peek_byte().is_ascii_alphanumeric() {
-            self.next(); // consume 'i'
+            self.next();
             let end_offset = self.current_offset;
             return Token {
                 kind: TokenKind::Imaginary,
@@ -531,19 +515,18 @@ impl<'source> Lexer<'source> {
         }
     }
 
-    /// Consume digit and underscore bytes, reporting consecutive underscores.
     fn scan_digits(&mut self, is_digit: impl Fn(u8) -> bool) {
         while !self.at_eof() {
             let byte = self.current_byte();
-            if is_digit(byte) || byte == b'_' {
-                if byte == b'_' && self.previous_char() == '_' {
-                    let underscore_start = self.current_offset - 1;
-                    self.error_consecutive_underscores(underscore_start);
-                }
-                self.next();
-            } else {
+            if !is_digit(byte) && byte != b'_' {
                 break;
             }
+
+            if byte == b'_' && self.previous_char() == '_' {
+                let underscore_start = self.current_offset - 1;
+                self.error_consecutive_underscores(underscore_start);
+            }
+            self.next();
         }
     }
 
@@ -555,8 +538,6 @@ impl<'source> Lexer<'source> {
         }
     }
 
-    // A single preceding `.` is field access (e.g. `tuple.0.0`), so do not lex `0.0` as float.
-    // A preceding `..` is the range operator, so e.g. `0..1.5` should lex `1.5` as float.
     fn preceded_by_single_dot(&self, start_offset: usize) -> bool {
         start_offset > 0
             && self.input.as_bytes()[start_offset - 1] == b'.'
@@ -656,8 +637,8 @@ impl<'source> Lexer<'source> {
         let start_offset = self.current_offset;
 
         while !self.at_eof() {
-            let c = self.current_char();
-            if c.is_alphanumeric() || c == '_' {
+            let character = self.current_char();
+            if character.is_alphanumeric() || character == '_' {
                 self.next();
             } else {
                 break;
@@ -730,6 +711,7 @@ impl<'source> Lexer<'source> {
                         escape_start,
                         self.current_offset - escape_start,
                     );
+
                     return false;
                 }
                 true
@@ -779,15 +761,16 @@ impl<'source> Lexer<'source> {
     fn consume_hex_escape(&mut self, escape_start: usize, digits: usize) -> Option<u32> {
         let mut value: u32 = 0;
         for _ in 0..digits {
-            // At end of input `current_byte` yields 0, which is not a hex digit.
             let Some(digit) = (self.current_byte() as char).to_digit(16) else {
                 self.error_invalid_hex_escape(
                     escape_start,
                     self.current_offset - escape_start,
                     digits,
                 );
+
                 return None;
             };
+
             value = value * 16 + digit;
             self.next();
         }
@@ -833,7 +816,6 @@ impl<'source> Lexer<'source> {
         )
     }
 
-    /// Consume up to 2 more octal digits after the first has already been read.
     fn consume_octal_escape(&mut self, first_digit: u8) -> u16 {
         let mut value: u16 = (first_digit - b'0') as u16;
         for _ in 0..2 {
@@ -889,8 +871,8 @@ impl<'source> Lexer<'source> {
 
     fn lex_raw_string_literal(&mut self) -> Token<'source> {
         let start_offset = self.current_offset;
-        self.next(); // consume 'r'
-        self.next(); // consume opening '"'
+        self.next();
+        self.next();
 
         let mut terminated = false;
         while !self.at_eof() {
@@ -936,6 +918,7 @@ impl<'source> Lexer<'source> {
         } else {
             None
         };
+
         if let Some(prefix) = raw_format_prefix {
             let start = self.current_offset;
             self.skip(3);
@@ -963,16 +946,7 @@ impl<'source> Lexer<'source> {
             if hash_count > 0 && probe < self.input.len() && self.input.as_bytes()[probe] == b'"' {
                 let start = self.current_offset;
                 self.skip(1 + hash_count + 1);
-                loop {
-                    if self.current_offset >= end || self.current_byte() == b'\n' {
-                        break;
-                    }
-                    if self.at_hash_delimited_terminator(hash_count) {
-                        self.skip(1 + hash_count);
-                        break;
-                    }
-                    self.next();
-                }
+                self.skip_hash_delimited_body(end, hash_count);
                 let length = self.current_offset - start;
                 self.error_unsupported_hash_delimited_raw_string(start, length);
                 return true;
@@ -982,19 +956,34 @@ impl<'source> Lexer<'source> {
         false
     }
 
+    fn skip_hash_delimited_body(&mut self, end: usize, hash_count: usize) {
+        while self.current_offset < end && self.current_byte() != b'\n' {
+            if self.at_hash_delimited_terminator(hash_count) {
+                self.skip(1 + hash_count);
+                return;
+            }
+            self.next();
+        }
+    }
+
     fn at_hash_delimited_terminator(&self, hash_count: usize) -> bool {
         self.current_byte() == b'"' && (1..=hash_count).all(|i| self.peek_byte_at(i) == b'#')
+    }
+
+    fn skip_escape_sequence(&mut self) {
+        self.next();
+        if !self.at_eof() {
+            self.next();
+        }
     }
 
     fn skip_past_quoted_string(&mut self) {
         while !self.at_eof() && self.current_byte() != b'"' {
             if self.current_byte() == b'\\' {
+                self.skip_escape_sequence();
+            } else {
                 self.next();
-                if self.at_eof() {
-                    break;
-                }
             }
-            self.next();
         }
         if !self.at_eof() {
             self.next();
@@ -1061,17 +1050,7 @@ impl<'source> Lexer<'source> {
                 self.error_escaped_quote_in_interpolation(self.current_offset);
                 self.skip(2);
             } else if self.current_byte() == b'r' && self.peek_byte() == b'"' {
-                self.error_raw_string_in_interpolation(self.current_offset);
-                self.skip(2);
-                while self.current_offset < interpolation_end
-                    && self.current_byte() != b'"'
-                    && self.current_byte() != b'\n'
-                {
-                    self.next();
-                }
-                if self.current_offset < interpolation_end && self.current_byte() == b'"' {
-                    self.next();
-                }
+                self.skip_raw_string_in_interpolation(interpolation_end);
             } else {
                 let token = self.create_token();
                 tokens.push(token);
@@ -1090,35 +1069,48 @@ impl<'source> Lexer<'source> {
         Ok(())
     }
 
+    fn skip_raw_string_in_interpolation(&mut self, interpolation_end: usize) {
+        self.error_raw_string_in_interpolation(self.current_offset);
+        self.skip(2);
+        while self.current_offset < interpolation_end
+            && self.current_byte() != b'"'
+            && self.current_byte() != b'\n'
+        {
+            self.next();
+        }
+        if self.current_offset < interpolation_end && self.current_byte() == b'"' {
+            self.next();
+        }
+    }
+
     fn scan_interpolation(&self, start: usize) -> Option<usize> {
         let bytes = self.input.as_bytes();
-        let mut p = start;
+        let mut cursor = start;
         let mut depth = 1;
 
-        while p < bytes.len() && depth > 0 {
-            match bytes[p] {
+        while cursor < bytes.len() && depth > 0 {
+            match bytes[cursor] {
                 b'{' => {
                     depth += 1;
-                    p += 1;
+                    cursor += 1;
                 }
-                b'}' => {
+                b'}' if depth > 1 => {
                     depth -= 1;
-                    if depth > 0 {
-                        p += 1;
-                    }
+                    cursor += 1;
                 }
-                b'"' | b'\'' | b'`' => p = self.scan_past_quoted(p, bytes[p])?,
-                b'f' if matches!(bytes.get(p + 1), Some(b'"')) => {
-                    p = self.scan_past_fstring(p)?;
+                b'}' => depth -= 1,
+                b'"' | b'\'' | b'`' => cursor = self.scan_past_quoted(cursor, bytes[cursor])?,
+                b'f' if matches!(bytes.get(cursor + 1), Some(b'"')) => {
+                    cursor = self.scan_past_fstring(cursor)?;
                 }
-                b'\\' => p += 2,
-                b'/' if matches!(bytes.get(p + 1), Some(b'/')) => return None,
+                b'\\' => cursor += 2,
+                b'/' if matches!(bytes.get(cursor + 1), Some(b'/')) => return None,
                 b'\n' => return None,
-                _ => p += 1,
+                _ => cursor += 1,
             }
         }
 
-        (depth == 0).then_some(p)
+        (depth == 0).then_some(cursor)
     }
 
     fn find_interpolation_boundary(&self) -> Option<usize> {
@@ -1127,13 +1119,13 @@ impl<'source> Lexer<'source> {
 
     fn scan_past_quoted(&self, start: usize, delimiter: u8) -> Option<usize> {
         let bytes = self.input.as_bytes();
-        let mut p = start + 1;
-        while p < bytes.len() {
-            match bytes[p] {
-                b'\\' if delimiter != b'`' => p += 2,
+        let mut cursor = start + 1;
+        while cursor < bytes.len() {
+            match bytes[cursor] {
+                b'\\' if delimiter != b'`' => cursor += 2,
                 b'\n' => return None,
-                b if b == delimiter => return Some(p + 1),
-                _ => p += 1,
+                byte if byte == delimiter => return Some(cursor + 1),
+                _ => cursor += 1,
             }
         }
         None
@@ -1141,38 +1133,29 @@ impl<'source> Lexer<'source> {
 
     fn scan_past_fstring(&self, position: usize) -> Option<usize> {
         let bytes = self.input.as_bytes();
-        let mut p = position + 2; // skip f"
-        while p < bytes.len() {
-            match bytes[p] {
-                b'\\' => p += 2,
-                b'{' if matches!(bytes.get(p + 1), Some(b'{')) => p += 2,
-                b'}' if matches!(bytes.get(p + 1), Some(b'}')) => p += 2,
+        let mut cursor = position + 2;
+        while cursor < bytes.len() {
+            match bytes[cursor] {
+                b'\\' => cursor += 2,
+                b'{' if matches!(bytes.get(cursor + 1), Some(b'{')) => cursor += 2,
+                b'}' if matches!(bytes.get(cursor + 1), Some(b'}')) => cursor += 2,
                 b'{' => {
-                    p = self.scan_interpolation(p + 1)?;
-                    p += 1;
+                    cursor = self.scan_interpolation(cursor + 1)?;
+                    cursor += 1;
                 }
-                b'"' => return Some(p + 1),
+                b'"' => return Some(cursor + 1),
                 b'\n' => return None,
-                _ => p += 1,
+                _ => cursor += 1,
             }
         }
         None
     }
 
-    // Caller has just consumed `{` of the broken interpolation, so we start
-    // inside it (depth=1). Newlines are not a recovery boundary now that
-    // f-string text spans them, so we balance braces and skip past quoted
-    // strings to avoid stopping at the first inner `"`.
     fn skip_to_format_string_end(&mut self) {
-        let mut depth = 1;
+        let mut depth = 1usize;
         while !self.at_eof() {
             match self.current_byte() {
-                b'\\' => {
-                    self.next();
-                    if !self.at_eof() {
-                        self.next();
-                    }
-                }
+                b'\\' => self.skip_escape_sequence(),
                 b'"' if depth == 0 => {
                     self.next();
                     return;
@@ -1186,9 +1169,7 @@ impl<'source> Lexer<'source> {
                     self.next();
                 }
                 b'}' => {
-                    if depth > 0 {
-                        depth -= 1;
-                    }
+                    depth = depth.saturating_sub(1);
                     self.next();
                 }
                 _ => self.next(),
@@ -1237,16 +1218,17 @@ impl<'source> Lexer<'source> {
                         byte_offset: end_offset as u32,
                         byte_length: (self.current_offset - end_offset) as u32,
                     });
+
                     return tokens;
                 }
 
                 b'{' => {
                     self.push_format_string_text_if_needed(&mut tokens, text_segment_start);
 
-                    if self.lex_format_string_interpolation(&mut tokens).is_err() {
-                        return tokens;
+                    match self.lex_format_string_interpolation(&mut tokens) {
+                        Ok(()) => text_segment_start = self.current_offset,
+                        Err(()) => return tokens,
                     }
-                    text_segment_start = self.current_offset;
                 }
                 b'}' => {
                     self.error_unmatched_brace_in_format_string(self.current_offset);
@@ -1313,6 +1295,7 @@ impl<'source> Lexer<'source> {
                     .is_some_and(|c| c.is_alphanumeric() || c == '_')
             })
         });
+
         let defines_label = after.trim_start_matches([' ', '\t']).starts_with(':');
         (after_jump || defines_label).then_some(start_offset + 1 + name_length)
     }
@@ -1326,7 +1309,6 @@ impl<'source> Lexer<'source> {
         if self.current_byte() != b'\\' {
             self.next();
         } else if !self.consume_escape(start_offset, b'\'') {
-            // Resync, else a mid-literal cursor also reports unterminated_rune.
             while !self.at_eof() && self.current_byte() != b'\'' {
                 self.next();
             }
@@ -1500,11 +1482,11 @@ impl<'source> Lexer<'source> {
     }
 }
 
-/// Decodes a quote-stripped rune literal, covering every escape the lexer takes.
 pub fn rune_codepoint(text: &str) -> Option<u32> {
     let Some(rest) = text.strip_prefix('\\') else {
         return text.chars().next().map(|c| c as u32);
     };
+
     match rest.as_bytes().first()? {
         b'a' => Some(7),
         b'b' => Some(8),
@@ -1567,8 +1549,6 @@ fn is_bare_identifier(text: &str) -> bool {
         && chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
-/// Decodes a quote-stripped string literal to the bytes it holds at runtime,
-/// covering every escape the lexer takes. `None` for a malformed escape.
 pub fn string_bytes(text: &str, raw: bool) -> Option<Cow<'_, [u8]>> {
     if raw || !text.contains('\\') {
         return Some(Cow::Borrowed(text.as_bytes()));
@@ -1577,9 +1557,9 @@ pub fn string_bytes(text: &str, raw: bool) -> Option<Cow<'_, [u8]>> {
     let mut decoded = Vec::with_capacity(text.len());
     let mut chars = text.chars().peekable();
 
-    while let Some(ch) = chars.next() {
-        if ch != '\\' {
-            push_char(&mut decoded, ch);
+    while let Some(character) = chars.next() {
+        if character != '\\' {
+            push_char(&mut decoded, character);
             continue;
         }
         match chars.next()? {
@@ -1604,9 +1584,9 @@ pub fn string_bytes(text: &str, raw: bool) -> Option<Cow<'_, [u8]>> {
     Some(Cow::Owned(decoded))
 }
 
-fn push_char(decoded: &mut Vec<u8>, ch: char) {
+fn push_char(decoded: &mut Vec<u8>, character: char) {
     let mut buffer = [0u8; 4];
-    decoded.extend_from_slice(ch.encode_utf8(&mut buffer).as_bytes());
+    decoded.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
 }
 
 fn byte_from_hex(chars: &mut Peekable<Chars<'_>>) -> Option<u8> {
@@ -1621,6 +1601,7 @@ fn byte_from_octal(chars: &mut Peekable<Chars<'_>>, first: char) -> Option<u8> {
         let Some(digit) = chars.peek().and_then(|ch| ch.to_digit(8)) else {
             break;
         };
+
         chars.next();
         value = value * 8 + digit;
     }
@@ -1655,85 +1636,21 @@ fn char_from_braced_hex(chars: &mut Peekable<Chars<'_>>) -> Option<char> {
     char::from_u32(value)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{Lexer, rune_codepoint, string_bytes};
+fn find_next_non_comment_token<'a, 'source>(
+    tokens: &'a [Token<'source>],
+    start_index: usize,
+) -> Option<&'a Token<'source>> {
+    tokens
+        .iter()
+        .skip(start_index)
+        .find(|token| !token.kind.is_comment())
+}
 
-    #[test]
-    fn rune_codepoint_decodes_every_escape_the_lexer_accepts() {
-        let cases = [
-            ("'a'", 97),
-            ("'中'", 0x4E2D),
-            ("'\\a'", 7),
-            ("'\\b'", 8),
-            ("'\\f'", 12),
-            ("'\\n'", 10),
-            ("'\\r'", 13),
-            ("'\\t'", 9),
-            ("'\\v'", 11),
-            ("'\\\\'", 92),
-            ("'\\''", 39),
-            ("'\\x41'", 65),
-            ("'\\xFF'", 255),
-            ("'\\101'", 65),
-            ("'\\377'", 255),
-            ("'\\u{41}'", 65),
-            ("'\\u{e9}'", 233),
-            ("'\\U0001F600'", 0x1F600),
-        ];
-
-        for (source, expected) in cases {
-            let result = Lexer::new(source, 0).lex();
-            assert!(result.errors.is_empty(), "{source} should lex cleanly");
-            let inner = &source[1..source.len() - 1];
-            assert_eq!(rune_codepoint(inner), Some(expected), "{source}");
-        }
-    }
-
-    #[test]
-    fn string_bytes_decodes_every_escape_the_lexer_accepts() {
-        let cases: [(&str, &[u8]); 17] = [
-            ("\"ab\"", b"ab"),
-            ("\"\\a\"", &[7]),
-            ("\"\\b\"", &[8]),
-            ("\"\\f\"", &[12]),
-            ("\"\\n\"", b"\n"),
-            ("\"\\r\"", b"\r"),
-            ("\"\\t\"", b"\t"),
-            ("\"\\v\"", &[11]),
-            ("\"\\\\\"", b"\\"),
-            ("\"\\\"\"", b"\""),
-            ("\"\\x41\"", b"A"),
-            ("\"\\xff\"", &[255]),
-            ("\"\\101\"", b"A"),
-            ("\"\\377\"", &[255]),
-            ("\"\\u{41}\"", b"A"),
-            ("\"\\u{e9}\"", "é".as_bytes()),
-            ("\"\\U0001F600\"", "😀".as_bytes()),
-        ];
-
-        for (source, expected) in cases {
-            let result = Lexer::new(source, 0).lex();
-            assert!(result.errors.is_empty(), "{source} should lex cleanly");
-            let inner = &source[1..source.len() - 1];
-            assert_eq!(
-                string_bytes(inner, false).as_deref(),
-                Some(expected),
-                "{source}"
-            );
-        }
-    }
-
-    #[test]
-    fn string_bytes_keeps_raw_backslashes() {
-        assert_eq!(string_bytes("a\\nb", true).as_deref(), Some(&b"a\\nb"[..]));
-    }
-
-    #[test]
-    fn string_bytes_rejects_malformed_escapes() {
-        assert!(string_bytes("\\q", false).is_none());
-        assert!(string_bytes("\\x4", false).is_none());
-        assert!(string_bytes("\\u0041", false).is_none());
-        assert!(string_bytes("\\400", false).is_none());
+fn synthetic_semicolon<'source>(position: usize) -> Token<'source> {
+    Token {
+        kind: TokenKind::Semicolon,
+        text: "",
+        byte_offset: position as u32,
+        byte_length: 0,
     }
 }

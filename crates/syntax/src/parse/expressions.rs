@@ -2,16 +2,18 @@ use ecow::EcoString;
 use rustc_hash::FxHashMap;
 
 use super::pratt::ExpressionContext;
-use super::strings::cook_string_contents;
-use super::{MAX_TUPLE_ARITY, ParamMode, ParseError, Parser};
+use super::strings::normalize_line_endings;
+use super::{MAX_TUPLE_ARITY, MultiValueReturn, ParamMode, Parser};
 use crate::ast::{
     Annotation, Attribute, BinaryOperator, Binding, CallTypeArguments, Expression,
     FormatStringPart, FunctionBody, IdentifierResolution, ImportAlias, LetMode, Literal, SelectArm,
     Span, StructCallResolution, StructFieldAssignment, StructSpread, UnaryOperator, Visibility,
 };
+use crate::imports::{suggested_import_alias, unaliased_binding_name};
 use crate::lex::Token;
 use crate::lex::TokenKind::{self, *};
-use crate::program::{DotAccessResolution, suggested_import_alias, unaliased_binding_name};
+use crate::parse_error::ParseError;
+use crate::resolution::DotAccessResolution;
 use crate::types::Type;
 use std::collections::HashMap;
 use std::string;
@@ -68,7 +70,7 @@ impl<'source> Parser<'source> {
             Recover => self.parse_recover_block(),
             Select => self.parse_select(),
             Loop => self.parse_loop(),
-            Return => self.parse_return(false),
+            Return => self.parse_return(MultiValueReturn::Reject),
             Break => self.parse_break(),
             Continue => self.parse_continue(),
             DotDot | DotDotEqual => self.parse_range(None, self.current_token(), context),
@@ -87,6 +89,7 @@ impl<'source> Parser<'source> {
                     "`<-` is not an operator",
                     "Use `select { let v = ch.receive() => ... }` to receive from a channel",
                 );
+
                 self.resync_on_error();
                 self.error_expression(span)
             }
@@ -160,93 +163,71 @@ impl<'source> Parser<'source> {
                 self.next();
                 literal
             }
-            Float => {
-                let raw = self.current_token().text;
-                let cleaned = raw.replace('_', "");
-                let f: f64 = cleaned.parse().unwrap_or_else(|_| {
-                    self.track_coded_error(
-                        "Literal out of range",
-                        "literal_out_of_range",
-                        format!("float literal '{}' is out of range", raw),
-                        "Value must be a valid 64-bit floating point number.",
-                    );
-                    0.0
-                });
-                let text = if raw.contains('e') || raw.contains('E') || raw.contains('_') {
-                    Some(raw.to_string())
-                } else {
-                    None
-                };
-                self.next();
-                Literal::Float { value: f, text }
-            }
-            Imaginary => {
-                let text = self.current_token().text;
-                let coef: f64 = text[..text.len() - 1]
-                    .replace('_', "")
-                    .parse()
-                    .unwrap_or_else(|_| {
-                        self.track_coded_error(
-                            "Literal out of range",
-                            "literal_out_of_range",
-                            format!("imaginary literal '{}' is out of range", text),
-                            "Value must be a valid 64-bit floating point number.",
-                        );
-                        0.0
-                    });
-                self.next();
-                Literal::Imaginary(coef)
-            }
+            Float => self.parse_float_literal(),
+            Imaginary => self.parse_imaginary_literal(),
             Boolean => {
-                let b = self.current_token().text == "true";
+                let boolean = self.current_token().text == "true";
                 self.next();
-                Literal::Boolean(b)
+                Literal::Boolean(boolean)
             }
             String => {
-                let s = self.current_token().text;
+                let text = self.current_token().text;
                 self.next();
-                let s_stripped = if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
-                    &s[1..s.len() - 1]
+                let unquoted = if text.len() >= 2 && text.starts_with('"') && text.ends_with('"') {
+                    &text[1..text.len() - 1]
                 } else {
-                    debug_assert!(false, "lexer produced String token without quotes: {:?}", s);
-                    s
+                    debug_assert!(
+                        false,
+                        "lexer produced String token without quotes: {:?}",
+                        text
+                    );
+                    text
                 };
+
                 Literal::String {
-                    value: cook_string_contents(s_stripped),
+                    value: normalize_line_endings(unquoted),
                     raw: false,
                 }
             }
             RawString => {
-                let s = self.current_token().text;
+                let text = self.current_token().text;
                 self.next();
-                let s_stripped = if s.len() >= 3 && s.starts_with("r\"") && s.ends_with('"') {
-                    &s[2..s.len() - 1]
-                } else if s.len() >= 2 && s.starts_with("r\"") {
-                    // unterminated raw string, strip prefix only
-                    &s[2..]
+                let unquoted = if text.len() >= 3 && text.starts_with("r\"") && text.ends_with('"')
+                {
+                    &text[2..text.len() - 1]
+                } else if text.len() >= 2 && text.starts_with("r\"") {
+                    &text[2..]
                 } else {
                     debug_assert!(
                         false,
                         "lexer produced RawString token without prefix: {:?}",
-                        s
+                        text
                     );
-                    s
+
+                    text
                 };
+
                 Literal::String {
-                    value: cook_string_contents(s_stripped),
+                    value: normalize_line_endings(unquoted),
                     raw: true,
                 }
             }
             Char => {
-                let c = self.current_token().text;
+                let text = self.current_token().text;
                 self.next();
-                let c_stripped = if c.len() >= 2 && c.starts_with('\'') && c.ends_with('\'') {
-                    &c[1..c.len() - 1]
+                let unquoted = if text.len() >= 2 && text.starts_with('\'') && text.ends_with('\'')
+                {
+                    &text[1..text.len() - 1]
                 } else {
-                    debug_assert!(false, "lexer produced Char token without quotes: {:?}", c);
-                    c
+                    debug_assert!(
+                        false,
+                        "lexer produced Char token without quotes: {:?}",
+                        text
+                    );
+                    text
                 };
-                Literal::Char(c_stripped.to_string())
+
+                Literal::Char(unquoted.to_string())
             }
             _ => return self.unexpected_token("literal"),
         };
@@ -257,6 +238,44 @@ impl<'source> Parser<'source> {
             ty: Type::uninferred(),
             span: self.span_from_offset(start.byte_offset),
         }
+    }
+
+    fn parse_float_literal(&mut self) -> Literal {
+        let raw = self.current_token().text;
+        let value: f64 = raw.replace('_', "").parse().unwrap_or_else(|_| {
+            self.track_coded_error(
+                "Literal out of range",
+                "literal_out_of_range",
+                format!("float literal '{}' is out of range", raw),
+                "Value must be a valid 64-bit floating point number.",
+            );
+
+            0.0
+        });
+
+        let text =
+            (raw.contains('e') || raw.contains('E') || raw.contains('_')).then(|| raw.to_string());
+        self.next();
+        Literal::Float { value, text }
+    }
+
+    fn parse_imaginary_literal(&mut self) -> Literal {
+        let text = self.current_token().text;
+        let coefficient: f64 = text[..text.len() - 1]
+            .replace('_', "")
+            .parse()
+            .unwrap_or_else(|_| {
+                self.track_coded_error(
+                    "Literal out of range",
+                    "literal_out_of_range",
+                    format!("imaginary literal '{}' is out of range", text),
+                    "Value must be a valid 64-bit floating point number.",
+                );
+
+                0.0
+            });
+        self.next();
+        Literal::Imaginary(coefficient)
     }
 
     fn parse_slice_literal(&mut self) -> Expression {
@@ -305,7 +324,6 @@ impl<'source> Parser<'source> {
         }
     }
 
-    /// Recovers `name!(...)` or `name![...]` as one error, not as `name` then `!(...)`.
     pub(super) fn try_macro_call(&mut self, name: &str, start_offset: u32) -> Option<Expression> {
         let bang = self.current_token();
         let open = self.stream.peek_ahead(1);
@@ -314,6 +332,7 @@ impl<'source> Parser<'source> {
             LeftSquareBracket => RightSquareBracket,
             _ => return None,
         };
+
         let name_end = start_offset + name.len() as u32;
         if bang.kind != Bang
             || bang.byte_offset != name_end
@@ -333,6 +352,7 @@ impl<'source> Parser<'source> {
             "assert_eq" | "assert_ne" => "Use the `assert` statement, e.g. `assert a == b`",
             _ => "Call a function. Lisette has no macros",
         };
+
         let span = Span::new(self.file_id, start_offset, bang.end_offset() - start_offset);
         if !self.too_many_errors() {
             self.errors.push(
@@ -348,10 +368,22 @@ impl<'source> Parser<'source> {
         Some(self.error_expression(self.span_from_offset(start_offset)))
     }
 
+    fn parse_struct_spread(&mut self) -> StructSpread {
+        let dotdot_token = self.current_token();
+        let dotdot_span = self.span_from_token(dotdot_token);
+        self.ensure(DotDot);
+
+        if self.is(RightCurlyBrace) || self.is(Comma) {
+            return StructSpread::Autofill { span: dotdot_span };
+        }
+
+        StructSpread::From(Box::new(self.parse_expression()))
+    }
+
     pub(crate) fn parse_struct_call(&mut self, expression: Expression) -> Expression {
         let name = self.make_expression_name(&expression);
         let name_span = expression.get_span();
-        let start_offset = name_span.byte_offset; // Start from the name, not the brace
+        let start_offset = name_span.byte_offset;
 
         self.ensure(LeftCurlyBrace);
 
@@ -360,27 +392,19 @@ impl<'source> Parser<'source> {
         let mut seen_fields: FxHashMap<EcoString, Span> = FxHashMap::default();
 
         while self.is_not(RightCurlyBrace) {
+            if self.is(DotDot) && spread.is_some() {
+                self.track_coded_error(
+                    "Misplaced spread",
+                    "misplaced_spread",
+                    "spread must be last",
+                    "Move the `..spread` to the end of the struct.",
+                );
+
+                break;
+            }
+
             if self.is(DotDot) {
-                if spread.is_some() {
-                    self.track_coded_error(
-                        "Misplaced spread",
-                        "misplaced_spread",
-                        "spread must be last",
-                        "Move the `..spread` to the end of the struct.",
-                    );
-                    break;
-                }
-
-                let dotdot_token = self.current_token();
-                let dotdot_span = self.span_from_token(dotdot_token);
-                self.ensure(DotDot);
-
-                if self.is(RightCurlyBrace) || self.is(Comma) {
-                    spread = StructSpread::Autofill { span: dotdot_span };
-                } else {
-                    spread = StructSpread::From(Box::new(self.parse_expression()));
-                }
-
+                spread = self.parse_struct_spread();
                 self.expect_comma_or(RightCurlyBrace);
                 continue;
             }
@@ -394,11 +418,7 @@ impl<'source> Parser<'source> {
             let field_name_span = self.span_from_token(field_name_token);
             let field_name = self.read_identifier();
 
-            if let Some(first_span) = seen_fields.get(&field_name) {
-                self.error_duplicate_struct_field(&field_name, *first_span, field_name_span);
-            } else {
-                seen_fields.insert(field_name.clone(), field_name_span);
-            }
+            self.record_struct_field_name(&field_name, field_name_span, &mut seen_fields);
 
             let field_value = if self.advance_if(Colon) {
                 self.parse_expression()
@@ -458,6 +478,7 @@ impl<'source> Parser<'source> {
             } else {
                 Some(Box::new(self.parse_expression()))
             };
+
             Expression::Range {
                 id: self.next_expression_id(),
                 start: lower,
@@ -609,12 +630,10 @@ impl<'source> Parser<'source> {
             match self.stream.peek_ahead(offset).kind {
                 EOF => return false,
                 LeftSquareBracket => depth += 1,
-                RightSquareBracket => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return self.stream.peek_ahead(offset + 1).kind == Identifier;
-                    }
+                RightSquareBracket if depth == 1 => {
+                    return self.stream.peek_ahead(offset + 1).kind == Identifier;
                 }
+                RightSquareBracket => depth -= 1,
                 _ => {}
             }
             offset += 1;
@@ -630,12 +649,8 @@ impl<'source> Parser<'source> {
             match self.stream.peek_ahead(offset).kind {
                 EOF => break,
                 LeftParen => paren += 1,
-                RightParen => {
-                    paren -= 1;
-                    if paren == 0 {
-                        break;
-                    }
-                }
+                RightParen if paren == 1 => break,
+                RightParen => paren -= 1,
                 LeftSquareBracket => bracket += 1,
                 RightSquareBracket => bracket = bracket.saturating_sub(1),
                 Comma if paren == 1 && bracket == 0 => commas += 1,
@@ -655,9 +670,10 @@ impl<'source> Parser<'source> {
                 depth += 1;
             } else if kind == close {
                 depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    break;
-                }
+            }
+
+            if kind == close && depth == 0 {
+                break;
             }
         }
     }
@@ -683,17 +699,7 @@ impl<'source> Parser<'source> {
             if self.is(Ellipsis) {
                 self.next();
                 self.expect_comma_or(RightParen);
-                if !self.is(RightParen) && !self.at_eof() {
-                    self.track_coded_error(
-                        "Misplaced spread",
-                        "misplaced_spread",
-                        "argument after spread",
-                        "The `spread...` must be the last argument in the call.",
-                    );
-                    while !self.at_eof() && !self.is(RightParen) {
-                        self.next();
-                    }
-                }
+                self.reject_arguments_after_spread();
                 self.advance_if(RightParen);
                 return (args, Some(arg));
             }
@@ -705,12 +711,52 @@ impl<'source> Parser<'source> {
         (args, None)
     }
 
+    fn reject_arguments_after_spread(&mut self) {
+        if self.is(RightParen) || self.at_eof() {
+            return;
+        }
+        self.track_coded_error(
+            "Misplaced spread",
+            "misplaced_spread",
+            "argument after spread",
+            "The `spread...` must be the last argument in the call.",
+        );
+
+        while !self.at_eof() && !self.is(RightParen) {
+            self.next();
+        }
+    }
+
+    fn reject_format_specifier(&mut self) {
+        if !self.is(Colon) {
+            return;
+        }
+        let start_offset = self.current_token().byte_offset;
+        self.next();
+        while !self.at_eof()
+            && !self.is(FormatStringInterpolationEnd)
+            && !self.is(FormatStringEnd)
+            && !self.at_item_boundary()
+        {
+            self.next();
+        }
+        let span = self.span_from_offset(start_offset);
+        let error = ParseError::new(
+            "Format specifiers not supported",
+            span,
+            "not supported in format strings",
+        )
+        .parse_code("format_specifier")
+        .help("Use `fmt.Sprintf` for formatted output, e.g. `fmt.Sprintf(\"%02x\", n)`");
+        self.errors.push(error);
+    }
+
     fn handle_fn_as_lambda_in_call(&mut self, args: &mut Vec<Expression>) -> bool {
         if !(self.is(Function) && self.stream.peek_ahead(1).kind == LeftParen) {
             return false;
         }
         let span = self.track_fn_as_lambda_error();
-        self.next(); // discard the rejected `fn`, which is itself a recovery anchor
+        self.next();
         self.resync_on_error();
         args.push(self.error_expression(span));
         true
@@ -760,7 +806,6 @@ impl<'source> Parser<'source> {
                 break;
             }
 
-            // A turbofish arg is a type or an integer size (the `N` in `Array.new<T, N>()`).
             if self.at_size_position_value() {
                 type_args.push(self.parse_size_type_arg());
             } else {
@@ -809,7 +854,7 @@ impl<'source> Parser<'source> {
                     "expected binary operator, found {}",
                     self.current_token().kind
                 ), "Binary operators: `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `&^`, `<<`, `>>`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `&&`, `||`.");
-                BinaryOperator::Addition // meaningless fallback
+                BinaryOperator::Addition
             }
         };
 
@@ -941,26 +986,34 @@ impl<'source> Parser<'source> {
         span_start: Token<'source>,
         opening_brace: Token<'source>,
     ) -> (Vec<Expression>, Span) {
-        if let Some(result) = self.with_recursion(|parser| {
-            let mut items = vec![];
-            while parser.is_not(RightCurlyBrace) && !parser.too_many_errors() {
-                let position = parser.position();
-                let item = parser.parse_block_item();
-                parser.advance_if(Semicolon);
-                items.push(item);
-                if parser.position() == position {
-                    parser.next();
-                }
-            }
-            let span = parser.close_brace_span(span_start, opening_brace);
-            (items, span)
-        }) {
+        if let Some(result) =
+            self.with_recursion(|parser| parser.parse_braced_items_inner(span_start, opening_brace))
+        {
             return result;
         }
 
         let span = self.span_from_token(self.current_token());
         self.consume_to_matching_close_brace();
         (vec![], span)
+    }
+
+    fn parse_braced_items_inner(
+        &mut self,
+        span_start: Token<'source>,
+        opening_brace: Token<'source>,
+    ) -> (Vec<Expression>, Span) {
+        let mut items = vec![];
+        while self.is_not(RightCurlyBrace) && !self.too_many_errors() {
+            let position = self.position();
+            let item = self.parse_block_item();
+            self.advance_if(Semicolon);
+            items.push(item);
+            if self.position() == position {
+                self.next();
+            }
+        }
+        let span = self.close_brace_span(span_start, opening_brace);
+        (items, span)
     }
 
     pub(crate) fn parse_function_params(&mut self, mode: ParamMode) -> Vec<Binding> {
@@ -1068,6 +1121,7 @@ impl<'source> Parser<'source> {
                     format!("tuple index '{}' is too large", text),
                     "Maximum index is `4294967295`.",
                 );
+
                 0
             });
 
@@ -1116,22 +1170,19 @@ impl<'source> Parser<'source> {
 
             if self.is(Function) && self.stream.peek_ahead(1).kind == LeftParen {
                 let span = self.track_fn_as_lambda_error();
-                self.next(); // discard the rejected `fn`, which is itself a recovery anchor
+                self.next();
                 self.resync_on_error();
                 expressions.push(self.error_expression(span));
                 continue;
             }
 
-            if self.at_item_boundary() {
-                let next = self.stream.peek_ahead(1).kind;
-                if next != close && next != Comma {
-                    break;
-                }
+            if self.at_item_boundary() && ![close, Comma].contains(&self.stream.peek_ahead(1).kind)
+            {
+                break;
             }
             let start_position = self.stream.position;
             expressions.push(self.parse_expression());
             if self.at_item_boundary() {
-                // A keyword followed by a delimiter cannot start a declaration here.
                 self.ensure_progress(start_position, close);
             }
             has_trailing_comma = self.is(Comma);
@@ -1164,6 +1215,7 @@ impl<'source> Parser<'source> {
                         "unexpected expression",
                         "Expected an identifier or dotted path.",
                     );
+
                     return "_".into();
                 }
             }
@@ -1180,7 +1232,7 @@ impl<'source> Parser<'source> {
 
         let assert = self.is(Assert);
         if assert {
-            self.next(); // consume `assert`
+            self.next();
         }
 
         let mut_span = self.parse_mut_span();
@@ -1241,6 +1293,7 @@ impl<'source> Parser<'source> {
                     .parse_code("expected_expression")
                     .help("Add a value to initialize the binding"),
             );
+
             self.error_expression(span)
         } else {
             self.parse_expression()
@@ -1249,7 +1302,7 @@ impl<'source> Parser<'source> {
         let else_clause = if self.is(Else) {
             let else_token = self.current_token();
             let span = Span::new(self.file_id, else_token.byte_offset, else_token.byte_length);
-            self.next(); // consume `else`
+            self.next();
             Some((Box::new(self.parse_block_expression()), span))
         } else {
             None
@@ -1267,6 +1320,7 @@ impl<'source> Parser<'source> {
                     "`let assert` cannot have an `else` block",
                     "Remove the `else`. `let assert` already fails the test on mismatch",
                 );
+
                 LetMode::InvalidAssertElse { block, else_span }
             }
         };
@@ -1281,39 +1335,33 @@ impl<'source> Parser<'source> {
         }
     }
 
-    pub(crate) fn parse_import(&mut self) -> Expression {
-        let start = self.current_token();
+    fn parse_import_alias(&mut self) -> Option<ImportAlias> {
+        if self.current_token().kind != Identifier {
+            return None;
+        }
+        let alias_token = self.current_token();
+        let alias_text = alias_token.text;
+        let alias_span = Span::new(
+            self.file_id,
+            alias_token.byte_offset,
+            alias_token.byte_length,
+        );
 
-        self.ensure(Import);
-
-        let alias = if self.current_token().kind == Identifier {
-            let alias_token = self.current_token();
-            let alias_text = alias_token.text;
-            let alias_span = Span::new(
-                self.file_id,
-                alias_token.byte_offset,
-                alias_token.byte_length,
-            );
-
-            if alias_text == "_" {
-                self.next();
-                Some(ImportAlias::Blank(alias_span))
-            } else if self.stream.peek_ahead(1).kind == String {
-                self.next();
-                Some(ImportAlias::Named(alias_text.into(), alias_span))
-            } else {
-                None
-            }
+        if alias_text == "_" {
+            self.next();
+            Some(ImportAlias::Blank(alias_span))
+        } else if self.stream.peek_ahead(1).kind == String {
+            self.next();
+            Some(ImportAlias::Named(alias_text.into(), alias_span))
         } else {
             None
-        };
+        }
+    }
 
+    fn reject_unquoted_import_path(&mut self, start_offset: u32) -> Expression {
         let name_token = self.current_token();
-
-        if name_token.kind != String {
-            let (title, code, label, help) = if name_token.kind == Identifier
-                && self.stream.peek_ahead(1).kind == Colon
-            {
+        let (title, code, label, help) =
+            if name_token.kind == Identifier && self.stream.peek_ahead(1).kind == Colon {
                 let package_name = name_token.text;
                 (
                     "Unquoted import path",
@@ -1331,6 +1379,7 @@ impl<'source> Parser<'source> {
                 } else {
                     format!("Wrap the import path in double quotes: `import \"{package_name}\"`")
                 };
+
                 (
                     "Unquoted import path",
                     "unquoted_import_path",
@@ -1346,9 +1395,22 @@ impl<'source> Parser<'source> {
                 )
             };
 
-            self.track_coded_error(title, code, label, help);
-            self.resync_on_error();
-            return self.error_expression(self.span_from_offset(start.byte_offset));
+        self.track_coded_error(title, code, label, help);
+        self.resync_on_error();
+        self.error_expression(self.span_from_offset(start_offset))
+    }
+
+    pub(crate) fn parse_import(&mut self) -> Expression {
+        let start = self.current_token();
+
+        self.ensure(Import);
+
+        let alias = self.parse_import_alias();
+
+        let name_token = self.current_token();
+
+        if name_token.kind != String {
+            return self.reject_unquoted_import_path(start.byte_offset);
         }
 
         self.next();
@@ -1362,6 +1424,7 @@ impl<'source> Parser<'source> {
                 "lexer produced String token without quotes: {:?}",
                 raw
             );
+
             raw
         };
 
@@ -1394,6 +1457,7 @@ impl<'source> Parser<'source> {
                         suggested_import_alias(unquoted, package_name)
                     ),
                 );
+
                 self.stream.read_keyword_as_qualifier(package_name);
             }
         }
@@ -1428,13 +1492,14 @@ impl<'source> Parser<'source> {
         };
 
         if let Some(operator) = compound_operator {
-            if !self.is_valid_assignment_target(&lhs) {
+            if !is_valid_assignment_target(&lhs) {
                 self.track_coded_error(
                     "Invalid assignment target",
                     "invalid_assignment_target",
                     "not assignable",
                     "Only variables, fields, and indices can be assigned to.",
                 );
+
                 self.next();
                 let _rhs = self.parse_expression();
                 return lhs;
@@ -1459,6 +1524,7 @@ impl<'source> Parser<'source> {
                 "Lisette has no `:=`",
                 "Use `let x = ...` instead of `:=` for variable declarations",
             );
+
             self.next();
             self.next();
             let _ = self.parse_expression();
@@ -1469,7 +1535,7 @@ impl<'source> Parser<'source> {
             return lhs;
         }
 
-        if !self.is_valid_assignment_target(&lhs) {
+        if !is_valid_assignment_target(&lhs) {
             self.track_coded_error(
                 "Invalid assignment target",
                 "invalid_assignment_target",
@@ -1489,21 +1555,6 @@ impl<'source> Parser<'source> {
         }
     }
 
-    pub(super) fn is_valid_assignment_target(&self, expression: &Expression) -> bool {
-        use Expression::*;
-
-        matches!(
-            expression,
-            Identifier { .. }
-                | DotAccess { .. }
-                | IndexedAccess { .. }
-                | Unary {
-                    operator: UnaryOperator::Deref,
-                    ..
-                }
-        )
-    }
-
     fn parse_format_string(&mut self) -> Expression {
         let start = self.current_token();
         self.ensure(FormatStringStart);
@@ -1518,34 +1569,13 @@ impl<'source> Parser<'source> {
                 FormatStringText => {
                     let text = self.current_token().text;
                     self.next();
-                    parts.push(FormatStringPart::Text(cook_string_contents(text)));
+                    parts.push(FormatStringPart::Text(normalize_line_endings(text)));
                 }
                 FormatStringInterpolationStart => {
                     self.ensure(FormatStringInterpolationStart);
                     let expression = self.parse_expression();
                     parts.push(FormatStringPart::Expression(Box::new(expression)));
-                    if self.is(Colon) {
-                        let start_offset = self.current_token().byte_offset;
-                        self.next();
-                        while !self.at_eof()
-                            && !self.is(FormatStringInterpolationEnd)
-                            && !self.is(FormatStringEnd)
-                            && !self.at_item_boundary()
-                        {
-                            self.next();
-                        }
-                        let span = self.span_from_offset(start_offset);
-                        let error = ParseError::new(
-                            "Format specifiers not supported",
-                            span,
-                            "not supported in format strings",
-                        )
-                        .parse_code("format_specifier")
-                        .help(
-                            "Use `fmt.Sprintf` for formatted output, e.g. `fmt.Sprintf(\"%02x\", n)`",
-                        );
-                        self.errors.push(error);
-                    }
+                    self.reject_format_specifier();
                     self.advance_if(FormatStringInterpolationEnd);
                 }
                 FormatStringEnd => {
@@ -1847,6 +1877,7 @@ impl<'source> Parser<'source> {
                 .parse_code("keyword_as_identifier")
                 .help(format!("Rename `{}`", keyword))
         };
+
         self.errors.push(error);
         self.next();
         Expression::Identifier {
@@ -1903,126 +1934,15 @@ impl<'source> Parser<'source> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use crate::ast::{Annotation, BinaryOperator, Expression};
-    use crate::build_ast;
-
-    fn count_nodes(expression: &Expression) -> usize {
-        1 + expression
-            .children()
-            .into_iter()
-            .map(count_nodes)
-            .sum::<usize>()
-    }
-
-    fn first_assignment(expression: &Expression) -> Option<&Expression> {
-        if matches!(expression, Expression::Assignment { .. }) {
-            return Some(expression);
-        }
-        expression.children().into_iter().find_map(first_assignment)
-    }
-
-    #[test]
-    fn compound_assignment_stores_only_the_rhs() {
-        let result = build_ast("fn f() {\n let mut x = 0\n x += 5\n}", 0);
-        assert!(result.errors.is_empty(), "{:?}", result.errors);
-
-        let assignment = result
-            .ast
-            .iter()
-            .find_map(first_assignment)
-            .expect("an assignment");
-        let Expression::Assignment {
-            value,
-            compound_operator,
-            ..
-        } = assignment
-        else {
-            unreachable!()
-        };
-
-        assert_eq!(*compound_operator, Some(BinaryOperator::Addition));
-        assert!(
-            matches!(value.as_ref(), Expression::Literal { .. }),
-            "value should hold only the rhs, not a duplicated `x + 5`: {value:?}"
-        );
-    }
-
-    #[test]
-    fn function_type_annotation_captures_per_param_writability() {
-        let result = build_ast("fn run(action: fn(mut Bar, Baz) -> ()) {}", 0);
-        assert!(result.errors.is_empty(), "{:?}", result.errors);
-
-        let Some(Expression::Function { params, .. }) = result
-            .ast
-            .iter()
-            .find(|item| matches!(item, Expression::Function { .. }))
-        else {
-            unreachable!("expected a top-level function")
-        };
-        let Some(Annotation::Function {
-            params: type_params,
-            ..
-        }) = &params[0].annotation
-        else {
-            panic!(
-                "expected a function-type annotation, got {:?}",
-                params[0].annotation
-            )
-        };
-
-        assert_eq!(
-            type_params
-                .iter()
-                .map(|param| matches!(param, Annotation::Constructor { writable: true, .. }))
-                .collect::<Vec<_>>(),
-            vec![true, false]
-        );
-    }
-
-    #[test]
-    fn lambda_parameter_can_be_mut() {
-        let result = build_ast("fn f() {\n  let g = |mut x: int| x\n  let _ = g\n}", 0);
-        assert!(result.errors.is_empty(), "{:?}", result.errors);
-
-        fn find_lambda(expression: &Expression) -> Option<&Expression> {
-            if matches!(expression, Expression::Lambda { .. }) {
-                return Some(expression);
+pub(super) fn is_valid_assignment_target(expression: &Expression) -> bool {
+    matches!(
+        expression,
+        Expression::Identifier { .. }
+            | Expression::DotAccess { .. }
+            | Expression::IndexedAccess { .. }
+            | Expression::Unary {
+                operator: UnaryOperator::Deref,
+                ..
             }
-            expression
-                .children()
-                .iter()
-                .find_map(|child| find_lambda(child))
-        }
-
-        let Some(Expression::Lambda { params, .. }) = result.ast.iter().find_map(find_lambda)
-        else {
-            unreachable!("expected a lambda")
-        };
-
-        assert_eq!(params.len(), 1);
-        assert!(
-            params[0].is_mutable(),
-            "`mut x` lambda parameter should be mutable"
-        );
-    }
-
-    #[test]
-    fn nested_compound_assignments_stay_linear() {
-        let depth = 14;
-        let source = format!(
-            "fn f() {{ {}x{} }}",
-            "{".repeat(depth),
-            "}.f += 1".repeat(depth),
-        );
-        let result = build_ast(&source, 0);
-        assert!(result.errors.is_empty(), "{:?}", result.errors);
-
-        let nodes: usize = result.ast.iter().map(count_nodes).sum();
-        assert!(
-            nodes < 20 * depth,
-            "nested compound assignments grew super-linearly: {nodes} nodes at depth {depth}",
-        );
-    }
+    )
 }

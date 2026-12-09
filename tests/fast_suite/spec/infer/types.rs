@@ -3288,6 +3288,76 @@ fn classify(n: int) -> string {
 }
 
 #[test]
+fn match_arm_binding_with_block_constant_name_rejected() {
+    let mut fs = MockFileSystem::new();
+    let source = r#"
+fn choose(x: int) -> int {
+  const _TEXT = 1
+  match x {
+    _TEXT if x > 0 => 10,
+    _ => 20,
+  }
+}
+"#;
+    fs.add_file("main", "main.lis", source);
+    infer_package("main", fs).assert_infer_code_once("pattern_binding_hides_constant");
+}
+
+#[test]
+fn while_let_binding_with_constant_name_rejected() {
+    let mut fs = MockFileSystem::new();
+    let source = r#"
+const _TEXT = 1
+
+fn drain(values: Slice<int>) {
+  let mut index = 0
+  while let Some(_TEXT) = values.get(index) {
+    index += 1
+  }
+}
+"#;
+    fs.add_file("main", "main.lis", source);
+    infer_package("main", fs).assert_infer_code_once("pattern_binding_hides_constant");
+}
+
+#[test]
+fn match_arm_binding_hides_local_that_hides_constant() {
+    let mut fs = MockFileSystem::new();
+    let source = r#"
+const _TEXT = 1
+
+fn choose(x: int) -> int {
+  let _TEXT = 5
+  match x {
+    _TEXT if x > _TEXT => 10,
+    _ => 20,
+  }
+}
+"#;
+    fs.add_file("main", "main.lis", source);
+    infer_package("main", fs).assert_no_errors();
+}
+
+#[test]
+fn let_and_parameter_with_constant_name_accepted() {
+    let mut fs = MockFileSystem::new();
+    let source = r#"
+const _TEXT = 1
+
+fn helper(_TEXT: int) -> int {
+  _TEXT
+}
+
+fn main() {
+  let _TEXT = helper(2)
+  let _ = _TEXT
+}
+"#;
+    fs.add_file("main", "main.lis", source);
+    infer_package("main", fs).assert_no_errors();
+}
+
+#[test]
 fn bare_const_name_in_let_still_reports_uppercase_binding() {
     let mut fs = MockFileSystem::new();
     let source = r#"

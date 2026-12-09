@@ -1,13 +1,13 @@
-//! Reads a file's imports from its prologue, without lexing or parsing.
-
 use ecow::EcoString;
+use std::collections::HashMap;
+use std::hash::BuildHasher;
 
 use crate::ast::{ImportAlias, Span};
 use crate::lex;
-use crate::program::FileImport;
+use crate::package_id::{go_import_default_name, is_go_import, strip_go_prefix};
 
 pub fn scan_imports(source: &str, file_id: u32) -> Vec<FileImport> {
-    if source.len() > crate::MAX_SOURCE_BYTES {
+    if source.len() > lex::MAX_SOURCE_BYTES {
         return Vec::new();
     }
 
@@ -16,6 +16,7 @@ pub fn scan_imports(source: &str, file_id: u32) -> Vec<FileImport> {
         offset: 0,
         file_id,
     };
+
     scanner.skip_shebang();
     let mut imports = Vec::new();
     while let Some(import) = scanner.next_import() {
@@ -67,7 +68,6 @@ impl<'source> Scanner<'source> {
         }
     }
 
-    /// `Parser::next` skips plain `//` comments but stops at a doc or file comment.
     fn skip_whitespace_and_comments(&mut self) {
         loop {
             match self.byte() {
@@ -93,6 +93,7 @@ impl<'source> Scanner<'source> {
         let Some(after) = self.rest().strip_prefix(keyword) else {
             return false;
         };
+
         if after.chars().next().is_some_and(is_identifier_character) {
             return false;
         }
@@ -149,14 +150,12 @@ impl<'source> Scanner<'source> {
         }
 
         let text = &self.source[start..self.offset];
-        // `r"` and `f"` open a literal, not an identifier.
         if matches!(text, "r" | "f" | "rf" | "fr") && self.byte() == Some(b'"') {
             return None;
         }
         Some((text, self.span_from(start)))
     }
 
-    /// The bytes between the quotes, left escaped, as the parser takes them.
     fn scan_path(&mut self) -> Option<EcoString> {
         if self.byte()? != b'"' {
             return None;
@@ -190,145 +189,66 @@ fn is_identifier_character(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::build_ast;
-    use crate::program::File;
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileImport {
+    pub name: EcoString,
+    pub name_span: Span,
+    pub alias: Option<ImportAlias>,
+    pub span: Span,
+}
 
-    fn scanned(source: &str) -> Vec<FileImport> {
-        scan_imports(source, 7)
-    }
-
-    fn parsed(source: &str) -> Vec<FileImport> {
-        let result = build_ast(source, 7);
-        File {
-            id: 7,
-            package_id: "m".into(),
-            parse_status: result.status,
-            name: "m.lis".into(),
-            display_path: "m.lis".into(),
-            source_path: None,
-            source: source.to_string(),
-            items: result.ast,
-            file_comment: result.file_comment,
-        }
-        .imports()
-    }
-
-    #[track_caller]
-    fn assert_matches_parser(source: &str) {
-        assert_eq!(
-            scanned(source),
-            parsed(source),
-            "scanner and parser disagree on: {source:?}"
-        );
-    }
-
-    #[test]
-    fn every_import_form_matches_the_parser() {
-        for source in [
-            "",
-            "\n\n",
-            "import \"go:fmt\"",
-            "import \"go:fmt\"\nimport \"math\"\nfn f() {}",
-            "import _ \"go:fmt\"\nfn f() {}",
-            "import alias \"go:fmt\"\nfn f() {}",
-            "import alias\"go:fmt\"\nfn f() {}",
-            "import alias\t\"go:fmt\"\nfn f() {}",
-            "import alias\u{c}\"go:fmt\"\nfn f() {}",
-            "import alias\r\"go:fmt\"\nfn f() {}",
-            "import _\u{c}\"go:fmt\"\nfn f() {}",
-            "import_alias \"go:fmt\"",
-            "//! header\n//! more\n\nimport \"go:fmt\"\nfn f() {}",
-            "// note\nimport \"go:fmt\"\n// between\nimport \"go:os\"\n\n/// docs\nfn f() {}",
-            "import \"go:fmt\"; import \"go:os\"\nfn f() {}",
-            "import\n\"go:fmt\"\nfn f() {}",
-            "import // note\n\"go:fmt\"\nfn f() {}",
-            "import // note\nalias \"go:fmt\"\nfn f() {}",
-            "import /// doc\n\"go:fmt\"\nfn f() {}",
-            "import //! file\n\"go:fmt\"\nfn f() {}",
-            "import ; \"go:fmt\"\nfn f() {}",
-            "import alias // note\n\"go:fmt\"\nfn f() {}",
-            "pub import \"go:fmt\"\nfn f() {}",
-            "fn f() {}\n",
-            "#[test]\nfn f() {}\n",
-            "struct S {}\nimport \"go:fmt\"",
-            "import \"esc\\\"aped\"\nfn f() {}",
-            "#!/usr/bin/env -S lis run\nimport \"go:fmt\"\nfn f() {}",
-            "#!/usr/bin/env -S lis run\n\nimport \"go:fmt\"\nimport \"go:os\"\n",
-            "#!/usr/bin/env -S lis run\r\nimport \"go:fmt\"\n",
-            "#!/usr/bin/env -S lis run\n//! header\n\nimport \"go:fmt\"\n",
-            "#![foo]\nimport \"go:fmt\"\n",
-            "#!\nimport \"go:fmt\"\n",
-            "#!\r\nimport \"go:fmt\"\n",
-            "#!/usr/bin/env -S lis run\rimport \"go:fmt\"\n",
-            "#!",
-        ] {
-            assert_matches_parser(source);
+impl FileImport {
+    pub fn effective_alias<S: BuildHasher>(
+        &self,
+        go_package_names: &HashMap<String, String, S>,
+    ) -> Option<String> {
+        match &self.alias {
+            Some(ImportAlias::Named(name, _)) => Some(name.to_string()),
+            Some(ImportAlias::Blank(_)) => None,
+            None => Some(unaliased_binding_name(&self.name, go_package_names).to_string()),
         }
     }
 
-    /// A parse error discards the whole AST, so the parser reports no imports.
-    #[test]
-    fn a_broken_body_does_not_hide_the_prologue() {
-        let source = "import \"go:fmt\"\nfn f() {\n  import \"go:os\"\n}";
-
-        assert_eq!(
-            scanned(source)
-                .iter()
-                .map(|import| import.name.to_string())
-                .collect::<Vec<_>>(),
-            ["go:fmt"]
-        );
-        assert!(parsed(source).is_empty());
-    }
-
-    #[test]
-    fn malformed_imports_produce_none() {
-        for source in [
-            "import",
-            "import alias",
-            "import alias\n\"go:fmt\"",
-            "import alias\r\n\"go:fmt\"",
-            "import \"unterminated",
-            "import r\"go:fmt\"",
-            "import f\"go:fmt\"",
-            "import 42",
-            "import /// doc\n\"go:fmt\"",
-        ] {
-            assert_matches_parser(source);
-            assert!(
-                scanned(source).is_empty(),
-                "expected no import for: {source:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn spans_cover_the_keyword_and_the_quoted_path() {
-        let source = "import alias \"go:fmt\"";
-        let import = scanned(source).pop().unwrap();
-        let text = |span: Span| &source[span.byte_offset as usize..span.end() as usize];
-
-        assert_eq!(text(import.span), source);
-        assert_eq!(text(import.name_span), "\"go:fmt\"");
-        assert_eq!(import.name, "go:fmt");
-    }
-
-    #[test]
-    fn a_multibyte_escape_keeps_the_scan_on_a_character_boundary() {
-        let scanned = scanned("import \"\\é\"\nfn f() {}");
-
-        assert_eq!(scanned.len(), 1);
-        assert_eq!(scanned[0].name, "\\é");
-    }
-
-    #[test]
-    fn oversized_sources_scan_as_empty() {
-        let mut source = String::from("import \"go:fmt\"\n");
-        source.push_str(&"\n".repeat(crate::MAX_SOURCE_BYTES));
-
-        assert!(scan_imports(&source, 0).is_empty());
+    pub fn key(&self) -> ImportKey {
+        ImportKey(self.name_span)
     }
 }
+
+pub fn unaliased_binding_name<'a, S: BuildHasher>(
+    path: &'a str,
+    go_package_names: &'a HashMap<String, String, S>,
+) -> &'a str {
+    if let Some(package_name) = go_package_names.get(path) {
+        return package_name;
+    }
+    if is_go_import(path) {
+        return go_import_default_name(path);
+    }
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+pub fn suggested_import_alias(import_path: &str, name: &str) -> String {
+    let path = strip_go_prefix(import_path).unwrap_or(import_path);
+    let mut alias = match path.rsplit_once('/') {
+        Some((head, last)) => {
+            let parent = head.rsplit_once('/').map_or(head, |(_, parent)| parent);
+            format!("{}_{}", alias_segment(parent), alias_segment(last))
+        }
+        None => format!("{}_pkg", alias_segment(path)),
+    };
+
+    if alias == name {
+        alias.push_str("_pkg");
+    }
+    alias
+}
+
+fn alias_segment(segment: &str) -> String {
+    segment
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ImportKey(Span);

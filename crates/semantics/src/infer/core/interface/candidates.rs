@@ -3,9 +3,11 @@ use crate::infer::core::interface::ConformanceSite;
 use crate::infer::core::interface::signatures::SignatureMatch;
 use crate::types::promotion;
 use syntax::ast::Span;
+use syntax::casing;
 use syntax::go_names;
 use syntax::go_names::ConformanceCandidate;
-use syntax::program::{InterfaceRequirement, PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::program::InterfaceRequirement;
 use syntax::types::{Type, TypeKind, TypeScheme};
 
 pub(super) enum SelectedMethod {
@@ -57,7 +59,7 @@ impl InferCtx<'_> {
             return None;
         };
         let selector = if promoted.visibility.is_public() {
-            go_names::snake_to_camel(method)
+            casing::snake_to_camel(method)
         } else {
             go_names::unexported_method_go_name(method)
         };

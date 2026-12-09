@@ -4,7 +4,8 @@ use diagnostics::infer;
 use diagnostics::infer::InterfaceViolation;
 use syntax::ast::Span;
 use syntax::go_names;
-use syntax::program::{DefinitionBody, interface_requirements, is_go_import, is_prelude_symbol};
+use syntax::package_id::{is_go_import, is_prelude_symbol};
+use syntax::program::{DefinitionBody, interface_requirements};
 use syntax::types::{Type, TypeKind, unqualified_name};
 
 impl InferCtx<'_> {

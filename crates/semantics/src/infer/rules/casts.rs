@@ -6,6 +6,7 @@ use syntax::ast::{
     UnaryOperator, Visibility,
 };
 use syntax::program::DefinitionBody;
+use syntax::type_queries;
 use syntax::types::{self, CompoundKind, SimpleKind, SubstitutionMap, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
@@ -155,7 +156,7 @@ impl InferCtx<'_> {
                 literal: Literal::Integer { .. },
                 ..
             } if target_resolved.is_numeric()
-                && !types::is_rune(&target_resolved, |id| self.store.get_definition(id)) =>
+                && !type_queries::is_rune(&target_resolved, |id| self.store.get_definition(id)) =>
             {
                 self.sink
                     .push(infer::redundant_conversion(&target_resolved, span));
@@ -263,7 +264,7 @@ fn string_conversion(store: &Store, source: &Type, target: &Type) -> bool {
     (target_is_string
         && (store
             .underlying_numeric_type(source)
-            .is_some_and(|ty| types::is_rune(&ty, |id| store.get_definition(id)))
+            .is_some_and(|ty| type_queries::is_rune(&ty, |id| store.get_definition(id)))
             || store.has_byte_or_rune_slice_underlying(source)))
         || (source_is_string && store.has_byte_or_rune_slice_underlying(target))
 }

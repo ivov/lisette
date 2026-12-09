@@ -7,7 +7,10 @@ use rustc_hash::FxHashSet;
 use deps::{ImportablePackage, TypedefLocator};
 use syntax::ast::Expression;
 use syntax::attributes::unsupported_go_symbol;
-use syntax::program::{File, FileImport, go_import_default_name, is_go_import, strip_go_prefix};
+use syntax::imports::FileImport;
+use syntax::package_id::go_import_default_name;
+use syntax::package_id::{is_go_import, strip_go_prefix};
+use syntax::program::File;
 
 use crate::clock::Instant;
 use crate::position::LineIndex;

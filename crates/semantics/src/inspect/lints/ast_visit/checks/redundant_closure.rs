@@ -3,7 +3,8 @@ use crate::types::relate::identical;
 use diagnostics::Fix;
 use diagnostics::lint;
 use syntax::ast::{Expression, IdentifierResolution, Pattern};
-use syntax::program::{CallOperation, DotAccessResolution};
+use syntax::program::CallOperation;
+use syntax::resolution::DotAccessResolution;
 use syntax::types::{Type, TypeKind};
 
 use super::helpers::lambda_is_annotated;

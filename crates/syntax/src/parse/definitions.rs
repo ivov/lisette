@@ -9,7 +9,7 @@ use crate::ast::{
 };
 use crate::lex::Token;
 use crate::lex::TokenKind::*;
-use crate::parse::error::ParseError;
+use crate::parse_error::ParseError;
 use crate::types::Type;
 use std::string;
 
@@ -72,6 +72,7 @@ impl<'source> Parser<'source> {
                 "expected attribute name",
                 "Add an attribute name, e.g. `json` or `db`",
             );
+
             while self.is_not(RightSquareBracket) && !self.at_eof() {
                 self.next();
             }
@@ -101,12 +102,9 @@ impl<'source> Parser<'source> {
         let mut args = vec![];
 
         while self.is_not(RightParen) && self.is_not(RightSquareBracket) && !self.at_eof() {
-            if let Some(arg) = self.parse_attribute_arg() {
-                args.push(arg);
-            } else {
-                while !self.at_sync_point() && !self.at_eof() {
-                    self.next();
-                }
+            match self.parse_attribute_arg() {
+                Some(arg) => args.push(arg),
+                None => self.resync_on_error(),
             }
 
             if !self.advance_if(Comma) {
@@ -131,6 +129,7 @@ impl<'source> Parser<'source> {
                     "expected identifier after `!`",
                     "Add an identifier after `!`, e.g. `omitempty`",
                 );
+
                 return None;
             }
         }
@@ -148,6 +147,7 @@ impl<'source> Parser<'source> {
             } else {
                 text
             };
+
             return Some(AttributeArg::String(value.to_string()));
         }
 
@@ -160,6 +160,7 @@ impl<'source> Parser<'source> {
             } else {
                 text
             };
+
             return Some(AttributeArg::Raw(value.to_string()));
         }
 
@@ -167,6 +168,7 @@ impl<'source> Parser<'source> {
             "expected attribute argument",
             "Add a flag (e.g. `omitempty`), string (e.g. `\"name\"`), or raw tag (e.g. `` `json:\"name\"` ``)",
         );
+
         None
     }
 
@@ -189,6 +191,7 @@ impl<'source> Parser<'source> {
                 underlying_start.byte_offset,
                 underlying_start.byte_length,
             );
+
             let error = ParseError::new(
                 "Enum with underlying type",
                 underlying_span,
@@ -198,6 +201,7 @@ impl<'source> Parser<'source> {
             .help(
                 "Remove the `: type` annotation. To model a Go defined primitive type, use a named primitive type, e.g. `pub struct Weekday(int)`, with package-level constants.",
             );
+
             self.errors.push(error);
         }
 
@@ -217,15 +221,7 @@ impl<'source> Parser<'source> {
             let variant_attributes = self.parse_attributes();
             if let Some(variant) = self.parse_enum_variant_with_doc(variant_doc, variant_attributes)
             {
-                if let Some(first_span) = seen_variants.get(&variant.name) {
-                    self.error_duplicate_enum_variant(
-                        &variant.name,
-                        *first_span,
-                        variant.name_span,
-                    );
-                } else {
-                    seen_variants.insert(variant.name.clone(), variant.name_span);
-                }
+                self.record_enum_variant(&variant, &mut seen_variants);
                 variants.push(variant);
             }
             self.expect_comma_or(RightCurlyBrace);
@@ -265,6 +261,7 @@ impl<'source> Parser<'source> {
                 "expected variant name",
                 "Variant names must be identifiers.",
             );
+
             return None;
         }
 
@@ -284,8 +281,9 @@ impl<'source> Parser<'source> {
             .help(
                 "To model a Go defined primitive type, use a named primitive type, e.g. `pub struct Weekday(int)`, with package-level constants. A Lisette enum is not a group of Go constants, so its variants take no values.",
             );
+
             self.errors.push(error);
-            self.next(); // consume `=`
+            self.next();
             self.skip_assigned_variant_value();
         }
 
@@ -431,11 +429,7 @@ impl<'source> Parser<'source> {
             let field_attributes = self.parse_attributes();
             let field_doc = self.collect_doc_comments().map(|(text, _)| text);
             if let Some(field) = self.parse_struct_field_with_doc(field_doc, field_attributes) {
-                if let Some(first_span) = seen_fields.get(&field.name) {
-                    self.error_duplicate_struct_field(&field.name, *first_span, field.name_span);
-                } else {
-                    seen_fields.insert(field.name.clone(), field.name_span);
-                }
+                self.record_struct_field_name(&field.name, field.name_span, &mut seen_fields);
                 fields.push(field);
             }
             self.expect_comma_or(RightCurlyBrace);
@@ -543,7 +537,6 @@ impl<'source> Parser<'source> {
             self.next();
         }
 
-        // `embed T`, but not a field named `embed` (`embed: T`).
         if self.is(Identifier)
             && self.current_token().text == "embed"
             && self.stream.peek_ahead(1).kind != Colon
@@ -599,6 +592,7 @@ impl<'source> Parser<'source> {
                 "expected a named type after `embed`",
                 "`embed` requires a named type; a function or tuple type cannot be embedded.",
             );
+
             return None;
         };
 
@@ -623,6 +617,7 @@ impl<'source> Parser<'source> {
             let Annotation::Constructor { name, params, .. } = current else {
                 return None;
             };
+
             let segment = name.rsplit('.').next().unwrap_or(name);
             if (segment == "Option" || segment == "Ref") && params.len() == 1 {
                 current = &params[0];
@@ -643,6 +638,7 @@ impl<'source> Parser<'source> {
             identifier_token.byte_offset,
             identifier_token.byte_length,
         );
+
         let identifier = self.read_identifier();
         let annotation = if self.advance_if(Colon) {
             Some(self.parse_annotation())
@@ -724,7 +720,7 @@ impl<'source> Parser<'source> {
 
         let generics = self.parse_generics();
 
-        let receiver = self.parse_annotation(); // e.g. List<T>
+        let receiver = self.parse_annotation();
 
         let (receiver_name, annotation) = match &receiver {
             Annotation::Constructor { name, .. } => (name.clone(), receiver),
@@ -754,30 +750,24 @@ impl<'source> Parser<'source> {
             let method_attrs = self.parse_attributes();
             let is_public = self.advance_if(Pub);
 
-            if self.is(Function) {
-                let method = self.parse_function(
-                    method_doc.map(|(text, _)| text),
-                    method_attrs,
-                    ParamMode::Strict,
-                );
-                let method = if is_public {
-                    method.set_public()
-                } else {
-                    method
-                };
-                methods.push(method);
-            } else {
-                if let Some((_, span)) = method_doc {
-                    self.error_detached_doc_comment(span);
-                }
-                self.track_coded_error(
-                    "Invalid `impl` item",
-                    "invalid_impl_item",
-                    "expected `fn` in impl block",
-                    "Only functions are allowed in `impl` blocks.",
-                );
-                self.next();
+            if !self.is(Function) {
+                self.reject_impl_item(method_doc);
+                continue;
             }
+
+            let method = self.parse_function(
+                method_doc.map(|(text, _)| text),
+                method_attrs,
+                ParamMode::Strict,
+            );
+
+            let method = if is_public {
+                method.set_public()
+            } else {
+                method
+            };
+
+            methods.push(method);
         }
 
         self.ensure(RightCurlyBrace);
@@ -832,19 +822,7 @@ impl<'source> Parser<'source> {
                 Function => {
                     let method =
                         self.parse_interface_method(item_doc.map(|(text, _)| text), method_attrs);
-                    if let Expression::Function {
-                        ref name,
-                        ref name_span,
-                        ..
-                    } = method
-                    {
-                        if let Some((_, first_span)) = seen_methods.iter().find(|(n, _)| n == name)
-                        {
-                            self.error_duplicate_interface_method(name, *first_span, *name_span);
-                        } else {
-                            seen_methods.push((name.clone(), *name_span));
-                        }
-                    }
+                    self.record_interface_method(&method, &mut seen_methods);
                     method_signatures.push(method);
                     self.advance_if(Semicolon);
                 }
@@ -863,13 +841,7 @@ impl<'source> Parser<'source> {
                     self.parse_interface_parent(item_doc, &mut seen_parents, &mut parents);
                 }
 
-                _ => {
-                    if let Some((_, span)) = item_doc {
-                        self.error_detached_doc_comment(span);
-                    }
-                    self.track_coded_error("Invalid interface item", "invalid_interface_item", "expected `fn` or `embed`", "Only method signatures (`fn`) and embeddings (`embed`) are allowed in interfaces.");
-                    self.next();
-                }
+                _ => self.reject_interface_item(item_doc),
             }
         }
 
@@ -886,6 +858,82 @@ impl<'source> Parser<'source> {
             method_signatures,
             visibility: Visibility::Private,
             span: self.span_from_offset(start.byte_offset),
+        }
+    }
+
+    fn record_enum_variant(
+        &mut self,
+        variant: &EnumVariant,
+        seen_variants: &mut FxHashMap<EcoString, Span>,
+    ) {
+        match seen_variants.get(&variant.name) {
+            Some(first_span) => {
+                self.error_duplicate_enum_variant(&variant.name, *first_span, variant.name_span)
+            }
+            None => {
+                seen_variants.insert(variant.name.clone(), variant.name_span);
+            }
+        }
+    }
+
+    pub(super) fn record_struct_field_name(
+        &mut self,
+        name: &EcoString,
+        name_span: Span,
+        seen_fields: &mut FxHashMap<EcoString, Span>,
+    ) {
+        match seen_fields.get(name) {
+            Some(first_span) => self.error_duplicate_struct_field(name, *first_span, name_span),
+            None => {
+                seen_fields.insert(name.clone(), name_span);
+            }
+        }
+    }
+
+    fn reject_impl_item(&mut self, method_doc: Option<(string::String, Span)>) {
+        if let Some((_, span)) = method_doc {
+            self.error_detached_doc_comment(span);
+        }
+        self.track_coded_error(
+            "Invalid `impl` item",
+            "invalid_impl_item",
+            "expected `fn` in impl block",
+            "Only functions are allowed in `impl` blocks.",
+        );
+
+        self.next();
+    }
+
+    fn reject_interface_item(&mut self, item_doc: Option<(string::String, Span)>) {
+        if let Some((_, span)) = item_doc {
+            self.error_detached_doc_comment(span);
+        }
+        self.track_coded_error(
+            "Invalid interface item",
+            "invalid_interface_item",
+            "expected `fn` or `embed`",
+            "Only method signatures (`fn`) and embeddings (`embed`) are allowed in interfaces.",
+        );
+        self.next();
+    }
+
+    fn record_interface_method(
+        &mut self,
+        method: &Expression,
+        seen_methods: &mut Vec<(EcoString, Span)>,
+    ) {
+        let Expression::Function {
+            name, name_span, ..
+        } = method
+        else {
+            return;
+        };
+
+        match seen_methods.iter().find(|(seen, _)| seen == name) {
+            Some((_, first_span)) => {
+                self.error_duplicate_interface_method(name, *first_span, *name_span)
+            }
+            None => seen_methods.push((name.clone(), *name_span)),
         }
     }
 
@@ -916,6 +964,7 @@ impl<'source> Parser<'source> {
             ty: Type::uninferred(),
             span: parent_span,
         });
+
         self.advance_if(Semicolon);
     }
 }

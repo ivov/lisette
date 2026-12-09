@@ -34,8 +34,8 @@ use crate::target::types::return_abi::LoweredReturnAbi;
 use syntax::EcoString;
 use syntax::ast::{Binding, BindingId, Expression, LetMode, Pattern};
 use syntax::program::GoOptionRepresentation;
-use syntax::program::NativeTypeKind;
-use syntax::program::ReceiverCoercion;
+use syntax::resolution::NativeTypeKind;
+use syntax::resolution::ReceiverCoercion;
 use syntax::types::Type;
 
 #[derive(Clone, Copy)]

@@ -6,7 +6,7 @@ use crate::types::relate;
 use BinaryOperator::*;
 use diagnostics::infer;
 use syntax::ast::{BinaryOperator, Span};
-use syntax::constant::ConstantSource;
+use syntax::constant::evaluation::ConstantSource;
 use syntax::types::{SimpleKind, Type, TypeKind};
 
 pub(super) fn is_integer_type(ty: &Type, env: &TypeEnv, store: &Store) -> bool {

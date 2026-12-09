@@ -6,7 +6,9 @@ use crate::infer::core::context::{InferCtx, LoopContext};
 use crate::task::EnvResolve;
 use syntax::ast::{Binding, BindingId, BindingKind, Expression, Pattern, Span};
 use syntax::program::ValueUseKey;
-use syntax::types::{self, IterSeqKind, IterableKind, SimpleKind, Type, TypeKind};
+use syntax::type_queries;
+use syntax::type_queries::IterSeqKind;
+use syntax::types::{IterableKind, SimpleKind, Type, TypeKind};
 
 use crate::infer::core::position::Position;
 use crate::infer::rules::LoopExit;
@@ -315,7 +317,8 @@ impl InferCtx<'_> {
         let resolved_unpeeled = iterable_ty.resolve_in(&self.env).strip_refs();
 
         let (iter_seq, resolved_iterable_ty) =
-            match types::peel_to_iter_seq(&resolved_unpeeled, |id| store.get_definition(id)) {
+            match type_queries::peel_to_iter_seq(&resolved_unpeeled, |id| store.get_definition(id))
+            {
                 Some((kind, seq)) => (Some(kind), seq),
                 None => (None, resolved_unpeeled.receiver_shape()),
             };

@@ -3,7 +3,8 @@ use crate::infer::expressions::call_effects::CallKind;
 use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSource};
 use crate::task::EnvResolve;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span};
-use syntax::program::{CallOperation, DotAccessResolution, NativeTypeKind};
+use syntax::program::CallOperation;
+use syntax::resolution::{DotAccessResolution, NativeTypeKind};
 use syntax::types::{FunctionParameter, SubstitutionMap, Type};
 
 pub(super) struct MissingConstructorCall {

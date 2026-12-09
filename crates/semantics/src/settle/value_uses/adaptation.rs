@@ -3,8 +3,9 @@ use crate::settle::value_uses::Findings;
 use crate::settle::value_uses::uninferred::{UninferredKind, has_unhinted_variable_or_uninferred};
 use crate::types::relate::{self, Relation};
 use syntax::ast::Span;
+use syntax::package_id::is_go_import;
 use syntax::program::{
-    Adaptation, ConformanceWitness, InterfaceConversion, interface_requirements, is_go_import,
+    Adaptation, ConformanceWitness, InterfaceConversion, interface_requirements,
 };
 use syntax::types::{Symbol, Type, TypeKind};
 

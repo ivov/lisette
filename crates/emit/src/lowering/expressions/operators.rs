@@ -12,7 +12,8 @@ use crate::target::ir::go_expression::{GoBinaryOperator, GoExpressionNode, GoUna
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::{CaptureBoundary, ConstantKind, GoExpression};
 use syntax::ast::{BinaryOperator, BindingId, Expression, Literal, UnaryOperator};
-use syntax::constant::{self, Constant, ConstantSource};
+use syntax::constant::evaluation;
+use syntax::constant::evaluation::{Constant, ConstantSource};
 use syntax::program;
 use syntax::types::{self, ScaledImaginary, SimpleKind, Type};
 
@@ -329,6 +330,6 @@ impl ConstantSource for PlannerQueries<'_, '_> {
 
 impl PlannerQueries<'_, '_> {
     pub(in crate::lowering) fn is_go_constant_expression(&self, expression: &Expression) -> bool {
-        !matches!(constant::evaluate(expression, self), Ok(None))
+        !matches!(evaluation::evaluate(expression, self), Ok(None))
     }
 }

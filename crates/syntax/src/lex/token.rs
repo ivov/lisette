@@ -67,9 +67,9 @@ pub enum TokenKind {
     AmpersandEqual,
     PipeEqual,
     CaretEqual,
-    ShiftLeftEqual,  // <<=
-    ShiftRightEqual, // >>=
-    AndNotEqual,     // &^=
+    ShiftLeftEqual,
+    ShiftRightEqual,
+    AndNotEqual,
     Caret,
     Percent,
     Bang,
@@ -81,9 +81,9 @@ pub enum TokenKind {
     DotDotEqual,
     Ellipsis,
     Backtick,
-    ShiftLeft,  // <<
-    ShiftRight, // >>
-    AndNot,     // &^ - Short hand for `x & (^y)` in Go
+    ShiftLeft,
+    ShiftRight,
+    AndNot,
     Function,
     Let,
     If,
@@ -119,19 +119,49 @@ pub enum TokenKind {
     Error,
 }
 
+const KEYWORDS: [(&str, TokenKind); 29] = [
+    ("fn", TokenKind::Function),
+    ("let", TokenKind::Let),
+    ("if", TokenKind::If),
+    ("else", TokenKind::Else),
+    ("match", TokenKind::Match),
+    ("enum", TokenKind::Enum),
+    ("struct", TokenKind::Struct),
+    ("type", TokenKind::Type),
+    ("interface", TokenKind::Interface),
+    ("impl", TokenKind::Impl),
+    ("const", TokenKind::Const),
+    ("var", TokenKind::Var),
+    ("return", TokenKind::Return),
+    ("defer", TokenKind::Defer),
+    ("import", TokenKind::Import),
+    ("mut", TokenKind::Mut),
+    ("pub", TokenKind::Pub),
+    ("for", TokenKind::For),
+    ("in", TokenKind::In_),
+    ("while", TokenKind::While),
+    ("loop", TokenKind::Loop),
+    ("break", TokenKind::Break),
+    ("continue", TokenKind::Continue),
+    ("select", TokenKind::Select),
+    ("task", TokenKind::Task),
+    ("try", TokenKind::Try),
+    ("recover", TokenKind::Recover),
+    ("assert", TokenKind::Assert),
+    ("as", TokenKind::As),
+];
+
 impl fmt::Display for TokenKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         use TokenKind::*;
-        let s = match self {
+        let text = match self {
             Integer => "integer",
             Imaginary => "imaginary",
             String => "string",
             RawString => "raw string",
-            FormatStringStart => "format string",
-            FormatStringText => "format string",
-            FormatStringInterpolationStart => "`{`",
-            FormatStringInterpolationEnd => "`}`",
-            FormatStringEnd => "format string",
+            FormatStringStart | FormatStringText | FormatStringEnd => "format string",
+            FormatStringInterpolationStart | LeftCurlyBrace => "`{`",
+            FormatStringInterpolationEnd | RightCurlyBrace => "`}`",
             Char => "rune",
             Boolean => "boolean",
             Float => "float",
@@ -145,8 +175,6 @@ impl fmt::Display for TokenKind {
             RightParen => "`)`",
             LeftSquareBracket => "`[`",
             RightSquareBracket => "`]`",
-            LeftCurlyBrace => "`{`",
-            RightCurlyBrace => "`}`",
             LeftAngleBracket => "`<`",
             RightAngleBracket => "`>`",
             Arrow => "`->`",
@@ -191,41 +219,19 @@ impl fmt::Display for TokenKind {
             ShiftLeft => "`<<`",
             ShiftRight => "`>>`",
             AndNot => "`&^`",
-            Function => "`fn`",
-            Let => "`let`",
-            If => "`if`",
-            Else => "`else`",
-            Match => "`match`",
-            Enum => "`enum`",
-            Struct => "`struct`",
-            Type => "`type`",
-            Interface => "`interface`",
-            Impl => "`impl`",
-            Const => "`const`",
-            Var => "`var`",
-            Return => "`return`",
-            Defer => "`defer`",
-            Import => "`import`",
-            Mut => "`mut`",
-            Pub => "`pub`",
-            For => "`for`",
-            In_ => "`in`",
-            While => "`while`",
-            Loop => "`loop`",
-            Break => "`break`",
-            Continue => "`continue`",
-            Select => "`select`",
-            Task => "`task`",
-            Try => "`try`",
-            Recover => "`recover`",
-            Assert => "`assert`",
-            As => "`as`",
             Directive => "directive",
             EOF => "end of file",
             Placeholder => "placeholder",
             Error => "error",
+            _ => {
+                return match self.keyword_spelling() {
+                    Some(spelling) => write!(f, "`{spelling}`"),
+                    None => write!(f, "{self:?}"),
+                };
+            }
         };
-        write!(f, "{}", s)
+
+        write!(f, "{text}")
     }
 }
 
@@ -237,77 +243,22 @@ impl TokenKind {
         )
     }
 
-    pub(crate) fn from_keyword(s: &str) -> Option<Self> {
-        use TokenKind::*;
-
-        match s {
-            "fn" => Some(Function),
-            "let" => Some(Let),
-            "if" => Some(If),
-            "else" => Some(Else),
-            "match" => Some(Match),
-            "enum" => Some(Enum),
-            "struct" => Some(Struct),
-            "type" => Some(Type),
-            "interface" => Some(Interface),
-            "impl" => Some(Impl),
-            "const" => Some(Const),
-            "var" => Some(Var),
-            "return" => Some(Return),
-            "defer" => Some(Defer),
-            "import" => Some(Import),
-            "mut" => Some(Mut),
-            "pub" => Some(Pub),
-            "for" => Some(For),
-            "in" => Some(In_),
-            "while" => Some(While),
-            "loop" => Some(Loop),
-            "break" => Some(Break),
-            "continue" => Some(Continue),
-            "select" => Some(Select),
-            "task" => Some(Task),
-            "try" => Some(Try),
-            "recover" => Some(Recover),
-            "assert" => Some(Assert),
-            "as" => Some(As),
-            _ => None,
-        }
+    pub(crate) fn from_keyword(text: &str) -> Option<Self> {
+        KEYWORDS
+            .iter()
+            .find(|(spelling, _)| *spelling == text)
+            .map(|(_, kind)| *kind)
     }
 
-    pub(crate) fn is_keyword(&self) -> bool {
-        use TokenKind::*;
-        matches!(
-            self,
-            Function
-                | Let
-                | If
-                | Else
-                | Match
-                | Enum
-                | Struct
-                | Type
-                | Interface
-                | Impl
-                | Const
-                | Var
-                | Return
-                | Defer
-                | Import
-                | Mut
-                | Pub
-                | For
-                | In_
-                | While
-                | Loop
-                | Break
-                | Continue
-                | Select
-                | Task
-                | Try
-                | Recover
-                | Assert
-                | As
-        )
+    pub(crate) fn is_keyword(self) -> bool {
+        self.keyword_spelling().is_some()
+    }
+
+    fn keyword_spelling(self) -> Option<&'static str> {
+        KEYWORDS
+            .iter()
+            .find(|(_, kind)| *kind == self)
+            .map(|(spelling, _)| *spelling)
     }
 
     pub(crate) fn from_three_char_symbol(c1: char, c2: char, c3: char) -> Option<Self> {
@@ -350,10 +301,10 @@ impl TokenKind {
         }
     }
 
-    pub(crate) fn from_one_char_symbol(c: char) -> Option<Self> {
+    pub(crate) fn from_one_char_symbol(character: char) -> Option<Self> {
         use TokenKind::*;
 
-        match c {
+        match character {
             '(' => Some(LeftParen),
             ')' => Some(RightParen),
             '[' => Some(LeftSquareBracket),

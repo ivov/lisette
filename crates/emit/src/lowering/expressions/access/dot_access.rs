@@ -18,9 +18,11 @@ use crate::target::names::go_name::{self, GoExport, MemberSpelling};
 use crate::target::names::packages::PackageUse;
 use crate::target::types::return_abi::CallableReturnAbi;
 use syntax::ast::Expression;
-use syntax::constant;
-use syntax::program::{CalleeName, DefinitionBody, DotAccessResolution, ReceiverCoercion};
-use syntax::program::{SlotOrigin, is_go_import};
+use syntax::constant::evaluation;
+use syntax::package_id::is_go_import;
+use syntax::program::DefinitionBody;
+use syntax::program::SlotOrigin;
+use syntax::resolution::{CalleeName, DotAccessResolution, ReceiverCoercion};
 use syntax::types::{Symbol, Type, TypeKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -338,7 +340,7 @@ fn go_constant_exceeds_int(
         .definition(definition)
         .const_value()
         .and_then(|constant| constant.value())
-        .is_some_and(|value| constant::converts_go_constant(&value, ty))
+        .is_some_and(|value| evaluation::converts_go_constant(&value, ty))
 }
 
 fn package_member_is_fixed(facts: &EmitFacts<'_>, resolution: &DotAccessResolution) -> bool {

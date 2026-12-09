@@ -7,9 +7,10 @@ use crate::types::sealing::is_seal_key;
 use diagnostics::infer::InterfaceUse;
 use diagnostics::infer::{InterfaceMethodViolation, InterfaceViolation};
 use syntax::ast::Span;
+use syntax::package_id::is_go_import;
 use syntax::program::{
     CheckedMethod, ConformanceWitness, GoHint, InterfaceRequirement, Methods,
-    interface_requirements, is_go_import,
+    interface_requirements,
 };
 use syntax::types::{Symbol, Type, TypeKind, TypeList, unqualified_name};
 

@@ -2,8 +2,10 @@ use std::fmt::{self, Display, Formatter};
 
 use ecow::EcoString;
 
-use super::{PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
 use crate::ast::{ConstructorPatternResolution, Expression, Pattern};
+use crate::package_id::{
+    PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol, strip_prelude_prefix,
+};
 use crate::types::Symbol;
 use crate::types::{CompoundKind, SimpleKind, SubstitutionMap, Type, TypeKind};
 
@@ -117,6 +119,7 @@ pub fn prelude_variant_pattern(pattern: &Pattern) -> Option<&str> {
     else {
         return None;
     };
+
     prelude_variant_of(enum_name, variant_name)
 }
 
@@ -141,7 +144,6 @@ pub fn resolved_definition_name(expression: &Expression) -> Option<&str> {
     }
 }
 
-/// The prelude enum and member an expression resolves to, as `("prelude.Option", "None")`.
 pub fn prelude_constructor(expression: &Expression) -> Option<(&str, &str)> {
     let (owner, member) = resolved_definition_name(expression)?.rsplit_once('.')?;
     let owner = match (owner, member) {
@@ -149,6 +151,7 @@ pub fn prelude_constructor(expression: &Expression) -> Option<(&str, &str)> {
         (PRELUDE_PACKAGE_ID, "Ok" | "Err") => "prelude.Result",
         _ => owner,
     };
+
     Some((owner, member))
 }
 
@@ -234,63 +237,45 @@ fn is_channel_type(owner: &str) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReceiverCoercion {
-    /// Insert `&` to convert `T` to `Ref<T>`
     AutoAddress,
-    /// Insert `*` to convert `Ref<T>` to `T`
     AutoDeref,
 }
 
-/// What a dot access resolved to during type checking.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DotAccessResolution {
     Unresolved,
-    /// A constructor that the compiler provides without a prelude declaration:
-    /// `Array.new` and `Array.from`. The call operation holds its signature.
     BuiltinConstructor,
-    /// Named struct field access
     StructField {
         is_exported: bool,
         declaring_type: Option<Symbol>,
     },
-    /// Tuple struct field access (e.g., `point.0` on `struct Point(int, int)`).
-    /// `is_newtype` is true when the struct has exactly 1 field and no generics,
-    /// meaning access should emit a type cast rather than `.F0`.
     TupleStructField {
         index: usize,
         is_newtype: bool,
     },
-    /// Tuple element access (e.g., `t.0`, `t.1`)
     TupleElement {
         index: usize,
     },
-    /// Package member access (e.g., `mod.func`)
     PackageMember {
         definition: Option<Symbol>,
         instantiation: SubstitutionMap,
     },
-    /// ADT enum variant constructor (e.g., `makeColorRed[T]()`)
     EnumVariant {
         definition: Symbol,
         instantiation: SubstitutionMap,
     },
-    /// Instance method (has `self` receiver)
     InstanceMethod {
         is_exported: bool,
         receiver_coercion: Option<ReceiverCoercion>,
         method: Option<MethodName>,
         instantiation: SubstitutionMap,
     },
-    /// Instance method used as a first-class value (not called).
-    /// E.g., `Point.area` used as a callback.
-    /// `declared_on_owner` is true when the method is declared on the concrete
-    /// type written before the dot, and false for a promoted or interface method.
     InstanceMethodValue {
         is_exported: bool,
         method: Option<MethodName>,
         declared_on_owner: bool,
         instantiation: SubstitutionMap,
     },
-    /// Static method (no `self` receiver)
     StaticMethod {
         is_exported: bool,
         definition: Symbol,
@@ -391,8 +376,6 @@ impl DotAccessResolution {
     }
 }
 
-/// What kind of native built-in type (Slice, Map, Channel, etc.) a call targets.
-/// Defined here so semantics can classify calls without depending on
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NativeTypeKind {
     Slice,
@@ -426,7 +409,7 @@ impl NativeTypeKind {
     pub fn from_type_owner(owner: &Expression, owner_ty: &Type) -> Option<Self> {
         Self::from_type(&owner_ty.receiver_shape()).or_else(|| {
             resolved_definition_name(owner)
-                .and_then(super::strip_prelude_prefix)
+                .and_then(strip_prelude_prefix)
                 .and_then(Self::from_name)
         })
     }

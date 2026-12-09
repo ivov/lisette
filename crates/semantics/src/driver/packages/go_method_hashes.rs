@@ -3,7 +3,8 @@ use crate::driver::*;
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use syntax::program::{GoMethodPolicy, PRELUDE_PACKAGE_ID, PackageId};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, PackageId};
+use syntax::program::GoMethodPolicy;
 
 pub(super) fn go_method_hashes(
     store: &Store,

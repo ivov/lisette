@@ -3,7 +3,8 @@ use crate::model::facts::Selections;
 use crate::model::store::Store;
 use diagnostics::lint;
 use syntax::ast::Expression;
-use syntax::program::{CallOperation, resolved_definition_name};
+use syntax::program::CallOperation;
+use syntax::resolution::resolved_definition_name;
 
 use super::helpers::{contains_jump_or_defer, is_variant_constructor};
 

@@ -2,16 +2,19 @@ use std::iter;
 use std::mem::take;
 use std::sync::Arc;
 use syntax::collections::DenseMap;
-use syntax::constant::ConstantSource;
+use syntax::constant::evaluation::ConstantSource;
+use syntax::type_queries;
 
 use rustc_hash::FxHashMap;
 
 use syntax::ast::{EnumVariant, Expression, StructFieldDefinition, StructKind};
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
 use syntax::program::{
-    CalleeName, Definition, DefinitionBody, EnumVariants, EqualityIndex, File, GoMethodPolicy,
-    Interface, Method, Methods, PRELUDE_PACKAGE_ID, Package, TestIndex, UninferredExports,
-    is_go_import, method_for_type, methods_for_type, type_has_any_method,
+    Definition, DefinitionBody, EnumVariants, EqualityIndex, File, GoMethodPolicy, Interface,
+    Method, Methods, Package, TestIndex, UninferredExports, method_for_type, methods_for_type,
+    type_has_any_method,
 };
+use syntax::resolution::CalleeName;
 use syntax::types::{CompoundKind, SimpleKind, Symbol, Type, TypeKind, TypeScheme};
 use syntax::{EcoString, types};
 
@@ -323,11 +326,11 @@ impl Store {
     }
 
     pub(crate) fn is_nilable_go_type(&self, ty: &Type) -> bool {
-        types::is_nilable_go_type(ty, |id| self.get_definition(id))
+        type_queries::is_nilable_go_type(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn partial_ok_is_nilable(&self, ty: &Type) -> bool {
-        types::partial_ok_is_nilable(ty, |id| self.get_definition(id))
+        type_queries::partial_ok_is_nilable(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn receiver_generic_bounds(
@@ -363,31 +366,31 @@ impl Store {
     }
 
     pub(crate) fn newtype_underlying(&self, ty: &Type) -> Option<Type> {
-        types::newtype_underlying(ty, |id| self.get_definition(id))
+        type_queries::newtype_underlying(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn underlying_type(&self, ty: &Type) -> Type {
-        types::underlying_type(ty, |id| self.get_definition(id))
+        type_queries::underlying_type(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn underlying_simple_kind(&self, ty: &Type) -> Option<SimpleKind> {
-        types::underlying_simple_kind(ty, |id| self.get_definition(id))
+        type_queries::underlying_simple_kind(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn underlying_numeric_type(&self, ty: &Type) -> Option<Type> {
-        types::underlying_numeric_type(ty, |id| self.get_definition(id))
+        type_queries::underlying_numeric_type(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn literal_adaptation_target(&self, ty: &Type) -> Option<Type> {
-        types::literal_adaptation_target(ty, |id| self.get_definition(id))
+        type_queries::literal_adaptation_target(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn is_numeric_compatible_with(&self, left: &Type, right: &Type) -> bool {
-        types::is_numeric_compatible_with(left, right, |id| self.get_definition(id))
+        type_queries::is_numeric_compatible_with(left, right, |id| self.get_definition(id))
     }
 
     pub(crate) fn is_named_numeric_type(&self, ty: &Type) -> bool {
-        types::is_named_numeric_type(ty, |id| self.get_definition(id))
+        type_queries::is_named_numeric_type(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn has_underlying_numeric_type(&self, ty: &Type) -> bool {
@@ -395,15 +398,15 @@ impl Store {
     }
 
     pub(crate) fn has_byte_or_rune_slice_underlying(&self, ty: &Type) -> bool {
-        types::has_byte_or_rune_slice_underlying(ty, |id| self.get_definition(id))
+        type_queries::has_byte_or_rune_slice_underlying(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn is_orderable(&self, ty: &Type) -> bool {
-        types::is_orderable(ty, |id| self.get_definition(id))
+        type_queries::is_orderable(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn satisfies_ordered_constraint(&self, ty: &Type) -> bool {
-        types::satisfies_ordered_constraint(ty, |id| self.get_definition(id))
+        type_queries::satisfies_ordered_constraint(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn demoted_at_binding(&self, ty: &Type) -> Type {
@@ -433,7 +436,7 @@ impl Store {
     }
 
     pub(crate) fn nominal_declares_writable_components(&self, id: &str) -> bool {
-        types::declares_writable_components(id, &|id| self.get_definition(id))
+        type_queries::declares_writable_components(id, &|id| self.get_definition(id))
     }
 
     fn nominal_refuses_write_permission(&self, id: &str) -> bool {
@@ -459,7 +462,7 @@ impl Store {
                     && *writable
                     && let Some((pointee, rest)) = arguments.split_first()
                 {
-                    *arguments = iter::once(types::writable_ref_pointee(pointee, &|id| {
+                    *arguments = iter::once(type_queries::writable_ref_pointee(pointee, &|id| {
                         self.get_definition(id)
                     }))
                     .chain(rest.iter().cloned())
@@ -495,7 +498,7 @@ impl Store {
         self.normalized_annotation_type(left) != self.normalized_annotation_type(right)
     }
     pub(crate) fn resolve_to_function_type(&self, ty: &Type) -> Option<Type> {
-        types::resolve_to_function_type(ty, |id| self.get_definition(id))
+        type_queries::resolve_to_function_type(ty, |id| self.get_definition(id))
     }
 
     pub(crate) fn alias_chain<'a>(&'a self, ty: &'a Type) -> Vec<&'a Symbol> {

@@ -15,10 +15,11 @@ use diagnostics::LocalSink;
 use diagnostics::{Edit, Fix};
 use diagnostics::{Lint, LisetteDiagnostic};
 use syntax::ast::{Attribute, AttributeArg, Expression, Span, StructFieldDefinition, Visibility};
+use syntax::package_id::is_internal_package_id;
 use syntax::program::EqualityIndex;
 use syntax::program::File;
+use syntax::program::Package;
 use syntax::program::UnusedImports;
-use syntax::program::{Package, is_internal_package_id};
 
 use internal_type_leak::check_internal_type_leak;
 use redundant_import_alias::check_redundant_aliases;

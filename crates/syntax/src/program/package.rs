@@ -1,118 +1,23 @@
 use crate::collections::DenseMap;
 use ecow::EcoString;
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::borrow::Borrow;
-use std::fmt;
-use std::ops::Deref;
 
 use super::file::File;
 use super::{Definition, Visibility};
 use crate::types::Symbol;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct PackageId(String);
-
-impl PackageId {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl From<&str> for PackageId {
-    fn from(value: &str) -> Self {
-        Self(value.to_string())
-    }
-}
-
-impl From<String> for PackageId {
-    fn from(value: String) -> Self {
-        Self(value)
-    }
-}
-
-impl Borrow<str> for PackageId {
-    fn borrow(&self) -> &str {
-        self.as_str()
-    }
-}
-
-impl AsRef<str> for PackageId {
-    fn as_ref(&self) -> &str {
-        self.as_str()
-    }
-}
-
-impl Deref for PackageId {
-    type Target = str;
-
-    fn deref(&self) -> &Self::Target {
-        self.as_str()
-    }
-}
-
-impl fmt::Display for PackageId {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.as_str())
-    }
-}
-
-impl PartialEq<str> for PackageId {
-    fn eq(&self, other: &str) -> bool {
-        self.as_str() == other
-    }
-}
-
-impl PartialEq<&str> for PackageId {
-    fn eq(&self, other: &&str) -> bool {
-        self.as_str() == *other
-    }
-}
-
-pub const GO_IMPORT_PREFIX: &str = "go:";
-
-pub const PRELUDE_PACKAGE_ID: &str = "prelude";
-
-pub const PRELUDE_PREFIX: &str = "prelude.";
-
-pub fn is_go_import(id: &str) -> bool {
-    id.starts_with(GO_IMPORT_PREFIX)
-}
-
-pub fn strip_go_prefix(id: &str) -> Option<&str> {
-    id.strip_prefix(GO_IMPORT_PREFIX)
-}
-
-pub fn is_prelude_symbol(id: &str) -> bool {
-    id.starts_with(PRELUDE_PREFIX)
-}
-
-pub fn strip_prelude_prefix(id: &str) -> Option<&str> {
-    id.strip_prefix(PRELUDE_PREFIX)
-}
-
-pub fn is_internal_package_id(id: &str) -> bool {
-    id == PRELUDE_PACKAGE_ID || id == "**test_prelude" || id == "**nominal" || is_go_import(id)
-}
-
 #[derive(Debug, Clone)]
 pub struct Package {
     pub id: String,
-    /// file ID -> file. Source and declaration files are classified by [`File::is_d_lis`].
     pub files: FxHashMap<u32, File>,
-    /// qualified name -> definition
     pub definitions: DenseMap<Symbol, Definition>,
-    /// Go symbol name -> reason Lisette cannot support it, from `#[go(skipped, "...")]`
     pub unsupported_go_symbols: FxHashMap<EcoString, String>,
-    /// Set when an import cycle keeps the package out of inference: nothing
-    /// registers its files, so its exports are read from syntax.
     pub uninferred_exports: Option<UninferredExports>,
 }
 
 #[derive(Debug, Clone)]
 pub enum UninferredExports {
-    /// Read from the syntax of the package's files.
     Known(FxHashSet<EcoString>),
-    /// A file did not parse, so its declarations cannot be read.
     Unreadable,
 }
 

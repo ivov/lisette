@@ -4,17 +4,18 @@ use diagnostics::resolve;
 use ecow::EcoString;
 use rustc_hash::FxHashMap;
 use syntax::ast::{Annotation, Expression, Generic, Pattern, Span};
-use syntax::display::annotation_to_string;
+use syntax::cycle_walk::{CycleWalk, Visit};
+use syntax::package_id::PRELUDE_PACKAGE_ID;
+use syntax::program::GoHint;
 use syntax::program::MethodOrigin;
 use syntax::program::ValueKind;
 use syntax::program::{
     AliasKind, Definition, DefinitionBody, Interface, Method, Visibility, interface_requirements,
 };
-use syntax::program::{GoHint, PRELUDE_PACKAGE_ID};
+use syntax::stringify::annotation_to_string;
 use syntax::types::{
     Bound, Symbol, Type, TypeKind, TypeScheme, type_args_match_params, unqualified_name,
 };
-use syntax::walk::{Visit, Walk};
 
 use crate::declare::{
     Declarer, declared_visibility, extract_attribute_flags, extract_go_hints,
@@ -623,7 +624,7 @@ impl Declarer<'_> {
             }
         }
 
-        let mut walk = Walk::default();
+        let mut walk = CycleWalk::default();
         walk.enter(qualified_name);
 
         for parent_ty in &interface.parents {
@@ -653,7 +654,7 @@ impl Declarer<'_> {
         let Some(interface) = store.get_interface(qualified_name) else {
             return false;
         };
-        let mut walk = Walk::default();
+        let mut walk = CycleWalk::default();
         walk.enter(qualified_name);
 
         interface.parents.iter().any(|parent_ty| {
@@ -704,7 +705,7 @@ impl Declarer<'_> {
         &self,
         store: &'s Store,
         current_id: &'s str,
-        walk: &mut Walk<&'s str>,
+        walk: &mut CycleWalk<&'s str>,
     ) -> Option<Vec<String>> {
         match walk.enter(current_id) {
             Visit::First => {}

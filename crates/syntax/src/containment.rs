@@ -1,9 +1,10 @@
 use rustc_hash::FxHashSet;
 
-use crate::program::{AliasKind, strip_prelude_prefix};
+use crate::cycle_walk::{CycleWalk, Visit};
+use crate::package_id::strip_prelude_prefix;
+use crate::program::AliasKind;
 use crate::program::{Definition, DefinitionBody};
 use crate::types::{CompoundKind, Type, TypeKind};
-use crate::walk::{Visit, Walk};
 
 type WrapKey = (String, usize, usize);
 
@@ -24,7 +25,7 @@ where
     F: Fn(&str) -> Option<&'d Definition>,
 {
     let severed = FxHashSet::default();
-    let mut wrap_checking = Walk::default();
+    let mut wrap_checking = CycleWalk::default();
     ContainmentWalk {
         lookup: &lookup,
         enum_payloads: EnumPayloads::Traverse,
@@ -43,7 +44,7 @@ pub fn definition_contains_by_value<'d, F>(
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let mut wrap_checking = Walk::default();
+    let mut wrap_checking = CycleWalk::default();
     ContainmentWalk {
         lookup: &lookup,
         enum_payloads,
@@ -52,7 +53,7 @@ where
     .definition_contains(
         current_id,
         target_id,
-        &mut Walk::default(),
+        &mut CycleWalk::default(),
         &mut wrap_checking,
     )
 }
@@ -68,7 +69,14 @@ where
     let Some(field) = lookup(newtype_id).and_then(Definition::newtype_field) else {
         return false;
     };
-    newtype_body_contains(field, newtype_id, severed, &lookup, &mut Walk::default())
+
+    newtype_body_contains(
+        field,
+        newtype_id,
+        severed,
+        &lookup,
+        &mut CycleWalk::default(),
+    )
 }
 
 fn newtype_body_contains<'d, F>(
@@ -76,7 +84,7 @@ fn newtype_body_contains<'d, F>(
     newtype_id: &str,
     severed: &FxHashSet<String>,
     lookup: &F,
-    walk: &mut Walk<String>,
+    walk: &mut CycleWalk<String>,
 ) -> bool
 where
     F: Fn(&str) -> Option<&'d Definition>,
@@ -87,6 +95,7 @@ where
             .children()
             .any(|child| newtype_body_contains(child, newtype_id, severed, lookup, walk));
     };
+
     if id == newtype_id {
         return true;
     }
@@ -101,9 +110,11 @@ where
     let Some(field) = lookup(id.as_str()).and_then(Definition::newtype_field) else {
         return false;
     };
+
     let Visit::First = walk.enter(id.to_string()) else {
         return false;
     };
+
     let contains = newtype_body_contains(field, newtype_id, severed, lookup, walk);
     walk.leave();
     contains
@@ -120,8 +131,8 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         &self,
         ty: &Type,
         target_id: &str,
-        visited: &mut Walk<String>,
-        wrap_checking: &mut Walk<WrapKey>,
+        visited: &mut CycleWalk<String>,
+        wrap_checking: &mut CycleWalk<WrapKey>,
     ) -> bool {
         let peeled = ty.without_spelling();
         match peeled.kind() {
@@ -134,16 +145,18 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
                     return true;
                 }
 
-                for (position, param) in params.iter().enumerate() {
-                    if self.argument_stored_inline(
-                        id.as_str(),
-                        position,
-                        &mut Walk::default(),
-                        wrap_checking,
-                    ) && self.type_contains(param, target_id, visited, wrap_checking)
-                    {
-                        return true;
-                    }
+                let contains_inline_argument =
+                    params.iter().enumerate().any(|(position, param)| {
+                        self.argument_stored_inline(
+                            id.as_str(),
+                            position,
+                            &mut CycleWalk::default(),
+                            wrap_checking,
+                        ) && self.type_contains(param, target_id, visited, wrap_checking)
+                    });
+
+                if contains_inline_argument {
+                    return true;
                 }
 
                 self.definition_contains(id.as_str(), target_id, visited, wrap_checking)
@@ -162,8 +175,8 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         &self,
         current_id: &str,
         target_id: &str,
-        visited: &mut Walk<String>,
-        wrap_checking: &mut Walk<WrapKey>,
+        visited: &mut CycleWalk<String>,
+        wrap_checking: &mut CycleWalk<WrapKey>,
     ) -> bool {
         if self.severed.contains(current_id) {
             return false;
@@ -171,6 +184,7 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         let Visit::First = visited.enter(current_id.to_string()) else {
             return false;
         };
+
         let contains = match (self.lookup)(current_id).map(|d| &d.body) {
             Some(DefinitionBody::Struct { fields, .. }) => fields
                 .iter()
@@ -185,6 +199,7 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
             }
             _ => false,
         };
+
         visited.leave();
         contains
     }
@@ -193,12 +208,13 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         &self,
         id: &str,
         position: usize,
-        checking: &mut Walk<(String, usize)>,
-        wrap_checking: &mut Walk<WrapKey>,
+        checking: &mut CycleWalk<(String, usize)>,
+        wrap_checking: &mut CycleWalk<WrapKey>,
     ) -> bool {
         let Visit::First = checking.enter((id.to_string(), position)) else {
             return false;
         };
+
         let stored_inline =
             self.definition_stores_argument_inline(id, position, checking, wrap_checking);
         checking.leave();
@@ -209,12 +225,13 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         &self,
         id: &str,
         position: usize,
-        checking: &mut Walk<(String, usize)>,
-        wrap_checking: &mut Walk<WrapKey>,
+        checking: &mut CycleWalk<(String, usize)>,
+        wrap_checking: &mut CycleWalk<WrapKey>,
     ) -> bool {
         let Some(definition) = (self.lookup)(id) else {
             return true;
         };
+
         match &definition.body {
             DefinitionBody::Struct {
                 generics, fields, ..
@@ -222,6 +239,7 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
                 let Some(generic) = generics.get(position) else {
                     return true;
                 };
+
                 fields.iter().any(|field| {
                     self.parameter_stored_inline(&field.ty, &generic.name, checking, wrap_checking)
                 })
@@ -232,24 +250,30 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
                 let Some(generic) = generics.get(position) else {
                     return true;
                 };
+
                 variants
                     .iter()
                     .enumerate()
-                    .flat_map(|(vi, variant)| {
+                    .flat_map(|(variant_index, variant)| {
                         variant
                             .fields
                             .iter()
                             .enumerate()
-                            .map(move |(fi, field)| (vi, fi, field))
+                            .map(move |(field_index, field)| (variant_index, field_index, field))
                     })
-                    .any(|(vi, fi, field)| {
-                        !self.payload_pointer_wrapped(id, vi, fi, &field.ty, wrap_checking)
-                            && self.parameter_stored_inline(
-                                &field.ty,
-                                &generic.name,
-                                checking,
-                                wrap_checking,
-                            )
+                    .any(|(variant_index, field_index, field)| {
+                        !self.payload_pointer_wrapped(
+                            id,
+                            variant_index,
+                            field_index,
+                            &field.ty,
+                            wrap_checking,
+                        ) && self.parameter_stored_inline(
+                            &field.ty,
+                            &generic.name,
+                            checking,
+                            wrap_checking,
+                        )
                     })
             }
             DefinitionBody::TypeAlias {
@@ -258,6 +282,7 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
                 let Some(generic) = generics.get(position) else {
                     return true;
                 };
+
                 match alias {
                     AliasKind::Transparent { target, .. } => {
                         self.parameter_stored_inline(target, &generic.name, checking, wrap_checking)
@@ -276,18 +301,19 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         variant: usize,
         field: usize,
         payload: &Type,
-        wrap_checking: &mut Walk<WrapKey>,
+        wrap_checking: &mut CycleWalk<WrapKey>,
     ) -> bool {
         let Visit::First = wrap_checking.enter((enum_id.to_string(), variant, field)) else {
             return false;
         };
+
         let severed = FxHashSet::default();
         let wrapped = ContainmentWalk {
             lookup: self.lookup,
             enum_payloads: EnumPayloads::Traverse,
             severed: &severed,
         }
-        .type_contains(payload, enum_id, &mut Walk::default(), wrap_checking);
+        .type_contains(payload, enum_id, &mut CycleWalk::default(), wrap_checking);
         wrap_checking.backtrack();
         wrapped
     }
@@ -296,8 +322,8 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
         &self,
         ty: &Type,
         parameter: &str,
-        checking: &mut Walk<(String, usize)>,
-        wrap_checking: &mut Walk<WrapKey>,
+        checking: &mut CycleWalk<(String, usize)>,
+        wrap_checking: &mut CycleWalk<WrapKey>,
     ) -> bool {
         match ty.kind() {
             TypeKind::Parameter(name) => name == parameter,

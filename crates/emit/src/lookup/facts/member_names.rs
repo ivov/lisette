@@ -1,7 +1,8 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::target::names::go_name::{self, GoExport, MemberSpelling};
+use syntax::package_id::is_go_import;
+use syntax::program::Definition;
 use syntax::program::interface_method_is_tagged;
-use syntax::program::{Definition, is_go_import};
 use syntax::types::Type;
 
 impl EmitFacts<'_> {

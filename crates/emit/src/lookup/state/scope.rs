@@ -18,7 +18,7 @@ use crate::target::ir::local::{GoIdentifier, LocalId};
 use crate::target::ir::values::{GoExpression, Stability};
 use syntax::EcoString;
 use syntax::ast::{BindingId, Expression, IdentifierResolution};
-use syntax::constant::Constant;
+use syntax::constant::evaluation::Constant;
 use syntax::types::Type;
 
 #[derive(Clone)]

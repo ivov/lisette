@@ -9,10 +9,10 @@ use crate::target::names::go_name::{self, GoExport};
 use crate::target::names::packages::{PackageOrigin, PackageUse};
 use crate::target::types::enum_layout::VariantLayout;
 use syntax::ast::Expression;
-use syntax::program::{
-    self, CallOperation, CalleeName, MethodName, PRELUDE_PACKAGE_ID, is_go_import,
-    is_prelude_symbol,
-};
+use syntax::imports;
+use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
+use syntax::program::CallOperation;
+use syntax::resolution::{CalleeName, MethodName};
 use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 impl Planner<'_> {
@@ -67,7 +67,7 @@ impl<'a> PlannerQueries<'_, 'a> {
         let qualifier = match self.namespace.import_qualifier(package) {
             Some(qualifier) => qualifier.to_string(),
             None => {
-                let name = program::unaliased_binding_name(package, self.facts.go_package_names());
+                let name = imports::unaliased_binding_name(package, self.facts.go_package_names());
                 rendered_qualifier(&path, name.to_string())
             }
         };

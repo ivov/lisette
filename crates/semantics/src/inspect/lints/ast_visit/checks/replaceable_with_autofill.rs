@@ -2,7 +2,8 @@ use diagnostics::Fix;
 use diagnostics::lint;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Literal, StructCallResolution, StructFieldAssignment, StructSpread};
-use syntax::program::{DefinitionBody, DotAccessResolution, prelude_variant};
+use syntax::program::DefinitionBody;
+use syntax::resolution::{DotAccessResolution, prelude_variant};
 use syntax::types::{SubstitutionMap, Type, TypeKind, substitute};
 
 use super::helpers::is_go_imported;

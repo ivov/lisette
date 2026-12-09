@@ -3,8 +3,9 @@ use diagnostics::infer;
 use syntax::ast::Expression;
 
 use crate::model::store::Store;
+use syntax::package_id::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX};
 use syntax::program::Package;
-use syntax::program::{NativeTypeKind, PRELUDE_PACKAGE_ID, PRELUDE_PREFIX};
+use syntax::resolution::NativeTypeKind;
 
 pub(crate) fn run(items: &[Expression], store: &Store, sink: &LocalSink) {
     let Some(prelude_package) = store.get_package(PRELUDE_PACKAGE_ID) else {

@@ -26,8 +26,8 @@ use crate::target::ir::prelude::{PreludeVariant, prelude_constructor};
 use crate::target::ir::values::{GoExpression, Stability};
 use crate::target::types::return_abi::LoweredReturnAbi;
 use syntax::ast::Expression;
-use syntax::program::DotAccessResolution;
 use syntax::program::SlotOrigin;
+use syntax::resolution::DotAccessResolution;
 
 pub(in crate::lowering) fn plain_return(value: GoExpression) -> Statement {
     LoweredStatement::Return(vec![value]).into()

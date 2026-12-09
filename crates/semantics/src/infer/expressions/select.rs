@@ -2,7 +2,8 @@ use crate::infer::core::context::file_obligations::{BranchArm, SelectExhaustiven
 use crate::task::EnvResolve;
 use diagnostics::infer;
 use syntax::ast::{BindingKind, Expression, MatchArm, Pattern, SelectArm, Span};
-use syntax::program::{ChannelOperation, ValueUseKey, channel_operation};
+use syntax::program::ValueUseKey;
+use syntax::resolution::{ChannelOperation, channel_operation};
 use syntax::types::{CompoundKind, Type, unqualified_name};
 
 use crate::infer::core::context::InferCtx;

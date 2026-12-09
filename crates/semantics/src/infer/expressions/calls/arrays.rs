@@ -6,7 +6,9 @@ use diagnostics::infer;
 use syntax::ast::{
     Annotation, CallTypeArguments, Expression, IdentifierResolution, Literal, Span, UnaryOperator,
 };
-use syntax::program::{CallOperation, DotAccessResolution, NativeTypeKind, PRELUDE_PACKAGE_ID};
+use syntax::package_id::PRELUDE_PACKAGE_ID;
+use syntax::program::CallOperation;
+use syntax::resolution::{DotAccessResolution, NativeTypeKind};
 use syntax::types::{CompoundKind, SubstitutionMap, Symbol, Type, TypeKind};
 
 pub(super) struct ArrayFromCall {

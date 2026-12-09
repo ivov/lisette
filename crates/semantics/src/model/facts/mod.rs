@@ -10,8 +10,9 @@ use syntax::collections::DenseMap;
 use syntax::program::{
     BindingMutation, CallOperation, CheckedBodiesBuilder, CheckedStructLiteral, ConformanceIndex,
     ConformanceKey, ConformanceWitness, EqualityRecipe, FieldKey, FieldSelection, PatternPositions,
-    ReceiverCoercion, ValueUseKey,
+    ValueUseKey,
 };
+use syntax::resolution::ReceiverCoercion;
 mod usages;
 pub(crate) use usages::UsageFacts;
 pub use usages::UsageIndex;

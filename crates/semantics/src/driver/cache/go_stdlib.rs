@@ -10,7 +10,8 @@ use crate::driver::cache::types::{CachedDefinition, cached_definitions};
 use crate::driver::cache::{GO_STDLIB_HASH, GlobalCacheStamp};
 use crate::model::store::Store;
 use std::fs;
-use syntax::program::{File, GO_IMPORT_PREFIX, strip_go_prefix};
+use syntax::package_id::{GO_IMPORT_PREFIX, strip_go_prefix};
+use syntax::program::File;
 use syntax::types::Symbol;
 
 #[derive(Serialize, Deserialize)]

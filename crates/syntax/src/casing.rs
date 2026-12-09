@@ -1,101 +1,130 @@
-pub fn to_pascal_case(s: &str) -> String {
+pub fn to_pascal_case(text: &str) -> String {
     let mut result = String::new();
     let mut capitalize_next = true;
-    for c in s.chars() {
-        if c == '_' {
+    for character in text.chars() {
+        if character == '_' {
             capitalize_next = true;
         } else if capitalize_next {
-            result.push(c.to_ascii_uppercase());
+            result.push(character.to_ascii_uppercase());
             capitalize_next = false;
         } else {
-            result.push(c);
+            result.push(character);
         }
     }
     result
 }
 
-pub fn to_snake_case(s: &str) -> String {
-    if s.is_empty() {
+pub fn to_snake_case(text: &str) -> String {
+    if text.is_empty() {
         return String::new();
     }
 
-    let chars: Vec<char> = s.chars().collect();
-    let mut result = String::with_capacity(s.len() + 4);
+    let chars: Vec<char> = text.chars().collect();
+    let mut result = String::with_capacity(text.len() + 4);
 
-    for (i, &c) in chars.iter().enumerate() {
-        if c == '_' {
+    for (index, &character) in chars.iter().enumerate() {
+        if character == '_' {
             result.push('_');
             continue;
         }
 
-        if c.is_uppercase() {
-            let prev_upper = i > 0 && chars[i - 1].is_uppercase();
-            let next_lower = i + 1 < chars.len() && chars[i + 1].is_lowercase();
+        if character.is_uppercase() {
+            let previous_upper = index > 0 && chars[index - 1].is_uppercase();
+            let next_lower = index + 1 < chars.len() && chars[index + 1].is_lowercase();
 
-            if (i > 0 && !prev_upper) || (i > 1 && prev_upper && next_lower) {
+            if (index > 0 && !previous_upper) || (index > 1 && previous_upper && next_lower) {
                 result.push('_');
             }
 
-            result.push(c.to_ascii_lowercase());
+            result.push(character.to_ascii_lowercase());
         } else {
-            result.push(c);
+            result.push(character);
         }
     }
 
     result
 }
 
-pub fn to_screaming_snake_case(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut result = String::with_capacity(s.len() + 4);
-    for (i, &b) in bytes.iter().enumerate() {
-        if b.is_ascii_uppercase() && i > 0 && bytes[i - 1].is_ascii_lowercase() {
+pub fn to_screaming_snake_case(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut result = String::with_capacity(text.len() + 4);
+    for (index, &byte) in bytes.iter().enumerate() {
+        if byte.is_ascii_uppercase() && index > 0 && bytes[index - 1].is_ascii_lowercase() {
             result.push('_');
         }
-        result.push(b.to_ascii_uppercase() as char);
+        result.push(byte.to_ascii_uppercase() as char);
     }
     result
 }
 
-pub fn is_snake_case(s: &str) -> bool {
-    if s.is_empty() {
+pub fn is_snake_case(text: &str) -> bool {
+    if text.is_empty() {
         return true;
     }
-    let s = s.strip_prefix('_').unwrap_or(s);
-    s.chars()
-        .all(|c| c.is_lowercase() || c.is_ascii_digit() || c == '_')
+    let text = text.strip_prefix('_').unwrap_or(text);
+    text.chars()
+        .all(|character| character.is_lowercase() || character.is_ascii_digit() || character == '_')
 }
 
-pub fn is_screaming_snake_case(s: &str) -> bool {
-    if s.is_empty() {
+pub fn is_screaming_snake_case(text: &str) -> bool {
+    if text.is_empty() {
         return true;
     }
-    let s = s.strip_prefix('_').unwrap_or(s);
-    s.chars()
-        .all(|c| c.is_uppercase() || c.is_ascii_digit() || c == '_')
+    let text = text.strip_prefix('_').unwrap_or(text);
+    text.chars()
+        .all(|character| character.is_uppercase() || character.is_ascii_digit() || character == '_')
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn to_snake_case_handles_acronyms() {
-        assert_eq!(to_snake_case("ID"), "id");
-        assert_eq!(to_snake_case("URL"), "url");
-        assert_eq!(to_snake_case("HTTP"), "http");
-
-        assert_eq!(to_snake_case("HTMLParser"), "html_parser");
-        assert_eq!(to_snake_case("XMLHttpRequest"), "xml_http_request");
-
-        assert_eq!(to_snake_case("UserID"), "user_id");
-        assert_eq!(to_snake_case("APIKey"), "api_key");
-
-        assert_eq!(to_snake_case("oddsAndEnds"), "odds_and_ends");
-        assert_eq!(to_snake_case("FooBar"), "foo_bar");
-
-        assert_eq!(to_snake_case("user_id"), "user_id");
-        assert_eq!(to_snake_case("hello"), "hello");
-        assert_eq!(to_snake_case(""), "");
+fn capitalize_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        None => String::new(),
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
     }
+}
+
+pub fn snake_to_camel(text: &str) -> String {
+    let camel: String = text.split('_').map(capitalize_first).collect();
+    if camel.is_empty() || camel.starts_with(char::is_uppercase) {
+        camel
+    } else {
+        format!("X{}", camel)
+    }
+}
+
+fn split_underscore_prefix(text: &str) -> (&str, &str) {
+    text.split_at(text.len() - text.trim_start_matches('_').len())
+}
+
+fn camel_segment(segment: &str) -> String {
+    if segment.chars().any(char::is_lowercase) {
+        return capitalize_first(segment);
+    }
+    let mut chars = segment.chars();
+    match chars.next() {
+        None => String::new(),
+        Some(first) => first
+            .to_uppercase()
+            .chain(chars.flat_map(char::to_lowercase))
+            .collect(),
+    }
+}
+
+pub fn screaming_snake_to_camel(text: &str) -> String {
+    let (prefix, rest) = split_underscore_prefix(text);
+    let converted: String = rest.split('_').map(camel_segment).collect();
+    format!("{}{}", prefix, converted)
+}
+
+pub fn snake_to_lower_camel(text: &str) -> String {
+    let (prefix, rest) = split_underscore_prefix(text);
+    let mut segments = rest.split('_');
+    let mut out = String::from(prefix);
+    if let Some(first) = segments.next() {
+        out.push_str(first);
+    }
+    for segment in segments {
+        out.push_str(&capitalize_first(segment));
+    }
+    out
 }

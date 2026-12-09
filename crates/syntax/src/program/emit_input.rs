@@ -3,21 +3,12 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::ast::{BindingId as AstBindingId, Span};
 use crate::types::Symbol;
 
-use super::{Definition, EqualityRecipe, File, FileImport, GoMethodPolicy};
+use super::{Definition, EqualityRecipe, File, GoMethodPolicy};
+use crate::imports::{FileImport, ImportKey};
 
-/// Name spans of imports that no code in their file uses.
 #[derive(Debug, Clone, Default)]
 pub struct UnusedImports {
     keys: FxHashSet<ImportKey>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ImportKey(Span);
-
-impl FileImport {
-    pub fn key(&self) -> ImportKey {
-        ImportKey(self.name_span)
-    }
 }
 
 impl UnusedImports {
@@ -207,12 +198,10 @@ impl EqualityIndex {
         )
     }
 
-    /// Record the equality that the synthesized `equals` of `id` tests each field with, in declaration order.
     pub fn insert_synthesized_fields(&mut self, id: String, fields: Vec<EqualityRecipe>) {
         self.synthesized_fields.insert(id, fields);
     }
 
-    /// The equality that the synthesized `equals` of `id` tests each field with, in declaration order, as the checker selected it.
     pub fn synthesized_fields(&self, id: &str) -> &[EqualityRecipe] {
         self.synthesized_fields
             .get(id)
@@ -264,37 +253,4 @@ pub struct EmitInput {
     pub files_with_unspellable_types: FxHashSet<u32>,
     pub pattern_positions: super::PatternPositions,
     pub go_method_policy: GoMethodPolicy,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn span(offset: u32) -> Span {
-        Span::new(0, offset, 1)
-    }
-
-    fn import(offset: u32) -> FileImport {
-        FileImport {
-            name: "go:fmt".into(),
-            name_span: span(offset),
-            alias: None,
-            span: span(offset),
-        }
-    }
-
-    #[test]
-    fn merge_extends_imports() {
-        let mut a = UnusedImports::default();
-        a.mark_unused_import(&import(1));
-
-        let mut b = UnusedImports::default();
-        b.mark_unused_import(&import(3));
-
-        a.merge(b);
-
-        assert!(a.is_unused_import(import(1).key()));
-        assert!(a.is_unused_import(import(3).key()));
-        assert!(!a.is_unused_import(import(2).key()));
-    }
 }

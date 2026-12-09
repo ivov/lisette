@@ -2,8 +2,8 @@ use crate::inspect::equivalence::expressions_equivalent;
 use crate::inspect::walk::FileVisitState;
 use diagnostics::infer;
 use syntax::ast::{Expression, Literal, Span};
-use syntax::constant;
-use syntax::constant::Value;
+use syntax::constant::evaluation;
+use syntax::constant::value::Value;
 use syntax::types::TypeKind;
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
@@ -171,11 +171,11 @@ fn check_slice_bounds(
 }
 
 fn constant_index(index: &Expression, state: &FileVisitState) -> Option<i128> {
-    constant::evaluate(index, state).ok()??.value.as_integer()
+    evaluation::evaluate(index, state).ok()??.value.as_integer()
 }
 
 fn constant_length(receiver: &Expression, state: &FileVisitState) -> Option<i128> {
-    match constant::evaluate(receiver, state).ok()??.value {
+    match evaluation::evaluate(receiver, state).ok()??.value {
         Value::String(bytes) => i128::try_from(bytes.len()).ok(),
         _ => None,
     }
