@@ -7045,6 +7045,34 @@ fn main() { let t = ({ panic("a one should match") }, 1); }
 }
 
 #[test]
+fn tuple_with_diverging_element_into_container_slots() {
+    let input = r#"
+fn nested() -> ((error, int), int) {
+  ({ panic("stop") }, 2)
+}
+
+fn optional() -> (Option<int>, int) {
+  ({ panic("stop") }, 2)
+}
+
+fn fallible() -> (Result<int, error>, int) {
+  ({ panic("stop") }, 2)
+}
+
+fn array() -> (Array<error, 1>, int) {
+  ({ panic("stop") }, 2)
+}
+
+fn callback() -> (fn() -> error, int) {
+  ({ panic("stop") }, 2)
+}
+
+fn main() {}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn unit_break_values_fill_unknown_slots() {
     let input = r#"
 fn unit() {}

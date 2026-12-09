@@ -449,6 +449,7 @@ impl PlannerQueries<'_, '_> {
         }
 
         match (source, target) {
+            (Plain(source_type), _) if source_type.is_never() => LayoutChange::Identity,
             (ValueLayout::Option { .. }, ValueLayout::Option { .. }) => {
                 self.option_layout_change(source, target)
             }
