@@ -183,7 +183,7 @@ pub(crate) fn reconcile_declared_replacements(
     manifest: &deps::Manifest,
 ) -> Result<(Vec<String>, Vec<VersionUpgrade>), i32> {
     let replaced_roots: Vec<(String, deps::ReplacementSource)> = manifest
-        .go_deps()
+        .go_dependencies()
         .iter()
         .filter_map(|(module, dep)| match dep {
             deps::GoDependency::Replaced { source, .. } => Some((module.clone(), source.clone())),
@@ -218,7 +218,7 @@ pub(crate) fn reconcile_declared_replacements(
     }
 
     let mut manifest = open_manifest_document(project_root)?;
-    let before = deps::go_deps_of_document(&manifest.document).map_err(|message| {
+    let before = deps::go_dependencies_of_document(&manifest.document).map_err(|message| {
         error!("failed to read manifest", message);
         1
     })?;
@@ -236,7 +236,7 @@ pub(crate) fn reconcile_declared_replacements(
     }
     save_manifest_document(&manifest)?;
 
-    let after = deps::go_deps_of_document(&manifest.document).map_err(|message| {
+    let after = deps::go_dependencies_of_document(&manifest.document).map_err(|message| {
         error!("failed to read manifest", message);
         1
     })?;
@@ -282,7 +282,7 @@ fn seed_go_mod(
 ) -> Result<(), i32> {
     go_cli::invalidate_go_mod_stamp(target_dir);
     let locator = deps::TypedefLocator::new(
-        manifest.go_deps().clone(),
+        manifest.go_dependencies().clone(),
         Some(project_root.to_path_buf()),
         Target::host(),
     );
@@ -340,7 +340,7 @@ pub(crate) fn declare_reached_modules(
     let mut document = open_manifest_document(project_root)?;
     for (module, node) in reached {
         let parents = parents_by_module.get(module);
-        let dependency = match manifest.go_deps().get(module) {
+        let dependency = match manifest.go_dependencies().get(module) {
             None => deps::GoDependency::Remote {
                 version: node.version.clone(),
                 via: parents.cloned(),
@@ -373,15 +373,15 @@ pub(crate) fn declare_reached_modules(
         write_dependency(&mut document.document, module, &dependency)?;
     }
     check_import_owners(&document.document, &listed.root_owners)?;
-    let after = deps::go_deps_of_document(&document.document).map_err(|message| {
+    let after = deps::go_dependencies_of_document(&document.document).map_err(|message| {
         error!("failed to read manifest", message);
         1
     })?;
-    let changed = after != *manifest.go_deps();
+    let changed = after != *manifest.go_dependencies();
     if changed {
         save_manifest_document(&document)?;
     }
-    let (added, upgraded) = table_changes(manifest.go_deps(), &after);
+    let (added, upgraded) = table_changes(manifest.go_dependencies(), &after);
     Ok(ReachedModules {
         added,
         upgraded,
@@ -395,13 +395,13 @@ pub(crate) fn check_import_owners(
     document: &deps::DocumentMut,
     root_owners: &[(String, String)],
 ) -> Result<(), i32> {
-    let go_deps = deps::go_deps_of_document(document).map_err(|msg| {
+    let go_deps = deps::go_dependencies_of_document(document).map_err(|msg| {
         error!("failed to update manifest", msg);
         1
     })?;
     let mut violated = false;
     for (package, owner) in root_owners {
-        let Some((declared, _)) = deps::find_module_for_pkg(&go_deps, package) else {
+        let Some((declared, _)) = deps::find_module_for_package(&go_deps, package) else {
             continue;
         };
         if declared != owner {
@@ -875,7 +875,7 @@ pub(crate) fn declared_replacements(
     manifest: &deps::Manifest,
 ) -> HashMap<String, deps::ReplacementSource> {
     manifest
-        .go_deps()
+        .go_dependencies()
         .iter()
         .filter_map(|(module, dep)| match dep {
             deps::GoDependency::Replaced { source, .. } => Some((module.clone(), source.clone())),
@@ -1271,7 +1271,7 @@ pub(crate) fn apply_graph_to_document(
     graph: &GraphResult,
     root: RootWrite<'_>,
 ) -> Result<Vec<VersionUpgrade>, i32> {
-    let existing_deps = deps::go_deps_of_document(document).map_err(|message| {
+    let existing_deps = deps::go_dependencies_of_document(document).map_err(|message| {
         error!("failed to read manifest", message);
         1
     })?;

@@ -1,4 +1,5 @@
 use crate::_harness::go::formatted_go;
+mod deps_layers;
 mod diagnostics_layers;
 mod emit_layers;
 mod package_namespace;

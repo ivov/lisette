@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::module_path;
+use crate::package_kind::{ModuleKind, is_third_party};
 use serde::Deserialize;
 use serde::de::{self, Deserializer, MapAccess, Visitor};
 use std::fmt;
@@ -26,12 +27,12 @@ pub struct Project {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct Toolchain {
+pub(crate) struct Toolchain {
     pub lis: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-pub struct Dependencies {
+pub(crate) struct Dependencies {
     #[serde(default)]
     pub go: BTreeMap<String, GoDependency>,
 }
@@ -48,17 +49,10 @@ pub enum GoDependency {
     },
 }
 
-/// The right-hand side of a Go `replace` directive.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ReplacementSource {
-    Module {
-        path: String,
-        version: String,
-    },
-    /// Relative to `lisette.toml` unless absolute.
-    Local {
-        path: String,
-    },
+    Module { path: String, version: String },
+    Local { path: String },
 }
 
 impl GoDependency {
@@ -87,74 +81,72 @@ impl<'de> Deserialize<'de> for GoDependency {
     where
         D: Deserializer<'de>,
     {
-        struct GoDependencyVisitor;
-
-        impl<'de> Visitor<'de> for GoDependencyVisitor {
-            type Value = GoDependency;
-
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str(
-                    "a version string, or a table with exactly one of `version`, `replacement`, or `path` (and optional `via`)",
-                )
-            }
-
-            fn visit_str<E: de::Error>(self, v: &str) -> Result<GoDependency, E> {
-                Ok(GoDependency::Remote {
-                    version: v.to_string(),
-                    via: None,
-                })
-            }
-
-            fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<GoDependency, M::Error> {
-                let mut version: Option<String> = None;
-                let mut replacement: Option<String> = None;
-                let mut path: Option<String> = None;
-                let mut via: Option<Vec<String>> = None;
-
-                while let Some(key) = map.next_key::<String>()? {
-                    match key.as_str() {
-                        "version" => version = Some(map.next_value()?),
-                        "replacement" => replacement = Some(map.next_value()?),
-                        "path" => path = Some(map.next_value()?),
-                        "via" => via = Some(map.next_value()?),
-                        other => {
-                            return Err(de::Error::unknown_field(
-                                other,
-                                &["version", "replacement", "path", "via"],
-                            ));
-                        }
-                    }
-                }
-
-                match (version, replacement, path) {
-                    (Some(version), None, None) => Ok(GoDependency::Remote { version, via }),
-                    (None, Some(replacement), None) => {
-                        let (path, version) =
-                            split_replacement(&replacement).map_err(de::Error::custom)?;
-                        Ok(GoDependency::Replaced {
-                            source: ReplacementSource::Module { path, version },
-                            via,
-                        })
-                    }
-                    (None, None, Some(path)) => Ok(GoDependency::Replaced {
-                        source: ReplacementSource::Local { path },
-                        via,
-                    }),
-                    (None, None, None) => Err(de::Error::custom(
-                        "a Go dependency table needs `version`, `replacement`, or `path`",
-                    )),
-                    _ => Err(de::Error::custom(
-                        "a Go dependency sets exactly one of `version`, `replacement`, or `path`",
-                    )),
-                }
-            }
-        }
-
         deserializer.deserialize_any(GoDependencyVisitor)
     }
 }
 
-/// Split a `replacement` value of the form `<module-path>@<version>` into its parts.
+struct GoDependencyVisitor;
+
+impl<'de> Visitor<'de> for GoDependencyVisitor {
+    type Value = GoDependency;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(
+            "a version string, or a table with exactly one of `version`, `replacement`, or `path` (and optional `via`)",
+        )
+    }
+
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<GoDependency, E> {
+        Ok(GoDependency::Remote {
+            version: v.to_string(),
+            via: None,
+        })
+    }
+
+    fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<GoDependency, M::Error> {
+        let mut version: Option<String> = None;
+        let mut replacement: Option<String> = None;
+        let mut path: Option<String> = None;
+        let mut via: Option<Vec<String>> = None;
+
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "version" => version = Some(map.next_value()?),
+                "replacement" => replacement = Some(map.next_value()?),
+                "path" => path = Some(map.next_value()?),
+                "via" => via = Some(map.next_value()?),
+                other => {
+                    return Err(de::Error::unknown_field(
+                        other,
+                        &["version", "replacement", "path", "via"],
+                    ));
+                }
+            }
+        }
+
+        match (version, replacement, path) {
+            (Some(version), None, None) => Ok(GoDependency::Remote { version, via }),
+            (None, Some(replacement), None) => {
+                let (path, version) = split_replacement(&replacement).map_err(de::Error::custom)?;
+                Ok(GoDependency::Replaced {
+                    source: ReplacementSource::Module { path, version },
+                    via,
+                })
+            }
+            (None, None, Some(path)) => Ok(GoDependency::Replaced {
+                source: ReplacementSource::Local { path },
+                via,
+            }),
+            (None, None, None) => Err(de::Error::custom(
+                "a Go dependency table needs `version`, `replacement`, or `path`",
+            )),
+            _ => Err(de::Error::custom(
+                "a Go dependency sets exactly one of `version`, `replacement`, or `path`",
+            )),
+        }
+    }
+}
+
 fn split_replacement(replacement: &str) -> Result<(String, String), String> {
     let err = || {
         format!(
@@ -162,6 +154,7 @@ fn split_replacement(replacement: &str) -> Result<(String, String), String> {
             replacement
         )
     };
+
     let (path, version) = replacement.rsplit_once('@').ok_or_else(err)?;
     if path.is_empty() || version.is_empty() {
         return Err(err());
@@ -170,12 +163,11 @@ fn split_replacement(replacement: &str) -> Result<(String, String), String> {
 }
 
 impl Manifest {
-    pub fn go_deps(&self) -> &BTreeMap<String, GoDependency> {
+    pub fn go_dependencies(&self) -> &BTreeMap<String, GoDependency> {
         &self.dependencies.go
     }
 }
 
-/// Walks upward from `start`, a file or a directory, for the nearest project root.
 pub fn find_project_root(start: &Path) -> Option<PathBuf> {
     let mut current = if start.is_file() {
         start.parent()?.to_path_buf()
@@ -207,21 +199,20 @@ pub fn parse_manifest(project_root: &Path) -> Result<Manifest, String> {
             )
         }
     })?;
+
     let content =
         strip_bom_to_str(&bytes).map_err(|e| format!("Invalid `lisette.toml` manifest: {}", e))?;
 
     let manifest: Manifest = toml_de::from_str(content)
         .map_err(|e| format!("Invalid `lisette.toml` manifest: {}", e))?;
-    validate_go_dep_paths(&manifest)?;
+    validate_go_dependency_paths(&manifest)?;
     Ok(manifest)
 }
 
-/// A dotless path is reported first and by name, since it reads as the Go
-/// standard library rather than as a malformed path.
-fn validate_go_dep_paths(manifest: &Manifest) -> Result<(), String> {
-    for (key, dep) in manifest.go_deps() {
-        if let GoDependency::Replaced { source, .. } = dep {
-            if !crate::is_third_party(key) {
+fn validate_go_dependency_paths(manifest: &Manifest) -> Result<(), String> {
+    for (key, dependency) in manifest.go_dependencies() {
+        if let GoDependency::Replaced { source, .. } = dependency {
+            if !is_third_party(key) {
                 return Err(match source {
                     ReplacementSource::Module { .. } => format!(
                         "`{}` in `[dependencies.go]` has a `replace` but is not a third-party module path (its first path segment needs a dot)",
@@ -234,7 +225,7 @@ fn validate_go_dep_paths(manifest: &Manifest) -> Result<(), String> {
                 });
             }
             if let ReplacementSource::Module { path, .. } = source
-                && !crate::is_third_party(path)
+                && !is_third_party(path)
             {
                 return Err(format!(
                     "the `replace` target `{}` for `{}` is not a third-party module path",
@@ -250,11 +241,10 @@ fn validate_go_dep_paths(manifest: &Manifest) -> Result<(), String> {
             )
         })?;
 
-        // A local `path` names a directory, not a module.
         if let GoDependency::Replaced {
             source: ReplacementSource::Module { path, .. },
             ..
-        } = dep
+        } = dependency
         {
             module_path::check_module_path(path).map_err(|reason| {
                 format!(
@@ -373,7 +363,7 @@ impl ManifestDocument {
     }
 }
 
-pub fn go_deps_of_document(
+pub fn go_dependencies_of_document(
     document: &toml_edit::DocumentMut,
 ) -> Result<BTreeMap<String, GoDependency>, String> {
     let Some(go) = document
@@ -395,40 +385,39 @@ struct GoTable {
     go: BTreeMap<String, GoDependency>,
 }
 
-/// Add or update a Go dependency in `lisette.toml`, written in the shape matching its variant.
 pub fn upsert_go_dependency(
     project_root: &Path,
     module_path: &str,
-    dep: &GoDependency,
+    dependency: &GoDependency,
 ) -> Result<(), String> {
     let mut manifest = ManifestDocument::open(project_root)?;
-    upsert_into_document(&mut manifest.document, module_path, dep)?;
+    upsert_into_document(&mut manifest.document, module_path, dependency)?;
     manifest.save()
 }
 
 pub fn upsert_into_document(
     manifest: &mut toml_edit::DocumentMut,
     module_path: &str,
-    dep: &GoDependency,
+    dependency: &GoDependency,
 ) -> Result<(), String> {
-    match crate::ModuleKind::of(module_path) {
-        crate::ModuleKind::Prelude => {
+    match ModuleKind::of(module_path) {
+        ModuleKind::Prelude => {
             return Err(format!(
                 "`{module_path}` is the Lisette prelude, which every project has built in"
             ));
         }
-        crate::ModuleKind::Declarable => {}
+        ModuleKind::Declarable => {}
     }
     let go = ensure_go_deps_table(manifest)?;
 
-    let via = dep.via().map(|via_list| {
+    let via = dependency.via().map(|via_list| {
         let mut sorted = via_list.to_vec();
         sorted.sort();
         sorted.dedup();
         sorted
     });
 
-    match dep {
+    match dependency {
         GoDependency::Remote { version, .. } => match via {
             Some(via_list) => {
                 let mut inline = toml_edit::InlineTable::new();
@@ -478,16 +467,15 @@ fn via_array(via_list: &[String]) -> toml_edit::Value {
 }
 
 pub fn remove_from_document(manifest: &mut toml_edit::DocumentMut, module_path: &str) {
-    if let Some(deps) = manifest
+    if let Some(go_dependencies) = manifest
         .get_mut("dependencies")
         .and_then(|d| d.as_table_mut())
-        && let Some(go) = deps.get_mut("go").and_then(|g| g.as_table_mut())
+        && let Some(go) = go_dependencies.get_mut("go").and_then(|g| g.as_table_mut())
     {
         go.remove(module_path);
     }
 }
 
-/// Trimmed transitive dep. `removed_parents` are parents dropped from `via`.
 pub struct TrimmedVia {
     pub module_path: String,
     pub removed_parents: Vec<String>,
@@ -498,18 +486,18 @@ struct ResolveReport {
     removed: Vec<String>,
 }
 
-/// Drop `via` parents that are no longer declared. Never deletes entries.
-/// `resolve_empty_via_in` handles entries left with `via = []`.
 fn trim_dead_via_in(
     document: &mut toml_edit::DocumentMut,
-    live_deps: &BTreeMap<String, GoDependency>,
+    live_dependencies: &BTreeMap<String, GoDependency>,
 ) -> Result<Vec<TrimmedVia>, String> {
-    let live_paths: HashSet<&str> = live_deps.keys().map(|s| s.as_str()).collect();
+    let live_paths: HashSet<&str> = live_dependencies.keys().map(|s| s.as_str()).collect();
 
     let mut trimmed = Vec::new();
 
-    for (dep_path, dep) in live_deps {
-        let Some(via) = dep.via() else { continue };
+    for (dependency_path, dependency) in live_dependencies {
+        let Some(via) = dependency.via() else {
+            continue;
+        };
 
         let removed_parents: Vec<String> = via
             .iter()
@@ -529,9 +517,13 @@ fn trim_dead_via_in(
         canonical.sort();
         canonical.dedup();
 
-        upsert_into_document(document, dep_path, &dep.with_via(Some(canonical)))?;
+        upsert_into_document(
+            document,
+            dependency_path,
+            &dependency.with_via(Some(canonical)),
+        )?;
         trimmed.push(TrimmedVia {
-            module_path: dep_path.clone(),
+            module_path: dependency_path.clone(),
             removed_parents,
         });
     }
@@ -539,36 +531,30 @@ fn trim_dead_via_in(
     Ok(trimmed)
 }
 
-/// For each entry with `via = []`, promote (drop the `via` field) if any
-/// `imported_pkgs` path maps to it by longest-declared-prefix; otherwise
-/// remove the entry.
-///
-/// Each import maps to a single best key: its longest declared prefix. E.g.
-/// `k8s.io/api/core/v1` maps to `k8s.io/api` (not `k8s.io`) when both are
-/// declared. The key is already declared, so this asks only whether an import
-/// reaches it, never which module owns a package.
 fn resolve_empty_via_in(
     document: &mut toml_edit::DocumentMut,
-    live_deps: &BTreeMap<String, GoDependency>,
-    imported_pkgs: &[String],
+    live_dependencies: &BTreeMap<String, GoDependency>,
+    imported_packages: &[String],
 ) -> Result<ResolveReport, String> {
-    let matched = imported_modules(live_deps, imported_pkgs);
+    let matched = imported_modules(live_dependencies, imported_packages);
 
     let mut promoted = Vec::new();
     let mut removed = Vec::new();
 
-    for (dep_path, dep) in live_deps {
-        let Some(via) = dep.via() else { continue };
+    for (dependency_path, dependency) in live_dependencies {
+        let Some(via) = dependency.via() else {
+            continue;
+        };
         if !via.is_empty() {
             continue;
         }
 
-        if matched.contains(dep_path.as_str()) {
-            upsert_into_document(document, dep_path, &dep.with_via(None))?;
-            promoted.push(dep_path.clone());
+        if matched.contains(dependency_path.as_str()) {
+            upsert_into_document(document, dependency_path, &dependency.with_via(None))?;
+            promoted.push(dependency_path.clone());
         } else {
-            remove_from_document(document, dep_path);
-            removed.push(dep_path.clone());
+            remove_from_document(document, dependency_path);
+            removed.push(dependency_path.clone());
         }
     }
 
@@ -601,14 +587,17 @@ impl ViaChanges {
 
 pub fn finalize_via(
     document: &mut toml_edit::DocumentMut,
-    imported_pkgs: &[String],
+    imported_packages: &[String],
 ) -> Result<ViaChanges, String> {
     let mut changes = ViaChanges::default();
 
     loop {
-        let trimmed = trim_dead_via_in(document, &go_deps_of_document(document)?)?;
-        let report =
-            resolve_empty_via_in(document, &go_deps_of_document(document)?, imported_pkgs)?;
+        let trimmed = trim_dead_via_in(document, &go_dependencies_of_document(document)?)?;
+        let report = resolve_empty_via_in(
+            document,
+            &go_dependencies_of_document(document)?,
+            imported_packages,
+        )?;
 
         let changed =
             !trimmed.is_empty() || !report.promoted.is_empty() || !report.removed.is_empty();
@@ -624,13 +613,13 @@ pub fn finalize_via(
 
 pub fn remove_unreachable(
     document: &mut toml_edit::DocumentMut,
-    imported_pkgs: &[String],
+    imported_packages: &[String],
 ) -> Result<ViaChanges, String> {
-    let deps = go_deps_of_document(document)?;
-    let imported = imported_modules(&deps, imported_pkgs);
+    let go_dependencies = go_dependencies_of_document(document)?;
+    let imported = imported_modules(&go_dependencies, imported_packages);
 
     let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
-    for (module_path, dependency) in &deps {
+    for (module_path, dependency) in &go_dependencies {
         for parent in dependency.via().unwrap_or_default() {
             children
                 .entry(parent.as_str())
@@ -639,7 +628,7 @@ pub fn remove_unreachable(
         }
     }
 
-    let mut queue: Vec<&str> = deps
+    let mut queue: Vec<&str> = go_dependencies
         .iter()
         .filter(|(module_path, dependency)| {
             dependency.via().is_none() || imported.contains(module_path.as_str())
@@ -656,7 +645,7 @@ pub fn remove_unreachable(
     }
 
     let mut changes = ViaChanges::default();
-    for (module_path, dependency) in &deps {
+    for (module_path, dependency) in &go_dependencies {
         if !live.contains(module_path.as_str()) {
             remove_from_document(document, module_path);
             changes.removed.push(module_path.clone());
@@ -665,6 +654,7 @@ pub fn remove_unreachable(
         let Some(via) = dependency.via() else {
             continue;
         };
+
         let (live_parents, removed_parents): (Vec<String>, Vec<String>) = via
             .iter()
             .cloned()
@@ -678,6 +668,7 @@ pub fn remove_unreachable(
                 module_path,
                 &dependency.with_via(Some(live_parents)),
             )?;
+
             changes.trimmed.push(TrimmedVia {
                 module_path: module_path.clone(),
                 removed_parents,
@@ -690,14 +681,14 @@ pub fn remove_unreachable(
 
 pub fn remove_unused_direct(
     document: &mut toml_edit::DocumentMut,
-    imported_pkgs: &[String],
+    imported_packages: &[String],
     parents_by_module: &HashMap<String, Vec<String>>,
 ) -> Result<ViaChanges, String> {
-    let deps = go_deps_of_document(document)?;
-    let imported = imported_modules(&deps, imported_pkgs);
+    let go_dependencies = go_dependencies_of_document(document)?;
+    let imported = imported_modules(&go_dependencies, imported_packages);
 
     let mut changes = ViaChanges::default();
-    for (module_path, dependency) in &deps {
+    for (module_path, dependency) in &go_dependencies {
         if dependency.via().is_some() || imported.contains(module_path.as_str()) {
             continue;
         }
@@ -708,6 +699,7 @@ pub fn remove_unused_direct(
                     module_path,
                     &dependency.with_via(Some(parents.clone())),
                 )?;
+
                 changes.demoted.push(module_path.clone());
             }
             None => {
@@ -721,38 +713,34 @@ pub fn remove_unused_direct(
 }
 
 fn imported_modules<'a>(
-    deps: &'a BTreeMap<String, GoDependency>,
-    imported_pkgs: &[String],
+    go_dependencies: &'a BTreeMap<String, GoDependency>,
+    imported_packages: &[String],
 ) -> HashSet<&'a str> {
-    imported_pkgs
+    imported_packages
         .iter()
-        .filter_map(|pkg| find_module_for_pkg(deps, pkg))
+        .filter_map(|package| find_module_for_package(go_dependencies, package))
         .map(|(module_path, _)| module_path)
         .collect()
 }
 
-/// Whether `pkg_path` equals `module_path` or is a path nested under it
-/// (`module_path` followed by `/`).
-fn is_pkg_under(pkg_path: &str, module_path: &str) -> bool {
-    pkg_path == module_path
-        || (pkg_path.starts_with(module_path)
-            && pkg_path.as_bytes().get(module_path.len()) == Some(&b'/'))
+fn is_package_under(package_path: &str, module_path: &str) -> bool {
+    package_path == module_path
+        || (package_path.starts_with(module_path)
+            && package_path.as_bytes().get(module_path.len()) == Some(&b'/'))
 }
 
-/// Longest declared module path that is a prefix of `pkg_path`, matching the
-/// full key or a key followed by `/`.
-pub fn find_module_for_pkg<'a>(
-    deps: &'a BTreeMap<String, GoDependency>,
-    pkg_path: &str,
+pub fn find_module_for_package<'a>(
+    go_dependencies: &'a BTreeMap<String, GoDependency>,
+    package_path: &str,
 ) -> Option<(&'a str, &'a GoDependency)> {
     let mut best: Option<(&str, &GoDependency)> = None;
-    for (module_path, dep) in deps {
-        if is_pkg_under(pkg_path, module_path)
+    for (module_path, dependency) in go_dependencies {
+        if is_package_under(package_path, module_path)
             && best
                 .as_ref()
                 .is_none_or(|(prev, _)| module_path.len() > prev.len())
         {
-            best = Some((module_path.as_str(), dep));
+            best = Some((module_path.as_str(), dependency));
         }
     }
     best
@@ -766,622 +754,13 @@ fn ensure_go_deps_table(
         table.set_implicit(true);
         manifest.insert("dependencies", toml_edit::Item::Table(table));
     }
-    let deps = manifest["dependencies"]
+    let go_dependencies = manifest["dependencies"]
         .as_table_mut()
         .ok_or("Invalid `lisette.toml`: `dependencies` is not a table")?;
-    if deps.get("go").is_none() {
-        deps.insert("go", toml_edit::Item::Table(toml_edit::Table::new()));
+    if go_dependencies.get("go").is_none() {
+        go_dependencies.insert("go", toml_edit::Item::Table(toml_edit::Table::new()));
     }
-    deps["go"]
+    go_dependencies["go"]
         .as_table_mut()
         .ok_or_else(|| "Invalid `lisette.toml`: `dependencies.go` is not a table".to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tempfile::TempDir;
-
-    fn project_with(manifest: &str) -> TempDir {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("lisette.toml"), manifest).unwrap();
-        dir
-    }
-
-    fn manifest_text(dir: &TempDir) -> String {
-        fs::read_to_string(dir.path().join("lisette.toml")).unwrap()
-    }
-
-    fn finalize(dir: &TempDir, imported: &[&str]) -> ViaChanges {
-        let imported: Vec<String> = imported.iter().map(|p| (*p).to_string()).collect();
-        let mut manifest = ManifestDocument::open(dir.path()).unwrap();
-        let changes = finalize_via(&mut manifest.document, &imported).unwrap();
-        if !changes.is_empty() {
-            manifest.save().unwrap();
-        }
-        changes
-    }
-
-    #[test]
-    fn project_root_is_found_from_a_file_a_directory_or_not_at_all() {
-        let dir = project_with("[project]\nname = \"demo\"\nversion = \"0.1.0\"\n");
-        let root = dir.path().canonicalize().unwrap();
-        let nested = root.join("src/util");
-        fs::create_dir_all(&nested).unwrap();
-        let file = nested.join("util.lis");
-        fs::write(&file, "pub fn f() {}\n").unwrap();
-
-        assert_eq!(find_project_root(&file).as_deref(), Some(root.as_path()));
-        assert_eq!(find_project_root(&nested).as_deref(), Some(root.as_path()));
-        assert_eq!(find_project_root(&root).as_deref(), Some(root.as_path()));
-
-        let outside = tempfile::tempdir().unwrap();
-        let orphan = outside.path().join("loose.lis");
-        fs::write(&orphan, "fn main() {}\n").unwrap();
-        assert_eq!(find_project_root(&orphan), None);
-    }
-
-    #[test]
-    fn a_malformed_table_is_an_error_not_an_empty_one() {
-        let document: toml_edit::DocumentMut = "[dependencies.go]\n\"a.b/c\" = { nonsense = 1 }\n"
-            .parse()
-            .unwrap();
-
-        assert!(go_deps_of_document(&document).is_err());
-    }
-
-    #[test]
-    fn a_key_go_would_refuse_is_not_a_dependency() {
-        for key in [
-            "fmt",
-            "github.com//x",
-            "GitHub.com/x/y",
-            "example.com/lib/v1",
-        ] {
-            let dir = project_with(&format!(
-                "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies.go]\n\"{}\" = \"v1.0.0\"\n",
-                key
-            ));
-            let error = parse_manifest(dir.path()).unwrap_err();
-            assert!(
-                error.contains("not a Go module path"),
-                "{key} gave: {error}"
-            );
-        }
-
-        let dir = project_with(
-            "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies.go]\n\"gopkg.in/yaml.v3\" = \"v3.0.1\"\n\"example.com/lib/v2\" = \"v2.0.0\"\n",
-        );
-        assert!(parse_manifest(dir.path()).is_ok());
-    }
-
-    #[test]
-    fn a_replacement_is_held_to_the_same_module_path_rule() {
-        for entry in [
-            "\"github.com//x\" = { replacement = \"example.com/y@v1.0.0\" }",
-            "\"example.com/lib/v1\" = { replacement = \"example.com/y@v1.0.0\" }",
-            "\"example.com/lib\" = { replacement = \"github.com//y@v1.0.0\" }",
-            "\"example.com/lib\" = { replacement = \"example.com/y/v1@v1.0.0\" }",
-            "\"github.com//x\" = { path = \"../local\" }",
-        ] {
-            let dir = project_with(&format!(
-                "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies.go]\n{}\n",
-                entry
-            ));
-            let error = parse_manifest(dir.path()).unwrap_err();
-            assert!(
-                error.contains("not a Go module path"),
-                "{entry} gave: {error}"
-            );
-        }
-
-        let dir = project_with(
-            "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies.go]\n\"example.com/lib\" = { replacement = \"github.com/you/lib@v1.0.0\" }\n\"example.com/other\" = { path = \"../local\" }\n",
-        );
-        assert!(parse_manifest(dir.path()).is_ok());
-    }
-
-    #[test]
-    fn a_directory_named_like_the_manifest_is_not_a_project_root() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join("lisette.toml")).unwrap();
-
-        assert_eq!(find_project_root(dir.path()), None);
-    }
-
-    #[test]
-    fn promotes_transitive_still_imported() {
-        let dir = project_with(
-            r#"[project]
-name = "demo"
-version = "0.1.0"
-
-[dependencies.go]
-"github.com/gorilla/context" = { version = "v1.1.1", via = ["github.com/gorilla/mux"] }
-"#,
-        );
-
-        let changes = finalize(&dir, &["github.com/gorilla/context"]);
-
-        assert_eq!(changes.promoted, vec!["github.com/gorilla/context"]);
-        let after = manifest_text(&dir);
-        assert!(after.contains(r#""github.com/gorilla/context" = "v1.1.1""#));
-        assert!(!after.contains("via"));
-    }
-
-    #[test]
-    fn removes_transitive_no_longer_imported() {
-        let dir = project_with(
-            r#"[project]
-name = "demo"
-version = "0.1.0"
-
-[dependencies.go]
-"github.com/gorilla/context" = { version = "v1.1.1", via = ["github.com/gorilla/mux"] }
-"#,
-        );
-
-        let changes = finalize(&dir, &[]);
-
-        assert_eq!(changes.removed, vec!["github.com/gorilla/context"]);
-        assert!(!manifest_text(&dir).contains("gorilla/context"));
-    }
-
-    #[test]
-    fn keeps_transitive_with_remaining_parents() {
-        let dir = project_with(
-            r#"[project]
-name = "demo"
-version = "0.1.0"
-
-[dependencies.go]
-"github.com/gorilla/mux" = "v1.8.0"
-"github.com/gorilla/context" = { version = "v1.1.1", via = ["github.com/gorilla/mux", "github.com/old/dead"] }
-"#,
-        );
-
-        finalize(&dir, &[]);
-
-        let after = manifest_text(&dir);
-        assert!(after.contains("gorilla/context"));
-        assert!(after.contains("gorilla/mux"));
-        assert!(!after.contains("old/dead"));
-    }
-
-    #[test]
-    fn promotes_subpackage_via_longest_prefix() {
-        let dir = project_with(
-            r#"[project]
-name = "demo"
-version = "0.1.0"
-
-[dependencies.go]
-"k8s.io/api" = { version = "v0.30.0", via = ["k8s.io/client-go"] }
-"#,
-        );
-
-        let changes = finalize(&dir, &["k8s.io/api/core/v1"]);
-
-        assert_eq!(changes.promoted, vec!["k8s.io/api"]);
-        assert!(manifest_text(&dir).contains(r#""k8s.io/api" = "v0.30.0""#));
-    }
-
-    #[test]
-    fn no_op_on_clean_manifest_is_byte_identical() {
-        let dir = project_with(
-            r#"[project]
-name = "demo"
-version = "0.1.0"
-
-[dependencies.go]
-"github.com/gorilla/mux" = "v1.8.0"
-"#,
-        );
-        let before = manifest_text(&dir);
-
-        let changes = finalize(&dir, &["github.com/gorilla/mux"]);
-
-        assert!(changes.is_empty());
-        assert_eq!(before, manifest_text(&dir));
-    }
-
-    fn go_table_of(dependencies: &str) -> toml_edit::DocumentMut {
-        format!(
-            "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies.go]\n{dependencies}"
-        )
-        .parse()
-        .unwrap()
-    }
-
-    fn go_table_text(document: &toml_edit::DocumentMut) -> String {
-        let text = document.to_string();
-        let start = text.find("[dependencies.go]\n").unwrap() + "[dependencies.go]\n".len();
-        text[start..].to_string()
-    }
-
-    fn strings(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| (*value).to_string()).collect()
-    }
-
-    #[test]
-    fn remove_unreachable_removes_an_orphan_cycle() {
-        let mut document = go_table_of(
-            r#""example.com/kept" = "v1.0.0"
-"example.com/b" = { version = "v1.0.0", via = ["example.com/c"] }
-"example.com/c" = { version = "v1.0.0", via = ["example.com/b"] }
-"example.com/leaf" = { version = "v1.0.0", via = ["example.com/c"] }
-"#,
-        );
-
-        let changes = remove_unreachable(&mut document, &[]).unwrap();
-
-        assert_eq!(
-            changes.removed,
-            strings(&["example.com/b", "example.com/c", "example.com/leaf"])
-        );
-        assert_eq!(
-            go_table_text(&document),
-            "\"example.com/kept\" = \"v1.0.0\"\n"
-        );
-    }
-
-    #[test]
-    fn remove_unreachable_keeps_an_imported_cycle_without_promoting_it() {
-        let dependencies = r#""example.com/b" = { version = "v1.0.0", via = ["example.com/c"] }
-"example.com/c" = { version = "v1.0.0", via = ["example.com/b"] }
-"#;
-        let mut document = go_table_of(dependencies);
-
-        let changes = remove_unreachable(&mut document, &strings(&["example.com/c/sub"])).unwrap();
-
-        assert!(changes.is_empty());
-        assert_eq!(go_table_text(&document), dependencies);
-    }
-
-    #[test]
-    fn remove_unreachable_trims_an_imported_entry_and_keeps_its_live_parent() {
-        let mut document = go_table_of(
-            r#""example.com/a" = "v1.0.0"
-"example.com/x" = { version = "v1.0.0", via = [] }
-"example.com/b" = { version = "v1.0.0", via = ["example.com/a", "example.com/x"] }
-"#,
-        );
-
-        let changes = remove_unreachable(&mut document, &strings(&["example.com/b"])).unwrap();
-
-        assert_eq!(changes.removed, strings(&["example.com/x"]));
-        assert!(changes.promoted.is_empty());
-        assert_eq!(changes.trimmed.len(), 1);
-        assert_eq!(changes.trimmed[0].module_path, "example.com/b");
-        assert_eq!(
-            changes.trimmed[0].removed_parents,
-            strings(&["example.com/x"])
-        );
-        assert_eq!(
-            go_table_text(&document),
-            "\"example.com/a\" = \"v1.0.0\"\n\"example.com/b\" = { version = \"v1.0.0\", via = [\"example.com/a\"] }\n"
-        );
-    }
-
-    #[test]
-    fn remove_unreachable_promotes_an_imported_entry_with_no_live_parent() {
-        let mut document = go_table_of(
-            r#""example.com/b" = { replacement = "example.com/fork@v1.2.0", via = ["example.com/gone"] }
-"#,
-        );
-
-        let changes = remove_unreachable(&mut document, &strings(&["example.com/b"])).unwrap();
-
-        assert_eq!(changes.promoted, strings(&["example.com/b"]));
-        assert_eq!(
-            go_table_text(&document),
-            "\"example.com/b\" = { replacement = \"example.com/fork@v1.2.0\" }\n"
-        );
-    }
-
-    #[test]
-    fn remove_unreachable_leaves_a_clean_manifest_unchanged() {
-        let dependencies = r#""example.com/a" = "v1.0.0"
-"example.com/b" = { version = "v1.0.0", via = ["example.com/a"] }
-"#;
-        let mut document = go_table_of(dependencies);
-
-        let changes = remove_unreachable(&mut document, &[]).unwrap();
-
-        assert!(changes.is_empty());
-        assert_eq!(go_table_text(&document), dependencies);
-    }
-
-    #[test]
-    fn remove_unused_direct_keeps_imported_demotes_reached_and_removes_the_rest() {
-        let mut document = go_table_of(
-            r#""example.com/imported" = "v1.0.0"
-"example.com/reached" = "v1.5.0"
-"example.com/local" = { path = "../local" }
-"example.com/unused" = "v1.0.0"
-"example.com/transitive" = { version = "v1.0.0", via = ["example.com/unused"] }
-"#,
-        );
-        let parents_by_module = HashMap::from([(
-            "example.com/reached".to_string(),
-            strings(&["example.com/imported"]),
-        )]);
-
-        let changes = remove_unused_direct(
-            &mut document,
-            &strings(&["example.com/imported/sub"]),
-            &parents_by_module,
-        )
-        .unwrap();
-
-        assert_eq!(changes.demoted, strings(&["example.com/reached"]));
-        assert_eq!(
-            changes.removed,
-            strings(&["example.com/local", "example.com/unused"])
-        );
-        assert_eq!(
-            go_table_text(&document),
-            "\"example.com/imported\" = \"v1.0.0\"\n\"example.com/reached\" = { version = \"v1.5.0\", via = [\"example.com/imported\"] }\n\"example.com/transitive\" = { version = \"v1.0.0\", via = [\"example.com/unused\"] }\n"
-        );
-    }
-
-    #[test]
-    fn find_module_for_pkg_picks_longest_declared_prefix() {
-        let mut deps = BTreeMap::new();
-        deps.insert(
-            "k8s.io".to_string(),
-            GoDependency::Remote {
-                version: "v0.0.0".to_string(),
-                via: None,
-            },
-        );
-        deps.insert(
-            "k8s.io/api".to_string(),
-            GoDependency::Remote {
-                version: "v0.30.0".to_string(),
-                via: None,
-            },
-        );
-
-        let (module, _) = find_module_for_pkg(&deps, "k8s.io/api/core/v1").unwrap();
-        assert_eq!(module, "k8s.io/api");
-        assert!(find_module_for_pkg(&deps, "example.com/other").is_none());
-    }
-
-    fn replacement_manifest(entry: &str) -> TempDir {
-        project_with(&format!(
-            "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies.go]\n{}\n",
-            entry
-        ))
-    }
-
-    #[test]
-    fn parses_replacement_entry() {
-        let dir = replacement_manifest(
-            r#""github.com/df-mc/dragonfly" = { replacement = "github.com/fork/dragonfly@v1.2.0" }"#,
-        );
-        let manifest = parse_manifest(dir.path()).unwrap();
-        match &manifest.go_deps()["github.com/df-mc/dragonfly"] {
-            GoDependency::Replaced {
-                source: ReplacementSource::Module { path, version },
-                via,
-            } => {
-                assert_eq!(path, "github.com/fork/dragonfly");
-                assert_eq!(version, "v1.2.0");
-                assert!(via.is_none());
-            }
-            other => panic!("expected Replaced module, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn parses_multi_line_inline_table_with_trailing_comma() {
-        let dir = replacement_manifest(
-            "\"github.com/df-mc/dragonfly\" = {\n  version = \"v1.2.0\",\n  via = [\"github.com/x/y\"],\n}",
-        );
-        let manifest = parse_manifest(dir.path()).unwrap();
-        match &manifest.go_deps()["github.com/df-mc/dragonfly"] {
-            GoDependency::Remote { version, via } => {
-                assert_eq!(version, "v1.2.0");
-                assert_eq!(via.as_deref(), Some(&["github.com/x/y".to_string()][..]));
-            }
-            other => panic!("expected Remote, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn parses_replacement_with_via() {
-        let dir = replacement_manifest(
-            r#""github.com/df-mc/dragonfly" = { replacement = "github.com/fork/dragonfly@v0.0.0-20260101000000-abcdef123456", via = ["github.com/x/y"] }"#,
-        );
-        let manifest = parse_manifest(dir.path()).unwrap();
-        match &manifest.go_deps()["github.com/df-mc/dragonfly"] {
-            GoDependency::Replaced {
-                source: ReplacementSource::Module { version, .. },
-                via,
-            } => {
-                assert_eq!(version, "v0.0.0-20260101000000-abcdef123456");
-                assert_eq!(
-                    via.as_deref(),
-                    Some(["github.com/x/y".to_string()].as_slice())
-                );
-            }
-            other => panic!("expected Replaced module, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn parses_local_path_entry() {
-        let dir = replacement_manifest(r#""example.com/me/foo" = { path = "../foo" }"#);
-        let manifest = parse_manifest(dir.path()).unwrap();
-        match &manifest.go_deps()["example.com/me/foo"] {
-            GoDependency::Replaced {
-                source: ReplacementSource::Local { path },
-                via,
-            } => {
-                assert_eq!(path, "../foo");
-                assert!(via.is_none());
-            }
-            other => panic!("expected Replaced local, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn parses_local_path_entry_with_via() {
-        let dir = replacement_manifest(
-            r#""example.com/me/child" = { path = "../child", via = ["example.com/me/foo"] }"#,
-        );
-        let manifest = parse_manifest(dir.path()).unwrap();
-        let deps = manifest.go_deps();
-        assert_eq!(
-            deps["example.com/me/child"].via().unwrap(),
-            ["example.com/me/foo".to_string()].as_slice()
-        );
-    }
-
-    #[test]
-    fn rejects_dotless_local_key_as_lisette_limitation() {
-        let dir = replacement_manifest(r#""foo" = { path = "../foo" }"#);
-        let error = parse_manifest(dir.path()).unwrap_err();
-        assert!(error.contains("standard library"), "{}", error);
-        assert!(
-            error.contains("lisette limitation, not a Go rule"),
-            "{}",
-            error
-        );
-    }
-
-    #[test]
-    fn rejects_path_combined_with_version_or_replacement() {
-        let dir = replacement_manifest(
-            r#""example.com/me/foo" = { path = "../foo", version = "v1.0.0" }"#,
-        );
-        let error = parse_manifest(dir.path()).unwrap_err();
-        assert!(error.contains("exactly one"), "{}", error);
-
-        let dir = replacement_manifest(
-            r#""example.com/me/foo" = { path = "../foo", replacement = "github.com/fork/foo@v1.0.0" }"#,
-        );
-        let error = parse_manifest(dir.path()).unwrap_err();
-        assert!(error.contains("exactly one"), "{}", error);
-    }
-
-    #[test]
-    fn upsert_go_dependency_round_trips_local_shape() {
-        let dir = replacement_manifest("");
-        upsert_go_dependency(
-            dir.path(),
-            "example.com/me/foo",
-            &GoDependency::Replaced {
-                source: ReplacementSource::Local {
-                    path: "../foo".to_string(),
-                },
-                via: None,
-            },
-        )
-        .unwrap();
-        let after = manifest_text(&dir);
-        assert!(
-            after.contains(r#""example.com/me/foo" = { path = "../foo" }"#),
-            "{}",
-            after
-        );
-
-        let reparsed = parse_manifest(dir.path()).unwrap();
-        assert!(matches!(
-            reparsed.go_deps()["example.com/me/foo"],
-            GoDependency::Replaced {
-                source: ReplacementSource::Local { .. },
-                ..
-            }
-        ));
-    }
-
-    #[test]
-    fn rejects_replacement_without_version() {
-        let dir = replacement_manifest(
-            r#""github.com/df-mc/dragonfly" = { replacement = "github.com/fork/dragonfly" }"#,
-        );
-        let error = parse_manifest(dir.path()).unwrap_err();
-        assert!(error.contains("<module-path>@<version>"), "{}", error);
-    }
-
-    #[test]
-    fn rejects_replacement_with_non_third_party_key() {
-        let dir =
-            replacement_manifest(r#""dragon" = { replacement = "fork.example/dragon@v1.2.0" }"#);
-        let error = parse_manifest(dir.path()).unwrap_err();
-        assert!(error.contains("not a third-party module path"), "{}", error);
-    }
-
-    #[test]
-    fn rejects_replacement_with_non_third_party_replacement_path() {
-        let dir =
-            replacement_manifest(r#""example.com/dragon" = { replacement = "localfork@v1.2.0" }"#);
-        let error = parse_manifest(dir.path()).unwrap_err();
-        assert!(
-            error.contains("`localfork`") && error.contains("not a third-party"),
-            "{}",
-            error
-        );
-    }
-
-    #[test]
-    fn rejects_both_version_and_replacement() {
-        let dir = replacement_manifest(
-            r#""github.com/df-mc/dragonfly" = { version = "v1.0.0", replacement = "github.com/fork/dragonfly@v1.2.0" }"#,
-        );
-        let error = parse_manifest(dir.path()).unwrap_err();
-        assert!(
-            error.contains("exactly one of `version`, `replacement`, or `path`"),
-            "{}",
-            error
-        );
-    }
-
-    #[test]
-    fn upsert_go_dependency_round_trips_replacement_shape() {
-        let dir = replacement_manifest("");
-        upsert_go_dependency(
-            dir.path(),
-            "github.com/df-mc/dragonfly",
-            &GoDependency::Replaced {
-                source: ReplacementSource::Module {
-                    path: "github.com/fork/dragonfly".to_string(),
-                    version: "v1.2.0".to_string(),
-                },
-                via: Some(vec!["github.com/x/y".to_string()]),
-            },
-        )
-        .unwrap();
-        let after = manifest_text(&dir);
-        assert!(
-            after.contains(
-                r#""github.com/df-mc/dragonfly" = { replacement = "github.com/fork/dragonfly@v1.2.0", via = ["github.com/x/y"] }"#
-            ),
-            "{}",
-            after
-        );
-
-        let reparsed = parse_manifest(dir.path()).unwrap();
-        assert!(matches!(
-            reparsed.go_deps()["github.com/df-mc/dragonfly"],
-            GoDependency::Replaced { .. }
-        ));
-    }
-
-    #[test]
-    fn validate_project_name_accepts_simple_and_module_path_names() {
-        assert!(validate_project_name("hello").is_ok());
-        assert!(validate_project_name("github.com/enquora-net/capp-ast").is_ok());
-    }
-
-    #[test]
-    fn validate_project_name_rejects_empty_elements_and_bad_chars() {
-        assert!(validate_project_name("").is_err());
-        assert!(validate_project_name("/github.com/x").is_err());
-        assert!(validate_project_name("github.com/x/").is_err());
-        assert!(validate_project_name("github.com//x").is_err());
-        assert!(validate_project_name("has space").is_err());
-    }
 }

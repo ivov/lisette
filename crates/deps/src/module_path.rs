@@ -1,14 +1,9 @@
-//! Ported from `golang.org/x/mod/module`, rather than shelled out to, because
-//! this runs inside `lis check` and the language server, where the Go toolchain
-//! must not be invoked.
-
 const BAD_WINDOWS_NAMES: [&str; 22] = [
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
-/// Go's `module.CheckPath`.
-pub fn check_module_path(path: &str) -> Result<(), String> {
+pub(crate) fn check_module_path(path: &str) -> Result<(), String> {
     check_path_elements(path)?;
 
     let first = path.split('/').next().unwrap_or(path);
@@ -77,7 +72,6 @@ fn check_element(element: &str) -> Result<(), String> {
         ));
     }
 
-    // A Windows short-name ends in a tilde and digits.
     if let Some(tilde) = short.rfind('~')
         && tilde < short.len() - 1
         && short[tilde + 1..].bytes().all(|b| b.is_ascii_digit())
@@ -95,7 +89,6 @@ fn first_path_ok(c: char) -> bool {
     matches!(c, '-' | '.') || c.is_ascii_digit() || c.is_ascii_lowercase()
 }
 
-/// Go's `module.SplitPathVersion`. `None` means a suffix present but malformed.
 pub(crate) fn split_path_version(path: &str) -> Option<(&str, &str)> {
     if path.starts_with("gopkg.in/") {
         return split_gopkg_in(path);
@@ -119,7 +112,6 @@ pub(crate) fn split_path_version(path: &str) -> Option<(&str, &str)> {
     Some((&path[..i - 2], path_major))
 }
 
-/// Any major is legal here, `.v0` included, unlike a leading zero elsewhere.
 fn split_gopkg_in(path: &str) -> Option<(&str, &str)> {
     let bytes = path.as_bytes();
     let mut i = path.len();
@@ -137,161 +129,4 @@ fn split_gopkg_in(path: &str) -> Option<(&str, &str)> {
         return None;
     }
     Some((&path[..i - 2], path_major))
-}
-
-#[cfg(test)]
-mod module_path_tests {
-    use super::*;
-
-    /// Go's `checkPathTests` from x/mod v0.38.0, read against its `ok` column.
-    /// Its 105th case, `x.y/\xFFz`, tests invalid UTF-8, which a `&str` cannot
-    /// hold.
-    #[test]
-    fn agrees_with_go_check_path() {
-        const GO_TABLE: [(&str, bool); 104] = [
-            ("x.y/z", true),
-            ("x.y", true),
-            ("", false),
-            ("/x.y/z", false),
-            ("x./z", false),
-            (".x/z", false),
-            ("-x/z", false),
-            ("x..y/z", true),
-            ("x.y/z/../../w", false),
-            ("x.y//z", false),
-            ("x.y/z//w", false),
-            ("x.y/z/", false),
-            ("x.y/z/v0", false),
-            ("x.y/z/v1", false),
-            ("x.y/z/v2", true),
-            ("x.y/z/v2.0", false),
-            ("X.y/z", false),
-            ("!x.y/z", false),
-            ("_x.y/z", false),
-            ("x.y!/z", false),
-            ("x.y\"/z", false),
-            ("x.y#/z", false),
-            ("x.y$/z", false),
-            ("x.y%/z", false),
-            ("x.y&/z", false),
-            ("x.y'/z", false),
-            ("x.y(/z", false),
-            ("x.y)/z", false),
-            ("x.y*/z", false),
-            ("x.y+/z", false),
-            ("x.y,/z", false),
-            ("x.y-/z", true),
-            ("x.y./zt", false),
-            ("x.y:/z", false),
-            ("x.y;/z", false),
-            ("x.y</z", false),
-            ("x.y=/z", false),
-            ("x.y>/z", false),
-            ("x.y?/z", false),
-            ("x.y@/z", false),
-            ("x.y[/z", false),
-            ("x.y\\/z", false),
-            ("x.y]/z", false),
-            ("x.y^/z", false),
-            ("x.y_/z", false),
-            ("x.y`/z", false),
-            ("x.y{/z", false),
-            ("x.y}/z", false),
-            ("x.y~/z", false),
-            ("x.y/z!", false),
-            ("x.y/z\"", false),
-            ("x.y/z#", false),
-            ("x.y/z$", false),
-            ("x.y/z%", false),
-            ("x.y/z&", false),
-            ("x.y/z'", false),
-            ("x.y/z(", false),
-            ("x.y/z)", false),
-            ("x.y/z*", false),
-            ("x.y/z++", false),
-            ("x.y/z,", false),
-            ("x.y/z-", true),
-            ("x.y/z.t", true),
-            ("x.y/z/t", true),
-            ("x.y/z:", false),
-            ("x.y/z;", false),
-            ("x.y/z<", false),
-            ("x.y/z=", false),
-            ("x.y/z>", false),
-            ("x.y/z?", false),
-            ("x.y/z@", false),
-            ("x.y/z[", false),
-            ("x.y/z\\", false),
-            ("x.y/z]", false),
-            ("x.y/z^", false),
-            ("x.y/z_", true),
-            ("x.y/z`", false),
-            ("x.y/z{", false),
-            ("x.y/z}", false),
-            ("x.y/z~", true),
-            ("x.y/x.foo", true),
-            ("x.y/aux.foo", false),
-            ("x.y/prn", false),
-            ("x.y/prn2", true),
-            ("x.y/com", true),
-            ("x.y/com1", false),
-            ("x.y/com1.txt", false),
-            ("x.y/calm1", true),
-            ("x.y/z~", true),
-            ("x.y/z~0", false),
-            ("x.y/z~09", false),
-            ("x.y/z09", true),
-            ("x.y/z09~", true),
-            ("x.y/z09~09z", true),
-            ("x.y/z09~09z~09", false),
-            ("github.com/!123/logrus", false),
-            ("github.com/user/unicode/испытание", false),
-            ("../x", false),
-            ("./y", false),
-            ("x:y", false),
-            (r"\temp\foo", false),
-            (".gitignore", false),
-            (".github/ISSUE_TEMPLATE", false),
-            ("x☺y", false),
-        ];
-
-        for (path, ok) in GO_TABLE {
-            let result = check_module_path(path);
-            assert_eq!(result.is_ok(), ok, "{path:?} gave {result:?}");
-        }
-    }
-
-    #[test]
-    fn splits_the_major_suffix_as_go_does() {
-        assert_eq!(split_path_version("x.y/z"), Some(("x.y/z", "")));
-        assert_eq!(split_path_version("x.y/v2"), Some(("x.y", "/v2")));
-        assert_eq!(split_path_version("x.y/v22"), Some(("x.y", "/v22")));
-        assert_eq!(
-            split_path_version("gopkg.in/yaml.v2"),
-            Some(("gopkg.in/yaml", ".v2"))
-        );
-        assert_eq!(
-            split_path_version("gopkg.in/check.v1"),
-            Some(("gopkg.in/check", ".v1"))
-        );
-        assert_eq!(
-            split_path_version("gopkg.in/user/pkg.v3"),
-            Some(("gopkg.in/user/pkg", ".v3"))
-        );
-        assert_eq!(
-            split_path_version("gopkg.in/pkg.v3-unstable"),
-            Some(("gopkg.in/pkg", ".v3-unstable"))
-        );
-
-        assert_eq!(split_path_version("x.y/v1"), None);
-        assert_eq!(split_path_version("x.y/v02"), None);
-        assert_eq!(split_path_version("x.y/v2.0"), None);
-        assert_eq!(
-            split_path_version("gopkg.in/pkg.v0"),
-            Some(("gopkg.in/pkg", ".v0"))
-        );
-        assert_eq!(split_path_version("gopkg.in/pkg.v01"), None);
-        assert!(check_module_path("gopkg.in/pkg.v0").is_ok());
-        assert!(check_module_path("gopkg.in/user/pkg.v0").is_ok());
-    }
 }

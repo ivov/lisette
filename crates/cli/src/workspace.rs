@@ -1246,7 +1246,7 @@ fn warm_typedefs(
     workspace: &GoWorkspace<'_>,
     locator: &TypedefLocator,
 ) -> bool {
-    if locator.deps().is_empty() {
+    if locator.go_dependencies().is_empty() {
         return false;
     }
 
@@ -1297,7 +1297,7 @@ fn warm_typedefs(
 
 fn warm_stamp_for(roots: &[String], locator: &TypedefLocator) -> String {
     let deps: Vec<String> = locator
-        .deps()
+        .go_dependencies()
         .iter()
         .map(|(module, dep)| {
             let source = match dep {
@@ -1440,7 +1440,7 @@ impl BindgenSetup for WorkspaceBindgenSetup {
         let lock = lock::acquire_target_lock_quiet(&target_dir)?;
 
         let manifest_locator = TypedefLocator::new(
-            manifest.go_deps().clone(),
+            manifest.go_dependencies().clone(),
             Some(project_root.to_path_buf()),
             target,
         );

@@ -118,10 +118,12 @@ pub fn sync(script: Option<&str>) -> i32 {
     };
     let added: Vec<(String, String)> = added
         .into_iter()
-        .filter_map(|module| match final_manifest.go_deps().get(&module) {
-            Some(deps::GoDependency::Remote { version, .. }) => Some((module, version.clone())),
-            _ => None,
-        })
+        .filter_map(
+            |module| match final_manifest.go_dependencies().get(&module) {
+                Some(deps::GoDependency::Remote { version, .. }) => Some((module, version.clone())),
+                _ => None,
+            },
+        )
         .collect();
     print_sync_summary("Manifest", &added, &upgraded, &changes, needs_separator);
 
@@ -214,7 +216,7 @@ fn prewarm(project: &MutationProject, imports: &[String]) -> Result<(PrewarmOutc
     let target = Target::host();
 
     let locator = deps::TypedefLocator::new(
-        manifest.go_deps().clone(),
+        manifest.go_dependencies().clone(),
         Some(project_root.clone()),
         target,
     );

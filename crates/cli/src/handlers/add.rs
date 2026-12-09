@@ -627,7 +627,7 @@ fn enrich_with_parent_hint(workspace: &GoWorkspace, path: &str, msg: String) -> 
 
 /// Write `target/go.mod` from the manifest, plus one `extra` dep not yet in it.
 fn write_target_go_mod(setup: &MutationProject, extra: Option<(&str, deps::GoDependency)>) -> bool {
-    let mut go_deps = setup.manifest.go_deps().clone();
+    let mut go_deps = setup.manifest.go_dependencies().clone();
     if let Some((module, dep)) = extra {
         go_deps.insert(module.to_string(), dep);
     }
@@ -658,7 +658,7 @@ fn setup_project(parsed_dep: ParsedDependency) -> Result<AddPlan, i32> {
     print_preview_notice("Third-party Go dependencies", true);
     let package = parsed_dep.requested_package.as_str();
 
-    let mut go_deps = setup.manifest.go_deps().clone();
+    let mut go_deps = setup.manifest.go_dependencies().clone();
     if matches!(
         go_deps.get(package),
         Some(deps::GoDependency::Replaced { .. })

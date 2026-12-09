@@ -527,7 +527,7 @@ fn reject_library_replace(prep: &BuildPrep, emit_tests: bool) -> Result<(), i32>
     }
     let Some(key) = prep
         .manifest
-        .go_deps()
+        .go_dependencies()
         .iter()
         .find(|(_, dep)| matches!(dep, deps::GoDependency::Replaced { .. }))
         .map(|(key, _)| key.clone())
