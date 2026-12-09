@@ -120,19 +120,15 @@ impl InferCtx<'_> {
                 }
             }
             Expression::Identifier {
-                value, resolution, ..
+                resolution: IdentifierResolution::Definition { name, .. },
+                ..
             } => {
-                let qualified = self.qualify_name(value);
-                let definition = store.get_definition(&qualified);
-                let shadowed = matches!(resolution, IdentifierResolution::Binding(_));
-                if definition.is_none() && !shadowed {
-                    match value.as_str() {
-                        "assert_type" => return CallKind::AssertType,
-                        "zero" => return CallKind::Zero,
-                        _ => {}
-                    }
+                match name.as_str() {
+                    "prelude.assert_type" => return CallKind::AssertType,
+                    "prelude.zero" => return CallKind::Zero,
+                    _ => {}
                 }
-                if self.is_tuple_struct_definition(definition, callee) {
+                if self.is_tuple_struct_definition(store.get_definition(name), callee) {
                     return CallKind::TupleStructConstructor;
                 }
             }

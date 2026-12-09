@@ -1,4 +1,5 @@
 use crate::infer::core::context::InferCtx;
+use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 use crate::infer::expressions::struct_call::fields::index_by_name;
 use crate::infer::expressions::struct_call::{LiteralFields, LiteralTarget, StructLiteral};
 use crate::task::{EnvResolve, TypeOwner};
@@ -20,16 +21,27 @@ impl InferCtx<'_> {
         &mut self,
         name: &str,
         span: Span,
+        expected_ty: &Type,
     ) -> Option<ResolvedVariant> {
         let store = self.store;
-        let (owner, _, variant_name) = self.resolve_qualifier_owner(store, name)?;
+        let (owner, owner_path, variant_name) = self.resolve_qualifier_owner(store, name)?;
         let variant = store.variant_of(&owner.target, variant_name)?;
         if !variant.fields.is_struct() {
             return None;
         }
         let variant_fields: Vec<_> = variant.fields.iter().cloned().collect();
         let (enum_ty, map) = self.instantiate(&store.get_definition(&owner.target)?.ty);
-        let enum_ty = self.constrain_to_owner(&owner, &enum_ty, span);
+        let enum_ty = self.constrain_construction(
+            &owner,
+            expected_ty,
+            &enum_ty,
+            Construction::new(
+                owner_path,
+                Some(variant_name),
+                ConstructorShape::Record,
+                span,
+            ),
+        );
         Some(ResolvedVariant {
             fields: variant_fields,
             substitutions: map,

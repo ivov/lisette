@@ -7,6 +7,8 @@ use diagnostics::infer;
 use ecow::EcoString;
 use std::sync::Arc;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span};
+use syntax::program::DefinitionBody;
+use syntax::resolution::DotAccessResolution;
 use syntax::types::{
     Bound, CompoundKind, FunctionParameter, SubstitutionMap, Symbol, Type, TypeKind, TypeScheme,
     substitute,
@@ -32,9 +34,12 @@ fn receiver_inferred_prefix_count(body: &Type, vars: &[EcoString]) -> usize {
     let Some(self_param) = f.params.first() else {
         return 0;
     };
-    let self_ty = self_param.ty.strip_refs();
+    leading_vars_in(&self_param.ty.strip_refs(), vars)
+}
+
+fn leading_vars_in(ty: &Type, vars: &[EcoString]) -> usize {
     vars.iter()
-        .take_while(|var| self_ty.contains_type(&Type::parameter((*var).clone())))
+        .take_while(|var| ty.contains_type(&Type::parameter((*var).clone())))
         .count()
 }
 
@@ -142,14 +147,15 @@ impl InferCtx<'_> {
         };
         let is_receiver_method = matches!(callee_expression, Expression::DotAccess { .. })
             && declared_param_count > callee_expression.get_type().param_count();
+        let owner_count = self.fixed_owner_prefix_count(callee_expression, vars);
         let receiver_generics_count = if is_receiver_method {
             receiver_inferred_prefix_count(body, vars)
         } else {
-            0
+            owner_count
         };
 
         let method_only_count = vars.len().saturating_sub(receiver_generics_count);
-        let is_full_arity = type_args.len() == vars.len();
+        let is_full_arity = type_args.len() == vars.len() && owner_count == 0;
         let is_method_only_arity =
             receiver_generics_count > 0 && type_args.len() == method_only_count;
 
@@ -178,7 +184,8 @@ impl InferCtx<'_> {
             .map(|(_, ty)| ty.clone())
             .collect::<Vec<_>>();
         if !is_full_arity && !is_method_only_arity {
-            let vars_as_str: Vec<String> = vars.iter().map(|s| s.to_string()).collect();
+            let vars_as_str: Vec<String> =
+                vars[owner_count..].iter().map(|s| s.to_string()).collect();
             let reported = self.sink.report(infer::type_arg_count_mismatch(
                 &vars_as_str,
                 type_args,
@@ -208,6 +215,29 @@ impl InferCtx<'_> {
         self.unify(&instantiated, &callee_ty, span);
 
         (instantiated, CallTypeArguments::resolved(resolved_args))
+    }
+
+    fn fixed_owner_prefix_count(&self, callee: &Expression, vars: &[EcoString]) -> usize {
+        let Expression::DotAccess {
+            expression,
+            resolution: DotAccessResolution::StaticMethod { definition, .. },
+            ..
+        } = callee
+        else {
+            return 0;
+        };
+        let owner = self.resolve_type_owner(self.store, expression);
+        if !owner.is_some_and(|owner| owner.fixes_arguments) {
+            return 0;
+        }
+        let Some(DefinitionBody::Value {
+            impl_receiver: Some(impl_receiver),
+            ..
+        }) = self.store.get_definition(definition).map(|d| &d.body)
+        else {
+            return 0;
+        };
+        leading_vars_in(impl_receiver, vars)
     }
 
     fn unify_explicit_callee_receiver(

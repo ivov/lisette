@@ -1,5 +1,6 @@
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::patterns::is_bare_constructor_name;
+use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
 use diagnostics::infer;
@@ -64,7 +65,13 @@ impl InferCtx<'_> {
         };
         let unify_expected = expected_ty.resolve_in(&self.env);
         self.unify(&unify_expected.shallow_demoted(), &pattern_ty, &span);
-        let owner = self.constrain_pattern_owner(&identifier, &pattern_ty, span);
+        let shape = if fields.is_empty() && !rest {
+            ConstructorShape::Unit
+        } else {
+            ConstructorShape::Tuple
+        };
+        let owner =
+            self.constrain_pattern_owner(&identifier, &unify_expected, &pattern_ty, shape, span);
 
         let new_fields: Vec<_> = fields
             .iter()
@@ -391,7 +398,9 @@ impl InferCtx<'_> {
     fn constrain_pattern_owner(
         &mut self,
         identifier: &str,
+        expected_ty: &Type,
         pattern_ty: &Type,
+        shape: ConstructorShape,
         span: Span,
     ) -> Option<OwnerName> {
         let TypeKind::Nominal { id, .. } = pattern_ty.kind() else {
@@ -399,16 +408,24 @@ impl InferCtx<'_> {
         };
         let store = self.store;
         let names_struct = store.variants_of(id.as_str()).is_none();
-        let owner = self
-            .resolve_qualifier_owner(store, identifier)
-            .map(|(owner, ..)| owner)
-            .or_else(|| {
-                names_struct
-                    .then(|| self.resolve_type_owner_path(store, identifier))
-                    .flatten()
-            })
-            .filter(|owner| owner.target == *id)?;
-        self.constrain_to_owner(&owner, pattern_ty, span);
+        let (owner, owner_path, member) = match self.resolve_qualifier_owner(store, identifier) {
+            Some((owner, owner_path, member)) => (owner, owner_path, Some(member)),
+            None if names_struct => (
+                self.resolve_type_owner_path(store, identifier)?,
+                identifier,
+                None,
+            ),
+            None => return None,
+        };
+        if owner.target != *id {
+            return None;
+        }
+        self.constrain_construction(
+            &owner,
+            expected_ty,
+            pattern_ty,
+            Construction::new(owner_path, member, shape, span),
+        );
         Some(owner.written)
     }
 
@@ -492,7 +509,13 @@ impl InferCtx<'_> {
         };
         let unify_expected = expected_ty.resolve_in(&self.env);
         self.unify(&unify_expected.shallow_demoted(), &pattern_ty, span);
-        let owner = self.constrain_pattern_owner(identifier, &pattern_ty, *span);
+        let owner = self.constrain_pattern_owner(
+            identifier,
+            &unify_expected,
+            &pattern_ty,
+            ConstructorShape::Record,
+            *span,
+        );
 
         let resolved_ty = pattern_ty.resolve_in(&self.env);
 

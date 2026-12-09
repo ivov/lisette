@@ -19,6 +19,7 @@ use syntax::types::{
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSource};
+use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 
 mod fields;
 mod variants;
@@ -154,7 +155,7 @@ impl InferCtx<'_> {
         }
 
         if let Some(resolved) = self
-            .as_qualified_variant(&literal.name, literal.span)
+            .as_qualified_variant(&literal.name, literal.span, expected_ty)
             .or_else(|| self.as_variant(&literal.name))
         {
             return self.infer_struct_call_for_enum_variant(literal, resolved, expected_ty);
@@ -362,7 +363,12 @@ impl InferCtx<'_> {
         let declared_ty = expected_ty.resolve_in(&self.env);
         let (struct_call_ty, map) = self.instantiate(&target.ty);
 
-        self.constrain_to_owner(&target.owner, &struct_call_ty, span);
+        self.constrain_construction(
+            &target.owner,
+            expected_ty,
+            &struct_call_ty,
+            Construction::new(&literal.name, None, ConstructorShape::Record, span),
+        );
 
         let peeled_expected = expected_ty.resolve_in(&self.env);
         if relate::same_definition(&peeled_expected, &struct_call_ty)

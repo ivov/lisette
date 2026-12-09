@@ -13,6 +13,7 @@ pub(crate) struct TypeOwner {
     pub(crate) written: OwnerName,
     pub(crate) target: Symbol,
     pub(crate) ty: TypeScheme,
+    pub(crate) fixes_arguments: bool,
 }
 
 impl TypeOwner {
@@ -33,11 +34,13 @@ impl TypeOwner {
                 written: OwnerName::Type(name.clone()),
                 target: name,
                 ty: definition.ty.clone(),
+                fixes_arguments: false,
             }),
             DefinitionBody::TypeAlias { .. } => Some(Self {
                 written: OwnerName::Alias(name),
                 target: transparent_alias_target(definition)?,
                 ty: definition.ty.clone(),
+                fixes_arguments: true,
             }),
             _ => None,
         }

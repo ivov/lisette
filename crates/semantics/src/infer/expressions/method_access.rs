@@ -551,9 +551,14 @@ impl InferCtx<'_> {
 
         if let Some(impl_receiver) = impl_receiver {
             let receiver_ty = substitute(&impl_receiver, &instantiation);
-            let _ = self.unify_speculatively(|this| {
-                this.try_unify(&receiver_ty, &owner_ty, arguments.span)
-            });
+            let owner = self.resolve_type_owner(self.store, arguments.expression);
+            if owner.is_some_and(|owner| owner.fixes_arguments) {
+                self.unify(&receiver_ty, &owner_ty, arguments.span);
+            } else {
+                let _ = self.unify_speculatively(|this| {
+                    this.try_unify(&receiver_ty, &owner_ty, arguments.span)
+                });
+            }
         }
 
         self.unify_member_expectation(arguments, &method_ty);
