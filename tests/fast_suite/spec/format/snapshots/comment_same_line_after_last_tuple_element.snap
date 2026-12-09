@@ -1,0 +1,16 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test() {
+    let t = (
+      1,
+      2, // c
+    )
+  }
+---
+fn test() {
+  let t = (
+    1,
+    2, // c
+  )
+}

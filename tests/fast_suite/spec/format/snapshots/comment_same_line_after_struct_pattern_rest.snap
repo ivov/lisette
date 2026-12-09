@@ -1,0 +1,18 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test() {
+    match p {
+      Point { x, .. // c
+      } => 1,
+    }
+  }
+---
+fn test() {
+  match p {
+    Point {
+      x,
+      .., // c
+    } => 1,
+  }
+}

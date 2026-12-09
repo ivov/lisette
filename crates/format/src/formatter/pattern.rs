@@ -1,19 +1,29 @@
 use super::Formatter;
 use super::sequence::PatternEntry;
-use crate::INDENT_WIDTH;
 use crate::comments::prepend_comments;
-use crate::lindig::{Document, join, strict_break};
-use syntax::ast::{Pattern, RestPattern, StructFieldPattern};
+use crate::document::{Document, join, strict_break};
+use syntax::ast::{Pattern, RestPattern, Span, StructFieldPattern};
 
 impl<'a> Formatter<'a> {
-    pub(super) fn pattern(&mut self, pat: &'a Pattern) -> Document<'a> {
-        let start = pat.get_span().byte_offset;
+    pub(super) fn pattern(&mut self, pattern: &'a Pattern) -> Document<'a> {
+        let start = pattern.get_span().byte_offset;
         let comments = self.comments.take_comments_before(start);
-        let doc = match pat {
-            Pattern::Literal { literal, .. } => self.literal(literal),
-            Pattern::Unit { .. } => Document::str("()"),
+        let document = match pattern {
+            Pattern::Literal { literal, span, .. } => self.literal(literal, span.end()),
+            Pattern::Unit { span, .. } => self.unit(span.end()),
             Pattern::WildCard { .. } => Document::str("_"),
             Pattern::Identifier { identifier, .. } => Document::string(identifier.to_string()),
+
+            Pattern::EnumVariant {
+                identifier,
+                fields,
+                rest: false,
+                span,
+                ..
+            } if fields.is_empty() => {
+                let name = Document::string(identifier.to_string());
+                self.empty_delimited(name, "(", ")", "", span.end())
+            }
 
             Pattern::EnumVariant {
                 identifier,
@@ -22,32 +32,28 @@ impl<'a> Formatter<'a> {
                 span,
                 ..
             } => {
-                if fields.is_empty() && !rest {
-                    Document::string(identifier.to_string())
-                } else {
-                    let mut entries: Vec<PatternEntry<'a>> = Vec::with_capacity(fields.len());
-                    for f in fields {
-                        self.push_pattern_entry(&mut entries, f.get_span().byte_offset, |s| {
-                            s.pattern(f)
-                        });
-                    }
-                    if *rest {
-                        let rest_pos = self
-                            .comments
-                            .next_pair_at(b'.', span.byte_offset, span.end())
-                            .unwrap_or(span.end());
-                        self.push_pattern_entry(&mut entries, rest_pos, |_| Document::str(".."));
-                    }
-                    let joined = Self::join_pattern_entries(entries, "");
-                    Document::string(identifier.to_string())
-                        .append("(")
-                        .append(strict_break("", ""))
-                        .append(joined.body)
-                        .nest(INDENT_WIDTH)
-                        .append(joined.close_separator)
-                        .append(")")
-                        .group()
+                let mut entries = self.pattern_entries(fields);
+                if *rest {
+                    self.push_rest_entry(&mut entries, span);
                 }
+                self.delimited(
+                    Document::string(identifier.to_string()).append("("),
+                    "",
+                    ")",
+                    entries,
+                    span.end(),
+                )
+            }
+
+            Pattern::Struct {
+                identifier,
+                fields,
+                rest: false,
+                span,
+                ..
+            } if fields.is_empty() => {
+                let name = Document::string(identifier.to_string());
+                self.empty_delimited(name, " {", "}", " {}", span.end())
             }
 
             Pattern::Struct {
@@ -57,90 +63,31 @@ impl<'a> Formatter<'a> {
                 span,
                 ..
             } => {
-                if fields.is_empty() && !rest {
-                    Document::string(identifier.to_string()).append(" {}")
-                } else {
-                    let mut entries: Vec<PatternEntry<'a>> = Vec::with_capacity(fields.len());
-                    for f in fields {
-                        self.push_pattern_entry(
-                            &mut entries,
-                            f.value.get_span().byte_offset,
-                            |s| s.struct_field_pattern(f),
-                        );
-                    }
-                    if *rest {
-                        let rest_pos = self
-                            .comments
-                            .next_pair_at(b'.', span.byte_offset, span.end())
-                            .unwrap_or(span.end());
-                        self.push_pattern_entry(&mut entries, rest_pos, |_| Document::str(".."));
-                    }
-                    let joined = Self::join_pattern_entries(entries, " ");
-                    Document::string(identifier.to_string())
-                        .append(" {")
-                        .append(strict_break("", " "))
-                        .append(joined.body)
-                        .nest(INDENT_WIDTH)
-                        .append(joined.close_separator)
-                        .append("}")
-                        .group()
+                let mut entries = self.struct_field_entries(fields);
+                if *rest {
+                    self.push_rest_entry(&mut entries, span);
                 }
+                self.delimited(
+                    Document::string(identifier.to_string()).append(" {"),
+                    " ",
+                    "}",
+                    entries,
+                    span.end(),
+                )
             }
 
-            Pattern::Tuple { elements, .. } => {
-                let mut entries: Vec<PatternEntry<'a>> = Vec::with_capacity(elements.len());
-                for element in elements {
-                    self.push_pattern_entry(&mut entries, element.get_span().byte_offset, |s| {
-                        s.pattern(element)
-                    });
-                }
-                let joined = Self::join_pattern_entries(entries, "");
-                Document::str("(")
-                    .append(strict_break("", ""))
-                    .append(joined.body)
-                    .nest(INDENT_WIDTH)
-                    .append(joined.close_separator)
-                    .append(")")
-                    .group()
+            Pattern::Tuple { elements, span, .. } => {
+                let entries = self.pattern_entries(elements);
+                self.delimited(Document::str("("), "", ")", entries, span.end())
             }
 
-            Pattern::Slice { prefix, rest, .. } => {
-                let mut entries: Vec<PatternEntry<'a>> = Vec::with_capacity(prefix.len());
-                for pattern in prefix {
-                    self.push_pattern_entry(&mut entries, pattern.get_span().byte_offset, |s| {
-                        s.pattern(pattern)
-                    });
-                }
-                match rest {
-                    RestPattern::Absent => {}
-                    RestPattern::Discard(rest_span) => {
-                        self.push_pattern_entry(&mut entries, rest_span.byte_offset, |_| {
-                            Document::str("..")
-                        });
-                    }
-                    RestPattern::Bind {
-                        name,
-                        span: rest_span,
-                        ..
-                    } => {
-                        self.push_pattern_entry(&mut entries, rest_span.byte_offset, |_| {
-                            Document::string(format!(".. as {name}"))
-                        });
-                    }
-                }
-                let joined = Self::join_pattern_entries(entries, "");
-                Document::str("[")
-                    .append(strict_break("", ""))
-                    .append(joined.body)
-                    .nest(INDENT_WIDTH)
-                    .append(joined.close_separator)
-                    .append("]")
-                    .group()
-            }
+            Pattern::Slice {
+                prefix, rest, span, ..
+            } => self.slice_pattern(prefix, rest, span.end()),
 
             Pattern::Or { patterns, .. } => {
-                let pattern_docs: Vec<_> = patterns.iter().map(|p| self.pattern(p)).collect();
-                join(pattern_docs, strict_break(" |", " | ")).group()
+                let pattern_documents: Vec<_> = patterns.iter().map(|p| self.pattern(p)).collect();
+                join(pattern_documents, strict_break(" |", " | ")).group()
             }
 
             Pattern::AsBinding { pattern, name, .. } => {
@@ -150,12 +97,76 @@ impl<'a> Formatter<'a> {
                 } else {
                     inner
                 };
+
                 inner
                     .append(" as ")
                     .append(Document::string(name.to_string()))
             }
         };
-        prepend_comments(doc, comments)
+
+        prepend_comments(document, comments)
+    }
+
+    fn slice_pattern(
+        &mut self,
+        prefix: &'a [Pattern],
+        rest: &'a RestPattern,
+        end: u32,
+    ) -> Document<'a> {
+        let mut entries = self.pattern_entries(prefix);
+        self.push_slice_rest_entry(&mut entries, rest);
+        if entries.is_empty() {
+            return self.empty_delimited(Document::Sequence(vec![]), "[", "]", "[]", end);
+        }
+        self.delimited(Document::str("["), "", "]", entries, end)
+    }
+
+    fn pattern_entries(&mut self, patterns: &'a [Pattern]) -> Vec<PatternEntry<'a>> {
+        let mut entries: Vec<PatternEntry<'a>> = Vec::with_capacity(patterns.len());
+        for pattern in patterns {
+            self.push_pattern_entry(&mut entries, pattern.get_span().byte_offset, |s| {
+                s.pattern(pattern)
+            });
+        }
+        entries
+    }
+
+    fn struct_field_entries(&mut self, fields: &'a [StructFieldPattern]) -> Vec<PatternEntry<'a>> {
+        let mut entries: Vec<PatternEntry<'a>> = Vec::with_capacity(fields.len());
+        for field in fields {
+            self.push_pattern_entry(&mut entries, field.value.get_span().byte_offset, |s| {
+                s.struct_field_pattern(field)
+            });
+        }
+        entries
+    }
+
+    fn push_slice_rest_entry(
+        &mut self,
+        entries: &mut Vec<PatternEntry<'a>>,
+        rest: &'a RestPattern,
+    ) {
+        let (start, document) = match rest {
+            RestPattern::Absent => return,
+            RestPattern::Discard(rest_span) => (rest_span.byte_offset, Document::str("..")),
+            RestPattern::Bind {
+                name,
+                span: rest_span,
+                ..
+            } => (
+                rest_span.byte_offset,
+                Document::string(format!(".. as {name}")),
+            ),
+        };
+        self.push_pattern_entry(entries, start, |_| document);
+    }
+
+    fn push_rest_entry(&mut self, entries: &mut Vec<PatternEntry<'a>>, span: &Span) {
+        let rest_position = self
+            .comments
+            .next_pair_at(b'.', span.byte_offset, span.end())
+            .unwrap_or(span.end());
+        self.push_pattern_entry(entries, rest_position, |_| Document::str(".."));
     }
 
     fn struct_field_pattern(&mut self, field: &'a StructFieldPattern) -> Document<'a> {

@@ -1,8 +1,8 @@
 use super::Formatter;
-use super::sequence::{PatternEntry, SiblingEntry};
-use crate::INDENT_WIDTH;
+use super::INDENT_WIDTH;
+use super::sequence::{PatternEntry, SiblingEntry, binding_end};
 use crate::comments::prepend_comments;
-use crate::lindig::{Document, concat, flex_break, join, strict_break};
+use crate::document::{Document, concat, flex_break, join, strict_break};
 use syntax::ast::{
     Annotation, BinaryOperator, Binding, CallTypeArguments, Expression, FormatStringPart,
     IfLetAlternative, LetMode, Literal, MatchArm, Pattern, SelectArm, Span, StructFieldAssignment,
@@ -14,22 +14,139 @@ impl<'a> Formatter<'a> {
         let start = expression.get_span().byte_offset;
         let comments = self.comments.take_comments_before(start);
 
-        let doc = match expression {
-            Expression::Literal { literal, .. } => self.literal(literal),
+        let document = match expression {
+            Expression::Literal { literal, span, .. } => self.literal(literal, span.end()),
+
             Expression::Identifier { value, .. } => Document::string(value.to_string()),
-            Expression::Unit { .. } => Document::str("()"),
-            Expression::Break { value, .. } => {
-                if let Some(val) = value {
-                    Document::str("break ").append(self.expression(val))
-                } else {
-                    Document::str("break")
-                }
-            }
-            Expression::Continue { .. } => Document::str("continue"),
+
+            Expression::Unit { span, .. } => self.unit(span.end()),
 
             Expression::Paren { expression, .. } => Document::str("(")
                 .append(self.expression(expression))
                 .append(")"),
+
+            Expression::Binary {
+                operator,
+                left,
+                right,
+                ..
+            } => self.binary_operator(operator, left, right),
+
+            Expression::Unary {
+                operator,
+                expression,
+                ..
+            } => self.unary_operator(operator, expression),
+
+            Expression::Call {
+                expression,
+                args,
+                spread,
+                type_arguments,
+                span,
+                ..
+            } => self.call(expression, args, spread, type_arguments, span.end()),
+
+            Expression::DotAccess {
+                expression, member, ..
+            } => self.dot_access(expression, member),
+
+            Expression::IndexedAccess {
+                expression,
+                index,
+                from_colon_syntax,
+                ..
+            } => self.indexed_access(expression, index, *from_colon_syntax),
+
+            Expression::Tuple { elements, span, .. } => self.tuple(elements, span.end()),
+
+            Expression::StructCall {
+                name,
+                field_assignments,
+                spread,
+                span,
+                ..
+            } => self.struct_call(name, field_assignments, spread, span.end()),
+
+            Expression::Assignment {
+                target,
+                value,
+                compound_operator,
+                ..
+            } => self.assignment(target, value, *compound_operator),
+
+            Expression::Task { expression, .. } => self.task(expression),
+
+            Expression::Defer { expression, .. } => self.defer_(expression),
+
+            Expression::Assert { expression, .. } => self.assert_(expression),
+
+            Expression::Propagate { expression, .. } => self.propagate_(expression),
+
+            Expression::Reference { expression, .. } => self.reference(expression),
+
+            Expression::Range {
+                start,
+                end,
+                inclusive,
+                ..
+            } => self.range(start, end, *inclusive),
+
+            Expression::Cast {
+                expression,
+                target_type,
+                ..
+            } => self.cast(expression, target_type),
+
+            Expression::Lambda {
+                params,
+                return_annotation,
+                body,
+                span,
+                ..
+            } => self.lambda(params, return_annotation, body, span),
+
+            Expression::Function { .. }
+            | Expression::Struct { .. }
+            | Expression::Enum { .. }
+            | Expression::TypeAlias { .. }
+            | Expression::Interface { .. }
+            | Expression::ImplBlock { .. }
+            | Expression::Const { .. }
+            | Expression::VariableDeclaration { .. }
+            | Expression::PackageImport { .. } => self.definition(expression),
+
+            Expression::Break { .. }
+            | Expression::Continue { .. }
+            | Expression::Block { .. }
+            | Expression::Let { .. }
+            | Expression::Return { .. }
+            | Expression::If { .. }
+            | Expression::IfLet { .. }
+            | Expression::Match { .. }
+            | Expression::Loop { .. }
+            | Expression::While { .. }
+            | Expression::WhileLet { .. }
+            | Expression::For { .. }
+            | Expression::Select { .. }
+            | Expression::TryBlock { .. }
+            | Expression::RecoverBlock { .. } => self.control_flow(expression),
+        };
+
+        prepend_comments(document, comments)
+    }
+
+    fn control_flow(&mut self, expression: &'a Expression) -> Document<'a> {
+        match expression {
+            Expression::Break { value, .. } => {
+                if let Some(value) = value {
+                    Document::str("break ").append(self.expression(value))
+                } else {
+                    Document::str("break")
+                }
+            }
+
+            Expression::Continue { .. } => Document::str("continue"),
 
             Expression::Block { items, span, .. } => self.block(items, span),
 
@@ -64,54 +181,6 @@ impl<'a> Formatter<'a> {
                 ..
             } => self.match_(subject, arms, span),
 
-            Expression::Binary {
-                operator,
-                left,
-                right,
-                ..
-            } => self.binary_operator(operator, left, right),
-
-            Expression::Unary {
-                operator,
-                expression,
-                ..
-            } => self.unary_operator(operator, expression),
-
-            Expression::Call {
-                expression,
-                args,
-                spread,
-                type_arguments,
-                ..
-            } => self.call(expression, args, spread, type_arguments),
-
-            Expression::DotAccess {
-                expression, member, ..
-            } => self.dot_access(expression, member),
-
-            Expression::IndexedAccess {
-                expression,
-                index,
-                from_colon_syntax,
-                ..
-            } => self.indexed_access(expression, index, *from_colon_syntax),
-
-            Expression::Tuple { elements, .. } => self.tuple(elements),
-
-            Expression::StructCall {
-                name,
-                field_assignments,
-                spread,
-                ..
-            } => self.struct_call(name, field_assignments, spread),
-
-            Expression::Assignment {
-                target,
-                value,
-                compound_operator,
-                ..
-            } => self.assignment(target, value, *compound_operator),
-
             Expression::Loop { body, .. } => self.loop_(body),
 
             Expression::While {
@@ -132,50 +201,17 @@ impl<'a> Formatter<'a> {
                 ..
             } => self.for_(binding, iterable, body),
 
-            Expression::Task { expression, .. } => self.task(expression),
-            Expression::Defer { expression, .. } => self.defer_(expression),
-            Expression::Assert { expression, .. } => self.assert_(expression),
             Expression::Select { arms, span, .. } => self.select(arms, span),
-            Expression::Propagate { expression, .. } => self.propagate_(expression),
-            Expression::Reference { expression, .. } => self.ref_(expression),
 
             Expression::TryBlock { items, span, .. } => self.try_block(items, span),
+
             Expression::RecoverBlock { items, span, .. } => self.recover_block(items, span),
-            Expression::Range {
-                start,
-                end,
-                inclusive,
-                ..
-            } => self.range(start, end, *inclusive),
-            Expression::Cast {
-                expression,
-                target_type,
-                ..
-            } => self.cast(expression, target_type),
 
-            Expression::Lambda {
-                params,
-                return_annotation,
-                body,
-                span,
-                ..
-            } => self.lambda(params, return_annotation, body, span),
-
-            Expression::Function { .. }
-            | Expression::Struct { .. }
-            | Expression::Enum { .. }
-            | Expression::TypeAlias { .. }
-            | Expression::Interface { .. }
-            | Expression::ImplBlock { .. }
-            | Expression::Const { .. }
-            | Expression::VariableDeclaration { .. }
-            | Expression::PackageImport { .. } => self.definition(expression),
-        };
-
-        prepend_comments(doc, comments)
+            _ => unreachable!("control_flow called with {expression:?}"),
+        }
     }
 
-    pub(super) fn literal(&mut self, literal: &'a Literal) -> Document<'a> {
+    pub(super) fn literal(&mut self, literal: &'a Literal, end: u32) -> Document<'a> {
         match literal {
             Literal::Integer { value, text } => {
                 if let Some(original) = text {
@@ -185,24 +221,24 @@ impl<'a> Formatter<'a> {
                 }
             }
             Literal::Float { value, text } => match text {
-                Some(t) => Document::string(t.clone()),
+                Some(original) => Document::string(original.clone()),
                 None => {
-                    let s = value.to_string();
-                    if s.contains('.') || s.contains('e') || s.contains('E') {
-                        Document::string(s)
+                    let rendered = value.to_string();
+                    if rendered.contains('.') || rendered.contains('e') || rendered.contains('E') {
+                        Document::string(rendered)
                     } else {
-                        Document::string(format!("{}.0", s))
+                        Document::string(format!("{}.0", rendered))
                     }
                 }
             },
-            Literal::Imaginary(coef) => {
-                if *coef == coef.trunc() && coef.abs() < 1e15 {
-                    Document::string(format!("{}i", *coef as i64))
+            Literal::Imaginary(coefficient) => {
+                if *coefficient == coefficient.trunc() && coefficient.abs() < 1e15 {
+                    Document::string(format!("{}i", *coefficient as i64))
                 } else {
-                    Document::string(format!("{}i", coef))
+                    Document::string(format!("{}i", coefficient))
                 }
             }
-            Literal::Boolean(b) => Document::str(if *b { "true" } else { "false" }),
+            Literal::Boolean(boolean) => Document::str(if *boolean { "true" } else { "false" }),
             Literal::String { value, raw: true } if value.contains('\n') => {
                 Document::verbatim(format!("r\"{value}\""))
             }
@@ -211,117 +247,105 @@ impl<'a> Formatter<'a> {
                 Document::verbatim(format!("\"{value}\""))
             }
             Literal::String { value, raw: false } => Document::string(format!("\"{value}\"")),
-            Literal::Char(c) => Document::string(format!("'{c}'")),
-            Literal::Slice(elements) => self.slice(elements),
+            Literal::Char(character) => Document::string(format!("'{character}'")),
+            Literal::Slice(elements) => self.slice(elements, end),
             Literal::FormatString(parts) => self.format_string(parts),
         }
     }
 
-    fn slice(&mut self, elements: &'a [Expression]) -> Document<'a> {
+    fn slice(&mut self, elements: &'a [Expression], end: u32) -> Document<'a> {
         if elements.is_empty() {
-            return Document::str("[]");
+            return self.empty_delimited(Document::Sequence(vec![]), "[", "]", "[]", end);
         }
 
         let entries = self.expression_entries(elements);
-        let joined = Self::join_pattern_entries(entries, "");
-
-        Document::str("[")
-            .append(strict_break("", ""))
-            .append(joined.body)
-            .nest(INDENT_WIDTH)
-            .append(joined.close_separator)
-            .append("]")
-            .group()
+        self.delimited(Document::str("["), "", "]", entries, end)
     }
 
     fn format_string(&mut self, parts: &'a [FormatStringPart]) -> Document<'a> {
-        let mut docs = vec![Document::str("f\"")];
+        let mut documents = vec![Document::str("f\"")];
 
         for part in parts {
             match part {
-                FormatStringPart::Text(s) if s.contains('\n') => {
-                    docs.push(Document::verbatim(s.clone()))
+                FormatStringPart::Text(text) if text.contains('\n') => {
+                    documents.push(Document::verbatim(text.clone()))
                 }
-                FormatStringPart::Text(s) => docs.push(Document::string(s.clone())),
-                FormatStringPart::Expression(e) => {
-                    let rendered = self.expression(e).to_pretty_string(isize::MAX);
-                    let mut content = if rendered.contains('\n') {
-                        let span = e.get_span();
-                        self.comments
-                            .source_slice(span.byte_offset, span.byte_length)
-                            .to_string()
-                    } else {
-                        rendered
-                    };
-                    if content.starts_with('{') {
-                        content.insert(0, ' ');
-                    }
-                    docs.push(Document::str("{"));
-                    docs.push(Document::string(content));
-                    docs.push(Document::str("}"));
+                FormatStringPart::Text(text) => documents.push(Document::string(text.clone())),
+                FormatStringPart::Expression(expression) => {
+                    documents.push(Document::str("{"));
+                    documents.push(Document::string(self.interpolation(expression)));
+                    documents.push(Document::str("}"));
                 }
             }
         }
 
-        docs.push(Document::str("\""));
-        concat(docs)
+        documents.push(Document::str("\""));
+        concat(documents)
+    }
+
+    fn interpolation(&mut self, expression: &'a Expression) -> String {
+        let rendered = self.expression(expression).to_pretty_string(isize::MAX);
+        let mut content = if rendered.contains('\n') {
+            let span = expression.get_span();
+            self.comments
+                .source_slice(span.byte_offset, span.byte_length)
+                .to_string()
+        } else {
+            rendered
+        };
+
+        if content.starts_with('{') {
+            content.insert(0, ' ');
+        }
+        content
     }
 
     fn block(&mut self, items: &'a [Expression], span: &Span) -> Document<'a> {
         let block_end = span.byte_offset + span.byte_length;
 
         if items.is_empty() {
-            return match self.comments.take_comments_before(block_end) {
-                Some(c) => Document::str("{")
-                    .append(Document::Newline.append(c).nest(INDENT_WIDTH))
-                    .append(Document::Newline)
-                    .append("}")
-                    .force_break(),
-                None => Document::str("{}"),
-            };
+            return self.empty_delimited(Document::Sequence(vec![]), "{", "}", "{}", block_end);
         }
 
-        let mut docs = Vec::new();
+        let mut documents = Vec::new();
 
-        for (i, item) in items.iter().enumerate() {
+        for (index, item) in items.iter().enumerate() {
             let start = item.get_span().byte_offset;
             let leading = self.comments.take_comments_and_blank_lines_before(start);
 
-            if i > 0 {
-                if leading.has_blank_line {
-                    docs.push(Document::Newline);
-                    docs.push(Document::Newline);
-                } else {
-                    docs.push(Document::Newline);
-                }
+            if index > 0 {
+                documents.push(Document::Newline);
+            }
+            if index > 0 && leading.has_blank_line {
+                documents.push(Document::Newline);
             }
 
-            let item_doc = self.expression(item);
-            docs.push(prepend_comments(item_doc, leading.document));
+            let item_document = self.expression(item);
+            documents.push(prepend_comments(item_document, leading.document));
 
             let next_start = items
-                .get(i + 1)
+                .get(index + 1)
                 .map_or(block_end, |next| next.get_span().byte_offset);
             if let Some(trailing) = self
                 .comments
                 .take_trailing_comments_after(item.get_span().end(), next_start)
             {
-                docs.push(Document::str(" "));
-                docs.push(trailing);
+                documents.push(Document::str(" "));
+                documents.push(trailing);
             }
         }
 
-        let trailing = self.comments.take_split_at_line_start(block_end);
-        if let Some(t) = trailing.trailing {
-            docs.push(Document::str(" "));
-            docs.push(t);
+        let split = self.comments.take_split_at_line_start(block_end);
+        if let Some(trailing) = split.trailing {
+            documents.push(Document::str(" "));
+            documents.push(trailing);
         }
-        if let Some(t) = trailing.leading {
-            docs.push(Document::Newline);
-            docs.push(t.force_break());
+        if let Some(leading) = split.leading {
+            documents.push(Document::Newline);
+            documents.push(leading.force_break());
         }
 
-        let body = concat(docs);
+        let body = concat(documents);
 
         Document::str("{")
             .append(Document::Newline.append(body).nest(INDENT_WIDTH))
@@ -369,18 +393,17 @@ impl<'a> Formatter<'a> {
         consequence: &'a Expression,
         alternative: Option<&'a Expression>,
     ) -> Document<'a> {
-        let if_doc = Document::str("if ")
+        let if_document = Document::str("if ")
             .append(self.header_expression(condition))
             .append(" ")
             .append(self.as_inline_block(consequence));
 
         match alternative {
-            None => if_doc,
-            Some(Expression::Unit { .. }) => if_doc,
-            Some(alternative @ (Expression::If { .. } | Expression::IfLet { .. })) => {
-                if_doc.append(" else ").append(self.expression(alternative))
-            }
-            Some(alternative) => if_doc
+            None | Some(Expression::Unit { .. }) => if_document,
+            Some(alternative @ (Expression::If { .. } | Expression::IfLet { .. })) => if_document
+                .append(" else ")
+                .append(self.expression(alternative)),
+            Some(alternative) => if_document
                 .append(" else ")
                 .append(self.as_inline_block(alternative)),
         }
@@ -394,7 +417,7 @@ impl<'a> Formatter<'a> {
         consequence: &'a Expression,
         alternative: &'a IfLetAlternative,
     ) -> Document<'a> {
-        let if_let_doc = Document::str("if let ")
+        let if_let_document = Document::str("if let ")
             .append(self.pattern(pattern))
             .append(" = ")
             .append(self.header_expression(scrutinee))
@@ -402,12 +425,12 @@ impl<'a> Formatter<'a> {
             .append(self.as_inline_block(consequence));
 
         match alternative {
-            IfLetAlternative::Absent => if_let_doc,
+            IfLetAlternative::Absent => if_let_document,
             IfLetAlternative::Present { expression, .. } => match expression.as_ref() {
-                Expression::If { .. } | Expression::IfLet { .. } => if_let_doc
+                Expression::If { .. } | Expression::IfLet { .. } => if_let_document
                     .append(" else ")
                     .append(self.expression(expression)),
-                _ => if_let_doc
+                _ => if_let_document
                     .append(" else ")
                     .append(self.as_inline_block(expression)),
             },
@@ -424,9 +447,6 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    /// Like as_block, but allows single-expression blocks to stay inline.
-    /// Used for if/else branches where `{ expression }` should stay on one line
-    /// when the containing group fits, and expand to multi-line when it doesn't.
     fn as_inline_block(&mut self, expression: &'a Expression) -> Document<'a> {
         match expression {
             Expression::Block { items, span, .. } => {
@@ -453,21 +473,24 @@ impl<'a> Formatter<'a> {
         let mut entries: Vec<SiblingEntry<'a>> = Vec::with_capacity(arms.len());
         for arm in arms {
             let start = arm.pattern.get_span().byte_offset;
-            self.push_sibling_entry(&mut entries, start, |s| {
-                let pattern = s.pattern(&arm.pattern);
-                let expression = s.expression(&arm.expression);
-                let pattern_with_guard = if let Some(guard) = &arm.guard {
-                    pattern.append(" if ").append(s.expression(guard))
-                } else {
-                    pattern
-                };
-                pattern_with_guard
-                    .append(" => ")
-                    .append(expression)
-                    .append(",")
-            });
+            self.push_sibling_entry(&mut entries, start, |s| s.match_arm(arm));
         }
         entries
+    }
+
+    fn match_arm(&mut self, arm: &'a MatchArm) -> Document<'a> {
+        let pattern = self.pattern(&arm.pattern);
+        let expression = self.expression(&arm.expression);
+        let pattern_with_guard = if let Some(guard) = &arm.guard {
+            pattern.append(" if ").append(self.expression(guard))
+        } else {
+            pattern
+        };
+
+        pattern_with_guard
+            .append(" => ")
+            .append(expression)
+            .append(",")
     }
 
     fn match_(
@@ -479,8 +502,7 @@ impl<'a> Formatter<'a> {
         let entries = self.match_arm_entries(arms);
 
         let header = Document::str("match ").append(self.header_expression(subject));
-        let body = self.join_sibling_body(entries, span.end());
-        Self::braced_body(header, body)
+        self.sibling_body(header, entries, span.end())
     }
 
     fn loop_(&mut self, body: &'a Expression) -> Document<'a> {
@@ -586,7 +608,7 @@ impl<'a> Formatter<'a> {
         let start = expression.get_span().byte_offset;
         let comments = self.comments.take_comments_before(start);
 
-        let doc = self
+        let document = self
             .header_expression(left)
             .append(" ")
             .append(Self::binary_operator_symbol(operator))
@@ -595,7 +617,7 @@ impl<'a> Formatter<'a> {
             .group()
             .measure_flat();
 
-        prepend_comments(doc, comments)
+        prepend_comments(document, comments)
     }
 
     fn pipeline(&mut self, left: &'a Expression, right: &'a Expression) -> Document<'a> {
@@ -604,13 +626,13 @@ impl<'a> Formatter<'a> {
 
         while let Expression::Binary {
             operator: BinaryOperator::Pipeline,
-            left: l,
-            right: r,
+            left: step_left,
+            right: step_right,
             ..
         } = current
         {
-            segments.push(r);
-            current = l;
+            segments.push(step_right);
+            current = step_left;
         }
         segments.push(current);
         segments.reverse();
@@ -632,31 +654,30 @@ impl<'a> Formatter<'a> {
                 .group();
         }
 
-        let mut docs = Vec::new();
-        for (i, seg) in segments.iter().enumerate() {
-            if i > 0 {
-                docs.push(Document::Newline);
-                if let Some(leading) = self
-                    .comments
-                    .take_comments_before(seg.get_span().byte_offset)
-                {
-                    docs.push(leading);
-                    docs.push(Document::Newline);
-                }
-                docs.push(Document::str("|> "));
+        let mut documents = Vec::new();
+        for (index, segment) in segments.iter().enumerate() {
+            if index > 0 {
+                documents.push(Document::Newline);
+                documents.extend(
+                    self.comments
+                        .take_comments_before(segment.get_span().byte_offset)
+                        .map(|leading| leading.append(Document::Newline)),
+                );
+                documents.push(Document::str("|> "));
             }
-            docs.push(self.expression(seg));
-            if let Some(next) = segments.get(i + 1)
-                && let Some(trailing) = self
-                    .comments
-                    .take_trailing_comments_after(seg.get_span().end(), next.get_span().byte_offset)
+            documents.push(self.expression(segment));
+            if let Some(next) = segments.get(index + 1)
+                && let Some(trailing) = self.comments.take_trailing_comments_after(
+                    segment.get_span().end(),
+                    next.get_span().byte_offset,
+                )
             {
-                docs.push(Document::str(" "));
-                docs.push(trailing);
+                documents.push(Document::str(" "));
+                documents.push(trailing);
             }
         }
 
-        concat(docs).nest(INDENT_WIDTH)
+        concat(documents).nest(INDENT_WIDTH)
     }
 
     fn unary_operator(
@@ -678,6 +699,7 @@ impl<'a> Formatter<'a> {
         args: &'a [Expression],
         spread: &'a Option<Box<Expression>>,
         type_arguments: &'a CallTypeArguments,
+        end: u32,
     ) -> Document<'a> {
         if let Expression::DotAccess {
             expression: inner,
@@ -694,7 +716,9 @@ impl<'a> Formatter<'a> {
                 args,
                 spread,
                 type_arguments,
+                end,
             });
+
             if chain_segments.len() >= 2 {
                 return self.format_method_chain(root, &chain_segments);
             }
@@ -708,11 +732,11 @@ impl<'a> Formatter<'a> {
 
         let head = self
             .expression(callee)
-            .append(Self::format_type_args(type_arguments));
-        self.format_call_with_head(head, args, spread)
+            .append(Self::format_type_arguments(type_arguments));
+        self.format_call_with_head(head, args, spread, end)
     }
 
-    fn format_type_args(type_arguments: &'a CallTypeArguments) -> Document<'a> {
+    fn format_type_arguments(type_arguments: &'a CallTypeArguments) -> Document<'a> {
         if type_arguments.is_empty() {
             Document::Sequence(vec![])
         } else {
@@ -728,17 +752,18 @@ impl<'a> Formatter<'a> {
         head: Document<'a>,
         args: &'a [Expression],
         spread: &'a Option<Box<Expression>>,
+        end: u32,
     ) -> Document<'a> {
         if args.is_empty() && spread.is_none() {
-            return head.append("()");
+            return self.empty_delimited(head, "(", ")", "()", end);
         }
 
         if let Some(spread_expr) = spread {
-            if args.is_empty() {
-                let spread_doc = self.expression(spread_expr).append(Document::str("..."));
+            if args.is_empty() && !self.comments.has_comments_before(end) {
+                let spread_document = self.expression(spread_expr).append(Document::str("..."));
                 return head
                     .append("(")
-                    .append(spread_doc.group().next_break_fits())
+                    .append(spread_document.group().next_break_fits())
                     .append(")")
                     .group()
                     .next_break_does_not_fit();
@@ -750,17 +775,23 @@ impl<'a> Formatter<'a> {
                     .expression(spread_expr)
                     .append(Document::str("..."))
             });
-            let joined = Self::join_pattern_entries(entries, "");
+
+            let joined = self.join_pattern_entries(entries, "", end);
             return Self::wrap_args(head, joined.body, joined.close_separator)
                 .next_break_does_not_fit();
         }
 
-        let Some((last, init)) = args
-            .split_last()
-            .filter(|(last, _)| is_inlinable_arg(last, args.len()))
-        else {
+        let Some((last, init)) = args.split_last().filter(|(last, _)| {
+            let last_span = last.get_span();
+            let after_last = Span::new(
+                last_span.file_id,
+                last_span.end(),
+                end.saturating_sub(last_span.end()),
+            );
+            is_inlinable_arg(last, args.len()) && !self.comments.has_comments_in_range(after_last)
+        }) else {
             let entries = self.expression_entries(args);
-            let joined = Self::join_pattern_entries(entries, "");
+            let joined = self.join_pattern_entries(entries, "", end);
             return Self::wrap_args(head, joined.body, joined.close_separator);
         };
 
@@ -769,16 +800,21 @@ impl<'a> Formatter<'a> {
         self.push_pattern_entry(&mut entries, last_start, |formatter| {
             formatter.expression(last).group().next_break_fits()
         });
-        let joined = Self::join_pattern_entries(entries, "");
+
+        let joined = self.join_pattern_entries(entries, "", end);
         Self::wrap_args(head, joined.body, joined.close_separator).next_break_does_not_fit()
     }
 
-    fn wrap_args(head: Document<'a>, body: Document<'a>, close_sep: Document<'a>) -> Document<'a> {
+    fn wrap_args(
+        head: Document<'a>,
+        body: Document<'a>,
+        close_separator: Document<'a>,
+    ) -> Document<'a> {
         head.append("(")
             .append(strict_break("", ""))
             .append(body)
             .nest_if_broken(INDENT_WIDTH)
-            .append(close_sep)
+            .append(close_separator)
             .append(")")
             .group()
     }
@@ -788,36 +824,40 @@ impl<'a> Formatter<'a> {
         root: &'a Expression,
         segments: &[MethodChainSegment<'a>],
     ) -> Document<'a> {
-        let root_doc = self.expression(root);
-        self.format_method_chain_with_root(root_doc, segments)
+        let root_document = self.expression(root);
+        self.format_method_chain_with_root(root_document, segments)
     }
 
     fn format_method_chain_with_root(
         &mut self,
-        root_doc: Document<'a>,
+        root_document: Document<'a>,
         segments: &[MethodChainSegment<'a>],
     ) -> Document<'a> {
-        let segment_docs: Vec<Document<'a>> = segments
+        let segment_documents: Vec<Document<'a>> = segments
             .iter()
-            .map(|seg| {
-                let comments = self.comments.take_comments_before(seg.member_start);
+            .map(|segment| {
+                let comments = self.comments.take_comments_before(segment.member_start);
                 let head = Document::str(".")
-                    .append(seg.member)
-                    .append(Self::format_type_args(seg.type_arguments));
-                let call_doc = strict_break("", "")
-                    .append(self.format_call_with_head(head, seg.args, seg.spread));
+                    .append(segment.member)
+                    .append(Self::format_type_arguments(segment.type_arguments));
+                let call_document = strict_break("", "").append(self.format_call_with_head(
+                    head,
+                    segment.args,
+                    segment.spread,
+                    segment.end,
+                ));
                 match comments {
-                    Some(c) => strict_break("", "")
-                        .append(c)
+                    Some(comment) => strict_break("", "")
+                        .append(comment)
                         .force_break()
-                        .append(call_doc),
-                    None => call_doc,
+                        .append(call_document),
+                    None => call_document,
                 }
             })
             .collect();
 
-        root_doc
-            .append(concat(segment_docs).nest_if_broken(INDENT_WIDTH))
+        root_document
+            .append(concat(segment_documents).nest_if_broken(INDENT_WIDTH))
             .group()
     }
 
@@ -832,39 +872,42 @@ impl<'a> Formatter<'a> {
         from_colon_syntax: bool,
     ) -> Document<'a> {
         let body = if from_colon_syntax && let Expression::Range { start, end, .. } = index {
-            let start_doc = match start {
-                Some(s) => self.expression(s),
+            let start_document = match start {
+                Some(start_bound) => self.expression(start_bound),
                 None => Document::str(""),
             };
-            let end_doc = match end {
-                Some(e) => self.expression(e),
+
+            let end_document = match end {
+                Some(end_bound) => self.expression(end_bound),
                 None => Document::str(""),
             };
-            start_doc.append(":").append(end_doc)
+
+            start_document.append(":").append(end_document)
         } else {
             self.expression(index)
         };
+
         self.expression(expression)
             .append("[")
             .append(body)
             .append("]")
     }
 
-    fn tuple(&mut self, elements: &'a [Expression]) -> Document<'a> {
-        if elements.is_empty() {
-            return Document::str("()");
+    fn tuple(&mut self, elements: &'a [Expression], end: u32) -> Document<'a> {
+        let entries = self.expression_entries(elements);
+        self.delimited(Document::str("("), "", ")", entries, end)
+    }
+
+    fn struct_field_assignment(&mut self, field: &'a StructFieldAssignment) -> Document<'a> {
+        if let Expression::Identifier { value, .. } = &*field.value
+            && value == &field.name
+        {
+            return Document::string(field.name.to_string());
         }
 
-        let entries = self.expression_entries(elements);
-        let joined = Self::join_pattern_entries(entries, "");
-
-        Document::str("(")
-            .append(strict_break("", ""))
-            .append(joined.body)
-            .nest(INDENT_WIDTH)
-            .append(joined.close_separator)
-            .append(")")
-            .group()
+        Document::string(field.name.to_string())
+            .append(": ")
+            .append(self.expression(&field.value))
     }
 
     fn struct_call(
@@ -872,19 +915,12 @@ impl<'a> Formatter<'a> {
         name: &'a str,
         fields: &'a [StructFieldAssignment],
         spread: &'a StructSpread,
+        end: u32,
     ) -> Document<'a> {
         let mut entries: Vec<PatternEntry<'a>> = Vec::with_capacity(fields.len());
-        for f in fields {
-            self.push_pattern_entry(&mut entries, f.name_span.byte_offset, |s| {
-                if let Expression::Identifier { value, .. } = &*f.value
-                    && value == &f.name
-                {
-                    Document::string(f.name.to_string())
-                } else {
-                    Document::string(f.name.to_string())
-                        .append(": ")
-                        .append(s.expression(&f.value))
-                }
+        for field in fields {
+            self.push_pattern_entry(&mut entries, field.name_span.byte_offset, |s| {
+                s.struct_field_assignment(field)
             });
         }
 
@@ -895,8 +931,8 @@ impl<'a> Formatter<'a> {
         match spread {
             StructSpread::None => {}
             StructSpread::From(spread_expression) => {
-                let dots_pos = spread_expression.get_span().byte_offset.saturating_sub(2);
-                self.push_pattern_entry(&mut entries, dots_pos, |formatter| {
+                let dots_position = spread_expression.get_span().byte_offset.saturating_sub(2);
+                self.push_pattern_entry(&mut entries, dots_position, |formatter| {
                     Document::str("..").append(formatter.expression(spread_expression))
                 });
             }
@@ -905,16 +941,7 @@ impl<'a> Formatter<'a> {
             }
         }
 
-        let joined = Self::join_pattern_entries(entries, " ");
-
-        Document::str(name)
-            .append(" {")
-            .append(strict_break("", " "))
-            .append(joined.body)
-            .nest(INDENT_WIDTH)
-            .append(joined.close_separator)
-            .append("}")
-            .group()
+        self.delimited(Document::str(name).append(" {"), " ", "}", entries, end)
     }
 
     fn assignment(
@@ -923,13 +950,13 @@ impl<'a> Formatter<'a> {
         value: &'a Expression,
         compound_operator: Option<BinaryOperator>,
     ) -> Document<'a> {
-        if let Some(op) = compound_operator
-            && let Some(op_str) = op.compound_assignment_symbol()
+        if let Some(operator) = compound_operator
+            && let Some(symbol) = operator.compound_assignment_symbol()
         {
             return self
                 .expression(target)
                 .append(" ")
-                .append(op_str)
+                .append(symbol)
                 .append(" ")
                 .append(self.expression(value));
         }
@@ -944,32 +971,30 @@ impl<'a> Formatter<'a> {
         params: &'a [Binding],
         return_annotation: &'a Annotation,
         body: &'a Expression,
-        _span: &'a Span,
+        span: &'a Span,
     ) -> Document<'a> {
-        let params_doc = if params.is_empty() {
-            Document::str("||")
+        let after = params.last().map_or(span.byte_offset + 1, binding_end);
+        let end = self.closing_position(b'|', after, body.get_span().byte_offset);
+        let params_document = if params.is_empty() {
+            self.empty_delimited(Document::Sequence(vec![]), "|", "|", "||", end)
         } else {
             let entries = self.parameter_entries(params);
-            let joined = Self::join_pattern_entries(entries, "");
-            Document::str("|")
-                .append(strict_break("", ""))
-                .append(joined.body)
-                .nest(INDENT_WIDTH)
-                .append(joined.close_separator)
-                .append("|")
-                .group()
+            self.delimited(Document::str("|"), "", "|", entries, end)
                 .measure_flat()
         };
 
-        let return_doc = if return_annotation.is_unknown() {
+        let return_document = if return_annotation.is_unknown() {
             Document::Sequence(vec![])
         } else {
             Document::str(" -> ").append(Self::annotation(return_annotation))
         };
 
-        let body_doc = self.expression(body);
+        let body_document = self.expression(body);
 
-        params_doc.append(return_doc).append(" ").append(body_doc)
+        params_document
+            .append(return_document)
+            .append(" ")
+            .append(body_document)
     }
 
     fn task(&mut self, expression: &'a Expression) -> Document<'a> {
@@ -998,16 +1023,18 @@ impl<'a> Formatter<'a> {
         end: &'a Option<Box<Expression>>,
         inclusive: bool,
     ) -> Document<'a> {
-        let start_doc = match start {
-            Some(e) => self.expression(e),
+        let start_document = match start {
+            Some(bound) => self.expression(bound),
             None => Document::Sequence(vec![]),
         };
-        let end_doc = match end {
-            Some(e) => self.expression(e),
+
+        let end_document = match end {
+            Some(bound) => self.expression(bound),
             None => Document::Sequence(vec![]),
         };
-        let op = if inclusive { "..=" } else { ".." };
-        start_doc.append(op).append(end_doc)
+
+        let operator = if inclusive { "..=" } else { ".." };
+        start_document.append(operator).append(end_document)
     }
 
     fn cast(&mut self, expression: &'a Expression, target_type: &'a Annotation) -> Document<'a> {
@@ -1018,16 +1045,15 @@ impl<'a> Formatter<'a> {
 
     fn select(&mut self, arms: &'a [SelectArm], span: &Span) -> Document<'a> {
         let mut entries: Vec<SiblingEntry<'a>> = Vec::with_capacity(arms.len());
-        for (i, arm) in arms.iter().enumerate() {
+        for (index, arm) in arms.iter().enumerate() {
             let start = Self::select_arm_start(arm);
             let upper_bound = arms
-                .get(i + 1)
+                .get(index + 1)
                 .map(Self::select_arm_start)
                 .unwrap_or_else(|| span.end());
             self.push_sibling_entry(&mut entries, start, |s| s.select_arm_body(arm, upper_bound));
         }
-        let body = self.join_sibling_body(entries, span.end());
-        Self::braced_body(Document::str("select"), body)
+        self.sibling_body(Document::str("select"), entries, span.end())
     }
 
     fn select_arm_start(arm: &'a SelectArm) -> u32 {
@@ -1074,14 +1100,9 @@ impl<'a> Formatter<'a> {
                     .last()
                     .map(|a| a.expression.get_span().end())
                     .unwrap_or(0);
-                // MatchReceive lacks a body span; find the inner `}` in source.
-                let body_end = self
-                    .comments
-                    .next_byte_at(b'}', last_arm_end, upper_bound)
-                    .unwrap_or(last_arm_end);
+                let body_end = self.closing_position(b'}', last_arm_end, upper_bound);
                 let entries = self.match_arm_entries(arms);
-                let body = self.join_sibling_body(entries, body_end);
-                Self::braced_body(header, body).append(",")
+                self.sibling_body(header, entries, body_end).append(",")
             }
             SelectArm::WildCard { body, .. } => Document::str("_")
                 .append(" => ")
@@ -1094,7 +1115,7 @@ impl<'a> Formatter<'a> {
         self.expression(expression).append("?")
     }
 
-    fn ref_(&mut self, expression: &'a Expression) -> Document<'a> {
+    fn reference(&mut self, expression: &'a Expression) -> Document<'a> {
         Document::str("&").append(self.expression(expression))
     }
 }
@@ -1105,6 +1126,7 @@ struct MethodChainSegment<'a> {
     args: &'a [Expression],
     spread: &'a Option<Box<Expression>>,
     type_arguments: &'a CallTypeArguments,
+    end: u32,
 }
 
 fn collect_method_chain(expression: &Expression) -> (&Expression, Vec<MethodChainSegment<'_>>) {
@@ -1116,6 +1138,7 @@ fn collect_method_chain(expression: &Expression) -> (&Expression, Vec<MethodChai
         args,
         spread,
         type_arguments,
+        span: call_span,
         ..
     } = current
     {
@@ -1128,6 +1151,7 @@ fn collect_method_chain(expression: &Expression) -> (&Expression, Vec<MethodChai
         else {
             break;
         };
+
         let member_start = span.byte_offset + span.byte_length - member.len() as u32;
         segments.push(MethodChainSegment {
             member,
@@ -1135,7 +1159,9 @@ fn collect_method_chain(expression: &Expression) -> (&Expression, Vec<MethodChai
             args,
             spread,
             type_arguments,
+            end: call_span.end(),
         });
+
         current = inner;
     }
 

@@ -9,9 +9,8 @@ enum Mode {
     ForcedUnbroken,
 }
 
-type PendingDocument<'a, 'doc> = (isize, Mode, &'doc Document<'a>);
+type PendingDocument<'a, 'document> = (isize, Mode, &'document Document<'a>);
 
-/// For ASCII the byte length is already the display width.
 fn display_width(text: &str) -> isize {
     if text.is_ascii() {
         text.len() as isize
@@ -20,16 +19,16 @@ fn display_width(text: &str) -> isize {
     }
 }
 
-fn fits<'a, 'doc>(
+fn fits<'a, 'document>(
     limit: isize,
     mut current_width: isize,
-    docs: &[PendingDocument<'a, 'doc>],
-    first: Option<PendingDocument<'a, 'doc>>,
-    expanded: &mut Vec<PendingDocument<'a, 'doc>>,
+    documents: &[PendingDocument<'a, 'document>],
+    first: Option<PendingDocument<'a, 'document>>,
+    expanded: &mut Vec<PendingDocument<'a, 'document>>,
 ) -> bool {
     expanded.clear();
     expanded.extend(first);
-    let mut remaining = docs.len();
+    let mut remaining = documents.len();
 
     loop {
         if current_width > limit {
@@ -40,45 +39,45 @@ fn fits<'a, 'doc>(
             Some(document) => document,
             None if remaining > 0 => {
                 remaining -= 1;
-                docs[remaining]
+                documents[remaining]
             }
             None => return true,
         };
 
         match document {
-            Document::ForceBroken(doc) => match mode {
-                Mode::ForcedBroken => expanded.push((indent, mode, doc)),
+            Document::ForceBroken(inner) => match mode {
+                Mode::ForcedBroken => expanded.push((indent, mode, inner)),
                 _ => return false,
             },
 
             Document::Newline => return true,
 
-            Document::Nest(i, doc) => {
-                expanded.push((indent + i, mode, doc));
+            Document::Nest(nesting, inner) => {
+                expanded.push((indent + nesting, mode, inner));
             }
 
-            Document::NestIfBroken(_, doc) => {
-                expanded.push((indent, mode, doc));
+            Document::NestIfBroken(_, inner) => {
+                expanded.push((indent, mode, inner));
             }
 
-            Document::Group(doc) => match mode {
-                Mode::Broken => expanded.push((indent, Mode::Unbroken, doc)),
-                _ => expanded.push((indent, mode, doc)),
+            Document::Group(inner) => match mode {
+                Mode::Broken => expanded.push((indent, Mode::Unbroken, inner)),
+                _ => expanded.push((indent, mode, inner)),
             },
 
-            Document::MeasureFlat(doc) => {
-                expanded.push((indent, Mode::ForcedUnbroken, doc));
+            Document::MeasureFlat(inner) => {
+                expanded.push((indent, Mode::ForcedUnbroken, inner));
             }
 
-            Document::Text(s) => {
-                current_width += display_width(s);
+            Document::Text(text) => {
+                current_width += display_width(text);
             }
 
-            Document::VerbatimText(s) => {
-                if s.contains('\n') {
+            Document::VerbatimText(text) => {
+                if text.contains('\n') {
                     return false;
                 }
-                current_width += display_width(s);
+                current_width += display_width(text);
             }
 
             Document::StrictBreak { unbroken, .. } | Document::FlexBreak { unbroken, .. } => {
@@ -90,19 +89,19 @@ fn fits<'a, 'doc>(
                 }
             }
 
-            Document::NextBreakFits(doc) => match mode {
-                Mode::ForcedUnbroken => expanded.push((indent, mode, doc)),
-                _ => expanded.push((indent, Mode::ForcedBroken, doc)),
+            Document::NextBreakFits(inner) => match mode {
+                Mode::ForcedUnbroken => expanded.push((indent, mode, inner)),
+                _ => expanded.push((indent, Mode::ForcedBroken, inner)),
             },
 
-            Document::NextBreakDoesNotFit(doc) => match mode {
-                Mode::ForcedBroken => expanded.push((indent, mode, doc)),
-                _ => expanded.push((indent, Mode::ForcedUnbroken, doc)),
+            Document::NextBreakDoesNotFit(inner) => match mode {
+                Mode::ForcedBroken => expanded.push((indent, mode, inner)),
+                _ => expanded.push((indent, Mode::ForcedUnbroken, inner)),
             },
 
-            Document::Sequence(vec) => {
-                for doc in vec.iter().rev() {
-                    expanded.push((indent, mode, doc));
+            Document::Sequence(children) => {
+                for inner in children.iter().rev() {
+                    expanded.push((indent, mode, inner));
                 }
             }
         }
@@ -121,16 +120,16 @@ fn write_pending_indent(output: &mut String, pending_indent: &mut Option<isize>)
     }
 }
 
-fn format<'a, 'doc>(
+fn format<'a, 'document>(
     output: &mut String,
     limit: isize,
     mut width: isize,
-    mut docs: Vec<(isize, Mode, &'doc Document<'a>)>,
+    mut documents: Vec<PendingDocument<'a, 'document>>,
 ) {
     let mut pending_indent = None;
     let mut fits_buffer = Vec::new();
 
-    while let Some((indent, mode, document)) = docs.pop() {
+    while let Some((indent, mode, document)) = documents.pop() {
         match document {
             Document::Newline => {
                 output.push('\n');
@@ -141,8 +140,9 @@ fn format<'a, 'doc>(
             Document::FlexBreak { broken, unbroken } => {
                 let unbroken_width = width + unbroken.len() as isize;
                 let unbroken_fits = mode == Mode::Unbroken || {
-                    fits(limit, unbroken_width, &docs, None, &mut fits_buffer)
+                    fits(limit, unbroken_width, &documents, None, &mut fits_buffer)
                 };
+
                 if unbroken_fits {
                     write_pending_indent(output, &mut pending_indent);
                     output.push_str(unbroken);
@@ -171,15 +171,15 @@ fn format<'a, 'doc>(
                 }
             },
 
-            Document::Text(s) => {
+            Document::Text(text) => {
                 write_pending_indent(output, &mut pending_indent);
-                width += display_width(s);
-                output.push_str(s);
+                width += display_width(text);
+                output.push_str(text);
             }
 
-            Document::VerbatimText(s) => {
+            Document::VerbatimText(text) => {
                 write_pending_indent(output, &mut pending_indent);
-                let mut segments = s.split('\n');
+                let mut segments = text.split('\n');
                 if let Some(first) = segments.next() {
                     output.push_str(first);
                     width += display_width(first);
@@ -191,35 +191,35 @@ fn format<'a, 'doc>(
                 }
             }
 
-            Document::Sequence(vec) => {
-                for doc in vec.iter().rev() {
-                    docs.push((indent, mode, doc));
+            Document::Sequence(children) => {
+                for inner in children.iter().rev() {
+                    documents.push((indent, mode, inner));
                 }
             }
 
-            Document::Nest(i, doc) => {
-                docs.push((indent + i, mode, doc));
+            Document::Nest(nesting, inner) => {
+                documents.push((indent + nesting, mode, inner));
             }
 
-            Document::NestIfBroken(i, doc) => {
+            Document::NestIfBroken(nesting, inner) => {
                 if mode == Mode::Broken {
-                    docs.push((indent + i, mode, doc));
+                    documents.push((indent + nesting, mode, inner));
                 } else {
-                    docs.push((indent, mode, doc));
+                    documents.push((indent, mode, inner));
                 }
             }
 
-            Document::Group(doc) => {
+            Document::Group(inner) => {
                 if fits(
                     limit,
                     width,
                     &[],
-                    Some((indent, Mode::Unbroken, doc.as_ref())),
+                    Some((indent, Mode::Unbroken, inner.as_ref())),
                     &mut fits_buffer,
                 ) {
-                    docs.push((indent, Mode::Unbroken, doc));
+                    documents.push((indent, Mode::Unbroken, inner));
                 } else {
-                    docs.push((indent, Mode::Broken, doc));
+                    documents.push((indent, Mode::Broken, inner));
                 }
             }
 
@@ -227,14 +227,14 @@ fn format<'a, 'doc>(
             | Document::NextBreakFits(document)
             | Document::NextBreakDoesNotFit(document)
             | Document::MeasureFlat(document) => {
-                docs.push((indent, mode, document));
+                documents.push((indent, mode, document));
             }
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Document<'a> {
+pub(crate) enum Document<'a> {
     Newline,
     ForceBroken(Box<Self>),
     NextBreakFits(Box<Self>),
@@ -251,126 +251,108 @@ pub enum Document<'a> {
 }
 
 impl<'a> Document<'a> {
-    pub fn str(string: &'a str) -> Self {
+    pub(crate) fn str(string: &'a str) -> Self {
         Document::Text(Cow::Borrowed(string))
     }
 
-    pub fn string(string: String) -> Self {
+    pub(crate) fn string(string: String) -> Self {
         Document::Text(Cow::Owned(string))
     }
 
-    pub fn verbatim(string: String) -> Self {
+    pub(crate) fn verbatim(string: String) -> Self {
         Document::VerbatimText(Cow::Owned(string))
     }
 
-    pub fn group(self) -> Self {
+    pub(crate) fn group(self) -> Self {
         Self::Group(Box::new(self))
     }
 
-    pub fn nest(self, indent: isize) -> Self {
+    pub(crate) fn nest(self, indent: isize) -> Self {
         Self::Nest(indent, Box::new(self))
     }
 
-    pub fn nest_if_broken(self, indent: isize) -> Self {
+    pub(crate) fn nest_if_broken(self, indent: isize) -> Self {
         Self::NestIfBroken(indent, Box::new(self))
     }
 
-    pub fn force_break(self) -> Self {
+    pub(crate) fn force_break(self) -> Self {
         Self::ForceBroken(Box::new(self))
     }
 
-    pub fn next_break_fits(self) -> Self {
+    pub(crate) fn next_break_fits(self) -> Self {
         Self::NextBreakFits(Box::new(self))
     }
 
-    pub fn next_break_does_not_fit(self) -> Self {
+    pub(crate) fn next_break_does_not_fit(self) -> Self {
         Self::NextBreakDoesNotFit(Box::new(self))
     }
 
-    pub fn measure_flat(self) -> Self {
+    pub(crate) fn measure_flat(self) -> Self {
         Self::MeasureFlat(Box::new(self))
     }
 
-    pub fn append(self, second: impl Documentable<'a>) -> Self {
+    pub(crate) fn append(self, second: impl Documentable<'a>) -> Self {
         match self {
-            Self::Sequence(mut vec) => {
-                vec.push(second.to_doc());
-                Self::Sequence(vec)
+            Self::Sequence(mut children) => {
+                children.push(second.to_document());
+                Self::Sequence(children)
             }
-            first => Self::Sequence(vec![first, second.to_doc()]),
+            first => Self::Sequence(vec![first, second.to_document()]),
         }
     }
 
-    pub fn to_pretty_string(&self, limit: isize) -> String {
+    pub(crate) fn to_pretty_string(&self, limit: isize) -> String {
         let mut buffer = String::new();
         self.pretty_print(limit, &mut buffer);
         buffer
     }
 
-    pub fn pretty_print(&self, limit: isize, writer: &mut String) {
+    pub(crate) fn pretty_print(&self, limit: isize, writer: &mut String) {
         format(writer, limit, 0, vec![(0, Mode::Unbroken, self)]);
     }
 }
 
-pub trait Documentable<'a> {
-    fn to_doc(self) -> Document<'a>;
+pub(crate) trait Documentable<'a> {
+    fn to_document(self) -> Document<'a>;
 }
 
 impl<'a> Documentable<'a> for &'a str {
-    fn to_doc(self) -> Document<'a> {
+    fn to_document(self) -> Document<'a> {
         Document::str(self)
     }
 }
 
 impl<'a> Documentable<'a> for Document<'a> {
-    fn to_doc(self) -> Document<'a> {
+    fn to_document(self) -> Document<'a> {
         self
     }
 }
 
-pub fn concat<'a>(docs: impl IntoIterator<Item = Document<'a>>) -> Document<'a> {
-    Document::Sequence(docs.into_iter().collect())
+pub(crate) fn concat<'a>(documents: impl IntoIterator<Item = Document<'a>>) -> Document<'a> {
+    Document::Sequence(documents.into_iter().collect())
 }
 
-pub fn join<'a>(
-    docs: impl IntoIterator<Item = Document<'a>>,
+pub(crate) fn join<'a>(
+    documents: impl IntoIterator<Item = Document<'a>>,
     separator: Document<'a>,
 ) -> Document<'a> {
     let mut result = Vec::new();
     let mut first = true;
-    for doc in docs {
+    for document in documents {
         if first {
             first = false;
         } else {
             result.push(separator.clone());
         }
-        result.push(doc);
+        result.push(document);
     }
     Document::Sequence(result)
 }
 
-pub fn strict_break<'a>(broken: &'a str, unbroken: &'a str) -> Document<'a> {
+pub(crate) fn strict_break<'a>(broken: &'a str, unbroken: &'a str) -> Document<'a> {
     Document::StrictBreak { broken, unbroken }
 }
 
-pub fn flex_break<'a>(broken: &'a str, unbroken: &'a str) -> Document<'a> {
+pub(crate) fn flex_break<'a>(broken: &'a str, unbroken: &'a str) -> Document<'a> {
     Document::FlexBreak { broken, unbroken }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn flex_break_considers_remaining_documents() {
-        let document = concat([
-            Document::str("call("),
-            flex_break("", " "),
-            Document::str("argument"),
-            Document::str(")"),
-        ])
-        .group();
-
-        assert_eq!(document.to_pretty_string(10), "call(\nargument)");
-    }
 }

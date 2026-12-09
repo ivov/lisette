@@ -1,0 +1,25 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test() {
+    match p {
+      (a, // mid
+      b
+      // own line
+  
+      // second
+      ) => 1,
+    }
+  }
+---
+fn test() {
+  match p {
+    (
+      a, // mid
+      b,
+      // own line
+
+      // second
+    ) => 1,
+  }
+}

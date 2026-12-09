@@ -1,0 +1,20 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  interface I {
+    fn a(
+      x: int, // c
+    ) -> int
+    fn b(
+      // c
+    )
+  }
+---
+interface I {
+  fn a(
+    x: int, // c
+  ) -> int
+  fn b(
+    // c
+  )
+}

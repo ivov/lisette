@@ -1,0 +1,10 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  interface I {
+    // only
+  }
+---
+interface I {
+  // only
+}

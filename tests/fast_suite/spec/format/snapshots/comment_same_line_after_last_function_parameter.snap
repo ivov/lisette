@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test(
+    a: int,
+    b: fn(int) -> int, // c
+  ) {}
+---
+fn test(
+  a: int,
+  b: fn(int) -> int, // c
+) {}

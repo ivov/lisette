@@ -1,0 +1,10 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn a() {} // a
+  
+  fn main() {} // c
+---
+fn a() {} // a
+
+fn main() {} // c

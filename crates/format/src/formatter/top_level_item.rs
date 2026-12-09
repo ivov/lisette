@@ -1,8 +1,8 @@
 use super::Formatter;
-use super::sequence::SiblingEntry;
-use crate::INDENT_WIDTH;
-use crate::comments::{SplitComments, TakenComments};
-use crate::lindig::{Document, join, strict_break};
+use super::INDENT_WIDTH;
+use super::sequence::{SiblingEntry, binding_end};
+use crate::comments::TakenComments;
+use crate::document::{Document, join, strict_break};
 use syntax::ast::{
     Annotation, Attribute, AttributeArg, Binding, ConstInitializer, EnumVariant, Expression,
     FunctionBody, Generic, ParentInterface, Span, StructFieldDefinition, StructFields,
@@ -29,15 +29,13 @@ impl<'a> Formatter<'a> {
         &mut self,
         name: &'a str,
         generics: &'a [Generic],
-        params: &'a [Binding],
+        params_document: Document<'a>,
         return_annotation: &'a Annotation,
         body: &'a FunctionBody,
     ) -> Document<'a> {
-        let generics_doc = Self::generics(generics);
+        let generics_document = Self::generics(generics);
 
-        let params_doc = self.wrap_params(params);
-
-        let return_doc = if return_annotation.is_unknown() {
+        let return_document = if return_annotation.is_unknown() {
             Document::Sequence(vec![])
         } else {
             Document::str(" -> ").append(Self::annotation(return_annotation))
@@ -45,9 +43,9 @@ impl<'a> Formatter<'a> {
 
         let signature = Document::str("fn ")
             .append(Document::string(name.to_string()))
-            .append(generics_doc)
-            .append(params_doc)
-            .append(return_doc)
+            .append(generics_document)
+            .append(params_document)
+            .append(return_document)
             .group();
 
         match body.definition() {
@@ -56,13 +54,15 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    fn wrap_params(&mut self, params: &'a [Binding]) -> Document<'a> {
+    pub(super) fn wrap_params(&mut self, params: &'a [Binding], open_after: u32) -> Document<'a> {
+        let after = params.last().map_or(open_after, binding_end);
+        let end = self.closing_position(b')', after, u32::MAX);
         if params.is_empty() {
-            return Document::str("()");
+            return self.empty_delimited(Document::Sequence(vec![]), "(", ")", "()", end);
         }
 
         let entries = self.parameter_entries(params);
-        let joined = Self::join_pattern_entries(entries, "");
+        let joined = self.join_pattern_entries(entries, "", end);
 
         Document::str("(")
             .append(strict_break("", ""))
@@ -72,6 +72,12 @@ impl<'a> Formatter<'a> {
             .append(")")
     }
 
+    pub(super) fn signature_open_after(name_span: &Span, generics: &[Generic]) -> u32 {
+        generics
+            .last()
+            .map_or(name_span.end(), |generic| generic.span.end())
+    }
+
     pub(super) fn struct_definition(
         &mut self,
         name: &'a str,
@@ -79,26 +85,28 @@ impl<'a> Formatter<'a> {
         fields: &'a StructFields,
         span: &Span,
     ) -> Document<'a> {
-        let generics_doc = Self::generics(generics);
-        let header = Document::str("struct ").append(name).append(generics_doc);
+        let generics_document = Self::generics(generics);
+        let header = Document::str("struct ")
+            .append(name)
+            .append(generics_document);
         let struct_end = span.byte_offset + span.byte_length;
 
         let fields = match fields {
             StructFields::Record(fields) => fields,
             StructFields::Tuple(fields) => {
-                let type_docs: Vec<_> = fields
+                let type_documents: Vec<_> = fields
                     .iter()
                     .map(|f| Self::annotation(&f.annotation))
                     .collect();
                 return header
                     .append("(")
-                    .append(join(type_docs, Document::str(", ")))
+                    .append(join(type_documents, Document::str(", ")))
                     .append(")");
             }
         };
 
         if fields.is_empty() {
-            return self.empty_struct_body(header, struct_end);
+            return self.empty_delimited(header, " {", "}", " {}", struct_end);
         }
 
         let field_entries = self.struct_fields_with_comments(fields, struct_end);
@@ -110,52 +118,45 @@ impl<'a> Formatter<'a> {
             });
 
         if requires_multiline {
-            let mut body = Document::Sequence(vec![]);
-            for (i, entry) in field_entries.entries.into_iter().enumerate() {
-                if i > 0 {
-                    body = body.append(Document::Newline);
-                    if entry.has_blank_above {
-                        body = body.append(Document::Newline);
-                    }
-                }
-                let mut doc = match entry.leading {
-                    Some(c) => c.append(Document::Newline).append(entry.doc),
-                    None => entry.doc,
-                };
-                doc = doc.append(",");
-                if let Some(t) = entry.trailing {
-                    doc = doc.append(" ").append(t);
-                }
-                body = body.append(doc);
-            }
-            if let Some(t) = field_entries.trailing.document {
-                body = body.append(Document::Newline);
-                if field_entries.trailing.has_blank_line {
-                    body = body.append(Document::Newline);
-                }
-                body = body.append(t);
-            }
-            return Self::braced_body(header, body);
+            return Self::braced_body(header, Self::multiline_struct_fields(field_entries));
         }
 
-        let fields_docs: Vec<_> = field_entries
+        let fields_documents: Vec<_> = field_entries
             .entries
             .into_iter()
-            .map(|entry| entry.doc)
+            .map(|entry| entry.document)
             .collect();
-        Self::flexible_struct_body(header, fields_docs)
+        Self::flexible_struct_body(header, fields_documents)
     }
 
-    fn empty_struct_body(&mut self, header: Document<'a>, end: u32) -> Document<'a> {
-        match self.comments.take_comments_before(end) {
-            Some(c) => header
-                .append(" {")
-                .append(Document::Newline.append(c).nest(INDENT_WIDTH))
-                .append(Document::Newline)
-                .append("}")
-                .force_break(),
-            None => header.append(" {}"),
+    fn multiline_struct_fields(field_entries: StructFieldEntries<'a>) -> Document<'a> {
+        let mut body = Document::Sequence(vec![]);
+        for (index, entry) in field_entries.entries.into_iter().enumerate() {
+            if index > 0 {
+                body = body.append(Document::Newline);
+            }
+            if index > 0 && entry.has_blank_above {
+                body = body.append(Document::Newline);
+            }
+            let mut document = match entry.leading {
+                Some(comment) => comment.append(Document::Newline).append(entry.document),
+                None => entry.document,
+            };
+
+            document = document.append(",");
+            if let Some(trailing) = entry.trailing {
+                document = document.append(" ").append(trailing);
+            }
+            body = body.append(document);
         }
+        if let Some(trailing) = field_entries.trailing.document {
+            body = body.append(Document::Newline);
+            if field_entries.trailing.has_blank_line {
+                body = body.append(Document::Newline);
+            }
+            body = body.append(trailing);
+        }
+        body
     }
 
     fn struct_fields_with_comments(
@@ -164,7 +165,7 @@ impl<'a> Formatter<'a> {
         struct_end: u32,
     ) -> StructFieldEntries<'a> {
         let mut entries: Vec<SiblingEntry<'a>> = Vec::new();
-        let mut prev_anchor: Option<u32> = None;
+        let mut previous_anchor: Option<u32> = None;
 
         for field in fields {
             let leading_edge = field
@@ -172,21 +173,18 @@ impl<'a> Formatter<'a> {
                 .first()
                 .map(|a| a.span.byte_offset)
                 .unwrap_or(field.name_span.byte_offset);
-            let split = match prev_anchor {
-                Some(anchor) => self
-                    .comments
-                    .take_split_by_newline_after(anchor, leading_edge),
-                None => SplitComments::leading(self.comments.take_comments_before(leading_edge)),
-            };
+            let split = self
+                .comments
+                .take_split_by_newline_after(previous_anchor, leading_edge);
 
-            if let Some(t) = split.trailing
+            if let Some(trailing) = split.trailing
                 && let Some(last) = entries.last_mut()
             {
-                last.trailing = Some(t);
+                last.trailing = Some(trailing);
             }
 
-            let field_attrs = self.field_attributes(field.attributes());
-            let between_attrs_and_name = self
+            let field_attributes = self.field_attributes(field.attributes());
+            let between_attributes_and_name = self
                 .comments
                 .take_comments_before(field.name_span.byte_offset);
 
@@ -203,34 +201,33 @@ impl<'a> Formatter<'a> {
                     .append(Self::annotation(&field.annotation))
             };
 
-            let attrs_with_field = match between_attrs_and_name {
-                Some(c) => field_attrs
-                    .append(c.force_break())
+            let attributes_with_field = match between_attributes_and_name {
+                Some(comment) => field_attributes
+                    .append(comment.force_break())
                     .append(Document::Newline)
                     .append(field_definition),
-                None => field_attrs.append(field_definition),
+                None => field_attributes.append(field_definition),
             };
+
             entries.push(SiblingEntry {
                 leading: split.leading,
-                doc: attrs_with_field,
+                document: attributes_with_field,
                 trailing: None,
                 has_blank_above: split.has_blank_before_leading,
             });
 
             let ann_span = field.annotation.get_span();
-            prev_anchor = Some(ann_span.byte_offset + ann_span.byte_length);
+            previous_anchor = Some(ann_span.byte_offset + ann_span.byte_length);
         }
 
-        let split = match prev_anchor {
-            Some(anchor) => self
-                .comments
-                .take_split_by_newline_after(anchor, struct_end),
-            None => SplitComments::leading(self.comments.take_comments_before(struct_end)),
-        };
-        if let Some(t) = split.trailing
+        let split = self
+            .comments
+            .take_split_by_newline_after(previous_anchor, struct_end);
+
+        if let Some(trailing) = split.trailing
             && let Some(last) = entries.last_mut()
         {
-            last.trailing = Some(t);
+            last.trailing = Some(trailing);
         }
 
         StructFieldEntries {
@@ -242,13 +239,13 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    fn field_attributes(&mut self, attrs: &'a [Attribute]) -> Document<'a> {
-        if attrs.is_empty() {
+    fn field_attributes(&mut self, attributes: &'a [Attribute]) -> Document<'a> {
+        if attributes.is_empty() {
             return Document::Sequence(vec![]);
         }
 
-        let attribute_docs: Vec<_> = attrs.iter().map(|a| self.attribute(a)).collect();
-        join(attribute_docs, Document::Newline).append(Document::Newline)
+        let attribute_documents: Vec<_> = attributes.iter().map(|a| self.attribute(a)).collect();
+        join(attribute_documents, Document::Newline).append(Document::Newline)
     }
 
     pub(super) fn braced_body(header: Document<'a>, body: Document<'a>) -> Document<'a> {
@@ -261,11 +258,11 @@ impl<'a> Formatter<'a> {
     }
 
     fn flexible_struct_body(header: Document<'a>, items: Vec<Document<'a>>) -> Document<'a> {
-        let items_doc = join(items, strict_break(",", ", "));
+        let items_document = join(items, strict_break(",", ", "));
         header
             .append(" {")
             .append(strict_break("", " "))
-            .append(items_doc)
+            .append(items_document)
             .nest(INDENT_WIDTH)
             .append(strict_break(",", " "))
             .append("}")
@@ -279,54 +276,52 @@ impl<'a> Formatter<'a> {
         variants: &'a [EnumVariant],
         span: &Span,
     ) -> Document<'a> {
-        let generics_doc = Self::generics(generics);
-        let header = Document::str("enum ").append(name).append(generics_doc);
-
-        if variants.is_empty() {
-            return header.append(" {}");
-        }
+        let generics_document = Self::generics(generics);
+        let header = Document::str("enum ")
+            .append(name)
+            .append(generics_document);
 
         let mut entries: Vec<SiblingEntry<'a>> = Vec::with_capacity(variants.len());
         for variant in variants {
-            let doc_leading = self
+            let document_leading = self
                 .comments
                 .take_doc_comments_before(variant.name_span.byte_offset);
             self.push_sibling_entry(&mut entries, variant.name_span.byte_offset, |s| {
                 s.enum_variant_body(variant)
             });
-            if let Some(doc) = doc_leading
+
+            if let Some(document) = document_leading
                 && let Some(last) = entries.last_mut()
             {
                 last.leading = Some(match last.leading.take() {
-                    Some(reg) => doc.append(Document::Newline).append(reg),
-                    None => doc,
+                    Some(reg) => document.append(Document::Newline).append(reg),
+                    None => document,
                 });
             }
         }
-        let body = self.join_sibling_body(entries, span.end());
-        Self::braced_body(header, body)
+        self.sibling_body(header, entries, span.end())
     }
 
     fn enum_variant_body(&mut self, variant: &'a EnumVariant) -> Document<'a> {
         let attributes = self.field_attributes(&variant.attributes);
-        attributes.append(self.enum_variant_declaration(variant))
+        attributes.append(Self::enum_variant_declaration(variant))
     }
 
-    fn enum_variant_declaration(&mut self, variant: &'a EnumVariant) -> Document<'a> {
+    fn enum_variant_declaration(variant: &'a EnumVariant) -> Document<'a> {
         let name = Document::string(variant.name.to_string());
         match &variant.fields {
             VariantFields::Unit => name.append(","),
             VariantFields::Tuple(fields) => {
-                let field_docs: Vec<_> = fields
+                let field_documents: Vec<_> = fields
                     .iter()
                     .map(|f| Self::annotation(&f.annotation))
                     .collect();
                 name.append("(")
-                    .append(join(field_docs, Document::str(", ")))
+                    .append(join(field_documents, Document::str(", ")))
                     .append("),")
             }
             VariantFields::Struct(fields) => {
-                let field_docs: Vec<_> = fields
+                let field_documents: Vec<_> = fields
                     .iter()
                     .map(|f| {
                         Document::string(f.name.to_string())
@@ -335,7 +330,7 @@ impl<'a> Formatter<'a> {
                     })
                     .collect();
                 name.append(" { ")
-                    .append(join(field_docs, Document::str(", ")))
+                    .append(join(field_documents, Document::str(", ")))
                     .append(" },")
             }
         }
@@ -346,9 +341,11 @@ impl<'a> Formatter<'a> {
         generics: &'a [Generic],
         annotation: &'a Annotation,
     ) -> Document<'a> {
-        let generics_doc = Self::generics(generics);
+        let generics_document = Self::generics(generics);
 
-        let base = Document::str("type ").append(name).append(generics_doc);
+        let base = Document::str("type ")
+            .append(name)
+            .append(generics_document);
 
         if annotation.is_opaque() {
             base
@@ -365,14 +362,10 @@ impl<'a> Formatter<'a> {
         methods: &'a [Expression],
         span: &Span,
     ) -> Document<'a> {
-        let generics_doc = Self::generics(generics);
+        let generics_document = Self::generics(generics);
         let header = Document::str("interface ")
             .append(name)
-            .append(generics_doc);
-
-        if parents.is_empty() && methods.is_empty() {
-            return header.append(" {}");
-        }
+            .append(generics_document);
 
         let mut entries: Vec<SiblingEntry<'a>> = Vec::with_capacity(parents.len() + methods.len());
 
@@ -391,13 +384,13 @@ impl<'a> Formatter<'a> {
                     .unwrap_or(keyword_start),
                 _ => keyword_start,
             };
+
             self.push_sibling_entry(&mut entries, leading_edge, |s| {
                 s.interface_method_body(method, keyword_start)
             });
         }
 
-        let body = self.join_sibling_body(entries, span.end());
-        Self::braced_body(header, body)
+        self.sibling_body(header, entries, span.end())
     }
 
     fn interface_method_body(
@@ -408,19 +401,22 @@ impl<'a> Formatter<'a> {
         match method {
             Expression::Function {
                 name,
+                name_span,
                 generics,
                 params,
                 return_annotation,
                 attributes,
                 ..
             } => {
-                let attrs_doc = self.attributes(attributes);
-                let between_attrs_and_keyword = self.comments.take_comments_before(keyword_start);
-                let generics_doc = Self::generics(generics);
+                let attributes_document = self.attributes(attributes);
+                let between_attributes_and_keyword =
+                    self.comments.take_comments_before(keyword_start);
+                let generics_document = Self::generics(generics);
 
-                let params_doc = self.wrap_params(params);
+                let params_document =
+                    self.wrap_params(params, Self::signature_open_after(name_span, generics));
 
-                let return_doc = if return_annotation.is_unknown() {
+                let return_document = if return_annotation.is_unknown() {
                     Document::Sequence(vec![])
                 } else {
                     Document::str(" -> ").append(Self::annotation(return_annotation))
@@ -428,16 +424,16 @@ impl<'a> Formatter<'a> {
 
                 let signature = Document::str("fn ")
                     .append(Document::string(name.to_string()))
-                    .append(generics_doc)
-                    .append(params_doc)
-                    .append(return_doc)
+                    .append(generics_document)
+                    .append(params_document)
+                    .append(return_document)
                     .group();
-                match between_attrs_and_keyword {
-                    Some(c) => attrs_doc
-                        .append(c.force_break())
+                match between_attributes_and_keyword {
+                    Some(comment) => attributes_document
+                        .append(comment.force_break())
                         .append(Document::Newline)
                         .append(signature),
-                    None => attrs_doc.append(signature),
+                    None => attributes_document.append(signature),
                 }
             }
             _ => Document::Sequence(vec![]),
@@ -451,27 +447,21 @@ impl<'a> Formatter<'a> {
         methods: &'a [Expression],
         impl_end: u32,
     ) -> Document<'a> {
-        let generics_doc = Self::generics(generics);
+        let generics_document = Self::generics(generics);
         let header = Document::str("impl")
-            .append(generics_doc)
+            .append(generics_document)
             .append(" ")
             .append(Self::annotation(annotation));
-
-        if methods.is_empty() {
-            return header.append(" {}");
-        }
 
         let mut entries: Vec<SiblingEntry<'a>> = Vec::with_capacity(methods.len());
         for method in methods {
             let start = method.get_span().byte_offset;
             self.push_sibling_entry(&mut entries, start, |s| s.definition(method));
         }
-        // Impl methods always get a blank line between them, regardless of source.
         for entry in entries.iter_mut().skip(1) {
             entry.has_blank_above = true;
         }
-        let body = self.join_sibling_body(entries, impl_end);
-        Self::braced_body(header, body)
+        self.sibling_body(header, entries, impl_end)
     }
 
     pub(super) fn const_definition(
@@ -480,12 +470,12 @@ impl<'a> Formatter<'a> {
         annotation: Option<&'a Annotation>,
         value: &'a ConstInitializer,
     ) -> Document<'a> {
-        let type_doc = match annotation {
+        let type_document = match annotation {
             Some(ann) => Document::str(": ").append(Self::annotation(ann)),
             None => Document::Sequence(vec![]),
         };
 
-        let declaration = Document::str("const ").append(name).append(type_doc);
+        let declaration = Document::str("const ").append(name).append(type_document);
 
         match value.value() {
             None => declaration,
@@ -495,16 +485,17 @@ impl<'a> Formatter<'a> {
 
     pub(super) fn binding(&mut self, binding: &'a Binding) -> Document<'a> {
         self.with_leading_comments(binding.pattern.get_span().byte_offset, |s| {
-            let pattern_doc = if binding.is_mutable() {
+            let pattern_document = if binding.is_mutable() {
                 Document::str("mut ").append(s.pattern(&binding.pattern))
             } else {
                 s.pattern(&binding.pattern)
             };
+
             match &binding.annotation {
-                Some(annotation) => pattern_doc
+                Some(annotation) => pattern_document
                     .append(": ")
                     .append(Self::annotation(annotation)),
-                None => pattern_doc,
+                None => pattern_document,
             }
         })
     }
@@ -517,19 +508,18 @@ impl<'a> Formatter<'a> {
                 writable,
                 ..
             } => {
-                let base = if params.is_empty() {
-                    if name == "Unit" {
-                        Document::str("()")
-                    } else {
-                        Document::string(name.to_string())
-                    }
+                let base = if params.is_empty() && name == "Unit" {
+                    Document::str("()")
+                } else if params.is_empty() {
+                    Document::string(name.to_string())
                 } else {
-                    let param_docs: Vec<_> = params.iter().map(Self::annotation).collect();
+                    let param_documents: Vec<_> = params.iter().map(Self::annotation).collect();
                     Document::string(name.to_string())
                         .append("<")
-                        .append(join(param_docs, Document::str(", ")))
+                        .append(join(param_documents, Document::str(", ")))
                         .append(">")
                 };
+
                 if *writable {
                     Document::str("mut ").append(base)
                 } else {
@@ -541,22 +531,23 @@ impl<'a> Formatter<'a> {
                 return_type,
                 ..
             } => {
-                let param_docs: Vec<_> = params.iter().map(Self::annotation).collect();
-                let return_doc = if return_type.is_unknown() {
+                let param_documents: Vec<_> = params.iter().map(Self::annotation).collect();
+                let return_document = if return_type.is_unknown() {
                     Document::Sequence(vec![])
                 } else {
                     Document::str(" -> ").append(Self::annotation(return_type))
                 };
+
                 Document::str("fn(")
-                    .append(join(param_docs, Document::str(", ")))
+                    .append(join(param_documents, Document::str(", ")))
                     .append(")")
-                    .append(return_doc)
+                    .append(return_document)
             }
             Annotation::Unknown => Document::str("_"),
             Annotation::Tuple { elements, .. } => {
-                let elem_docs: Vec<_> = elements.iter().map(Self::annotation).collect();
+                let element_documents: Vec<_> = elements.iter().map(Self::annotation).collect();
                 Document::str("(")
-                    .append(join(elem_docs, Document::str(", ")))
+                    .append(join(element_documents, Document::str(", ")))
                     .append(")")
             }
             Annotation::Constant { value, text, .. } => {
@@ -571,7 +562,7 @@ impl<'a> Formatter<'a> {
             return Document::Sequence(vec![]);
         }
 
-        let generics_docs: Vec<_> = generics
+        let generics_documents: Vec<_> = generics
             .iter()
             .map(|g| {
                 if g.bound_count() == 0 {
@@ -586,7 +577,7 @@ impl<'a> Formatter<'a> {
             .collect();
 
         Document::str("<")
-            .append(join(generics_docs, Document::str(", ")))
+            .append(join(generics_documents, Document::str(", ")))
             .append(">")
     }
 
@@ -596,11 +587,12 @@ impl<'a> Formatter<'a> {
             if attribute.args.is_empty() {
                 Document::str("#[").append(name).append("]")
             } else {
-                let args_docs: Vec<_> = attribute.args.iter().map(Self::attribute_arg).collect();
+                let args_documents: Vec<_> =
+                    attribute.args.iter().map(Self::attribute_arg).collect();
                 Document::str("#[")
                     .append(name)
                     .append("(")
-                    .append(join(args_docs, Document::str(", ")))
+                    .append(join(args_documents, Document::str(", ")))
                     .append(")]")
             }
         })
@@ -612,17 +604,17 @@ impl<'a> Formatter<'a> {
             AttributeArg::NegatedFlag(name) => {
                 Document::str("!").append(Document::string(name.clone()))
             }
-            AttributeArg::String(s) => Document::string(format!("\"{}\"", s)),
-            AttributeArg::Raw(s) => Document::string(format!("`{}`", s)),
+            AttributeArg::String(text) => Document::string(format!("\"{}\"", text)),
+            AttributeArg::Raw(text) => Document::string(format!("`{}`", text)),
         }
     }
 
-    pub(super) fn attributes(&mut self, attrs: &'a [Attribute]) -> Document<'a> {
-        if attrs.is_empty() {
+    pub(super) fn attributes(&mut self, attributes: &'a [Attribute]) -> Document<'a> {
+        if attributes.is_empty() {
             return Document::Sequence(vec![]);
         }
 
-        let attribute_docs: Vec<_> = attrs.iter().map(|a| self.attribute(a)).collect();
-        join(attribute_docs, Document::Newline).append(Document::Newline)
+        let attribute_documents: Vec<_> = attributes.iter().map(|a| self.attribute(a)).collect();
+        join(attribute_documents, Document::Newline).append(Document::Newline)
     }
 }
