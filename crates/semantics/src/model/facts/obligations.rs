@@ -1,5 +1,6 @@
 use rustc_hash::FxHashMap;
 use std::collections::hash_map::Entry;
+use std::mem;
 use syntax::EcoString;
 use syntax::ast::{ExpressionId, Span};
 use syntax::program::{
@@ -168,6 +169,34 @@ pub(crate) struct PackageObligations {
     pub(crate) empty_collections: Vec<EmptyCollectionObligation>,
     pub(crate) empty_slice_literals: Vec<EmptySliceLiteralObligation>,
     pub(crate) slice_makes: Vec<SliceMakeObligation>,
+    pub(crate) freeze_cursors: ObligationFreezeCursors,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ObligationFreezeCursors {
+    generic_calls: FreezeCursor,
+    generic_bounds: FreezeCursor,
+    empty_collections: FreezeCursor,
+    empty_slice_literals: FreezeCursor,
+    slice_makes: FreezeCursor,
+}
+
+#[derive(Debug, Default)]
+struct FreezeCursor {
+    walked: usize,
+    with_variables: Vec<usize>,
+}
+
+impl FreezeCursor {
+    fn walk<T>(&mut self, entries: &mut [T], mut walk_entry: impl FnMut(&mut T) -> bool) {
+        let revisits = mem::take(&mut self.with_variables);
+        for index in revisits.into_iter().chain(self.walked..entries.len()) {
+            if walk_entry(&mut entries[index]) {
+                self.with_variables.push(index);
+            }
+        }
+        self.walked = entries.len();
+    }
 }
 
 impl PackageObligations {
@@ -178,6 +207,7 @@ impl PackageObligations {
             empty_collections,
             empty_slice_literals,
             slice_makes,
+            freeze_cursors: _,
         } = other;
 
         self.generic_calls.extend(generic_calls);
@@ -187,51 +217,64 @@ impl PackageObligations {
         self.slice_makes.extend(slice_makes);
     }
 
-    pub(super) fn walk_types_mut(&mut self, mut visitor: impl FnMut(&mut Type)) {
+    pub(super) fn take_generic_bounds(&mut self) -> Vec<GenericBoundObligation> {
+        self.freeze_cursors.generic_bounds = FreezeCursor::default();
+        mem::take(&mut self.generic_bounds)
+    }
+
+    pub(super) fn walk_types_to_freeze_mut(&mut self, mut visitor: impl FnMut(&mut Type)) {
         let Self {
             generic_calls,
             generic_bounds,
             empty_collections,
             empty_slice_literals,
             slice_makes,
+            freeze_cursors,
         } = self;
+        let mut visit = |ty: &mut Type| {
+            visitor(ty);
+            ty.has_variables()
+        };
 
-        for check in generic_calls {
-            visitor(&mut check.ty);
-        }
-        for obligation in generic_bounds {
-            let GenericBoundObligation {
-                argument,
-                required,
-                origin,
-                available_bounds,
-                ..
-            } = obligation;
+        freeze_cursors
+            .generic_calls
+            .walk(generic_calls, |check| visit(&mut check.ty));
+        freeze_cursors
+            .generic_bounds
+            .walk(generic_bounds, |obligation| {
+                let GenericBoundObligation {
+                    argument,
+                    required,
+                    origin,
+                    available_bounds,
+                    ..
+                } = obligation;
 
-            visitor(argument);
-            visitor(required);
-            if let GenericBoundOrigin::Construction {
-                enclosing_return_type: Some(return_type),
-                ..
-            } = origin
-            {
-                visitor(return_type);
-            }
-            for (_, bounds) in available_bounds {
-                for bound in bounds {
-                    visitor(bound);
+                let mut has_variables = visit(argument);
+                has_variables |= visit(required);
+                if let GenericBoundOrigin::Construction {
+                    enclosing_return_type: Some(return_type),
+                    ..
+                } = origin
+                {
+                    has_variables |= visit(return_type);
                 }
-            }
-        }
-        for check in empty_collections {
-            visitor(&mut check.ty);
-        }
-        for check in empty_slice_literals {
-            visitor(&mut check.ty);
-        }
-        for check in slice_makes {
-            visitor(&mut check.ty);
-        }
+                for (_, bounds) in available_bounds {
+                    for bound in bounds {
+                        has_variables |= visit(bound);
+                    }
+                }
+                has_variables
+            });
+        freeze_cursors
+            .empty_collections
+            .walk(empty_collections, |check| visit(&mut check.ty));
+        freeze_cursors
+            .empty_slice_literals
+            .walk(empty_slice_literals, |check| visit(&mut check.ty));
+        freeze_cursors
+            .slice_makes
+            .walk(slice_makes, |check| visit(&mut check.ty));
     }
 }
 

@@ -134,11 +134,11 @@ impl<'a> FreezeFolder<'a> {
     }
 
     pub(crate) fn freeze_facts(&self, facts: &mut Facts) {
-        facts.walk_conformance_types_mut(|ty| {
+        facts.walk_conformance_types_to_freeze_mut(|ty| {
             self.env.resolve_in_place(ty);
             self.normalize_ref_aliases_in_place(ty);
         });
-        facts.walk_obligation_types_mut(|ty| {
+        facts.walk_obligation_types_to_freeze_mut(|ty| {
             self.env.resolve_in_place(ty);
         });
         facts.walk_value_use_types_mut(|ty| self.freeze_and_normalize_ref_aliases(ty));

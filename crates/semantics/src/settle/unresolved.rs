@@ -101,6 +101,7 @@ pub(super) fn report_failed_package_obligations(
         empty_collections,
         empty_slice_literals,
         slice_makes,
+        freeze_cursors: _,
     } = checks;
 
     let mut reported_vars: FxHashSet<(String, TypeVarId)> = FxHashSet::default();

@@ -44,7 +44,7 @@ pub use go_interop::{
 };
 
 mod conformance;
-pub use conformance::{CheckedMethod, ConformanceIndex, ConformanceWitness};
+pub use conformance::{CheckedMethod, ConformanceIndex, ConformanceKey, ConformanceWitness};
 
 mod go_method_policy;
 pub use go_method_policy::{

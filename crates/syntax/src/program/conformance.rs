@@ -2,22 +2,26 @@ use super::InterfaceRequirement;
 use crate::EcoString;
 use crate::types::{Symbol, Type, TypeScheme};
 use rustc_hash::FxHashMap;
-use std::mem;
+
+pub type ConformanceKey = (Type, Type);
 
 #[derive(Debug, Clone, Default)]
 pub struct ConformanceIndex {
-    witnesses: FxHashMap<(Type, Type), ConformanceWitness>,
+    witnesses: FxHashMap<ConformanceKey, ConformanceWitness>,
 }
 
 impl ConformanceIndex {
-    pub fn insert(&mut self, witness: ConformanceWitness) {
-        self.witnesses.insert(
-            (
-                conformance_key(&witness.receiver),
-                conformance_key(&witness.interface),
-            ),
-            witness,
+    pub fn insert(&mut self, witness: ConformanceWitness) -> ConformanceKey {
+        let key = (
+            conformance_key(&witness.receiver),
+            conformance_key(&witness.interface),
         );
+        self.witnesses.insert(key.clone(), witness);
+        key
+    }
+
+    pub fn remove(&mut self, key: &ConformanceKey) -> Option<ConformanceWitness> {
+        self.witnesses.remove(key)
     }
 
     pub fn get(&self, receiver: &Type, interface: &Type) -> Option<&ConformanceWitness> {
@@ -27,13 +31,6 @@ impl ConformanceIndex {
 
     pub fn merge(&mut self, other: Self) {
         self.witnesses.extend(other.witnesses);
-    }
-
-    pub fn visit_types_mut(&mut self, mut visit: impl FnMut(&mut Type)) {
-        for mut witness in mem::take(&mut self.witnesses).into_values() {
-            witness.visit_types_mut(&mut visit);
-            self.insert(witness);
-        }
     }
 }
 
@@ -119,7 +116,7 @@ mod tests {
         let aliased_interface = nominal("api.View", vec![alias.clone()].into());
         let expanded_interface = nominal("api.View", vec![reference.clone()].into());
         let mut index = ConformanceIndex::default();
-        index.insert(ConformanceWitness {
+        let key = index.insert(ConformanceWitness {
             receiver: alias.clone(),
             interface: aliased_interface.clone(),
             methods: vec![],
@@ -130,7 +127,10 @@ mod tests {
                 .get(&reference.clone().make_writable(), &aliased_interface)
                 .is_some()
         );
-        index.visit_types_mut(|ty| {
+        let mut witness = index
+            .remove(&key)
+            .expect("the inserted witness is under its key");
+        witness.visit_types_mut(|ty| {
             if ty.same_spelling_as(&alias) {
                 *ty = reference.clone();
             }
@@ -138,6 +138,7 @@ mod tests {
                 *ty = expanded_interface.clone();
             }
         });
+        index.insert(witness);
         assert!(index.get(&alias, &aliased_interface).is_some());
         assert!(
             index
