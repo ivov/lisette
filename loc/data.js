@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796836246114,
+  "lastUpdate": 1796836594587,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -65277,6 +65277,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "cli",
             "value": 15018,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10298,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7059,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2009,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9c6019db20a4cc8aeeac89c63ebff42f83c50876",
+          "message": "refactor: tighten emit crate boundaries (#1814)",
+          "timestamp": "2026-12-09T18:16:06+01:00",
+          "tree_id": "df42acae2424222f801398ab0a5f6436b2720251",
+          "url": "https://github.com/ivov/lisette/commit/9c6019db20a4cc8aeeac89c63ebff42f83c50876"
+        },
+        "date": 1796836591836,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 177394,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57330,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49429,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20458,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15031,
             "unit": "lines"
           },
           {
