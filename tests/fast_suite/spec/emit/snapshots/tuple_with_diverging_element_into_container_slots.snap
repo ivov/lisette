@@ -1,0 +1,51 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  fn nested() -> ((error, int), int) {
+    ({ panic("stop") }, 2)
+  }
+  
+  fn optional() -> (Option<int>, int) {
+    ({ panic("stop") }, 2)
+  }
+  
+  fn fallible() -> (Result<int, error>, int) {
+    ({ panic("stop") }, 2)
+  }
+  
+  fn array() -> (Array<error, 1>, int) {
+    ({ panic("stop") }, 2)
+  }
+  
+  fn callback() -> (fn() -> error, int) {
+    ({ panic("stop") }, 2)
+  }
+  
+  fn main() {}
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+func nested() (lisette.Tuple2[error, int], int) {
+	panic("stop")
+}
+
+func optional() (lisette.Option[int], int) {
+	panic("stop")
+}
+
+func fallible() (lisette.Result[int, error], int) {
+	panic("stop")
+}
+
+func array() ([1]error, int) {
+	panic("stop")
+}
+
+func callback() (func() error, int) {
+	panic("stop")
+}
+
+func main() {}
