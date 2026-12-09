@@ -12,17 +12,24 @@ use loader::{Loader, ParseMode};
 pub enum CompilePhase {
     #[default]
     Check,
-    Emit,
-    Test,
+    Emit {
+        emit_build: u64,
+    },
+    Test {
+        emit_build: u64,
+    },
 }
 
 impl CompilePhase {
     pub(super) fn includes_tests(self) -> bool {
-        matches!(self, Self::Check | Self::Test)
+        matches!(self, Self::Check | Self::Test { .. })
     }
 
-    pub(super) fn emits(self) -> bool {
-        matches!(self, Self::Emit | Self::Test)
+    pub(super) fn emit_build(self) -> Option<u64> {
+        match self {
+            Self::Check => None,
+            Self::Emit { emit_build } | Self::Test { emit_build } => Some(emit_build),
+        }
     }
 }
 

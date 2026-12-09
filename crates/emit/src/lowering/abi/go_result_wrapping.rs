@@ -706,7 +706,7 @@ impl Planner<'_> {
             first.clone()
         };
         let ok = GoExpression::identifier(status);
-        let condition = match nullable_option_nil_guard(&self.facts, option_ty) {
+        let condition = match comma_ok_nil_guard(&self.facts, option_ty) {
             Some(guard) => {
                 GoExpression::binary(ok, GoBinaryOperator::And, guard.non_nil_condition(first))
             }
@@ -782,6 +782,13 @@ fn nullable_option_nil_guard(facts: &EmitFacts<'_>, option_ty: &Type) -> Option<
     nil_guard(facts, &option_ty.ok_type())
 }
 
+fn comma_ok_nil_guard(facts: &EmitFacts<'_>, option_ty: &Type) -> Option<NilGuard> {
+    if !facts.nil_can_mean_absent(&option_ty.ok_type()) {
+        return None;
+    }
+    nullable_option_nil_guard(facts, option_ty)
+}
+
 pub(in crate::lowering) fn option_nil_guard(facts: &EmitFacts<'_>, option_ty: &Type) -> NilGuard {
     nullable_option_nil_guard(facts, option_ty).expect("a nullable Option has a nil guard")
 }
@@ -834,7 +841,12 @@ impl PlannerQueries<'_, '_> {
             LoweredReturnAbi::Option(OptionReturnAbi::Sentinel(value)) => {
                 Some(NilGuard::Sentinel(*value))
             }
-            LoweredReturnAbi::Option(_) => nullable_option_nil_guard(self.facts, result_ty),
+            LoweredReturnAbi::Option(OptionReturnAbi::CommaOk { .. }) => {
+                comma_ok_nil_guard(self.facts, result_ty)
+            }
+            LoweredReturnAbi::Option(OptionReturnAbi::Nullable) => {
+                nullable_option_nil_guard(self.facts, result_ty)
+            }
             LoweredReturnAbi::BareError
             | LoweredReturnAbi::Partial { .. }
             | LoweredReturnAbi::Tuple { .. } => None,

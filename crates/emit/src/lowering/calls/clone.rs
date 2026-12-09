@@ -1,6 +1,6 @@
+use crate::finish::function_literals::{function_literal, returning_function_literal};
 use crate::lookup::facts::queries::is_clone_container;
 use crate::lowering::planner::queries::PlannerQueries;
-use crate::output::finish::function_literals::{function_literal, returning_function_literal};
 use crate::target::names::go_name;
 use syntax::types::{CompoundKind, Type};
 

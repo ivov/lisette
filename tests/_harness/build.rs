@@ -1,3 +1,4 @@
+use crate::_harness::go::formatted_go;
 use emit::{EmitOptions, Planner};
 use semantics::Loader;
 use semantics::{Analysis, analyze};
@@ -164,9 +165,13 @@ pub fn try_compile_project_files_with_tests(
         )),
         locator: &deps::TypedefLocator::default(),
         compile_phase: if emit_tests {
-            semantics::CompilePhase::Test
+            semantics::CompilePhase::Test {
+                emit_build: emit::BUILD_HASH,
+            }
         } else {
-            semantics::CompilePhase::Emit
+            semantics::CompilePhase::Emit {
+                emit_build: emit::BUILD_HASH,
+            }
         },
         project_kind: semantics::ProjectKind::Binary,
         go_module,
@@ -200,7 +205,7 @@ pub fn compile_project(fs: MockFileSystem, go_module: &str) -> String {
     let mut output = String::new();
     for file in files {
         let _ = writeln!(output, "// === {} ===", file.name);
-        output.push_str(&file.to_go());
+        output.push_str(&formatted_go(&file));
         output.push_str("\n\n");
     }
 

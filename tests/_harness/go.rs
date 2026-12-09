@@ -1,7 +1,8 @@
 use std::fmt;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use diagnostics::LisetteDiagnostic;
 use emit::{EmitOptions, OutputFile, Planner};
@@ -19,6 +20,29 @@ use crate::_harness::pipeline::TestPipeline;
 use std::io;
 
 pub const GO_MODULE: &str = "lisette/go_tests";
+
+pub fn gofmt(code: &str) -> Result<String, String> {
+    let failed_to_run = |error: io::Error| format!("Failed to run `gofmt`: {error}");
+    let mut child = Command::new("gofmt")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed_to_run)?;
+    let mut stdin = child.stdin.take().expect("gofmt has a stdin");
+    stdin.write_all(code.as_bytes()).map_err(failed_to_run)?;
+    drop(stdin);
+    let output = child.wait_with_output().map_err(failed_to_run)?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("`gofmt` error: {stderr}"));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+pub fn formatted_go(file: &OutputFile) -> String {
+    gofmt(&file.to_go_unformatted()).unwrap_or_else(|error| panic!("{error}"))
+}
 
 /// Whether a working `go` command is on the path.
 pub fn go_available() -> bool {
@@ -122,7 +146,7 @@ pub fn compile_go_test(input: &str, package_name: &str) -> Result<EmittedTest, C
     let mut output = emitted_files.remove(0);
     output.package_name = package_name.to_string();
 
-    let go_code = output.to_go();
+    let go_code = gofmt(&output.to_go_unformatted()).map_err(CompileError::Emit)?;
     let entry = detect_entry(&go_code);
 
     Ok(EmittedTest { go_code, entry })
@@ -462,7 +486,9 @@ pub fn emit_program(
             filename.to_string(),
         )),
         locator,
-        compile_phase: CompilePhase::Emit,
+        compile_phase: CompilePhase::Emit {
+            emit_build: emit::BUILD_HASH,
+        },
         project_kind: ProjectKind::Binary,
         go_module,
         disable_cache: true,

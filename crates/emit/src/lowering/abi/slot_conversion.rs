@@ -75,10 +75,15 @@ impl TupleElementPlacement<'_> {
 }
 
 #[must_use]
+pub(in crate::lowering) struct UnresolvedConversion {
+    conversion: SlotConversion,
+    pending: Option<PendingFunction>,
+}
+
+#[must_use]
 pub(in crate::lowering) struct SlotConversion {
     plan: CoercionPlan,
     applied: Option<ValueUseKey>,
-    pending: Option<PendingFunction>,
     result: Option<ValueLayout>,
 }
 
@@ -92,12 +97,70 @@ enum PendingRest {
     Otherwise(CoercionPlan),
 }
 
+impl UnresolvedConversion {
+    pub(in crate::lowering) fn resolve(
+        self,
+        planner: &Planner<'_>,
+        expression: &Expression,
+        value: &ValuePlan,
+    ) -> SlotConversion {
+        let Self {
+            mut conversion,
+            pending,
+        } = self;
+        let Some(PendingFunction { target, rest }) = pending else {
+            return conversion;
+        };
+        let Some(source) = value.layout() else {
+            debug_assert!(
+                value.diverges(),
+                "internal error: a function value carries no layout"
+            );
+            conversion.plan = match rest {
+                PendingRest::Then(rest) | PendingRest::Otherwise(rest) => rest,
+            };
+            return conversion;
+        };
+        conversion.plan = match rest {
+            PendingRest::Then(rest) => planner
+                .value_layout_change(expression, source, &target)
+                .then(rest),
+            PendingRest::Otherwise(rest) => {
+                let change = CoercionPlan::change(&planner.queries(), source, &target);
+                if change.changes_layout() {
+                    change
+                } else {
+                    rest
+                }
+            }
+        };
+        conversion.result = Some(target);
+        conversion
+    }
+
+    pub(in crate::lowering) fn is_identity(&self) -> bool {
+        self.expect_no_function_value();
+        self.conversion.is_identity()
+    }
+
+    pub(in crate::lowering) fn without_function_value(self) -> SlotConversion {
+        self.expect_no_function_value();
+        self.conversion
+    }
+
+    fn expect_no_function_value(&self) {
+        assert!(
+            self.pending.is_none(),
+            "internal error: a conversion of a function value is used before its value is lowered"
+        );
+    }
+}
+
 impl SlotConversion {
     pub(in crate::lowering) fn identity() -> Self {
         Self {
             plan: CoercionPlan::Identity,
             applied: None,
-            pending: None,
             result: None,
         }
     }
@@ -119,53 +182,13 @@ impl SlotConversion {
         }
     }
 
-    pub(in crate::lowering) fn resolve(
-        &mut self,
-        planner: &Planner<'_>,
-        expression: &Expression,
-        value: &ValuePlan,
-    ) {
-        let Some(PendingFunction { target, rest }) = self.pending.take() else {
-            return;
-        };
-        let Some(source) = value.layout() else {
-            debug_assert!(
-                value.diverges(),
-                "internal error: a function value carries no layout"
-            );
-            self.plan = match rest {
-                PendingRest::Then(rest) | PendingRest::Otherwise(rest) => rest,
-            };
-            return;
-        };
-        self.plan = match rest {
-            PendingRest::Then(rest) => planner
-                .value_layout_change(expression, source, &target)
-                .then(rest),
-            PendingRest::Otherwise(rest) => {
-                let change = CoercionPlan::change(&planner.queries(), source, &target);
-                if change.changes_layout() {
-                    change
-                } else {
-                    rest
-                }
-            }
-        };
-        self.result = Some(target);
-    }
-
     pub(in crate::lowering) fn is_identity(&self) -> bool {
-        debug_assert!(
-            self.pending.is_none(),
-            "internal error: a conversion of a function value is read before its value is lowered"
-        );
         self.plan.is_identity()
     }
 
     pub(in crate::lowering) fn keeping_source(self) -> Self {
         Self {
             plan: CoercionPlan::Identity,
-            pending: None,
             result: None,
             ..self
         }
@@ -187,10 +210,6 @@ impl SlotConversion {
         if let Some(key) = self.applied {
             planner.conversions.record_applied_conversion(key);
         }
-        debug_assert!(
-            self.pending.is_none(),
-            "internal error: a conversion of a function value is applied before its value is lowered"
-        );
         let (conversion_setup, converted) = self.plan.lower(planner, value);
         setup.extend(conversion_setup);
         converted
@@ -202,7 +221,7 @@ impl<'a> Planner<'a> {
         &self,
         expression: &Expression,
         target: SlotTarget<'_>,
-    ) -> SlotConversion {
+    ) -> UnresolvedConversion {
         let mut pending = None;
         let (plan, applies) = match target {
             SlotTarget::Unconverted => (CoercionPlan::Identity, false),
@@ -271,11 +290,13 @@ impl<'a> Planner<'a> {
                 true,
             ),
         };
-        SlotConversion {
-            plan,
-            applied: applies.then(|| ValueUseKey::value(expression)),
+        UnresolvedConversion {
+            conversion: SlotConversion {
+                plan,
+                applied: applies.then(|| ValueUseKey::value(expression)),
+                result: None,
+            },
             pending,
-            result: None,
         }
     }
 

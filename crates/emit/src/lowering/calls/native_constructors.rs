@@ -1,5 +1,6 @@
 use super::NativeCallContext;
 use crate::Planner;
+use crate::finish::function_literals::function_literal;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::emit_facts::prelude_container_arguments;
 use crate::lowering::abi::ReturnSlot;
@@ -9,7 +10,6 @@ use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
-use crate::output::finish::function_literals::function_literal;
 use crate::target::ir::bodies::{ElseArm, IfPlan, LoweredBlock, LoweredStatement, Statement};
 use crate::target::ir::go_expression::{
     CompositeLayout, FunctionLiteralLayout, GoBinaryOperator, GoParameter,

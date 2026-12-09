@@ -2,6 +2,7 @@ use crate::lookup::state::scope_stack::ScopeStack;
 use crate::target::ir::bodies::{
     LoopTransfer, LoweredBlock, LoweredStatement, Statement, for_each_statements_mut,
 };
+use crate::target::ir::declarations::{DeclarationKind, GoDeclaration};
 use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::local::{GoIdentifier, LocalId};
 use crate::target::ir::values::GoExpression;
@@ -32,6 +33,15 @@ pub(crate) enum BodyErrorKind {
 pub(crate) enum BodyResult {
     Value,
     Void,
+}
+
+impl BodyResult {
+    pub(crate) fn of<T>(result: &Option<T>) -> Self {
+        match result {
+            Some(_) => Self::Value,
+            None => Self::Void,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +110,27 @@ pub(crate) fn verify_operand_order(values: &[GoExpression]) -> Result<(), BodyEr
                 kind: BodyErrorKind::UnorderedOperand,
             });
         }
+    }
+    Ok(())
+}
+
+pub(crate) fn verify_function_declaration(
+    declaration: &mut GoDeclaration,
+) -> Result<(), BodyError> {
+    let DeclarationKind::Function { signature, body } = &mut declaration.kind else {
+        return Ok(());
+    };
+    let parameters: Vec<GoIdentifier> = signature
+        .receiver
+        .iter()
+        .chain(&signature.parameters)
+        .map(|parameter| parameter.name.clone())
+        .collect();
+    let result = BodyResult::of(&signature.result);
+    verify_local_scopes(&mut body.statements, &parameters)?;
+    if cfg!(debug_assertions) {
+        verify_final_function_body(body, result)?;
+        verify_go_names(&mut body.statements, &parameters)?;
     }
     Ok(())
 }
@@ -221,7 +252,7 @@ fn check_local_scopes(
     check
 }
 
-pub(crate) fn verify_local_scopes(
+fn verify_local_scopes(
     statements: &mut Vec<Statement>,
     bindings: &[GoIdentifier],
 ) -> Result<(), BodyError> {
@@ -361,7 +392,7 @@ impl VisitorMut for GoNameCheck {
     }
 }
 
-pub(crate) fn verify_go_names(
+fn verify_go_names(
     statements: &mut Vec<Statement>,
     parameters: &[GoIdentifier],
 ) -> Result<(), BodyError> {

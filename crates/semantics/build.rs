@@ -2,14 +2,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const COMPILER_CRATES: &[&str] = &[
-    "syntax",
-    "semantics",
-    "diagnostics",
-    "deps",
-    "stdlib",
-    "emit",
-];
+const COMPILER_CRATES: &[&str] = &["syntax", "semantics", "diagnostics", "deps", "stdlib"];
 
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;

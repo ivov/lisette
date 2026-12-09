@@ -180,14 +180,19 @@ pub fn check(code: &str) -> String {
 /// `{ "ok": bool, "go_source": "...", "diagnostics": [...] }`
 #[wasm_bindgen]
 pub fn compile(code: &str) -> String {
-    let (files, diags) = run_pipeline(code, CompilePhase::Emit);
+    let (files, diags) = run_pipeline(
+        code,
+        CompilePhase::Emit {
+            emit_build: lisette_emit::BUILD_HASH,
+        },
+    );
     let has_errors = diags.iter().any(|d| d.severity == "error");
 
     let go_source = if !has_errors && !files.is_empty() {
         Some(
             files
                 .iter()
-                .map(|f| f.to_go())
+                .map(|f| f.to_go_unformatted())
                 .collect::<Vec<_>>()
                 .join("\n\n"),
         )
@@ -268,7 +273,12 @@ fn main() {
 }
 "#;
 
-        let (files, diagnostics) = run_pipeline(source, CompilePhase::Emit);
+        let (files, diagnostics) = run_pipeline(
+            source,
+            CompilePhase::Emit {
+                emit_build: lisette_emit::BUILD_HASH,
+            },
+        );
 
         assert!(files.is_empty());
         assert!(

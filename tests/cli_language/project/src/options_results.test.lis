@@ -1,5 +1,6 @@
-import "go:fmt"
+import "go:context"
 import "go:errors"
+import "go:fmt"
 
 #[test]
 #[allow(float_comparison)]
@@ -735,4 +736,66 @@ fn unreachable_int() -> int {
 
 fn unreachable_string() -> string {
   panic("fallback should not be called")
+}
+
+interface NilChannelSource {
+  fn get() -> Option<Receiver<()>>
+  fn fail() -> Result<int, Receiver<()>>
+}
+
+struct NilChannelHolder { ch: Receiver<()> }
+
+impl NilChannelHolder {
+  fn get(self) -> Option<Receiver<()>> {
+    Some(self.ch)
+  }
+
+  fn fail(self) -> Result<int, Receiver<()>> {
+    Err(self.ch)
+  }
+}
+
+fn relay_channel_option(value: Option<Receiver<()>>) -> Option<Receiver<()>> {
+  value
+}
+
+fn wrap_channel(ch: Receiver<()>) -> Option<Receiver<()>> {
+  Some(ch)
+}
+
+fn relay_channel_result(
+  value: Result<int, Receiver<()>>,
+) -> Result<int, Receiver<()>> {
+  value
+}
+
+fn relay_channel_pair(
+  value: Option<Receiver<()>>,
+) -> (Option<Receiver<()>>, int) {
+  (value, 1)
+}
+
+fn observe_channel_source(source: NilChannelSource) -> (bool, bool) {
+  (source.get().is_some(), source.fail().is_err())
+}
+
+#[test]
+fn nil_channel_payload_keeps_its_variant_through_returns() {
+  let ch = context.Background().Done()
+  let option: Option<Receiver<()>> = Some(ch)
+  let result: Result<int, Receiver<()>> = Err(ch)
+  let (paired, _) = relay_channel_pair(option)
+  let holder = NilChannelHolder { ch }
+  let (got, failed) = observe_channel_source(holder)
+  let none: Option<Receiver<()>> = None
+
+  assert relay_channel_option(option).is_some()
+  assert relay_channel_result(result).is_err()
+  assert paired.is_some()
+  assert Option.and_then(Some(ch), wrap_channel).is_some()
+  assert holder.get().is_some()
+  assert holder.fail().is_err()
+  assert got
+  assert failed
+  assert relay_channel_option(none).is_none()
 }

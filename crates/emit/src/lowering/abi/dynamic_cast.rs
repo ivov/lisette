@@ -1,10 +1,10 @@
 use crate::Planner;
+use crate::finish::function_literals::function_literal;
 use crate::lookup::facts::type_layouts::BoxLayouts;
 use crate::lowering::abi::coercion_plan::CoercionPlan;
 use crate::lowering::abi::go_result_wrapping::NilGuard;
 use crate::lowering::control_flow::propagation::plain_return;
 use crate::lowering::planner::queries::PlannerQueries;
-use crate::output::finish::function_literals::function_literal;
 use crate::target::ir::bodies::LoweredBlock;
 use crate::target::ir::go_expression::{FunctionLiteralLayout, GoParameter};
 use crate::target::ir::values::GoExpression;

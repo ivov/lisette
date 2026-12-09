@@ -24,6 +24,7 @@ pub enum GoHint {
     ZeroSafe,
     ZeroUnsafe,
 }
+
 impl GoHint {
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name {
@@ -116,14 +117,16 @@ pub fn go_return_form<'a>(
     let peeled = return_ty.without_spelling();
     let err_is_nilable = || {
         let err = peeled.err_type();
-        err.is_prelude_error() || types::is_nilable_go_type(&err, &lookup)
+        err.is_prelude_error() || types::nil_can_mean_absent(&err, &lookup)
     };
     match go_return_contract(&peeled, &[], &lookup) {
         GoReturnContract::Error if err_is_nilable() => GoReturnForm::BareError,
         GoReturnContract::Result if err_is_nilable() => GoReturnForm::Result,
         GoReturnContract::Partial if err_is_nilable() => GoReturnForm::Partial,
-        GoReturnContract::Nullable => GoReturnForm::NullableOption,
-        GoReturnContract::CommaOk => GoReturnForm::CommaOkOption,
+        GoReturnContract::Nullable if types::nil_can_mean_absent(&peeled.ok_type(), &lookup) => {
+            GoReturnForm::NullableOption
+        }
+        GoReturnContract::Nullable | GoReturnContract::CommaOk => GoReturnForm::CommaOkOption,
         GoReturnContract::Tuple(arity) => GoReturnForm::Tuple(arity),
         _ if peeled.is_unit() || peeled.is_never() => GoReturnForm::Void,
         _ => GoReturnForm::Value,

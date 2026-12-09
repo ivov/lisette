@@ -49,8 +49,12 @@ impl CompileMode {
     fn phase(self) -> CompilePhase {
         match self {
             Self::Check => CompilePhase::Check,
-            Self::Emit { .. } => CompilePhase::Emit,
-            Self::Test => CompilePhase::Test,
+            Self::Emit { .. } => CompilePhase::Emit {
+                emit_build: emit::BUILD_HASH,
+            },
+            Self::Test => CompilePhase::Test {
+                emit_build: emit::BUILD_HASH,
+            },
         }
     }
 
@@ -332,7 +336,7 @@ mod tests {
     fn compile_project_source(
         source: &str,
         project_kind: ProjectKind,
-        target_phase: CompilePhase,
+        mode: CompileMode,
         entry_package_name: &str,
     ) -> CompileResult {
         let tmp = tempdir().unwrap();
@@ -353,11 +357,7 @@ mod tests {
             TypedefLocator::from_project_with_manifest(root, stdlib::Target::host()).unwrap();
         let source_path = root.join("src").join(filename);
         let config = CompileConfig {
-            mode: match target_phase {
-                CompilePhase::Check => CompileMode::Check,
-                CompilePhase::Emit => CompileMode::Emit { sourcemap: false },
-                CompilePhase::Test => CompileMode::Test,
-            },
+            mode,
             go_module: "test",
             entry_package_name,
             scope: CompileScope::Project(root.to_path_buf()),
@@ -381,7 +381,7 @@ mod tests {
         let result = compile_project_source(
             "fn main() {}\n",
             ProjectKind::Binary,
-            CompilePhase::Emit,
+            CompileMode::Emit { sourcemap: false },
             "widget",
         );
         assert!(result.errors().is_empty(), "{:?}", result.errors());
@@ -408,14 +408,14 @@ mod tests {
                 .collect();
             (codes, result.output.is_empty())
         };
-        let build = codes(CompilePhase::Emit);
+        let build = codes(CompileMode::Emit { sourcemap: false });
         assert!(build.0.contains(&"emit.go_name_collision".to_string()));
-        assert_eq!(codes(CompilePhase::Check), build);
+        assert_eq!(codes(CompileMode::Check), build);
 
         let clean = compile_project_source(
             "fn main() {}\n",
             ProjectKind::Binary,
-            CompilePhase::Check,
+            CompileMode::Check,
             "main",
         );
         assert!(clean.errors().is_empty() && clean.output.is_empty());
@@ -426,7 +426,7 @@ mod tests {
         let binary = compile_project_source(
             "fn main(x: int) {}\n",
             ProjectKind::Binary,
-            CompilePhase::Check,
+            CompileMode::Check,
             "main",
         );
         assert!(
@@ -440,7 +440,7 @@ mod tests {
         let library = compile_project_source(
             "fn main(x: int) {}\n",
             ProjectKind::Library,
-            CompilePhase::Check,
+            CompileMode::Check,
             "main",
         );
         assert!(
@@ -455,7 +455,7 @@ mod tests {
     #[test]
     fn syntax_error_stops_batch_analysis_but_retains_entry_source() {
         let result =
-            compile_project_source("fn main(", ProjectKind::Binary, CompilePhase::Check, "main");
+            compile_project_source("fn main(", ProjectKind::Binary, CompileMode::Check, "main");
 
         assert_eq!(
             (

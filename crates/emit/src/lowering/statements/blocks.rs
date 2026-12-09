@@ -1,4 +1,5 @@
 use crate::Planner;
+use crate::finish::verify::BodyResult;
 use crate::lookup::facts::component_uses::component_demand;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::emit_facts::produces_no_go_value;
@@ -11,7 +12,6 @@ use crate::lowering::statements::asserts::test_log_call;
 use crate::lowering::statements::let_binding::has_components;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
-use crate::output::finish::verify::BodyResult;
 use crate::target::ir::bodies::{
     LoweredBlock, LoweredStatement, Statement, declare, directed_first,
 };

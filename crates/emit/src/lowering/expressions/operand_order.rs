@@ -1,4 +1,5 @@
 use crate::Planner;
+use crate::finish::verify::verify_operand_order;
 use crate::lookup::facts::queries::is_scalar_literal;
 use crate::lookup::facts::queries::reads_value_member;
 use crate::lookup::facts::value_layout::ValueLayout;
@@ -8,7 +9,6 @@ use crate::lowering::calls::call_plan::{CallableOrigin, FunctionLayoutChange};
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::{SequencedValues, ValuePlan};
-use crate::output::finish::verify::verify_operand_order;
 use crate::target::ir::bodies::direct_first;
 use crate::target::ir::bodies::{Definition, LoweredStatement, Statement};
 use crate::target::ir::evaluation::Effects;

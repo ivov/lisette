@@ -398,6 +398,10 @@ impl<'a> EmitFacts<'a> {
         is_nilable_go_type(&self.input.definitions, ty)
     }
 
+    pub(crate) fn nil_can_mean_absent(&self, ty: &Type) -> bool {
+        types::nil_can_mean_absent(ty, self.type_query_lookup())
+    }
+
     pub(crate) fn go_nil_form(&self, ty: &Type) -> types::GoNilForm {
         types::go_nil_form(ty, self.type_query_lookup())
     }

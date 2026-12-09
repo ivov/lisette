@@ -11,7 +11,7 @@ const RANKS: [(&str, usize); 11] = [
     ("target/ir", 2),
     ("lookup/facts", 3),
     ("lookup/state", 4),
-    ("output/finish", 5),
+    ("finish", 5),
     ("output/render", 5),
     ("lowering/value_plans", 6),
     ("lowering/planner", 7),
@@ -28,7 +28,7 @@ fn rank(module: &str) -> Option<usize> {
 
 fn module_of(segments: &[String]) -> Option<String> {
     match segments {
-        [first, ..] if first == "lowering" => Some(first.clone()),
+        [first, ..] if ["lowering", "finish"].contains(&first.as_str()) => Some(first.clone()),
         [first, second, ..] if ["target", "lookup", "output"].contains(&first.as_str()) => {
             Some(format!("{first}/{second}"))
         }

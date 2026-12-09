@@ -1,4 +1,9 @@
 use crate::Planner;
+use crate::finish::cleanup::{clean_up, declare_zero_values, drop_unreachable_statements};
+use crate::finish::function_literals::function_literal;
+use crate::finish::hygiene::{apply_go_hygiene, blank_unused_parameters, drop_unused_locals};
+use crate::finish::locals::identify_body_locals;
+use crate::finish::verify::{BodyResult, hiding_locals};
 use crate::lookup::facts::queries::go_name_for_binding;
 use crate::lookup::facts::reusable_bindings::ReusableBindings;
 use crate::lookup::facts::value_layout::{FunctionLayout, ValueLayout};
@@ -14,14 +19,6 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::asserts::test_context_call;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
-use crate::output::finish::cleanup::{clean_up, declare_zero_values, drop_unreachable_statements};
-use crate::output::finish::function_literals::function_literal;
-use crate::output::finish::hygiene::{
-    apply_go_hygiene, blank_unused_parameters, drop_unused_locals,
-};
-use crate::output::finish::locals::identify_body_locals;
-use crate::output::finish::verify::{BodyResult, verify_final_function_body, verify_go_names};
-use crate::output::finish::verify::{hiding_locals, verify_local_scopes};
 use crate::target::ir::bodies::AsyncKind;
 use crate::target::ir::bodies::async_statement;
 use crate::target::ir::bodies::{
@@ -66,10 +63,7 @@ pub(in crate::lowering) struct LambdaReturnInfo {
 
 impl LambdaReturnInfo {
     fn body_result(&self) -> BodyResult {
-        match self.signature {
-            Some(_) => BodyResult::Value,
-            None => BodyResult::Void,
-        }
+        BodyResult::of(&self.signature)
     }
 
     pub(in crate::lowering) fn signature(&self) -> Option<GoType> {
@@ -116,13 +110,6 @@ impl Planner<'_> {
             self.queries()
                 .settle_generated_names(&mut body.statements, parameters);
         }
-        if cfg!(debug_assertions) {
-            verify_final_function_body(&mut body, result).unwrap_or_else(|error| panic!("{error}"));
-            verify_go_names(&mut body.statements, parameters)
-                .unwrap_or_else(|error| panic!("{error}"));
-        }
-        verify_local_scopes(&mut body.statements, parameters)
-            .unwrap_or_else(|error| panic!("{error}"));
         self.collect_imports(&body.statements);
         body
     }

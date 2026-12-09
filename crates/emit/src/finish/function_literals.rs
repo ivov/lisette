@@ -1,5 +1,5 @@
-use crate::output::finish::cleanup::drop_unreachable_statements;
-use crate::output::finish::verify::{BodyResult, verify_final_function_body};
+use crate::finish::cleanup::drop_unreachable_statements;
+use crate::finish::verify::{BodyResult, verify_final_function_body};
 use crate::target::ir::bodies::{LoweredBlock, LoweredStatement};
 use crate::target::ir::go_expression::{FunctionLiteralLayout, GoParameter};
 use crate::target::ir::values::GoExpression;
@@ -31,12 +31,7 @@ pub(crate) fn function_literal(
         body.ensure_go_termination();
     }
     if cfg!(debug_assertions) {
-        let body_result = if result.is_some() {
-            BodyResult::Value
-        } else {
-            BodyResult::Void
-        };
-        verify_final_function_body(&mut body, body_result)
+        verify_final_function_body(&mut body, BodyResult::of(&result))
             .unwrap_or_else(|error| panic!("{error}"));
     }
     GoExpression::unchecked_function_literal(parameters, result, body, layout)

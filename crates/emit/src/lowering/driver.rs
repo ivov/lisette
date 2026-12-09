@@ -1,4 +1,5 @@
 use crate::OutputFile;
+use crate::finish::verify::verify_function_declaration;
 use crate::lookup::facts::context::LineIndex;
 use crate::lookup::facts::context::{GlobalEmitData, SharedEmitContext};
 use crate::lookup::facts::definition_key::DeclaredName;
@@ -160,7 +161,8 @@ impl<'a> Planner<'a> {
             declarations.extend(self.with_declaration_scope(|this| this.emit_top_item(expression)));
         }
         declarations.extend(self.namespace.take_adapters());
-        for declaration in &declarations {
+        for declaration in &mut declarations {
+            verify_function_declaration(declaration).unwrap_or_else(|error| panic!("{error}"));
             self.collect_declaration_imports(declaration);
         }
         let mut source = OutputCollector::new();

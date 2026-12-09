@@ -192,7 +192,7 @@ fn compile_script(source: &str) -> Compiled {
             result
                 .output
                 .iter()
-                .map(|file| (file.name.clone(), file.to_go()))
+                .map(|file| (file.name.clone(), file.to_go_unformatted()))
                 .collect(),
         ),
         Err(_) => {

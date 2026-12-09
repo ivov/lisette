@@ -32,8 +32,13 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-func channel(n int) <-chan time.Time {
-	return time.Tick(time.Duration(n))
+func channel(n int) (<-chan time.Time, bool) {
+	raw := time.Tick(time.Duration(n))
+	option := lisette.OptionFromNilable[<-chan time.Time](raw, raw == nil)
+	if option.Tag == lisette.OptionSome {
+		return option.SomeVal, true
+	}
+	return nil, false
 }
 
 func label(n int) (string, bool) {
@@ -42,8 +47,11 @@ func label(n int) (string, bool) {
 
 func main() {
 	if lisette.OptionAndThen(lisette.MakeOptionSome(0), func(arg0 int) lisette.Option[<-chan time.Time] {
-		raw := channel(arg0)
-		return lisette.OptionFromNilable[<-chan time.Time](raw, raw == nil)
+		ret, ret2 := channel(arg0)
+		if ret2 {
+			return lisette.MakeOptionSome[<-chan time.Time](ret)
+		}
+		return lisette.MakeOptionNone[<-chan time.Time]()
 	}).IsSome() {
 		panic("nil channel")
 	}
