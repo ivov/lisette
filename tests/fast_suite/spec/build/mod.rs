@@ -2,6 +2,7 @@ use crate::_harness::go::formatted_go;
 mod deps_layers;
 mod diagnostics_layers;
 mod emit_layers;
+mod format_layers;
 mod package_namespace;
 mod semantics_layers;
 mod syntax_layers;

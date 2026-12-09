@@ -1,0 +1,20 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test(e: E) -> int {
+    match e {
+      A(
+        // c
+      ) => 1,
+      _ => 2,
+    }
+  }
+---
+fn test(e: E) -> int {
+  match e {
+    A(
+      // c
+    ) => 1,
+    _ => 2,
+  }
+}

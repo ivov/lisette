@@ -1,0 +1,11 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test() {
+    let x = some_long_value_name |> transform_with_a_long_function_name(argument_one)
+  }
+---
+fn test() {
+  let x = some_long_value_name
+    |> transform_with_a_long_function_name(argument_one)
+}

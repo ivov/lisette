@@ -1,0 +1,14 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test<T>(
+    // c
+  ) -> int {
+    1
+  }
+---
+fn test<T>(
+  // c
+) -> int {
+  1
+}

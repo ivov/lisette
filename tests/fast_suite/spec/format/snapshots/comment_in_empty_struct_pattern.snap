@@ -1,0 +1,18 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test(p: P) -> int {
+    match p {
+      P {
+        // c
+      } => 1,
+    }
+  }
+---
+fn test(p: P) -> int {
+  match p {
+    P {
+      // c
+    } => 1,
+  }
+}

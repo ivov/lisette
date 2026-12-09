@@ -2308,3 +2308,244 @@ fn writable_qualifier_types() {
 fn writable_qualifier_nested_type_argument() {
     assert_format_snapshot!("fn rows(data: mut Slice<mut Slice<int>>) -> int { 0 }");
 }
+
+#[test]
+fn pipeline_breaks_before_step_that_does_not_fit() {
+    assert_format_snapshot!(
+        "fn test() {\n  let x = some_long_value_name |> transform_with_a_long_function_name(argument_one)\n}"
+    );
+}
+
+#[test]
+fn comment_same_line_as_match_brace_leads_first_arm() {
+    assert_format_snapshot!("fn test() {\n  match p { // c\n    a => 1,\n  }\n}");
+}
+
+#[test]
+fn comment_in_empty_match() {
+    assert_format_snapshot!("fn test() {\n  match p {\n    // only\n  }\n}");
+}
+
+#[test]
+fn comment_in_empty_select() {
+    assert_format_snapshot!("fn test() {\n  select {\n    // only\n  }\n}");
+}
+
+#[test]
+fn comment_in_empty_enum() {
+    assert_format_snapshot!("enum E {\n  // only\n}");
+}
+
+#[test]
+fn comment_in_empty_interface() {
+    assert_format_snapshot!("interface I {\n  // only\n}");
+}
+
+#[test]
+fn comment_in_empty_impl() {
+    assert_format_snapshot!("struct S {}\n\nimpl S {\n  // only\n}");
+}
+
+#[test]
+fn comment_same_line_after_last_let_tuple_pattern_element() {
+    assert_format_snapshot!("fn test() {\n  let (a, b // c\n  ) = t\n}");
+}
+
+#[test]
+fn comment_same_line_after_last_enum_variant_pattern_field() {
+    assert_format_snapshot!(
+        "fn test() {\n  match p {\n    Some(a // c\n    ) => 1,\n    _ => 2,\n  }\n}"
+    );
+}
+
+#[test]
+fn comment_same_line_after_last_struct_pattern_field() {
+    assert_format_snapshot!("fn test() {\n  match p {\n    Point { x, y // c\n    } => 1,\n  }\n}");
+}
+
+#[test]
+fn comment_same_line_after_last_slice_pattern_element() {
+    assert_format_snapshot!(
+        "fn test() {\n  match items {\n    [a, b // c\n    ] => 1,\n    _ => 2,\n  }\n}"
+    );
+}
+
+#[test]
+fn comment_same_line_after_slice_pattern_rest_binding() {
+    assert_format_snapshot!(
+        "fn test() {\n  match items {\n    [a, .. as rest // c\n    ] => 1,\n    _ => 2,\n  }\n}"
+    );
+}
+
+#[test]
+fn comment_same_line_after_struct_pattern_rest() {
+    assert_format_snapshot!(
+        "fn test() {\n  match p {\n    Point { x, .. // c\n    } => 1,\n  }\n}"
+    );
+}
+
+#[test]
+fn comment_same_line_after_last_nested_tuple_pattern_element() {
+    assert_format_snapshot!(
+        "fn test() {\n  match p {\n    (a, (b, c // inner\n    )) => 1,\n  }\n}"
+    );
+}
+
+#[test]
+fn comments_own_line_before_tuple_pattern_close() {
+    assert_format_snapshot!(
+        "fn test() {\n  match p {\n    (a, // mid\n    b\n    // own line\n\n    // second\n    ) => 1,\n  }\n}"
+    );
+}
+
+#[test]
+fn comment_in_empty_slice_pattern() {
+    assert_format_snapshot!(
+        "fn test() {\n  match items {\n    [\n      // only\n    ] => 1,\n    _ => 2,\n  }\n}"
+    );
+}
+
+#[test]
+fn method_chain_comment_before_member_with_later_comment() {
+    assert_format_snapshot!("fn test() {\n  foo\n    // c\n    .bar() // after\n}");
+}
+
+#[test]
+fn comment_same_line_on_last_top_level_item() {
+    assert_format_snapshot!("fn a() {} // a\n\nfn main() {} // c");
+}
+
+#[test]
+fn comment_same_line_and_below_last_top_level_item() {
+    assert_format_snapshot!("fn main() {} // c\n\n// d");
+}
+
+#[test]
+fn match_with_no_arms() {
+    assert_format_snapshot!("fn test(p: int) {\n  match p {}\n}");
+}
+
+#[test]
+fn select_with_no_arms() {
+    assert_format_snapshot!("fn test() {\n  select {}\n}");
+}
+
+#[test]
+fn comment_in_empty_enum_variant_pattern() {
+    assert_format_snapshot!(
+        "fn test(e: E) -> int {\n  match e {\n    A(\n      // c\n    ) => 1,\n    _ => 2,\n  }\n}"
+    );
+}
+
+#[test]
+fn comment_in_empty_struct_pattern() {
+    assert_format_snapshot!(
+        "fn test(p: P) -> int {\n  match p {\n    P {\n      // c\n    } => 1,\n  }\n}"
+    );
+}
+
+#[test]
+fn comment_in_unit_pattern() {
+    assert_format_snapshot!(
+        "fn test(u: ()) -> int {\n  match u {\n    (\n      // c\n    ) => 1,\n  }\n}"
+    );
+}
+
+#[test]
+fn comment_same_line_after_last_call_argument() {
+    assert_format_snapshot!("fn test() {\n  foo(\n    a,\n    b, // c\n  )\n}");
+}
+
+#[test]
+fn comment_same_line_after_last_method_call_argument() {
+    assert_format_snapshot!(
+        "fn test() {\n  x.foo(\n    a,\n    b, // c\n  ).bar(\n    a, // d\n  )\n}"
+    );
+}
+
+#[test]
+fn comment_same_line_after_call_spread_argument() {
+    assert_format_snapshot!("fn test() {\n  foo(\n    xs..., // c\n  )\n}");
+}
+
+#[test]
+fn comment_own_line_before_call_close() {
+    assert_format_snapshot!("fn test() {\n  foo(\n    a,\n    // c\n  )\n}");
+}
+
+#[test]
+fn comment_in_empty_call() {
+    assert_format_snapshot!("fn test() {\n  foo(\n    // c\n  )\n}");
+}
+
+#[test]
+fn comment_same_line_after_last_slice_element() {
+    assert_format_snapshot!("fn test() {\n  let s = [\n    1,\n    2, // c\n  ]\n}");
+}
+
+#[test]
+fn comment_in_empty_slice() {
+    assert_format_snapshot!("fn test() {\n  let s = [\n    // c\n  ]\n}");
+}
+
+#[test]
+fn comment_same_line_after_last_tuple_element() {
+    assert_format_snapshot!("fn test() {\n  let t = (\n    1,\n    2, // c\n  )\n}");
+}
+
+#[test]
+fn comment_in_unit_expression() {
+    assert_format_snapshot!("fn test() {\n  let t = (\n    // c\n  )\n}");
+}
+
+#[test]
+fn comment_same_line_after_last_struct_literal_field() {
+    assert_format_snapshot!("fn test() {\n  let p = P {\n    a: 1,\n    b: 2, // c\n  }\n}");
+}
+
+#[test]
+fn comment_same_line_after_last_function_parameter() {
+    assert_format_snapshot!("fn test(\n  a: int,\n  b: fn(int) -> int, // c\n) {}");
+}
+
+#[test]
+fn comment_in_empty_function_parameters() {
+    assert_format_snapshot!("fn test<T>(\n  // c\n) -> int {\n  1\n}");
+}
+
+#[test]
+fn comment_same_line_after_last_lambda_parameter() {
+    assert_format_snapshot!("fn test() {\n  let h = |\n    x: int, // c\n  | x\n}");
+}
+
+#[test]
+fn comment_same_line_after_last_interface_method_parameter() {
+    assert_format_snapshot!(
+        "interface I {\n  fn a(\n    x: int, // c\n  ) -> int\n  fn b(\n    // c\n  )\n}"
+    );
+}
+
+#[test]
+fn comment_same_line_after_last_lambda_call_argument() {
+    assert_format_snapshot!("fn test() {\n  foo(a, |x| {\n    x\n  }, // c\n  )\n}");
+}
+
+#[test]
+fn comment_own_line_after_last_lambda_call_argument() {
+    assert_format_snapshot!("fn test() {\n  foo(a, |x| {\n    x\n  },\n  // c\n  )\n}");
+}
+
+#[test]
+fn comment_before_only_call_spread_argument() {
+    assert_format_snapshot!("fn test() {\n  foo(\n    // c\n    xs...\n  )\n}");
+}
+
+#[test]
+fn comment_in_empty_lambda_parameters() {
+    assert_format_snapshot!("fn test() {\n  let g = | // c\n  | 1\n}");
+}
+
+#[test]
+fn comment_in_empty_parameters_after_generic_bound_with_parentheses() {
+    assert_format_snapshot!("fn test<F: fn() -> int>(\n  // c\n) {}");
+}

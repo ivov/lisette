@@ -3,12 +3,15 @@ mod pattern;
 mod sequence;
 mod top_level_item;
 
-use crate::comments::{Comments, SplitComments};
-use crate::lindig::{Document, concat};
+use crate::comments::Comments;
+use crate::document::{Document, concat};
+use crate::import_order::import_sort_key;
 use syntax::ast::{Attribute, Expression, ImportAlias, Visibility};
 use syntax::package_id::is_go_import;
 
-pub struct Formatter<'a> {
+const INDENT_WIDTH: isize = 2;
+
+pub(crate) struct Formatter<'a> {
     comments: Comments<'a>,
 }
 
@@ -29,7 +32,7 @@ impl Import<'_> {
     }
 
     fn sort_path(&self) -> &str {
-        crate::import_sort_key(self.name, self.alias)
+        import_sort_key(self.name, self.alias)
     }
 }
 
@@ -66,72 +69,84 @@ impl<'a> Formatter<'a> {
             }
         }
 
-        let mut docs = Vec::new();
+        let mut documents = Vec::new();
 
         if let Some(shebang) = self.comments.take_shebang() {
-            docs.push(shebang);
+            documents.push(shebang);
         }
 
         if let Some(file_comment) = self.comments.take_file_comments() {
-            if !docs.is_empty() {
-                docs.push(Document::Newline);
-                docs.push(Document::Newline);
+            if !documents.is_empty() {
+                documents.push(Document::Newline);
+                documents.push(Document::Newline);
             }
-            docs.push(file_comment.force_break());
+            documents.push(file_comment.force_break());
         }
 
         if !imports.is_empty() {
-            if !docs.is_empty() {
-                docs.push(Document::Newline);
-                docs.push(Document::Newline);
+            if !documents.is_empty() {
+                documents.push(Document::Newline);
+                documents.push(Document::Newline);
             }
-            docs.push(self.sort_imports(imports));
+            documents.push(self.sort_imports(imports));
         }
 
-        let mut prev_end: Option<u32> = None;
-        for (i, item) in rest.iter().enumerate() {
+        let mut previous_end: Option<u32> = None;
+        for item in &rest {
             let start = Self::item_leading_edge(item);
 
-            let split = match prev_end {
-                Some(anchor) => self.comments.take_split_by_newline_after(anchor, start),
-                None => SplitComments::leading(self.comments.take_comments_before(start)),
-            };
+            let split = self
+                .comments
+                .take_split_by_newline_after(previous_end, start);
 
-            if let Some(t) = split.trailing {
-                docs.push(Document::str(" "));
-                docs.push(t);
+            if let Some(trailing) = split.trailing {
+                documents.push(Document::str(" "));
+                documents.push(trailing);
             }
 
-            if let Some(comment_doc) = split.leading {
-                if !docs.is_empty() {
-                    docs.push(Document::Newline);
-                    docs.push(Document::Newline);
-                }
-                docs.push(comment_doc.force_break());
-                docs.push(Document::Newline);
-            } else if !docs.is_empty() || i > 0 {
-                docs.push(Document::Newline);
-                docs.push(Document::Newline);
+            if !documents.is_empty() {
+                documents.push(Document::Newline);
+                documents.push(Document::Newline);
+            }
+            if let Some(comment_document) = split.leading {
+                documents.push(comment_document.force_break());
+                documents.push(Document::Newline);
             }
 
-            docs.push(self.definition(item));
+            documents.push(self.definition(item));
             let span = item.get_span();
-            prev_end = Some(span.byte_offset + span.byte_length);
+            previous_end = Some(span.byte_offset + span.byte_length);
         }
 
-        if let Some(comment_doc) = self.comments.take_trailing_comments() {
-            if !docs.is_empty() {
-                docs.push(Document::Newline);
-                docs.push(Document::Newline);
-            }
-            docs.push(comment_doc);
+        self.push_file_end_comments(&mut documents, previous_end);
+
+        if !documents.is_empty() {
+            documents.push(Document::Newline);
         }
 
-        if !docs.is_empty() {
-            docs.push(Document::Newline);
-        }
+        concat(documents)
+    }
 
-        concat(docs)
+    fn push_file_end_comments(
+        &mut self,
+        documents: &mut Vec<Document<'a>>,
+        last_item_end: Option<u32>,
+    ) {
+        let split = self
+            .comments
+            .take_split_by_newline_after(last_item_end, u32::MAX);
+        if let Some(trailing) = split.trailing {
+            documents.push(Document::str(" "));
+            documents.push(trailing);
+        }
+        let Some(comment_document) = split.leading else {
+            return;
+        };
+        if !documents.is_empty() {
+            documents.push(Document::Newline);
+            documents.push(Document::Newline);
+        }
+        documents.push(comment_document);
     }
 
     fn sort_imports(&mut self, mut imports: Vec<Import<'a>>) -> Document<'a> {
@@ -149,34 +164,34 @@ impl<'a> Formatter<'a> {
             ))
         });
 
-        let mut import_docs = Vec::new();
+        let mut import_documents = Vec::new();
         let mut previous_is_go = None;
         for import in imports {
             if previous_is_go.is_some_and(|is_go| is_go != import.is_go()) {
-                import_docs.push(Document::Newline);
+                import_documents.push(Document::Newline);
             }
             if previous_is_go.is_some() {
-                import_docs.push(Document::Newline);
+                import_documents.push(Document::Newline);
             }
             previous_is_go = Some(import.is_go());
             if let Some(leading) = import.leading {
-                import_docs.push(leading.force_break());
-                import_docs.push(Document::Newline);
+                import_documents.push(leading.force_break());
+                import_documents.push(Document::Newline);
             }
-            import_docs.push(Self::import_line(import.name, import.alias));
+            import_documents.push(Self::import_line(import.name, import.alias));
             if let Some(trailing) = import.trailing {
-                import_docs.push(Document::str(" "));
-                import_docs.push(trailing);
+                import_documents.push(Document::str(" "));
+                import_documents.push(trailing);
             }
         }
-        let imports_doc = concat(import_docs);
+        let imports_document = concat(import_documents);
 
         match header {
             Some(header) => header
                 .force_break()
                 .append(concat([Document::Newline, Document::Newline]))
-                .append(imports_doc),
-            None => imports_doc,
+                .append(imports_document),
+            None => imports_document,
         }
     }
 
@@ -209,14 +224,14 @@ impl<'a> Formatter<'a> {
     }
 
     fn import_line(name: &str, alias: Option<&ImportAlias>) -> Document<'a> {
-        let alias_doc = match alias {
+        let alias_document = match alias {
             Some(ImportAlias::Named(alias, _)) => Document::string(alias.to_string()).append(" "),
             Some(ImportAlias::Blank(_)) => Document::str("_ "),
             None => Document::str(""),
         };
 
         Document::str("import ")
-            .append(alias_doc)
+            .append(alias_document)
             .append("\"")
             .append(Document::string(name.to_string()))
             .append("\"")
@@ -224,24 +239,53 @@ impl<'a> Formatter<'a> {
 
     fn definition(&mut self, expression: &'a Expression) -> Document<'a> {
         let start = expression.get_span().byte_offset;
-        let doc_comments_doc = self.comments.take_doc_comments_before(start);
+        let doc_comments_document = self.comments.take_doc_comments_before(start);
 
-        let attrs = self.attributes(Self::definition_attributes(expression));
-        let between_attrs_and_keyword = self.comments.take_comments_before(start);
+        let attributes = self.attributes(Self::definition_attributes(expression));
+        let between_attributes_and_keyword = self.comments.take_comments_before(start);
 
-        let (vis, inner) = match expression {
+        let (visibility, inner) = self.definition_body(expression);
+
+        let visibility_inner = match Self::visibility(visibility) {
+            Some(pub_document) => pub_document.append(inner),
+            None => inner,
+        };
+
+        let definition_document = match between_attributes_and_keyword {
+            Some(comment) => attributes
+                .append(comment.force_break())
+                .append(Document::Newline)
+                .append(visibility_inner),
+            None => attributes.append(visibility_inner),
+        };
+
+        match doc_comments_document {
+            Some(document) => document
+                .append(Document::Newline)
+                .append(definition_document),
+            None => definition_document,
+        }
+    }
+
+    fn definition_body(&mut self, expression: &'a Expression) -> (Visibility, Document<'a>) {
+        match expression {
             Expression::Function {
                 name,
+                name_span,
                 generics,
                 params,
                 return_annotation,
                 body,
                 visibility,
                 ..
-            } => (
-                *visibility,
-                self.function(name, generics, params, return_annotation, body),
-            ),
+            } => {
+                let params_document =
+                    self.wrap_params(params, Self::signature_open_after(name_span, generics));
+                (
+                    *visibility,
+                    self.function(name, generics, params_document, return_annotation, body),
+                )
+            }
 
             Expression::Struct {
                 name,
@@ -328,28 +372,11 @@ impl<'a> Formatter<'a> {
             }
 
             _ => (Visibility::Private, self.expression(expression)),
-        };
-
-        let vis_inner = match Self::visibility(vis) {
-            Some(pub_doc) => pub_doc.append(inner),
-            None => inner,
-        };
-        let definition_doc = match between_attrs_and_keyword {
-            Some(c) => attrs
-                .append(c.force_break())
-                .append(Document::Newline)
-                .append(vis_inner),
-            None => attrs.append(vis_inner),
-        };
-
-        match doc_comments_doc {
-            Some(doc) => doc.append(Document::Newline).append(definition_doc),
-            None => definition_doc,
         }
     }
 
-    fn visibility(vis: Visibility) -> Option<Document<'a>> {
-        match vis {
+    fn visibility(visibility: Visibility) -> Option<Document<'a>> {
+        match visibility {
             Visibility::Public => Some(Document::str("pub ")),
             Visibility::Private | Visibility::Local => None,
         }

@@ -1,0 +1,20 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test() {
+    match items {
+      [
+        // only
+      ] => 1,
+      _ => 2,
+    }
+  }
+---
+fn test() {
+  match items {
+    [
+      // only
+    ] => 1,
+    _ => 2,
+  }
+}

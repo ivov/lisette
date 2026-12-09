@@ -1,0 +1,19 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test() {
+    match p {
+      Some(a // c
+      ) => 1,
+      _ => 2,
+    }
+  }
+---
+fn test() {
+  match p {
+    Some(
+      a, // c
+    ) => 1,
+    _ => 2,
+  }
+}

@@ -1,0 +1,22 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test() {
+    x.foo(
+      a,
+      b, // c
+    ).bar(
+      a, // d
+    )
+  }
+---
+fn test() {
+  x
+    .foo(
+      a,
+      b, // c
+    )
+    .bar(
+      a, // d
+    )
+}

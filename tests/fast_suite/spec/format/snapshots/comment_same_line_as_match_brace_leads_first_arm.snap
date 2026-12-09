@@ -1,0 +1,15 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: |-
+  fn test() {
+    match p { // c
+      a => 1,
+    }
+  }
+---
+fn test() {
+  match p {
+    // c
+    a => 1,
+  }
+}
