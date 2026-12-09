@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796844799618,
+  "lastUpdate": 1796846575916,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -65712,6 +65712,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "format",
             "value": 2965,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2061,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "77a2a66c028d7e248e2de85cfbb4744c57744193",
+          "message": "refactor: tidy up format crate (#1820)",
+          "timestamp": "2026-12-09T21:02:29+01:00",
+          "tree_id": "183123abbb55f218613c1c1530410613ac4dfc7d",
+          "url": "https://github.com/ivov/lisette/commit/77a2a66c028d7e248e2de85cfbb4744c57744193"
+        },
+        "date": 1796846573326,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 177661,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57668,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49459,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20131,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15035,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10333,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7064,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3095,
             "unit": "lines"
           },
           {
