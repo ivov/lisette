@@ -1,3 +1,4 @@
+use crate::_harness::go::formatted_go;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -53,7 +54,7 @@ fn package_block_go_names(files: &[emit::OutputFile]) -> BTreeMap<String, Vec<St
             }
         }
         let mut in_group = false;
-        for line in file.to_go().lines() {
+        for line in formatted_go(file).lines() {
             if in_group {
                 if line == ")" {
                     in_group = false;

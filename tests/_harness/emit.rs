@@ -1,3 +1,4 @@
+use crate::_harness::go::formatted_go;
 use diagnostics::LisetteDiagnostic;
 use emit::{EmitOptions, OutputFile, Planner};
 use syntax::program::{EmitInput, File};
@@ -171,6 +172,6 @@ impl EmitResult {
         if self.files.is_empty() {
             panic!("No files emitted");
         }
-        self.files[0].to_go()
+        formatted_go(&self.files[0])
     }
 }

@@ -1,6 +1,3 @@
-use std::io::{self, Write};
-use std::process::{Command, Stdio};
-
 use crate::lookup::state::imports::OutputImport;
 use crate::target::names::go_name;
 
@@ -14,16 +11,7 @@ pub struct OutputFile {
 }
 
 impl OutputFile {
-    pub fn to_go(&self) -> String {
-        let unformatted = self.render_unformatted();
-        gofmt(&unformatted).unwrap_or(unformatted)
-    }
-
     pub fn to_go_unformatted(&self) -> String {
-        self.render_unformatted()
-    }
-
-    fn render_unformatted(&self) -> String {
         let mut output = OutputCollector::new();
 
         let header = doc_text(&self.file_comment);
@@ -60,29 +48,6 @@ impl OutputFile {
         output.collect(&self.source);
         output.render()
     }
-}
-
-fn gofmt(code: &str) -> Result<String, io::Error> {
-    let mut child = Command::new("gofmt")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-
-    let Some(mut stdin) = child.stdin.take() else {
-        return Err(io::Error::other("Failed to open stdin"));
-    };
-
-    stdin.write_all(code.as_bytes())?;
-    drop(stdin);
-
-    let output = child.wait_with_output()?;
-
-    if !output.status.success() {
-        return Err(io::Error::other("gofmt failed"));
-    }
-
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 #[derive(Default)]

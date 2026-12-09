@@ -385,13 +385,13 @@ struct PackageBatch {
 struct ArtifactStamps<'a> {
     go_method_hashes: FxHashMap<String, GoMethodHashes>,
     go_module: &'a str,
-    emits: bool,
+    emit_build: Option<u64>,
 }
 
 impl ArtifactStamps<'_> {
     fn finalize(&self, package: &mut CompiledPackage) {
         let GoMethodHashes { emit, check } = self.go_method_hashes[&package.package_id];
-        package.artifact_hash = hash_of((&package.key, self.go_module, emit));
+        package.artifact_hash = hash_of((&package.key, self.go_module, emit, self.emit_build));
         package.go_method_check_hash = check;
     }
 
@@ -399,7 +399,7 @@ impl ArtifactStamps<'_> {
         let check_is_current =
             artifact.go_method_check_hash == artifact.pending.package.go_method_check_hash;
         check_is_current
-            && (!self.emits
+            && (self.emit_build.is_none()
                 || (artifact.outputs_exist
                     && artifact.stamp == Some(artifact.pending.package.artifact_hash)))
     }
@@ -467,7 +467,7 @@ impl PackageBatch {
         let stamps = ArtifactStamps {
             go_method_hashes: go_method_hashes(store, dependencies, &keyed_packages),
             go_module,
-            emits: compile_phase.emits(),
+            emit_build: compile_phase.emit_build(),
         };
         for package in &mut self.compiled_packages {
             stamps.finalize(package);

@@ -5,6 +5,7 @@ use super::{
 };
 use crate::lookup::facts::queries::contains_call;
 use crate::lowering::patterns::tree_planner::guard_renders_inline;
+use crate::lowering::planner::Speculation;
 use std::iter;
 
 use crate::lookup::state::bindings::InlineExpression;
@@ -65,12 +66,14 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
         tree: &Decision,
         place: &PlacePlan,
     ) -> bool {
-        let checkpoint = self.planner.planning_snapshot();
-        let mut collected: Vec<FlatCase> = Vec::new();
-        if !self.collect_flat_cases(tree, &mut Vec::new(), &mut collected, CasePosition::Tail) {
-            self.planner.restore_planning(checkpoint);
+        let flat_cases = self.speculate(|this| {
+            let mut collected: Vec<FlatCase> = Vec::new();
+            this.collect_flat_cases(tree, &mut Vec::new(), &mut collected, CasePosition::Tail)
+                .then_some(collected)
+        });
+        let Some(collected) = flat_cases else {
             return false;
-        }
+        };
         let mut labeled = Vec::new();
         let mut default_case = None;
         for case in collected {

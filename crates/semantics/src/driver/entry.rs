@@ -109,7 +109,7 @@ pub(super) fn compute_roots(
                     .production_packages()
                     .map(|package_id| package_id.as_str().into())
                     .collect(),
-                CompilePhase::Emit | CompilePhase::Test => Vec::new(),
+                CompilePhase::Emit { .. } | CompilePhase::Test { .. } => Vec::new(),
             };
 
             if include_test_roots {

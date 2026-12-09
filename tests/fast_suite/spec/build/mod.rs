@@ -1,3 +1,4 @@
+use crate::_harness::go::formatted_go;
 mod diagnostics_layers;
 mod emit_layers;
 mod package_namespace;
@@ -8515,7 +8516,7 @@ fn main() {
     );
 
     let files = compile_project_files(fs, "github.com/user/myproject", false);
-    let go: String = files.iter().map(|f| f.to_go()).collect();
+    let go: String = files.iter().map(formatted_go).collect();
     assert!(
         go.contains("BoxMap("),
         "UFCS method must lower to a free-function call (BoxMap) even on the \
@@ -9241,7 +9242,13 @@ fn test_file_rejected_as_emit_entry() {
     let mut fs = MockFileSystem::new();
     fs.add_file(ENTRY_PACKAGE_ID, "demo.test.lis", "fn main() {}");
 
-    let result = compile_script_entry(fs, "demo.test.lis", CompilePhase::Emit);
+    let result = compile_script_entry(
+        fs,
+        "demo.test.lis",
+        CompilePhase::Emit {
+            emit_build: emit::BUILD_HASH,
+        },
+    );
 
     assert!(
         result.errors().iter().any(|d| d
@@ -9401,7 +9408,7 @@ fn test_with_context_emits_testkit_wrapper() {
         .iter()
         .find(|f| f.name.ends_with("core_test.go"))
         .expect("expected a core_test.go output");
-    let go = test_file.to_go();
+    let go = formatted_go(test_file);
 
     assert!(
         go.contains("testkit.New(t)"),
@@ -9432,7 +9439,7 @@ fn test_emit_produces_go_test_function() {
             )
         });
 
-    let go = test_file.to_go();
+    let go = formatted_go(test_file);
     assert!(
         go.contains("func TestAddition(t *testing.T)"),
         "expected a Go test function, got:\n{go}"
@@ -9459,11 +9466,12 @@ fn test_wrapper_handle_does_not_shadow_function_named_t() {
     fs.add_file("math", "core.test.lis", "#[test]\nfn t() {}");
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     assert!(
         !go.contains("(t *testing.T)"),
@@ -9495,11 +9503,12 @@ fn synthesized_test_handle_does_not_shadow_user_function() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     assert!(
         go.contains("func checks(ctx2 testkit.TestContext)"),
@@ -9531,11 +9540,12 @@ fn synthesized_test_handle_leaves_its_name_to_a_body_local() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     assert!(
         go.contains("func checks(ctx2 testkit.TestContext)") && go.contains("ctx := Add(1, 2)"),
@@ -9568,11 +9578,12 @@ fn renamed_test_handle_param_is_the_assert_target() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     assert!(
         go.contains("func checks(handle2 testkit.TestContext)")
@@ -9609,11 +9620,12 @@ fn assert_and_log_take_their_own_line_directive() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", true, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     for expected in [
         "//line core.test.lis:4:3\n\tif n != 3 {\n//line core.test.lis:4:3\n\t\tt.FailAssert(",
@@ -9648,11 +9660,12 @@ fn assert_lowers_to_decomposed_failure_call() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     assert!(
         go.contains("testkit.TestContext") && go.contains("testkit.New(t)"),
@@ -9691,11 +9704,13 @@ fn debug_newtype_over_func_leaves_prelude_unimported() {
         "#[test]\nfn covers() {\n  let n = 1\n  assert n == 1\n}",
     );
 
-    let go = compile_project_files_with_tests(fs, "github.com/user/p", false, true)
-        .iter()
-        .find(|f| f.name.ends_with("main.go"))
-        .expect("expected a main.go output")
-        .to_go();
+    let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("main.go"))
+            .expect("expected a main.go output"),
+    );
 
     assert!(
         !go.contains("lisette"),
@@ -9717,11 +9732,13 @@ fn compile_test_source(source: &str) -> String {
     );
     fs.add_file("math", "core.test.lis", source);
 
-    compile_project_files_with_tests(fs, "github.com/user/p", false, true)
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go()
+    let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
+    formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    )
 }
 
 #[test]
@@ -9851,7 +9868,7 @@ fn test_log_in_value_position_keeps_span_arguments() {
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
     let go = outputs
         .iter()
-        .map(|f| f.to_go())
+        .map(formatted_go)
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -9876,7 +9893,7 @@ fn user_debug_string_suppresses_synthesized_one() {
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
     let go = outputs
         .iter()
-        .map(|f| f.to_go())
+        .map(formatted_go)
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -9907,7 +9924,7 @@ fn private_debug_string_does_not_suppress_synthesis() {
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
     let go = outputs
         .iter()
-        .map(|f| f.to_go())
+        .map(formatted_go)
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -9932,7 +9949,7 @@ fn exact_debug_string_is_recognized_as_override() {
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
     let go = outputs
         .iter()
-        .map(|f| f.to_go())
+        .map(formatted_go)
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -9967,11 +9984,12 @@ fn bare_test_handle_uses_param_as_handle() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     assert!(
         go.contains("t testkit.TestContext") && go.contains(".Run("),
@@ -10003,11 +10021,12 @@ fn test_skip_lowers_to_testkit_skip() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     assert!(
         go.contains(".Skip(\"later\")"),
@@ -10035,11 +10054,12 @@ fn assert_equals_lowers_to_labeled_failure() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     assert!(
         go.contains("\"labeled\"") && go.contains("if !slices.Equal(xs, ys) {"),
@@ -10071,11 +10091,12 @@ fn assert_in_test_context_helper_emits_without_panic() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
     assert!(
         go.contains("func check(t testkit.TestContext") && go.contains("t.FailAssert("),
         "an `assert` in a `TestContext` helper must report on its parameter, got:\n{go}"
@@ -10102,11 +10123,12 @@ fn assert_relation_types_untyped_literal_operand() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
     assert!(
         go.contains("uint64 = 18446744073709551615"),
         "an untyped literal operand must be typed, got:\n{go}"
@@ -10133,11 +10155,12 @@ fn assert_with_discarded_test_param_emits_synthesized_handle() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
     assert!(
         go.contains("testkit.New(t)") && go.contains(".FailAssert("),
         "a discarded test param must still yield a usable handle, got:\n{go}"
@@ -10164,11 +10187,12 @@ fn assert_in_discarded_subtest_targets_subtest_handle() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
     assert!(
         !go.contains("func(_ testkit.TestContext)"),
         "a discarded subtest handle used by `assert` must be named, got:\n{go}"
@@ -10195,11 +10219,12 @@ fn subtest_closure_defers_recover_on_its_handle() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     assert!(
         go.contains("defer s.Recover("),
@@ -10227,11 +10252,12 @@ fn discarded_subtest_handle_is_named_so_recover_can_target_it() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
 
     assert!(
         !go.contains("func(_ testkit.TestContext)"),
@@ -10263,11 +10289,12 @@ fn let_assert_lowers_to_failure_on_mismatch() {
     );
 
     let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
-    let go = outputs
-        .iter()
-        .find(|f| f.name.ends_with("core_test.go"))
-        .expect("expected a core_test.go output")
-        .to_go();
+    let go = formatted_go(
+        outputs
+            .iter()
+            .find(|f| f.name.ends_with("core_test.go"))
+            .expect("expected a core_test.go output"),
+    );
     assert!(
         go.contains(".FailAssert(") && go.contains("\"let_assert\""),
         "a `let assert` mismatch must report through the test channel, got:\n{go}"
@@ -10319,7 +10346,7 @@ fn build_does_not_emit_test_functions() {
         outputs.iter().map(|f| &f.name).collect::<Vec<_>>()
     );
     assert!(
-        !outputs.iter().any(|f| f.to_go().contains("testing")),
+        !outputs.iter().any(|f| formatted_go(f).contains("testing")),
         "build output must not reference testing"
     );
 }
@@ -10451,7 +10478,7 @@ fn file_comment_in_test_file() {
         .iter()
         .find(|f| f.name.ends_with("core_test.go"))
         .expect("core_test.go must be emitted");
-    let go = test_file.to_go();
+    let go = formatted_go(test_file);
     assert!(
         go.starts_with("// Test file header.\n\npackage math"),
         "test file must carry its header above the package clause; got:\n{go}"
@@ -10461,7 +10488,7 @@ fn file_comment_in_test_file() {
         .find(|f| f.name.ends_with("/core.go"))
         .expect("core.go must be emitted");
     assert!(
-        plain_file.to_go().starts_with("package math"),
+        formatted_go(plain_file).starts_with("package math"),
         "a file without a header must start at the package clause"
     );
 }
@@ -10814,7 +10841,7 @@ fn main() {
         files.sort_by(|a, b| a.name.cmp(&b.name));
         files
             .iter()
-            .map(|f| f.to_go())
+            .map(formatted_go)
             .collect::<Vec<_>>()
             .join("\n")
     };

@@ -1,4 +1,5 @@
 use crate::Planner;
+use crate::finish::verify::BodyResult;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::return_abi_rules::interface_method_return_abi;
 use crate::lookup::facts::value_layout::{FunctionLayout, ResultProducer, ValueLayout};
@@ -8,7 +9,6 @@ use crate::lowering::abi::return_abi;
 use crate::lowering::control_flow::propagation::plain_return;
 use crate::lowering::definitions::functions::BodyOrigin;
 use crate::lowering::planner::queries::PlannerQueries;
-use crate::output::finish::verify::BodyResult;
 use crate::target::ir::bodies::effect_statement;
 use crate::target::ir::bodies::{LoweredBlock, Statement, directed_first};
 use crate::target::ir::declarations::{
@@ -282,11 +282,7 @@ impl Planner<'_> {
     ) -> (Option<GoType>, LoweredBlock) {
         let (go_result, statements) = self.plan_adapter_body(method, wraps_inner, bindings);
         let statements = directed_first(line.cloned(), statements);
-        let body_result = if go_result.is_some() {
-            BodyResult::Value
-        } else {
-            BodyResult::Void
-        };
+        let body_result = BodyResult::of(&go_result);
         let mut parameters = vec![bindings.receiver.clone()];
         parameters.extend(bindings.parameters.iter().cloned());
         let body = self.finish_function_body(

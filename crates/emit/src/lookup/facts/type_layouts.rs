@@ -447,7 +447,7 @@ impl EmitFacts<'_> {
     }
 
     pub(crate) fn is_nullable_option(&self, ty: &Type) -> bool {
-        ty.is_option() && self.is_nilable_go_type(&ty.ok_type())
+        ty.is_option() && self.nil_can_mean_absent(&ty.ok_type())
     }
 
     pub(crate) fn target_value_layout(&self, ty: &Type) -> ValueLayout {

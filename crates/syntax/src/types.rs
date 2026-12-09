@@ -2443,6 +2443,12 @@ pub fn is_nilable_go_type<'a>(ty: &Type, lookup: impl Fn(&str) -> Option<&'a Def
     go_nil_form(ty, lookup) != GoNilForm::Never
 }
 
+pub fn nil_can_mean_absent<'a>(ty: &Type, lookup: impl Fn(&str) -> Option<&'a Definition>) -> bool {
+    let core = underlying_type(ty, &lookup);
+    let channel = core.is_channel() || core.is_native(CompoundKind::Sender) || core.is_receiver();
+    !channel && is_nilable_go_type(&core, lookup)
+}
+
 /// Whether a Go `Partial` value can be nil, which makes the bare `Err` reachable.
 pub fn partial_ok_is_nilable<'a>(
     ty: &Type,

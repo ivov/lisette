@@ -34,11 +34,30 @@ pub struct Planner<'a> {
     pub(in crate::lowering) namespace: &'a mut FileNamespace,
 }
 
-pub(in crate::lowering) struct PlanningSnapshot {
-    pub(in crate::lowering) conversions: ConversionRecord,
-    pub(in crate::lowering) scope: ScopeState,
-    pub(in crate::lowering) adapter_registry: AdapterRegistry,
-    pub(in crate::lowering) namespace: FileNamespace,
+struct PlanningSnapshot {
+    conversions: ConversionRecord,
+    scope: ScopeState,
+    adapter_registry: AdapterRegistry,
+    namespace: FileNamespace,
+}
+
+pub(in crate::lowering) trait Speculation<'e>: Sized {
+    fn planner(&mut self) -> &mut Planner<'e>;
+
+    fn speculate<T>(&mut self, attempt: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
+        let checkpoint = self.planner().planning_snapshot();
+        let result = attempt(self);
+        if result.is_none() {
+            self.planner().restore_planning(checkpoint);
+        }
+        result
+    }
+}
+
+impl<'e> Speculation<'e> for Planner<'e> {
+    fn planner(&mut self) -> &mut Planner<'e> {
+        self
+    }
 }
 
 impl<'a> Planner<'a> {
@@ -51,7 +70,7 @@ impl<'a> Planner<'a> {
         }
     }
 
-    pub(in crate::lowering) fn planning_snapshot(&self) -> PlanningSnapshot {
+    fn planning_snapshot(&self) -> PlanningSnapshot {
         let Self {
             facts: _,
             names: _,
@@ -69,7 +88,7 @@ impl<'a> Planner<'a> {
         }
     }
 
-    pub(in crate::lowering) fn restore_planning(&mut self, saved: PlanningSnapshot) {
+    fn restore_planning(&mut self, saved: PlanningSnapshot) {
         let PlanningSnapshot {
             conversions,
             scope,

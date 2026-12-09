@@ -202,9 +202,9 @@ impl Planner<'_> {
                 return self.plan_converted(argument, ExpressionContext::value(), conversion);
             }
         };
-        let mut conversion = self.slot_conversion(argument, target);
-        conversion.resolve(self, argument, &value);
-        conversion.apply_to(self, value)
+        self.slot_conversion(argument, target)
+            .resolve(self, argument, &value)
+            .apply_to(self, value)
     }
 
     fn try_plan_variadic_spread_slot_layout_change(
@@ -236,6 +236,7 @@ impl Planner<'_> {
         let Some(site) = CallSite::of(spread).filter(|_| raw_source.is_some()) else {
             return Some(self.plan_converted(spread, ExpressionContext::value(), conversion));
         };
+        let conversion = conversion.without_function_value();
         let value = self.plan_call_expression(site, Some(site.ty), ExpressionContext::value());
         Some(value.map_expression(|setup, value| conversion.apply(self, setup, value)))
     }

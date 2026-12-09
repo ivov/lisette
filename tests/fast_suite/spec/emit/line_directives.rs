@@ -1,5 +1,6 @@
 use crate::_harness::emit;
 use crate::_harness::emit_with_sourcemap;
+use crate::_harness::go::formatted_go;
 
 #[test]
 fn emits_line_directive_for_function_definition() {
@@ -92,7 +93,7 @@ fn package_file_line_directive_uses_relative_path_not_doubled() {
             let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
             panic!("greet/greet.go must be emitted; got: {names:?}")
         });
-    let go = greet.to_go();
+    let go = formatted_go(greet);
 
     assert!(
         go.contains("//line src/greet/greet.lis:"),

@@ -1,10 +1,10 @@
 use crate::Planner;
+use crate::finish::function_literals::immediate_call;
 use crate::lookup::facts::emit_facts::NominalZero;
 use crate::lookup::facts::member_slot::MemberSlot;
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lowering::control_flow::propagation::plain_return;
 use crate::lowering::planner::queries::PlannerQueries;
-use crate::output::finish::function_literals::immediate_call;
 use crate::target::ir::bodies::{
     LoopHeader, LoopKind, LoopPlan, LoweredBlock, LoweredStatement, assign, declare, define,
 };

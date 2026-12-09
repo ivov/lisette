@@ -3,7 +3,7 @@ use std::path::Path;
 
 use deps::TypedefLocator;
 use semantics::MemoryLoader;
-use semantics::{Analysis, analyze};
+use semantics::{Analysis, analyze, write_emit_stamps};
 use semantics::{
     AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, ProjectKind, RecoverTarget,
 };
@@ -215,7 +215,9 @@ fn cached_diagnostics_follow_compilation_mode_and_unused_item_policy() {
         root.path(),
         &loader,
         MAIN,
-        CompilePhase::Emit,
+        CompilePhase::Emit {
+            emit_build: emit::BUILD_HASH,
+        },
         RecoverTarget::None,
     );
     assert!(
@@ -755,7 +757,9 @@ fn public_package_cache_serves_every_compilation_mode() {
         root.path(),
         &loader,
         MAIN,
-        CompilePhase::Emit,
+        CompilePhase::Emit {
+            emit_build: emit::BUILD_HASH,
+        },
         RecoverTarget::None,
     );
     assert!(emit.errors().is_empty(), "{:?}", emit.errors());
@@ -782,8 +786,18 @@ fn a_cache_written_in_another_mode_keeps_the_unused_warnings_of_this_mode() {
         let analyze_in =
             |root: &Path, phase| analyze_project(root, &loader, MAIN, phase, RecoverTarget::None);
         for (first, second) in [
-            (CompilePhase::Emit, CompilePhase::Check),
-            (CompilePhase::Check, CompilePhase::Emit),
+            (
+                CompilePhase::Emit {
+                    emit_build: emit::BUILD_HASH,
+                },
+                CompilePhase::Check,
+            ),
+            (
+                CompilePhase::Check,
+                CompilePhase::Emit {
+                    emit_build: emit::BUILD_HASH,
+                },
+            ),
         ] {
             let root = tempfile::tempdir().unwrap();
             analyze_in(root.path(), first);
@@ -813,6 +827,37 @@ fn a_cache_written_in_another_mode_keeps_the_unused_warnings_of_this_mode() {
 }
 
 #[test]
+fn a_new_emit_build_emits_a_cached_package_again() {
+    let root = tempfile::tempdir().unwrap();
+    let mut loader = MemoryLoader::new();
+    loader.add_file(
+        "dependency",
+        "value.lis",
+        "pub fn value(input: int) -> int { input + 1 }\n",
+    );
+    let emit_with = |emit_build| {
+        analyze_project(
+            root.path(),
+            &loader,
+            MAIN,
+            CompilePhase::Emit { emit_build },
+            RecoverTarget::None,
+        )
+    };
+    let first = emit_with(1);
+    assert!(first.errors().is_empty(), "{:?}", first.errors());
+    write_emit_stamps(root.path(), first.emit_stamps.iter()).unwrap();
+    let output_dir = root.path().join("target").join("dependency");
+    fs::create_dir_all(&output_dir).unwrap();
+    fs::write(output_dir.join("value.go"), "").unwrap();
+
+    let same_build = emit_with(1);
+    assert!(same_build.emit_input.cached_packages.contains("dependency"));
+    let new_build = emit_with(2);
+    assert!(!new_build.emit_input.cached_packages.contains("dependency"));
+}
+
+#[test]
 fn source_changes_invalidate_a_cache_written_in_another_mode() {
     let root = tempfile::tempdir().unwrap();
     let mut loader = MemoryLoader::new();
@@ -825,7 +870,9 @@ fn source_changes_invalidate_a_cache_written_in_another_mode() {
         root.path(),
         &loader,
         MAIN,
-        CompilePhase::Emit,
+        CompilePhase::Emit {
+            emit_build: emit::BUILD_HASH,
+        },
         RecoverTarget::None,
     );
     assert!(emit.errors().is_empty(), "{:?}", emit.errors());

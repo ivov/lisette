@@ -17,6 +17,7 @@ use crate::lowering::patterns::decision_tree::{
     AccessPath, ArmLeaf, ChainTail, CompiledMatch, Decision, GuardedLeaf, PatternBinding,
     SubjectRoot,
 };
+use crate::lowering::planner::Speculation;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::target::ir::bodies::{
@@ -184,6 +185,12 @@ pub(in crate::lowering) struct TreePlanner<'a, 'e> {
     arms: &'a [MatchArm],
     subject: MatchSubject,
     subject_ty: Type,
+}
+
+impl<'e> Speculation<'e> for TreePlanner<'_, 'e> {
+    fn planner(&mut self) -> &mut Planner<'e> {
+        self.planner
+    }
 }
 
 impl<'a, 'e> TreePlanner<'a, 'e> {

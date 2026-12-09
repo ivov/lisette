@@ -97,7 +97,7 @@ pub fn compile_case(files: &[(String, String)]) -> Compiled {
                 result
                     .output
                     .iter()
-                    .map(|file| (file.name.clone(), file.to_go()))
+                    .map(|file| (file.name.clone(), file.to_go_unformatted()))
                     .collect(),
             )
         }

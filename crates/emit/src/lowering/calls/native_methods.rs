@@ -1,5 +1,7 @@
 use super::{NativeCallContext, NativeCallForm, split_native_receiver};
 use crate::Planner;
+use crate::finish::function_literals::immediate_call;
+use crate::finish::function_literals::returning_function_literal;
 use crate::lookup::facts::emit_facts::clone_container;
 use crate::lookup::facts::emit_facts::{EmitFacts, IndexedForm, LiteralRange};
 use crate::lookup::facts::queries::contains_call;
@@ -16,8 +18,6 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::assignments::lvalues_match;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
-use crate::output::finish::function_literals::immediate_call;
-use crate::output::finish::function_literals::returning_function_literal;
 use crate::target::ir::bodies::{ElseArm, IfPlan, LoweredBlock, LoweredStatement, Statement};
 use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::go_expression::{

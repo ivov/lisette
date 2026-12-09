@@ -1,3 +1,4 @@
+use crate::finish::function_literals::immediate_call;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lowering::abi::ReturnSlot;
 use crate::lowering::abi::return_abi;
@@ -8,7 +9,6 @@ use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
 use crate::lowering::expressions::tuple_literal::TupleLiteral;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::asserts::test_log_call;
-use crate::output::finish::function_literals::immediate_call;
 use crate::target::ir::bodies::AsyncKind;
 use crate::target::names::go_name;
 use crate::target::types::go_type::returns_go_void;
@@ -20,9 +20,9 @@ use crate::lookup::state::bindings::BindingValue;
 use crate::lookup::state::enclosing::ReturnContext;
 use crate::lowering::abi::coercion_plan::CoercionPlan;
 use crate::lowering::abi::layout_change::GoResultLayoutChange;
-use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
+use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget, UnresolvedConversion};
 use crate::lowering::calls::call_plan::{CallPlan, CallableOrigin, FunctionLayoutChange};
-use crate::lowering::planner::written_span;
+use crate::lowering::planner::{Speculation, written_span};
 use crate::lowering::statements::assignments::PlaceOrdering;
 use crate::lowering::value_plans::context::{ExpressionContext, FunctionTarget};
 use crate::lowering::value_plans::value_plan::ValuePlan;
@@ -50,10 +50,11 @@ impl Planner<'_> {
         expression: &Expression,
         context: ExpressionContext<'_>,
     ) -> ValuePlan {
-        let mut conversion = self.slot_conversion(expression, SlotTarget::Recorded);
+        let conversion = self.slot_conversion(expression, SlotTarget::Recorded);
         let plan = self.plan_unconverted_value(expression, context);
-        conversion.resolve(self, expression, &plan);
-        conversion.apply_to(self, plan)
+        conversion
+            .resolve(self, expression, &plan)
+            .apply_to(self, plan)
     }
 
     pub(in crate::lowering) fn plan_composite_value(
@@ -83,9 +84,9 @@ impl Planner<'_> {
         context: ExpressionContext<'_>,
         target: SlotTarget<'_>,
     ) -> (ValuePlan, SlotConversion) {
-        let mut conversion = self.slot_conversion(expression, target);
+        let conversion = self.slot_conversion(expression, target);
         let plan = self.plan_unconverted_composite_value(expression, context);
-        conversion.resolve(self, expression, &plan);
+        let conversion = conversion.resolve(self, expression, &plan);
         (plan, conversion)
     }
 
@@ -93,11 +94,12 @@ impl Planner<'_> {
         &mut self,
         expression: &Expression,
         context: ExpressionContext<'_>,
-        mut conversion: SlotConversion,
+        conversion: UnresolvedConversion,
     ) -> ValuePlan {
         let plan = self.plan_unconverted_composite_value(expression, context);
-        conversion.resolve(self, expression, &plan);
-        conversion.apply_to(self, plan)
+        conversion
+            .resolve(self, expression, &plan)
+            .apply_to(self, plan)
     }
 
     fn plan_unconverted_composite_value(
@@ -497,26 +499,28 @@ impl Planner<'_> {
             return ValuePlan::without_value(setup);
         }
 
-        let checkpoint = self.planning_snapshot();
-        let plan = self.plan_value(
-            expression,
-            ExpressionContext::value().with_capture_boundary(CaptureBoundary::DirectDelayedCall),
-        );
-        let operation = self.facts.call_operation(expression);
-        let runs_directly = plan.expression().is_some_and(|value| {
-            value.stands_as_a_statement() && !needs_iife_for_async(expression, operation, value)
-        });
-        if !runs_directly {
-            if let Some(setup) = direct_diverging_async(kind, expression, operation, plan) {
-                return ValuePlan::without_value(setup);
+        let direct = self.speculate(|this| {
+            let plan = this.plan_value(
+                expression,
+                ExpressionContext::value()
+                    .with_capture_boundary(CaptureBoundary::DirectDelayedCall),
+            );
+            let operation = this.facts.call_operation(expression);
+            let runs_directly = plan.expression().is_some_and(|value| {
+                value.stands_as_a_statement() && !needs_iife_for_async(expression, operation, value)
+            });
+            if !runs_directly {
+                return direct_diverging_async(kind, expression, operation, plan);
             }
-            self.restore_planning(checkpoint);
-            let (mut setup, body) = self.plan_delayed_async_body(expression);
-            setup.push(async_statement(kind, immediate_call(body)));
+            let (mut setup, inner) = plan.into_parts();
+            setup.push(async_statement(kind, inner));
+            Some(setup)
+        });
+        if let Some(setup) = direct {
             return ValuePlan::without_value(setup);
         }
-        let (mut setup, inner) = plan.into_parts();
-        setup.push(async_statement(kind, inner));
+        let (mut setup, body) = self.plan_delayed_async_body(expression);
+        setup.push(async_statement(kind, immediate_call(body)));
         ValuePlan::without_value(setup)
     }
 

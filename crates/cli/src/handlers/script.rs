@@ -2,6 +2,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Component, Path, PathBuf};
+use std::slice;
 
 use crate::cli_error;
 use crate::go_cli;
@@ -137,7 +138,7 @@ pub(super) fn emit(
         return 1;
     }
 
-    let go_source = go_file.to_go();
+    let go_source = go_file.to_go_unformatted();
     let needs_module = !locator.deps().is_empty() || go_source.contains(PRELUDE_GO_MODULE);
 
     if let Err(e) = fs::write(&destination, go_source) {
@@ -146,6 +147,12 @@ pub(super) fn emit(
             format!("Failed to write `{}`: {}", destination.display(), e),
             "Check directory permissions"
         );
+        return 1;
+    }
+
+    if let Err(e) = go_cli::go_fmt_paths(slice::from_ref(&destination)) {
+        let failure = go_cli::go_format_failure(&e);
+        cli_error!(heading, failure.message, failure.hint);
         return 1;
     }
 

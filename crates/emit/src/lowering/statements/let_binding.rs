@@ -8,7 +8,7 @@ use crate::lookup::facts::queries::native_kind;
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lookup::state::bindings::{ComponentKind, TupleBinding};
 use crate::lowering::abi::go_result_wrapping::WrapperTarget;
-use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
+use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget, UnresolvedConversion};
 use crate::lowering::calls::call_plan::CallPlan;
 use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::comma_ok::StatementSlot;
@@ -653,7 +653,7 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
         {
             return None;
         }
-        let conversion = self.binding_conversion();
+        let conversion = self.binding_conversion().without_function_value();
         if !conversion.is_identity() {
             return None;
         }
@@ -661,7 +661,7 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
         Some(inner)
     }
 
-    fn binding_conversion(&self) -> SlotConversion {
+    fn binding_conversion(&self) -> UnresolvedConversion {
         self.planner
             .slot_conversion(self.value, SlotTarget::Layout(&self.binding.ty))
     }

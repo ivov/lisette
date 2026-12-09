@@ -342,7 +342,7 @@ pub fn run_inference(input: &AnalyzeInput, stale_packages: &FxHashSet<String>) -
 
 fn check_binary_entry_function(input: &AnalyzeInput, store: &Store, sink: &LocalSink) {
     if input.project_kind == ProjectKind::Binary {
-        let requires_main = input.compile_phase != CompilePhase::Test
+        let requires_main = !matches!(input.compile_phase, CompilePhase::Test { .. })
             && !matches!(input.scope, AnalysisScope::Directory);
         entry_function::check_entry_function(store, requires_main, sink);
     }

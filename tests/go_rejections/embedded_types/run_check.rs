@@ -191,7 +191,9 @@ fn emit_and_write(
             "main.lis".to_string(),
         )),
         locator: &TypedefLocator::default(),
-        compile_phase: CompilePhase::Emit,
+        compile_phase: CompilePhase::Emit {
+            emit_build: emit::BUILD_HASH,
+        },
         project_kind: semantics::ProjectKind::Binary,
         go_module: &package,
         disable_cache: true,
@@ -223,7 +225,7 @@ fn emit_and_write(
     let dir = work.join("emitted");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     for file in &files {
-        fs::write(dir.join(&file.name), file.to_go()).map_err(|e| e.to_string())?;
+        fs::write(dir.join(&file.name), file.to_go_unformatted()).map_err(|e| e.to_string())?;
     }
     write_go_mod(&dir, &package, true)?;
     Ok(Emit::Done(GoDir { path: dir }))

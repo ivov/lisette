@@ -3,9 +3,9 @@ use std::slice;
 
 use rustc_hash::FxHashSet;
 
-use crate::output::finish::cleanup::name_uses::NameUses;
-use crate::output::finish::cleanup::terminal_else::{drop_empty_else, flip_branches};
-use crate::output::finish::verify::BodyResult;
+use crate::finish::cleanup::name_uses::NameUses;
+use crate::finish::cleanup::terminal_else::{drop_empty_else, flip_branches};
+use crate::finish::verify::BodyResult;
 use crate::target::ir::bodies::{
     AssignForm, Definition, ElseArm, IfPlan, LoopHeader, LoopPlan, LoweredBlock, LoweredStatement,
     SelectArmKind, Statement, SwitchKind, SwitchStatementPlan, direct_first, effect_statement,

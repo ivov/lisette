@@ -1,4 +1,5 @@
 use crate::Planner;
+use crate::finish::function_literals::function_literal;
 use crate::lookup::facts::value_layout::{FunctionLayout, ReturnLayout, ValueLayout};
 use crate::lowering::abi::coercion_plan::{
     AggregateLayoutChange, CoercionPlan, ImmutableContainer, LayoutChange, LayoutChangeDirection,
@@ -12,7 +13,6 @@ use crate::lowering::control_flow::propagation::plain_return;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
-use crate::output::finish::function_literals::function_literal;
 use crate::target::ir::bodies::effect_statement;
 use crate::target::ir::bodies::{
     ElseArm, IfOrigin, IfPlan, LoopHeader, LoopKind, LoopPlan, LoweredBlock, LoweredStatement,

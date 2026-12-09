@@ -234,7 +234,13 @@ fn contract() {{
 "#
             ),
         );
-        let analysis = compile_script_entry(fs, "contract.test.lis", semantics::CompilePhase::Test);
+        let analysis = compile_script_entry(
+            fs,
+            "contract.test.lis",
+            semantics::CompilePhase::Test {
+                emit_build: emit::BUILD_HASH,
+            },
+        );
         assert!(analysis.errors().is_empty(), "{:?}", analysis.errors());
         assert_eq!(count(analysis.lints()), expected, "{:?}", analysis.lints());
     }

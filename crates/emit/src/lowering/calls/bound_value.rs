@@ -1,4 +1,5 @@
 use crate::Planner;
+use crate::finish::cleanup::name_uses::NameUses;
 use crate::lookup::state::scope::PairStatusKind;
 use crate::lowering::abi::go_result_wrapping::{
     NilGuard, nil_condition, non_nil_condition, unexpected_nil_error,
@@ -8,7 +9,6 @@ use crate::lowering::calls::bounds_checks::BoundsCheckedIndex;
 use crate::lowering::calls::comma_ok::CommaOkValueSlot;
 use crate::lowering::calls::predicates::Polarity;
 use crate::lowering::calls::wrap_err::{WrapMessage, wrap_error};
-use crate::output::finish::cleanup::name_uses::NameUses;
 use crate::target::ir::bodies::{
     Definition, ElseArm, IfOrigin, IfPlan, LoweredBlock, LoweredStatement, PairCondition,
     Statement, assign, define, define_many,

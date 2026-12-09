@@ -1,6 +1,6 @@
+use crate::finish::function_literals::immediate_call;
 use crate::lookup::state::scope::ScopeState;
 use crate::lowering::patterns::binding_declarations::pattern_has_bindings;
-use crate::output::finish::function_literals::immediate_call;
 use crate::target::ir::local::GoIdentifier;
 use rustc_hash::FxHashMap;
 use std::borrow::Cow;

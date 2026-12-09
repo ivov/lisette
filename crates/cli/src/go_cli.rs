@@ -514,6 +514,13 @@ pub fn write_emit_manifest(dir: &Path, entries: &[ManifestEntry]) {
     let _ = fs::write(&path, content);
 }
 
+pub fn go_format_failure(error: &str) -> GoCliError {
+    toolchain_failure_for(error).unwrap_or_else(|| GoCliError {
+        message: format!("Go format failed: {}", error),
+        hint: "Check Go installation with `go version`".to_string(),
+    })
+}
+
 pub fn finalize_go_dir(
     dir: &Path,
     target: Target,
@@ -521,10 +528,7 @@ pub fn finalize_go_dir(
     import_set_hash: u64,
 ) -> Result<(), GoCliError> {
     if let Err(e) = go_fmt_paths(changed_paths) {
-        return Err(toolchain_failure_for(&e).unwrap_or_else(|| GoCliError {
-            message: format!("Go format failed: {}", e),
-            hint: "Check Go installation with `go version`".to_string(),
-        }));
+        return Err(go_format_failure(&e));
     }
 
     if let Err(e) = ensure_go_sum(dir, target, import_set_hash) {

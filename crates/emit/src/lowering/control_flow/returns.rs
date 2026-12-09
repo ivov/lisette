@@ -93,7 +93,7 @@ impl Planner<'_> {
         if conversion.is_identity()
             && let Some(site) = CallSite::of(expression)
         {
-            conversion.apply_identity(self);
+            conversion.without_function_value().apply_identity(self);
             return Some(self.lower_wrapped_call_return(site, &fallible, &written_ty));
         }
 
@@ -102,7 +102,7 @@ impl Planner<'_> {
         } = expression
             && conversion.is_identity()
         {
-            conversion.apply_identity(self);
+            conversion.without_function_value().apply_identity(self);
             self.plan_propagate(inner)
         } else {
             self.plan_converted(expression, ExpressionContext::value(), conversion)
@@ -446,7 +446,7 @@ impl Planner<'_> {
         let plan = match TupleLiteral::of(last) {
             Some(literal) => {
                 let target = whole.map_or(SlotTarget::Unconverted, SlotTarget::Layout);
-                let conversion = self.slot_conversion(last, target);
+                let conversion = self.slot_conversion(last, target).without_function_value();
                 self.plan_tuple_value(literal, TuplePosition::Tail)
                     .map_expression(|setup, value| conversion.apply(self, setup, value))
             }

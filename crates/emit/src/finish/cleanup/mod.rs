@@ -15,10 +15,10 @@ use std::mem;
 
 use rustc_hash::FxHashSet;
 
+use crate::finish::hygiene::drop_unused_locals;
+use crate::finish::source_reuse::reuse_dead_copy_sources;
 use crate::lookup::facts::package_names::PackageNames;
 use crate::lookup::state::scope::ScopeState;
-use crate::output::finish::hygiene::drop_unused_locals;
-use crate::output::finish::source_reuse::reuse_dead_copy_sources;
 use crate::target::ir::bodies::{
     Definition, ElseArm, IfPlan, LoweredStatement, Statement, for_each_statements_mut,
 };

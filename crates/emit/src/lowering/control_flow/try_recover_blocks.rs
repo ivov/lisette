@@ -1,5 +1,7 @@
 use super::propagation::plain_return;
 use crate::Planner;
+use crate::finish::function_literals::function_literal;
+use crate::finish::function_literals::immediate_call;
 use crate::lookup::state::enclosing::ReturnContext;
 use crate::lowering::abi::coercion_plan::CoercionPlan;
 use crate::lowering::abi::slot_conversion::SlotTarget;
@@ -8,8 +10,6 @@ use crate::lowering::calls::comma_ok::{CommaOkValueSlot, PlainPair, PlainPairKin
 use crate::lowering::statements::blocks::{BlockTail, TailTarget};
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
-use crate::output::finish::function_literals::function_literal;
-use crate::output::finish::function_literals::immediate_call;
 use crate::target::ir::bodies::{LoweredBlock, Statement, define};
 use crate::target::ir::go_expression::FunctionLiteralLayout;
 use crate::target::ir::local::GoIdentifier;
