@@ -22,11 +22,4 @@ impl<'a> MemberSlot<'a> {
             | DotAccessResolution::StaticMethod { .. } => Self::Named(member),
         }
     }
-
-    pub(crate) fn name(self) -> Option<&'a str> {
-        match self {
-            Self::Named(name) => Some(name),
-            Self::TupleElement(_) | Self::TupleStructField(_) => None,
-        }
-    }
 }

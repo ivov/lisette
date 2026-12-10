@@ -1,0 +1,46 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:example.com/query"
+  
+  fn main() {
+    let values = query.Parse()
+    let raw = values.0
+    let copied = query.Values(values.0.clone())
+    let count = values.0.length()
+    let _ = raw
+    let _ = copied
+    let _ = count
+    let handler = query.Handler()
+    let callback = handler.0
+    callback(1)
+  }
+---
+package main
+
+import (
+	"slices"
+
+	"example.com/query"
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func main() {
+	values := query.Parse()
+	copied := query.Values(lisette.MapCloneFunc(map[string][]string(values), func(e []string) []string { return slices.Clone(e) }))
+	count := len(map[string][]string(values))
+	_ = copied
+	_ = count
+	handler := query.Handler()
+	raw := (func(int))(handler)
+	cb := raw
+	var adapted func(int) struct{}
+	if cb != nil {
+		adapted = func(arg0 int) struct{} {
+			cb(arg0)
+			return struct{}{}
+		}
+	}
+	adapted(1)
+}

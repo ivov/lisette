@@ -3211,6 +3211,36 @@ pub fn Lookup() -> Option<Index>
 }
 
 #[test]
+fn interop_go_newtype_underlying_value_read() {
+    let input = r#"
+import "go:example.com/query"
+
+fn main() {
+  let values = query.Parse()
+  let raw = values.0
+  let copied = query.Values(values.0.clone())
+  let count = values.0.length()
+  let _ = raw
+  let _ = copied
+  let _ = count
+  let handler = query.Handler()
+  let callback = handler.0
+  callback(1)
+}
+"#;
+    let typedef = r#"
+pub struct Values(mut Map<string, mut Slice<string>>)
+
+pub struct HandlerFunc(fn(int) -> ())
+
+pub fn Parse() -> Values
+
+pub fn Handler() -> HandlerFunc
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/query", typedef)]);
+}
+
+#[test]
 fn interop_promoted_nullable_field_wraps_option() {
     let input = r#"
 import "go:errors"
