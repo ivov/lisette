@@ -18,10 +18,17 @@ pub interface Sealed {
   fn private()
 }
 
+pub struct SealedCallback(fn(string) -> Result<(), error>)
+
 pub type SealedImpl
 
 /// private has a pointer receiver, so only *SealedPtrImpl satisfies Sealed.
 pub type SealedPtrImpl
+
+impl SealedCallback {
+  #[go(unexported, "github.com/ivov/lisette/bindgen/tests/testdata/fixtures/sealed.onlyPrivate()")]
+  fn onlyPrivate(self)
+}
 
 impl SealedImpl {
   fn Do(self) -> int

@@ -23,3 +23,7 @@ type SealedPtrImpl struct{}
 
 func (SealedPtrImpl) Do() int   { return 0 }
 func (*SealedPtrImpl) private() {}
+
+type SealedCallback func(string) error
+
+func (SealedCallback) onlyPrivate() {}

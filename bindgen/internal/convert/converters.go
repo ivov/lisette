@@ -702,7 +702,6 @@ func (c *Converter) convertType(result *ConvertResult, exp extract.SymbolExport)
 	}
 	result.TypeParams = typeParams
 	result.UnexportedType = exp.Unexported
-	result.OwnsMethods = hasExportedMethod(named)
 
 	underlying := named.Underlying()
 
@@ -741,15 +740,6 @@ func (c *Converter) convertType(result *ConvertResult, exp extract.SymbolExport)
 		}
 		result.LisetteType = t.LisetteType
 	}
-}
-
-func hasExportedMethod(named *types.Named) bool {
-	for method := range named.Methods() {
-		if method.Exported() {
-			return true
-		}
-	}
-	return false
 }
 
 func carriesWritePermission(t types.Type) bool {
