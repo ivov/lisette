@@ -47,16 +47,15 @@ struct ReadFailure;
 
 impl CheckOptions {
     fn fixes(&self) -> bool {
-        matches!(self.action, CheckAction::Fix)
+        matches!(self.action, CheckAction::Fix { .. })
     }
 
     fn deny_warnings(&self) -> bool {
-        matches!(
-            self.action,
-            CheckAction::Inspect {
-                deny_warnings: true
+        match self.action {
+            CheckAction::Inspect { deny_warnings } | CheckAction::Fix { deny_warnings } => {
+                deny_warnings
             }
-        )
+        }
     }
 }
 
@@ -603,7 +602,7 @@ fn apply_result_fixes(result: &CompileResult, summary: &mut FixSummary) {
                     "Applying fixes to `{}` would produce invalid syntax",
                     info.filename
                 ),
-                "Re-run `lis check` to see the remaining diagnostics"
+                "A lint fix that breaks syntax is a bug in Lisette. Please report it at https://github.com/ivov/lisette/issues"
             );
             summary.failed_files.insert(info.filename.clone());
             continue;

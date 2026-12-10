@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ▲ Unused function
+   ╭─[test.lis:6:6]
+ 5 │ impl B {
+ 6 │   fn helper(self) -> int {
+   ·      ───┬──
+   ·         ╰── never called
+ 7 │     2
+   ╰────
+  help: Call or remove this function · code: [lint.unused_function]

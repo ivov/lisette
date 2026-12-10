@@ -7,7 +7,7 @@ mod types;
 
 use rustc_hash::FxHashMap;
 
-use crate::model::facts::{Selections, UsageFacts};
+use crate::model::facts::{RejectedQualifierFact, Selections, UsageFacts};
 use crate::model::store::Store;
 use syntax::ast::{Expression, Span};
 use syntax::program::File;
@@ -16,7 +16,9 @@ use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
 use super::reference_graph::{PackageItemId, ReferenceGraph};
 
-use accesses::{walk_call, walk_dot_access, walk_identifier, walk_struct_call};
+use accesses::{
+    mark_local_variant_used, walk_call, walk_dot_access, walk_identifier, walk_struct_call,
+};
 use control_flow::{walk_lambda, walk_let, walk_select};
 use items::{walk_const, walk_function, walk_impl_block, walk_type_declaration};
 use patterns::walk_pattern;
@@ -92,6 +94,27 @@ impl<'a> AliasMap<'a> {
         self.aliases
             .iter()
             .map(|(alias, spans)| (alias.as_str(), spans.name, spans.statement))
+    }
+}
+
+pub(super) fn mark_rejected_qualifiers_used<'a>(
+    package: &Package,
+    rejected_qualifiers: &'a [RejectedQualifierFact],
+    graph: &mut ReferenceGraph,
+) {
+    let local = |symbol: &'a str| {
+        symbol
+            .strip_prefix(package.id.as_str())
+            .and_then(|rest| rest.strip_prefix('.'))
+    };
+    for rejected in rejected_qualifiers {
+        if let Some(alias) = local(rejected.written.symbol()) {
+            graph.mark_as_root(PackageItemId::definition(alias));
+        }
+        if let Some(target) = local(&rejected.target) {
+            graph.mark_as_root(PackageItemId::method(&rejected.member, target));
+        }
+        mark_local_variant_used(package, graph, &rejected.target, &rejected.member);
     }
 }
 

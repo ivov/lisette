@@ -77,12 +77,13 @@ fn lis(project: &Path, subcommand: &str) -> Output {
         .expect("failed to invoke lisette")
 }
 
-fn lis_check_fix(project: &Path) -> Output {
+fn lis_check_fix(project: &Path, flags: &[&str]) -> Output {
     let manifest = repo().join("Cargo.toml");
     Command::new("cargo")
         .args(["run", "--quiet", "--manifest-path"])
         .arg(&manifest)
         .args(["-p", "lisette", "--", "check", "--fix"])
+        .args(flags)
         .arg(project)
         .env("NO_COLOR", "1")
         .output()
@@ -5852,7 +5853,7 @@ fn main() {
     )
     .unwrap();
 
-    let first = lis_check_fix(&project);
+    let first = lis_check_fix(&project, &[]);
     let stderr = String::from_utf8_lossy(&first.stderr);
     assert!(first.status.success(), "{stderr}");
     assert!(stderr.contains("Applied 10 fixes in 1 file"), "{stderr}");
@@ -5871,7 +5872,7 @@ fn main() {
 "#
     );
 
-    let second = lis_check_fix(&project);
+    let second = lis_check_fix(&project, &[]);
     let stderr = String::from_utf8_lossy(&second.stderr);
     assert!(stderr.contains("No fixes applied"), "{stderr}");
 }
@@ -5898,12 +5899,67 @@ fn main() {
     )
     .unwrap();
 
-    let output = lis_check_fix(&project);
+    let output = lis_check_fix(&project, &[]);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{stderr}");
     assert!(stderr.contains("Applied 1 fix in 1 file"), "{stderr}");
     assert!(stderr.contains("Type mismatch"), "{stderr}");
     assert!(stderr.contains("1 error · 1 file"), "{stderr}");
+}
+
+#[test]
+fn check_fix_with_deny_warnings_fails_on_remaining_warnings() {
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let project = cache_project(
+        scratch.path(),
+        "fixdeny",
+        &[(
+            "src/main.lis",
+            r#"import "go:sort"
+
+fn helper() {}
+
+fn main() {}
+"#,
+        )],
+    );
+
+    let output = lis_check_fix(&project, &["--deny", "warnings"]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("Applied 1 fix in 1 file"), "{stderr}");
+    assert!(stderr.contains("Unused function"), "{stderr}");
+}
+
+#[test]
+fn check_fix_with_unix_output_prints_remaining_diagnostics() {
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let project = cache_project(
+        scratch.path(),
+        "fixunix",
+        &[(
+            "src/main.lis",
+            r#"import "go:sort"
+
+fn main() {
+  let x: int = "no"
+  let _ = x
+}
+"#,
+        )],
+    );
+
+    let output = lis_check_fix(&project, &["--output", "unix"]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stdout}\n{stderr}");
+    assert_eq!(stdout.lines().count(), 1, "{stdout}");
+    assert!(stdout.contains("infer.type_mismatch"), "{stdout}");
+    assert!(
+        !fs::read_to_string(project.join("src/main.lis"))
+            .unwrap()
+            .contains("go:sort")
+    );
 }
 
 #[test]
@@ -5945,7 +6001,7 @@ fn main() {
         "{stderr}"
     );
 
-    let fixed = lis_check_fix(&project);
+    let fixed = lis_check_fix(&project, &[]);
     let stderr = String::from_utf8_lossy(&fixed.stderr);
     assert!(fixed.status.success(), "{stderr}");
     assert!(stderr.contains("Applied 3 fixes in 1 file"), "{stderr}");
@@ -6001,7 +6057,7 @@ fn main() {{
         &[("src/main.lis", &source("..rest", ".. as r"))],
     );
 
-    let fixed = lis_check_fix(&project);
+    let fixed = lis_check_fix(&project, &[]);
     let stderr = String::from_utf8_lossy(&fixed.stderr);
     assert!(fixed.status.success(), "{stderr}");
     assert!(stderr.contains("Applied 2 fixes in 1 file"), "{stderr}");
@@ -6034,7 +6090,7 @@ fn check_fix_rewrites_rest_captures_past_the_parse_error_limit() {
     );
     assert!(stderr.contains("60 errors · 1 file"), "{stderr}");
 
-    let fixed = lis_check_fix(&project);
+    let fixed = lis_check_fix(&project, &[]);
     let stderr = String::from_utf8_lossy(&fixed.stderr);
     assert!(stderr.contains("Applied 60 fixes in 1 file"), "{stderr}");
     assert_eq!(

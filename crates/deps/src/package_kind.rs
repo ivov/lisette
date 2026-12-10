@@ -42,6 +42,23 @@ pub fn is_valid_package_path(package: &str) -> bool {
             .all(|segment| !matches!(segment, "" | "." | ".."))
 }
 
+pub fn forbidden_internal_root<'a>(package: &'a str, importer: Option<&str>) -> Option<&'a str> {
+    let root = package
+        .rmatch_indices("/internal")
+        .find(|(index, segment)| {
+            let rest = &package[index + segment.len()..];
+            rest.is_empty() || rest.starts_with('/')
+        })
+        .map(|(index, _)| &package[..index])?;
+    let allowed = importer.is_some_and(|importer| {
+        importer == root
+            || importer
+                .strip_prefix(root)
+                .is_some_and(|rest| rest.starts_with('/'))
+    });
+    (!allowed).then_some(root)
+}
+
 pub fn is_stdlib(package: &str) -> bool {
     !is_third_party(package)
 }

@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·            ╰── always matches
  4 │   let _ = all
    ╰────
-  help: Use `let all` instead · code: [lint.rest_only_pattern]
+  help: Use `let all = ...` instead · code: [lint.rest_only_pattern]

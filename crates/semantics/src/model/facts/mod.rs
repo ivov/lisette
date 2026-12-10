@@ -26,7 +26,7 @@ use syntax::EcoString;
 use syntax::ast::{
     BindingId, BindingKind, DeadCodeCause, Expression, ExpressionId, OwnerName, Span,
 };
-use syntax::types::{IterableKind, RangeKind, Type};
+use syntax::types::{IterableKind, RangeKind, Symbol, Type};
 
 use crate::model::store::Store;
 
@@ -70,6 +70,7 @@ pub(crate) struct FactParts {
     pub(crate) pattern_error_spans: FxHashSet<Span>,
     pub(crate) pattern_positions: PatternPositions,
     pub(crate) rejected_binaries: FxHashSet<ExpressionId>,
+    pub(crate) rejected_qualifiers: Vec<RejectedQualifierFact>,
     pub(crate) function_spans: Vec<Span>,
     pub(crate) files_with_unspellable_types: FxHashSet<u32>,
     pub(crate) lambdas_in_go_function_slots: FxHashSet<ExpressionId>,
@@ -94,6 +95,7 @@ impl FactParts {
             pattern_error_spans,
             pattern_positions,
             rejected_binaries,
+            rejected_qualifiers,
             function_spans,
             files_with_unspellable_types,
             lambdas_in_go_function_slots,
@@ -114,6 +116,7 @@ impl FactParts {
         self.pattern_error_spans.extend(pattern_error_spans);
         self.pattern_positions.merge(pattern_positions);
         self.rejected_binaries.extend(rejected_binaries);
+        self.rejected_qualifiers.extend(rejected_qualifiers);
         self.function_spans.extend(function_spans);
         self.files_with_unspellable_types
             .extend(files_with_unspellable_types);
@@ -368,6 +371,10 @@ impl Facts {
 
     pub(crate) fn add_rejected_binary(&mut self, id: ExpressionId) {
         self.parts.rejected_binaries.insert(id);
+    }
+
+    pub(crate) fn add_rejected_qualifier(&mut self, fact: RejectedQualifierFact) {
+        self.parts.rejected_qualifiers.push(fact);
     }
 
     pub(crate) fn add_pattern_error_span(&mut self, span: Span) {
@@ -673,6 +680,13 @@ pub struct ParenthesizedConditionFact {
     pub(crate) span: Span,
     pub(crate) inner: Span,
     pub(crate) keyword: &'static str,
+}
+
+#[derive(Debug, Clone)]
+pub struct RejectedQualifierFact {
+    pub(crate) written: OwnerName,
+    pub(crate) target: Symbol,
+    pub(crate) member: EcoString,
 }
 
 #[derive(Debug, Clone)]

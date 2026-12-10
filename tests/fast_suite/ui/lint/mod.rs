@@ -158,6 +158,63 @@ fn main() {
 }
 
 #[test]
+fn generic_alias_qualifier_rejection_keeps_alias_and_variant_used() {
+    for source in [
+        r#"
+enum Opt<T> { Has(T), Nope }
+type A<T> = Opt<T>
+fn read(o: Opt<int>) -> int {
+  match o { A.Has(v) => v, Opt.Nope => 0 }
+}
+fn main() {
+  let _ = read
+}
+"#,
+        r#"
+enum Opt<T> { Rec { v: T }, Nope }
+type A<T> = Opt<T>
+fn main() {
+  let o: Opt<int> = A.Rec { v: 1 }
+  let _ = [o, Opt.Nope]
+}
+"#,
+        r#"
+enum Opt<T> { Has(T), Nope }
+type A<T> = Opt<T>
+fn main() {
+  let o: Opt<int> = A.Has(1)
+  let p: Opt<int> = A.Nope
+  let _ = [o, p]
+}
+"#,
+        r#"
+struct Box<T> { v: T }
+impl<T> Box<T> {
+  fn new(v: T) -> Box<T> {
+    Box { v }
+  }
+}
+type A<T> = Box<T>
+fn main() {
+  let b: Box<int> = A.new(1)
+  let _ = b.v
+}
+"#,
+    ] {
+        let result = infer(source);
+        assert!(
+            result
+                .errors
+                .iter()
+                .any(|error| error.code_str() == Some("infer.type_alias_as_qualifier")),
+            "{source}: {:?}",
+            result.errors
+        );
+        assert_no_lint_warnings!(source);
+    }
+}
+
+#[test]
 fn unknown_names_without_suggestion_keep_unused_warnings() {
     for (binding, read) in [
         ("n", "let _: Option<int> = nil"),
@@ -8901,6 +8958,97 @@ fn main() {
 }
 
 #[test]
+fn unused_method_reported_when_another_type_calls_a_method_of_the_same_name() {
+    let warnings = lint(
+        r#"
+struct A {}
+struct B {}
+
+impl A {
+  fn helper(self) -> int {
+    1
+  }
+}
+
+impl B {
+  fn helper(self) -> int {
+    2
+  }
+}
+
+fn main() {
+  let a = A {}
+  let _ = a.helper()
+}
+"#,
+    );
+    let codes: Vec<_> = warnings
+        .iter()
+        .filter_map(|warning| warning.code_str())
+        .collect();
+    assert_eq!(
+        codes,
+        ["lint.unused_type", "lint.unused_function"],
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn unused_private_method_reported_before_a_public_method_of_the_same_name() {
+    assert_lint_snapshot!(
+        r#"
+pub struct B {}
+pub struct A {}
+
+impl B {
+  fn helper(self) -> int {
+    2
+  }
+}
+
+impl A {
+  pub fn helper(self) -> int {
+    1
+  }
+}
+
+fn main() {}
+"#
+    );
+}
+
+#[test]
+fn promoted_method_used_for_interface_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+interface Named {
+  fn name() -> string
+}
+
+struct Inner {}
+
+impl Inner {
+  fn name(self) -> string {
+    "inner"
+  }
+}
+
+struct Outer {
+  embed Inner,
+}
+
+fn show(n: Named) -> string {
+  n.name()
+}
+
+fn main() {
+  let _ = show(Outer { Inner: Inner {} })
+}
+"#
+    );
+}
+
+#[test]
 fn used_function_no_warning() {
     assert_no_lint_warnings!(
         r#"
@@ -12006,6 +12154,31 @@ fn rest_only_pattern_array() {
 pub fn test(arr: Array<int, 3>) {
   let [.. as all] = arr;
   let _ = all
+}
+"#
+    );
+}
+
+#[test]
+fn rest_only_pattern_in_match_arm_suggests_the_name() {
+    assert_lint_snapshot!(
+        r#"
+pub fn test(xs: Slice<int>) -> int {
+  match xs {
+    [1, .. as r] | [.. as r] => r.length(),
+  }
+}
+"#
+    );
+}
+
+#[test]
+fn rest_only_pattern_nested_in_let_suggests_the_name() {
+    assert_lint_snapshot!(
+        r#"
+pub fn test(pair: (int, Slice<int>)) -> int {
+  let (a, [.. as all]) = pair
+  a + all.length()
 }
 "#
     );
@@ -19611,6 +19784,23 @@ fn main() {
   wg.Add(1)
   task {
     wg.Add(-1)
+  }
+  wg.Wait()
+}
+"#
+    );
+}
+
+#[test]
+fn waitgroup_negative_zero_add_in_task_no_warning() {
+    assert_no_lint_warnings!(
+        r#"
+import "go:sync"
+
+fn main() {
+  let wg = sync.WaitGroup {}
+  task {
+    wg.Add(-0)
   }
   wg.Wait()
 }

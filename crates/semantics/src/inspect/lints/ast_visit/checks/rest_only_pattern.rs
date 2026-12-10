@@ -1,10 +1,31 @@
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use diagnostics::lint;
 use diagnostics::{Fix, LisetteDiagnostic};
-use syntax::ast::{Pattern, RestPattern, Span};
+use syntax::ast::{Expression, LetMode, Pattern, RestPattern, Span};
 use syntax::casing::to_snake_case;
 
+pub(crate) fn check_let(expression: &Expression, state: &mut FileVisitState) {
+    let Expression::Let {
+        binding,
+        mode: LetMode::Plain,
+        ..
+    } = expression
+    else {
+        return;
+    };
+    if report(&binding.pattern, state, true) {
+        state.claim(ClaimKind::RestOnlyPattern, binding.pattern.get_span());
+    }
+}
+
 pub(crate) fn check(pattern: &Pattern, state: &mut FileVisitState) {
+    if state.is_claimed(ClaimKind::RestOnlyPattern, &pattern.get_span()) {
+        return;
+    }
+    report(pattern, state, false);
+}
+
+fn report(pattern: &Pattern, state: &mut FileVisitState, in_let: bool) -> bool {
     if let Pattern::AsBinding {
         pattern: inner,
         name,
@@ -13,7 +34,7 @@ pub(crate) fn check(pattern: &Pattern, state: &mut FileVisitState) {
     } = pattern
     {
         let Some(rest) = rest_only(inner) else {
-            return;
+            return false;
         };
         state.claim(ClaimKind::RestOnlyPattern, inner.get_span());
         if let RestPattern::Bind {
@@ -22,19 +43,20 @@ pub(crate) fn check(pattern: &Pattern, state: &mut FileVisitState) {
         {
             let help = format!("`{rest_name}` and `{name}` bind the same value. Keep one name");
             state.sink.push(lint::rest_only_pattern(span, help));
-            return;
+            return true;
         }
-        let help = format!("Use `{name}` instead");
-        state.sink.push(lint_with_fix(*span, help, name));
-        return;
+        state
+            .sink
+            .push(lint_with_fix(*span, suggestion(name, in_let), name));
+        return true;
     }
 
     let Some(rest) = rest_only(pattern) else {
-        return;
+        return false;
     };
     let span = pattern.get_span();
     if state.is_claimed(ClaimKind::RestOnlyPattern, &span) {
-        return;
+        return false;
     }
     let replacement = match rest {
         RestPattern::Bind { name, .. } => name.as_str(),
@@ -45,8 +67,20 @@ pub(crate) fn check(pattern: &Pattern, state: &mut FileVisitState) {
     } else {
         replacement.to_string()
     };
-    let help = format!("Use `let {suggested}` instead");
-    state.sink.push(lint_with_fix(span, help, replacement));
+    state.sink.push(lint_with_fix(
+        span,
+        suggestion(&suggested, in_let),
+        replacement,
+    ));
+    true
+}
+
+fn suggestion(name: &str, in_let: bool) -> String {
+    if in_let {
+        format!("Use `let {name} = ...` instead")
+    } else {
+        format!("Use `{name}` instead")
+    }
 }
 
 fn lint_with_fix(span: Span, help: String, replacement: &str) -> LisetteDiagnostic {

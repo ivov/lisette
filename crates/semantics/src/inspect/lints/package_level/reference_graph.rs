@@ -5,8 +5,14 @@ use syntax::ast::Span;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum PackageItemId {
     Definition(EcoString),
-    EqualityMethod(EcoString),
-    Import { file_id: u32, alias: EcoString },
+    Method {
+        receiver: EcoString,
+        name: EcoString,
+    },
+    Import {
+        file_id: u32,
+        alias: EcoString,
+    },
 }
 
 impl PackageItemId {
@@ -21,15 +27,10 @@ impl PackageItemId {
         }
     }
 
-    pub(super) fn equality_method(type_name: &str) -> Self {
-        Self::EqualityMethod(type_name.into())
-    }
-
     pub(super) fn method(method: &str, receiver: &str) -> Self {
-        if method == "equals" {
-            Self::equality_method(receiver)
-        } else {
-            Self::definition(method)
+        Self::Method {
+            receiver: receiver.into(),
+            name: method.into(),
         }
     }
 }

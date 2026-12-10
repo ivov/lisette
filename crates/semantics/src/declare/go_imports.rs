@@ -1,5 +1,5 @@
 use crate::input::ScriptUnit;
-use deps::{BindgenFailure, DeclarationStatus, TypedefLocatorResult};
+use deps::{BindgenFailure, DeclarationStatus, TypedefLocatorResult, TypedefOrigin};
 use diagnostics::LocalSink;
 use diagnostics::resolve;
 use stdlib::Target;
@@ -36,6 +36,17 @@ pub(crate) fn report_unless_found(
 
     let span = name_span.unwrap_or_else(|| Span::new(0, 0, 0));
     match result {
+        TypedefLocatorResult::Found {
+            content,
+            origin: TypedefOrigin::Cache(path),
+        } if let Some(first_error) = stdlib::unloadable_package_error(content) => {
+            sink.push(resolve::unloadable_go_package(
+                go_pkg,
+                first_error,
+                &path.display().to_string(),
+                span,
+            ));
+        }
         TypedefLocatorResult::Found { .. } => return true,
         TypedefLocatorResult::UnknownStdlib => {
             report_unknown_stdlib(go_pkg, span, target, script, sink);
@@ -50,8 +61,8 @@ pub(crate) fn report_unless_found(
                 sink,
             );
         }
-        TypedefLocatorResult::InternalPackage { module } => {
-            sink.push(resolve::internal_go_package(go_pkg, module, span));
+        TypedefLocatorResult::InternalPackage { root } => {
+            sink.push(resolve::internal_go_package(go_pkg, root, span));
         }
         TypedefLocatorResult::MissingTypedef {
             module,
@@ -130,8 +141,8 @@ pub(crate) fn report_unless_declared(
             report_undeclared_go_import(go_pkg, span, script, None, transitive_importer, sink);
             false
         }
-        DeclarationStatus::InternalPackage { module } => {
-            sink.push(resolve::internal_go_package(go_pkg, module, span));
+        DeclarationStatus::InternalPackage { root } => {
+            sink.push(resolve::internal_go_package(go_pkg, root, span));
             false
         }
     }

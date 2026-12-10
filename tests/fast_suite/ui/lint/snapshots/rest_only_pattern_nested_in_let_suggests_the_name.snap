@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ● Ineffective pattern
+   ╭─[test.lis:3:11]
+ 2 │ pub fn test(pair: (int, Slice<int>)) -> int {
+ 3 │   let (a, [.. as all]) = pair
+   ·           ─────┬─────
+   ·                ╰── always matches
+ 4 │   a + all.length()
+   ╰────
+  help: Use `all` instead · code: [lint.rest_only_pattern]

@@ -91,7 +91,9 @@ impl Declarer<'_> {
                 }
 
                 match locator.find_typedef_content(go_pkg) {
-                    deps::TypedefLocatorResult::Found { content, origin } => {
+                    deps::TypedefLocatorResult::Found { content, origin }
+                        if stdlib::unloadable_package_error(&content).is_none() =>
+                    {
                         self.parse_and_declare_go_package(
                             store,
                             &import_package_id,

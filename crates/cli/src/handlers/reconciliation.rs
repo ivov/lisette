@@ -315,7 +315,7 @@ pub(crate) fn declare_reached_modules(
     let typedef_cache_dir = deps::typedef_cache_dir(project_root);
     let workspace = GoWorkspace::new(target_dir, &typedef_cache_dir, Target::host());
     let listed = workspace
-        .find_reachable_modules(source_imports)
+        .find_reachable_modules(source_imports, Some(&manifest.project.name))
         .map_err(|message| {
             error!("failed to scan Go imports", message);
             1
@@ -516,7 +516,7 @@ fn scan_reachable_modules(
     let canonical_module = dep.canonical_module.as_str();
 
     let listed = workspace
-        .find_reachable_modules(&[format!("{}/...", canonical_module)])
+        .find_reachable_modules(&[format!("{}/...", canonical_module)], None)
         .map_err(|message| root_failure("failed to scan transitive modules", &message))?;
 
     let root_version = workspace

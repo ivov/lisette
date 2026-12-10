@@ -176,6 +176,7 @@ fn run_expression_checks(
         (checks::lost_cancel::check, &[Let]),
         (checks::redundant_rebinding::check, &[Let]),
         (checks::discarded_unit_binding::check, &[Let]),
+        (checks::rest_only_pattern::check_let, &[Let]),
         (checks::redundant_closure::check, &[Lambda]),
         (checks::redundant_closure_call::check, &[Call]),
         (checks::redundant_else::check, &[Block]),

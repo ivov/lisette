@@ -106,7 +106,7 @@ fn replace_diagnostic_shows_replacement_version_not_synthetic() {
 }
 
 #[test]
-fn internal_packages_of_dependencies_are_rejected_at_classification() {
+fn internal_packages_are_rejected_at_classification() {
     let mut deps = BTreeMap::new();
     deps.insert(
         "github.com/gorilla/mux".to_string(),
@@ -129,6 +129,7 @@ fn internal_packages_of_dependencies_are_rejected_at_classification() {
     for pkg in [
         "github.com/gorilla/mux/internal/x",
         "example.com/me/foo/internal",
+        "golang.org/x/net/internal/socks",
     ] {
         assert!(
             matches!(

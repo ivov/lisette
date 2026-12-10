@@ -104,7 +104,7 @@ impl InferCtx<'_> {
         let new_elements: Vec<Expression> = elements
             .into_iter()
             .map(|element| {
-                self.with_value_context(|this| this.infer_expression(element, &element_expected_ty))
+                self.infer_slice_literal_element(element, &element_expected_ty, resolved.is_array())
             })
             .collect();
         let ty = if let TypeKind::Array { length, .. } = resolved.kind() {
@@ -128,6 +128,46 @@ impl InferCtx<'_> {
                 });
         }
         (Literal::Slice(new_elements), ty)
+    }
+
+    fn infer_slice_literal_element(
+        &mut self,
+        element: Expression,
+        element_expected_ty: &Type,
+        is_array: bool,
+    ) -> Expression {
+        let Expression::Range {
+            start: None,
+            end: Some(_),
+            inclusive: false,
+            span,
+            ..
+        } = element
+        else {
+            return self
+                .with_value_context(|this| this.infer_expression(element, element_expected_ty));
+        };
+        let range_ty = self.new_type_var();
+        let inferred = self.with_value_context(|this| this.infer_expression(element, &range_ty));
+        let Expression::Range { end: Some(end), .. } = &inferred else {
+            return inferred;
+        };
+        let spread_ty = end.get_type().resolve_in(&self.env);
+        match spread_ty.inner().filter(|_| spread_ty.is_slice()) {
+            Some(spread_element_ty) => {
+                let spread_name = match end.as_ref() {
+                    Expression::Identifier { value, .. } => Some(value.as_str()),
+                    _ => None,
+                };
+                self.sink
+                    .push(infer::spread_in_literal(span, is_array, spread_name));
+                self.unify(element_expected_ty, &spread_element_ty, &span);
+            }
+            None => {
+                self.unify(element_expected_ty, &inferred.get_type(), &span);
+            }
+        }
+        inferred
     }
 
     fn infer_format_string_literal(
