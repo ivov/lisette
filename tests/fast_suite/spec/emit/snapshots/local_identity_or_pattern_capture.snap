@@ -21,18 +21,6 @@ description: |
 ---
 package main
 
-func MakeChoiceA(arg0 int) Choice {
-	return Choice{Tag: ChoiceA, A: arg0}
-}
-
-func MakeChoiceB(arg0 int) Choice {
-	return Choice{Tag: ChoiceB, B: arg0}
-}
-
-func MakeChoiceMissing() Choice {
-	return Choice{Tag: ChoiceMissing}
-}
-
 type ChoiceTag uint8
 
 const (

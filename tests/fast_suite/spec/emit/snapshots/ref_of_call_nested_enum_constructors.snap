@@ -13,14 +13,6 @@ description: |
 ---
 package main
 
-func MakeExprNum(arg0 int) Expr {
-	return Expr{Tag: ExprNum, Num: arg0}
-}
-
-func MakeExprAdd(arg0, arg1 *Expr) Expr {
-	return Expr{Tag: ExprAdd, Add0: arg0, Add1: arg1}
-}
-
 type ExprTag uint8
 
 const (

@@ -23,14 +23,6 @@ package main
 
 import "fmt"
 
-func Makemake() ma {
-	return ma{Tag: make_}
-}
-
-func Makemaother() ma {
-	return ma{Tag: maother}
-}
-
 type maTag uint8
 
 const (

@@ -14,18 +14,6 @@ description: |
 ---
 package main
 
-func MakeDirNorth() Dir {
-	return Dir{Tag: DirNorth}
-}
-
-func MakeDirSouth() Dir {
-	return Dir{Tag: DirSouth}
-}
-
-func MakeDirEast() Dir {
-	return Dir{Tag: DirEast}
-}
-
 type DirTag uint8
 
 const (

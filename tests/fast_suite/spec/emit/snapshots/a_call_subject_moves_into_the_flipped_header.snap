@@ -26,14 +26,6 @@ description: |
 ---
 package main
 
-func MakeChoiceA() Choice {
-	return Choice{Tag: ChoiceA}
-}
-
-func MakeChoiceB() Choice {
-	return Choice{Tag: ChoiceB}
-}
-
 type ChoiceTag uint8
 
 const (

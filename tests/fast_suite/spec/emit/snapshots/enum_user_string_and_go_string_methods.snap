@@ -24,14 +24,6 @@ description: |
 ---
 package main
 
-func MakeColorRed() Color {
-	return Color{Tag: ColorRed}
-}
-
-func MakeColorBlue() Color {
-	return Color{Tag: ColorBlue}
-}
-
 type ColorTag uint8
 
 const (

@@ -12,18 +12,6 @@ description: |
 ---
 package main
 
-func MakeTagA() Tag {
-	return Tag{Tag: TagA}
-}
-
-func MakeTagB() Tag {
-	return Tag{Tag: TagB}
-}
-
-func MakeTagC() Tag {
-	return Tag{Tag: TagC}
-}
-
 type TagTag uint8
 
 const (

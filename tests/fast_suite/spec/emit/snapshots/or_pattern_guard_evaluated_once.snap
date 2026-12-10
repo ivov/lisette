@@ -13,14 +13,6 @@ description: |
 ---
 package main
 
-func MakeResOk(arg0 int) Res {
-	return Res{Tag: ResOk, Ok: arg0}
-}
-
-func MakeResErr(arg0 int) Res {
-	return Res{Tag: ResErr, Err: arg0}
-}
-
 type ResTag uint8
 
 const (

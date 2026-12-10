@@ -12,14 +12,6 @@ description: |
 ---
 package main
 
-func MakeShadeLight() Shade {
-	return Shade{Tag: ShadeLight}
-}
-
-func MakeShadeDark() Shade {
-	return Shade{Tag: ShadeDark}
-}
-
 type ShadeTag uint8
 
 const (

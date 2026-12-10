@@ -16,14 +16,6 @@ description: |
 ---
 package main
 
-func MakeEA() E {
-	return E{Tag: EA}
-}
-
-func MakeEB() E {
-	return E{Tag: EB}
-}
-
 type ETag uint8
 
 const (

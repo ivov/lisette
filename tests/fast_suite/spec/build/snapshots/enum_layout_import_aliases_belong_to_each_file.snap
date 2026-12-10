@@ -30,14 +30,6 @@ package main
 
 import clock "time"
 
-func MakeEventAt(arg0 clock.Time) Event {
-	return Event{Tag: EventAt, At: arg0}
-}
-
-func MakeEventEmpty() Event {
-	return Event{Tag: EventEmpty}
-}
-
 type EventTag uint8
 
 const (

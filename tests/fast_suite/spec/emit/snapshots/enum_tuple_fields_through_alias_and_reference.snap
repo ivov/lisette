@@ -27,14 +27,6 @@ package main
 
 import "fmt"
 
-func MakeTreeNode(arg0, arg1 int) Tree {
-	return Tree{Tag: TreeNode, Node0: arg0, Node1: arg1}
-}
-
-func MakeTreeLeaf() Tree {
-	return Tree{Tag: TreeLeaf}
-}
-
 type TreeTag uint8
 
 const (

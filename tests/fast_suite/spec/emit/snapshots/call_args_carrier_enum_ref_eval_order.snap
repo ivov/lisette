@@ -27,10 +27,6 @@ description: |
 ---
 package main
 
-func MakeCarrierC(arg0 *int) Carrier {
-	return Carrier{Tag: CarrierC, P: arg0}
-}
-
 type CarrierTag uint8
 
 const (

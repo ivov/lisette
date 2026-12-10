@@ -17,18 +17,6 @@ import (
 	"fmt"
 )
 
-func MakeShapeCircle(arg0 float64) Shape {
-	return Shape{Tag: ShapeCircle, Circle: arg0}
-}
-
-func MakeShapeSquare(arg0 float64) Shape {
-	return Shape{Tag: ShapeSquare, Square: arg0}
-}
-
-func MakeShapeUnknown() Shape {
-	return Shape{Tag: ShapeUnknown}
-}
-
 type ShapeTag uint8
 
 const (

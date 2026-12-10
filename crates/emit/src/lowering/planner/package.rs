@@ -1,7 +1,9 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::package_names::PackageNames;
 use crate::lookup::state::imports::ImportPlan;
-use crate::lowering::planner::collectors::{collect_escape_remap, collect_generic_renames};
+use crate::lowering::planner::collectors::{
+    collect_escape_remap, collect_generic_renames, collect_omitted_make_functions,
+};
 use crate::lowering::planner::collisions::NameCollector;
 use crate::target::names::go_name;
 use diagnostics::LisetteDiagnostic;
@@ -69,6 +71,7 @@ fn resolve_package_names(
         .collect();
 
     let mut names = PackageNames::default();
+    names.set_omitted_make_functions(collect_omitted_make_functions(facts, files));
 
     let fixed_names = NameCollector {
         facts,

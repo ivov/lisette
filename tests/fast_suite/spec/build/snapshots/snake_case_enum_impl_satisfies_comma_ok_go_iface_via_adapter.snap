@@ -10,10 +10,6 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-func MakeCacheKindMem() CacheKind {
-	return CacheKind{Tag: CacheKindMem}
-}
-
 type CacheKindTag uint8
 
 const (

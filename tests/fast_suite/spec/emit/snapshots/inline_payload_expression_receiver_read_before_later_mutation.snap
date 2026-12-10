@@ -55,18 +55,6 @@ description: |
 ---
 package main
 
-func MakeEV(arg0 int) E {
-	return E{Tag: EV, V: arg0}
-}
-
-func MakeLV(arg0 []int) L {
-	return L{Tag: LV, V: arg0}
-}
-
-func MakeFV(arg0 float64) F {
-	return F{Tag: FV, V: arg0}
-}
-
 type ETag uint8
 
 const (

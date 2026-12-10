@@ -23,14 +23,6 @@ description: |
 ---
 package main
 
-func MakeNodeValue(arg0 int) Node {
-	return Node{Tag: NodeValue, Value: arg0}
-}
-
-func MakeNodeCallback(arg0 func() int) Node {
-	return Node{Tag: NodeCallback, Callback: arg0}
-}
-
 func MakeNodeChild(arg0 Node) Node {
 	return Node{Tag: NodeChild, Child: &arg0}
 }

@@ -26,10 +26,6 @@ description: |
 ---
 package main
 
-func MakeEV(arg0 bool) E {
-	return E{Tag: EV, V: arg0}
-}
-
 type ETag uint8
 
 const (

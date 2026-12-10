@@ -13,14 +13,6 @@ description: |
 ---
 package main
 
-func MakeActionMove(arg0, arg1, arg2 int) Action {
-	return Action{Tag: ActionMove, X: arg0, Y: arg1, Dist: arg2}
-}
-
-func MakeActionStop() Action {
-	return Action{Tag: ActionStop}
-}
-
 type ActionTag uint8
 
 const (

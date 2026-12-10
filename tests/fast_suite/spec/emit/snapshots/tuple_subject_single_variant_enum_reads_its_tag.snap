@@ -13,10 +13,6 @@ description: |
 ---
 package main
 
-func MakeOnlySingle() Only {
-	return Only{Tag: OnlySingle}
-}
-
 type OnlyTag uint8
 
 const (

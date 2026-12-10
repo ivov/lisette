@@ -17,10 +17,6 @@ description: |
 ---
 package main
 
-func MakeIntListEmpty() IntList {
-	return IntList{Tag: IntListEmpty}
-}
-
 func MakeIntListCons(arg0 int, arg1 IntList) IntList {
 	return IntList{Tag: IntListCons, Cons0: arg0, Cons1: &arg1}
 }

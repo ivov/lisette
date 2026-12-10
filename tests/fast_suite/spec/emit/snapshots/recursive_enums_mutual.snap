@@ -17,10 +17,6 @@ description: |
 ---
 package main
 
-func MakeAEnd() A {
-	return A{Tag: AEnd}
-}
-
 func MakeAX(arg0 B) A {
 	return A{Tag: AX, X: &arg0}
 }

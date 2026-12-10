@@ -2982,7 +2982,7 @@ fn test() -> int {
 #[test]
 fn generic_param_shadows_enum_variant_constant_and_constructor() {
     let input = r#"
-enum Wrap {
+pub enum Wrap {
   Empty,
   Full(int),
   Partial(int),

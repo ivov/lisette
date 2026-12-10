@@ -1,0 +1,121 @@
+---
+source: tests/fast_suite/spec/build/mod.rs
+---
+// === main.go ===
+package main
+
+import "fmt"
+
+func sum(t Tree) int {
+	if t.Tag == TreeLeaf {
+		return t.Leaf
+	}
+	r := *t.Node1
+	return sum(*t.Node0) + sum(r)
+}
+
+func main() {
+	src := []float64{1.0}
+	circles := make([]Shape, len(src))
+	for i, v := range src {
+		circles[i] = MakeShapeCircle(v)
+	}
+	tree := MakeTreeNode(Tree{Tag: TreeLeaf, Leaf: 1}, Tree{Tag: TreeLeaf, Leaf: 2})
+	full := MakeWrapFull(1)
+	fmt.Println(area(circles[0]), area(Shape{Tag: ShapeSquare, Square: 2.0}), area(Shape{Tag: ShapeEmpty}), sum(tree), full == MakeWrapNothing[int](), Public{Tag: PublicTwo})
+}
+
+
+// === shapes.go ===
+package main
+
+func MakeShapeCircle(arg0 float64) Shape {
+	return Shape{Tag: ShapeCircle, Circle: arg0}
+}
+
+func MakeTreeNode(arg0, arg1 Tree) Tree {
+	return Tree{Tag: TreeNode, Node0: &arg0, Node1: &arg1}
+}
+
+func MakeWrapFull[T any](arg0 T) Wrap[T] {
+	return Wrap[T]{Tag: WrapFull, Full: arg0}
+}
+
+func MakeWrapNothing[T any]() Wrap[T] {
+	return Wrap[T]{Tag: WrapNothing}
+}
+
+func MakePublicOne(arg0 int) Public {
+	return Public{Tag: PublicOne, One: arg0}
+}
+
+func MakePublicTwo() Public {
+	return Public{Tag: PublicTwo}
+}
+
+type ShapeTag uint8
+
+const (
+	ShapeCircle ShapeTag = iota
+	ShapeSquare
+	ShapeLine
+	ShapeEmpty
+)
+
+type Shape struct {
+	Tag    ShapeTag
+	Circle float64
+	Square float64
+	Line   float64
+}
+
+type TreeTag uint8
+
+const (
+	TreeLeaf TreeTag = iota
+	TreeNode
+)
+
+type Tree struct {
+	Tag   TreeTag
+	Leaf  int
+	Node0 *Tree
+	Node1 *Tree
+}
+
+type WrapTag uint8
+
+const (
+	WrapFull WrapTag = iota
+	WrapNothing
+)
+
+type Wrap[T any] struct {
+	Tag  WrapTag
+	Full T
+}
+
+type PublicTag uint8
+
+const (
+	PublicOne PublicTag = iota
+	PublicTwo
+)
+
+type Public struct {
+	Tag PublicTag
+	One int
+}
+
+func area(s Shape) float64 {
+	switch s.Tag {
+	case ShapeCircle:
+		r := s.Circle
+		return r * r
+	case ShapeSquare:
+		x := s.Square
+		return x * x
+	default:
+		return 0.0
+	}
+}

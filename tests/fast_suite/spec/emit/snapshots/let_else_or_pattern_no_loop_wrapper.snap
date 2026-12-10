@@ -17,18 +17,6 @@ description: |
 ---
 package main
 
-func MakeValA(arg0 int) Val {
-	return Val{Tag: ValA, A: arg0}
-}
-
-func MakeValB(arg0 int) Val {
-	return Val{Tag: ValB, B: arg0}
-}
-
-func MakeValC() Val {
-	return Val{Tag: ValC}
-}
-
 type ValTag uint8
 
 const (

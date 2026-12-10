@@ -7903,6 +7903,157 @@ fn main() {
 }
 
 #[test]
+fn private_enum_variant_without_make_function_does_not_collide() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+enum Token {
+  Word(string),
+}
+
+pub fn make_token_word(s: string) -> int {
+  match Token.Word(s) {
+    Token.Word(w) => w.length(),
+  }
+}
+
+fn main() {
+  let _ = make_token_word("x")
+}
+"#,
+    );
+
+    let codes = emit_diagnostic_codes(fs);
+    assert!(
+        !codes.iter().any(|code| code == "emit.go_name_collision"),
+        "a private enum emits no MakeTokenWord when no code uses it; got: {codes:?}"
+    );
+}
+
+#[test]
+fn private_enum_variant_used_as_function_value_collides() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+enum Token {
+  Word(string),
+}
+
+pub fn make_token_word(s: string) -> int {
+  ["x", s].map(Token.Word).length()
+}
+
+fn main() {
+  let _ = make_token_word("x")
+}
+"#,
+    );
+
+    let codes = emit_diagnostic_codes(fs);
+    assert!(
+        codes.iter().any(|code| code == "emit.go_name_collision"),
+        "a variant used as a function value keeps MakeTokenWord; got: {codes:?}"
+    );
+}
+
+#[test]
+fn private_enum_make_functions_follow_uses_in_every_file() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "shapes.lis",
+        r#"
+enum Shape {
+  Circle(float64),
+  Square(float64),
+  Line(float64),
+  Empty,
+}
+
+enum Tree {
+  Leaf(int),
+  Node(Tree, Tree),
+}
+
+enum Wrap<T> {
+  Full(T),
+  Nothing,
+}
+
+pub enum Public {
+  One(int),
+  Two,
+}
+
+fn area(s: Shape) -> float64 {
+  match s {
+    Shape.Circle(r) => r * r,
+    Shape.Square(x) => x * x,
+    Shape.Line(_) | Shape.Empty => 0.0,
+  }
+}
+"#,
+    );
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+import "go:fmt"
+
+fn sum(t: Tree) -> int {
+  match t {
+    Tree.Leaf(n) => n,
+    Tree.Node(l, r) => sum(l) + sum(r),
+  }
+}
+
+fn main() {
+  let circles = [1.0].map(Shape.Circle)
+  let tree = Tree.Node(Tree.Leaf(1), Tree.Leaf(2))
+  let full = Wrap.Full(1)
+  fmt.Println(area(circles[0]), area(Shape.Square(2.0)), area(Shape.Empty), sum(tree), full == Wrap.Nothing, Public.Two)
+}
+"#,
+    );
+    assert_build_snapshot!(fs, "github.com/user/myproject");
+}
+
+#[test]
+fn private_enum_keeps_make_function_used_only_by_tests() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        "import \"go:fmt\"\n\nfn main() {\n  fmt.Println(Shape.Empty)\n}",
+    );
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "shapes.lis",
+        "enum Shape {\n  Line(float64),\n  Empty,\n}",
+    );
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "shapes.test.lis",
+        "#[test]\nfn lines() {\n  assert [1.0].map(Shape.Line).length() == 1\n}",
+    );
+
+    let outputs = compile_project_files_with_tests(fs, "github.com/user/p", false, true);
+    let shapes = outputs
+        .iter()
+        .find(|f| f.name == "shapes.go")
+        .expect("expected a shapes.go output");
+    let go = formatted_go(shapes);
+    assert!(
+        go.contains("func MakeShapeLine(") && !go.contains("func MakeShapeEmpty("),
+        "only the variant that the test uses as a function value keeps its Make function, got:\n{go}"
+    );
+}
+
+#[test]
 fn go_name_collision_struct_vs_generated_tag_type() {
     let mut fs = MockFileSystem::new();
     fs.add_file(

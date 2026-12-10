@@ -15,10 +15,6 @@ description: |
 ---
 package main
 
-func MakeListNil() List {
-	return List{Tag: ListNil}
-}
-
 func MakeListCons(arg0 int, arg1 List) List {
 	return List{Tag: ListCons, Cons0: arg0, Cons1: &arg1}
 }

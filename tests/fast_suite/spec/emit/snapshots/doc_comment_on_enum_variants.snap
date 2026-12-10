@@ -14,18 +14,6 @@ description: |
 ---
 package main
 
-func MakeNetworkResultSuccess() NetworkResult {
-	return NetworkResult{Tag: NetworkResultSuccess}
-}
-
-func MakeNetworkResultTimeout() NetworkResult {
-	return NetworkResult{Tag: NetworkResultTimeout}
-}
-
-func MakeNetworkResultError(arg0 int) NetworkResult {
-	return NetworkResult{Tag: NetworkResultError, Error: arg0}
-}
-
 type NetworkResultTag uint8
 
 const (

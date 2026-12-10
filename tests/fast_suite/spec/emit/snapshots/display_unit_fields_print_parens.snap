@@ -34,18 +34,6 @@ package main
 
 import "fmt"
 
-func MakeEventFired(arg0 struct{}) Event {
-	return Event{Tag: EventFired, Fired: arg0}
-}
-
-func MakeEventMoved(arg0 struct{}, arg1 int) Event {
-	return Event{Tag: EventMoved, U: arg0, N: arg1}
-}
-
-func MakeEventIdle() Event {
-	return Event{Tag: EventIdle}
-}
-
 type Mixed struct {
 	u struct{}
 	n int

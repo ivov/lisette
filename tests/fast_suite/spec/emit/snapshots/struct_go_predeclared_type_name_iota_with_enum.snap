@@ -27,14 +27,6 @@ package main
 
 import "fmt"
 
-func MakeColorRed() Color {
-	return Color{Tag: ColorRed}
-}
-
-func MakeColorGreen() Color {
-	return Color{Tag: ColorGreen}
-}
-
 type iota_ struct {
 	v int
 }

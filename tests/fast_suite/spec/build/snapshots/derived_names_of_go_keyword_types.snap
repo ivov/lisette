@@ -4,14 +4,6 @@ source: tests/fast_suite/spec/build/mod.rs
 // === main.go ===
 package main
 
-func Makemap_Tag() map_ {
-	return map_{Tag: mapTag_}
-}
-
-func Makemap_A() map_ {
-	return map_{Tag: mapA}
-}
-
 type mapTag uint8
 
 const (

@@ -182,6 +182,10 @@ impl EnumLayout {
         }
     }
 
+    pub(crate) fn builds_inline(&self, variant: &VariantLayout) -> bool {
+        self.generics.is_empty() && !variant.fields.iter().any(FieldLayout::is_recursive)
+    }
+
     pub(crate) fn variant(&self, name: &str) -> &VariantLayout {
         self.variants
             .iter()

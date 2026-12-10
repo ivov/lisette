@@ -13,22 +13,6 @@ description: |
 ---
 package main
 
-func MakeStatusPending() Status {
-	return Status{Tag: StatusPending}
-}
-
-func MakeStatusRunning() Status {
-	return Status{Tag: StatusRunning}
-}
-
-func MakeStatusComplete() Status {
-	return Status{Tag: StatusComplete}
-}
-
-func MakeStatusFailed() Status {
-	return Status{Tag: StatusFailed}
-}
-
 type StatusTag uint8
 
 const (

@@ -8,10 +8,6 @@ package main
 // === main.go ===
 package main
 
-func MakeAA() A {
-	return A{Tag: AA}
-}
-
 func main() {
 	_ = A{Tag: AA}
 }

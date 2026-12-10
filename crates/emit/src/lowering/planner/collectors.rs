@@ -1,10 +1,15 @@
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::ptr;
 
+use crate::lookup::facts::definition_key::DeclaredName;
+use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::package_names::PackageNames;
 use crate::target::names::go_name;
 use syntax::EcoString;
 use syntax::ast::{Expression, Generic, Visibility};
 use syntax::program::File;
+use syntax::resolution::DotAccessResolution;
+use syntax::types::Symbol;
 
 pub(in crate::lowering) fn collect_escape_remap(
     names: &PackageNames,
@@ -80,6 +85,76 @@ fn assign_fresh_names<'n>(
         renames.insert(name.to_string(), fresh);
     }
     renames
+}
+
+pub(in crate::lowering) fn collect_omitted_make_functions(
+    facts: &EmitFacts<'_>,
+    files: &[&File],
+) -> FxHashMap<Symbol, FxHashSet<EcoString>> {
+    let mut omitted: FxHashMap<Symbol, FxHashSet<EcoString>> = FxHashMap::default();
+    for item in files.iter().flat_map(|file| &file.items) {
+        let Expression::Enum {
+            visibility: Visibility::Private,
+            variants,
+            ..
+        } = item
+        else {
+            continue;
+        };
+        let enum_id = facts.qualified_current(DeclaredName::declared(item));
+        let layout = facts.enum_layout(&enum_id);
+        let names: FxHashSet<EcoString> = variants
+            .iter()
+            .filter(|variant| layout.builds_inline(layout.variant(&variant.name)))
+            .map(|variant| variant.name.clone())
+            .collect();
+        if !names.is_empty() {
+            omitted.insert(enum_id, names);
+        }
+    }
+    if !omitted.is_empty() {
+        for item in files.iter().flat_map(|file| &file.items) {
+            keep_variants_used_as_values(item, None, &mut omitted);
+        }
+    }
+    omitted
+}
+
+fn keep_variants_used_as_values(
+    expression: &Expression,
+    callee: Option<&Expression>,
+    omitted: &mut FxHashMap<Symbol, FxHashSet<EcoString>>,
+) {
+    let child_callee = if let Expression::Call {
+        expression: called, ..
+    } = expression
+    {
+        Some(called.unwrap_value_wrappers())
+    } else {
+        callee
+    };
+    expression.for_each_child(|child| keep_variants_used_as_values(child, child_callee, omitted));
+    if callee.is_some_and(|callee| ptr::eq(callee, expression)) {
+        return;
+    }
+    let (symbol, ty) = if let Expression::Identifier { resolution, ty, .. } = expression {
+        (resolution.definition(), ty)
+    } else if let Expression::DotAccess {
+        resolution: DotAccessResolution::EnumVariant { definition, .. },
+        ty,
+        ..
+    } = expression
+    {
+        (Some(definition.as_str()), ty)
+    } else {
+        return;
+    };
+    if ty.as_function_type().is_some()
+        && let Some((enum_id, variant)) = symbol.and_then(|symbol| symbol.rsplit_once('.'))
+        && let Some(variants) = omitted.get_mut(enum_id)
+    {
+        variants.remove(variant);
+    }
 }
 
 fn collect_item_generic_names(item: &Expression, out: &mut FxHashSet<EcoString>) {
