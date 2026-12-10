@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Type arguments on `Self`
+   ╭─[test.lis:5:5]
+ 4 │   fn make(value: T) -> Wrapper<T> {
+ 5 │     Self<T>(value)
+   ·     ───────┬──────
+   ·            ╰── invalid
+ 6 │   }
+   ╰────
+  help: Use bare `Self`, which already means `Wrapper<T>` · code: [resolve.self_type_with_arguments]

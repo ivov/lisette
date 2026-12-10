@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Type mismatch
+    ╭─[test.lis:9:7]
+  8 │     match other {
+  9 │       Self.Full(_) => 1,
+    ·       ──┬─
+    ·         ╰── expected `Slot<int>`, found `Self` (`Slot<T>`)
+ 10 │       _ => 0,
+    ╰────
+  help: `Self` means `Slot<T>` here. Use the type name instead: `Slot.Full(...)` · code: [infer.owner_instantiation_mismatch]

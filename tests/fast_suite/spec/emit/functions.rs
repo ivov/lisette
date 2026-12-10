@@ -3188,6 +3188,76 @@ fn run() {
 }
 
 #[test]
+fn self_values_emit_like_the_type_name() {
+    let input = r#"
+struct Person {
+  name: string,
+}
+
+impl Person {
+  fn new(name: string) -> Self {
+    Self { name }
+  }
+
+  fn renamed(self, name: string) -> Self {
+    let Self { name: _ } = self
+    Self.new(name)
+  }
+}
+
+struct Pair<T>(T, T)
+
+impl<T> Pair<T> {
+  fn both(value: T) -> Self {
+    Self(value, value)
+  }
+
+  fn first(self) -> T {
+    let Self(a, _) = self
+    a
+  }
+}
+
+enum Shape<T> {
+  Dot,
+  Circle(T),
+  Rect { w: T, h: T },
+}
+
+impl<T> Shape<T> {
+  fn circle(r: T) -> Self {
+    Self.Circle(r)
+  }
+
+  fn rect(w: T, h: T) -> Self {
+    Self.Rect { w, h }
+  }
+
+  fn dot() -> Self {
+    Self.Dot
+  }
+
+  fn size(self, fallback: T) -> T {
+    match self {
+      Self.Dot => fallback,
+      Self.Circle(r) => r,
+      Self.Rect { w, h: _ } => w,
+    }
+  }
+}
+
+fn run() {
+  let _ = Person.new("a").renamed("b")
+  let _ = Pair.both(1).first()
+  let _ = Shape.circle(2).size(0)
+  let _ = Shape.rect(1, 2).size(0)
+  let _ = Shape.dot().size(3)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn return_setup_and_nested_let_preserve_evaluation_order() {
     let input = r#"
 fn mark(trace: mut Ref<int>, value: int) -> int {

@@ -1,0 +1,247 @@
+pub struct SelfPerson { name: string, age: int }
+
+impl SelfPerson {
+  fn new(name: string) -> Self {
+    Self { name, age: 1 }
+  }
+
+  fn older(self) -> Self {
+    Self { age: self.age + 1, ..self }
+  }
+
+  fn blank() -> Self {
+    Self { name: "blank", .. }
+  }
+
+  pub fn age_of(self) -> int {
+    let Self { age, .. } = self
+    age
+  }
+
+  fn through_associated() -> Self {
+    Self.new("assoc")
+  }
+
+  fn associated_value() -> Self {
+    let make = Self.new
+    make("value")
+  }
+
+  fn through_closure() -> Self {
+    let make = || Self { name: "closure", age: 9 }
+    make()
+  }
+
+  fn ages_through_method_value(people: Slice<SelfPerson>) -> Slice<int> {
+    let age = Self.age_of
+    people.map(age)
+  }
+
+  fn age_through_ufcs(people: Slice<SelfPerson>) -> int {
+    Self.age_of(people[0])
+  }
+}
+
+struct SelfPair(int, int)
+
+impl SelfPair {
+  fn zero() -> Self {
+    Self(0, 0)
+  }
+
+  fn sum(self) -> int {
+    let Self(a, b) = self
+    a + b
+  }
+}
+
+enum SelfShape {
+  Dot,
+  Circle(int),
+  Rect { w: int, h: int },
+}
+
+impl SelfShape {
+  fn unit() -> Self {
+    Self.Circle(1)
+  }
+
+  fn dot() -> Self {
+    Self.Dot
+  }
+
+  fn rect() -> Self {
+    Self.Rect { w: 2, h: 3 }
+  }
+
+  fn circle_maker() -> fn(int) -> SelfShape {
+    Self.Circle
+  }
+
+  fn area(self) -> int {
+    match self {
+      Self.Dot => 0,
+      Self.Circle(r) => r * r,
+      Self.Rect { w, h } => w * h,
+    }
+  }
+}
+
+struct SelfBox<T> { value: T }
+
+impl<T> SelfBox<T> {
+  fn make(value: T) -> Self {
+    Self { value }
+  }
+
+  fn again(self) -> Self {
+    Self.make(self.value)
+  }
+
+  fn map<U>(self, f: fn(T) -> U) -> SelfBox<U> {
+    SelfBox { value: f(self.value) }
+  }
+
+  fn tagged<U>(value: T, tag: U) -> (Self, U) {
+    (Self { value }, tag)
+  }
+
+  fn tagged_through_self(self) -> (Self, string) {
+    Self.tagged<string>(self.value, "tag")
+  }
+
+  fn get(self) -> T {
+    let Self { value } = self
+    value
+  }
+}
+
+impl SelfBox<int> {
+  fn seven() -> Self {
+    Self { value: 7 }
+  }
+
+  fn three() -> int {
+    3
+  }
+
+  fn word() -> SelfBox<string> {
+    SelfBox.make("word")
+  }
+
+  fn total() -> int {
+    Self.three() + Self.make(4).value
+  }
+
+  fn word_through_self() -> SelfBox<string> {
+    Self.word()
+  }
+}
+
+impl<V> SelfBox<Slice<V>> {
+  fn first(self) -> V {
+    let Self { value } = self
+    value[0]
+  }
+
+  fn wrap(items: Slice<V>) -> Self {
+    Self { value: items }
+  }
+}
+
+enum SelfHold<T> {
+  Full(T),
+  Empty,
+}
+
+impl<T> SelfHold<T> {
+  fn full(value: T) -> Self {
+    Self.Full(value)
+  }
+
+  fn get_or(self, fallback: T) -> T {
+    match self {
+      Self.Full(value) => value,
+      Self.Empty => fallback,
+    }
+  }
+}
+
+struct SelfTag<P> { count: int }
+
+impl<P> SelfTag<P> {
+  fn make(count: int) -> Self {
+    Self { count }
+  }
+
+  fn bump(self) -> Self {
+    Self.make(self.count + 1)
+  }
+}
+
+struct SelfStack { items: mut Slice<int> }
+
+impl SelfStack {
+  fn new() -> mut Self {
+    Self { items: [0] }
+  }
+
+  fn copy(self: Ref<Self>) -> Self {
+    Self { items: self.items }
+  }
+}
+
+#[test]
+fn self_builds_struct_literals() {
+  let person = SelfPerson.new("a").older()
+  assert person.name == "a"
+  assert person.age == 2
+  assert SelfPerson.blank().age == 0
+  assert person.age_of() == 2
+  assert SelfPerson.through_closure().age == 9
+}
+
+#[test]
+fn self_calls_associated_functions() {
+  assert SelfPerson.through_associated().name == "assoc"
+  assert SelfPerson.associated_value().name == "value"
+  assert SelfPerson.ages_through_method_value([SelfPerson.new("b")])[0] == 1
+  assert SelfPerson.age_through_ufcs([SelfPerson.new("c")]) == 1
+}
+
+#[test]
+fn self_builds_and_matches_tuple_structs() {
+  assert SelfPair.zero().sum() == 0
+  assert SelfPair(1, 2).sum() == 3
+}
+
+#[test]
+fn self_builds_and_matches_enum_variants() {
+  assert SelfShape.unit().area() == 1
+  assert SelfShape.dot().area() == 0
+  assert SelfShape.rect().area() == 6
+  assert SelfShape.circle_maker()(5).area() == 25
+  assert SelfHold.full(3).get_or(0) == 3
+  assert SelfHold.Empty.get_or(9) == 9
+}
+
+#[test]
+fn self_keeps_the_impl_type_arguments() {
+  let mapped = SelfBox.make(1).again().map(|x| f"{x}!")
+  assert mapped.value == "1!"
+  let (tagged, tag) = SelfBox.make(2).tagged_through_self()
+  assert tagged.get() == 2
+  assert tag == "tag"
+  assert SelfBox.seven().value == 7
+  assert SelfBox.total() == 7
+  assert SelfBox.word_through_self().value == "word"
+  assert SelfBox.wrap([4, 5]).first() == 4
+  assert SelfTag.make<string>(1).bump().count == 2
+}
+
+#[test]
+fn self_builds_writable_values() {
+  let mut stack = SelfStack.new()
+  stack.items[0] = 4
+  assert stack.copy().items[0] == 4
+}

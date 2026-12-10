@@ -27667,6 +27667,69 @@ fn main() {
 }
 
 #[test]
+fn self_named_constructors_fires_on_a_self_return_type() {
+    assert_lint_snapshot!(
+        r#"
+struct Point { x: int }
+
+impl Point {
+  fn point(x: int) -> Self {
+    Self { x }
+  }
+}
+
+fn main() {
+  let p = Point.point(1)
+  let _ = p.x
+}
+"#
+    );
+}
+
+#[test]
+fn construction_through_self_counts_as_a_use() {
+    assert_no_lint_warnings!(
+        r#"
+enum Shape { Dot, Rect { w: int, h: int } }
+
+impl Shape {
+  fn rect() -> Self {
+    Self.Rect { w: 2, h: 3 }
+  }
+  fn area(self) -> int {
+    match self {
+      Self.Dot => 0,
+      Self.Rect { w, h } => w * h,
+    }
+  }
+}
+
+fn main() {
+  let _ = Shape.rect().area()
+  let _ = Shape.Dot
+}
+"#
+    );
+}
+
+#[test]
+fn construction_through_self_in_unreachable_code_keeps_the_type_unused() {
+    assert_lint_snapshot!(
+        r#"
+struct Pair(int, int)
+
+impl Pair {
+  fn zero() -> Self {
+    Self(0, 0)
+  }
+}
+
+fn main() {}
+"#
+    );
+}
+
+#[test]
 fn self_named_constructors_no_warning_new() {
     assert_no_lint_warnings!(
         r#"

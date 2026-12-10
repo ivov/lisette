@@ -173,8 +173,13 @@ impl Declarer<'_> {
         }
     }
 
-    fn reject_reserved_type_names(&mut self, items: &[Expression]) {
+    fn reject_reserved_names(&mut self, store: &Store, items: &[Expression]) {
+        let in_typedef_file = self.in_typedef_file(store);
         for item in items {
+            if !in_typedef_file {
+                self.reject_reserved_value_names(item);
+            }
+
             let (kind, name, name_span) = match item {
                 Expression::Struct {
                     name, name_span, ..
@@ -198,8 +203,62 @@ impl Declarer<'_> {
         }
     }
 
+    fn reject_reserved_value_names(&mut self, item: &Expression) {
+        let mut check = |kind: &str, name: &str, span: Span| {
+            if name == SELF_TYPE_NAME {
+                self.sink.push(resolve::self_name_is_reserved(kind, span));
+            }
+        };
+        match item {
+            Expression::Function { .. } => function_names(item, "function", &mut check),
+            Expression::Const {
+                identifier,
+                identifier_span,
+                ..
+            } => check("constant", identifier, *identifier_span),
+            Expression::Struct {
+                generics, fields, ..
+            } => {
+                for field in fields.as_slice() {
+                    check("field", &field.name, field.name_span);
+                }
+                generic_names(generics, &mut check);
+            }
+            Expression::Enum {
+                generics, variants, ..
+            } => {
+                for variant in variants {
+                    check("variant", &variant.name, variant.name_span);
+                }
+                let record_fields = variants
+                    .iter()
+                    .filter(|variant| variant.fields.is_struct())
+                    .flat_map(|variant| variant.fields.iter());
+                for field in record_fields {
+                    check("field", &field.name, field.name_span);
+                }
+                generic_names(generics, &mut check);
+            }
+            Expression::Interface {
+                generics,
+                method_signatures: methods,
+                ..
+            }
+            | Expression::ImplBlock {
+                generics, methods, ..
+            } => {
+                for method in methods {
+                    function_names(method, "method", &mut check);
+                }
+                generic_names(generics, &mut check);
+            }
+            Expression::TypeAlias { generics, .. } => generic_names(generics, &mut check),
+            _ => {}
+        }
+    }
+
     pub(super) fn declare_type_bodies(&mut self, store: &mut Store, items: &mut [Expression]) {
-        self.reject_reserved_type_names(items);
+        self.reject_reserved_names(&*store, items);
         self.check_go_hints_in_items(&*store, items);
         for item in items {
             match item {
@@ -224,6 +283,25 @@ impl Declarer<'_> {
                 self.declare_impl_methods(store, annotation, generics, methods, span);
             }
         }
+    }
+}
+
+fn function_names(function: &Expression, kind: &str, check: &mut impl FnMut(&str, &str, Span)) {
+    if let Expression::Function {
+        name,
+        name_span,
+        generics,
+        ..
+    } = function
+    {
+        check(kind, name, *name_span);
+        generic_names(generics, check);
+    }
+}
+
+fn generic_names(generics: &[Generic], check: &mut impl FnMut(&str, &str, Span)) {
+    for generic in generics {
+        check("type parameter", &generic.name, generic.span);
     }
 }
 

@@ -14,6 +14,14 @@ pub fn self_type_not_supported(span: Span) -> LisetteDiagnostic {
         )
 }
 
+pub fn self_value_not_supported(span: Span) -> LisetteDiagnostic {
+    let name_span = Span::new(span.file_id, span.byte_offset, SELF_TYPE_NAME.len() as u32);
+    LisetteDiagnostic::error("Use of `Self` type")
+        .resolve_code("self_type_not_supported")
+        .label(&name_span, "disallowed")
+        .help("`Self` is available only inside an `impl` method. Use the type name here")
+}
+
 pub fn self_type_with_arguments(target: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Type arguments on `Self`")
         .resolve_code("self_type_with_arguments")
@@ -32,6 +40,15 @@ pub fn self_type_as_impl_target(span: Span) -> LisetteDiagnostic {
 pub fn self_type_is_reserved(kind: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Reserved type name")
         .resolve_code("self_type_is_reserved")
+        .label(&span, "reserved")
+        .help(format!(
+            "Rename this {kind}. `Self` is reserved for the type of an `impl` block"
+        ))
+}
+
+pub fn self_name_is_reserved(kind: &str, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Reserved name")
+        .resolve_code("self_name_is_reserved")
         .label(&span, "reserved")
         .help(format!(
             "Rename this {kind}. `Self` is reserved for the type of an `impl` block"

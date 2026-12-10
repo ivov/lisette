@@ -7,7 +7,7 @@ use diagnostics::resolve;
 use syntax::EcoString;
 use syntax::ast::{BindingId, DeadCodeCause, Expression, IdentifierResolution, Span};
 use syntax::program::{Definition, ValueUseKey};
-use syntax::types::{CompoundKind, Symbol, Type, TypeKind, TypeScheme};
+use syntax::types::{CompoundKind, SELF_TYPE_NAME, Symbol, Type, TypeKind, TypeScheme};
 
 use crate::infer::core::context::{InferCtx, UseContext};
 use crate::infer::core::position::{Position, is_statement_only};
@@ -188,6 +188,8 @@ impl InferCtx<'_> {
             None => {
                 let reported = if value == "self" {
                     self.sink.report(resolve::self_in_static_method(span))
+                } else if value == SELF_TYPE_NAME {
+                    self.sink.report(resolve::self_value_not_supported(span))
                 } else {
                     self.report_name_not_found(&value, span, expected_ty)
                 };

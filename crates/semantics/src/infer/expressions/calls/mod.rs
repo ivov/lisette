@@ -5,7 +5,7 @@ use crate::infer::expressions::call_effects::CallKind;
 use crate::infer::expressions::calls::arrays::ArrayFromCall;
 use crate::infer::expressions::calls::callee_type::{CallSignature, VariadicParameter};
 use crate::infer::expressions::calls::constructors::MissingConstructorCall;
-use crate::infer::expressions::calls::conversions::TypeConversionCall;
+use crate::infer::expressions::calls::conversions::InstantiatedCall;
 use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 use crate::infer::rules::callee::{self, TypeConversion};
 use crate::infer::rules::names::uninferable_type_params;
@@ -13,6 +13,7 @@ use crate::model::facts::obligations::{GenericCallObligation, SliceMakeObligatio
 use crate::task::{EnvResolve, TypeOwner};
 use crate::types::relate;
 use diagnostics::infer;
+use diagnostics::resolve;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span, UnaryOperator};
 use syntax::package_id::PRELUDE_PREFIX;
 use syntax::program::DefinitionBody;
@@ -20,7 +21,8 @@ use syntax::resolution::{
     DotAccessResolution, MethodName, NativeTypeKind, ReceiverCoercion, resolved_instantiation,
 };
 use syntax::types::{
-    CompoundKind, FunctionParameter, Type, TypeKind, TypeScheme, contains_unknown, unqualified_name,
+    CompoundKind, ErrorReported, FunctionParameter, SELF_TYPE_NAME, Type, TypeKind, TypeScheme,
+    contains_unknown, unqualified_name,
 };
 
 use crate::infer::core::context::{InferCtx, UseContext};
@@ -287,14 +289,28 @@ impl InferCtx<'_> {
         });
         let writable_receiver = self.writable_receiver_place(&callee_expression);
 
+        if let Some(reported) =
+            self.reject_self_type_arguments(&callee_expression, &type_args, span)
+        {
+            let call = InstantiatedCall {
+                callee: callee_expression,
+                callee_ty: Type::error(reported),
+                args,
+                spread,
+                type_arguments: CallTypeArguments::none(),
+                span,
+            };
+            return self.infer_rejected_call(call, reported, expected_ty);
+        }
+
         let scheme = self.callee_type_for_instantiation(&callee_expression, &type_args);
         let (callee_ty, type_arguments) =
             self.instantiate_callee_type(&scheme, &type_args, &callee_expression, &span);
 
         if let Some(conversion) = callee::type_conversion(store, &callee_expression, &callee_ty) {
-            let call = TypeConversionCall {
+            let call = InstantiatedCall {
                 callee: callee_expression,
-                target_ty: callee_ty,
+                callee_ty,
                 args,
                 spread,
                 type_arguments,
@@ -351,6 +367,24 @@ impl InferCtx<'_> {
             .resolve_type_owner(self.store, owner_expression)
             .filter(|owner| owner.fixes_arguments)?;
         Some((owner, owner_expression.as_dotted_path()?, member))
+    }
+
+    fn reject_self_type_arguments(
+        &mut self,
+        callee: &Expression,
+        type_args: &[Annotation],
+        span: Span,
+    ) -> Option<ErrorReported> {
+        if type_args.is_empty() {
+            return None;
+        }
+        let (owner, owner_path, _) = self.constructor_owner(callee)?;
+        (owner_path == SELF_TYPE_NAME).then(|| {
+            self.sink.report(resolve::self_type_with_arguments(
+                &owner.ty.body.to_string(),
+                span,
+            ))
+        })
     }
 
     fn constrain_constructor_call(

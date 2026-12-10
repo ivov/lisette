@@ -5,11 +5,13 @@ use diagnostics::infer;
 use syntax::ast::{CallTypeArguments, Expression, Span};
 use syntax::program::CallOperation;
 use syntax::resolution::resolved_instantiation;
-use syntax::types::{SubstitutionMap, Type, contains_write_permission, unqualified_name};
+use syntax::types::{
+    ErrorReported, SubstitutionMap, Type, contains_write_permission, unqualified_name,
+};
 
-pub(super) struct TypeConversionCall {
+pub(super) struct InstantiatedCall {
     pub(super) callee: Expression,
-    pub(super) target_ty: Type,
+    pub(super) callee_ty: Type,
     pub(super) args: Vec<Expression>,
     pub(super) spread: Option<Box<Expression>>,
     pub(super) type_arguments: CallTypeArguments,
@@ -19,17 +21,25 @@ pub(super) struct TypeConversionCall {
 impl InferCtx<'_> {
     pub(super) fn reject_function_alias_call(
         &mut self,
-        call: TypeConversionCall,
+        call: InstantiatedCall,
         expected_ty: &Type,
     ) -> Expression {
         let reported = self.sink.report(infer::not_callable(
-            &call.target_ty,
+            &call.callee_ty,
             true,
             single_argument_name(&call.args),
             true,
             call.callee.get_span(),
         ));
+        self.infer_rejected_call(call, reported, expected_ty)
+    }
 
+    pub(super) fn infer_rejected_call(
+        &mut self,
+        call: InstantiatedCall,
+        reported: ErrorReported,
+        expected_ty: &Type,
+    ) -> Expression {
         let error_ty = Type::error(reported);
         let new_args: Vec<Expression> = call
             .args
@@ -58,13 +68,13 @@ impl InferCtx<'_> {
 
     pub(super) fn infer_type_conversion_call(
         &mut self,
-        call: TypeConversionCall,
+        call: InstantiatedCall,
         underlying_fn: &Type,
         expected_ty: &Type,
     ) -> Expression {
-        let TypeConversionCall {
+        let InstantiatedCall {
             callee: callee_expression,
-            target_ty: named_ty,
+            callee_ty: named_ty,
             args,
             spread,
             type_arguments,

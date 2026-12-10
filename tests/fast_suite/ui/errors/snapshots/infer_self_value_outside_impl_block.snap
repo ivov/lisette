@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Use of `Self` type
+   ╭─[test.lis:6:3]
+ 5 │ fn make() -> Counter {
+ 6 │   Self { value: 0 }
+   ·   ──┬─
+   ·     ╰── disallowed
+ 7 │ }
+   ╰────
+  help: `Self` is available only inside an `impl` method. Use the type name here · code: [resolve.self_type_not_supported]

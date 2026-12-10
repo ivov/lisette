@@ -1,0 +1,152 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  struct Person {
+    name: string,
+  }
+  
+  impl Person {
+    fn new(name: string) -> Self {
+      Self { name }
+    }
+  
+    fn renamed(self, name: string) -> Self {
+      let Self { name: _ } = self
+      Self.new(name)
+    }
+  }
+  
+  struct Pair<T>(T, T)
+  
+  impl<T> Pair<T> {
+    fn both(value: T) -> Self {
+      Self(value, value)
+    }
+  
+    fn first(self) -> T {
+      let Self(a, _) = self
+      a
+    }
+  }
+  
+  enum Shape<T> {
+    Dot,
+    Circle(T),
+    Rect { w: T, h: T },
+  }
+  
+  impl<T> Shape<T> {
+    fn circle(r: T) -> Self {
+      Self.Circle(r)
+    }
+  
+    fn rect(w: T, h: T) -> Self {
+      Self.Rect { w, h }
+    }
+  
+    fn dot() -> Self {
+      Self.Dot
+    }
+  
+    fn size(self, fallback: T) -> T {
+      match self {
+        Self.Dot => fallback,
+        Self.Circle(r) => r,
+        Self.Rect { w, h: _ } => w,
+      }
+    }
+  }
+  
+  fn run() {
+    let _ = Person.new("a").renamed("b")
+    let _ = Pair.both(1).first()
+    let _ = Shape.circle(2).size(0)
+    let _ = Shape.rect(1, 2).size(0)
+    let _ = Shape.dot().size(3)
+  }
+---
+package main
+
+func MakeShapeDot[T any]() Shape[T] {
+	return Shape[T]{Tag: ShapeDot}
+}
+
+func MakeShapeCircle[T any](arg0 T) Shape[T] {
+	return Shape[T]{Tag: ShapeCircle, Circle: arg0}
+}
+
+func MakeShapeRect[T any](arg0, arg1 T) Shape[T] {
+	return Shape[T]{Tag: ShapeRect, W: arg0, H: arg1}
+}
+
+type Person struct {
+	name string
+}
+
+func newPerson(name string) Person {
+	return Person{name: name}
+}
+
+func (p Person) renamed(name string) Person {
+	return newPerson(name)
+}
+
+type Pair[T any] struct {
+	F0 T
+	F1 T
+}
+
+func pairBoth[T any](value T) Pair[T] {
+	return Pair[T]{F0: value, F1: value}
+}
+
+func (p Pair[T]) first() T {
+	return p.F0
+}
+
+type ShapeTag uint8
+
+const (
+	ShapeDot ShapeTag = iota
+	ShapeCircle
+	ShapeRect
+)
+
+type Shape[T any] struct {
+	Tag    ShapeTag
+	Circle T
+	W      T
+	H      T
+}
+
+func shapeCircle[T any](r T) Shape[T] {
+	return MakeShapeCircle(r)
+}
+
+func shapeRect[T any](w, h T) Shape[T] {
+	return Shape[T]{Tag: ShapeRect, W: w, H: h}
+}
+
+func shapeDot[T any]() Shape[T] {
+	return MakeShapeDot[T]()
+}
+
+func (s Shape[T]) size(fallback T) T {
+	switch s.Tag {
+	case ShapeDot:
+		return fallback
+	case ShapeCircle:
+		return s.Circle
+	default:
+		return s.W
+	}
+}
+
+func run() {
+	newPerson("a").renamed("b")
+	pairBoth(1).first()
+	shapeCircle(2).size(0)
+	shapeRect(1, 2).size(0)
+	shapeDot[int]().size(3)
+}

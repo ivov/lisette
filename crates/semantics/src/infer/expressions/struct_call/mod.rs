@@ -168,6 +168,9 @@ impl InferCtx<'_> {
         } else if self.may_name_uninferred_export(store, &literal.name) {
             self.sink
                 .delay_error("a struct from a package that was not inferred has no diagnostic")
+        } else if self.names_self_outside_impl(&literal.name) {
+            self.sink
+                .report(resolve::self_value_not_supported(literal.span))
         } else {
             self.sink
                 .report(resolve::struct_not_found(&literal.name, literal.span))

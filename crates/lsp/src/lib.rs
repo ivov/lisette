@@ -41,6 +41,7 @@ use crate::completion::{
 use crate::definition::is_generated_typedef_span;
 use crate::imports::EditTarget;
 use crate::position::LineIndex;
+use crate::rename_check::spells_self;
 use crate::snapshot::{AnalysisSnapshot, SnapshotDocument};
 use crate::symbol::resolve_symbol;
 use crate::traversal::{find_expression_at, shorthand_field_at};
@@ -488,12 +489,21 @@ impl Backend {
             return Ok(None);
         }
         let span = symbol.occurrence_span;
-        let Some(placeholder) = file
+        let Some(mut placeholder) = file
             .source
             .get(span.byte_offset as usize..(span.byte_offset + span.byte_length) as usize)
         else {
             return Ok(None);
         };
+        if placeholder == SELF_TYPE_NAME {
+            let definition = symbol.reference_definition_span();
+            if let Some(name) = snapshot.files().get(&definition.file_id).and_then(|file| {
+                file.source
+                    .get(definition.byte_offset as usize..definition.end() as usize)
+            }) {
+                placeholder = name;
+            }
+        }
         Ok(Some(PrepareRenameResponse::RangeWithPlaceholder {
             range: cursor.document.line_index.span_to_range(span),
             placeholder: placeholder.to_string(),
@@ -527,7 +537,7 @@ impl Backend {
         }
         let mut edits: HashMap<Url, Vec<TextEdit>> = HashMap::new();
 
-        if new_name == SELF_TYPE_NAME && names_a_type(&snapshot, definition_span) {
+        if new_name == SELF_TYPE_NAME {
             return Err(validation::rename_error(format!(
                 "'{SELF_TYPE_NAME}' is reserved for the type of an `impl` block"
             )));
@@ -567,6 +577,9 @@ impl Backend {
                 });
 
             for site in self.reference_locations(uri, &snapshot, renamed, true)? {
+                if site.spelled_self {
+                    continue;
+                }
                 edits.entry(site.location.uri).or_default().push(TextEdit {
                     range: site.location.range,
                     new_text: new_text(site.shorthand_field.as_deref()),
@@ -855,6 +868,13 @@ fn package_prefix_completions(
         }
         return Vec::new();
     }
+    if prefix == SELF_TYPE_NAME {
+        if let Some(impl_type) = traversal::find_enclosing_impl_type(&file.items, offset) {
+            let type_id = format!("{}.{}", file.package_id, impl_type);
+            return get_type_completions(&type_id, snapshot, &file.package_id);
+        }
+        return Vec::new();
+    }
 
     for package in [file.package_id.as_str(), PRELUDE_PACKAGE_ID] {
         let qualified = format!("{package}.{prefix}");
@@ -1021,23 +1041,6 @@ pub(crate) fn ranges_overlap(a: Range, b: Range) -> bool {
     position_le(a.start, b.end) && position_le(b.start, a.end)
 }
 
-fn names_a_type(snapshot: &AnalysisSnapshot, definition_span: Span) -> bool {
-    let Some(file) = snapshot.files().get(&definition_span.file_id) else {
-        return false;
-    };
-    let Some(expression) = find_expression_at(&file.items, definition_span.byte_offset) else {
-        return false;
-    };
-    matches!(
-        expression,
-        Expression::Struct { name_span, .. }
-            | Expression::Enum { name_span, .. }
-            | Expression::Interface { name_span, .. }
-            | Expression::TypeAlias { name_span, .. }
-        if *name_span == definition_span
-    )
-}
-
 fn is_constant_name(name: &str) -> bool {
     name.starts_with(char::is_uppercase) && is_screaming_snake_case(name)
 }
@@ -1071,6 +1074,7 @@ fn names_a_field(snapshot: &AnalysisSnapshot, definition_span: Span) -> bool {
 pub(crate) struct ReferenceSite {
     pub(crate) location: Location,
     pub(crate) shorthand_field: Option<String>,
+    pub(crate) spelled_self: bool,
 }
 
 fn usage_locations(
@@ -1102,6 +1106,7 @@ fn usage_locations(
                         range: source.line_index.span_to_range(usage.usage_span),
                     },
                     shorthand_field: shorthand_field.map(str::to_string),
+                    spelled_self: spells_self(&snapshot, usage.usage_span),
                 });
             }
         }
