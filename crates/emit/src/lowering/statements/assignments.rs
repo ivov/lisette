@@ -299,10 +299,7 @@ impl Planner<'_> {
             self.plan_place(setup, base, ordering)
         };
 
-        if let Some(access) =
-            self.queries()
-                .try_plan_tuple_member_dot(&base_value, &expression_ty, resolution)
-        {
+        if let Some(access) = self.queries().try_plan_tuple_member_dot(&base_value, site) {
             return access;
         }
         let field = self.facts.dot_member_go_name(

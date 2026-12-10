@@ -78,10 +78,7 @@ impl Planner<'_> {
             dot_member_stability(&self.facts, site, &expression_ty, base_plan.stability());
 
         let (mut setup, base) = base_plan.into_parts();
-        if let Some(member_access) =
-            self.queries()
-                .try_plan_tuple_member_dot(&base, &expression_ty, resolution)
-        {
+        if let Some(member_access) = self.queries().try_plan_tuple_member_dot(&base, site) {
             if let Some(wrapped) = self.try_plan_nullable_field_access(
                 &mut setup,
                 site,
@@ -408,16 +405,16 @@ impl PlannerQueries<'_, '_> {
     pub(in crate::lowering) fn try_plan_tuple_member_dot(
         &self,
         base: &GoExpression,
-        expression_ty: &Type,
-        resolution: &DotAccessResolution,
+        site: DotAccessSite<'_>,
     ) -> Option<GoExpression> {
-        match *resolution {
+        let expression_ty = &site.receiver.get_type();
+        match *site.resolution {
             DotAccessResolution::TupleElement { index } => {
                 let field = go_name::tuple_field(index).to_string();
                 Some(self.facts.field_access(base.clone(), expression_ty, field))
             }
             DotAccessResolution::TupleStructField { index, is_newtype } => {
-                if is_newtype && let Some(cast) = self.try_plan_newtype_cast(expression_ty, base) {
+                if is_newtype && let Some(cast) = self.try_plan_newtype_cast(site, base) {
                     return Some(cast);
                 }
                 Some(self.facts.field_access(
@@ -483,11 +480,20 @@ impl PlannerQueries<'_, '_> {
 
     fn try_plan_newtype_cast(
         &self,
-        expression_ty: &Type,
+        site: DotAccessSite<'_>,
         base: &GoExpression,
     ) -> Option<GoExpression> {
+        let expression_ty = &site.receiver.get_type();
         let field_ty = self.facts.newtype_field_type(expression_ty)?;
-        let go_type = self.go_type(&field_ty);
+        let go_type = self
+            .facts
+            .field_slot_layout(
+                expression_ty,
+                self.facts.checked(site.expression).field_selection(),
+                site.slot(),
+                &field_ty,
+            )
+            .map_or_else(|| self.go_type(&field_ty), |layout| layout.go_type(self));
         let operand = if expression_ty.is_ref() {
             GoExpression::dereference(base.clone())
         } else {

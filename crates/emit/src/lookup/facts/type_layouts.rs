@@ -9,6 +9,8 @@ use crate::target::types::go_type::GoTypeKind;
 use crate::target::types::return_abi::{
     CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi, PayloadLayout,
 };
+use ecow::EcoString;
+use syntax::ast::tuple_field_name;
 use syntax::package_id::is_go_import;
 use syntax::program::{
     FieldSelection, GoOptionRepresentation, SlotOrigin, go_option_representation,
@@ -178,26 +180,28 @@ impl EmitFacts<'_> {
         slot: MemberSlot<'_>,
         value_type: &Type,
     ) -> Option<ValueLayout> {
-        if let MemberSlot::TupleElement(index) = slot {
-            let layout = self.value_layout(&owner_type.strip_refs(), SlotOrigin::Lisette);
-            let elements = layout
-                .tuple_elements()
-                .expect("internal error: a tuple element is read from a tuple layout");
-            return elements.get(index).cloned();
-        }
-        if let Some(field) = slot.name()
-            && let Some(package) = owner_type.as_import_namespace()
-            && let Some(layout) = self.go_variable_layout(package, field, value_type)
-        {
-            return Some(layout);
-        }
+        let field = match slot {
+            MemberSlot::TupleElement(index) => {
+                let layout = self.value_layout(&owner_type.strip_refs(), SlotOrigin::Lisette);
+                let elements = layout
+                    .tuple_elements()
+                    .expect("internal error: a tuple element is read from a tuple layout");
+                return elements.get(index).cloned();
+            }
+            MemberSlot::Named(field) => {
+                if let Some(package) = owner_type.as_import_namespace()
+                    && let Some(layout) = self.go_variable_layout(package, field, value_type)
+                {
+                    return Some(layout);
+                }
+                EcoString::from(field)
+            }
+            MemberSlot::TupleStructField(index) => tuple_field_name(index),
+        };
         let selection = selection?;
         if is_go_import(&selection.owner) {
-            let field = slot
-                .name()
-                .expect("internal error: a Go field is read by name");
             let slot = self
-                .go_field(selection.owner.as_str(), field)
+                .go_field(selection.owner.as_str(), &field)
                 .unwrap_or_else(|| {
                     panic!(
                         "internal error: `{}.{field}` has no Go slot",

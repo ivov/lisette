@@ -203,6 +203,18 @@ fn handlerfunc_closure_calls_pointer_receiver() {
 }
 
 #[test]
+fn handlerfunc_underlying_function_call() {
+  let h = httpx.HandlerFunc(|w: httpx.ResponseWriter, _r: Ref<httpx.Request>| {
+    w.WriteHeader(httpx.StatusNoContent)
+  })
+  let callback = h.0
+  let mut rec = httptest.NewRecorder()
+  let mut req = httptest.NewRequest("GET", "/", Some(bytes.NewBufferString("")))
+  callback(rec, req)
+  assert rec.Code == httpx.StatusNoContent
+}
+
+#[test]
 fn pointer_receiver_struct_literal() {
   let mut wg = sync.WaitGroup {}
   wg.Add(1)
@@ -267,6 +279,17 @@ fn parse_scheme(text: string) -> string {
     return "bad"
   }
   parsed.Scheme
+}
+
+#[test]
+fn go_newtype_underlying_value_clone() {
+  let u = url.URL { RawQuery: "key=value", .. }
+  let original = u.Query()
+  let mut query = url.Values(original.0.clone())
+  query.Add("other", "value")
+  assert query.Encode() == "key=value&other=value"
+  assert original.Encode() == "key=value"
+  assert original.0.length() == 1
 }
 
 #[test]
