@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796928169780,
+  "lastUpdate": 1796931869634,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -66221,6 +66221,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "deps",
             "value": 2061,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11484,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f564864ce534993b3d270a20c8746fb6f0c9ac1c",
+          "message": "refactor: tidy up LSP crate (#1829)",
+          "timestamp": "2026-12-10T20:44:03+01:00",
+          "tree_id": "a4556d76f4f91468f57c6bb01a9dc0cb896e06f3",
+          "url": "https://github.com/ivov/lisette/commit/f564864ce534993b3d270a20c8746fb6f0c9ac1c"
+        },
+        "date": 1796931867335,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 178036,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57924,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49508,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20201,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15034,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10360,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7027,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3095,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2067,
             "unit": "lines"
           },
           {
