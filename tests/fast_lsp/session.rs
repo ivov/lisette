@@ -2,7 +2,7 @@ use std::env;
 use std::fs;
 use std::process;
 
-use lisette_lsp::session::Session;
+use lisette_lsp::Session;
 use serde_json::{Value, json};
 
 const URI: &str = "file:///playground/playground.lis";

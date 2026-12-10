@@ -1,0 +1,33 @@
+---
+source: tests/fast_lsp/snapshots.rs
+---
+{
+  "textDocumentSync": {
+    "change": 1,
+    "openClose": true,
+    "save": true
+  },
+  "documentFormattingProvider": true,
+  "hoverProvider": true,
+  "inlayHintProvider": true,
+  "definitionProvider": true,
+  "documentSymbolProvider": true,
+  "referencesProvider": true,
+  "codeActionProvider": true,
+  "renameProvider": {
+    "prepareProvider": true
+  },
+  "completionProvider": {
+    "triggerCharacters": [
+      ".",
+      "#",
+      "["
+    ]
+  },
+  "signatureHelpProvider": {
+    "triggerCharacters": [
+      "(",
+      ","
+    ]
+  }
+}

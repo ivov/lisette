@@ -1,0 +1,24 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 11:7
+    ╭─[test.lis:11:3]
+  1 │ struct Base {
+  2 │   pub id: int,
+  3 │ }
+  4 │ impl Base {
+  5 │   pub fn describe(self) -> string { "b" }
+  6 │ }
+  7 │ struct Wrapper {
+  8 │   embed Base,
+  9 │ }
+ 10 │ fn use_method(w: Wrapper) -> string {
+ 11 │   w.describe()
+    ·   ─────┬────
+    ·        ╰── fn () -> string
+ 12 │ }
+    ╰────
+
+```lisette
+fn () -> string
+```

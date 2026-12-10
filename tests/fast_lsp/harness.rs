@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::io::{BufReader, PipeWriter};
 use std::mem;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -8,7 +9,9 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use lisette_lsp::Session;
 use lisette_lsp::protocol::*;
+use lisette_lsp::serve;
 use std::env;
 use std::fs;
 use std::io;
@@ -19,11 +22,21 @@ use std::sync::OnceLock;
 
 /// A test client for communicating with the LSP server.
 pub struct TestClient {
-    incoming: mpsc::Receiver<Value>,
-    writer: PipeWriter,
+    transport: Transport,
     next_id: i64,
     buffered: Vec<Value>,
-    exit_code: thread::JoinHandle<i32>,
+}
+
+enum Transport {
+    InProcess {
+        session: Session,
+        inbox: VecDeque<Value>,
+    },
+    Threaded {
+        incoming: mpsc::Receiver<Value>,
+        writer: PipeWriter,
+        exit_code: thread::JoinHandle<i32>,
+    },
 }
 
 impl Default for TestClient {
@@ -43,8 +56,19 @@ fn init_test_typedef_home() {
 }
 
 impl TestClient {
-    /// Spawn a new LSP server and return a connected client.
     pub fn new() -> Self {
+        init_test_typedef_home();
+        Self {
+            transport: Transport::InProcess {
+                session: Session::new(),
+                inbox: VecDeque::new(),
+            },
+            next_id: 1,
+            buffered: Vec::new(),
+        }
+    }
+
+    pub fn threaded() -> Self {
         Self::with_bindgen_setup(None)
     }
 
@@ -67,11 +91,27 @@ impl TestClient {
         });
 
         Self {
-            incoming,
-            writer: client_write,
+            transport: Transport::Threaded {
+                incoming,
+                writer: client_write,
+                exit_code,
+            },
             next_id: 1,
             buffered: Vec::new(),
-            exit_code,
+        }
+    }
+
+    fn send(&mut self, message: &Value) {
+        match &mut self.transport {
+            Transport::InProcess { session, inbox } => inbox.extend(session.handle(message)),
+            Transport::Threaded { writer, .. } => write_message(writer, message).unwrap(),
+        }
+    }
+
+    fn receive(&mut self, timeout: Duration) -> Option<Value> {
+        match &mut self.transport {
+            Transport::InProcess { inbox, .. } => inbox.pop_front(),
+            Transport::Threaded { incoming, .. } => incoming.recv_timeout(timeout).ok(),
         }
     }
 
@@ -83,16 +123,11 @@ impl TestClient {
         let id = self.next_id;
         self.next_id += 1;
 
-        write_message(
-            &mut self.writer,
-            &json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}),
-        )
-        .unwrap();
+        self.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
 
         loop {
             let msg = self
-                .incoming
-                .recv()
+                .receive(Duration::from_secs(60))
                 .expect("server closed the connection before responding");
             if msg.get("id") == Some(&json!(id)) {
                 if let Some(error) = msg.get("error") {
@@ -115,21 +150,13 @@ impl TestClient {
     }
 
     fn notify(&mut self, method: &str, params: Value) {
-        write_message(
-            &mut self.writer,
-            &json!({"jsonrpc": "2.0", "method": method, "params": params}),
-        )
-        .unwrap();
+        self.send(&json!({"jsonrpc": "2.0", "method": method, "params": params}));
     }
 
     pub fn send_request(&mut self, id: Value, method: &str, params: Value) {
-        write_message(
-            &mut self.writer,
-            &json!({
-                "jsonrpc": "2.0", "id": id, "method": method, "params": params
-            }),
-        )
-        .unwrap();
+        self.send(&json!({
+            "jsonrpc": "2.0", "id": id, "method": method, "params": params
+        }));
     }
 
     pub fn receive_response(&mut self, id: &Value) -> Value {
@@ -139,8 +166,7 @@ impl TestClient {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let message = self
-                .incoming
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .receive(deadline.saturating_duration_since(Instant::now()))
                 .expect("server did not respond");
             if message.get("id") == Some(id) && message.get("method").is_none() {
                 return message;
@@ -164,10 +190,7 @@ impl TestClient {
     pub fn collect_messages(&mut self, duration: Duration) -> Vec<Value> {
         let mut messages = mem::take(&mut self.buffered);
         let deadline = Instant::now() + duration;
-        while let Ok(message) = self
-            .incoming
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        {
+        while let Some(message) = self.receive(deadline.saturating_duration_since(Instant::now())) {
             messages.push(message);
         }
         messages
@@ -186,7 +209,7 @@ impl TestClient {
             Some(error) => json!({"jsonrpc": "2.0", "id": id, "error": error}),
             None => json!({"jsonrpc": "2.0", "id": id, "result": null}),
         };
-        write_message(&mut self.writer, &message).unwrap();
+        self.send(&message);
     }
 
     pub fn take_response(&mut self, id: &Value) -> Option<Value> {
@@ -230,13 +253,13 @@ impl TestClient {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            match self.incoming.recv_timeout(remaining) {
-                Ok(msg) => {
+            match self.receive(remaining) {
+                Some(msg) => {
                     if let Some(result) = as_publish_diagnostics(&msg) {
                         return result.diagnostics;
                     }
                 }
-                Err(_) => return Vec::new(),
+                None => return Vec::new(),
             }
         }
     }
@@ -274,20 +297,16 @@ impl TestClient {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            match self.incoming.recv_timeout(remaining) {
-                Ok(msg) => {
-                    let Some(result) = as_publish_diagnostics(&msg) else {
-                        continue;
-                    };
-                    if result.uri.as_str() != uri {
-                        self.buffered.push(msg);
-                        continue;
-                    }
-                    if predicate(&result.diagnostics) {
-                        return Some(result);
-                    }
-                }
-                Err(_) => return None,
+            let msg = self.receive(remaining)?;
+            let Some(result) = as_publish_diagnostics(&msg) else {
+                continue;
+            };
+            if result.uri.as_str() != uri {
+                self.buffered.push(msg);
+                continue;
+            }
+            if predicate(&result.diagnostics) {
+                return Some(result);
             }
         }
     }
@@ -528,7 +547,10 @@ impl TestClient {
     }
 
     pub fn await_exit_code(self) -> i32 {
-        self.exit_code.join().expect("server thread panicked")
+        let Transport::Threaded { exit_code, .. } = self.transport else {
+            panic!("only a threaded client has a server exit code");
+        };
+        exit_code.join().expect("server thread panicked")
     }
 }
 
@@ -593,6 +615,37 @@ pub fn completion_labels(response: &CompletionResponse) -> Vec<String> {
         CompletionResponse::Array(items) => items.iter().map(|i| i.label.clone()).collect(),
         CompletionResponse::List(list) => list.items.iter().map(|i| i.label.clone()).collect(),
     }
+}
+
+pub fn offset_of(text: &str, position: Position) -> usize {
+    let line_start: usize = text
+        .split_inclusive('\n')
+        .take(position.line as usize)
+        .map(str::len)
+        .sum();
+    let mut units = 0;
+    let line = text.get(line_start..).unwrap_or_default();
+    let within: usize = line
+        .chars()
+        .take_while(|c| {
+            units += c.len_utf16() as u32;
+            units <= position.character
+        })
+        .map(char::len_utf8)
+        .sum();
+    line_start + within
+}
+
+pub fn apply_edits(text: &str, edits: &[TextEdit]) -> String {
+    let mut ordered: Vec<&TextEdit> = edits.iter().collect();
+    ordered.sort_by_key(|edit| (edit.range.start.line, edit.range.start.character));
+    let mut result = text.to_string();
+    for edit in ordered.into_iter().rev() {
+        let start = offset_of(text, edit.range.start);
+        let end = offset_of(text, edit.range.end);
+        result.replace_range(start..end, &edit.new_text);
+    }
+    result
 }
 
 pub fn doc_end(content: &str) -> (u32, u32) {
@@ -705,6 +758,76 @@ impl deps::BindgenSetup for BuildGate {
         }
         Ok(deps::BindgenSession::new(
             Arc::new(UnusedBindgen),
+            Box::new(tempfile::tempfile().unwrap()),
+        ))
+    }
+
+    fn for_script(
+        &self,
+        _: &str,
+        _: &Path,
+    ) -> Result<(deps::TypedefLocator, Option<deps::ScriptSession>), String> {
+        Ok((deps::TypedefLocator::default(), None))
+    }
+}
+
+pub struct InstallGate {
+    builds: AtomicUsize,
+    entered: mpsc::Sender<()>,
+    release: Arc<Mutex<mpsc::Receiver<()>>>,
+}
+
+impl InstallGate {
+    pub fn new() -> (Arc<Self>, mpsc::Receiver<()>, mpsc::Sender<()>) {
+        let (entered, waiting) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        (
+            Arc::new(Self {
+                builds: AtomicUsize::new(0),
+                entered,
+                release: Arc::new(Mutex::new(released)),
+            }),
+            waiting,
+            release,
+        )
+    }
+}
+
+#[derive(Debug)]
+struct HeldBindgen {
+    entered: mpsc::Sender<()>,
+    release: Arc<Mutex<mpsc::Receiver<()>>>,
+}
+
+impl deps::Bindgen for HeldBindgen {
+    fn run(&self, _: &deps::GoPackage) -> Result<(), deps::BindgenFailure> {
+        panic!("these fixtures have no third-party Go imports")
+    }
+}
+
+impl Drop for HeldBindgen {
+    fn drop(&mut self) {
+        self.entered.send(()).unwrap();
+        self.release
+            .lock()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+    }
+}
+
+impl deps::BindgenSetup for InstallGate {
+    fn for_project(&self, _: &Path, _: deps::Target) -> Result<deps::BindgenSession, String> {
+        let bindgen: Arc<dyn deps::Bindgen> = if self.builds.fetch_add(1, Ordering::SeqCst) == 0 {
+            Arc::new(HeldBindgen {
+                entered: self.entered.clone(),
+                release: Arc::clone(&self.release),
+            })
+        } else {
+            Arc::new(UnusedBindgen)
+        };
+        Ok(deps::BindgenSession::new(
+            bindgen,
             Box::new(tempfile::tempfile().unwrap()),
         ))
     }

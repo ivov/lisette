@@ -33,7 +33,7 @@ fn check_slot(pattern: &Pattern, ty: &Type, state: &FileVisitState) {
                 }
             }
         }
-        Pattern::WildCard { span } if contains_cancel_func(ty, state) => {
+        Pattern::WildCard { span, .. } if contains_cancel_func(ty, state) => {
             state.sink.push(lint::lost_cancel(span));
         }
         Pattern::Identifier { span, .. }

@@ -1,0 +1,51 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 10:3
+    ╭─[test.lis:10:3]
+  1 │ import "go:strings"
+  2 │ 
+  3 │ const LIMIT: int = 10
+  4 │ struct Point { pub x: int }
+  5 │ enum Color { Red }
+  6 │ interface Shape { fn area() -> float64 }
+  7 │ fn helper(count: int) -> int { count }
+  8 │ fn main() {
+  9 │   let local = 1
+ 10 │   
+    ·   ▲
+    ·   ╰── cursor
+ 11 │ }
+    ╰────
+
+match
+  kind: keyword
+helper
+  kind: function
+  detail: fn (int) -> int
+LIMIT
+  kind: constant
+  detail: int
+Shape
+  kind: interface
+  detail: Shape
+Point
+  kind: struct
+  detail: Point
+Color
+  kind: enum
+  detail: Color
+main
+  kind: function
+  detail: fn () -> ()
+panic
+  kind: function
+  detail: fn (Unknown) -> Never
+Some
+  kind: function
+  detail: fn (T) -> Option<T>
+strings
+  kind: module
+local
+  kind: variable
+  detail: int

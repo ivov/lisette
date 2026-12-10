@@ -1,0 +1,20 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Replace with `x` at 3:14
+   ╭─[test.lis:3:11]
+ 1 │ fn main() {
+ 2 │   let x = true
+ 3 │   let _ = x == true
+   ·           ────┬────
+   ·               ╰── Can be simpler · Simplify to `x`
+ 4 │ }
+   ╰────
+
+kind: Some(QuickFix)
+preferred: Some(true)
+after:
+fn main() {
+  let x = true
+  let _ = x
+}

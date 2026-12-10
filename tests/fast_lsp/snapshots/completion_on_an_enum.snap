@@ -1,0 +1,19 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 3:17
+   ╭─[test.lis:3:17]
+ 1 │ enum Color { Red, Green, Custom(int, int, int) }
+ 2 │ fn main() {
+ 3 │   let _ = Color.
+   ·                 ▲
+   ·                 ╰── cursor
+ 4 │ }
+   ╰────
+
+Red
+  kind: enum member
+Green
+  kind: enum member
+Custom
+  kind: enum member

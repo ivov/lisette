@@ -266,8 +266,8 @@ impl<'a> InferCtx<'a> {
         Declarer::new(self.state)
     }
 
-    pub(crate) fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.scopes.push();
+    pub(crate) fn with_scope<T>(&mut self, region: Span, f: impl FnOnce(&mut Self) -> T) -> T {
+        self.scopes.push(Some(region));
         let result = f(self);
         self.scopes.pop();
         result

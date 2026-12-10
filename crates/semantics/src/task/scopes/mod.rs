@@ -144,6 +144,7 @@ struct GenericParameter {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Scope {
+    region: Option<Span>,
     values: FlatMap<String, ScopedValue>,
     generic_parameters: FxHashMap<String, GenericParameter>,
     function: Option<FunctionContext>,
@@ -154,13 +155,14 @@ pub(crate) struct Scope {
 
 impl Default for Scope {
     fn default() -> Self {
-        Self::new()
+        Self::new(None)
     }
 }
 
 impl Scope {
-    fn new() -> Self {
+    fn new(region: Option<Span>) -> Self {
         Scope {
+            region,
             values: Default::default(),
             generic_parameters: FxHashMap::default(),
             function: None,
@@ -244,7 +246,7 @@ impl Default for Scopes {
 impl Scopes {
     pub(super) fn new() -> Self {
         Scopes {
-            stack: vec![Arc::new(Scope::new())],
+            stack: vec![Arc::new(Scope::new(None))],
         }
     }
 
@@ -260,8 +262,12 @@ impl Scopes {
         )
     }
 
-    pub(crate) fn push(&mut self) {
-        self.stack.push(Arc::new(Scope::new()));
+    pub(crate) fn push(&mut self, region: Option<Span>) {
+        self.stack.push(Arc::new(Scope::new(region)));
+    }
+
+    pub(crate) fn binding_scope(&self, binding: Span) -> Option<Span> {
+        Some(self.current().region?.starting_at(binding.end()))
     }
 
     pub(crate) fn pop(&mut self) {

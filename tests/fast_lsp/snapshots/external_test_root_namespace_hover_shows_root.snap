@@ -1,0 +1,18 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 5:10
+   ╭─[test.lis:5:10]
+ 1 │ import "root"
+ 2 │ 
+ 3 │ #[test]
+ 4 │ fn t() {
+ 5 │   assert root.distance(2, 9) == 11
+   ·          ──┬─
+   ·            ╰── root
+ 6 │ }
+   ╰────
+
+```lisette
+root
+```

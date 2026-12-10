@@ -250,7 +250,11 @@ impl TokenKind {
             .map(|(_, kind)| *kind)
     }
 
-    pub(crate) fn is_keyword(self) -> bool {
+    pub fn keyword_spellings() -> impl Iterator<Item = &'static str> {
+        KEYWORDS.iter().map(|(spelling, _)| *spelling)
+    }
+
+    pub fn is_keyword(self) -> bool {
         self.keyword_spelling().is_some()
     }
 

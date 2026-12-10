@@ -1,0 +1,13 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:5
+   ╭─[test.lis:1:4]
+ 1 │ fn main() { 1 }
+   ·    ──┬─
+   ·      ╰── fn () -> ()
+   ╰────
+
+```lisette
+fn () -> ()
+```

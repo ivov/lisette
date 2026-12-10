@@ -1,0 +1,17 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:15
+   ╭─[test.lis:1:14]
+ 1 │ fn make() -> string { "hi" }
+   ·              ───┬──
+   ·                 ╰── string
+   ╰────
+
+```lisette
+string
+```
+
+---
+
+A UTF-8 encoded string.

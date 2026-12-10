@@ -1,0 +1,20 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 7:17
+   ╭─[test.lis:7:17]
+ 1 │ struct Point { pub x: int, pub y: int }
+ 2 │ impl Point {
+ 3 │   pub fn origin() -> Point { Point { x: 0, y: 0 } }
+ 4 │   pub fn norm(self) -> int { self.x + self.y }
+ 5 │ }
+ 6 │ fn main() {
+ 7 │   let _ = Point.
+   ·                 ▲
+   ·                 ╰── cursor
+ 8 │ }
+   ╰────
+
+origin
+  kind: method
+  detail: fn () -> Point

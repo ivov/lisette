@@ -129,6 +129,9 @@ description: |
                                             binding: None,
                                         },
                                         WildCard {
+                                            ty: Var {
+                                                id: uninferred,
+                                            },
                                             span: Span {
                                                 file_id: 0,
                                                 byte_offset: 78,
@@ -209,6 +212,9 @@ description: |
                                 pattern: Tuple {
                                     elements: [
                                         WildCard {
+                                            ty: Var {
+                                                id: uninferred,
+                                            },
                                             span: Span {
                                                 file_id: 0,
                                                 byte_offset: 118,
@@ -216,6 +222,9 @@ description: |
                                             },
                                         },
                                         WildCard {
+                                            ty: Var {
+                                                id: uninferred,
+                                            },
                                             span: Span {
                                                 file_id: 0,
                                                 byte_offset: 121,
@@ -290,6 +299,9 @@ description: |
                             },
                             MatchArm {
                                 pattern: WildCard {
+                                    ty: Var {
+                                        id: uninferred,
+                                    },
                                     span: Span {
                                         file_id: 0,
                                         byte_offset: 161,

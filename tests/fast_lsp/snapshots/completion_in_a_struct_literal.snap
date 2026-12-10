@@ -1,0 +1,19 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 3:29
+   ╭─[test.lis:3:29]
+ 1 │ struct Point { pub x: int, pub y: int, pub label: string }
+ 2 │ fn main() {
+ 3 │   let point = Point { x: 1,  }
+   ·                             ▲
+   ·                             ╰── cursor
+ 4 │ }
+   ╰────
+
+y
+  kind: field
+  detail: int
+label
+  kind: field
+  detail: string

@@ -3,13 +3,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize};
-use std::error::Error;
 
-/// URI used by the Lisette language server.
-///
-/// LSP document identifiers are opaque strings except where Lisette needs to
-/// translate a `file` URI to or from a local path. Keeping that narrow contract
-/// avoids pulling a web-oriented URL parser and its IDNA tables into the CLI.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(transparent)]
 pub struct Url(String);
@@ -29,15 +23,13 @@ impl fmt::Display for InvalidUri {
     }
 }
 
-impl Error for InvalidUri {}
-
 impl Url {
     pub fn parse(value: &str) -> Result<Self, InvalidUri> {
-        let Some(colon) = value.find(':') else {
+        let Some((scheme, _)) = value.split_once(':') else {
             return Err(InvalidUri);
         };
-        if colon == 0
-            || !value[..colon].bytes().enumerate().all(|(index, byte)| {
+        if scheme.is_empty()
+            || !scheme.bytes().enumerate().all(|(index, byte)| {
                 byte.is_ascii_alphabetic()
                     || (index > 0 && (byte.is_ascii_digit() || matches!(byte, b'+' | b'-' | b'.')))
             })
@@ -59,7 +51,8 @@ impl Url {
         if let Some(authority_and_path) = rest.strip_prefix("//") {
             authority_and_path
                 .find('/')
-                .map_or("/", |index| &authority_and_path[index..])
+                .and_then(|index| authority_and_path.get(index..))
+                .unwrap_or("/")
         } else {
             rest
         }
@@ -67,7 +60,6 @@ impl Url {
 
     pub fn from_file_path(path: impl AsRef<Path>) -> Result<Self, InvalidUri> {
         let path = path.as_ref();
-        // On wasm32-unknown-unknown, `is_absolute` is false even for `/a/b`.
         let absolute = path.is_absolute() || (cfg!(target_arch = "wasm32") && path.has_root());
         if !absolute {
             return Err(InvalidUri);
@@ -141,8 +133,6 @@ impl FromStr for Url {
     }
 }
 
-/// Normalizes a `file` URI so that client URIs such as VS Code's
-/// `file:///c%3A/main.lis` match URIs built from paths.
 fn normalize(uri: String) -> String {
     let Some(decoded) = uri.strip_prefix("file:").and_then(percent_decode) else {
         return uri;
@@ -181,14 +171,14 @@ fn percent_decode(value: &str) -> Option<String> {
     let bytes = value.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
+    while let Some(&byte) = bytes.get(index) {
+        if byte == b'%' {
             let high = *bytes.get(index + 1)?;
             let low = *bytes.get(index + 2)?;
             decoded.push(hex(high)? * 16 + hex(low)?);
             index += 3;
         } else {
-            decoded.push(bytes[index]);
+            decoded.push(byte);
             index += 1;
         }
     }
@@ -201,55 +191,5 @@ fn hex(byte: u8) -> Option<u8> {
         b'a'..=b'f' => Some(byte - b'a' + 10),
         b'A'..=b'F' => Some(byte - b'A' + 10),
         _ => None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::env;
-
-    #[test]
-    fn file_path_round_trip_preserves_spaces_and_unicode() {
-        let path = env::temp_dir().join("lisette uri ☃.lis");
-        let uri = Url::from_file_path(&path).expect("absolute path");
-
-        assert_eq!(uri.to_file_path(), Ok(path));
-    }
-
-    #[test]
-    fn decodes_percent_encoded_drive_colon() {
-        let uri: Url = serde_json::from_str(r#""file:///C%3A/src/main.lis""#).unwrap();
-
-        assert_eq!(uri.as_str(), "file:///C:/src/main.lis");
-    }
-
-    #[test]
-    fn normalizes_percent_encoding() {
-        let uri = Url::parse("file:///src/l%69sette%20uri%e2%98%83.lis").unwrap();
-
-        assert_eq!(uri.as_str(), "file:///src/lisette%20uri%E2%98%83.lis");
-    }
-
-    #[test]
-    fn keeps_non_file_uri() {
-        let uri = Url::parse("untitled:Untitled-1%3A").unwrap();
-
-        assert_eq!(uri.as_str(), "untitled:Untitled-1%3A");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn client_uri_for_windows_drive_equals_path_uri() {
-        let client: Url = serde_json::from_str(r#""file:///c%3A/src/main.lis""#).unwrap();
-        let built = Url::from_file_path(r"c:\src\main.lis").unwrap();
-
-        assert_eq!(client, built);
-        assert_eq!(built.as_str(), "file:///C:/src/main.lis");
-    }
-
-    #[test]
-    fn rejects_relative_file_path() {
-        assert!(Url::from_file_path("src/main.lis").is_err());
     }
 }

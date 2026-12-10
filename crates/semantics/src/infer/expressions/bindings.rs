@@ -256,6 +256,11 @@ impl InferCtx<'_> {
             binding_ty.clone(),
             BindingKind::Let { mutable },
         );
+        inferred_pattern.for_each_binding(&mut |_, _, id| {
+            if let Some(id) = id {
+                self.facts.start_binding_scope_at(id, span.end());
+            }
+        });
 
         if is_plain_identifier {
             let mutability = let_mut_fix(mutable || is_assert, demoted_from_writable);

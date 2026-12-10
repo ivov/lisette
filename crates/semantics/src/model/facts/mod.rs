@@ -181,18 +181,25 @@ impl Facts {
 
     pub(crate) fn add_binding(
         &mut self,
-        name: String,
-        span: Span,
+        site: BindingSite,
         kind: BindingKind,
         origin: BindingOrigin,
         shadows: Option<Span>,
     ) -> BindingId {
+        let BindingSite {
+            name,
+            span,
+            ty,
+            scope,
+        } = site;
         let id = self.allocator.reserve();
         self.parts.bindings.insert(
             id,
             BindingFact {
                 name,
                 span,
+                ty,
+                scope,
                 kind,
                 used: false,
                 mutation: None,
@@ -207,6 +214,26 @@ impl Facts {
     pub(crate) fn record_hidden_binding(&mut self, id: BindingId, hidden: BindingId) {
         if let Some(fact) = self.parts.bindings.get_mut(&id) {
             fact.hides = Some(hidden);
+        }
+    }
+
+    pub(crate) fn start_binding_scope_at(&mut self, id: BindingId, offset: u32) {
+        if let Some(fact) = self.parts.bindings.get_mut(&id) {
+            fact.scope = fact.scope.map(|scope| scope.starting_at(offset));
+        }
+    }
+
+    pub(crate) fn binding_count(&self) -> usize {
+        self.parts.bindings.len()
+    }
+
+    pub(crate) fn walk_binding_types_mut(
+        &mut self,
+        first: usize,
+        mut visitor: impl FnMut(&mut Type),
+    ) {
+        for fact in self.parts.bindings.values_mut_from(first) {
+            visitor(&mut fact.ty);
         }
     }
 
@@ -654,10 +681,19 @@ pub struct UnprefixedFstringFact {
     pub(crate) first_hole_name: String,
 }
 
+pub(crate) struct BindingSite {
+    pub(crate) name: String,
+    pub(crate) span: Span,
+    pub(crate) ty: Type,
+    pub(crate) scope: Option<Span>,
+}
+
 #[derive(Debug, Clone)]
 pub struct BindingFact {
     pub name: String,
     pub span: Span,
+    pub ty: Type,
+    pub scope: Option<Span>,
     pub kind: BindingKind,
     pub used: bool,
     pub mutation: Option<BindingMutation>,

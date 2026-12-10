@@ -84,6 +84,7 @@ fn infer_file(
             imports: &imports,
         },
         |context| {
+            let first_binding = context.state.facts.binding_count();
             context.check_definitions_shadow_imports(&file.items, &imports);
 
             let inferred_items: Vec<_> = file
@@ -109,7 +110,7 @@ fn infer_file(
                 let store = context.store;
                 let state = &mut *context.state;
                 let mut folder = FreezeFolder::in_package(&state.env, store, package_id);
-                folder.freeze_facts(&mut state.facts);
+                folder.freeze_facts(&mut state.facts, first_binding);
                 let items = folder.freeze_items(inferred_items);
                 if folder.mentions_unspellable_type() {
                     state.facts.mark_file_with_unspellable_types(file_id);

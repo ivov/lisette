@@ -1,0 +1,15 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 3:25
+   ╭─[test.lis:3:21]
+ 1 │ import "http"
+ 2 │ 
+ 3 │ fn handle() -> http.HandlerFunc { http.HandlerFunc { name: "" } }
+   ·                     ─────┬─────
+   ·                          ╰── HandlerFunc
+   ╰────
+
+```lisette
+HandlerFunc
+```

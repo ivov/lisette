@@ -510,6 +510,9 @@ description: |
                                     identifier: "Data.Pair",
                                     fields: [
                                         WildCard {
+                                            ty: Var {
+                                                id: uninferred,
+                                            },
                                             span: Span {
                                                 file_id: 0,
                                                 byte_offset: 251,
@@ -655,6 +658,9 @@ description: |
                                     identifier: "Data.Text",
                                     fields: [
                                         WildCard {
+                                            ty: Var {
+                                                id: uninferred,
+                                            },
                                             span: Span {
                                                 file_id: 0,
                                                 byte_offset: 340,

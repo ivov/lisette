@@ -215,7 +215,7 @@ pub fn compile(code: &str) -> String {
 
 #[wasm_bindgen]
 pub struct LspSession {
-    session: lisette_lsp::session::Session,
+    session: lisette_lsp::Session,
 }
 
 #[wasm_bindgen]
@@ -224,7 +224,7 @@ impl LspSession {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self {
-            session: lisette_lsp::session::Session::new(),
+            session: lisette_lsp::Session::new(),
         }
     }
 

@@ -1,0 +1,22 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 6:28
+   ╭─[test.lis:6:28]
+ 1 │ enum Shape {
+ 2 │   Circle { radius: float64 },
+ 3 │   Rect { width: float64, height: float64 },
+ 4 │ }
+ 5 │ fn main() {
+ 6 │   let shape = Shape.Rect {  }
+   ·                            ▲
+   ·                            ╰── cursor
+ 7 │ }
+   ╰────
+
+width
+  kind: field
+  detail: float64
+height
+  kind: field
+  detail: float64

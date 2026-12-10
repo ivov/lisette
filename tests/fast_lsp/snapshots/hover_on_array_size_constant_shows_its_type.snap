@@ -1,0 +1,14 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 2:24
+   ╭─[test.lis:2:24]
+ 1 │ const SIZE = 3
+ 2 │ fn take(xs: Array<int, SIZE>) -> int { xs.length() }
+   ·                        ──┬─
+   ·                          ╰── int
+   ╰────
+
+```lisette
+int
+```

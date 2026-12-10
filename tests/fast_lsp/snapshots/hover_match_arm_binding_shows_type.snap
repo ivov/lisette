@@ -1,0 +1,19 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 4:10
+   ╭─[test.lis:4:10]
+ 1 │ fn main() {
+ 2 │   let opt: Option<int> = Some(42)
+ 3 │   match opt {
+ 4 │     Some(val) => val + 1,
+   ·          ─┬─
+   ·           ╰── int
+ 5 │     None => 0,
+ 6 │   }
+ 7 │ }
+   ╰────
+
+```lisette
+int
+```

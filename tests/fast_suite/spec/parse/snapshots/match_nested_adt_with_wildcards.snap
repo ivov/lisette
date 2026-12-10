@@ -210,6 +210,9 @@ description: |
                                     identifier: "State.Running",
                                     fields: [
                                         WildCard {
+                                            ty: Var {
+                                                id: uninferred,
+                                            },
                                             span: Span {
                                                 file_id: 0,
                                                 byte_offset: 124,
@@ -340,6 +343,9 @@ description: |
                                     identifier: "State.Error",
                                     fields: [
                                         WildCard {
+                                            ty: Var {
+                                                id: uninferred,
+                                            },
                                             span: Span {
                                                 file_id: 0,
                                                 byte_offset: 216,

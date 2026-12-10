@@ -1,0 +1,38 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 10:9
+    ╭─[test.lis:10:9]
+  1 │ struct Base { pub id: int }
+  2 │ impl Base {
+  3 │   pub fn describe(self) -> string { "base" }
+  4 │ }
+  5 │ struct Point { embed Base, pub x: int, pub y: int }
+  6 │ impl Point {
+  7 │   pub fn norm(self) -> int { self.x + self.y }
+  8 │ }
+  9 │ fn show(point: Point) {
+ 10 │   point.
+    ·         ▲
+    ·         ╰── cursor
+ 11 │ }
+    ╰────
+
+Base
+  kind: field
+  detail: Base
+x
+  kind: field
+  detail: int
+y
+  kind: field
+  detail: int
+norm
+  kind: method
+  detail: fn (Point) -> int
+describe
+  kind: method
+  detail: fn (Point) -> string
+id
+  kind: field
+  detail: int

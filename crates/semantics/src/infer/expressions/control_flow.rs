@@ -206,8 +206,9 @@ impl InferCtx<'_> {
 
         let task_ty = self.new_type_var();
         let store = self.store;
+        let region = expression.get_span();
         let new_expression = self.without_enclosing_loop(|this| {
-            this.with_scope(|this| {
+            this.with_scope(region, |this| {
                 let task_unit = Type::unit();
                 this.scopes.mark_lambda_scope();
                 this.scopes.set_fn_return_type(task_unit, true);

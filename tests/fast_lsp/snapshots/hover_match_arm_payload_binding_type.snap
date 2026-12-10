@@ -1,0 +1,18 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 4:17
+   ╭─[test.lis:4:17]
+ 1 │ enum Wrapper { Val(string) }
+ 2 │ fn extract(w: Wrapper) -> string {
+ 3 │   match w {
+ 4 │     Wrapper.Val(inner) => inner,
+   ·                 ──┬──
+   ·                   ╰── string
+ 5 │   }
+ 6 │ }
+   ╰────
+
+```lisette
+string
+```

@@ -1,0 +1,16 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 3:7
+   ╭─[test.lis:3:7]
+ 1 │ enum Color { Red, Green, Blue }
+ 2 │ fn main() {
+ 3 │   let c = Color.Red
+   ·       ┬
+   ·       ╰── Color
+ 4 │ }
+   ╰────
+
+```lisette
+Color
+```

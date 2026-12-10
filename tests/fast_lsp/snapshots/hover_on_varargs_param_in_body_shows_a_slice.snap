@@ -1,0 +1,19 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 2:3
+   ╭─[test.lis:2:3]
+ 1 │ fn f(xs: VarArgs<int>) -> int {
+ 2 │   xs.length()
+   ·   ─┬
+   ·    ╰── Slice<int>
+ 3 │ }
+ 4 │ 
+ 5 │ fn main() {
+ 6 │   let _ = f(1, 2)
+ 7 │ }
+   ╰────
+
+```lisette
+Slice<int>
+```

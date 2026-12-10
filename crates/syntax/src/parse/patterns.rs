@@ -10,7 +10,7 @@ use crate::ast::{
 use crate::lex::Token;
 use crate::lex::TokenKind::*;
 use crate::parse_error::ParseError;
-use crate::types::{CompoundKind, SimpleKind, Type};
+use crate::types::{CompoundKind, SELF_PARAMETER_NAME, SimpleKind, Type};
 use std::string;
 
 impl<'source> Parser<'source> {
@@ -54,7 +54,10 @@ impl<'source> Parser<'source> {
         }
         let span = self.span_from_token(self.current_token());
         self.resync_on_error();
-        Pattern::WildCard { span }
+        Pattern::WildCard {
+            ty: Type::uninferred(),
+            span,
+        }
     }
 
     fn parse_as_name(&mut self, missing_name_help: &str) -> Option<(EcoString, Span)> {
@@ -143,6 +146,7 @@ impl<'source> Parser<'source> {
 
                 self.next();
                 Pattern::WildCard {
+                    ty: Type::uninferred(),
                     span: self.span_from_offset(start.byte_offset),
                 }
             }
@@ -158,6 +162,7 @@ impl<'source> Parser<'source> {
             _ => {
                 self.unexpected_token("pattern");
                 Pattern::WildCard {
+                    ty: Type::uninferred(),
                     span: self.span_from_offset(start.byte_offset),
                 }
             }
@@ -189,7 +194,10 @@ impl<'source> Parser<'source> {
                         "Negative integer must be ≥ -9223372036854775808 (the `int64` minimum).",
                     );
 
-                    return Pattern::WildCard { span };
+                    return Pattern::WildCard {
+                        ty: Type::uninferred(),
+                        span,
+                    };
                 }
                 let neg_text = match text {
                     Some(t) => format!("-{t}"),
@@ -217,6 +225,7 @@ impl<'source> Parser<'source> {
 
                 self.next();
                 Pattern::WildCard {
+                    ty: Type::uninferred(),
                     span: self.span_from_offset(start.byte_offset),
                 }
             }
@@ -227,6 +236,7 @@ impl<'source> Parser<'source> {
                 );
 
                 Pattern::WildCard {
+                    ty: Type::uninferred(),
                     span: self.span_from_offset(start.byte_offset),
                 }
             }
@@ -254,7 +264,10 @@ impl<'source> Parser<'source> {
         let span = self.span_from_offset(start.byte_offset);
         self.error_float_pattern_not_allowed(span, &float_text);
 
-        Pattern::WildCard { span }
+        Pattern::WildCard {
+            ty: Type::uninferred(),
+            span,
+        }
     }
 
     fn parse_boolean_pattern(&mut self) -> Pattern {
@@ -446,7 +459,10 @@ impl<'source> Parser<'source> {
             _ => {
                 let span = self.span_from_offset(start.byte_offset);
                 if full_name == "_" {
-                    Pattern::WildCard { span }
+                    Pattern::WildCard {
+                        ty: Type::uninferred(),
+                        span,
+                    }
                 } else if full_name.contains('.') || starts_uppercase(&full_name) {
                     Pattern::EnumVariant {
                         identifier: full_name.into(),
@@ -533,6 +549,7 @@ impl<'source> Parser<'source> {
                 self.parse_pattern_allowing_or()
             } else if field_name == "_" {
                 Pattern::WildCard {
+                    ty: Type::uninferred(),
                     span: field_name_span,
                 }
             } else {
@@ -624,8 +641,8 @@ impl<'source> Parser<'source> {
 
         let ampersand_token = self.current_token();
         let next = self.stream.peek_ahead(1);
-        let is_mut_self = next.kind == Mut && self.stream.peek_ahead(2).text == "self";
-        let is_ref_self = next.kind == Identifier && next.text == "self";
+        let is_mut_self = next.kind == Mut && self.stream.peek_ahead(2).text == SELF_PARAMETER_NAME;
+        let is_ref_self = next.kind == Identifier && next.text == SELF_PARAMETER_NAME;
         if !is_ref_self && !is_mut_self {
             return;
         }
@@ -708,7 +725,7 @@ impl<'source> Parser<'source> {
 
         if is_first
             && let Pattern::Identifier { identifier, .. } = &pattern
-            && identifier == "self"
+            && identifier == SELF_PARAMETER_NAME
             && self.is_not(Colon)
         {
             self.reject_self_marker(marker_span);

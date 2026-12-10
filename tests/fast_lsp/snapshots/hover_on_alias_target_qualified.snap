@@ -1,0 +1,15 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 3:23
+   ╭─[test.lis:3:22]
+ 1 │ import "response"
+ 2 │ 
+ 3 │ type Code = response.Code
+   ·                      ──┬─
+   ·                        ╰── Code
+   ╰────
+
+```lisette
+Code
+```

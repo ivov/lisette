@@ -185,7 +185,7 @@ impl<'a> Declarer<'a> {
     }
 
     fn with_scope<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        self.scopes.push();
+        self.scopes.push(None);
         let result = f(self);
         self.scopes.pop();
         result

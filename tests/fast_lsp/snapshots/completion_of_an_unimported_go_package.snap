@@ -1,0 +1,25 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completion at 3:22
+   ╭─[test.lis:3:22]
+ 1 │ fn main() {
+ 2 │   let name = "lis"
+ 3 │   let _ = strings.Con
+   ·                      ▲
+   ·                      ╰── cursor
+ 4 │ }
+   ╰────
+
+Contains
+  kind: function
+  detail: fn Contains(s: string, substr: string) -> bool · go:strings
+  text_edit: {"newText":"Contains","range":{"end":{"character":21,"line":2},"start":{"character":18,"line":2}}}
+  additional edit: 0:0-0:0 "import \"go:strings\"\n\n"
+after:
+import "go:strings"
+
+fn main() {
+  let name = "lis"
+  let _ = strings.Contains
+}

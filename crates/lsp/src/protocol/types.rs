@@ -309,7 +309,6 @@ pub struct InitializeParams {
     pub root_uri: Option<Url>,
     #[serde(default)]
     pub workspace_folders: Option<Vec<WorkspaceFolder>>,
-    /// Kept raw: the server reads the few capabilities it acts on by pointer.
     #[serde(default)]
     pub capabilities: Value,
 }

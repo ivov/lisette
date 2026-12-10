@@ -132,7 +132,8 @@ impl<'a> FreezeFolder<'a> {
         }
     }
 
-    pub(crate) fn freeze_facts(&self, facts: &mut Facts) {
+    pub(crate) fn freeze_facts(&self, facts: &mut Facts, first_binding: usize) {
+        facts.walk_binding_types_mut(first_binding, |ty| self.freeze_ty(ty));
         facts.walk_conformance_types_to_freeze_mut(|ty| {
             self.env.resolve_in_place(ty);
             self.normalize_ref_aliases_in_place(ty);

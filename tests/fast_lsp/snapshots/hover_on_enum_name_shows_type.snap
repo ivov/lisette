@@ -1,0 +1,13 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:8
+   ╭─[test.lis:1:6]
+ 1 │ enum Color { Red, Green, Blue }
+   ·      ──┬──
+   ·        ╰── Color
+   ╰────
+
+```lisette
+Color
+```

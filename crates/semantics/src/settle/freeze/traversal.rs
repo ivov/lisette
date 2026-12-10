@@ -59,7 +59,9 @@ impl<'a> FreezeFolder<'a> {
 
     pub(super) fn freeze_pattern(&self, pattern: &mut Pattern) {
         match pattern {
-            Pattern::Literal { ty, .. } | Pattern::Unit { ty, .. } => self.freeze_ty(ty),
+            Pattern::Literal { ty, .. }
+            | Pattern::Unit { ty, .. }
+            | Pattern::WildCard { ty, .. } => self.freeze_ty(ty),
             Pattern::EnumVariant { ty, fields, .. } => {
                 self.freeze_ty(ty);
                 for f in fields {
@@ -97,7 +99,7 @@ impl<'a> FreezeFolder<'a> {
                 }
             }
             Pattern::AsBinding { pattern, .. } => self.freeze_pattern(pattern),
-            Pattern::WildCard { .. } | Pattern::Identifier { .. } => {}
+            Pattern::Identifier { .. } => {}
         }
     }
 }

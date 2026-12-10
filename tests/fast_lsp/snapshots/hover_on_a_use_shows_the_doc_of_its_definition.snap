@@ -1,0 +1,83 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 11:11
+    ╭─[test.lis:11:11]
+  1 │ /// Doubles a number
+  2 │ fn double(n: int) -> int { n * 2 }
+  3 │ /// The largest count
+  4 │ const LIMIT = 10
+  5 │ /// A direction
+  6 │ enum Direction {
+  7 │   /// Towards the top
+  8 │   Up,
+  9 │ }
+ 10 │ fn main() {
+ 11 │   let _ = double(LIMIT)
+    ·           ───┬──
+    ·              ╰── fn (int) -> int
+ 12 │   let _ = Direction.Up
+ 13 │ }
+    ╰────
+
+```lisette
+fn (int) -> int
+```
+
+---
+
+Doubles a number
+
+  ● Hover at 11:18
+    ╭─[test.lis:11:18]
+  1 │ /// Doubles a number
+  2 │ fn double(n: int) -> int { n * 2 }
+  3 │ /// The largest count
+  4 │ const LIMIT = 10
+  5 │ /// A direction
+  6 │ enum Direction {
+  7 │   /// Towards the top
+  8 │   Up,
+  9 │ }
+ 10 │ fn main() {
+ 11 │   let _ = double(LIMIT)
+    ·                  ──┬──
+    ·                    ╰── int
+ 12 │   let _ = Direction.Up
+ 13 │ }
+    ╰────
+
+```lisette
+int
+```
+
+---
+
+The largest count
+
+  ● Hover at 12:21
+    ╭─[test.lis:12:11]
+  1 │ /// Doubles a number
+  2 │ fn double(n: int) -> int { n * 2 }
+  3 │ /// The largest count
+  4 │ const LIMIT = 10
+  5 │ /// A direction
+  6 │ enum Direction {
+  7 │   /// Towards the top
+  8 │   Up,
+  9 │ }
+ 10 │ fn main() {
+ 11 │   let _ = double(LIMIT)
+ 12 │   let _ = Direction.Up
+    ·           ──────┬─────
+    ·                 ╰── Direction
+ 13 │ }
+    ╰────
+
+```lisette
+Direction
+```
+
+---
+
+Towards the top

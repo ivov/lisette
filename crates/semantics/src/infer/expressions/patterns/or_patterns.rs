@@ -42,10 +42,10 @@ impl InferCtx<'_> {
         kind: BindingKind,
     ) -> Pattern {
         let first = self.infer_pattern_inner(
-            patterns
-                .first()
-                .cloned()
-                .unwrap_or(Pattern::WildCard { span }),
+            patterns.first().cloned().unwrap_or(Pattern::WildCard {
+                ty: Type::uninferred(),
+                span,
+            }),
             expected_ty.clone(),
             kind,
             false,
@@ -110,7 +110,7 @@ impl InferCtx<'_> {
         span: Span,
     ) -> (Pattern, Vec<(String, Span)>) {
         self.with_temporary_bindings(|this| {
-            this.with_scope(|this| {
+            this.with_scope(span, |this| {
                 let alt =
                     this.infer_pattern_inner(pattern.clone(), expected_ty.clone(), kind, false);
                 let alt_bindings = collect_pattern_bindings(&alt);
