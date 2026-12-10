@@ -14,7 +14,7 @@ use syntax::resolution::DotAccessResolution;
 use syntax::resolution::NativeTypeKind;
 use syntax::resolution::ReceiverCoercion;
 use syntax::types::TypeKind;
-use syntax::types::{CompoundKind, build_substitution_map};
+use syntax::types::{CompoundKind, build_substitution_map, substitute};
 use syntax::types::{Symbol, Type};
 
 pub(crate) struct ResolvedNominal<'a> {
@@ -139,10 +139,16 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn newtype_field_type(&self, ty: &Type) -> Option<Type> {
-        self.resolve_nominal(ty)?
-            .definition
-            .newtype_field()
-            .cloned()
+        let TypeKind::Nominal { id, params, .. } = ty.receiver_shape().into_kind() else {
+            return None;
+        };
+        let definition = self.definition(&id);
+        let field = definition.named_type_field(&id)?;
+        let generics = definition.body.generics().unwrap_or_default();
+        Some(substitute(
+            field,
+            &build_substitution_map(generics, &params),
+        ))
     }
 
     pub(crate) fn as_enum(&self, ty: &Type) -> Option<Symbol> {

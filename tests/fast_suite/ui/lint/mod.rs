@@ -26012,61 +26012,6 @@ fn main() {
 }
 
 #[test]
-fn equals_on_pointer_backed_newtype_does_not_keep_element_equals() {
-    let mut fs = MockFileSystem::new();
-    let source = r#"
-struct Inner { v: int }
-
-impl Inner {
-  fn equals(self, other: Inner) -> bool {
-    self.v == other.v
-  }
-}
-
-struct H(Ref<Slice<Inner>>)
-
-impl H {
-  fn equals(self, _other: H) -> bool {
-    true
-  }
-}
-
-fn cmp(a: H, b: H) -> bool {
-  a.equals(b)
-}
-
-fn main() {
-  let xs: Slice<Inner> = [Inner { v: 1 }]
-  let ys: Slice<Inner> = [Inner { v: 2 }]
-  let _ = cmp(H(&xs), H(&ys))
-}
-"#;
-    fs.add_file(ENTRY_PACKAGE_ID, "main.lis", source);
-
-    let result = compile_check(fs);
-    assert!(
-        result.errors().is_empty(),
-        "unexpected errors: {:?}",
-        result.errors()
-    );
-    let unused_fns = result
-        .lints()
-        .iter()
-        .filter(|l| l.code_str() == Some("lint.unused_function"))
-        .count();
-    assert_eq!(
-        unused_fns,
-        1,
-        "H is an opaque newtype: calling H.equals credits H.equals (keyed under H, not its underlying), and must not be treated as a container dispatch that keeps Inner.equals alive; only the uncalled Inner.equals is unused: {:?}",
-        result
-            .lints()
-            .iter()
-            .filter_map(|l| l.code_str())
-            .collect::<Vec<_>>()
-    );
-}
-
-#[test]
 fn equality_keeps_field_equals_but_flags_unrelated_equals() {
     let mut fs = MockFileSystem::new();
     let source = r#"

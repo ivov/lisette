@@ -1,19 +1,7 @@
-use crate::_harness::go::go_available;
+use crate::_harness::go::{go_available, prelude_dir, read_go_toolchain, repo_root, write_go_mod};
+use crate::_harness::go_types::fresh_dir;
 use crate::_harness::lists::FailingList;
-
-use std::any::Any;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
-use std::process::Command;
-
-use rayon::prelude::*;
-
-use crate::_harness::go::{
-    CompileError, compile_go_test, prelude_dir, read_go_toolchain, repo_root, run_go_build,
-    write_go_mod, write_subpackage,
-};
+use crate::generated::{Program, run_programs};
 
 struct Conversion {
     name: &'static str,
@@ -296,17 +284,6 @@ fn main() {
     ),
 ];
 
-struct Shape {
-    name: String,
-    source: String,
-}
-
-enum Compiled {
-    Written,
-    Rejected,
-    Failed(String),
-}
-
 #[test]
 fn conversions_give_valid_go() {
     if !go_available() {
@@ -315,65 +292,27 @@ fn conversions_give_valid_go() {
     }
 
     let target = repo_root().join("target/go_emit_conversions");
-    let _ = fs::remove_dir_all(&target);
-    fs::create_dir_all(&target).expect("create target/go_emit_conversions");
+    fresh_dir(&target);
     let go_toolchain = read_go_toolchain().expect("read go-toolchain");
     write_go_mod(&target, &prelude_dir(), &go_toolchain).expect("write go.mod");
 
-    let shapes = shapes();
-    let compiled: Vec<(&Shape, Compiled)> = shapes
-        .par_iter()
-        .map(|shape| (shape, compile(&target, shape)))
-        .collect();
+    let programs = programs();
+    let outcome = run_programs(&target, &programs, &[]);
 
-    let mut go_errors = HashMap::new();
-    if let Err(output) = run_go_build(&target) {
-        assert!(
-            record_first_errors(&output, &mut go_errors),
-            "go build failed outside any package:\n{output}"
-        );
-    }
-    let runnable: Vec<String> = compiled
-        .iter()
-        .filter(|(shape, compiled)| {
-            matches!(compiled, Compiled::Written)
-                && !go_errors.contains_key(&package_name(&shape.name))
-        })
-        .map(|(shape, _)| format!("./{}", package_name(&shape.name)))
-        .collect();
-    if let Err(output) = run_go_test(&target, &runnable) {
-        record_first_errors(&output, &mut go_errors);
-    }
-
-    let mut rejected = 0;
-    let mut ran = BTreeSet::new();
-    let mut failures = BTreeMap::new();
-    for (shape, compiled) in &compiled {
-        ran.insert(shape.name.clone());
-        let error = match compiled {
-            Compiled::Rejected => {
-                rejected += 1;
-                continue;
-            }
-            Compiled::Failed(message) => format!("compiler: {message}"),
-            Compiled::Written => match go_errors.get(&package_name(&shape.name)) {
-                Some(line) => format!("go: {line}"),
-                None => continue,
-            },
-        };
-        let repro = target.join(package_name(&shape.name)).join("test.lis");
-        failures.insert(
-            shape.name.clone(),
-            format!("{error} (repro: {})", repro.display()),
-        );
-    }
-
-    eprintln!("{} shapes, {rejected} rejected by Lisette", shapes.len());
-    FailingList::read("go_emit/failing_conversions.txt").assert_matches(&ran, &failures, true);
+    eprintln!(
+        "{} shapes, {} rejected by Lisette",
+        programs.len(),
+        outcome.rejected.len()
+    );
+    FailingList::read("go_emit/failing_conversions.txt").assert_matches(
+        &outcome.ran,
+        &outcome.failures,
+        true,
+    );
 }
 
-fn shapes() -> Vec<Shape> {
-    let mut shapes = Vec::new();
+fn programs() -> Vec<Program> {
+    let mut programs = Vec::new();
     for conversion in CONVERSIONS {
         for producer in PRODUCERS {
             for position in POSITIONS {
@@ -383,7 +322,7 @@ fn shapes() -> Vec<Shape> {
                 if position.name == "closure_tail" && producer.body != Body::Unit {
                     continue;
                 }
-                shapes.push(Shape {
+                programs.push(Program {
                     name: format!("{}__{}__{}", conversion.name, producer.name, position.name),
                     source: program(conversion, producer, position),
                 });
@@ -391,12 +330,12 @@ fn shapes() -> Vec<Shape> {
         }
     }
     for (name, source) in ASSERT_TYPE_ARGUMENTS {
-        shapes.push(Shape {
+        programs.push(Program {
             name: name.to_string(),
             source: source.to_string(),
         });
     }
-    shapes
+    programs
 }
 
 fn program(conversion: &Conversion, producer: &Producer, position: &Position) -> String {
@@ -488,105 +427,4 @@ fn main() {{
 }}
 "#
     )
-}
-
-fn package_name(shape: &str) -> String {
-    format!("test_{shape}")
-}
-
-fn compile(target: &Path, shape: &Shape) -> Compiled {
-    let package_dir = target.join(package_name(&shape.name));
-    fs::create_dir_all(&package_dir).expect("create package dir");
-    fs::write(package_dir.join("test.lis"), &shape.source).expect("write test.lis");
-
-    let result = catch_unwind(AssertUnwindSafe(|| {
-        compile_go_test(&shape.source, &package_name(&shape.name))
-    }));
-    match result {
-        Ok(Ok(emitted)) => {
-            write_subpackage(target, &shape.name, &emitted.go_code, emitted.entry)
-                .expect("write subpackage");
-            Compiled::Written
-        }
-        Ok(Err(CompileError::Inference(_))) => Compiled::Rejected,
-        Ok(Err(CompileError::Emit(message))) => Compiled::Failed(message),
-        Err(payload) => Compiled::Failed(panic_message(payload)),
-    }
-}
-
-fn run_go_test(target: &Path, packages: &[String]) -> Result<String, String> {
-    if packages.is_empty() {
-        return Ok(String::new());
-    }
-    let output = Command::new("go")
-        .arg("test")
-        .args(["-timeout", "60s"])
-        .args(packages)
-        .current_dir(target)
-        .env("NO_COLOR", "1")
-        .output()
-        .expect("spawn go test");
-    let combined = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    if output.status.success() {
-        Ok(combined)
-    } else {
-        Err(combined)
-    }
-}
-
-fn panic_message(payload: Box<dyn Any + Send>) -> String {
-    match payload.downcast::<String>() {
-        Ok(message) => format!("panic: {message}"),
-        Err(payload) => match payload.downcast::<&str>() {
-            Ok(message) => format!("panic: {message}"),
-            Err(_) => "panic".to_string(),
-        },
-    }
-}
-
-fn record_first_errors(output: &str, errors: &mut HashMap<String, String>) -> bool {
-    let mut found = false;
-    let mut current_failure: Option<String> = None;
-    for line in output.lines() {
-        let path = line.strip_prefix("./").unwrap_or(line);
-        if let Some(rest) = line.strip_prefix("--- FAIL: ") {
-            current_failure = Some(rest.to_string());
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("FAIL\t") {
-            let package = rest
-                .split_whitespace()
-                .next()
-                .and_then(|path| path.rsplit('/').next())
-                .unwrap_or_default();
-            if package.starts_with("test_") {
-                found = true;
-                let message = current_failure
-                    .take()
-                    .unwrap_or_else(|| "go test failed".to_string());
-                errors.entry(package.to_string()).or_insert(message);
-            }
-            continue;
-        }
-        if let Some(failure) = current_failure.as_mut()
-            && line.contains("panic")
-        {
-            failure.push_str(" | ");
-            failure.push_str(line.trim());
-        }
-        let Some((package, _)) = path.split_once('/') else {
-            continue;
-        };
-        if package.starts_with("test_") {
-            found = true;
-            errors
-                .entry(package.to_string())
-                .or_insert_with(|| line.to_string());
-        }
-    }
-    found
 }

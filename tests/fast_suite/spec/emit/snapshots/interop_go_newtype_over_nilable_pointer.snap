@@ -1,0 +1,32 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:fmt"
+  import "go:example.com/ptr"
+  
+  fn main() {
+    let handle = ptr.Get()
+    fmt.Println(handle.0.is_some())
+    let ptr.Handle(node) = ptr.Get()
+    fmt.Println(node.is_some())
+  }
+---
+package main
+
+import (
+	"fmt"
+
+	"example.com/ptr"
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func main() {
+	handle := ptr.Get()
+	ret := (*ptr.Node)(handle)
+	fmt.Println(ret != nil)
+	tmp := ptr.Get()
+	option := lisette.OptionFromNilable[*ptr.Node]((*ptr.Node)(tmp), (*ptr.Node)(tmp) == nil)
+	node := option
+	fmt.Println(node.IsSome())
+}

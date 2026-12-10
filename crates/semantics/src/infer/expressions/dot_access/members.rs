@@ -31,24 +31,24 @@ impl InferCtx<'_> {
         };
         let struct_name = struct_name.clone();
 
-        let Some(Definition {
-            ty: struct_type,
-            body:
-                DefinitionBody::Struct {
-                    fields: struct_fields,
-                    generics,
-                    ..
-                },
-            ..
-        }) = store.get_definition(&struct_name)
+        let Some(
+            definition @ Definition {
+                ty: struct_type,
+                body:
+                    DefinitionBody::Struct {
+                        fields: struct_fields,
+                        ..
+                    },
+                ..
+            },
+        ) = store.get_definition(&struct_name)
         else {
             return None;
         };
 
         let struct_kind = struct_fields.kind();
         let struct_type = struct_type.clone();
-        let is_newtype =
-            struct_kind == StructKind::Tuple && struct_fields.len() == 1 && generics.is_empty();
+        let is_newtype = definition.named_type_field(&struct_name).is_some();
 
         let field_name = if struct_kind == StructKind::Tuple {
             if let Ok(index) = args.member_name.parse::<usize>() {

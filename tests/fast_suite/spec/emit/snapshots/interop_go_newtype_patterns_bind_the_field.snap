@@ -1,0 +1,54 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:fmt"
+  import "go:example.com/query"
+  
+  fn main() {
+    let query.HandlerFunc(callback) = query.Handler()
+    callback(1)
+    match query.Handler() {
+      query.HandlerFunc(f) => f(2),
+    }
+    let query.Lookup(found) = query.Find()
+    fmt.Println(found.is_some())
+  }
+---
+package main
+
+import (
+	"fmt"
+
+	"example.com/query"
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func main() {
+	subject := query.Handler()
+	cb := (func(int))(subject)
+	var adapted func(int) struct{}
+	if cb != nil {
+		adapted = func(arg0 int) struct{} {
+			cb(arg0)
+			return struct{}{}
+		}
+	}
+	adapted(1)
+	subject2 := query.Handler()
+	{
+		cb2 := (func(int))(subject2)
+		var adapted2 func(int) struct{}
+		if cb2 != nil {
+			adapted2 = func(arg0 int) struct{} {
+				cb2(arg0)
+				return struct{}{}
+			}
+		}
+		adapted2(2)
+	}
+	tmp := query.Find()
+	option := lisette.OptionFromPointer[int]((*int)(tmp))
+	found := option
+	fmt.Println(found.IsSome())
+}

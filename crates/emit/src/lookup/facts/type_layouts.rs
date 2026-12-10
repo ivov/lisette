@@ -200,19 +200,15 @@ impl EmitFacts<'_> {
         };
         let selection = selection?;
         if is_go_import(&selection.owner) {
-            let slot = self
-                .go_field(selection.owner.as_str(), &field)
+            let layout = self
+                .go_field_layout(selection.owner.as_str(), &field, value_type)
                 .unwrap_or_else(|| {
                     panic!(
                         "internal error: `{}.{field}` has no Go slot",
                         selection.owner
                     )
                 });
-            return Some(self.value_layout_with_declaration(
-                value_type,
-                slot.origin,
-                &slot.declared_type,
-            ));
+            return Some(layout);
         }
         let function_type = self.resolve_to_function_type(value_type);
         let declaration = self
@@ -224,6 +220,11 @@ impl EmitFacts<'_> {
             &declaration,
         );
         Some(layout)
+    }
+
+    fn go_field_layout(&self, owner: &str, field: &str, value_type: &Type) -> Option<ValueLayout> {
+        let slot = self.go_field(owner, field)?;
+        Some(self.value_layout_with_declaration(value_type, slot.origin, &slot.declared_type))
     }
 
     fn go_variable_layout(
@@ -768,14 +769,23 @@ impl EmitFacts<'_> {
             );
         }
         if let Some(underlying) = self.newtype_field_type(&ty) {
-            let declared_underlying = declaration.and_then(|ty| self.newtype_field_type(ty));
+            let shape = ty.receiver_shape();
+            let underlying_layout = shape
+                .nominal_id()
+                .filter(|owner| is_go_import(owner))
+                .and_then(|owner| self.go_field_layout(owner, &tuple_field_name(0), &underlying))
+                .unwrap_or_else(|| {
+                    let declared_underlying =
+                        declaration.and_then(|ty| self.newtype_field_type(ty));
+                    self.value_layout_with_hint(
+                        &underlying,
+                        origin.nested(),
+                        declared_underlying.as_ref(),
+                    )
+                });
             return ValueLayout::Named {
                 named_type: ty,
-                underlying: Box::new(self.value_layout_with_hint(
-                    &underlying,
-                    origin.nested(),
-                    declared_underlying.as_ref(),
-                )),
+                underlying: Box::new(underlying_layout),
                 go_alias: false,
             };
         }

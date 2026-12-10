@@ -88,8 +88,15 @@ impl fmt::Display for CompileError {
     }
 }
 
-pub fn compile_go_test(input: &str, package_name: &str) -> Result<EmittedTest, CompileError> {
-    let pipeline = TestPipeline::new(input).wrapped().go_test_mode();
+pub fn compile_go_test(
+    input: &str,
+    package_name: &str,
+    go_typedefs: &[(&str, &str)],
+) -> Result<EmittedTest, CompileError> {
+    let mut pipeline = TestPipeline::new(input).wrapped().go_test_mode();
+    for (name, source) in go_typedefs {
+        pipeline = pipeline.with_go_typedef(name, source);
+    }
     let compiled = pipeline.compile();
     let result = compiled.run_inference();
 

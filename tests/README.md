@@ -38,7 +38,7 @@ These tests run the `lis` binary on small projects, as a user does.
 
 These tests check Lis-emitted Go via the Go toolchain: `go build`, `go vet`, `go test` or `go/types`.
 
-- `go_emit` checks that the Go of the `fast_suite` programs builds and passes its tests. It also checks generated programs with type conversions, e.g. a struct where Go expects an `error`. A program with no test, or one that cannot run, only needs to type-check.
+- `go_emit` checks that the Go of the `fast_suite` programs builds and passes its tests. It also checks generated programs with type conversions, e.g. a struct where Go expects an `error`, and generated programs that use each newtype shape in each position, e.g. a pattern on a Go generic newtype. A program with no test, or one that cannot run, only needs to type-check.
 - `go_equivalents` checks equivalent copies of the emit snapshot programs, e.g. with extra parens or type aliases.
 - `go_rejections` checks with `go/types` that `lis check` rejects exactly the programs that Go rejects, for small programs about constants, operators, interfaces, embedded types, generic bounds and conversions. When `lis check` rejects a program, Go checks a Go version of the same program.
 

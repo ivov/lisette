@@ -1,0 +1,33 @@
+pub fn NewChan() -> Chan
+
+pub struct Arr(Array<int, 3>)
+
+pub struct Chan(Channel<int>)
+
+pub struct Handle(Option<Ref<Node>>)
+
+pub struct IntMap(mut Map<string, int>)
+
+pub struct Nested(mut Slice<string>)
+
+pub struct Node {
+  pub V: int,
+}
+
+pub struct Num(int)
+
+pub struct Ptr(mut Ref<Node>)
+
+pub struct PtrSlice(mut Slice<mut Ref<Node>>)
+
+pub struct Stack<T>(mut Slice<T>)
+
+pub struct Strs(mut Slice<string>)
+
+impl Num {
+  fn Double(self) -> Num
+}
+
+impl<T> Stack<T> {
+  fn Size(self) -> int
+}

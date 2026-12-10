@@ -435,6 +435,17 @@ impl Declarer<'_> {
         };
 
         if is_instance_method {
+            if !in_typedef_file
+                && store
+                    .get_definition(receiver.qualified_name)
+                    .is_some_and(Definition::is_pointer_backed_newtype)
+            {
+                self.sink.push(infer::method_on_pointer_newtype(
+                    receiver.type_name,
+                    fn_name,
+                    *fn_name_span,
+                ));
+            }
             self.declare_instance_method(store, receiver, &method_key, *fn_name_span, method);
             return;
         }

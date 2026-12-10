@@ -8,6 +8,10 @@ use _harness::lists::read_names;
 mod build_snapshots;
 #[path = "go_emit/conversions.rs"]
 mod conversions;
+#[path = "go_emit/generated.rs"]
+mod generated;
+#[path = "go_emit/newtypes.rs"]
+mod newtypes;
 #[path = "go_emit/typecheck.rs"]
 mod typecheck;
 
@@ -70,7 +74,7 @@ fn emit_snapshots_give_valid_go() {
                     return Outcome::SkippedImport(name.clone(), reason);
                 }
                 let EmittedTest { go_code, entry } =
-                    match compile_go_test(input, &format!("test_{name}")) {
+                    match compile_go_test(input, &format!("test_{name}"), &[]) {
                         Ok(emitted) => emitted,
                         Err(error) => return Outcome::EmitFailure(name.clone(), error.to_string()),
                     };

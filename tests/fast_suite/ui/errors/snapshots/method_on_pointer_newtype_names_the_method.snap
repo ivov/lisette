@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Method on a pointer-backed newtype
+    ╭─[test.lis:13:6]
+ 12 │ 
+ 13 │   fn x(self) -> int {
+    ·      ┬
+    ·      ╰── `Handle` wraps a `Ref`, so its methods cannot take `self`
+ 14 │     self.0.x
+    ╰────
+  help: Give `Handle` a named field, or make `x` a function that takes a `Handle` · code: [infer.method_on_pointer_newtype]

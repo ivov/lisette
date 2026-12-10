@@ -75,7 +75,7 @@ fn type_check_programs(label: &str, programs: &[AcceptedProgram], failing: &Fail
         .par_iter()
         .map(|AcceptedProgram { name, input }| {
             let compiled = panic::catch_unwind(AssertUnwindSafe(|| {
-                compile_go_test(input, &format!("test_{name}"))
+                compile_go_test(input, &format!("test_{name}"), &[])
             }));
             let outcome = match compiled {
                 Err(payload) => Outcome::EmitPanic(panic_message(payload.as_ref())),

@@ -146,7 +146,7 @@ impl InferCtx<'_> {
         let is_newtype = self
             .store
             .get_definition(&id)
-            .is_some_and(Definition::is_newtype);
+            .is_some_and(|definition| definition.named_type_field(&id).is_some());
         Some(CallOperation::TupleStructConstructor {
             owner: id,
             is_newtype,
