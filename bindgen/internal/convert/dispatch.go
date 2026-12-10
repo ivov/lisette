@@ -354,6 +354,20 @@ func (c *Converter) convert(symbolExport extract.SymbolExport) ConvertResult {
 	return result
 }
 
+func markMethodOwners(converted []convertedSymbol) {
+	owners := make(map[string]bool)
+	for _, symbol := range converted {
+		if receiver := symbol.result.Receiver; receiver != nil {
+			owners[receiver.BaseTypeName] = true
+		}
+	}
+	for i := range converted {
+		if converted[i].result.Kind == extract.ExportType {
+			converted[i].result.OwnsMethods = owners[converted[i].result.Name]
+		}
+	}
+}
+
 func (c *Converter) ConvertAll(exports []extract.SymbolExport) PackageConversion {
 	converted := make([]convertedSymbol, 0, len(exports))
 	for _, exp := range exports {
@@ -362,6 +376,7 @@ func (c *Converter) ConvertAll(exports []extract.SymbolExport) PackageConversion
 	}
 
 	c.finalizeInterfaceBuilders(converted)
+	markMethodOwners(converted)
 
 	regular, groups, bitFlagSetTypeNames := classifyConstGroups(converted, &c.cfg, c.currentPkgPath)
 	emittedTypeNames := make(map[string]bool)
