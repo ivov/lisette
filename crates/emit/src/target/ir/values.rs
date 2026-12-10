@@ -588,6 +588,9 @@ impl GoExpression {
     }
 
     pub(crate) fn effects(&self) -> Effects {
+        if self.constant.is_some() {
+            return Effects::default();
+        }
         self.node.effects()
     }
 }

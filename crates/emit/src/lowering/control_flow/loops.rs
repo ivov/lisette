@@ -398,6 +398,7 @@ impl Planner<'_> {
         let (header, lowered_body) = self.with_scope(|this| {
             let header = match end_expression {
                 Some(end_expression) if counts_from_zero => {
+                    let end_expression = this.queries().typed_constant(end_expression, &binding.ty);
                     let loop_var = this.bind_loop_pattern(&binding.pattern, None);
                     range_header(Some(&loop_var), None, end_expression)
                 }
@@ -410,7 +411,7 @@ impl Planner<'_> {
                     };
                     LoopHeader::Counted {
                         variable: loop_var.clone(),
-                        start: start_expression,
+                        start: this.queries().typed_constant(start_expression, &binding.ty),
                         condition: Some(GoExpression::binary(
                             GoExpression::identifier(loop_var),
                             operator,
@@ -422,7 +423,7 @@ impl Planner<'_> {
                     let loop_var = this.bind_loop_pattern(&binding.pattern, Some("i"));
                     LoopHeader::Counted {
                         variable: loop_var,
-                        start: start_expression,
+                        start: this.queries().typed_constant(start_expression, &binding.ty),
                         condition: None,
                     }
                 }

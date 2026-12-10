@@ -65,6 +65,9 @@ impl ValuePlan {
 
     pub(in crate::lowering) fn stability(&self) -> Stability {
         match &self.value {
+            PlannedValue::Go { expression, .. } if expression.constant_kind().is_some() => {
+                Stability::Fixed
+            }
             PlannedValue::Go { stability, .. } => *stability,
             PlannedValue::Absent | PlannedValue::Diverges => Stability::Observable,
         }

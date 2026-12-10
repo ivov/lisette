@@ -146,6 +146,9 @@ impl Planner<'_> {
         let reads_in_place = self.queries().subject_reads_in_place(&plan, guards);
         let (subject_setup, expression) = plan.into_parts();
         setup.extend(subject_setup);
+        let expression = self
+            .queries()
+            .typed_constant(expression, &scrutinee.get_type());
         if reads_in_place {
             return ResolvedSubject::Existing(expression);
         }

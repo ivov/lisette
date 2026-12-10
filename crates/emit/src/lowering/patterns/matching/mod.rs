@@ -278,7 +278,11 @@ impl Planner<'_> {
                 || operand.rests_in_fixed_name()
                 || self.queries().plan_rests_in_stable_name(operand);
             if *tested && !rereadable {
-                self.pin_to_temp(operand, "arg");
+                let element_ty = element.get_type();
+                operand.pin(|setup, value| {
+                    let value = self.queries().typed_constant(value, &element_ty);
+                    self.hoist_temp(setup, "arg", value)
+                });
             }
         }
         let sequenced = self.sequence_values(operands, CaptureBoundary::SiblingSequence, "arg");

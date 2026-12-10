@@ -1,0 +1,57 @@
+---
+source: tests/fast_suite/spec/emit/patterns.rs
+description: |
+  
+  fn bound() -> int {
+    match min(1, '\\') {
+      0 => 0,
+      n => n,
+    }
+  }
+  
+  fn guarded() -> int {
+    match min(1, '\\') {
+      n if n > 5 => n,
+      _ => 0,
+    }
+  }
+  
+  fn switched() -> int {
+    match min(1, '\\') {
+      10000000000 => 1,
+      10000000001 => 2,
+      _ => 3,
+    }
+  }
+---
+package main
+
+func bound() int {
+	subject := int(min(1, '\\'))
+	if subject == 0 {
+		return 0
+	}
+	return subject
+}
+
+func guarded() int {
+	subject := int(min(1, '\\'))
+	{
+		n := subject
+		if n > 5 {
+			return n
+		}
+	}
+	return 0
+}
+
+func switched() int {
+	switch int(min(1, '\\')) {
+	case 10000000000:
+		return 1
+	case 10000000001:
+		return 2
+	default:
+		return 3
+	}
+}

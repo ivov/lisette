@@ -741,6 +741,84 @@ fn test() -> int {
 }
 
 #[test]
+fn for_loop_range_exclusive_to_rune_literal() {
+    let input = r#"
+fn test() -> int {
+  let mut sum = 0;
+  for i in 0..'\\' {
+    sum = sum + i;
+  };
+  sum
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn for_loop_range_with_rune_constant_bounds() {
+    let input = r#"
+fn get_end() -> int { 100 }
+
+fn test() -> int {
+  let mut sum = 0;
+  for i in min(1, '\\')..100 {
+    sum = sum + i;
+  };
+  for i in 1..min(100, '\\') {
+    sum = sum + i;
+  };
+  for i in 0..=min(100, '\\') {
+    sum = sum + i;
+  };
+  for i in min(1, '\\')..get_end() {
+    sum = sum + i;
+  };
+  for i in 1..-'\\' {
+    sum = sum + i;
+  };
+  for i in -min(1, '\\')..get_end() {
+    sum = sum + i;
+  };
+  for i in min(1, '\\').. {
+    if i > 100 {
+      break;
+    }
+    sum = sum + i;
+  };
+  sum
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn range_with_rune_constant_bound_next_to_propagation() {
+    let input = r#"
+fn get_end() -> Option<int> { Some(100) }
+
+fn test() -> Option<int> {
+  let mut sum = 0;
+  let r = min(1, '\\')..get_end()?;
+  for i in r {
+    sum = sum + i;
+  };
+  let r2 = -min(1, '\\')..get_end()?;
+  for i in r2 {
+    sum = sum + i;
+  };
+  for i in 0..(min(1, '\\') + get_end()?) {
+    sum = sum + i;
+  };
+  for i in 0..max(min(1, '\\'), get_end()?) {
+    sum = sum + i;
+  };
+  Some(sum)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn for_loop_range_inclusive() {
     let input = r#"
 fn test() -> int {
