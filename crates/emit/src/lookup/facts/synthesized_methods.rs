@@ -146,7 +146,7 @@ impl EmitFacts<'_> {
 
     pub(crate) fn is_newtype_definition(&self, name: DeclaredName<'_>) -> bool {
         let qualified = self.qualified_current(name);
-        self.definition(&qualified).is_newtype()
+        self.definition(&qualified).newtype_field().is_some()
     }
 
     fn is_pointer_backed_newtype(&self, name: DeclaredName<'_>) -> bool {

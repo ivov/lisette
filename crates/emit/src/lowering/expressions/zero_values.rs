@@ -45,7 +45,7 @@ impl Planner<'_> {
                     && is_go_import(id.as_str())
                     && {
                         let definition = self.facts.definition(id);
-                        definition.is_newtype()
+                        definition.newtype_field().is_some()
                             || matches!(definition.body, DefinitionBody::Struct { .. })
                     } =>
             {
@@ -177,7 +177,6 @@ impl Planner<'_> {
             }
             NominalZero::GoImported => self.queries().go_imported_zero(ty, id),
             NominalZero::Struct(fields) => self.lisette_struct_zero(ty, fields),
-            NominalZero::Underlying(underlying) => self.lisette_zero(&underlying),
             NominalZero::LisetteEnum | NominalZero::Opaque => {
                 GoExpression::empty_composite(self.queries().go_type(ty))
             }

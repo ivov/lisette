@@ -86,7 +86,7 @@ impl Planner<'_> {
         let built_from_fields = !matches!(spread, StructSpread::From(_));
         let value = match spread {
             StructSpread::From(base) => self.plan_struct_spread(&mut setup, base, fields),
-            StructSpread::Autofill { .. } if self.facts.is_newtype_struct(ty) => {
+            StructSpread::Autofill { .. } if self.facts.newtype_field_type(ty).is_some() => {
                 self.lisette_zero(ty)
             }
             StructSpread::Autofill { .. } | StructSpread::None => {

@@ -214,10 +214,6 @@ impl<'a> EmitFacts<'a> {
         generics.iter().position(|generic| generic.name == *name)
     }
 
-    pub(crate) fn newtype_underlying(&self, ty: &Type) -> Option<Type> {
-        type_queries::newtype_underlying(ty, self.type_query_lookup())
-    }
-
     pub(crate) fn underlying_simple_kind(&self, ty: &Type) -> Option<SimpleKind> {
         type_queries::underlying_simple_kind(ty, self.type_query_lookup())
     }
@@ -251,10 +247,7 @@ impl<'a> EmitFacts<'a> {
         if let Some(fields) = self.struct_fields(ty) {
             return NominalZero::Struct(fields);
         }
-        match self.newtype_underlying(ty) {
-            Some(underlying) => NominalZero::Underlying(underlying),
-            None => NominalZero::Opaque,
-        }
+        NominalZero::Opaque
     }
 
     fn fields_keep_go_zero(&self, fields: &[(EcoString, FieldSelection)]) -> bool {
@@ -277,16 +270,11 @@ impl<'a> EmitFacts<'a> {
                 NominalZero::OptionNone { .. } | NominalZero::GoZero | NominalZero::LisetteEnum => {
                     true
                 }
-                NominalZero::Newtype(underlying) | NominalZero::Underlying(underlying) => {
-                    self.go_zero_is_lisette_zero(&underlying)
-                }
+                NominalZero::Newtype(underlying) => self.go_zero_is_lisette_zero(&underlying),
                 NominalZero::Struct(fields) => self.fields_keep_go_zero(&fields),
-                NominalZero::GoImported => match self.struct_fields(ty) {
-                    Some(fields) => self.fields_keep_go_zero(&fields),
-                    None => self
-                        .newtype_underlying(ty)
-                        .is_some_and(|underlying| self.go_zero_is_lisette_zero(&underlying)),
-                },
+                NominalZero::GoImported => self
+                    .struct_fields(ty)
+                    .is_some_and(|fields| self.fields_keep_go_zero(&fields)),
                 NominalZero::Opaque => false,
             },
             TypeKind::ImportNamespace(_)
@@ -696,7 +684,6 @@ pub(crate) enum NominalZero {
     Newtype(Type),
     GoImported,
     Struct(Vec<(EcoString, FieldSelection)>),
-    Underlying(Type),
     Opaque,
 }
 

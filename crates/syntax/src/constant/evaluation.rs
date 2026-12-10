@@ -77,7 +77,7 @@ pub trait ConstantSource {
 
     fn is_newtype(&self, qualified_name: &str) -> bool {
         self.definition(qualified_name)
-            .is_some_and(Definition::is_newtype)
+            .is_some_and(|definition| definition.newtype_field().is_some())
     }
 }
 

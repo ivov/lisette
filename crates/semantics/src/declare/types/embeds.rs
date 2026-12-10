@@ -3,8 +3,9 @@ use crate::model::store::Store;
 use diagnostics::infer;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Span, StructFields};
+use syntax::constant::evaluation::ConstantSource;
 use syntax::package_id::is_go_import;
-use syntax::program::{Definition, DefinitionBody, Visibility};
+use syntax::program::{DefinitionBody, Visibility};
 use syntax::types::{Type, TypeKind};
 
 fn is_embeddable_nominal(ty: &Type) -> bool {
@@ -94,8 +95,7 @@ fn has_selector_surface(store: &Store, ty: &Type) -> bool {
         return false;
     };
     let id = id.as_str();
-    let is_newtype = store.get_definition(id).is_some_and(Definition::is_newtype);
-    !is_newtype && store.fields_of(id).is_some_and(|fields| !fields.is_empty())
+    !store.is_newtype(id) && store.fields_of(id).is_some_and(|fields| !fields.is_empty())
 }
 
 fn is_pointer_backed_newtype(store: &Store, ty: &Type) -> bool {

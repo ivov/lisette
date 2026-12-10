@@ -509,7 +509,7 @@ impl Planner<'_> {
         let path = self.narrow(place, ty, collector);
         if !is_tuple_struct {
             self.collect_tagged_enum_checks(&path, variant, collector);
-        } else if self.facts.is_newtype_struct(ty) {
+        } else if self.facts.newtype_field_type(ty).is_some() {
             self.collect_newtype_checks(&path, variant, collector);
         } else {
             self.collect_tuple_struct_checks(&path, variant, collector);
