@@ -16,14 +16,6 @@ description: |
 ---
 package main
 
-func MakeShapeCircle(arg0 string) Shape {
-	return Shape{Tag: ShapeCircle, Circle: arg0}
-}
-
-func MakeShapeOther(arg0 int) Shape {
-	return Shape{Tag: ShapeOther, OtherCircle: arg0}
-}
-
 type ShapeTag uint8
 
 const (

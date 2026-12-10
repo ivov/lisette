@@ -21,10 +21,6 @@ import (
 	"fmt"
 )
 
-func MakeVaultFull(arg0, arg1 int) Vault {
-	return Vault{Tag: VaultFull, A: arg0, B: arg1}
-}
-
 type VaultTag uint8
 
 const (

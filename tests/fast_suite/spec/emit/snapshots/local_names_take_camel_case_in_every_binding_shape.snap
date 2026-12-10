@@ -54,14 +54,6 @@ import (
 	"strconv"
 )
 
-func MakeWrapInner(arg0 int) Wrap {
-	return Wrap{Tag: WrapInner, Inner: arg0}
-}
-
-func MakeWrapEmpty() Wrap {
-	return Wrap{Tag: WrapEmpty}
-}
-
 type WrapTag uint8
 
 const (

@@ -12,10 +12,6 @@ package main
 
 import "slices"
 
-func MakeWrapWrapped(arg0 Box[int]) Wrap {
-	return Wrap{Tag: WrapWrapped, Wrapped: arg0}
-}
-
 type Box[T comparable] struct {
 	items []T
 }

@@ -24,14 +24,6 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-func MakeEventValue(arg0 int) Event {
-	return Event{Tag: EventValue, Item: arg0}
-}
-
-func MakeEventEmpty() Event {
-	return Event{Tag: EventEmpty}
-}
-
 type Marker interface {
 	code() int
 }

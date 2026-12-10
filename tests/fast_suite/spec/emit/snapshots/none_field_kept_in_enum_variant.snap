@@ -15,14 +15,6 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-func MakeSlotFilled(arg0 lisette.Option[string]) Slot {
-	return Slot{Tag: SlotFilled, Email: arg0}
-}
-
-func MakeSlotEmpty() Slot {
-	return Slot{Tag: SlotEmpty}
-}
-
 type SlotTag uint8
 
 const (

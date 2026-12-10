@@ -14,18 +14,6 @@ description: |
 ---
 package main
 
-func MakeActionCreate() Action {
-	return Action{Tag: ActionCreate}
-}
-
-func MakeActionDelete() Action {
-	return Action{Tag: ActionDelete}
-}
-
-func MakeActionOther(arg0 string) Action {
-	return Action{Tag: ActionOther, Other: arg0}
-}
-
 type ActionTag uint8
 
 const (

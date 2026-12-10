@@ -136,6 +136,15 @@ impl<'a> PlannerQueries<'_, 'a> {
         Some(self.package_member_reference(package, make_function))
     }
 
+    pub(in crate::lowering) fn check_make_function_emitted(&self, symbol: &str) {
+        debug_assert!(
+            self.facts.variant_enum_id(symbol).is_none_or(|enum_id| self
+                .names
+                .emits_make_function(enum_id, unqualified_name(symbol))),
+            "internal error: the `Make` function of `{symbol}` is used but not emitted"
+        );
+    }
+
     pub(in crate::lowering) fn names_definition(&self, expression: &Expression) -> bool {
         self.resolve_callee_definition(expression.unwrap_parens())
             .0
@@ -219,25 +228,16 @@ impl<'a> PlannerQueries<'_, 'a> {
         enum_ty: &'t Type,
         arity: usize,
     ) -> Option<(&'t Symbol, &'a VariantLayout)> {
-        let TypeKind::Nominal {
-            id: enum_id,
-            params,
-            ..
-        } = enum_ty.kind()
-        else {
+        let TypeKind::Nominal { id: enum_id, .. } = enum_ty.kind() else {
             return None;
         };
-        if is_prelude_symbol(symbol)
-            || !params.is_empty()
-            || self.facts.variant_enum_id(symbol) != Some(enum_id.as_str())
+        if is_prelude_symbol(symbol) || self.facts.variant_enum_id(symbol) != Some(enum_id.as_str())
         {
             return None;
         }
-        let variant = self
-            .facts
-            .enum_layout(enum_id)
-            .variant(unqualified_name(symbol));
-        (variant.fields.len() == arity && !variant.fields.iter().any(|field| field.is_recursive()))
+        let layout = self.facts.enum_layout(enum_id);
+        let variant = layout.variant(unqualified_name(symbol));
+        (variant.fields.len() == arity && layout.builds_inline(variant))
             .then_some((enum_id, variant))
     }
 

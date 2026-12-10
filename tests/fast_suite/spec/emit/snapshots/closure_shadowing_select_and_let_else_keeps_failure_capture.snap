@@ -28,18 +28,6 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-func MakeChoiceA(arg0 int) Choice {
-	return Choice{Tag: ChoiceA, A: arg0}
-}
-
-func MakeChoiceB(arg0 int) Choice {
-	return Choice{Tag: ChoiceB, B: arg0}
-}
-
-func MakeChoiceEmpty() Choice {
-	return Choice{Tag: ChoiceEmpty}
-}
-
 type ChoiceTag uint8
 
 const (

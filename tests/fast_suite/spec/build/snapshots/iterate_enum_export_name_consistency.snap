@@ -8,10 +8,6 @@ func MakePublicPhaseBuild() PublicPhase {
 	return PublicPhase{Tag: PublicPhaseBuild}
 }
 
-func MakeLocalPhaseCheck() LocalPhase {
-	return LocalPhase{Tag: LocalPhaseCheck}
-}
-
 type PublicPhaseTag uint8
 
 const (

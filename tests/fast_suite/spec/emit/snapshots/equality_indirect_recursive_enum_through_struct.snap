@@ -16,10 +16,6 @@ description: |
 ---
 package main
 
-func MakeTreeLeaf() Tree {
-	return Tree{Tag: TreeLeaf}
-}
-
 func MakeTreeNode(arg0 Pair) Tree {
 	return Tree{Tag: TreeNode, Node: &arg0}
 }

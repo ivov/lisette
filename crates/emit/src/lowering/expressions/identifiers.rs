@@ -12,7 +12,7 @@ use syntax::ast::{Expression, IdentifierResolution};
 use syntax::package_id::strip_prelude_prefix;
 use syntax::program::CallOperation;
 use syntax::resolution::CalleeName;
-use syntax::types::{Type, TypeKind};
+use syntax::types::{FunctionType, Type, TypeKind};
 
 fn resolve(name: &str) -> GoExpression {
     if let Some(rest) = strip_prelude_prefix(name) {
@@ -43,6 +43,7 @@ impl PlannerQueries<'_, '_> {
     ) -> GoExpression {
         self.variant_literal(symbol, enum_ty, Vec::new())
             .unwrap_or_else(|_| {
+                self.check_make_function_emitted(symbol);
                 let params = enum_ty.get_type_params().unwrap_or_default();
                 let type_args = self.variant_value_type_args(params, ctx);
                 GoExpression::pure_call(
@@ -50,6 +51,28 @@ impl PlannerQueries<'_, '_> {
                     Vec::new(),
                 )
             })
+    }
+
+    pub(super) fn variant_constructor_reference(
+        &self,
+        symbol: &str,
+        make_function: GoExpression,
+        function: &FunctionType,
+        ctx: ExpressionContext<'_>,
+    ) -> Option<GoExpression> {
+        let TypeKind::Nominal {
+            params: return_type_arguments,
+            ..
+        } = function.return_type.as_ref().kind()
+        else {
+            return None;
+        };
+        if !ctx.is_callee() {
+            self.check_make_function_emitted(symbol);
+        }
+        let type_args =
+            self.constructor_reference_type_arguments(&function.params, return_type_arguments, ctx);
+        Some(GoExpression::instantiation(make_function, type_args))
     }
 
     fn try_plan_method_expression(
@@ -159,17 +182,10 @@ impl PlannerQueries<'_, '_> {
                     return self.unit_variant_value(symbol, make_function, ty, ctx);
                 }
                 TypeKind::Function(f) => {
-                    if let TypeKind::Nominal {
-                        params: return_type_arguments,
-                        ..
-                    } = f.return_type.as_ref().kind()
+                    if let Some(reference) =
+                        self.variant_constructor_reference(symbol, make_function, f, ctx)
                     {
-                        let type_args = self.constructor_reference_type_arguments(
-                            &f.params,
-                            return_type_arguments,
-                            ctx,
-                        );
-                        return GoExpression::instantiation(make_function, type_args);
+                        return reference;
                     }
                 }
                 TypeKind::Simple(_)

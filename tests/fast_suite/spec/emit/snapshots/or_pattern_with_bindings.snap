@@ -12,14 +12,6 @@ description: |
 ---
 package main
 
-func MakeEA(arg0 int) E {
-	return E{Tag: EA, A: arg0}
-}
-
-func MakeEB(arg0 int) E {
-	return E{Tag: EB, B: arg0}
-}
-
 type ETag uint8
 
 const (

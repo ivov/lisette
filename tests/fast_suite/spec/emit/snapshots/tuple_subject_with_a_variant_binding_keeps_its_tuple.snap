@@ -18,14 +18,6 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-func MakeEventClick(arg0, arg1 int) Event {
-	return Event{Tag: EventClick, Click0: arg0, Click1: arg1}
-}
-
-func MakeEventClose() Event {
-	return Event{Tag: EventClose}
-}
-
 type EventTag uint8
 
 const (

@@ -25,14 +25,6 @@ description: |
 ---
 package main
 
-func MakeEventClick(arg0, arg1 int) Event {
-	return Event{Tag: EventClick, Click0: arg0, Click1: arg1}
-}
-
-func MakeEventKeyPress(arg0 string) Event {
-	return Event{Tag: EventKeyPress, KeyPress: arg0}
-}
-
 type EventTag uint8
 
 const (

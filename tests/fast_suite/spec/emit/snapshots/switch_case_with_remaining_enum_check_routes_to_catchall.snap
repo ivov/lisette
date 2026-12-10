@@ -15,14 +15,6 @@ description: |
 ---
 package main
 
-func MakeSideLeft() Side {
-	return Side{Tag: SideLeft}
-}
-
-func MakeSideRight() Side {
-	return Side{Tag: SideRight}
-}
-
 type SideTag uint8
 
 const (

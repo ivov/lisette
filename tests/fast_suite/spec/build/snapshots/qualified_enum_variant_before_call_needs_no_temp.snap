@@ -33,14 +33,6 @@ import (
 	"github.com/user/myproject/lib"
 )
 
-func MakeLevelLow() Level {
-	return Level{Tag: LevelLow}
-}
-
-func MakeLevelHigh() Level {
-	return Level{Tag: LevelHigh}
-}
-
 type LevelTag uint8
 
 const (

@@ -26,14 +26,6 @@ package main
 
 import "fmt"
 
-func MakeStatusPending() Status {
-	return Status{Tag: StatusPending}
-}
-
-func MakeStatusDone() Status {
-	return Status{Tag: StatusDone}
-}
-
 type StatusTag uint8
 
 const (

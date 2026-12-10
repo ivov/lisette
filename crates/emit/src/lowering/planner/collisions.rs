@@ -151,7 +151,7 @@ impl NameCollector<'_, '_> {
                 attributes,
                 collected,
             ),
-            Expression::Enum { .. } => collect_enum(self.facts, item, collected),
+            Expression::Enum { .. } => collect_enum(self.facts, self.names, item, collected),
             Expression::Interface {
                 name_span,
                 method_signatures,
@@ -510,7 +510,12 @@ fn collect_interface(
     }
 }
 
-fn collect_enum(facts: &EmitFacts<'_>, item: &Expression, collected: &mut CollectedNames) {
+fn collect_enum(
+    facts: &EmitFacts<'_>,
+    names: &PackageNames,
+    item: &Expression,
+    collected: &mut CollectedNames,
+) {
     let Expression::Enum {
         name,
         name_span,
@@ -549,10 +554,12 @@ fn collect_enum(facts: &EmitFacts<'_>, item: &Expression, collected: &mut Collec
             go_name::enum_tag_constant(&enum_id, &variant.name),
             variant.name_span,
         );
-        package_block.claim(
-            go_name::enum_make_function(&enum_id, &variant.name),
-            variant.name_span,
-        );
+        if names.emits_make_function(&enum_id, &variant.name) {
+            package_block.claim(
+                go_name::enum_make_function(&enum_id, &variant.name),
+                variant.name_span,
+            );
+        }
     }
 
     let members = collected.selectors.entry(type_go).or_default();

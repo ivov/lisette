@@ -23,14 +23,6 @@ description: |
 ---
 package main
 
-func MakeColorRed(arg0 int) Color {
-	return Color{Tag: ColorRed, Red: arg0}
-}
-
-func MakeColorBlue() Color {
-	return Color{Tag: ColorBlue}
-}
-
 type O struct{}
 
 type P int

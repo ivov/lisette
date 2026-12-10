@@ -47,14 +47,6 @@ description: |
 ---
 package main
 
-func MakeTextV(arg0 string) Text {
-	return Text{Tag: TextV, V: arg0}
-}
-
-func MakeCellV(arg0 *int) Cell {
-	return Cell{Tag: CellV, V: arg0}
-}
-
 type TextTag uint8
 
 const (

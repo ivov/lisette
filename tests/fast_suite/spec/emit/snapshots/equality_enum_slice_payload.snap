@@ -12,14 +12,6 @@ package main
 
 import "slices"
 
-func MakeEventTags(arg0 []string) Event {
-	return Event{Tag: EventTags, Tags: arg0}
-}
-
-func MakeEventEmpty() Event {
-	return Event{Tag: EventEmpty}
-}
-
 type EventTag uint8
 
 const (

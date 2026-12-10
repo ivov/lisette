@@ -19,18 +19,6 @@ package main
 
 import "fmt"
 
-func MakeEA(arg0 struct{}) E {
-	return E{Tag: EA, A: arg0}
-}
-
-func MakeEB(arg0 struct{}) E {
-	return E{Tag: EB, B: arg0}
-}
-
-func MakeEC() E {
-	return E{Tag: EC}
-}
-
 type ETag uint8
 
 const (

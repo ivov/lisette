@@ -2,7 +2,7 @@
 source: tests/fast_suite/spec/emit/functions.rs
 description: |
   
-  enum Wrap {
+  pub enum Wrap {
     Empty,
     Full(int),
     Partial(int),

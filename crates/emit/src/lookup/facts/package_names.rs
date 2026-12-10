@@ -3,8 +3,10 @@ use crate::target::names::receiver::ReceiverGenerics;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use std::borrow::Cow;
+use syntax::EcoString;
 use syntax::ast::Generic;
 use syntax::go_names::is_go_reserved_word;
+use syntax::types::Symbol;
 
 use crate::target::names::go_name;
 
@@ -14,6 +16,7 @@ pub(crate) struct PackageNames {
     generic_renames: FxHashMap<String, String>,
     declared_names: FxHashSet<String>,
     import_qualifiers: FxHashSet<String>,
+    omitted_make_functions: FxHashMap<Symbol, FxHashSet<EcoString>>,
 }
 
 impl PackageNames {
@@ -61,6 +64,20 @@ impl PackageNames {
 
     pub(crate) fn set_generic_renames(&mut self, generic_renames: FxHashMap<String, String>) {
         self.generic_renames = generic_renames;
+    }
+
+    pub(crate) fn set_omitted_make_functions(
+        &mut self,
+        omitted: FxHashMap<Symbol, FxHashSet<EcoString>>,
+    ) {
+        self.omitted_make_functions = omitted;
+    }
+
+    pub(crate) fn emits_make_function(&self, enum_id: &str, variant: &str) -> bool {
+        !self
+            .omitted_make_functions
+            .get(enum_id)
+            .is_some_and(|variants| variants.contains(variant))
     }
 
     pub(crate) fn escape_remap(&self, lisette_name: &str) -> Option<&str> {

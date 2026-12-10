@@ -16,14 +16,6 @@ description: |
 ---
 package main
 
-func MakeEventClick(arg0 int) Event {
-	return Event{Tag: EventClick, ClickTarget: arg0}
-}
-
-func MakeEventHover(arg0 string) Event {
-	return Event{Tag: EventHover, HoverTarget: arg0}
-}
-
 type EventTag uint8
 
 const (

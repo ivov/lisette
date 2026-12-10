@@ -34,14 +34,6 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-func MakeEventTick(arg0 struct{}) Event {
-	return Event{Tag: EventTick, Tick: arg0}
-}
-
-func MakeEventCount(arg0 int) Event {
-	return Event{Tag: EventCount, Count: arg0}
-}
-
 type EventTag uint8
 
 const (

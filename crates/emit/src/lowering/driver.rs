@@ -152,6 +152,9 @@ impl<'a> Planner<'a> {
                 .facts
                 .qualified_current(DeclaredName::declared(expression));
             for variant in variants {
+                if !self.names.emits_make_function(&enum_id, &variant.name) {
+                    continue;
+                }
                 let mut declaration = self.create_make_function_code(&enum_id, &variant.name);
                 declaration.position = self.facts.source_position(&variant.name_span);
                 declarations.push(declaration);

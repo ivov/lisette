@@ -13,14 +13,6 @@ description: |
 ---
 package main
 
-func MakeStatusGood(arg0 int) Status {
-	return Status{Tag: StatusGood, Good: arg0}
-}
-
-func MakeStatusBad(arg0 string) Status {
-	return Status{Tag: StatusBad, Bad: arg0}
-}
-
 type StatusTag uint8
 
 const (

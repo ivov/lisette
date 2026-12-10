@@ -6042,3 +6042,43 @@ fn check_fix_rewrites_rest_captures_past_the_parse_error_limit() {
         functions(".. as r") + "\nfn main() {}\n",
     );
 }
+
+#[test]
+fn check_and_build_agree_on_omitted_make_functions() {
+    if !go_available() {
+        eprintln!("skipping check_and_build_agree_on_omitted_make_functions: `go` not found");
+        return;
+    }
+
+    let scratch = tempfile::tempdir().expect("create temp dir");
+    let project = cache_project(
+        scratch.path(),
+        "makeagree",
+        &[
+            (
+                "src/tokens/tokens.lis",
+                r#"enum Token { Word(string) }
+
+pub fn make_token_word(s: string) -> int {
+  match ({ Token.Word })(s) {
+    Token.Word(w) => w.length(),
+  }
+}
+"#,
+            ),
+            (
+                "src/main.lis",
+                "import \"go:fmt\"\nimport \"tokens\"\n\nfn main() {\n  fmt.Println(tokens.make_token_word(\"abc\"))\n}\n",
+            ),
+        ],
+    );
+
+    for subcommand in ["check", "build", "check"] {
+        let output = lis(&project, subcommand);
+        assert!(
+            output.status.success(),
+            "{subcommand}:\n{}",
+            report(&output)
+        );
+    }
+}

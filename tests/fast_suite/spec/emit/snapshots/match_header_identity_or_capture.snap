@@ -24,18 +24,6 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-func MakeItemA(arg0 int) Item {
-	return Item{Tag: ItemA, A: arg0}
-}
-
-func MakeItemB(arg0 int) Item {
-	return Item{Tag: ItemB, B: arg0}
-}
-
-func MakeItemEmpty() Item {
-	return Item{Tag: ItemEmpty}
-}
-
 type ItemTag uint8
 
 const (

@@ -21,14 +21,6 @@ description: |
 ---
 package main
 
-func MakeEventClick(arg0, arg1 int) Event {
-	return Event{Tag: EventClick, X: arg0, Y: arg1}
-}
-
-func MakeEventClose() Event {
-	return Event{Tag: EventClose}
-}
-
 type EventTag uint8
 
 const (

@@ -17,18 +17,6 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-func MakeEA(arg0 lisette.Tuple2[int, int]) E {
-	return E{Tag: EA, A: arg0}
-}
-
-func MakeEB(arg0 lisette.Tuple2[int, int]) E {
-	return E{Tag: EB, B: arg0}
-}
-
-func MakeEC() E {
-	return E{Tag: EC}
-}
-
 type ETag uint8
 
 const (

@@ -13,18 +13,6 @@ import (
 	"fmt"
 )
 
-func MakeStatusActive() Status {
-	return Status{Tag: StatusActive}
-}
-
-func MakeStatusInactive() Status {
-	return Status{Tag: StatusInactive}
-}
-
-func MakeStatusSuspended() Status {
-	return Status{Tag: StatusSuspended}
-}
-
 type StatusTag uint8
 
 const (

@@ -11,10 +11,6 @@ import (
 	"fmt"
 )
 
-func MakeStatusReady() Status {
-	return Status{Tag: StatusReady}
-}
-
 type StatusTag uint8
 
 const (

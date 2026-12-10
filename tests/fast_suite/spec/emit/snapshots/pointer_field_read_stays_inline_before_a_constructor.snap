@@ -30,14 +30,6 @@ description: |
 ---
 package main
 
-func MakeModeClean() Mode {
-	return Mode{Tag: ModeClean}
-}
-
-func MakeModeRun(arg0 int) Mode {
-	return Mode{Tag: ModeRun, Run: arg0}
-}
-
 type ModeTag uint8
 
 const (

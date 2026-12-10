@@ -35,18 +35,6 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-func MakeShapeCircle(arg0 int) Shape {
-	return Shape{Tag: ShapeCircle, Circle: arg0}
-}
-
-func MakeShapeSquare(arg0 int) Shape {
-	return Shape{Tag: ShapeSquare, Square: arg0}
-}
-
-func MakeShapeDot() Shape {
-	return Shape{Tag: ShapeDot}
-}
-
 type ShapeTag uint8
 
 const (

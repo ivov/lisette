@@ -20,18 +20,6 @@ package main
 
 import "fmt"
 
-func MakeASTNodeNumber(arg0 int) ASTNode {
-	return ASTNode{Tag: ASTNodeNumber, Number: arg0}
-}
-
-func MakeASTNodeString(arg0 string) ASTNode {
-	return ASTNode{Tag: ASTNodeString, ASTNodeString_: arg0}
-}
-
-func MakeASTNodeNull() ASTNode {
-	return ASTNode{Tag: ASTNodeNull}
-}
-
 type ASTNodeTag uint8
 
 const (

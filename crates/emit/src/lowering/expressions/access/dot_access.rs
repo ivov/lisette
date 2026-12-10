@@ -577,20 +577,7 @@ impl PlannerQueries<'_, '_> {
 
         match result_ty.kind() {
             TypeKind::Function(f) => {
-                let TypeKind::Nominal {
-                    params: return_type_arguments,
-                    ..
-                } = f.return_type.as_ref().kind()
-                else {
-                    return None;
-                };
-
-                let type_args = self.constructor_reference_type_arguments(
-                    &f.params,
-                    return_type_arguments,
-                    ctx,
-                );
-                Some(GoExpression::instantiation(make_fn, type_args))
+                self.variant_constructor_reference(definition, make_fn, f, ctx)
             }
             TypeKind::Nominal { .. } => {
                 Some(self.unit_variant_value(definition, make_fn, result_ty, ctx))
