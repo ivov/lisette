@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796937085296,
+  "lastUpdate": 1796938253784,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -66478,6 +66478,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "stdlib",
             "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11484,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1a2c1acc28241cb0beaa96002b20347f30da74a0",
+          "message": "refactor: polish diagnostics (#1832)",
+          "timestamp": "2026-12-10T22:30:22+01:00",
+          "tree_id": "0d84dff75ba6ea0dfc24ddf0453f39de3ed0c59c",
+          "url": "https://github.com/ivov/lisette/commit/1a2c1acc28241cb0beaa96002b20347f30da74a0"
+        },
+        "date": 1796938252012,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 178418,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58080,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49622,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20201,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15072,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10405,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7027,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3095,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2087,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
             "unit": "lines"
           },
           {
