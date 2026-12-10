@@ -1,9 +1,8 @@
-use crate::lowering::expressions::literals::raw_string_literal;
-use syntax::ast::{Attribute, AttributeArg, StructFieldDefinition};
-use syntax::attributes::{is_serialization_key, struct_attribute_forces_field_export};
-use syntax::casing::to_snake_case;
+use crate::ast::{Attribute, AttributeArg, StructFieldDefinition};
+use crate::attributes::{is_serialization_key, struct_attribute_forces_field_export};
+use crate::casing::to_snake_case;
 
-pub(super) struct TagConfig {
+struct TagConfig {
     key: String,
     value: TagValue,
 }
@@ -116,12 +115,12 @@ impl StructuredTag {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum CaseTransform {
+enum CaseTransform {
     SnakeCase,
     CamelCase,
 }
 
-pub(super) fn interpret_field_attributes(
+fn interpret_field_attributes(
     field: &StructFieldDefinition,
     struct_attrs: &[Attribute],
 ) -> Vec<TagConfig> {
@@ -174,10 +173,7 @@ fn interpret_struct_attribute(attribute: &Attribute) -> Option<TagConfig> {
     for arg in args {
         settings.apply_common_arg(arg);
     }
-    Some(TagConfig {
-        key: key.clone(),
-        value: TagValue::Structured(settings),
-    })
+    Some(TagConfig::structured(key.clone(), settings))
 }
 
 fn interpret_field_attribute(
@@ -280,44 +276,39 @@ fn interpret_tag_attribute(attribute: &Attribute) -> Option<TagConfig> {
     }
 }
 
-pub(super) fn format_tag_string(
-    field_name: &str,
-    configs: &[TagConfig],
-    is_option: bool,
-) -> Option<String> {
+pub fn field_tag(field: &StructFieldDefinition, struct_attributes: &[Attribute]) -> Option<String> {
+    if field.is_embedded() {
+        return None;
+    }
+    let mut configs = interpret_field_attributes(field, struct_attributes);
     if configs.is_empty() {
         return None;
     }
 
-    let mut sorted_configs: Vec<&TagConfig> = configs.iter().collect();
-    sorted_configs.sort_by_key(|config| config.sort_key());
-
-    let parts: Vec<String> = sorted_configs
+    configs.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
+    let is_option = field.ty.is_option();
+    let parts: Vec<String> = configs
         .iter()
-        .filter_map(|config| format_single_tag(field_name, config, is_option))
+        .map(|config| format_single_tag(&field.name, config, is_option))
         .collect();
 
-    if parts.is_empty() {
-        None
-    } else {
-        Some(raw_string_literal(&parts.join(" ")))
-    }
+    Some(parts.join(" "))
 }
 
-fn format_single_tag(field_name: &str, config: &TagConfig, is_option: bool) -> Option<String> {
+fn format_single_tag(field_name: &str, config: &TagConfig, is_option: bool) -> String {
     let settings = match &config.value {
         TagValue::Raw(raw) => {
             let key_prefix = format!("{}:", config.key);
             if raw.starts_with(&key_prefix) {
-                return Some(raw.clone());
+                return raw.clone();
             }
-            return Some(format!("{}:{}", config.key, raw));
+            return format!("{}:{}", config.key, raw);
         }
         TagValue::Structured(settings) => settings,
     };
 
     if settings.skip {
-        return Some(format!("{}:\"-\"", config.key));
+        return format!("{}:\"-\"", config.key);
     }
 
     let name = if let Some(ref override_name) = settings.name_override {
@@ -344,7 +335,7 @@ fn format_single_tag(field_name: &str, config: &TagConfig, is_option: bool) -> O
         format!("{},{}", name, options.join(","))
     };
 
-    Some(format!("{}:\"{}\"", config.key, value))
+    format!("{}:\"{}\"", config.key, value)
 }
 
 fn apply_case_transform(name: &str, transform: Option<CaseTransform>) -> String {

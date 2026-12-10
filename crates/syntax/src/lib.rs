@@ -30,6 +30,7 @@ pub mod parse_error;
 pub mod program;
 pub mod resolution;
 pub mod stringify;
+pub mod struct_tags;
 pub mod type_queries;
 pub mod types;
 

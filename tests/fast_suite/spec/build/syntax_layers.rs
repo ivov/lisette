@@ -5,7 +5,7 @@ use super::use_paths::{file_segments, referenced_paths, root_reexports};
 
 const SYNTAX_SOURCE: &str = "crates/syntax/src/";
 
-const RANKS: [(&str, usize); 23] = [
+const RANKS: [(&str, usize); 24] = [
     ("casing", 0),
     ("collections", 0),
     ("doc_text", 0),
@@ -23,6 +23,7 @@ const RANKS: [(&str, usize); 23] = [
     ("dependency_block", 4),
     ("imports", 4),
     ("parse", 5),
+    ("struct_tags", 5),
     ("program", 6),
     ("type_queries", 6),
     ("containment", 7),
