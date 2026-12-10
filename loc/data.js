@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796923457965,
+  "lastUpdate": 1796923803830,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -65895,6 +65895,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "bindgen",
             "value": 11479,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "df3b8ba2533e10055880300aefd44863ab262835",
+          "message": "fix: generate valid bindings for Go function types with methods (#1824)",
+          "timestamp": "2026-12-10T18:29:34+01:00",
+          "tree_id": "3c94ae87d5dbc1d864be26c089955de57d5836d7",
+          "url": "https://github.com/ivov/lisette/commit/df3b8ba2533e10055880300aefd44863ab262835"
+        },
+        "date": 1796923801205,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 177669,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 57668,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49462,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20131,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15035,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10333,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7064,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3095,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2061,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 300,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11484,
             "unit": "lines"
           },
           {
