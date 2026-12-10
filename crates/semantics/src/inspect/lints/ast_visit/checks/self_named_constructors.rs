@@ -2,6 +2,7 @@ use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use syntax::ast::{Annotation, Expression};
 use syntax::casing::to_snake_case;
+use syntax::types::SELF_TYPE_NAME;
 
 use super::helpers::first_param_is_self;
 
@@ -47,7 +48,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 
         let returns_self = matches!(
             return_annotation,
-            Annotation::Constructor { name: returned, .. } if returned == receiver_name
+            Annotation::Constructor { name: returned, .. }
+                if returned == receiver_name || returned == SELF_TYPE_NAME
         );
         if !returns_self {
             continue;

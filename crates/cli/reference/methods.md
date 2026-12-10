@@ -99,7 +99,7 @@ impl Rectangle {
 
 ## `Self`
 
-Instead of spelling out the type, a method may use `Self` for the type being implemented:
+Inside an `impl` block, `Self` may stand in for the implemented type:
 
 ```lisette
 struct CoordinatePair<T> {
@@ -108,15 +108,10 @@ struct CoordinatePair<T> {
 }
 
 impl<T> CoordinatePair<T> {
-  // !callout-above[/Self/] same as `CoordinatePair<T>`
-  fn swap(self: mut Ref<Self>) {
-    let held = self.first
-    self.first = self.second
-    self.second = held
-  }
-  // !callout-above[/Self/] same as `CoordinatePair<T>`
+  // !callout-above[/Self/] `CoordinatePair<T>` type
   fn swapped(self) -> Self {
-    CoordinatePair { first: self.second, second: self.first }
+    // !callout[/Self/] `CoordinatePair<T>` instance
+    Self { first: self.second, second: self.first }
   }
 }
 ```

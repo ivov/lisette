@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Type mismatch
+   ╭─[test.lis:5:5]
+ 4 │   fn fill<U>(self, value: U) -> Pair<U> {
+ 5 │     Self(value, value)
+   ·     ──┬─
+   ·       ╰── expected `Pair<U>`, found `Self` (`Pair<T>`)
+ 6 │   }
+   ╰────
+  help: `Self` means `Pair<T>` here. Use the type name instead: `Pair(...)` · code: [infer.owner_instantiation_mismatch]

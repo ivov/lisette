@@ -13079,6 +13079,106 @@ type Self = int
 }
 
 #[test]
+fn infer_self_literal_for_another_instantiation_suggests_the_type_name() {
+    let input = r#"
+struct Box<T> {
+  v: T,
+}
+impl<T> Box<T> {
+  fn map<U>(self, f: fn(T) -> U) -> Box<U> {
+    Self { v: f(self.v) }
+  }
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_self_tuple_constructor_for_another_instantiation_suggests_the_type_name() {
+    let input = r#"
+struct Pair<T>(T, T)
+impl<T> Pair<T> {
+  fn fill<U>(self, value: U) -> Pair<U> {
+    Self(value, value)
+  }
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_self_variant_for_another_instantiation_suggests_the_type_name() {
+    let input = r#"
+enum Slot<T> {
+  Full(T),
+  Empty,
+}
+impl<T> Slot<T> {
+  fn replace<U>(self, value: U) -> Slot<U> {
+    Self.Full(value)
+  }
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_self_pattern_for_another_instantiation_suggests_the_type_name() {
+    let input = r#"
+enum Slot<T> {
+  Full(T),
+  Empty,
+}
+impl<T> Slot<T> {
+  fn count(self, other: Slot<int>) -> int {
+    match other {
+      Self.Full(_) => 1,
+      _ => 0,
+    }
+  }
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_self_value_outside_impl_block() {
+    let input = r#"
+struct Counter {
+  value: int,
+}
+fn make() -> Counter {
+  Self { value: 0 }
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_self_constructor_with_type_arguments() {
+    let input = r#"
+struct Wrapper<T>(T)
+impl<T> Wrapper<T> {
+  fn make(value: T) -> Wrapper<T> {
+    Self<T>(value)
+  }
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_self_as_declared_function_name() {
+    let input = r#"
+struct Counter(int)
+fn Self(value: int) -> Counter {
+  Counter(value)
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn infer_mut_on_self_receiver() {
     let input = r#"
 struct Counter {

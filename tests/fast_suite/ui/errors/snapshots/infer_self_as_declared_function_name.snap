@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Reserved name
+   ╭─[test.lis:3:4]
+ 2 │ struct Counter(int)
+ 3 │ fn Self(value: int) -> Counter {
+   ·    ──┬─
+   ·      ╰── reserved
+ 4 │   Counter(value)
+   ╰────
+  help: Rename this function. `Self` is reserved for the type of an `impl` block · code: [resolve.self_name_is_reserved]

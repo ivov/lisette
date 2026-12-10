@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Type mismatch
+   ╭─[test.lis:8:5]
+ 7 │   fn replace<U>(self, value: U) -> Slot<U> {
+ 8 │     Self.Full(value)
+   ·     ──┬─
+   ·       ╰── expected `Slot<U>`, found `Self` (`Slot<T>`)
+ 9 │   }
+   ╰────
+  help: `Self` means `Slot<T>` here. Use the type name instead: `Slot.Full(...)` · code: [infer.owner_instantiation_mismatch]

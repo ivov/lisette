@@ -46,6 +46,8 @@ impl<'a> InferCtx<'a> {
         } else if self.may_name_uninferred_export(self.store, identifier) {
             self.sink
                 .delay_error("a struct from a package that was not inferred has no diagnostic")
+        } else if self.names_self_outside_impl(identifier) {
+            self.sink.report(resolve::self_value_not_supported(span))
         } else {
             let diagnostic = self
                 .struct_pattern_on_variant_diagnostic(identifier, fields, expected_ty, span, kind)

@@ -7,7 +7,7 @@ use syntax::ast::OwnerName;
 use syntax::package_id::go_import_default_name;
 use syntax::package_id::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX, is_go_import};
 use syntax::program::{AliasKind, method_lookup_key};
-use syntax::types::{TypeKind, TypeScheme};
+use syntax::types::{SELF_TYPE_NAME, TypeKind, TypeScheme};
 
 pub(crate) struct TypeOwner {
     pub(crate) written: OwnerName,
@@ -202,6 +202,18 @@ impl TaskState {
     }
 
     pub(crate) fn resolve_type_owner_path(&self, store: &Store, path: &str) -> Option<TypeOwner> {
+        if path == SELF_TYPE_NAME {
+            let impl_ty = self.scopes.impl_receiver_type()?;
+            let TypeKind::Nominal { id, .. } = impl_ty.kind() else {
+                return None;
+            };
+            return Some(TypeOwner {
+                written: OwnerName::Type(id.clone()),
+                target: id.clone(),
+                ty: TypeScheme::mono(impl_ty.clone()),
+                fixes_arguments: true,
+            });
+        }
         if self.imports.namespace(path).is_some() {
             return None;
         }
@@ -258,6 +270,9 @@ impl TaskState {
         type_name: &str,
         prefer_type: bool,
     ) -> Option<EcoString> {
+        if !prefer_type && let Some(qualified_name) = self.self_qualified_name(type_name) {
+            return Some(qualified_name);
+        }
         if let Some((prefix, simple_name)) = type_name.split_once('.')
             && let Some(package_id) = self.imports.package_id(prefix)
             && let Some(imported_package) = store.get_package(package_id)
@@ -294,6 +309,21 @@ impl TaskState {
         }
 
         value_fallback
+    }
+
+    pub(crate) fn names_self_outside_impl(&self, name: &str) -> bool {
+        self_member(name).is_some() && self.scopes.impl_receiver_type().is_none()
+    }
+
+    fn self_qualified_name(&self, name: &str) -> Option<EcoString> {
+        let member = self_member(name)?;
+        let TypeKind::Nominal { id, .. } = self.scopes.impl_receiver_type()?.kind() else {
+            return None;
+        };
+        Some(match member {
+            Some(member) => id.with_segment(member).as_eco().clone(),
+            None => id.as_eco().clone(),
+        })
     }
 
     pub(crate) fn get_definition_name_span(
@@ -386,6 +416,11 @@ impl TaskState {
     pub(crate) fn lookup_type(&self, store: &Store, value_name: &str) -> Option<TypeScheme> {
         if let Some(ty) = self.scopes.lookup_value(value_name) {
             return Some(ty.clone());
+        }
+
+        if let Some(qualified_name) = self.self_qualified_name(value_name) {
+            let definition = store.get_definition(&qualified_name)?;
+            return Some(self.definition_value_type(store, definition));
         }
 
         if let Some(package_id) = self.imports.namespace(value_name) {
@@ -578,6 +613,15 @@ impl TaskState {
                 ),
             };
 
+            if effective == SELF_TYPE_NAME {
+                self.sink
+                    .push(resolve::self_name_is_reserved("import alias", span));
+                self.imports
+                    .prefixed
+                    .insert(effective, PrefixedImport::Failed);
+                continue;
+            }
+
             if reserved {
                 self.sink
                     .push(resolve::reserved_import_alias(&effective, span));
@@ -734,4 +778,11 @@ fn is_reserved_import_alias(name: &str) -> bool {
             | "imaginary"
             | "zero"
     )
+}
+
+fn self_member(name: &str) -> Option<Option<&str>> {
+    match name.strip_prefix(SELF_TYPE_NAME)? {
+        "" => Some(None),
+        rest => rest.strip_prefix('.').map(Some),
+    }
 }

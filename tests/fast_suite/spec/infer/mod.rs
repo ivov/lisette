@@ -20,6 +20,7 @@ mod poisoning;
 mod post_inference;
 mod recover;
 mod refutability;
+mod self_values;
 mod r#try;
 mod type_paths;
 mod types;

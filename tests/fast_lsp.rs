@@ -1150,7 +1150,7 @@ fn rename_rejects_binding_name_that_adds_an_error() {
 }
 
 #[test]
-fn rename_allows_self_as_an_enum_variant() {
+fn rename_rejects_self_as_an_enum_variant() {
     let mut client = TestClient::new();
     client.initialize();
     client.open(
@@ -1158,8 +1158,142 @@ fn rename_allows_self_as_an_enum_variant() {
         "enum Target { First, Other }\nfn main() { let _ = Target.First }\n",
     );
 
-    let edit = client.rename(TEST_URI, 0, 14, "Self");
-    assert!(edit.is_some());
+    let error = client.try_rename(TEST_URI, 0, 14, "Self").unwrap_err();
+    assert_eq!(error, "'Self' is reserved for the type of an `impl` block");
+
+    client.shutdown();
+}
+
+const SELF_VALUES_SOURCE: &str = "\
+struct Person { name: string }
+impl Person {
+  fn new(name: string) -> Self {
+    Self { name }
+  }
+  fn copy(self) -> Self {
+    Self.new(self.name)
+  }
+}
+fn main() {
+  let p = Person { name: \"a\" }
+  let _ = Person.new(\"b\").copy()
+  let _ = p
+}";
+
+#[test]
+fn rename_type_keeps_self_spelling() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(TEST_URI, SELF_VALUES_SOURCE);
+
+    let from_definition = edited_columns(client.rename(TEST_URI, 0, 7, "Human"));
+    assert_eq!(from_definition, vec![(0, 7), (1, 5), (10, 10), (11, 10)]);
+
+    let from_self = edited_columns(client.rename(TEST_URI, 3, 4, "Human"));
+    assert_eq!(from_self, from_definition);
+
+    client.shutdown();
+}
+
+#[test]
+fn prepare_rename_on_self_offers_the_type_name() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(TEST_URI, SELF_VALUES_SOURCE);
+
+    let response = client.prepare_rename(TEST_URI, 3, 4);
+    assert!(
+        matches!(
+            response,
+            Some(PrepareRenameResponse::RangeWithPlaceholder { ref placeholder, .. })
+                if placeholder == "Person"
+        ),
+        "got: {response:?}"
+    );
+
+    client.shutdown();
+}
+
+#[test]
+fn rename_member_through_self_edits_the_member() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(TEST_URI, SELF_VALUES_SOURCE);
+
+    let renamed = edited_columns(client.rename(TEST_URI, 6, 9, "make"));
+    assert_eq!(renamed, vec![(2, 5), (6, 9), (11, 17)]);
+
+    client.shutdown();
+}
+
+#[test]
+fn goto_definition_from_self_value_finds_the_type() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(TEST_URI, SELF_VALUES_SOURCE);
+
+    for (line, character) in [(3, 4), (6, 4)] {
+        let response = client
+            .goto_definition(TEST_URI, line, character)
+            .expect("definition of `Self`");
+        let location = definition_location(&response).expect("a location");
+        assert_eq!(location.range.start.line, 0);
+        assert_eq!(location.range.start.character, 7);
+    }
+    let hover = client.hover(TEST_URI, 3, 4).expect("hover on `Self`");
+    assert!(hover_content(&hover).contains("Person"));
+
+    client.shutdown();
+}
+
+#[test]
+fn completion_after_self_dot_offers_associated_functions_and_variants() {
+    let mut client = TestClient::new();
+    client.initialize();
+
+    let (source, line, character) = cursor(
+        "\
+enum Shape { Dot, Circle(int) }
+impl Shape {
+  fn unit() -> Self { Self.Circle(1) }
+  fn other() -> Self {
+    Self.~
+  }
+}
+fn main() { let _ = Shape.other() }",
+    );
+    client.open(TEST_URI, &source);
+
+    let response = client.completion(TEST_URI, line, character);
+    let labels = completion_labels(&response.expect("completions after `Self.`"));
+    for expected in ["Dot", "Circle", "unit"] {
+        assert!(labels.contains(&expected.to_string()), "got: {labels:?}");
+    }
+
+    client.shutdown();
+}
+
+#[test]
+fn completion_in_self_literal_offers_fields() {
+    let mut client = TestClient::new();
+    client.initialize();
+
+    let (source, line, character) = cursor(
+        "\
+struct Point { x: int, y: int }
+impl Point {
+  fn origin() -> Self {
+    Self { ~ }
+  }
+}
+fn main() { let _ = Point.origin() }",
+    );
+    client.open(TEST_URI, &source);
+
+    let response = client.completion(TEST_URI, line, character);
+    let labels = completion_labels(&response.expect("struct literal field completions"));
+    assert!(labels.contains(&"x".to_string()), "got: {labels:?}");
+    assert!(labels.contains(&"y".to_string()), "got: {labels:?}");
 
     client.shutdown();
 }

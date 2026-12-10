@@ -3,6 +3,7 @@ use std::fs;
 use std::sync::Arc;
 
 use syntax::ast::Span;
+use syntax::types::SELF_TYPE_NAME;
 
 use crate::position::LineIndex;
 use crate::protocol::{TextEdit, Url};
@@ -213,7 +214,7 @@ fn check_uses(
                     line(captor),
                 ));
             }
-            if !is_edited && refers_to_renamed {
+            if !is_edited && refers_to_renamed && !spells_self(after, usage_span) {
                 return Err(format!(
                     "Renaming to `{new_name}` makes the name on line {} refer to the renamed symbol",
                     line(usage_span),
@@ -222,6 +223,14 @@ fn check_uses(
         }
     }
     Ok(())
+}
+
+pub(crate) fn spells_self(snapshot: &AnalysisSnapshot, span: Span) -> bool {
+    snapshot.files().get(&span.file_id).is_some_and(|file| {
+        file.source
+            .get(span.byte_offset as usize..span.end() as usize)
+            == Some(SELF_TYPE_NAME)
+    })
 }
 
 fn check_all_recorded(

@@ -267,7 +267,9 @@ impl InferCtx<'_> {
         }
 
         let resolved_ty = expected_ty.resolve_in(&self.env);
-        if matches!(identifier, "Some" | "None") && resolved_ty.is_value_and_bool() {
+        if self.names_self_outside_impl(identifier) {
+            self.sink.push(resolve::self_value_not_supported(span));
+        } else if matches!(identifier, "Some" | "None") && resolved_ty.is_value_and_bool() {
             self.sink.push(resolve::option_pattern_on_value_and_bool(
                 &resolved_ty,
                 identifier,

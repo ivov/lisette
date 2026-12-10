@@ -362,10 +362,6 @@ impl Declarer<'_> {
             return error;
         }
 
-        if type_name == SELF_TYPE_NAME {
-            return self.convert_self_annotation(store, conversion);
-        }
-
         if type_name == "Unit"
             && params.is_empty()
             && self.resolve_type_name(store, "Unit").is_none()
@@ -381,6 +377,10 @@ impl Declarer<'_> {
             );
             self.facts.add_usage(annotation_span, parameter_name_span);
             return self.convert_type_param_annotation(conversion);
+        }
+
+        if type_name == SELF_TYPE_NAME {
+            return self.convert_self_annotation(store, conversion);
         }
 
         if type_name == "Array" {
