@@ -3,6 +3,7 @@ mod deps_layers;
 mod diagnostics_layers;
 mod emit_layers;
 mod format_layers;
+mod lsp_layers;
 mod package_namespace;
 mod semantics_layers;
 mod syntax_layers;

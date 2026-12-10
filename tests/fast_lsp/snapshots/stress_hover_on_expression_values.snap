@@ -1,0 +1,68 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 2:7
+    ╭─[test.lis:2:7]
+  1 │ fn main() {
+  2 │   let a = if true { 1 } else { 2 }
+    ·       ┬
+    ·       ╰── int
+  3 │   let b = match a {
+  4 │     1 => "one",
+  5 │     _ => "other",
+  6 │   }
+  7 │   let c = {
+  8 │     let tmp = 42
+  9 │     tmp + 1
+ 10 │   }
+ 11 │   a + c
+ 12 │ }
+    ╰────
+
+```lisette
+int
+```
+
+  ● Hover at 3:7
+    ╭─[test.lis:3:7]
+  1 │ fn main() {
+  2 │   let a = if true { 1 } else { 2 }
+  3 │   let b = match a {
+    ·       ┬
+    ·       ╰── string
+  4 │     1 => "one",
+  5 │     _ => "other",
+  6 │   }
+  7 │   let c = {
+  8 │     let tmp = 42
+  9 │     tmp + 1
+ 10 │   }
+ 11 │   a + c
+ 12 │ }
+    ╰────
+
+```lisette
+string
+```
+
+  ● Hover at 7:7
+    ╭─[test.lis:7:7]
+  1 │ fn main() {
+  2 │   let a = if true { 1 } else { 2 }
+  3 │   let b = match a {
+  4 │     1 => "one",
+  5 │     _ => "other",
+  6 │   }
+  7 │   let c = {
+    ·       ┬
+    ·       ╰── int
+  8 │     let tmp = 42
+  9 │     tmp + 1
+ 10 │   }
+ 11 │   a + c
+ 12 │ }
+    ╰────
+
+```lisette
+int
+```

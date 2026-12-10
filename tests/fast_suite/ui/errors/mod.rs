@@ -969,6 +969,19 @@ fn main() {
 }
 
 #[test]
+fn parse_dot_without_member_before_closing_brace() {
+    let input = r#"
+struct P { x: int }
+
+fn main() {
+  let p = P { x: 1 }
+  let _ = p.
+}
+"#;
+    assert_parse_error_snapshot!(input);
+}
+
+#[test]
 fn parse_expected_expression() {
     let input = r#"
 fn main() {

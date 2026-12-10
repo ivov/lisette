@@ -1,0 +1,4 @@
+too-many-arguments-threshold = 6
+excessive-nesting-threshold = 4
+too-many-lines-threshold = 100
+absolute-paths-max-segments = 2

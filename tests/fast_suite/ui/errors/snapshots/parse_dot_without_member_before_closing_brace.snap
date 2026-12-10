@@ -1,0 +1,11 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Syntax error
+   ╭─[test.lis:7:1]
+ 6 │   let _ = p.
+ 7 │ }
+   · ┬
+   · ╰── expected identifier
+   ╰────
+  code: [parse.unexpected_token]

@@ -1,0 +1,40 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 5:7
+   ╭─[test.lis:5:5]
+ 1 │ enum Color { Red, Green, Blue(string) }
+ 2 │ fn main() {
+ 3 │   let c: Color = Color.Green
+ 4 │   match c {
+ 5 │     Color.Red => 0,
+   ·     ────┬────
+   ·         ╰── Color
+ 6 │     Color.Green => 1,
+ 7 │     Color.Blue(_) => 2,
+ 8 │   }
+ 9 │ }
+   ╰────
+
+```lisette
+Color
+```
+
+  ● Hover at 7:7
+   ╭─[test.lis:7:5]
+ 1 │ enum Color { Red, Green, Blue(string) }
+ 2 │ fn main() {
+ 3 │   let c: Color = Color.Green
+ 4 │   match c {
+ 5 │     Color.Red => 0,
+ 6 │     Color.Green => 1,
+ 7 │     Color.Blue(_) => 2,
+   ·     ──────┬──────
+   ·           ╰── Color
+ 8 │   }
+ 9 │ }
+   ╰────
+
+```lisette
+Color
+```

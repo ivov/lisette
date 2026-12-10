@@ -100,6 +100,7 @@ pub(in crate::lowering) fn if_let_match_arms(
         },
         MatchArm {
             pattern: Pattern::WildCard {
+                ty: Type::uninferred(),
                 span: alternative.get_span(),
             },
             guard: None,

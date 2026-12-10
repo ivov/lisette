@@ -1,12 +1,26 @@
 #[expect(clippy::allow_attributes)]
 #[allow(dead_code, unused_imports)]
 mod _harness;
+#[path = "fast_lsp/attributes.rs"]
+mod attributes;
+#[path = "fast_lsp/diagnostics.rs"]
+mod diagnostics;
+#[path = "fast_lsp/hover.rs"]
+mod hover;
+#[path = "fast_lsp/imports.rs"]
+mod imports;
 #[path = "fast_lsp/harness.rs"]
 mod lsp_harness;
 #[path = "fast_lsp/relation.rs"]
 mod relation;
+#[path = "fast_lsp/render.rs"]
+mod render;
 #[path = "fast_lsp/session.rs"]
 mod session;
+#[path = "fast_lsp/snapshots.rs"]
+mod snapshots;
+#[path = "fast_lsp/uri.rs"]
+mod uri;
 
 use lisette_lsp::protocol::*;
 use lsp_harness::{
@@ -18,7 +32,7 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
-const TEST_URI: &str = "file:///test.lis";
+pub(crate) const TEST_URI: &str = "file:///test.lis";
 
 #[test]
 fn initialize_returns_capabilities() {
@@ -34,86 +48,6 @@ fn initialize_returns_capabilities() {
     assert!(result.capabilities.document_formatting_provider.is_some());
     assert!(result.capabilities.document_symbol_provider.is_some());
     assert!(result.capabilities.inlay_hint_provider.is_some());
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_shows_function_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "fn add(x: int, y: int) -> int { x + y }");
-
-    let hover = client.hover(TEST_URI, 0, 3);
-    assert!(hover.is_some());
-
-    let content = hover_content(&hover.unwrap());
-    assert!(content.contains("int"));
-    assert!(content.contains("->"));
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_callee_of_rejected_pipeline_step() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(
-        TEST_URI,
-        "fn id(a: int) -> int { a } fn main() { let _ = 1 |> id? }",
-    );
-
-    let hover = client.hover(TEST_URI, 0, 52);
-    assert!(hover.is_some());
-
-    let content = hover_content(&hover.unwrap());
-    assert!(content.contains("int"));
-    assert!(content.contains("->"));
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_shows_variable_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "fn main() { let x = 42; x }");
-
-    let hover = client.hover(TEST_URI, 0, 16);
-    assert!(hover.is_some());
-
-    let content = hover_content(&hover.unwrap());
-    assert!(content.contains("int"));
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_shows_string_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, r#"fn main() { let s = "hello"; s }"#);
-
-    let hover = client.hover(TEST_URI, 0, 16);
-    assert!(hover.is_some());
-
-    let content = hover_content(&hover.unwrap());
-    assert!(content.contains("string"));
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_tuple_binding_shows_element_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, r#"fn main() { let (a, b) = (1, "hi"); b }"#);
-
-    let hover = client.hover(TEST_URI, 0, 20);
-    assert!(hover.is_some());
-
-    let content = hover_content(&hover.unwrap());
-    assert!(content.contains("string"));
 
     client.shutdown();
 }
@@ -301,77 +235,6 @@ fn completion_offers_one_entry_when_a_ufcs_method_collides_with_a_promoted_field
 
 /// A body use is a `Slice<T>`, as `gopls` reports for Go's `...T`.
 #[test]
-fn hover_on_varargs_param_in_body_shows_a_slice() {
-    let mut client = TestClient::new();
-    client.initialize();
-    let (source, line, character) = cursor(
-        "fn f(xs: VarArgs<int>) -> int {\n  ~xs.length()\n}\n\nfn main() {\n  let _ = f(1, 2)\n}",
-    );
-    client.open(TEST_URI, &source);
-
-    let hover = client.hover(TEST_URI, line, character).expect("hover");
-    let content = hover_content(&hover);
-    assert!(
-        content.contains("Slice<int>"),
-        "expected the body binding to hover as a slice, got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_rest_capture_shows_the_rest_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    let (source, line, character) =
-        cursor("fn f(xs: Array<int, 3>) -> int {\n  let [_, .. as ~rest] = xs\n  rest[0]\n}");
-    client.open(TEST_URI, &source);
-
-    let hover = client.hover(TEST_URI, line, character).expect("hover");
-    let content = hover_content(&hover);
-    assert!(
-        content.contains("Array<int, 2>"),
-        "expected the rest capture to hover as `Array<int, 2>`, got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_explicit_type_arg_call_shows_substituted_signature() {
-    let mut client = TestClient::new();
-    client.initialize();
-    let (source, line, character) =
-        cursor("fn f<T>(xs: VarArgs<T>) {}\n\nfn main() {\n  ~f<Option<int>>()\n}");
-    client.open(TEST_URI, &source);
-
-    let hover = client.hover(TEST_URI, line, character).expect("hover");
-    let content = hover_content(&hover);
-    assert!(
-        content.contains("VarArgs<Option<int>>"),
-        "expected substituted signature, got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_promoted_method_shows_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, EMBED_SRC);
-
-    let hover = client.hover(TEST_URI, 10, 6).expect("hover");
-    assert!(
-        hover_content(&hover).contains("string"),
-        "hover content: {}",
-        hover_content(&hover)
-    );
-
-    client.shutdown();
-}
-
-#[test]
 fn references_finds_all_usages() {
     let mut client = TestClient::new();
     client.initialize();
@@ -466,9 +329,7 @@ fn completion_omits_go_builtins_lisette_does_not_have() {
 
     let labels = completion_labels(&client.completion(TEST_URI, 0, 0).unwrap());
 
-    for absent in [
-        "println", "print", "len", "cap", "make", "append", "copy", "Unit",
-    ] {
+    for absent in ["println", "print", "len", "cap", "make", "append", "copy"] {
         assert!(
             !labels.iter().any(|l| l == absent),
             "`{absent}` is a Go builtin the compiler rejects by name, so offering it misleads"
@@ -739,40 +600,6 @@ fn code_action_capability_advertised() {
 }
 
 #[test]
-fn code_action_offers_quick_fix() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(
-        TEST_URI,
-        "fn main() {\n  let x = true\n  let _ = x == true\n}",
-    );
-
-    let actions = client
-        .code_action(TEST_URI, (2, 12), (2, 12))
-        .expect("expected code actions");
-
-    let CodeActionOrCommand::CodeAction(action) = &actions[0] else {
-        panic!("expected a CodeAction");
-    };
-    assert_eq!(action.kind, Some(CodeActionKind::QUICKFIX));
-    assert_eq!(action.is_preferred, Some(true));
-
-    let edits = action
-        .edit
-        .as_ref()
-        .unwrap()
-        .changes
-        .as_ref()
-        .unwrap()
-        .get(&Url::parse(TEST_URI).unwrap())
-        .unwrap();
-    assert_eq!(edits.len(), 1);
-    assert_eq!(edits[0].new_text, "x");
-
-    client.shutdown();
-}
-
-#[test]
 fn code_action_offers_fix_for_rest_capture_without_as() {
     let mut client = TestClient::new();
     client.initialize();
@@ -929,6 +756,45 @@ fn rename_rejects_keywords() {
         let error = client.try_rename(TEST_URI, 1, 6, keyword).unwrap_err();
         assert_eq!(error, format!("'{keyword}' is a reserved keyword"));
     }
+
+    client.shutdown();
+}
+
+#[test]
+fn rename_to_self_outside_a_method_is_allowed() {
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(TEST_URI, "fn main() {\n  let foo = 1\n  foo + 1\n}");
+
+    let edited = edited_columns(client.rename(TEST_URI, 1, 6, "self"));
+    assert_eq!(edited, vec![(1, 6), (2, 2)]);
+
+    client.shutdown();
+}
+
+#[test]
+fn rename_to_self_that_hides_the_receiver_is_refused() {
+    let mut client = TestClient::new();
+    client.initialize();
+    let (source, line, character) = cursor(
+        "\
+struct P { x: int }
+
+impl P {
+  fn get(self) -> int {
+    let ~foo = 7
+    foo + self.x
+  }
+}
+
+fn main() {
+  let _ = P { x: 1 }.get()
+}",
+    );
+    client.open(TEST_URI, &source);
+
+    let edit = client.try_rename(TEST_URI, line, character, "self");
+    assert!(!matches!(edit, Ok(Some(_))), "got {edit:?}");
 
     client.shutdown();
 }
@@ -1468,118 +1334,6 @@ fn hover_updates_after_document_change() {
 }
 
 #[test]
-fn hover_on_function_name_works() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "fn main() { 1 }");
-
-    let hover = client.hover(TEST_URI, 0, 4);
-    assert!(hover.is_some());
-
-    let content = hover_content(&hover.unwrap());
-    assert!(content.contains("fn"));
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_type_alias_name_shows_target() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "type K = int");
-
-    let hover = client.hover(TEST_URI, 0, 5);
-    let content = hover_content(&hover.expect("hover on K"));
-    assert!(content.contains("int"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_struct_name_shows_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "struct Point { x: int, y: int }");
-
-    let hover = client.hover(TEST_URI, 0, 9);
-    let content = hover_content(&hover.expect("hover on Point"));
-    assert!(content.contains("Point"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_enum_name_shows_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "enum Color { Red, Green, Blue }");
-
-    let hover = client.hover(TEST_URI, 0, 7);
-    let content = hover_content(&hover.expect("hover on Color"));
-    assert!(content.contains("Color"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_interface_name_shows_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "interface Foo { fn bar() -> int }");
-
-    let hover = client.hover(TEST_URI, 0, 12);
-    let content = hover_content(&hover.expect("hover on Foo"));
-    assert!(content.contains("Foo"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_alias_target_primitive() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "type K = int");
-
-    let hover = client.hover(TEST_URI, 0, 10);
-    let content = hover_content(&hover.expect("hover on int"));
-    assert!(content.contains("int"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_alias_target_qualified() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    fs::write(root.join("lisette.toml"), "").unwrap();
-    let src = root.join("src");
-    fs::create_dir_all(&src).unwrap();
-    let response_dir = src.join("response");
-    fs::create_dir_all(&response_dir).unwrap();
-    fs::write(
-        response_dir.join("response.lis"),
-        "pub enum Code { Ok, Err }",
-    )
-    .unwrap();
-    let (main_content, line, character) =
-        cursor("import \"response\"\n\ntype Code = response.C~ode\n");
-    fs::write(src.join("main.lis"), &main_content).unwrap();
-
-    let mut client = TestClient::new();
-    client.initialize_with_root(root);
-    let main_uri = Url::from_file_path(src.join("main.lis"))
-        .unwrap()
-        .to_string();
-    client.open(&main_uri, &main_content);
-
-    let hover = client.hover(&main_uri, line, character);
-    let content = hover_content(&hover.expect("hover on response.Code"));
-    assert!(content.contains("Code"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
 fn hover_with_percent_encoded_client_uri() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -1600,170 +1354,6 @@ fn hover_with_percent_encoded_client_uri() {
     let hover = client.hover(&main_uri, line, character);
     let content = hover_content(&hover.expect("hover on x"));
     assert!(content.contains("int"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_alias_target_in_function_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    let (source, positions) = cursors("type Handler = fn(i~nt) -> s~tring");
-    client.open(TEST_URI, &source);
-
-    let hover_param = client.hover(TEST_URI, positions[0].0, positions[0].1);
-    let content = hover_content(&hover_param.expect("hover on int"));
-    assert!(content.contains("int"), "got: {content}");
-
-    let hover_ret = client.hover(TEST_URI, positions[1].0, positions[1].1);
-    let content = hover_content(&hover_ret.expect("hover on string"));
-    assert!(content.contains("string"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_alias_target_in_tuple_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "type Pair = (int, string)");
-
-    let hover = client.hover(TEST_URI, 0, 19);
-    let content = hover_content(&hover.expect("hover on string in tuple"));
-    assert!(content.contains("string"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_alias_target_generic_arg() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "type Ints = Slice<int>");
-
-    let hover = client.hover(TEST_URI, 0, 19);
-    let content = hover_content(&hover.expect("hover on int inside Slice<int>"));
-    assert!(content.contains("int"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_alias_target_generic_head() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "type Ints = Slice<int>");
-
-    let hover = client.hover(TEST_URI, 0, 13);
-    let content = hover_content(&hover.expect("hover on Slice head"));
-    assert!(content.contains("Slice"), "got: {content}");
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_function_return_annotation() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "fn make() -> string { \"hi\" }");
-
-    let hover = client.hover(TEST_URI, 0, 14);
-    let content = hover_content(&hover.expect("hover on string return type"));
-    assert!(content.contains("string"), "got: {content}");
-    assert!(
-        !content.contains("->"),
-        "should be type only, got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_function_param_annotation() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "fn add(x: int) -> string { \"hi\" }");
-
-    let hover = client.hover(TEST_URI, 0, 11);
-    let content = hover_content(&hover.expect("hover on int param type"));
-    assert!(content.contains("int"), "got: {content}");
-    assert!(
-        !content.contains("string"),
-        "should not leak return type, got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_function_qualified_return_annotation() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    fs::write(root.join("lisette.toml"), "").unwrap();
-    let src = root.join("src");
-    fs::create_dir_all(&src).unwrap();
-    let http_dir = src.join("http");
-    fs::create_dir_all(&http_dir).unwrap();
-    fs::write(
-        http_dir.join("http.lis"),
-        "pub struct HandlerFunc { name: string }",
-    )
-    .unwrap();
-    let (main_content, line, character) = cursor(
-        "import \"http\"\n\nfn handle() -> http.Hand~lerFunc { http.HandlerFunc { name: \"\" } }\n",
-    );
-    fs::write(src.join("main.lis"), &main_content).unwrap();
-
-    let mut client = TestClient::new();
-    client.initialize_with_root(root);
-    let main_uri = Url::from_file_path(src.join("main.lis"))
-        .unwrap()
-        .to_string();
-    client.open(&main_uri, &main_content);
-
-    let hover = client.hover(&main_uri, line, character);
-    let content = hover_content(&hover.expect("hover on http.HandlerFunc"));
-    assert!(content.contains("HandlerFunc"), "got: {content}");
-    assert!(
-        !content.contains("->"),
-        "should be type only, not full signature, got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_param_annotation_excludes_function_doc() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(
-        TEST_URI,
-        "/// Adds two ints\nfn add(x: int) -> string { \"hi\" }",
-    );
-
-    let hover = client.hover(TEST_URI, 1, 11);
-    let content = hover_content(&hover.expect("hover on int param type"));
-    assert!(content.contains("int"), "got: {content}");
-    assert!(
-        !content.contains("Adds two ints"),
-        "function doc leaked into param-type hover, got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_function_name_includes_doc() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(
-        TEST_URI,
-        "/// Adds two ints\nfn add(x: int) -> string { \"hi\" }",
-    );
-
-    let hover = client.hover(TEST_URI, 1, 3);
-    let content = hover_content(&hover.expect("hover on function name"));
-    assert!(content.contains("Adds two ints"), "got: {content}");
 
     client.shutdown();
 }
@@ -1809,10 +1399,18 @@ fn goto_definition_on_stdlib_go_function_navigates_to_typedef() {
     client.shutdown();
 }
 
-#[test]
-fn goto_definition_on_third_party_go_function_navigates_to_cache() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
+struct ThirdPartyProject {
+    _directory: tempfile::TempDir,
+    root: PathBuf,
+    main_uri: String,
+    main_content: String,
+    use_position: (u32, u32),
+    typedef_path: PathBuf,
+}
+
+fn third_party_typedef_project() -> ThirdPartyProject {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().to_path_buf();
 
     let manifest = format!(
         "[project]\nname = \"test\"\nversion = \"0.0.1\"\n\n[toolchain]\nlis = \"{}\"\n\n[dependencies.go]\n\"github.com/example/lib\" = \"v1.0.0\"\n",
@@ -1820,7 +1418,6 @@ fn goto_definition_on_third_party_go_function_navigates_to_cache() {
     );
     fs::write(root.join("lisette.toml"), manifest).unwrap();
 
-    // Pre-populate the typedef cache for `github.com/example/lib@v1.0.0`.
     let pkg = deps::GoPackage {
         module: deps::GoModule {
             path: "github.com/example/lib",
@@ -1829,7 +1426,7 @@ fn goto_definition_on_third_party_go_function_navigates_to_cache() {
         },
         package: "github.com/example/lib",
     };
-    let cache_dir = deps::typedef_cache_dir(root);
+    let cache_dir = deps::typedef_cache_dir(&root);
     let typedef_path = pkg.typedef_path(&cache_dir, stdlib::Target::host());
     fs::create_dir_all(typedef_path.parent().unwrap()).unwrap();
     fs::write(
@@ -1845,20 +1442,59 @@ fn goto_definition_on_third_party_go_function_navigates_to_cache() {
     let main_path = src.join("main.lis");
     fs::write(&main_path, &main_content).unwrap();
 
+    ThirdPartyProject {
+        _directory: directory,
+        root,
+        main_uri: Url::from_file_path(&main_path).unwrap().to_string(),
+        main_content,
+        use_position: (line, character),
+        typedef_path,
+    }
+}
+
+#[test]
+fn goto_definition_on_third_party_go_function_navigates_to_cache() {
+    let project = third_party_typedef_project();
     let mut client = TestClient::new();
-    client.initialize_with_root(root);
+    client.initialize_with_root(&project.root);
+    client.open(&project.main_uri, &project.main_content);
 
-    let main_uri = Url::from_file_path(&main_path).unwrap().to_string();
-    client.open(&main_uri, &main_content);
-
-    let response = client.goto_definition(&main_uri, line, character);
+    let (line, character) = project.use_position;
+    let response = client.goto_definition(&project.main_uri, line, character);
     let location = definition_location(
         &response.expect("go-to-definition on third-party go: function should return a location"),
     )
     .expect("response should contain a location");
 
-    let typedef_uri = Url::from_file_path(&typedef_path).unwrap();
+    let typedef_uri = Url::from_file_path(&project.typedef_path).unwrap();
     assert_eq!(location.uri, typedef_uri);
+
+    client.shutdown();
+}
+
+#[test]
+fn rename_inside_an_opened_third_party_typedef_is_refused() {
+    let project = third_party_typedef_project();
+    let mut client = TestClient::new();
+    client.initialize_with_root(&project.root);
+    client.open(&project.main_uri, &project.main_content);
+
+    let typedef_uri = Url::from_file_path(&project.typedef_path)
+        .unwrap()
+        .to_string();
+    let typedef_source = fs::read_to_string(&project.typedef_path).unwrap();
+    client.open(&typedef_uri, &typedef_source);
+    let character = typedef_source
+        .lines()
+        .nth(2)
+        .unwrap()
+        .find("DoStuff")
+        .unwrap() as u32;
+
+    let prepared = client.prepare_rename(&typedef_uri, 2, character);
+    assert!(prepared.is_none(), "got {prepared:?}");
+    let edit = client.try_rename(&typedef_uri, 2, character, "do_more");
+    assert!(!matches!(edit, Ok(Some(_))), "got {edit:?}");
 
     client.shutdown();
 }
@@ -2854,232 +2490,6 @@ fn main() {
 }
 
 #[test]
-fn hover_enum_variant_shows_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-
-    let source = "\
-enum Color { Red, Green, Blue }
-fn main() {
-  let c = Color.Red
-}";
-    client.open(TEST_URI, source);
-
-    let hover = client.hover(TEST_URI, 2, 6);
-    assert!(hover.is_some());
-
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("Color"),
-        "should show Color type, got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_match_arm_binding_shows_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-
-    let source = "\
-fn main() {
-  let opt: Option<int> = Some(42)
-  match opt {
-    Some(val) => val + 1,
-    None => 0,
-  }
-}";
-    client.open(TEST_URI, source);
-
-    let hover = client.hover(TEST_URI, 3, 9);
-    assert!(
-        hover.is_some(),
-        "hover on match arm binding should return something"
-    );
-
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("int"),
-        "match arm binding should show inner type 'int', got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_match_option_binding_shows_inner_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-
-    let source = "\
-fn main() {
-  let opt: Option<string> = Some(\"hello\")
-  match opt {
-    Some(val) => val,
-    None => \"\",
-  }
-}";
-    client.open(TEST_URI, source);
-
-    let hover = client.hover(TEST_URI, 3, 9);
-    assert!(
-        hover.is_some(),
-        "hover on match arm binding should return something"
-    );
-
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("string"),
-        "match arm binding should show inner type 'string', got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_if_let_does_not_crash() {
-    let mut client = TestClient::new();
-    client.initialize();
-
-    let source = "\
-fn main() {
-  let opt: Option<string> = Some(\"hello\")
-  if let Some(val) = opt {
-    val
-  }
-}";
-    client.open(TEST_URI, source);
-
-    let _hover = client.hover(TEST_URI, 2, 15);
-
-    let hover = client.hover(TEST_URI, 0, 4);
-    assert!(
-        hover.is_some(),
-        "server should still respond after if-let hover"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_match_struct_destructuring_shows_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-
-    let source = "\
-struct Point { x: int, y: int }
-fn main() {
-  let p = Point { x: 1, y: 2 }
-  match p {
-    Point { x, y } => x + y,
-  }
-}";
-    client.open(TEST_URI, source);
-
-    let hover = client.hover(TEST_URI, 4, 12);
-    assert!(
-        hover.is_some(),
-        "hover on destructured field should return something"
-    );
-
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("int"),
-        "destructured field should show type 'int', got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_match_arm_enum_variant_shows_enum_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-
-    let (source, positions) = cursors(
-        "\
-enum Color { Red, Green, Blue(string) }
-fn main() {
-  let c: Color = Color.Green
-  match c {
-    Co~lor.Red => 0,
-    Color.Green => 1,
-    Co~lor.Blue(_) => 2,
-  }
-}",
-    );
-    client.open(TEST_URI, &source);
-
-    let hover = client.hover(TEST_URI, positions[0].0, positions[0].1);
-    assert!(
-        hover.is_some(),
-        "hover on match arm enum variant should return something"
-    );
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("Color"),
-        "match arm enum variant should show enum type 'Color', not the match expression's return type, got: {content}"
-    );
-
-    let hover = client.hover(TEST_URI, positions[1].0, positions[1].1);
-    assert!(
-        hover.is_some(),
-        "hover on match arm enum variant with payload should return something"
-    );
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("Color"),
-        "match arm enum variant with payload should show enum type 'Color', got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_match_arm_literal_pattern_shows_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-
-    let (source, positions) = cursors(
-        "\
-fn main() {
-  let x = 1
-  match x {
-    ~1 => 10,
-    2 => 20,
-    ~_ => 0,
-  }
-}",
-    );
-    client.open(TEST_URI, &source);
-
-    let hover = client.hover(TEST_URI, positions[0].0, positions[0].1);
-    assert!(
-        hover.is_some(),
-        "hover on literal pattern should return something"
-    );
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("int"),
-        "literal pattern should show 'int', got: {content}"
-    );
-
-    let hover = client.hover(TEST_URI, positions[1].0, positions[1].1);
-    assert!(
-        hover.is_some(),
-        "hover on wildcard pattern should return something"
-    );
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("int"),
-        "wildcard pattern should show 'int', got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
 fn diagnostics_type_error() {
     let mut client = TestClient::new();
     client.initialize();
@@ -3207,16 +2617,6 @@ fn recovery_placeholders_do_not_produce_type_errors() {
         );
         client.shutdown();
     }
-}
-
-#[test]
-fn recovery_placeholder_binding_has_no_hover_type() {
-    let (source, line, character) = cursor("fn main() { let ~bad = @ }");
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, &source);
-    assert!(client.hover(TEST_URI, line, character).is_none());
-    client.shutdown();
 }
 
 #[test]
@@ -6460,23 +5860,6 @@ fn main() {
 }
 
 #[test]
-fn stress_hover_on_impl_method_self() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(
-        TEST_URI,
-        "\
-struct Point { x: int, y: int }
-impl Point {
-  fn sum(self) -> int { self.x + self.y }
-}",
-    );
-    let _hover = client.hover(TEST_URI, 2, 24);
-    let _hover2 = client.hover(TEST_URI, 2, 34);
-    client.shutdown();
-}
-
-#[test]
 fn stress_rapid_changes_with_errors() {
     let mut client = TestClient::new();
     client.initialize();
@@ -7285,21 +6668,6 @@ fn main() {
 }
 
 #[test]
-fn stress_rename_empty_name() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "fn main() { let x = 1; x }");
-
-    let error = client.try_rename(TEST_URI, 0, 16, "").unwrap_err();
-    assert_eq!(error, "Identifier cannot be empty");
-
-    let hover = client.hover(TEST_URI, 0, 4);
-    assert!(hover.is_some());
-
-    client.shutdown();
-}
-
-#[test]
 fn stress_rename_to_keyword() {
     let mut client = TestClient::new();
     client.initialize();
@@ -7308,44 +6676,6 @@ fn stress_rename_to_keyword() {
     for keyword in ["fn", "let", "match"] {
         let error = client.try_rename(TEST_URI, 0, 16, keyword).unwrap_err();
         assert_eq!(error, format!("'{keyword}' is a reserved keyword"));
-    }
-
-    let hover = client.hover(TEST_URI, 0, 4);
-    assert!(hover.is_some());
-
-    client.shutdown();
-}
-
-#[test]
-fn stress_rename_to_special_characters() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(TEST_URI, "fn main() { let x = 1; x }");
-
-    for (name, expected) in [
-        (
-            "123abc",
-            "Identifier must start with a letter or underscore, not '1'",
-        ),
-        (
-            "a-b",
-            "Identifier cannot contain '-' - only letters, digits, and underscores allowed",
-        ),
-        (
-            "a b",
-            "Identifier cannot contain ' ' - only letters, digits, and underscores allowed",
-        ),
-        (
-            "a.b",
-            "Identifier cannot contain '.' - only letters, digits, and underscores allowed",
-        ),
-        (
-            "@foo",
-            "Identifier must start with a letter or underscore, not '@'",
-        ),
-    ] {
-        let error = client.try_rename(TEST_URI, 0, 16, name).unwrap_err();
-        assert_eq!(error, expected);
     }
 
     let hover = client.hover(TEST_URI, 0, 4);
@@ -8041,44 +7371,6 @@ fn main(){sum(Tree.Node(Tree.Leaf(1),Tree.Leaf(2)))}",
         edits.is_some(),
         "formatter should produce edits for compressed code"
     );
-
-    client.shutdown();
-}
-
-#[test]
-fn stress_hover_on_all_literal_types() {
-    let mut client = TestClient::new();
-    client.initialize();
-    let (source, positions) = cursors(
-        "\
-fn main() {
-  let ~a = 42
-  let ~b = 3.14
-  let ~c = true
-  let ~d = \"hello\"
-  let ~e = 'x'
-  let f = [1, 2, 3]
-  let g = (1, \"two\", true)
-  a
-}",
-    );
-    client.open(TEST_URI, &source);
-
-    for (pos, expected) in positions
-        .iter()
-        .zip(["int", "float64", "bool", "string", "rune"])
-    {
-        let hover = client.hover(TEST_URI, pos.0, pos.1);
-        assert!(hover.is_some(), "hover on line {} should work", pos.0);
-        let content = hover_content(&hover.unwrap());
-        assert!(
-            content.contains(expected),
-            "line {}: expected '{}' in '{}'",
-            pos.0,
-            expected,
-            content
-        );
-    }
 
     client.shutdown();
 }
@@ -9169,57 +8461,6 @@ fn stress_diagnostics_after_rapid_edits() {
     assert!(
         !diags.is_empty(),
         "should eventually get diagnostics for type error"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn stress_hover_on_expression_values() {
-    let mut client = TestClient::new();
-    client.initialize();
-    let (source, positions) = cursors(
-        "\
-fn main() {
-  let ~a = if true { 1 } else { 2 }
-  let ~b = match a {
-    1 => \"one\",
-    _ => \"other\",
-  }
-  let ~c = {
-    let tmp = 42
-    tmp + 1
-  }
-  a + c
-}",
-    );
-    client.open(TEST_URI, &source);
-
-    let hover = client.hover(TEST_URI, positions[0].0, positions[0].1);
-    assert!(hover.is_some());
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("int"),
-        "if-else value should be int: {}",
-        content
-    );
-
-    let hover = client.hover(TEST_URI, positions[1].0, positions[1].1);
-    assert!(hover.is_some());
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("string"),
-        "match value should be string: {}",
-        content
-    );
-
-    let hover = client.hover(TEST_URI, positions[2].0, positions[2].1);
-    assert!(hover.is_some());
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("int"),
-        "block expression value should be int: {}",
-        content
     );
 
     client.shutdown();
@@ -10573,26 +9814,6 @@ fn goto_definition_enum_variant_with_payload_in_match() {
 }
 
 #[test]
-fn hover_match_arm_payload_binding_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    let (source, line, character) = cursor(
-        "enum Wrapper { Val(string) }\nfn extract(w: Wrapper) -> string {\n  match w {\n    Wrapper.Val(~inner) => inner,\n  }\n}",
-    );
-    client.open(TEST_URI, &source);
-
-    let hover = client.hover(TEST_URI, line, character);
-    assert!(hover.is_some(), "hover on match arm binding should work");
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("string"),
-        "should show payload type 'string', got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
 fn signature_help_has_parameter_info() {
     let mut client = TestClient::new();
     client.initialize();
@@ -11418,25 +10639,6 @@ fn goto_definition_struct_call_field() {
 }
 
 #[test]
-fn hover_struct_call_field() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(
-        TEST_URI,
-        "struct Point { x: int, y: int }\nfn main() { Point { x: 1, y: 2 } }",
-    );
-
-    let hover = client.hover(TEST_URI, 1, 20);
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("int"),
-        "hover on field name in struct literal should show field type, got: {content}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
 fn prepare_rename_struct_call_field() {
     let mut client = TestClient::new();
     client.initialize();
@@ -11847,31 +11049,6 @@ fn goto_definition_type_alias_rhs_same_package() {
     let rhs = definition_location(&client.goto_definition(TEST_URI, 1, 12).unwrap()).unwrap();
     assert_eq!(rhs.uri.as_str(), TEST_URI);
     assert_eq!(rhs.range.start.line, 0);
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_struct_field_in_definition() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client
-        .open(
-            TEST_URI,
-            "struct Point {\n  pub x: int,\n  pub y: string,\n}\n\nfn main() {\n  let p = Point { x: 1, y: \"hi\" }\n}",
-        )
-        ;
-
-    let hover = client.hover(TEST_URI, 2, 6);
-    assert!(
-        hover.is_some(),
-        "hover on 'y' in struct field definition should return a result"
-    );
-    let content = hover_content(&hover.unwrap());
-    assert!(
-        content.contains("string"),
-        "hover should show string type, got: {content}"
-    );
 
     client.shutdown();
 }
@@ -12558,23 +11735,6 @@ fn inlay_hint_curried_lambda_skips_outer_return() {
 }
 
 #[test]
-fn hover_match_tuple_binding_shows_element_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    // A tuple pattern in a match arm carries a typed pattern; `a` must resolve to its
-    // element type `int`, not the whole `(int, string)`.
-    let source = "fn pick(p: (int, string)) -> int { match p { (a, b) => a } }";
-    client.open(TEST_URI, source);
-
-    let hover = client.hover(TEST_URI, 0, 46);
-    let content = hover_content(&hover.unwrap());
-    assert!(content.contains("int"));
-    assert!(!content.contains("string"));
-
-    client.shutdown();
-}
-
-#[test]
 fn inlay_hint_parameter_position_for_index_arg() {
     let mut client = TestClient::new();
     client.initialize();
@@ -12800,7 +11960,7 @@ fn closing_an_unsaved_file_refreshes_dependent_open_files() {
 
 #[test]
 fn exit_after_shutdown_signals_clean_exit() {
-    let mut client = TestClient::new();
+    let mut client = TestClient::threaded();
     client.initialize();
     client.shutdown();
     client.exit();
@@ -12809,7 +11969,7 @@ fn exit_after_shutdown_signals_clean_exit() {
 
 #[test]
 fn exit_without_shutdown_signals_error_exit() {
-    let mut client = TestClient::new();
+    let mut client = TestClient::threaded();
     client.initialize();
     client.exit();
     assert_eq!(client.await_exit_code(), 1);
@@ -13032,7 +12192,7 @@ fn external_test_file_is_analyzed_with_visibility_rules() {
     client.shutdown();
 }
 
-fn geo_library_project() -> (tempfile::TempDir, PathBuf) {
+pub(crate) fn geo_library_project() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().to_path_buf();
     fs::write(
@@ -13249,36 +12409,6 @@ fn external_test_root_import_in_subpackage_only_library_is_rejected() {
     assert!(
         diags.iter().any(|d| d.message.contains("no root package")),
         "a subpackage-only library has no importable root, even in the editor: {diags:?}"
-    );
-
-    client.shutdown();
-}
-
-#[test]
-fn external_test_root_namespace_hover_shows_root() {
-    let (_dir, root) = geo_library_project();
-    let content = "import \"root\"\n\n#[test]\nfn t() {\n  assert root.distance(2, 9) == 11\n}\n";
-    let test_path = root.join("tests/api.test.lis");
-    fs::write(&test_path, content).unwrap();
-
-    let mut client = TestClient::new();
-    client.initialize_with_root(&root);
-
-    let uri = Url::from_file_path(&test_path).unwrap().to_string();
-    client.open(&uri, content);
-    let _ = client.await_diagnostics_for(&uri);
-
-    let hover = client
-        .hover(&uri, 4, 9)
-        .expect("hover on the root namespace should resolve");
-    let text = hover_content(&hover);
-    assert!(
-        !text.contains("_entry_"),
-        "namespace hover must not leak the internal `_entry_` name: {text}"
-    );
-    assert!(
-        text.contains("root"),
-        "namespace hover should show the source spelling `root`: {text}"
     );
 
     client.shutdown();
@@ -14592,17 +13722,14 @@ fn completion_leaves_a_blank_imported_package_alone() {
     client.shutdown();
 }
 
-#[test]
-fn completion_after_unimported_third_party_package_offers_its_members_and_import() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-
-    let manifest = format!(
-        "[project]\nname = \"test\"\nversion = \"0.0.1\"\n\n[toolchain]\nlis = \"{}\"\n\n[dependencies.go]\n\"github.com/example/go-lib\" = \"v1.0.0\"\n",
+fn go_lib_manifest(declared: &str) -> String {
+    format!(
+        "[project]\nname = \"test\"\nversion = \"0.0.1\"\n\n[toolchain]\nlis = \"{}\"\n\n[dependencies.go]\n{declared}",
         env!("CARGO_PKG_VERSION")
-    );
-    fs::write(root.join("lisette.toml"), manifest).unwrap();
+    )
+}
 
+fn write_go_lib_typedef(root: &Path, typedef: &str) {
     let pkg = deps::GoPackage {
         module: deps::GoModule {
             path: "github.com/example/go-lib",
@@ -14615,9 +13742,21 @@ fn completion_after_unimported_third_party_package_offers_its_members_and_import
     fs::create_dir_all(typedef_path.parent().unwrap()).unwrap();
     fs::write(
         &typedef_path,
-        "// Generated by Lisette bindgen\n// Package: lib\n\npub fn DoStuff(n: int) -> int\n",
+        format!("// Generated by Lisette bindgen\n// Package: lib\n\n{typedef}"),
     )
     .unwrap();
+}
+
+const DO_STUFF: &str = "pub fn DoStuff(n: int) -> int\n";
+
+const GO_LIB: &str = "\"github.com/example/go-lib\" = \"v1.0.0\"\n";
+
+#[test]
+fn a_dependency_declared_after_a_completion_completes_after_the_manifest_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("lisette.toml"), go_lib_manifest("")).unwrap();
+    write_go_lib_typedef(root, DO_STUFF);
 
     let src = root.join("src");
     fs::create_dir_all(&src).unwrap();
@@ -14627,23 +13766,63 @@ fn completion_after_unimported_third_party_package_offers_its_members_and_import
 
     let mut client = TestClient::new();
     client.initialize_with_root(root);
-
     let main_uri = Url::from_file_path(&main_path).unwrap().to_string();
     client.open(&main_uri, &content);
 
-    let response = client.completion(&main_uri, line, character).unwrap();
-
-    let do_stuff = completion_item(&response, "DoStuff");
-    assert_eq!(
-        do_stuff.detail.as_deref(),
-        Some("fn DoStuff(n: int) -> int · go:github.com/example/go-lib")
-    );
-    assert_eq!(
-        import_edits(do_stuff)[0].new_text,
-        "import \"go:github.com/example/go-lib\"\n\n"
+    let labels_before = completion_labels(&client.completion(&main_uri, line, character).unwrap());
+    assert!(
+        !labels_before.iter().any(|label| label == "DoStuff"),
+        "an undeclared dependency should not complete: {labels_before:?}"
     );
 
-    client.shutdown();
+    let manifest = root.join("lisette.toml");
+    fs::write(&manifest, go_lib_manifest(GO_LIB)).unwrap();
+    client.change_watched_files(&[(
+        Url::from_file_path(&manifest).unwrap(),
+        FileChangeType::CHANGED,
+    )]);
+
+    let labels_after = completion_labels(&client.completion(&main_uri, line, character).unwrap());
+    assert!(
+        labels_after.iter().any(|label| label == "DoStuff"),
+        "the newly declared dependency should complete: {labels_after:?}"
+    );
+}
+
+#[test]
+fn a_second_project_with_the_same_dependencies_finds_only_its_own_typedefs() {
+    let (content, line, character) = cursor("fn main() {\n  let n = lib.~\n}\n");
+    let with_typedef = tempfile::tempdir().unwrap();
+    let without_typedef = tempfile::tempdir().unwrap();
+    write_go_lib_typedef(with_typedef.path(), DO_STUFF);
+
+    let mut client = TestClient::new();
+    client.initialize_with_root(with_typedef.path());
+    let mut labels = Vec::new();
+    for root in [with_typedef.path(), without_typedef.path()] {
+        fs::write(root.join("lisette.toml"), go_lib_manifest(GO_LIB)).unwrap();
+        let src = root.join("src");
+        fs::create_dir_all(&src).unwrap();
+        let main_path = src.join("main.lis");
+        fs::write(&main_path, &content).unwrap();
+        let main_uri = Url::from_file_path(&main_path).unwrap().to_string();
+        client.open(&main_uri, &content);
+        labels.push(completion_labels(
+            &client.completion(&main_uri, line, character).unwrap(),
+        ));
+    }
+
+    let [first, second] = &labels[..] else {
+        panic!("each project should answer one completion");
+    };
+    assert!(
+        first.iter().any(|label| label == "DoStuff"),
+        "the project with the typedef should complete its member: {first:?}"
+    );
+    assert!(
+        !second.iter().any(|label| label == "DoStuff"),
+        "the other project has no typedef for the package: {second:?}"
+    );
 }
 
 #[test]
@@ -15010,24 +14189,6 @@ fn goto_definition_array_size_constant_in_struct_field() {
     let loc = definition_location(&response.unwrap());
     assert!(loc.is_some());
     assert_eq!(loc.unwrap().range.start.line, 3);
-
-    client.shutdown();
-}
-
-#[test]
-fn hover_on_array_size_constant_shows_its_type() {
-    let mut client = TestClient::new();
-    client.initialize();
-    client.open(
-        TEST_URI,
-        "const SIZE = 3\nfn take(xs: Array<int, SIZE>) -> int { xs.length() }",
-    );
-
-    let hover = client.hover(TEST_URI, 1, 23);
-    assert!(hover.is_some(), "array size constant should hover");
-
-    let content = hover_content(&hover.unwrap());
-    assert!(content.contains("int"), "got: {content}");
 
     client.shutdown();
 }
@@ -15930,6 +15091,73 @@ fn edits_during_a_build_reject_older_results_and_keep_the_latest_text() {
     assert!(diagnostics.diagnostics.is_empty());
     assert!(!client.has_diagnostics_for_version(&uri, 1));
     assert!(!client.has_diagnostics_for_version(&uri, 2));
+    client.shutdown();
+}
+
+#[test]
+fn an_edit_after_a_build_finishes_but_before_it_installs_discards_that_build() {
+    use serde_json::json;
+    use std::time::Duration;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let stale = "fn main() { let value: int = \"text\"; let _ = value }";
+    project_with(root, &[("src/main.lis", stale)]);
+    let uri = uri_of(root, "src/main.lis");
+    let (gate, entered, release) = lsp_harness::InstallGate::new();
+    let mut client = TestClient::with_bindgen_setup(Some(gate));
+    client.initialize_with_root(root);
+    client.open(&uri, stale);
+    entered.recv_timeout(Duration::from_secs(5)).unwrap();
+    let (latest, line, character) = cursor("fn main() { let value = \"latest\"; let _ = ~value }");
+    client.change(&uri, &latest, 2);
+    client.send_request(json!("barrier"), "test/unknown", json!({}));
+    client.receive_response(&json!("barrier"));
+    release.send(()).unwrap();
+    let hover = client.hover(&uri, line, character).unwrap();
+    assert!(hover_content(&hover).contains("string"), "{hover:?}");
+    let diagnostics = client.await_versioned_diagnostics_for(&uri).unwrap();
+    assert_eq!(diagnostics.version, Some(2));
+    assert!(diagnostics.diagnostics.is_empty(), "{diagnostics:?}");
+    assert!(!client.has_diagnostics_for_version(&uri, 1));
+    client.shutdown();
+}
+
+#[test]
+fn a_file_change_on_disk_after_a_build_finishes_but_before_it_installs_discards_that_build() {
+    use serde_json::json;
+    use std::time::Duration;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let (source, line, character) = cursor("fn main() { let _ = ~helper() }");
+    project_with(
+        root,
+        &[
+            ("src/main.lis", &source),
+            ("src/helper.lis", "fn helper() -> int { 1 }"),
+        ],
+    );
+    let uri = uri_of(root, "src/main.lis");
+    let helper_path = root.join("src/helper.lis");
+    let (gate, entered, release) = lsp_harness::InstallGate::new();
+    let mut client = TestClient::with_bindgen_setup(Some(gate));
+    client.initialize_with_root(root);
+    client.open(&uri, &source);
+    entered.recv_timeout(Duration::from_secs(5)).unwrap();
+    fs::write(&helper_path, "fn helper() -> string { \"latest\" }").unwrap();
+    client.change_watched_files(&[(
+        Url::from_file_path(&helper_path).unwrap(),
+        FileChangeType::CHANGED,
+    )]);
+    client.send_request(json!("barrier"), "test/unknown", json!({}));
+    client.receive_response(&json!("barrier"));
+    release.send(()).unwrap();
+    let hover = hover_content(&client.hover(&uri, line, character).unwrap());
+    assert!(
+        hover.contains("string") && !hover.contains("int"),
+        "{hover}"
+    );
     client.shutdown();
 }
 
@@ -17178,6 +16406,30 @@ fn main() {
 }
 
 #[test]
+fn rename_inside_an_opened_go_typedef_is_refused() {
+    let mut client = TestClient::new();
+    client.initialize();
+    let (source, line, character) =
+        cursor("import \"go:math\"\n\nfn main() {\n  let _ = math.~Pi\n}");
+    client.open(TEST_URI, &source);
+    let target = client.goto_definition(TEST_URI, line, character).unwrap();
+    let location = definition_location(&target).unwrap();
+    assert!(definition_target_text(&location).starts_with("Pi"));
+    let typedef_uri = location.uri.as_str().to_string();
+    let typedef_source = fs::read_to_string(location.uri.to_file_path().unwrap()).unwrap();
+    client.open(&typedef_uri, &typedef_source);
+    let start = location.range.start;
+
+    let prepared = client.prepare_rename(&typedef_uri, start.line, start.character);
+    assert!(prepared.is_none(), "got {prepared:?}");
+    let edit = client.try_rename(&typedef_uri, start.line, start.character, "LABEL");
+    assert!(!matches!(edit, Ok(Some(_))), "got {edit:?}");
+    let edit = client.try_rename(TEST_URI, line, character, "LABEL");
+    assert!(!matches!(edit, Ok(Some(_))), "got {edit:?}");
+    client.shutdown();
+}
+
+#[test]
 fn goto_definition_from_bound_embedded_type_and_alias_uses() {
     let source = "\
 interface Shape {
@@ -17236,4 +16488,127 @@ fn main() {
         );
     }
     client.shutdown();
+}
+
+#[test]
+fn definition_past_the_end_of_a_line_uses_the_end_of_that_line() {
+    let (text, line, _) = cursor(
+        "\
+fn show(point: int) -> int {
+  let ééé = point~
+  let other = ééé
+  other
+}",
+    );
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(TEST_URI, &text);
+    let definition = client
+        .goto_definition(TEST_URI, line, 1000)
+        .as_ref()
+        .and_then(definition_location)
+        .expect("the position should stay on its own line, at the end of `point`");
+    assert_eq!(
+        definition.range.start,
+        Position {
+            line: 0,
+            character: 8
+        }
+    );
+}
+
+#[test]
+fn definition_just_after_an_underscore_name_finds_that_name() {
+    let (text, line, character) = cursor(
+        "\
+fn main() {
+  let _count = 1
+  let total = _count~
+  total
+}",
+    );
+    let mut client = TestClient::new();
+    client.initialize();
+    client.open(TEST_URI, &text);
+    let definition = client
+        .goto_definition(TEST_URI, line, character)
+        .as_ref()
+        .and_then(definition_location)
+        .expect("the cursor just after `_count` should find its definition");
+    assert_eq!(
+        definition.range.start,
+        Position {
+            line: 1,
+            character: 6
+        }
+    );
+}
+
+#[test]
+fn reference_search_includes_test_files_beside_a_typedef_but_not_a_test_only_directory() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let helper = "pub fn helper() -> int { 42 }";
+    let test_use = "import \"utils\"\n\n#[test]\nfn uses_helper() {\n  let _ = utils.helper()\n}\n";
+    project_with(
+        root,
+        &[
+            ("src/utils/utils.lis", helper),
+            ("src/main.lis", "fn main() {}"),
+            ("src/ffi/ffi.d.lis", "pub fn Native() -> int\n"),
+            ("src/ffi/ffi.test.lis", test_use),
+            ("src/only/only.test.lis", test_use),
+        ],
+    );
+    let helper_uri = uri_of(root, "src/utils/utils.lis");
+    let mut client = TestClient::new();
+    client.initialize_with_root(root);
+    client.open(&helper_uri, helper);
+
+    let mut files: Vec<String> = client
+        .references(&helper_uri, 0, 8, true)
+        .unwrap()
+        .iter()
+        .map(|location| {
+            location
+                .uri
+                .as_str()
+                .trim_start_matches(&uri_of(root, ""))
+                .to_string()
+        })
+        .collect();
+    files.sort();
+    assert_eq!(files, ["src/ffi/ffi.test.lis", "src/utils/utils.lis"]);
+}
+
+#[test]
+fn a_project_inside_a_directory_named_target_still_watches_its_files() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("target/app");
+    fs::create_dir_all(&root).unwrap();
+    let caller = "import \"helper\"\nfn main() { helper.value() }";
+    project_with(&root, &[("src/main.lis", caller)]);
+    let caller_uri = uri_of(&root, "src/main.lis");
+    let helper_path = root.join("src/helper/helper.lis");
+    let mut client = TestClient::new();
+    client.initialize_with_root(&root);
+    client.open(&caller_uri, caller);
+    client.await_diagnostics_for(&caller_uri).unwrap();
+
+    fs::create_dir_all(helper_path.parent().unwrap()).unwrap();
+    fs::write(&helper_path, "pub fn value() {}").unwrap();
+    client.change_watched_files(&[(
+        Url::from_file_path(&helper_path).unwrap(),
+        FileChangeType::CREATED,
+    )]);
+
+    let diagnostics = client
+        .await_diagnostics_for(&caller_uri)
+        .expect("the new package file should refresh the diagnostics");
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != Some(DiagnosticSeverity::ERROR)),
+        "{diagnostics:?}"
+    );
 }

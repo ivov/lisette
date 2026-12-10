@@ -1,0 +1,26 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 4:19
+   ╭─[test.lis:4:19]
+ 1 │ import "go:strings"
+ 2 │ 
+ 3 │ fn main() {
+ 4 │   let _ = strings.
+   ·                   ▲
+   ·                   ╰── cursor
+ 5 │ }
+   ╰────
+
+ContainsFunc
+  kind: function
+  detail: fn (string, fn (rune) -> bool) -> bool
+ContainsRune
+  kind: function
+  detail: fn (string, rune) -> bool
+Contains
+  kind: function
+  detail: fn (string, string) -> bool
+ContainsAny
+  kind: function
+  detail: fn (string, string) -> bool

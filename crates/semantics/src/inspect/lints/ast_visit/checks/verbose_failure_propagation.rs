@@ -36,6 +36,7 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
                 return;
             };
             let wildcard = Pattern::WildCard {
+                ty: Type::uninferred(),
                 span: alternative.get_span(),
             };
             let first_arm = (pattern, consequence.as_ref());

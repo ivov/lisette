@@ -18,7 +18,7 @@ impl InferCtx<'_> {
         span: Span,
     ) -> Expression {
         let store = self.store;
-        let (generics, impl_ty, new_methods) = self.with_scope(|this| {
+        let (generics, impl_ty, new_methods) = self.with_scope(span, |this| {
             this.put_type_parameters_in_scope(&generics);
             this.declarer()
                 .convert_generic_bounds(store, &mut generics, &span);
@@ -92,7 +92,7 @@ impl InferCtx<'_> {
             unreachable!()
         };
 
-        let (generics, new_method_signatures, new_parents) = self.with_scope(|this| {
+        let (generics, new_method_signatures, new_parents) = self.with_scope(span, |this| {
             this.put_type_parameters_in_scope(&generics);
             this.declarer()
                 .convert_generic_bounds(store, &mut generics, &span);

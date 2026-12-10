@@ -1,0 +1,17 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:12
+   ╭─[test.lis:1:11]
+ 1 │ fn add(x: int) -> string { "hi" }
+   ·           ─┬─
+   ·            ╰── int
+   ╰────
+
+```lisette
+int
+```
+
+---
+
+Signed integer (platform-dependent size).

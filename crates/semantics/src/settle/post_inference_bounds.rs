@@ -40,7 +40,7 @@ fn with_available_bounds(
     span: Span,
     f: impl FnOnce(&mut TaskState),
 ) {
-    state.scopes.push();
+    state.scopes.push(None);
     for (parameter, bounds) in available_bounds {
         state.scopes.insert_type_param(parameter, span);
         for bound in bounds {

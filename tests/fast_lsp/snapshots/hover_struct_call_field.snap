@@ -1,0 +1,14 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 2:21
+   ╭─[test.lis:2:21]
+ 1 │ struct Point { x: int, y: int }
+ 2 │ fn main() { Point { x: 1, y: 2 } }
+   ·                     ┬
+   ·                     ╰── int
+   ╰────
+
+```lisette
+int
+```

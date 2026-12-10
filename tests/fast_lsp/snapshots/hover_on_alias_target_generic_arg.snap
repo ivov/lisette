@@ -1,0 +1,17 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:20
+   ╭─[test.lis:1:19]
+ 1 │ type Ints = Slice<int>
+   ·                   ─┬─
+   ·                    ╰── int
+   ╰────
+
+```lisette
+int
+```
+
+---
+
+Signed integer (platform-dependent size).

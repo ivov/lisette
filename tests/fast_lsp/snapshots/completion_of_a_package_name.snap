@@ -1,0 +1,21 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 2:16
+   ╭─[test.lis:2:16]
+ 1 │ fn main() {
+ 2 │   let _ = strin
+   ·                ▲
+   ·                ╰── cursor
+ 3 │ }
+   ╰────
+
+string
+  kind: type parameter
+  detail: string
+strings
+  kind: module
+  detail: go:strings
+  sort_text: ~strings
+  text_edit: {"newText":"strings","range":{"end":{"character":15,"line":1},"start":{"character":10,"line":1}}}
+  additional edit: 0:0-0:0 "import \"go:strings\"\n\n"

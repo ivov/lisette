@@ -1,0 +1,13 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:47
+   ╭─[test.lis:1:47]
+ 1 │ fn pick(p: (int, string)) -> int { match p { (a, b) => a } }
+   ·                                               ┬
+   ·                                               ╰── int
+   ╰────
+
+```lisette
+int
+```

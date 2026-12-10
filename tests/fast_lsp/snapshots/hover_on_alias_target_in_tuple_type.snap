@@ -1,0 +1,17 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:20
+   ╭─[test.lis:1:19]
+ 1 │ type Pair = (int, string)
+   ·                   ───┬──
+   ·                      ╰── string
+   ╰────
+
+```lisette
+string
+```
+
+---
+
+A UTF-8 encoded string.

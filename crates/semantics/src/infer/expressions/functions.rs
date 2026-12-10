@@ -72,61 +72,66 @@ impl InferCtx<'_> {
             self.sink.push(infer::nested_function(name_span));
         }
 
-        let (generics, new_params, return_ty, base_fn_ty, new_body) = self.with_scope(|this| {
-            this.put_type_parameters_in_scope(&generics);
-            this.declarer()
-                .convert_generic_bounds(store, &mut generics, &span);
-            let bounds = resolved_generic_bounds(&generics);
+        let region = body.definition().map_or(span, Expression::get_span);
+        let (generics, new_params, return_ty, base_fn_ty, new_body) =
+            self.with_scope(region, |this| {
+                this.put_type_parameters_in_scope(&generics);
+                this.declarer()
+                    .convert_generic_bounds(store, &mut generics, &span);
+                let bounds = resolved_generic_bounds(&generics);
 
-            let resolved_expected = expected_ty.resolve_in(&this.env);
-            let expected_function = store.resolve_to_function_type(&resolved_expected);
-            let expected_params = expected_function
-                .as_ref()
-                .and_then(Type::get_function_params)
-                .unwrap_or_default();
-            let is_test = attributes.iter().any(|a| a.name == "test");
-            let params = normalize_test_params(params, is_test);
-            let new_params = this.infer_function_params(params, expected_params, true);
+                let resolved_expected = expected_ty.resolve_in(&this.env);
+                let expected_function = store.resolve_to_function_type(&resolved_expected);
+                let expected_params = expected_function
+                    .as_ref()
+                    .and_then(Type::get_function_params)
+                    .unwrap_or_default();
+                let is_test = attributes.iter().any(|a| a.name == "test");
+                let params = normalize_test_params(params, is_test);
+                let new_params = this.infer_function_params(params, expected_params, true);
 
-            this.enter_test_context(is_test, &name, &new_params);
+                this.enter_test_context(is_test, &name, &new_params);
 
-            let unit_ty = Type::unit();
-            let return_ty =
-                this.infer_return_type(&return_annotation, &resolved_expected, &span, unit_ty);
+                let unit_ty = Type::unit();
+                let return_ty =
+                    this.infer_return_type(&return_annotation, &resolved_expected, &span, unit_ty);
 
-            this.scopes.set_fn_return_type(return_ty.clone(), true);
+                this.scopes.set_fn_return_type(return_ty.clone(), true);
 
-            let base_fn_ty = Type::function(
-                new_params
-                    .iter()
-                    .map(|param| {
-                        FunctionParameter::named(param.ty.clone(), param.pattern.get_identifier())
-                    })
-                    .collect(),
-                bounds,
-                return_ty.clone().into(),
-            );
+                let base_fn_ty = Type::function(
+                    new_params
+                        .iter()
+                        .map(|param| {
+                            FunctionParameter::named(
+                                param.ty.clone(),
+                                param.pattern.get_identifier(),
+                            )
+                        })
+                        .collect(),
+                    bounds,
+                    return_ty.clone().into(),
+                );
 
-            let has_implicit_unit_return = return_annotation == Annotation::Unknown;
-            let body_position = if has_implicit_unit_return {
-                Position::Statement
-            } else {
-                Position::Value(&return_ty)
-            };
+                let has_implicit_unit_return = return_annotation == Annotation::Unknown;
+                let body_position = if has_implicit_unit_return {
+                    Position::Statement
+                } else {
+                    Position::Value(&return_ty)
+                };
 
-            let new_body = body.map_definition(|body| {
-                this.infer_function_body(
-                    Box::new(body),
-                    body_position,
-                    &return_annotation,
-                    &return_ty,
-                    Some(name.as_str()),
-                )
+                let new_body = body.map_definition(|body| {
+                    this.infer_function_body(
+                        Box::new(body),
+                        body_position,
+                        &return_annotation,
+                        &return_ty,
+                        Some(name.as_str()),
+                    )
+                });
+
+                this.declarer().check_map_key_obligations(store);
+                (generics, new_params, return_ty, base_fn_ty, new_body)
             });
-
-            this.declarer().check_map_key_obligations(store);
-            (generics, new_params, return_ty, base_fn_ty, new_body)
-        });
 
         let fn_ty = self
             .instantiate(&scheme_over_generics(&generics, base_fn_ty))
@@ -162,7 +167,8 @@ impl InferCtx<'_> {
         expected_ty: &Type,
     ) -> Expression {
         let store = self.store;
-        let (new_params, base_fn_ty, new_body) = self.with_scope(|this| {
+        let region = body.get_span();
+        let (new_params, base_fn_ty, new_body) = self.with_scope(region, |this| {
             this.scopes.mark_lambda_scope();
             let resolved_expected = expected_ty.resolve_in(&this.env);
             let expected_function = store.resolve_to_function_type(&resolved_expected);

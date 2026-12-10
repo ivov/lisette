@@ -1,0 +1,157 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 4:3
+    ╭─[test.lis:4:3]
+  1 │ /// A point on a plane
+  2 │ struct Point {
+  3 │   /// Distance from the left
+  4 │   x: int,
+    ·   ┬
+    ·   ╰── int
+  5 │ }
+  6 │ /// A direction
+  7 │ enum Direction {
+  8 │   /// Towards the top
+  9 │   Up,
+ 10 │   Down,
+ 11 │ }
+ 12 │ /// The largest count
+ 13 │ const LIMIT = 10
+ 14 │ /// A plain alias
+ 15 │ type Count = int
+ 16 │ /// Something with a name
+ 17 │ interface Named { fn name(self) -> string }
+    ╰────
+
+```lisette
+int
+```
+
+---
+
+Distance from the left
+
+  ● Hover at 9:3
+    ╭─[test.lis:9:3]
+  1 │ /// A point on a plane
+  2 │ struct Point {
+  3 │   /// Distance from the left
+  4 │   x: int,
+  5 │ }
+  6 │ /// A direction
+  7 │ enum Direction {
+  8 │   /// Towards the top
+  9 │   Up,
+    ·   ─┬
+    ·    ╰── Direction
+ 10 │   Down,
+ 11 │ }
+ 12 │ /// The largest count
+ 13 │ const LIMIT = 10
+ 14 │ /// A plain alias
+ 15 │ type Count = int
+ 16 │ /// Something with a name
+ 17 │ interface Named { fn name(self) -> string }
+    ╰────
+
+```lisette
+Direction
+```
+
+---
+
+Towards the top
+
+  ● Hover at 13:7
+    ╭─[test.lis:13:1]
+  1 │ /// A point on a plane
+  2 │ struct Point {
+  3 │   /// Distance from the left
+  4 │   x: int,
+  5 │ }
+  6 │ /// A direction
+  7 │ enum Direction {
+  8 │   /// Towards the top
+  9 │   Up,
+ 10 │   Down,
+ 11 │ }
+ 12 │ /// The largest count
+ 13 │ const LIMIT = 10
+    · ────────┬───────
+    ·         ╰── int
+ 14 │ /// A plain alias
+ 15 │ type Count = int
+ 16 │ /// Something with a name
+ 17 │ interface Named { fn name(self) -> string }
+    ╰────
+
+```lisette
+int
+```
+
+---
+
+The largest count
+
+  ● Hover at 15:6
+    ╭─[test.lis:15:6]
+  1 │ /// A point on a plane
+  2 │ struct Point {
+  3 │   /// Distance from the left
+  4 │   x: int,
+  5 │ }
+  6 │ /// A direction
+  7 │ enum Direction {
+  8 │   /// Towards the top
+  9 │   Up,
+ 10 │   Down,
+ 11 │ }
+ 12 │ /// The largest count
+ 13 │ const LIMIT = 10
+ 14 │ /// A plain alias
+ 15 │ type Count = int
+    ·      ──┬──
+    ·        ╰── int
+ 16 │ /// Something with a name
+ 17 │ interface Named { fn name(self) -> string }
+    ╰────
+
+```lisette
+int
+```
+
+---
+
+A plain alias
+
+  ● Hover at 17:11
+    ╭─[test.lis:17:11]
+  1 │ /// A point on a plane
+  2 │ struct Point {
+  3 │   /// Distance from the left
+  4 │   x: int,
+  5 │ }
+  6 │ /// A direction
+  7 │ enum Direction {
+  8 │   /// Towards the top
+  9 │   Up,
+ 10 │   Down,
+ 11 │ }
+ 12 │ /// The largest count
+ 13 │ const LIMIT = 10
+ 14 │ /// A plain alias
+ 15 │ type Count = int
+ 16 │ /// Something with a name
+ 17 │ interface Named { fn name(self) -> string }
+    ·           ──┬──
+    ·             ╰── Named
+    ╰────
+
+```lisette
+Named
+```
+
+---
+
+Something with a name

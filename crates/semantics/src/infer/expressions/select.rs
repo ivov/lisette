@@ -8,6 +8,7 @@ use syntax::types::{CompoundKind, Type, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::position::Position;
+use crate::infer::expressions::branches::arm_scope;
 
 fn select_arm_span(arm: &SelectArm) -> Span {
     match arm {
@@ -94,7 +95,7 @@ impl InferCtx<'_> {
         let new_arms: Vec<SelectArm> = arms
             .into_iter()
             .map(|arm| {
-                self.with_scope(|this| {
+                self.with_scope(select_arm_span(&arm), |this| {
                     let arm_ty = joins_arm_types.then(|| this.new_type_var());
                     let position = match &arm_ty {
                         _ if !is_value => Position::Statement,
@@ -302,7 +303,7 @@ impl InferCtx<'_> {
         let new_match_arms: Vec<MatchArm> = match_arms
             .into_iter()
             .map(|match_arm| {
-                self.with_scope(|this| {
+                self.with_scope(arm_scope(&match_arm), |this| {
                     let new_pattern = this.infer_pattern(
                         match_arm.pattern,
                         pattern_ty.clone(),

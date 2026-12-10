@@ -1,0 +1,16 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 2:17
+   ╭─[test.lis:2:17]
+ 1 │ fn f(xs: Array<int, 3>) -> int {
+ 2 │   let [_, .. as rest] = xs
+   ·                 ──┬─
+   ·                   ╰── Array<int, 2>
+ 3 │   rest[0]
+ 4 │ }
+   ╰────
+
+```lisette
+Array<int, 2>
+```

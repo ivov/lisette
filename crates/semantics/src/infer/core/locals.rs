@@ -7,7 +7,7 @@ use syntax::package_id::PRELUDE_PACKAGE_ID;
 
 use crate::infer::core::context::InferCtx;
 use crate::input::loader;
-use crate::model::facts::BindingOrigin;
+use crate::model::facts::{BindingOrigin, BindingSite};
 
 impl InferCtx<'_> {
     pub(crate) fn check_binding_shadows_import(&mut self, name: &str, span: Span) {
@@ -68,9 +68,14 @@ impl InferCtx<'_> {
             span,
         );
 
+        let site = BindingSite {
+            name: identifier.to_string(),
+            span: *identifier_span,
+            ty: const_ty.clone(),
+            scope: self.scopes.binding_scope(*identifier_span),
+        };
         let id = self.facts.add_binding(
-            identifier.to_string(),
-            *identifier_span,
+            site,
             BindingKind::Const,
             BindingOrigin::Name {
                 shorthand_field: false,

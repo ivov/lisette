@@ -116,7 +116,8 @@ impl InferCtx<'_> {
         self.check_subject_matchable(&resolved_scrutinee_ty, &new_scrutinee.get_span());
         self.mark_scrutinee_mutated_for_writable_components(&new_scrutinee, &resolved_scrutinee_ty);
 
-        let (new_pattern, new_body) = self.with_scope(|this| {
+        let region = body.get_span();
+        let (new_pattern, new_body) = self.with_scope(region, |this| {
             let new_pattern =
                 this.infer_pattern(pattern, resolved_scrutinee_ty, BindingKind::WhileLet);
             let new_body = this.with_loop(LoopContext::Statement, |s| {
@@ -175,7 +176,8 @@ impl InferCtx<'_> {
             self.mark_place_root_mutated(&new_iterable);
         }
 
-        let (new_binding, new_body) = self.with_scope(|this| {
+        let region = body.get_span();
+        let (new_binding, new_body) = self.with_scope(region, |this| {
             let inferred_pattern = this.infer_pattern(
                 binding.pattern,
                 binding_element_ty.clone(),

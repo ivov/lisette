@@ -1,0 +1,13 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:4
+   ╭─[test.lis:1:4]
+ 1 │ fn add(x: int, y: int) -> int { x + y }
+   ·    ─┬─
+   ·     ╰── fn (int, int) -> int
+   ╰────
+
+```lisette
+fn (int, int) -> int
+```

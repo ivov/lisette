@@ -388,6 +388,22 @@ pub enum NativeTypeKind {
     Array,
 }
 
+pub struct NativeConstructor {
+    pub name: &'static str,
+    pub signature: &'static str,
+}
+
+pub const ARRAY_CONSTRUCTORS: [NativeConstructor; 2] = [
+    NativeConstructor {
+        name: "new",
+        signature: "fn() -> Array<T, N>",
+    },
+    NativeConstructor {
+        name: "from",
+        signature: "fn(Slice<T>) -> Option<Array<T, N>>",
+    },
+];
+
 impl NativeTypeKind {
     pub fn from_type(ty: &Type) -> Option<Self> {
         Some(match ty.strip_refs().kind() {
@@ -415,13 +431,15 @@ impl NativeTypeKind {
     }
 
     pub fn constructs(self, member: &str) -> bool {
-        matches!(
-            (self, member),
-            (Self::Channel, "new" | "buffered")
-                | (Self::Map, "new")
-                | (Self::Slice, "new" | "make")
-                | (Self::Array, "new" | "from")
-        )
+        match self {
+            Self::Channel => matches!(member, "new" | "buffered"),
+            Self::Map => member == "new",
+            Self::Slice => matches!(member, "new" | "make"),
+            Self::Array => ARRAY_CONSTRUCTORS
+                .iter()
+                .any(|constructor| constructor.name == member),
+            _ => false,
+        }
     }
 
     pub fn is_constructor_method(name: &str) -> bool {

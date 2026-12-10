@@ -410,6 +410,7 @@ impl InferCtx<'_> {
             },
             MatchArm {
                 pattern: Pattern::WildCard {
+                    ty: Type::uninferred(),
                     span: alternative.get_span(),
                 },
                 guard: None,
@@ -496,7 +497,7 @@ impl InferCtx<'_> {
         let new_arms = arms
             .into_iter()
             .map(|a| {
-                self.with_scope(|this| {
+                self.with_scope(arm_scope(&a), |this| {
                     let pattern_ty = subject_ty.resolve_in(&this.env);
                     let new_pattern = this.infer_pattern(a.pattern, pattern_ty, arm_kind);
 
@@ -550,4 +551,11 @@ impl InferCtx<'_> {
 
         (new_subject, new_arms, result_ty)
     }
+}
+
+pub(super) fn arm_scope(arm: &MatchArm) -> Span {
+    let body = arm.expression.get_span();
+    arm.guard
+        .as_deref()
+        .map_or(body, |guard| guard.get_span().merge(body))
 }

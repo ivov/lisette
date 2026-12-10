@@ -31,6 +31,9 @@ description: |
                             pattern: Tuple {
                                 elements: [
                                     WildCard {
+                                        ty: Var {
+                                            id: uninferred,
+                                        },
                                         span: Span {
                                             file_id: 0,
                                             byte_offset: 20,

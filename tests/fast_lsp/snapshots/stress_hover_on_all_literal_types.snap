@@ -1,0 +1,102 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 2:7
+    ╭─[test.lis:2:7]
+  1 │ fn main() {
+  2 │   let a = 42
+    ·       ┬
+    ·       ╰── int
+  3 │   let b = 3.14
+  4 │   let c = true
+  5 │   let d = "hello"
+  6 │   let e = 'x'
+  7 │   let f = [1, 2, 3]
+  8 │   let g = (1, "two", true)
+  9 │   a
+ 10 │ }
+    ╰────
+
+```lisette
+int
+```
+
+  ● Hover at 3:7
+    ╭─[test.lis:3:7]
+  1 │ fn main() {
+  2 │   let a = 42
+  3 │   let b = 3.14
+    ·       ┬
+    ·       ╰── float64
+  4 │   let c = true
+  5 │   let d = "hello"
+  6 │   let e = 'x'
+  7 │   let f = [1, 2, 3]
+  8 │   let g = (1, "two", true)
+  9 │   a
+ 10 │ }
+    ╰────
+
+```lisette
+float64
+```
+
+  ● Hover at 4:7
+    ╭─[test.lis:4:7]
+  1 │ fn main() {
+  2 │   let a = 42
+  3 │   let b = 3.14
+  4 │   let c = true
+    ·       ┬
+    ·       ╰── bool
+  5 │   let d = "hello"
+  6 │   let e = 'x'
+  7 │   let f = [1, 2, 3]
+  8 │   let g = (1, "two", true)
+  9 │   a
+ 10 │ }
+    ╰────
+
+```lisette
+bool
+```
+
+  ● Hover at 5:7
+    ╭─[test.lis:5:7]
+  1 │ fn main() {
+  2 │   let a = 42
+  3 │   let b = 3.14
+  4 │   let c = true
+  5 │   let d = "hello"
+    ·       ┬
+    ·       ╰── string
+  6 │   let e = 'x'
+  7 │   let f = [1, 2, 3]
+  8 │   let g = (1, "two", true)
+  9 │   a
+ 10 │ }
+    ╰────
+
+```lisette
+string
+```
+
+  ● Hover at 6:7
+    ╭─[test.lis:6:7]
+  1 │ fn main() {
+  2 │   let a = 42
+  3 │   let b = 3.14
+  4 │   let c = true
+  5 │   let d = "hello"
+  6 │   let e = 'x'
+    ·       ┬
+    ·       ╰── rune
+  7 │   let f = [1, 2, 3]
+  8 │   let g = (1, "two", true)
+  9 │   a
+ 10 │ }
+    ╰────
+
+```lisette
+rune
+```

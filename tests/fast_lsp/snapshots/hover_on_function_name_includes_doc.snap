@@ -1,0 +1,18 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 2:4
+   ╭─[test.lis:2:4]
+ 1 │ /// Adds two ints
+ 2 │ fn add(x: int) -> string { "hi" }
+   ·    ─┬─
+   ·     ╰── fn (int) -> string
+   ╰────
+
+```lisette
+fn (int) -> string
+```
+
+---
+
+Adds two ints

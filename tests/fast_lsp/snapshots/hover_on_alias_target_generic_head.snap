@@ -1,0 +1,28 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:14
+   ╭─[test.lis:1:13]
+ 1 │ type Ints = Slice<int>
+   ·             ──┬──
+   ·               ╰── Slice<T>
+   ╰────
+
+```lisette
+Slice<T>
+```
+
+---
+
+A growable, indexable sequence of elements. Equivalent to Go's `[]T`.
+
+Example:
+
+```lisette
+let scores = [90, 75, 88]
+let first = scores[0]
+let rest = scores[1..3]
+for score in scores {
+  fmt.Println(score)
+}
+```

@@ -1138,16 +1138,24 @@ impl<'source> Parser<'source> {
             };
         }
 
+        let dot = self.stream.previous_code();
         let field = self.current_token().text;
-        let member_span = self.span_from_token(self.current_token());
+        let (member, member_span) = if self.is(Identifier) {
+            (field, self.span_from_token(self.current_token()))
+        } else {
+            (
+                "",
+                Span::new(self.file_id, dot.byte_offset + dot.byte_length, 0),
+            )
+        };
 
-        self.ensure(Identifier);
+        self.ensure_in_place(Identifier);
 
         Expression::DotAccess {
             id: self.next_expression_id(),
             ty: Type::uninferred(),
             expression: expression.into(),
-            member: field.into(),
+            member: member.into(),
             span: self.span_from_offset(expression_start),
             member_span,
             resolution: DotAccessResolution::Unresolved,

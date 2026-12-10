@@ -30,10 +30,12 @@ fn typedef_home() -> Option<PathBuf> {
     }
 }
 
+const PROJECT_TYPEDEF_DIR: &str = "target/.lisette/typedefs";
+
 pub fn typedef_cache_dir(project_root: &Path) -> PathBuf {
     let lis_version = env!("CARGO_PKG_VERSION");
     project_root
-        .join("target/.lisette/typedefs")
+        .join(PROJECT_TYPEDEF_DIR)
         .join(format!("lis@v{}", lis_version))
 }
 
@@ -179,6 +181,12 @@ pub fn prelude_typedef_path() -> Option<PathBuf> {
 }
 
 pub fn is_generated_typedef_path(path: &Path) -> bool {
+    if path
+        .ancestors()
+        .any(|directory| directory.ends_with(PROJECT_TYPEDEF_DIR))
+    {
+        return true;
+    }
     let Some(home) = typedef_home() else {
         return false;
     };

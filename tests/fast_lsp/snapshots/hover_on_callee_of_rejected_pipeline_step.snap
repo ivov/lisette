@@ -1,0 +1,13 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:53
+   ╭─[test.lis:1:53]
+ 1 │ fn id(a: int) -> int { a } fn main() { let _ = 1 |> id? }
+   ·                                                     ─┬
+   ·                                                      ╰── fn (int) -> int
+   ╰────
+
+```lisette
+fn (int) -> int
+```

@@ -64,7 +64,7 @@ impl InferCtx<'_> {
             };
         }
 
-        let (new_items, block_ty) = self.with_scope(|this| {
+        let (new_items, block_ty) = self.with_scope(span, |this| {
             this.put_block_local_items_in_scope(&mut items);
             let new_items = this.infer_block_items(items, position);
             let last = new_items.last().expect("block must have at least one item");

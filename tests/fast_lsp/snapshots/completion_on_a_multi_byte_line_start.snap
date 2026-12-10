@@ -1,0 +1,16 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 3:8
+   ╭─[test.lis:3:9]
+ 1 │ struct Point { pub x: int }
+ 2 │ fn show(éclair: Point) -> int {
+ 3 │ éclair.
+   ·        ▲
+   ·        ╰── cursor
+ 4 │ }
+   ╰────
+
+x
+  kind: field
+  detail: int

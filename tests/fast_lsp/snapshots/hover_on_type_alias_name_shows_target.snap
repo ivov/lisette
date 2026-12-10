@@ -1,0 +1,13 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:6
+   ╭─[test.lis:1:6]
+ 1 │ type K = int
+   ·      ┬
+   ·      ╰── int
+   ╰────
+
+```lisette
+int
+```

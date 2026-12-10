@@ -1,0 +1,52 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 3:10
+    ╭─[test.lis:3:10]
+  1 │ fn main() {
+  2 │   let opt: Option<int> = Some(1)
+  3 │   if let Some(value) = opt {
+    ·          ─────┬─────
+    ·               ╰── Option<int>
+  4 │     let _ = value
+  5 │   }
+  6 │   let mut next: Option<string> = Some("a")
+  7 │   while let Some(text) = next {
+  8 │     let _ = text
+  9 │     next = None
+ 10 │   }
+ 11 │ }
+    ╰────
+
+```lisette
+Option<int>
+```
+
+---
+
+A value that may or may not be present. Equivalent to Go's `(T, bool)`.
+
+  ● Hover at 7:15
+    ╭─[test.lis:7:13]
+  1 │ fn main() {
+  2 │   let opt: Option<int> = Some(1)
+  3 │   if let Some(value) = opt {
+  4 │     let _ = value
+  5 │   }
+  6 │   let mut next: Option<string> = Some("a")
+  7 │   while let Some(text) = next {
+    ·             ─────┬────
+    ·                  ╰── Option<string>
+  8 │     let _ = text
+  9 │     next = None
+ 10 │   }
+ 11 │ }
+    ╰────
+
+```lisette
+Option<string>
+```
+
+---
+
+A value that may or may not be present. Equivalent to Go's `(T, bool)`.

@@ -9,7 +9,7 @@ use syntax::types::{CompoundKind, ErrorReported, Symbol, Type, TypeKind, unquali
 use crate::task::EnvResolve;
 
 use crate::infer::core::context::InferCtx;
-use crate::model::facts::BindingOrigin;
+use crate::model::facts::{BindingOrigin, BindingSite};
 
 mod or_patterns;
 mod records;
@@ -165,7 +165,10 @@ impl InferCtx<'_> {
                 self.infer_struct_pattern(pattern, expected_ty, kind)
             }
 
-            Pattern::WildCard { span } => Pattern::WildCard { span },
+            Pattern::WildCard { span, .. } => Pattern::WildCard {
+                ty: expected_ty,
+                span,
+            },
 
             Pattern::Unit { span, .. } => {
                 let unit_ty = Type::unit();
@@ -347,9 +350,13 @@ impl InferCtx<'_> {
 
         let shadows = self.shadowed_capture_span(&name);
         let hidden = self.scopes.lookup_binding_id(&name);
-        let binding_id = self
-            .facts
-            .add_binding(name.clone(), span, kind, origin, shadows);
+        let site = BindingSite {
+            name: name.clone(),
+            span,
+            ty: ty.clone(),
+            scope: self.scopes.binding_scope(span),
+        };
+        let binding_id = self.facts.add_binding(site, kind, origin, shadows);
         if let Some(hidden) = hidden {
             self.facts.record_hidden_binding(binding_id, hidden);
         }
@@ -459,7 +466,10 @@ impl InferCtx<'_> {
 
     fn reject_pattern(&mut self, span: Span) -> Pattern {
         self.facts.add_pattern_error_span(span);
-        Pattern::WildCard { span }
+        Pattern::WildCard {
+            ty: Type::uninferred(),
+            span,
+        }
     }
 
     fn reject_pattern_with_fields(

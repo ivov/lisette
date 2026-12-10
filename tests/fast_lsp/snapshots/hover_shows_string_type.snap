@@ -1,0 +1,13 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:17
+   ╭─[test.lis:1:17]
+ 1 │ fn main() { let s = "hello"; s }
+   ·                 ┬
+   ·                 ╰── string
+   ╰────
+
+```lisette
+string
+```

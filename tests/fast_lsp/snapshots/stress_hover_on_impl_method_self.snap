@@ -1,0 +1,30 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 3:25
+   ╭─[test.lis:3:25]
+ 1 │ struct Point { x: int, y: int }
+ 2 │ impl Point {
+ 3 │   fn sum(self) -> int { self.x + self.y }
+   ·                         ──┬─
+   ·                           ╰── Point
+ 4 │ }
+   ╰────
+
+```lisette
+Point
+```
+
+  ● Hover at 3:35
+   ╭─[test.lis:3:34]
+ 1 │ struct Point { x: int, y: int }
+ 2 │ impl Point {
+ 3 │   fn sum(self) -> int { self.x + self.y }
+   ·                                  ──┬─
+   ·                                    ╰── Point
+ 4 │ }
+   ╰────
+
+```lisette
+Point
+```

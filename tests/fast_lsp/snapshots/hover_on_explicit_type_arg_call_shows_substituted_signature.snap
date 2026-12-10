@@ -1,0 +1,17 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 4:3
+   ╭─[test.lis:4:3]
+ 1 │ fn f<T>(xs: VarArgs<T>) {}
+ 2 │ 
+ 3 │ fn main() {
+ 4 │   f<Option<int>>()
+   ·   ┬
+   ·   ╰── fn (VarArgs<Option<int>>) -> ()
+ 5 │ }
+   ╰────
+
+```lisette
+fn (VarArgs<Option<int>>) -> ()
+```

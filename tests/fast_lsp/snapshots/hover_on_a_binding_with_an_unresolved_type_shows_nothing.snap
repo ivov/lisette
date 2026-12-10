@@ -1,0 +1,9 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● No hover at 1:22
+   ╭─[test.lis:1:22]
+ 1 │ fn main() { let f = |y| 1 }
+   ·                      ▲
+   ·                      ╰── cursor
+   ╰────

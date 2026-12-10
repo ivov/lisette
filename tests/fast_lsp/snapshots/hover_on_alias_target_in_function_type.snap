@@ -1,0 +1,32 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:20
+   ╭─[test.lis:1:19]
+ 1 │ type Handler = fn(int) -> string
+   ·                   ─┬─
+   ·                    ╰── int
+   ╰────
+
+```lisette
+int
+```
+
+---
+
+Signed integer (platform-dependent size).
+
+  ● Hover at 1:28
+   ╭─[test.lis:1:27]
+ 1 │ type Handler = fn(int) -> string
+   ·                           ───┬──
+   ·                              ╰── string
+   ╰────
+
+```lisette
+string
+```
+
+---
+
+A UTF-8 encoded string.

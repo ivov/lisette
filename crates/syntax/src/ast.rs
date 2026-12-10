@@ -542,6 +542,7 @@ pub enum Pattern {
         span: Span,
     },
     WildCard {
+        ty: Type,
         span: Span,
     },
     Identifier {
@@ -569,43 +570,9 @@ pub enum Pattern {
 }
 
 pub fn collect_pattern_bindings(pattern: &Pattern) -> Vec<(String, Span)> {
-    match pattern {
-        Pattern::Identifier {
-            identifier, span, ..
-        } => vec![(identifier.to_string(), *span)],
-        Pattern::Tuple { elements, .. } => {
-            elements.iter().flat_map(collect_pattern_bindings).collect()
-        }
-        Pattern::EnumVariant { fields, .. } => {
-            fields.iter().flat_map(collect_pattern_bindings).collect()
-        }
-        Pattern::Struct { fields, .. } => fields
-            .iter()
-            .flat_map(|f| collect_pattern_bindings(&f.value))
-            .collect(),
-        Pattern::Slice { prefix, rest, .. } => {
-            let mut bindings: Vec<_> = prefix.iter().flat_map(collect_pattern_bindings).collect();
-            if let RestPattern::Bind { name, span, .. } = rest {
-                bindings.push((name.to_string(), *span));
-            }
-            bindings
-        }
-        Pattern::Or { patterns, .. } => patterns
-            .first()
-            .map(collect_pattern_bindings)
-            .unwrap_or_default(),
-        Pattern::AsBinding {
-            pattern,
-            name,
-            name_span,
-            ..
-        } => {
-            let mut bindings = collect_pattern_bindings(pattern);
-            bindings.push((name.to_string(), *name_span));
-            bindings
-        }
-        Pattern::WildCard { .. } | Pattern::Literal { .. } | Pattern::Unit { .. } => vec![],
-    }
+    let mut bindings = Vec::new();
+    pattern.for_each_binding(&mut |name, span, _| bindings.push((name.to_string(), span)));
+    bindings
 }
 
 pub fn outermost_or_patterns(pattern: &Pattern) -> Vec<&Pattern> {
@@ -806,7 +773,7 @@ impl Pattern {
             | Pattern::Literal { span, .. }
             | Pattern::EnumVariant { span, .. }
             | Pattern::Struct { span, .. }
-            | Pattern::WildCard { span }
+            | Pattern::WildCard { span, .. }
             | Pattern::Unit { span, .. }
             | Pattern::Tuple { span, .. }
             | Pattern::Slice { span, .. }
@@ -838,6 +805,54 @@ impl Pattern {
         match self {
             Pattern::Identifier { binding, .. } | Pattern::AsBinding { binding, .. } => *binding,
             _ => None,
+        }
+    }
+
+    pub fn for_each_binding(&self, visit: &mut impl FnMut(&EcoString, Span, Option<BindingId>)) {
+        match self {
+            Pattern::Identifier {
+                identifier,
+                span,
+                binding,
+            } => visit(identifier, *span, *binding),
+            Pattern::Tuple { elements, .. }
+            | Pattern::EnumVariant {
+                fields: elements, ..
+            } => elements
+                .iter()
+                .for_each(|element| element.for_each_binding(visit)),
+            Pattern::Struct { fields, .. } => fields
+                .iter()
+                .for_each(|field| field.value.for_each_binding(visit)),
+            Pattern::Slice { prefix, rest, .. } => {
+                prefix
+                    .iter()
+                    .for_each(|element| element.for_each_binding(visit));
+                if let RestPattern::Bind {
+                    name,
+                    span,
+                    binding,
+                } = rest
+                {
+                    visit(name, *span, *binding);
+                }
+            }
+            Pattern::Or { patterns, .. } => {
+                if let Some(first) = patterns.first() {
+                    first.for_each_binding(visit);
+                }
+            }
+            Pattern::AsBinding {
+                pattern,
+                name,
+                name_span,
+                binding,
+                ..
+            } => {
+                pattern.for_each_binding(visit);
+                visit(name, *name_span, *binding);
+            }
+            Pattern::WildCard { .. } | Pattern::Literal { .. } | Pattern::Unit { .. } => {}
         }
     }
 
@@ -1574,6 +1589,11 @@ impl Span {
         let start = self.byte_offset.min(other.byte_offset);
         let end = self.end().max(other.end());
         Span::new(self.file_id, start, end - start)
+    }
+
+    pub fn starting_at(self, offset: u32) -> Span {
+        let start = offset.clamp(self.byte_offset, self.end());
+        Span::new(self.file_id, start, self.end() - start)
     }
 
     pub fn after(self, prefix: Span) -> Span {

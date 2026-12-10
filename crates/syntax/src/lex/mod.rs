@@ -13,6 +13,8 @@ mod errors;
 mod result;
 mod token;
 
+pub const BOOLEAN_LITERALS: [&str; 2] = ["true", "false"];
+
 pub(crate) fn bom_len(source: &str) -> usize {
     const BOM: char = '\u{feff}';
     if source.starts_with(BOM) {
@@ -648,9 +650,10 @@ impl<'source> Lexer<'source> {
         let end_offset = self.current_offset;
         let text = &self.input[start_offset..end_offset];
 
-        let kind = match text {
-            "true" | "false" => TokenKind::Boolean,
-            _ => TokenKind::from_keyword(text).unwrap_or(TokenKind::Identifier),
+        let kind = if BOOLEAN_LITERALS.contains(&text) {
+            TokenKind::Boolean
+        } else {
+            TokenKind::from_keyword(text).unwrap_or(TokenKind::Identifier)
         };
 
         Token {

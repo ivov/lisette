@@ -110,6 +110,14 @@ impl<K, V> DenseMap<K, V> {
     pub fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
         self.entries.iter_mut().map(|(_, value)| value)
     }
+
+    pub fn values_mut_from(&mut self, start: usize) -> impl Iterator<Item = &mut V> {
+        self.entries
+            .get_mut(start..)
+            .unwrap_or_default()
+            .iter_mut()
+            .map(|(_, value)| value)
+    }
 }
 
 impl<K: Eq + Hash + Clone, V> Extend<(K, V)> for DenseMap<K, V> {

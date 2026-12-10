@@ -1,0 +1,30 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Hover at 1:10
+   ╭─[test.lis:1:10]
+ 1 │ fn apply(count: int, f: fn(int) -> int) -> int { f(count) }
+   ·          ──┬──
+   ·            ╰── int
+ 2 │ fn main() {
+ 3 │   let _ = apply(1, |x: int| -> int { x + 1 })
+ 4 │ }
+   ╰────
+
+```lisette
+int
+```
+
+  ● Hover at 3:21
+   ╭─[test.lis:3:21]
+ 1 │ fn apply(count: int, f: fn(int) -> int) -> int { f(count) }
+ 2 │ fn main() {
+ 3 │   let _ = apply(1, |x: int| -> int { x + 1 })
+   ·                     ┬
+   ·                     ╰── int
+ 4 │ }
+   ╰────
+
+```lisette
+int
+```

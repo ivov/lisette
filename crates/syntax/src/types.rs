@@ -111,6 +111,7 @@ pub fn unqualified_name(id: &str) -> &str {
 }
 
 pub const SELF_TYPE_NAME: &str = "Self";
+pub const SELF_PARAMETER_NAME: &str = "self";
 
 pub fn package_for_qualified_name(
     id: &str,

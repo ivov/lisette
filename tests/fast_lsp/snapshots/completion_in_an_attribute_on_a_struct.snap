@@ -1,0 +1,47 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 1:3
+   ╭─[test.lis:1:3]
+ 1 │ #[
+   ·   ▲
+   ·   ╰── cursor
+ 2 │ struct Point { pub x: int }
+   ╰────
+
+json
+  kind: keyword
+  detail: JSON serialization tag
+xml
+  kind: keyword
+  detail: XML serialization tag
+yaml
+  kind: keyword
+  detail: YAML serialization tag
+toml
+  kind: keyword
+  detail: TOML serialization tag
+db
+  kind: keyword
+  detail: database column tag
+bson
+  kind: keyword
+  detail: BSON serialization tag
+mapstructure
+  kind: keyword
+  detail: mapstructure decoding tag
+msgpack
+  kind: keyword
+  detail: MessagePack serialization tag
+tag
+  kind: keyword
+  detail: Go struct tag (struct-level defaults or per-field)
+allow
+  kind: keyword
+  detail: suppress a lint
+display
+  kind: keyword
+  detail: derive `to_string`
+equality
+  kind: keyword
+  detail: derive `equals`

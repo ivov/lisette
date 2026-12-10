@@ -1,0 +1,47 @@
+---
+source: tests/fast_lsp/render.rs
+---
+  ● Completions at 2:15
+   ╭─[test.lis:2:15]
+ 1 │ fn main() {
+ 2 │   let n = lib.
+   ·               ▲
+   ·               ╰── cursor
+ 3 │ }
+   ╰────
+
+DoStuff
+  kind: function
+  detail: fn DoStuff(n: int) -> int · go:github.com/example/go-lib
+  text_edit: {"newText":"DoStuff","range":{"end":{"character":14,"line":1},"start":{"character":14,"line":1}}}
+  additional edit: 0:0-0:0 "import \"go:github.com/example/go-lib\"\n\n"
+Client
+  kind: struct
+  detail: struct Client · go:github.com/example/go-lib
+  text_edit: {"newText":"Client","range":{"end":{"character":14,"line":1},"start":{"character":14,"line":1}}}
+  additional edit: 0:0-0:0 "import \"go:github.com/example/go-lib\"\n\n"
+Mode
+  kind: enum
+  detail: enum Mode · go:github.com/example/go-lib
+  text_edit: {"newText":"Mode","range":{"end":{"character":14,"line":1},"start":{"character":14,"line":1}}}
+  additional edit: 0:0-0:0 "import \"go:github.com/example/go-lib\"\n\n"
+Runner
+  kind: interface
+  detail: interface Runner · go:github.com/example/go-lib
+  text_edit: {"newText":"Runner","range":{"end":{"character":14,"line":1},"start":{"character":14,"line":1}}}
+  additional edit: 0:0-0:0 "import \"go:github.com/example/go-lib\"\n\n"
+Duration
+  kind: type parameter
+  detail: type Duration = int · go:github.com/example/go-lib
+  text_edit: {"newText":"Duration","range":{"end":{"character":14,"line":1},"start":{"character":14,"line":1}}}
+  additional edit: 0:0-0:0 "import \"go:github.com/example/go-lib\"\n\n"
+Default
+  kind: variable
+  detail: var Default: int · go:github.com/example/go-lib
+  text_edit: {"newText":"Default","range":{"end":{"character":14,"line":1},"start":{"character":14,"line":1}}}
+  additional edit: 0:0-0:0 "import \"go:github.com/example/go-lib\"\n\n"
+Limit
+  kind: constant
+  detail: const Limit = 10 · go:github.com/example/go-lib
+  text_edit: {"newText":"Limit","range":{"end":{"character":14,"line":1},"start":{"character":14,"line":1}}}
+  additional edit: 0:0-0:0 "import \"go:github.com/example/go-lib\"\n\n"
