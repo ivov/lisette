@@ -1,0 +1,67 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: |
+  
+  fn get_end() -> Option<int> { Some(100) }
+  
+  fn test() -> Option<int> {
+    let mut sum = 0;
+    let r = min(1, '\\')..get_end()?;
+    for i in r {
+      sum = sum + i;
+    };
+    let r2 = -min(1, '\\')..get_end()?;
+    for i in r2 {
+      sum = sum + i;
+    };
+    for i in 0..(min(1, '\\') + get_end()?) {
+      sum = sum + i;
+    };
+    for i in 0..max(min(1, '\\'), get_end()?) {
+      sum = sum + i;
+    };
+    Some(sum)
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+func getEnd() (int, bool) {
+	return 100, true
+}
+
+func test() (int, bool) {
+	sum := 0
+	ret, ok := getEnd()
+	if !ok {
+		return 0, false
+	}
+	r := lisette.Range[int]{Start: min(1, '\\'), End: ret}
+	for i := r.Start; i < r.End; i++ {
+		sum += i
+	}
+	ret2, ok2 := getEnd()
+	if !ok2 {
+		return 0, false
+	}
+	r2 := lisette.Range[int]{Start: -min(1, '\\'), End: ret2}
+	for i := r2.Start; i < r2.End; i++ {
+		sum += i
+	}
+	ret3, ok3 := getEnd()
+	if !ok3 {
+		return 0, false
+	}
+	for i := range min(1, '\\') + ret3 {
+		sum += i
+	}
+	ret4, ok4 := getEnd()
+	if !ok4 {
+		return 0, false
+	}
+	for i := range max(min(1, '\\'), ret4) {
+		sum += i
+	}
+	return sum, true
+}

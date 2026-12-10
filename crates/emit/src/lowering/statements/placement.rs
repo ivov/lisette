@@ -470,13 +470,7 @@ impl<'p> Planner<'p> {
         {
             statements.extend(effect_statement(value_operand));
         } else {
-            let value_operand = match self
-                .queries()
-                .constant_needs_go_type(value_operand.constant_kind(), &value_ty)
-            {
-                Some(go_type) => GoExpression::conversion(go_type, value_operand),
-                None => value_operand,
-            };
+            let value_operand = self.queries().typed_constant(value_operand, &value_ty);
             statements.push(discard(value_operand));
         }
         statements

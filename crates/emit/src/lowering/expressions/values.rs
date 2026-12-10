@@ -457,8 +457,10 @@ impl Planner<'_> {
             self.plan_value(inner, ExpressionContext::value())
         };
 
+        let inner_ty = inner.get_type();
         inner_plan.map_observable_expression(|setup, emitted| {
             if unaddressable {
+                let emitted = self.queries().typed_constant(emitted, &inner_ty);
                 let temp = self.hoist_temp(setup, "ref", emitted);
                 GoExpression::address_of(GoExpression::identifier(temp))
             } else {

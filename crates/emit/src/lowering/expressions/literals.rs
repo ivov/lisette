@@ -437,6 +437,17 @@ impl PlannerQueries<'_, '_> {
         Some(self.go_type(slot_ty))
     }
 
+    pub(in crate::lowering) fn typed_constant(
+        &self,
+        value: GoExpression,
+        slot_ty: &Type,
+    ) -> GoExpression {
+        match self.constant_needs_go_type(value.constant_kind(), slot_ty) {
+            Some(go_type) => GoExpression::conversion(go_type, value),
+            None => value,
+        }
+    }
+
     fn slot_holds_unit(&self, slot: &Type) -> bool {
         slot.is_unit()
             || self.facts.is_interface(slot)

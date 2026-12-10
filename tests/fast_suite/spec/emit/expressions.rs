@@ -7586,3 +7586,28 @@ fn main() {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn rune_constant_keeps_int_type_in_temporaries() {
+    let input = r#"
+const SHIFT: int = 1;
+
+fn shifted() -> int {
+  let n: int = min(1, '\\') << SHIFT;
+  n
+}
+
+fn referenced() -> int {
+  let x: Ref<int> = &min(1, '\\');
+  x.*
+}
+
+fn matched() -> int {
+  match (min(1, '\\'), 0) {
+    (10000000000, _) => 1,
+    _ => 2,
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}

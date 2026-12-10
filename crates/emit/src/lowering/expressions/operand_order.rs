@@ -206,13 +206,7 @@ impl Planner<'_> {
         mut value: ValuePlan,
         prefix: &'static str,
     ) -> ValuePlan {
-        if value.must_evaluate_now()
-            && value
-                .expression()
-                .and_then(GoExpression::constant_kind)
-                .is_none()
-            && !self.queries().plan_rests_in_stable_name(&value)
-        {
+        if value.must_evaluate_now() && !self.queries().plan_rests_in_stable_name(&value) {
             self.pin_to_temp(&mut value, prefix);
         }
         value

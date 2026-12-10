@@ -1,0 +1,71 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: |
+  
+  fn get_end() -> int { 100 }
+  
+  fn test() -> int {
+    let mut sum = 0;
+    for i in min(1, '\\')..100 {
+      sum = sum + i;
+    };
+    for i in 1..min(100, '\\') {
+      sum = sum + i;
+    };
+    for i in 0..=min(100, '\\') {
+      sum = sum + i;
+    };
+    for i in min(1, '\\')..get_end() {
+      sum = sum + i;
+    };
+    for i in 1..-'\\' {
+      sum = sum + i;
+    };
+    for i in -min(1, '\\')..get_end() {
+      sum = sum + i;
+    };
+    for i in min(1, '\\').. {
+      if i > 100 {
+        break;
+      }
+      sum = sum + i;
+    };
+    sum
+  }
+---
+package main
+
+func getEnd() int {
+	return 100
+}
+
+func test() int {
+	sum := 0
+	for i := int(min(1, '\\')); i < 100; i++ {
+		sum += i
+	}
+	for i := 1; i < min(100, '\\'); i++ {
+		sum += i
+	}
+	for i := 0; i <= min(100, '\\'); i++ {
+		sum += i
+	}
+	bound := getEnd()
+	for i := int(min(1, '\\')); i < bound; i++ {
+		sum += i
+	}
+	for i := 1; i < -'\\'; i++ {
+		sum += i
+	}
+	bound2 := getEnd()
+	for i := int(-min(1, '\\')); i < bound2; i++ {
+		sum += i
+	}
+	for i := int(min(1, '\\')); ; i++ {
+		if i > 100 {
+			break
+		}
+		sum += i
+	}
+	return sum
+}

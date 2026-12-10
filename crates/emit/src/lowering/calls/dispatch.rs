@@ -75,13 +75,7 @@ impl<'a> Planner<'a> {
             .clone();
 
         let value = self.lisette_zero(&ty);
-        let value = match self
-            .queries()
-            .constant_needs_go_type(value.constant_kind(), &ty)
-        {
-            Some(go_type) => GoExpression::conversion(go_type, value),
-            None => value,
-        };
+        let value = self.queries().typed_constant(value, &ty);
         ValuePlan::computed(Vec::new(), value)
     }
 

@@ -2294,3 +2294,31 @@ fn main() {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn match_on_rune_constant_keeps_int_type() {
+    let input = r#"
+fn bound() -> int {
+  match min(1, '\\') {
+    0 => 0,
+    n => n,
+  }
+}
+
+fn guarded() -> int {
+  match min(1, '\\') {
+    n if n > 5 => n,
+    _ => 0,
+  }
+}
+
+fn switched() -> int {
+  match min(1, '\\') {
+    10000000000 => 1,
+    10000000001 => 2,
+    _ => 3,
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
