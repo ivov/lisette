@@ -184,7 +184,7 @@ fn run(name: &str, source: &str) -> Result<String, String> {
     let dir = repo_root().join("target/go_widened").join(name);
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     fs::write(dir.join("main.lis"), source).map_err(|error| error.to_string())?;
-    let emitted = compile_go_test(source, "main").map_err(|error| error.to_string())?;
+    let emitted = compile_go_test(source, "main", &[]).map_err(|error| error.to_string())?;
     fs::write(dir.join("main.go"), emitted.go_code).map_err(|error| error.to_string())?;
     let output = Command::new("go")
         .args(["run", "."])

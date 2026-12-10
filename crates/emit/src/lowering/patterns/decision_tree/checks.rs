@@ -409,7 +409,6 @@ impl Planner<'_> {
         path_layout: Option<&ValueLayout>,
         collector: &mut PatternInfo,
     ) -> Option<Narrowed> {
-        let path_layout = path_layout.map(ValueLayout::underlying);
         let EnumVariantPattern {
             identifier,
             fields,
@@ -417,6 +416,7 @@ impl Planner<'_> {
             ty,
             span,
         } = variant;
+        let path_layout = path_layout.map(ValueLayout::underlying);
 
         let (enum_name, variant_name) = match resolution {
             ConstructorPatternResolution::Const { qualified_name } => {
@@ -441,8 +441,10 @@ impl Planner<'_> {
             ConstructorPatternResolution::Unresolved => return None,
         };
 
-        if let Some((guard, payload, through_pointer)) =
-            path_layout.and_then(|layout| self.nilable_option(layout))
+        let is_tuple_struct = self.facts.is_tuple_struct_type(ty);
+        if !is_tuple_struct
+            && let Some((guard, payload, through_pointer)) =
+                path_layout.and_then(|layout| self.nilable_option(layout))
         {
             let path = self.narrow(place, ty, collector);
             let payload_path = if through_pointer {
@@ -463,7 +465,22 @@ impl Planner<'_> {
             self.collect_nilable_option_checks(&path, variant, nilable, collector);
             return Self::narrowed(place, &path, ty);
         }
-        let (field_types, field_layouts) = self.variant_payload(span, path_layout, variant_name);
+        let selections = self.facts.variant_pattern_fields(span);
+        let field_types: Vec<Type> = selections
+            .iter()
+            .map(|selection| selection.field_ty())
+            .collect();
+        let field_layouts = if is_tuple_struct {
+            self.queries()
+                .tuple_struct_field_layouts(ty, &selections, &field_types)
+        } else {
+            self.queries().variant_field_layouts(
+                path_layout,
+                variant_name,
+                &selections,
+                &field_types,
+            )
+        };
         let variant_data = EnumVariantData {
             identifier,
             enum_id: enum_name,
@@ -473,37 +490,17 @@ impl Planner<'_> {
             field_types: &field_types,
             field_layouts: &field_layouts,
         };
-        self.collect_variant_data_checks(place, &variant_data, collector)
-    }
-
-    fn variant_payload(
-        &self,
-        span: Span,
-        path_layout: Option<&ValueLayout>,
-        variant_name: &str,
-    ) -> (Vec<Type>, Vec<ValueLayout>) {
-        let selections = self.facts.variant_pattern_fields(span);
-        let field_types: Vec<Type> = selections
-            .iter()
-            .map(|selection| selection.field_ty())
-            .collect();
-        let field_layouts = self.queries().variant_field_layouts(
-            path_layout,
-            variant_name,
-            &selections,
-            &field_types,
-        );
-        (field_types, field_layouts)
+        self.collect_variant_data_checks(place, &variant_data, is_tuple_struct, collector)
     }
 
     fn collect_variant_data_checks(
         &self,
         place: &Place,
         variant: &EnumVariantData,
+        is_tuple_struct: bool,
         collector: &mut PatternInfo,
     ) -> Option<Narrowed> {
         let EnumVariantData { identifier, ty, .. } = *variant;
-        let is_tuple_struct = self.facts.is_tuple_struct_type(ty);
         if !is_tuple_struct && self.handle_foreign_variant_literal(place, ty, identifier, collector)
         {
             return None;
@@ -624,17 +621,16 @@ impl Planner<'_> {
         variant: &EnumVariantData,
         collector: &mut PatternInfo,
     ) {
-        let Some(underlying_ty) = self.facts.newtype_field_type(variant.ty) else {
+        let Some(field_layout) = variant.field_layouts.first() else {
             return;
         };
-        let go_underlying = self.queries().go_type(&underlying_ty);
-        let field_path = path.newtype_cast(go_underlying);
+        let field_path = path.newtype_cast(field_layout.go_type(&self.queries()));
         if let Some(field) = variant.fields.first() {
             self.collect_checks_and_bindings(
                 &self.child_place(field_path, field),
                 field,
                 &variant.field_types[0],
-                variant.field_layouts.first(),
+                Some(field_layout),
                 collector,
             );
         }
@@ -820,6 +816,29 @@ impl PlannerQueries<'_, '_> {
         }
 
         parent_path.field(self.facts, ty, go_field_name)
+    }
+
+    fn tuple_struct_field_layouts(
+        &self,
+        owner_type: &Type,
+        selections: &[&FieldSelection],
+        field_types: &[Type],
+    ) -> Vec<ValueLayout> {
+        selections
+            .iter()
+            .zip(field_types)
+            .enumerate()
+            .map(|(index, (selection, ty))| {
+                self.facts
+                    .field_slot_layout(
+                        owner_type,
+                        Some(selection),
+                        MemberSlot::TupleStructField(index),
+                        ty,
+                    )
+                    .expect("internal error: a tuple struct field has a selection")
+            })
+            .collect()
     }
 
     fn variant_field_layouts(

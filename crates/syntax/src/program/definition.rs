@@ -1,6 +1,6 @@
 use crate::collections::SharedMap;
 use crate::constant::value;
-use crate::package_id::PRELUDE_PACKAGE_ID;
+use crate::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt;
 use std::ops::Deref;
@@ -236,6 +236,19 @@ impl Definition {
                 fields: StructFields::Tuple(fields),
                 ..
             } if self.is_newtype() => Some(&fields[0].ty),
+            _ => None,
+        }
+    }
+
+    pub fn named_type_field(&self, qualified_name: &str) -> Option<&Type> {
+        match &self.body {
+            DefinitionBody::Struct {
+                fields: StructFields::Tuple(fields),
+                generics,
+                ..
+            } if fields.len() == 1 && (generics.is_empty() || is_go_import(qualified_name)) => {
+                Some(&fields[0].ty)
+            }
             _ => None,
         }
     }

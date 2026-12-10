@@ -101,6 +101,19 @@ pub fn impl_on_foreign_type(type_name: &str, package_name: &str, span: Span) -> 
         ))
 }
 
+pub fn method_on_pointer_newtype(
+    type_name: &str,
+    method_name: &str,
+    span: Span,
+) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Method on a pointer-backed newtype")
+        .infer_code("method_on_pointer_newtype")
+        .label(&span, format!("`{type_name}` wraps a `Ref`, so its methods cannot take `self`"))
+        .help(format!(
+            "Give `{type_name}` a named field, or make `{method_name}` a function that takes a `{type_name}`"
+        ))
+}
+
 pub fn impl_bound_strengthens_type(type_name: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("`impl` cannot strengthen receiver bounds")
         .infer_code("impl_bound_strengthens_type")

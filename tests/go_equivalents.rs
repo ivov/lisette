@@ -402,7 +402,7 @@ fn report(failures: &[Failure]) -> String {
 
 fn compile(name: &str, source: &str) -> Compiled {
     let result = catch_unwind(AssertUnwindSafe(|| {
-        compile_go_test(source, &format!("test_{name}"))
+        compile_go_test(source, &format!("test_{name}"), &[])
     }));
     match result {
         Ok(Ok(emitted)) => Compiled::Emitted(emitted.go_code),

@@ -15091,6 +15091,28 @@ struct Handle(Ref<int>)
 }
 
 #[test]
+fn method_on_pointer_newtype_names_the_method() {
+    let input = r#"
+struct Point {
+  x: int,
+}
+
+struct Handle(Ref<Point>)
+
+impl Handle {
+  fn new(p: Ref<Point>) -> Handle {
+    Handle(p)
+  }
+
+  fn x(self) -> int {
+    self.0.x
+  }
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
 fn display_with_specialized_to_string() {
     let input = r#"
 #[display]

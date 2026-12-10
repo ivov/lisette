@@ -3241,6 +3241,57 @@ pub fn Handler() -> HandlerFunc
 }
 
 #[test]
+fn interop_go_newtype_over_nilable_pointer() {
+    let input = r#"
+import "go:fmt"
+import "go:example.com/ptr"
+
+fn main() {
+  let handle = ptr.Get()
+  fmt.Println(handle.0.is_some())
+  let ptr.Handle(node) = ptr.Get()
+  fmt.Println(node.is_some())
+}
+"#;
+    let typedef = r#"
+pub struct Node {}
+
+pub struct Handle(Option<Ref<Node>>)
+
+pub fn Get() -> Handle
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/ptr", typedef)]);
+}
+
+#[test]
+fn interop_go_newtype_patterns_bind_the_field() {
+    let input = r#"
+import "go:fmt"
+import "go:example.com/query"
+
+fn main() {
+  let query.HandlerFunc(callback) = query.Handler()
+  callback(1)
+  match query.Handler() {
+    query.HandlerFunc(f) => f(2),
+  }
+  let query.Lookup(found) = query.Find()
+  fmt.Println(found.is_some())
+}
+"#;
+    let typedef = r#"
+pub struct HandlerFunc(fn(int) -> ())
+
+pub struct Lookup(Option<int>)
+
+pub fn Handler() -> HandlerFunc
+
+pub fn Find() -> Lookup
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/query", typedef)]);
+}
+
+#[test]
 fn interop_promoted_nullable_field_wraps_option() {
     let input = r#"
 import "go:errors"

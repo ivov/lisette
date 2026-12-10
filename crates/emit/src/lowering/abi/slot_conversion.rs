@@ -139,8 +139,7 @@ impl UnresolvedConversion {
     }
 
     pub(in crate::lowering) fn is_identity(&self) -> bool {
-        self.expect_no_function_value();
-        self.conversion.is_identity()
+        self.pending.is_none() && self.conversion.is_identity()
     }
 
     pub(in crate::lowering) fn without_function_value(self) -> SlotConversion {

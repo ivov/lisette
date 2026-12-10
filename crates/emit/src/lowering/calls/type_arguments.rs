@@ -6,7 +6,7 @@ use crate::target::ir::prelude::{PreludeVariant, prelude_constructor};
 use crate::target::types::go_type::GoType;
 use syntax::EcoString;
 use syntax::ast::Expression;
-use syntax::program::GoTypeRecipe;
+use syntax::program::{CallOperation, GoTypeRecipe};
 use syntax::types::{
     CompoundKind, FunctionParameter, FunctionType, SubstitutionMap, Type, TypeKind, TypeScheme,
 };
@@ -109,7 +109,7 @@ impl PlannerQueries<'_, '_> {
             return self.recipe_type_arguments(&request, recipe, receiver_count);
         }
 
-        if writes_type_arguments {
+        if writes_type_arguments || self.converts_to_named_type(function) {
             return self.declared_type_arguments(callee.declared_type(), function);
         }
 
@@ -146,6 +146,16 @@ impl PlannerQueries<'_, '_> {
         }
         let type_arguments = &self.facts.checked(request.function).callee().type_arguments;
         self.reconstruct_collapsed_type_args(recipe, type_arguments)
+    }
+
+    fn converts_to_named_type(&self, function: &Expression) -> bool {
+        matches!(
+            self.facts.checked(function).callee().operation,
+            CallOperation::TupleStructConstructor {
+                is_newtype: true,
+                ..
+            }
+        )
     }
 
     pub(in crate::lowering) fn declared_type_arguments(
