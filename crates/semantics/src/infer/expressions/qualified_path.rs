@@ -7,6 +7,7 @@ use syntax::resolution::{DotAccessResolution, NativeTypeKind};
 use syntax::types::{ErrorReported, Symbol, Type, TypeKind, unqualified_name};
 
 use crate::infer::core::context::InferCtx;
+use crate::model::facts::RejectedQualifierFact;
 use crate::task::EnvResolve;
 use crate::task::TypeOwner;
 use crate::types::relate;
@@ -80,7 +81,16 @@ impl InferCtx<'_> {
         let (owner, owner_path, member) = self.resolve_qualifier_owner(self.store, path)?;
         let owner_span = Span::new(span.file_id, span.byte_offset, owner_path.len() as u32);
         let diagnostic = generic_alias_qualifier_error(&owner, owner_path, member, owner_span)?;
+        self.record_rejected_qualifier(&owner, member);
         Some(self.sink.report(diagnostic))
+    }
+
+    fn record_rejected_qualifier(&mut self, owner: &TypeOwner, member: &str) {
+        self.facts.add_rejected_qualifier(RejectedQualifierFact {
+            written: owner.written.clone(),
+            target: owner.target.clone(),
+            member: member.into(),
+        });
     }
 
     pub(super) fn infer_dot_access_or_qualified_path(
@@ -155,7 +165,7 @@ impl InferCtx<'_> {
     }
 
     fn type_qualifier_error(
-        &self,
+        &mut self,
         expression: &Expression,
         member: &str,
         span: Span,
@@ -178,11 +188,11 @@ impl InferCtx<'_> {
                 infer::unknown_native_static(native, member, span)
             });
         }
-        if !owner.is_generic_alias() {
-            return None;
-        }
         let written = expression.as_dotted_path().unwrap_or_default();
-        generic_alias_qualifier_error(&owner, &written, member, expression.get_span())
+        let diagnostic =
+            generic_alias_qualifier_error(&owner, &written, member, expression.get_span())?;
+        self.record_rejected_qualifier(&owner, member);
+        Some(diagnostic)
     }
 
     pub(crate) fn constrain_to_owner(&mut self, owner: &TypeOwner, ty: &Type, span: Span) -> Type {

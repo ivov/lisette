@@ -11,6 +11,9 @@ use crate::inspect::lints::span_edit::statement_deletion;
 use crate::model::map_above_threshold;
 use crate::model::store::Store;
 use crate::settle::freeze::FrozenFacts;
+use crate::types::promotion::{
+    MemberKind as PromotedMemberKind, SelectorResolution, resolve_selector,
+};
 use diagnostics::LocalSink;
 use diagnostics::{Edit, Fix};
 use diagnostics::{Lint, LisetteDiagnostic};
@@ -20,13 +23,14 @@ use syntax::program::EqualityIndex;
 use syntax::program::File;
 use syntax::program::Package;
 use syntax::program::UnusedImports;
+use syntax::types::{Symbol, unqualified_name};
 
 use internal_type_leak::check_internal_type_leak;
 use redundant_import_alias::check_redundant_aliases;
 use reference_graph::{
     EnumVariantId, ItemKind, MemberKind, PackageItemId, ReferenceGraph, RootStatus, StructFieldId,
 };
-use reference_walk::{AliasMap, walk_expression};
+use reference_walk::{AliasMap, mark_rejected_qualifiers_used, walk_expression};
 use syntax::attributes;
 use syntax::attributes::SERIALIZATION_KEYS;
 
@@ -114,15 +118,18 @@ fn package_lint_result(package: &Package, facts: &FrozenFacts, store: &Store) ->
 
     if let Some(methods) = facts.interface_satisfied_methods().get(&package.id) {
         for (method_name, satisfactions) in methods {
-            if method_name == "equals" {
-                for impl_type_name in satisfactions.impl_type_names() {
-                    graph.mark_as_root(PackageItemId::equality_method(impl_type_name));
-                }
-            } else {
-                graph.mark_as_root(PackageItemId::definition(method_name));
+            for impl_type_name in satisfactions.impl_type_names() {
+                graph.mark_as_root(declaring_method_id(
+                    store,
+                    package,
+                    impl_type_name,
+                    method_name,
+                ));
             }
         }
     }
+
+    mark_rejected_qualifiers_used(package, facts.rejected_qualifiers(), &mut graph);
 
     if let Some(names) = facts.suggested_names().get(&package.id) {
         for name in names {
@@ -162,6 +169,30 @@ fn package_lint_result(package: &Package, facts: &FrozenFacts, store: &Store) ->
     PackageLintResult {
         diagnostics,
         unused_import_spans,
+    }
+}
+
+fn declaring_method_id(
+    store: &Store,
+    package: &Package,
+    receiver: &str,
+    method: &str,
+) -> PackageItemId {
+    let declaring_type = store
+        .get_definition(Symbol::from_parts(&package.id, receiver).as_str())
+        .and_then(
+            |definition| match resolve_selector(store, &definition.ty.body, method) {
+                SelectorResolution::Found(resolved)
+                    if matches!(resolved.kind, PromotedMemberKind::Method(_)) =>
+                {
+                    Some(resolved.declaring_type)
+                }
+                _ => None,
+            },
+        );
+    match declaring_type {
+        Some(declaring_type) => PackageItemId::method(method, unqualified_name(&declaring_type)),
+        None => PackageItemId::method(method, receiver),
     }
 }
 

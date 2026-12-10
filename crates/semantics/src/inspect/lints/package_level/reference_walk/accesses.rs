@@ -241,8 +241,8 @@ pub(super) fn walk_dot_access(
     if let Some(from) = enclosing_item
         && is_method_access(resolution)
         && is_local_method_receiver(&receiver_ty, package)
+        && let Some(to) = method_item_id(package, member, &receiver_ty, resolution)
     {
-        let to = method_item_id(member, &receiver_ty);
         graph.insert_reference(from, to);
     }
     if let Some(from) = enclosing_item
@@ -261,11 +261,25 @@ fn is_method_access(resolution: &DotAccessResolution) -> bool {
     )
 }
 
-fn method_item_id(member: &str, receiver_ty: &Type) -> PackageItemId {
-    match unqualified_type_name(receiver_ty) {
-        Some(name) => PackageItemId::method(member, &name),
-        None => PackageItemId::definition(member),
+fn method_item_id(
+    package: &Package,
+    member: &str,
+    receiver_ty: &Type,
+    resolution: &DotAccessResolution,
+) -> Option<PackageItemId> {
+    if let Some(owner) = resolution
+        .method()
+        .and_then(|method| local_name(package, &method.owner))
+    {
+        return Some(PackageItemId::method(member, owner));
     }
+    if let Some((owner, _)) = resolution
+        .defined_name()
+        .and_then(|definition| local_member(package, definition))
+    {
+        return Some(PackageItemId::method(member, unqualified_name(owner)));
+    }
+    unqualified_type_name(receiver_ty).map(|name| PackageItemId::method(member, &name))
 }
 
 fn is_local_method_receiver(receiver_ty: &Type, package: &Package) -> bool {

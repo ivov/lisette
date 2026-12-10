@@ -41,6 +41,10 @@ pub(super) fn run(file: &Path, dep_string: &str) -> i32 {
         }
     };
 
+    if let Err(code) = super::add::refuse_internal_package(&requested_package, None, heading) {
+        return code;
+    }
+
     let mut table = match ScriptTable::read(&source) {
         Ok(table) => table,
         Err(message) => {

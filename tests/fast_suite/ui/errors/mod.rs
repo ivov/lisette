@@ -1012,6 +1012,48 @@ fn test(items: Slice<int>) {
 }
 
 #[test]
+fn infer_spread_in_slice_literal_suggests_append() {
+    let input = r#"
+fn test(xs: Slice<int>) -> Slice<int> {
+  [0, ..xs]
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_spread_in_array_literal_names_the_array() {
+    let input = r#"
+fn test(xs: Slice<int>) -> Array<int, 2> {
+  [0, ..xs]
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_spread_in_slice_literal_keeps_the_element_type() {
+    let input = r#"
+fn test(xs: Slice<int>) -> string {
+  let ys = [..xs]
+  ys[0]
+}
+"#;
+    let result = infer(input);
+    let codes: Vec<_> = result
+        .errors
+        .iter()
+        .filter_map(|error| error.code_str())
+        .collect();
+    assert_eq!(
+        codes,
+        ["infer.spread_in_literal", "infer.type_mismatch"],
+        "{:?}",
+        result.errors
+    );
+}
+
+#[test]
 fn parse_invalid_token_in_pattern() {
     let input = r#"
 fn test() {

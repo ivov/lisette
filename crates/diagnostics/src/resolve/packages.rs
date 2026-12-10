@@ -360,13 +360,28 @@ pub fn undeclared_go_import_via_local(
         ))
 }
 
-pub fn internal_go_package(go_pkg: &str, module: &str, span: Span) -> LisetteDiagnostic {
+pub fn internal_go_package(go_pkg: &str, root: &str, span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Internal Go package")
         .resolve_code("internal_go_package")
-        .label(&span, "not importable outside its module")
+        .label(&span, format!("internal to `{}`", root))
         .help(format!(
-            "Use the public API of `{}`. `{}` is an `internal` package of that module, and Go forbids importing internal packages across module boundaries",
-            module, go_pkg
+            "Go lets only code under `{}` import `{}`. Import a public package of `{}` instead",
+            root, go_pkg, root
+        ))
+}
+
+pub fn unloadable_go_package(
+    go_pkg: &str,
+    first_error: &str,
+    typedef_path: &str,
+    span: Span,
+) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Cannot load Go package")
+        .resolve_code("unloadable_go_package")
+        .label(&span, "Go could not type-check this package")
+        .help(format!(
+            "Go reports for `{}`: {}. Fix the cause, then delete `{}` so that Lisette loads the package again",
+            go_pkg, first_error, typedef_path
         ))
 }
 

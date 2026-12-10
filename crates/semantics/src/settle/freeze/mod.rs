@@ -1,7 +1,8 @@
 use crate::model::facts::interface_satisfactions::InterfaceSatisfiedMethods;
 use crate::model::facts::{
     BindingFact, DeadCodeFact, ExpressionOnlyFstringFact, FactParts, Facts, OverusedReferenceFact,
-    ParenthesizedConditionFact, Selections, UnprefixedFstringFact, UsageFacts, UsageIndex,
+    ParenthesizedConditionFact, RejectedQualifierFact, Selections, UnprefixedFstringFact,
+    UsageFacts, UsageIndex,
 };
 use crate::settle::unresolved::report_failed_package_obligations;
 use crate::settle::verify::verify_frozen_program;
@@ -420,6 +421,10 @@ impl FrozenFacts {
 
     pub fn rejected_binaries(&self) -> &FxHashSet<ExpressionId> {
         &self.parts.rejected_binaries
+    }
+
+    pub fn rejected_qualifiers(&self) -> &[RejectedQualifierFact] {
+        &self.parts.rejected_qualifiers
     }
 
     pub fn function_spans(&self) -> &[Span] {

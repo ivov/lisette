@@ -102,6 +102,38 @@ pub fn array_literal_length_mismatch(
         .help("An `Array<T, N>` literal must list exactly `N` elements")
 }
 
+pub fn spread_in_literal(span: Span, is_array: bool, spread: Option<&str>) -> LisetteDiagnostic {
+    let (title, label, help) = if is_array {
+        (
+            "Spread in array literal",
+            "array literals have no spread",
+            match spread {
+                Some(name) => format!(
+                    "An array literal lists each element. Index the slice for each one, e.g. `{name}[0]`"
+                ),
+                None => {
+                    "An array literal lists each element. Index the slice for each one".to_string()
+                }
+            },
+        )
+    } else {
+        (
+            "Spread in slice literal",
+            "slice literals have no spread",
+            match spread {
+                Some(name) => format!(
+                    "Join the elements with `append` and `...`, e.g. `[0].append({name}...)`"
+                ),
+                None => "Join the elements with `append` and `...`".to_string(),
+            },
+        )
+    };
+    LisetteDiagnostic::error(title)
+        .infer_code("spread_in_literal")
+        .label(&span, label)
+        .help(help)
+}
+
 pub fn array_new_cannot_infer_size(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Cannot infer the array element type and length")
         .infer_code("array_new_cannot_infer_size")

@@ -13,7 +13,7 @@ use std::io::ErrorKind;
 use stdlib::Target;
 
 use crate::go_package::{GoModule, GoPackage, Replacement, ReplacementTarget};
-use crate::package_kind::is_stdlib;
+use crate::package_kind::{forbidden_internal_root, is_stdlib};
 use crate::project_manifest::{
     GoDependency, Manifest, ReplacementSource, check_toolchain_version, find_module_for_package,
     parse_manifest,
@@ -49,7 +49,7 @@ pub enum TypedefLocatorResult {
     UnknownStdlib,
     UndeclaredImport,
     InternalPackage {
-        module: String,
+        root: String,
     },
     MissingTypedef {
         module: String,
@@ -95,7 +95,7 @@ pub enum DeclarationStatus {
         path: String,
     },
     InternalPackage {
-        module: String,
+        root: String,
     },
     UnknownStdlib,
     UndeclaredImport,
@@ -210,6 +210,7 @@ pub trait BindgenSetup: Send + Sync {
 pub struct TypedefLocator {
     go_dependencies: BTreeMap<String, GoDependency>,
     project_root: Option<PathBuf>,
+    project_module: Option<String>,
     target: Target,
     bindgen: Option<Arc<dyn Bindgen>>,
     local_stamp: Arc<OnceLock<Option<String>>>,
@@ -224,6 +225,7 @@ impl TypedefLocator {
         Self {
             go_dependencies,
             project_root,
+            project_module: None,
             target,
             bindgen: None,
             local_stamp: Arc::new(OnceLock::new()),
@@ -287,11 +289,14 @@ impl TypedefLocator {
 
         check_toolchain_version(&manifest)?;
 
-        let locator = Self::new(
-            manifest.go_dependencies().clone(),
-            Some(project_root.to_path_buf()),
-            target,
-        );
+        let locator = Self {
+            project_module: Some(manifest.project.name.clone()),
+            ..Self::new(
+                manifest.go_dependencies().clone(),
+                Some(project_root.to_path_buf()),
+                target,
+            )
+        };
 
         Ok((manifest, locator))
     }
@@ -359,13 +364,9 @@ impl TypedefLocator {
             };
         }
 
-        if let Some((module_path, _)) = find_module_for_package(&self.go_dependencies, package_path)
-            && package_path
-                .strip_prefix(module_path)
-                .is_some_and(|rest| rest.split('/').any(|segment| segment == "internal"))
-        {
+        if let Some(root) = forbidden_internal_root(package_path, self.project_module.as_deref()) {
             return DeclarationStatus::InternalPackage {
-                module: module_path.to_string(),
+                root: root.to_string(),
             };
         }
         match find_module_for_package(&self.go_dependencies, package_path) {
@@ -472,8 +473,8 @@ impl TypedefLocator {
             }
             DeclarationStatus::UnknownStdlib => Err(TypedefLocatorResult::UnknownStdlib),
             DeclarationStatus::UndeclaredImport => Err(TypedefLocatorResult::UndeclaredImport),
-            DeclarationStatus::InternalPackage { module } => {
-                Err(TypedefLocatorResult::InternalPackage { module })
+            DeclarationStatus::InternalPackage { root } => {
+                Err(TypedefLocatorResult::InternalPackage { root })
             }
             DeclarationStatus::DeclaredThirdParty { module, version } => {
                 Ok((module, version, None))

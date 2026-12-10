@@ -14,7 +14,7 @@ pub enum TestSelection {
 #[derive(Debug, PartialEq, Eq)]
 pub enum CheckAction {
     Inspect { deny_warnings: bool },
-    Fix,
+    Fix { deny_warnings: bool },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -582,30 +582,11 @@ fn parse_check(mut arguments: impl Iterator<Item = String>) -> Result<Command, P
         });
     }
 
-    if fix && deny_warnings {
-        return Err(ParseError::UnexpectedArgument {
-            message: "`--fix` and `--deny warnings` cannot be used together".to_string(),
-            reason: "`--fix` reports what it rewrote, not which warnings remain, so it cannot fail on leftover warnings"
-                .to_string(),
-            hint: "Run `lis check --fix` first, then `lis check --deny warnings`".to_string(),
-        });
-    }
-
-    if fix && format == OutputFormat::Unix {
-        return Err(ParseError::UnexpectedArgument {
-            message: "`--fix` and `--output unix` cannot be used together".to_string(),
-            reason:
-                "`--fix` reports what it rewrote, not which diagnostics remain, so it has no per-diagnostic lines to emit"
-                    .to_string(),
-            hint: "Run `lis check --fix` first, then `lis check --output unix`".to_string(),
-        });
-    }
-
     Ok(Command::Check {
         path,
         filter,
         action: if fix {
-            CheckAction::Fix
+            CheckAction::Fix { deny_warnings }
         } else {
             CheckAction::Inspect { deny_warnings }
         },
@@ -1162,11 +1143,18 @@ mod tests {
     }
 
     #[test]
-    fn check_rejects_deny_warnings_with_fix() {
-        assert!(matches!(
-            parse(&["lis", "check", "--fix", "--deny", "warnings"]),
-            Err(ParseError::UnexpectedArgument { .. })
-        ));
+    fn check_fix_composes_with_deny_warnings() {
+        let Ok(Command::Check { action, .. }) =
+            parse(&["lis", "check", "--fix", "--deny", "warnings"])
+        else {
+            panic!("expected Check command");
+        };
+        assert_eq!(
+            action,
+            CheckAction::Fix {
+                deny_warnings: true
+            }
+        );
     }
 
     #[test]
@@ -1175,7 +1163,12 @@ mod tests {
             panic!("expected Check command");
         };
 
-        assert_eq!(action, CheckAction::Fix);
+        assert_eq!(
+            action,
+            CheckAction::Fix {
+                deny_warnings: false
+            }
+        );
     }
 
     fn run_parts(parts: &[&str]) -> (Option<String>, Vec<String>, Vec<String>) {

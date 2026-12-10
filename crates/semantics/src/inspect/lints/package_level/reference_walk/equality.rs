@@ -48,6 +48,6 @@ fn local_equals_methods_called(recipe: &EqualityRecipe, package: &Package) -> Ve
         .owners()
         .into_iter()
         .filter(|owner| owner.as_str().starts_with(&format!("{}.", package.id)))
-        .map(|owner| PackageItemId::equality_method(unqualified_name(owner)))
+        .map(|owner| PackageItemId::method("equals", unqualified_name(owner)))
         .collect()
 }

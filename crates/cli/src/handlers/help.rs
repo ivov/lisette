@@ -254,7 +254,6 @@ Arguments:
 
 Flags:
     {-o:b}, {--output:b} <path>                   Output file path (default: <package>`.d.lis`)
-    {-f:b}, {--force:b}                           Regenerate even if output exists
     {-v:b}, {--verbose:b}                         Show verbose output
 
 Examples:

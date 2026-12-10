@@ -1,8 +1,9 @@
+use super::helpers::signed_integer_literal;
 use crate::inspect::walk::FileVisitState;
 use diagnostics::lint;
 use rustc_hash::FxHashSet;
 use std::slice;
-use syntax::ast::{BindingId, Expression, IdentifierResolution, Literal, Span, UnaryOperator};
+use syntax::ast::{BindingId, Expression, IdentifierResolution, Literal, Span};
 use syntax::types::Type;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,9 +75,9 @@ fn collect_waitgroup_calls(
                 waited.insert(binding);
             }
             Some(("Add", binding))
-                if args
-                    .first()
-                    .is_some_and(|delta| !is_nonpositive_literal(delta)) =>
+                if args.first().is_some_and(|delta| {
+                    signed_integer_literal(delta).is_none_or(|value| value > 0)
+                }) =>
             {
                 if placement == TaskPlacement::InsideTask {
                     adds_in_task.push((binding, *span));
@@ -254,22 +255,4 @@ pub(super) fn waitgroup_method(callee: &Expression) -> Option<(&str, BindingId)>
 
 fn is_waitgroup(ty: &Type) -> bool {
     ty.strip_refs().get_qualified_id() == Some("go:sync.WaitGroup")
-}
-
-fn is_nonpositive_literal(delta: &Expression) -> bool {
-    match delta {
-        Expression::Literal {
-            literal: Literal::Integer { value, .. },
-            ..
-        } => *value == 0,
-        Expression::Unary {
-            operator: UnaryOperator::Negative,
-            expression,
-            ..
-        } => matches!(
-            expression.as_ref(),
-            Expression::Literal { literal: Literal::Integer { value, .. }, .. } if *value != 0
-        ),
-        _ => false,
-    }
 }

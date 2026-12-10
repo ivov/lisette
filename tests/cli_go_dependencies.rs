@@ -1360,6 +1360,61 @@ fn scaffold_with_local_module(main: &str, module: &[(&str, &str)]) -> (tempfile:
 }
 
 #[test]
+fn check_reports_one_error_for_a_go_package_that_cannot_be_type_checked() {
+    if !go_and_bindgen_available() {
+        return;
+    }
+    let main = "import \"go:lisette.test/plat\"\n\nstruct Client {\n  value: plat.Value,\n}\n\nfn main() {\n  let c = Client { value: plat.Make() }\n  let _ = c.value.N\n}\n";
+    let module: &[(&str, &str)] = &[
+        ("plat/go.mod", "module lisette.test/plat\n\ngo 1.21\n"),
+        (
+            "plat/plat.go",
+            "package plat\n\ntype Value struct{ N int }\n\nvar broken int = \"text\"\n\nfunc Make() Value { return Value{} }\n",
+        ),
+    ];
+    let (_dir, project) = scaffold_with_local_module(main, module);
+
+    let checked = lis(&project, &["check"]);
+    let output = combined(&checked);
+    assert!(!checked.status.success(), "{output}");
+    assert!(output.contains("resolve.unloadable_go_package"), "{output}");
+    assert!(
+        output.contains("Go reports for `lisette.test/plat`: cannot use \"text\""),
+        "{output}"
+    );
+    assert!(output.contains("1 error"), "{output}");
+}
+
+#[test]
+fn check_reports_an_unloadable_package_that_a_typedef_imports() {
+    if !go_and_bindgen_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/plat/outer\"\n\nfn main() {\n  let v = outer.Make()\n  fmt.Println(v.N)\n}\n";
+    let module: &[(&str, &str)] = &[
+        ("plat/go.mod", "module lisette.test/plat\n\ngo 1.21\n"),
+        (
+            "plat/inner/inner.go",
+            "package inner\n\ntype Value struct{ N int }\n\nvar broken int = \"text\"\n",
+        ),
+        (
+            "plat/outer/outer.go",
+            "package outer\n\nimport \"lisette.test/plat/inner\"\n\nfunc Make() inner.Value { return inner.Value{} }\n",
+        ),
+    ];
+    let (_dir, project) = scaffold_with_local_module(main, module);
+
+    let checked = lis(&project, &["check"]);
+    let output = combined(&checked);
+    assert!(!checked.status.success(), "{output}");
+    assert!(
+        output.contains("Go reports for `lisette.test/plat/inner`"),
+        "{output}"
+    );
+    assert!(output.contains("1 error"), "{output}");
+}
+
+#[test]
 fn build_that_passes_without_a_tag_names_the_tag() {
     if !go_and_bindgen_available() {
         return;
@@ -2099,13 +2154,103 @@ fn sync_fails_on_an_internal_package_of_another_module() {
     assert!(!synced.status.success(), "{output}");
     assert!(
         output.contains(
-            "`lisette.test/hidden/internal/secret` is an `internal` package of `lisette.test/hidden`"
+            "`lisette.test/hidden/internal/secret` is an `internal` package, and Go lets only code under `lisette.test/hidden` import it"
         ),
         "{output}"
     );
     assert!(output.contains("help: Fix the import path\n"), "{output}");
     let manifest = fs::read_to_string(project.join("lisette.toml")).unwrap();
     assert!(!manifest.contains("lisette.test/hidden"), "{manifest}");
+}
+
+#[test]
+fn add_refuses_an_internal_package() {
+    let (_dir, project) = scaffold("", "fn main() {}\n");
+    let added = lis(&project, &["add", "lisette.test/hidden/internal/secret"]);
+    let output = combined(&added);
+    assert!(!added.status.success(), "{output}");
+    assert!(
+        output.contains(
+            "`lisette.test/hidden/internal/secret` is an `internal` package, and Go lets only code under `lisette.test/hidden` import it"
+        ),
+        "{output}"
+    );
+    let manifest = fs::read_to_string(project.join("lisette.toml")).unwrap();
+    assert!(!manifest.contains("lisette.test/hidden"), "{manifest}");
+}
+
+#[test]
+fn check_reports_an_undeclared_internal_package_as_internal() {
+    let main = "import _ \"go:lisette.test/hidden/internal/secret\"\n\nfn main() {}\n";
+    let (_dir, project) = scaffold("", main);
+    let checked = lis(&project, &["check"]);
+    let output = combined(&checked);
+    assert!(!checked.status.success(), "{output}");
+    assert!(output.contains("resolve.internal_go_package"), "{output}");
+    assert!(!output.contains("resolve.undeclared_go_import"), "{output}");
+}
+
+#[test]
+fn check_accepts_an_internal_package_under_the_project_module() {
+    if !go_and_bindgen_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/hidden/internal/secret\"\n\nfn main() {\n  fmt.Println(secret.Value { N: 1 }.N)\n}\n";
+    let (_dir, project) = scaffold(
+        "\n[dependencies.go]\n\"lisette.test/hidden\" = \"v1.0.0\"\n",
+        main,
+    );
+    let manifest = fs::read_to_string(project.join("lisette.toml"))
+        .unwrap()
+        .replace("name = \"app\"", "name = \"lisette.test/hidden/app\"");
+    fs::write(project.join("lisette.toml"), manifest).unwrap();
+
+    let checked = lis(&project, &["check"]);
+    let output = combined(&checked);
+    assert!(checked.status.success(), "{output}");
+}
+
+#[test]
+fn script_sync_lists_imports_that_no_declared_module_contains() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("script.lis");
+    let source = "// [dependencies.go]\n// \"lisette.test/root\" = \"v1.0.0\"\n\nimport _ \"go:lisette.test/root\"\nimport _ \"go:lisette.test/grows\"\n\nfn main() {}\n";
+    fs::write(&script, source).unwrap();
+
+    let synced = lis(dir.path(), &["sync", "--script", "script.lis"]);
+    let output = combined(&synced);
+    assert!(!synced.status.success(), "{output}");
+    assert!(!output.contains("already in sync"), "{output}");
+    assert!(
+        output.contains(
+            "`lisette.test/grows` is in no module of `[dependencies.go]`. Run `lis add --script script.lis lisette.test/grows` to add its module"
+        ),
+        "{output}"
+    );
+    assert!(
+        !output.contains("`lisette.test/root` is in no module"),
+        "{output}"
+    );
+    assert_eq!(fs::read_to_string(&script).unwrap(), source);
+}
+
+#[test]
+fn script_sync_reports_an_internal_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("script.lis");
+    let source = "// [dependencies.go]\n// \"lisette.test/hidden\" = \"v1.0.0\"\n\nimport _ \"go:lisette.test/hidden/internal/secret\"\n\nfn main() {}\n";
+    fs::write(&script, source).unwrap();
+
+    let synced = lis(dir.path(), &["sync", "--script", "script.lis"]);
+    let output = combined(&synced);
+    assert!(!synced.status.success(), "{output}");
+    assert!(!output.contains("already in sync"), "{output}");
+    assert!(
+        output.contains(
+            "`lisette.test/hidden/internal/secret` is an `internal` package, and Go lets only code under `lisette.test/hidden` import it"
+        ),
+        "{output}"
+    );
 }
 
 #[test]

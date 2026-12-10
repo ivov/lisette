@@ -24,7 +24,9 @@ pub use dependency_table::{
     DependencyTable, TableError, parse_dependency_table, validate_script_entry,
 };
 pub use go_package::{GoModule, GoPackage, Replacement, ReplacementTarget};
-pub use package_kind::{ModuleKind, is_stdlib, is_third_party, is_valid_package_path};
+pub use package_kind::{
+    ModuleKind, forbidden_internal_root, is_stdlib, is_third_party, is_valid_package_path,
+};
 pub use project_manifest::{
     GoDependency, Manifest, ManifestDocument, ReplacementSource, TrimmedVia, ViaChanges,
     check_toolchain_version, finalize_via, find_module_for_package, find_project_root,

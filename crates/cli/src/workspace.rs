@@ -419,7 +419,11 @@ impl<'a> GoWorkspace<'a> {
 
     /// Return every module that the public packages matching `patterns` reach
     /// on any target, plus their non-benign package errors.
-    pub fn find_reachable_modules(&self, patterns: &[String]) -> Result<ReachableModules, String> {
+    pub fn find_reachable_modules(
+        &self,
+        patterns: &[String],
+        importer: Option<&str>,
+    ) -> Result<ReachableModules, String> {
         let (packages, mut roots) = loop {
             let mut packages: HashMap<String, ListedPackage> = HashMap::new();
             let mut roots: Vec<String> = Vec::new();
@@ -449,13 +453,12 @@ impl<'a> GoWorkspace<'a> {
                         ),
                         None => (format!("No module provides `{}`", root), false),
                     },
-                    Some(module)
-                        if patterns.contains(root) && is_internal_to(root, &module.path) =>
-                    {
+                    Some(_) if patterns.contains(root) => {
+                        let internal_root = deps::forbidden_internal_root(root, importer)?;
                         (
                             format!(
-                                "`{}` is an `internal` package of `{}`, and Go forbids importing internal packages across module boundaries",
-                                root, module.path
+                                "`{}` is an `internal` package, and Go lets only code under `{}` import it",
+                                root, internal_root
                             ),
                             true,
                         )

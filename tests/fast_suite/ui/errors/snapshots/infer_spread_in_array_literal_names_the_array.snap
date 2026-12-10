@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Spread in array literal
+   ╭─[test.lis:3:7]
+ 2 │ fn test(xs: Slice<int>) -> Array<int, 2> {
+ 3 │   [0, ..xs]
+   ·       ──┬─
+   ·         ╰── array literals have no spread
+ 4 │ }
+   ╰────
+  help: An array literal lists each element. Index the slice for each one, e.g. `xs[0]` · code: [infer.spread_in_literal]

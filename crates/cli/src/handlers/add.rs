@@ -87,6 +87,24 @@ pub fn add(
     run_add_pipeline(plan)
 }
 
+pub(super) fn refuse_internal_package(
+    package: &str,
+    importer: Option<&str>,
+    heading: &str,
+) -> Result<(), i32> {
+    let Some(root) = deps::forbidden_internal_root(package, importer) else {
+        return Ok(());
+    };
+    cli_error!(
+        heading,
+        format!(
+            "`{package}` is an `internal` package, and Go lets only code under `{root}` import it"
+        ),
+        format!("Import a public package of `{root}` instead")
+    );
+    Err(1)
+}
+
 /// Expand a bare `owner/repo` to `github.com/owner/repo`; keep a non-GitHub path as-is.
 fn normalize_module_path(path: &str) -> Result<String, String> {
     if deps::is_third_party(path) {
@@ -655,8 +673,13 @@ fn write_target_go_mod_from(
 
 fn setup_project(parsed_dep: ParsedDependency) -> Result<AddPlan, i32> {
     let setup = MutationProject::open()?;
-    print_preview_notice("Third-party Go dependencies", true);
     let package = parsed_dep.requested_package.as_str();
+    refuse_internal_package(
+        package,
+        Some(&setup.manifest.project.name),
+        "Invalid dependency",
+    )?;
+    print_preview_notice("Third-party Go dependencies", true);
 
     let mut go_deps = setup.manifest.go_dependencies().clone();
     if matches!(

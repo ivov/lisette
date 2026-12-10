@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Spread in slice literal
+   ╭─[test.lis:3:7]
+ 2 │ fn test(xs: Slice<int>) -> Slice<int> {
+ 3 │   [0, ..xs]
+   ·       ──┬─
+   ·         ╰── slice literals have no spread
+ 4 │ }
+   ╰────
+  help: Join the elements with `append` and `...`, e.g. `[0].append(xs...)` · code: [infer.spread_in_literal]
