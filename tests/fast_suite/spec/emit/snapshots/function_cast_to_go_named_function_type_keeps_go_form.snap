@@ -1,0 +1,23 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:example.com/callback"
+  fn make() -> Result<int, error> { Ok(7) }
+  fn main() {
+    let c = make as callback.Callback
+    let _ = c
+  }
+---
+package main
+
+import "example.com/callback"
+
+func make_() (int, error) {
+	return 7, nil
+}
+
+func main() {
+	c := callback.Callback(make_)
+	_ = c
+}

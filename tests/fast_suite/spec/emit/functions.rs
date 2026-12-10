@@ -6090,3 +6090,19 @@ fn main() {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn function_cast_to_go_named_function_type_keeps_go_form() {
+    let input = r#"
+import "go:example.com/callback"
+fn make() -> Result<int, error> { Ok(7) }
+fn main() {
+  let c = make as callback.Callback
+  let _ = c
+}
+"#;
+    let typedef = r#"
+pub struct Callback(fn() -> Result<int, error>)
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/callback", typedef)]);
+}

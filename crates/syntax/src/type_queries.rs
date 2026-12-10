@@ -3,7 +3,10 @@ use rustc_hash::FxHashSet;
 use crate::ast::VariantFields;
 use crate::package_id::is_go_import;
 use crate::program::{Definition, DefinitionBody};
-use crate::types::{CompoundKind, RUNE_ALIAS, SimpleKind, Symbol, Type, TypeKind};
+use crate::types::{
+    CompoundKind, RUNE_ALIAS, SimpleKind, Symbol, Type, TypeKind, build_substitution_map,
+    substitute,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum IterSeqKind {
@@ -67,11 +70,38 @@ pub fn newtype_underlying<'d, F>(ty: &Type, lookup: F) -> Option<Type>
 where
     F: Fn(&str) -> Option<&'d Definition>,
 {
-    let TypeKind::Nominal { id, writable, .. } = ty.kind() else {
+    let TypeKind::Nominal { writable, .. } = ty.kind() else {
         return None;
     };
+    instantiated_newtype_field(ty, lookup, *writable)
+}
 
-    lookup(id.as_str())?.newtype_underlying(*writable)
+pub fn newtype_field_type<'d, F>(ty: &Type, lookup: F) -> Option<Type>
+where
+    F: Fn(&str) -> Option<&'d Definition>,
+{
+    instantiated_newtype_field(ty, lookup, true)
+}
+
+fn instantiated_newtype_field<'d, F>(ty: &Type, lookup: F, writable: bool) -> Option<Type>
+where
+    F: Fn(&str) -> Option<&'d Definition>,
+{
+    let TypeKind::Nominal { id, params, .. } = ty.kind() else {
+        return None;
+    };
+    let definition = lookup(id.as_str())?;
+    let field = definition.newtype_field()?;
+    let field = if writable {
+        field.clone()
+    } else {
+        field.demoted()
+    };
+    let generics = definition.body.generics().unwrap_or_default();
+    Some(substitute(
+        &field,
+        &build_substitution_map(generics, params),
+    ))
 }
 
 pub fn underlying_type<'d, F>(ty: &Type, lookup: F) -> Type
@@ -80,18 +110,15 @@ where
 {
     let mut current = ty.clone();
     let mut seen: FxHashSet<Symbol> = FxHashSet::default();
-    while let TypeKind::Nominal { id, writable, .. } = current.kind() {
-        let writable = *writable;
+    while let TypeKind::Nominal { id, .. } = current.kind() {
         if !seen.insert(id.clone()) {
             break;
         }
-        let Some(underlying) =
-            lookup(id.as_str()).and_then(|definition| definition.newtype_underlying(writable))
-        else {
+        let Some(underlying) = newtype_underlying(&current, &lookup) else {
             break;
         };
 
-        current = underlying.clone();
+        current = underlying;
     }
     current
 }

@@ -219,34 +219,16 @@ impl DefinitionBody {
 }
 
 impl Definition {
-    pub fn is_newtype(&self) -> bool {
-        matches!(
-            &self.body,
-            DefinitionBody::Struct {
-                fields: StructFields::Tuple(fields),
-                generics,
-                ..
-            } if fields.len() == 1 && generics.is_empty()
-        )
-    }
-
     pub fn newtype_field(&self) -> Option<&Type> {
         match &self.body {
             DefinitionBody::Struct {
                 fields: StructFields::Tuple(fields),
-                ..
-            } if self.is_newtype() => Some(&fields[0].ty),
-            _ => None,
-        }
-    }
-
-    pub fn named_type_field(&self, qualified_name: &str) -> Option<&Type> {
-        match &self.body {
-            DefinitionBody::Struct {
-                fields: StructFields::Tuple(fields),
                 generics,
                 ..
-            } if fields.len() == 1 && (generics.is_empty() || is_go_import(qualified_name)) => {
+            } if fields.len() == 1
+                && (generics.is_empty()
+                    || self.ty.body.nominal_id().is_some_and(|id| is_go_import(id))) =>
+            {
                 Some(&fields[0].ty)
             }
             _ => None,
@@ -254,14 +236,7 @@ impl Definition {
     }
 
     pub fn is_pointer_backed_newtype(&self) -> bool {
-        self.is_newtype()
-            && matches!(
-                &self.body,
-                DefinitionBody::Struct {
-                    fields: StructFields::Tuple(fields),
-                    ..
-                } if fields[0].ty.is_ref()
-            )
+        self.newtype_field().is_some_and(Type::is_ref)
     }
 
     pub fn alias_target(&self) -> Option<&Type> {
@@ -289,20 +264,6 @@ impl Definition {
             Some(substitute(&target.clone().make_writable(), &map))
         } else {
             Some(substitute(target, &map))
-        }
-    }
-
-    pub fn newtype_underlying(&self, writable: bool) -> Option<Type> {
-        match &self.body {
-            DefinitionBody::Struct {
-                fields: StructFields::Tuple(fields),
-                ..
-            } if self.is_newtype() => Some(if writable {
-                fields[0].ty.clone()
-            } else {
-                fields[0].ty.demoted()
-            }),
-            _ => None,
         }
     }
 

@@ -48,7 +48,7 @@ impl InferCtx<'_> {
 
         let struct_kind = struct_fields.kind();
         let struct_type = struct_type.clone();
-        let is_newtype = definition.named_type_field(&struct_name).is_some();
+        let is_newtype = definition.newtype_field().is_some();
 
         let field_name = if struct_kind == StructKind::Tuple {
             if let Ok(index) = args.member_name.parse::<usize>() {

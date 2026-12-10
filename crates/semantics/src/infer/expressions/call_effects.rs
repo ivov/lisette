@@ -3,6 +3,7 @@ use crate::infer::core::aliasing::{PlaceKey, render_place};
 use crate::task::EnvResolve;
 use diagnostics::infer;
 use syntax::ast::{CallTypeArguments, Expression, IdentifierResolution, StructFields};
+use syntax::constant::evaluation::ConstantSource;
 use syntax::program::{CallOperation, Definition, DefinitionBody};
 use syntax::resolution::{DotAccessResolution, NativeTypeKind};
 use syntax::resolution::{resolved_callee, resolved_instantiation};
@@ -143,10 +144,7 @@ impl InferCtx<'_> {
         let TypeKind::Nominal { id, .. } = return_ty.into_kind() else {
             return None;
         };
-        let is_newtype = self
-            .store
-            .get_definition(&id)
-            .is_some_and(|definition| definition.named_type_field(&id).is_some());
+        let is_newtype = self.store.is_newtype(&id);
         Some(CallOperation::TupleStructConstructor {
             owner: id,
             is_newtype,

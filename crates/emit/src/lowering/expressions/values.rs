@@ -386,6 +386,34 @@ impl Planner<'_> {
                 .conversion(go_type);
         }
 
+        let source_ty = expression.get_type();
+        let wraps = |newtype: &Type, field: &Type| {
+            self.facts
+                .newtype_field_type(newtype)
+                .is_some_and(|wrapped| self.facts.same_type(&wrapped.demoted(), &field.demoted()))
+        };
+        if wraps(&source_ty, ty) || wraps(ty, &source_ty) {
+            let target_layout = self.facts.value_layout(ty, SlotOrigin::Lisette);
+            let source_layout = inner
+                .layout()
+                .cloned()
+                .unwrap_or_else(|| self.facts.value_layout(&source_ty, SlotOrigin::Lisette));
+            let layout_change =
+                CoercionPlan::change(&self.queries(), &source_layout, &target_layout);
+            if layout_change.changes_layout() {
+                let changed = inner.map_expression(|setup, value| {
+                    let (layout_change_setup, changed) = layout_change.lower(self, value);
+                    setup.extend(layout_change_setup);
+                    changed
+                });
+                return if matches!(target_layout, ValueLayout::Named { .. }) {
+                    changed.conversion(go_type)
+                } else {
+                    changed
+                };
+            }
+        }
+
         if self
             .queries()
             .is_identity_conversion(expression, &inner, ty)

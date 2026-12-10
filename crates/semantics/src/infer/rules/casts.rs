@@ -309,7 +309,7 @@ fn same_struct_fields(store: &Store, left: &Type, right: &Type) -> bool {
         else {
             return None;
         };
-        if definition.is_newtype() {
+        if definition.newtype_field().is_some() {
             return None;
         }
         let substitutions: SubstitutionMap = generics

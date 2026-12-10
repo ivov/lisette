@@ -5,6 +5,7 @@ use diagnostics::infer;
 use diagnostics::infer::NeverLetExit;
 use syntax::EcoString;
 use syntax::ast::{Binding, BindingKind, Expression, IdentifierResolution, Literal, Pattern, Span};
+use syntax::constant::evaluation::ConstantSource;
 use syntax::types::{Symbol, Type, contains_unknown};
 
 use crate::infer::core::context::InferCtx;
@@ -67,11 +68,7 @@ impl InferCtx<'_> {
         else {
             return None;
         };
-        if !self
-            .store
-            .get_definition(name)
-            .is_some_and(|d| d.is_newtype())
-        {
+        if !self.store.is_newtype(name) {
             return None;
         }
         let [Expression::Literal { literal, .. }] = args.as_slice() else {
