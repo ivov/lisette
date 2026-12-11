@@ -17,17 +17,17 @@ description: |
 ---
 package main
 
-type UserId int
+type userId int
 
 func raw() int {
 	return 1
 }
 
-func take(u UserId) {
+func take(u userId) {
 	_ = u
 }
 
 func test() {
-	id := UserId(raw())
+	id := userId(raw())
 	take(id)
 }

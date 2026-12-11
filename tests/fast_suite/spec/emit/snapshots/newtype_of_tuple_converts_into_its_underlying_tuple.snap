@@ -24,15 +24,15 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type P lisette.Tuple2[int, int]
+type p lisette.Tuple2[int, int]
 
-func un(p P) (int, int) {
+func un(p p) (int, int) {
 	tup := lisette.Tuple2[int, int](p)
 	return tup.First, tup.Second
 }
 
 func main() {
-	p := P(lisette.MakeTuple2[int, int](1, 2))
+	p := p(lisette.MakeTuple2[int, int](1, 2))
 	ts := []lisette.Tuple2[int, int]{}
 	ts = append(ts, lisette.Tuple2[int, int](p))
 	t := lisette.Tuple2[int, int](p)

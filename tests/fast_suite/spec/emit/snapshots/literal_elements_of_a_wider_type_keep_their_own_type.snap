@@ -21,19 +21,19 @@ description: |
 ---
 package main
 
-type Shape interface {
+type shape interface {
 	area() int
 }
 
-type Circle struct {
+type circle struct {
 	r int
 }
 
-func (c Circle) area() int {
+func (c circle) area() int {
 	return c.r
 }
 
 func test() int {
-	shapes := []Shape{Circle{r: 1}, Circle{r: 2}}
+	shapes := []shape{circle{r: 1}, circle{r: 2}}
 	return shapes[0].area() + shapes[1].area()
 }

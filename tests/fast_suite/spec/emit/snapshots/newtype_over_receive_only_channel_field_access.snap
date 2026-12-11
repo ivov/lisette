@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Ticks <-chan int
+type ticks <-chan int
 
-func test(t Ticks) <-chan int {
+func test(t ticks) <-chan int {
 	return (<-chan int)(t)
 }

@@ -29,19 +29,19 @@ package main
 
 import "fmt"
 
-type Box struct {
+type box struct {
 	n int
 }
 
-func (b Box) put(_ string) {}
+func (b box) put(_ string) {}
 
 func mark(s string) {
 	fmt.Println(s)
 }
 
-func makeBox(_ struct{}) Box {
+func makeBox(_ struct{}) box {
 	fmt.Println("receiver")
-	return Box{n: 1}
+	return box{n: 1}
 }
 
 func value(_ struct{}) string {

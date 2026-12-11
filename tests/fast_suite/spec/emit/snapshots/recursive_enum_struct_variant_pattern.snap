@@ -16,30 +16,30 @@ description: |
 ---
 package main
 
-func MakeTreeLeaf[T any](arg0 T) Tree[T] {
-	return Tree[T]{Tag: TreeLeaf, Leaf: arg0}
+func makeTreeLeaf[T any](arg0 T) tree[T] {
+	return tree[T]{Tag: treeLeaf, Leaf: arg0}
 }
 
-func MakeTreeNode[T any](arg0, arg1 Tree[T]) Tree[T] {
-	return Tree[T]{Tag: TreeNode, Left: &arg0, Right: &arg1}
+func makeTreeNode[T any](arg0, arg1 tree[T]) tree[T] {
+	return tree[T]{Tag: treeNode, Left: &arg0, Right: &arg1}
 }
 
-type TreeTag uint8
+type treeTag uint8
 
 const (
-	TreeLeaf TreeTag = iota
-	TreeNode
+	treeLeaf treeTag = iota
+	treeNode
 )
 
-type Tree[T any] struct {
-	Tag   TreeTag
+type tree[T any] struct {
+	Tag   treeTag
 	Leaf  T
-	Left  *Tree[T]
-	Right *Tree[T]
+	Left  *tree[T]
+	Right *tree[T]
 }
 
-func countLeaves[T any](tree Tree[T]) int {
-	if tree.Tag == TreeLeaf {
+func countLeaves[T any](tree tree[T]) int {
+	if tree.Tag == treeLeaf {
 		return 1
 	}
 	right := *tree.Right

@@ -13,13 +13,13 @@ description: |
 ---
 package main
 
-type W[T any] struct {
+type w[T any] struct {
 	F0 T
 }
 
 func test() {
 	i := 0
-	for (W[int]{F0: 1}).F0 == 1 && i < 1 {
+	for (w[int]{F0: 1}).F0 == 1 && i < 1 {
 		i++
 	}
 }

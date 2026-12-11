@@ -17,13 +17,13 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Maybe[T any] = lisette.Option[func() T]
+type maybe[T any] = lisette.Option[func() T]
 
 func source() (int, bool) {
 	return 43, true
 }
 
-func inspect(input Maybe[lisette.Option[int]]) {
+func inspect(input maybe[lisette.Option[int]]) {
 	restored := input.OrElse(func() lisette.Option[func() lisette.Option[int]] {
 		return lisette.MakeOptionSome[func() lisette.Option[int]](func() lisette.Option[int] {
 			return lisette.OptionFromCommaOk[int](source())

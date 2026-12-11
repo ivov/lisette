@@ -14,28 +14,28 @@ description: |
 ---
 package main
 
-func MakeMyResultOk[T any](arg0 T) MyResult[T] {
-	return MyResult[T]{Tag: MyResultOk, Ok: arg0}
+func makeMyResultOk[T any](arg0 T) myResult[T] {
+	return myResult[T]{Tag: myResultOk, Ok: arg0}
 }
 
-func MakeMyResultFail[T any](arg0 string) MyResult[T] {
-	return MyResult[T]{Tag: MyResultFail, Fail: arg0}
+func makeMyResultFail[T any](arg0 string) myResult[T] {
+	return myResult[T]{Tag: myResultFail, Fail: arg0}
 }
 
-type MyResultTag uint8
+type myResultTag uint8
 
 const (
-	MyResultOk MyResultTag = iota
-	MyResultFail
+	myResultOk myResultTag = iota
+	myResultFail
 )
 
-type MyResult[T any] struct {
-	Tag  MyResultTag
+type myResult[T any] struct {
+	Tag  myResultTag
 	Ok   T
 	Fail string
 }
 
 func main() {
-	MakeMyResultOk(42)
-	MakeMyResultFail[int]("oops")
+	makeMyResultOk(42)
+	makeMyResultFail[int]("oops")
 }

@@ -15,23 +15,23 @@ description: |
 ---
 package main
 
-type TreeTag uint8
+type treeTag uint8
 
 const (
-	TreeLeaf TreeTag = iota
-	TreeNode
+	treeLeaf treeTag = iota
+	treeNode
 )
 
-type Tree struct {
-	Tag   TreeTag
+type tree struct {
+	Tag   treeTag
 	Leaf  int
 	Value int
-	Left  *Tree
-	Right *Tree
+	Left  *tree
+	Right *tree
 }
 
-func test() Tree {
-	l := Tree{Tag: TreeLeaf, Leaf: 1}
-	r := Tree{Tag: TreeLeaf, Leaf: 2}
-	return Tree{Tag: TreeNode, Value: 0, Left: &l, Right: &r}
+func test() tree {
+	l := tree{Tag: treeLeaf, Leaf: 1}
+	r := tree{Tag: treeLeaf, Leaf: 2}
+	return tree{Tag: treeNode, Value: 0, Left: &l, Right: &r}
 }

@@ -24,18 +24,18 @@ package main
 
 import "fmt"
 
-type Counter struct {
+type counter struct {
 	n int
 }
 
-type CounterRef = *Counter
+type counterRef = *counter
 
-func pick(c CounterRef) CounterRef {
+func pick(c counterRef) counterRef {
 	return c
 }
 
 func main() {
-	c := Counter{n: 1}
+	c := counter{n: 1}
 	pick(&c).n = 5
 	fmt.Println(c.n)
 }

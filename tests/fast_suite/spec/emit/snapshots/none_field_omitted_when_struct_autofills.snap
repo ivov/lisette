@@ -16,15 +16,15 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Person struct {
+type person struct {
 	name  string
 	email lisette.Option[string]
 }
 
-func explicit() Person {
-	return Person{}
+func explicit() person {
+	return person{}
 }
 
-func unspecified() Person {
-	return Person{name: "x"}
+func unspecified() person {
+	return person{name: "x"}
 }

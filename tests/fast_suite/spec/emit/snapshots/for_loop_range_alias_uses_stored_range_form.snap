@@ -16,9 +16,9 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Span = lisette.Range[int]
+type span = lisette.Range[int]
 
-func sum(r Span) int {
+func sum(r span) int {
 	total := 0
 	for i := r.Start; i < r.End; i++ {
 		total += i

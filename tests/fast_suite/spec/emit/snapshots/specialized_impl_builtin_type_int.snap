@@ -19,15 +19,15 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	item T
 }
 
-func boxUnwrap(self Box[int]) int {
+func boxUnwrap(self box[int]) int {
 	return self.item
 }
 
 func test() int {
-	b := Box[int]{item: 42}
+	b := box[int]{item: 42}
 	return boxUnwrap(b)
 }

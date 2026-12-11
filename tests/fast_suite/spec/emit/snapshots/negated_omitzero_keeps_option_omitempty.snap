@@ -12,6 +12,6 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type User struct {
+type user struct {
 	Email lisette.Option[string] `json:"email,omitempty"`
 }

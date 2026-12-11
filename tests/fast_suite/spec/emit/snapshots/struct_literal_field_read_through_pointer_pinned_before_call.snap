@@ -13,7 +13,7 @@ description: |
 ---
 package main
 
-type Suite struct {
+type suite struct {
 	name string
 }
 
@@ -22,12 +22,12 @@ type Pair struct {
 	b string
 }
 
-func rename(s *Suite) string {
+func rename(s *suite) string {
 	s.name = "z"
 	return "b"
 }
 
-func pair(s, other *Suite) Pair {
+func pair(s, other *suite) Pair {
 	field := s.name
 	return Pair{a: field, b: rename(other)}
 }

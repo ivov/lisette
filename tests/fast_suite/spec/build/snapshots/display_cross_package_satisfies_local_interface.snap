@@ -10,11 +10,11 @@ import (
 	"github.com/user/myproject/util"
 )
 
-type Display interface {
+type display interface {
 	ToString() string
 }
 
-func render(value Display) string {
+func render(value display) string {
 	return value.ToString()
 }
 

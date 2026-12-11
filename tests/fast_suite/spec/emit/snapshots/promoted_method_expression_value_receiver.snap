@@ -30,11 +30,11 @@ type Mid struct {
 	Base
 }
 
-type Top struct {
+type top struct {
 	Mid
 }
 
 func main() {
-	f := Top.Describe
-	f(Top{Mid: Mid{Base: Base{Id: 1}}})
+	f := top.Describe
+	f(top{Mid: Mid{Base: Base{Id: 1}}})
 }

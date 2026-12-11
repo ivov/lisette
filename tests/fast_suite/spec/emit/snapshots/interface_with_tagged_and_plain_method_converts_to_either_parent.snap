@@ -36,44 +36,44 @@ package main
 
 import "fmt"
 
-type Tagged[T any] interface {
+type tagged[T any] interface {
 	get_() T
 }
 
-type Plain interface {
+type plain interface {
 	get() int
 }
 
-type TaggedFirst interface {
-	Tagged[int]
-	Plain
+type taggedFirst interface {
+	tagged[int]
+	plain
 }
 
-type PlainFirst interface {
-	Plain
-	Tagged[int]
+type plainFirst interface {
+	plain
+	tagged[int]
 }
 
-func toPlain(b TaggedFirst) Plain {
+func toPlain(b taggedFirst) plain {
 	return b
 }
 
-func toTagged(b PlainFirst) Tagged[int] {
+func toTagged(b plainFirst) tagged[int] {
 	return b
 }
 
-type S struct{}
+type s struct{}
 
-func (s S) get() int {
+func (s s) get() int {
 	return 7
 }
 
-func (s S) get_() int {
+func (s s) get_() int {
 	return s.get()
 }
 
 func main() {
-	var first TaggedFirst = S{}
-	var second PlainFirst = S{}
+	var first taggedFirst = s{}
+	var second plainFirst = s{}
 	fmt.Println(toPlain(first).get(), toTagged(second).get_(), first.get_(), second.get())
 }

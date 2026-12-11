@@ -18,15 +18,15 @@ description: |
 ---
 package main
 
-type Box struct{}
+type box struct{}
 
-func boxFirst[T any](_ Box, _ ...T) (T, bool) {
+func boxFirst[T any](_ box, _ ...T) (T, bool) {
 	var zero T
 	return zero, false
 }
 
 func test() {
-	b := Box{}
+	b := box{}
 	r, ok := boxFirst[int](b)
 	if !ok {
 		r = 7

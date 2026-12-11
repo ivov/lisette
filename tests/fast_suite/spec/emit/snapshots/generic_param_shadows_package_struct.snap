@@ -27,16 +27,16 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type T struct {
+type t struct {
 	v int
 }
 
-func makeT() T {
-	return T{v: 7}
+func makeT() t {
+	return t{v: 7}
 }
 
-func f[T2 any](_ T2) int {
-	opt := lisette.MakeOptionNone[T]()
+func f[T any](_ T) int {
+	opt := lisette.MakeOptionNone[t]()
 	opt = lisette.MakeOptionSome(makeT())
 	if opt.Tag == lisette.OptionSome {
 		return opt.SomeVal.v

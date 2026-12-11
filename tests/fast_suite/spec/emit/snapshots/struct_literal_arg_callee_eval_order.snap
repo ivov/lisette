@@ -16,26 +16,26 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	v int
 }
 
-func f0(b Box) int {
+func f0(b box) int {
 	return b.v
 }
 
-func f1(b Box) int {
+func f1(b box) int {
 	return b.v
 }
 
 func run() int {
-	fs := []func(Box) int{f0, f1}
+	fs := []func(box) int{f0, f1}
 	i := 0
 	bump := func() int {
 		i = 1
 		return 7
 	}
 	callee := fs[i]
-	y := callee(Box{v: bump()})
+	y := callee(box{v: bump()})
 	return y
 }

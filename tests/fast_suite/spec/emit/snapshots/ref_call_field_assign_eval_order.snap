@@ -22,13 +22,13 @@ package main
 
 import "fmt"
 
-type S struct {
+type s struct {
 	x int
 }
 
-func get() *S {
+func get() *s {
 	fmt.Println("get")
-	s := S{x: 1}
+	s := s{x: 1}
 	return &s
 }
 

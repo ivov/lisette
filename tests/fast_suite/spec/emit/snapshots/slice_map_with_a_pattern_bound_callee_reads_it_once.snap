@@ -20,12 +20,12 @@ description: |
 ---
 package main
 
-type Ops struct {
+type ops struct {
 	f func(int) int
 }
 
 func test() {
-	ops := Ops{f: func(x int) int {
+	ops := ops{f: func(x int) int {
 		return x
 	}}
 	ops.f = func(x int) int {

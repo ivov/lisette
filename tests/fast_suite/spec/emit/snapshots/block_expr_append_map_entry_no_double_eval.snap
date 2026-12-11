@@ -19,7 +19,7 @@ package main
 
 import "slices"
 
-type Outer struct {
+type outer struct {
 	items []int
 }
 
@@ -28,10 +28,10 @@ func key() string {
 }
 
 func main() {
-	m := make(map[string]Outer)
-	m["a"] = Outer{items: []int{1}}
+	m := make(map[string]outer)
+	m["a"] = outer{items: []int{1}}
 	k := key()
-	entry := Outer{items: slices.Clone(m[k].items)}
+	entry := outer{items: slices.Clone(m[k].items)}
 	entry.items = append(entry.items, 2)
 	m[k] = entry
 }

@@ -12,10 +12,10 @@ package main
 
 import "slices"
 
-type Nums = []int
+type nums = []int
 
-type NumsRef = *Nums
+type numsRef = *nums
 
-func test(r NumsRef) bool {
+func test(r numsRef) bool {
 	return slices.Contains(*r, 2)
 }

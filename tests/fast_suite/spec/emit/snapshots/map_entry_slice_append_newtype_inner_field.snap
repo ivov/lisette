@@ -19,16 +19,16 @@ package main
 
 import "slices"
 
-type Inner struct {
+type inner struct {
 	items []int
 }
 
-type Wrap Inner
+type wrap inner
 
 func main() {
-	m := make(map[string]Wrap)
-	m["a"] = Wrap(Inner{items: []int{}})
-	inner := Inner{items: slices.Clone(Inner(m["a"]).items)}
+	m := make(map[string]wrap)
+	m["a"] = wrap(inner{items: []int{}})
+	inner := inner{items: slices.Clone(inner(m["a"]).items)}
 	inner.items = append(inner.items, 1)
-	m["a"] = Wrap(inner)
+	m["a"] = wrap(inner)
 }

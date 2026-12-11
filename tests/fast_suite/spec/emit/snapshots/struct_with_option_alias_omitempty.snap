@@ -14,9 +14,9 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Maybe[T any] = lisette.Option[T]
+type maybe[T any] = lisette.Option[T]
 
-type User struct {
-	Name  Maybe[string]          `json:"name,omitzero"`
+type user struct {
+	Name  maybe[string]          `json:"name,omitzero"`
 	Email lisette.Option[string] `json:"email,omitzero"`
 }

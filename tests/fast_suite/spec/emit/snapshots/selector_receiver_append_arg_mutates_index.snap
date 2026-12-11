@@ -16,7 +16,7 @@ package main
 
 import "slices"
 
-type Holder struct {
+type holder struct {
 	slc []int
 }
 
@@ -26,7 +26,7 @@ func bump(i *int) int {
 }
 
 func run() int {
-	hs := []Holder{{slc: []int{10}}, {slc: []int{20}}}
+	hs := []holder{{slc: []int{10}}, {slc: []int{20}}}
 	i := 0
 	recv := hs[i].slc
 	ys := append(slices.Clip(recv), bump(&i))

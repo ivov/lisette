@@ -12,11 +12,11 @@ description: |
 ---
 package main
 
-type Pair struct {
+type pair struct {
 	F0 int
 	F1 int
 }
 
-func test(p Pair) int {
+func test(p pair) int {
 	return p.F0 + p.F1
 }

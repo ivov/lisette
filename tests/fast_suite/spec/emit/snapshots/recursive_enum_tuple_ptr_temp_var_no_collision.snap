@@ -20,26 +20,26 @@ package main
 
 import "fmt"
 
-func MakeNodeBranch(arg0, arg1 Node) Node {
-	return Node{Tag: NodeBranch, Branch0: &arg0, Branch1: &arg1}
+func makeNodeBranch(arg0, arg1 node) node {
+	return node{Tag: nodeBranch, Branch0: &arg0, Branch1: &arg1}
 }
 
-type NodeTag uint8
+type nodeTag uint8
 
 const (
-	NodeLeaf NodeTag = iota
-	NodeBranch
+	nodeLeaf nodeTag = iota
+	nodeBranch
 )
 
-type Node struct {
-	Tag     NodeTag
+type node struct {
+	Tag     nodeTag
 	Leaf    int
-	Branch0 *Node
-	Branch1 *Node
+	Branch0 *node
+	Branch1 *node
 }
 
 func main() {
-	n := MakeNodeBranch(Node{Tag: NodeLeaf, Leaf: 1}, Node{Tag: NodeLeaf, Leaf: 2})
+	n := makeNodeBranch(node{Tag: nodeLeaf, Leaf: 1}, node{Tag: nodeLeaf, Leaf: 2})
 	ptr1 := 3
 	fmt.Println(n)
 	fmt.Println(ptr1)

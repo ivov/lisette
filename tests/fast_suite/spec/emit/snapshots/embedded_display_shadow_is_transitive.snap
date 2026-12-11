@@ -40,11 +40,11 @@ func (s Server) String() string {
 	return fmt.Sprintf("{%v %v}", s.Logger, s.Port)
 }
 
-type Cluster struct {
+type cluster struct {
 	Server
 	Name string
 }
 
-func (c Cluster) String() string {
+func (c cluster) String() string {
 	return fmt.Sprintf("{%v %v}", c.Server, c.Name)
 }

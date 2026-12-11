@@ -16,17 +16,17 @@ description: |
 ---
 package main
 
-type Pair[A any, B any] struct {
+type pair[A any, B any] struct {
 	a A
 	b B
 }
 
-func pairMake[T any, U any](_ Pair[T, T]) U {
+func pairMake[T any, U any](_ pair[T, T]) U {
 	panic("boom")
 }
 
 func test() {
-	p := Pair[int, int]{a: 1, b: 2}
+	p := pair[int, int]{a: 1, b: 2}
 	x := pairMake[int, string](p)
 	_ = x
 }

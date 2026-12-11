@@ -176,6 +176,278 @@ fn read(o: Outer) -> int {
 }
 
 #[test]
+fn private_type_name_shared_with_function_and_local() {
+    let input = r#"
+import "go:fmt"
+
+struct User { name: string }
+
+fn user() -> int { 3 }
+
+struct Point { x: int }
+
+fn build(name: string) -> fn() -> User {
+  let user = User { name }
+  || User { name: user.name + "!" }
+}
+
+fn shift(x: int) -> fn() -> Point {
+  let point = Point { x }
+  || Point { x: point.x + 1 }
+}
+
+fn main() {
+  let user = user()
+  let make = build("ann")
+  let users = [make(), User { name: "bob" }]
+  let point = shift(1)()
+  fmt.Println(user, users[0].name, users.length(), point.x)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn private_type_named_like_go_predeclared_name_keeps_exported_name() {
+    let input = r#"
+import "go:fmt"
+
+struct Error { msg: string }
+
+struct Copy { n: int }
+
+struct Fmt { n: int }
+
+struct Plain { n: int }
+
+fn main() {
+  let mut xs = [0, 0]
+  let _ = xs.copy_from([1, 2])
+  let e = Error { msg: "boom" }
+  let c = Copy { n: 2 }
+  let f = Fmt { n: 3 }
+  let p = Plain { n: 4 }
+  let error = 5
+  fmt.Println(e.msg, c.n, f.n, p.n, error, xs[0])
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn embedded_private_type_keeps_exported_name_when_a_member_shares_its_name() {
+    let input = r#"
+import "go:fmt"
+
+struct Base { n: int }
+
+impl Base {
+  fn inner(self) -> int { self.n }
+}
+
+struct Inner { m: int }
+
+struct Outer { embed Base, embed Inner }
+
+struct Top { embed Outer }
+
+interface HasInner {
+  fn inner() -> int
+}
+
+fn read(h: HasInner) -> int { h.inner() }
+
+fn main() {
+  let o = Outer { Base: Base { n: 1 }, Inner: Inner { m: 2 } }
+  let t = Top { Outer: o }
+  fmt.Println(o.inner(), o.Inner.m, read(o), t.inner(), read(t))
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn generic_parameter_named_like_private_type_gets_a_new_name() {
+    let input = r#"
+struct Box {}
+
+fn is_box<box>(_marker: box) -> bool {
+  let value: Unknown = 7
+  assert_type<Box>(value).is_some()
+}
+
+fn main() {
+  if is_box(1) {
+    panic("an int asserts as Box")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn make_function_parameter_named_like_private_type() {
+    let input = r#"
+enum Arg0 { Item(int) }
+
+fn main() {
+  let make = Arg0.Item
+  let _ = make(7)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn make_function_parameter_named_like_generic_parameter() {
+    let input = r#"
+enum Arg0<arg0_2> { Item(arg0_2) }
+
+fn main() {
+  let make = Arg0.Item
+  let _ = make(7)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn adapter_local_named_like_private_type() {
+    let input = r#"
+struct Raw {}
+
+interface Cache {
+  #[go(comma_ok)]
+  fn get() -> Option<Ref<Raw>>
+}
+
+struct Item {}
+
+impl Item {
+  fn get(self) -> Option<Ref<Raw>> { None }
+}
+
+struct A {}
+
+interface Store {
+  #[go(comma_ok)]
+  fn get() -> Option<Ref<A>>
+}
+
+struct Shelf {}
+
+impl Shelf {
+  fn get(self) -> Option<Ref<A>> { None }
+}
+
+fn main() {
+  let c: Cache = Item {}
+  let _ = c.get()
+  let s: Store = Shelf {}
+  let _ = s.get()
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn adapter_local_respelling_avoids_generic_parameters() {
+    let input = r#"
+struct A {}
+
+struct Raw {}
+
+interface Cache {
+  #[go(comma_ok)]
+  fn get() -> Option<Ref<A>>
+}
+
+interface Store {
+  #[go(comma_ok)]
+  fn get() -> Option<Ref<Raw>>
+}
+
+struct Item<T> { value: T }
+
+impl<T> Item<T> {
+  fn get(self) -> Option<Ref<A>> { None }
+}
+
+struct Shelf<T> { value: T }
+
+impl<T> Shelf<T> {
+  fn get(self) -> Option<Ref<Raw>> { None }
+}
+
+fn cache<a2>(x: a2) {
+  let c: Cache = Item { value: x }
+  let _ = c.get()
+}
+
+fn store<raw2>(x: raw2) {
+  let s: Store = Shelf { value: x }
+  let _ = s.get()
+}
+
+fn main() {
+  cache(7)
+  store(7)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn json_error_local_named_like_tag_constant() {
+    let input = r#"
+#[json]
+enum E { rr, Payload(int) }
+
+fn main() {
+  let _ = E.Payload(7)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn json_through_embedded_private_types() {
+    let input = r#"
+import "go:encoding/json"
+
+struct Hidden { pub x: int }
+
+struct Outer { embed Ref<Hidden> }
+
+interface Value { fn get() -> int }
+
+struct Inner { pub n: int }
+
+impl Inner {
+  fn get(self) -> int { self.n }
+}
+
+#[json]
+struct Holder { embed Value }
+
+fn check(ok: bool, what: string) {
+  if !ok {
+    panic(what)
+  }
+}
+
+fn main() {
+  let mut items: Slice<Outer> = []
+  check(json.Unmarshal("[{\"X\":7}]" as Slice<byte>, &items).is_ok(), "decoding through an embedded Ref to a private type fails")
+  check(items[0].x == 7, "decoding through an embedded Ref to a private type drops the field")
+  let text = json.Marshal(Holder { Value: Inner { n: 7 } }).unwrap_or([])
+  check(text as string == "{\"Value\":{\"N\":7}}", "encoding drops an embedded private interface")
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn iterate_enum_variants() {
     let input = r#"
 #[iterate]
@@ -1497,7 +1769,7 @@ fn unit_enum_with_257_variants_is_a_uint16() {
     let input = format!("enum Many {{ {} }}\n", variants.join(", "));
     let go_code = emit(&input).go_code();
     assert!(
-        go_code.contains("type Many uint16") && go_code.contains("ManyV0 Many = iota"),
+        go_code.contains("type many uint16") && go_code.contains("manyV0 many = iota"),
         "an enum with more than 256 unit variants is a `uint16`, got:\n{go_code}"
     );
 }

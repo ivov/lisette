@@ -13,12 +13,12 @@ description: |
 ---
 package main
 
-type MP struct {
+type mp struct {
 	F0 int
 	F1 string
 }
 
-func test(p MP) int {
+func test(p mp) int {
 	if p.F0 == 0 {
 		return 1
 	}

@@ -9,9 +9,9 @@ import (
 	"reflect"
 )
 
-type K = reflect.Kind
+type k = reflect.Kind
 
-func nameOf(k K) string {
+func nameOf(k k) string {
 	switch k {
 	case reflect.String:
 		return "string"

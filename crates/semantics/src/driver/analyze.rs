@@ -190,6 +190,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
         .filter(|id| is_go_import(id))
         .cloned()
         .collect();
+    let exposed_private_types = inspect::exposed_private_types(&store);
 
     let (files, definitions) = take_files_and_definitions(&mut store);
 
@@ -211,6 +212,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
             files_with_unspellable_types,
             pattern_positions,
             go_method_policy,
+            exposed_private_types,
         },
         emit_stamps,
         unreachable_packages,

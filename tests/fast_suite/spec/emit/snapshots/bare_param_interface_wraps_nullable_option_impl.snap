@@ -33,26 +33,26 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Thing struct {
+type thing struct {
 	v int
 }
 
-type Box[T any] interface {
+type box[T any] interface {
 	get_() T
 }
 
-type Bar struct{}
+type bar struct{}
 
-func (b Bar) get() *Thing {
+func (b bar) get() *thing {
 	return nil
 }
 
-func (b Bar) get_() lisette.Option[*Thing] {
+func (b bar) get_() lisette.Option[*thing] {
 	raw := b.get()
-	return lisette.OptionFromNilable[*Thing](raw, raw == nil)
+	return lisette.OptionFromNilable[*thing](raw, raw == nil)
 }
 
-func useBox(box Box[lisette.Option[*Thing]]) {
+func useBox(box box[lisette.Option[*thing]]) {
 	subject := box.get_()
 	if subject.Tag == lisette.OptionSome {
 		_ = subject.SomeVal
@@ -60,5 +60,5 @@ func useBox(box Box[lisette.Option[*Thing]]) {
 }
 
 func main() {
-	useBox(Bar{})
+	useBox(bar{})
 }

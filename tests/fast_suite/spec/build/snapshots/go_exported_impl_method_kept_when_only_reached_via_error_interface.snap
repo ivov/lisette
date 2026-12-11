@@ -7,14 +7,14 @@ package main
 import "fmt"
 
 func main() {
-	e := MyErr{msg: "boom"}
+	e := myErr{msg: "boom"}
 	fmt.Println(e)
 }
 
-type MyErr struct {
+type myErr struct {
 	msg string
 }
 
-func (m MyErr) Error() string {
+func (m myErr) Error() string {
 	return "ERR: " + m.msg
 }

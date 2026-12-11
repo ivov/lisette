@@ -17,15 +17,15 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	v int
 }
 
-func newBox(v int) Box {
-	return Box{v: v}
+func newBox(v int) box {
+	return box{v: v}
 }
 
-type Alias = Box
+type alias = box
 
 func main() {
 	b := newBox(1)

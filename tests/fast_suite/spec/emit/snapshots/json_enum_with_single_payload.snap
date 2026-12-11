@@ -17,39 +17,39 @@ import (
 	"fmt"
 )
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeCircle ShapeTag = iota
-	ShapeSquare
-	ShapeUnknown
+	shapeCircle shapeTag = iota
+	shapeSquare
+	shapeUnknown
 )
 
-type Shape struct {
-	Tag    ShapeTag
+type shape struct {
+	Tag    shapeTag
 	Circle float64
 	Square float64
 }
 
-func (s Shape) MarshalJSON() ([]byte, error) {
+func (s shape) MarshalJSON() ([]byte, error) {
 	switch s.Tag {
-	case ShapeCircle:
+	case shapeCircle:
 		return json.Marshal(map[string]any{"Circle": s.Circle})
-	case ShapeSquare:
+	case shapeSquare:
 		return json.Marshal(map[string]any{"Square": s.Square})
-	case ShapeUnknown:
+	case shapeUnknown:
 		return json.Marshal("Unknown")
 	default:
 		return nil, fmt.Errorf("unknown Shape tag: %d", s.Tag)
 	}
 }
 
-func (s *Shape) UnmarshalJSON(data []byte) error {
+func (s *shape) UnmarshalJSON(data []byte) error {
 	var name string
 	if err := json.Unmarshal(data, &name); err == nil {
 		switch name {
 		case "Unknown":
-			s.Tag = ShapeUnknown
+			s.Tag = shapeUnknown
 			return nil
 		default:
 			return fmt.Errorf("unknown Shape variant: %s", name)
@@ -62,10 +62,10 @@ func (s *Shape) UnmarshalJSON(data []byte) error {
 	for key, val := range obj {
 		switch key {
 		case "Circle":
-			s.Tag = ShapeCircle
+			s.Tag = shapeCircle
 			return json.Unmarshal(val, &s.Circle)
 		case "Square":
-			s.Tag = ShapeSquare
+			s.Tag = shapeSquare
 			return json.Unmarshal(val, &s.Square)
 		default:
 			return fmt.Errorf("unknown Shape variant: %s", key)

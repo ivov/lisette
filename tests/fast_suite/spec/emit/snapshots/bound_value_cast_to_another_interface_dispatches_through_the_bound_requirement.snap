@@ -50,15 +50,15 @@ type Labeled interface {
 	Name_() lisette.Partial[int, error]
 }
 
-type Tag = Named
+type tag = Named
 
-type Dog struct{}
+type dog struct{}
 
-func (d Dog) Name_() lisette.Partial[int, error] {
+func (d dog) Name_() lisette.Partial[int, error] {
 	return lisette.MakePartialBoth[int, error](4, fmt.Errorf("eof"))
 }
 
-func (d Dog) Name() (int, error) {
+func (d dog) Name() (int, error) {
 	res := d.Name_()
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -73,10 +73,10 @@ func show(n Labeled) lisette.Partial[int, error] {
 	return n.Name_()
 }
 
-func label[T Tag](t T) lisette.Partial[int, error] {
+func label[T tag](t T) lisette.Partial[int, error] {
 	return show(t)
 }
 
 func main() {
-	fmt.Println(label(Dog{}))
+	fmt.Println(label(dog{}))
 }

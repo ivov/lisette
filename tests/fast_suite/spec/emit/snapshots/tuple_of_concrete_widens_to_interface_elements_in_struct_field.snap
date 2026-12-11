@@ -26,19 +26,19 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Boom struct{}
+type boom struct{}
 
-func (b Boom) Error() string {
+func (b boom) Error() string {
 	return "boom"
 }
 
-type Holder struct {
+type holder struct {
 	pair lisette.Tuple2[error, int]
 }
 
 func test() {
-	concrete := lisette.MakeTuple2[Boom, int](Boom{}, 1)
-	holder := Holder{pair: lisette.MakeTuple2[error, int](concrete.First, concrete.Second)}
+	concrete := lisette.MakeTuple2[boom, int](boom{}, 1)
+	holder := holder{pair: lisette.MakeTuple2[error, int](concrete.First, concrete.Second)}
 	if holder.pair.First.Error() != "boom" {
 		panic("struct field lost its interface elements")
 	}

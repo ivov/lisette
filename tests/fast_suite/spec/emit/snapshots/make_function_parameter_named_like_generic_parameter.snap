@@ -1,0 +1,32 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  enum Arg0<arg0_2> { Item(arg0_2) }
+  
+  fn main() {
+    let make = Arg0.Item
+    let _ = make(7)
+  }
+---
+package main
+
+func makeArg0Item[arg0_2 any](arg0_3 arg0_2) arg0[arg0_2] {
+	return arg0[arg0_2]{Tag: arg0Item, Item: arg0_3}
+}
+
+type arg0Tag uint8
+
+const (
+	arg0Item arg0Tag = iota
+)
+
+type arg0[arg0_2 any] struct {
+	Tag  arg0Tag
+	Item arg0_2
+}
+
+func main() {
+	make := makeArg0Item[int]
+	make(7)
+}

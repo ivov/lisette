@@ -20,7 +20,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type MyOpt = lisette.Option[int]
+type myOpt = lisette.Option[int]
 
 func source() (int, bool) {
 	return 3, true

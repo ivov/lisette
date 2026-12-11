@@ -7,15 +7,22 @@ pub fn internal_type_leak(
     span: Option<&Span>,
     private_type: &str,
     public_definition: &str,
+    is_interface: bool,
 ) -> LisetteDiagnostic {
+    let fix = if is_interface {
+        format!("Add `pub` to `{private_type}`, or remove it from the public API")
+    } else {
+        format!(
+            "Add `pub` to `{private_type}` to make it part of the API, or expose a public interface that `{private_type}` implements to keep it opaque"
+        )
+    };
     let mut diagnostic = LisetteDiagnostic::warn(format!(
         "Private type `{}` in public API",
         private_type
     ))
     .lint(Lint::internal_type_leak)
     .help(format!(
-        "Add `pub` to the private type or remove it from the public API. `{}` is private but exposed by `{}`, which is public",
-        private_type, public_definition
+        "`{private_type}` is private but exposed by `{public_definition}`, which is public. {fix}"
     ));
 
     if let Some(s) = span {

@@ -26,7 +26,7 @@ func (l Logger) toString() string {
 	return l.String()
 }
 
-type Server struct {
+type server struct {
 	Logger
 	String int
 }

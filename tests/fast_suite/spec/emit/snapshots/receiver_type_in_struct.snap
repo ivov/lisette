@@ -10,10 +10,10 @@ description: |
 ---
 package main
 
-type Consumer struct {
+type consumer struct {
 	input <-chan int
 }
 
-func test(c Consumer) <-chan int {
+func test(c consumer) <-chan int {
 	return c.input
 }

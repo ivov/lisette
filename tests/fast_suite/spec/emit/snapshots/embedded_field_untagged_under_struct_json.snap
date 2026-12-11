@@ -19,10 +19,10 @@ type inner struct {
 	x int
 }
 
-type Outer struct {
+type outer struct {
 	inner
 }
 
-func read(o Outer) int {
+func read(o outer) int {
 	return o.inner.x
 }

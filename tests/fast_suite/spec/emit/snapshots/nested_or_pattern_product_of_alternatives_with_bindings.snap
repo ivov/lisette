@@ -15,38 +15,38 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeCircle ShapeTag = iota
-	ShapeSquare
-	ShapeLine
+	shapeCircle shapeTag = iota
+	shapeSquare
+	shapeLine
 )
 
-type Shape struct {
-	Tag    ShapeTag
+type shape struct {
+	Tag    shapeTag
 	Circle int
 	Square int
 	Line0  int
 	Line1  int
 }
 
-func total(p lisette.Tuple2[Shape, Shape]) int {
+func total(p lisette.Tuple2[shape, shape]) int {
 	switch p.First.Tag {
-	case ShapeCircle:
+	case shapeCircle:
 		switch p.Second.Tag {
-		case ShapeCircle:
+		case shapeCircle:
 			return p.First.Circle + p.Second.Circle
-		case ShapeSquare:
+		case shapeSquare:
 			return p.First.Circle + p.Second.Square
 		default:
 			return 0
 		}
-	case ShapeSquare:
+	case shapeSquare:
 		switch p.Second.Tag {
-		case ShapeCircle:
+		case shapeCircle:
 			return p.First.Square + p.Second.Circle
-		case ShapeSquare:
+		case shapeSquare:
 			return p.First.Square + p.Second.Square
 		default:
 			return 0

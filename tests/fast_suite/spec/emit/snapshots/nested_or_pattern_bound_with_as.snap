@@ -23,63 +23,63 @@ package main
 
 import "fmt"
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventKeyDown EventTag = iota
-	EventKeyUp
-	EventClick
+	eventKeyDown eventTag = iota
+	eventKeyUp
+	eventClick
 )
 
-type Event struct {
-	Tag     EventTag
+type event struct {
+	Tag     eventTag
 	KeyDown int
 	KeyUp   int
 }
 
-func (e Event) String() string {
+func (e event) String() string {
 	switch e.Tag {
-	case EventKeyDown:
+	case eventKeyDown:
 		return fmt.Sprintf("KeyDown(%v)", e.KeyDown)
-	case EventKeyUp:
+	case eventKeyUp:
 		return fmt.Sprintf("KeyUp(%v)", e.KeyUp)
-	case EventClick:
+	case eventClick:
 		return "Click"
 	default:
 		return fmt.Sprintf("Event(%d)", e.Tag)
 	}
 }
 
-func (e Event) GoString() string {
+func (e event) GoString() string {
 	switch e.Tag {
-	case EventKeyDown:
+	case eventKeyDown:
 		return fmt.Sprintf("Event.KeyDown(%v)", e.KeyDown)
-	case EventKeyUp:
+	case eventKeyUp:
 		return fmt.Sprintf("Event.KeyUp(%v)", e.KeyUp)
-	case EventClick:
+	case eventClick:
 		return "Event.Click"
 	default:
 		return fmt.Sprintf("Event(%d)", e.Tag)
 	}
 }
 
-func (e Event) toString() string {
+func (e event) toString() string {
 	return e.String()
 }
 
-func describe(e Event) string {
+func describe(e event) string {
 	switch e.Tag {
-	case EventKeyDown:
+	case eventKeyDown:
 		return fmt.Sprintf("%d %v", e.KeyDown, e)
-	case EventKeyUp:
+	case eventKeyUp:
 		return fmt.Sprintf("%d %v", e.KeyUp, e)
 	default:
 		return "click"
 	}
 }
 
-func isKey(e Event) string {
-	if e.Tag == EventKeyDown || e.Tag == EventKeyUp {
+func isKey(e event) string {
+	if e.Tag == eventKeyDown || e.Tag == eventKeyUp {
 		return fmt.Sprint(e)
 	}
 	return "click"

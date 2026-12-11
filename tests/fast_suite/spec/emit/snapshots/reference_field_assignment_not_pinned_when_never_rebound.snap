@@ -39,7 +39,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Ctx struct {
+type ctx struct {
 	n lisette.Option[int]
 }
 
@@ -47,12 +47,12 @@ func parse() (int, error) {
 	return 7, nil
 }
 
-func step(ctx *Ctx) (int, error) {
+func step(ctx *ctx) (int, error) {
 	ctx.n = lisette.MakeOptionNone[int]()
 	return 7, nil
 }
 
-func run(ctx *Ctx) error {
+func run(ctx *ctx) error {
 	ret, err := parse()
 	if err != nil {
 		return err
@@ -61,7 +61,7 @@ func run(ctx *Ctx) error {
 	return nil
 }
 
-func runStep(ctx *Ctx) error {
+func runStep(ctx *ctx) error {
 	ret, err := step(ctx)
 	if err != nil {
 		return err
@@ -70,7 +70,7 @@ func runStep(ctx *Ctx) error {
 	return nil
 }
 
-func (c *Ctx) load() error {
+func (c *ctx) load() error {
 	ret, err := parse()
 	if err != nil {
 		return err
@@ -79,7 +79,7 @@ func (c *Ctx) load() error {
 	return nil
 }
 
-func fromPattern(slot lisette.Option[*Ctx]) error {
+func fromPattern(slot lisette.Option[*ctx]) error {
 	if slot.Tag == lisette.OptionSome {
 		c := slot.SomeVal
 		ret, err := parse()

@@ -20,19 +20,19 @@ description: |
 ---
 package main
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
-	ColorBlue
+	colorRed color = iota
+	colorGreen
+	colorBlue
 )
 
-func (c Color) name() string {
+func (c color) name() string {
 	switch c {
-	case ColorRed:
+	case colorRed:
 		return "red"
-	case ColorGreen:
+	case colorGreen:
 		return "green"
 	default:
 		return "blue"
@@ -40,5 +40,5 @@ func (c Color) name() string {
 }
 
 func test() string {
-	return ColorRed.name()
+	return colorRed.name()
 }

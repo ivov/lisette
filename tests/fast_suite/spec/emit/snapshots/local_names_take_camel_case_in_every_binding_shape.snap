@@ -54,15 +54,15 @@ import (
 	"strconv"
 )
 
-type WrapTag uint8
+type wrapTag uint8
 
 const (
-	WrapInner WrapTag = iota
-	WrapEmpty
+	wrapInner wrapTag = iota
+	wrapEmpty
 )
 
-type Wrap struct {
-	Tag   WrapTag
+type wrap struct {
+	Tag   wrapTag
 	Inner int
 }
 
@@ -94,8 +94,8 @@ func main() {
 		fmt.Println(topItem)
 		stackItems = []int{}
 	}
-	subject := Wrap{Tag: WrapInner, Inner: 9}
-	if subject.Tag == WrapInner {
+	subject := wrap{Tag: wrapInner, Inner: 9}
+	if subject.Tag == wrapInner {
 		fmt.Println(subject.Inner, subject)
 	} else {
 		fmt.Println("empty")

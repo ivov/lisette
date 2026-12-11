@@ -15,17 +15,17 @@ description: |
 ---
 package main
 
-type Pair struct {
+type pair struct {
 	F0 int
 	F1 int
 }
 
-type Wrap Pair
+type wrap pair
 
 func main() {
-	w := Wrap(Pair{F0: 0, F1: 0})
-	p := Pair(w)
+	w := wrap(pair{F0: 0, F1: 0})
+	p := pair(w)
 	p.F1 = 9
-	w = Wrap(p)
-	_ = Pair(w).F1
+	w = wrap(p)
+	_ = pair(w).F1
 }

@@ -15,23 +15,23 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type I[T any] interface {
+type i[T any] interface {
 	get_() T
 }
 
-type S struct{}
+type s struct{}
 
-func (s S) get() (int, bool) {
+func (s s) get() (int, bool) {
 	return 0, false
 }
 
-func (s S) get_() lisette.Option[int] {
+func (s s) get_() lisette.Option[int] {
 	return lisette.OptionFromCommaOk[int](s.get())
 }
 
 func main() {
-	tup := lisette.MakeTuple2[S, int](S{}, 1)
-	subject := lisette.MakeTuple2[I[lisette.Option[int]], int](tup.First, tup.Second)
+	tup := lisette.MakeTuple2[s, int](s{}, 1)
+	subject := lisette.MakeTuple2[i[lisette.Option[int]], int](tup.First, tup.Second)
 	i := subject.First
 	i.get_()
 }

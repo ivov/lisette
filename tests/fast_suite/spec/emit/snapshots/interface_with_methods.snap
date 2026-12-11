@@ -17,7 +17,7 @@ package main
 
 import "fmt"
 
-type Reader interface {
+type reader interface {
 	read() int
 	close()
 }

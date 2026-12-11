@@ -25,7 +25,6 @@ pub(crate) struct EnumLayout {
 #[derive(Debug, Clone)]
 pub(crate) struct VariantLayout {
     pub(crate) name: String,
-    pub(crate) tag_constant: String,
     pub(crate) is_struct_variant: bool,
     pub(crate) fields: Vec<FieldLayout>,
     pub(crate) doc: Option<String>,
@@ -152,8 +151,6 @@ impl EnumLayout {
         slots: &[String],
         definition: impl Fn(&str) -> Option<&'d Definition>,
     ) -> VariantLayout {
-        let tag_constant = go_name::enum_tag_constant(enum_id, &variant.name);
-
         let is_struct_variant = matches!(variant.fields, VariantFields::Struct(_));
 
         let fields: Vec<_> = variant
@@ -192,7 +189,6 @@ impl EnumLayout {
 
         VariantLayout {
             name: variant.name.to_string(),
-            tag_constant,
             is_struct_variant,
             fields,
             doc: variant.doc.clone(),

@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type UserId int
+type userId int
 
 func main() {
-	id := UserId(5)
+	id := userId(5)
 	r := &id
 	_ = int(*r)
 }

@@ -1,0 +1,72 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  #[json]
+  enum E { rr, Payload(int) }
+  
+  fn main() {
+    let _ = E.Payload(7)
+  }
+---
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+)
+
+type eTag uint8
+
+const (
+	err eTag = iota
+	ePayload
+)
+
+type e struct {
+	Tag     eTag
+	Payload int
+}
+
+func (e e) MarshalJSON() ([]byte, error) {
+	switch e.Tag {
+	case err:
+		return json.Marshal("rr")
+	case ePayload:
+		return json.Marshal(map[string]any{"Payload": e.Payload})
+	default:
+		return nil, fmt.Errorf("unknown E tag: %d", e.Tag)
+	}
+}
+
+func (e *e) UnmarshalJSON(data []byte) error {
+	var name string
+	if err2 := json.Unmarshal(data, &name); err2 == nil {
+		switch name {
+		case "rr":
+			e.Tag = err
+			return nil
+		default:
+			return fmt.Errorf("unknown E variant: %s", name)
+		}
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return errors.New("invalid E JSON")
+	}
+	for key, val := range obj {
+		switch key {
+		case "Payload":
+			e.Tag = ePayload
+			return json.Unmarshal(val, &e.Payload)
+		default:
+			return fmt.Errorf("unknown E variant: %s", key)
+		}
+	}
+	return errors.New("empty E JSON object")
+}
+
+func main() {
+	_ = e{Tag: ePayload, Payload: 7}
+}

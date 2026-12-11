@@ -21,27 +21,27 @@ package main
 
 import "fmt"
 
-type Display interface {
+type display interface {
 	toString() string
 }
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func (p Point) String() string {
+func (p point) String() string {
 	return fmt.Sprintf("Point { x: %v, y: %v }", p.x, p.y)
 }
 
-func (p Point) toString() string {
+func (p point) toString() string {
 	return p.String()
 }
 
-func render(d Display) string {
+func render(d display) string {
 	return d.toString()
 }
 
 func useIt() string {
-	return render(Point{x: 1, y: 2})
+	return render(point{x: 1, y: 2})
 }

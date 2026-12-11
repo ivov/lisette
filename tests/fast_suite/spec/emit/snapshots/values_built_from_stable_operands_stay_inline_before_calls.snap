@@ -49,7 +49,7 @@ package main
 
 import "strconv"
 
-type Command struct {
+type command struct {
 	name string
 	spec []int
 	run  func(int) int
@@ -79,8 +79,8 @@ func page(usage string) string {
 	return "Usage: " + usage + " end" + section(usage)
 }
 
-func commands() []Command {
-	return []Command{
+func commands() []command {
+	return []command{
 		{name: "a", spec: withTeam([]int{}), run: runA},
 		{name: "b", spec: withTeam([]int{1}), run: runA},
 	}

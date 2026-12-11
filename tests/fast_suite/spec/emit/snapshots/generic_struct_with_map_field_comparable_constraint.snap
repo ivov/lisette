@@ -8,6 +8,6 @@ description: |
 ---
 package main
 
-type Cache[K comparable, V any] struct {
+type cache[K comparable, V any] struct {
 	data map[K]V
 }

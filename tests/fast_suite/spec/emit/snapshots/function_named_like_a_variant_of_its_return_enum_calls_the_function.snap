@@ -12,17 +12,17 @@ description: |
 ---
 package main
 
-type Shade uint8
+type shade uint8
 
 const (
-	ShadeLight Shade = iota
-	ShadeDark
+	shadeLight shade = iota
+	shadeDark
 )
 
-func Light() Shade {
-	return ShadeDark
+func Light() shade {
+	return shadeDark
 }
 
-func test() Shade {
+func test() shade {
 	return Light()
 }

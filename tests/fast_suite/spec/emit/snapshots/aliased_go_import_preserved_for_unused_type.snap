@@ -14,7 +14,7 @@ package main
 
 import s "sync"
 
-type Wrapper struct {
+type wrapper struct {
 	mu s.Mutex
 }
 

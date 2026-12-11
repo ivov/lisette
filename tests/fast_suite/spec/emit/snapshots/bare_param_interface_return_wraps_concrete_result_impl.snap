@@ -29,21 +29,21 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Foo[T any] interface {
+type foo[T any] interface {
 	get_() T
 }
 
-type Bar struct{}
+type bar struct{}
 
-func (b Bar) get() (int, error) {
+func (b bar) get() (int, error) {
 	return 1, nil
 }
 
-func (b Bar) get_() lisette.Result[int, error] {
+func (b bar) get_() lisette.Result[int, error] {
 	return lisette.ResultFromPair[int](b.get())
 }
 
-func useFoo(foo Foo[lisette.Result[int, error]]) {
+func useFoo(foo foo[lisette.Result[int, error]]) {
 	subject := foo.get_()
 	if subject.Tag == lisette.ResultOk {
 		_ = subject.OkVal
@@ -53,5 +53,5 @@ func useFoo(foo Foo[lisette.Result[int, error]]) {
 }
 
 func main() {
-	useFoo(Bar{})
+	useFoo(bar{})
 }

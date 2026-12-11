@@ -13,12 +13,12 @@ description: |
 ---
 package main
 
-type Ticket int
+type ticket int
 
-type Label string
+type label string
 
-func test() Ticket {
-	var label Label = max("a", "b")
+func test() ticket {
+	var label label = max("a", "b")
 	_ = label
 	return min(1, 2)
 }

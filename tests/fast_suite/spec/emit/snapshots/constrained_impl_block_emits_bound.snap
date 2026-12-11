@@ -19,15 +19,15 @@ description: |
 ---
 package main
 
-type Displayable interface {
+type displayable interface {
 	display() string
 }
 
-type Labeled[T Displayable] struct {
+type labeled[T displayable] struct {
 	label string
 	value T
 }
 
-func (l Labeled[T]) show() string {
+func (l labeled[T]) show() string {
 	return l.label
 }

@@ -30,16 +30,16 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }
 
-func (b Box[T]) log2(args ...any) {
+func (b box[T]) log2(args ...any) {
 	fmt.Println(args...)
 }
 
 func main() {
-	bx := Box[int]{value: 1}
+	bx := box[int]{value: 1}
 	xs := []int{1, 2}
 	bx.log2(lisette.SliceToAny(xs)...)
 	bx.log2(lisette.SliceToAny(xs)...)

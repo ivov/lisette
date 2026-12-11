@@ -3,6 +3,7 @@ use crate::lookup::facts::package_names::PackageNames;
 use crate::lookup::state::imports::ImportPlan;
 use crate::lowering::planner::collectors::{
     collect_escape_remap, collect_generic_renames, collect_omitted_make_functions,
+    collect_private_type_names,
 };
 use crate::lowering::planner::collisions::NameCollector;
 use crate::target::names::go_name;
@@ -23,19 +24,19 @@ pub(in crate::lowering) struct FilePlan<'a> {
     pub(in crate::lowering) imports: ImportPlan,
 }
 
-pub(in crate::lowering) fn build_package_plan<'f>(
-    facts: &EmitFacts<'_>,
+pub(in crate::lowering) fn build_package_plan<'a, 'f>(
+    facts: EmitFacts<'a>,
     files: &[&'f File],
-) -> PackagePlan<'f> {
+) -> (EmitFacts<'a>, PackagePlan<'f>) {
     let file_plans: Vec<_> = files
         .iter()
         .map(|file| FilePlan {
             file,
-            imports: ImportPlan::build(file, facts),
+            imports: ImportPlan::build(file, &facts),
         })
         .collect();
 
-    let (names, collision_diagnostics) = resolve_package_names(facts, files, &file_plans);
+    let (facts, names, collision_diagnostics) = resolve_package_names(facts, files, &file_plans);
 
     let package_id = facts.current_package();
     let package_name = if facts.is_entry_package(package_id) {
@@ -44,19 +45,20 @@ pub(in crate::lowering) fn build_package_plan<'f>(
         go_name::sanitize_package_name(go_name::go_package_name(package_id)).into_owned()
     };
 
-    PackagePlan {
+    let plan = PackagePlan {
         package_name,
         names,
         collision_diagnostics,
         files: file_plans,
-    }
+    };
+    (facts, plan)
 }
 
-fn resolve_package_names(
-    facts: &EmitFacts<'_>,
+fn resolve_package_names<'a>(
+    facts: EmitFacts<'a>,
     files: &[&File],
     file_plans: &[FilePlan<'_>],
-) -> (PackageNames, Vec<LisetteDiagnostic>) {
+) -> (EmitFacts<'a>, PackageNames, Vec<LisetteDiagnostic>) {
     let import_qualifiers: Vec<(String, Span)> = file_plans
         .iter()
         .flat_map(|plan| {
@@ -71,19 +73,28 @@ fn resolve_package_names(
         .collect();
 
     let mut names = PackageNames::default();
-    names.set_omitted_make_functions(collect_omitted_make_functions(facts, files));
+    names.set_omitted_make_functions(collect_omitted_make_functions(&facts, files));
 
     let fixed_names = NameCollector {
-        facts,
+        facts: &facts,
         names: &names,
     }
     .collect_fixed_names(files);
+    names.set_block_names(fixed_names, qualifier_names.clone());
+    let private_types = collect_private_type_names(&facts, &names, files);
+    let facts = facts.with_unexported_types(private_types.types);
+    names.set_unexported_type_names(private_types.names);
 
+    let fixed_names = NameCollector {
+        facts: &facts,
+        names: &names,
+    }
+    .collect_fixed_names(files);
     names.set_block_names(fixed_names, qualifier_names.clone());
     let escape_remap = collect_escape_remap(&names, files);
     names.set_escape_remap(escape_remap);
     let collected = NameCollector {
-        facts,
+        facts: &facts,
         names: &names,
     }
     .collect_names(files);
@@ -92,10 +103,10 @@ fn resolve_package_names(
     let generic_renames = collect_generic_renames(&names, files);
     names.set_generic_renames(generic_renames);
     let collision_diagnostics = NameCollector {
-        facts,
+        facts: &facts,
         names: &names,
     }
     .name_collision_diagnostics(files, collected, &import_qualifiers);
 
-    (names, collision_diagnostics)
+    (facts, names, collision_diagnostics)
 }

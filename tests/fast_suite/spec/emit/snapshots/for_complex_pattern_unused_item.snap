@@ -11,11 +11,11 @@ description: |
 ---
 package main
 
-type P struct {
+type p struct {
 	v int
 }
 
 func test() {
-	for range []P{{v: 1}} {
+	for range []p{{v: 1}} {
 	}
 }

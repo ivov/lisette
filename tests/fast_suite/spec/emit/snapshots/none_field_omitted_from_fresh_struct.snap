@@ -42,16 +42,16 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Person struct {
+type person struct {
 	name  string
 	email lisette.Option[string]
 }
 
-func fresh(name string) Person {
-	return Person{name: name}
+func fresh(name string) person {
+	return person{name: name}
 }
 
-func clear_(person Person) Person {
+func clear_(person person) person {
 	person.email = lisette.MakeOptionNone[string]()
 	return person
 }
@@ -62,7 +62,7 @@ func lookup(log chan int) (string, bool) {
 }
 
 func test() {
-	old := Person{
+	old := person{
 		name:  "a",
 		email: lisette.MakeOptionSome("old"),
 	}
@@ -76,7 +76,7 @@ func test() {
 		panic("an update should leave the original alone")
 	}
 	log := make(chan int, 4)
-	lookedUp := Person{
+	lookedUp := person{
 		name:  "d",
 		email: lisette.OptionFromCommaOk[string](lookup(log)),
 	}

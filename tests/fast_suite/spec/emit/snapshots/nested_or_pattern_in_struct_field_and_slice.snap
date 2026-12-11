@@ -20,12 +20,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func near(p Point) bool {
+func near(p point) bool {
 	if p.x == 0 || p.x == 1 {
 		return true
 	}

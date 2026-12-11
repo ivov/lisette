@@ -12,12 +12,12 @@ description: |
 ---
 package main
 
-type Marker uint8
+type marker uint8
 
 const (
-	MarkerValue Marker = iota
+	markerValue marker = iota
 )
 
-func test() Marker {
-	return MarkerValue
+func test() marker {
+	return markerValue
 }

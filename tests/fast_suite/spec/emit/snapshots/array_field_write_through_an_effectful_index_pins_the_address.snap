@@ -15,7 +15,7 @@ description: |
 ---
 package main
 
-type Buffer struct {
+type buffer struct {
 	data [4]int
 }
 
@@ -25,7 +25,7 @@ func main() {
 		counter++
 		return counter - 1
 	}
-	buffer := Buffer{data: [4]int{}}
+	buffer := buffer{data: [4]int{}}
 	base := &buffer.data
 	base[next()] = 7
 	base2 := &buffer.data

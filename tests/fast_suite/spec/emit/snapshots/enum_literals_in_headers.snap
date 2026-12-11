@@ -30,31 +30,31 @@ package main
 
 import "fmt"
 
-type ActionTag uint8
+type actionTag uint8
 
 const (
-	ActionCreate ActionTag = iota
-	ActionDelete
-	ActionOther
+	actionCreate actionTag = iota
+	actionDelete
+	actionOther
 )
 
-type Action struct {
-	Tag   ActionTag
+type action struct {
+	Tag   actionTag
 	Other string
 }
 
-func run(a Action, n int) {
-	if a == (Action{Tag: ActionCreate}) {
+func run(a action, n int) {
+	if a == (action{Tag: actionCreate}) {
 		fmt.Println("create")
-	} else if a == (Action{Tag: ActionOther, Other: "x"}) {
+	} else if a == (action{Tag: actionOther, Other: "x"}) {
 		fmt.Println("other")
 	}
 	i := n
-	for a != (Action{Tag: ActionDelete}) && i > 0 {
+	for a != (action{Tag: actionDelete}) && i > 0 {
 		i--
 	}
-	subject := Action{Tag: ActionOther, Other: "y"}
-	if subject.Tag == ActionOther {
+	subject := action{Tag: actionOther, Other: "y"}
+	if subject.Tag == actionOther {
 		fmt.Println(subject.Other)
 	} else {
 		fmt.Println("none")
@@ -62,5 +62,5 @@ func run(a Action, n int) {
 }
 
 func main() {
-	run(Action{Tag: ActionCreate}, 2)
+	run(action{Tag: actionCreate}, 2)
 }

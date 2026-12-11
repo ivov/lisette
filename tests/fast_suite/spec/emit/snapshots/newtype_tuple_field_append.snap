@@ -17,17 +17,17 @@ package main
 
 import "slices"
 
-type Pair struct {
+type pair struct {
 	F0 []int
 	F1 int
 }
 
-type Wrap Pair
+type wrap pair
 
 func main() {
-	w := Wrap(Pair{F0: []int{1}, F1: 0})
-	p := Pair{F0: slices.Clone(Pair(w).F0), F1: Pair(w).F1}
+	w := wrap(pair{F0: []int{1}, F1: 0})
+	p := pair{F0: slices.Clone(pair(w).F0), F1: pair(w).F1}
 	p.F0 = append(p.F0, 2)
-	w = Wrap(p)
+	w = wrap(p)
 	_ = w
 }

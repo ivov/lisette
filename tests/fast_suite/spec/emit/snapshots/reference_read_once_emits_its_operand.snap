@@ -20,16 +20,16 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 }
 
-func (p *Point) bump() {
+func (p *point) bump() {
 	p.x++
 }
 
-func test(r *Point) int {
-	p := Point{x: 1}
+func test(r *point) int {
+	p := point{x: 1}
 	p.bump()
 	copy := p
 	same := r

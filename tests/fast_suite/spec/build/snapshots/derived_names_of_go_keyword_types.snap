@@ -7,13 +7,13 @@ package main
 type map_ uint8
 
 const (
-	mapTag_ map_ = iota
+	mapTag map_ = iota
 	mapA
 )
 
 func mapVariants() []map_ {
 	return []map_{
-		mapTag_,
+		mapTag,
 		mapA,
 	}
 }

@@ -17,11 +17,11 @@ package main
 
 import "fmt"
 
-type Stringer interface {
+type stringer interface {
 	stringValue() string
 }
 
-func printIt[T Stringer](x T) {
+func printIt[T stringer](x T) {
 	s := x.stringValue()
 	fmt.Print(s + "\n")
 }

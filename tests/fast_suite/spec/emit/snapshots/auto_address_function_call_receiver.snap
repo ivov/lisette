@@ -20,16 +20,16 @@ description: |
 ---
 package main
 
-type Foo struct {
+type foo struct {
 	value int
 }
 
-func (f *Foo) increment() {
+func (f *foo) increment() {
 	f.value++
 }
 
-func makeFoo() Foo {
-	return Foo{value: 42}
+func makeFoo() foo {
+	return foo{value: 42}
 }
 
 func test() {

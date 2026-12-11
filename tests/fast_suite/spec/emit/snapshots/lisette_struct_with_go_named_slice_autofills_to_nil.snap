@@ -14,10 +14,10 @@ package main
 
 import "sort"
 
-type Wrapper struct {
+type wrapper struct {
 	s sort.StringSlice
 }
 
-func test() Wrapper {
-	return Wrapper{}
+func test() wrapper {
+	return wrapper{}
 }

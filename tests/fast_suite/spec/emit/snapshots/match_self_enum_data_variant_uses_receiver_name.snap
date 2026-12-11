@@ -18,22 +18,22 @@ description: |
 ---
 package main
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeCircle ShapeTag = iota
-	ShapeRectangle
+	shapeCircle shapeTag = iota
+	shapeRectangle
 )
 
-type Shape struct {
-	Tag    ShapeTag
+type shape struct {
+	Tag    shapeTag
 	Circle int
 	Width  int
 	Height int
 }
 
-func (s Shape) area() int {
-	if s.Tag == ShapeCircle {
+func (s shape) area() int {
+	if s.Tag == shapeCircle {
 		r := s.Circle
 		return r * r * 3
 	}

@@ -28,9 +28,9 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Parse = func(string) lisette.Result[int, error]
+type parse = func(string) lisette.Result[int, error]
 
-func take(parse Parse) int {
+func take(parse parse) int {
 	return parse("7").UnwrapOr(0)
 }
 

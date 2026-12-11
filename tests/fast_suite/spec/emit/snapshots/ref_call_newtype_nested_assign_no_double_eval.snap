@@ -24,21 +24,21 @@ package main
 
 import "fmt"
 
-type Inner struct {
+type inner struct {
 	x int
 }
 
-type Wrap Inner
+type wrap inner
 
-func get() *Wrap {
+func get() *wrap {
 	fmt.Println("get")
-	w := Wrap(Inner{x: 1})
+	w := wrap(inner{x: 1})
 	return &w
 }
 
 func main() {
 	r := get()
-	inner := Inner(*r)
+	inner := inner(*r)
 	inner.x = 2
-	*r = Wrap(inner)
+	*r = wrap(inner)
 }

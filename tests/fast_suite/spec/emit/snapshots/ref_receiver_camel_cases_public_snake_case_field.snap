@@ -19,15 +19,15 @@ description: |
 ---
 package main
 
-type Foo struct {
+type foo struct {
 	BarBaz string
 }
 
-func (f *Foo) show() string {
+func (f *foo) show() string {
 	return f.BarBaz
 }
 
 func test() {
-	foo := Foo{BarBaz: "quux"}
+	foo := foo{BarBaz: "quux"}
 	foo.show()
 }

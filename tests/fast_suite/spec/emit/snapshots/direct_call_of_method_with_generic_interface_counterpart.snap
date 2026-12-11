@@ -20,25 +20,25 @@ description: |
 ---
 package main
 
-type Perform[T any] interface {
+type perform[T any] interface {
 	perform_() T
 }
 
-type Worker struct{}
+type worker struct{}
 
-func (w Worker) perform() {}
+func (w worker) perform() {}
 
-func (w Worker) perform_() struct{} {
+func (w worker) perform_() struct{} {
 	w.perform()
 	return struct{}{}
 }
 
-func invoke[T any, A Perform[T]](a A) T {
+func invoke[T any, A perform[T]](a A) T {
 	return a.perform_()
 }
 
 func main() {
-	w := Worker{}
-	invoke[struct{}, Worker](w)
+	w := worker{}
+	invoke[struct{}, worker](w)
 	w.perform()
 }

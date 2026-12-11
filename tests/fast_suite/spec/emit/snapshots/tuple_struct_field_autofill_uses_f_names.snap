@@ -14,15 +14,15 @@ description: |
 ---
 package main
 
-type MP struct {
+type mp struct {
 	F0 int
 	F1 string
 }
 
-type Holder struct {
-	P MP
+type holder struct {
+	P mp
 }
 
-func make_() Holder {
-	return Holder{}
+func make_() holder {
+	return holder{}
 }

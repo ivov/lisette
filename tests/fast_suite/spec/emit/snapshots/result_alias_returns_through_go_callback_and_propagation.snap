@@ -38,9 +38,9 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type SplitOut = lisette.Result[lisette.Tuple2[int, []byte], error]
+type splitOut = lisette.Result[lisette.Tuple2[int, []byte], error]
 
-type Done = lisette.Result[struct{}, error]
+type done = lisette.Result[struct{}, error]
 
 func split(data []byte, atEof bool) (lisette.Tuple2[int, []byte], error) {
 	ret, ret2, ret3 := bufio.ScanWords(data, atEof)

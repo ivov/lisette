@@ -11,11 +11,11 @@ description: |
 ---
 package main
 
-type Wrapped struct {
+type wrapped struct {
 	error
 }
 
-func message(w Wrapped) string {
+func message(w wrapped) string {
 	inner := w.error
 	return inner.Error()
 }

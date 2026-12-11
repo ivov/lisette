@@ -32,11 +32,11 @@ type P struct {
 	P int
 }
 
-type C struct {
+type c struct {
 	A
 	P
 }
 
-func (c C) String() string {
+func (c c) String() string {
 	return fmt.Sprintf("{%v %v}", c.A, c.P)
 }

@@ -41,23 +41,23 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Box[T any] interface {
+type box[T any] interface {
 	get_() T
 }
 
-type Bar[E error] struct {
+type bar[E error] struct {
 	e E
 }
 
-func (b Bar[E]) get() lisette.Result[int, E] {
+func (b bar[E]) get() lisette.Result[int, E] {
 	return lisette.MakeResultErr[int, E](b.e)
 }
 
-func (b Bar[E]) get_() lisette.Result[int, E] {
+func (b bar[E]) get_() lisette.Result[int, E] {
 	return b.get()
 }
 
-func consume[E error](box Box[lisette.Result[int, E]]) {
+func consume[E error](box box[lisette.Result[int, E]]) {
 	subject := box.get_()
 	if subject.Tag == lisette.ResultOk {
 		_ = subject.OkVal
@@ -66,10 +66,10 @@ func consume[E error](box Box[lisette.Result[int, E]]) {
 	}
 }
 
-func pass[E error](b Bar[E]) {
+func pass[E error](b bar[E]) {
 	consume(b)
 }
 
 func main() {
-	pass(Bar[error]{e: errors.New("x")})
+	pass(bar[error]{e: errors.New("x")})
 }

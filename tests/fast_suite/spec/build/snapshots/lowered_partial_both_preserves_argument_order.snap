@@ -20,9 +20,9 @@ func second(_ int) error {
 	return io.EOF
 }
 
-type OrderedWriter struct{}
+type orderedWriter struct{}
 
-func (o OrderedWriter) Write_(_ []byte) lisette.Partial[int, error] {
+func (o orderedWriter) Write_(_ []byte) lisette.Partial[int, error] {
 	arg := first()
 	ret, err := fmt.Println("second")
 	if err != nil {
@@ -31,7 +31,7 @@ func (o OrderedWriter) Write_(_ []byte) lisette.Partial[int, error] {
 	return lisette.MakePartialBoth[int, error](arg, second(ret))
 }
 
-func (o OrderedWriter) Write(arg0 []byte) (int, error) {
+func (o orderedWriter) Write(arg0 []byte) (int, error) {
 	res := o.Write_(arg0)
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -47,5 +47,5 @@ func useWriter(writer io.Writer) {
 }
 
 func main() {
-	useWriter(OrderedWriter{})
+	useWriter(orderedWriter{})
 }

@@ -4,28 +4,28 @@ source: tests/fast_suite/spec/build/mod.rs
 // === main.go ===
 package main
 
-type Marker interface {
+type marker interface {
 	get() int
 }
 
-type Item struct {
+type item struct {
 	n int
 }
 
-func (i Item) get() int {
+func (i item) get() int {
 	return i.n
 }
 
-type Holder[T Marker] struct {
+type holder[T marker] struct {
 	item T
 }
 
-func (h Holder[T]) read(value *T) int {
+func (h holder[T]) read(value *T) int {
 	return (*value).get()
 }
 
 func main() {
-	holder := Holder[Item]{item: Item{n: 1}}
-	value := Item{n: 2}
+	holder := holder[item]{item: item{n: 1}}
+	value := item{n: 2}
 	holder.read(&value)
 }

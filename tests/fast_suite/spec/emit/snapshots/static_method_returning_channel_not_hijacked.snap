@@ -16,7 +16,7 @@ description: |
 ---
 package main
 
-type Foo struct {
+type foo struct {
 	ch chan int
 }
 

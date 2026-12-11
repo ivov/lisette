@@ -124,7 +124,7 @@ fn splice(go: &str, go_body: &str) -> Option<String> {
     let line_start = function + go[function..].find('\n')? + 1;
     let line_end = line_start + go[line_start..].find('\n')? + 1;
     let line = &go[line_start..line_end];
-    if !line.starts_with('\t') || !line.contains("fmt.Println(") {
+    if !line.trim_start().starts_with("fmt.Println(") {
         return None;
     }
     Some(format!("{}{go_body}{}", &go[..line_start], &go[line_end..]))

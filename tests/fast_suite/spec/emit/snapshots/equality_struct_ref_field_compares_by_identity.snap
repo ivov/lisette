@@ -7,11 +7,11 @@ description: |
 ---
 package main
 
-type Node struct {
+type node struct {
 	value int
-	next  *Node
+	next  *node
 }
 
-func (n Node) equals(other Node) bool {
+func (n node) equals(other node) bool {
 	return n.value == other.value && n.next == other.next
 }

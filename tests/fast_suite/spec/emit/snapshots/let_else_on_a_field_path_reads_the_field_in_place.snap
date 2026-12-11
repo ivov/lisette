@@ -23,11 +23,11 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Task struct {
+type task struct {
 	parent lisette.Option[int]
 }
 
-func parentOf(item *Task) int {
+func parentOf(item *task) int {
 	if item.parent.Tag != lisette.OptionSome {
 		return -1
 	}
@@ -35,5 +35,5 @@ func parentOf(item *Task) int {
 }
 
 func main() {
-	fmt.Println(parentOf(&Task{parent: lisette.MakeOptionSome(7)}))
+	fmt.Println(parentOf(&task{parent: lisette.MakeOptionSome(7)}))
 }

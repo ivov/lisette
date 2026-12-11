@@ -16,12 +16,12 @@ package main
 
 import "net/url"
 
-type Wrapper struct {
+type wrapper struct {
 	values url.Values
 }
 
 func test() string {
-	w := Wrapper{values: url.Values{}}
+	w := wrapper{values: url.Values{}}
 	w.values.Add("key", "value")
 	return w.values.Get("key")
 }

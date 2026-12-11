@@ -26,7 +26,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Res = lisette.Result[int, error]
+type res = lisette.Result[int, error]
 
 func matched(text string) int {
 	n, err := strconv.Atoi(text)

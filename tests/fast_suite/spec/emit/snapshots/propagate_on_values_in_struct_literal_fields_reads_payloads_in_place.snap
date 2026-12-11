@@ -24,34 +24,34 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Pair struct {
+type pair struct {
 	a int
 	b int
 }
 
-func fromParams(x, y lisette.Result[int, string]) lisette.Result[Pair, string] {
+func fromParams(x, y lisette.Result[int, string]) lisette.Result[pair, string] {
 	if x.Tag != lisette.ResultOk {
-		return lisette.MakeResultErr[Pair, string](x.ErrVal)
+		return lisette.MakeResultErr[pair, string](x.ErrVal)
 	}
 	if y.Tag != lisette.ResultOk {
-		return lisette.MakeResultErr[Pair, string](y.ErrVal)
+		return lisette.MakeResultErr[pair, string](y.ErrVal)
 	}
-	return lisette.MakeResultOk[Pair, string](Pair{a: x.OkVal, b: y.OkVal})
+	return lisette.MakeResultOk[pair, string](pair{a: x.OkVal, b: y.OkVal})
 }
 
-func fromReboundLocal() lisette.Result[Pair, string] {
+func fromReboundLocal() lisette.Result[pair, string] {
 	r := lisette.MakeResultOk[int, string](1)
 	next := func() lisette.Result[int, string] {
 		r = lisette.MakeResultOk[int, string](2)
 		return lisette.MakeResultOk[int, string](3)
 	}
 	if r.Tag != lisette.ResultOk {
-		return lisette.MakeResultErr[Pair, string](r.ErrVal)
+		return lisette.MakeResultErr[pair, string](r.ErrVal)
 	}
 	field := r.OkVal
 	check := next()
 	if check.Tag != lisette.ResultOk {
-		return lisette.MakeResultErr[Pair, string](check.ErrVal)
+		return lisette.MakeResultErr[pair, string](check.ErrVal)
 	}
-	return lisette.MakeResultOk[Pair, string](Pair{a: field, b: check.OkVal})
+	return lisette.MakeResultOk[pair, string](pair{a: field, b: check.OkVal})
 }

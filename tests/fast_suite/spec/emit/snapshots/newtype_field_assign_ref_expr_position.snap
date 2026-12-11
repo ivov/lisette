@@ -13,11 +13,11 @@ description: |
 ---
 package main
 
-type Wrap int
+type wrap int
 
 func main() {
-	w := Wrap(0)
+	w := wrap(0)
 	r := &w
-	*r = Wrap(1)
+	*r = wrap(1)
 	_ = int(w)
 }

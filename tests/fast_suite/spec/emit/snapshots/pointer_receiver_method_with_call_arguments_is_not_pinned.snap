@@ -19,16 +19,16 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	n int
 }
 
-func (c *Counter) add(k int) {
+func (c *counter) add(k int) {
 	c.n += k
 }
 
 func main() {
-	c := Counter{n: 1}
+	c := counter{n: 1}
 	bump := func() int {
 		c.n += 10
 		return 1

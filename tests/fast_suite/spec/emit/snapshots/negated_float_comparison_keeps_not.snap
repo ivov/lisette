@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Score = float64
+type score = float64
 
-func test(a, b float64, c, d Score) bool {
+func test(a, b float64, c, d score) bool {
 	return !(a < b) && !(c <= d)
 }

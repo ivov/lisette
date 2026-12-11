@@ -65,7 +65,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Cell struct {
+type cell struct {
 	v int
 }
 
@@ -96,7 +96,7 @@ func main() {
 	zs := []int{1, 2, 3}
 	zs[1 : 2+1 : 2+1][1] += 10
 	check(zs, []int{1, 2, 13})
-	cells := []Cell{{v: 1}, {v: 2}}
+	cells := []cell{{v: 1}, {v: 2}}
 	len2 := len(cells)
 	cells[1:len2:len2][0].v = 9
 	if cells[1].v != 9 {

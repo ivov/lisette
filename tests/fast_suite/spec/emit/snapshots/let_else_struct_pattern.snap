@@ -13,12 +13,12 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test(opt lisette.Option[Point]) int {
+func test(opt lisette.Option[point]) int {
 	if opt.Tag != lisette.OptionSome {
 		return 0
 	}

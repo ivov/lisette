@@ -19,15 +19,15 @@ description: |
 ---
 package main
 
-type Box[b any] struct {
+type box[b any] struct {
 	item b
 }
 
-func (bb Box[b]) value() b {
+func (bb box[b]) value() b {
 	return bb.item
 }
 
 func test() int {
-	boxed := Box[int]{item: 7}
+	boxed := box[int]{item: 7}
 	return boxed.value()
 }

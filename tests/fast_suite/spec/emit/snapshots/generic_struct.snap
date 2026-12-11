@@ -6,6 +6,6 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }

@@ -26,20 +26,20 @@ package main
 
 import "fmt"
 
-type Worker interface {
+type worker interface {
 	range_() int
 }
 
-type S struct {
+type s struct {
 	value int
 }
 
-func (s S) range_() int {
+func (s s) range_() int {
 	return s.value
 }
 
 func main() {
-	s := S{value: 3}
-	var w Worker = s
+	s := s{value: 3}
+	var w worker = s
 	fmt.Println(w.range_())
 }

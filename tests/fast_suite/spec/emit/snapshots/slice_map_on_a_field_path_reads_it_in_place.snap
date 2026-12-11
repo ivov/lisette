@@ -20,15 +20,15 @@ description: |
 ---
 package main
 
-type Label struct {
+type label struct {
 	name string
 }
 
-type Card struct {
-	labels []Label
+type card struct {
+	labels []label
 }
 
-func names(card Card) []string {
+func names(card card) []string {
 	result := make([]string, len(card.labels))
 	for i, l := range card.labels {
 		result[i] = l.name
@@ -36,7 +36,7 @@ func names(card Card) []string {
 	return result
 }
 
-func namesThroughRef(card *Card) []string {
+func namesThroughRef(card *card) []string {
 	result := make([]string, len(card.labels))
 	for i, l := range card.labels {
 		result[i] = l.name
@@ -44,7 +44,7 @@ func namesThroughRef(card *Card) []string {
 	return result
 }
 
-func shadowed(card Card) []string {
+func shadowed(card card) []string {
 	card2 := make([]string, len(card.labels))
 	for i, l := range card.labels {
 		card2[i] = l.name + "!"

@@ -20,7 +20,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Opt = lisette.Option[int]
+type opt = lisette.Option[int]
 
 func matched(m map[string]int) int {
 	if n, ok := m["a"]; ok {

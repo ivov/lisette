@@ -14,12 +14,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test(p Point) int {
+func test(p point) int {
 	outer := 100
 	var result int
 	{

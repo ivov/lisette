@@ -23,18 +23,18 @@ type Combined interface {
 	ParentB
 }
 
-type S struct{}
+type s struct{}
 
-func (s S) GetItem(_ string) *Entry {
+func (s s) GetItem(_ string) *Entry {
 	return nil
 }
 
 func main() {
-	_ = _lisAdapter_S_Combined_0{inner: S{}}
+	_ = _lisAdapter_S_Combined_0{inner: s{}}
 }
 
 type _lisAdapter_S_Combined_0 struct {
-	inner S
+	inner s
 }
 
 func (a _lisAdapter_S_Combined_0) LisetteAdapterInner() lisette.AdapterInner {

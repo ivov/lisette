@@ -35,7 +35,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Cert = x509.Certificate
+type cert = x509.Certificate
 
 func main() {
 	u := url.URL{

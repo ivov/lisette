@@ -19,27 +19,27 @@ description: |
 ---
 package main
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EA ETag = iota
-	EB
-	EC
+	eA eTag = iota
+	eB
+	eC
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	A   int
 	B   int
 }
 
 func test() {
 	x := 5
-	e := E{Tag: EC}
+	e := e{Tag: eC}
 	var x2 int
-	if e.Tag == EA {
+	if e.Tag == eA {
 		x2 = e.A
-	} else if e.Tag == EB {
+	} else if e.Tag == eB {
 		x2 = e.B
 	} else {
 		if x != 5 {

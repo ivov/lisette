@@ -14,14 +14,14 @@ description: |
 ---
 package main
 
-type MyError struct {
+type myError struct {
 	msg string
 }
 
-func (m MyError) Error() string {
+func (m myError) Error() string {
 	return m.msg
 }
 
 func mightFail() (int, error) {
-	return 0, MyError{msg: "oops"}
+	return 0, myError{msg: "oops"}
 }

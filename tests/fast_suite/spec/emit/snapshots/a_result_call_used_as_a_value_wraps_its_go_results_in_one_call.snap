@@ -52,17 +52,17 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type CodeError struct {
+type codeError struct {
 	code int
 }
 
-func (c *CodeError) Error() string {
+func (c *codeError) Error() string {
 	return fmt.Sprintf("code %d", c.code)
 }
 
-func coded(n int) (int, *CodeError) {
+func coded(n int) (int, *codeError) {
 	if n < 0 {
-		return 0, &CodeError{code: n}
+		return 0, &codeError{code: n}
 	}
 	return n, nil
 }
@@ -98,11 +98,11 @@ func test() {
 		panic("both texts should parse")
 	}
 	ret, ret2 := coded(-1)
-	var result lisette.Result[int, *CodeError]
+	var result lisette.Result[int, *codeError]
 	if ret2 != nil {
-		result = lisette.MakeResultErr[int, *CodeError](ret2)
+		result = lisette.MakeResultErr[int, *codeError](ret2)
 	} else {
-		result = lisette.MakeResultOk[int, *CodeError](ret)
+		result = lisette.MakeResultOk[int, *codeError](ret)
 	}
 	if !failed(result) {
 		panic("a negative code should fail")

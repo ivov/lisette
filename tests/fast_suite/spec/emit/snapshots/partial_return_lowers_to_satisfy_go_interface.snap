@@ -29,13 +29,13 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Doubler struct{}
+type doubler struct{}
 
-func (d Doubler) Read_(_ []uint8) lisette.Partial[int, error] {
+func (d doubler) Read_(_ []uint8) lisette.Partial[int, error] {
 	return lisette.MakePartialOk[int, error](0)
 }
 
-func (d Doubler) Read(arg0 []uint8) (int, error) {
+func (d doubler) Read(arg0 []uint8) (int, error) {
 	res := d.Read_(arg0)
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -51,6 +51,6 @@ func consume(r io.Reader) {
 }
 
 func main() {
-	d := Doubler{}
+	d := doubler{}
 	consume(d)
 }

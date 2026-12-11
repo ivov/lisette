@@ -19,23 +19,23 @@ description: |
 ---
 package main
 
-type O struct{}
+type o struct{}
 
-func (o O) a(_ int) O {
+func (o o) a(_ int) o {
 	return o
 }
 
-func (o O) b(_ int) O {
+func (o o) b(_ int) o {
 	return o
 }
 
-func (o O) c() {}
+func (o o) c() {}
 
 func one() int {
 	return 1
 }
 
 func main() {
-	o := O{}
+	o := o{}
 	o.a(1).b(one()).c()
 }

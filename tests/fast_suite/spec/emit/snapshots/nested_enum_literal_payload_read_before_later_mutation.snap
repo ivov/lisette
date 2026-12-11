@@ -21,35 +21,35 @@ description: |
 ---
 package main
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EV ETag = iota
+	eV eTag = iota
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	V   int
 }
 
-type S struct {
+type s struct {
 	n int
 }
 
-type Pair struct {
-	e E
+type pair struct {
+	e e
 	x int
 }
 
-func bump(s *S) int {
+func bump(s *s) int {
 	s.n = 2
 	return 0
 }
 
 func main() {
-	s := S{n: 1}
-	field := E{Tag: EV, V: s.n}
-	pair := Pair{e: field, x: bump(&s)}
+	s := s{n: 1}
+	field := e{Tag: eV, V: s.n}
+	pair := pair{e: field, x: bump(&s)}
 	if pair.e.V != 1 {
 		panic("wrong order")
 	}

@@ -34,15 +34,15 @@ description: |
 ---
 package main
 
-type Node struct {
+type node struct {
 	children []int
 }
 
-func (n Node) childCount() int {
+func (n node) childCount() int {
 	return len(n.children)
 }
 
-func fromZero(node Node) int {
+func fromZero(node node) int {
 	sum := 0
 	for i := range node.childCount() {
 		sum += i
@@ -50,7 +50,7 @@ func fromZero(node Node) int {
 	return sum
 }
 
-func fromOne(node Node) int {
+func fromOne(node node) int {
 	sum := 0
 	bound := node.childCount()
 	for i := 1; i < bound; i++ {
@@ -59,7 +59,7 @@ func fromOne(node Node) int {
 	return sum
 }
 
-func inclusive(node Node) int {
+func inclusive(node node) int {
 	sum := 0
 	bound := node.childCount()
 	for i := 0; i <= bound; i++ {

@@ -17,7 +17,7 @@ package main
 
 import "fmt"
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
@@ -27,9 +27,9 @@ func makeX() int {
 	return 1
 }
 
-func makeBase() Point {
+func makeBase() point {
 	fmt.Println("base")
-	return Point{x: 0, y: 0}
+	return point{x: 0, y: 0}
 }
 
 func main() {

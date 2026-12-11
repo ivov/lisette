@@ -17,18 +17,18 @@ description: |
 ---
 package main
 
-type NodeTag uint8
+type nodeTag uint8
 
 const (
-	NodeNumber NodeTag = iota
-	NodeNull
+	nodeNumber nodeTag = iota
+	nodeNull
 )
 
-type Node struct {
-	Tag    NodeTag
+type node struct {
+	Tag    nodeTag
 	Number int
 }
 
-func test(node Node) bool {
-	return node.Tag == NodeNumber && node.Number == 42
+func test(node node) bool {
+	return node.Tag == nodeNumber && node.Number == 42
 }

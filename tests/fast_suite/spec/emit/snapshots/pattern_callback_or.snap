@@ -37,32 +37,32 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-func MakeEA[T any](arg0 func() T) E[T] {
-	return E[T]{Tag: EA, A: arg0}
+func makeEA[T any](arg0 func() T) e[T] {
+	return e[T]{Tag: eA, A: arg0}
 }
 
-func MakeEB[T any](arg0 func() T) E[T] {
-	return E[T]{Tag: EB, B: arg0}
+func makeEB[T any](arg0 func() T) e[T] {
+	return e[T]{Tag: eB, B: arg0}
 }
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EA ETag = iota
-	EB
+	eA eTag = iota
+	eB
 )
 
-type E[T any] struct {
-	Tag ETag
+type e[T any] struct {
+	Tag eTag
 	A   func() T
 	B   func() T
 }
 
-func make_[T any](f func() T, first bool) E[T] {
+func make_[T any](f func() T, first bool) e[T] {
 	if first {
-		return MakeEA(f)
+		return makeEA(f)
 	}
-	return MakeEB(f)
+	return makeEB(f)
 }
 
 func main() {
@@ -74,9 +74,9 @@ func main() {
 			return lisette.MakeOptionSome[*int](&n)
 		}, first)
 		var f func() lisette.Option[*int]
-		if e.Tag == EA {
+		if e.Tag == eA {
 			f = e.A
-		} else if e.Tag == EB {
+		} else if e.Tag == eB {
 			f = e.B
 		} else {
 			panic("variant")

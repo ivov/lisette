@@ -33,7 +33,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Bare[T any] interface {
+type bare[T any] interface {
 	read_() T
 }
 
@@ -54,7 +54,7 @@ func (r R) read() (int, error) {
 	return res.OkVal, res.ErrVal
 }
 
-func through[T any, B Bare[T]](b B) T {
+func through[T any, B bare[T]](b B) T {
 	return b.read_()
 }
 

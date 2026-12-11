@@ -12,7 +12,7 @@ description: |
 ---
 package main
 
-type P struct {
+type p struct {
 	v int
 }
 

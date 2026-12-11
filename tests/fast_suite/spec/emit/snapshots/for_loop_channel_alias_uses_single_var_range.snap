@@ -14,9 +14,9 @@ description: |
 ---
 package main
 
-type Inbox = chan int
+type inbox = chan int
 
-func drain(ch Inbox) int {
+func drain(ch inbox) int {
 	total := 0
 	for value := range ch {
 		total += value

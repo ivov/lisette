@@ -32,35 +32,35 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Shape interface {
+type shape interface {
 	area() int
 }
 
-type Circle struct {
+type circle struct {
 	r int
 }
 
-func (c Circle) area() int {
+func (c circle) area() int {
 	return c.r
 }
 
-type Square struct {
+type square struct {
 	s int
 }
 
-func (s Square) area() int {
+func (s square) area() int {
 	return s.s * s.s
 }
 
-type Holder struct {
-	shape Shape
+type holder struct {
+	shape shape
 }
 
-func describe(h *Holder) int {
+func describe(h *holder) int {
 	switch subject := lisette.Underlying(h.shape).(type) {
-	case Circle:
+	case circle:
 		return subject.r
-	case Square:
+	case square:
 		return subject.s
 	default:
 		return 0

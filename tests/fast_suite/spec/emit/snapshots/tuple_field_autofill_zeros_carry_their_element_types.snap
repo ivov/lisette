@@ -27,26 +27,26 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Meters = float64
+type meters = float64
 
-type Count = int
+type count = int
 
-type Ticket int
+type ticket int
 
-type Weight float64
+type weight float64
 
-type Probe struct {
+type probe struct {
 	Plain        lisette.Tuple2[int, string]
 	Floaty       lisette.Tuple2[int, float64]
 	Small        lisette.Tuple2[float32, uint8]
 	Bytes        lisette.Tuple2[byte, string]
-	Aliased      lisette.Tuple2[Meters, int]
-	AliasOfInt   lisette.Tuple2[Count, string]
-	Newtype      lisette.Tuple2[Ticket, int]
-	NewtypeFloat lisette.Tuple2[Weight, int]
+	Aliased      lisette.Tuple2[meters, int]
+	AliasOfInt   lisette.Tuple2[count, string]
+	Newtype      lisette.Tuple2[ticket, int]
+	NewtypeFloat lisette.Tuple2[weight, int]
 	Nested       lisette.Tuple2[int, lisette.Tuple2[int, float64]]
 }
 
-func make_() Probe {
-	return Probe{}
+func make_() probe {
+	return probe{}
 }

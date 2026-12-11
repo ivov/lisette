@@ -17,14 +17,14 @@ description: |
 ---
 package main
 
-type Player struct {
+type player struct {
 	name  string
 	score int
 }
 
 func test() {
-	players := make(map[string]Player)
-	players["alice"] = Player{name: "Alice", score: 0}
+	players := make(map[string]player)
+	players["alice"] = player{name: "Alice", score: 0}
 	entry := players["alice"]
 	entry.score = 100
 	players["alice"] = entry

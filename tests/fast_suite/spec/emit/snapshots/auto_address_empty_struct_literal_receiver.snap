@@ -14,10 +14,10 @@ description: |
 ---
 package main
 
-type Foo struct{}
+type foo struct{}
 
-func (f *Foo) needRef() {}
+func (f *foo) needRef() {}
 
 func test() {
-	(&Foo{}).needRef()
+	(&foo{}).needRef()
 }

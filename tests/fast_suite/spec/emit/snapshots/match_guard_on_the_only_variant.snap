@@ -13,18 +13,18 @@ description: |
 ---
 package main
 
-type OneTag uint8
+type oneTag uint8
 
 const (
-	OneOnly OneTag = iota
+	oneOnly oneTag = iota
 )
 
-type One struct {
-	Tag  OneTag
+type one struct {
+	Tag  oneTag
 	Only int
 }
 
-func test(o One) int {
+func test(o one) int {
 	n := o.Only
 	if n > 0 {
 		return n

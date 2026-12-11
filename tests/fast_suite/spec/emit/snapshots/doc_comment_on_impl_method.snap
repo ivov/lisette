@@ -13,11 +13,11 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	count int
 }
 
 // Creates a new counter starting at zero.
-func newCounter() Counter {
-	return Counter{count: 0}
+func newCounter() counter {
+	return counter{count: 0}
 }

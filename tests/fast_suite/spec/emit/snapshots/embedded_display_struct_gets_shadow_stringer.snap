@@ -26,11 +26,11 @@ func (l Logger) toString() string {
 	return l.String()
 }
 
-type Server struct {
+type server struct {
 	Logger
 	Port int
 }
 
-func (s Server) String() string {
+func (s server) String() string {
 	return fmt.Sprintf("{%v %v}", s.Logger, s.Port)
 }

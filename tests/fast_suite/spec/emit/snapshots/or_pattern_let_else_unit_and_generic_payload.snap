@@ -19,35 +19,35 @@ package main
 
 import "fmt"
 
-func MakeGA[T any](arg0 struct{}) G[T] {
-	return G[T]{Tag: GA, A: arg0}
+func makeGA[T any](arg0 struct{}) g[T] {
+	return g[T]{Tag: gA, A: arg0}
 }
 
-func MakeGB[T any](arg0 T) G[T] {
-	return G[T]{Tag: GB, B: arg0}
+func makeGB[T any](arg0 T) g[T] {
+	return g[T]{Tag: gB, B: arg0}
 }
 
-func MakeGC[T any]() G[T] {
-	return G[T]{Tag: GC}
+func makeGC[T any]() g[T] {
+	return g[T]{Tag: gC}
 }
 
-type GTag uint8
+type gTag uint8
 
 const (
-	GA GTag = iota
-	GB
-	GC
+	gA gTag = iota
+	gB
+	gC
 )
 
-type G[T any] struct {
-	Tag GTag
+type g[T any] struct {
+	Tag gTag
 	A   struct{}
 	B   T
 }
 
-func show(g G[struct{}]) {
-	if g.Tag == GA {
-	} else if g.Tag == GB {
+func show(g g[struct{}]) {
+	if g.Tag == gA {
+	} else if g.Tag == gB {
 	} else {
 		return
 	}
@@ -55,5 +55,5 @@ func show(g G[struct{}]) {
 }
 
 func main() {
-	show(MakeGB(struct{}{}))
+	show(makeGB(struct{}{}))
 }

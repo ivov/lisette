@@ -15,13 +15,13 @@ description: |
 ---
 package main
 
-type Handler = func(int) string
+type handler = func(int) string
 
 func myHandler(_ int) string {
 	return "ok"
 }
 
 func test() func(int) string {
-	h := Handler(myHandler)
+	h := handler(myHandler)
 	return (func(int) string)(h)
 }

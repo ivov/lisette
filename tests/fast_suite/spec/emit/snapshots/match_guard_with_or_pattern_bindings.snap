@@ -13,32 +13,32 @@ description: |
 ---
 package main
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EA ETag = iota
-	EB
-	EC
+	eA eTag = iota
+	eB
+	eC
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	A   int
 	B   int
 	C   int
 }
 
-func test(e E) int {
-	if e.Tag == EC {
+func test(e e) int {
+	if e.Tag == eC {
 		x := e.C
 		if x > 0 {
 			return x * 100
 		}
 	}
-	if e.Tag == EA {
+	if e.Tag == eA {
 		return e.A
 	}
-	if e.Tag == EB {
+	if e.Tag == eB {
 		return e.B
 	}
 	return e.C

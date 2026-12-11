@@ -34,20 +34,20 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type T struct {
+type t struct {
 	v int
 }
 
-func makeT() T {
-	return T{v: 7}
+func makeT() t {
+	return t{v: 7}
 }
 
-type Box[T2 any] struct {
-	item T2
+type box[T any] struct {
+	item T
 }
 
-func (b Box[T2]) probe() int {
-	opt := lisette.MakeOptionNone[T]()
+func (b box[T]) probe() int {
+	opt := lisette.MakeOptionNone[t]()
 	opt = lisette.MakeOptionSome(makeT())
 	if opt.Tag == lisette.OptionSome {
 		return opt.SomeVal.v
@@ -56,6 +56,6 @@ func (b Box[T2]) probe() int {
 }
 
 func test() int {
-	b := Box[int]{item: 42}
+	b := box[int]{item: 42}
 	return b.probe()
 }

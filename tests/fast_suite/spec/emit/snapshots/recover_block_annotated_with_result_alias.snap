@@ -15,7 +15,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Recovered = lisette.Result[int, lisette.PanicValue]
+type recovered = lisette.Result[int, lisette.PanicValue]
 
 func main() {
 	r := lisette.RecoverBlock(func() int {

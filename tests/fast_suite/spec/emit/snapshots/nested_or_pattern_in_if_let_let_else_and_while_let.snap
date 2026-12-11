@@ -33,26 +33,26 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventKeyDown EventTag = iota
-	EventKeyUp
-	EventClick
+	eventKeyDown eventTag = iota
+	eventKeyUp
+	eventClick
 )
 
-type Event struct {
-	Tag     EventTag
+type event struct {
+	Tag     eventTag
 	KeyDown int
 	KeyUp   int
 }
 
-func ifLet(e lisette.Option[Event]) int {
+func ifLet(e lisette.Option[event]) int {
 	if e.Tag == lisette.OptionSome {
 		switch e.SomeVal.Tag {
-		case EventKeyDown:
+		case eventKeyDown:
 			return e.SomeVal.KeyDown
-		case EventKeyUp:
+		case eventKeyUp:
 			return e.SomeVal.KeyUp
 		default:
 			return 0
@@ -61,11 +61,11 @@ func ifLet(e lisette.Option[Event]) int {
 	return 0
 }
 
-func letElse(e lisette.Option[Event]) int {
+func letElse(e lisette.Option[event]) int {
 	var c int
-	if e.Tag == lisette.OptionSome && e.SomeVal.Tag == EventKeyDown {
+	if e.Tag == lisette.OptionSome && e.SomeVal.Tag == eventKeyDown {
 		c = e.SomeVal.KeyDown
-	} else if e.Tag == lisette.OptionSome && e.SomeVal.Tag == EventKeyUp {
+	} else if e.Tag == lisette.OptionSome && e.SomeVal.Tag == eventKeyUp {
 		c = e.SomeVal.KeyUp
 	} else {
 		return -1
@@ -73,15 +73,15 @@ func letElse(e lisette.Option[Event]) int {
 	return c
 }
 
-func whileLet(xs []lisette.Option[Event]) int {
+func whileLet(xs []lisette.Option[event]) int {
 	total := 0
 	i := 0
 	for {
 		subject := lisette.OptionFlatten(lisette.SliceGet(xs, i))
-		if subject.Tag == lisette.OptionSome && subject.SomeVal.Tag == EventKeyDown {
+		if subject.Tag == lisette.OptionSome && subject.SomeVal.Tag == eventKeyDown {
 			total += subject.SomeVal.KeyDown
 			i++
-		} else if subject.Tag == lisette.OptionSome && subject.SomeVal.Tag == EventKeyUp {
+		} else if subject.Tag == lisette.OptionSome && subject.SomeVal.Tag == eventKeyUp {
 			total += subject.SomeVal.KeyUp
 			i++
 		} else {

@@ -19,26 +19,26 @@ description: |
 ---
 package main
 
-type TreeTag uint8
+type treeTag uint8
 
 const (
-	TreeLeaf TreeTag = iota
-	TreeNode
+	treeLeaf treeTag = iota
+	treeNode
 )
 
-type Tree struct {
-	Tag   TreeTag
+type tree struct {
+	Tag   treeTag
 	Leaf  int
-	Node0 *Tree
-	Node1 *Tree
+	Node0 *tree
+	Node1 *tree
 }
 
-func leaf(n int) *Tree {
-	t := Tree{Tag: TreeLeaf, Leaf: n}
+func leaf(n int) *tree {
+	t := tree{Tag: treeLeaf, Leaf: n}
 	return &t
 }
 
-func node(l, r *Tree) *Tree {
-	t := Tree{Tag: TreeNode, Node0: l, Node1: r}
+func node(l, r *tree) *tree {
+	t := tree{Tag: treeNode, Node0: l, Node1: r}
 	return &t
 }

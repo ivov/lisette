@@ -15,11 +15,11 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Probe struct {
+type probe struct {
 	Pair   lisette.Tuple2[int, string]
 	Nested lisette.Tuple2[lisette.Option[int], lisette.Tuple2[int, int]]
 }
 
-func make_() Probe {
-	return Probe{}
+func make_() probe {
+	return probe{}
 }

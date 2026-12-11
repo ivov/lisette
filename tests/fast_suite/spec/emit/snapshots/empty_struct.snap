@@ -6,4 +6,4 @@ description: |
 ---
 package main
 
-type Blank struct{}
+type blank struct{}

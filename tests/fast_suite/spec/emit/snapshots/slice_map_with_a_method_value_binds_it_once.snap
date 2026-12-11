@@ -18,15 +18,15 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	n int
 }
 
-func (c Counter) apply(x int) int {
+func (c counter) apply(x int) int {
 	return c.n * x
 }
 
-func throughReference(c *Counter, xs []int) []int {
+func throughReference(c *counter, xs []int) []int {
 	callee := c.apply
 	result := make([]int, len(xs))
 	for i, v := range xs {
@@ -35,7 +35,7 @@ func throughReference(c *Counter, xs []int) []int {
 	return result
 }
 
-func test(c Counter, xs []int) []int {
+func test(c counter, xs []int) []int {
 	callee := c.apply
 	result := make([]int, len(xs))
 	for i, v := range xs {

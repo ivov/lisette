@@ -195,7 +195,8 @@ impl Planner<'_> {
             .into_iter()
             .reduce(|left, right| GoExpression::binary(left, GoBinaryOperator::And, right))
             .unwrap_or_else(|| GoExpression::boolean(true));
-        let receiver_type = receiver_type(&receiver_generics, &self.facts.qualified_current(name));
+        let receiver_type =
+            receiver_type(&receiver_generics, &self.facts.declared_type_go_name(name));
         GoDeclaration::function(
             Some(GoParameter::new(receiver, receiver_type.clone())),
             self.facts.equals_method_go_name(),
@@ -226,7 +227,7 @@ impl Planner<'_> {
         );
 
         string_method(
-            receiver_type(generics, &self.facts.qualified_current(name)),
+            receiver_type(generics, &self.facts.declared_type_go_name(name)),
             receiver,
             method,
             value,
@@ -266,7 +267,7 @@ impl Planner<'_> {
             format!("{} {{ {} }}", name.as_str(), parts.join(", "))
         };
         string_method(
-            receiver_type(generics, &self.facts.qualified_current(name)),
+            receiver_type(generics, &self.facts.declared_type_go_name(name)),
             receiver,
             format.method(),
             format_value(&text, arguments),
@@ -294,7 +295,7 @@ impl Planner<'_> {
             .collect();
 
         string_method(
-            receiver_type(generics, &self.facts.qualified_current(name)),
+            receiver_type(generics, &self.facts.declared_type_go_name(name)),
             receiver,
             ENUM_STRINGER_METHOD,
             format_value(&text, arguments),
@@ -340,7 +341,7 @@ impl Planner<'_> {
         };
 
         string_method(
-            receiver_type(generics, &self.facts.qualified_current(name)),
+            receiver_type(generics, &self.facts.declared_type_go_name(name)),
             receiver,
             format.method(),
             format_value(&text, arguments),

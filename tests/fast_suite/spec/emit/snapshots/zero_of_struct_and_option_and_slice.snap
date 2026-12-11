@@ -15,14 +15,14 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
 func f() {
-	var p Point
+	var p point
 	var o lisette.Option[int]
 	var s []int
-	_ = lisette.MakeTuple3[Point, lisette.Option[int], []int](p, o, s)
+	_ = lisette.MakeTuple3[point, lisette.Option[int], []int](p, o, s)
 }

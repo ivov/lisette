@@ -61,16 +61,16 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Boom struct{}
+type boom struct{}
 
-func (b Boom) Error() string {
+func (b boom) Error() string {
 	return "boom"
 }
 
 func unit() {}
 
 func returned() [1]error {
-	booms := [1]Boom{{}}
+	booms := [1]boom{{}}
 	var tmp [1]error
 	for {
 		var boxed [1]error
@@ -84,14 +84,14 @@ func returned() [1]error {
 }
 
 func test() (any, lisette.Option[int]) {
-	concrete := lisette.MakeTuple2[Boom, int](Boom{}, 1)
-	booms := [1]Boom{{}}
+	concrete := lisette.MakeTuple2[boom, int](boom{}, 1)
+	booms := [1]boom{{}}
 	var inBlock lisette.Tuple2[error, int]
 	for {
 		inBlock = lisette.MakeTuple2[error, int](concrete.First, concrete.Second)
 		break
 	}
-	reassigned := [1]error{Boom{}}
+	reassigned := [1]error{boom{}}
 	var tmp [1]error
 	for {
 		var boxed [1]error

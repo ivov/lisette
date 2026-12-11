@@ -12,8 +12,8 @@ package main
 
 import "strings"
 
-type MyString = string
+type myString = string
 
-func test(s MyString) bool {
+func test(s myString) bool {
 	return strings.Contains(s, "foo")
 }

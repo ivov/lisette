@@ -16,6 +16,7 @@ pub(crate) struct PackageNames {
     generic_renames: FxHashMap<String, String>,
     declared_names: FxHashSet<String>,
     import_qualifiers: FxHashSet<String>,
+    unexported_type_names: FxHashSet<String>,
     omitted_make_functions: FxHashMap<Symbol, FxHashSet<EcoString>>,
 }
 
@@ -51,11 +52,20 @@ impl PackageNames {
 
     pub(crate) fn set_block_names(
         &mut self,
-        declared_names: FxHashSet<String>,
+        mut declared_names: FxHashSet<String>,
         import_qualifiers: FxHashSet<String>,
     ) {
+        declared_names.retain(|name| !self.is_unexported_type_name(name));
         self.declared_names = declared_names;
         self.import_qualifiers = import_qualifiers;
+    }
+
+    pub(crate) fn set_unexported_type_names(&mut self, names: FxHashSet<String>) {
+        self.unexported_type_names = names;
+    }
+
+    pub(crate) fn is_unexported_type_name(&self, go_name: &str) -> bool {
+        self.unexported_type_names.contains(go_name)
     }
 
     pub(crate) fn set_escape_remap(&mut self, escape_remap: FxHashMap<String, String>) {
@@ -103,6 +113,7 @@ impl PackageNames {
     ) -> String {
         go_name::fresh_suffixed(base, |candidate| {
             self.is_package_block_name(candidate)
+                || self.is_unexported_type_name(candidate)
                 || is_go_reserved_word(candidate)
                 || also_taken(candidate)
         })

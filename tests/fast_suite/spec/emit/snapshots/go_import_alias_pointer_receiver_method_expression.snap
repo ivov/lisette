@@ -16,7 +16,7 @@ package main
 
 import "bytes"
 
-type Buffer = bytes.Buffer
+type buffer = bytes.Buffer
 
 func main() {
 	f := (*bytes.Buffer).ReadString

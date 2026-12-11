@@ -41,7 +41,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Pair[X any, Y any] struct {
+type pair[X any, Y any] struct {
 	x X
 	y Y
 }
@@ -52,7 +52,7 @@ func pairNames[A any, B any]() string {
 	return fmt.Sprintf("%T %T", a, b)
 }
 
-type Q[X any, Y any] struct {
+type q[X any, Y any] struct {
 	x X
 	y Y
 }
@@ -62,9 +62,9 @@ func qName[T any]() string {
 	return fmt.Sprintf("%T", t)
 }
 
-type P = Pair[int, string]
+type p = pair[int, string]
 
-type R = Q[int, string]
+type r = q[int, string]
 
 func main() {
 	f := pairNames[string, int]

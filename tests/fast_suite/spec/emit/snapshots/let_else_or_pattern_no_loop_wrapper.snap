@@ -17,27 +17,27 @@ description: |
 ---
 package main
 
-type ValTag uint8
+type valTag uint8
 
 const (
-	ValA ValTag = iota
-	ValB
-	ValC
+	valA valTag = iota
+	valB
+	valC
 )
 
-type Val struct {
-	Tag ValTag
+type val struct {
+	Tag valTag
 	A   int
 	B   int
 }
 
-func test(items []Val) int {
+func test(items []val) int {
 	sum := 0
 	for _, item := range items {
 		var n int
-		if item.Tag == ValA {
+		if item.Tag == valA {
 			n = item.A
-		} else if item.Tag == ValB {
+		} else if item.Tag == valB {
 			n = item.B
 		} else {
 			continue

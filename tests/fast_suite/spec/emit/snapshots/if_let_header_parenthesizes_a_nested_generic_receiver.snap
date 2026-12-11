@@ -14,16 +14,16 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	v T
 }
 
-func (b Box[T]) parse() (int, bool) {
+func (b box[T]) parse() (int, bool) {
 	return 1, true
 }
 
 func eight() int {
-	if v, ok := (Box[[]int]{v: []int{1}}).parse(); ok {
+	if v, ok := (box[[]int]{v: []int{1}}).parse(); ok {
 		return v
 	}
 	return 0

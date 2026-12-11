@@ -17,15 +17,15 @@ description: |
 ---
 package main
 
-type Wrapper[T any] struct {
+type wrapper[T any] struct {
 	F0 T
 }
 
-func (w Wrapper[T]) unwrap() T {
+func (w wrapper[T]) unwrap() T {
 	return w.F0
 }
 
 func test() int {
-	w := Wrapper[int]{F0: 42}
+	w := wrapper[int]{F0: 42}
 	return w.unwrap()
 }

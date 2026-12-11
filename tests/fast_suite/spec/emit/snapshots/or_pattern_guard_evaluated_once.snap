@@ -13,26 +13,26 @@ description: |
 ---
 package main
 
-type ResTag uint8
+type resTag uint8
 
 const (
-	ResOk ResTag = iota
-	ResErr
+	resOk resTag = iota
+	resErr
 )
 
-type Res struct {
-	Tag ResTag
+type res struct {
+	Tag resTag
 	Ok  int
 	Err int
 }
 
-func test(r Res, threshold int) int {
-	if r.Tag == ResOk {
+func test(r res, threshold int) int {
+	if r.Tag == resOk {
 		if r.Ok > threshold {
 			return 100
 		}
 	}
-	if r.Tag == ResErr {
+	if r.Tag == resErr {
 		if r.Err > threshold {
 			return 100
 		}

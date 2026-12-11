@@ -6,13 +6,13 @@ package main
 
 import "fmt"
 
-type Handler = func(int) string
+type handler = func(int) string
 
 func countFns(fs []func(int) string) int {
 	return len(fs)
 }
 
-func countHandlers(hs []Handler) int {
+func countHandlers(hs []handler) int {
 	return len(hs)
 }
 
@@ -24,9 +24,9 @@ func main() {
 	h := func(n int) string {
 		return fmt.Sprint(n)
 	}
-	hs := []Handler{h}
+	hs := []handler{h}
 	fs := []func(int) string{h}
-	routes := make(map[string]Handler)
+	routes := make(map[string]handler)
 	routes["a"] = h
 	fmt.Println(countFns(hs), countHandlers(fs), lookup(routes))
 }

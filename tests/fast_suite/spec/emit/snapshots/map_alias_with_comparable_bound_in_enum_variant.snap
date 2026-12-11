@@ -15,24 +15,24 @@ description: |
 ---
 package main
 
-func MakeHolderSome[T comparable](arg0 Table[T]) Holder[T] {
-	return Holder[T]{Tag: HolderSome, Some: arg0}
+func makeHolderSome[T comparable](arg0 table[T]) holder[T] {
+	return holder[T]{Tag: holderSome, Some: arg0}
 }
 
-type Table[T comparable] = map[T]int
+type table[T comparable] = map[T]int
 
-type HolderTag uint8
+type holderTag uint8
 
 const (
-	HolderSome HolderTag = iota
+	holderSome holderTag = iota
 )
 
-type Holder[T comparable] struct {
-	Tag  HolderTag
-	Some Table[T]
+type holder[T comparable] struct {
+	Tag  holderTag
+	Some table[T]
 }
 
 func main() {
-	h := MakeHolderSome(make(map[string]int))
+	h := makeHolderSome(make(map[string]int))
 	_ = h
 }

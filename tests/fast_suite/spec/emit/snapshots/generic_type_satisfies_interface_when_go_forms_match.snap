@@ -41,47 +41,47 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type MaybeInt interface {
+type maybeInt interface {
 	get() (int, bool)
 }
 
-type CheckedInt interface {
+type checkedInt interface {
 	checked() (int, error)
 }
 
-type Pair interface {
+type pair interface {
 	pair() (int, string)
 }
 
-type Plain interface {
+type plain interface {
 	plain() int
 }
 
-type Box[T any] struct {
+type box[T any] struct {
 	item T
 }
 
-func (b Box[T]) get() (T, bool) {
+func (b box[T]) get() (T, bool) {
 	return b.item, true
 }
 
-func (b Box[T]) checked() (T, error) {
+func (b box[T]) checked() (T, error) {
 	return b.item, nil
 }
 
-func (b Box[T]) pair() (T, string) {
+func (b box[T]) pair() (T, string) {
 	return b.item, "x"
 }
 
-func (b Box[T]) plain() T {
+func (b box[T]) plain() T {
 	return b.item
 }
 
 func viaBound[B interface {
-	MaybeInt
-	CheckedInt
-	Pair
-	Plain
+	maybeInt
+	checkedInt
+	pair
+	plain
 }](b B) int {
 	ret, ok := b.get()
 	if !ok {
@@ -97,11 +97,11 @@ func viaBound[B interface {
 }
 
 func main() {
-	b := Box[int]{item: 1}
-	var m MaybeInt = b
-	var c CheckedInt = b
-	var p Pair = b
-	var q Plain = b
+	b := box[int]{item: 1}
+	var m maybeInt = b
+	var c checkedInt = b
+	var p pair = b
+	var q plain = b
 	var u any = m
 	arg := viaBound(b)
 	ret, ok := m.get()
@@ -115,6 +115,6 @@ func main() {
 	ret3, ret4 := p.pair()
 	tup := lisette.MakeTuple2(ret3, ret4)
 	fmt.Println(arg, ret+ret2+tup.First+q.plain())
-	_, ok2 := lisette.Cast[Box[int]](u)
+	_, ok2 := lisette.Cast[box[int]](u)
 	fmt.Println(ok2)
 }

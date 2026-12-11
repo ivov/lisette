@@ -23,13 +23,13 @@ package main
 
 import "fmt"
 
-type Config struct {
+type config struct {
 	value int
 }
 
 func main() {
-	m := make(map[string]Config)
-	m["a"] = Config{value: 1}
+	m := make(map[string]config)
+	m["a"] = config{value: 1}
 	entry := m["a"]
 	entry.value = 2
 	m["a"] = entry

@@ -21,9 +21,9 @@ description: |
 ---
 package main
 
-type Early = Halt
+type early = halt
 
-type Halt = struct{}
+type halt = struct{}
 
 func die() {
 	panic("dead")

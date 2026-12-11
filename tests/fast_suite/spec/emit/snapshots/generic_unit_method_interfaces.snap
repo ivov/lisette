@@ -35,27 +35,27 @@ package main
 
 import "fmt"
 
-type Done = struct{}
+type done = struct{}
 
-type Completion = Done
+type completion = done
 
-type Perform[T any] interface {
+type perform[T any] interface {
 	perform_() T
 }
 
-type Plain interface {
+type plain interface {
 	perform()
 }
 
-func invoke[T any, A Perform[T]](a A) T {
+func invoke[T any, A perform[T]](a A) T {
 	return a.perform_()
 }
 
-type Worker struct {
+type worker struct {
 	stop bool
 }
 
-func (w Worker) perform() {
+func (w worker) perform() {
 	fmt.Print("enter,")
 	if w.stop {
 		return
@@ -63,28 +63,28 @@ func (w Worker) perform() {
 	fmt.Print("tail,")
 }
 
-func (w Worker) perform_() Completion {
+func (w worker) perform_() completion {
 	w.perform()
-	var zero Completion
+	var zero completion
 	return zero
 }
 
-func throughInterface(a Plain) {
+func throughInterface(a plain) {
 	a.perform()
 }
 
-func throughCallback(f func() Completion) {
+func throughCallback(f func() completion) {
 	f()
 }
 
 func main() {
-	early := Worker{stop: true}
-	normal := Worker{stop: false}
+	early := worker{stop: true}
+	normal := worker{stop: false}
 	throughInterface(early)
 	throughInterface(normal)
 	throughCallback(early.perform_)
-	invoke[Completion, Worker](normal)
-	var iface Plain = early
+	invoke[completion, worker](normal)
+	var iface plain = early
 	iface.perform()
 	fmt.Println("done")
 }

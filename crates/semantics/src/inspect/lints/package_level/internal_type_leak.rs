@@ -20,17 +20,35 @@ pub(super) fn check_internal_type_leak(
     files: &FxHashMap<u32, File>,
     diagnostics: &mut Vec<LisetteDiagnostic>,
 ) {
+    walk_public_api(package, store, Some((files, diagnostics)));
+}
+
+pub(crate) fn exposed_private_types(package: &Package, store: &Store) -> FxHashSet<Symbol> {
+    walk_public_api(package, store, None)
+}
+
+fn walk_public_api(
+    package: &Package,
+    store: &Store,
+    report: Option<(&FxHashMap<u32, File>, &mut Vec<LisetteDiagnostic>)>,
+) -> FxHashSet<Symbol> {
     let public_definitions: Vec<_> = package
         .definitions
         .iter()
         .filter(|(_, definition)| definition.visibility == Visibility::Public)
         .collect();
-    let function_annotations = function_return_annotations(
-        files,
-        public_definitions
-            .iter()
-            .map(|(qualified_name, _)| item_name(qualified_name)),
-    );
+    let (function_annotations, diagnostics) = match report {
+        Some((files, diagnostics)) => (
+            function_return_annotations(
+                files,
+                public_definitions
+                    .iter()
+                    .map(|(qualified_name, _)| item_name(qualified_name)),
+            ),
+            Some(diagnostics),
+        ),
+        None => (FxHashMap::default(), None),
+    };
 
     let mut checker = InternalTypeLeakChecker {
         package,
@@ -40,6 +58,7 @@ pub(super) fn check_internal_type_leak(
         owner: None,
         reports: true,
         exposed_types: Vec::new(),
+        exposed_private: FxHashSet::default(),
         diagnostics,
     };
     for (qualified_name, definition) in public_definitions {
@@ -62,6 +81,7 @@ pub(super) fn check_internal_type_leak(
             checker.check_members(unqualified_name(&type_id), definition);
         }
     }
+    checker.exposed_private
 }
 
 fn is_transparent_alias(definition: &Definition) -> bool {
@@ -117,7 +137,8 @@ struct InternalTypeLeakChecker<'a> {
     owner: Option<Symbol>,
     reports: bool,
     exposed_types: Vec<Symbol>,
-    diagnostics: &'a mut Vec<LisetteDiagnostic>,
+    exposed_private: FxHashSet<Symbol>,
+    diagnostics: Option<&'a mut Vec<LisetteDiagnostic>>,
 }
 
 impl InternalTypeLeakChecker<'_> {
@@ -252,14 +273,18 @@ impl InternalTypeLeakChecker<'_> {
             && let Some(definition) = self.package.definitions.get(id.as_str())
             && definition.visibility == Visibility::Private
         {
-            if self.reports {
+            if self.reports
+                && let Some(diagnostics) = self.diagnostics.as_deref_mut()
+            {
                 let span = annotation.map(|ann| ann.get_span()).or(self.fallback_span);
-                self.diagnostics.push(lint::internal_type_leak(
+                diagnostics.push(lint::internal_type_leak(
                     span.as_ref(),
                     unqualified_name(id),
                     &self.public_item_name,
+                    matches!(definition.body, DefinitionBody::Interface { .. }),
                 ));
             }
+            self.exposed_private.insert(id.clone());
             self.exposed_types.push(id.clone());
         }
         for (i, param) in params.iter().enumerate() {

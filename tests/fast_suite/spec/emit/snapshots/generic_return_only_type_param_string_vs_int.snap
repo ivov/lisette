@@ -25,43 +25,43 @@ description: |
 ---
 package main
 
-func MakeValidatedValid[T any](arg0 T) Validated[T] {
-	return Validated[T]{Tag: ValidatedValid, Valid: arg0}
+func makeValidatedValid[T any](arg0 T) validated[T] {
+	return validated[T]{Tag: validatedValid, Valid: arg0}
 }
 
-func MakeValidatedInvalid[T any](arg0 string) Validated[T] {
-	return Validated[T]{Tag: ValidatedInvalid, Invalid: arg0}
+func makeValidatedInvalid[T any](arg0 string) validated[T] {
+	return validated[T]{Tag: validatedInvalid, Invalid: arg0}
 }
 
-type ValidatedTag uint8
+type validatedTag uint8
 
 const (
-	ValidatedValid ValidatedTag = iota
-	ValidatedInvalid
+	validatedValid validatedTag = iota
+	validatedInvalid
 )
 
-type Validated[T any] struct {
-	Tag     ValidatedTag
+type validated[T any] struct {
+	Tag     validatedTag
 	Valid   T
 	Invalid string
 }
 
-type ValidationResult[T any] struct {
-	value     Validated[T]
+type validationResult[T any] struct {
+	value     validated[T]
 	fieldName string
 }
 
-func validationResultNewInvalid[T any](field, msg string) ValidationResult[T] {
-	return ValidationResult[T]{
-		value:     MakeValidatedInvalid[T](msg),
+func validationResultNewInvalid[T any](field, msg string) validationResult[T] {
+	return validationResult[T]{
+		value:     makeValidatedInvalid[T](msg),
 		fieldName: field,
 	}
 }
 
-func validatePositive(field string, _ int) ValidationResult[int] {
+func validatePositive(field string, _ int) validationResult[int] {
 	return validationResultNewInvalid[int](field, "must be positive")
 }
 
-func validateNonEmpty(field, _ string) ValidationResult[string] {
+func validateNonEmpty(field, _ string) validationResult[string] {
 	return validationResultNewInvalid[string](field, "must not be empty")
 }

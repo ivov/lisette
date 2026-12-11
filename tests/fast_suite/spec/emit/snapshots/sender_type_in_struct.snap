@@ -10,10 +10,10 @@ description: |
 ---
 package main
 
-type Producer struct {
+type producer struct {
 	output chan<- int
 }
 
-func test(p Producer) chan<- int {
+func test(p producer) chan<- int {
 	return p.output
 }

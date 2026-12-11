@@ -20,7 +20,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Opt = lisette.Option[int]
+type opt = lisette.Option[int]
 
 func early(n int) (int, bool) {
 	if n > 0 {

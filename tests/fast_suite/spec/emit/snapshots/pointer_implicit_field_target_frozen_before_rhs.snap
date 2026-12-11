@@ -20,13 +20,13 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Box struct {
+type box struct {
 	value int
 }
 
 func run() lisette.Result[struct{}, string] {
-	a := Box{value: 10}
-	b := Box{value: 20}
+	a := box{value: 10}
+	b := box{value: 20}
 	p := &a
 	bump := func() lisette.Result[int, string] {
 		p = &b

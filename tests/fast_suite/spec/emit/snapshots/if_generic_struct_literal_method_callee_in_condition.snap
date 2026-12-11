@@ -16,15 +16,15 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	v T
 }
 
-func (b Box[T]) ok() bool {
+func (b box[T]) ok() bool {
 	return true
 }
 
 func test() {
-	if (Box[int]{v: 1}).ok() {
+	if (box[int]{v: 1}).ok() {
 	}
 }

@@ -18,29 +18,29 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EA ETag = iota
-	EB
+	eA eTag = iota
+	eB
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	A   int
 	B   int
 }
 
 func test() int {
-	current := lisette.MakeOptionSome(E{Tag: EA, A: 5})
+	current := lisette.MakeOptionSome(e{Tag: eA, A: 5})
 	sum := 0
 	for {
-		if current.Tag == lisette.OptionSome && current.SomeVal.Tag == EA {
+		if current.Tag == lisette.OptionSome && current.SomeVal.Tag == eA {
 			sum += current.SomeVal.A
-			current = lisette.MakeOptionNone[E]()
-		} else if current.Tag == lisette.OptionSome && current.SomeVal.Tag == EB {
+			current = lisette.MakeOptionNone[e]()
+		} else if current.Tag == lisette.OptionSome && current.SomeVal.Tag == eB {
 			sum += current.SomeVal.B
-			current = lisette.MakeOptionNone[E]()
+			current = lisette.MakeOptionNone[e]()
 		} else {
 			break
 		}

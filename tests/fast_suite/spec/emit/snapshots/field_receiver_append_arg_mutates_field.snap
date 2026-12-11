@@ -15,12 +15,12 @@ package main
 
 import "slices"
 
-type Holder struct {
+type holder struct {
 	slc []int
 }
 
 func run() int {
-	h := Holder{slc: []int{10}}
+	h := holder{slc: []int{10}}
 	bump := func() int {
 		h.slc = []int{99}
 		return 7

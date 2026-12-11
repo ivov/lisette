@@ -44,11 +44,11 @@ import (
 	"os"
 )
 
-type CodeError struct {
+type codeError struct {
 	code int
 }
 
-func (c CodeError) Error() string {
+func (c codeError) Error() string {
 	return fmt.Sprintf("code %d", c.code)
 }
 
@@ -63,9 +63,9 @@ func writeTwice(path string) error {
 	return write(path, "b")
 }
 
-func check(code int) *CodeError {
+func check(code int) *codeError {
 	if code != 0 {
-		return &CodeError{code: code}
+		return &codeError{code: code}
 	}
 	return nil
 }

@@ -15,7 +15,7 @@ package main
 
 import "flag"
 
-type MyFlag = flag.Flag
+type myFlag = flag.Flag
 
 func main() {
 	f := flag.Flag{}

@@ -22,34 +22,34 @@ description: |
 ---
 package main
 
-func MakeTreeNode(arg0 Outer) Tree {
-	return Tree{Tag: TreeNode, Node: &arg0}
+func makeTreeNode(arg0 outer) tree {
+	return tree{Tag: treeNode, Node: &arg0}
 }
 
-type TreeTag uint8
+type treeTag uint8
 
 const (
-	TreeLeaf TreeTag = iota
-	TreeNode
+	treeLeaf treeTag = iota
+	treeNode
 )
 
-type Tree struct {
-	Tag  TreeTag
-	Node *Outer
+type tree struct {
+	Tag  treeTag
+	Node *outer
 }
 
-type Outer struct {
-	a Box[int]
-	b Box[Tree]
+type outer struct {
+	a box[int]
+	b box[tree]
 }
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }
 
-func test() Tree {
-	return MakeTreeNode(Outer{
-		a: Box[int]{value: 1},
-		b: Box[Tree]{value: Tree{Tag: TreeLeaf}},
+func test() tree {
+	return makeTreeNode(outer{
+		a: box[int]{value: 1},
+		b: box[tree]{value: tree{Tag: treeLeaf}},
 	})
 }

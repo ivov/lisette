@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Name = string
+type name = string
 
-func greet(n Name) string {
+func greet(n name) string {
 	return "hi " + n
 }

@@ -30,28 +30,28 @@ type Printable interface {
 	ToString() string
 }
 
-type Box struct {
+type box struct {
 	label string
 }
 
-func (b Box) ToString() string {
+func (b box) ToString() string {
 	return b.label
 }
 
-type Circle struct {
+type circle struct {
 	radius int
 }
 
-func (c Circle) ToString() string {
+func (c circle) ToString() string {
 	return "circle"
 }
 
 func findIt(n int) Printable {
 	switch n {
 	case 1:
-		return Box{label: "found"}
+		return box{label: "found"}
 	case 2:
-		return Circle{radius: 10}
+		return circle{radius: 10}
 	default:
 		return nil
 	}

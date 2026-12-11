@@ -25,34 +25,34 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Printable interface {
+type printable interface {
 	text() string
 }
 
-type A struct{}
+type a struct{}
 
-type B struct{}
+type b struct{}
 
-func (a A) text() string {
+func (a a) text() string {
 	return "a"
 }
 
-func (b B) text() string {
+func (b b) text() string {
 	return "b"
 }
 
-func makeA() lisette.Result[A, string] {
-	return lisette.MakeResultOk[A, string](A{})
+func makeA() lisette.Result[a, string] {
+	return lisette.MakeResultOk[a, string](a{})
 }
 
 func run() lisette.Result[struct{}, string] {
-	var p Printable
+	var p printable
 	check := makeA()
 	if check.Tag != lisette.ResultOk {
 		return lisette.MakeResultErr[struct{}, string](check.ErrVal)
 	}
 	p = check.OkVal
-	p = B{}
+	p = b{}
 	_ = p
 	return lisette.MakeResultOk[struct{}, string](struct{}{})
 }

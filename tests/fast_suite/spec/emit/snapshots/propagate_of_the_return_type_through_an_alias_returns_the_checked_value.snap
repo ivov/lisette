@@ -26,9 +26,9 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Outcome = lisette.Result[int, string]
+type outcome = lisette.Result[int, string]
 
-func step() Outcome {
+func step() outcome {
 	return lisette.MakeResultOk[int, string](1)
 }
 
@@ -41,7 +41,7 @@ func run() lisette.Result[int, string] {
 	return lisette.MakeResultOk[int, string](n + 1)
 }
 
-func runAliased() Outcome {
+func runAliased() outcome {
 	check := run()
 	if check.Tag != lisette.ResultOk {
 		return check

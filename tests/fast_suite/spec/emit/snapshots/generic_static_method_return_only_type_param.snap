@@ -19,15 +19,15 @@ description: |
 ---
 package main
 
-type Container[T any] struct {
+type container[T any] struct {
 	items []T
 	name  string
 }
 
-func newContainer[T any](name string) Container[T] {
-	return Container[T]{items: []T{}, name: name}
+func newContainer[T any](name string) container[T] {
+	return container[T]{items: []T{}, name: name}
 }
 
-func test() Container[string] {
+func test() container[string] {
 	return newContainer[string]("things")
 }

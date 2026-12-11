@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
     ·                      ╰── exposed by `make`
  19 │   Impl {}
     ╰────
-  help: Add `pub` to the private type or remove it from the public API. `Internal` is private but exposed by `make`, which is public · code: [lint.internal_type_leak]
+  help: `Internal` is private but exposed by `make`, which is public. Add `pub` to `Internal`, or remove it from the public API · code: [lint.internal_type_leak]

@@ -28,16 +28,16 @@ description: |
 ---
 package main
 
-type FileError struct {
+type fileError struct {
 	path string
 }
 
-func (f *FileError) Error() string {
+func (f *fileError) Error() string {
 	return "cannot open " + f.path
 }
 
-func readValue() (int, *FileError) {
-	return 0, &FileError{path: "a.txt"}
+func readValue() (int, *fileError) {
+	return 0, &fileError{path: "a.txt"}
 }
 
 func load() (int, error) {

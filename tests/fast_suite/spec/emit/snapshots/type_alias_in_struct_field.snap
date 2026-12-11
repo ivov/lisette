@@ -14,16 +14,16 @@ description: |
 ---
 package main
 
-type Inner struct {
+type inner struct {
 	Val int
 }
 
-type Wrapper = Inner
+type wrapper = inner
 
-type Outer struct {
-	Item Wrapper
+type outer struct {
+	Item wrapper
 }
 
-func getVal(o Outer) int {
+func getVal(o outer) int {
 	return o.Item.Val
 }

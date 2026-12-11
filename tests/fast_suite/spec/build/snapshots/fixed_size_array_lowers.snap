@@ -6,7 +6,7 @@ package main
 
 import "fmt"
 
-type Grid struct {
+type grid struct {
 	cells [3]int
 }
 
@@ -20,7 +20,7 @@ func makeArr() [3]int {
 
 func main() {
 	xs := [3]int{1, 2, 3}
-	g := Grid{cells: [3]int{4, 5, 6}}
+	g := grid{cells: [3]int{4, 5, 6}}
 	same := xs == makeArr()
 	arg := xs[0]
 	fmt.Println(len(xs), arg, same, first(g.cells))

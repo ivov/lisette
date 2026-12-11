@@ -20,26 +20,26 @@ description: |
 ---
 package main
 
-func MakeHolderEmpty[T comparable]() Holder[T] {
-	return Holder[T]{Tag: HolderEmpty}
+func makeHolderEmpty[T comparable]() holder[T] {
+	return holder[T]{Tag: holderEmpty}
 }
 
-type HolderTag uint8
+type holderTag uint8
 
 const (
-	HolderEmpty HolderTag = iota
+	holderEmpty holderTag = iota
 )
 
-type Holder[T comparable] struct {
-	Tag HolderTag
+type holder[T comparable] struct {
+	Tag holderTag
 }
 
-func (h Holder[T]) count() int {
+func (h holder[T]) count() int {
 	m := make(map[T]int)
 	return len(m)
 }
 
 func main() {
-	h := MakeHolderEmpty[string]()
+	h := makeHolderEmpty[string]()
 	h.count()
 }

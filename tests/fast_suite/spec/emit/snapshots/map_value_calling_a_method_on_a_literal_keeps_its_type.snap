@@ -17,15 +17,15 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func (p Point) scaled() Point {
-	return Point{x: p.x * 2, y: p.y * 2}
+func (p point) scaled() point {
+	return point{x: p.x * 2, y: p.y * 2}
 }
 
-func test() map[string]Point {
-	return map[string]Point{"a": Point{x: 1, y: 2}.scaled()}
+func test() map[string]point {
+	return map[string]point{"a": point{x: 1, y: 2}.scaled()}
 }

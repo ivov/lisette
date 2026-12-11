@@ -30,7 +30,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Res[E any] interface {
+type res[E any] interface {
 	res_() lisette.Result[int, E]
 }
 
@@ -44,7 +44,7 @@ func (s S) res_() lisette.Result[int, error] {
 	return lisette.ResultFromPair[int](s.res())
 }
 
-func read[E any, R Res[E]](r R) lisette.Result[int, E] {
+func read[E any, R res[E]](r R) lisette.Result[int, E] {
 	return r.res_()
 }
 
@@ -52,7 +52,7 @@ func main() {
 	if !read[error, S](S{}).IsErr() {
 		panic("bound lost the error")
 	}
-	var r Res[error] = S{}
+	var r res[error] = S{}
 	if !r.res_().IsErr() {
 		panic("interface value lost the error")
 	}

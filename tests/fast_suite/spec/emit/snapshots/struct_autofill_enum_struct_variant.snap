@@ -13,20 +13,20 @@ description: |
 ---
 package main
 
-type ActionTag uint8
+type actionTag uint8
 
 const (
-	ActionMove ActionTag = iota
-	ActionStop
+	actionMove actionTag = iota
+	actionStop
 )
 
-type Action struct {
-	Tag  ActionTag
+type action struct {
+	Tag  actionTag
 	X    int
 	Y    int
 	Dist int
 }
 
-func test() Action {
-	return Action{Tag: ActionMove, X: 5}
+func test() action {
+	return action{Tag: actionMove, X: 5}
 }

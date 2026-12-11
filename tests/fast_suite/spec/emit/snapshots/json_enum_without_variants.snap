@@ -12,15 +12,15 @@ import (
 	"fmt"
 )
 
-type Nothing uint8
+type nothing uint8
 
-func (n Nothing) MarshalJSON() ([]byte, error) {
+func (n nothing) MarshalJSON() ([]byte, error) {
 	switch n {
 	default:
 		return nil, fmt.Errorf("unknown Nothing tag: %d", n)
 	}
 }
 
-func (n *Nothing) UnmarshalJSON(data []byte) error {
+func (n *nothing) UnmarshalJSON(data []byte) error {
 	return errors.New("invalid Nothing JSON")
 }

@@ -27,17 +27,17 @@ type Base struct {
 	Id int
 }
 
-type Outer[T any] struct {
+type outer[T any] struct {
 	Base
 	Value T
 }
 
-func outerId(_ Outer[int]) int {
+func outerId(_ outer[int]) int {
 	return 0
 }
 
 func main() {
-	o := Outer[int]{Base: Base{Id: 1}, Value: 5}
+	o := outer[int]{Base: Base{Id: 1}, Value: 5}
 	o.Id = 2
 	_ = o.Id
 }

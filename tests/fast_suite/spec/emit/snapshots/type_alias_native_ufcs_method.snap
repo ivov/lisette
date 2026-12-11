@@ -15,7 +15,7 @@ package main
 
 import "fmt"
 
-type MyString = string
+type myString = string
 
 func main() {
 	n := len("hi")

@@ -13,12 +13,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test(p Point) int {
+func test(p point) int {
 	if p.x == 0 && p.y == 0 {
 		return 0
 	}

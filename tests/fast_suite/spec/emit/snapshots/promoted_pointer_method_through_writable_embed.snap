@@ -29,15 +29,15 @@ func (c *Counter) bump() {
 	c.counts[0]++
 }
 
-type Tally struct {
+type tally struct {
 	Counter
 }
 
-func bumpTally(tally *Tally) {
+func bumpTally(tally *tally) {
 	tally.bump()
 }
 
 func main() {
-	tally := Tally{Counter: Counter{counts: []int{0}}}
+	tally := tally{Counter: Counter{counts: []int{0}}}
 	bumpTally(&tally)
 }

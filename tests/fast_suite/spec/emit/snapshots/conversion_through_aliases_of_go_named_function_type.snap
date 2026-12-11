@@ -24,9 +24,9 @@ import (
 	"net/http"
 )
 
-type Handler = http.HandlerFunc
+type handler = http.HandlerFunc
 
-type Route = Handler
+type route = handler
 
 func main() {
 	h := func(_ http.ResponseWriter, _ *http.Request) struct{} {
@@ -40,7 +40,7 @@ func main() {
 			cb(arg0, arg1)
 		}
 	}
-	a := Handler(adapted)
+	a := handler(adapted)
 	cb2 := h
 	var adapted2 func(http.ResponseWriter, *http.Request)
 	if cb2 != nil {
@@ -48,6 +48,6 @@ func main() {
 			cb2(arg0, arg1)
 		}
 	}
-	b := Route(adapted2)
+	b := route(adapted2)
 	fmt.Printf("%T %T\n", a, b)
 }

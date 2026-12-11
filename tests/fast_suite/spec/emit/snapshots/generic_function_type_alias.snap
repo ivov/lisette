@@ -14,9 +14,9 @@ description: |
 ---
 package main
 
-type Transform[T any] = func(T) T
+type transform[T any] = func(T) T
 
-func applyTransform[T any](val T, f Transform[T]) T {
+func applyTransform[T any](val T, f transform[T]) T {
 	return f(val)
 }
 

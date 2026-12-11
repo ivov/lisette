@@ -22,12 +22,12 @@ package main
 
 import "fmt"
 
-type Point struct {
+type point struct {
 	x int
 }
 
 func main() {
-	ch1 := make(chan Point, 1)
+	ch1 := make(chan point, 1)
 	x := 99
 	var result int
 	ch := ch1

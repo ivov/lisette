@@ -20,18 +20,18 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	n int
 }
 
-func (c *Counter) addAll(ks ...int) {
+func (c *counter) addAll(ks ...int) {
 	for _, k := range ks {
 		c.n += k
 	}
 }
 
 func main() {
-	c := Counter{n: 1}
+	c := counter{n: 1}
 	bump := func() int {
 		c.n += 10
 		return 1

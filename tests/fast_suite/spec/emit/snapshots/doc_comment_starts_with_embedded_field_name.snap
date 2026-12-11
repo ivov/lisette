@@ -20,12 +20,12 @@ type len_ struct {
 	items int
 }
 
-type Outer struct {
+type outer struct {
 	// len_ holds the items.
 	len_
 }
 
-func items(outer Outer) int {
+func items(outer outer) int {
 	inner := outer.len_
 	return inner.items
 }

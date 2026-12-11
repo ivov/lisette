@@ -24,13 +24,13 @@ import (
 	"slices"
 )
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
 func main() {
-	points := []Point{{x: 1, y: 2}}
+	points := []point{{x: 1, y: 2}}
 	for item := range slices.Values(points) {
 		x := item.x
 		y := item.y

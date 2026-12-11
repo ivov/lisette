@@ -24,18 +24,18 @@ type Cloner[T any] interface {
 	Clone_() T
 }
 
-type Foo struct{}
+type foo struct{}
 
-func (f Foo) Clone() Foo {
-	return Foo{}
+func (f foo) Clone() foo {
+	return foo{}
 }
 
-func (f Foo) Clone_() Foo {
+func (f foo) Clone_() foo {
 	return f.Clone()
 }
 
 func squiggle[A Cloner[B], B any](_ A, _ B) {}
 
 func main() {
-	squiggle(Foo{}, Foo{})
+	squiggle(foo{}, foo{})
 }

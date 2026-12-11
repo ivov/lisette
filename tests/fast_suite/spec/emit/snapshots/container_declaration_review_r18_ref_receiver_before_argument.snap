@@ -20,7 +20,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Maybe[T any] = lisette.Option[func() lisette.Option[T]]
+type maybe[T any] = lisette.Option[func() lisette.Option[T]]
 
 func main() {
 	calls := 0

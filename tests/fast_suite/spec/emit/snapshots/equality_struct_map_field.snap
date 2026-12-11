@@ -9,11 +9,11 @@ package main
 
 import "maps"
 
-type Counts struct {
+type counts struct {
 	name   string
 	totals map[string]int
 }
 
-func (c Counts) equals(other Counts) bool {
+func (c counts) equals(other counts) bool {
 	return c.name == other.name && maps.Equal(c.totals, other.totals)
 }

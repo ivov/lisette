@@ -12,11 +12,11 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Nums = []int
+type nums = []int
 
-type NumsRef = *Nums
+type numsRef = *nums
 
-func test(r NumsRef) (int, bool) {
+func test(r numsRef) (int, bool) {
 	v := lisette.SliceGet(*r, 1)
 	if v.Tag == lisette.OptionSome {
 		return v.SomeVal, true

@@ -38,23 +38,23 @@ type Cache interface {
 	Get(string) (*Entry, bool)
 }
 
-type MyCache struct{}
+type myCache struct{}
 
-func (m MyCache) Get(_ string) *Entry {
+func (m myCache) Get(_ string) *Entry {
 	return nil
 }
 
-type Wrapper[T any] struct {
+type wrapper[T any] struct {
 	cache T
 }
 
 func main() {
-	c := MyCache{}
-	_ = Wrapper[Cache]{cache: _lisAdapter_MyCache_Cache_0{inner: c}}
+	c := myCache{}
+	_ = wrapper[Cache]{cache: _lisAdapter_MyCache_Cache_0{inner: c}}
 }
 
 type _lisAdapter_MyCache_Cache_0 struct {
-	inner MyCache
+	inner myCache
 }
 
 func (a _lisAdapter_MyCache_Cache_0) LisetteAdapterInner() lisette.AdapterInner {

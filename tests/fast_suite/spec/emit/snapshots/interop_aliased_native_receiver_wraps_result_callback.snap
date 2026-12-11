@@ -17,9 +17,9 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Ints = []int
+type ints = []int
 
-func convertAll(xs Ints) {
+func convertAll(xs ints) {
 	lisette.SliceMap(xs, func(arg0 int) lisette.Result[string, error] {
 		return lisette.ResultFromPair[string](ext.Parse(arg0))
 	})

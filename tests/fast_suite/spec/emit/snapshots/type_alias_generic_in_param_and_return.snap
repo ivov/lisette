@@ -14,9 +14,9 @@ description: |
 ---
 package main
 
-type Numbers = []int
+type numbers = []int
 
-func sum(nums Numbers) int {
+func sum(nums numbers) int {
 	total := 0
 	for _, n := range nums {
 		total += n

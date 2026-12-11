@@ -16,9 +16,9 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type MyOpt = lisette.Option[int]
+type myOpt = lisette.Option[int]
 
-func apply(f func(int) MyOpt) (int, bool) {
+func apply(f func(int) myOpt) (int, bool) {
 	v := f(1)
 	if v.Tag == lisette.OptionSome {
 		return v.SomeVal, true

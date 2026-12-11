@@ -23,9 +23,9 @@ description: |
 ---
 package main
 
-type Boom struct{}
+type boom struct{}
 
-func (b Boom) Error() string {
+func (b boom) Error() string {
 	return "boom"
 }
 
@@ -34,7 +34,7 @@ func first(errs [2]error) string {
 }
 
 func test() {
-	errs := [2]error{Boom{}, Boom{}}
+	errs := [2]error{boom{}, boom{}}
 	if first(errs) != "boom" {
 		panic("array built at the interface element type was rebuilt wrongly")
 	}

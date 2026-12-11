@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use syntax::ast::{StructFieldDefinition, Visibility};
-use syntax::go_names::{ENUM_TAG_FIELD, struct_field_go_name};
+use syntax::go_names::struct_field_go_name;
 use syntax::package_id::go_import_default_name;
 use syntax::package_id::{is_go_import, strip_go_prefix, strip_prelude_prefix};
 use syntax::parse::TUPLE_FIELDS;
@@ -36,12 +36,23 @@ pub(crate) fn tuple_struct_field(index: usize) -> String {
     format!("F{index}")
 }
 
-pub(crate) fn declared_type_go_name(type_id: &str) -> Cow<'_, str> {
-    escape_type_name(unqualified_name(type_id))
+pub(crate) fn declared_type_go_name(type_id: &str, export: GoExport) -> Cow<'_, str> {
+    match export {
+        GoExport::Exported => escape_type_name(unqualified_name(type_id)),
+        GoExport::Unexported => Cow::Owned(lowercase_first_word(unqualified_name(type_id))),
+    }
 }
 
-pub(crate) fn enum_tag_type(enum_id: &str) -> String {
-    format!("{}Tag", unqualified_name(enum_id))
+fn type_name_stem(type_id: &str, export: GoExport) -> Cow<'_, str> {
+    let name = unqualified_name(type_id);
+    match export {
+        GoExport::Exported => Cow::Borrowed(name),
+        GoExport::Unexported => Cow::Owned(lowercase_first_word(name)),
+    }
+}
+
+pub(crate) fn enum_tag_type(enum_id: &str, export: GoExport) -> String {
+    format!("{}Tag", type_name_stem(enum_id, export))
 }
 
 const GO_STDLIB_PKG: &str = "lisette";
@@ -227,20 +238,28 @@ pub(crate) fn tuple_field(index: usize) -> &'static str {
         .expect("the parser limits tuple arity to the tuple field names")
 }
 
-pub(crate) fn enum_tag_constant(enum_id: &str, variant_name: &str) -> String {
-    if variant_name == ENUM_TAG_FIELD {
-        return format!("{}_", enum_tag_type(enum_id));
-    }
-    let constant = format!("{}{variant_name}", unqualified_name(enum_id));
-    if is_go_reserved_word(&constant) {
+pub(crate) fn enum_tag_constant(
+    enum_id: &str,
+    variant_name: &str,
+    export: GoExport,
+    tag_type: Option<&str>,
+) -> String {
+    let constant = format!("{}{variant_name}", type_name_stem(enum_id, export));
+    if tag_type == Some(constant.as_str()) || is_go_reserved_word(&constant) {
         format!("{constant}_")
     } else {
         constant
     }
 }
 
-pub(crate) fn enum_make_function(enum_id: &str, variant_name: &str) -> String {
-    format!("Make{}{variant_name}", declared_type_go_name(enum_id))
+pub(crate) fn enum_make_function(enum_id: &str, variant_name: &str, export: GoExport) -> String {
+    match export {
+        GoExport::Exported => format!(
+            "Make{}{variant_name}",
+            declared_type_go_name(enum_id, export)
+        ),
+        GoExport::Unexported => format!("make{}{variant_name}", unqualified_name(enum_id)),
+    }
 }
 
 pub(crate) fn make_tuple_constructor(arity: usize) -> String {
@@ -336,7 +355,7 @@ fn is_reserved_package_name(name: &str) -> bool {
     name == "main" || name == "documentation" || is_go_reserved_word(name)
 }
 
-fn is_reserved_identifier(name: &str) -> bool {
+pub(crate) fn is_reserved_identifier(name: &str) -> bool {
     GO_KEYWORDS.contains(&name)
         || GO_BUILTINS.contains(&name)
         || is_generated_import_qualifier(name)

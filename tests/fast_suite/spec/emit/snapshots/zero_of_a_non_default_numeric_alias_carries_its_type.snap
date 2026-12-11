@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Score = float64
+type score = float64
 
 func f() any {
-	return Score(0)
+	return score(0)
 }

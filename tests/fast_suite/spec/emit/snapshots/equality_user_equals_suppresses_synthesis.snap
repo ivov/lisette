@@ -13,10 +13,10 @@ description: |
 ---
 package main
 
-type Caseless struct {
+type caseless struct {
 	value string
 }
 
-func (c Caseless) equals(other Caseless) bool {
+func (c caseless) equals(other caseless) bool {
 	return c.value == other.value
 }

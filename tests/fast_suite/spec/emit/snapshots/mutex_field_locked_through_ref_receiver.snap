@@ -36,25 +36,25 @@ import (
 	"sync"
 )
 
-type Counter struct {
+type counter struct {
 	mu sync.Mutex
 	n  int
 }
 
-func (c *Counter) bump() {
+func (c *counter) bump() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.n++
 }
 
-func (c *Counter) read() int {
+func (c *counter) read() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.n
 }
 
 func main() {
-	c := Counter{mu: sync.Mutex{}, n: 0}
+	c := counter{mu: sync.Mutex{}, n: 0}
 	c.bump()
 	n := c.read()
 	if n != 1 {

@@ -17,9 +17,9 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Prefix = lisette.Range[int]
+type prefix = lisette.Range[int]
 
-func test(arr []int, r Prefix) []int {
+func test(arr []int, r prefix) []int {
 	owned := slices.Clone(arr[r.Start:r.End:r.End])
 	owned[0] = 99
 	return owned

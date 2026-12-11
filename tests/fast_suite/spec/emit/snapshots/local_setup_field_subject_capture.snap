@@ -29,14 +29,14 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Item struct {
+type item struct {
 	value lisette.Option[int]
 }
 
 func main() {
 	subject := 7
 	f := func() int {
-		subject2 := Item{value: lisette.MakeOptionSome(subject + 1)}.value
+		subject2 := item{value: lisette.MakeOptionSome(subject + 1)}.value
 		if subject2.Tag != lisette.OptionSome {
 			return subject
 		}

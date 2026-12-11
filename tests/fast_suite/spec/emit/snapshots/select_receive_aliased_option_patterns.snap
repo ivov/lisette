@@ -30,7 +30,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type OptInt = lisette.Option[int]
+type optInt = lisette.Option[int]
 
 func test() {
 	ch := make(chan int, 2)

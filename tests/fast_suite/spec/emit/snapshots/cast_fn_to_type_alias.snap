@@ -14,12 +14,12 @@ description: |
 ---
 package main
 
-type Handler = func(int) string
+type handler = func(int) string
 
 func myHandler(_ int) string {
 	return "ok"
 }
 
-func test() Handler {
-	return Handler(myHandler)
+func test() handler {
+	return handler(myHandler)
 }

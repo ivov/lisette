@@ -23,40 +23,40 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Shape interface {
+type shape interface {
 	area() int
 }
 
-type Sq struct {
+type sq struct {
 	side int
 }
 
-type Ci struct {
+type ci struct {
 	r int
 }
 
-func (s Sq) area() int {
+func (s sq) area() int {
 	return s.side * s.side
 }
 
-func (c Ci) area() int {
+func (c ci) area() int {
 	return c.r
 }
 
-func g(_ Shape) bool {
+func g(_ shape) bool {
 	return true
 }
 
-func f(s Shape) string {
+func f(s shape) string {
 	switch lisette.Underlying(s).(type) {
-	case Sq:
+	case sq:
 		return "sq"
 	default:
 		if g(s) {
 			return "g"
 		}
 		switch lisette.Underlying(s).(type) {
-		case Ci:
+		case ci:
 			return "ci"
 		default:
 			return "other"

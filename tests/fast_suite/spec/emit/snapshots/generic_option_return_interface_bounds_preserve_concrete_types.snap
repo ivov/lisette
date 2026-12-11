@@ -23,15 +23,15 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Box[U any] interface {
+type box[U any] interface {
 	get_() U
 }
 
-type Bar[S any] struct {
+type bar[S any] struct {
 	x lisette.Option[S]
 }
 
-func (b Bar[S]) get() (S, bool) {
+func (b bar[S]) get() (S, bool) {
 	v := b.x
 	if v.Tag == lisette.OptionSome {
 		return v.SomeVal, true
@@ -40,21 +40,21 @@ func (b Bar[S]) get() (S, bool) {
 	return zero, false
 }
 
-func (b Bar[S]) get_() lisette.Option[S] {
+func (b bar[S]) get_() lisette.Option[S] {
 	return lisette.OptionFromCommaOk[S](b.get())
 }
 
-func read[T Box[lisette.Option[int]]](value T) int {
+func read[T box[lisette.Option[int]]](value T) int {
 	return value.get_().UnwrapOr(0)
 }
 
-func outer[T Box[lisette.Option[int]]](slot *T) int {
+func outer[T box[lisette.Option[int]]](slot *T) int {
 	return (*slot).get_().UnwrapOr(0)
 }
 
 func main() {
-	some := Bar[int]{x: lisette.MakeOptionSome(7)}
-	none := Bar[int]{}
+	some := bar[int]{x: lisette.MakeOptionSome(7)}
+	none := bar[int]{}
 	if read(some) != 7 || read(none) != 0 {
 		panic("value bound")
 	}

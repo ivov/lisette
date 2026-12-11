@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type Box[K comparable] struct {
+type box[K comparable] struct {
 	table map[K]int
 }
 
-func f[T comparable](b Box[[2]T]) int {
+func f[T comparable](b box[[2]T]) int {
 	return len(b.table)
 }

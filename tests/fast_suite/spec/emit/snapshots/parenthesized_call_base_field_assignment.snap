@@ -14,16 +14,16 @@ description: |
 ---
 package main
 
-type S struct {
+type s struct {
 	x int
 }
 
-func get(r *S) *S {
+func get(r *s) *s {
 	return r
 }
 
 func main() {
-	s := S{x: 0}
+	s := s{x: 0}
 	get(&s).x = 1
 	_ = s
 }

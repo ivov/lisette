@@ -14,10 +14,10 @@ description: |
 ---
 package main
 
-type Logger struct{}
+type logger struct{}
 
-func (l Logger) Push(_ ...string) {}
+func (l logger) Push(_ ...string) {}
 
-func test(l Logger, parts []string) {
+func test(l logger, parts []string) {
 	l.Push(parts...)
 }

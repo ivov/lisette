@@ -23,30 +23,30 @@ description: |
 ---
 package main
 
-func MakeNodeChild(arg0 Node) Node {
-	return Node{Tag: NodeChild, Child: &arg0}
+func makeNodeChild(arg0 node) node {
+	return node{Tag: nodeChild, Child: &arg0}
 }
 
-type NodeTag uint8
+type nodeTag uint8
 
 const (
-	NodeValue NodeTag = iota
-	NodeCallback
-	NodeChild
+	nodeValue nodeTag = iota
+	nodeCallback
+	nodeChild
 )
 
-type Node struct {
-	Tag      NodeTag
+type node struct {
+	Tag      nodeTag
 	Value    int
 	Callback func() int
-	Child    *Node
+	Child    *node
 }
 
-func read(node Node) int {
+func read(node node) int {
 	switch node.Tag {
-	case NodeValue:
+	case nodeValue:
 		return node.Value
-	case NodeCallback:
+	case nodeCallback:
 		return node.Callback()
 	default:
 		return read(*node.Child)
@@ -54,15 +54,15 @@ func read(node Node) int {
 }
 
 func main() {
-	if read(MakeNodeChild(Node{
-		Tag: NodeCallback,
+	if read(makeNodeChild(node{
+		Tag: nodeCallback,
 		Callback: func() int {
 			return 7
 		},
 	})) != 7 {
 		panic("wrong field layout")
 	}
-	if read(Node{Tag: NodeValue, Value: 3}) != 3 {
+	if read(node{Tag: nodeValue, Value: 3}) != 3 {
 		panic("wrong value field")
 	}
 }

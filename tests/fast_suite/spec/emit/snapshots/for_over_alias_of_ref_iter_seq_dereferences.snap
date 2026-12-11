@@ -20,11 +20,11 @@ import (
 	"iter"
 )
 
-type PairsRef = *iter.Seq2[string, int]
+type pairsRef = *iter.Seq2[string, int]
 
-type ValuesRef = *iter.Seq[int]
+type valuesRef = *iter.Seq[int]
 
-func walk(p PairsRef, v ValuesRef) {
+func walk(p pairsRef, v valuesRef) {
 	for k, n := range *p {
 		fmt.Println(k, n)
 	}

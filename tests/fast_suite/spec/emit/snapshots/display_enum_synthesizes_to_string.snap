@@ -9,35 +9,35 @@ package main
 
 import "fmt"
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
+	colorRed color = iota
+	colorGreen
 )
 
-func (c Color) String() string {
+func (c color) String() string {
 	switch c {
-	case ColorRed:
+	case colorRed:
 		return "Red"
-	case ColorGreen:
+	case colorGreen:
 		return "Green"
 	default:
 		return fmt.Sprintf("Color(%d)", c)
 	}
 }
 
-func (c Color) GoString() string {
+func (c color) GoString() string {
 	switch c {
-	case ColorRed:
+	case colorRed:
 		return "Color.Red"
-	case ColorGreen:
+	case colorGreen:
 		return "Color.Green"
 	default:
 		return fmt.Sprintf("Color(%d)", c)
 	}
 }
 
-func (c Color) toString() string {
+func (c color) toString() string {
 	return c.String()
 }

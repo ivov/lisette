@@ -45,61 +45,61 @@ import (
 	"slices"
 )
 
-type Text = string
+type text = string
 
-type Flag = bool
+type flag = bool
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func (p Point) String() string {
+func (p point) String() string {
 	return fmt.Sprintf("Point { x: %v, y: %v }", p.x, p.y)
 }
 
-func (p Point) toString() Text {
+func (p point) toString() text {
 	return "p"
 }
 
-type Cell struct {
+type cell struct {
 	v    int
 	tags []string
 }
 
-func (c Cell) equals(other Cell) Flag {
+func (c cell) equals(other cell) flag {
 	return c.v == other.v
 }
 
-type Row struct {
-	cell Cell
+type row struct {
+	cell cell
 }
 
-func (r Row) equals(other Row) bool {
+func (r row) equals(other row) bool {
 	return r.cell.equals(other.cell)
 }
 
-type Tag struct {
+type tag struct {
 	v int
 }
 
-func (t Tag) String() Text {
+func (t tag) String() text {
 	return "tag"
 }
 
 func main() {
-	if (Point{x: 1, y: 2}).toString() != "p" {
+	if (point{x: 1, y: 2}).toString() != "p" {
 		panic("user to_string ignored")
 	}
-	a := Cell{v: 1, tags: []string{"a"}}
-	b := Cell{v: 1, tags: []string{"b"}}
-	if !slices.EqualFunc([]Cell{a}, []Cell{b}, func(a2, b2 Cell) bool { return a2.equals(b2) }) {
+	a := cell{v: 1, tags: []string{"a"}}
+	b := cell{v: 1, tags: []string{"b"}}
+	if !slices.EqualFunc([]cell{a}, []cell{b}, func(a2, b2 cell) bool { return a2.equals(b2) }) {
 		panic("user equals ignored")
 	}
-	if !(Row{cell: a}).equals(Row{cell: b}) {
+	if !(row{cell: a}).equals(row{cell: b}) {
 		panic("nested user equals ignored")
 	}
-	if fmt.Sprint(Tag{v: 1}) != "tag" {
+	if fmt.Sprint(tag{v: 1}) != "tag" {
 		panic("user string ignored")
 	}
 }

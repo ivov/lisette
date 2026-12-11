@@ -16,15 +16,15 @@ import (
 	"slices"
 )
 
-type Order struct {
+type order struct {
 	id   int
 	tags []string
 }
 
-func (o Order) equals(other Order) bool {
+func (o order) equals(other order) bool {
 	return o.id == other.id && slices.Equal(o.tags, other.tags)
 }
 
-func test(a, b map[string]Order) bool {
-	return maps.EqualFunc(a, b, func(a2, b2 Order) bool { return a2.equals(b2) })
+func test(a, b map[string]order) bool {
+	return maps.EqualFunc(a, b, func(a2, b2 order) bool { return a2.equals(b2) })
 }

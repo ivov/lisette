@@ -28,13 +28,13 @@ package main
 
 import "example.com/shapes"
 
-type Square struct{}
+type square struct{}
 
-func (s Square) Area() (int, error) {
+func (s square) Area() (int, error) {
 	return 4, nil
 }
 
-func (s Square) Name() string {
+func (s square) Name() string {
 	return "sq"
 }
 
@@ -43,6 +43,6 @@ func describe(s shapes.Shape) string {
 }
 
 func main() {
-	s := Square{}
+	s := square{}
 	describe(s)
 }

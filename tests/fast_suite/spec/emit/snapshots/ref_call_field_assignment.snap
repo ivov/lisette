@@ -12,12 +12,12 @@ description: |
 ---
 package main
 
-type Item struct {
+type item struct {
 	x int
 }
 
-func get() *Item {
-	return &Item{x: 0}
+func get() *item {
+	return &item{x: 0}
 }
 
 func main() {

@@ -23,23 +23,23 @@ description: |
 ---
 package main
 
-type Greetable interface {
+type greetable interface {
 	greet() string
 }
 
-type Person struct {
+type person struct {
 	name string
 }
 
-func (p Person) greet() string {
+func (p person) greet() string {
 	return "Hello, " + p.name
 }
 
-func greetRef[T Greetable](item *T) string {
+func greetRef[T greetable](item *T) string {
 	return (*item).greet()
 }
 
 func test() {
-	p := Person{name: "Alice"}
+	p := person{name: "Alice"}
 	greetRef(&p)
 }

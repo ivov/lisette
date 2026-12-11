@@ -17,13 +17,13 @@ description: |
 ---
 package main
 
-type Handler = func() int
+type handler = func() int
 
 func makeHandler() int {
 	return 1
 }
 
-func useRef(r *Handler) int {
+func useRef(r *handler) int {
 	return (*r)()
 }
 

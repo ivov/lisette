@@ -35,16 +35,16 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeCircle ShapeTag = iota
-	ShapeSquare
-	ShapeDot
+	shapeCircle shapeTag = iota
+	shapeSquare
+	shapeDot
 )
 
-type Shape struct {
-	Tag    ShapeTag
+type shape struct {
+	Tag    shapeTag
 	Circle int
 	Square int
 }
@@ -59,9 +59,9 @@ func choose(opt lisette.Option[bool]) int {
 	return total + 1
 }
 
-func roundOrZero(shape Shape) int {
+func roundOrZero(shape shape) int {
 	total := 0
-	if shape.Tag != ShapeCircle && shape.Tag != ShapeSquare {
+	if shape.Tag != shapeCircle && shape.Tag != shapeSquare {
 		return 0
 	}
 	total = 1
@@ -72,7 +72,7 @@ func test() {
 	if choose(lisette.MakeOptionSome(true)) != 2 || choose(lisette.MakeOptionSome(false)) != 0 || choose(lisette.MakeOptionNone[bool]()) != 0 {
 		panic("choose")
 	}
-	if roundOrZero(Shape{Tag: ShapeCircle, Circle: 3}) != 2 || roundOrZero(Shape{Tag: ShapeSquare, Square: 2}) != 2 || roundOrZero(Shape{Tag: ShapeDot}) != 0 {
+	if roundOrZero(shape{Tag: shapeCircle, Circle: 3}) != 2 || roundOrZero(shape{Tag: shapeSquare, Square: 2}) != 2 || roundOrZero(shape{Tag: shapeDot}) != 0 {
 		panic("round_or_zero")
 	}
 }

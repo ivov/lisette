@@ -31,11 +31,11 @@ package main
 
 import "fmt"
 
-type IntList struct {
+type intList struct {
 	items []int
 }
 
-func (i IntList) display() string {
+func (i intList) display() string {
 	s := "["
 	for i2 := range len(i.items) {
 		if i2 > 0 {
@@ -48,6 +48,6 @@ func (i IntList) display() string {
 }
 
 func main() {
-	list := IntList{items: []int{1, 2, 3}}
+	list := intList{items: []int{1, 2, 3}}
 	fmt.Println(list.display())
 }

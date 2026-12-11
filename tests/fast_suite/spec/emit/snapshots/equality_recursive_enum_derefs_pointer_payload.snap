@@ -10,29 +10,29 @@ description: |
 ---
 package main
 
-func MakeListCons(arg0 int, arg1 List) List {
-	return List{Tag: ListCons, Cons0: arg0, Cons1: &arg1}
+func makeListCons(arg0 int, arg1 list) list {
+	return list{Tag: listCons, Cons0: arg0, Cons1: &arg1}
 }
 
-type ListTag uint8
+type listTag uint8
 
 const (
-	ListNil ListTag = iota
-	ListCons
+	listNil listTag = iota
+	listCons
 )
 
-type List struct {
-	Tag   ListTag
+type list struct {
+	Tag   listTag
 	Cons0 int
-	Cons1 *List
+	Cons1 *list
 }
 
-func (l List) equals(other List) bool {
+func (l list) equals(other list) bool {
 	if l.Tag != other.Tag {
 		return false
 	}
 	switch l.Tag {
-	case ListCons:
+	case listCons:
 		return l.Cons0 == other.Cons0 && (*l.Cons1).equals(*other.Cons1)
 	default:
 		return true

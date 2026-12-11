@@ -10,9 +10,9 @@ description: |
 ---
 package main
 
-type Buffer = []byte
+type buffer = []byte
 
-func head(b Buffer) ([2]byte, bool) {
+func head(b buffer) ([2]byte, bool) {
 	return func(s []byte) ([2]byte, bool) {
 		if len(s) != 2 {
 			return [2]byte{}, false

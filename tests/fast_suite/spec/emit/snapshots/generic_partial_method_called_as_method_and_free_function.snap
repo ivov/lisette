@@ -22,14 +22,14 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Source struct{}
+type source struct{}
 
-func sourceFetch[T any](_ Source, _ T) lisette.Partial[int, error] {
+func sourceFetch[T any](_ source, _ T) lisette.Partial[int, error] {
 	return lisette.MakePartialBoth[int, error](0, io.EOF)
 }
 
 func main() {
-	s := Source{}
+	s := source{}
 	if !sourceFetch(s, 1).IsBoth() {
 		panic("lost")
 	}

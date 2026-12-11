@@ -55,81 +55,81 @@ description: |
 ---
 package main
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EV ETag = iota
+	eV eTag = iota
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	V   int
 }
 
-type LTag uint8
+type lTag uint8
 
 const (
-	LV LTag = iota
+	lV lTag = iota
 )
 
-type L struct {
-	Tag LTag
+type l struct {
+	Tag lTag
 	V   []int
 }
 
-type FTag uint8
+type fTag uint8
 
 const (
-	FV FTag = iota
+	fV fTag = iota
 )
 
-type F struct {
-	Tag FTag
+type f struct {
+	Tag fTag
 	V   float64
 }
 
-type S struct {
+type s struct {
 	n int
 }
 
-type Pair struct {
-	F0 E
+type pair struct {
+	F0 e
 	F1 int
 }
 
-func (e E) take(_ int) int {
+func (e e) take(_ int) int {
 	return e.V
 }
 
-func (f F) take(_ int) float64 {
+func (f f) take(_ int) float64 {
 	return f.V
 }
 
-func (l L) first(_ int) int {
+func (l l) first(_ int) int {
 	return l.V[0]
 }
 
-func bump(s *S) int {
+func bump(s *s) int {
 	s.n = 2
 	return 0
 }
 
 func main() {
-	a := S{n: 1}
-	callee := E{Tag: EV, V: a.n + 0}.take
+	a := s{n: 1}
+	callee := e{Tag: eV, V: a.n + 0}.take
 	sum := callee(bump(&a))
-	b := S{n: 1}
-	callee2 := E{Tag: EV, V: -b.n}.take
+	b := s{n: 1}
+	callee2 := e{Tag: eV, V: -b.n}.take
 	negated := callee2(bump(&b))
-	c := S{n: 1}
-	callee3 := F{Tag: FV, V: float64(c.n)}.take
+	c := s{n: 1}
+	callee3 := f{Tag: fV, V: float64(c.n)}.take
 	cast := callee3(bump(&c))
-	d := S{n: 1}
-	callee4 := L{Tag: LV, V: []int{d.n}}.first
+	d := s{n: 1}
+	callee4 := l{Tag: lV, V: []int{d.n}}.first
 	slice := callee4(bump(&d))
-	e := S{n: 1}
-	callee5 := Pair{F0: E{Tag: EV, V: e.n}, F1: 0}.F0.take
-	pair := callee5(bump(&e))
+	e2 := s{n: 1}
+	callee5 := pair{F0: e{Tag: eV, V: e2.n}, F1: 0}.F0.take
+	pair := callee5(bump(&e2))
 	if sum != 1 || negated != -1 || cast != 1 || slice != 1 || pair != 1 {
 		panic("wrong order")
 	}

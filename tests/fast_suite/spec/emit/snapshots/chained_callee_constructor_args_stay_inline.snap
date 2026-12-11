@@ -23,33 +23,33 @@ description: |
 ---
 package main
 
-type O struct{}
+type o struct{}
 
-type P int
+type p int
 
-type ColorTag uint8
+type colorTag uint8
 
 const (
-	ColorRed ColorTag = iota
-	ColorBlue
+	colorRed colorTag = iota
+	colorBlue
 )
 
-type Color struct {
-	Tag ColorTag
+type color struct {
+	Tag colorTag
 	Red int
 }
 
-func (o O) p(_ P) O {
+func (o o) p(_ p) o {
 	return o
 }
 
-func (o O) col(_ Color) O {
+func (o o) col(_ color) o {
 	return o
 }
 
-func (o O) c() {}
+func (o o) c() {}
 
 func main() {
-	o := O{}
-	o.p(P(2)).col(Color{Tag: ColorRed, Red: 3}).col(Color{Tag: ColorBlue}).c()
+	o := o{}
+	o.p(p(2)).col(color{Tag: colorRed, Red: 3}).col(color{Tag: colorBlue}).c()
 }

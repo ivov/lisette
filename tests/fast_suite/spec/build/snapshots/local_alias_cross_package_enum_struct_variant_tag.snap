@@ -25,10 +25,10 @@ package main
 
 import "github.com/user/myproject/lib"
 
-type Alias = lib.Event
+type alias = lib.Event
 
-func click() Alias {
-	return Alias{Tag: lib.EventClick, X: 1}
+func click() alias {
+	return alias{Tag: lib.EventClick, X: 1}
 }
 
 func main() {

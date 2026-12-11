@@ -10,14 +10,14 @@ description: |
 ---
 package main
 
-type Status uint8
+type status uint8
 
 const (
-	StatusActive  Status = 1
-	StatusPaused  Status = 2
-	StatusStopped Status = 0
+	statusActive  status = 1
+	statusPaused  status = 2
+	statusStopped status = 0
 )
 
-func f() Status {
-	return StatusStopped
+func f() status {
+	return statusStopped
 }

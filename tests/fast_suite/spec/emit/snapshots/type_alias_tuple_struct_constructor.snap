@@ -16,11 +16,11 @@ package main
 
 import "fmt"
 
-type Wrap int
+type wrap int
 
-type Alias = Wrap
+type alias = wrap
 
 func main() {
-	v := Alias(1)
+	v := alias(1)
 	fmt.Println(v)
 }

@@ -12,6 +12,6 @@ description: |
 ---
 package main
 
-type User struct {
+type user struct {
 	Name string `custom:"foo" validate:"required"`
 }

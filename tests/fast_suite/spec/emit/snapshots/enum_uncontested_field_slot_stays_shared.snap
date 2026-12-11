@@ -16,22 +16,22 @@ description: |
 ---
 package main
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeRect ShapeTag = iota
-	ShapeSquare
+	shapeRect shapeTag = iota
+	shapeSquare
 )
 
-type Shape struct {
-	Tag ShapeTag
+type shape struct {
+	Tag shapeTag
 	W   float64
 	H   float64
 }
 
 func main() {
-	a := Shape{Tag: ShapeRect, W: 1.0, H: 2.0}
-	b := Shape{Tag: ShapeSquare, W: 3.0}
+	a := shape{Tag: shapeRect, W: 1.0, H: 2.0}
+	b := shape{Tag: shapeSquare, W: 3.0}
 	_ = a
 	_ = b
 }

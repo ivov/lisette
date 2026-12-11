@@ -21,9 +21,9 @@ import (
 	"slices"
 )
 
-type Grid = [3]int
+type grid = [3]int
 
-type GridRef = *Grid
+type gridRef = *grid
 
 func main() {
 	g := [3]int{1, 2, 3}

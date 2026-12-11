@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Handler = func(int) struct{}
+type handler = func(int) struct{}
 
-func test(h Handler) func(int) struct{} {
+func test(h handler) func(int) struct{} {
 	return (func(int) struct{})(h)
 }

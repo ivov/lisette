@@ -28,21 +28,21 @@ package main
 
 import "fmt"
 
-type Foo struct {
+type foo struct {
 	v int
 }
 
-func (f *Foo) inc() int {
+func (f *foo) inc() int {
 	f.v++
 	return f.v
 }
 
-func (f Foo) get() int {
+func (f foo) get() int {
 	return f.v
 }
 
-func make_() Foo {
-	return Foo{v: 1}
+func make_() foo {
+	return foo{v: 1}
 }
 
 func main() {

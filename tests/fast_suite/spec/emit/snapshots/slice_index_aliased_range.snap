@@ -11,8 +11,8 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Prefix = lisette.RangeTo[int]
+type prefix = lisette.RangeTo[int]
 
-func test(xs []int, r Prefix) []int {
+func test(xs []int, r prefix) []int {
 	return xs[:r.End:r.End]
 }

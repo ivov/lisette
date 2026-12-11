@@ -19,12 +19,12 @@ package main
 
 func noop() {}
 
-type Box struct{}
+type box struct{}
 
-func (b Box) ping(_ struct{}) {}
+func (b box) ping(_ struct{}) {}
 
 func test() {
-	b := Box{}
+	b := box{}
 	noop()
 	b.ping(struct{}{})
 }

@@ -13,41 +13,41 @@ import (
 	"fmt"
 )
 
-type Status uint8
+type status uint8
 
 const (
-	StatusActive Status = iota
-	StatusInactive
-	StatusSuspended
+	statusActive status = iota
+	statusInactive
+	statusSuspended
 )
 
-func (s Status) MarshalJSON() ([]byte, error) {
+func (s status) MarshalJSON() ([]byte, error) {
 	switch s {
-	case StatusActive:
+	case statusActive:
 		return json.Marshal("Active")
-	case StatusInactive:
+	case statusInactive:
 		return json.Marshal("Inactive")
-	case StatusSuspended:
+	case statusSuspended:
 		return json.Marshal("Suspended")
 	default:
 		return nil, fmt.Errorf("unknown Status tag: %d", s)
 	}
 }
 
-func (s *Status) UnmarshalJSON(data []byte) error {
+func (s *status) UnmarshalJSON(data []byte) error {
 	var name string
 	if err := json.Unmarshal(data, &name); err != nil {
 		return errors.New("invalid Status JSON: expected string")
 	}
 	switch name {
 	case "Active":
-		*s = StatusActive
+		*s = statusActive
 		return nil
 	case "Inactive":
-		*s = StatusInactive
+		*s = statusInactive
 		return nil
 	case "Suspended":
-		*s = StatusSuspended
+		*s = statusSuspended
 		return nil
 	default:
 		return fmt.Errorf("unknown Status variant: %s", name)

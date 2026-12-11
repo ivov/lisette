@@ -14,30 +14,30 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Pair[T any] struct {
+type pair[T any] struct {
 	coords lisette.Tuple2[T, T]
 }
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EA ETag = iota
-	EB
+	eA eTag = iota
+	eB
 )
 
-type E struct {
-	Tag ETag
-	A   Pair[int]
-	B   Pair[int]
+type e struct {
+	Tag eTag
+	A   pair[int]
+	B   pair[int]
 }
 
-func test(e E) int {
+func test(e e) int {
 	var x int
 	var y int
-	if e.Tag == EA {
+	if e.Tag == eA {
 		x = e.A.coords.First
 		y = e.A.coords.Second
-	} else if e.Tag == EB {
+	} else if e.Tag == eB {
 		x = e.B.coords.First
 		y = e.B.coords.Second
 	} else {

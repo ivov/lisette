@@ -253,4 +253,5 @@ pub struct EmitInput {
     pub files_with_unspellable_types: FxHashSet<u32>,
     pub pattern_positions: super::PatternPositions,
     pub go_method_policy: GoMethodPolicy,
+    pub exposed_private_types: FxHashSet<Symbol>,
 }

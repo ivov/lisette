@@ -24,25 +24,25 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type MaybeNode = lisette.Option[ast.Node]
+type maybeNode = lisette.Option[ast.Node]
 
-type Maker = func() MaybeNode
+type maker = func() maybeNode
 
 func make_() ast.Node {
 	return nil
 }
 
 func main() {
-	maker := make_
-	var stored any = maker
+	maker2 := make_
+	var stored any = maker2
 	if fmt.Sprintf("%T", stored) != "func() ast.Node" {
 		panic("stored signature")
 	}
-	subject := lisette.AssertEitherNonNil[Maker, func() ast.Node](stored, func(value func() ast.Node) Maker {
+	subject := lisette.AssertEitherNonNil[maker, func() ast.Node](stored, func(value func() ast.Node) maker {
 		cb := value
-		var adapted func() MaybeNode
+		var adapted func() maybeNode
 		if cb != nil {
-			adapted = func() MaybeNode {
+			adapted = func() maybeNode {
 				raw := cb()
 				return lisette.OptionFromNilable[ast.Node](raw, lisette.IsNilInterface(raw))
 			}

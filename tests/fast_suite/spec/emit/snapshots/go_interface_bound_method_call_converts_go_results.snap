@@ -49,24 +49,24 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Sized interface {
+type sized interface {
 	io.Writer
 	size() int
 }
 
-type Temp struct {
+type temp struct {
 	c int
 }
 
-func (t Temp) MarshalJSON() ([]byte, error) {
+func (t temp) MarshalJSON() ([]byte, error) {
 	return []byte(fmt.Sprint(t.c)), nil
 }
 
-func (t Temp) Write_(p []byte) lisette.Partial[int, error] {
+func (t temp) Write_(p []byte) lisette.Partial[int, error] {
 	return lisette.MakePartialOk[int, error](len(p))
 }
 
-func (t Temp) Write(arg0 []byte) (int, error) {
+func (t temp) Write(arg0 []byte) (int, error) {
 	res := t.Write_(arg0)
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -77,7 +77,7 @@ func (t Temp) Write(arg0 []byte) (int, error) {
 	return res.OkVal, res.ErrVal
 }
 
-func (t Temp) size() int {
+func (t temp) size() int {
 	return t.c
 }
 
@@ -85,7 +85,7 @@ func encode[M json.Marshaler](m M) ([]byte, error) {
 	return m.MarshalJSON()
 }
 
-func push[W Sized](w W) int {
+func push[W sized](w W) int {
 	n, err := w.Write([]byte("hello"))
 	if err != nil {
 		return -1
@@ -94,14 +94,14 @@ func push[W Sized](w W) int {
 }
 
 func main() {
-	b, err := encode(Temp{c: 3})
+	b, err := encode(temp{c: 3})
 	if err != nil {
 		panic("encode failed")
 	}
 	if string(b) != "3" {
 		panic("wrong encoding")
 	}
-	if push(Temp{c: 100}) != 105 {
+	if push(temp{c: 100}) != 105 {
 		panic("wrong write count")
 	}
 }

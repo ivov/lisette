@@ -28,20 +28,20 @@ description: |
 ---
 package main
 
-type Span struct {
+type span struct {
 	start int
 	end   int
 }
 
-func newSpan(start, end int) Span {
-	return Span{start: start, end: end}
+func newSpan(start, end int) span {
+	return span{start: start, end: end}
 }
 
-func (s Span) contains(val int) bool {
+func (s span) contains(val int) bool {
 	return val >= s.start && val < s.end
 }
 
-func (s Span) len() int {
+func (s span) len() int {
 	return s.end - s.start
 }
 

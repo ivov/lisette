@@ -18,29 +18,29 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Fetcher interface {
+type fetcher interface {
 	fetch_() lisette.Partial[int, string]
 }
 
-type Source struct{}
+type source struct{}
 
-func (s Source) fetch() lisette.Partial[int, string] {
+func (s source) fetch() lisette.Partial[int, string] {
 	return lisette.MakePartialBoth(0, "x")
 }
 
-func (s Source) fetch_() lisette.Partial[int, string] {
+func (s source) fetch_() lisette.Partial[int, string] {
 	return s.fetch()
 }
 
-func run[T Fetcher](t T) bool {
+func run[T fetcher](t T) bool {
 	return t.fetch_().IsBoth()
 }
 
 func main() {
-	if !run(Source{}) {
+	if !run(source{}) {
 		panic("lost")
 	}
-	var f Fetcher = Source{}
+	var f fetcher = source{}
 	if !f.fetch_().IsBoth() {
 		panic("lost")
 	}

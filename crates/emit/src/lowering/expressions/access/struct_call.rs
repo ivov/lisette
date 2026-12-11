@@ -1,7 +1,6 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::emit_facts::is_prelude_nominal;
 use crate::lookup::facts::member_slot::MemberSlot;
-use crate::lookup::facts::queries;
 use crate::lowering::expressions::zero_values::ZeroSpelling;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::names::go_name::GoExport;
@@ -369,7 +368,9 @@ impl Planner<'_> {
                 Vec::new()
             };
 
-            let member = queries::type_member_go_name(package, unqualified_name(owner.symbol()));
+            let member = self
+                .facts
+                .type_member_go_name(package, unqualified_name(owner.symbol()));
             let package = self.queries().package_use_for_package(package);
             return GoType::named(&member, &type_args, Some(package));
         }

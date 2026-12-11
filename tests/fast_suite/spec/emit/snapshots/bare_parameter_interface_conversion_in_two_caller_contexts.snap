@@ -39,15 +39,15 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Box[U any] interface {
+type box[U any] interface {
 	get_() U
 }
 
-type Bar[T any] struct {
+type bar[T any] struct {
 	x lisette.Option[T]
 }
 
-func (b Bar[T]) get() (T, bool) {
+func (b bar[T]) get() (T, bool) {
 	v := b.x
 	if v.Tag == lisette.OptionSome {
 		return v.SomeVal, true
@@ -56,26 +56,26 @@ func (b Bar[T]) get() (T, bool) {
 	return zero, false
 }
 
-func (b Bar[T]) get_() lisette.Option[T] {
+func (b bar[T]) get_() lisette.Option[T] {
 	return lisette.OptionFromCommaOk[T](b.get())
 }
 
-func consume[T any](box Box[lisette.Option[T]]) {
+func consume[T any](box box[lisette.Option[T]]) {
 	subject := box.get_()
 	if subject.Tag == lisette.OptionSome {
 		_ = subject.SomeVal
 	}
 }
 
-func strong[T comparable](b Bar[T]) {
+func strong[T comparable](b bar[T]) {
 	consume(b)
 }
 
-func weak[T any](b Bar[T]) {
+func weak[T any](b bar[T]) {
 	consume(b)
 }
 
 func main() {
-	strong(Bar[int]{x: lisette.MakeOptionSome(1)})
-	weak(Bar[int]{x: lisette.MakeOptionSome(2)})
+	strong(bar[int]{x: lisette.MakeOptionSome(1)})
+	weak(bar[int]{x: lisette.MakeOptionSome(2)})
 }

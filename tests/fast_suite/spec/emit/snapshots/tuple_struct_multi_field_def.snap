@@ -6,7 +6,7 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	F0 int
 	F1 int
 }

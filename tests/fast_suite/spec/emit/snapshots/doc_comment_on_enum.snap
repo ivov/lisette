@@ -8,10 +8,10 @@ description: |
 package main
 
 // Represents the status of a task.
-type Status uint8
+type status uint8
 
 const (
-	StatusPending Status = iota
-	StatusRunning
-	StatusComplete
+	statusPending status = iota
+	statusRunning
+	statusComplete
 )

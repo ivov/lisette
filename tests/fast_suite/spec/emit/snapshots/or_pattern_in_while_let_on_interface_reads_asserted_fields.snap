@@ -22,31 +22,31 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Shape interface {
+type shape interface {
 	area() int
 }
 
-type Sq struct {
+type sq struct {
 	side int
 }
 
-type Ci struct {
+type ci struct {
 	r int
 }
 
-func (s Sq) area() int {
+func (s sq) area() int {
 	return s.side
 }
 
-func (c Ci) area() int {
+func (c ci) area() int {
 	return c.r
 }
 
-func test(shapes []Shape) int {
+func test(shapes []shape) int {
 	i := 0
 	for {
 		subject := shapes[i]
-		if func() bool { _, ok := lisette.Cast[Sq](subject); return ok }() && lisette.AssertedValue[Sq](subject).side == 1 || func() bool { _, ok := lisette.Cast[Ci](subject); return ok }() && lisette.AssertedValue[Ci](subject).r == 2 {
+		if func() bool { _, ok := lisette.Cast[sq](subject); return ok }() && lisette.AssertedValue[sq](subject).side == 1 || func() bool { _, ok := lisette.Cast[ci](subject); return ok }() && lisette.AssertedValue[ci](subject).r == 2 {
 			i++
 		} else {
 			break

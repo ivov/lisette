@@ -15,7 +15,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type P struct {
+type p struct {
 	v int
 }
 

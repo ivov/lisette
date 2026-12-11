@@ -20,12 +20,12 @@ package main
 
 import "fmt"
 
-type Box struct {
+type box struct {
 	x int
 }
 
-func makeBox() Box {
-	return Box{x: 1}
+func makeBox() box {
+	return box{x: 1}
 }
 
 func main() {

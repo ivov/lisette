@@ -42,35 +42,35 @@ import (
 	"time"
 )
 
-type Box struct {
+type box struct {
 	n int
 }
 
-type Card struct {
+type card struct {
 	a string
 	b string
 	c string
 }
 
-func bump(b *Box) string {
+func bump(b *box) string {
 	b.n += 10
 	return fmt.Sprintf("bumped%d", b.n)
 }
 
-func readThenBump(b *Box) Card {
-	return Card{a: fmt.Sprintf("%d-x", b.n), b: "", c: bump(b)}
+func readThenBump(b *box) card {
+	return card{a: fmt.Sprintf("%d-x", b.n), b: "", c: bump(b)}
 }
 
-func soloThenBump(b *Box) Card {
-	return Card{a: fmt.Sprint(b.n), b: "", c: bump(b)}
+func soloThenBump(b *box) card {
+	return card{a: fmt.Sprint(b.n), b: "", c: bump(b)}
 }
 
-func durationThenBump(d time.Duration, b *Box) Card {
-	return Card{a: fmt.Sprint(d), b: "", c: bump(b)}
+func durationThenBump(d time.Duration, b *box) card {
+	return card{a: fmt.Sprint(d), b: "", c: bump(b)}
 }
 
 func test() {
-	b := Box{n: 1}
+	b := box{n: 1}
 	card := readThenBump(&b)
 	if card.a != "1-x" {
 		panic("the f-string should read before the later call")

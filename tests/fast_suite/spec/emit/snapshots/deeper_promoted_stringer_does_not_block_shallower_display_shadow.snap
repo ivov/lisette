@@ -51,12 +51,12 @@ type P struct {
 	N
 }
 
-type C struct {
+type c struct {
 	D
 	P
 	C int
 }
 
-func (c C) String() string {
+func (c c) String() string {
 	return fmt.Sprintf("{%v %v %v}", c.D, c.P, c.C)
 }

@@ -12,11 +12,11 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test(_ Point) int {
+func test(_ point) int {
 	return 1
 }

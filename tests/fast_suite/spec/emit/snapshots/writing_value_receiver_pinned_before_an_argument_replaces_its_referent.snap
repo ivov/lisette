@@ -22,22 +22,22 @@ description: |
 ---
 package main
 
-type Server struct {
+type server struct {
 	name string
 	hits []int
 }
 
-func (s Server) greet(suffix string) string {
+func (s server) greet(suffix string) string {
 	s.hits[0]++
 	return s.name + suffix
 }
 
-func swap(s *Server, other Server) string {
+func swap(s *server, other server) string {
 	*s = other
 	return "!"
 }
 
-func test(s *Server, other Server) string {
+func test(s *server, other server) string {
 	callee := s.greet
 	return callee(swap(s, other))
 }

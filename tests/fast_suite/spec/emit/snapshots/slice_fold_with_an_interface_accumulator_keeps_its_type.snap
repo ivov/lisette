@@ -36,30 +36,30 @@ package main
 
 import "strconv"
 
-type Named interface {
+type named interface {
 	name() string
 }
 
-type A struct{}
+type a struct{}
 
-func (a A) name() string {
+func (a a) name() string {
 	return "a"
 }
 
-type B struct {
+type b struct {
 	label string
 }
 
-func (b B) name() string {
+func (b b) name() string {
 	return b.label
 }
 
-func step(acc Named, x int) Named {
-	return B{label: acc.name() + strconv.Itoa(x)}
+func step(acc named, x int) named {
+	return b{label: acc.name() + strconv.Itoa(x)}
 }
 
-func withLambda(xs []int) Named {
-	var acc Named = A{}
+func withLambda(xs []int) named {
+	var acc named = a{}
 	for _, x := range xs {
 		acc = step(acc, x+1)
 	}
@@ -68,7 +68,7 @@ func withLambda(xs []int) Named {
 
 func test(xs []int) string {
 	left := withLambda(xs).name()
-	var result Named = A{}
+	var result named = a{}
 	for _, v := range xs {
 		result = step(result, v)
 	}

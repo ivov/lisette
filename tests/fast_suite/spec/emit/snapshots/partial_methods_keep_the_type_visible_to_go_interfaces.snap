@@ -40,15 +40,15 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Dev struct {
+type dev struct {
 	id int
 }
 
-func (d Dev) Read_(_ []byte) lisette.Partial[int, error] {
+func (d dev) Read_(_ []byte) lisette.Partial[int, error] {
 	return lisette.MakePartialErr[int, error](io.EOF)
 }
 
-func (d Dev) Read(arg0 []byte) (int, error) {
+func (d dev) Read(arg0 []byte) (int, error) {
 	res := d.Read_(arg0)
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -59,18 +59,18 @@ func (d Dev) Read(arg0 []byte) (int, error) {
 	return res.OkVal, res.ErrVal
 }
 
-func (d Dev) WriteTo(w io.Writer) (int64, error) {
+func (d dev) WriteTo(w io.Writer) (int64, error) {
 	fmt.Fprint(w, "via WriteTo")
 	return 0, nil
 }
 
-func (d Dev) String() string {
+func (d dev) String() string {
 	return fmt.Sprintf("dev %d", d.id)
 }
 
 func which(r io.Reader) string {
 	switch subject := lisette.Underlying(r).(type) {
-	case Dev:
+	case dev:
 		return fmt.Sprintf("dev %d", subject.id)
 	default:
 		return "other"
@@ -78,7 +78,7 @@ func which(r io.Reader) string {
 }
 
 func main() {
-	d := Dev{id: 7}
+	d := dev{id: 7}
 	r := d
 	if which(r) != "dev 7" {
 		panic("type switch lost the concrete type")

@@ -26,22 +26,22 @@ package main
 
 import "fmt"
 
-type Key struct {
+type key struct {
 	k string
 }
 
-type Box struct {
+type box struct {
 	x int
 }
 
-func makeKey(counter *int) Key {
+func makeKey(counter *int) key {
 	*counter++
-	return Key{k: "a"}
+	return key{k: "a"}
 }
 
 func main() {
 	counter := 0
-	m := map[string]Box{"a": {x: 1}}
+	m := map[string]box{"a": {x: 1}}
 	key := makeKey(&counter).k
 	entry := m[key]
 	entry.x = 2

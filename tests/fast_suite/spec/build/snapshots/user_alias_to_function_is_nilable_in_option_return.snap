@@ -10,15 +10,15 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Callback = func() int
+type callback = func() int
 
-func maybeGet() Callback {
+func maybeGet() callback {
 	return func() int {
 		return 42
 	}
 }
 
-func run(cb lisette.Option[Callback]) int {
+func run(cb lisette.Option[callback]) int {
 	if cb.Tag == lisette.OptionSome {
 		return cb.SomeVal()
 	}
@@ -27,6 +27,6 @@ func run(cb lisette.Option[Callback]) int {
 
 func main() {
 	raw := maybeGet()
-	cb := lisette.OptionFromNilable[Callback](raw, raw == nil)
+	cb := lisette.OptionFromNilable[callback](raw, raw == nil)
 	fmt.Println(run(cb))
 }

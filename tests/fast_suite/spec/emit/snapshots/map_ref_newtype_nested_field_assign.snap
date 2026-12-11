@@ -18,22 +18,22 @@ description: |
 ---
 package main
 
-type Inner struct {
+type inner struct {
 	x int
 }
 
-type Wrap Inner
+type wrap inner
 
 func main() {
-	w := Wrap(Inner{x: 0})
-	m := make(map[string]*Wrap)
+	w := wrap(inner{x: 0})
+	m := make(map[string]*wrap)
 	m["a"] = &w
 	r, ok := m["a"]
 	if !ok {
 		return
 	}
-	inner := Inner(*r)
+	inner := inner(*r)
 	inner.x = 1
-	*r = Wrap(inner)
+	*r = wrap(inner)
 	_ = w
 }

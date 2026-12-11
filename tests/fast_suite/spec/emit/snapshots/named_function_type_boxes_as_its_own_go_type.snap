@@ -36,7 +36,7 @@ description: |
     check(assert_type<Handler>(through_interface).is_some(), "Firer asserts back to Handler")
     let plain: Unknown = f
     check(assert_type<Handler>(plain).is_none(), "plain function is not a Handler")
-    check(strings.HasSuffix(fmt.Sprintf("%T", boxed), ".Handler"), "boxed Handler keeps its Go type")
+    check(strings.HasSuffix(fmt.Sprintf("%T", boxed), ".handler"), "boxed Handler keeps its Go type")
   }
 ---
 package main
@@ -48,13 +48,13 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Handler func(int) struct{}
+type handler func(int) struct{}
 
-func (h Handler) Fire(x int) {
+func (h handler) Fire(x int) {
 	(func(int) struct{})(h)(x)
 }
 
-type Firer interface {
+type firer interface {
 	Fire(int)
 }
 
@@ -69,11 +69,11 @@ func main() {
 		_ = x
 		return struct{}{}
 	}
-	h := Handler(f)
+	h := handler(f)
 	var boxed any = h
-	ret, ok := lisette.Cast[Handler](boxed)
+	ret, ok := lisette.Cast[handler](boxed)
 	check(ok && ret != nil, "boxed Handler asserts as Handler")
-	_, ok2 := lisette.Cast[Firer](boxed)
+	_, ok2 := lisette.Cast[firer](boxed)
 	check(ok2, "boxed Handler asserts as Firer")
 	check(lisette.AssertEitherNonNil[func(int) struct{}, func(int)](boxed, func(value func(int)) func(int) struct{} {
 		cb := value
@@ -86,10 +86,10 @@ func main() {
 		}
 		return adapted
 	}).IsNone(), "boxed Handler is not a plain function")
-	var fi Firer = h
+	var fi firer = h
 	fi.Fire(1)
 	var throughInterface any = fi
-	ret2, ok3 := lisette.Cast[Handler](throughInterface)
+	ret2, ok3 := lisette.Cast[handler](throughInterface)
 	check(ok3 && ret2 != nil, "Firer asserts back to Handler")
 	cb2 := f
 	var adapted2 func(int)
@@ -99,7 +99,7 @@ func main() {
 		}
 	}
 	var plain any = adapted2
-	ret3, ok4 := lisette.Cast[Handler](plain)
+	ret3, ok4 := lisette.Cast[handler](plain)
 	check(!ok4 || ret3 == nil, "plain function is not a Handler")
-	check(strings.HasSuffix(fmt.Sprintf("%T", boxed), ".Handler"), "boxed Handler keeps its Go type")
+	check(strings.HasSuffix(fmt.Sprintf("%T", boxed), ".handler"), "boxed Handler keeps its Go type")
 }

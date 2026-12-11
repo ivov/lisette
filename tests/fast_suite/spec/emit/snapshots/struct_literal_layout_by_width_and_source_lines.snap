@@ -24,18 +24,18 @@ package main
 
 import "fmt"
 
-type P struct {
+type p struct {
 	a string
 	b int
 }
 
 func main() {
-	atLimit := P{a: "xxxxxxxxxxxxxxxxxxxxxxxxx", b: 1}
-	overLimit := P{
+	atLimit := p{a: "xxxxxxxxxxxxxxxxxxxxxxxxx", b: 1}
+	overLimit := p{
 		a: "xxxxxxxxxxxxxxxxxxxxxxxxxx",
 		b: 1,
 	}
-	writtenOnLines := P{
+	writtenOnLines := p{
 		a: "x",
 		b: 1,
 	}

@@ -54,7 +54,7 @@ func maybeRef(r box.Ref[int]) (box.Ref[int], bool) {
 	return r, true
 }
 
-type Holder struct {
+type holder struct {
 	r box.Ref[int]
 	s box.Slice[int]
 	m box.Map[string, int]

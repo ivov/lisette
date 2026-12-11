@@ -42,7 +42,7 @@ func (n N) String() string {
 	return "N!"
 }
 
-type C struct {
+type c struct {
 	A
 	N
 }

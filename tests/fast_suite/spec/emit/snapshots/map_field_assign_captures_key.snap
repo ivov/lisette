@@ -22,7 +22,7 @@ description: |
 ---
 package main
 
-type Pair struct {
+type pair struct {
 	x int
 }
 
@@ -32,8 +32,8 @@ func setKey(k *string) int {
 }
 
 func main() {
-	m := make(map[string]Pair)
-	m["a"] = Pair{x: 0}
+	m := make(map[string]pair)
+	m["a"] = pair{x: 0}
 	k := "a"
 	capturedKey := k
 	entry := m[capturedKey]

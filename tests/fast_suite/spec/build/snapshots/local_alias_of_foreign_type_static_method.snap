@@ -6,7 +6,7 @@ package main
 
 import s "github.com/user/myproject/shapes"
 
-type P = s.Point
+type p = s.Point
 
 func main() {
 	a := s.NewPoint(1)

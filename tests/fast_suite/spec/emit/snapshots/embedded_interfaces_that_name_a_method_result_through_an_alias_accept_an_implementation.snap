@@ -35,35 +35,35 @@ description: |
 ---
 package main
 
-type Count = int
+type count = int
 
-type A interface {
-	size() Count
+type a interface {
+	size() count
 }
 
-type B interface {
+type b interface {
 	size() int
 }
 
-type AB interface {
-	A
-	B
+type ab interface {
+	a
+	b
 }
 
-type Bag struct {
+type bag struct {
 	n int
 }
 
-func (b Bag) size() int {
+func (b bag) size() int {
 	return b.n
 }
 
-func show(x AB) int {
+func show(x ab) int {
 	return x.size()
 }
 
 func test() {
-	if show(Bag{n: 3}) != 3 {
+	if show(bag{n: 3}) != 3 {
 		panic("a bag of 3 should have size 3")
 	}
 }

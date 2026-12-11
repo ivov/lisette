@@ -202,8 +202,8 @@ fn reference(skeleton: &GoFiles, go_bound: &str, position: &str) -> Option<GoFil
     let (_, main) = files.iter_mut().find(|(name, _)| name.ends_with(".go"))?;
     for (from, to) in [
         (
-            "type Box[T any] struct",
-            format!("type Box[T {go_bound}] struct"),
+            "type box[T any] struct",
+            format!("type box[T {go_bound}] struct"),
         ),
         ("func g[T any](", format!("func g[T {go_bound}](")),
     ] {
@@ -214,11 +214,11 @@ fn reference(skeleton: &GoFiles, go_bound: &str, position: &str) -> Option<GoFil
     }
     if position == "receiver" {
         let method = if main.contains("\nfunc f[") {
-            "func (b Box[U]) get() U {\n\treturn b.x\n}\n".to_string()
+            "func (b box[U]) get() U {\n\treturn b.x\n}\n".to_string()
         } else {
             let start = main.find("\nfunc f(a ")? + "\nfunc f(a ".len();
-            let ty = &main[start..start + main[start..].find(", v Box[")?];
-            format!("func boxGet(self Box[{ty}]) {ty} {{\n\treturn self.x\n}}\n")
+            let ty = &main[start..start + main[start..].find(", v box[")?];
+            format!("func boxGet(self box[{ty}]) {ty} {{\n\treturn self.x\n}}\n")
         };
         main.push('\n');
         main.push_str(&method);

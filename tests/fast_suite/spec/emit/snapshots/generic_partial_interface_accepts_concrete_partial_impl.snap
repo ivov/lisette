@@ -40,7 +40,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Fetch[E any] interface {
+type fetch[E any] interface {
 	fetch_() lisette.Partial[int, E]
 }
 
@@ -61,7 +61,7 @@ func (s S) fetch() (int, error) {
 	return res.OkVal, res.ErrVal
 }
 
-func read[E any, F Fetch[E]](f F) lisette.Partial[int, E] {
+func read[E any, F fetch[E]](f F) lisette.Partial[int, E] {
 	return f.fetch_()
 }
 
@@ -73,7 +73,7 @@ func main() {
 	if subject.OkVal != 3 {
 		panic("bound lost the value")
 	}
-	var f Fetch[error] = S{}
+	var f fetch[error] = S{}
 	subject2 := f.fetch_()
 	if subject2.Tag != lisette.PartialBoth {
 		panic("interface value lost Both")

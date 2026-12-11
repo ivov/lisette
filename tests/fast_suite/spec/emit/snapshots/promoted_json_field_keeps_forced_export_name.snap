@@ -27,12 +27,12 @@ type Base struct {
 	OtherName string `json:"other_name"`
 }
 
-type Outer struct {
+type outer struct {
 	Base
 }
 
 func main() {
-	o := Outer{Base: Base{Value: 1, OtherName: "a"}}
+	o := outer{Base: Base{Value: 1, OtherName: "a"}}
 	o.Value = 2
 	o.OtherName = "b"
 	_ = o.Value

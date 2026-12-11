@@ -18,10 +18,10 @@ type Base struct {
 	Id int
 }
 
-type Outer struct {
+type outer struct {
 	*Base
 }
 
-func make_(b *Base) Outer {
-	return Outer{Base: b}
+func make_(b *Base) outer {
+	return outer{Base: b}
 }

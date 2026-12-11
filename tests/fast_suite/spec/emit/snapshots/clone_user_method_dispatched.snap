@@ -22,16 +22,16 @@ package main
 
 import "slices"
 
-type Doc struct {
+type doc struct {
 	tags []string
 }
 
-func (d Doc) clone() Doc {
-	return Doc{tags: slices.Clone(d.tags)}
+func (d doc) clone() doc {
+	return doc{tags: slices.Clone(d.tags)}
 }
 
 func main() {
-	d1 := Doc{tags: []string{"x"}}
+	d1 := doc{tags: []string{"x"}}
 	d2 := d1.clone()
 	d2.tags[0] = "y"
 	_ = d1

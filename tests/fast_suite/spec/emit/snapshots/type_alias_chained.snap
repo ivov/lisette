@@ -13,15 +13,15 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	X int
 	Y int
 }
 
-type Location = Point
+type location = point
 
-type GeoPoint = Location
+type geoPoint = location
 
-func origin() GeoPoint {
-	return Point{X: 0, Y: 0}
+func origin() geoPoint {
+	return point{X: 0, Y: 0}
 }

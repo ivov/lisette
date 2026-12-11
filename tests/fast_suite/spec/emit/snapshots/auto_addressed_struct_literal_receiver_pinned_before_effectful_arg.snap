@@ -22,11 +22,11 @@ description: |
 ---
 package main
 
-type Cell struct {
+type cell struct {
 	v int
 }
 
-func cellAdd[T any](self *Cell, delta int) {
+func cellAdd[T any](self *cell, delta int) {
 	self.v += delta
 }
 
@@ -37,6 +37,6 @@ func bump(i *int) int {
 
 func run() {
 	i := 0
-	arg := &Cell{v: i}
+	arg := &cell{v: i}
 	cellAdd[int](arg, bump(&i))
 }

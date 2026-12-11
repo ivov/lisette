@@ -6,15 +6,15 @@ package main
 
 import "fmt"
 
-type A struct {
+type a struct {
 	a string
 }
 
-func (a A) GoString() string {
+func (a a) GoString() string {
 	return "dbg_" + a.a
 }
 
 func main() {
-	a := A{a: "x"}
+	a := a{a: "x"}
 	fmt.Printf("%#v\n", a)
 }

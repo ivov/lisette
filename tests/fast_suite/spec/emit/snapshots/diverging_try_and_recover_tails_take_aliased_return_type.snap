@@ -22,15 +22,15 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type R = lisette.Result[int, string]
+type r = lisette.Result[int, string]
 
-type P = lisette.Result[int, lisette.PanicValue]
+type p = lisette.Result[int, lisette.PanicValue]
 
-func risky() R {
+func risky() r {
 	return lisette.MakeResultOk[int, string](1)
 }
 
-func attempt() R {
+func attempt() r {
 	check := risky()
 	if check.Tag != lisette.ResultOk {
 		return check
@@ -38,7 +38,7 @@ func attempt() R {
 	panic("fatal")
 }
 
-func guard() P {
+func guard() p {
 	recoverResult := lisette.RecoverBlock(func() int {
 		panic("fatal")
 	})

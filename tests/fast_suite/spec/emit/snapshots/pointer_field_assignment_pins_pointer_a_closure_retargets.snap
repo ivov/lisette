@@ -15,14 +15,14 @@ description: |
 ---
 package main
 
-type Clock struct {
+type clock struct {
 	now  int
 	step int
 }
 
 func run() int {
-	a := Clock{now: 0, step: 1}
-	b := Clock{now: 10, step: 1}
+	a := clock{now: 0, step: 1}
+	b := clock{now: 10, step: 1}
 	c := &a
 	swap := func() int {
 		c = &b

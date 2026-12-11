@@ -37,12 +37,12 @@ import (
 	"github.com/user/myproject/dep"
 )
 
-type Outer struct {
+type outer struct {
 	dep.Inner
 	Name string
 }
 
 func main() {
-	o := Outer{Inner: dep.Make("srv:", 5), Name: "n"}
+	o := outer{Inner: dep.Make("srv:", 5), Name: "n"}
 	fmt.Println(o)
 }

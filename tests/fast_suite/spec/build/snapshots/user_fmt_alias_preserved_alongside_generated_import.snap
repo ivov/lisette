@@ -9,19 +9,19 @@ import (
 	f "fmt"
 )
 
-type Thing struct {
+type thing struct {
 	X int
 }
 
-func (t Thing) String() string {
+func (t thing) String() string {
 	return fmt.Sprintf("Thing { x: %v }", t.X)
 }
 
-func (t Thing) toString() string {
+func (t thing) toString() string {
 	return t.String()
 }
 
 func main() {
-	_ = Thing{X: 1}
+	_ = thing{X: 1}
 	f.Sprintf("x=%d", 1)
 }

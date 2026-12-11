@@ -29,28 +29,28 @@ description: |
 ---
 package main
 
-type Named interface {
+type named interface {
 	name() string
 }
 
-type Person struct {
+type person struct {
 	value string
 }
 
-func (p Person) name() string {
+func (p person) name() string {
 	return p.value
 }
 
-type Box[T interface {
-	Named
+type box[T interface {
+	named
 	comparable
 }] struct {
 	table map[T]int
 }
 
 func main() {
-	p := Person{value: "Ada"}
+	p := person{value: "Ada"}
 	p.name()
-	b := Box[Person]{table: make(map[Person]int)}
+	b := box[person]{table: make(map[person]int)}
 	_ = b
 }

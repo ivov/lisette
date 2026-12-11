@@ -17,20 +17,20 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	x int
 }
 
-func (b Box) range_() int {
+func (b box) range_() int {
 	return b.x
 }
 
-func (b Box) chan_() int {
+func (b box) chan_() int {
 	return b.x
 }
 
 func main() {
-	b := Box{x: 1}
+	b := box{x: 1}
 	b.range_()
 	b.chan_()
 }

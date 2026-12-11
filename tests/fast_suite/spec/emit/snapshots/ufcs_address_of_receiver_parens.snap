@@ -18,16 +18,16 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	x int
 }
 
-func (c *Counter) inc() int {
+func (c *counter) inc() int {
 	c.x++
 	return c.x
 }
 
 func main() {
-	c := Counter{x: 0}
+	c := counter{x: 0}
 	c.inc()
 }

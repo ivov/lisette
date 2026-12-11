@@ -18,9 +18,9 @@ description: |
 ---
 package main
 
-type Transformer = func(int) int
+type transformer = func(int) int
 
-func apply(t Transformer, val int) int {
+func apply(t transformer, val int) int {
 	return t(val)
 }
 

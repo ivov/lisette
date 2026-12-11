@@ -51,7 +51,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Tiny int8
+type tiny int8
 
 func id[T any](x T) T {
 	return x
@@ -73,7 +73,7 @@ func test() {
 	var e int8 = ^0
 	var f int8 = 200 - 100
 	var g int8 = 200 >> 1
-	var h Tiny = 1 << (1 + 1)
+	var h tiny = 1 << (1 + 1)
 	i := 'a' + 1
 	var n int8 = 1
 	j := n + (1 + 1)

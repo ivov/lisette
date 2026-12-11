@@ -9,7 +9,7 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·               ╰── exposed by `Hidden.leaf`
  8 │ }
    ╰────
-  help: Add `pub` to the private type or remove it from the public API. `Leaf` is private but exposed by `Hidden.leaf`, which is public · code: [lint.internal_type_leak]
+  help: `Leaf` is private but exposed by `Hidden.leaf`, which is public. Add `pub` to `Leaf` to make it part of the API, or expose a public interface that `Leaf` implements to keep it opaque · code: [lint.internal_type_leak]
 
   ▲ Private type `Hidden` in public API
     ╭─[test.lis:16:18]
@@ -19,4 +19,4 @@ source: tests/fast_suite/ui/lint/mod.rs
     ·                     ╰── exposed by `make`
  17 │   Hidden { leaf: Leaf { n: 7 } }
     ╰────
-  help: Add `pub` to the private type or remove it from the public API. `Hidden` is private but exposed by `make`, which is public · code: [lint.internal_type_leak]
+  help: `Hidden` is private but exposed by `make`, which is public. Add `pub` to `Hidden` to make it part of the API, or expose a public interface that `Hidden` implements to keep it opaque · code: [lint.internal_type_leak]

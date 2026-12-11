@@ -26,11 +26,11 @@ package main
 
 import "fmt"
 
-type Label struct {
+type label struct {
 	text string
 }
 
-func (l Label) String() string {
+func (l label) String() string {
 	return l.text
 }
 
@@ -43,7 +43,7 @@ func first(xs []any) any {
 }
 
 func named(stringers []fmt.Stringer) fmt.Stringer {
-	var ret fmt.Stringer = Label{text: "fallback"}
+	var ret fmt.Stringer = label{text: "fallback"}
 	if len(stringers) > 0 {
 		ret = stringers[0]
 	}

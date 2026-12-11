@@ -11,9 +11,9 @@ description: |
 ---
 package main
 
-type Wrapper int
+type wrapper int
 
-func test() Wrapper {
+func test() wrapper {
 	n := 42
-	return Wrapper(n)
+	return wrapper(n)
 }

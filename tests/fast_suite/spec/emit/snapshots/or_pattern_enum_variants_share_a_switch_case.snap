@@ -14,21 +14,21 @@ description: |
 ---
 package main
 
-type Shape uint8
+type shape uint8
 
 const (
-	ShapeCircle Shape = iota
-	ShapeSquare
-	ShapeTriangle
-	ShapeLine
-	ShapePoint
+	shapeCircle shape = iota
+	shapeSquare
+	shapeTriangle
+	shapeLine
+	shapePoint
 )
 
-func sides(s Shape) int {
+func sides(s shape) int {
 	switch s {
-	case ShapeCircle, ShapePoint:
+	case shapeCircle, shapePoint:
 		return 0
-	case ShapeSquare, ShapeTriangle:
+	case shapeSquare, shapeTriangle:
 		return 4
 	default:
 		return 1

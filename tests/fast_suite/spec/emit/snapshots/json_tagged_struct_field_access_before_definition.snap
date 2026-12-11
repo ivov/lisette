@@ -16,11 +16,11 @@ description: |
 package main
 
 func test() string {
-	u := User{Name: "Alice", Age: 30}
+	u := user{Name: "Alice", Age: 30}
 	return u.Name
 }
 
-type User struct {
+type user struct {
 	Name string `json:"name"`
 	Age  int    `json:"age"`
 }

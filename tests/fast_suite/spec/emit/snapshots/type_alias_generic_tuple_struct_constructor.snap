@@ -11,12 +11,12 @@ description: |
 ---
 package main
 
-type Wrapper[T any] struct {
+type wrapper[T any] struct {
 	F0 T
 }
 
-type W[T any] = Wrapper[T]
+type w[T any] = wrapper[T]
 
-func test() W[int] {
-	return Wrapper[int]{F0: 5}
+func test() w[int] {
+	return wrapper[int]{F0: 5}
 }

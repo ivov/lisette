@@ -15,10 +15,10 @@ package main
 
 import "cmp"
 
-type Box[T cmp.Ordered] struct {
+type box[T cmp.Ordered] struct {
 	value T
 }
 
-func (b Box[T]) equals(other Box[T]) bool {
+func (b box[T]) equals(other box[T]) bool {
 	return b.value == other.value
 }

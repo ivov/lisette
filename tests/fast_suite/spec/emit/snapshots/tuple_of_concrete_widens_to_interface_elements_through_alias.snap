@@ -29,30 +29,30 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Boom struct{}
+type boom struct{}
 
-func (b Boom) Error() string {
+func (b boom) Error() string {
 	return "boom"
 }
 
-type Pair = lisette.Tuple2[error, int]
+type pair = lisette.Tuple2[error, int]
 
-type Rows = [2]lisette.Tuple2[error, int]
+type rows = [2]lisette.Tuple2[error, int]
 
-func first(rows Rows) string {
+func first(rows rows) string {
 	return rows[0].First.Error()
 }
 
 func test() {
-	tup := lisette.MakeTuple2[Boom, int](Boom{}, 1)
+	tup := lisette.MakeTuple2[boom, int](boom{}, 1)
 	pair := lisette.MakeTuple2[error, int](tup.First, tup.Second)
-	concrete := [2]lisette.Tuple2[Boom, int]{
-		lisette.MakeTuple2[Boom, int](Boom{}, 1),
-		lisette.MakeTuple2[Boom, int](Boom{}, 2),
+	concrete := [2]lisette.Tuple2[boom, int]{
+		lisette.MakeTuple2[boom, int](boom{}, 1),
+		lisette.MakeTuple2[boom, int](boom{}, 2),
 	}
 	cond := pair.First.Error() != "boom"
 	if !cond {
-		var boxed Rows
+		var boxed rows
 		for i := range concrete {
 			tup2 := concrete[i]
 			boxed[i] = lisette.MakeTuple2[error, int](tup2.First, tup2.Second)

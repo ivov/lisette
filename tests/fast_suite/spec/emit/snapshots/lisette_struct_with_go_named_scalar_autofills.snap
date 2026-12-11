@@ -14,10 +14,10 @@ package main
 
 import "time"
 
-type Wrapper struct {
+type wrapper struct {
 	d time.Duration
 }
 
-func test() Wrapper {
-	return Wrapper{}
+func test() wrapper {
+	return wrapper{}
 }

@@ -19,16 +19,16 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Outer struct {
+type outer struct {
 	w lib.Wrapper
 	s lib.Settings
 }
 
 func main() {
-	o := Outer{
+	o := outer{
 		w: lib.Wrapper(lib.Settings{Tags: map[string]int{}}),
 		s: lib.Settings{Tags: map[string]int{}},
 	}
 	x := lib.Settings{Tags: map[string]int{}}
-	_ = lisette.MakeTuple2[Outer, lib.Settings](o, x)
+	_ = lisette.MakeTuple2[outer, lib.Settings](o, x)
 }

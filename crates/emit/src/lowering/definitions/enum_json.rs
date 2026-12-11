@@ -1,4 +1,5 @@
 use crate::Planner;
+use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::synthesized_methods::StringFormat;
 use crate::lowering::abi::go_returns::multi_value_return;
 use crate::lowering::calls::predicates::Polarity;
@@ -12,7 +13,7 @@ use crate::target::ir::declarations::{DeclarationKind, FunctionSignature, GoDecl
 use crate::target::ir::go_expression::{CompositeLayout, GoBinaryOperator, GoParameter};
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
-use crate::target::names::go_name::{self, GeneratedPackage};
+use crate::target::names::go_name::GeneratedPackage;
 use crate::target::names::packages::PackageUse;
 use crate::target::names::receiver::ReceiverGenerics;
 use crate::target::names::receiver::{synthesized_local_name, synthesized_receiver_name};
@@ -38,7 +39,7 @@ impl EnumLayout {
                 let (text, arguments) = variant_format_text(&prefix, variant, format, &receiver);
                 let value = format_value(&text, arguments);
                 case(
-                    GoExpression::external_name(variant.tag_constant.clone()),
+                    self.tag_constant(&planner.facts, variant),
                     vec![plain_return(value)],
                 )
             })
@@ -56,7 +57,7 @@ impl EnumLayout {
         GoDeclaration::function(
             Some(GoParameter::new(
                 receiver,
-                receiver_type(generics, &self.enum_id),
+                receiver_type(generics, &planner.facts.type_go_name(&self.enum_id)),
             )),
             format.method(),
             Vec::new(),
@@ -68,8 +69,12 @@ impl EnumLayout {
         )
     }
 
-    pub(in crate::lowering) fn variants_declaration(&self, name: &str) -> GoDeclaration {
-        let ty = GoType::new(go_name::declared_type_go_name(&self.enum_id).into_owned());
+    pub(in crate::lowering) fn variants_declaration(
+        &self,
+        facts: &EmitFacts<'_>,
+        name: &str,
+    ) -> GoDeclaration {
+        let ty = GoType::new(facts.type_go_name(&self.enum_id));
         let values = self
             .variants
             .iter()
@@ -79,7 +84,7 @@ impl EnumLayout {
                     GoExpression::enum_variant(
                         ty.clone(),
                         self.form,
-                        GoExpression::external_name(variant.tag_constant.clone()),
+                        self.tag_constant(facts, variant),
                         Vec::new(),
                         CompositeLayout::Inline { padded: false },
                     )
@@ -113,8 +118,8 @@ impl EnumLayout {
     ) -> Vec<GoDeclaration> {
         let receiver_name = synthesized_receiver_name(&self.enum_name, generics);
         let receiver = planner.scope.new_local_identifier(&receiver_name);
-        let receiver_type = receiver_type(generics, &self.enum_id);
-        let marshal = self.json_marshal_declaration(&receiver, &receiver_type);
+        let receiver_type = receiver_type(generics, &planner.facts.type_go_name(&self.enum_id));
+        let marshal = self.json_marshal_declaration(&planner.facts, &receiver, &receiver_type);
         let mut fresh = |base: &str| {
             planner.scope.new_local_identifier(synthesized_local_name(
                 base,
@@ -141,6 +146,7 @@ impl EnumLayout {
 
     fn json_marshal_declaration(
         &self,
+        facts: &EmitFacts<'_>,
         receiver: &GoIdentifier,
         receiver_type: &GoType,
     ) -> GoDeclaration {
@@ -158,7 +164,7 @@ impl EnumLayout {
                 };
 
                 case(
-                    GoExpression::external_name(variant.tag_constant.clone()),
+                    self.tag_constant(facts, variant),
                     vec![plain_return(GoExpression::call(
                         GoExpression::generated(GeneratedPackage::Json, "Marshal"),
                         vec![payload],
@@ -264,7 +270,7 @@ impl EnumLayout {
                     vec![
                         assign(
                             self.receiver_tag(&names.receiver),
-                            GoExpression::external_name(variant.tag_constant.clone()),
+                            self.tag_constant(&planner.facts, variant),
                         ),
                         plain_return(GoExpression::nil()),
                     ],
@@ -317,7 +323,10 @@ impl EnumLayout {
         ));
         let cases = payload
             .iter()
-            .map(|variant| json_payload_variant_case(planner, names, variant))
+            .map(|variant| {
+                let tag = self.tag_constant(&planner.facts, variant);
+                json_payload_variant_case(planner, names, variant, tag)
+            })
             .collect();
         let choice = switch(
             GoExpression::identifier(names.key.clone()),
@@ -546,13 +555,14 @@ fn json_payload_variant_case(
     planner: &mut Planner,
     names: &JsonNames,
     variant: &VariantLayout,
+    tag: GoExpression,
 ) -> SwitchCasePlan {
     let mut body = vec![assign(
         GoExpression::enum_tag(
             GoExpression::identifier(names.receiver.clone()),
             EnumForm::Struct,
         ),
-        GoExpression::external_name(variant.tag_constant.clone()),
+        tag,
     )];
     match variant.json_payload() {
         JsonPayload::Object => body.extend(json_object_payload_statements(planner, names, variant)),

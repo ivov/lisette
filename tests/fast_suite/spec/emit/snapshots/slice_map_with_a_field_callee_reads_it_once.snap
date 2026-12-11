@@ -10,11 +10,11 @@ description: |
 ---
 package main
 
-type Ops struct {
+type ops struct {
 	f func(int) int
 }
 
-func test(ops *Ops, xs []int) []int {
+func test(ops *ops, xs []int) []int {
 	callee := ops.f
 	result := make([]int, len(xs))
 	for i, v := range xs {

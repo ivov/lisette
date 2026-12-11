@@ -12,13 +12,13 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	x int
 }
 
 func main() {
-	b := Box{x: 1}
-	get := func() *Box {
+	b := box{x: 1}
+	get := func() *box {
 		return &b
 	}
 	get().x = 2

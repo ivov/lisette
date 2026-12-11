@@ -12,10 +12,10 @@ package main
 
 import "slices"
 
-type Nums = []int
+type nums = []int
 
-type NumsRef = *Nums
+type numsRef = *nums
 
-func test(r NumsRef, other Nums) bool {
+func test(r numsRef, other nums) bool {
 	return slices.Equal(*r, other)
 }

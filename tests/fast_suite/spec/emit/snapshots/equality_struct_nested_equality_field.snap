@@ -12,19 +12,19 @@ package main
 
 import "slices"
 
-type Inner struct {
+type inner struct {
 	items []int
 }
 
-func (i Inner) equals(other Inner) bool {
+func (i inner) equals(other inner) bool {
 	return slices.Equal(i.items, other.items)
 }
 
-type Outer struct {
+type outer struct {
 	name  string
-	inner Inner
+	inner inner
 }
 
-func (o Outer) equals(other Outer) bool {
+func (o outer) equals(other outer) bool {
 	return o.name == other.name && o.inner.equals(other.inner)
 }

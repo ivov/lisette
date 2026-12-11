@@ -17,12 +17,12 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }
 
-func newBox[T any](value T) Box[T] {
-	return Box[T]{value: value}
+func newBox[T any](value T) box[T] {
+	return box[T]{value: value}
 }
 
 func main() int {

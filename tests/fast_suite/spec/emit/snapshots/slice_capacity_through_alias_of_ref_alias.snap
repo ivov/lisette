@@ -10,10 +10,10 @@ description: |
 ---
 package main
 
-type Nums = []int
+type nums = []int
 
-type NumsRef = *Nums
+type numsRef = *nums
 
-func test(r NumsRef) int {
+func test(r numsRef) int {
 	return cap(*r)
 }

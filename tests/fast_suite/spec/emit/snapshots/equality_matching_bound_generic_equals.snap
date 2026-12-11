@@ -13,10 +13,10 @@ description: |
 ---
 package main
 
-type Box[T comparable] struct {
+type box[T comparable] struct {
 	value T
 }
 
-func (b Box[T]) equals(other Box[T]) bool {
+func (b box[T]) equals(other box[T]) bool {
 	return b.value == other.value
 }

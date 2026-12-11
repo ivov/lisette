@@ -40,7 +40,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type MaybeReader = lisette.Option[io.Reader]
+type maybeReader = lisette.Option[io.Reader]
 
 func plain(r io.Reader) io.Reader {
 	return r
@@ -50,10 +50,10 @@ func aliased(r io.Reader) io.Reader {
 	return r
 }
 
-type W io.Reader
+type w io.Reader
 
-func wrapped(r io.Reader) W {
-	return W(r)
+func wrapped(r io.Reader) w {
+	return w(r)
 }
 
 func main() {
@@ -63,6 +63,6 @@ func main() {
 	raw2 := aliased(r)
 	b := lisette.OptionFromNilable[io.Reader](raw2, lisette.IsNilInterface(raw2))
 	raw3 := wrapped(r)
-	c := lisette.OptionFromNilable[W](raw3, lisette.IsNilInterface(raw3))
+	c := lisette.OptionFromNilable[w](raw3, lisette.IsNilInterface(raw3))
 	fmt.Println(a.IsSome(), b.IsSome(), c.IsSome())
 }

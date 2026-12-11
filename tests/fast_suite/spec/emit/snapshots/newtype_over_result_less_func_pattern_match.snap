@@ -12,8 +12,8 @@ description: |
 ---
 package main
 
-type Cb func(int) struct{}
+type cb func(int) struct{}
 
-func test(c Cb) {
+func test(c cb) {
 	(func(int) struct{})(c)(1)
 }

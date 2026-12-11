@@ -17,9 +17,9 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type MyPartial = lisette.Partial[int, error]
+type myPartial = lisette.Partial[int, error]
 
-func source() MyPartial {
+func source() myPartial {
 	return lisette.MakePartialOk[int, error](3)
 }
 

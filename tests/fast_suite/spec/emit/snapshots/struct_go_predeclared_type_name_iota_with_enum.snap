@@ -31,16 +31,16 @@ type iota_ struct {
 	v int
 }
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
+	colorRed color = iota
+	colorGreen
 )
 
 func main() {
 	i := iota_{v: 1}
-	if ColorRed == ColorRed {
+	if colorRed == colorRed {
 		fmt.Println("red")
 	} else {
 		fmt.Println("green")

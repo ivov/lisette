@@ -21,17 +21,17 @@ description: |
 ---
 package main
 
-type UserId int
+type userId int
 
-func (u UserId) String() string {
+func (u userId) String() string {
 	return "custom display"
 }
 
-func (u UserId) GoString() string {
+func (u userId) GoString() string {
 	return "custom debug"
 }
 
 func main() {
-	u := UserId(1)
+	u := userId(1)
 	_ = u
 }

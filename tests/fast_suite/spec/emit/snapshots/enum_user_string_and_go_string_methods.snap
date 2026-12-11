@@ -24,22 +24,22 @@ description: |
 ---
 package main
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorBlue
+	colorRed color = iota
+	colorBlue
 )
 
-func (c Color) String() string {
+func (c color) String() string {
 	return "custom display"
 }
 
-func (c Color) GoString() string {
+func (c color) GoString() string {
 	return "custom debug"
 }
 
 func main() {
-	c := ColorRed
+	c := colorRed
 	_ = c
 }

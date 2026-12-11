@@ -6,12 +6,12 @@ package main
 
 import "encoding/json"
 
-type User struct {
+type user struct {
 	FirstName  string `json:"firstName,omitempty"`
 	MiddleName string `json:"middleName,omitempty"`
 }
 
 func main() {
-	u := User{FirstName: "Alice", MiddleName: ""}
+	u := user{FirstName: "Alice", MiddleName: ""}
 	json.Marshal(u)
 }

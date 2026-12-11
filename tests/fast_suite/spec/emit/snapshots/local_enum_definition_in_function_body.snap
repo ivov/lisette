@@ -15,21 +15,21 @@ description: |
 ---
 package main
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
-	ColorBlue
+	colorRed color = iota
+	colorGreen
+	colorBlue
 )
 
 func main() {
-	c := ColorRed
+	c := colorRed
 	var tmp int
 	switch c {
-	case ColorRed:
+	case colorRed:
 		tmp = 1
-	case ColorGreen:
+	case colorGreen:
 		tmp = 2
 	default:
 		tmp = 3

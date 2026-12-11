@@ -23,25 +23,25 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Flag bool
+type flag bool
 
-type Label string
+type label string
 
-type Ticket int
+type ticket int
 
-type Weight float64
+type weight float64
 
-type Letter rune
+type letter rune
 
 func ident[T any](v T) T {
 	return v
 }
 
-func test() Flag {
-	label := ident(Label("x"))
-	ticket := ident(Ticket(1))
-	weight := ident(Weight(1.5))
-	letter := ident(Letter('a'))
-	_ = lisette.MakeTuple4[Label, Ticket, Weight, Letter](label, ticket, weight, letter)
-	return ident(Flag(true))
+func test() flag {
+	label2 := ident(label("x"))
+	ticket2 := ident(ticket(1))
+	weight2 := ident(weight(1.5))
+	letter2 := ident(letter('a'))
+	_ = lisette.MakeTuple4[label, ticket, weight, letter](label2, ticket2, weight2, letter2)
+	return ident(flag(true))
 }

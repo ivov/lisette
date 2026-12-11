@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type Buf struct {
+type buf struct {
 	data [4]int
 }
 
-func empty() Buf {
-	return Buf{}
+func empty() buf {
+	return buf{}
 }

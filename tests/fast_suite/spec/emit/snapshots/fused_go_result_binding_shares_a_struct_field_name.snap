@@ -30,19 +30,19 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Target struct {
+type target struct {
 	name  string
 	value int
 }
 
-func compile(name string) (Target, error) {
+func compile(name string) (target, error) {
 	ready := lisette.MakeResultOk[struct{}, error](struct{}{})
 	if ready.Tag == lisette.ResultErr {
-		return Target{}, ready.ErrVal
+		return target{}, ready.ErrVal
 	}
 	value, error_ := strconv.Atoi(name)
 	if error_ != nil {
-		return Target{}, error_
+		return target{}, error_
 	}
-	return Target{name: name, value: value}, nil
+	return target{name: name, value: value}, nil
 }

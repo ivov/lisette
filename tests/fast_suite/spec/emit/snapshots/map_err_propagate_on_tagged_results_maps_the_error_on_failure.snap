@@ -72,23 +72,23 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-func MakeFailureIo(arg0 string) Failure {
-	return Failure{Tag: FailureIo, Io: arg0}
+func makeFailureIo(arg0 string) failure {
+	return failure{Tag: failureIo, Io: arg0}
 }
 
-func MakeFailureParse(arg0 error) Failure {
-	return Failure{Tag: FailureParse, Parse: arg0}
+func makeFailureParse(arg0 error) failure {
+	return failure{Tag: failureParse, Parse: arg0}
 }
 
-type FailureTag uint8
+type failureTag uint8
 
 const (
-	FailureIo FailureTag = iota
-	FailureParse
+	failureIo failureTag = iota
+	failureParse
 )
 
-type Failure struct {
-	Tag   FailureTag
+type failure struct {
+	Tag   failureTag
 	Io    string
 	Parse error
 }
@@ -113,13 +113,13 @@ func named(ok bool) lisette.Result[int, string] {
 	return lisette.MakeResultOk[int, string](n)
 }
 
-func variant(ok bool) lisette.Result[int, Failure] {
+func variant(ok bool) lisette.Result[int, failure] {
 	check := load(ok)
 	if check.Tag != lisette.ResultOk {
-		return lisette.MakeResultErr[int, Failure](MakeFailureIo(check.ErrVal))
+		return lisette.MakeResultErr[int, failure](makeFailureIo(check.ErrVal))
 	}
 	n := check.OkVal.First
-	return lisette.MakeResultOk[int, Failure](n)
+	return lisette.MakeResultOk[int, failure](n)
 }
 
 func lambda(ok bool) lisette.Result[int, string] {
@@ -157,12 +157,12 @@ func discarded(ok bool) lisette.Result[struct{}, string] {
 	return lisette.MakeResultOk[struct{}, string](struct{}{})
 }
 
-func goCall(s string) lisette.Result[int, Failure] {
+func goCall(s string) lisette.Result[int, failure] {
 	n, err := strconv.Atoi(s)
 	if err != nil {
-		return lisette.MakeResultErr[int, Failure](MakeFailureParse(err))
+		return lisette.MakeResultErr[int, failure](makeFailureParse(err))
 	}
-	return lisette.MakeResultOk[int, Failure](n)
+	return lisette.MakeResultOk[int, failure](n)
 }
 
 func test() {

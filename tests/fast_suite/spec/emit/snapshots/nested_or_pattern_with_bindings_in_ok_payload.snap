@@ -26,31 +26,31 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventKeyDown EventTag = iota
-	EventKeyUp
-	EventClick
+	eventKeyDown eventTag = iota
+	eventKeyUp
+	eventClick
 )
 
-type Event struct {
-	Tag     EventTag
+type event struct {
+	Tag     eventTag
 	KeyDown int
 	KeyUp   int
 }
 
-func read() (Event, error) {
-	return Event{Tag: EventClick}, nil
+func read() (event, error) {
+	return event{Tag: eventClick}, nil
 }
 
 func key() int {
-	subject := lisette.ResultFromPair[Event](read())
+	subject := lisette.ResultFromPair[event](read())
 	if subject.Tag == lisette.ResultOk {
 		switch subject.OkVal.Tag {
-		case EventKeyDown:
+		case eventKeyDown:
 			return subject.OkVal.KeyDown
-		case EventKeyUp:
+		case eventKeyUp:
 			return subject.OkVal.KeyUp
 		default:
 			return 0
@@ -60,11 +60,11 @@ func key() int {
 }
 
 func keyOrFail() int {
-	subject := lisette.ResultFromPair[Event](read())
+	subject := lisette.ResultFromPair[event](read())
 	var c int
-	if subject.Tag == lisette.ResultOk && subject.OkVal.Tag == EventKeyDown {
+	if subject.Tag == lisette.ResultOk && subject.OkVal.Tag == eventKeyDown {
 		c = subject.OkVal.KeyDown
-	} else if subject.Tag == lisette.ResultOk && subject.OkVal.Tag == EventKeyUp {
+	} else if subject.Tag == lisette.ResultOk && subject.OkVal.Tag == eventKeyUp {
 		c = subject.OkVal.KeyUp
 	} else {
 		return -1

@@ -24,12 +24,12 @@ package main
 
 import "slices"
 
-type Holder struct {
+type holder struct {
 	slc []struct{}
 }
 
 func main() {
-	h := Holder{slc: []struct{}{}}
+	h := holder{slc: []struct{}{}}
 	bump := func() struct{} {
 		h.slc = []struct{}{{}, {}, {}}
 		return struct{}{}

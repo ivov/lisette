@@ -18,18 +18,18 @@ package main
 
 import "fmt"
 
-type Task struct {
+type task struct {
 	id   int
 	done bool
 }
 
 func main() {
-	tasks := []Task{{id: 1, done: false}, {id: 2, done: true}}
+	tasks := []task{{id: 1, done: false}, {id: 2, done: true}}
 	ids := make([]int, len(tasks))
 	for i, t := range tasks {
 		ids[i] = t.id
 	}
-	var open []Task
+	var open []task
 	for _, t := range tasks {
 		if !t.done {
 			open = append(open, t)

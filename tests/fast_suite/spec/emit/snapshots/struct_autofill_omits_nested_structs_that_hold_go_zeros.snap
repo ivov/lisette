@@ -25,36 +25,36 @@ description: |
 ---
 package main
 
-type Mode uint8
+type mode uint8
 
 const (
-	ModeClean Mode = iota
-	ModeDirty
+	modeClean mode = iota
+	modeDirty
 )
 
-type Member struct {
+type member struct {
 	id    string
 	name  string
 	admin bool
 }
 
-type Tagged struct {
+type tagged struct {
 	name string
 	tags map[string]int
 }
 
-type Moded struct {
+type moded struct {
 	name string
-	mode Mode
+	mode mode
 }
 
-type Response struct {
+type response struct {
 	token  string
-	member Member
-	tagged Tagged
-	moded  Moded
+	member member
+	tagged tagged
+	moded  moded
 }
 
-func test() Response {
-	return Response{tagged: Tagged{tags: map[string]int{}}}
+func test() response {
+	return response{tagged: tagged{tags: map[string]int{}}}
 }

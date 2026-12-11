@@ -24,20 +24,20 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	value int
 }
 
-func (c *Counter) spelled() {
+func (c *counter) spelled() {
 	c.value++
 }
 
-func (c *Counter) shorthand() {
+func (c *counter) shorthand() {
 	c.value++
 }
 
 func run() {
-	c := Counter{value: 0}
+	c := counter{value: 0}
 	c.spelled()
 	c.shorthand()
 }

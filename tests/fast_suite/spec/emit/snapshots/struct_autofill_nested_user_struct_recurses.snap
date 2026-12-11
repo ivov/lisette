@@ -13,15 +13,15 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Inner struct {
+type inner struct {
 	opt   lisette.Option[int]
 	items []int
 }
 
-type Outer struct {
-	inner Inner
+type outer struct {
+	inner inner
 }
 
-func test() Outer {
-	return Outer{}
+func test() outer {
+	return outer{}
 }

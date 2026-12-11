@@ -16,15 +16,15 @@ func PublicPhaseVariants() []PublicPhase {
 	}
 }
 
-type LocalPhase uint8
+type localPhase uint8
 
 const (
-	LocalPhaseCheck LocalPhase = iota
+	localPhaseCheck localPhase = iota
 )
 
-func localPhaseVariants() []LocalPhase {
-	return []LocalPhase{
-		LocalPhaseCheck,
+func localPhaseVariants() []localPhase {
+	return []localPhase{
+		localPhaseCheck,
 	}
 }
 

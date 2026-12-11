@@ -23,19 +23,19 @@ package main
 
 import "slices"
 
-type Box struct {
+type box struct {
 	items []int
 }
 
-func getMap(m map[string]Box) map[string]Box {
+func getMap(m map[string]box) map[string]box {
 	return m
 }
 
 func main() {
-	m := make(map[string]Box)
-	m["a"] = Box{items: []int{}}
+	m := make(map[string]box)
+	m["a"] = box{items: []int{}}
 	m2 := getMap(m)
-	entry := Box{items: slices.Clone(m2["a"].items)}
+	entry := box{items: slices.Clone(m2["a"].items)}
 	entry.items = append(entry.items, 1)
 	m2["a"] = entry
 }

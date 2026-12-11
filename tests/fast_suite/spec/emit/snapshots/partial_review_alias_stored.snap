@@ -33,28 +33,28 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Answer = lisette.Partial[int, error]
+type answer = lisette.Partial[int, error]
 
-type Base interface {
-	fetch_(bool) Answer
+type base interface {
+	fetch_(bool) answer
 }
 
-type Child interface {
-	Base
+type child interface {
+	base
 }
 
-type Face = Child
+type face = child
 
-type Source struct{}
+type source struct{}
 
-func (s Source) fetch_(fail bool) Answer {
+func (s source) fetch_(fail bool) answer {
 	if fail {
 		return lisette.MakePartialErr[int, error](io.EOF)
 	}
 	return lisette.MakePartialBoth[int, error](0, io.EOF)
 }
 
-func (s Source) fetch(arg0 bool) (int, error) {
+func (s source) fetch(arg0 bool) (int, error) {
 	res := s.fetch_(arg0)
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -65,17 +65,17 @@ func (s Source) fetch(arg0 bool) (int, error) {
 	return res.OkVal, res.ErrVal
 }
 
-func capture[T Face](source T, fail bool) Answer {
+func capture[T face](source T, fail bool) answer {
 	fetch := source.fetch_
 	return fetch(fail)
 }
 
 func main() {
-	both := capture(Source{}, false)
+	both := capture(source{}, false)
 	if !both.IsBoth() {
 		panic("lost Both tag")
 	}
-	err := capture(Source{}, true)
+	err := capture(source{}, true)
 	if !err.IsErr() {
 		panic("Err through a method lost its tag")
 	}

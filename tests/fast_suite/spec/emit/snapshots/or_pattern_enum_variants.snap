@@ -13,16 +13,16 @@ description: |
 ---
 package main
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
-	ColorBlue
+	colorRed color = iota
+	colorGreen
+	colorBlue
 )
 
-func test(c Color) string {
-	if c == ColorRed || c == ColorGreen {
+func test(c color) string {
+	if c == colorRed || c == colorGreen {
 		return "warm"
 	}
 	return "cool"

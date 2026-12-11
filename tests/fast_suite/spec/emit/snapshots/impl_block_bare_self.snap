@@ -17,16 +17,16 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func (p Point) sum() int {
+func (p point) sum() int {
 	return p.x + p.y
 }
 
 func main() {
-	p := Point{x: 10, y: 20}
+	p := point{x: 10, y: 20}
 	p.sum()
 }

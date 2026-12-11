@@ -11,8 +11,8 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-func second(event Event) (timer.Time, bool) {
-	if event.Tag == EventAt {
+func second(event event) (timer.Time, bool) {
+	if event.Tag == eventAt {
 		return event.At, true
 	}
 	var zero timer.Time
@@ -20,7 +20,7 @@ func second(event Event) (timer.Time, bool) {
 }
 
 func main() {
-	event := Event{Tag: EventAt, At: timer.Now()}
+	event := event{Tag: eventAt, At: timer.Now()}
 	fmt.Println(lisette.OptionFromCommaOk[timer.Time](first(event)), lisette.OptionFromCommaOk[timer.Time](second(event)))
 }
 
@@ -30,20 +30,20 @@ package main
 
 import clock "time"
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventAt EventTag = iota
-	EventEmpty
+	eventAt eventTag = iota
+	eventEmpty
 )
 
-type Event struct {
-	Tag EventTag
+type event struct {
+	Tag eventTag
 	At  clock.Time
 }
 
-func first(event Event) (clock.Time, bool) {
-	if event.Tag == EventAt {
+func first(event event) (clock.Time, bool) {
+	if event.Tag == eventAt {
 		return event.At, true
 	}
 	var zero clock.Time

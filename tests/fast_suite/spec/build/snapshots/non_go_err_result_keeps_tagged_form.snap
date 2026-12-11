@@ -6,17 +6,17 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type LoadError struct {
+type loadError struct {
 	msg string
 }
 
-type Loader struct{}
+type loader struct{}
 
-func (l Loader) Load(_ string) lisette.Result[int, LoadError] {
-	return lisette.MakeResultOk[int, LoadError](0)
+func (l loader) Load(_ string) lisette.Result[int, loadError] {
+	return lisette.MakeResultOk[int, loadError](0)
 }
 
-func run(l Loader) int {
+func run(l loader) int {
 	subject := l.Load("k")
 	if subject.Tag == lisette.ResultOk {
 		return subject.OkVal
@@ -25,6 +25,6 @@ func run(l Loader) int {
 }
 
 func main() {
-	l := Loader{}
+	l := loader{}
 	run(l)
 }

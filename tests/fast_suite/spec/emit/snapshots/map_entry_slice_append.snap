@@ -18,14 +18,14 @@ package main
 
 import "slices"
 
-type Box struct {
+type box struct {
 	items []int
 }
 
 func main() {
-	m := make(map[string]Box)
-	m["a"] = Box{items: []int{}}
-	entry := Box{items: slices.Clone(m["a"].items)}
+	m := make(map[string]box)
+	m["a"] = box{items: []int{}}
+	entry := box{items: slices.Clone(m["a"].items)}
 	entry.items = append(entry.items, 1)
 	m["a"] = entry
 }

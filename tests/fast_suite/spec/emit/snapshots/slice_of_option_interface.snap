@@ -28,29 +28,29 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Printable interface {
+type printable interface {
 	toString() string
 }
 
-type Text struct {
+type text struct {
 	content string
 }
 
-type Number struct {
+type number struct {
 	value int
 }
 
-func (t Text) toString() string {
+func (t text) toString() string {
 	return t.content
 }
 
-func (n Number) toString() string {
+func (n number) toString() string {
 	return "number"
 }
 
 func test() {
-	_ = []lisette.Option[Printable]{
-		lisette.MakeOptionSome[Printable](Text{content: "hello"}),
-		lisette.MakeOptionSome[Printable](Number{value: 42}),
+	_ = []lisette.Option[printable]{
+		lisette.MakeOptionSome[printable](text{content: "hello"}),
+		lisette.MakeOptionSome[printable](number{value: 42}),
 	}
 }

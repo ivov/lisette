@@ -43,25 +43,25 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Failing[T any] interface {
+type failing[T any] interface {
 	get_() T
 }
 
-type Boom struct{}
+type boom struct{}
 
-func (b Boom) get() (int, error) {
+func (b boom) get() (int, error) {
 	return 1, nil
 }
 
-func (b Boom) get_() lisette.Result[int, error] {
+func (b boom) get_() lisette.Result[int, error] {
 	return lisette.ResultFromPair[int](b.get())
 }
 
-func source() lisette.Result[int, Boom] {
-	return lisette.MakeResultErr[int, Boom](Boom{})
+func source() lisette.Result[int, boom] {
+	return lisette.MakeResultErr[int, boom](boom{})
 }
 
-func widen() (int, Failing[lisette.Result[int, error]]) {
+func widen() (int, failing[lisette.Result[int, error]]) {
 	check := source()
 	if check.Tag != lisette.ResultOk {
 		return 0, check.ErrVal

@@ -6,34 +6,34 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Keyed[K comparable] struct {
+type keyed[K comparable] struct {
 	key K
 }
 
-func (k Keyed[K]) get() (K, bool) {
+func (k keyed[K]) get() (K, bool) {
 	return k.key, true
 }
 
-func (k Keyed[K]) get_() lisette.Option[K] {
+func (k keyed[K]) get_() lisette.Option[K] {
 	return lisette.OptionFromCommaOk[K](k.get())
 }
 
-type Box[T any] interface {
+type box[T any] interface {
 	get_() T
 }
 
-func consume[T comparable](_ Box[lisette.Option[[2]T]]) {}
+func consume[T comparable](_ box[lisette.Option[[2]T]]) {}
 
-type Runner[T comparable] struct {
+type runner[T comparable] struct {
 	marker T
 }
 
-func (r Runner[T]) pass(keyed Keyed[[2]T]) {
+func (r runner[T]) pass(keyed keyed[[2]T]) {
 	consume(keyed)
 }
 
 func main() {
 	key := [2]int{1, 2}
-	runner := Runner[int]{marker: 0}
-	runner.pass(Keyed[[2]int]{key: key})
+	runner := runner[int]{marker: 0}
+	runner.pass(keyed[[2]int]{key: key})
 }

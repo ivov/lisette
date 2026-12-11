@@ -35,34 +35,34 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Box[U any] interface {
+type box[U any] interface {
 	get_() U
 }
 
-type Pair[A any, B any] struct {
+type pair[A any, B any] struct {
 	a A
 	b B
 }
 
-func (p Pair[A, B]) get() (A, bool) {
+func (p pair[A, B]) get() (A, bool) {
 	return p.a, true
 }
 
-func (p Pair[A, B]) get_() lisette.Option[A] {
+func (p pair[A, B]) get_() lisette.Option[A] {
 	return lisette.OptionFromCommaOk[A](p.get())
 }
 
-func consume[T any](box Box[lisette.Option[T]]) {
+func consume[T any](box box[lisette.Option[T]]) {
 	subject := box.get_()
 	if subject.Tag == lisette.OptionSome {
 		_ = subject.SomeVal
 	}
 }
 
-func pass[T any](p Pair[T, T]) {
+func pass[T any](p pair[T, T]) {
 	consume(p)
 }
 
 func main() {
-	pass(Pair[int, int]{a: 1, b: 2})
+	pass(pair[int, int]{a: 1, b: 2})
 }

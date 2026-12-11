@@ -19,24 +19,24 @@ description: |
 ---
 package main
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventClick EventTag = iota
-	EventClose
+	eventClick eventTag = iota
+	eventClose
 )
 
-type Event struct {
-	Tag EventTag
+type event struct {
+	Tag eventTag
 	X   int
 	Y   int
 }
 
-func test(e Event) int {
-	if e.Tag == EventClick {
+func test(e event) int {
+	if e.Tag == eventClick {
 		return e.X + e.Y
 	}
-	if e.Tag != EventClick {
+	if e.Tag != eventClick {
 		return 5
 	}
 	a := e.X

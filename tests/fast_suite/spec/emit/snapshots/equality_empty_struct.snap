@@ -7,8 +7,8 @@ description: |
 ---
 package main
 
-type Blank struct{}
+type blank struct{}
 
-func (b Blank) equals(other Blank) bool {
+func (b blank) equals(other blank) bool {
 	return true
 }

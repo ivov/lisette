@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type MyInt = int
+type myInt = int
 
 func main() {
 	f := 3.14
-	x := MyInt(f)
+	x := myInt(f)
 	_ = x
 }

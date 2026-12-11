@@ -14,12 +14,12 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	x int
 }
 
 func main() {
-	m := map[string]Box{"k": {x: 0}}
+	m := map[string]box{"k": {x: 0}}
 	r := &m
 	entry := (*r)["k"]
 	entry.x = 1

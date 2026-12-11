@@ -21,11 +21,11 @@ type Printable interface {
 	ToString() string
 }
 
-type Box struct {
+type box struct {
 	label string
 }
 
-func (b Box) ToString() string {
+func (b box) ToString() string {
 	return b.label
 }
 

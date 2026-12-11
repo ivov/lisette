@@ -23,9 +23,9 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Finder struct{}
+type finder struct{}
 
-func (f Finder) Find(s string) (int, bool) {
+func (f finder) Find(s string) (int, bool) {
 	if s == "" {
 		return 0, false
 	}
@@ -33,11 +33,11 @@ func (f Finder) Find(s string) (int, bool) {
 }
 
 func main() {
-	idx.Use(_lisAdapter_Finder_Indexer_0{inner: Finder{}})
+	idx.Use(_lisAdapter_Finder_Indexer_0{inner: finder{}})
 }
 
 type _lisAdapter_Finder_Indexer_0 struct {
-	inner Finder
+	inner finder
 }
 
 func (a _lisAdapter_Finder_Indexer_0) LisetteAdapterInner() lisette.AdapterInner {

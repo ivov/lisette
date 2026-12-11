@@ -12,31 +12,31 @@ package main
 
 import "slices"
 
-type Box[T comparable] struct {
+type box[T comparable] struct {
 	items []T
 }
 
-func (b Box[T]) equals(other Box[T]) bool {
+func (b box[T]) equals(other box[T]) bool {
 	return slices.Equal(b.items, other.items)
 }
 
-type WrapTag uint8
+type wrapTag uint8
 
 const (
-	WrapWrapped WrapTag = iota
+	wrapWrapped wrapTag = iota
 )
 
-type Wrap struct {
-	Tag     WrapTag
-	Wrapped Box[int]
+type wrap struct {
+	Tag     wrapTag
+	Wrapped box[int]
 }
 
-func (w Wrap) equals(other Wrap) bool {
+func (w wrap) equals(other wrap) bool {
 	if w.Tag != other.Tag {
 		return false
 	}
 	switch w.Tag {
-	case WrapWrapped:
+	case wrapWrapped:
 		return w.Wrapped.equals(other.Wrapped)
 	default:
 		return true

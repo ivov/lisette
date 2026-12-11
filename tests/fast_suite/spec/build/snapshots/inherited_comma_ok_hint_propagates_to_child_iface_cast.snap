@@ -19,23 +19,23 @@ type ExtendedCache interface {
 	Touch()
 }
 
-type MyCache struct{}
+type myCache struct{}
 
-func (m MyCache) Get(_ string) *Entry {
+func (m myCache) Get(_ string) *Entry {
 	return nil
 }
 
-func (m MyCache) Touch() {}
+func (m myCache) Touch() {}
 
 func useExtended(_ ExtendedCache) {}
 
 func main() {
-	c := MyCache{}
+	c := myCache{}
 	useExtended(_lisAdapter_MyCache_ExtendedCache_0{inner: c})
 }
 
 type _lisAdapter_MyCache_ExtendedCache_0 struct {
-	inner MyCache
+	inner myCache
 }
 
 func (a _lisAdapter_MyCache_ExtendedCache_0) LisetteAdapterInner() lisette.AdapterInner {

@@ -17,9 +17,9 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type MyOpt = lisette.Option[int]
+type myOpt = lisette.Option[int]
 
-func useIt(o MyOpt) {
+func useIt(o myOpt) {
 	lisette.OptionAndThen(o, func(arg0 int) lisette.Option[string] {
 		return lisette.OptionFromCommaOk[string](ext.Lookup(arg0))
 	})

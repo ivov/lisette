@@ -32,7 +32,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Objects = map[string]lisette.Option[*ast.Object]
+type objects = map[string]lisette.Option[*ast.Object]
 
 func scope() ast.Scope {
 	none := lisette.MakeOptionNone[int]()

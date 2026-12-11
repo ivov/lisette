@@ -11,9 +11,9 @@ description: |
 ---
 package main
 
-type Tiny int8
+type tiny int8
 
-func test() Tiny {
-	var x Tiny = 1 << (1 + 1)
+func test() tiny {
+	var x tiny = 1 << (1 + 1)
 	return x
 }

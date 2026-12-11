@@ -20,7 +20,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type MyRes = lisette.Result[int, error]
+type myRes = lisette.Result[int, error]
 
 func source() (int, error) {
 	return 5, nil

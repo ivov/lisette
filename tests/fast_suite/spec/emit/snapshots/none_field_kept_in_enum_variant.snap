@@ -15,21 +15,21 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type SlotTag uint8
+type slotTag uint8
 
 const (
-	SlotFilled SlotTag = iota
-	SlotEmpty
+	slotFilled slotTag = iota
+	slotEmpty
 )
 
-type Slot struct {
-	Tag   SlotTag
+type slot struct {
+	Tag   slotTag
 	Email lisette.Option[string]
 }
 
-func test() Slot {
-	return Slot{
-		Tag:   SlotFilled,
+func test() slot {
+	return slot{
+		Tag:   slotFilled,
 		Email: lisette.MakeOptionNone[string](),
 	}
 }

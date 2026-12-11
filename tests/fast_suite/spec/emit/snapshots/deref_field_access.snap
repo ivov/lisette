@@ -16,14 +16,14 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	value int
 }
 
-func (c *Counter) increment() {
+func (c *counter) increment() {
 	c.value++
 }
 
-func (c *Counter) get() int {
+func (c *counter) get() int {
 	return c.value
 }

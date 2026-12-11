@@ -14,12 +14,12 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	v T
 }
 
 func test() int {
-	if (Box[int]{v: 1}).v != 1 {
+	if (box[int]{v: 1}).v != 1 {
 		return 0
 	}
 	return 1

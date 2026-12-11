@@ -14,10 +14,10 @@ package main
 
 import "net/http"
 
-type Wrapper struct {
+type wrapper struct {
 	srv http.Server
 }
 
-func test() Wrapper {
-	return Wrapper{}
+func test() wrapper {
+	return wrapper{}
 }

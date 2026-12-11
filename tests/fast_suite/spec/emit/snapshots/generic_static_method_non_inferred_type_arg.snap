@@ -20,13 +20,13 @@ description: |
 ---
 package main
 
-type Container[T any] struct {
+type container[T any] struct {
 	items []T
 	label string
 }
 
-func newContainer[T any](label string) Container[T] {
-	return Container[T]{items: []T{}, label: label}
+func newContainer[T any](label string) container[T] {
+	return container[T]{items: []T{}, label: label}
 }
 
 func test() string {

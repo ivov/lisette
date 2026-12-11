@@ -33,7 +33,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Splitter struct {
+type splitter struct {
 	split bufio.SplitFunc
 }
 
@@ -65,7 +65,7 @@ func main() {
 		ret, ret2 := splitWords(arg0, arg1)
 		return ret.First, ret.Second, ret2
 	}
-	holder := Splitter{split: func(arg0 []byte, arg1 bool) (int, []byte, error) {
+	holder := splitter{split: func(arg0 []byte, arg1 bool) (int, []byte, error) {
 		ret3, ret4 := splitWords(arg0, arg1)
 		return ret3.First, ret3.Second, ret4
 	}}

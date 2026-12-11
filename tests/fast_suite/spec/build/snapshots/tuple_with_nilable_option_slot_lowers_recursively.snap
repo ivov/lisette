@@ -6,9 +6,9 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Cmd = func() int
+type cmd = func() int
 
-func produce() (int, Cmd) {
+func produce() (int, cmd) {
 	return 42, func() int {
 		return 7
 	}
@@ -16,7 +16,7 @@ func produce() (int, Cmd) {
 
 func consume() int {
 	ret, ret2 := produce()
-	option := lisette.OptionFromNilable[Cmd](ret2, ret2 == nil)
+	option := lisette.OptionFromNilable[cmd](ret2, ret2 == nil)
 	tup := lisette.MakeTuple2(ret, option)
 	n := tup.First
 	c := tup.Second

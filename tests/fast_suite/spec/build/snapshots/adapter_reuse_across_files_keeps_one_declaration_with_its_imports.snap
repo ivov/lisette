@@ -5,7 +5,7 @@ source: tests/fast_suite/spec/build/mod.rs
 package main
 
 func first() bool {
-	return consume(_lisAdapter_Store_Cache_0{inner: Store{}})
+	return consume(_lisAdapter_Store_Cache_0{inner: store{}})
 }
 
 
@@ -18,22 +18,22 @@ func main() {
 	if !first() {
 		panic("first adaptation failed")
 	}
-	if !consume(_lisAdapter_Store_Cache_0{inner: Store{}}) {
+	if !consume(_lisAdapter_Store_Cache_0{inner: store{}}) {
 		panic("reused adaptation failed")
 	}
 }
 
 type _lisAdapter_Store_Cache_0 struct {
-	inner Store
+	inner store
 }
 
 func (a _lisAdapter_Store_Cache_0) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_Store_Cache_0) get() (*Entry, bool) {
+func (a _lisAdapter_Store_Cache_0) get() (*entry, bool) {
 	raw := a.inner.get()
-	option := lisette.OptionFromNilable[*Entry](raw, raw == nil)
+	option := lisette.OptionFromNilable[*entry](raw, raw == nil)
 	if option.Tag == lisette.OptionSome {
 		return option.SomeVal, true
 	}
@@ -44,21 +44,21 @@ func (a _lisAdapter_Store_Cache_0) get() (*Entry, bool) {
 // === types.go ===
 package main
 
-type Entry struct {
+type entry struct {
 	value int
 }
 
-type Cache interface {
-	get() (*Entry, bool)
+type cache interface {
+	get() (*entry, bool)
 }
 
-type Store struct{}
+type store struct{}
 
-func (s Store) get() *Entry {
+func (s store) get() *entry {
 	return nil
 }
 
-func consume(cache Cache) bool {
+func consume(cache cache) bool {
 	ret, ok := cache.get()
 	return !ok || ret == nil
 }

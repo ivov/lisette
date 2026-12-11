@@ -21,39 +21,39 @@ description: |
 ---
 package main
 
-type ChoiceTag uint8
+type choiceTag uint8
 
 const (
-	ChoiceA ChoiceTag = iota
-	ChoiceB
-	ChoiceMissing
+	choiceA choiceTag = iota
+	choiceB
+	choiceMissing
 )
 
-type Choice struct {
-	Tag ChoiceTag
+type choice struct {
+	Tag choiceTag
 	A   int
 	B   int
 }
 
-func choose(item Choice) int {
+func choose(item choice) int {
 	value := 40
 	read := func() int {
 		return value
 	}
 	var value2 int
-	if item.Tag == ChoiceA {
+	if item.Tag == choiceA {
 		value2 = item.A
-	} else if item.Tag == ChoiceB {
+	} else if item.Tag == choiceB {
 		value2 = item.B
 	} else {
 		return read() + 2
 	}
 	f := func() int {
-		subject := Choice{Tag: ChoiceB, B: value2 + 1}
+		subject := choice{Tag: choiceB, B: value2 + 1}
 		var value int
-		if subject.Tag == ChoiceA {
+		if subject.Tag == choiceA {
 			value = subject.A
-		} else if subject.Tag == ChoiceB {
+		} else if subject.Tag == choiceB {
 			value = subject.B
 		} else {
 			return read()
@@ -64,7 +64,7 @@ func choose(item Choice) int {
 }
 
 func main() {
-	if choose(Choice{Tag: ChoiceB, B: 7}) != 48 || choose(Choice{Tag: ChoiceMissing}) != 42 {
+	if choose(choice{Tag: choiceB, B: 7}) != 48 || choose(choice{Tag: choiceMissing}) != 42 {
 		panic("or-pattern identity")
 	}
 }

@@ -25,12 +25,12 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Node struct {
+type node struct {
 	Value int
 	Next  lisette.Option[int]
 }
 
-func (n Node) sum() int {
+func (n node) sum() int {
 	if n.Next.Tag == lisette.OptionSome {
 		return n.Value + n.Next.SomeVal
 	}
@@ -38,7 +38,7 @@ func (n Node) sum() int {
 }
 
 func test() int {
-	node := Node{
+	node := node{
 		Value: 10,
 		Next:  lisette.MakeOptionSome(5),
 	}

@@ -14,11 +14,11 @@ description: |
 ---
 package main
 
-type Ctx struct {
+type ctx struct {
 	n int
 }
 
-func run(a, b *Ctx) int {
+func run(a, b *ctx) int {
 	r := a
 	r.n = 1
 	swap := func() int {

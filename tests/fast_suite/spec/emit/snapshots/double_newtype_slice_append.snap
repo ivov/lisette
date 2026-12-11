@@ -12,11 +12,11 @@ description: |
 ---
 package main
 
-type A []int
+type a []int
 
-type B A
+type b a
 
 func main() {
-	w := B(A([]int{}))
-	w = B(A(append([]int(A(w)), 1)))
+	w := b(a([]int{}))
+	w = b(a(append([]int(a(w)), 1)))
 }

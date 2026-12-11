@@ -9,6 +9,6 @@ description: |
 ---
 package main
 
-type User struct {
+type user struct {
 	UserName string `bson:"user_name"`
 }

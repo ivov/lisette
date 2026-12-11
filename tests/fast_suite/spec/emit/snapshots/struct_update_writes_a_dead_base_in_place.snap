@@ -41,56 +41,56 @@ description: |
 ---
 package main
 
-type P struct {
+type p struct {
 	a int
 	b int
 	c int
 }
 
-func (p *P) ptr() *P {
+func (p *p) ptr() *p {
 	return p
 }
 
-func ownField(p P) P {
+func ownField(p p) p {
 	p.a = p.a + 1
 	return p
 }
 
-func laterField(p P) P {
+func laterField(p p) p {
 	p.a = p.b
 	p.b = 50
 	return p
 }
 
-func swap(p P) P {
+func swap(p p) p {
 	copy2 := p
 	copy2.a = p.b
 	copy2.b = p.a
 	return copy2
 }
 
-func wholeAfterAWrite(p P, f func(P) int) P {
+func wholeAfterAWrite(p p, f func(p) int) p {
 	copy2 := p
 	copy2.a = 10
 	copy2.b = f(p)
 	return copy2
 }
 
-func readAfter(p P) int {
+func readAfter(p p) int {
 	q := p
 	q.a = 5
 	return q.a + p.a
 }
 
-func addressBefore(p P) P {
+func addressBefore(p p) p {
 	r := p.ptr()
 	q := p
 	q.a = r.a + 1
 	return q
 }
 
-func perElement(ps []P) []P {
-	out := []P{}
+func perElement(ps []p) []p {
+	out := []p{}
 	for _, p := range ps {
 		arg := out
 		p.b = p.b + 1
@@ -99,9 +99,9 @@ func perElement(ps []P) []P {
 	return out
 }
 
-func captured(p P) func(int) P {
-	return func(x int) P {
-		copy2 := p
+func captured(p2 p) func(int) p {
+	return func(x int) p {
+		copy2 := p2
 		copy2.b = x
 		return copy2
 	}

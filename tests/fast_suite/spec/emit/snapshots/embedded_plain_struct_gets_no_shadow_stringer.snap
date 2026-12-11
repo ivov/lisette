@@ -15,7 +15,7 @@ type Plain struct {
 	V int
 }
 
-type Wrapper struct {
+type wrapper struct {
 	Plain
 	Tag int
 }

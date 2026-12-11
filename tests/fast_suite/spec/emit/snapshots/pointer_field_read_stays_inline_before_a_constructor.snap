@@ -30,45 +30,45 @@ description: |
 ---
 package main
 
-type ModeTag uint8
+type modeTag uint8
 
 const (
-	ModeClean ModeTag = iota
-	ModeRun
+	modeClean modeTag = iota
+	modeRun
 )
 
-type Mode struct {
-	Tag ModeTag
+type mode struct {
+	Tag modeTag
 	Run int
 }
 
-type Config struct {
-	mode Mode
+type config struct {
+	mode mode
 	n    int
 }
 
-type Ctx struct {
-	config Config
+type ctx struct {
+	config config
 }
 
 func next() int {
 	return 3
 }
 
-func isClean(ctx *Ctx) bool {
-	return ctx.config.mode == Mode{Tag: ModeClean}
+func isClean(ctx *ctx) bool {
+	return ctx.config.mode == mode{Tag: modeClean}
 }
 
-func isFirstRun(ctx *Ctx) bool {
-	return ctx.config.mode == Mode{Tag: ModeRun, Run: 1}
+func isFirstRun(ctx *ctx) bool {
+	return ctx.config.mode == mode{Tag: modeRun, Run: 1}
 }
 
-func isNextRun(ctx *Ctx) bool {
+func isNextRun(ctx *ctx) bool {
 	left := ctx.config.mode
-	return left == Mode{Tag: ModeRun, Run: next()}
+	return left == mode{Tag: modeRun, Run: next()}
 }
 
-func isNext(ctx *Ctx) bool {
+func isNext(ctx *ctx) bool {
 	left := ctx.config.n
 	return left == next()
 }

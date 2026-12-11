@@ -26,11 +26,11 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Byteser[T any] interface {
+type byteser[T any] interface {
 	Bytes() []T
 }
 
-func count[B Byteser[byte]](b B) int {
+func count[B byteser[byte]](b B) int {
 	return len(b.Bytes())
 }
 
@@ -39,7 +39,7 @@ func main() {
 	if count(b) != 3 {
 		panic("wrong bound length")
 	}
-	var v Byteser[byte] = b
+	var v byteser[byte] = b
 	var u any = v
 	if ret, ok := lisette.Cast[*bytes.Buffer](u); !ok || ret == nil {
 		panic("interface value hides Buffer")

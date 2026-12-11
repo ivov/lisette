@@ -14,12 +14,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
 func test() int {
-	pts := []Point{{x: 5, y: 6}}
+	pts := []point{{x: 5, y: 6}}
 	return pts[0].x
 }

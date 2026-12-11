@@ -37,15 +37,15 @@ type Getter[T any] interface {
 	Get_() T
 }
 
-type Box struct {
+type box struct {
 	n int
 }
 
-func (b Box) Get() (int, bool) {
+func (b box) Get() (int, bool) {
 	return b.n, true
 }
 
-func (b Box) Get_() lisette.Option[int] {
+func (b box) Get_() lisette.Option[int] {
 	return lisette.OptionFromCommaOk[int](b.Get())
 }
 
@@ -58,12 +58,12 @@ func useGetter[G Getter[lisette.Option[int]]](g G) (int, bool) {
 }
 
 func main() {
-	b := Box{n: 1}
+	b := box{n: 1}
 	useGetter(b)
 	o := lisette.MakeOptionNone[int]()
 	o.OrElse(b.Get_)
-	lisette.OptionAndThen(lisette.MakeOptionSome(b), Box.Get_)
-	f := Box.Get_
+	lisette.OptionAndThen(lisette.MakeOptionSome(b), box.Get_)
+	f := box.Get_
 	x := f(b)
 	g := b.Get_
 	y := g()

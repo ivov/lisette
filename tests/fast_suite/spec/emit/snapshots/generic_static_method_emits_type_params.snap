@@ -16,12 +16,12 @@ description: |
 ---
 package main
 
-type Stack[T any] struct {
+type stack[T any] struct {
 	items []T
 }
 
-func newStack[T any]() Stack[T] {
-	return Stack[T]{items: []T{}}
+func newStack[T any]() stack[T] {
+	return stack[T]{items: []T{}}
 }
 
 func test() {

@@ -18,16 +18,16 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func (p Point) scaled() Point {
-	return Point{x: p.x * 2, y: p.y * 2}
+func (p point) scaled() point {
+	return point{x: p.x * 2, y: p.y * 2}
 }
 
 func test() int {
-	pts := []Point{Point{x: 1, y: 2}.scaled()}
+	pts := []point{point{x: 1, y: 2}.scaled()}
 	return pts[0].x
 }

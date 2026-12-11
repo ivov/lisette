@@ -12,18 +12,18 @@ package main
 
 import "slices"
 
-type Box[T comparable] struct {
+type box[T comparable] struct {
 	items []T
 }
 
-func (b Box[T]) equals(other Box[T]) bool {
+func (b box[T]) equals(other box[T]) bool {
 	return slices.Equal(b.items, other.items)
 }
 
-type Wrap struct {
-	box Box[int]
+type wrap struct {
+	box box[int]
 }
 
-func (w Wrap) equals(other Wrap) bool {
+func (w wrap) equals(other wrap) bool {
 	return w.box.equals(other.box)
 }

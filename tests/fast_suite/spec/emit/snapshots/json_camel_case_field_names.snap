@@ -11,7 +11,7 @@ description: |
 ---
 package main
 
-type Record struct {
+type record struct {
 	Id       string `json:"_id"`
 	UserName string `json:"userName"`
 	UserId   string `json:"userId"`

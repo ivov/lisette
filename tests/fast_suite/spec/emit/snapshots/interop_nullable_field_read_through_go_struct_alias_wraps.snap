@@ -23,7 +23,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type MyFlag = flag.Flag
+type myFlag = flag.Flag
 
 func main() {
 	f := flag.Flag{}

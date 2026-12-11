@@ -12,7 +12,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type User struct {
+type user struct {
 	Name  string                 `yaml:"name,omitempty"`
 	Email lisette.Option[string] `yaml:"email,omitempty"`
 }

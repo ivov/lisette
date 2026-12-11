@@ -14,15 +14,15 @@ description: |
 ---
 package main
 
-type Dir uint8
+type dir uint8
 
 const (
-	DirNorth Dir = iota
-	DirSouth
+	dirNorth dir = iota
+	dirSouth
 )
 
-func check(d Dir, urgent bool) string {
-	if d == DirNorth {
+func check(d dir, urgent bool) string {
+	if d == dirNorth {
 		if urgent {
 			return "NORTH!"
 		}

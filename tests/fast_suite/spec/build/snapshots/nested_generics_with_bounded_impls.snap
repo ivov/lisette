@@ -11,19 +11,19 @@ import (
 	"github.com/user/myproject/types"
 )
 
-type Label struct {
+type label struct {
 	text string
 }
 
-func (l Label) Show() string {
+func (l label) Show() string {
 	return l.text
 }
 
 func main() {
-	l1 := Label{text: "x"}
-	l2 := Label{text: "y"}
-	innerPair := types.Pair[Label, Label]{First: l1, Second: l2}
-	taggedPair := types.Tagged[types.Pair[Label, Label]]{Value: innerPair, Label: "coords"}
+	l1 := label{text: "x"}
+	l2 := label{text: "y"}
+	innerPair := types.Pair[label, label]{First: l1, Second: l2}
+	taggedPair := types.Tagged[types.Pair[label, label]]{Value: innerPair, Label: "coords"}
 	fmt.Println(ops.DescribeTaggedPair(taggedPair))
 }
 

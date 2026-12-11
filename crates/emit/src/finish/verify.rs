@@ -7,6 +7,7 @@ use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::local::{GoIdentifier, LocalId};
 use crate::target::ir::values::GoExpression;
 use crate::target::ir::visit::{BindingSite, VisitorMut, visit_statements_mut};
+use crate::target::types::go_type::GoType;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::fmt::{self, Display, Formatter};
 
@@ -17,6 +18,7 @@ pub(crate) enum BodyErrorKind {
     UnresolvedLoopTarget,
     ConflictingLocalSpelling,
     ShadowedLocalReference,
+    ShadowedTypeReference,
     UnboundLocalReference,
     UnidentifiedLocal,
     UnorderedOperand,
@@ -120,12 +122,7 @@ pub(crate) fn verify_function_declaration(
     let DeclarationKind::Function { signature, body } = &mut declaration.kind else {
         return Ok(());
     };
-    let parameters: Vec<GoIdentifier> = signature
-        .receiver
-        .iter()
-        .chain(&signature.parameters)
-        .map(|parameter| parameter.name.clone())
-        .collect();
+    let parameters = signature.bindings();
     let result = BodyResult::of(&signature.result);
     verify_local_scopes(&mut body.statements, &parameters)?;
     if cfg!(debug_assertions) {
@@ -206,6 +203,21 @@ impl VisitorMut for LocalScopeCheck {
             self.error
                 .get_or_insert(BodyErrorKind::UnboundLocalReference);
         }
+    }
+
+    fn type_reference(&mut self, go_type: &GoType) {
+        go_type.visit_names(&mut |type_name| {
+            let active = self
+                .frames
+                .iter()
+                .rev()
+                .find_map(|frame| frame.get(type_name));
+            if let Some(&active) = active {
+                self.error
+                    .get_or_insert(BodyErrorKind::ShadowedTypeReference);
+                self.hiding.push(active);
+            }
+        });
     }
 
     fn local_binding(&mut self, name: &mut GoIdentifier, _site: BindingSite) {

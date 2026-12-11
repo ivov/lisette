@@ -40,19 +40,19 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type ParseError struct {
+type parseError struct {
 	text string
 }
 
-func (p ParseError) Error() string {
+func (p parseError) Error() string {
 	return "bad: " + p.text
 }
 
-func parseWord(w string) lisette.Result[int, ParseError] {
+func parseWord(w string) lisette.Result[int, parseError] {
 	if w == "x" {
-		return lisette.MakeResultErr[int, ParseError](ParseError{text: w})
+		return lisette.MakeResultErr[int, parseError](parseError{text: w})
 	}
-	return lisette.MakeResultOk[int, ParseError](len(w))
+	return lisette.MakeResultOk[int, parseError](len(w))
 }
 
 func test() {

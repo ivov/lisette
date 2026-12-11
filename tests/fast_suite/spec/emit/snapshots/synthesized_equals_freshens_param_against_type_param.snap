@@ -13,14 +13,14 @@ description: |
 ---
 package main
 
-type Box[other comparable] struct {
+type box[other comparable] struct {
 	Item other
 }
 
-func (b Box[other]) equals(other2 Box[other]) bool {
+func (b box[other]) equals(other2 box[other]) bool {
 	return b.Item == other2.Item
 }
 
 func test() bool {
-	return Box[int]{Item: 7} == Box[int]{Item: 7}
+	return box[int]{Item: 7} == box[int]{Item: 7}
 }

@@ -16,36 +16,36 @@ import (
 	"fmt"
 )
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeRectangle ShapeTag = iota
-	ShapePoint
+	shapeRectangle shapeTag = iota
+	shapePoint
 )
 
-type Shape struct {
-	Tag        ShapeTag
+type shape struct {
+	Tag        shapeTag
 	Rectangle0 float64
 	Rectangle1 float64
 }
 
-func (s Shape) MarshalJSON() ([]byte, error) {
+func (s shape) MarshalJSON() ([]byte, error) {
 	switch s.Tag {
-	case ShapeRectangle:
+	case shapeRectangle:
 		return json.Marshal(map[string]any{"Rectangle": []any{s.Rectangle0, s.Rectangle1}})
-	case ShapePoint:
+	case shapePoint:
 		return json.Marshal("Point")
 	default:
 		return nil, fmt.Errorf("unknown Shape tag: %d", s.Tag)
 	}
 }
 
-func (s *Shape) UnmarshalJSON(data []byte) error {
+func (s *shape) UnmarshalJSON(data []byte) error {
 	var name string
 	if err := json.Unmarshal(data, &name); err == nil {
 		switch name {
 		case "Point":
-			s.Tag = ShapePoint
+			s.Tag = shapePoint
 			return nil
 		default:
 			return fmt.Errorf("unknown Shape variant: %s", name)
@@ -58,7 +58,7 @@ func (s *Shape) UnmarshalJSON(data []byte) error {
 	for key, val := range obj {
 		switch key {
 		case "Rectangle":
-			s.Tag = ShapeRectangle
+			s.Tag = shapeRectangle
 			var arr []json.RawMessage
 			if err := json.Unmarshal(val, &arr); err != nil {
 				return err

@@ -22,24 +22,24 @@ description: |
 ---
 package main
 
-type GameModeParam string
+type gameModeParam string
 
-type Inner struct {
+type inner struct {
 	X int
 }
 
-type Wrapper Inner
+type wrapper inner
 
-type Name string
+type name string
 
-type DoubleName Name
+type doubleName name
 
-type Command struct {
-	Gamemode GameModeParam
-	Wrapper  Wrapper
-	Double   DoubleName
+type command struct {
+	Gamemode gameModeParam
+	Wrapper  wrapper
+	Double   doubleName
 }
 
-func register() Command {
-	return Command{}
+func register() command {
+	return command{}
 }

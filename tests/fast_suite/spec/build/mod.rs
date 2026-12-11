@@ -273,6 +273,73 @@ fn main() {
 }
 
 #[test]
+fn private_types_exposed_to_another_package_keep_exported_names() {
+    let mut fs = MockFileSystem::new();
+
+    fs.add_file(
+        "lib",
+        "lib.lis",
+        r#"
+struct Hidden { n: int }
+
+struct Leaf { pub n: int }
+
+struct Holder { pub leaf: Leaf }
+
+struct InTuple { pub t: int }
+
+struct InFn { pub f: int }
+
+enum Kind { Small, Large }
+
+struct Internal { n: int }
+
+enum Shape { Dot, Line(int) }
+
+pub struct Api { pub pair: (InTuple, int) }
+
+pub fn make_hidden() -> Hidden { Hidden { n: 1 } }
+
+pub fn make_holder() -> Holder { Holder { leaf: Leaf { n: 7 } } }
+
+pub fn make_api() -> Api { Api { pair: (InTuple { t: 2 }, 3) } }
+
+pub fn callback() -> fn(InFn) -> int { |x: InFn| x.f * 2 }
+
+pub fn kinds() -> Slice<Kind> { [Kind.Small, Kind.Large] }
+
+pub fn internal() -> int {
+  let i = Internal { n: 8 }
+  match Shape.Line(i.n) {
+    Shape.Dot => 0,
+    Shape.Line(n) => n,
+  }
+}
+"#,
+    );
+
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+import "go:fmt"
+import "lib"
+
+fn main() {
+  let hiddens = [lib.make_hidden(), lib.make_hidden()]
+  let leaves = [lib.make_holder().leaf]
+  let pairs = [lib.make_api().pair]
+  let callbacks = [lib.callback()]
+  let kinds = [lib.kinds()[0]]
+  fmt.Println(hiddens.length(), leaves[0].n, pairs[0].0.t, callbacks.length(), kinds.length(), lib.internal())
+}
+"#,
+    );
+
+    assert_build_snapshot!(fs, "github.com/user/myproject");
+}
+
+#[test]
 fn cross_package_generic_constructor_type_args() {
     let mut fs = MockFileSystem::new();
 
@@ -7854,7 +7921,7 @@ fn go_name_collision_type_vs_function() {
         ENTRY_PACKAGE_ID,
         "main.lis",
         r#"
-struct FooBar {}
+pub struct FooBar {}
 
 pub fn foo_bar() -> int {
   1
@@ -7933,7 +8000,7 @@ fn main() {
 }
 
 #[test]
-fn private_enum_variant_used_as_function_value_collides() {
+fn private_enum_make_function_is_unexported() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,
@@ -7955,8 +8022,8 @@ fn main() {
 
     let codes = emit_diagnostic_codes(fs);
     assert!(
-        codes.iter().any(|code| code == "emit.go_name_collision"),
-        "a variant used as a function value keeps MakeTokenWord; got: {codes:?}"
+        !codes.iter().any(|code| code == "emit.go_name_collision"),
+        "a private enum spells its Make function makeTokenWord; got: {codes:?}"
     );
 }
 
@@ -8048,7 +8115,7 @@ fn private_enum_keeps_make_function_used_only_by_tests() {
         .expect("expected a shapes.go output");
     let go = formatted_go(shapes);
     assert!(
-        go.contains("func MakeShapeLine(") && !go.contains("func MakeShapeEmpty("),
+        go.contains("func makeShapeLine(") && !go.contains("func makeShapeEmpty("),
         "only the variant that the test uses as a function value keeps its Make function, got:\n{go}"
     );
 }
@@ -10032,7 +10099,7 @@ fn assert_bare_predicate_parenthesizes_a_struct_literal() {
     );
 
     assert!(
-        go.contains("if !(Point{"),
+        go.contains("if !(point{"),
         "a condition opening with a composite literal must be parenthesized, got:\n{go}"
     );
 }

@@ -46,11 +46,11 @@ description: |
 ---
 package main
 
-type P struct {
+type p struct {
 	a int
 }
 
-func (p *P) ptr() *P {
+func (p *p) ptr() *p {
 	return p
 }
 
@@ -74,7 +74,7 @@ func closureBefore(names []string) int {
 	return count() + len(names2)
 }
 
-func addressBefore(p P) int {
+func addressBefore(p p) int {
 	r := p.ptr()
 	p2 := p
 	p2.a = 99

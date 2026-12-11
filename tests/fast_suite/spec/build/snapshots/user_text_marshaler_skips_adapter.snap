@@ -6,16 +6,16 @@ package main
 
 import "encoding"
 
-type Widget struct {
+type widget struct {
 	id int
 }
 
-func (w Widget) MarshalText() ([]byte, error) {
+func (w widget) MarshalText() ([]byte, error) {
 	return []byte("custom"), nil
 }
 
 func marshaler() encoding.TextMarshaler {
-	return Widget{id: 7}
+	return widget{id: 7}
 }
 
 func main() {

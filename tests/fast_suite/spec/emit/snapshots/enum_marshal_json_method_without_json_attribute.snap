@@ -14,12 +14,12 @@ description: |
 ---
 package main
 
-type Status uint8
+type status uint8
 
 const (
-	StatusReady Status = iota
+	statusReady status = iota
 )
 
-func (s Status) MarshalJSON() ([]byte, error) {
+func (s status) MarshalJSON() ([]byte, error) {
 	return []byte{}, nil
 }

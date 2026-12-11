@@ -25,11 +25,11 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Store[T any] struct {
+type store[T any] struct {
 	items []T
 }
 
-func storeGet[T any, U any](self Store[T], i int) (U, bool) {
+func storeGet[T any, U any](self store[T], i int) (U, bool) {
 	_ = lisette.MakeTuple2[[]T, int](self.items, i)
 	var zero U
 	return zero, false
@@ -40,7 +40,7 @@ func ident[T any](x T) T {
 }
 
 func main() {
-	s := Store[int]{items: []int{1, 2}}
+	s := store[int]{items: []int{1, 2}}
 	_, ok := storeGet[int, any](s, 0)
 	f := ident[any]
 	f(1)

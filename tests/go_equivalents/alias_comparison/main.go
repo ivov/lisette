@@ -11,11 +11,16 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-const aliasName = "MmAlias"
+var aliasNames = []string{"mmAlias", "MmAlias"}
+
+func isAliasName(name string) bool {
+	return slices.Contains(aliasNames, name)
+}
 
 type comparison struct {
 	target        ast.Expr
@@ -70,7 +75,7 @@ func compareFiles(originalPath, variantPath string) (string, string, bool) {
 	}
 	target, variantDecls := removeAlias(variant.Decls)
 	if target == nil {
-		return "(no alias)", "(variant has no `type " + aliasName + " = ...`)", true
+		return "(no alias)", "(variant has no `type " + aliasNames[0] + " = ...`)", true
 	}
 	if original, variant, differs := compareImports(original.Imports, variant.Imports, target); differs {
 		return original, variant, true
@@ -100,7 +105,7 @@ func removeAlias(decls []ast.Decl) (ast.Expr, []ast.Decl) {
 			continue
 		}
 		spec := general.Specs[0].(*ast.TypeSpec)
-		if spec.Name.Name == aliasName && spec.Assign.IsValid() {
+		if isAliasName(spec.Name.Name) && spec.Assign.IsValid() {
 			rest := append(append([]ast.Decl{}, decls[:index]...), decls[index+1:]...)
 			return spec.Type, rest
 		}
@@ -254,7 +259,7 @@ func (state *comparison) unwrap(value reflect.Value, isVariant bool) reflect.Val
 			continue
 		}
 		if isVariant && value.Type() == identifierType && !value.IsNil() &&
-			value.Interface().(*ast.Ident).Name == aliasName {
+			isAliasName(value.Interface().(*ast.Ident).Name) {
 			value = reflect.ValueOf(state.target)
 			continue
 		}

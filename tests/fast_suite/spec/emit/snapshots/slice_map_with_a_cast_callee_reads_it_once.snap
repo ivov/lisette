@@ -12,14 +12,14 @@ description: |
 ---
 package main
 
-type Callback = func(int) int
+type callback = func(int) int
 
-type Ops struct {
+type ops struct {
 	f func(int) int
 }
 
-func test(ops *Ops, xs []int) []int {
-	callee := Callback(ops.f)
+func test(ops *ops, xs []int) []int {
+	callee := callback(ops.f)
 	result := make([]int, len(xs))
 	for i, v := range xs {
 		result[i] = callee(v)

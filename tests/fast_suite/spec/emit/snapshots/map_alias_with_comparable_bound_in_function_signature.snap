@@ -15,9 +15,9 @@ description: |
 ---
 package main
 
-type Table[T comparable] = map[T]int
+type table[T comparable] = map[T]int
 
-func id[T comparable](table Table[T]) Table[T] {
+func id[T comparable](table table[T]) table[T] {
 	return table
 }
 

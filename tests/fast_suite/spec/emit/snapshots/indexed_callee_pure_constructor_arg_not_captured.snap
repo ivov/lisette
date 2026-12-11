@@ -15,19 +15,19 @@ description: |
 ---
 package main
 
-type P int
+type p int
 
-func f0(_ P) int {
+func f0(_ p) int {
 	return 0
 }
 
-func f1(_ P) int {
+func f1(_ p) int {
 	return 1
 }
 
 func main() {
-	fs := []func(P) int{f0, f1}
+	fs := []func(p) int{f0, f1}
 	i := 0
-	r := fs[i](P(2))
+	r := fs[i](p(2))
 	_ = r
 }

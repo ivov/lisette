@@ -30,12 +30,12 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Counter struct {
+type counter struct {
 	nodes int
 	ends  int
 }
 
-func (c *Counter) Visit(node lisette.Option[ast.Node]) ast.Visitor {
+func (c *counter) Visit(node lisette.Option[ast.Node]) ast.Visitor {
 	if node.Tag == lisette.OptionSome {
 		c.nodes++
 	} else {
@@ -45,7 +45,7 @@ func (c *Counter) Visit(node lisette.Option[ast.Node]) ast.Visitor {
 }
 
 func main() {
-	counter := Counter{nodes: 0, ends: 0}
+	counter := counter{nodes: 0, ends: 0}
 	arg := _lisAdapter_Counter_Visitor_0{inner: &counter}
 	ast.Walk(arg, ast.NewIdent("x"))
 	if counter.nodes != 1 || counter.ends != 1 {
@@ -54,7 +54,7 @@ func main() {
 }
 
 type _lisAdapter_Counter_Visitor_0 struct {
-	inner *Counter
+	inner *counter
 }
 
 func (a _lisAdapter_Counter_Visitor_0) LisetteAdapterInner() lisette.AdapterInner {

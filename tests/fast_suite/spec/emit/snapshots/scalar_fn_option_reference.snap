@@ -19,7 +19,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Holder[T any, U any] struct {
+type holder[T any, U any] struct {
 	f func(T) U
 }
 
@@ -29,7 +29,7 @@ func some[T any](x T) (T, bool) {
 
 func main() {
 	x := 3
-	holder := Holder[*int, lisette.Option[*int]]{f: func(arg0 *int) lisette.Option[*int] {
+	holder := holder[*int, lisette.Option[*int]]{f: func(arg0 *int) lisette.Option[*int] {
 		ret, ret2 := some[*int](arg0)
 		if ret2 && ret != nil {
 			return lisette.MakeOptionSome[*int](ret)

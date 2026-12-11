@@ -15,27 +15,27 @@ description: |
 ---
 package main
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EA ETag = iota
-	EB
-	EC
+	eA eTag = iota
+	eB
+	eC
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	A   int
 	B   int
 }
 
 func test() {
 	x := 5
-	e := E{Tag: EC}
+	e := e{Tag: eC}
 	switch e.Tag {
-	case EA:
+	case eA:
 		panic("unexpected")
-	case EB:
+	case eB:
 		panic("unexpected")
 	default:
 		if x != 5 {

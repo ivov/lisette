@@ -24,30 +24,30 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Marker interface {
+type marker interface {
 	code() int
 }
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventValue EventTag = iota
-	EventEmpty
+	eventValue eventTag = iota
+	eventEmpty
 )
 
-type Event struct {
-	Tag  EventTag
+type event struct {
+	Tag  eventTag
 	Item int
 }
 
-func (e Event) code() int {
+func (e event) code() int {
 	return 7
 }
 
-func get(v Marker, count *int) int {
+func get(v marker, count *int) int {
 	switch subject := lisette.Underlying(v).(type) {
-	case Event:
-		if subject.Tag == EventValue {
+	case event:
+		if subject.Tag == eventValue {
 			item := subject.Item
 			var tmp bool
 			{
@@ -57,11 +57,11 @@ func get(v Marker, count *int) int {
 			if tmp {
 				return item
 			}
-			if subject.Tag == EventValue {
+			if subject.Tag == eventValue {
 				return subject.Item + 10
 			}
 			return -1
-		} else if subject.Tag == EventValue {
+		} else if subject.Tag == eventValue {
 			return subject.Item + 10
 		}
 		return -1
@@ -72,9 +72,9 @@ func get(v Marker, count *int) int {
 
 func main() {
 	count := 0
-	first := get(Event{Tag: EventValue, Item: 3}, &count)
-	empty := get(Event{Tag: EventEmpty}, &count)
-	last := get(Event{Tag: EventValue, Item: 8}, &count)
+	first := get(event{Tag: eventValue, Item: 3}, &count)
+	empty := get(event{Tag: eventEmpty}, &count)
+	last := get(event{Tag: eventValue, Item: 8}, &count)
 	if first != 13 || empty != -1 || last != 8 || count != 2 {
 		panic("guard and variant checks")
 	}

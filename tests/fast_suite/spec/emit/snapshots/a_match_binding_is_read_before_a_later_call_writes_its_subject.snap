@@ -37,14 +37,14 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Point struct {
+type point struct {
 	x int
 }
 
 func readThenMutate() int {
-	s := Point{x: 1}
+	s := point{x: 1}
 	bump := func() int {
-		s = Point{x: 10}
+		s = point{x: 10}
 		return 0
 	}
 	{

@@ -15,55 +15,55 @@ description: |
 ---
 package main
 
-func MakeAX(arg0 B) A {
-	return A{Tag: AX, X: &arg0}
+func makeAX(arg0 b) a {
+	return a{Tag: aX, X: &arg0}
 }
 
-func MakeBY(arg0 A) B {
-	return B{Tag: BY, Y: &arg0}
+func makeBY(arg0 a) b {
+	return b{Tag: bY, Y: &arg0}
 }
 
-type ATag uint8
+type aTag uint8
 
 const (
-	AEnd ATag = iota
-	AX
+	aEnd aTag = iota
+	aX
 )
 
-type A struct {
-	Tag ATag
-	X   *B
+type a struct {
+	Tag aTag
+	X   *b
 }
 
-func (a A) equals(other A) bool {
+func (a a) equals(other a) bool {
 	if a.Tag != other.Tag {
 		return false
 	}
 	switch a.Tag {
-	case AX:
+	case aX:
 		return (*a.X).equals(*other.X)
 	default:
 		return true
 	}
 }
 
-type BTag uint8
+type bTag uint8
 
 const (
-	BY BTag = iota
+	bY bTag = iota
 )
 
-type B struct {
-	Tag BTag
-	Y   *A
+type b struct {
+	Tag bTag
+	Y   *a
 }
 
-func (b B) equals(other B) bool {
+func (b b) equals(other b) bool {
 	if b.Tag != other.Tag {
 		return false
 	}
 	switch b.Tag {
-	case BY:
+	case bY:
 		return (*b.Y).equals(*other.Y)
 	default:
 		return true

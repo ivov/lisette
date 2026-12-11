@@ -15,15 +15,15 @@ description: |
 ---
 package main
 
-type Tiny int8
+type tiny int8
 
-func take(t Tiny) Tiny {
+func take(t tiny) tiny {
 	return t
 }
 
-func f(n Tiny) Tiny {
-	x := Tiny(1) << n
-	x = Tiny(2) << n
-	y := take(Tiny(1) << n)
+func f(n tiny) tiny {
+	x := tiny(1) << n
+	x = tiny(2) << n
+	y := take(tiny(1) << n)
 	return x + y
 }

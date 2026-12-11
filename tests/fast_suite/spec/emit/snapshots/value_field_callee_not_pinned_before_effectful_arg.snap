@@ -12,11 +12,11 @@ description: |
 ---
 package main
 
-type Handler struct {
+type handler struct {
 	f func(int) int
 }
 
-func run(h Handler) int {
+func run(h handler) int {
 	bump := func() int {
 		return 7
 	}

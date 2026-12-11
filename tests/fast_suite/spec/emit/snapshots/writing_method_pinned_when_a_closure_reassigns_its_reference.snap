@@ -22,16 +22,16 @@ description: |
 ---
 package main
 
-type Server struct {
+type server struct {
 	name string
 }
 
-func (s *Server) greet(suffix string) string {
+func (s *server) greet(suffix string) string {
 	s.name += suffix
 	return s.name
 }
 
-func swapped(s, other *Server) string {
+func swapped(s, other *server) string {
 	current := s
 	swap := func() string {
 		current = other

@@ -19,22 +19,22 @@ description: |
 ---
 package main
 
-type Mode uint8
+type mode uint8
 
 const (
-	ModeFast Mode = iota
-	ModeSlow
+	modeFast mode = iota
+	modeSlow
 )
 
-func (m *Mode) isFast() bool {
-	return *m == ModeFast
+func (m *mode) isFast() bool {
+	return *m == modeFast
 }
 
 func test() bool {
-	original := ModeFast
+	original := modeFast
 	copied := original
 	f := copied.isFast
-	original = ModeSlow
+	original = modeSlow
 	_ = original
 	return f()
 }

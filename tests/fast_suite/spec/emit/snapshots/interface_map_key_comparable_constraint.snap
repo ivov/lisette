@@ -8,6 +8,6 @@ description: |
 ---
 package main
 
-type Store[K comparable, V any] interface {
+type store[K comparable, V any] interface {
 	entries() map[K]V
 }

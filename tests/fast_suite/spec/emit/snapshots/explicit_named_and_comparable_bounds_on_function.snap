@@ -28,20 +28,20 @@ description: |
 ---
 package main
 
-type Named interface {
+type named interface {
 	name() string
 }
 
-type Person struct {
+type person struct {
 	value string
 }
 
-func (p Person) name() string {
+func (p person) name() string {
 	return p.value
 }
 
 func count[T interface {
-	Named
+	named
 	comparable
 }](x T) int {
 	m := make(map[T]int)
@@ -50,5 +50,5 @@ func count[T interface {
 }
 
 func main() {
-	count(Person{value: "Ada"})
+	count(person{value: "Ada"})
 }

@@ -16,7 +16,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Point struct {
+type point struct {
 	x int
 	y float64
 }
@@ -25,6 +25,6 @@ func f() {
 	var n any = 0
 	var s any = ""
 	var b any = false
-	var p any = Point{}
+	var p any = point{}
 	_ = lisette.MakeTuple4[any, any, any, any](n, s, b, p)
 }

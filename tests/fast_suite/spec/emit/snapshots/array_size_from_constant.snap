@@ -20,7 +20,7 @@ package main
 
 const Size int = 3
 
-type Holder struct {
+type holder struct {
 	Data [3]int
 }
 
@@ -28,6 +28,6 @@ func take(xs [3]int) int {
 	return len(xs)
 }
 
-func build() Holder {
-	return Holder{Data: [3]int{}}
+func build() holder {
+	return holder{Data: [3]int{}}
 }

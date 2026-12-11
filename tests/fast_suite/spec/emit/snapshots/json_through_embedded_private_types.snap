@@ -1,0 +1,80 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  import "go:encoding/json"
+  
+  struct Hidden { pub x: int }
+  
+  struct Outer { embed Ref<Hidden> }
+  
+  interface Value { fn get() -> int }
+  
+  struct Inner { pub n: int }
+  
+  impl Inner {
+    fn get(self) -> int { self.n }
+  }
+  
+  #[json]
+  struct Holder { embed Value }
+  
+  fn check(ok: bool, what: string) {
+    if !ok {
+      panic(what)
+    }
+  }
+  
+  fn main() {
+    let mut items: Slice<Outer> = []
+    check(json.Unmarshal("[{\"X\":7}]" as Slice<byte>, &items).is_ok(), "decoding through an embedded Ref to a private type fails")
+    check(items[0].x == 7, "decoding through an embedded Ref to a private type drops the field")
+    let text = json.Marshal(Holder { Value: Inner { n: 7 } }).unwrap_or([])
+    check(text as string == "{\"Value\":{\"N\":7}}", "encoding drops an embedded private interface")
+  }
+---
+package main
+
+import "encoding/json"
+
+type Hidden struct {
+	X int
+}
+
+type outer struct {
+	*Hidden
+}
+
+type Value interface {
+	get() int
+}
+
+type inner struct {
+	N int
+}
+
+func (i inner) get() int {
+	return i.N
+}
+
+type holder struct {
+	Value
+}
+
+func check(ok bool, what string) {
+	if !ok {
+		panic(what)
+	}
+}
+
+func main() {
+	items := []outer{}
+	err := json.Unmarshal([]byte("[{\"X\":7}]"), &items)
+	check(err == nil, "decoding through an embedded Ref to a private type fails")
+	check(items[0].X == 7, "decoding through an embedded Ref to a private type drops the field")
+	text, err2 := json.Marshal(holder{Value: inner{N: 7}})
+	if err2 != nil {
+		text = []byte{}
+	}
+	check(string(text) == "{\"Value\":{\"N\":7}}", "encoding drops an embedded private interface")
+}

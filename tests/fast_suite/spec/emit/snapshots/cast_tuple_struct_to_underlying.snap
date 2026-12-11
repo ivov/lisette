@@ -11,9 +11,9 @@ description: |
 ---
 package main
 
-type Wrapper int
+type wrapper int
 
 func test() int {
-	w := Wrapper(42)
+	w := wrapper(42)
 	return int(w)
 }

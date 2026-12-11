@@ -1,5 +1,6 @@
 use crate::target::ir::bodies::{LoweredBlock, LoweredStatement};
 use crate::target::ir::go_expression::{GoParameter, Position};
+use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
 use crate::target::types::go_type::GoType;
 
@@ -29,6 +30,16 @@ pub(crate) struct FunctionSignature {
     pub(crate) generics: Vec<TypeParameter>,
     pub(crate) parameters: Vec<GoParameter>,
     pub(crate) result: Option<GoType>,
+}
+
+impl FunctionSignature {
+    pub(crate) fn bindings(&self) -> Vec<GoIdentifier> {
+        self.receiver
+            .iter()
+            .chain(&self.parameters)
+            .map(|parameter| parameter.name.clone())
+            .collect()
+    }
 }
 
 #[derive(Clone)]

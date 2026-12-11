@@ -24,20 +24,20 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }
 
-func boxMap[T any, U any](self Box[T], f func(T) U) Box[U] {
-	return Box[U]{value: f(self.value)}
+func boxMap[T any, U any](self box[T], f func(T) U) box[U] {
+	return box[U]{value: f(self.value)}
 }
 
-func (b Box[T]) same() Box[T] {
+func (b box[T]) same() box[T] {
 	return b
 }
 
 func run() {
-	b := Box[int]{value: 1}
+	b := box[int]{value: 1}
 	b.same()
 	boxMap(b, func(n int) bool {
 		return n == 1

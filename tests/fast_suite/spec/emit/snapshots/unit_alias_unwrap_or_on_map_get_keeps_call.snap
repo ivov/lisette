@@ -14,9 +14,9 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type U = struct{}
+type u = struct{}
 
 func test() {
-	m := make(map[string]U)
+	m := make(map[string]u)
 	lisette.MapGet(m, "x").UnwrapOr(struct{}{})
 }

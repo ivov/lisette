@@ -34,105 +34,105 @@ package main
 
 import "fmt"
 
-type Mixed struct {
+type mixed struct {
 	u struct{}
 	n int
 }
 
-func (m Mixed) String() string {
+func (m mixed) String() string {
 	return fmt.Sprintf("Mixed { u: (), n: %v }", m.n)
 }
 
-func (m Mixed) toString() string {
+func (m mixed) toString() string {
 	return m.String()
 }
 
-type OnlyUnit struct {
+type onlyUnit struct {
 	u struct{}
 }
 
-func (o OnlyUnit) String() string {
+func (o onlyUnit) String() string {
 	return "OnlyUnit { u: () }"
 }
 
-func (o OnlyUnit) toString() string {
+func (o onlyUnit) toString() string {
 	return o.String()
 }
 
-type Pair struct {
+type pair struct {
 	F0 struct{}
 	F1 int
 }
 
-func (p Pair) String() string {
+func (p pair) String() string {
 	return fmt.Sprintf("Pair((), %v)", p.F1)
 }
 
-func (p Pair) toString() string {
+func (p pair) toString() string {
 	return p.String()
 }
 
-type Done struct{}
+type done struct{}
 
-func (d Done) String() string {
+func (d done) String() string {
 	return "Done(())"
 }
 
-func (d Done) toString() string {
+func (d done) toString() string {
 	return d.String()
 }
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventFired EventTag = iota
-	EventMoved
-	EventIdle
+	eventFired eventTag = iota
+	eventMoved
+	eventIdle
 )
 
-type Event struct {
-	Tag   EventTag
+type event struct {
+	Tag   eventTag
 	Fired struct{}
 	U     struct{}
 	N     int
 }
 
-func (e Event) String() string {
+func (e event) String() string {
 	switch e.Tag {
-	case EventFired:
+	case eventFired:
 		return "Fired(())"
-	case EventMoved:
+	case eventMoved:
 		return fmt.Sprintf("Moved { u: (), n: %v }", e.N)
-	case EventIdle:
+	case eventIdle:
 		return "Idle"
 	default:
 		return fmt.Sprintf("Event(%d)", e.Tag)
 	}
 }
 
-func (e Event) GoString() string {
+func (e event) GoString() string {
 	switch e.Tag {
-	case EventFired:
+	case eventFired:
 		return "Event.Fired(())"
-	case EventMoved:
+	case eventMoved:
 		return fmt.Sprintf("Event.Moved { u: (), n: %v }", e.N)
-	case EventIdle:
+	case eventIdle:
 		return "Event.Idle"
 	default:
 		return fmt.Sprintf("Event(%d)", e.Tag)
 	}
 }
 
-func (e Event) toString() string {
+func (e event) toString() string {
 	return e.String()
 }
 
 func test() {
-	got := fmt.Sprint(Mixed{u: struct{}{}, n: 1}, "|", OnlyUnit{u: struct{}{}}, "|", Pair{F0: struct{}{}, F1: 2}, "|", Done(struct{}{}))
+	got := fmt.Sprint(mixed{u: struct{}{}, n: 1}, "|", onlyUnit{u: struct{}{}}, "|", pair{F0: struct{}{}, F1: 2}, "|", done(struct{}{}))
 	if got != "Mixed { u: (), n: 1 }|OnlyUnit { u: () }|Pair((), 2)|Done(())" {
 		panic(got)
 	}
-	events := fmt.Sprint(Event{Tag: EventFired, Fired: struct{}{}}, "|", Event{Tag: EventMoved, U: struct{}{}, N: 3}, "|", Event{Tag: EventIdle})
+	events := fmt.Sprint(event{Tag: eventFired, Fired: struct{}{}}, "|", event{Tag: eventMoved, U: struct{}{}, N: 3}, "|", event{Tag: eventIdle})
 	if events != "Fired(())|Moved { u: (), n: 3 }|Idle" {
 		panic(events)
 	}

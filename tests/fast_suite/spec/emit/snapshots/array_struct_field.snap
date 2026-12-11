@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type Grid struct {
+type grid struct {
 	cells [4]int
 }
 
-func make_() Grid {
-	return Grid{cells: [4]int{1, 2, 3, 4}}
+func make_() grid {
+	return grid{cells: [4]int{1, 2, 3, 4}}
 }

@@ -18,18 +18,18 @@ description: |
 ---
 package main
 
-type Counter interface {
+type counter interface {
 	count() int
 }
 
-type Fixed struct{}
+type fixed struct{}
 
-func (f Fixed) count() int {
+func (f fixed) count() int {
 	return 7
 }
 
 func main() {
-	f := Counter.count
-	var c Counter = Fixed{}
+	f := counter.count
+	var c counter = fixed{}
 	f(c)
 }

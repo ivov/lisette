@@ -16,7 +16,7 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 }
 
@@ -28,7 +28,7 @@ func testIf() int {
 	return 0
 }
 
-func testStruct() Point {
+func testStruct() point {
 	x := 42
-	return Point{x: x}
+	return point{x: x}
 }

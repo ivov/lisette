@@ -205,6 +205,7 @@ impl CompiledTest {
             files_with_unspellable_types,
             pattern_positions,
             go_method_policy,
+            exposed_private_types,
         ) = {
             let mut typed_ast = store
                 .get_file(TEST_FILE_ID)
@@ -270,6 +271,7 @@ impl CompiledTest {
 
             let errors = state.sink.into_diagnostics();
             let go_method_policy = store.go_method_policy().clone();
+            let exposed_private_types = semantics::exposed_private_types(&store);
 
             (
                 typed_ast,
@@ -284,6 +286,7 @@ impl CompiledTest {
                 files_with_unspellable_types,
                 pattern_positions,
                 go_method_policy,
+                exposed_private_types,
             )
         };
 
@@ -302,6 +305,7 @@ impl CompiledTest {
             files_with_unspellable_types,
             pattern_positions,
             go_method_policy,
+            exposed_private_types,
         }
     }
 }
@@ -321,6 +325,7 @@ pub struct InferenceResult {
     pub files_with_unspellable_types: FxHashSet<u32>,
     pub pattern_positions: PatternPositions,
     pub go_method_policy: GoMethodPolicy,
+    pub exposed_private_types: FxHashSet<Symbol>,
 }
 
 fn unwrap_hoisted_test_wrapper(expression: Expression) -> Option<Expression> {

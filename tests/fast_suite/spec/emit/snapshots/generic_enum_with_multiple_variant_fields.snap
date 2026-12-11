@@ -10,27 +10,27 @@ description: |
 ---
 package main
 
-func MakeEitherLeft[L any, R any](arg0 L) Either[L, R] {
-	return Either[L, R]{Tag: EitherLeft, Left: arg0}
+func makeEitherLeft[L any, R any](arg0 L) either[L, R] {
+	return either[L, R]{Tag: eitherLeft, Left: arg0}
 }
 
-func MakeEitherRight[L any, R any](arg0 R) Either[L, R] {
-	return Either[L, R]{Tag: EitherRight, Right: arg0}
+func makeEitherRight[L any, R any](arg0 R) either[L, R] {
+	return either[L, R]{Tag: eitherRight, Right: arg0}
 }
 
-type EitherTag uint8
+type eitherTag uint8
 
 const (
-	EitherLeft EitherTag = iota
-	EitherRight
+	eitherLeft eitherTag = iota
+	eitherRight
 )
 
-type Either[L any, R any] struct {
-	Tag   EitherTag
+type either[L any, R any] struct {
+	Tag   eitherTag
 	Left  L
 	Right R
 }
 
-func test() Either[int, string] {
-	return MakeEitherLeft[int, string](42)
+func test() either[int, string] {
+	return makeEitherLeft[int, string](42)
 }

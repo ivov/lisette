@@ -12,12 +12,12 @@ description: |
 ---
 package main
 
-type MyInt = int
+type myInt = int
 
-type Box[T any] struct {
+type box[T any] struct {
 	val T
 }
 
-func boxDoubled(self Box[MyInt]) MyInt {
+func boxDoubled(self box[myInt]) myInt {
 	return self.val * 2
 }

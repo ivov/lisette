@@ -34,19 +34,19 @@ package main
 
 import "fmt"
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
-	ColorBlue
+	colorRed color = iota
+	colorGreen
+	colorBlue
 )
 
-func describe(color Color) {
+func describe(color color) {
 	switch color {
-	case ColorRed:
+	case colorRed:
 		fmt.Println("red")
-	case ColorGreen:
+	case colorGreen:
 		fmt.Println("green")
 	}
 }

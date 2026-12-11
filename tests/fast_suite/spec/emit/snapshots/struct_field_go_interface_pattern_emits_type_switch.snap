@@ -22,11 +22,11 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Box struct {
+type box struct {
 	e events.Event
 }
 
-func describe(b Box) int {
+func describe(b box) int {
 	if func() bool { _, ok := lisette.Cast[events.Token](b.e); return ok }() {
 		asserted := lisette.AssertedValue[events.Token](b.e)
 		return len(string(asserted))

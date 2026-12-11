@@ -11,10 +11,10 @@ description: |
 ---
 package main
 
-type Count = int
+type count = int
 
 func test() {
-	pinned := Count(1)
+	pinned := count(1)
 	if pinned != 1 {
 		panic("a pinned constant should keep its value")
 	}

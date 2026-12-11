@@ -10,11 +10,11 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	X int
 	Y int
 }
 
-func getX(arg Point) int {
+func getX(arg point) int {
 	return arg.X
 }

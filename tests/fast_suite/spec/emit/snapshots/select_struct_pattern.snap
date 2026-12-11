@@ -13,12 +13,12 @@ description: |
 ---
 package main
 
-type Message struct {
+type message struct {
 	id   int
 	data int
 }
 
-func test(ch <-chan Message) int {
+func test(ch <-chan message) int {
 	for {
 		select {
 		case recv, ok := <-ch:

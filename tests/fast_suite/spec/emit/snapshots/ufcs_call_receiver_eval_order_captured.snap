@@ -23,15 +23,15 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	n int
 }
 
-func (c Counter) get() int {
+func (c counter) get() int {
 	return c.n
 }
 
-func bumpAndGet(c *Counter) int {
+func bumpAndGet(c *counter) int {
 	c.n++
 	return c.n
 }
@@ -41,7 +41,7 @@ func sum(a, b int) int {
 }
 
 func main() {
-	c := Counter{n: 0}
+	c := counter{n: 0}
 	v := sum(c.get(), bumpAndGet(&c))
 	_ = v
 }

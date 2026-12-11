@@ -10,11 +10,11 @@ description: |
 ---
 package main
 
-type Speaker interface {
+type speaker interface {
 	Speak() string
 }
 
-func greet[T Speaker]() string {
+func greet[T speaker]() string {
 	var zero T
 	return zero.Speak()
 }

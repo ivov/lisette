@@ -9,12 +9,12 @@ package main
 
 import "fmt"
 
-type Cb func(int) struct{}
+type cb func(int) struct{}
 
-func (c Cb) String() string {
+func (c cb) String() string {
 	return fmt.Sprintf("Cb(%p)", (func(int) struct{})(c))
 }
 
-func (c Cb) toString() string {
+func (c cb) toString() string {
 	return c.String()
 }

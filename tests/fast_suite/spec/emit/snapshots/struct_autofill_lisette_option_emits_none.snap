@@ -12,11 +12,11 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Conf struct {
+type conf struct {
 	name string
 	opt  lisette.Option[int]
 }
 
-func test() Conf {
-	return Conf{name: "x"}
+func test() conf {
+	return conf{name: "x"}
 }

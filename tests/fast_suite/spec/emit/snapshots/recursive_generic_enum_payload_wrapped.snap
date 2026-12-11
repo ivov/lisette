@@ -25,33 +25,33 @@ description: |
 ---
 package main
 
-func MakeCycleEnd[T any]() Cycle[T] {
-	return Cycle[T]{Tag: CycleEnd}
+func makeCycleEnd[T any]() cycle[T] {
+	return cycle[T]{Tag: cycleEnd}
 }
 
-func MakeCycleNext[T any](arg0 Link[T]) Cycle[T] {
-	return Cycle[T]{Tag: CycleNext, Next: &arg0}
+func makeCycleNext[T any](arg0 link[T]) cycle[T] {
+	return cycle[T]{Tag: cycleNext, Next: &arg0}
 }
 
-type CycleTag uint8
+type cycleTag uint8
 
 const (
-	CycleEnd CycleTag = iota
-	CycleNext
+	cycleEnd cycleTag = iota
+	cycleNext
 )
 
-type Cycle[T any] struct {
-	Tag  CycleTag
-	Next *Link[T]
+type cycle[T any] struct {
+	Tag  cycleTag
+	Next *link[T]
 }
 
-type Link[T any] struct {
+type link[T any] struct {
 	Value T
-	Next  Cycle[T]
+	Next  cycle[T]
 }
 
-func total(c Cycle[int]) int {
-	if c.Tag == CycleEnd {
+func total(c cycle[int]) int {
+	if c.Tag == cycleEnd {
 		return 0
 	}
 	l := *c.Next
@@ -59,8 +59,8 @@ func total(c Cycle[int]) int {
 }
 
 func test() int {
-	return total(MakeCycleNext(Link[int]{
+	return total(makeCycleNext(link[int]{
 		Value: 5,
-		Next:  MakeCycleNext(Link[int]{Value: 6, Next: MakeCycleEnd[int]()}),
+		Next:  makeCycleNext(link[int]{Value: 6, Next: makeCycleEnd[int]()}),
 	}))
 }

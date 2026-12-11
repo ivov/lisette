@@ -14,14 +14,14 @@ description: |
 ---
 package main
 
-type Meters int
+type meters int
 
-func measure(n int) Meters {
-	return Meters(n)
+func measure(n int) meters {
+	return meters(n)
 }
 
 func test() {
-	if measure(6) != Meters(6) {
+	if measure(6) != meters(6) {
 		panic("a named type should keep its conversion")
 	}
 }

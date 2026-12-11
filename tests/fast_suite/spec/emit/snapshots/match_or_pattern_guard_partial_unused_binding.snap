@@ -17,28 +17,28 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EA ETag = iota
-	EB
-	EC
+	eA eTag = iota
+	eB
+	eC
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	A   lisette.Tuple2[int, int]
 	B   lisette.Tuple2[int, int]
 }
 
-func eval(e E) int {
-	if e.Tag == EA {
+func eval(e e) int {
+	if e.Tag == eA {
 		x := e.A.First
 		if x > 0 {
 			return x
 		}
 	}
-	if e.Tag == EB {
+	if e.Tag == eB {
 		x := e.B.First
 		if x > 0 {
 			return x
@@ -48,8 +48,8 @@ func eval(e E) int {
 }
 
 func test() {
-	if eval(E{
-		Tag: EB,
+	if eval(e{
+		Tag: eB,
 		B:   lisette.MakeTuple2[int, int](4, 9),
 	}) != 4 {
 		panic("bad")

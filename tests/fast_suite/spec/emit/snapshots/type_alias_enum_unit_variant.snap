@@ -16,16 +16,16 @@ description: |
 ---
 package main
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
-	ColorBlue
+	colorRed color = iota
+	colorGreen
+	colorBlue
 )
 
-type MyColor = Color
+type myColor = color
 
-func test() MyColor {
-	return ColorRed
+func test() myColor {
+	return colorRed
 }

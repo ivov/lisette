@@ -19,32 +19,32 @@ description: |
 ---
 package main
 
-type Done = struct{}
+type done = struct{}
 
-type Action[T any] interface {
+type action[T any] interface {
 	Run_() T
 }
 
-type Child interface {
-	Action[Done]
+type child interface {
+	action[done]
 }
 
-type Counter struct {
+type counter struct {
 	n *int
 }
 
-func (c *Counter) Run() {
+func (c *counter) Run() {
 	*c.n++
 	return
 }
 
-func (c *Counter) Run_() Done {
+func (c *counter) Run_() done {
 	c.Run()
-	var zero Done
+	var zero done
 	return zero
 }
 
-func apply[A Child](a A) {
+func apply[A child](a A) {
 	f := a.Run_
 	f()
 	f()
@@ -52,7 +52,7 @@ func apply[A Child](a A) {
 
 func main() {
 	n := 0
-	c := Counter{n: &n}
+	c := counter{n: &n}
 	apply(&c)
 	f := c.Run_
 	f()

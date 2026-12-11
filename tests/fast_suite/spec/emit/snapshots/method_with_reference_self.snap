@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	count int
 }
 
-func (c *Counter) getCount() int {
+func (c *counter) getCount() int {
 	return c.count
 }

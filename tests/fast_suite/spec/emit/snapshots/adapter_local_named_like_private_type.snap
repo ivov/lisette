@@ -1,0 +1,105 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  struct Raw {}
+  
+  interface Cache {
+    #[go(comma_ok)]
+    fn get() -> Option<Ref<Raw>>
+  }
+  
+  struct Item {}
+  
+  impl Item {
+    fn get(self) -> Option<Ref<Raw>> { None }
+  }
+  
+  struct A {}
+  
+  interface Store {
+    #[go(comma_ok)]
+    fn get() -> Option<Ref<A>>
+  }
+  
+  struct Shelf {}
+  
+  impl Shelf {
+    fn get(self) -> Option<Ref<A>> { None }
+  }
+  
+  fn main() {
+    let c: Cache = Item {}
+    let _ = c.get()
+    let s: Store = Shelf {}
+    let _ = s.get()
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+type raw struct{}
+
+type cache interface {
+	get() (*raw, bool)
+}
+
+type item struct{}
+
+func (i item) get() *raw {
+	return nil
+}
+
+type a struct{}
+
+type store interface {
+	get() (*a, bool)
+}
+
+type shelf struct{}
+
+func (s shelf) get() *a {
+	return nil
+}
+
+func main() {
+	var c cache = _lisAdapter_Item_Cache_0{inner: item{}}
+	c.get()
+	var s store = _lisAdapter_Shelf_Store_1{inner: shelf{}}
+	s.get()
+}
+
+type _lisAdapter_Item_Cache_0 struct {
+	inner item
+}
+
+func (a _lisAdapter_Item_Cache_0) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
+func (a _lisAdapter_Item_Cache_0) get() (*raw, bool) {
+	raw2 := a.inner.get()
+	option := lisette.OptionFromNilable[*raw](raw2, raw2 == nil)
+	if option.Tag == lisette.OptionSome {
+		return option.SomeVal, true
+	}
+	return nil, false
+}
+
+type _lisAdapter_Shelf_Store_1 struct {
+	inner shelf
+}
+
+func (a _lisAdapter_Shelf_Store_1) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
+func (a2 _lisAdapter_Shelf_Store_1) get() (*a, bool) {
+	raw := a2.inner.get()
+	option := lisette.OptionFromNilable[*a](raw, raw == nil)
+	if option.Tag == lisette.OptionSome {
+		return option.SomeVal, true
+	}
+	return nil, false
+}
