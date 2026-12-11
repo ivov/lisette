@@ -1,6 +1,5 @@
 use crate::Planner;
 use crate::lookup::facts::callables::CallableDeclaration;
-use crate::lookup::state::imports::rendered_qualifier;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::go_expression::{CompositeLayout, GoExpressionNode};
 use crate::target::ir::local::GoIdentifier;
@@ -9,7 +8,6 @@ use crate::target::names::go_name::{self, GoExport};
 use crate::target::names::packages::{PackageOrigin, PackageUse};
 use crate::target::types::enum_layout::VariantLayout;
 use syntax::ast::Expression;
-use syntax::imports;
 use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
 use syntax::program::{CallOperation, DefinitionBody};
 use syntax::resolution::{CalleeName, MethodName};
@@ -68,10 +66,7 @@ impl<'a> PlannerQueries<'_, 'a> {
         let path = self.facts.go_import_path(package);
         let qualifier = match self.namespace.import_qualifier(package) {
             Some(qualifier) => qualifier.to_string(),
-            None => {
-                let name = imports::unaliased_binding_name(package, self.facts.go_package_names());
-                rendered_qualifier(&path, name.to_string())
-            }
+            None => self.facts.unaliased_qualifier(package),
         };
 
         let qualifier = if self.scope.has_binding_for_go_name(&qualifier)

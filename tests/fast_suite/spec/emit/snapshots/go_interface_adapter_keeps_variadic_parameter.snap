@@ -50,18 +50,18 @@ func useSink(s sink.Sink) {
 }
 
 func main() {
-	useSink(_lisAdapter_Collector_Sink_0{inner: collector{}})
+	useSink(collectorSinkAdapter{inner: collector{}})
 }
 
-type _lisAdapter_Collector_Sink_0 struct {
+type collectorSinkAdapter struct {
 	inner collector
 }
 
-func (a _lisAdapter_Collector_Sink_0) LisetteAdapterInner() lisette.AdapterInner {
+func (a collectorSinkAdapter) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_Collector_Sink_0) Run(arg0 ...func(int) (int, error)) int {
+func (a collectorSinkAdapter) Run(arg0 ...func(int) (int, error)) int {
 	adapted := make([]func(int) lisette.Result[int, error], len(arg0))
 	for i, v := range arg0 {
 		cb := v

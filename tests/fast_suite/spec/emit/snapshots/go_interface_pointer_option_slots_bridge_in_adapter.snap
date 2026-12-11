@@ -72,22 +72,22 @@ func useBox(b box.Box) {
 }
 
 func main() {
-	useBox(_lisAdapter_Holder_Box_0{inner: holder{}})
+	useBox(holderBoxAdapter{inner: holder{}})
 }
 
-type _lisAdapter_Holder_Box_0 struct {
+type holderBoxAdapter struct {
 	inner holder
 }
 
-func (a _lisAdapter_Holder_Box_0) LisetteAdapterInner() lisette.AdapterInner {
+func (a holderBoxAdapter) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_Holder_Box_0) Value() (int, bool) {
+func (a holderBoxAdapter) Value() (int, bool) {
 	return a.inner.Value()
 }
 
-func (a _lisAdapter_Holder_Box_0) Load() (*int, error) {
+func (a holderBoxAdapter) Load() (*int, error) {
 	ret, ret2 := a.inner.Load()
 	var ptr *int
 	if ret.Tag == lisette.OptionSome {
@@ -96,7 +96,7 @@ func (a _lisAdapter_Holder_Box_0) Load() (*int, error) {
 	return ptr, ret2
 }
 
-func (a _lisAdapter_Holder_Box_0) Set(arg0 *int) {
+func (a holderBoxAdapter) Set(arg0 *int) {
 	option := lisette.OptionFromPointer[int](arg0)
 	a.inner.Set(option)
 }

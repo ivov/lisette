@@ -14,6 +14,7 @@ use crate::target::names::go_name;
 pub(crate) struct PackageNames {
     escape_remap: FxHashMap<String, String>,
     generic_renames: FxHashMap<String, String>,
+    generic_go_names: FxHashSet<String>,
     declared_names: FxHashSet<String>,
     import_qualifiers: FxHashSet<String>,
     unexported_type_names: FxHashSet<String>,
@@ -72,8 +73,20 @@ impl PackageNames {
         self.escape_remap = escape_remap;
     }
 
-    pub(crate) fn set_generic_renames(&mut self, generic_renames: FxHashMap<String, String>) {
+    pub(crate) fn set_generic_names(
+        &mut self,
+        source_names: &FxHashSet<EcoString>,
+        generic_renames: FxHashMap<String, String>,
+    ) {
         self.generic_renames = generic_renames;
+        self.generic_go_names = source_names
+            .iter()
+            .map(|name| self.generic_go_name(name).into_owned())
+            .collect();
+    }
+
+    pub(crate) fn is_generic_name(&self, go_name: &str) -> bool {
+        self.generic_go_names.contains(go_name)
     }
 
     pub(crate) fn set_omitted_make_functions(

@@ -2,8 +2,8 @@ use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::package_names::PackageNames;
 use crate::lookup::state::imports::ImportPlan;
 use crate::lowering::planner::collectors::{
-    collect_escape_remap, collect_generic_renames, collect_omitted_make_functions,
-    collect_private_type_names,
+    collect_escape_remap, collect_generic_names, collect_generic_renames,
+    collect_omitted_make_functions, collect_private_type_names,
 };
 use crate::lowering::planner::collisions::NameCollector;
 use crate::target::names::go_name;
@@ -100,8 +100,9 @@ fn resolve_package_names<'a>(
     .collect_names(files);
 
     names.set_block_names(collected.declared_names(), qualifier_names);
-    let generic_renames = collect_generic_renames(&names, files);
-    names.set_generic_renames(generic_renames);
+    let generic_names = collect_generic_names(files);
+    let generic_renames = collect_generic_renames(&names, &generic_names);
+    names.set_generic_names(&generic_names, generic_renames);
     let collision_diagnostics = NameCollector {
         facts: &facts,
         names: &names,

@@ -7,18 +7,18 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func adaptFirst() {
-	consume(_lisAdapter_First_Cache_1{inner: first{}})
+	consume(firstCacheAdapter{inner: first{}})
 }
 
-type _lisAdapter_First_Cache_1 struct {
+type firstCacheAdapter struct {
 	inner first
 }
 
-func (a _lisAdapter_First_Cache_1) LisetteAdapterInner() lisette.AdapterInner {
+func (a firstCacheAdapter) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_First_Cache_1) get() (*entry, bool) {
+func (a firstCacheAdapter) get() (*entry, bool) {
 	raw := a.inner.get()
 	option := lisette.OptionFromNilable[*entry](raw, raw == nil)
 	if option.Tag == lisette.OptionSome {
@@ -35,18 +35,18 @@ import lisette "github.com/ivov/lisette/prelude"
 
 func main() {
 	adaptFirst()
-	consume(_lisAdapter_Second_Cache_0{inner: second{}})
+	consume(secondCacheAdapter{inner: second{}})
 }
 
-type _lisAdapter_Second_Cache_0 struct {
+type secondCacheAdapter struct {
 	inner second
 }
 
-func (a _lisAdapter_Second_Cache_0) LisetteAdapterInner() lisette.AdapterInner {
+func (a secondCacheAdapter) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_Second_Cache_0) get() (*entry, bool) {
+func (a secondCacheAdapter) get() (*entry, bool) {
 	raw := a.inner.get()
 	option := lisette.OptionFromNilable[*entry](raw, raw == nil)
 	if option.Tag == lisette.OptionSome {

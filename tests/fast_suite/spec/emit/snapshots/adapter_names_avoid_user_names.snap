@@ -1,0 +1,131 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  struct Raw { n: int }
+  
+  interface Cache {
+    #[go(comma_ok)]
+    fn get() -> Option<Ref<Raw>>
+  }
+  
+  struct Item { raw: Ref<Raw> }
+  
+  impl Item {
+    fn get(self) -> Option<Ref<Raw>> { Some(self.raw) }
+  }
+  
+  struct ItemCacheAdapter { n: int }
+  
+  fn first() -> int {
+    let c: Cache = Item { raw: &Raw { n: 1 } }
+    match c.get() {
+      Some(raw) => raw.n,
+      None => 0,
+    }
+  }
+  
+  fn second() -> int {
+    let item_cache_adapter4 = ItemCacheAdapter { n: 2 }
+    let c: Cache = Item { raw: &Raw { n: item_cache_adapter4.n } }
+    match c.get() {
+      Some(raw) => raw.n,
+      None => 0,
+    }
+  }
+  
+  fn third<itemCacheAdapter, itemCacheAdapter3>(x: itemCacheAdapter, y: itemCacheAdapter3) -> int {
+    let _ = x
+    let _ = y
+    let c: Cache = Item { raw: &Raw { n: 3 } }
+    match c.get() {
+      Some(raw) => raw.n,
+      None => 0,
+    }
+  }
+  
+  fn test() {
+    if first() != 1 { panic("first") }
+    if second() != 2 { panic("second") }
+    if third(0, 0) != 3 { panic("third") }
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+type raw struct {
+	n int
+}
+
+type cache interface {
+	get() (*raw, bool)
+}
+
+type item struct {
+	raw *raw
+}
+
+func (i item) get() *raw {
+	return i.raw
+}
+
+type itemCacheAdapter struct {
+	n int
+}
+
+func first() int {
+	var c cache = itemCacheAdapter4{inner: item{raw: &raw{n: 1}}}
+	if raw, ok := c.get(); ok && raw != nil {
+		return raw.n
+	}
+	return 0
+}
+
+func second() int {
+	itemCacheAdapter4_2 := itemCacheAdapter{n: 2}
+	var c cache = itemCacheAdapter4{inner: item{raw: &raw{n: itemCacheAdapter4_2.n}}}
+	if raw, ok := c.get(); ok && raw != nil {
+		return raw.n
+	}
+	return 0
+}
+
+func third[itemCacheAdapter2 any, itemCacheAdapter3 any](x itemCacheAdapter2, y itemCacheAdapter3) int {
+	_ = x
+	_ = y
+	var c cache = itemCacheAdapter4{inner: item{raw: &raw{n: 3}}}
+	if raw, ok := c.get(); ok && raw != nil {
+		return raw.n
+	}
+	return 0
+}
+
+func test() {
+	if first() != 1 {
+		panic("first")
+	}
+	if second() != 2 {
+		panic("second")
+	}
+	if third(0, 0) != 3 {
+		panic("third")
+	}
+}
+
+type itemCacheAdapter4 struct {
+	inner item
+}
+
+func (a itemCacheAdapter4) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
+func (a itemCacheAdapter4) get() (*raw, bool) {
+	raw2 := a.inner.get()
+	option := lisette.OptionFromNilable[*raw](raw2, raw2 == nil)
+	if option.Tag == lisette.OptionSome {
+		return option.SomeVal, true
+	}
+	return nil, false
+}

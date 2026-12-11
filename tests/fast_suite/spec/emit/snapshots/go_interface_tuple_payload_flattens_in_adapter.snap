@@ -45,18 +45,18 @@ func take(h http.Hijacker) {
 }
 
 func main() {
-	take(_lisAdapter_Conn_Hijacker_0{inner: conn{}})
+	take(connHijackerAdapter{inner: conn{}})
 }
 
-type _lisAdapter_Conn_Hijacker_0 struct {
+type connHijackerAdapter struct {
 	inner conn
 }
 
-func (a _lisAdapter_Conn_Hijacker_0) LisetteAdapterInner() lisette.AdapterInner {
+func (a connHijackerAdapter) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_Conn_Hijacker_0) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+func (a connHijackerAdapter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	ret, ret2 := a.inner.Hijack()
 	return ret.First, ret.Second, ret2
 }

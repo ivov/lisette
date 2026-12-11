@@ -22,22 +22,22 @@ type MyCache = CacheBase
 
 func main() {
 	c := CacheBase{}
-	_ = _lisAdapter_CacheBase_ClientSessionCache_0{inner: c}
+	_ = cacheBaseClientSessionCacheAdapter{inner: c}
 }
 
-type _lisAdapter_CacheBase_ClientSessionCache_0 struct {
+type cacheBaseClientSessionCacheAdapter struct {
 	inner MyCache
 }
 
-func (a _lisAdapter_CacheBase_ClientSessionCache_0) LisetteAdapterInner() lisette.AdapterInner {
+func (a cacheBaseClientSessionCacheAdapter) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_CacheBase_ClientSessionCache_0) Put(arg0 string, arg1 *tls.ClientSessionState) {
+func (a cacheBaseClientSessionCacheAdapter) Put(arg0 string, arg1 *tls.ClientSessionState) {
 	a.inner.Put(arg0, arg1)
 }
 
-func (a _lisAdapter_CacheBase_ClientSessionCache_0) Get(arg0 string) (*tls.ClientSessionState, bool) {
+func (a cacheBaseClientSessionCacheAdapter) Get(arg0 string) (*tls.ClientSessionState, bool) {
 	raw := a.inner.Get(arg0)
 	option := lisette.OptionFromNilable[*tls.ClientSessionState](raw, raw == nil)
 	if option.Tag == lisette.OptionSome {

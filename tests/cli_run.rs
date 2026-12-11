@@ -4185,7 +4185,7 @@ fn main() {
     let source = fs::read_to_string(root.join("target/main.go")).unwrap();
     let adapters = source
         .lines()
-        .filter(|line| line.starts_with("type ") && line.contains("Bar_View_"))
+        .filter(|line| line.starts_with("type ") && line.contains("barViewAdapter"))
         .count();
     assert_eq!(
         adapters, 2,

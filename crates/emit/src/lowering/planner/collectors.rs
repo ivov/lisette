@@ -152,18 +152,18 @@ fn private_type_family(
     family
 }
 
-pub(in crate::lowering) fn collect_generic_renames(
-    names: &PackageNames,
-    files: &[&File],
-) -> FxHashMap<String, String> {
-    let mut generic_names: FxHashSet<EcoString> = FxHashSet::default();
+pub(in crate::lowering) fn collect_generic_names(files: &[&File]) -> FxHashSet<EcoString> {
+    let mut generic_names = FxHashSet::default();
     for item in files.iter().flat_map(|file| &file.items) {
         collect_item_generic_names(item, &mut generic_names);
     }
-    if generic_names.is_empty() {
-        return FxHashMap::default();
-    }
+    generic_names
+}
 
+pub(in crate::lowering) fn collect_generic_renames(
+    names: &PackageNames,
+    generic_names: &FxHashSet<EcoString>,
+) -> FxHashMap<String, String> {
     let mut colliding: Vec<&EcoString> = generic_names
         .iter()
         .filter(|name| {

@@ -29,18 +29,16 @@ impl AdapterRegistry {
             .map(|adapter| adapter.name.as_str())
     }
 
-    pub(crate) fn register(
-        &mut self,
-        key: Option<(Type, Type)>,
-        name: impl FnOnce(usize) -> String,
-    ) -> String {
-        let name = name(self.adapters.len());
+    pub(crate) fn declares_name(&self, name: &str) -> bool {
+        self.adapters.iter().any(|adapter| adapter.name == name)
+    }
+
+    pub(crate) fn register(&mut self, key: Option<(Type, Type)>, name: String) {
         self.adapters.push(Adapter {
             key: key.map(|(source, target)| {
                 (source.without_permissions(), target.without_permissions())
             }),
-            name: name.clone(),
+            name,
         });
-        name
     }
 }

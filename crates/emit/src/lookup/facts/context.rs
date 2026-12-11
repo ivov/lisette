@@ -3,7 +3,7 @@ use crate::lookup::facts::definition_key::type_query_lookup;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::target::ir::go_expression::Position;
 use crate::target::types::enum_layout::EnumLayout;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::{Arc, OnceLock};
 use syntax::ast::Span;
 use syntax::package_id::is_prelude_symbol;
@@ -15,6 +15,7 @@ pub(crate) struct GlobalEmitData<'a> {
     pub(crate) method_policy: &'a GoMethodPolicy,
     go_abi_catalog: OnceLock<GoAbiCatalog>,
     enum_layouts: OnceLock<FxHashMap<Symbol, EnumLayout>>,
+    unaliased_qualifiers: OnceLock<FxHashSet<String>>,
 }
 
 impl<'a> GlobalEmitData<'a> {
@@ -31,6 +32,7 @@ impl<'a> GlobalEmitData<'a> {
             method_policy,
             go_abi_catalog: OnceLock::new(),
             enum_layouts: OnceLock::new(),
+            unaliased_qualifiers: OnceLock::new(),
         }
     }
 
@@ -42,6 +44,13 @@ impl<'a> GlobalEmitData<'a> {
     pub(crate) fn enum_layouts(&self) -> &FxHashMap<Symbol, EnumLayout> {
         self.enum_layouts
             .get_or_init(|| enum_layouts(self.definitions))
+    }
+
+    pub(crate) fn unaliased_qualifiers(
+        &self,
+        collect: impl FnOnce() -> FxHashSet<String>,
+    ) -> &FxHashSet<String> {
+        self.unaliased_qualifiers.get_or_init(collect)
     }
 }
 
