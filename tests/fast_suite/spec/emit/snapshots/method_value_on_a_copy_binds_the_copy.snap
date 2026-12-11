@@ -1,0 +1,40 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  enum Mode { Fast, Slow }
+  
+  impl Mode {
+    fn is_fast(self: Ref<Mode>) -> bool { self.* == Mode.Fast }
+  }
+  
+  fn test() -> bool {
+    let mut original = Mode.Fast
+    let copied = original
+    let f = copied.is_fast
+    original = Mode.Slow
+    let _ = original
+    f()
+  }
+---
+package main
+
+type Mode uint8
+
+const (
+	ModeFast Mode = iota
+	ModeSlow
+)
+
+func (m *Mode) isFast() bool {
+	return *m == ModeFast
+}
+
+func test() bool {
+	original := ModeFast
+	copied := original
+	f := copied.isFast
+	original = ModeSlow
+	_ = original
+	return f()
+}

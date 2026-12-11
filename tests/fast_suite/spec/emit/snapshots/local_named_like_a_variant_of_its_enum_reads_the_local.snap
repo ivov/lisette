@@ -13,16 +13,12 @@ description: |
 ---
 package main
 
-type ColorTag uint8
+type Color uint8
 
 const (
-	Colorred ColorTag = iota
+	Colorred Color = iota
 	Colorblue
 )
-
-type Color struct {
-	Tag ColorTag
-}
 
 func pick(red Color) Color {
 	return red
@@ -32,5 +28,5 @@ func test() Color {
 	f := func(red Color) Color {
 		return red
 	}
-	return f(pick(Color{Tag: Colorblue}))
+	return f(pick(Colorblue))
 }

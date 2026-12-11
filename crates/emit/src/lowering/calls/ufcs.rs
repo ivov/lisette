@@ -160,7 +160,7 @@ impl Planner<'_> {
         receiver: &Expression,
         operand: ValuePlan,
     ) -> ValuePlan {
-        if matches!(receiver, Expression::Call { .. }) {
+        if self.queries().is_go_unaddressable(receiver) {
             return operand
                 .map_expression(|setup, value| {
                     let temp = self.hoist_temp(setup, "ref", value);

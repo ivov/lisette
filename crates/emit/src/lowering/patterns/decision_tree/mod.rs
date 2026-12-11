@@ -24,6 +24,7 @@ use crate::target::ir::go_expression::{FunctionLiteralLayout, GoBinaryOperator, 
 use crate::target::ir::values::GoExpression;
 use crate::target::names::go_name;
 use crate::target::names::source_name::SourceName;
+use crate::target::types::enum_layout::EnumForm;
 use crate::target::types::go_type::GoType;
 use syntax::program::SlotOrigin;
 
@@ -43,6 +44,7 @@ pub(in crate::lowering) enum Check {
     },
     EnumTag {
         path: ConcretePath,
+        form: EnumForm,
         tag_constant: GoExpression,
     },
     Literal {
@@ -107,14 +109,18 @@ impl Check {
                     guard.nil_condition(value)
                 }
             }
-            Check::EnumTag { path, tag_constant } => {
+            Check::EnumTag {
+                path,
+                form,
+                tag_constant,
+            } => {
                 let operator = if negative {
                     GoBinaryOperator::NotEqual
                 } else {
                     GoBinaryOperator::Equal
                 };
                 GoExpression::binary(
-                    GoExpression::enum_tag(path.path().render(subject)),
+                    GoExpression::enum_tag(path.path().render(subject), *form),
                     operator,
                     tag_constant.clone(),
                 )
@@ -213,7 +219,7 @@ impl Check {
                     return None;
                 }
                 match kind {
-                    SwitchKind::EnumTag => check.as_enum_tag(),
+                    SwitchKind::EnumTag(_) => check.as_enum_tag(),
                     SwitchKind::Value => check.as_literal(),
                 }
             })
@@ -571,7 +577,7 @@ impl ValueSwitch {
 
 #[derive(Debug, Clone)]
 pub(in crate::lowering) enum SwitchKind {
-    EnumTag,
+    EnumTag(EnumForm),
     Value,
 }
 
@@ -712,12 +718,16 @@ fn try_build_switch(arms: &[ArmInfo]) -> Option<Decision> {
     }
 
     let first_check = first_relevant.checks.first()?;
-    let (kind, path) = [SwitchKind::EnumTag, SwitchKind::Value]
-        .into_iter()
-        .find_map(|kind| {
-            let path = first_check.switch_labels(&kind)?.0.clone();
-            Some((kind, path))
-        })?;
+    let kind = match first_check.switch_label_checks()?.first()? {
+        Check::EnumTag { form, .. } => SwitchKind::EnumTag(*form),
+        Check::Nilable { .. }
+        | Check::Literal { .. }
+        | Check::SliceLengthEqual { .. }
+        | Check::SliceLengthAtLeast { .. }
+        | Check::Or { .. }
+        | Check::TypeAssert { .. } => SwitchKind::Value,
+    };
+    let path = first_check.switch_labels(&kind)?.0.clone();
 
     validate_value_switch_arms(arms, &kind, &path)?;
 

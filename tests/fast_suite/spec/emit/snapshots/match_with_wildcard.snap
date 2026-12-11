@@ -13,20 +13,16 @@ description: |
 ---
 package main
 
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorGreen
 	ColorBlue
 )
 
-type Color struct {
-	Tag ColorTag
-}
-
 func test(color Color) int {
-	if color.Tag == ColorRed {
+	if color == ColorRed {
 		return 1
 	}
 	return 0

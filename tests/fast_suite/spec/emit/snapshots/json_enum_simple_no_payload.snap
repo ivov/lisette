@@ -13,20 +13,16 @@ import (
 	"fmt"
 )
 
-type StatusTag uint8
+type Status uint8
 
 const (
-	StatusActive StatusTag = iota
+	StatusActive Status = iota
 	StatusInactive
 	StatusSuspended
 )
 
-type Status struct {
-	Tag StatusTag
-}
-
 func (s Status) MarshalJSON() ([]byte, error) {
-	switch s.Tag {
+	switch s {
 	case StatusActive:
 		return json.Marshal("Active")
 	case StatusInactive:
@@ -34,7 +30,7 @@ func (s Status) MarshalJSON() ([]byte, error) {
 	case StatusSuspended:
 		return json.Marshal("Suspended")
 	default:
-		return nil, fmt.Errorf("unknown Status tag: %d", s.Tag)
+		return nil, fmt.Errorf("unknown Status tag: %d", s)
 	}
 }
 
@@ -45,13 +41,13 @@ func (s *Status) UnmarshalJSON(data []byte) error {
 	}
 	switch name {
 	case "Active":
-		s.Tag = StatusActive
+		*s = StatusActive
 		return nil
 	case "Inactive":
-		s.Tag = StatusInactive
+		*s = StatusInactive
 		return nil
 	case "Suspended":
-		s.Tag = StatusSuspended
+		*s = StatusSuspended
 		return nil
 	default:
 		return fmt.Errorf("unknown Status variant: %s", name)

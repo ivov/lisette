@@ -4,24 +4,12 @@ source: tests/fast_suite/spec/build/mod.rs
 // === lib/colors.go ===
 package lib
 
-func MakeColorRed() Color {
-	return Color{Tag: ColorRed}
-}
-
-func MakeColorBlue() Color {
-	return Color{Tag: ColorBlue}
-}
-
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorBlue
 )
-
-type Color struct {
-	Tag ColorTag
-}
 
 
 // === main.go ===
@@ -34,6 +22,6 @@ import (
 )
 
 func main() {
-	c := L.Color{Tag: L.ColorRed}
+	c := L.ColorRed
 	fmt.Println(c)
 }

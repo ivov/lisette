@@ -16,20 +16,16 @@ description: |
 ---
 package main
 
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorGreen
 	ColorBlue
 )
 
-type Color struct {
-	Tag ColorTag
-}
-
 type MyColor = Color
 
 func test() MyColor {
-	return Color{Tag: ColorRed}
+	return ColorRed
 }

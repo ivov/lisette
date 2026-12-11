@@ -10,16 +10,12 @@ description: |
 ---
 package main
 
-type ColourTag uint8
+type Colour uint8
 
 const (
-	ColourRed ColourTag = iota
+	ColourRed Colour = iota
 	ColourGreen
 )
-
-type Colour struct {
-	Tag ColourTag
-}
 
 func make_(xs []Colour) ([2]Colour, bool) {
 	return func(s []Colour) ([2]Colour, bool) {

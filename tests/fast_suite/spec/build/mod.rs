@@ -8061,6 +8061,33 @@ fn go_name_collision_struct_vs_generated_tag_type() {
         "main.lis",
         r#"
 enum Status {
+  Ready(int),
+}
+
+struct StatusTag {}
+
+fn main() {
+  let _ = Status.Ready(1)
+  let _ = StatusTag {}
+}
+"#,
+    );
+
+    let codes = emit_diagnostic_codes(fs);
+    assert!(
+        codes.iter().any(|code| code == "emit.go_name_collision"),
+        "user StatusTag collides with the generated tag type; got: {codes:?}"
+    );
+}
+
+#[test]
+fn unit_enum_has_no_tag_type_to_collide_with() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+enum Status {
   Ready,
 }
 
@@ -8075,8 +8102,8 @@ fn main() {
 
     let codes = emit_diagnostic_codes(fs);
     assert!(
-        codes.iter().any(|code| code == "emit.go_name_collision"),
-        "user StatusTag collides with the generated tag type; got: {codes:?}"
+        !codes.iter().any(|code| code == "emit.go_name_collision"),
+        "a unit enum emits no tag type, so StatusTag is free; got: {codes:?}"
     );
 }
 

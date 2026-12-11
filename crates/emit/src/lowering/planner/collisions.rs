@@ -12,6 +12,7 @@ use syntax::program::File;
 use crate::lookup::facts::package_names::PackageNames;
 use crate::lookup::facts::synthesized_methods::StructShape;
 use crate::target::names::go_name::{self, GoExport};
+use crate::target::types::enum_layout::EnumForm;
 use syntax::go_names::ENUM_TAG_FIELD;
 
 #[derive(Default)]
@@ -548,7 +549,10 @@ fn collect_enum(
     }
 
     package_block.claim(type_go.clone(), name_span);
-    package_block.claim(go_name::enum_tag_type(&enum_id), name_span);
+    let form = facts.enum_form(&enum_id);
+    if form == EnumForm::Struct {
+        package_block.claim(go_name::enum_tag_type(&enum_id), name_span);
+    }
     for variant in variants {
         package_block.claim(
             go_name::enum_tag_constant(&enum_id, &variant.name),
@@ -563,7 +567,9 @@ fn collect_enum(
     }
 
     let members = collected.selectors.entry(type_go).or_default();
-    members.claim(ENUM_TAG_FIELD, name_span);
+    if form == EnumForm::Struct {
+        members.claim(ENUM_TAG_FIELD, name_span);
+    }
     for method in facts.enum_synthesized_methods(DeclaredName::declared(item), attributes) {
         for go_name in facts.synthesized_method_go_names(method) {
             members.claim(go_name, name_span);

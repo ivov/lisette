@@ -5,6 +5,7 @@ use crate::lookup::facts::definition_key::DeclaredName;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::package_names::PackageNames;
 use crate::target::names::go_name;
+use crate::target::types::enum_layout::EnumForm;
 use syntax::EcoString;
 use syntax::ast::{Expression, Generic, Visibility};
 use syntax::program::File;
@@ -94,7 +95,7 @@ pub(in crate::lowering) fn collect_omitted_make_functions(
     let mut omitted: FxHashMap<Symbol, FxHashSet<EcoString>> = FxHashMap::default();
     for item in files.iter().flat_map(|file| &file.items) {
         let Expression::Enum {
-            visibility: Visibility::Private,
+            visibility,
             variants,
             ..
         } = item
@@ -103,6 +104,9 @@ pub(in crate::lowering) fn collect_omitted_make_functions(
         };
         let enum_id = facts.qualified_current(DeclaredName::declared(item));
         let layout = facts.enum_layout(&enum_id);
+        if !matches!(visibility, Visibility::Private) && layout.form != EnumForm::Integer {
+            continue;
+        }
         let names: FxHashSet<EcoString> = variants
             .iter()
             .filter(|variant| layout.builds_inline(layout.variant(&variant.name)))

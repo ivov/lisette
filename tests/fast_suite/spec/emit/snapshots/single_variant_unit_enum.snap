@@ -12,16 +12,12 @@ description: |
 ---
 package main
 
-type MarkerTag uint8
+type Marker uint8
 
 const (
-	MarkerValue MarkerTag = iota
+	MarkerValue Marker = iota
 )
 
-type Marker struct {
-	Tag MarkerTag
-}
-
 func test() Marker {
-	return Marker{Tag: MarkerValue}
+	return MarkerValue
 }

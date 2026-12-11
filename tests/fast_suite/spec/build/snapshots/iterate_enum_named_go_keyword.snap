@@ -4,21 +4,17 @@ source: tests/fast_suite/spec/build/mod.rs
 // === main.go ===
 package main
 
-type mapTag uint8
+type map_ uint8
 
 const (
-	mapA mapTag = iota
+	mapA map_ = iota
 	mapB
 )
 
-type map_ struct {
-	Tag mapTag
-}
-
 func mapVariants() []map_ {
 	return []map_{
-		{Tag: mapA},
-		{Tag: mapB},
+		mapA,
+		mapB,
 	}
 }
 

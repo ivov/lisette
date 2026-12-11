@@ -12,7 +12,7 @@ import (
 
 func main() {
 	level := print_.Pick()
-	if level.Tag == print_.LevelLow {
+	if level == print_.LevelLow {
 		fmt.Println("low")
 	} else {
 		fmt.Println("high")
@@ -29,27 +29,15 @@ func main() {
 // === print/mod.go ===
 package print_
 
-func MakeLevelLow() Level {
-	return Level{Tag: LevelLow}
-}
-
-func MakeLevelHigh() Level {
-	return Level{Tag: LevelHigh}
-}
-
-type LevelTag uint8
+type Level uint8
 
 const (
-	LevelLow LevelTag = iota
+	LevelLow Level = iota
 	LevelHigh
 )
-
-type Level struct {
-	Tag LevelTag
-}
 
 const Limit int = 9
 
 func Pick() Level {
-	return Level{Tag: LevelHigh}
+	return LevelHigh
 }

@@ -16,22 +16,18 @@ description: |
 ---
 package main
 
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorGreen
 	ColorBlue
 )
 
-type Color struct {
-	Tag ColorTag
-}
-
 type Palette = Color
 
 func describe(p Palette) string {
-	switch p.Tag {
+	switch p {
 	case ColorRed:
 		return "r"
 	case ColorGreen:

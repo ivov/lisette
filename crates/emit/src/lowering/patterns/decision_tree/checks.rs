@@ -662,6 +662,7 @@ impl Planner<'_> {
     ) {
         collector.checks.push(Check::EnumTag {
             path: path.clone(),
+            form: self.facts.enum_form(variant.enum_id),
             tag_constant: self
                 .queries()
                 .resolve_variant(variant.variant_name, variant.enum_id),
@@ -737,6 +738,7 @@ impl Planner<'_> {
         if let Some((enum_id, variant_name)) = &enum_info {
             collector.checks.push(Check::EnumTag {
                 path: child_path.clone(),
+                form: self.facts.enum_form(enum_id),
                 tag_constant: self.queries().resolve_variant(variant_name, enum_id),
             });
         }

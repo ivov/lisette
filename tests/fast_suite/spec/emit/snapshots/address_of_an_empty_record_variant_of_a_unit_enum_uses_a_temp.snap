@@ -1,0 +1,36 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  enum Mode { Fast {}, Slow {} }
+  
+  impl Mode {
+    fn touch(self: Ref<Mode>) -> int { 1 }
+  }
+  
+  fn test() -> int {
+    let mode = &Mode.Fast {}
+    let _ = mode
+    (Mode.Slow {}).touch()
+  }
+---
+package main
+
+type Mode uint8
+
+const (
+	ModeFast Mode = iota
+	ModeSlow
+)
+
+func (m *Mode) touch() int {
+	return 1
+}
+
+func test() int {
+	ref := ModeFast
+	mode := &ref
+	_ = mode
+	ref2 := ModeSlow
+	return ref2.touch()
+}

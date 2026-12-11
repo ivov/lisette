@@ -1,0 +1,62 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  enum Color { Red, Green }
+  enum Mode { Fast {}, Slow {} }
+  
+  impl Color {
+    fn is_red(self: Ref<Color>) -> bool { self.* == Color.Red }
+    fn pick<T>(self: Ref<Color>, a: T, _b: T) -> T { a }
+  }
+  
+  impl Mode {
+    fn pick<T>(self: Ref<Mode>, a: T, _b: T) -> T { a }
+  }
+  
+  fn test() -> int {
+    let c = Color.Green
+    let _ = c.is_red()
+    let _ = Color.Red.is_red()
+    let _ = Color.Red.pick(1, 2)
+    (Mode.Fast {}).pick(1, 2)
+  }
+---
+package main
+
+type Color uint8
+
+const (
+	ColorRed Color = iota
+	ColorGreen
+)
+
+type Mode uint8
+
+const (
+	ModeFast Mode = iota
+	ModeSlow
+)
+
+func (c *Color) isRed() bool {
+	return *c == ColorRed
+}
+
+func colorPick[T any](_ *Color, a, _ T) T {
+	return a
+}
+
+func modePick[T any](_ *Mode, a, _ T) T {
+	return a
+}
+
+func test() int {
+	c := ColorGreen
+	c.isRed()
+	ref := ColorRed
+	ref.isRed()
+	ref2 := ColorRed
+	colorPick(&ref2, 1, 2)
+	ref3 := ModeFast
+	return modePick(&ref3, 1, 2)
+}

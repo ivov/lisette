@@ -25,16 +25,12 @@ description: |
 ---
 package main
 
-type ModeTag uint8
+type Mode uint8
 
 const (
-	ModeClean ModeTag = iota
+	ModeClean Mode = iota
 	ModeDirty
 )
-
-type Mode struct {
-	Tag ModeTag
-}
 
 type Member struct {
 	id    string

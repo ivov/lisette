@@ -1,0 +1,34 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  enum Marker<T> { Only, Other }
+  
+  fn test() -> Marker<int> {
+    Marker.Only
+  }
+---
+package main
+
+func MakeMarkerOnly[T any]() Marker[T] {
+	return Marker[T]{Tag: MarkerOnly}
+}
+
+func MakeMarkerOther[T any]() Marker[T] {
+	return Marker[T]{Tag: MarkerOther}
+}
+
+type MarkerTag uint8
+
+const (
+	MarkerOnly MarkerTag = iota
+	MarkerOther
+)
+
+type Marker[T any] struct {
+	Tag MarkerTag
+}
+
+func test() Marker[int] {
+	return MakeMarkerOnly[int]()
+}

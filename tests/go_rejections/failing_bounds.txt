@@ -1,0 +1,8 @@
+# Case ids of the bounds family where Lisette and Go disagree, one per line, with an optional `#` note.
+# The test fails when a listed case passes, so remove each id that a fix closes.
+# A note that starts with `by design:` marks a difference that Lisette keeps on purpose. It is not open work: do not fix it.
+E/Ordered/alias # by design: a unit enum is a Go integer, but Lisette has no ordering for enum values
+E/Ordered/annotation # by design: a unit enum is a Go integer, but Lisette has no ordering for enum values
+E/Ordered/call # by design: a unit enum is a Go integer, but Lisette has no ordering for enum values
+E/Ordered/field # by design: a unit enum is a Go integer, but Lisette has no ordering for enum values
+E/Ordered/receiver # by design: a unit enum is a Go integer, but Lisette has no ordering for enum values

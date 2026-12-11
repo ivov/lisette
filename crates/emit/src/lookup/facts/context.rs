@@ -48,25 +48,10 @@ impl<'a> GlobalEmitData<'a> {
 fn enum_layouts(definitions: &FxHashMap<Symbol, Definition>) -> FxHashMap<Symbol, EnumLayout> {
     let mut layouts = FxHashMap::default();
     for (key, definition) in definitions {
-        let DefinitionBody::Enum {
-            generics,
-            variants,
-            default_variant,
-            ..
-        } = &definition.body
-        else {
-            continue;
-        };
-        if is_prelude_symbol(key) {
+        if !matches!(definition.body, DefinitionBody::Enum { .. }) || is_prelude_symbol(key) {
             continue;
         }
-        let layout = EnumLayout::new(
-            key,
-            generics,
-            variants,
-            *default_variant,
-            type_query_lookup(definitions),
-        );
+        let layout = EnumLayout::new(key, &definition.body, type_query_lookup(definitions));
         layouts.insert(key.clone(), layout);
     }
     layouts

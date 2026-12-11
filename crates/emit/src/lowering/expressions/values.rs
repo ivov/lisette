@@ -11,6 +11,7 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::asserts::test_log_call;
 use crate::target::ir::bodies::AsyncKind;
 use crate::target::names::go_name;
+use crate::target::types::enum_layout::EnumForm;
 use crate::target::types::go_type::returns_go_void;
 use syntax::program::NativeOperation;
 
@@ -966,7 +967,7 @@ impl PlannerQueries<'_, '_> {
             == self.facts.target_value_layout(ty).go_type(self)
     }
 
-    fn is_go_unaddressable(&self, expression: &Expression) -> bool {
+    pub(in crate::lowering) fn is_go_unaddressable(&self, expression: &Expression) -> bool {
         if self
             .facts
             .resolve_to_function_type(&expression.get_type())
@@ -1053,6 +1054,10 @@ impl PlannerQueries<'_, '_> {
             Expression::DotAccess { ty, resolution, .. } if !ty.is_function() => {
                 matches!(resolution, DotAccessResolution::EnumVariant { .. })
             }
+            Expression::StructCall { ty, .. } => self
+                .facts
+                .as_enum(ty)
+                .is_some_and(|enum_id| self.facts.enum_form(&enum_id) == EnumForm::Integer),
             Expression::Literal { .. }
             | Expression::Lambda { .. }
             | Expression::Block { .. }
@@ -1062,7 +1067,6 @@ impl PlannerQueries<'_, '_> {
             | Expression::IfLet { .. }
             | Expression::Match { .. }
             | Expression::Tuple { .. }
-            | Expression::StructCall { .. }
             | Expression::DotAccess { .. }
             | Expression::Assignment { .. }
             | Expression::Return { .. }

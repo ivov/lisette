@@ -15,17 +15,13 @@ description: |
 ---
 package main
 
-type ColourTag uint8
+type Colour uint8
 
 const (
-	ColourRed   ColourTag = 1
-	ColourGreen ColourTag = 0
-	ColourBlue  ColourTag = 2
+	ColourRed   Colour = 1
+	ColourGreen Colour = 0
+	ColourBlue  Colour = 2
 )
-
-type Colour struct {
-	Tag ColourTag
-}
 
 func lookup(m map[string]Colour) Colour {
 	return m["a"]

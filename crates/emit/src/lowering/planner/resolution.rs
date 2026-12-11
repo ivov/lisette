@@ -184,6 +184,7 @@ impl<'a> PlannerQueries<'_, 'a> {
             .collect();
         Ok(GoExpression::enum_variant(
             self.go_type(enum_ty),
+            self.facts.enum_form(enum_id),
             self.resolve_variant(unqualified_name(symbol), enum_id),
             payload,
             CompositeLayout::ByWidth,

@@ -19,7 +19,7 @@ use crate::target::names::go_name::{self, GeneratedPackage};
 use crate::target::names::packages::PackageUse;
 use crate::target::names::receiver::ReceiverGenerics;
 use crate::target::names::receiver::{synthesized_local_name, synthesized_receiver_name};
-use crate::target::types::enum_layout::{EnumLayout, JsonPayload, VariantLayout};
+use crate::target::types::enum_layout::{EnumForm, EnumLayout, JsonPayload, VariantLayout};
 use crate::target::types::go_type::GoType;
 use crate::target::types::go_type::receiver_type;
 
@@ -32,7 +32,11 @@ impl EnumLayout {
         generics: Vec<TypeParameter>,
         documentation: Documentation,
     ) -> Vec<GoDeclaration> {
-        let tag_name = go_name::enum_tag_type(&self.enum_id);
+        let type_name = go_name::declared_type_go_name(&self.enum_id).into_owned();
+        let tag_name = match self.form {
+            EnumForm::Struct => go_name::enum_tag_type(&self.enum_id),
+            EnumForm::Integer => type_name.clone(),
+        };
         let tag = GoType::new(tag_name.clone());
         let mut declarations = vec![GoDeclaration::new(DeclarationKind::Type {
             name: tag_name,
@@ -42,13 +46,18 @@ impl EnumLayout {
         if !self.variants.is_empty() {
             declarations.push(self.tag_constants(&tag));
         }
-        let mut declaration = GoDeclaration::new(DeclarationKind::Type {
-            name: go_name::declared_type_go_name(&self.enum_id).into_owned(),
-            parameters: generics,
-            underlying: GoType::structure(self.struct_fields(planner, tag)),
-        });
-        declaration.documentation = documentation;
-        declarations.push(declaration);
+        match self.form {
+            EnumForm::Struct => {
+                let mut declaration = GoDeclaration::new(DeclarationKind::Type {
+                    name: type_name,
+                    parameters: generics,
+                    underlying: GoType::structure(self.struct_fields(planner, tag)),
+                });
+                declaration.documentation = documentation;
+                declarations.push(declaration);
+            }
+            EnumForm::Integer => declarations[0].documentation = documentation,
+        }
         declarations
     }
 
@@ -128,11 +137,11 @@ impl EnumLayout {
             GoExpression::generated(GeneratedPackage::Fmt, "Sprintf"),
             vec![
                 string(&format!("{}(%d)", self.enum_name)),
-                GoExpression::enum_tag(GoExpression::identifier(receiver.clone())),
+                GoExpression::enum_tag(GoExpression::identifier(receiver.clone()), self.form),
             ],
         ))];
 
-        let subject = GoExpression::enum_tag(GoExpression::identifier(receiver.clone()));
+        let subject = GoExpression::enum_tag(GoExpression::identifier(receiver.clone()), self.form);
         GoDeclaration::function(
             Some(GoParameter::new(
                 receiver,
@@ -158,6 +167,7 @@ impl EnumLayout {
                     None,
                     GoExpression::enum_variant(
                         ty.clone(),
+                        self.form,
                         GoExpression::external_name(variant.tag_constant.clone()),
                         Vec::new(),
                         CompositeLayout::Inline { padded: false },
@@ -252,7 +262,7 @@ impl EnumLayout {
                 GoExpression::generated(GeneratedPackage::Fmt, "Errorf"),
                 vec![
                     string(&format!("unknown {} tag: %d", self.enum_name)),
-                    GoExpression::enum_tag(GoExpression::identifier(receiver.clone())),
+                    GoExpression::enum_tag(GoExpression::identifier(receiver.clone()), self.form),
                 ],
             ),
         ])];
@@ -268,7 +278,7 @@ impl EnumLayout {
             ])),
             LoweredBlock {
                 statements: vec![switch(
-                    GoExpression::enum_tag(GoExpression::identifier(receiver.clone())),
+                    GoExpression::enum_tag(GoExpression::identifier(receiver.clone()), self.form),
                     cases,
                     default,
                 )],
@@ -318,6 +328,14 @@ impl EnumLayout {
         )
     }
 
+    fn receiver_tag(&self, receiver: &GoIdentifier) -> GoExpression {
+        let receiver = GoExpression::identifier(receiver.clone());
+        match self.form {
+            EnumForm::Struct => GoExpression::enum_tag(receiver, EnumForm::Struct),
+            EnumForm::Integer => GoExpression::dereference(receiver),
+        }
+    }
+
     fn json_unit_variant_statements(
         &self,
         planner: &mut Planner,
@@ -334,9 +352,7 @@ impl EnumLayout {
                     string(&variant.name),
                     vec![
                         assign(
-                            GoExpression::enum_tag(GoExpression::identifier(
-                                names.receiver.clone(),
-                            )),
+                            self.receiver_tag(&names.receiver),
                             GoExpression::external_name(variant.tag_constant.clone()),
                         ),
                         plain_return(GoExpression::nil()),
@@ -621,7 +637,10 @@ fn json_payload_variant_case(
     variant: &VariantLayout,
 ) -> SwitchCasePlan {
     let mut body = vec![assign(
-        GoExpression::enum_tag(GoExpression::identifier(names.receiver.clone())),
+        GoExpression::enum_tag(
+            GoExpression::identifier(names.receiver.clone()),
+            EnumForm::Struct,
+        ),
         GoExpression::external_name(variant.tag_constant.clone()),
     )];
     match variant.json_payload() {

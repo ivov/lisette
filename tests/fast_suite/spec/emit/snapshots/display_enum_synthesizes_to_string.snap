@@ -9,36 +9,32 @@ package main
 
 import "fmt"
 
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorGreen
 )
 
-type Color struct {
-	Tag ColorTag
-}
-
 func (c Color) String() string {
-	switch c.Tag {
+	switch c {
 	case ColorRed:
 		return "Red"
 	case ColorGreen:
 		return "Green"
 	default:
-		return fmt.Sprintf("Color(%d)", c.Tag)
+		return fmt.Sprintf("Color(%d)", c)
 	}
 }
 
 func (c Color) GoString() string {
-	switch c.Tag {
+	switch c {
 	case ColorRed:
 		return "Color.Red"
 	case ColorGreen:
 		return "Color.Green"
 	default:
-		return fmt.Sprintf("Color(%d)", c.Tag)
+		return fmt.Sprintf("Color(%d)", c)
 	}
 }
 

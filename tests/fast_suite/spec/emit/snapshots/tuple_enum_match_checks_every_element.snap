@@ -33,28 +33,16 @@ description: |
 ---
 package main
 
-func MakeHandLeft() Hand {
-	return Hand{Tag: HandLeft}
-}
-
-func MakeHandRight() Hand {
-	return Hand{Tag: HandRight}
-}
-
-type HandTag uint8
+type Hand uint8
 
 const (
-	HandLeft HandTag = iota
+	HandLeft Hand = iota
 	HandRight
 )
 
-type Hand struct {
-	Tag HandTag
-}
-
 func (h Hand) LeftRight(other Hand) bool {
-	if h.Tag == HandLeft {
-		if other.Tag == HandRight {
+	if h == HandLeft {
+		if other == HandRight {
 			return true
 		}
 		return false
@@ -63,8 +51,8 @@ func (h Hand) LeftRight(other Hand) bool {
 }
 
 func (h Hand) LeftLeft(other Hand) bool {
-	if h.Tag == HandLeft {
-		if other.Tag == HandLeft {
+	if h == HandLeft {
+		if other == HandLeft {
 			return true
 		}
 		return false
@@ -73,14 +61,14 @@ func (h Hand) LeftLeft(other Hand) bool {
 }
 
 func (h Hand) Eq(other Hand) bool {
-	switch h.Tag {
+	switch h {
 	case HandLeft:
-		if other.Tag == HandLeft {
+		if other == HandLeft {
 			return true
 		}
 		return false
 	case HandRight:
-		if other.Tag == HandRight {
+		if other == HandRight {
 			return true
 		}
 		return false
