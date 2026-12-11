@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796985089971,
+  "lastUpdate": 1796988695824,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -66626,6 +66626,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "diagnostics",
             "value": 10405,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7027,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3095,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2087,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11484,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1e09510f78aa3b8953710b1405d535691e59083f",
+          "message": "feat!: idiomatic Go for enums without payloads (#1834)",
+          "timestamp": "2026-12-11T12:31:08+01:00",
+          "tree_id": "f5d0f3be16b3e5e1b3b45e384840164dae4e031a",
+          "url": "https://github.com/ivov/lisette/commit/1e09510f78aa3b8953710b1405d535691e59083f"
+        },
+        "date": 1796988693423,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 178636,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58130,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49366,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20609,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15072,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10421,
             "unit": "lines"
           },
           {
