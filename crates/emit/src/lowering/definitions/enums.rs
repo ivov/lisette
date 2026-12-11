@@ -6,8 +6,9 @@ use crate::target::ir::bodies::{
     ElseArm, IfPlan, LoweredBlock, LoweredStatement, Statement, SwitchCasePlan, SwitchKind,
     SwitchStatementPlan,
 };
-use crate::target::ir::declarations::Documentation;
-use crate::target::ir::declarations::GoDeclaration;
+use crate::target::ir::declarations::{
+    ConstantDeclaration, DeclarationKind, Documentation, GoDeclaration, TypeParameter,
+};
 use crate::target::ir::go_expression::GoBinaryOperator;
 use crate::target::ir::go_expression::{CompositeLayout, GoParameter};
 use crate::target::ir::local::GoIdentifier;
@@ -20,8 +21,95 @@ use crate::target::types::enum_layout::{EnumForm, EnumLayout, FieldLayout};
 use crate::target::types::go_type::GoType;
 use crate::target::types::go_type::receiver_type;
 use syntax::ast::{Attribute, Generic};
+use syntax::go_names::ENUM_TAG_FIELD;
 use syntax::program::{Definition, DefinitionBody, EqualityRecipe};
 use syntax::types::{Symbol, Type, TypeKind};
+
+impl EnumLayout {
+    pub(in crate::lowering) fn emit_definition(
+        &self,
+        planner: &mut Planner,
+        generics: Vec<TypeParameter>,
+        documentation: Documentation,
+    ) -> Vec<GoDeclaration> {
+        let type_name = go_name::declared_type_go_name(&self.enum_id).into_owned();
+        let tag_name = match self.form {
+            EnumForm::Struct => go_name::enum_tag_type(&self.enum_id),
+            EnumForm::Integer => type_name.clone(),
+        };
+        let tag = GoType::new(tag_name.clone());
+        let mut declarations = vec![GoDeclaration::new(DeclarationKind::Type {
+            name: tag_name,
+            parameters: Vec::new(),
+            underlying: GoType::new(self.tag_go_type()),
+        })];
+        if !self.variants.is_empty() {
+            declarations.push(self.tag_constants(&tag));
+        }
+        match self.form {
+            EnumForm::Struct => {
+                let mut declaration = GoDeclaration::new(DeclarationKind::Type {
+                    name: type_name,
+                    parameters: generics,
+                    underlying: GoType::structure(self.struct_fields(planner, tag)),
+                });
+                declaration.documentation = documentation;
+                declarations.push(declaration);
+            }
+            EnumForm::Integer => declarations[0].documentation = documentation,
+        }
+        declarations
+    }
+
+    fn tag_constants(&self, tag: &GoType) -> GoDeclaration {
+        let renumbered = self.zero_variant != 0;
+        let values = self.tag_values();
+        GoDeclaration::new(DeclarationKind::Constants(
+            self.variants
+                .iter()
+                .enumerate()
+                .map(|(i, variant)| ConstantDeclaration {
+                    documentation: Documentation(
+                        variant
+                            .doc
+                            .iter()
+                            .flat_map(|doc| doc.lines())
+                            .map(str::to_string)
+                            .collect(),
+                    ),
+                    name: variant.tag_constant.clone(),
+                    ty: (renumbered || i == 0).then(|| tag.clone()),
+                    value: if renumbered {
+                        Some(GoExpression::integer(values[i] as i128))
+                    } else {
+                        (i == 0).then(|| GoExpression::external_name("iota".to_string()))
+                    },
+                })
+                .collect(),
+        ))
+    }
+
+    fn struct_fields(&self, planner: &mut Planner, tag: GoType) -> Vec<(String, GoType)> {
+        let mut fields = vec![(ENUM_TAG_FIELD.to_string(), tag)];
+        for variant in &self.variants {
+            for field in &variant.fields {
+                let ty = planner.queries().go_type(&field.ty);
+                let ty = if field.is_recursive() {
+                    GoType::pointer_to(&ty)
+                } else {
+                    ty
+                };
+                if let Some((_, existing)) = fields.iter().find(|(name, _)| name == &field.go_name)
+                {
+                    assert!(existing == &ty, "shared enum field has incompatible types");
+                } else {
+                    fields.push((field.go_name.clone(), ty));
+                }
+            }
+        }
+        fields
+    }
+}
 
 impl Planner<'_> {
     pub(in crate::lowering) fn emit_enum(

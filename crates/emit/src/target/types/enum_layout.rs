@@ -19,7 +19,7 @@ pub(crate) struct EnumLayout {
     pub(crate) form: EnumForm,
     pub(crate) variants: Vec<VariantLayout>,
     pub(crate) generics: Vec<Generic>,
-    pub(crate) default_variant: Option<usize>,
+    pub(crate) zero_variant: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -84,10 +84,7 @@ impl EnumLayout {
         definition: impl Fn(&str) -> Option<&'d Definition> + Copy,
     ) -> Self {
         let DefinitionBody::Enum {
-            generics,
-            variants,
-            default_variant,
-            ..
+            generics, variants, ..
         } = body
         else {
             panic!("internal error: `{enum_id}` is not an enum");
@@ -119,7 +116,7 @@ impl EnumLayout {
             form,
             variants,
             generics: generics.clone(),
-            default_variant: *default_variant,
+            zero_variant: body.zero_variant_index().unwrap_or(0),
         }
     }
 
@@ -132,13 +129,13 @@ impl EnumLayout {
     }
 
     pub(crate) fn tag_values(&self) -> Vec<usize> {
-        let Some(default_index) = self.default_variant.filter(|index| *index != 0) else {
+        if self.zero_variant == 0 {
             return (0..self.variants.len()).collect();
-        };
+        }
         let mut next = 1;
         (0..self.variants.len())
             .map(|index| {
-                if index == default_index {
+                if index == self.zero_variant {
                     return 0;
                 }
                 let value = next;
