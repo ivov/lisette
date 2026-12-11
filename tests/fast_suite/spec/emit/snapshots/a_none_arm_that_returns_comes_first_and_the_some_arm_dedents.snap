@@ -40,11 +40,10 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func firstOrZero(opt lisette.Option[int]) int {
-	var n int
 	if opt.Tag == lisette.OptionNone {
 		return 0
 	}
-	n = opt.SomeVal
+	n := opt.SomeVal
 	return n + 1
 }
 

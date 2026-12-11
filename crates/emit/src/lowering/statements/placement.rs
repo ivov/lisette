@@ -1,4 +1,5 @@
 use crate::Planner;
+use crate::finish::cleanup::terminal_else::unwrapped_early_exit;
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::emit_facts::has_no_go_value;
 use crate::lookup::facts::emit_facts::produces_no_go_value;
@@ -18,10 +19,9 @@ use crate::lowering::statements::blocks::{BlockTail, TailTarget, block_items};
 use crate::lowering::value_plans::context::{ExpressionContext, FunctionTarget};
 use crate::lowering::value_plans::value_plan::PlacePlan;
 use crate::lowering::value_plans::value_plan::ValuePlan;
-use crate::target::ir::bodies::with_setup;
 use crate::target::ir::bodies::{
-    AssignForm, Definition, ElseArm, LoopHeader, LoweredBlock, LoweredStatement, Statement, assign,
-    directed_first, discard, effect_statement,
+    AssignForm, Definition, ElseArm, GoUses, LoopHeader, LoweredBlock, LoweredStatement, Statement,
+    assign, directed_first, discard, effect_statement, with_setup,
 };
 use crate::target::ir::evaluation::Effects;
 use crate::target::ir::go_expression::{GoBinaryOperator, GoExpressionNode, GoUnaryOperator};
@@ -140,7 +140,7 @@ pub(in crate::lowering) fn collapse_declared_temp(
     name: &GoIdentifier,
     value_has_declared_type: bool,
 ) {
-    let [declaration, filler] = statements.as_slice() else {
+    let [declaration, rest @ ..] = statements.as_slice() else {
         return;
     };
     let LoweredStatement::VarDeclaration {
@@ -151,60 +151,92 @@ pub(in crate::lowering) fn collapse_declared_temp(
     else {
         return;
     };
-
     if declared != name {
         return;
     }
-    let declared = declared.clone();
-    let value = match &filler.kind {
-        LoweredStatement::Assign(AssignForm::Simple { target, value }) => {
-            if !infers_declared_type(go_type, value, value_has_declared_type)
-                || target.as_identifier() != Some(name)
-                || value.effects().runs_code()
-            {
-                return;
-            }
-            value.clone()
-        }
-        LoweredStatement::If(plan) => {
-            if !go_type.is_named("bool") || plan.initializer.is_some() {
-                return;
-            }
-            let ElseArm::Else(else_body) = &plan.else_arm else {
-                return;
-            };
+    if let Some(defined) = define_at_assignment(rest, go_type, name, value_has_declared_type) {
+        *statements = defined;
+        return;
+    }
 
-            let Some(then_value) = single_simple_assign_value(&plan.then_body, name) else {
-                return;
-            };
-            let Some(else_value) = single_simple_assign_value(else_body, name) else {
-                return;
-            };
-            let Some(joined) = join_boolean_branches(&plan.condition, &then_value, &else_value)
-            else {
-                return;
-            };
-            joined
-        }
-        LoweredStatement::Loop(_)
-        | LoweredStatement::Block(_)
-        | LoweredStatement::Break(_)
-        | LoweredStatement::Continue(_)
-        | LoweredStatement::Const(_)
-        | LoweredStatement::Return(_)
-        | LoweredStatement::Assign(_)
-        | LoweredStatement::Async { .. }
-        | LoweredStatement::Select(_)
-        | LoweredStatement::Switch(_)
-        | LoweredStatement::Define(_)
-        | LoweredStatement::VarDeclaration { .. }
-        | LoweredStatement::Discard { .. }
-        | LoweredStatement::ExpressionStatement { .. }
-        | LoweredStatement::UnreachablePanic => return,
+    let [filler] = rest else {
+        return;
+    };
+    let LoweredStatement::If(plan) = &filler.kind else {
+        return;
+    };
+    if !go_type.is_named("bool") || plan.initializer.is_some() {
+        return;
+    }
+    let ElseArm::Else(else_body) = &plan.else_arm else {
+        return;
+    };
+    let Some(then_value) = single_simple_assign_value(&plan.then_body, name) else {
+        return;
+    };
+    let Some(else_value) = single_simple_assign_value(else_body, name) else {
+        return;
+    };
+    let Some(joined) = join_boolean_branches(&plan.condition, &then_value, &else_value) else {
+        return;
     };
 
     statements.pop();
-    statements[0].kind = LoweredStatement::Define(Definition::single(declared, value));
+    statements[0].kind = LoweredStatement::Define(Definition::single(name.clone(), joined));
+}
+
+fn define_at_assignment(
+    rest: &[Statement],
+    go_type: &GoType,
+    name: &GoIdentifier,
+    value_has_declared_type: bool,
+) -> Option<Vec<Statement>> {
+    let id = name.id()?;
+    let mut defined = match rest {
+        [
+            Statement {
+                line,
+                kind: LoweredStatement::If(plan),
+            },
+        ] => {
+            let (plan, body) = unwrapped_early_exit(plan)?;
+            let mut defined = vec![Statement {
+                line: line.clone(),
+                kind: LoweredStatement::If(plan),
+            }];
+            defined.extend(body.statements);
+            defined
+        }
+        [
+            ..,
+            Statement {
+                kind: LoweredStatement::Assign(AssignForm::Simple { target, .. }),
+                ..
+            },
+        ] if target.as_identifier() == Some(name) => rest.to_vec(),
+        _ => return None,
+    };
+
+    let Some(Statement {
+        line,
+        kind: LoweredStatement::Assign(AssignForm::Simple { target, value }),
+    }) = defined.pop()
+    else {
+        return None;
+    };
+    if target.as_identifier() != Some(name)
+        || value.effects().runs_code()
+        || !infers_declared_type(go_type, &value, value_has_declared_type)
+        || value.node().mentions_local(id)
+        || GoUses::of(&defined).contains_identifier(name)
+    {
+        return None;
+    }
+    defined.push(Statement {
+        line,
+        kind: LoweredStatement::Define(Definition::single(name.clone(), value)),
+    });
+    Some(defined)
 }
 
 fn infers_declared_type(

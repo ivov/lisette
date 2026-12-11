@@ -13,12 +13,9 @@ package main
 
 func test() {
 	for {
-		var tmp int
 		if true {
 			continue
 		}
-		tmp = 1
-		_ = tmp
 		break
 	}
 }
