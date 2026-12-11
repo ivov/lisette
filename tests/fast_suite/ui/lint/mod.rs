@@ -17450,6 +17450,29 @@ fn main() {
 }
 
 #[test]
+fn shift_amount_past_i128() {
+    assert_lint_snapshot!(
+        r#"
+fn main() {
+  let _ = 1 << (1 << 127)
+}
+"#
+    );
+}
+
+#[test]
+fn negative_shift_amount_past_i128() {
+    assert_lint_snapshot!(
+        r#"
+fn main() {
+  let x = 1
+  let _ = x << -(1 << 128)
+}
+"#
+    );
+}
+
+#[test]
 fn shift_amount_at_uint_boundary_no_warning() {
     assert_no_lint_warnings!(
         r#"
