@@ -39,10 +39,10 @@ pub(super) fn check(expression: &Expression, state: &mut FileVisitState) {
 
     claim_constant_subtree(right, state);
 
-    let Some(amount) = count.value.as_integer() else {
+    let Some(amount) = count.value.as_saturating_integer() else {
         return;
     };
-    let amount_text = amount.to_string();
+    let amount_text = count.value.to_string();
 
     if amount < 0 {
         state.sink.push(infer::negative_shift(span, &amount_text));

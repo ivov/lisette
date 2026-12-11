@@ -2,7 +2,7 @@ use std::fmt;
 
 use num_bigint::BigInt;
 use num_rational::BigRational;
-use num_traits::{ToPrimitive, Zero};
+use num_traits::{Signed, ToPrimitive, Zero};
 
 use crate::ast::Literal;
 use crate::lex::{rune_codepoint, string_bytes};
@@ -115,6 +115,18 @@ impl Value {
             Value::Integer(value) | Value::Rune(value) => value.to_i128(),
             _ => None,
         }
+    }
+
+    pub fn as_saturating_integer(&self) -> Option<i128> {
+        let (Value::Integer(value) | Value::Rune(value)) = self else {
+            return None;
+        };
+        let saturated = if value.is_negative() {
+            i128::MIN
+        } else {
+            i128::MAX
+        };
+        Some(value.to_i128().unwrap_or(saturated))
     }
 
     pub fn is_zero(&self) -> bool {
