@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797009698717,
+  "lastUpdate": 1797012263060,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -67071,6 +67071,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "bindgen",
             "value": 11484,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1994dc40689c0d0658e86241fbba223e0a01d6bf",
+          "message": "fix: write local Go version in third-party typedef headers (#1839)",
+          "timestamp": "2026-12-11T19:03:58+01:00",
+          "tree_id": "459ddbadfbb6bdcc0a4058fa612eefc04b75dfee",
+          "url": "https://github.com/ivov/lisette/commit/1994dc40689c0d0658e86241fbba223e0a01d6bf"
+        },
+        "date": 1797012260897,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 179069,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58170,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49693,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20624,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15076,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10457,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7027,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3095,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2087,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11495,
             "unit": "lines"
           },
           {
