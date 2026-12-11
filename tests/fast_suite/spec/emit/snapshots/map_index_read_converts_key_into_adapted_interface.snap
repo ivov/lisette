@@ -29,7 +29,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Get[T any] interface {
+type get[T any] interface {
 	get_() lisette.Option[T]
 }
 
@@ -51,6 +51,6 @@ func (s S) get_() lisette.Option[*X] {
 }
 
 func main() {
-	m := make(map[Get[*X]]string)
+	m := make(map[get[*X]]string)
 	fmt.Println(m[S{N: 3}])
 }

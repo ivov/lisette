@@ -48,40 +48,40 @@ description: |
 ---
 package main
 
-type Pair[T any] struct {
+type pair[T any] struct {
 	first  T
 	second T
 }
 
-func (p Pair[T]) head() T {
+func (p pair[T]) head() T {
 	return p.first
 }
 
-func (p *Pair[T]) peek() T {
+func (p *pair[T]) peek() T {
 	return p.second
 }
 
-func (p *Pair[T]) swap() {
+func (p *pair[T]) swap() {
 	held := p.first
 	p.first = p.second
 	p.second = held
 }
 
-func (p Pair[T]) twin(other Pair[T]) Pair[T] {
+func (p pair[T]) twin(other pair[T]) pair[T] {
 	return other
 }
 
-func (p Pair[T]) boxed() (Pair[T], bool) {
+func (p pair[T]) boxed() (pair[T], bool) {
 	return p, true
 }
 
-func (p Pair[T]) local() T {
+func (p pair[T]) local() T {
 	copy := p
 	return copy.first
 }
 
 func run() {
-	p := Pair[int]{first: 1, second: 2}
+	p := pair[int]{first: 1, second: 2}
 	p.swap()
 	p.head()
 	p.peek()

@@ -15,12 +15,12 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Flag bool
+type flag bool
 
-type Ticket int
+type ticket int
 
-func test() (lisette.Option[Flag], lisette.Option[Ticket]) {
-	armed := lisette.MakeOptionSome(Flag(true))
-	ticket := lisette.MakeOptionSome(Ticket(1))
+func test() (lisette.Option[flag], lisette.Option[ticket]) {
+	armed := lisette.MakeOptionSome(flag(true))
+	ticket := lisette.MakeOptionSome(ticket(1))
 	return armed, ticket
 }

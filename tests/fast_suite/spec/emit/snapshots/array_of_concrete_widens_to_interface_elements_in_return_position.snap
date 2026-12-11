@@ -23,14 +23,14 @@ description: |
 ---
 package main
 
-type Boom struct{}
+type boom struct{}
 
-func (b Boom) Error() string {
+func (b boom) Error() string {
 	return "boom"
 }
 
 func widen() [2]error {
-	concrete := [2]Boom{{}, {}}
+	concrete := [2]boom{{}, {}}
 	var boxed [2]error
 	for i := range concrete {
 		boxed[i] = concrete[i]

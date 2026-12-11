@@ -16,9 +16,9 @@ package main
 
 import "slices"
 
-type Addr = [4]byte
+type addr = [4]byte
 
-func aliasReceiver(a Addr) bool {
+func aliasReceiver(a addr) bool {
 	return slices.Contains(a[:], 2)
 }
 

@@ -13,14 +13,14 @@ package main
 
 import "slices"
 
-type Box[T comparable] struct {
+type box[T comparable] struct {
 	items []T
 }
 
-func (b Box[T]) equals(other Box[T]) bool {
+func (b box[T]) equals(other box[T]) bool {
 	return slices.Equal(b.items, other.items)
 }
 
-func test(a, b []Box[int]) bool {
-	return slices.EqualFunc(a, b, func(a2, b2 Box[int]) bool { return a2.equals(b2) })
+func test(a, b []box[int]) bool {
+	return slices.EqualFunc(a, b, func(a2, b2 box[int]) bool { return a2.equals(b2) })
 }

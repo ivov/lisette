@@ -1,13 +1,12 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::target::ir::prelude as fallible;
 use crate::target::ir::values::GoExpression;
-use crate::target::names::go_name::{self, GoExport, MemberSpelling};
+use crate::target::names::go_name::{GoExport, MemberSpelling};
 use crate::target::names::source_name::SourceName;
 use crate::target::types::enum_layout::VariantLayout;
-use std::borrow::Cow;
 use syntax::ast::{Expression, Literal, Pattern, RestPattern, StructFieldDefinition, StructFields};
 use syntax::go_names;
-use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
+use syntax::package_id::{is_go_import, is_prelude_symbol};
 use syntax::program::{Definition, DefinitionBody, constructor_fields};
 use syntax::program::{FieldSelection, GoHint};
 use syntax::resolution::DotAccessResolution;
@@ -370,14 +369,6 @@ impl<'a> EmitFacts<'a> {
     }
 }
 
-pub(crate) fn type_member_go_name<'n>(package: &str, name: &'n str) -> Cow<'n, str> {
-    if package == PRELUDE_PACKAGE_ID || is_go_import(package) {
-        go_name::escape_keyword(name)
-    } else {
-        Cow::Owned(go_name::declared_type_go_name(&Symbol::from_parts(package, name)).into_owned())
-    }
-}
-
 pub(crate) fn go_name_for_binding(pattern: &Pattern) -> Option<SourceName> {
     let name = match pattern {
         Pattern::Identifier { identifier, .. } => identifier,
@@ -444,6 +435,21 @@ pub(crate) fn reads_value_member(
         && resolution.declaring_type().is_none()
         && base.deref_inner().is_none()
         && !base_ty.is_ref()
+}
+
+pub(crate) fn embedded_type_ids(field: &StructFieldDefinition) -> Vec<String> {
+    let inner = field.ty.strip_refs();
+    [field.ty.spelling(), inner.spelling()]
+        .into_iter()
+        .flatten()
+        .map(|spelling| spelling.alias.to_string())
+        .chain(
+            inner
+                .without_spelling()
+                .get_qualified_id()
+                .map(str::to_string),
+        )
+        .collect()
 }
 
 pub(crate) fn first_type_argument(ty: &Type) -> Option<Type> {

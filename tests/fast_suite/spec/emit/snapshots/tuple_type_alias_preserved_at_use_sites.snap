@@ -12,12 +12,12 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Pair = lisette.Tuple2[int, int]
+type pair = lisette.Tuple2[int, int]
 
-type Holder struct {
-	p Pair
+type holder struct {
+	p pair
 }
 
-func useIt(h Holder, x Pair) int {
+func useIt(h holder, x pair) int {
 	return h.p.First + x.Second
 }

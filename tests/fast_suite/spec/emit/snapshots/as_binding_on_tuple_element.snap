@@ -14,11 +14,11 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test(pair lisette.Tuple2[Point, int]) int {
+func test(pair lisette.Tuple2[point, int]) int {
 	return pair.First.x + pair.Second
 }

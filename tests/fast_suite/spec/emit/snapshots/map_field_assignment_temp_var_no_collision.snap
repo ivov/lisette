@@ -19,12 +19,12 @@ package main
 
 import "fmt"
 
-type Box struct {
+type box struct {
 	x int
 }
 
 func main() {
-	m := map[string]Box{"a": {x: 1}}
+	m := map[string]box{"a": {x: 1}}
 	entry := m["a"]
 	entry.x = 2
 	m["a"] = entry

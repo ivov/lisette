@@ -17,37 +17,37 @@ description: |
 ---
 package main
 
-func MakeAX(arg0 B) A {
-	return A{Tag: AX, X: &arg0}
+func makeAX(arg0 b) a {
+	return a{Tag: aX, X: &arg0}
 }
 
-func MakeBY(arg0 A) B {
-	return B{Tag: BY, Y: &arg0}
+func makeBY(arg0 a) b {
+	return b{Tag: bY, Y: &arg0}
 }
 
-type ATag uint8
+type aTag uint8
 
 const (
-	AEnd ATag = iota
-	AX
+	aEnd aTag = iota
+	aX
 )
 
-type A struct {
-	Tag ATag
-	X   *B
+type a struct {
+	Tag aTag
+	X   *b
 }
 
-type BTag uint8
+type bTag uint8
 
 const (
-	BY BTag = iota
+	bY bTag = iota
 )
 
-type B struct {
-	Tag BTag
-	Y   *A
+type b struct {
+	Tag bTag
+	Y   *a
 }
 
-func test() A {
-	return MakeAX(MakeBY(A{Tag: AEnd}))
+func test() a {
+	return makeAX(makeBY(a{Tag: aEnd}))
 }

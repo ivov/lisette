@@ -16,39 +16,39 @@ description: |
 ---
 package main
 
-func MakeTreeNode(arg0 Pair) Tree {
-	return Tree{Tag: TreeNode, Node: &arg0}
+func makeTreeNode(arg0 pair) tree {
+	return tree{Tag: treeNode, Node: &arg0}
 }
 
-type TreeTag uint8
+type treeTag uint8
 
 const (
-	TreeLeaf TreeTag = iota
-	TreeNode
+	treeLeaf treeTag = iota
+	treeNode
 )
 
-type Tree struct {
-	Tag  TreeTag
-	Node *Pair
+type tree struct {
+	Tag  treeTag
+	Node *pair
 }
 
-func (t Tree) equals(other Tree) bool {
+func (t tree) equals(other tree) bool {
 	if t.Tag != other.Tag {
 		return false
 	}
 	switch t.Tag {
-	case TreeNode:
+	case treeNode:
 		return (*t.Node).equals(*other.Node)
 	default:
 		return true
 	}
 }
 
-type Pair struct {
-	l Tree
-	r Tree
+type pair struct {
+	l tree
+	r tree
 }
 
-func (p Pair) equals(other Pair) bool {
+func (p pair) equals(other pair) bool {
 	return p.l.equals(other.l) && p.r.equals(other.r)
 }

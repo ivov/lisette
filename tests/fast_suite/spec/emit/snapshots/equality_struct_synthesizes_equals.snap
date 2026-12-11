@@ -9,11 +9,11 @@ package main
 
 import "slices"
 
-type Order struct {
+type order struct {
 	id   int
 	tags []string
 }
 
-func (o Order) equals(other Order) bool {
+func (o order) equals(other order) bool {
 	return o.id == other.id && slices.Equal(o.tags, other.tags)
 }

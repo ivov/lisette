@@ -26,12 +26,12 @@ func (b *Base) Bump() {
 	b.Id++
 }
 
-type Outer struct {
+type outer struct {
 	Base
 }
 
 func main() {
-	g := (*Outer).Bump
-	o := Outer{Base: Base{Id: 1}}
+	g := (*outer).Bump
+	o := outer{Base: Base{Id: 1}}
 	g(&o)
 }

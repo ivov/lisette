@@ -16,19 +16,19 @@ description: |
 ---
 package main
 
-type E uint8
+type e uint8
 
 const (
-	EA E = iota
-	EB
+	eA e = iota
+	eB
 )
 
-func g(_ E) bool {
+func g(_ e) bool {
 	return true
 }
 
-func f(e E) string {
-	if e == EA {
+func f(e e) string {
+	if e == eA {
 		return "a"
 	}
 	if g(e) {

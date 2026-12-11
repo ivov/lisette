@@ -17,13 +17,13 @@ package main
 
 import "slices"
 
-type Box struct {
+type box struct {
 	items []int
 }
 
 func main() {
-	m := make(map[string]Box)
-	m["a"] = Box{items: []int{1}}
+	m := make(map[string]box)
+	m["a"] = box{items: []int{1}}
 	recv := m["a"].items
 	xs := append(slices.Clip(recv), 2)
 	_ = xs

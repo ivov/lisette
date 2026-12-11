@@ -19,23 +19,23 @@ package main
 
 import "fmt"
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EA ETag = iota
-	EB
-	EC
+	eA eTag = iota
+	eB
+	eC
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	A   struct{}
 	B   struct{}
 }
 
-func show(e E) {
-	if e.Tag == EA {
-	} else if e.Tag == EB {
+func show(e e) {
+	if e.Tag == eA {
+	} else if e.Tag == eB {
 	} else {
 		return
 	}
@@ -43,5 +43,5 @@ func show(e E) {
 }
 
 func main() {
-	show(E{Tag: EA, A: struct{}{}})
+	show(e{Tag: eA, A: struct{}{}})
 }

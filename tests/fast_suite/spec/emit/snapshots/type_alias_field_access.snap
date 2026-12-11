@@ -12,13 +12,13 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	X int
 	Y int
 }
 
-type Location = Point
+type location = point
 
-func getX(loc Location) int {
+func getX(loc location) int {
 	return loc.X
 }

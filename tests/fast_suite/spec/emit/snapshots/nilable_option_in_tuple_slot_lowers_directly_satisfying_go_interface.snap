@@ -21,16 +21,16 @@ package main
 
 import "example.com/tea"
 
-type Model struct{}
+type model struct{}
 
-func (m Model) Update(_ tea.Msg) (tea.Model, tea.Cmd) {
+func (m model) Update(_ tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Quit
 }
 
-func (m Model) View() string {
+func (m model) View() string {
 	return ""
 }
 
 func main() {
-	tea.NewProgram(Model{})
+	tea.NewProgram(model{})
 }

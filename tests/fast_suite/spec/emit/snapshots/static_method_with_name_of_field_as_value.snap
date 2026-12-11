@@ -16,7 +16,7 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	size int
 }
 
@@ -26,6 +26,6 @@ func boxSize() int {
 
 func main() {
 	f := boxSize
-	b := Box{size: 1}
+	b := box{size: 1}
 	_ = boxSize() + f() + b.size
 }

@@ -12,18 +12,18 @@ description: |
 ---
 package main
 
-type MessageTag uint8
+type messageTag uint8
 
 const (
-	MessageMove MessageTag = iota
+	messageMove messageTag = iota
 )
 
-type Message struct {
-	Tag MessageTag
+type message struct {
+	Tag messageTag
 	X   int
 	Y   int
 }
 
-func makeMove() Message {
-	return Message{Tag: MessageMove, X: 10, Y: 20}
+func makeMove() message {
+	return message{Tag: messageMove, X: 10, Y: 20}
 }

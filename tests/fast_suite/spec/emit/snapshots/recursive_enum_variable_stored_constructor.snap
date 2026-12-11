@@ -15,24 +15,24 @@ description: |
 ---
 package main
 
-func MakeListCons(arg0 int, arg1 List) List {
-	return List{Tag: ListCons, Cons0: arg0, Cons1: &arg1}
+func makeListCons(arg0 int, arg1 list) list {
+	return list{Tag: listCons, Cons0: arg0, Cons1: &arg1}
 }
 
-type ListTag uint8
+type listTag uint8
 
 const (
-	ListNil ListTag = iota
-	ListCons
+	listNil listTag = iota
+	listCons
 )
 
-type List struct {
-	Tag   ListTag
+type list struct {
+	Tag   listTag
 	Cons0 int
-	Cons1 *List
+	Cons1 *list
 }
 
 func main() {
-	xs := MakeListCons(1, List{Tag: ListNil})
+	xs := makeListCons(1, list{Tag: listNil})
 	_ = xs
 }

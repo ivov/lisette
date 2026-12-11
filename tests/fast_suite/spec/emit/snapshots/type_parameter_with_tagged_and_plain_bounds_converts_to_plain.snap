@@ -32,7 +32,7 @@ package main
 
 import "fmt"
 
-type Tagged[T any] interface {
+type tagged[T any] interface {
 	get_() T
 }
 
@@ -40,24 +40,24 @@ type Plain interface {
 	get() int
 }
 
-type Combined interface {
-	Tagged[int]
+type combined interface {
+	tagged[int]
 	Plain
 }
 
-func convert[T Combined](t T) Plain {
+func convert[T combined](t T) Plain {
 	return t
 }
 
 func two[T interface {
 	Plain
-	Tagged[int]
+	tagged[int]
 }](t T) Plain {
 	return t
 }
 
 func twoReversed[T interface {
-	Tagged[int]
+	tagged[int]
 	Plain
 }](t T) Plain {
 	return t
@@ -68,22 +68,22 @@ func plain[P Plain](p P) int {
 }
 
 func forward[T interface {
-	Tagged[int]
+	tagged[int]
 	Plain
 }](t T) int {
 	return plain(t)
 }
 
-type S struct{}
+type s struct{}
 
-func (s S) get() int {
+func (s s) get() int {
 	return 7
 }
 
-func (s S) get_() int {
+func (s s) get_() int {
 	return s.get()
 }
 
 func main() {
-	fmt.Println(convert(S{}).get(), two(S{}).get(), twoReversed(S{}).get(), forward(S{}))
+	fmt.Println(convert(s{}).get(), two(s{}).get(), twoReversed(s{}).get(), forward(s{}))
 }

@@ -11,13 +11,13 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test() Point {
-	p := Point{x: 1, y: 2}
+func test() point {
+	p := point{x: 1, y: 2}
 	p.x = 10
 	return p
 }

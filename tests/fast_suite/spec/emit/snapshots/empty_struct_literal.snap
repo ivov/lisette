@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Empty struct{}
+type empty struct{}
 
-func test() Empty {
-	return Empty{}
+func test() empty {
+	return empty{}
 }

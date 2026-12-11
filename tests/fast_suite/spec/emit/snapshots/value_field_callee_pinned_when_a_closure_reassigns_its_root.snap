@@ -15,7 +15,7 @@ description: |
 ---
 package main
 
-type Handler struct {
+type handler struct {
 	f func(int) int
 }
 
@@ -28,9 +28,9 @@ func f1(x int) int {
 }
 
 func run() int {
-	h := Handler{f: f0}
+	h := handler{f: f0}
 	swap := func() int {
-		h = Handler{f: f1}
+		h = handler{f: f1}
 		return 7
 	}
 	callee := h.f

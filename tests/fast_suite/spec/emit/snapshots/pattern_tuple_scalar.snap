@@ -10,12 +10,12 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type H[T any] struct {
+type h[T any] struct {
 	F0 func() T
 }
 
-func make_[T any](x T) H[T] {
-	return H[T]{F0: func() T {
+func make_[T any](x T) h[T] {
+	return h[T]{F0: func() T {
 		return x
 	}}
 }

@@ -17,16 +17,16 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	x int
 }
 
-func (b Box) add(y int) int {
+func (b box) add(y int) int {
 	return b.x + y
 }
 
-func makeBox() Box {
-	return Box{x: 1}
+func makeBox() box {
+	return box{x: 1}
 }
 
 func main() {

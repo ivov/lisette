@@ -60,13 +60,13 @@ func fromParam(f doc.Filter) bool {
 	return take(ast.Filter(f))
 }
 
-type LocalFilter = ast.Filter
+type localFilter = ast.Filter
 
-func takeLocal(f LocalFilter) bool {
+func takeLocal(f localFilter) bool {
 	return f("ok")
 }
 
-type Holder struct {
+type holder struct {
 	f ast.Filter
 }
 
@@ -76,14 +76,14 @@ func main() {
 	}
 	var fromCall doc.Filter = make_()
 	var same doc.Filter = fromCall
-	holder := Holder{f: ast.Filter(local)}
+	holder := holder{f: ast.Filter(local)}
 	var assigned ast.Filter = func(s string) bool {
 		return s == "no"
 	}
 	assigned = ast.Filter(local)
 	_ = holder.f("ok") && assigned("ok")
 	take(ast.Filter(local))
-	takeLocal(LocalFilter(local))
+	takeLocal(localFilter(local))
 	take(ast.Filter(fromCall))
 	take(ast.Filter(make_()))
 	fromParam(rename(func(s string) bool {

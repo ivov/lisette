@@ -26,25 +26,25 @@ package main
 
 import "fmt"
 
-type Status uint8
+type status uint8
 
 const (
-	StatusPending Status = iota
-	StatusDone
+	statusPending status = iota
+	statusDone
 )
 
-type Task struct {
-	status Status
+type task struct {
+	status status
 }
 
-func (t *Task) icon() string {
-	if t.status == StatusPending {
+func (t *task) icon() string {
+	if t.status == statusPending {
 		return "[ ]"
 	}
 	return "[x]"
 }
 
 func main() {
-	t := Task{status: StatusPending}
+	t := task{status: statusPending}
 	fmt.Println(t.icon())
 }

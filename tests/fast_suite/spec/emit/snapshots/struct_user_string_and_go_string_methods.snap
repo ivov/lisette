@@ -21,16 +21,16 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func (p Point) String() string {
+func (p point) String() string {
 	return "custom display"
 }
 
-func (p Point) GoString() string {
+func (p point) GoString() string {
 	return "custom debug"
 }
 

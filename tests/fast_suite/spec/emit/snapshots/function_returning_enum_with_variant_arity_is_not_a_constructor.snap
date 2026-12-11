@@ -17,27 +17,27 @@ description: |
 ---
 package main
 
-func MakeIntListCons(arg0 int, arg1 IntList) IntList {
-	return IntList{Tag: IntListCons, Cons0: arg0, Cons1: &arg1}
+func makeIntListCons(arg0 int, arg1 intList) intList {
+	return intList{Tag: intListCons, Cons0: arg0, Cons1: &arg1}
 }
 
-type IntListTag uint8
+type intListTag uint8
 
 const (
-	IntListEmpty IntListTag = iota
-	IntListCons
+	intListEmpty intListTag = iota
+	intListCons
 )
 
-type IntList struct {
-	Tag   IntListTag
+type intList struct {
+	Tag   intListTag
 	Cons0 int
-	Cons1 *IntList
+	Cons1 *intList
 }
 
-func prepend(value int, list IntList) IntList {
-	return MakeIntListCons(value, list)
+func prepend(value int, list intList) intList {
+	return makeIntListCons(value, list)
 }
 
-func small() IntList {
-	return prepend(1, prepend(2, IntList{Tag: IntListEmpty}))
+func small() intList {
+	return prepend(1, prepend(2, intList{Tag: intListEmpty}))
 }

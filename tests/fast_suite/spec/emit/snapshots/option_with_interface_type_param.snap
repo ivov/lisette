@@ -18,15 +18,15 @@ description: |
 ---
 package main
 
-type Printable interface {
+type printable interface {
 	toString() string
 }
 
-type Text struct {
+type text struct {
 	content string
 }
 
-func (t Text) toString() string {
+func (t text) toString() string {
 	return t.content
 }
 

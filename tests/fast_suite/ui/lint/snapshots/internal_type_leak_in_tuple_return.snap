@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
     ·                           ╰── exposed by `get_pair`
  11 │   (PrivateA { _a: 1 }, PrivateB { _b: 2 })
     ╰────
-  help: Add `pub` to the private type or remove it from the public API. `PrivateA` is private but exposed by `get_pair`, which is public · code: [lint.internal_type_leak]
+  help: `PrivateA` is private but exposed by `get_pair`, which is public. Add `pub` to `PrivateA` to make it part of the API, or expose a public interface that `PrivateA` implements to keep it opaque · code: [lint.internal_type_leak]

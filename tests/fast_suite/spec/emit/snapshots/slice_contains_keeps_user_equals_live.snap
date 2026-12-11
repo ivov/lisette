@@ -21,19 +21,19 @@ package main
 
 import "slices"
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func (p Point) equals(other Point) bool {
+func (p point) equals(other point) bool {
 	return p.x == other.x
 }
 
 func main() {
-	xs := []Point{{x: 1, y: 0}}
-	want := Point{x: 1, y: 9}
-	if !slices.ContainsFunc(xs, func(e Point) bool { return e.equals(want) }) {
+	xs := []point{{x: 1, y: 0}}
+	want := point{x: 1, y: 9}
+	if !slices.ContainsFunc(xs, func(e point) bool { return e.equals(want) }) {
 		panic("contains must use the user equals, not Go ==")
 	}
 }

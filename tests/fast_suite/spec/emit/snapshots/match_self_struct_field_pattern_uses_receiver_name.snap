@@ -17,12 +17,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func (p Point) describe() string {
+func (p point) describe() string {
 	if p.x == 0 && p.y == 0 {
 		return "origin"
 	} else if p.x == 0 {

@@ -18,7 +18,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Container struct {
+type container struct {
 	res lisette.Result[int, string]
 }
 
@@ -30,5 +30,5 @@ func getRes(b bool) lisette.Result[int, string] {
 }
 
 func test() {
-	_ = Container{res: getRes(true)}
+	_ = container{res: getRes(true)}
 }

@@ -27,24 +27,24 @@ description: |
 ---
 package main
 
-type P struct {
+type p struct {
 	a int
 	b int
 }
 
-func bump(copy int, o P) P {
+func bump(copy int, o p) p {
 	step := copy
 	copy2 := o
 	copy2.a = step
 	return copy2
 }
 
-func ownField(p P) P {
+func ownField(p p) p {
 	p.a = p.a + 1
 	return p
 }
 
-func swap(p P) P {
+func swap(p p) p {
 	copy2 := p
 	copy2.a = p.b
 	copy2.b = p.a
@@ -52,7 +52,7 @@ func swap(p P) P {
 }
 
 func test() {
-	o := P{a: 1, b: 2}
+	o := p{a: 1, b: 2}
 	bumped := bump(2, o)
 	if bumped.a != 2 || o.a != 1 {
 		panic("the copy should change, not the original")

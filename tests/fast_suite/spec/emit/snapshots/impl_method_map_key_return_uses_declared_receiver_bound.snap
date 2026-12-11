@@ -19,15 +19,15 @@ description: |
 ---
 package main
 
-type Box[T comparable] struct {
+type box[T comparable] struct {
 	value T
 }
 
-func (b Box[T]) makeMap() map[T]int {
+func (b box[T]) makeMap() map[T]int {
 	return make(map[T]int)
 }
 
 func main() {
-	b := Box[string]{value: "a"}
+	b := box[string]{value: "a"}
 	b.makeMap()
 }

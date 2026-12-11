@@ -14,11 +14,11 @@ package main
 
 import "slices"
 
-type Wrap []int
+type wrap []int
 
 func main() {
-	m := make(map[string]Wrap)
-	m["a"] = Wrap([]int{})
+	m := make(map[string]wrap)
+	m["a"] = wrap([]int{})
 	recv := []int(m["a"])
-	m["a"] = Wrap(append(slices.Clip(recv), 1))
+	m["a"] = wrap(append(slices.Clip(recv), 1))
 }

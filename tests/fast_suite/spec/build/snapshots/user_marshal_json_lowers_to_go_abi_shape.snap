@@ -9,16 +9,16 @@ import (
 	"fmt"
 )
 
-type Widget struct {
+type widget struct {
 	id int
 }
 
-func (w Widget) MarshalJSON() ([]uint8, error) {
+func (w widget) MarshalJSON() ([]uint8, error) {
 	return []uint8("\"custom\""), nil
 }
 
 func main() {
-	w := Widget{id: 7}
+	w := widget{id: 7}
 	if b, e := json.Marshal(w); e == nil {
 		fmt.Println(string(b))
 	} else {

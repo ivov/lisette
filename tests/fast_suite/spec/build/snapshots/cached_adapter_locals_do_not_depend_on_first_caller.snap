@@ -10,21 +10,21 @@ type Cache interface {
 	Get(string) (*int, bool)
 }
 
-type MyCache struct{}
+type myCache struct{}
 
-func (m MyCache) Get(_ string) *int {
+func (m myCache) Get(_ string) *int {
 	return nil
 }
 
 func useCache(_ Cache) {}
 
 func first(raw, option int) int {
-	useCache(_lisAdapter_MyCache_Cache_0{inner: MyCache{}})
+	useCache(_lisAdapter_MyCache_Cache_0{inner: myCache{}})
 	return raw + option
 }
 
 func second() {
-	useCache(_lisAdapter_MyCache_Cache_0{inner: MyCache{}})
+	useCache(_lisAdapter_MyCache_Cache_0{inner: myCache{}})
 }
 
 func main() {
@@ -33,7 +33,7 @@ func main() {
 }
 
 type _lisAdapter_MyCache_Cache_0 struct {
-	inner MyCache
+	inner myCache
 }
 
 func (a _lisAdapter_MyCache_Cache_0) LisetteAdapterInner() lisette.AdapterInner {

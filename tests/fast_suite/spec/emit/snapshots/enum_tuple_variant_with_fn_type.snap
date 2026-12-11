@@ -17,31 +17,31 @@ description: |
 ---
 package main
 
-func MakeTransformIdentity[T any]() Transform[T] {
-	return Transform[T]{Tag: TransformIdentity}
+func makeTransformIdentity[T any]() transform[T] {
+	return transform[T]{Tag: transformIdentity}
 }
 
-func MakeTransformApply[T any](arg0 func(T) T) Transform[T] {
-	return Transform[T]{Tag: TransformApply, Apply: arg0}
+func makeTransformApply[T any](arg0 func(T) T) transform[T] {
+	return transform[T]{Tag: transformApply, Apply: arg0}
 }
 
-type TransformTag uint8
+type transformTag uint8
 
 const (
-	TransformIdentity TransformTag = iota
-	TransformApply
+	transformIdentity transformTag = iota
+	transformApply
 )
 
-type Transform[T any] struct {
-	Tag   TransformTag
+type transform[T any] struct {
+	Tag   transformTag
 	Apply func(T) T
 }
 
 func test() int {
-	t := MakeTransformApply(func(x int) int {
+	t := makeTransformApply(func(x int) int {
 		return x + 1
 	})
-	if t.Tag == TransformIdentity {
+	if t.Tag == transformIdentity {
 		return 0
 	}
 	return t.Apply(41)

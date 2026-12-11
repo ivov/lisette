@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type K = int
+type k = int
 
-func test() (map[int]string, map[K]string) {
+func test() (map[int]string, map[k]string) {
 	a := map[int]string{1: "a", 2: "b"}
-	b := map[K]string{1: "a", 2: "b"}
+	b := map[k]string{1: "a", 2: "b"}
 	return a, b
 }

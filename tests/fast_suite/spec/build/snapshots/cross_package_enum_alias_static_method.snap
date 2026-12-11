@@ -6,7 +6,7 @@ package main
 
 import p "github.com/user/myproject/palette"
 
-type C = p.Color
+type c = p.Color
 
 func main() {
 	p.ColorFallback()

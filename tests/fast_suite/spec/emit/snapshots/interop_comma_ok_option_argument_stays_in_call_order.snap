@@ -32,7 +32,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Seen struct {
+type seen struct {
 	before string
 	value  string
 	after  string
@@ -47,8 +47,8 @@ func set(key, value string) string {
 	return value
 }
 
-func read(key string) Seen {
-	return Seen{
+func read(key string) seen {
+	return seen{
 		before: set(key, "v1"),
 		value:  show(lisette.OptionFromCommaOk[string](os.LookupEnv(key))),
 		after:  set(key, "v2"),

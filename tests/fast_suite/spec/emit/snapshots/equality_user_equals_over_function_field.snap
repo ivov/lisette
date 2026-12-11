@@ -13,10 +13,10 @@ description: |
 ---
 package main
 
-type Handler struct {
+type handler struct {
 	run func(int) int
 }
 
-func (h Handler) equals(_ Handler) bool {
+func (h handler) equals(_ handler) bool {
 	return true
 }

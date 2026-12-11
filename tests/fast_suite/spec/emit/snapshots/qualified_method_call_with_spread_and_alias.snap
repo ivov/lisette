@@ -25,18 +25,18 @@ package main
 
 import "fmt"
 
-type MyString = string
+type myString = string
 
-type Logger struct {
+type logger struct {
 	lines []string
 }
 
-func (l *Logger) push(parts ...string) {
+func (l *logger) push(parts ...string) {
 	l.lines = append(l.lines, parts...)
 }
 
 func main() {
-	l := Logger{lines: []string{}}
+	l := logger{lines: []string{}}
 	parts := []string{"a", "b"}
 	l.push(parts...)
 	fmt.Println(l.lines, len("hi"))

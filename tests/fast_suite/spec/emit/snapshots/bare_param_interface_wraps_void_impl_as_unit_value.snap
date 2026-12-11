@@ -22,23 +22,23 @@ description: |
 ---
 package main
 
-type Box[T any] interface {
+type box[T any] interface {
 	get_() T
 }
 
-type Bar struct{}
+type bar struct{}
 
-func (b Bar) get() {}
+func (b bar) get() {}
 
-func (b Bar) get_() struct{} {
+func (b bar) get_() struct{} {
 	b.get()
 	return struct{}{}
 }
 
-func consume(box Box[struct{}]) {
+func consume(box box[struct{}]) {
 	box.get_()
 }
 
 func main() {
-	consume(Bar{})
+	consume(bar{})
 }

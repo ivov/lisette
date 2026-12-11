@@ -14,7 +14,7 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	total int
 }
 
@@ -23,7 +23,7 @@ func price() int {
 }
 
 func run() int {
-	c := Counter{total: 1}
+	c := counter{total: 1}
 	c.total += price()
 	return c.total
 }

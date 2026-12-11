@@ -16,29 +16,29 @@ description: |
 ---
 package main
 
-func MakeListCons[T any](arg0 T, arg1 *List[T]) List[T] {
-	return List[T]{Tag: ListCons, Cons0: arg0, Cons1: arg1}
+func makeListCons[T any](arg0 T, arg1 *list[T]) list[T] {
+	return list[T]{Tag: listCons, Cons0: arg0, Cons1: arg1}
 }
 
-func MakeListNil[T any]() List[T] {
-	return List[T]{Tag: ListNil}
+func makeListNil[T any]() list[T] {
+	return list[T]{Tag: listNil}
 }
 
-type ListTag uint8
+type listTag uint8
 
 const (
-	ListCons ListTag = iota
-	ListNil
+	listCons listTag = iota
+	listNil
 )
 
-type List[T any] struct {
-	Tag   ListTag
+type list[T any] struct {
+	Tag   listTag
 	Cons0 T
-	Cons1 *List[T]
+	Cons1 *list[T]
 }
 
-func listLen[T any](list List[T]) int {
-	if list.Tag == ListNil {
+func listLen[T any](list list[T]) int {
+	if list.Tag == listNil {
 		return 0
 	}
 	return 1 + listLen(*list.Cons1)

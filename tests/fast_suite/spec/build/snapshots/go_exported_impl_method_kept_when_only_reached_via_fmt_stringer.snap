@@ -7,14 +7,14 @@ package main
 import "fmt"
 
 func main() {
-	a := A{a: "text"}
+	a := a{a: "text"}
 	fmt.Println(a)
 }
 
-type A struct {
+type a struct {
 	a string
 }
 
-func (a A) String() string {
+func (a a) String() string {
 	return a.a + "asdf"
 }

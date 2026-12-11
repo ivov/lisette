@@ -16,14 +16,14 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	v T
 }
 
-func boxString(_ Box[int]) string {
+func boxString(_ box[int]) string {
 	return "int_box"
 }
 
 func main() {
-	_ = Box[int]{v: 42}
+	_ = box[int]{v: 42}
 }

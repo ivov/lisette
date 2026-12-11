@@ -25,14 +25,14 @@ description: |
 ---
 package main
 
-type AError struct{}
+type aError struct{}
 
-func (a AError) Error() string {
+func (a aError) Error() string {
 	return "a failed"
 }
 
 func bail() (int, error) {
-	return 0, AError{}
+	return 0, aError{}
 }
 
 func test() {

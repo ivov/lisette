@@ -6,7 +6,7 @@ package main
 
 import "github.com/user/myproject/palette"
 
-type LocalColor = palette.Color
+type localColor = palette.Color
 
 func main() {
 	_ = palette.Color{Tag: palette.ColorRGB}

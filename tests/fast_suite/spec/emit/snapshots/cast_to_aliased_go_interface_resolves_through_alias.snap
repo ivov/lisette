@@ -28,9 +28,9 @@ package main
 
 import "example.com/svc"
 
-type Loader struct{}
+type loader struct{}
 
-func (l Loader) Load(_ string) (int, error) {
+func (l loader) Load(_ string) (int, error) {
 	return 1, nil
 }
 
@@ -43,6 +43,6 @@ func run(s svc.Alias) int {
 }
 
 func main() {
-	l := Loader{}
+	l := loader{}
 	run(l)
 }

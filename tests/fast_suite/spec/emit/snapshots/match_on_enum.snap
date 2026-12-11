@@ -14,19 +14,19 @@ description: |
 ---
 package main
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
-	ColorBlue
+	colorRed color = iota
+	colorGreen
+	colorBlue
 )
 
-func test(color Color) int {
+func test(color color) int {
 	switch color {
-	case ColorRed:
+	case colorRed:
 		return 1
-	case ColorGreen:
+	case colorGreen:
 		return 2
 	default:
 		return 3

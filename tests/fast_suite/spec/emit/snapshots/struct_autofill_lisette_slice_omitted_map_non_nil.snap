@@ -10,11 +10,11 @@ description: |
 ---
 package main
 
-type Conf struct {
+type conf struct {
 	items  []int
 	lookup map[string]int
 }
 
-func test() Conf {
-	return Conf{lookup: map[string]int{}}
+func test() conf {
+	return conf{lookup: map[string]int{}}
 }

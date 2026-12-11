@@ -551,6 +551,19 @@ fn rename_body_locals(
     }
 }
 
+#[derive(Default)]
+struct TypeNames(FxHashSet<String>);
+
+impl VisitorMut for TypeNames {
+    fn expression(&mut self, _node: &mut GoExpressionNode) {}
+
+    fn type_reference(&mut self, go_type: &GoType) {
+        go_type.visit_names(&mut |name| {
+            self.0.insert(name.to_string());
+        });
+    }
+}
+
 impl PlannerQueries<'_, '_> {
     fn settle_generated_names(
         &self,
@@ -566,6 +579,15 @@ impl PlannerQueries<'_, '_> {
         self.scope
             .restore_builtin_names(&names.present, &names.pinned, &mut by_id, self.names);
         rename_body_locals(statements, parameters, &by_id);
+        self.respell_hiding_locals(statements, parameters, &FxHashSet::default());
+    }
+
+    pub(in crate::lowering) fn respell_hiding_locals(
+        &self,
+        statements: &mut Vec<Statement>,
+        parameters: &mut [GoIdentifier],
+        signature_names: &FxHashSet<String>,
+    ) {
         loop {
             let mut names = BodyNames::default();
             for parameter in parameters.iter_mut() {
@@ -583,7 +605,16 @@ impl PlannerQueries<'_, '_> {
             }
             respelled.sort_by_key(|id| id.0);
             respelled.dedup();
-            let taken = names.pinned.union(&names.qualifiers).cloned().collect();
+            let mut type_names = TypeNames::default();
+            visit_statements_mut(statements, &mut type_names);
+            let taken = names
+                .pinned
+                .iter()
+                .chain(&names.qualifiers)
+                .chain(&type_names.0)
+                .chain(signature_names)
+                .cloned()
+                .collect();
             let by_id = self
                 .scope
                 .respell_locals(&respelled, &names.present, taken, self.names);

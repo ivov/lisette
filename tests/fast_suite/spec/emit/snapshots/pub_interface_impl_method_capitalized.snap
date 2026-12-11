@@ -26,11 +26,11 @@ type Printable interface {
 	Display() string
 }
 
-type Box struct {
+type box struct {
 	value string
 }
 
-func (b Box) Display() string {
+func (b box) Display() string {
 	return b.value
 }
 

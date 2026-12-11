@@ -37,14 +37,14 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type F[T any] = func(int) T
+type f[T any] = func(int) T
 
-type Nested[T any] = lisette.Tuple2[lisette.Option[F[T]], lisette.Result[F[T], string]]
+type nested[T any] = lisette.Tuple2[lisette.Option[f[T]], lisette.Result[f[T], string]]
 
-type Alias[T any] = Nested[T]
+type alias[T any] = nested[T]
 
-type Box[T any] struct {
-	value Alias[T]
+type box[T any] struct {
+	value alias[T]
 }
 
 func check(ok bool) {
@@ -60,31 +60,31 @@ func source(n int) (int, error) {
 	return 0, errors.New("fail")
 }
 
-func make_(n int) (F[lisette.Result[int, error]], lisette.Result[F[lisette.Result[int, error]], string]) {
+func make_(n int) (f[lisette.Result[int, error]], lisette.Result[f[lisette.Result[int, error]], string]) {
 	if n == 0 {
-		return nil, lisette.MakeResultErr[F[lisette.Result[int, error]], string]("none")
+		return nil, lisette.MakeResultErr[f[lisette.Result[int, error]], string]("none")
 	}
 	return func(arg0 int) lisette.Result[int, error] {
 			return lisette.ResultFromPair[int](source(arg0))
-		}, lisette.MakeResultOk[F[lisette.Result[int, error]], string](func(x int) lisette.Result[int, error] {
+		}, lisette.MakeResultOk[f[lisette.Result[int, error]], string](func(x int) lisette.Result[int, error] {
 			return lisette.ResultFromPair[int](source(x))
 		})
 }
 
-func forward(x Alias[lisette.Result[int, error]]) (F[lisette.Result[int, error]], lisette.Result[F[lisette.Result[int, error]], string]) {
+func forward(x alias[lisette.Result[int, error]]) (f[lisette.Result[int, error]], lisette.Result[f[lisette.Result[int, error]], string]) {
 	tup := x
 	opt := tup.First
-	var unwrap F[lisette.Result[int, error]]
+	var unwrap f[lisette.Result[int, error]]
 	if opt.Tag == lisette.OptionSome {
 		unwrap = opt.SomeVal
 	}
 	return unwrap, tup.Second
 }
 
-func boxed(b Box[lisette.Result[int, error]]) (F[lisette.Result[int, error]], lisette.Result[F[lisette.Result[int, error]], string]) {
+func boxed(b box[lisette.Result[int, error]]) (f[lisette.Result[int, error]], lisette.Result[f[lisette.Result[int, error]], string]) {
 	tup := b.value
 	opt := tup.First
-	var unwrap F[lisette.Result[int, error]]
+	var unwrap f[lisette.Result[int, error]]
 	if opt.Tag == lisette.OptionSome {
 		unwrap = opt.SomeVal
 	}
@@ -93,7 +93,7 @@ func boxed(b Box[lisette.Result[int, error]]) (F[lisette.Result[int, error]], li
 
 func main() {
 	ret, ret2 := make_(0)
-	option := lisette.OptionFromNilable[F[lisette.Result[int, error]]](ret, ret == nil)
+	option := lisette.OptionFromNilable[f[lisette.Result[int, error]]](ret, ret == nil)
 	empty := lisette.MakeTuple2(option, ret2)
 	none := empty.First
 	err := empty.Second
@@ -106,14 +106,14 @@ func main() {
 	text := err.ErrVal
 	check(text == "none")
 	ret3, ret4 := make_(1)
-	option2 := lisette.OptionFromNilable[F[lisette.Result[int, error]]](ret3, ret3 == nil)
+	option2 := lisette.OptionFromNilable[f[lisette.Result[int, error]]](ret3, ret3 == nil)
 	pair := lisette.MakeTuple2(option2, ret4)
-	stored := Box[lisette.Result[int, error]]{value: pair}
+	stored := box[lisette.Result[int, error]]{value: pair}
 	ret5, ret6 := boxed(stored)
-	option3 := lisette.OptionFromNilable[F[lisette.Result[int, error]]](ret5, ret5 == nil)
+	option3 := lisette.OptionFromNilable[f[lisette.Result[int, error]]](ret5, ret5 == nil)
 	tup := lisette.MakeTuple2(option3, ret6)
 	ret7, ret8 := forward(tup)
-	option4 := lisette.OptionFromNilable[F[lisette.Result[int, error]]](ret7, ret7 == nil)
+	option4 := lisette.OptionFromNilable[f[lisette.Result[int, error]]](ret7, ret7 == nil)
 	tup4 := lisette.MakeTuple2(option4, ret8)
 	o := tup4.First
 	r := tup4.Second

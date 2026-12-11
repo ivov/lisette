@@ -21,11 +21,11 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Bar struct {
+type bar struct {
 	n int
 }
 
-func (b *Bar) get() int {
+func (b *bar) get() int {
 	return b.n
 }
 
@@ -34,7 +34,7 @@ func id[T any](x T) T {
 }
 
 func test() int {
-	b := Bar{n: 1}
+	b := bar{n: 1}
 	g := func(y int) int {
 		return y
 	}

@@ -13,11 +13,11 @@ description: |
 ---
 package main
 
-type Foo struct {
+type foo struct {
 	x int
 }
 
-func (f *Foo) copyOut() Foo {
+func (f *foo) copyOut() foo {
 	copy := *f
-	return Foo{x: copy.x}
+	return foo{x: copy.x}
 }

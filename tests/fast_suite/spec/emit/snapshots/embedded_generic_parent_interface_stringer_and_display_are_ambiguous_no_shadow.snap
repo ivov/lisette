@@ -36,16 +36,16 @@ func (d D) toString() string {
 	return d.String()
 }
 
-type Base[T any] interface {
+type base[T any] interface {
 	String_() T
 }
 
 type I interface {
-	Base[string]
+	base[string]
 	area() int
 }
 
-type C struct {
+type c struct {
 	D
 	I
 	N int

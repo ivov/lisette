@@ -27,14 +27,14 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Search = func(string, string) lisette.Option[int]
+type search = func(string, string) lisette.Option[int]
 
-func keep(f Search, x int) Search {
+func keep(f search, x int) search {
 	_ = x
 	return f
 }
 
-func withLambda(xs []int) Search {
+func withLambda(xs []int) search {
 	f := func(arg0, arg1 string) lisette.Option[int] {
 		ret := strings.Index(arg0, arg1)
 		return lisette.OptionFromCommaOk[int](ret, ret != -1)

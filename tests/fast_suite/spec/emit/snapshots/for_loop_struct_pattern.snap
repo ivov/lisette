@@ -14,12 +14,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test(points []Point) int {
+func test(points []point) int {
 	sum := 0
 	for _, item := range points {
 		x := item.x

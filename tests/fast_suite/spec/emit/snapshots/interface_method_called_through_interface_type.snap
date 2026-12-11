@@ -26,18 +26,18 @@ import (
 	"fmt"
 )
 
-type Counter interface {
+type counter interface {
 	count() int
 }
 
-type Fixed struct{}
+type fixed struct{}
 
-func (f Fixed) count() int {
+func (f fixed) count() int {
 	return 7
 }
 
 func main() {
-	var c Counter = Fixed{}
+	var c counter = fixed{}
 	e := errors.New("boom")
 	fmt.Println(c.count(), e.Error())
 }

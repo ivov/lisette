@@ -17,13 +17,13 @@ description: |
 ---
 package main
 
-type Factory struct{}
+type factory struct{}
 
-func factoryMake[T any](_ Factory) []T {
+func factoryMake[T any](_ factory) []T {
 	return []T{}
 }
 
 func test() []int {
-	f := Factory{}
+	f := factory{}
 	return factoryMake[int](f)
 }

@@ -26,15 +26,15 @@ package main
 
 import "fmt"
 
-type Counter struct {
+type counter struct {
 	n int
 }
 
-func (c Counter) get() int {
+func (c counter) get() int {
 	return c.n
 }
 
-func (c *Counter) add(k int) {
+func (c *counter) add(k int) {
 	c.n += k
 }
 
@@ -45,7 +45,7 @@ func main() {
 	if !ok {
 		y = 0
 	}
-	c := Counter{n: 1}
+	c := counter{n: 1}
 	c.add(2)
 	r := &c
 	z := r.get()

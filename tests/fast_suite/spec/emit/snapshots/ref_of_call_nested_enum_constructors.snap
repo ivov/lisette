@@ -13,22 +13,22 @@ description: |
 ---
 package main
 
-type ExprTag uint8
+type exprTag uint8
 
 const (
-	ExprNum ExprTag = iota
-	ExprAdd
+	exprNum exprTag = iota
+	exprAdd
 )
 
-type Expr struct {
-	Tag  ExprTag
+type expr struct {
+	Tag  exprTag
 	Num  int
-	Add0 *Expr
-	Add1 *Expr
+	Add0 *expr
+	Add1 *expr
 }
 
-func test() Expr {
-	ref := Expr{Tag: ExprNum, Num: 1}
-	ref2 := Expr{Tag: ExprNum, Num: 2}
-	return Expr{Tag: ExprAdd, Add0: &ref, Add1: &ref2}
+func test() expr {
+	ref := expr{Tag: exprNum, Num: 1}
+	ref2 := expr{Tag: exprNum, Num: 2}
+	return expr{Tag: exprAdd, Add0: &ref, Add1: &ref2}
 }

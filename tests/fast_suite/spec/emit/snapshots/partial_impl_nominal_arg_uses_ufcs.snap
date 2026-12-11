@@ -24,20 +24,20 @@ description: |
 ---
 package main
 
-type User struct {
+type user struct {
 	name string
 }
 
-type Pair[A any, B any] struct {
+type pair[A any, B any] struct {
 	a A
 	b B
 }
 
-func pairLeft[B any](self Pair[User, B]) User {
+func pairLeft[B any](self pair[user, B]) user {
 	return self.a
 }
 
 func test() string {
-	p := Pair[User, int]{a: User{name: "x"}, b: 1}
+	p := pair[user, int]{a: user{name: "x"}, b: 1}
 	return pairLeft(p).name
 }

@@ -7,12 +7,12 @@ description: |
 ---
 package main
 
-type Blank struct{}
+type blank struct{}
 
-func (b Blank) String() string {
+func (b blank) String() string {
 	return "Blank"
 }
 
-func (b Blank) toString() string {
+func (b blank) toString() string {
 	return b.String()
 }

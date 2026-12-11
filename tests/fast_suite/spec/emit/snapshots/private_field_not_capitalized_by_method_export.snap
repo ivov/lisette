@@ -21,11 +21,11 @@ type IFoo interface {
 	Foo() int
 }
 
-type S struct {
+type s struct {
 	foo int
 }
 
 func main() {
-	s := S{foo: 1}
+	s := s{foo: 1}
 	_ = s.foo
 }

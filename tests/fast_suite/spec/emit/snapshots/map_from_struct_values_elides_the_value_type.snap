@@ -13,11 +13,11 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test() map[string]Point {
-	return map[string]Point{"a": {x: 1, y: 2}, "b": {x: 3, y: 4}}
+func test() map[string]point {
+	return map[string]point{"a": {x: 1, y: 2}, "b": {x: 3, y: 4}}
 }

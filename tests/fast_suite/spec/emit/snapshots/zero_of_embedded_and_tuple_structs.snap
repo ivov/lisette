@@ -27,17 +27,17 @@ type Mid struct {
 	y float64
 }
 
-type Top struct {
+type top struct {
 	Mid
 	z bool
 }
 
-type Meters int
+type meters int
 
-func nested() Top {
-	return Top{}
+func nested() top {
+	return top{}
 }
 
-func newtype() Meters {
-	return Meters(0)
+func newtype() meters {
+	return meters(0)
 }

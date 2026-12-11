@@ -15,13 +15,13 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	v T
 }
 
 func test() int {
-	b := Box[int]{v: 1}
-	if b == (Box[int]{v: 2}) {
+	b := box[int]{v: 1}
+	if b == (box[int]{v: 2}) {
 		return 1
 	}
 	return 0

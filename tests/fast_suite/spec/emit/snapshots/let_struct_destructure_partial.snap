@@ -12,12 +12,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
 func test() int {
-	p := Point{x: 10, y: 20}
+	p := point{x: 10, y: 20}
 	return p.x
 }

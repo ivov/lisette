@@ -18,22 +18,22 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventClick EventTag = iota
-	EventClose
+	eventClick eventTag = iota
+	eventClose
 )
 
-type Event struct {
-	Tag    EventTag
+type event struct {
+	Tag    eventTag
 	Click0 int
 	Click1 int
 }
 
-func test(e Event, b bool) int {
-	subject := lisette.MakeTuple2[Event, bool](e, b)
-	if subject.First.Tag == EventClick {
+func test(e event, b bool) int {
+	subject := lisette.MakeTuple2[event, bool](e, b)
+	if subject.First.Tag == eventClick {
 		if subject.Second == true {
 			return subject.First.Click0 + subject.First.Click1
 		}

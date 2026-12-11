@@ -24,7 +24,7 @@ package main
 
 import "fmt"
 
-type C struct {
+type c struct {
 	value int
 }
 
@@ -34,8 +34,8 @@ func makeKey() string {
 }
 
 func main() {
-	m := make(map[string]C)
-	m["a"] = C{value: 1}
+	m := make(map[string]c)
+	m["a"] = c{value: 1}
 	key := makeKey()
 	entry := m[key]
 	entry.value = 2

@@ -21,11 +21,11 @@ description: |
 ---
 package main
 
-type Inner struct {
+type inner struct {
 	x int
 }
 
-type Wrap Inner
+type wrap inner
 
 func bump(i *int) int {
 	*i++
@@ -33,9 +33,9 @@ func bump(i *int) int {
 }
 
 func main() {
-	items := []Wrap{Wrap(Inner{x: 0})}
+	items := []wrap{wrap(inner{x: 0})}
 	i := 0
-	inner := Inner(items[i])
+	inner := inner(items[i])
 	var tmp int
 	if true {
 		tmp = bump(&i)
@@ -43,6 +43,6 @@ func main() {
 		tmp = 0
 	}
 	inner.x = tmp
-	items[i] = Wrap(inner)
+	items[i] = wrap(inner)
 	_ = items
 }

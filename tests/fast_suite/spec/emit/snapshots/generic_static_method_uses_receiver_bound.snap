@@ -17,12 +17,12 @@ description: |
 ---
 package main
 
-type Box[T comparable] struct {
+type box[T comparable] struct {
 	value T
 }
 
-func newBox[U comparable](value U) Box[U] {
-	return Box[U]{value: value}
+func newBox[U comparable](value U) box[U] {
+	return box[U]{value: value}
 }
 
 func main() int {

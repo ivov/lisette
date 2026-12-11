@@ -6,8 +6,8 @@ package main
 
 import "fmt"
 
-func sum(t Tree) int {
-	if t.Tag == TreeLeaf {
+func sum(t tree) int {
+	if t.Tag == treeLeaf {
 		return t.Leaf
 	}
 	r := *t.Node1
@@ -16,33 +16,33 @@ func sum(t Tree) int {
 
 func main() {
 	src := []float64{1.0}
-	circles := make([]Shape, len(src))
+	circles := make([]shape, len(src))
 	for i, v := range src {
-		circles[i] = MakeShapeCircle(v)
+		circles[i] = makeShapeCircle(v)
 	}
-	tree := MakeTreeNode(Tree{Tag: TreeLeaf, Leaf: 1}, Tree{Tag: TreeLeaf, Leaf: 2})
-	full := MakeWrapFull(1)
-	fmt.Println(area(circles[0]), area(Shape{Tag: ShapeSquare, Square: 2.0}), area(Shape{Tag: ShapeEmpty}), sum(tree), full == MakeWrapNothing[int](), Public{Tag: PublicTwo})
+	tree := makeTreeNode(tree{Tag: treeLeaf, Leaf: 1}, tree{Tag: treeLeaf, Leaf: 2})
+	full := makeWrapFull(1)
+	fmt.Println(area(circles[0]), area(shape{Tag: shapeSquare, Square: 2.0}), area(shape{Tag: shapeEmpty}), sum(tree), full == makeWrapNothing[int](), Public{Tag: PublicTwo})
 }
 
 
 // === shapes.go ===
 package main
 
-func MakeShapeCircle(arg0 float64) Shape {
-	return Shape{Tag: ShapeCircle, Circle: arg0}
+func makeShapeCircle(arg0 float64) shape {
+	return shape{Tag: shapeCircle, Circle: arg0}
 }
 
-func MakeTreeNode(arg0, arg1 Tree) Tree {
-	return Tree{Tag: TreeNode, Node0: &arg0, Node1: &arg1}
+func makeTreeNode(arg0, arg1 tree) tree {
+	return tree{Tag: treeNode, Node0: &arg0, Node1: &arg1}
 }
 
-func MakeWrapFull[T any](arg0 T) Wrap[T] {
-	return Wrap[T]{Tag: WrapFull, Full: arg0}
+func makeWrapFull[T any](arg0 T) wrap[T] {
+	return wrap[T]{Tag: wrapFull, Full: arg0}
 }
 
-func MakeWrapNothing[T any]() Wrap[T] {
-	return Wrap[T]{Tag: WrapNothing}
+func makeWrapNothing[T any]() wrap[T] {
+	return wrap[T]{Tag: wrapNothing}
 }
 
 func MakePublicOne(arg0 int) Public {
@@ -53,45 +53,45 @@ func MakePublicTwo() Public {
 	return Public{Tag: PublicTwo}
 }
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeCircle ShapeTag = iota
-	ShapeSquare
-	ShapeLine
-	ShapeEmpty
+	shapeCircle shapeTag = iota
+	shapeSquare
+	shapeLine
+	shapeEmpty
 )
 
-type Shape struct {
-	Tag    ShapeTag
+type shape struct {
+	Tag    shapeTag
 	Circle float64
 	Square float64
 	Line   float64
 }
 
-type TreeTag uint8
+type treeTag uint8
 
 const (
-	TreeLeaf TreeTag = iota
-	TreeNode
+	treeLeaf treeTag = iota
+	treeNode
 )
 
-type Tree struct {
-	Tag   TreeTag
+type tree struct {
+	Tag   treeTag
 	Leaf  int
-	Node0 *Tree
-	Node1 *Tree
+	Node0 *tree
+	Node1 *tree
 }
 
-type WrapTag uint8
+type wrapTag uint8
 
 const (
-	WrapFull WrapTag = iota
-	WrapNothing
+	wrapFull wrapTag = iota
+	wrapNothing
 )
 
-type Wrap[T any] struct {
-	Tag  WrapTag
+type wrap[T any] struct {
+	Tag  wrapTag
 	Full T
 }
 
@@ -107,12 +107,12 @@ type Public struct {
 	One int
 }
 
-func area(s Shape) float64 {
+func area(s shape) float64 {
 	switch s.Tag {
-	case ShapeCircle:
+	case shapeCircle:
 		r := s.Circle
 		return r * r
-	case ShapeSquare:
+	case shapeSquare:
 		x := s.Square
 		return x * x
 	default:

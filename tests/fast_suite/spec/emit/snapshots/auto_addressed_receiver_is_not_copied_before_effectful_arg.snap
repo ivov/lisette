@@ -25,21 +25,21 @@ description: |
 ---
 package main
 
-type Foo struct {
+type foo struct {
 	count int
 }
 
-func fooAdd[T any](self *Foo, _ Bar) {
+func fooAdd[T any](self *foo, _ bar) {
 	self.count++
 }
 
-type Bar struct{}
+type bar struct{}
 
-func newBar() Bar {
-	return Bar{}
+func newBar() bar {
+	return bar{}
 }
 
 func run() {
-	foo := Foo{count: 0}
+	foo := foo{count: 0}
 	fooAdd[int](&foo, newBar())
 }

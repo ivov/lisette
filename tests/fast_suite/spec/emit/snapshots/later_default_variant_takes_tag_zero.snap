@@ -15,14 +15,14 @@ description: |
 ---
 package main
 
-type Colour uint8
+type colour uint8
 
 const (
-	ColourRed   Colour = 1
-	ColourGreen Colour = 0
-	ColourBlue  Colour = 2
+	colourRed   colour = 1
+	colourGreen colour = 0
+	colourBlue  colour = 2
 )
 
-func lookup(m map[string]Colour) Colour {
+func lookup(m map[string]colour) colour {
 	return m["a"]
 }

@@ -25,7 +25,7 @@ description: |
 ---
 package main
 
-type H[T any] struct {
+type h[T any] struct {
 	f func(int) T
 }
 
@@ -35,7 +35,7 @@ func replace[T any](f *func(int) T, g func(int) T) {
 
 func main() {
 	n := 0
-	h := H[struct{}]{f: func(x int) struct{} {
+	h := h[struct{}]{f: func(x int) struct{} {
 		n += x
 		return struct{}{}
 	}}

@@ -21,11 +21,11 @@ description: |
 ---
 package main
 
-type Holder struct {
+type holder struct {
 	p *int
 }
 
-func retarget(h *Holder, np *int) int {
+func retarget(h *holder, np *int) int {
 	h.p = np
 	return 9
 }
@@ -33,7 +33,7 @@ func retarget(h *Holder, np *int) int {
 func main() {
 	a := 1
 	b := 2
-	h := Holder{p: &a}
+	h := holder{p: &a}
 	hp := &h
 	np := &b
 	ref := h.p

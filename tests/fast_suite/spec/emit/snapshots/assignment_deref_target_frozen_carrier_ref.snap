@@ -21,16 +21,16 @@ description: |
 ---
 package main
 
-type Holder struct {
+type holder struct {
 	p *int
 }
 
-type Carrier struct {
-	h  *Holder
+type carrier struct {
+	h  *holder
 	np *int
 }
 
-func retarget(c Carrier) int {
+func retarget(c carrier) int {
 	c.h.p = c.np
 	return 9
 }
@@ -38,8 +38,8 @@ func retarget(c Carrier) int {
 func main() {
 	a := 1
 	b := 2
-	h := Holder{p: &a}
-	c := Carrier{h: &h, np: &b}
+	h := holder{p: &a}
+	c := carrier{h: &h, np: &b}
 	ref := h.p
 	*ref = retarget(c)
 	_ = a

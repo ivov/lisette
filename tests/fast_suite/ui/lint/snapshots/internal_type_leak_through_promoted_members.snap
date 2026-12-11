@@ -9,7 +9,7 @@ source: tests/fast_suite/ui/lint/mod.rs
     ·             ╰── exposed by `Api.other`
  17 │   embed Hidden
     ╰────
-  help: Add `pub` to the private type or remove it from the public API. `Leaf` is private but exposed by `Api.other`, which is public · code: [lint.internal_type_leak]
+  help: `Leaf` is private but exposed by `Api.other`, which is public. Add `pub` to `Leaf` to make it part of the API, or expose a public interface that `Leaf` implements to keep it opaque · code: [lint.internal_type_leak]
 
   ▲ Private type `Leaf` in public API
     ╭─[test.lis:16:12]
@@ -19,4 +19,4 @@ source: tests/fast_suite/ui/lint/mod.rs
     ·             ╰── exposed by `Api.leaf`
  17 │   embed Hidden
     ╰────
-  help: Add `pub` to the private type or remove it from the public API. `Leaf` is private but exposed by `Api.leaf`, which is public · code: [lint.internal_type_leak]
+  help: `Leaf` is private but exposed by `Api.leaf`, which is public. Add `pub` to `Leaf` to make it part of the API, or expose a public interface that `Leaf` implements to keep it opaque · code: [lint.internal_type_leak]

@@ -14,10 +14,10 @@ package main
 
 import "slices"
 
-type Wrap []int
+type wrap []int
 
 func main() {
-	w := Wrap([]int{1})
+	w := wrap([]int{1})
 	r := &w
 	recv := []int(*r)
 	_ = append(slices.Clip(recv), 2)

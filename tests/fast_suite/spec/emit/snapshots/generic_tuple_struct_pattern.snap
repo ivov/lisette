@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	F0 T
 }
 
-func test(b Box[int]) int {
+func test(b box[int]) int {
 	return b.F0
 }

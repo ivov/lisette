@@ -24,15 +24,15 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type F = func(string) lisette.Result[int, error]
+type f = func(string) lisette.Result[int, error]
 
-type Pair struct {
-	F0 F
+type pair struct {
+	F0 f
 	F1 int
 }
 
 func main() {
-	p := Pair{
+	p := pair{
 		F0: func(arg0 string) lisette.Result[int, error] {
 			return lisette.ResultFromPair[int](strconv.Atoi(arg0))
 		},

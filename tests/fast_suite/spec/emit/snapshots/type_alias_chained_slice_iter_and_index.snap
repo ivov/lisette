@@ -19,15 +19,15 @@ description: |
 ---
 package main
 
-type Numbers = []int
+type numbers = []int
 
-type MoreNumbers = Numbers
+type moreNumbers = numbers
 
-func first(nums MoreNumbers) int {
+func first(nums moreNumbers) int {
 	return nums[0]
 }
 
-func sum(nums MoreNumbers) int {
+func sum(nums moreNumbers) int {
 	total := 0
 	for _, n := range nums {
 		total += n

@@ -19,9 +19,9 @@ import (
 	uv "example.com/ultraviolet"
 )
 
-type Model struct{}
+type model struct{}
 
-func (m Model) Init() tea.Cmd {
+func (m model) Init() tea.Cmd {
 	return func() uv.Event {
 		return struct{}{}
 	}

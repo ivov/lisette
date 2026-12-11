@@ -18,24 +18,24 @@ package main
 
 import "fmt"
 
-type Box[b comparable] struct {
+type box[b comparable] struct {
 	Item b
 }
 
-func (bb Box[b]) String() string {
+func (bb box[b]) String() string {
 	return fmt.Sprintf("Box { item: %v }", bb.Item)
 }
 
-func (bb Box[b]) toString() string {
+func (bb box[b]) toString() string {
 	return bb.String()
 }
 
-func (bb Box[b]) equals(other Box[b]) bool {
+func (bb box[b]) equals(other box[b]) bool {
 	return bb.Item == other.Item
 }
 
 func test() bool {
-	x := Box[int]{Item: 7}
-	y := Box[int]{Item: 7}
+	x := box[int]{Item: 7}
+	y := box[int]{Item: 7}
 	return x == y
 }

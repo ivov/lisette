@@ -13,21 +13,21 @@ description: |
 ---
 package main
 
-type StatusTag uint8
+type statusTag uint8
 
 const (
-	StatusGood StatusTag = iota
-	StatusBad
+	statusGood statusTag = iota
+	statusBad
 )
 
-type Status struct {
-	Tag  StatusTag
+type status struct {
+	Tag  statusTag
 	Good int
 	Bad  string
 }
 
-func test(s Status) int {
-	if s.Tag == StatusGood {
+func test(s status) int {
+	if s.Tag == statusGood {
 		return s.Good
 	}
 	return -1

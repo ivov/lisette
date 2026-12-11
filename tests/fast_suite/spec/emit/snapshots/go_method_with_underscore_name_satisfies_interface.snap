@@ -22,11 +22,11 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Sized interface {
+type sized interface {
 	XXXSize() int
 }
 
-func measure(s Sized) int {
+func measure(s sized) int {
 	return s.XXXSize()
 }
 

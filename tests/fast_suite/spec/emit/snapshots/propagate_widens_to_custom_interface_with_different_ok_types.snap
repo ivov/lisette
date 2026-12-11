@@ -51,21 +51,21 @@ type AppError interface {
 	Status() int
 }
 
-type DbError struct{}
+type dbError struct{}
 
-func (d DbError) Error() string {
+func (d dbError) Error() string {
 	return "db down"
 }
 
-func (d DbError) Status() int {
+func (d dbError) Status() int {
 	return 500
 }
 
-func query(ok bool) lisette.Result[string, DbError] {
+func query(ok bool) lisette.Result[string, dbError] {
 	if ok {
-		return lisette.MakeResultOk[string, DbError]("row")
+		return lisette.MakeResultOk[string, dbError]("row")
 	}
-	return lisette.MakeResultErr[string, DbError](DbError{})
+	return lisette.MakeResultErr[string, dbError](dbError{})
 }
 
 func handler(ok bool) (int, AppError) {

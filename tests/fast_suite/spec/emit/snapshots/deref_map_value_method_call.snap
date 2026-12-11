@@ -17,15 +17,15 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	count int
 }
 
-func (c *Counter) increment() {
+func (c *counter) increment() {
 	c.count++
 }
 
-func test(m map[string]*Counter) {
+func test(m map[string]*counter) {
 	c, ok := m["a"]
 	if !ok {
 		return

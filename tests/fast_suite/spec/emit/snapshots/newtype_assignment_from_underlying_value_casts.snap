@@ -18,18 +18,18 @@ description: |
 ---
 package main
 
-type UserId int
+type userId int
 
 func raw() int {
 	return 1
 }
 
-func take(u UserId) {
+func take(u userId) {
 	_ = u
 }
 
 func test() {
-	id := UserId(0)
-	id = UserId(raw())
+	id := userId(0)
+	id = userId(raw())
 	take(id)
 }

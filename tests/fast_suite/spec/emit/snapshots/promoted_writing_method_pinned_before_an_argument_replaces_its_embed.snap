@@ -33,16 +33,16 @@ func (s *Server) greet(suffix string) string {
 	return s.name
 }
 
-type Outer struct {
+type outer struct {
 	*Server
 }
 
-func swap(o *Outer, other *Server) string {
+func swap(o *outer, other *Server) string {
 	o.Server = other
 	return "!"
 }
 
-func test(o *Outer, other *Server) string {
+func test(o *outer, other *Server) string {
 	callee := o.greet
 	return callee(swap(o, other))
 }

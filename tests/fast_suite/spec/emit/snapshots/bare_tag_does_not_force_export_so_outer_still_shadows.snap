@@ -41,11 +41,11 @@ func (i Inner) String() string {
 	return fmt.Sprintf("{%v %v}", i.Logger, i.string)
 }
 
-type Outer struct {
+type outer struct {
 	Inner
 	Name string
 }
 
-func (o Outer) String() string {
+func (o outer) String() string {
 	return fmt.Sprintf("{%v %v}", o.Inner, o.Name)
 }

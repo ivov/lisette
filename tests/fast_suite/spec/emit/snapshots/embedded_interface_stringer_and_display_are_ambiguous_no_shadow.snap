@@ -35,7 +35,7 @@ type I interface {
 	String() string
 }
 
-type C struct {
+type c struct {
 	D
 	I
 	N int

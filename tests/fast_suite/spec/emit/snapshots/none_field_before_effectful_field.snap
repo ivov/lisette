@@ -20,7 +20,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Person struct {
+type person struct {
 	name  string
 	email lisette.Option[string]
 }
@@ -30,6 +30,6 @@ func markedName() string {
 	return "c"
 }
 
-func test() Person {
-	return Person{name: markedName()}
+func test() person {
+	return person{name: markedName()}
 }

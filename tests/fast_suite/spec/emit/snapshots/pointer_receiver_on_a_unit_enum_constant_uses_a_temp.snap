@@ -24,39 +24,39 @@ description: |
 ---
 package main
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
+	colorRed color = iota
+	colorGreen
 )
 
-type Mode uint8
+type mode uint8
 
 const (
-	ModeFast Mode = iota
-	ModeSlow
+	modeFast mode = iota
+	modeSlow
 )
 
-func (c *Color) isRed() bool {
-	return *c == ColorRed
+func (c *color) isRed() bool {
+	return *c == colorRed
 }
 
-func colorPick[T any](_ *Color, a, _ T) T {
+func colorPick[T any](_ *color, a, _ T) T {
 	return a
 }
 
-func modePick[T any](_ *Mode, a, _ T) T {
+func modePick[T any](_ *mode, a, _ T) T {
 	return a
 }
 
 func test() int {
-	c := ColorGreen
+	c := colorGreen
 	c.isRed()
-	ref := ColorRed
+	ref := colorRed
 	ref.isRed()
-	ref2 := ColorRed
+	ref2 := colorRed
 	colorPick(&ref2, 1, 2)
-	ref3 := ModeFast
+	ref3 := modeFast
 	return modePick(&ref3, 1, 2)
 }

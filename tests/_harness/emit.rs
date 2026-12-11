@@ -153,6 +153,7 @@ fn plan_inner(
         files_with_unspellable_types: result.files_with_unspellable_types,
         pattern_positions: result.pattern_positions,
         go_method_policy: result.go_method_policy,
+        exposed_private_types: result.exposed_private_types,
         ..Default::default()
     };
     let options = EmitOptions {

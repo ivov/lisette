@@ -47,63 +47,63 @@ description: |
 ---
 package main
 
-type TextTag uint8
+type textTag uint8
 
 const (
-	TextV TextTag = iota
+	textV textTag = iota
 )
 
-type Text struct {
-	Tag TextTag
+type text struct {
+	Tag textTag
 	V   string
 }
 
-type CellTag uint8
+type cellTag uint8
 
 const (
-	CellV CellTag = iota
+	cellV cellTag = iota
 )
 
-type Cell struct {
-	Tag CellTag
+type cell struct {
+	Tag cellTag
 	V   *int
 }
 
-type S struct {
+type s struct {
 	text string
 	n    int
 }
 
-func (t Text) take(_ int) string {
+func (t text) take(_ int) string {
 	return t.V
 }
 
-func (c Cell) take(_ int) int {
+func (c cell) take(_ int) int {
 	return *c.V
 }
 
-func bump(s *S) int {
+func bump(s *s) int {
 	s.text = "after"
 	s.n = 2
 	return 0
 }
 
 func main() {
-	s := S{text: "before", n: 1}
-	callee := Text{Tag: TextV, V: s.text + "!"}.take
-	text := callee(bump(&s))
+	s2 := s{text: "before", n: 1}
+	callee := text{Tag: textV, V: s2.text + "!"}.take
+	text := callee(bump(&s2))
 	xs := []int{1, 2}
 	i := 0
 	change := func() int {
 		i = 1
 		return 0
 	}
-	callee2 := Cell{Tag: CellV, V: &xs[i]}.take
-	cell := callee2(change())
-	t := S{text: "", n: 1}
-	callee3 := Cell{Tag: CellV, V: &t.n}.take
+	callee2 := cell{Tag: cellV, V: &xs[i]}.take
+	cell2 := callee2(change())
+	t := s{text: "", n: 1}
+	callee3 := cell{Tag: cellV, V: &t.n}.take
 	boxed := callee3(bump(&t))
-	if text != "before!" || cell != 1 || boxed != 2 {
+	if text != "before!" || cell2 != 1 || boxed != 2 {
 		panic("wrong order")
 	}
 }

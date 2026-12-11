@@ -17,30 +17,30 @@ description: |
 ---
 package main
 
-func MakeShapeDot[T any](arg0 T) Shape[T] {
-	return Shape[T]{Tag: ShapeDot, Dot: arg0}
+func makeShapeDot[T any](arg0 T) shape[T] {
+	return shape[T]{Tag: shapeDot, Dot: arg0}
 }
 
-func MakeShapeRect[T any](arg0, arg1 T) Shape[T] {
-	return Shape[T]{Tag: ShapeRect, W: arg0, H: arg1}
+func makeShapeRect[T any](arg0, arg1 T) shape[T] {
+	return shape[T]{Tag: shapeRect, W: arg0, H: arg1}
 }
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeDot ShapeTag = iota
-	ShapeRect
+	shapeDot shapeTag = iota
+	shapeRect
 )
 
-type Shape[T any] struct {
-	Tag ShapeTag
+type shape[T any] struct {
+	Tag shapeTag
 	Dot T
 	W   T
 	H   T
 }
 
-func area(s Shape[int]) int {
-	if s.Tag == ShapeRect {
+func area(s shape[int]) int {
+	if s.Tag == shapeRect {
 		if s.W == 0 {
 			return 0
 		}

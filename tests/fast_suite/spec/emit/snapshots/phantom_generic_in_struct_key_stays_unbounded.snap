@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type Phantom[T any] struct {
+type phantom[T any] struct {
 	n int
 }
 
-func f[T any](m map[Phantom[T]]int) int {
+func f[T any](m map[phantom[T]]int) int {
 	return len(m)
 }

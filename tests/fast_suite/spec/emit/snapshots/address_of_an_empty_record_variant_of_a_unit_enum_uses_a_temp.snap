@@ -16,21 +16,21 @@ description: |
 ---
 package main
 
-type Mode uint8
+type mode uint8
 
 const (
-	ModeFast Mode = iota
-	ModeSlow
+	modeFast mode = iota
+	modeSlow
 )
 
-func (m *Mode) touch() int {
+func (m *mode) touch() int {
 	return 1
 }
 
 func test() int {
-	ref := ModeFast
+	ref := modeFast
 	mode := &ref
 	_ = mode
-	ref2 := ModeSlow
+	ref2 := modeSlow
 	return ref2.touch()
 }

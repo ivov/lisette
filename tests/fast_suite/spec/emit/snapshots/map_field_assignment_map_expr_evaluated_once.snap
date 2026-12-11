@@ -25,7 +25,7 @@ package main
 
 import "fmt"
 
-type Box struct {
+type box struct {
 	x int
 }
 
@@ -35,9 +35,9 @@ func makeI() int {
 }
 
 func main() {
-	inner := make(map[string]Box)
-	inner["k"] = Box{x: 0}
-	maps_ := []map[string]Box{inner}
+	inner := make(map[string]box)
+	inner["k"] = box{x: 0}
+	maps_ := []map[string]box{inner}
 	i := makeI()
 	entry := maps_[i]["k"]
 	entry.x = 1

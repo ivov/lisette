@@ -22,12 +22,12 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Node struct {
+type node struct {
 	next lisette.Option[int]
 }
 
 func main() {
-	t := Node{next: lisette.MakeOptionSome(2)}
+	t := node{next: lisette.MakeOptionSome(2)}
 	if t.next.Tag == lisette.OptionSome {
 		fmt.Println(t.next.SomeVal)
 	} else {

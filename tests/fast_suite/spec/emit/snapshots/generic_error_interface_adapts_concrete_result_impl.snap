@@ -30,22 +30,22 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Foo[E error] interface {
+type foo[E error] interface {
 	get_() lisette.Result[int, E]
 }
 
-type Bar struct{}
+type bar struct{}
 
-func (b Bar) get() (int, error) {
+func (b bar) get() (int, error) {
 	return 0, errors.New("failure")
 }
 
-func (b Bar) get_() lisette.Result[int, error] {
+func (b bar) get_() lisette.Result[int, error] {
 	return lisette.ResultFromPair[int](b.get())
 }
 
-func useFoo(_ Foo[error]) {}
+func useFoo(_ foo[error]) {}
 
 func main() {
-	useFoo(Bar{})
+	useFoo(bar{})
 }

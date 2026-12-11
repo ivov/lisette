@@ -49,11 +49,11 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type O = lisette.Option[int]
+type o = lisette.Option[int]
 
-type R = lisette.Result[int, error]
+type r = lisette.Result[int, error]
 
-type P = lisette.Partial[int, error]
+type p = lisette.Partial[int, error]
 
 type Pair = lisette.Tuple2[int, lisette.Option[*int]]
 
@@ -97,7 +97,7 @@ func resTry(n int) (int, error) {
 	return ret + 1, nil
 }
 
-func partial(n int) P {
+func partial(n int) p {
 	switch n {
 	case 0:
 		return lisette.MakePartialErr[int, error](errors.New("zero"))
@@ -108,7 +108,7 @@ func partial(n int) P {
 	}
 }
 
-func partialForward(n int) P {
+func partialForward(n int) p {
 	return partial(n)
 }
 

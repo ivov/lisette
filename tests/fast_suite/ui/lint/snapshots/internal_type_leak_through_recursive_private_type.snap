@@ -9,4 +9,4 @@ source: tests/fast_suite/ui/lint/mod.rs
    ·                    ╰── exposed by `head`
  8 │   Node { value: 1, next: None }
    ╰────
-  help: Add `pub` to the private type or remove it from the public API. `Node` is private but exposed by `head`, which is public · code: [lint.internal_type_leak]
+  help: `Node` is private but exposed by `head`, which is public. Add `pub` to `Node` to make it part of the API, or expose a public interface that `Node` implements to keep it opaque · code: [lint.internal_type_leak]

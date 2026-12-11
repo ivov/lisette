@@ -34,33 +34,33 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Thing struct {
+type thing struct {
 	n int
 }
 
-type Box[T any] interface {
+type box[T any] interface {
 	get_() T
 }
 
-type Bar struct{}
+type bar struct{}
 
-func (b Bar) get() *Thing {
+func (b bar) get() *thing {
 	return nil
 }
 
-func (b Bar) get_() lisette.Option[*Thing] {
+func (b bar) get_() lisette.Option[*thing] {
 	raw := b.get()
-	return lisette.OptionFromNilable[*Thing](raw, raw == nil)
+	return lisette.OptionFromNilable[*thing](raw, raw == nil)
 }
 
-type Holder struct{}
+type holder struct{}
 
-func holderTake[U any](_ Holder, b Box[lisette.Option[*Thing]], u U) U {
+func holderTake[U any](_ holder, b box[lisette.Option[*thing]], u U) U {
 	_ = b
 	return u
 }
 
 func main() {
-	h := Holder{}
-	holderTake(h, Bar{}, 1)
+	h := holder{}
+	holderTake(h, bar{}, 1)
 }

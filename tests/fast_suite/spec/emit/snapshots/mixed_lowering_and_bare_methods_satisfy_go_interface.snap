@@ -28,13 +28,13 @@ package main
 
 import "example.com/mixed"
 
-type Svc struct{}
+type svc struct{}
 
-func (s Svc) Load(_ string) (int, error) {
+func (s svc) Load(_ string) (int, error) {
 	return 1, nil
 }
 
-func (s Svc) Name() string {
+func (s svc) Name() string {
 	return "svc"
 }
 
@@ -43,6 +43,6 @@ func run(s mixed.Service) string {
 }
 
 func main() {
-	s := Svc{}
+	s := svc{}
 	run(s)
 }

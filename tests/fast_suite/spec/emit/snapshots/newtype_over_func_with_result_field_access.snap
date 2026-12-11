@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Mapper func(int) int
+type mapper func(int) int
 
-func test(m Mapper) int {
+func test(m mapper) int {
 	return (func(int) int)(m)(21)
 }

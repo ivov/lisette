@@ -20,16 +20,16 @@ description: |
 ---
 package main
 
-type Pair[A any, B any] struct {
+type pair[A any, B any] struct {
 	a A
 	b B
 }
 
-func pairFirst[T any](self Pair[T, T]) T {
+func pairFirst[T any](self pair[T, T]) T {
 	return self.a
 }
 
 func test() int {
-	p := Pair[int, int]{a: 1, b: 2}
+	p := pair[int, int]{a: 1, b: 2}
 	return pairFirst(p)
 }

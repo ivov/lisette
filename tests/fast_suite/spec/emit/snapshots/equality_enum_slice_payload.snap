@@ -12,24 +12,24 @@ package main
 
 import "slices"
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventTags EventTag = iota
-	EventEmpty
+	eventTags eventTag = iota
+	eventEmpty
 )
 
-type Event struct {
-	Tag  EventTag
+type event struct {
+	Tag  eventTag
 	Tags []string
 }
 
-func (e Event) equals(other Event) bool {
+func (e event) equals(other event) bool {
 	if e.Tag != other.Tag {
 		return false
 	}
 	switch e.Tag {
-	case EventTags:
+	case eventTags:
 		return slices.Equal(e.Tags, other.Tags)
 	default:
 		return true

@@ -38,17 +38,17 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Holder struct{}
+type holder struct{}
 
-func (h Holder) Value() (int, bool) {
+func (h holder) Value() (int, bool) {
 	return 1, true
 }
 
-func (h Holder) Load() (lisette.Option[int], error) {
+func (h holder) Load() (lisette.Option[int], error) {
 	return lisette.MakeOptionNone[int](), nil
 }
 
-func (h Holder) Set(v lisette.Option[int]) {
+func (h holder) Set(v lisette.Option[int]) {
 	_ = v
 }
 
@@ -72,11 +72,11 @@ func useBox(b box.Box) {
 }
 
 func main() {
-	useBox(_lisAdapter_Holder_Box_0{inner: Holder{}})
+	useBox(_lisAdapter_Holder_Box_0{inner: holder{}})
 }
 
 type _lisAdapter_Holder_Box_0 struct {
-	inner Holder
+	inner holder
 }
 
 func (a _lisAdapter_Holder_Box_0) LisetteAdapterInner() lisette.AdapterInner {

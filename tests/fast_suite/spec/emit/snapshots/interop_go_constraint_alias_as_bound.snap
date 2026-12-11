@@ -18,7 +18,7 @@ package main
 
 import "cmp"
 
-type Key = cmp.Ordered
+type key = cmp.Ordered
 
 func smallest[T cmp.Ordered](a, b T) T {
 	if a < b {

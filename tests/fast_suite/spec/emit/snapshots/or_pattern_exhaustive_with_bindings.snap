@@ -16,26 +16,26 @@ description: |
 ---
 package main
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeCircle ShapeTag = iota
-	ShapeSquare
-	ShapeTriangle
+	shapeCircle shapeTag = iota
+	shapeSquare
+	shapeTriangle
 )
 
-type Shape struct {
-	Tag      ShapeTag
+type shape struct {
+	Tag      shapeTag
 	Circle   int
 	Square   int
 	Triangle int
 }
 
-func shapeSize(s Shape) int {
+func shapeSize(s shape) int {
 	switch s.Tag {
-	case ShapeCircle:
+	case shapeCircle:
 		return s.Circle
-	case ShapeSquare:
+	case shapeSquare:
 		return s.Square
 	default:
 		return s.Triangle

@@ -16,22 +16,22 @@ description: |
 ---
 package main
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventClick EventTag = iota
-	EventHover
+	eventClick eventTag = iota
+	eventHover
 )
 
-type Event struct {
-	Tag         EventTag
+type event struct {
+	Tag         eventTag
 	ClickTarget int
 	HoverTarget string
 }
 
 func main() {
-	a := Event{Tag: EventClick, ClickTarget: 1}
-	b := Event{Tag: EventHover, HoverTarget: "x"}
+	a := event{Tag: eventClick, ClickTarget: 1}
+	b := event{Tag: eventHover, HoverTarget: "x"}
 	_ = a
 	_ = b
 }

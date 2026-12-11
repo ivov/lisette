@@ -52,38 +52,38 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Getter[T any] interface {
+type getter[T any] interface {
 	get_() T
 }
 
-type Loader interface {
+type loader interface {
 	get_() lisette.Partial[int, error]
 }
 
-type Cell struct {
+type cell struct {
 	v int
 }
 
-func (c Cell) get() int {
+func (c cell) get() int {
 	return c.v
 }
 
-func (c Cell) get_() int {
+func (c cell) get_() int {
 	return c.get()
 }
 
-type Src struct {
+type src struct {
 	n int
 }
 
-func (s Src) get_() lisette.Partial[int, error] {
+func (s src) get_() lisette.Partial[int, error] {
 	if s.n > 0 {
 		return lisette.MakePartialOk[int, error](s.n)
 	}
 	return lisette.MakePartialBoth[int, error](1, errors.New("low"))
 }
 
-func (s Src) get() (int, error) {
+func (s src) get() (int, error) {
 	res := s.get_()
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -94,11 +94,11 @@ func (s Src) get() (int, error) {
 	return res.OkVal, res.ErrVal
 }
 
-func read[G Getter[int]](g G) int {
+func read[G getter[int]](g G) int {
 	return g.get_()
 }
 
-func load[L Loader](l L) string {
+func load[L loader](l L) string {
 	subject := l.get_()
 	switch subject.Tag {
 	case lisette.PartialOk:
@@ -111,7 +111,7 @@ func load[L Loader](l L) string {
 }
 
 func main() {
-	fmt.Println(read(Cell{v: 4}))
-	fmt.Println(load(Src{n: 2}))
-	fmt.Println(load(Src{n: 0}))
+	fmt.Println(read(cell{v: 4}))
+	fmt.Println(load(src{n: 2}))
+	fmt.Println(load(src{n: 0}))
 }

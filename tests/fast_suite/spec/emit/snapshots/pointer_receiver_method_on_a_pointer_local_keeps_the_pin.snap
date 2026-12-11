@@ -23,17 +23,17 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Counter struct {
+type counter struct {
 	n int
 }
 
-func (c *Counter) add(k int) {
+func (c *counter) add(k int) {
 	c.n += k
 }
 
 func main() {
-	a := Counter{n: 1}
-	b := Counter{n: 2}
+	a := counter{n: 1}
+	b := counter{n: 2}
 	p := &a
 	swap := func() int {
 		p = &b
@@ -41,5 +41,5 @@ func main() {
 	}
 	callee := p.add
 	callee(swap())
-	_ = lisette.MakeTuple2[Counter, Counter](a, b)
+	_ = lisette.MakeTuple2[counter, counter](a, b)
 }

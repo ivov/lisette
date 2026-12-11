@@ -19,13 +19,13 @@ description: |
 ---
 package main
 
-type Count = int
+type count = int
 
-func total(n Count) int {
+func total(n count) int {
 	return n
 }
 
-func tally(n int) Count {
+func tally(n int) count {
 	return n
 }
 

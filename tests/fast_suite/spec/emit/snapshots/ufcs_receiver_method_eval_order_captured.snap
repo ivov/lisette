@@ -24,11 +24,11 @@ description: |
 ---
 package main
 
-type Adder struct {
+type adder struct {
 	base int
 }
 
-func (aa Adder) add(a, b int) int {
+func (aa adder) add(a, b int) int {
 	return aa.base + a + b
 }
 
@@ -39,7 +39,7 @@ func bump(i *int) int {
 
 func main() {
 	i := 0
-	adder := Adder{base: 5}
+	adder := adder{base: 5}
 	arg := i
 	v := adder.add(arg, bump(&i))
 	_ = v

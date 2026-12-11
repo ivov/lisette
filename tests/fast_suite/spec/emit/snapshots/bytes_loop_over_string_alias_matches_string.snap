@@ -17,7 +17,7 @@ package main
 
 import "fmt"
 
-type S = string
+type s = string
 
 func test() {
 	a := "hi"

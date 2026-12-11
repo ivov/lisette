@@ -21,7 +21,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Outcome = lisette.Result[struct{}, string]
+type outcome = lisette.Result[struct{}, string]
 
 func check(n int) lisette.Result[struct{}, string] {
 	if n > 0 {
@@ -30,7 +30,7 @@ func check(n int) lisette.Result[struct{}, string] {
 	return lisette.MakeResultErr[struct{}, string]("not positive")
 }
 
-func run(n int) Outcome {
+func run(n int) outcome {
 	return check(n)
 }
 

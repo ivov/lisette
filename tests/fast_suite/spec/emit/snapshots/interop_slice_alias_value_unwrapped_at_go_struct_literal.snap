@@ -30,7 +30,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type URLs = []lisette.Option[*url.URL]
+type urLs = []lisette.Option[*url.URL]
 
 func certificate() x509.Certificate {
 	u := url.URL{

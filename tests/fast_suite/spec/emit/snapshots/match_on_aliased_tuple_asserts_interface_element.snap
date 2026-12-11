@@ -21,23 +21,23 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Shape interface {
+type shape interface {
 	area() int
 }
 
-type Sq struct {
+type sq struct {
 	side int
 }
 
-func (s Sq) area() int {
+func (s sq) area() int {
 	return s.side * s.side
 }
 
-type P = lisette.Tuple2[Shape, int]
+type p = lisette.Tuple2[shape, int]
 
-func size(p P) int {
-	if func() bool { _, ok := lisette.Cast[Sq](p.First); return ok }() {
-		asserted := lisette.AssertedValue[Sq](p.First)
+func size(p p) int {
+	if func() bool { _, ok := lisette.Cast[sq](p.First); return ok }() {
+		asserted := lisette.AssertedValue[sq](p.First)
 		return asserted.side + p.Second
 	}
 	return 0

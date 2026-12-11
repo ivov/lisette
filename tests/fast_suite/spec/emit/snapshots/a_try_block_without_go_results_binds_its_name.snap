@@ -50,29 +50,29 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type CodeError struct {
+type codeError struct {
 	code int
 }
 
-func (c CodeError) Error() string {
+func (c codeError) Error() string {
 	return fmt.Sprintf("code %d", c.code)
 }
 
-func coded(n int) lisette.Result[int, CodeError] {
+func coded(n int) lisette.Result[int, codeError] {
 	if n < 0 {
-		return lisette.MakeResultErr[int, CodeError](CodeError{code: n})
+		return lisette.MakeResultErr[int, codeError](codeError{code: n})
 	}
-	return lisette.MakeResultOk[int, CodeError](n)
+	return lisette.MakeResultOk[int, codeError](n)
 }
 
 func custom(n int) int {
-	r := func() lisette.Result[int, CodeError] {
+	r := func() lisette.Result[int, codeError] {
 		check := coded(n)
 		if check.Tag != lisette.ResultOk {
 			return check
 		}
 		v := check.OkVal
-		return lisette.MakeResultOk[int, CodeError](v + 1)
+		return lisette.MakeResultOk[int, codeError](v + 1)
 	}()
 	if r.Tag == lisette.ResultOk {
 		return r.OkVal

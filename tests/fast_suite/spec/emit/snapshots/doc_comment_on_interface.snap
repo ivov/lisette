@@ -10,6 +10,6 @@ description: |
 package main
 
 // Types that can be displayed as text.
-type Displayable interface {
+type displayable interface {
 	display() string
 }

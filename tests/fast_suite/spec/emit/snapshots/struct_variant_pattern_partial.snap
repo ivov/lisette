@@ -14,20 +14,20 @@ description: |
 ---
 package main
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeRectangle ShapeTag = iota
+	shapeRectangle shapeTag = iota
 )
 
-type Shape struct {
-	Tag    ShapeTag
+type shape struct {
+	Tag    shapeTag
 	X      int
 	Y      int
 	Width  int
 	Height int
 }
 
-func area(s Shape) int {
+func area(s shape) int {
 	return s.Width * s.Height
 }

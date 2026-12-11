@@ -23,9 +23,9 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Span = lisette.RangeInclusive[int]
+type span = lisette.RangeInclusive[int]
 
-type Tail = lisette.RangeFrom[int]
+type tail = lisette.RangeFrom[int]
 
 func main() {
 	items := []int{1, 2, 3, 4, 5}

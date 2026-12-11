@@ -34,15 +34,15 @@ description: |
 ---
 package main
 
-type AError struct{}
+type aError struct{}
 
-func (a AError) Error() string {
+func (a aError) Error() string {
 	return "a failed"
 }
 
 func bail(flag bool) (int, error) {
 	if flag {
-		return 0, AError{}
+		return 0, aError{}
 	}
 	return 1, nil
 }

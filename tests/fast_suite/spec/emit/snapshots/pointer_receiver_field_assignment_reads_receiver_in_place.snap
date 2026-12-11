@@ -14,7 +14,7 @@ description: |
 ---
 package main
 
-type Clock struct {
+type clock struct {
 	now  int
 	step int
 }
@@ -23,6 +23,6 @@ func advance(now, step int) int {
 	return now + step
 }
 
-func (c *Clock) tick() {
+func (c *clock) tick() {
 	c.now = advance(c.now, c.step)
 }

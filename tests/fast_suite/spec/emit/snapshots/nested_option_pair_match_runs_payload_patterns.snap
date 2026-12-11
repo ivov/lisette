@@ -33,21 +33,21 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type User struct {
+type user struct {
 	name  string
 	email lisette.Option[string]
 }
 
-func find(users []User, name string) (User, bool) {
+func find(users []user, name string) (user, bool) {
 	for _, u := range users {
 		if u.name == name {
 			return u, true
 		}
 	}
-	return User{}, false
+	return user{}, false
 }
 
-func describe(users []User, wanted string) string {
+func describe(users []user, wanted string) string {
 	ret, ok := find(users, wanted)
 	if ok {
 		if ret.email.Tag == lisette.OptionSome {
@@ -59,7 +59,7 @@ func describe(users []User, wanted string) string {
 }
 
 func test() {
-	users := []User{
+	users := []user{
 		{
 			name:  "alice",
 			email: lisette.MakeOptionSome("a@example.com"),

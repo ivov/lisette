@@ -36,17 +36,17 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Thing struct{}
+type thing struct{}
 
-type Opt interface {
-	find() (*Thing, bool)
+type opt interface {
+	find() (*thing, bool)
 }
 
-type Bar struct {
-	x lisette.Option[*Thing]
+type bar struct {
+	x lisette.Option[*thing]
 }
 
-func (b Bar) find() *Thing {
+func (b bar) find() *thing {
 	v := b.x
 	if v.Tag == lisette.OptionSome {
 		return v.SomeVal
@@ -54,13 +54,13 @@ func (b Bar) find() *Thing {
 	return nil
 }
 
-func maybeBar(bar *Bar) *Bar {
+func maybeBar(bar *bar) *bar {
 	return bar
 }
 
 func main() {
-	bar := Bar{x: lisette.MakeOptionSome(&Thing{})}
-	var opt Opt
+	bar := bar{x: lisette.MakeOptionSome(&thing{})}
+	var opt opt
 	found := maybeBar(&bar)
 	if found == nil {
 		return
@@ -72,16 +72,16 @@ func main() {
 }
 
 type _lisAdapter_Bar_Opt_0 struct {
-	inner *Bar
+	inner *bar
 }
 
 func (a _lisAdapter_Bar_Opt_0) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_Bar_Opt_0) find() (*Thing, bool) {
+func (a _lisAdapter_Bar_Opt_0) find() (*thing, bool) {
 	raw := a.inner.find()
-	option := lisette.OptionFromNilable[*Thing](raw, raw == nil)
+	option := lisette.OptionFromNilable[*thing](raw, raw == nil)
 	if option.Tag == lisette.OptionSome {
 		return option.SomeVal, true
 	}

@@ -10,7 +10,7 @@ description: |
 ---
 package main
 
-type User struct {
+type user struct {
 	Name string `json:"name"`
 	Age  int    `json:"age"`
 }

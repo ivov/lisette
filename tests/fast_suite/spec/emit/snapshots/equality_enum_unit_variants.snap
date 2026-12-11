@@ -7,14 +7,14 @@ description: |
 ---
 package main
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
-	ColorBlue
+	colorRed color = iota
+	colorGreen
+	colorBlue
 )
 
-func (c Color) equals(other Color) bool {
+func (c color) equals(other color) bool {
 	return c == other
 }

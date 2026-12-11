@@ -43,25 +43,25 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Named interface {
+type named interface {
 	name() string
 }
 
-type Dog struct{}
+type dog struct{}
 
-func (d Dog) name() string {
+func (d dog) name() string {
 	return "dog"
 }
 
-type Lowering struct {
+type lowering struct {
 	offset int
 }
 
-func (l Lowering) pair(x int) (int, string) {
+func (l lowering) pair(x int) (int, string) {
 	return x + l.offset, "p"
 }
 
-func (l Lowering) statement(x int) (int, string) {
+func (l lowering) statement(x int) (int, string) {
 	if x > 10 {
 		return l.pair(x)
 	}
@@ -79,11 +79,11 @@ func twice(n int) (int, int) {
 	return dup(n)
 }
 
-func dogPair() (Dog, int) {
-	return Dog{}, 1
+func dogPair() (dog, int) {
+	return dog{}, 1
 }
 
-func namedPair() (Named, int) {
+func namedPair() (named, int) {
 	ret, ret2 := dogPair()
 	tup := lisette.MakeTuple2(ret, ret2)
 	return tup.First, tup.Second

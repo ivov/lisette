@@ -41,19 +41,19 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type ValidationError struct {
+type validationError struct {
 	field string
 }
 
-func (v ValidationError) Error() string {
+func (v validationError) Error() string {
 	return v.field + ": required"
 }
 
-func validate(name string) lisette.Result[string, ValidationError] {
+func validate(name string) lisette.Result[string, validationError] {
 	if name == "" {
-		return lisette.MakeResultErr[string, ValidationError](ValidationError{field: "name"})
+		return lisette.MakeResultErr[string, validationError](validationError{field: "name"})
 	}
-	return lisette.MakeResultOk[string, ValidationError](name)
+	return lisette.MakeResultOk[string, validationError](name)
 }
 
 func load(name string) (string, error) {

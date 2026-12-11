@@ -9,6 +9,6 @@ description: |
 ---
 package main
 
-type Row struct {
+type row struct {
 	Name string "note:\"a`b\""
 }

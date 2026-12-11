@@ -17,17 +17,17 @@ package main
 
 import "slices"
 
-type Wrap []int
+type wrap []int
 
 func main() {
-	w := Wrap([]int{1})
-	m := make(map[string]*Wrap)
+	w := wrap([]int{1})
+	m := make(map[string]*wrap)
 	m["a"] = &w
 	r, ok := m["a"]
 	if !ok {
 		return
 	}
 	recv := []int(*r)
-	*r = Wrap(append(slices.Clip(recv), 2))
+	*r = wrap(append(slices.Clip(recv), 2))
 	_ = w
 }

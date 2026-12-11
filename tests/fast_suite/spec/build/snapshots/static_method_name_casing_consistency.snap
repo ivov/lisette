@@ -18,12 +18,12 @@ package main
 
 import "github.com/user/myproject/api"
 
-type Helper struct {
+type helper struct {
 	value int
 }
 
-func newHelper(v int) Helper {
-	return Helper{value: v}
+func newHelper(v int) helper {
+	return helper{value: v}
 }
 
 func main() {

@@ -18,14 +18,14 @@ package main
 
 import "maps"
 
-type Point struct {
+type point struct {
 	x int
 }
 
-func (p Point) equals(other Point) bool {
+func (p point) equals(other point) bool {
 	return p.x == other.x
 }
 
-func test(a, b map[string]Point) bool {
-	return maps.EqualFunc(a, b, func(a2, b2 Point) bool { return a2.equals(b2) })
+func test(a, b map[string]point) bool {
+	return maps.EqualFunc(a, b, func(a2, b2 point) bool { return a2.equals(b2) })
 }

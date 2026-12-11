@@ -15,17 +15,17 @@ description: |
 ---
 package main
 
-type Inner struct {
+type inner struct {
 	x int
 }
 
-type A Inner
+type a inner
 
-type B A
+type b a
 
 func main() {
-	w := B(A(Inner{x: 1}))
-	inner := Inner(A(w))
+	w := b(a(inner{x: 1}))
+	inner := inner(a(w))
 	inner.x = 2
-	w = B(A(inner))
+	w = b(a(inner))
 }

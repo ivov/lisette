@@ -8,7 +8,7 @@ description: |
 package main
 
 // A 2D point with x and y coordinates.
-type Point struct {
+type point struct {
 	x int
 	y int
 }

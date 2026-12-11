@@ -29,23 +29,23 @@ package main
 
 import "fmt"
 
-type Splitter interface {
+type splitter interface {
 	split() (int, int)
 }
 
-type Even struct {
+type even struct {
 	n int
 }
 
-func (e Even) split() (int, int) {
+func (e even) split() (int, int) {
 	return e.n / 2, e.n / 2
 }
 
-func total(s Splitter) int {
+func total(s splitter) int {
 	a, b := s.split()
 	return a + b
 }
 
 func main() {
-	fmt.Println(total(Even{n: 8}))
+	fmt.Println(total(even{n: 8}))
 }

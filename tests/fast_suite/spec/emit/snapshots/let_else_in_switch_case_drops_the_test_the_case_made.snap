@@ -21,28 +21,28 @@ description: |
 ---
 package main
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventClick EventTag = iota
-	EventMove
-	EventClose
+	eventClick eventTag = iota
+	eventMove
+	eventClose
 )
 
-type Event struct {
-	Tag EventTag
+type event struct {
+	Tag eventTag
 	X   int
 	Y   int
 	Dx  int
 }
 
-func test(e Event) int {
+func test(e event) int {
 	switch e.Tag {
-	case EventClick:
+	case eventClick:
 		a := e.X
 		b := e.Y
 		return a + b + e.X + e.Y
-	case EventMove:
+	case eventMove:
 		return e.Dx
 	default:
 		return 0

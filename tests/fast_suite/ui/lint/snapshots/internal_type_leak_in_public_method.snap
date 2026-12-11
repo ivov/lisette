@@ -9,7 +9,7 @@ source: tests/fast_suite/ui/lint/mod.rs
     ·            ╰── exposed by `Maker.make`
  10 │     Hidden { n: 1 }
     ╰────
-  help: Add `pub` to the private type or remove it from the public API. `Hidden` is private but exposed by `Maker.make`, which is public · code: [lint.internal_type_leak]
+  help: `Hidden` is private but exposed by `Maker.make`, which is public. Add `pub` to `Hidden` to make it part of the API, or expose a public interface that `Hidden` implements to keep it opaque · code: [lint.internal_type_leak]
 
   ▲ Private type `Hidden` in public API
     ╭─[test.lis:13:10]
@@ -19,4 +19,4 @@ source: tests/fast_suite/ui/lint/mod.rs
     ·            ╰── exposed by `Maker.read`
  14 │     hidden.n + again.n
     ╰────
-  help: Add `pub` to the private type or remove it from the public API. `Hidden` is private but exposed by `Maker.read`, which is public · code: [lint.internal_type_leak]
+  help: `Hidden` is private but exposed by `Maker.read`, which is public. Add `pub` to `Hidden` to make it part of the API, or expose a public interface that `Hidden` implements to keep it opaque · code: [lint.internal_type_leak]

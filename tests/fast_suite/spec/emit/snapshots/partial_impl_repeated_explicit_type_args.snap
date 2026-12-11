@@ -15,16 +15,16 @@ description: |
 ---
 package main
 
-type Pair[A any, B any] struct {
+type pair[A any, B any] struct {
 	a A
 	b B
 }
 
-func pairKeep[T any, U any](_ Pair[T, T], x U) U {
+func pairKeep[T any, U any](_ pair[T, T], x U) U {
 	return x
 }
 
 func test() string {
-	p := Pair[int, int]{a: 1, b: 2}
+	p := pair[int, int]{a: 1, b: 2}
 	return pairKeep[int, string](p, "ok")
 }

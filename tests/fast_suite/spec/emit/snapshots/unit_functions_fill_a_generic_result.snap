@@ -34,7 +34,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Holder[U any] struct {
+type holder[U any] struct {
 	f func(int) U
 }
 
@@ -62,7 +62,7 @@ func test() {
 		return struct{}{}
 	}
 	apply(3, add)
-	holder := Holder[struct{}]{f: add}
+	holder := holder[struct{}]{f: add}
 	holder.f(4)
 	if calls != 3 || total != 7 {
 		panic(fmt.Sprintf("calls=%d total=%d", calls, total))

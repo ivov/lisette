@@ -37,7 +37,7 @@ package main
 
 import "slices"
 
-type Config struct {
+type config struct {
 	debug bool
 	port  int
 	tags  []string
@@ -47,22 +47,22 @@ func next() int {
 	return 8080
 }
 
-func tweak(c Config) Config {
+func tweak(c config) config {
 	out := c
 	out.debug = true
 	out.port = next()
 	return out
 }
 
-func withTags(c Config) Config {
+func withTags(c config) config {
 	c.tags = slices.Clone(c.tags)
 	return c
 }
 
-func rebound(start Config) Config {
+func rebound(start config) config {
 	c := start
 	reset := func() int {
-		c = Config{debug: false, port: 0, tags: []string{}}
+		c = config{debug: false, port: 0, tags: []string{}}
 		return 1
 	}
 	field := reset()
@@ -71,7 +71,7 @@ func rebound(start Config) Config {
 	return out
 }
 
-func shadowed(base Config) int {
+func shadowed(base config) int {
 	out := base
 	var tmp int
 	{

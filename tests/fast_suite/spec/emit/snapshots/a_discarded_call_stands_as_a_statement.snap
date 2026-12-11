@@ -24,7 +24,7 @@ package main
 
 import "slices"
 
-type Meters int
+type meters int
 
 func bump(counter *int) int {
 	*counter++
@@ -34,7 +34,7 @@ func bump(counter *int) int {
 func test() {
 	counter := 0
 	bump(&counter)
-	_ = Meters(2)
+	_ = meters(2)
 	xs := []int{1, 2}
 	_ = len(xs)
 	_ = append(slices.Clip(xs), 3)

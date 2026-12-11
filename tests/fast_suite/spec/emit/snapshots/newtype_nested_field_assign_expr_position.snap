@@ -15,16 +15,16 @@ description: |
 ---
 package main
 
-type Inner struct {
+type inner struct {
 	x int
 }
 
-type Wrap Inner
+type wrap inner
 
 func main() {
-	w := Wrap(Inner{x: 0})
-	inner := Inner(w)
-	inner.x = 1
-	w = Wrap(inner)
-	_ = Inner(w).x
+	w := wrap(inner{x: 0})
+	inner2 := inner(w)
+	inner2.x = 1
+	w = wrap(inner2)
+	_ = inner(w).x
 }

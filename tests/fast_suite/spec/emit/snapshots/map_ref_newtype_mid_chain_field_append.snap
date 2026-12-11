@@ -21,26 +21,26 @@ package main
 
 import "slices"
 
-type Inner struct {
+type inner struct {
 	items []int
 }
 
-type Wrap Inner
+type wrap inner
 
-type Outer struct {
-	w *Wrap
+type outer struct {
+	w *wrap
 }
 
 func main() {
-	w := Wrap(Inner{items: []int{1}})
-	m := make(map[string]Outer)
-	m["a"] = Outer{w: &w}
+	w := wrap(inner{items: []int{1}})
+	m := make(map[string]outer)
+	m["a"] = outer{w: &w}
 	o, ok := m["a"]
 	if !ok {
 		return
 	}
-	inner := Inner{items: slices.Clone(Inner(*o.w).items)}
+	inner := inner{items: slices.Clone(inner(*o.w).items)}
 	inner.items = append(inner.items, 2)
-	*o.w = Wrap(inner)
+	*o.w = wrap(inner)
 	_ = w
 }

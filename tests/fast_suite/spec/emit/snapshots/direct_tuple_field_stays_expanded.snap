@@ -8,6 +8,6 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Holder struct {
+type holder struct {
 	p lisette.Tuple2[int, int]
 }

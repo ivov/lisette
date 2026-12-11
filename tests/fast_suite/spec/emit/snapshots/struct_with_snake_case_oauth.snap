@@ -9,6 +9,6 @@ description: |
 ---
 package main
 
-type Auth struct {
+type auth struct {
 	OAuth2Token string `json:"oauth2_token"`
 }

@@ -28,11 +28,11 @@ import (
 	"sync/atomic"
 )
 
-type Cb = func(int) struct{}
+type cb = func(int) struct{}
 
 func main() {
 	seen := 0
-	p := atomic.Pointer[Cb]{}
+	p := atomic.Pointer[cb]{}
 	f := func(n int) struct{} {
 		seen = n
 		return struct{}{}

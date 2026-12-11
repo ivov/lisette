@@ -33,7 +33,7 @@ func (d D) toString() string {
 	return d.String()
 }
 
-type C struct {
+type c struct {
 	lib.N
 	D
 	Value int

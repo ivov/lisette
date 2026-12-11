@@ -20,23 +20,23 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Thing struct {
+type thing struct {
 	v int
 }
 
-type Box[T any] interface {
+type box[T any] interface {
 	get_() T
 }
 
-type Bar struct{}
+type bar struct{}
 
-func (b Bar) get() *Thing {
+func (b bar) get() *thing {
 	return nil
 }
 
-func (b Bar) get_() lisette.Option[*Thing] {
+func (b bar) get_() lisette.Option[*thing] {
 	raw := b.get()
-	return lisette.OptionFromNilable[*Thing](raw, raw == nil)
+	return lisette.OptionFromNilable[*thing](raw, raw == nil)
 }
 
 func apply[T any](f func() T) T {
@@ -44,13 +44,13 @@ func apply[T any](f func() T) T {
 }
 
 func main() {
-	pair := apply(func() lisette.Tuple2[Box[lisette.Option[*Thing]], int] {
-		return lisette.MakeTuple2[Box[lisette.Option[*Thing]], int](Bar{}, 2)
+	pair := apply(func() lisette.Tuple2[box[lisette.Option[*thing]], int] {
+		return lisette.MakeTuple2[box[lisette.Option[*thing]], int](bar{}, 2)
 	})
 	if pair.First.get_().IsSome() {
 		panic("expected None")
 	}
-	tup := lisette.MakeTuple2[Bar, int](Bar{}, 3)
-	s := []lisette.Tuple2[Box[lisette.Option[*Thing]], int]{lisette.MakeTuple2[Box[lisette.Option[*Thing]], int](tup.First, tup.Second)}
+	tup := lisette.MakeTuple2[bar, int](bar{}, 3)
+	s := []lisette.Tuple2[box[lisette.Option[*thing]], int]{lisette.MakeTuple2[box[lisette.Option[*thing]], int](tup.First, tup.Second)}
 	_ = s
 }

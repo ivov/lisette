@@ -17,15 +17,15 @@ description: |
 ---
 package main
 
-type Container[T any] struct {
+type container[T any] struct {
 	value T
 }
 
-func (c Container[T]) get() T {
+func (c container[T]) get() T {
 	return c.value
 }
 
 func main() {
-	c := Container[int]{value: 42}
+	c := container[int]{value: 42}
 	c.get()
 }

@@ -10,11 +10,11 @@ description: |
 ---
 package main
 
-type M = map[string]int
+type m = map[string]int
 
-type MRef = *M
+type mRef = *m
 
-func test(r MRef) (int, bool) {
+func test(r mRef) (int, bool) {
 	ret, ok := (*r)["a"]
 	return ret, ok
 }

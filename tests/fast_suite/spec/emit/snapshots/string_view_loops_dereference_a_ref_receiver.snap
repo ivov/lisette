@@ -17,9 +17,9 @@ package main
 
 import "fmt"
 
-type StrRef = *string
+type strRef = *string
 
-func walk(s *string, t StrRef) {
+func walk(s *string, t strRef) {
 	s2 := *s
 	for i := 0; i < len(s2); i++ {
 		b := s2[i]

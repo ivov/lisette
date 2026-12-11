@@ -25,25 +25,25 @@ description: |
 ---
 package main
 
-type Speaker interface {
+type speaker interface {
 	speak() string
 }
 
-type Person struct {
+type person struct {
 	name string
 }
 
-func (p Person) speak() string {
+func (p person) speak() string {
 	return p.name
 }
 
-func copyOver[T Speaker](dst, src *T) string {
+func copyOver[T speaker](dst, src *T) string {
 	*dst = *src
 	return (*dst).speak()
 }
 
 func test() {
-	a := Person{name: "a"}
-	b := Person{name: "b"}
+	a := person{name: "a"}
+	b := person{name: "b"}
 	copyOver(&a, &b)
 }

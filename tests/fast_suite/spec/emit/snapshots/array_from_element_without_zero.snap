@@ -10,18 +10,18 @@ description: |
 ---
 package main
 
-type Colour uint8
+type colour uint8
 
 const (
-	ColourRed Colour = iota
-	ColourGreen
+	colourRed colour = iota
+	colourGreen
 )
 
-func make_(xs []Colour) ([2]Colour, bool) {
-	return func(s []Colour) ([2]Colour, bool) {
+func make_(xs []colour) ([2]colour, bool) {
+	return func(s []colour) ([2]colour, bool) {
 		if len(s) != 2 {
-			return [2]Colour{}, false
+			return [2]colour{}, false
 		}
-		return [2]Colour(s), true
+		return [2]colour(s), true
 	}(xs)
 }

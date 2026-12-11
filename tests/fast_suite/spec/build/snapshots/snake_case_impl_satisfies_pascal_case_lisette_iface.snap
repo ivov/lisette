@@ -8,9 +8,9 @@ type Runner interface {
 	Run() int
 }
 
-type Job struct{}
+type job struct{}
 
-func (j Job) Run() int {
+func (j job) Run() int {
 	return 1
 }
 
@@ -19,5 +19,5 @@ func useIt(r Runner) int {
 }
 
 func main() {
-	useIt(Job{})
+	useIt(job{})
 }

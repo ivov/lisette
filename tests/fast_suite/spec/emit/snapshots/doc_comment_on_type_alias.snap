@@ -8,4 +8,4 @@ description: |
 package main
 
 // A unique identifier for a user.
-type UserId = int
+type userId = int

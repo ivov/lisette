@@ -21,31 +21,31 @@ import (
 	"fmt"
 )
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeRect ShapeTag = iota
-	ShapeSquare
+	shapeRect shapeTag = iota
+	shapeSquare
 )
 
-type Shape struct {
-	Tag     ShapeTag
+type shape struct {
+	Tag     shapeTag
 	RectW   float64
 	SquareW int
 }
 
-func (s Shape) MarshalJSON() ([]byte, error) {
+func (s shape) MarshalJSON() ([]byte, error) {
 	switch s.Tag {
-	case ShapeRect:
+	case shapeRect:
 		return json.Marshal(map[string]any{"Rect": map[string]any{"w": s.RectW}})
-	case ShapeSquare:
+	case shapeSquare:
 		return json.Marshal(map[string]any{"Square": map[string]any{"w": s.SquareW}})
 	default:
 		return nil, fmt.Errorf("unknown Shape tag: %d", s.Tag)
 	}
 }
 
-func (s *Shape) UnmarshalJSON(data []byte) error {
+func (s *shape) UnmarshalJSON(data []byte) error {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(data, &obj); err != nil {
 		return errors.New("invalid Shape JSON")
@@ -53,7 +53,7 @@ func (s *Shape) UnmarshalJSON(data []byte) error {
 	for key, val := range obj {
 		switch key {
 		case "Rect":
-			s.Tag = ShapeRect
+			s.Tag = shapeRect
 			var inner map[string]json.RawMessage
 			if err := json.Unmarshal(val, &inner); err != nil {
 				return err
@@ -65,7 +65,7 @@ func (s *Shape) UnmarshalJSON(data []byte) error {
 			}
 			return nil
 		case "Square":
-			s.Tag = ShapeSquare
+			s.Tag = shapeSquare
 			var inner map[string]json.RawMessage
 			if err := json.Unmarshal(val, &inner); err != nil {
 				return err
@@ -84,6 +84,6 @@ func (s *Shape) UnmarshalJSON(data []byte) error {
 }
 
 func main() {
-	a := Shape{Tag: ShapeSquare, SquareW: 3}
+	a := shape{Tag: shapeSquare, SquareW: 3}
 	_ = a
 }

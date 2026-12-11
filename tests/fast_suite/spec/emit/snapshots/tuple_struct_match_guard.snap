@@ -13,12 +13,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	F0 int
 	F1 int
 }
 
-func test(p Point) int {
+func test(p point) int {
 	{
 		x := p.F0
 		if x > 0 {

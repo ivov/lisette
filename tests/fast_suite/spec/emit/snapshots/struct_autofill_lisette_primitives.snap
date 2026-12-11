@@ -10,12 +10,12 @@ description: |
 ---
 package main
 
-type Conf struct {
+type conf struct {
 	name  string
 	count int
 	on    bool
 }
 
-func test() Conf {
-	return Conf{name: "x"}
+func test() conf {
+	return conf{name: "x"}
 }

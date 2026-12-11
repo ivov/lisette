@@ -27,7 +27,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Res = lisette.Result[int, error]
+type res = lisette.Result[int, error]
 
 func parse(text string) int {
 	_, err := strconv.Atoi(text)

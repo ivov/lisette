@@ -23,16 +23,16 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Decoded = lisette.Tuple2[lisette.Option[*pem.Block], []byte]
+type decoded = lisette.Tuple2[lisette.Option[*pem.Block], []byte]
 
-func apply(f func([]byte) Decoded, data []byte) bool {
+func apply(f func([]byte) decoded, data []byte) bool {
 	tmp := f(data)
 	block := tmp.First
 	return block.IsSome()
 }
 
 func main() {
-	apply(func(arg0 []byte) Decoded {
+	apply(func(arg0 []byte) decoded {
 		ret, ret2 := pem.Decode(arg0)
 		option := lisette.OptionFromNilable[*pem.Block](ret, ret == nil)
 		tup := lisette.MakeTuple2(option, ret2)

@@ -38,23 +38,23 @@ import (
 	"strconv"
 )
 
-type Label struct {
+type label struct {
 	describe func() string
 }
 
-func (l Label) GoString() string {
+func (l label) GoString() string {
 	return fmt.Sprintf("Label { describe: %p }", l.describe)
 }
 
-func (l Label) toString() string {
+func (l label) toString() string {
 	return l.String()
 }
 
-func (l Label) String() string {
+func (l label) String() string {
 	return l.describe()
 }
 
-func parse(raw string, label Label) (int, error) {
+func parse(raw string, label label) (int, error) {
 	n, err := strconv.Atoi(raw)
 	msg := fmt.Sprintf("took %v", label)
 	if err != nil {
@@ -69,7 +69,7 @@ func main() {
 		seen++
 		return "label"
 	}
-	label := Label{describe: describe}
+	label := label{describe: describe}
 	good, err := parse("1", label)
 	if err != nil {
 		good = 0

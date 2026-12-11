@@ -42,7 +42,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Nothing = struct{}
+type nothing = struct{}
 
 func tick(log *[]string, label string) {
 	*log = append(*log, label)

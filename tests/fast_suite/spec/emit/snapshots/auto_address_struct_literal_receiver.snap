@@ -16,14 +16,14 @@ description: |
 ---
 package main
 
-type Foo struct {
+type foo struct {
 	value int
 }
 
-func (f *Foo) increment() {
+func (f *foo) increment() {
 	f.value++
 }
 
 func test() {
-	(&Foo{value: 42}).increment()
+	(&foo{value: 42}).increment()
 }

@@ -14,20 +14,20 @@ description: |
 ---
 package main
 
-type ListTag uint8
+type listTag uint8
 
 const (
-	ListCons ListTag = iota
-	ListNil
+	listCons listTag = iota
+	listNil
 )
 
-type List struct {
-	Tag   ListTag
+type list struct {
+	Tag   listTag
 	Cons0 int
-	Cons1 *List
+	Cons1 *list
 }
 
-func test() List {
-	nil_ := List{Tag: ListNil}
-	return List{Tag: ListCons, Cons0: 3, Cons1: &nil_}
+func test() list {
+	nil_ := list{Tag: listNil}
+	return list{Tag: listCons, Cons0: 3, Cons1: &nil_}
 }

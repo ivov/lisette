@@ -46,47 +46,47 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Holder[X any] interface {
+type holder[X any] interface {
 	h_() X
 }
 
-type Box[U any] interface {
+type box[U any] interface {
 	get_() U
 }
 
-type Bar[S any] struct {
+type bar[S any] struct {
 	s S
 }
 
-func (b Bar[S]) get() (S, bool) {
+func (b bar[S]) get() (S, bool) {
 	return b.s, true
 }
 
-func (b Bar[S]) get_() lisette.Option[S] {
+func (b bar[S]) get_() lisette.Option[S] {
 	return lisette.OptionFromCommaOk[S](b.get())
 }
 
-type IntHolder struct{}
+type intHolder struct{}
 
-func (i IntHolder) h() int {
+func (i intHolder) h() int {
 	return 1
 }
 
-func (i IntHolder) h_() int {
+func (i intHolder) h_() int {
 	return i.h()
 }
 
-func consume[T any](box Box[lisette.Option[T]]) {
+func consume[T any](box box[lisette.Option[T]]) {
 	subject := box.get_()
 	if subject.Tag == lisette.OptionSome {
 		_ = subject.SomeVal
 	}
 }
 
-func pass[U any, T Holder[U]](b Bar[T]) {
+func pass[U any, T holder[U]](b bar[T]) {
 	consume(b)
 }
 
 func main() {
-	pass[int, IntHolder](Bar[IntHolder]{s: IntHolder{}})
+	pass[int, intHolder](bar[intHolder]{s: intHolder{}})
 }

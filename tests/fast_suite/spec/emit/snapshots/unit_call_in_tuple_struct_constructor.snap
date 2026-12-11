@@ -13,12 +13,12 @@ package main
 
 func noop() {}
 
-type P struct {
+type p struct {
 	F0 struct{}
 	F1 int
 }
 
-func test() P {
+func test() p {
 	noop()
-	return P{F0: struct{}{}, F1: 1}
+	return p{F0: struct{}{}, F1: 1}
 }

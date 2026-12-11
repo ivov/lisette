@@ -20,14 +20,14 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type PairFn = func(int) lisette.Tuple2[int, int]
+type pairFn = func(int) lisette.Tuple2[int, int]
 
-func invoke(f PairFn) (int, int) {
+func invoke(f pairFn) (int, int) {
 	tup := f(4)
 	return tup.First, tup.Second
 }
 
-func first(f PairFn) int {
+func first(f pairFn) int {
 	return f(4).First
 }
 

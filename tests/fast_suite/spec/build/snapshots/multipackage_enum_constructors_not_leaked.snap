@@ -6,11 +6,11 @@ package main
 
 import "github.com/user/myproject/utils"
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
+	colorRed color = iota
+	colorGreen
 )
 
 func main() {

@@ -14,23 +14,23 @@ package main
 
 import I "github.com/user/myproject/ifaces"
 
-type Box[T I.Printable] struct {
+type box[T I.Printable] struct {
 	value T
 }
 
-func (b Box[T]) show() string {
+func (b box[T]) show() string {
 	return b.value.Print()
 }
 
-type Name struct {
+type name struct {
 	name string
 }
 
-func (n Name) Print() string {
+func (n name) Print() string {
 	return n.name
 }
 
 func main() {
-	b := Box[Name]{value: Name{name: "hello"}}
+	b := box[name]{value: name{name: "hello"}}
 	b.show()
 }

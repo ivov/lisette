@@ -1,0 +1,67 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  import "go:fmt"
+  
+  struct User { name: string }
+  
+  fn user() -> int { 3 }
+  
+  struct Point { x: int }
+  
+  fn build(name: string) -> fn() -> User {
+    let user = User { name }
+    || User { name: user.name + "!" }
+  }
+  
+  fn shift(x: int) -> fn() -> Point {
+    let point = Point { x }
+    || Point { x: point.x + 1 }
+  }
+  
+  fn main() {
+    let user = user()
+    let make = build("ann")
+    let users = [make(), User { name: "bob" }]
+    let point = shift(1)()
+    fmt.Println(user, users[0].name, users.length(), point.x)
+  }
+---
+package main
+
+import "fmt"
+
+type User struct {
+	name string
+}
+
+func user() int {
+	return 3
+}
+
+type point struct {
+	x int
+}
+
+func build(name string) func() User {
+	user2 := User{name: name}
+	return func() User {
+		return User{name: user2.name + "!"}
+	}
+}
+
+func shift(x int) func() point {
+	point2 := point{x: x}
+	return func() point {
+		return point{x: point2.x + 1}
+	}
+}
+
+func main() {
+	user2 := user()
+	make := build("ann")
+	users := []User{make(), {name: "bob"}}
+	point := shift(1)()
+	fmt.Println(user2, users[0].name, len(users), point.x)
+}

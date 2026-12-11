@@ -22,19 +22,19 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Point struct {
+type point struct {
 	X int
 }
 
-type MaybePoint = lisette.Option[*Point]
+type maybePoint = lisette.Option[*point]
 
-func source(p *Point) *Point {
+func source(p *point) *point {
 	return p
 }
 
 func main() {
-	point := Point{X: 1}
-	raw := source(&point)
-	a := lisette.OptionFromNilable[*Point](raw, raw == nil)
+	point2 := point{X: 1}
+	raw := source(&point2)
+	a := lisette.OptionFromNilable[*point](raw, raw == nil)
 	_ = a
 }

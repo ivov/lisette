@@ -10,28 +10,28 @@ description: |
 ---
 package main
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeCircle ShapeTag = iota
-	ShapeRectangle
+	shapeCircle shapeTag = iota
+	shapeRectangle
 )
 
-type Shape struct {
-	Tag        ShapeTag
+type shape struct {
+	Tag        shapeTag
 	Circle     float64
 	Rectangle0 float64
 	Rectangle1 float64
 }
 
-func (s Shape) equals(other Shape) bool {
+func (s shape) equals(other shape) bool {
 	if s.Tag != other.Tag {
 		return false
 	}
 	switch s.Tag {
-	case ShapeCircle:
+	case shapeCircle:
 		return s.Circle == other.Circle
-	case ShapeRectangle:
+	case shapeRectangle:
 		return s.Rectangle0 == other.Rectangle0 && s.Rectangle1 == other.Rectangle1
 	default:
 		return true

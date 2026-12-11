@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type Box[T comparable] struct {
+type box[T comparable] struct {
 	value T
 }
 
-func same(a, b Box[Box[int]]) bool {
+func same(a, b box[box[int]]) bool {
 	return a == b
 }

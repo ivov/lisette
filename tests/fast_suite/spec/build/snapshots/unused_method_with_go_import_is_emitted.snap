@@ -9,16 +9,16 @@ import (
 	"strings"
 )
 
-type Name struct {
+type name struct {
 	first string
 	last  string
 }
 
-func (n Name) full() string {
+func (n name) full() string {
 	return strings.Join([]string{n.first, n.last}, " ")
 }
 
 func main() {
-	n := Name{first: "A", last: "B"}
+	n := name{first: "A", last: "B"}
 	fmt.Println(n.first)
 }

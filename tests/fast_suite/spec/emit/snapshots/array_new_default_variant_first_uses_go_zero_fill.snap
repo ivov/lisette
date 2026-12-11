@@ -14,13 +14,13 @@ description: |
 ---
 package main
 
-type Colour uint8
+type colour uint8
 
 const (
-	ColourRed Colour = iota
-	ColourGreen
+	colourRed colour = iota
+	colourGreen
 )
 
-func swatch() [3]Colour {
-	return [3]Colour{}
+func swatch() [3]colour {
+	return [3]colour{}
 }

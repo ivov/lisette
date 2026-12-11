@@ -16,22 +16,22 @@ description: |
 ---
 package main
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeCircle ShapeTag = iota
-	ShapeOther
+	shapeCircle shapeTag = iota
+	shapeOther
 )
 
-type Shape struct {
-	Tag         ShapeTag
+type shape struct {
+	Tag         shapeTag
 	Circle      string
 	OtherCircle int
 }
 
 func main() {
-	a := Shape{Tag: ShapeCircle, Circle: "x"}
-	b := Shape{Tag: ShapeOther, OtherCircle: 1}
+	a := shape{Tag: shapeCircle, Circle: "x"}
+	b := shape{Tag: shapeOther, OtherCircle: 1}
 	_ = a
 	_ = b
 }

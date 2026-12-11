@@ -13,11 +13,11 @@ func main() {
 // === point.go ===
 package main
 
-type Point struct {
+type point struct {
 	x float64
 	y float64
 }
 
-func newPoint(x, y float64) Point {
-	return Point{x: x, y: y}
+func newPoint(x, y float64) point {
+	return point{x: x, y: y}
 }

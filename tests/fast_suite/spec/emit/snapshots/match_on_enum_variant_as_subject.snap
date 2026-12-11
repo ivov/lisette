@@ -14,19 +14,19 @@ description: |
 ---
 package main
 
-type Dir uint8
+type dir uint8
 
 const (
-	DirNorth Dir = iota
-	DirSouth
-	DirEast
+	dirNorth dir = iota
+	dirSouth
+	dirEast
 )
 
 func test() string {
-	switch DirNorth {
-	case DirNorth:
+	switch dirNorth {
+	case dirNorth:
 		return "north"
-	case DirSouth:
+	case dirSouth:
 		return "south"
 	default:
 		return "other"

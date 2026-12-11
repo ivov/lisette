@@ -4,6 +4,7 @@ use super::bodies::{
 };
 use super::go_expression::GoExpressionNode;
 use super::local::GoIdentifier;
+use crate::target::types::go_type::GoType;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BindingSite {
@@ -40,6 +41,8 @@ pub(crate) trait VisitorMut {
     fn exit_scope(&mut self) {}
 
     fn local_binding(&mut self, _name: &mut GoIdentifier, _site: BindingSite) {}
+
+    fn type_reference(&mut self, _go_type: &GoType) {}
 
     fn short_variable_declaration(&mut self, _names: &[GoIdentifier]) {}
 
@@ -86,6 +89,7 @@ pub(crate) fn visit_statements_mut(statements: &mut Vec<Statement>, visitor: &mu
 
 fn visit_expression(node: &mut GoExpressionNode, visitor: &mut impl VisitorMut) {
     visitor.expression(node);
+    node.own_types(&mut |go_type| visitor.type_reference(go_type));
     if let GoExpressionNode::FunctionLiteral {
         parameters, body, ..
     } = node
@@ -232,6 +236,7 @@ fn visit_switch(plan: &mut SwitchStatementPlan, visitor: &mut impl VisitorMut) {
 }
 
 pub(crate) fn visit_statement(statement: &mut LoweredStatement, visitor: &mut impl VisitorMut) {
+    statement.own_types(&mut |go_type| visitor.type_reference(go_type));
     match statement {
         LoweredStatement::If(plan) => visit_if(plan, visitor),
         LoweredStatement::Loop(plan) => visit_loop(plan, visitor),

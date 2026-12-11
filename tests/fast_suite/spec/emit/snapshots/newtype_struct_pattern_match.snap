@@ -12,8 +12,8 @@ description: |
 ---
 package main
 
-type UserId int
+type userId int
 
-func test(uid UserId) int {
+func test(uid userId) int {
 	return int(uid)
 }

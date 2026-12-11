@@ -24,16 +24,16 @@ package main
 
 import "slices"
 
-type Point struct {
+type point struct {
 	x int
 }
 
-func (p Point) equals(other Point) bool {
+func (p point) equals(other point) bool {
 	return p.x == other.x
 }
 
-func userEquals(pts [2]Point, want Point) bool {
-	return slices.ContainsFunc(slices.Clone(pts[:]), func(e Point) bool { return e.equals(want) })
+func userEquals(pts [2]point, want point) bool {
+	return slices.ContainsFunc(slices.Clone(pts[:]), func(e point) bool { return e.equals(want) })
 }
 
 func nestedContainers(rows [2][]int, want []int) bool {

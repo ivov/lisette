@@ -19,18 +19,18 @@ description: |
 ---
 package main
 
-type Colour uint8
+type colour uint8
 
 const (
-	ColourRed   Colour = 1
-	ColourGreen Colour = 0
+	colourRed   colour = 1
+	colourGreen colour = 0
 )
 
-type Paint struct {
+type paint struct {
 	name  string
-	shade Colour
+	shade colour
 }
 
-func blank() Paint {
-	return Paint{name: "a"}
+func blank() paint {
+	return paint{name: "a"}
 }

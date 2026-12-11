@@ -16,7 +16,7 @@ package main
 
 import "fmt"
 
-type Ch = rune
+type ch = rune
 
 func test() {
 	c := 'A'

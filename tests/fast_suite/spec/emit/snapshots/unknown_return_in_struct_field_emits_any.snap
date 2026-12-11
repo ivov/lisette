@@ -8,6 +8,6 @@ description: |
 ---
 package main
 
-type Bag struct {
+type bag struct {
 	Callback func() any
 }

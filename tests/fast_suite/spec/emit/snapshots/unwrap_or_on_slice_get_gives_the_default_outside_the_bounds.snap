@@ -21,7 +21,7 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
@@ -53,8 +53,8 @@ func main() {
 	if ret3 != 30 {
 		panic("in bounds")
 	}
-	points := []Point{}
-	ret4 := Point{x: 4, y: 5}
+	points := []point{}
+	ret4 := point{x: 4, y: 5}
 	if len(points) > 0 {
 		ret4 = points[0]
 	}

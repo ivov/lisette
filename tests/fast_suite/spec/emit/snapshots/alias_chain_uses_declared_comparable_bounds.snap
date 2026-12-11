@@ -16,15 +16,15 @@ description: |
 ---
 package main
 
-type B[T comparable] = map[T]int
+type b[T comparable] = map[T]int
 
-type A[T comparable] = B[T]
+type a[T comparable] = b[T]
 
-type Box[T comparable] struct {
-	table A[T]
+type box[T comparable] struct {
+	table a[T]
 }
 
 func main() {
-	b := Box[string]{table: make(map[string]int)}
+	b := box[string]{table: make(map[string]int)}
 	_ = b
 }

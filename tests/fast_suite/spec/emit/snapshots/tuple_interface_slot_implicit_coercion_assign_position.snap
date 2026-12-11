@@ -32,15 +32,15 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Model struct{}
+type model struct{}
 
-func (m Model) Init() tea.Cmd {
+func (m model) Init() tea.Cmd {
 	return nil
 }
 
-func (m Model) Update(_ tea.Msg) (tea.Model, tea.Cmd) {
-	var result lisette.Tuple2[Model, lisette.Option[func() tea.Msg]]
-	result = lisette.MakeTuple2[Model, lisette.Option[func() tea.Msg]](m, lisette.MakeOptionSome(tea.Quit))
+func (m model) Update(_ tea.Msg) (tea.Model, tea.Cmd) {
+	var result lisette.Tuple2[model, lisette.Option[func() tea.Msg]]
+	result = lisette.MakeTuple2[model, lisette.Option[func() tea.Msg]](m, lisette.MakeOptionSome(tea.Quit))
 	var adapted lisette.Tuple2[tea.Model, lisette.Option[tea.Cmd]]
 	adapted.First = result.First
 	src := result.Second
@@ -58,10 +58,10 @@ func (m Model) Update(_ tea.Msg) (tea.Model, tea.Cmd) {
 	return adapted.First, unwrap
 }
 
-func (m Model) View() string {
+func (m model) View() string {
 	return ""
 }
 
 func main() {
-	tea.NewProgram(Model{})
+	tea.NewProgram(model{})
 }

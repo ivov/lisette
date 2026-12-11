@@ -25,21 +25,21 @@ description: |
 ---
 package main
 
-type Stopper interface {
+type stopper interface {
 	stop()
 }
 
-type S struct{}
+type s struct{}
 
-func (s S) stop() {
+func (s s) stop() {
 	panic("stop")
 }
 
-func halt(s Stopper) {
+func halt(s stopper) {
 	s.stop()
 }
 
 func test() {
-	var s Stopper = S{}
+	var s stopper = s{}
 	_ = s
 }

@@ -15,16 +15,16 @@ description: |
 ---
 package main
 
-type Wrap int
+type wrap int
 
 func main() {
-	w := Wrap(1)
-	m := make(map[string]*Wrap)
+	w := wrap(1)
+	m := make(map[string]*wrap)
 	m["a"] = &w
 	r, ok := m["a"]
 	if !ok {
 		return
 	}
-	*r = Wrap(2)
+	*r = wrap(2)
 	_ = w
 }

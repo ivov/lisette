@@ -7,11 +7,11 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func (p Point) equals(other Point) bool {
+func (p point) equals(other point) bool {
 	return p.x == other.x && p.y == other.y
 }

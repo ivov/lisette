@@ -10,6 +10,6 @@ description: |
 ---
 package main
 
-type User struct {
+type user struct {
 	Created [2]int `json:"created,omitzero"`
 }

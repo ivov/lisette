@@ -10,10 +10,10 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }
 
-func test() Box[Box[int]] {
-	return Box[Box[int]]{value: Box[int]{value: 42}}
+func test() box[box[int]] {
+	return box[box[int]]{value: box[int]{value: 42}}
 }

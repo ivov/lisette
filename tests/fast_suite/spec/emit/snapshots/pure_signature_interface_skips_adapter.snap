@@ -25,9 +25,9 @@ package main
 
 import "example.com/simple"
 
-type Greeter struct{}
+type greeter struct{}
 
-func (g Greeter) Greet(name string) string {
+func (g greeter) Greet(name string) string {
 	return name
 }
 
@@ -36,6 +36,6 @@ func call(g simple.Greeter) string {
 }
 
 func main() {
-	g := Greeter{}
+	g := greeter{}
 	call(g)
 }

@@ -26,27 +26,27 @@ package main
 
 import "io"
 
-type Base interface {
+type base interface {
 	load() (int, error)
 	find() (int, bool)
 }
 
-type Child interface {
-	Base
+type child interface {
+	base
 }
 
-type Source struct{}
+type source struct{}
 
-func (s Source) load() (int, error) {
+func (s source) load() (int, error) {
 	return 0, io.EOF
 }
 
-func (s Source) find() (int, bool) {
+func (s source) find() (int, bool) {
 	return 1, true
 }
 
 func main() {
-	var c Child = Source{}
+	var c child = source{}
 	if _, err := c.load(); err == nil {
 		panic("lost")
 	}

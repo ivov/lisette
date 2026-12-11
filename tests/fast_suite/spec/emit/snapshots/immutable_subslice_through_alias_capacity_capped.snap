@@ -16,7 +16,7 @@ package main
 
 import "slices"
 
-type Numbers = []int
+type numbers = []int
 
 func test() {
 	xs := []int{1, 2, 3}

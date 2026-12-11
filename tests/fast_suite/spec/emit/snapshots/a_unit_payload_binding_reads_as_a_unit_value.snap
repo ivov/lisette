@@ -34,28 +34,28 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventTick EventTag = iota
-	EventCount
+	eventTick eventTag = iota
+	eventCount
 )
 
-type Event struct {
-	Tag   EventTag
+type event struct {
+	Tag   eventTag
 	Tick  struct{}
 	Count int
 }
 
-func describe(e Event) string {
-	if e.Tag == EventTick {
+func describe(e event) string {
+	if e.Tag == eventTick {
 		return fmt.Sprintf("%v", struct{}{})
 	}
 	return fmt.Sprintf("%d", e.Count)
 }
 
 func test() {
-	s := describe(Event{Tag: EventTick, Tick: struct{}{}})
+	s := describe(event{Tag: eventTick, Tick: struct{}{}})
 	if s != "{}" {
 		panic("the unit payload printed " + s)
 	}

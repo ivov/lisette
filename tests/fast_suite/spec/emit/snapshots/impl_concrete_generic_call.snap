@@ -30,39 +30,39 @@ package main
 
 import "fmt"
 
-func MakeEitherLeft[L any, R any](arg0 L) Either[L, R] {
-	return Either[L, R]{Tag: EitherLeft, Left: arg0}
+func makeEitherLeft[L any, R any](arg0 L) either[L, R] {
+	return either[L, R]{Tag: eitherLeft, Left: arg0}
 }
 
-func MakeEitherRight[L any, R any](arg0 R) Either[L, R] {
-	return Either[L, R]{Tag: EitherRight, Right: arg0}
+func makeEitherRight[L any, R any](arg0 R) either[L, R] {
+	return either[L, R]{Tag: eitherRight, Right: arg0}
 }
 
-type MyInt = int
+type myInt = int
 
-type MyString = string
+type myString = string
 
-type EitherTag uint8
+type eitherTag uint8
 
 const (
-	EitherLeft EitherTag = iota
-	EitherRight
+	eitherLeft eitherTag = iota
+	eitherRight
 )
 
-type Either[L any, R any] struct {
-	Tag   EitherTag
+type either[L any, R any] struct {
+	Tag   eitherTag
 	Left  L
 	Right R
 }
 
-func eitherDescribe(self Either[MyInt, MyString]) MyString {
-	if self.Tag == EitherLeft {
+func eitherDescribe(self either[myInt, myString]) myString {
+	if self.Tag == eitherLeft {
 		return fmt.Sprintf("int(%d)", self.Left)
 	}
 	return fmt.Sprintf("str(%s)", self.Right)
 }
 
-func test() MyString {
-	e := MakeEitherLeft[MyInt, MyString](42)
+func test() myString {
+	e := makeEitherLeft[myInt, myString](42)
 	return eitherDescribe(e)
 }

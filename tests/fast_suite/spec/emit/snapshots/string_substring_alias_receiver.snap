@@ -12,8 +12,8 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type MyString = string
+type myString = string
 
-func test(s MyString, r lisette.RangeTo[int]) string {
+func test(s myString, r lisette.RangeTo[int]) string {
 	return lisette.SubstringTo(s, r.End)
 }

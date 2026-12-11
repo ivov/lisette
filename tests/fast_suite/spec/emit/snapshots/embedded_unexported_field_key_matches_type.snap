@@ -18,10 +18,10 @@ type inner struct {
 	x int
 }
 
-type Outer struct {
+type outer struct {
 	inner
 }
 
-func make_() Outer {
-	return Outer{inner: inner{x: 1}}
+func make_() outer {
+	return outer{inner: inner{x: 1}}
 }

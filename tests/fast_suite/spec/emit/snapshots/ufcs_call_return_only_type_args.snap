@@ -16,16 +16,16 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }
 
-func boxMake[T any, U any](_ Box[T]) U {
+func boxMake[T any, U any](_ box[T]) U {
 	panic("boom")
 }
 
 func main() {
-	b := Box[int]{value: 1}
+	b := box[int]{value: 1}
 	x := boxMake[int, string](b)
 	_ = x
 }

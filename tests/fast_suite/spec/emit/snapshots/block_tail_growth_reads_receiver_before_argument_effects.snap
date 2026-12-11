@@ -57,7 +57,7 @@ import (
 	"slices"
 )
 
-type Holder struct {
+type holder struct {
 	slc []int
 }
 
@@ -83,7 +83,7 @@ func main() {
 		}
 	}
 	for _, extra := range [][]int{{}, {7}} {
-		holder := Holder{slc: []int{1, 2}}
+		holder := holder{slc: []int{1, 2}}
 		calls := 0
 		makeExtra := func() []int {
 			calls++

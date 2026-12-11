@@ -18,25 +18,25 @@ package main
 
 import "fmt"
 
-type Cb func(int) struct{}
+type cb func(int) struct{}
 
-func (c Cb) String() string {
+func (c cb) String() string {
 	return fmt.Sprintf("Cb(%p)", (func(int) struct{})(c))
 }
 
-func (c Cb) toString() string {
+func (c cb) toString() string {
 	return c.String()
 }
 
-func apply(g func(Cb) string, c Cb) string {
+func apply(g func(cb) string, c cb) string {
 	return g(c)
 }
 
 func main() {
-	cb := Cb(func(_ int) struct{} {
+	cb2 := cb(func(_ int) struct{} {
 		return struct{}{}
 	})
-	apply(func(c Cb) string {
+	apply(func(c cb) string {
 		return c.toString()
-	}, cb)
+	}, cb2)
 }

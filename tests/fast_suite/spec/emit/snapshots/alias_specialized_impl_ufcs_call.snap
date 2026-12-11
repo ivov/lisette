@@ -17,17 +17,17 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }
 
-func boxOnlyInt(self Box[int]) int {
+func boxOnlyInt(self box[int]) int {
 	return self.value
 }
 
-type IntBox = Box[int]
+type intBox = box[int]
 
 func test() int {
-	b := Box[int]{value: 7}
+	b := box[int]{value: 7}
 	return boxOnlyInt(b)
 }

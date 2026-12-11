@@ -20,16 +20,16 @@ description: |
 ---
 package main
 
-type Box[T comparable] struct {
+type box[T comparable] struct {
 	value T
 }
 
-func (b Box[T]) count() int {
+func (b box[T]) count() int {
 	m := make(map[T]int)
 	return len(m)
 }
 
 func main() {
-	b := Box[string]{value: "a"}
+	b := box[string]{value: "a"}
 	b.count()
 }

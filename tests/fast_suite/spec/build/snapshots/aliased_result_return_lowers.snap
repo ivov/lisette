@@ -6,7 +6,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type R = lisette.Result[int, error]
+type r = lisette.Result[int, error]
 
 func parse() (int, error) {
 	return 1, nil

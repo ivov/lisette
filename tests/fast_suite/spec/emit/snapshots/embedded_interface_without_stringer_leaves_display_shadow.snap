@@ -35,12 +35,12 @@ type I interface {
 	area() int
 }
 
-type C struct {
+type c struct {
 	D
 	I
 	N int
 }
 
-func (c C) String() string {
+func (c c) String() string {
 	return fmt.Sprintf("{%v %v %v}", c.D, c.I, c.N)
 }

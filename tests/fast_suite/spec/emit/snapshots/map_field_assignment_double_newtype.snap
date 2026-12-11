@@ -16,18 +16,18 @@ description: |
 ---
 package main
 
-type Inner struct {
+type inner struct {
 	x int
 }
 
-type A Inner
+type a inner
 
-type B A
+type b a
 
 func main() {
-	m := make(map[string]B)
-	m["k"] = B(A(Inner{x: 1}))
-	inner := Inner(A(m["k"]))
+	m := make(map[string]b)
+	m["k"] = b(a(inner{x: 1}))
+	inner := inner(a(m["k"]))
 	inner.x = 2
-	m["k"] = B(A(inner))
+	m["k"] = b(a(inner))
 }

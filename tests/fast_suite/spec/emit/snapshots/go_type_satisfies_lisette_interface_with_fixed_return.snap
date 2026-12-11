@@ -26,11 +26,11 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Lener interface {
+type lener interface {
 	Len() int
 }
 
-func size[L Lener](l L) int {
+func size[L lener](l L) int {
 	return l.Len()
 }
 
@@ -39,7 +39,7 @@ func main() {
 	if size(b) != 3 {
 		panic("wrong bound length")
 	}
-	var l Lener = b
+	var l lener = b
 	var u any = l
 	if ret, ok := lisette.Cast[*bytes.Buffer](u); !ok || ret == nil {
 		panic("interface value hides Buffer")

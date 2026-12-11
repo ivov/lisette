@@ -13,12 +13,12 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	value int
 }
 
 func test(n int, b bool) string {
-	_ = Box{value: 1 / n}
+	_ = box{value: 1 / n}
 	if b == true {
 		return "yes"
 	}

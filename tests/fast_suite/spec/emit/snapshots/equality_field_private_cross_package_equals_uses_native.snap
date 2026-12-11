@@ -15,18 +15,18 @@ description: |
 ---
 package main
 
-type Foo struct {
+type foo struct {
 	x int
 }
 
-func (f Foo) equals(_ int) bool {
+func (f foo) equals(_ int) bool {
 	return false
 }
 
-type Wrap struct {
-	foo Foo
+type wrap struct {
+	foo foo
 }
 
-func (w Wrap) equals(other Wrap) bool {
+func (w wrap) equals(other wrap) bool {
 	return w.foo == other.foo
 }

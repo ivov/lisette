@@ -12,10 +12,10 @@ description: |
 ---
 package main
 
-type Mapper[A any, B any] interface {
+type mapper[A any, B any] interface {
 	mapValue_(A) B
 }
 
-func applyMapper[M Mapper[int, string]](m M, val int) string {
+func applyMapper[M mapper[int, string]](m M, val int) string {
 	return m.mapValue_(val)
 }

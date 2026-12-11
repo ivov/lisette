@@ -12,11 +12,11 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test() lisette.Result[Point, string] {
-	return lisette.MakeResultOk[Point, string](Point{x: 10, y: 20})
+func test() lisette.Result[point, string] {
+	return lisette.MakeResultOk[point, string](point{x: 10, y: 20})
 }

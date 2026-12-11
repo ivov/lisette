@@ -19,11 +19,11 @@ type Base struct {
 	Id int
 }
 
-type Outer struct {
+type outer struct {
 	Base
 	extra int
 }
 
-func make_() Outer {
-	return Outer{Base: Base{Id: 1}, extra: 2}
+func make_() outer {
+	return outer{Base: Base{Id: 1}, extra: 2}
 }

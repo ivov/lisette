@@ -13,14 +13,14 @@ description: |
 ---
 package main
 
-type Only uint8
+type only uint8
 
 const (
-	OnlySingle Only = iota
+	onlySingle only = iota
 )
 
-func test(o Only, b bool) string {
-	if o == OnlySingle {
+func test(o only, b bool) string {
+	if o == onlySingle {
 		if b == true {
 			return "yes"
 		}

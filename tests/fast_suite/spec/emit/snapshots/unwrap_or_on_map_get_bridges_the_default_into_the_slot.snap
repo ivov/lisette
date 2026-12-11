@@ -35,19 +35,19 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Thing struct {
+type thing struct {
 	n int
 }
 
-type Opt interface {
-	find() *Thing
+type opt interface {
+	find() *thing
 }
 
-type Holder struct {
-	value lisette.Option[*Thing]
+type holder struct {
+	value lisette.Option[*thing]
 }
 
-func (h Holder) find() *Thing {
+func (h holder) find() *thing {
 	v := h.value
 	if v.Tag == lisette.OptionSome {
 		return v.SomeVal
@@ -79,8 +79,8 @@ func main() {
 		panic("wrong function type")
 	}
 	fmt.Println(subject.SomeVal().UnwrapOr(0))
-	opts := make(map[string]Opt)
-	fallback := Holder{}
+	opts := make(map[string]opt)
+	fallback := holder{}
 	chosen, ok2 := opts["k"]
 	if !ok2 {
 		chosen = fallback

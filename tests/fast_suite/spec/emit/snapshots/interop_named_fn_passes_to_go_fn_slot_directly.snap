@@ -39,7 +39,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Visit = func(*flag.Flag) struct{}
+type visit = func(*flag.Flag) struct{}
 
 func reset(f *flag.Flag) {
 	if v := f.Value; !lisette.IsNilInterface(v) {

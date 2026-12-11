@@ -25,28 +25,28 @@ package main
 
 import "fmt"
 
-type Point struct {
+type point struct {
 	x int
 }
 
-type PointAlias = Point
+type pointAlias = point
 
-type PointRef = *Point
+type pointRef = *point
 
-func (p Point) byValue() int {
+func (p point) byValue() int {
 	return p.x
 }
 
-func (p *Point) byRefOfAlias() int {
+func (p *point) byRefOfAlias() int {
 	return p.x
 }
 
-func (p *Point) byAliasOfRef() int {
+func (p *point) byAliasOfRef() int {
 	return p.x
 }
 
 func main() {
-	p := Point{x: 1}
+	p := point{x: 1}
 	r := &p
 	fmt.Println(p.byValue(), r.byRefOfAlias(), r.byAliasOfRef())
 }

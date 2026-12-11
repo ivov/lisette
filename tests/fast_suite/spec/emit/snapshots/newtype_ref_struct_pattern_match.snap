@@ -12,8 +12,8 @@ description: |
 ---
 package main
 
-type Wrap *int
+type wrap *int
 
-func test(w Wrap) int {
+func test(w wrap) int {
 	return *(*int)(w)
 }

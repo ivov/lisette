@@ -10,11 +10,11 @@ description: |
 ---
 package main
 
-type User struct {
+type user struct {
 	name string
 }
 
-func test(users []*User, wanted string) *User {
+func test(users []*user, wanted string) *user {
 	for _, u := range users {
 		if u.name == wanted {
 			return u

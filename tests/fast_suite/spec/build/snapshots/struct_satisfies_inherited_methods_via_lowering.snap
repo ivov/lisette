@@ -10,13 +10,13 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Dev struct{}
+type dev struct{}
 
-func (d Dev) Read_(_ []uint8) lisette.Partial[int, error] {
+func (d dev) Read_(_ []uint8) lisette.Partial[int, error] {
 	return lisette.MakePartialOk[int, error](0)
 }
 
-func (d Dev) Read(arg0 []uint8) (int, error) {
+func (d dev) Read(arg0 []uint8) (int, error) {
 	res := d.Read_(arg0)
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -27,11 +27,11 @@ func (d Dev) Read(arg0 []uint8) (int, error) {
 	return res.OkVal, res.ErrVal
 }
 
-func (d Dev) Write_(_ []uint8) lisette.Partial[int, error] {
+func (d dev) Write_(_ []uint8) lisette.Partial[int, error] {
 	return lisette.MakePartialOk[int, error](0)
 }
 
-func (d Dev) Write(arg0 []uint8) (int, error) {
+func (d dev) Write(arg0 []uint8) (int, error) {
 	res := d.Write_(arg0)
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -47,6 +47,6 @@ func useRw(_ io.ReadWriter) int {
 }
 
 func main() {
-	d := Dev{}
+	d := dev{}
 	useRw(d)
 }

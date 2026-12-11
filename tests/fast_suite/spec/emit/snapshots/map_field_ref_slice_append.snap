@@ -15,14 +15,14 @@ description: |
 ---
 package main
 
-type Outer struct {
+type outer struct {
 	items *[]int
 }
 
 func main() {
 	items := []int{1}
-	m := make(map[string]Outer)
-	m["a"] = Outer{items: &items}
+	m := make(map[string]outer)
+	m["a"] = outer{items: &items}
 	o, ok := m["a"]
 	if !ok {
 		return

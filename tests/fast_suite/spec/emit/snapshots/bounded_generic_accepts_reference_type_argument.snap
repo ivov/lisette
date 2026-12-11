@@ -30,26 +30,26 @@ description: |
 ---
 package main
 
-type Counter interface {
+type counter interface {
 	increment()
 }
 
-type Hits struct {
+type hits struct {
 	total int
 }
 
-func (h *Hits) increment() {
+func (h *hits) increment() {
 	h.total++
 }
 
-func incrementAll[T Counter](items []T) {
+func incrementAll[T counter](items []T) {
 	for _, item := range items {
 		item.increment()
 	}
 }
 
 func test() {
-	home := Hits{total: 0}
-	away := Hits{total: 3}
-	incrementAll([]*Hits{&home, &away})
+	home := hits{total: 0}
+	away := hits{total: 3}
+	incrementAll([]*hits{&home, &away})
 }

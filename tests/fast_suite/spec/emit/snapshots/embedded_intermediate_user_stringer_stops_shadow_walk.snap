@@ -46,7 +46,7 @@ func (s Server) String() string {
 	return "srv"
 }
 
-type Cluster struct {
+type cluster struct {
 	Server
 	Name string
 }

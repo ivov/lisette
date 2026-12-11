@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type UserId int
+type userId int
 
-func make_(i int) UserId {
-	return UserId(i)
+func make_(i int) userId {
+	return userId(i)
 }

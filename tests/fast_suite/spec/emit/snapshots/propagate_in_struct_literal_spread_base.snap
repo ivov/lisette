@@ -19,21 +19,21 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type User struct {
+type user struct {
 	id   int
 	name string
 }
 
-func getBase() lisette.Result[User, string] {
-	return lisette.MakeResultOk[User, string](User{id: 1, name: "a"})
+func getBase() lisette.Result[user, string] {
+	return lisette.MakeResultOk[user, string](user{id: 1, name: "a"})
 }
 
-func overrideId() lisette.Result[User, string] {
+func overrideId() lisette.Result[user, string] {
 	check := getBase()
 	if check.Tag != lisette.ResultOk {
 		return check
 	}
 	copy2 := check.OkVal
 	copy2.id = 2
-	return lisette.MakeResultOk[User, string](copy2)
+	return lisette.MakeResultOk[user, string](copy2)
 }

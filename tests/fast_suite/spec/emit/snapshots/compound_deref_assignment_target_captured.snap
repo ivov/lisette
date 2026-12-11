@@ -22,11 +22,11 @@ description: |
 ---
 package main
 
-type H struct {
+type h struct {
 	ptr *int
 }
 
-func (h *H) repoint(q *int) int {
+func (h *h) repoint(q *int) int {
 	h.ptr = q
 	return 9
 }
@@ -34,7 +34,7 @@ func (h *H) repoint(q *int) int {
 func main() {
 	a := 1
 	b := 2
-	h := H{ptr: &a}
+	h := h{ptr: &a}
 	ref := h.ptr
 	left := *ref
 	*ref = left + h.repoint(&b)

@@ -25,17 +25,17 @@ package main
 
 import "fmt"
 
-type Counter struct {
+type counter struct {
 	count int
 }
 
-func (c Counter) String() string {
+func (c counter) String() string {
 	return fmt.Sprint(c.count)
 }
 
-func makePair(c Counter, positive bool) (fmt.Stringer, int) {
+func makePair(c counter, positive bool) (fmt.Stringer, int) {
 	if positive {
-		return Counter{count: c.count + 1}, c.count
+		return counter{count: c.count + 1}, c.count
 	}
 	return c, c.count
 }

@@ -30,26 +30,26 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Getter[T any] interface {
+type getter[T any] interface {
 	get_() T
 }
 
-type Src struct{}
+type src struct{}
 
-func (s Src) get() (*int, error) {
+func (s src) get() (*int, error) {
 	return cmp.Or[*int](), nil
 }
 
-func (s Src) get_() lisette.Result[*int, error] {
+func (s src) get_() lisette.Result[*int, error] {
 	return lisette.ResultFromPair[*int](s.get())
 }
 
-func read[G Getter[lisette.Result[*int, error]]](g G) bool {
+func read[G getter[lisette.Result[*int, error]]](g G) bool {
 	return g.get_().IsOk()
 }
 
 func main() {
-	if !read(Src{}) {
+	if !read(src{}) {
 		panic("bound call reads as Err")
 	}
 }

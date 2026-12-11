@@ -6,7 +6,7 @@ description: |
 ---
 package main
 
-type User struct {
+type user struct {
 	name   string
 	age    int
 	active bool

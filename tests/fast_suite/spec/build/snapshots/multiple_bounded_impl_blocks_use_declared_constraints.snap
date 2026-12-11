@@ -14,7 +14,7 @@ type Summable interface {
 	SumVal() int
 }
 
-type Container[T interface {
+type container[T interface {
 	Printable
 	Summable
 }] struct {
@@ -22,34 +22,34 @@ type Container[T interface {
 	label string
 }
 
-func (c Container[T]) getLabel() string {
+func (c container[T]) getLabel() string {
 	return c.label
 }
 
-func (c Container[T]) display() string {
+func (c container[T]) display() string {
 	return "[" + c.label + "] " + c.value.PrintVal()
 }
 
-func (c Container[T]) total() int {
+func (c container[T]) total() int {
 	return c.value.SumVal()
 }
 
-type Item struct {
+type item struct {
 	name  string
 	count int
 }
 
-func (i Item) PrintVal() string {
+func (i item) PrintVal() string {
 	return i.name
 }
 
-func (i Item) SumVal() int {
+func (i item) SumVal() int {
 	return i.count
 }
 
 func main() {
-	c := Container[Item]{
-		value: Item{name: "widget", count: 5},
+	c := container[item]{
+		value: item{name: "widget", count: 5},
 		label: "box",
 	}
 	fmt.Println(c.display())

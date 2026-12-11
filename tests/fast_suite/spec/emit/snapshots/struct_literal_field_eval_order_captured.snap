@@ -17,7 +17,7 @@ description: |
 ---
 package main
 
-type Pair struct {
+type pair struct {
 	a int
 	b int
 }
@@ -30,6 +30,6 @@ func bump(i *int) int {
 func main() {
 	i := 0
 	field := i
-	p := Pair{a: field, b: bump(&i)}
+	p := pair{a: field, b: bump(&i)}
 	_ = p
 }

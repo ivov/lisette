@@ -13,14 +13,14 @@ description: |
 ---
 package main
 
-type W[T any] struct {
+type w[T any] struct {
 	F0 T
 }
 
 func test() int {
 	{
 		n := 1
-		if (W[int]{F0: 1}).F0 == 1 {
+		if (w[int]{F0: 1}).F0 == 1 {
 			return n
 		}
 	}

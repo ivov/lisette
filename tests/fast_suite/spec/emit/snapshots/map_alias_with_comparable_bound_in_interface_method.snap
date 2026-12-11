@@ -14,10 +14,10 @@ description: |
 ---
 package main
 
-type Table[T comparable] = map[T]int
+type table[T comparable] = map[T]int
 
-type Uses[T comparable] interface {
-	id(Table[T]) Table[T]
+type uses[T comparable] interface {
+	id(table[T]) table[T]
 }
 
 func main() {}

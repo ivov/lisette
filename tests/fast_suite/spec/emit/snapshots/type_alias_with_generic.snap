@@ -8,8 +8,8 @@ description: |
 ---
 package main
 
-type IntBox = Box[int]
+type intBox = box[int]
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }

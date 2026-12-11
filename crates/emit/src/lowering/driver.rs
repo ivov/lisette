@@ -15,6 +15,7 @@ use crate::lowering::planner::package::{FilePlan, PackagePlan, build_package_pla
 use crate::output::render::declarations::render_declaration;
 use crate::output::render::layouts::resolve_composite_layouts;
 use crate::output::render::output_file::OutputCollector;
+use crate::target::ir::declarations::{DeclarationKind, GoDeclaration};
 use crate::target::types::go_type::is_prelude_type;
 use diagnostics::LisetteDiagnostic;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -109,12 +110,15 @@ impl<'a> Planner<'a> {
         files: &[&File],
         lowering: &Lowering,
     ) -> Result<Vec<OutputFile>, Vec<LisetteDiagnostic>> {
-        let PackagePlan {
-            package_name,
-            names,
-            collision_diagnostics,
-            files: mut file_plans,
-        } = build_package_plan(&facts, files);
+        let (
+            facts,
+            PackagePlan {
+                package_name,
+                names,
+                collision_diagnostics,
+                files: mut file_plans,
+            },
+        ) = build_package_plan(facts, files);
         file_plans.retain(|plan| lowering.lowers_file(plan.file.id));
 
         let no_collisions = vec![FxHashSet::default(); file_plans.len()];
@@ -136,6 +140,33 @@ impl<'a> Planner<'a> {
             Ok(lowered.output_files)
         } else {
             Err(all_diagnostics)
+        }
+    }
+
+    fn respell_declaration_locals(&self, declaration: &mut GoDeclaration) {
+        let DeclarationKind::Function { signature, body } = &mut declaration.kind else {
+            return;
+        };
+        let mut bindings = signature.bindings();
+        let mut signature_names: FxHashSet<String> = signature
+            .generics
+            .iter()
+            .map(|generic| generic.name.clone())
+            .collect();
+        if let Some(receiver) = &signature.receiver {
+            receiver.go_type.visit_names(&mut |name| {
+                signature_names.insert(name.to_string());
+            });
+        }
+        self.queries()
+            .respell_hiding_locals(&mut body.statements, &mut bindings, &signature_names);
+        for (parameter, name) in signature
+            .receiver
+            .iter_mut()
+            .chain(&mut signature.parameters)
+            .zip(bindings)
+        {
+            parameter.name = name;
         }
     }
 
@@ -165,7 +196,10 @@ impl<'a> Planner<'a> {
         }
         declarations.extend(self.namespace.take_adapters());
         for declaration in &mut declarations {
-            verify_function_declaration(declaration).unwrap_or_else(|error| panic!("{error}"));
+            if verify_function_declaration(declaration).is_err() {
+                self.respell_declaration_locals(declaration);
+                verify_function_declaration(declaration).unwrap_or_else(|error| panic!("{error}"));
+            }
             self.collect_declaration_imports(declaration);
         }
         let mut source = OutputCollector::new();

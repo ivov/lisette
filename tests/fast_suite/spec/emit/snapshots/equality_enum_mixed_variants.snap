@@ -11,29 +11,29 @@ description: |
 ---
 package main
 
-type MessageTag uint8
+type messageTag uint8
 
 const (
-	MessageQuit MessageTag = iota
-	MessageMove
-	MessageWrite
+	messageQuit messageTag = iota
+	messageMove
+	messageWrite
 )
 
-type Message struct {
-	Tag   MessageTag
+type message struct {
+	Tag   messageTag
 	X     int
 	Y     int
 	Write string
 }
 
-func (m Message) equals(other Message) bool {
+func (m message) equals(other message) bool {
 	if m.Tag != other.Tag {
 		return false
 	}
 	switch m.Tag {
-	case MessageMove:
+	case messageMove:
 		return m.X == other.X && m.Y == other.Y
-	case MessageWrite:
+	case messageWrite:
 		return m.Write == other.Write
 	default:
 		return true

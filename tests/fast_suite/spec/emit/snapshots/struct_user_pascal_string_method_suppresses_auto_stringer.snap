@@ -17,11 +17,11 @@ description: |
 ---
 package main
 
-type A struct {
+type a struct {
 	a string
 }
 
-func (a A) String() string {
+func (a a) String() string {
 	return a.a + "asdf"
 }
 

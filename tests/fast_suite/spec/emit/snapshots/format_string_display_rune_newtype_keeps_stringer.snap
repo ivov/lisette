@@ -17,18 +17,18 @@ package main
 
 import "fmt"
 
-type Grade rune
+type grade rune
 
-func (g Grade) String() string {
+func (g grade) String() string {
 	return fmt.Sprintf("Grade(%c)", rune(g))
 }
 
-func (g Grade) toString() string {
+func (g grade) toString() string {
 	return g.String()
 }
 
 func test() {
-	g := Grade('B')
+	g := grade('B')
 	fmt.Print(fmt.Sprint(g))
 	fmt.Printf("grade: %v", g)
 }

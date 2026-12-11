@@ -11,13 +11,13 @@ description: |
 ---
 package main
 
-type W[T any] struct {
+type w[T any] struct {
 	F0 T
 }
 
 func test() int {
-	w := W[int]{F0: 1}
-	if w == (W[int]{F0: 2}) {
+	w2 := w[int]{F0: 1}
+	if w2 == (w[int]{F0: 2}) {
 		return 0
 	}
 	return 1

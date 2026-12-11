@@ -16,14 +16,14 @@ description: |
 ---
 package main
 
-type S struct{}
+type s struct{}
 
-func (s S) inc() int {
+func (s s) inc() int {
 	return 1
 }
 
 func main() {
-	s := S{}
+	s := s{}
 	ref := s.inc
 	r := &ref
 	_ = r

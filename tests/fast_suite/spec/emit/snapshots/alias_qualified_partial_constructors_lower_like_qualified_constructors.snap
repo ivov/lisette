@@ -14,9 +14,9 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Par = lisette.Partial[int, error]
+type par = lisette.Partial[int, error]
 
-func read(n int, e error) Par {
+func read(n int, e error) par {
 	if n > 0 {
 		return lisette.MakePartialOk[int, error](n)
 	}

@@ -16,16 +16,16 @@ description: |
 ---
 package main
 
-type S struct {
+type s struct {
 	x int
 }
 
-func (s *S) inc() {
+func (s *s) inc() {
 	s.x++
 }
 
 func main() {
-	s := S{x: 1}
+	s := s{x: 1}
 	r := &s
 	r.inc()
 }

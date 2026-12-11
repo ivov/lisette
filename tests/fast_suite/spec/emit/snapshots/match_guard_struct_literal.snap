@@ -14,16 +14,16 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
 func main() {
-	p := Point{x: 1, y: 2}
+	p := point{x: 1, y: 2}
 match:
 	for {
-		if p == (Point{x: 1, y: 2}) {
+		if p == (point{x: 1, y: 2}) {
 			break match
 		}
 		break match

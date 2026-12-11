@@ -15,7 +15,7 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	value int
 }
 
@@ -24,7 +24,7 @@ func source() int {
 }
 
 func test(b bool) string {
-	_ = Box{value: source()}
+	_ = box{value: source()}
 	if b == true {
 		return "yes"
 	}

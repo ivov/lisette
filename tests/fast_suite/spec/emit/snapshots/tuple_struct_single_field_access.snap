@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type UserId int
+type userId int
 
-func test(id UserId) int {
+func test(id userId) int {
 	return int(id)
 }

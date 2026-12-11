@@ -13,11 +13,11 @@ description: |
 ---
 package main
 
-type Wrap int
+type wrap int
 
 func run() int {
-	xs := []Wrap{Wrap(0), Wrap(0)}
+	xs := []wrap{wrap(0), wrap(0)}
 	i := 0
-	xs[i] = Wrap(5)
+	xs[i] = wrap(5)
 	return int(xs[0])
 }

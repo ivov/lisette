@@ -17,16 +17,16 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	label string
 }
 
-func boxScale[T any](_ Box, v T) T {
+func boxScale[T any](_ box, v T) T {
 	return v
 }
 
 func test() byte {
-	b := Box{label: "x"}
+	b := box{label: "x"}
 	widened := boxScale(b, float32(1))
 	letter := boxScale(b, byte('a'))
 	return letter + byte(widened)

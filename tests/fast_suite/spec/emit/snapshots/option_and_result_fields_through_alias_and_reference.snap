@@ -34,18 +34,18 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type M = lisette.Option[int]
+type m = lisette.Option[int]
 
-type R = lisette.Result[int, string]
+type r = lisette.Result[int, string]
 
-func get(m M) int {
+func get(m m) int {
 	if m.Tag == lisette.OptionSome {
 		return m.SomeVal
 	}
 	return 0
 }
 
-func read(r *R) int {
+func read(r *r) int {
 	subject := *r
 	if subject.Tag == lisette.ResultOk {
 		return subject.OkVal

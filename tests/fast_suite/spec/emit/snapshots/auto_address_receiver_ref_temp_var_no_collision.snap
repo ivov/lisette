@@ -24,17 +24,17 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	x int
 }
 
-func (b *Box) inc() int {
+func (b *box) inc() int {
 	b.x++
 	return b.x
 }
 
-func makeBox() Box {
-	return Box{x: 1}
+func makeBox() box {
+	return box{x: 1}
 }
 
 func main() {

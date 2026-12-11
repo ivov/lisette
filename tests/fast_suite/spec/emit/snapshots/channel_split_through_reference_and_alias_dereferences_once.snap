@@ -32,7 +32,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Pipe = *chan int
+type pipe = *chan int
 
 func send(ch *chan int) {
 	ch2 := *ch
@@ -42,7 +42,7 @@ func send(ch *chan int) {
 	fmt.Println(lisette.ReceiverReceive(rx))
 }
 
-func send2(ch Pipe) {
+func send2(ch pipe) {
 	ch2 := *ch
 	var tx chan<- int = ch2
 	var rx <-chan int = ch2

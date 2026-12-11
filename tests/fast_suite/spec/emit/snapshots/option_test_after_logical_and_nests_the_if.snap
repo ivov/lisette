@@ -38,12 +38,12 @@ description: |
 ---
 package main
 
-type Field struct {
+type field struct {
 	name     string
 	required bool
 }
 
-func missing(fields []Field, values map[string]string) []string {
+func missing(fields []field, values map[string]string) []string {
 	names := []string{}
 	for _, field := range fields {
 		if field.required {
@@ -68,7 +68,7 @@ func label(values map[string]string, strict bool) string {
 }
 
 func test() {
-	fields := []Field{
+	fields := []field{
 		{name: "host", required: true},
 		{name: "port", required: true},
 		{name: "tag", required: false},

@@ -14,19 +14,19 @@ description: |
 ---
 package main
 
-type NetworkResultTag uint8
+type networkResultTag uint8
 
 const (
 	// The operation succeeded.
-	NetworkResultSuccess NetworkResultTag = iota
+	networkResultSuccess networkResultTag = iota
 	// The operation timed out.
-	NetworkResultTimeout
+	networkResultTimeout
 	// The operation failed with an error code.
-	NetworkResultError
+	networkResultError
 )
 
 // Result of a network operation.
-type NetworkResult struct {
-	Tag   NetworkResultTag
+type networkResult struct {
+	Tag   networkResultTag
 	Error int
 }

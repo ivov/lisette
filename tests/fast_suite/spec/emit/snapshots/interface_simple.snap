@@ -16,7 +16,7 @@ package main
 
 import "fmt"
 
-type Drawable interface {
+type drawable interface {
 	draw()
 }
 

@@ -17,7 +17,7 @@ package main
 
 import "fmt"
 
-type Container[T any] interface {
+type container[T any] interface {
 	get_() T
 	set(T)
 }

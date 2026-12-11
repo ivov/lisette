@@ -35,7 +35,7 @@ type Base[T any] interface {
 	String_() T
 }
 
-type C struct {
+type c struct {
 	D
 	Base[string]
 	N int

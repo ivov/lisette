@@ -32,15 +32,15 @@ import (
 	"github.com/user/myproject/containers"
 )
 
-type Item struct {
+type item struct {
 	name string
 }
 
-func (i Item) Show() string {
+func (i item) Show() string {
 	return i.name
 }
 
 func main() {
-	b := containers.Box[Item]{Value: Item{name: "hello"}}
+	b := containers.Box[item]{Value: item{name: "hello"}}
 	fmt.Println(b.Display())
 }

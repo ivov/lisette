@@ -21,7 +21,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Counter struct {
+type counter struct {
 	label  string
 	i      int
 	rows   int
@@ -32,6 +32,6 @@ type Counter struct {
 	hits   map[string]int
 }
 
-func make_() Counter {
-	return Counter{label: "x", hits: map[string]int{}}
+func make_() counter {
+	return counter{label: "x", hits: map[string]int{}}
 }

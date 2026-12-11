@@ -21,10 +21,10 @@ type Base struct {
 
 type p = Base
 
-type Outer struct {
+type outer struct {
 	p
 }
 
-func read(o Outer) int {
+func read(o outer) int {
 	return o.p.Id
 }

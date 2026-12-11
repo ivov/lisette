@@ -6,4 +6,4 @@ description: |
 ---
 package main
 
-type Handle *int
+type handle *int

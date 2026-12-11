@@ -18,17 +18,17 @@ description: |
 ---
 package main
 
-type Pos struct {
+type pos struct {
 	x int
 	y int
 }
 
-type Snake struct {
-	parts []Pos
+type snake struct {
+	parts []pos
 	head  int
 }
 
-func (s *Snake) setHead(x, y int) {
+func (s *snake) setHead(x, y int) {
 	s.parts[s.head].x = x
 	s.parts[s.head].y = y
 }

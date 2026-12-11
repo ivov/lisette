@@ -20,25 +20,25 @@ package main
 
 import "fmt"
 
-type ASTNodeTag uint8
+type astNodeTag uint8
 
 const (
-	ASTNodeNumber ASTNodeTag = iota
-	ASTNodeString
-	ASTNodeNull
+	astNodeNumber astNodeTag = iota
+	astNodeString
+	astNodeNull
 )
 
-type ASTNode struct {
-	Tag            ASTNodeTag
+type astNode struct {
+	Tag            astNodeTag
 	Number         int
 	ASTNodeString_ string
 }
 
-func visit(node ASTNode) string {
+func visit(node astNode) string {
 	switch node.Tag {
-	case ASTNodeNumber:
+	case astNodeNumber:
 		return fmt.Sprintf("number:%d", node.Number)
-	case ASTNodeString:
+	case astNodeString:
 		return "string:" + node.ASTNodeString_
 	default:
 		return "null"

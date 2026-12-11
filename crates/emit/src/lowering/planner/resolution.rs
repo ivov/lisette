@@ -11,7 +11,7 @@ use crate::target::types::enum_layout::VariantLayout;
 use syntax::ast::Expression;
 use syntax::imports;
 use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
-use syntax::program::CallOperation;
+use syntax::program::{CallOperation, DefinitionBody};
 use syntax::resolution::{CalleeName, MethodName};
 use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 
@@ -42,7 +42,9 @@ impl<'a> PlannerQueries<'_, 'a> {
         let definition = self.facts.definition(symbol);
         let is_const = definition.is_const();
         if self.facts.is_current_package(package) {
-            let go_name = if is_const {
+            let go_name = if !matches!(definition.body, DefinitionBody::Value { .. }) {
+                self.facts.type_go_name(symbol)
+            } else if is_const {
                 go_name::screaming_snake_to_camel(name)
             } else {
                 let export = if definition.ty.body.as_function_type().is_some() {
@@ -273,7 +275,7 @@ impl<'a> PlannerQueries<'_, 'a> {
         variant_name: &str,
         enum_id: &str,
     ) -> GoExpression {
-        let tag_constant = go_name::enum_tag_constant(enum_id, variant_name);
+        let tag_constant = self.facts.enum_tag_constant(enum_id, variant_name);
         let enum_package = if is_prelude_symbol(enum_id) {
             PRELUDE_PACKAGE_ID
         } else {

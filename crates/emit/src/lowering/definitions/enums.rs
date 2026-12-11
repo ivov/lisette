@@ -1,5 +1,6 @@
 use crate::Planner;
 use crate::lookup::facts::definition_key::DeclaredName;
+use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::synthesized_methods::SynthesizedMethod;
 use crate::lowering::control_flow::propagation::plain_return;
 use crate::target::ir::bodies::{
@@ -17,7 +18,7 @@ use crate::target::names::generics::generic_bounds;
 use crate::target::names::go_name::{self, GoExport};
 use crate::target::names::receiver::ReceiverGenerics;
 use crate::target::names::receiver::{synthesized_local_name, synthesized_receiver_name};
-use crate::target::types::enum_layout::{EnumForm, EnumLayout, FieldLayout};
+use crate::target::types::enum_layout::{EnumForm, EnumLayout, FieldLayout, VariantLayout};
 use crate::target::types::go_type::GoType;
 use crate::target::types::go_type::receiver_type;
 use syntax::ast::{Attribute, Generic};
@@ -32,9 +33,9 @@ impl EnumLayout {
         generics: Vec<TypeParameter>,
         documentation: Documentation,
     ) -> Vec<GoDeclaration> {
-        let type_name = go_name::declared_type_go_name(&self.enum_id).into_owned();
+        let type_name = planner.facts.type_go_name(&self.enum_id);
         let tag_name = match self.form {
-            EnumForm::Struct => go_name::enum_tag_type(&self.enum_id),
+            EnumForm::Struct => planner.facts.enum_tag_type(&self.enum_id),
             EnumForm::Integer => type_name.clone(),
         };
         let tag = GoType::new(tag_name.clone());
@@ -44,7 +45,7 @@ impl EnumLayout {
             underlying: GoType::new(self.tag_go_type()),
         })];
         if !self.variants.is_empty() {
-            declarations.push(self.tag_constants(&tag));
+            declarations.push(self.tag_constants(&planner.facts, &tag));
         }
         match self.form {
             EnumForm::Struct => {
@@ -61,7 +62,15 @@ impl EnumLayout {
         declarations
     }
 
-    fn tag_constants(&self, tag: &GoType) -> GoDeclaration {
+    pub(in crate::lowering) fn tag_constant(
+        &self,
+        facts: &EmitFacts<'_>,
+        variant: &VariantLayout,
+    ) -> GoExpression {
+        GoExpression::external_name(facts.enum_tag_constant(&self.enum_id, &variant.name))
+    }
+
+    fn tag_constants(&self, facts: &EmitFacts<'_>, tag: &GoType) -> GoDeclaration {
         let renumbered = self.zero_variant != 0;
         let values = self.tag_values();
         GoDeclaration::new(DeclarationKind::Constants(
@@ -77,7 +86,7 @@ impl EnumLayout {
                             .map(str::to_string)
                             .collect(),
                     ),
-                    name: variant.tag_constant.clone(),
+                    name: facts.enum_tag_constant(&self.enum_id, &variant.name),
                     ty: (renumbered || i == 0).then(|| tag.clone()),
                     value: if renumbered {
                         Some(GoExpression::integer(values[i] as i128))
@@ -159,7 +168,7 @@ impl Planner<'_> {
             let export = GoExport::from_visibility(definition.visibility);
 
             let fn_name = go_name::associated_function_go_name(&enum_id, "variants", export);
-            result.push(layout.variants_declaration(&fn_name));
+            result.push(layout.variants_declaration(&self.facts, &fn_name));
         }
 
         result
@@ -189,7 +198,7 @@ impl Planner<'_> {
         let other = synthesized_local_name("other", &receiver, receiver_generics);
         let receiver = self.scope.new_local_identifier(receiver);
         let other = self.scope.new_local_identifier(other);
-        let receiver_type = receiver_type(receiver_generics, enum_id);
+        let receiver_type = receiver_type(receiver_generics, &self.facts.type_go_name(enum_id));
         let go_method = self.facts.equals_method_go_name();
 
         let mut recipes = self.facts.synthesized_field_equalities(enum_id).iter();
@@ -204,9 +213,7 @@ impl Planner<'_> {
                 .take(source_variant.fields.len());
             let value = self.fields_equality(fields, [&receiver, &other], &mut recipes);
             cases.push(SwitchCasePlan {
-                labels: vec![GoExpression::external_name(
-                    layout_variant.tag_constant.clone(),
-                )],
+                labels: vec![layout.tag_constant(&self.facts, layout_variant)],
                 body: LoweredBlock {
                     statements: vec![plain_return(value)],
                 },
@@ -302,7 +309,7 @@ impl Planner<'_> {
 
         GoDeclaration::function(
             None,
-            go_name::enum_make_function(enum_id, &variant.name),
+            self.facts.enum_make_function(enum_id, &variant.name),
             self.queries().plan_generics(
                 &layout
                     .generics
@@ -316,7 +323,7 @@ impl Planner<'_> {
                 statements: vec![plain_return(GoExpression::enum_variant(
                     result,
                     layout.form,
-                    GoExpression::external_name(variant.tag_constant.clone()),
+                    layout.tag_constant(&self.facts, variant),
                     payload,
                     CompositeLayout::Inline { padded: true },
                 ))],

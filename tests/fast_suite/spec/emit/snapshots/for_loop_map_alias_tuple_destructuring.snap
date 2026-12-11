@@ -14,9 +14,9 @@ description: |
 ---
 package main
 
-type Table = map[string]int
+type table = map[string]int
 
-func sum(t Table) int {
+func sum(t table) int {
 	total := 0
 	for k, v := range t {
 		total = total + len(k) + v

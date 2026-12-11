@@ -13,20 +13,20 @@ description: |
 ---
 package main
 
-type Color uint8
+type color uint8
 
 const (
-	Colorred Color = iota
-	Colorblue
+	colorred color = iota
+	colorblue
 )
 
-func pick(red Color) Color {
+func pick(red color) color {
 	return red
 }
 
-func test() Color {
-	f := func(red Color) Color {
+func test() color {
+	f := func(red color) color {
 		return red
 	}
-	return f(pick(Colorblue))
+	return f(pick(colorblue))
 }

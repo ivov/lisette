@@ -21,13 +21,13 @@ description: |
 ---
 package main
 
-type H struct {
+type h struct {
 	f func(int) struct{}
 }
 
 func main() {
 	n := 0
-	h := H{f: func(x int) struct{} {
+	h := h{f: func(x int) struct{} {
 		n += x
 		return struct{}{}
 	}}

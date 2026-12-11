@@ -21,16 +21,16 @@ import (
 	"github.com/user/myproject/lib"
 )
 
-type Level uint8
+type level uint8
 
 const (
-	LevelLow Level = iota
-	LevelHigh
+	levelLow level = iota
+	levelHigh
 )
 
-type Command struct {
+type command struct {
 	access lib.Access
-	level  Level
+	level  level
 	name   string
 }
 
@@ -39,6 +39,6 @@ func label() string {
 }
 
 func main() {
-	c := Command{access: lib.AccessRead, level: LevelLow, name: label()}
+	c := command{access: lib.AccessRead, level: levelLow, name: label()}
 	fmt.Println(c)
 }

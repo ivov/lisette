@@ -21,16 +21,16 @@ package main
 
 import "fmt"
 
-type Parser struct {
+type parser struct {
 	src string
 }
 
-func (p Parser) parse() (int, error) {
+func (p parser) parse() (int, error) {
 	return len(p.src), nil
 }
 
 func main() {
-	if n, err := (Parser{src: "ab"}).parse(); err == nil {
+	if n, err := (parser{src: "ab"}).parse(); err == nil {
 		fmt.Println(n)
 	} else {
 		fmt.Println(err)

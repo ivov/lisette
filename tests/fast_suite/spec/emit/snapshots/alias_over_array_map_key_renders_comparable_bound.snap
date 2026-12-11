@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Key[T any] = [2]T
+type key[T any] = [2]T
 
-func f[T comparable](m map[Key[T]]int) int {
+func f[T comparable](m map[key[T]]int) int {
 	return len(m)
 }

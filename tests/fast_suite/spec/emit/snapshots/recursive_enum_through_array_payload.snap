@@ -20,31 +20,31 @@ description: |
 ---
 package main
 
-func MakeTreeNode(arg0 [2]Tree) Tree {
-	return Tree{Tag: TreeNode, Node: &arg0}
+func makeTreeNode(arg0 [2]tree) tree {
+	return tree{Tag: treeNode, Node: &arg0}
 }
 
-type TreeTag uint8
+type treeTag uint8
 
 const (
-	TreeLeaf TreeTag = iota
-	TreeNode
+	treeLeaf treeTag = iota
+	treeNode
 )
 
-type Tree struct {
-	Tag  TreeTag
+type tree struct {
+	Tag  treeTag
 	Leaf int
-	Node *[2]Tree
+	Node *[2]tree
 }
 
-func sum(t Tree) int {
-	if t.Tag == TreeLeaf {
+func sum(t tree) int {
+	if t.Tag == treeLeaf {
 		return t.Leaf
 	}
 	kids := *t.Node
 	return sum(kids[0]) + sum(kids[1])
 }
 
-func test() Tree {
-	return MakeTreeNode([2]Tree{{Tag: TreeLeaf, Leaf: 1}, {Tag: TreeLeaf, Leaf: 2}})
+func test() tree {
+	return makeTreeNode([2]tree{{Tag: treeLeaf, Leaf: 1}, {Tag: treeLeaf, Leaf: 2}})
 }

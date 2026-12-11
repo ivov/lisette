@@ -15,15 +15,15 @@ package main
 
 import t "time"
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventAt EventTag = iota
-	EventAfter
+	eventAt eventTag = iota
+	eventAfter
 )
 
-type Event struct {
-	Tag   EventTag
+type event struct {
+	Tag   eventTag
 	At    t.Time
 	Delay t.Duration
 }

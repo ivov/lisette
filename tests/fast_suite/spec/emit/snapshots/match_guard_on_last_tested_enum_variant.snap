@@ -15,26 +15,26 @@ description: |
 ---
 package main
 
-type ShapeTag uint8
+type shapeTag uint8
 
 const (
-	ShapeCircle ShapeTag = iota
-	ShapeSquare
-	ShapeTri
+	shapeCircle shapeTag = iota
+	shapeSquare
+	shapeTri
 )
 
-type Shape struct {
-	Tag    ShapeTag
+type shape struct {
+	Tag    shapeTag
 	Circle int
 	Square int
 	Tri    int
 }
 
-func test(s Shape) int {
-	if s.Tag == ShapeCircle {
+func test(s shape) int {
+	if s.Tag == shapeCircle {
 		return s.Circle
 	}
-	if s.Tag == ShapeSquare {
+	if s.Tag == shapeSquare {
 		return s.Square
 	}
 	h := s.Tri

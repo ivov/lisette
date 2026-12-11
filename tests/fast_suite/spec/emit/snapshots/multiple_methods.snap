@@ -16,15 +16,15 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func newPoint(x, y int) Point {
-	return Point{x: x, y: y}
+func newPoint(x, y int) point {
+	return point{x: x, y: y}
 }
 
-func (p Point) getX() int {
+func (p point) getX() int {
 	return p.x
 }

@@ -35,33 +35,33 @@ description: |
 ---
 package main
 
-func MakeEitherLeft[L Displayable, R Displayable](arg0 L) Either[L, R] {
-	return Either[L, R]{Tag: EitherLeft, Left: arg0}
+func makeEitherLeft[L displayable, R displayable](arg0 L) either[L, R] {
+	return either[L, R]{Tag: eitherLeft, Left: arg0}
 }
 
-func MakeEitherRight[L Displayable, R Displayable](arg0 R) Either[L, R] {
-	return Either[L, R]{Tag: EitherRight, Right: arg0}
+func makeEitherRight[L displayable, R displayable](arg0 R) either[L, R] {
+	return either[L, R]{Tag: eitherRight, Right: arg0}
 }
 
-type Displayable interface {
+type displayable interface {
 	display() string
 }
 
-type EitherTag uint8
+type eitherTag uint8
 
 const (
-	EitherLeft EitherTag = iota
-	EitherRight
+	eitherLeft eitherTag = iota
+	eitherRight
 )
 
-type Either[L Displayable, R Displayable] struct {
-	Tag   EitherTag
+type either[L displayable, R displayable] struct {
+	Tag   eitherTag
 	Left  L
 	Right R
 }
 
-func (e Either[L, R]) display() string {
-	if e.Tag == EitherLeft {
+func (e either[L, R]) display() string {
+	if e.Tag == eitherLeft {
 		s := e.Left.display()
 		return "Left(" + s + ")"
 	}
@@ -69,14 +69,14 @@ func (e Either[L, R]) display() string {
 	return "Right(" + s + ")"
 }
 
-type Name struct {
+type name struct {
 	value string
 }
 
-func (n Name) display() string {
+func (n name) display() string {
 	return n.value
 }
 
-func test() Either[Name, Name] {
-	return MakeEitherLeft[Name, Name](Name{value: "hello"})
+func test() either[name, name] {
+	return makeEitherLeft[name, name](name{value: "hello"})
 }

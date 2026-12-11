@@ -14,30 +14,30 @@ description: |
 ---
 package main
 
-func MakeEventValue[T any](arg0 Callback[T]) Event[T] {
-	return Event[T]{Tag: EventValue, Call: arg0}
+func makeEventValue[T any](arg0 callback[T]) event[T] {
+	return event[T]{Tag: eventValue, Call: arg0}
 }
 
-func MakeEventEmpty[T any]() Event[T] {
-	return Event[T]{Tag: EventEmpty}
+func makeEventEmpty[T any]() event[T] {
+	return event[T]{Tag: eventEmpty}
 }
 
-type Callback[T any] = func() T
+type callback[T any] = func() T
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventValue EventTag = iota
-	EventEmpty
+	eventValue eventTag = iota
+	eventEmpty
 )
 
-type Event[T any] struct {
-	Tag  EventTag
-	Call Callback[T]
+type event[T any] struct {
+	Tag  eventTag
+	Call callback[T]
 }
 
-func wrap[T any](f Callback[T]) Event[T] {
-	return Event[T]{Tag: EventValue, Call: f}
+func wrap[T any](f callback[T]) event[T] {
+	return event[T]{Tag: eventValue, Call: f}
 }
 
 func main() {
@@ -46,7 +46,7 @@ func main() {
 		n++
 		return struct{}{}
 	})
-	if value.Tag == EventValue {
+	if value.Tag == eventValue {
 		value.Call()
 	}
 	if n != 1 {

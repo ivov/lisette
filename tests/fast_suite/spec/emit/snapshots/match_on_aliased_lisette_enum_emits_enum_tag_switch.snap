@@ -16,21 +16,21 @@ description: |
 ---
 package main
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
-	ColorBlue
+	colorRed color = iota
+	colorGreen
+	colorBlue
 )
 
-type Palette = Color
+type palette = color
 
-func describe(p Palette) string {
+func describe(p palette) string {
 	switch p {
-	case ColorRed:
+	case colorRed:
 		return "r"
-	case ColorGreen:
+	case colorGreen:
 		return "g"
 	default:
 		return "b"

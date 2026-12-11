@@ -10,6 +10,6 @@ description: |
 ---
 package main
 
-type User struct {
+type user struct {
 	Id int `json:"id"`
 }

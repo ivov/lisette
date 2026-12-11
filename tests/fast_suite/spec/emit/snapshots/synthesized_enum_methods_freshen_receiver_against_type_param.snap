@@ -22,65 +22,65 @@ import (
 	"fmt"
 )
 
-func MakeBoxEmpty[b any]() Box[b] {
-	return Box[b]{Tag: BoxEmpty}
+func makeBoxEmpty[b any]() box[b] {
+	return box[b]{Tag: boxEmpty}
 }
 
-func MakeBoxFull[b any](arg0 b) Box[b] {
-	return Box[b]{Tag: BoxFull, Full: arg0}
+func makeBoxFull[b any](arg0 b) box[b] {
+	return box[b]{Tag: boxFull, Full: arg0}
 }
 
-type BoxTag uint8
+type boxTag uint8
 
 const (
-	BoxEmpty BoxTag = iota
-	BoxFull
+	boxEmpty boxTag = iota
+	boxFull
 )
 
-type Box[b any] struct {
-	Tag  BoxTag
+type box[b any] struct {
+	Tag  boxTag
 	Full b
 }
 
-func (bb Box[b]) String() string {
+func (bb box[b]) String() string {
 	switch bb.Tag {
-	case BoxEmpty:
+	case boxEmpty:
 		return "Empty"
-	case BoxFull:
+	case boxFull:
 		return fmt.Sprintf("Full(%v)", bb.Full)
 	default:
 		return fmt.Sprintf("Box(%d)", bb.Tag)
 	}
 }
 
-func (bb Box[b]) GoString() string {
+func (bb box[b]) GoString() string {
 	switch bb.Tag {
-	case BoxEmpty:
+	case boxEmpty:
 		return "Box.Empty"
-	case BoxFull:
+	case boxFull:
 		return fmt.Sprintf("Box.Full(%v)", bb.Full)
 	default:
 		return fmt.Sprintf("Box(%d)", bb.Tag)
 	}
 }
 
-func (bb Box[b]) MarshalJSON() ([]byte, error) {
+func (bb box[b]) MarshalJSON() ([]byte, error) {
 	switch bb.Tag {
-	case BoxEmpty:
+	case boxEmpty:
 		return json.Marshal("Empty")
-	case BoxFull:
+	case boxFull:
 		return json.Marshal(map[string]any{"Full": bb.Full})
 	default:
 		return nil, fmt.Errorf("unknown Box tag: %d", bb.Tag)
 	}
 }
 
-func (bb *Box[b]) UnmarshalJSON(data []byte) error {
+func (bb *box[b]) UnmarshalJSON(data []byte) error {
 	var name string
 	if err := json.Unmarshal(data, &name); err == nil {
 		switch name {
 		case "Empty":
-			bb.Tag = BoxEmpty
+			bb.Tag = boxEmpty
 			return nil
 		default:
 			return fmt.Errorf("unknown Box variant: %s", name)
@@ -93,7 +93,7 @@ func (bb *Box[b]) UnmarshalJSON(data []byte) error {
 	for key, val := range obj {
 		switch key {
 		case "Full":
-			bb.Tag = BoxFull
+			bb.Tag = boxFull
 			return json.Unmarshal(val, &bb.Full)
 		default:
 			return fmt.Errorf("unknown Box variant: %s", key)
@@ -102,11 +102,11 @@ func (bb *Box[b]) UnmarshalJSON(data []byte) error {
 	return errors.New("empty Box JSON object")
 }
 
-func (bb Box[b]) toString() string {
+func (bb box[b]) toString() string {
 	return bb.String()
 }
 
 func test() string {
-	x := MakeBoxFull(7)
+	x := makeBoxFull(7)
 	return x.toString()
 }

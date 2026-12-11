@@ -11,24 +11,24 @@ description: |
 ---
 package main
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EA ETag = iota
-	EB
+	eA eTag = iota
+	eB
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	A   []int
 	B   []int
 }
 
-func test(e E) int {
+func test(e e) int {
 	var first int
-	if e.Tag == EA && len(e.A) >= 1 {
+	if e.Tag == eA && len(e.A) >= 1 {
 		first = e.A[0]
-	} else if e.Tag == EB && len(e.B) >= 1 {
+	} else if e.Tag == eB && len(e.B) >= 1 {
 		first = e.B[0]
 	} else {
 		return 0

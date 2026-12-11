@@ -33,12 +33,12 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Config struct {
+type config struct {
 	url string
 }
 
-func load() lisette.Result[lisette.Tuple2[Config, string], string] {
-	return lisette.MakeResultOk[lisette.Tuple2[Config, string], string](lisette.MakeTuple2[Config, string](Config{url: "u"}, "default"))
+func load() lisette.Result[lisette.Tuple2[config, string], string] {
+	return lisette.MakeResultOk[lisette.Tuple2[config, string], string](lisette.MakeTuple2[config, string](config{url: "u"}, "default"))
 }
 
 func find(name string) lisette.Result[lisette.Option[int], string] {

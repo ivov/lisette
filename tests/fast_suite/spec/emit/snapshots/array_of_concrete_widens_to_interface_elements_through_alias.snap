@@ -37,26 +37,26 @@ description: |
 ---
 package main
 
-type Boom struct{}
+type boom struct{}
 
-func (b Boom) Error() string {
+func (b boom) Error() string {
 	return "boom"
 }
 
-type Errs = [2]error
+type errs = [2]error
 
-type Booms = [2]Boom
+type booms = [2]boom
 
-type Holder struct {
-	errs Errs
+type holder struct {
+	errs errs
 }
 
-func first(errs Errs) string {
+func first(errs errs) string {
 	return errs[0].Error()
 }
 
-func give(concrete Booms) Errs {
-	var boxed Errs
+func give(concrete booms) errs {
+	var boxed errs
 	for i := range concrete {
 		boxed[i] = concrete[i]
 	}
@@ -64,19 +64,19 @@ func give(concrete Booms) Errs {
 }
 
 func test() {
-	concrete := [2]Boom{{}, {}}
+	concrete := [2]boom{{}, {}}
 	assigned := give(concrete)
-	var boxed Errs
+	var boxed errs
 	for i := range concrete {
 		boxed[i] = concrete[i]
 	}
 	assigned = boxed
-	var boxed2 Errs
+	var boxed2 errs
 	for i2 := range concrete {
 		boxed2[i2] = concrete[i2]
 	}
-	held := Holder{errs: boxed2}
-	var boxed3 Errs
+	held := holder{errs: boxed2}
+	var boxed3 errs
 	for i3 := range concrete {
 		boxed3[i3] = concrete[i3]
 	}

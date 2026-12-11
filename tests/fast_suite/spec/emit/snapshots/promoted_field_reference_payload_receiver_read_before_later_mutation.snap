@@ -30,14 +30,14 @@ description: |
 ---
 package main
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EV ETag = iota
+	eV eTag = iota
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	V   *int
 }
 
@@ -45,23 +45,23 @@ type S struct {
 	n int
 }
 
-type Outer struct {
+type outer struct {
 	*S
 }
 
-func (e E) take(_ int) int {
+func (e e) take(_ int) int {
 	return *e.V
 }
 
 func main() {
 	a := S{n: 1}
 	b := S{n: 2}
-	o := Outer{S: &a}
+	o := outer{S: &a}
 	change := func() int {
 		o.S = &b
 		return 0
 	}
-	callee := E{Tag: EV, V: &o.n}.take
+	callee := e{Tag: eV, V: &o.n}.take
 	result := callee(change())
 	if result != 1 {
 		panic("wrong order")

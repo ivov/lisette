@@ -29,22 +29,22 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Failing[T any] interface {
+type failing[T any] interface {
 	get_() T
 }
 
-type Boom struct{}
+type boom struct{}
 
-func (b Boom) get() (int, error) {
+func (b boom) get() (int, error) {
 	return 1, nil
 }
 
-func (b Boom) get_() lisette.Result[int, error] {
+func (b boom) get_() lisette.Result[int, error] {
 	return lisette.ResultFromPair[int](b.get())
 }
 
-func bail() (int, Failing[lisette.Result[int, error]]) {
-	return 0, Boom{}
+func bail() (int, failing[lisette.Result[int, error]]) {
+	return 0, boom{}
 }
 
 func main() {

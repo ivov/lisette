@@ -13,14 +13,14 @@ package main
 
 import "slices"
 
-type Equatable[T any] interface {
+type equatable[T any] interface {
 	equals(T) bool
 }
 
-type Box[T Equatable[T]] struct {
+type box[T equatable[T]] struct {
 	values []T
 }
 
-func (b Box[T]) equals(other Box[T]) bool {
+func (b box[T]) equals(other box[T]) bool {
 	return slices.EqualFunc(b.values, other.values, func(a, b T) bool { return a.equals(b) })
 }

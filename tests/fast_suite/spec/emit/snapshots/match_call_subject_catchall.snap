@@ -16,13 +16,13 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func makePoint() Point {
-	return Point{x: 1, y: 2}
+func makePoint() point {
+	return point{x: 1, y: 2}
 }
 
 func test() int {

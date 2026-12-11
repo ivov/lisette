@@ -13,29 +13,29 @@ description: |
 ---
 package main
 
-func MakePairBoth[A any, B any](arg0 A, arg1 B) Pair[A, B] {
-	return Pair[A, B]{Tag: PairBoth, Both0: arg0, Both1: arg1}
+func makePairBoth[A any, B any](arg0 A, arg1 B) pair[A, B] {
+	return pair[A, B]{Tag: pairBoth, Both0: arg0, Both1: arg1}
 }
 
-func MakePairNeither[A any, B any]() Pair[A, B] {
-	return Pair[A, B]{Tag: PairNeither}
+func makePairNeither[A any, B any]() pair[A, B] {
+	return pair[A, B]{Tag: pairNeither}
 }
 
-type PairTag uint8
+type pairTag uint8
 
 const (
-	PairBoth PairTag = iota
-	PairNeither
+	pairBoth pairTag = iota
+	pairNeither
 )
 
-type Pair[A any, B any] struct {
-	Tag   PairTag
+type pair[A any, B any] struct {
+	Tag   pairTag
 	Both0 A
 	Both1 B
 }
 
-func test(p Pair[int, string]) int {
-	if p.Tag == PairBoth {
+func test(p pair[int, string]) int {
+	if p.Tag == pairBoth {
 		return p.Both0
 	}
 	return 0

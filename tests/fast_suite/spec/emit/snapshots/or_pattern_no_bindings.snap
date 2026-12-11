@@ -13,17 +13,17 @@ description: |
 ---
 package main
 
-type Status uint8
+type status uint8
 
 const (
-	StatusPending Status = iota
-	StatusRunning
-	StatusComplete
-	StatusFailed
+	statusPending status = iota
+	statusRunning
+	statusComplete
+	statusFailed
 )
 
-func test(s Status) string {
-	if s == StatusPending || s == StatusRunning {
+func test(s status) string {
+	if s == statusPending || s == statusRunning {
 		return "in progress"
 	}
 	return "finished"

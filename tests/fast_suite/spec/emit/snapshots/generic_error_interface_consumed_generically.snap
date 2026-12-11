@@ -35,24 +35,24 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Foo[E error] interface {
+type foo[E error] interface {
 	get_(bool) lisette.Result[int, E]
 }
 
-type Bar struct{}
+type bar struct{}
 
-func (b Bar) get(fail bool) (int, error) {
+func (b bar) get(fail bool) (int, error) {
 	if fail {
 		return 0, errors.New("boom")
 	}
 	return 42, nil
 }
 
-func (b Bar) get_(arg0 bool) lisette.Result[int, error] {
+func (b bar) get_(arg0 bool) lisette.Result[int, error] {
 	return lisette.ResultFromPair[int](b.get(arg0))
 }
 
-func run[E error](foo Foo[E]) {
+func run[E error](foo foo[E]) {
 	subject := foo.get_(false)
 	if subject.Tag == lisette.ResultOk {
 		_ = subject.OkVal
@@ -62,5 +62,5 @@ func run[E error](foo Foo[E]) {
 }
 
 func main() {
-	run(Bar{})
+	run(bar{})
 }

@@ -30,7 +30,7 @@ func useF(f func(int) struct{}) {
 	f(3)
 }
 
-type P[T any] = lisette.Tuple2[func(int) T, int]
+type p[T any] = lisette.Tuple2[func(int) T, int]
 
 func make_[T any](f func(int) T) (func(int) T, int) {
 	return f, 7

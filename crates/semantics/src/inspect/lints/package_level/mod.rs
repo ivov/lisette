@@ -26,6 +26,7 @@ use syntax::program::UnusedImports;
 use syntax::types::{Symbol, unqualified_name};
 
 use internal_type_leak::check_internal_type_leak;
+pub(crate) use internal_type_leak::exposed_private_types;
 use redundant_import_alias::check_redundant_aliases;
 use reference_graph::{
     EnumVariantId, ItemKind, MemberKind, PackageItemId, ReferenceGraph, RootStatus, StructFieldId,

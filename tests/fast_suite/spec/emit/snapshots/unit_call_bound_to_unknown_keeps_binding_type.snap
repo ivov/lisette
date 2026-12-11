@@ -19,14 +19,14 @@ description: |
 ---
 package main
 
-type U = struct{}
+type u = struct{}
 
 func id[T any](v T) T {
 	return v
 }
 
 func test() {
-	id[U](struct{}{})
+	id[u](struct{}{})
 	var a any = struct{}{}
 	a = 1
 	id[struct{}](struct{}{})

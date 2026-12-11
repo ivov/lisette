@@ -21,11 +21,11 @@ description: |
 ---
 package main
 
-type Carrier struct {
+type carrier struct {
 	p *int
 }
 
-func bump(c Carrier) int {
+func bump(c carrier) int {
 	*c.p = 1
 	return 9
 }
@@ -37,7 +37,7 @@ func first(a, _ int) int {
 func main() {
 	i := 0
 	m := [][]int{{10}, {20}}
-	c := Carrier{p: &i}
+	c := carrier{p: &i}
 	arg := m[i][0]
 	x := first(arg, []int{bump(c)}[0])
 	_ = x

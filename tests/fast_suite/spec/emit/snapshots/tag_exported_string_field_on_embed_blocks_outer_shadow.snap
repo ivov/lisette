@@ -37,7 +37,7 @@ type Inner struct {
 	String int `json:"string"`
 }
 
-type Outer struct {
+type outer struct {
 	Inner
 	Name string
 }

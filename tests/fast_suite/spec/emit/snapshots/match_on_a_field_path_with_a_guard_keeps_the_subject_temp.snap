@@ -26,11 +26,11 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Task struct {
+type task struct {
 	retries lisette.Option[int]
 }
 
-func describe(t *Task) string {
+func describe(t *task) string {
 	subject := t.retries
 	if subject.Tag == lisette.OptionSome {
 		if subject.SomeVal > 3 {
@@ -42,5 +42,5 @@ func describe(t *Task) string {
 }
 
 func main() {
-	fmt.Println(describe(&Task{retries: lisette.MakeOptionSome(1)}))
+	fmt.Println(describe(&task{retries: lisette.MakeOptionSome(1)}))
 }

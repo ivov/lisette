@@ -27,37 +27,37 @@ package main
 
 import "fmt"
 
-type TreeTag uint8
+type treeTag uint8
 
 const (
-	TreeNode TreeTag = iota
-	TreeLeaf
+	treeNode treeTag = iota
+	treeLeaf
 )
 
-type Tree struct {
-	Tag   TreeTag
+type tree struct {
+	Tag   treeTag
 	Node0 int
 	Node1 int
 }
 
-type T = Tree
+type t = tree
 
-func sum(t T) int {
-	if t.Tag == TreeNode {
+func sum(t t) int {
+	if t.Tag == treeNode {
 		return t.Node0 + t.Node1
 	}
 	return 0
 }
 
-func first(t *T) int {
+func first(t *t) int {
 	subject := *t
-	if subject.Tag == TreeNode {
+	if subject.Tag == treeNode {
 		return subject.Node0
 	}
 	return 0
 }
 
 func main() {
-	t := Tree{Tag: TreeNode, Node0: 1, Node1: 2}
+	t := tree{Tag: treeNode, Node0: 1, Node1: 2}
 	fmt.Println(sum(t), first(&t))
 }

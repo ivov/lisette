@@ -16,10 +16,10 @@ package main
 
 import "example.com/other"
 
-type Foo[T other.Foo] interface {
+type foo[T other.Foo] interface {
 	item_() T
 }
 
-type Ranked[T any] interface {
+type ranked[T any] interface {
 	next_() T
 }

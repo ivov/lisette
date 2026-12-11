@@ -25,9 +25,9 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Res = lisette.Result[int, error]
+type res = lisette.Result[int, error]
 
-type Text = lisette.Result[int, string]
+type text = lisette.Result[int, string]
 
 func lowered(n int) (int, error) {
 	if n > 0 {
@@ -36,7 +36,7 @@ func lowered(n int) (int, error) {
 	return 0, errors.New("negative")
 }
 
-func tagged(n int) Text {
+func tagged(n int) text {
 	if n > 0 {
 		return lisette.MakeResultOk[int, string](n)
 	}

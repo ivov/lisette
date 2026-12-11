@@ -13,12 +13,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test(pts []Point) int {
+func test(pts []point) int {
 	if len(pts) >= 1 {
 		return pts[0].x
 	}

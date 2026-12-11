@@ -10,26 +10,26 @@ description: |
 ---
 package main
 
-func MakeMyResultSuccess[T any](arg0 T) MyResult[T] {
-	return MyResult[T]{Tag: MyResultSuccess, Success: arg0}
+func makeMyResultSuccess[T any](arg0 T) myResult[T] {
+	return myResult[T]{Tag: myResultSuccess, Success: arg0}
 }
 
-func MakeMyResultFailure[T any]() MyResult[T] {
-	return MyResult[T]{Tag: MyResultFailure}
+func makeMyResultFailure[T any]() myResult[T] {
+	return myResult[T]{Tag: myResultFailure}
 }
 
-type MyResultTag uint8
+type myResultTag uint8
 
 const (
-	MyResultSuccess MyResultTag = iota
-	MyResultFailure
+	myResultSuccess myResultTag = iota
+	myResultFailure
 )
 
-type MyResult[T any] struct {
-	Tag     MyResultTag
+type myResult[T any] struct {
+	Tag     myResultTag
 	Success T
 }
 
-func test() MyResult[int] {
-	return MakeMyResultSuccess(42)
+func test() myResult[int] {
+	return makeMyResultSuccess(42)
 }

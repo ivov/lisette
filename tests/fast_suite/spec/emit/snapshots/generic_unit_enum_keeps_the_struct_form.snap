@@ -10,25 +10,25 @@ description: |
 ---
 package main
 
-func MakeMarkerOnly[T any]() Marker[T] {
-	return Marker[T]{Tag: MarkerOnly}
+func makeMarkerOnly[T any]() marker[T] {
+	return marker[T]{Tag: markerOnly}
 }
 
-func MakeMarkerOther[T any]() Marker[T] {
-	return Marker[T]{Tag: MarkerOther}
+func makeMarkerOther[T any]() marker[T] {
+	return marker[T]{Tag: markerOther}
 }
 
-type MarkerTag uint8
+type markerTag uint8
 
 const (
-	MarkerOnly MarkerTag = iota
-	MarkerOther
+	markerOnly markerTag = iota
+	markerOther
 )
 
-type Marker[T any] struct {
-	Tag MarkerTag
+type marker[T any] struct {
+	Tag markerTag
 }
 
-func test() Marker[int] {
-	return MakeMarkerOnly[int]()
+func test() marker[int] {
+	return makeMarkerOnly[int]()
 }

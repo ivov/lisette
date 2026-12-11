@@ -20,16 +20,16 @@ package main
 
 import "cmp"
 
-type Box[T cmp.Ordered] struct {
+type box[T cmp.Ordered] struct {
 	value T
 }
 
-func (b Box[U]) less(other Box[U]) bool {
+func (b box[U]) less(other box[U]) bool {
 	return b.value < other.value
 }
 
 func main() {
-	a := Box[int]{value: 1}
-	b := Box[int]{value: 2}
+	a := box[int]{value: 1}
+	b := box[int]{value: 2}
 	a.less(b)
 }

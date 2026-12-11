@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Blank struct{}
+type blank struct{}
 
 func test() {
-	_ = Blank{}
+	_ = blank{}
 }

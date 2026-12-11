@@ -18,18 +18,18 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }
 
-func (b Box[T]) Get() T {
+func (b box[T]) Get() T {
 	return b.value
 }
 
-type IntBox = Box[int]
+type intBox = box[int]
 
-func test(b IntBox) int {
-	get := Box[int].Get
+func test(b intBox) int {
+	get := box[int].Get
 	value := b.value
 	return get(b) + value
 }

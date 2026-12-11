@@ -27,12 +27,12 @@ description: |
 ---
 package main
 
-type Cell struct {
+type cell struct {
 	a int
 	b int
 }
 
-func cellAdd[T any](self *Cell, delta int) {
+func cellAdd[T any](self *cell, delta int) {
 	self.b += delta
 }
 
@@ -51,7 +51,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	ref := &Cell{a: ret, b: i}
+	ref := &cell{a: ret, b: i}
 	ret2, err2 := bump(&i)
 	if err2 != nil {
 		return err2

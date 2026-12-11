@@ -13,11 +13,11 @@ description: |
 ---
 package main
 
-type S struct {
+type s struct {
 	refs [0]*int
 	n    int
 }
 
-func make_() S {
-	return S{n: 1}
+func make_() s {
+	return s{n: 1}
 }

@@ -19,17 +19,17 @@ description: |
 ---
 package main
 
-type Thing struct {
+type thing struct {
 	name string
 }
 
-func thingMaybeCreate(name string) (Thing, bool) {
+func thingMaybeCreate(name string) (thing, bool) {
 	if len(name) > 0 {
-		return Thing{name: name}, true
+		return thing{name: name}, true
 	}
-	return Thing{}, false
+	return thing{}, false
 }
 
-func test() (Thing, bool) {
+func test() (thing, bool) {
 	return thingMaybeCreate("hello")
 }

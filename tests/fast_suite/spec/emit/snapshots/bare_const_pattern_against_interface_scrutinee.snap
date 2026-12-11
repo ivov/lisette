@@ -17,14 +17,14 @@ description: |
 ---
 package main
 
-type Shape interface {
+type shape interface {
 }
 
-type Token int
+type token int
 
-const Zero Token = 0
+const Zero token = 0
 
-func test(s Shape) int {
+func test(s shape) int {
 	if s == Zero {
 		return 0
 	}

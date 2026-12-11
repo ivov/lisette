@@ -20,10 +20,10 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type F = func(string) lisette.Result[int, error]
+type f = func(string) lisette.Result[int, error]
 
 func main() {
-	xs := []F{}
+	xs := []f{}
 	xs = append(xs, func(arg0 string) lisette.Result[int, error] {
 		return lisette.ResultFromPair[int](strconv.Atoi(arg0))
 	})

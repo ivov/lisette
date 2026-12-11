@@ -445,7 +445,7 @@ fn collect_impl_block(
     collected: &mut CollectedNames,
 ) {
     let qualified_type = facts.qualified_current(receiver_name);
-    let type_go = go_name::declared_type_go_name(&qualified_type).into_owned();
+    let type_go = facts.type_go_name(&qualified_type);
     for method in methods {
         let Expression::Function {
             name,
@@ -531,7 +531,7 @@ fn collect_enum(
 
     let name_span = *name_span;
     let enum_id = facts.qualified_current(DeclaredName::declared(item));
-    let type_go = go_name::declared_type_go_name(&enum_id).into_owned();
+    let type_go = facts.type_go_name(&enum_id);
     check_reserved_prefix(&type_go, &name_span, &mut collected.diagnostics);
     check_reserved_qualifier(&type_go, &name_span, &mut collected.diagnostics);
 
@@ -551,16 +551,16 @@ fn collect_enum(
     package_block.claim(type_go.clone(), name_span);
     let form = facts.enum_form(&enum_id);
     if form == EnumForm::Struct {
-        package_block.claim(go_name::enum_tag_type(&enum_id), name_span);
+        package_block.claim(facts.enum_tag_type(&enum_id), name_span);
     }
     for variant in variants {
         package_block.claim(
-            go_name::enum_tag_constant(&enum_id, &variant.name),
+            facts.enum_tag_constant(&enum_id, &variant.name),
             variant.name_span,
         );
         if names.emits_make_function(&enum_id, &variant.name) {
             package_block.claim(
-                go_name::enum_make_function(&enum_id, &variant.name),
+                facts.enum_make_function(&enum_id, &variant.name),
                 variant.name_span,
             );
         }

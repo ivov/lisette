@@ -9,12 +9,12 @@ package main
 
 import "fmt"
 
-type UserId int
+type userId int
 
-func (u UserId) String() string {
+func (u userId) String() string {
 	return fmt.Sprintf("UserId(%v)", int(u))
 }
 
-func (u UserId) toString() string {
+func (u userId) toString() string {
 	return u.String()
 }

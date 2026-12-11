@@ -22,15 +22,15 @@ import (
 	"github.com/user/myproject/lib"
 )
 
-type Name struct {
+type name struct {
 	value string
 }
 
-func (n Name) Display() string {
+func (n name) Display() string {
 	return n.value
 }
 
 func main() {
-	names := []Name{{value: "alice"}}
+	names := []name{{value: "alice"}}
 	fmt.Println(lib.PrintAll(names))
 }

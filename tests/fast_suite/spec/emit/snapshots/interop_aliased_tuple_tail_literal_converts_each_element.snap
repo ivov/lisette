@@ -44,23 +44,23 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Counter struct {
+type counter struct {
 	count int
 }
 
-func (c Counter) String() string {
+func (c counter) String() string {
 	return fmt.Sprint(c.count)
 }
 
-type Pair = lisette.Tuple2[lisette.Option[http.Handler], int]
+type pair = lisette.Tuple2[lisette.Option[http.Handler], int]
 
-type Shown = lisette.Tuple2[fmt.Stringer, int]
+type shown = lisette.Tuple2[fmt.Stringer, int]
 
 func handlerPair() (http.Handler, int) {
 	return http.FileServer(http.Dir(".")), 1
 }
 
-func shownPair(c Counter) (fmt.Stringer, int) {
+func shownPair(c counter) (fmt.Stringer, int) {
 	return c, c.count
 }
 
@@ -70,7 +70,7 @@ func main() {
 	tup := lisette.MakeTuple2(option, ret2)
 	handler := tup.First
 	n := tup.Second
-	shown, m := shownPair(Counter{count: 2})
+	shown, m := shownPair(counter{count: 2})
 	if !handler.IsSome() || n != 1 || shown.String() != "2" || m != 2 {
 		panic("wrong tuple")
 	}

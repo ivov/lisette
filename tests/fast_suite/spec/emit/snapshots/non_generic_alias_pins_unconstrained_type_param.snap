@@ -12,12 +12,12 @@ description: |
 ---
 package main
 
-type Phantom[T any, P any] struct {
+type phantom[T any, P any] struct {
 	Value T
 }
 
-type IntPhantom = Phantom[int, string]
+type intPhantom = phantom[int, string]
 
-func make_() IntPhantom {
-	return Phantom[int, string]{Value: 7}
+func make_() intPhantom {
+	return phantom[int, string]{Value: 7}
 }

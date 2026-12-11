@@ -23,23 +23,23 @@ description: |
 ---
 package main
 
-type P struct {
+type p struct {
 	x int
 }
 
-type H struct {
-	ptr *P
+type h struct {
+	ptr *p
 }
 
-func (h *H) repoint(q *P) int {
+func (h *h) repoint(q *p) int {
 	h.ptr = q
 	return 9
 }
 
 func main() {
-	a := P{x: 1}
-	b := P{x: 2}
-	h := H{ptr: &a}
+	a := p{x: 1}
+	b := p{x: 2}
+	h := h{ptr: &a}
 	h.ptr.x = h.repoint(&b)
 	_ = a
 	_ = b

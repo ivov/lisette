@@ -27,18 +27,18 @@ description: |
 ---
 package main
 
-type CarrierTag uint8
+type carrierTag uint8
 
 const (
-	CarrierC CarrierTag = iota
+	carrierC carrierTag = iota
 )
 
-type Carrier struct {
-	Tag CarrierTag
+type carrier struct {
+	Tag carrierTag
 	P   *int
 }
 
-func bump(c Carrier) int {
+func bump(c carrier) int {
 	p := c.P
 	*p = 1
 	return 9
@@ -51,7 +51,7 @@ func first(a, _ int) int {
 func main() {
 	i := 0
 	m := [][]int{{10}, {20}}
-	c := Carrier{Tag: CarrierC, P: &i}
+	c := carrier{Tag: carrierC, P: &i}
 	arg := m[i][0]
 	x := first(arg, []int{bump(c)}[0])
 	_ = x

@@ -19,17 +19,17 @@ package main
 
 import "context"
 
-type Cancel = context.CancelFunc
+type cancel = context.CancelFunc
 
-type Second = Cancel
+type second = cancel
 
-func view(f *Second) *context.CancelFunc {
+func view(f *second) *context.CancelFunc {
 	return f
 }
 
 func main() {
 	calls := 0
-	var original Second = func() {
+	var original second = func() {
 		calls++
 	}
 	forwarded := view(&original)

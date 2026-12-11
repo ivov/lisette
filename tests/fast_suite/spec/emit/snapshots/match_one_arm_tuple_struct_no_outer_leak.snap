@@ -16,7 +16,7 @@ description: |
 ---
 package main
 
-type Pair struct {
+type pair struct {
 	F0 int
 	F1 int
 }
@@ -24,7 +24,7 @@ type Pair struct {
 func test() int {
 	a := 100
 	b := 200
-	p := Pair{F0: 1, F1: 2}
+	p := pair{F0: 1, F1: 2}
 	sum := p.F0 + p.F1
 	return a + b + sum
 }

@@ -13,24 +13,24 @@ description: |
 ---
 package main
 
-func MakeTreeNode(arg0, arg1 Tree) Tree {
-	return Tree{Tag: TreeNode, Node0: &arg0, Node1: &arg1}
+func makeTreeNode(arg0, arg1 tree) tree {
+	return tree{Tag: treeNode, Node0: &arg0, Node1: &arg1}
 }
 
-type TreeTag uint8
+type treeTag uint8
 
 const (
-	TreeLeaf TreeTag = iota
-	TreeNode
+	treeLeaf treeTag = iota
+	treeNode
 )
 
-type Tree struct {
-	Tag   TreeTag
+type tree struct {
+	Tag   treeTag
 	Leaf  int
-	Node0 *Tree
-	Node1 *Tree
+	Node0 *tree
+	Node1 *tree
 }
 
-func test() Tree {
-	return MakeTreeNode(Tree{Tag: TreeLeaf, Leaf: 1}, Tree{Tag: TreeLeaf, Leaf: 2})
+func test() tree {
+	return makeTreeNode(tree{Tag: treeLeaf, Leaf: 1}, tree{Tag: treeLeaf, Leaf: 2})
 }

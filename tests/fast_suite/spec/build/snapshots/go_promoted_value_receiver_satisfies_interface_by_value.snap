@@ -9,7 +9,7 @@ import (
 	"sort"
 )
 
-type Ranking struct {
+type ranking struct {
 	sort.IntSlice
 }
 
@@ -18,7 +18,7 @@ func sortIt(i sort.Interface) {
 }
 
 func main() {
-	r := Ranking{IntSlice: sort.IntSlice([]int{3, 1, 2})}
+	r := ranking{IntSlice: sort.IntSlice([]int{3, 1, 2})}
 	sortIt(r)
 	fmt.Println(r.IntSlice)
 }

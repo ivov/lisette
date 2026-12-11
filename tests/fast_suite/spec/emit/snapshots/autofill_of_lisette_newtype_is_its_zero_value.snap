@@ -20,19 +20,19 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Count int
+type count int
 
-type Label string
+type label string
 
-type Names []string
+type names []string
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-type Spot Point
+type spot point
 
 func main() {
-	_ = lisette.MakeTuple4[Count, Label, Names, Spot](Count(0), Label(""), Names([]string(nil)), Spot(Point{}))
+	_ = lisette.MakeTuple4[count, label, names, spot](count(0), label(""), names([]string(nil)), spot(point{}))
 }

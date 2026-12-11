@@ -6,28 +6,28 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Box[T any] interface {
+type box[T any] interface {
 	get_(int) T
 }
 
-type Bar[T any] struct {
+type bar[T any] struct {
 	value T
 }
 
-func (b Bar[T]) get(_ int) (T, bool) {
+func (b bar[T]) get(_ int) (T, bool) {
 	return b.value, true
 }
 
-func (b Bar[T]) get_(arg0 int) lisette.Option[T] {
+func (b bar[T]) get_(arg0 int) lisette.Option[T] {
 	return lisette.OptionFromCommaOk[T](b.get(arg0))
 }
 
-func consume[T any](_ Box[lisette.Option[T]]) {}
+func consume[T any](_ box[lisette.Option[T]]) {}
 
-func pass[a any, arg0 any](bar Bar[a], _ arg0) {
+func pass[a any, arg0 any](bar bar[a], _ arg0) {
 	consume(bar)
 }
 
 func main() {
-	pass(Bar[int]{value: 1}, true)
+	pass(bar[int]{value: 1}, true)
 }

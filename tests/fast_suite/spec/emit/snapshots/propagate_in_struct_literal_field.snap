@@ -21,7 +21,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type User struct {
+type user struct {
 	id   int
 	name string
 }
@@ -34,16 +34,16 @@ func getName() lisette.Result[string, string] {
 	return lisette.MakeResultOk[string, string]("Ada")
 }
 
-func makeUser() lisette.Result[User, string] {
+func makeUser() lisette.Result[user, string] {
 	check := getId()
 	if check.Tag != lisette.ResultOk {
-		return lisette.MakeResultErr[User, string](check.ErrVal)
+		return lisette.MakeResultErr[user, string](check.ErrVal)
 	}
 	check2 := getName()
 	if check2.Tag != lisette.ResultOk {
-		return lisette.MakeResultErr[User, string](check2.ErrVal)
+		return lisette.MakeResultErr[user, string](check2.ErrVal)
 	}
-	return lisette.MakeResultOk[User, string](User{
+	return lisette.MakeResultOk[user, string](user{
 		id:   check.OkVal,
 		name: check2.OkVal,
 	})

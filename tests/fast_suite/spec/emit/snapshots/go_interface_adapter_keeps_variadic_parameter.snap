@@ -27,9 +27,9 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Collector struct{}
+type collector struct{}
 
-func (c Collector) Run(steps ...func(int) lisette.Result[int, error]) int {
+func (c collector) Run(steps ...func(int) lisette.Result[int, error]) int {
 	return len(steps)
 }
 
@@ -50,11 +50,11 @@ func useSink(s sink.Sink) {
 }
 
 func main() {
-	useSink(_lisAdapter_Collector_Sink_0{inner: Collector{}})
+	useSink(_lisAdapter_Collector_Sink_0{inner: collector{}})
 }
 
 type _lisAdapter_Collector_Sink_0 struct {
-	inner Collector
+	inner collector
 }
 
 func (a _lisAdapter_Collector_Sink_0) LisetteAdapterInner() lisette.AdapterInner {

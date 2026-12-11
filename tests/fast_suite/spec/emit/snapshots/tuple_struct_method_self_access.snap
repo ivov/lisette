@@ -21,20 +21,20 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	F0 int
 	F1 int
 }
 
-func (p Point) x() int {
+func (p point) x() int {
 	return p.F0
 }
 
-func (p Point) sum() int {
+func (p point) sum() int {
 	return p.F0 + p.F1
 }
 
 func test() int {
-	p := Point{F0: 10, F1: 20}
+	p := point{F0: 10, F1: 20}
 	return p.sum()
 }

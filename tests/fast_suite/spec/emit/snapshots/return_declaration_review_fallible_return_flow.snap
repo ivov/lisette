@@ -36,11 +36,11 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type F[T any] = func(int) T
+type f[T any] = func(int) T
 
-type R = lisette.Result[F[lisette.Option[int]], error]
+type r = lisette.Result[f[lisette.Option[int]], error]
 
-type O = lisette.Option[F[lisette.Option[int]]]
+type o = lisette.Option[f[lisette.Option[int]]]
 
 func check(ok bool) {
 	if !ok {
@@ -62,9 +62,9 @@ func intResult(n int) (int, error) {
 	return n, nil
 }
 
-func makeR(n int) (F[lisette.Option[int]], error) {
+func makeR(n int) (f[lisette.Option[int]], error) {
 	if _, err := intResult(n); err != nil {
-		var zero F[lisette.Option[int]]
+		var zero f[lisette.Option[int]]
 		return zero, err
 	}
 	return func(arg0 int) lisette.Option[int] {
@@ -72,7 +72,7 @@ func makeR(n int) (F[lisette.Option[int]], error) {
 	}, nil
 }
 
-func makeO(n int) F[lisette.Option[int]] {
+func makeO(n int) f[lisette.Option[int]] {
 	if _, ok := source(n); !ok {
 		return nil
 	}
@@ -81,9 +81,9 @@ func makeO(n int) F[lisette.Option[int]] {
 	}
 }
 
-func tryR(n int) (F[lisette.Option[int]], error) {
+func tryR(n int) (f[lisette.Option[int]], error) {
 	if _, err := intResult(n); err != nil {
-		var zero F[lisette.Option[int]]
+		var zero f[lisette.Option[int]]
 		return zero, err
 	}
 	return func(arg0 int) lisette.Option[int] {
@@ -91,7 +91,7 @@ func tryR(n int) (F[lisette.Option[int]], error) {
 	}, nil
 }
 
-func tryO(n int) F[lisette.Option[int]] {
+func tryO(n int) f[lisette.Option[int]] {
 	if _, ok := source(n); !ok {
 		return nil
 	}
@@ -121,21 +121,21 @@ func main() {
 		panic("missing try option")
 	}
 	check(to(5).UnwrapOr(0) == 5)
-	subject := lisette.ResultFromPair[F[lisette.Option[int]]](makeR(0))
+	subject := lisette.ResultFromPair[f[lisette.Option[int]]](makeR(0))
 	if subject.Tag != lisette.ResultErr {
 		panic("expected result failure")
 	}
 	raw := makeO(0)
-	option := lisette.OptionFromNilable[F[lisette.Option[int]]](raw, raw == nil)
+	option := lisette.OptionFromNilable[f[lisette.Option[int]]](raw, raw == nil)
 	if option.Tag != lisette.OptionNone {
 		panic("expected option failure")
 	}
-	subject2 := lisette.ResultFromPair[F[lisette.Option[int]]](tryR(0))
+	subject2 := lisette.ResultFromPair[f[lisette.Option[int]]](tryR(0))
 	if subject2.Tag != lisette.ResultErr {
 		panic("expected try result failure")
 	}
 	raw2 := tryO(0)
-	option2 := lisette.OptionFromNilable[F[lisette.Option[int]]](raw2, raw2 == nil)
+	option2 := lisette.OptionFromNilable[f[lisette.Option[int]]](raw2, raw2 == nil)
 	if option2.Tag != lisette.OptionNone {
 		panic("expected try option failure")
 	}

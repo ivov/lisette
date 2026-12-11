@@ -182,6 +182,49 @@ impl GoType {
         }
     }
 
+    pub(crate) fn visit_names(&self, visit: &mut impl FnMut(&str)) {
+        if let Some(alias) = &self.alias {
+            alias.visit_names(visit);
+        }
+        match self.shape.as_ref() {
+            GoTypeShape::Name(name) => visit(name),
+            GoTypeShape::Instantiated { base, arguments } => {
+                base.visit_names(visit);
+                for argument in arguments {
+                    argument.visit_names(visit);
+                }
+            }
+            GoTypeShape::Arguments(types) | GoTypeShape::Results(types) => {
+                for ty in types {
+                    ty.visit_names(visit);
+                }
+            }
+            GoTypeShape::Slice(inner)
+            | GoTypeShape::Pointer(inner)
+            | GoTypeShape::Array(_, inner)
+            | GoTypeShape::Channel(_, inner)
+            | GoTypeShape::Variadic(inner) => inner.visit_names(visit),
+            GoTypeShape::Map(key, value) => {
+                key.visit_names(visit);
+                value.visit_names(visit);
+            }
+            GoTypeShape::Function(parameters, result) => {
+                for parameter in parameters {
+                    parameter.visit_names(visit);
+                }
+                if let Some(result) = result {
+                    result.visit_names(visit);
+                }
+            }
+            GoTypeShape::Struct(fields) => {
+                for (_, ty) in fields {
+                    ty.visit_names(visit);
+                }
+            }
+            GoTypeShape::Qualified { .. } | GoTypeShape::EmptyInterface => {}
+        }
+    }
+
     pub(crate) fn is_named(&self, name: &str) -> bool {
         matches!(self.shape.as_ref(), GoTypeShape::Name(actual) if actual == name)
     }
@@ -311,9 +354,9 @@ impl GoType {
     }
 }
 
-pub(crate) fn receiver_type(generics: &ReceiverGenerics, type_id: &str) -> GoType {
+pub(crate) fn receiver_type(generics: &ReceiverGenerics, type_go_name: &str) -> GoType {
     GoType::named(
-        &go_name::declared_type_go_name(type_id),
+        type_go_name,
         &generics.0.iter().map(GoType::new).collect::<Vec<_>>(),
         None,
     )

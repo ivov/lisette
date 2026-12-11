@@ -13,19 +13,19 @@ description: |
 ---
 package main
 
-type Speaker interface {
+type speaker interface {
 	speak() string
 }
 
-type Dog struct {
+type dog struct {
 	name string
 }
 
-func (d Dog) speak() string {
+func (d dog) speak() string {
 	return "woof"
 }
 
 func f() string {
-	var s Speaker = Dog{}
+	var s speaker = dog{}
 	return s.speak()
 }

@@ -8,6 +8,6 @@ description: |
 ---
 package main
 
-type Describable interface {
+type describable interface {
 	describe() string
 }

@@ -1,0 +1,55 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  import "go:fmt"
+  
+  struct Error { msg: string }
+  
+  struct Copy { n: int }
+  
+  struct Fmt { n: int }
+  
+  struct Plain { n: int }
+  
+  fn main() {
+    let mut xs = [0, 0]
+    let _ = xs.copy_from([1, 2])
+    let e = Error { msg: "boom" }
+    let c = Copy { n: 2 }
+    let f = Fmt { n: 3 }
+    let p = Plain { n: 4 }
+    let error = 5
+    fmt.Println(e.msg, c.n, f.n, p.n, error, xs[0])
+  }
+---
+package main
+
+import "fmt"
+
+type Error struct {
+	msg string
+}
+
+type Copy struct {
+	n int
+}
+
+type Fmt struct {
+	n int
+}
+
+type plain struct {
+	n int
+}
+
+func main() {
+	xs := []int{0, 0}
+	copy(xs, []int{1, 2})
+	e := Error{msg: "boom"}
+	c := Copy{n: 2}
+	f := Fmt{n: 3}
+	p := plain{n: 4}
+	error_ := 5
+	fmt.Println(e.msg, c.n, f.n, p.n, error_, xs[0])
+}

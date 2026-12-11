@@ -20,33 +20,33 @@ func ReleaseMapVersion[U any](self Release, f func(int) U) U {
 	return f(self.Version)
 }
 
-type Host struct {
+type host struct {
 	name string
 }
 
-func hostDetect() Host {
+func hostDetect() host {
 	return newHost("local")
 }
 
-func newHost(name string) Host {
-	return Host{name: name}
+func newHost(name string) host {
+	return host{name: name}
 }
 
-type URLParser struct {
+type urlParser struct {
 	base string
 }
 
-func urlParserFromBase(base string) URLParser {
-	return URLParser{base: base}
+func urlParserFromBase(base string) urlParser {
+	return urlParser{base: base}
 }
 
-type G struct{}
+type g struct{}
 
 func gO() int {
 	return 1
 }
 
-type URL struct{}
+type url struct{}
 
 func urlX() int {
 	return 2

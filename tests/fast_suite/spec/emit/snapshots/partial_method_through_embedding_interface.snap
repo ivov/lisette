@@ -23,21 +23,21 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Base interface {
+type base interface {
 	fetch_() lisette.Partial[int, error]
 }
 
-type Child interface {
-	Base
+type child interface {
+	base
 }
 
-type Source struct{}
+type source struct{}
 
-func (s Source) fetch_() lisette.Partial[int, error] {
+func (s source) fetch_() lisette.Partial[int, error] {
 	return lisette.MakePartialBoth[int, error](0, io.EOF)
 }
 
-func (s Source) fetch() (int, error) {
+func (s source) fetch() (int, error) {
 	res := s.fetch_()
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -49,7 +49,7 @@ func (s Source) fetch() (int, error) {
 }
 
 func main() {
-	var c Child = Source{}
+	var c child = source{}
 	if !c.fetch_().IsBoth() {
 		panic("lost")
 	}

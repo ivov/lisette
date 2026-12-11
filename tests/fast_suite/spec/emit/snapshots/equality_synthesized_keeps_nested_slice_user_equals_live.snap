@@ -17,18 +17,18 @@ package main
 
 import "slices"
 
-type Inner struct {
+type inner struct {
 	x int
 }
 
-func (i Inner) equals(other Inner) bool {
+func (i inner) equals(other inner) bool {
 	return i.x == other.x
 }
 
-type Outer struct {
-	items []Inner
+type outer struct {
+	items []inner
 }
 
-func (o Outer) equals(other Outer) bool {
-	return slices.EqualFunc(o.items, other.items, func(a, b Inner) bool { return a.equals(b) })
+func (o outer) equals(other outer) bool {
+	return slices.EqualFunc(o.items, other.items, func(a, b inner) bool { return a.equals(b) })
 }

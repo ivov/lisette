@@ -29,13 +29,13 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Holder struct {
+type holder struct {
 	f func(string) lisette.Result[int, error]
 }
 
 func main() {
-	m := make(map[string]Holder)
-	m["a"] = Holder{f: func(arg0 string) lisette.Result[int, error] {
+	m := make(map[string]holder)
+	m["a"] = holder{f: func(arg0 string) lisette.Result[int, error] {
 		return lisette.ResultFromPair[int](strconv.Atoi(arg0))
 	}}
 	found, ok := m["a"]

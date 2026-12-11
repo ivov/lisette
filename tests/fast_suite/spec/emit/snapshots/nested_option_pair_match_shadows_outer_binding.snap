@@ -19,15 +19,15 @@ description: |
 ---
 package main
 
-type Wrapped struct {
+type wrapped struct {
 	value int
 }
 
-func pick(n int) (Wrapped, bool) {
+func pick(n int) (wrapped, bool) {
 	if n < 0 {
-		return Wrapped{}, false
+		return wrapped{}, false
 	}
-	return Wrapped{value: n}, true
+	return wrapped{value: n}, true
 }
 
 func test() {

@@ -42,14 +42,14 @@ package main
 
 import "fmt"
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EV ETag = iota
+	eV eTag = iota
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	V   int
 }
 
@@ -65,7 +65,7 @@ func outer(s *S) Outer {
 	return Outer{S: s}
 }
 
-func first(e E, _ int) int {
+func first(e e, _ int) int {
 	return e.V
 }
 
@@ -80,14 +80,14 @@ func bump(s *S) int {
 
 func main() {
 	s := S{n: 1}
-	arg := E{Tag: EV, V: outer(&s).n}
+	arg := e{Tag: eV, V: outer(&s).n}
 	v := first(arg, bump(&s))
 	t := S{n: 1}
 	arg2 := outer(&t).n
 	w := second(arg2, bump(&t))
 	u := S{n: 1}
 	o := Outer{S: &u}
-	arg3 := E{Tag: EV, V: o.n}
+	arg3 := e{Tag: eV, V: o.n}
 	x := first(arg3, bump(&u))
 	if v != 1 || w != 1 || x != 1 {
 		panic(fmt.Sprintf("got %d %d %d", v, w, x))

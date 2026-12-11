@@ -19,15 +19,15 @@ description: |
 ---
 package main
 
-type Foo struct {
+type foo struct {
 	value int
 }
 
-func makeFoo() Foo {
-	return Foo{value: 42}
+func makeFoo() foo {
+	return foo{value: 42}
 }
 
-func takesRef(f *Foo) int {
+func takesRef(f *foo) int {
 	return f.value
 }
 

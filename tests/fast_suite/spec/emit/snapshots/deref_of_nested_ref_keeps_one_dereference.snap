@@ -24,11 +24,11 @@ description: |
 ---
 package main
 
-type P struct {
+type p struct {
 	a int
 }
 
-func (p *P) get() int {
+func (p *p) get() int {
 	return p.a
 }
 
@@ -36,17 +36,17 @@ func borrow[U any](value U) *U {
 	return &value
 }
 
-func read(x **P) int {
+func read(x **p) int {
 	left := (*x).a
 	return left + (*x).get()
 }
 
-func write(x **P) {
+func write(x **p) {
 	(*x).a = 4
 }
 
 func main() {
-	p := P{a: 3}
+	p := p{a: 3}
 	if read(borrow(&p)) != 6 {
 		panic("read through a nested reference")
 	}

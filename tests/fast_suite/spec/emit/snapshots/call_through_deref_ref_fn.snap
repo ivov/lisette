@@ -15,9 +15,9 @@ description: |
 ---
 package main
 
-type IntFn = func(int) int
+type intFn = func(int) int
 
-func apply(f *IntFn, x int) int {
+func apply(f *intFn, x int) int {
 	return (*f)(x)
 }
 

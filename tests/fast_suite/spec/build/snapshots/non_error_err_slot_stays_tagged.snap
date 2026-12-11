@@ -6,15 +6,15 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type MyError struct {
+type myError struct {
 	msg string
 }
 
-func parse(s string) lisette.Result[int, MyError] {
+func parse(s string) lisette.Result[int, myError] {
 	if s == "ok" {
-		return lisette.MakeResultOk[int, MyError](1)
+		return lisette.MakeResultOk[int, myError](1)
 	}
-	return lisette.MakeResultErr[int, MyError](MyError{msg: "bad"})
+	return lisette.MakeResultErr[int, myError](myError{msg: "bad"})
 }
 
 func main() {

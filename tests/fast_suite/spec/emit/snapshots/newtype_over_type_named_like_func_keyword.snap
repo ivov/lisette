@@ -15,8 +15,8 @@ type funcRegistry struct {
 	N int
 }
 
-type Holder funcRegistry
+type holder funcRegistry
 
-func test(h Holder) int {
+func test(h holder) int {
 	return funcRegistry(h).N
 }

@@ -15,15 +15,15 @@ description: |
 ---
 package main
 
-type Box[T any] struct {
+type box[T any] struct {
 	value T
 }
 
-func boxTag[U any](_ Box[int]) int {
+func boxTag[U any](_ box[int]) int {
 	return 1
 }
 
 func test() int {
-	b := Box[int]{value: 1}
+	b := box[int]{value: 1}
 	return boxTag[string](b)
 }

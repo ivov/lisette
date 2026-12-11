@@ -2,6 +2,7 @@ use crate::lookup::facts::callables::CallableDeclaration;
 use crate::lookup::facts::definition_key::{DeclaredName, known_definition, type_query_lookup};
 use crate::lookup::facts::queries::{is_clone_container, is_native_shape};
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::sync::Arc;
 use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import, is_prelude_symbol};
 use syntax::program::{
     CallOperation, CheckedExpression, CheckedValueUse, EqualityRecipe, FieldSelection,
@@ -25,7 +26,7 @@ use crate::lookup::facts::catalog::{GoAbiCatalog, GoSlotDescriptor};
 use crate::lookup::facts::context::LineIndex;
 use crate::lookup::facts::context::SharedEmitContext;
 use crate::target::ir::prelude::is_prelude_container_type;
-use crate::target::names::go_name;
+use crate::target::names::go_name::{self, GoExport};
 use crate::target::types::enum_layout::{EnumForm, EnumLayout};
 use syntax::types::TypeKind;
 
@@ -34,6 +35,7 @@ pub(crate) struct EmitFacts<'a> {
     input: &'a EmitInput,
     shared: &'a SharedEmitContext<'a>,
     current_package: PackageId,
+    unexported_types: Arc<FxHashSet<Symbol>>,
 }
 
 pub(crate) enum IndexedForm<'e> {
@@ -78,7 +80,58 @@ impl<'a> EmitFacts<'a> {
             input,
             shared,
             current_package,
+            unexported_types: Arc::default(),
         }
+    }
+
+    pub(crate) fn with_unexported_types(self, unexported_types: FxHashSet<Symbol>) -> Self {
+        Self {
+            unexported_types: Arc::new(unexported_types),
+            ..self
+        }
+    }
+
+    pub(crate) fn is_exposed_private_type(&self, type_id: &str) -> bool {
+        self.input.exposed_private_types.contains(type_id)
+    }
+
+    pub(crate) fn type_export(&self, type_id: &str) -> GoExport {
+        if self.unexported_types.contains(type_id) {
+            GoExport::Unexported
+        } else {
+            GoExport::Exported
+        }
+    }
+
+    pub(crate) fn type_go_name(&self, type_id: &str) -> String {
+        go_name::declared_type_go_name(type_id, self.type_export(type_id)).into_owned()
+    }
+
+    pub(crate) fn type_member_go_name(&self, package: &str, name: &str) -> String {
+        if package == PRELUDE_PACKAGE_ID || is_go_import(package) {
+            go_name::escape_keyword(name).into_owned()
+        } else {
+            self.type_go_name(&Symbol::from_parts(package, name))
+        }
+    }
+
+    pub(crate) fn enum_tag_type(&self, enum_id: &str) -> String {
+        go_name::enum_tag_type(enum_id, self.type_export(enum_id))
+    }
+
+    pub(crate) fn enum_tag_constant(&self, enum_id: &str, variant_name: &str) -> String {
+        let tag_type =
+            (self.enum_form(enum_id) == EnumForm::Struct).then(|| self.enum_tag_type(enum_id));
+        go_name::enum_tag_constant(
+            enum_id,
+            variant_name,
+            self.type_export(enum_id),
+            tag_type.as_deref(),
+        )
+    }
+
+    pub(crate) fn enum_make_function(&self, enum_id: &str, variant_name: &str) -> String {
+        go_name::enum_make_function(enum_id, variant_name, self.type_export(enum_id))
     }
 
     pub(crate) fn package_for_qualified_name<'b>(&self, id: &'b str) -> Option<&'b str>
@@ -502,7 +555,7 @@ impl<'a> EmitFacts<'a> {
     }
 
     pub(crate) fn declared_type_go_name(&self, name: DeclaredName<'_>) -> String {
-        go_name::declared_type_go_name(&self.qualified_current(name)).into_owned()
+        self.type_go_name(&self.qualified_current(name))
     }
 
     pub(crate) fn qualified_current(&self, name: DeclaredName<'_>) -> Symbol {
@@ -597,7 +650,7 @@ impl<'a> EmitFacts<'a> {
         'a: 'e,
     {
         let enum_id = self.variant_enum_id(symbol)?;
-        let make_function = go_name::enum_make_function(enum_id, types::unqualified_name(symbol));
+        let make_function = self.enum_make_function(enum_id, types::unqualified_name(symbol));
         Some((enum_id, make_function))
     }
 

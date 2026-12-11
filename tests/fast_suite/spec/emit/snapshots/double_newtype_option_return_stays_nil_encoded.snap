@@ -25,22 +25,22 @@ package main
 
 type Handle *int
 
-type Alias Handle
+type alias Handle
 
-type Table map[string]int
+type table map[string]int
 
-type Index Table
+type Index table
 
-func handle(present bool, n *int) Alias {
+func handle(present bool, n *int) alias {
 	if present {
-		return Alias(Handle(n))
+		return alias(Handle(n))
 	}
 	return nil
 }
 
 func index(present bool) Index {
 	if present {
-		return Index(Table(make(map[string]int)))
+		return Index(table(make(map[string]int)))
 	}
 	return nil
 }

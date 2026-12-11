@@ -19,15 +19,15 @@ description: |
 ---
 package main
 
-type Wrapper[T any] struct {
+type wrapper[T any] struct {
 	value T
 }
 
-func wrapperGreet(_ Wrapper[string]) string {
+func wrapperGreet(_ wrapper[string]) string {
 	return "hello"
 }
 
 func test() string {
-	w := Wrapper[string]{value: "world"}
+	w := wrapper[string]{value: "world"}
 	return wrapperGreet(w)
 }

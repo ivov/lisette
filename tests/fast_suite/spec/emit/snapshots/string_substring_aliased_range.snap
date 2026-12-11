@@ -11,8 +11,8 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Prefix = lisette.RangeTo[int]
+type prefix = lisette.RangeTo[int]
 
-func test(s string, r Prefix) string {
+func test(s string, r prefix) string {
 	return lisette.SubstringTo(s, r.End)
 }

@@ -21,33 +21,33 @@ description: |
 ---
 package main
 
-func MakeWrapEmpty[T2 any]() Wrap[T2] {
-	return Wrap[T2]{Tag: WrapEmpty}
+func makeWrapEmpty[T any]() wrap[T] {
+	return wrap[T]{Tag: wrapEmpty}
 }
 
-func MakeWrapFull[T2 any](arg0 T2) Wrap[T2] {
-	return Wrap[T2]{Tag: WrapFull, Full: arg0}
+func makeWrapFull[T any](arg0 T) wrap[T] {
+	return wrap[T]{Tag: wrapFull, Full: arg0}
 }
 
-type T struct {
+type t struct {
 	v int
 }
 
-type WrapTag uint8
+type wrapTag uint8
 
 const (
-	WrapEmpty WrapTag = iota
-	WrapFull
+	wrapEmpty wrapTag = iota
+	wrapFull
 )
 
-type Wrap[T2 any] struct {
-	Tag  WrapTag
-	Full T2
+type wrap[T any] struct {
+	Tag  wrapTag
+	Full T
 }
 
 func test() int {
-	w := MakeWrapFull(99)
-	if w.Tag == WrapEmpty {
+	w := makeWrapFull(99)
+	if w.Tag == wrapEmpty {
 		return 0
 	}
 	return w.Full

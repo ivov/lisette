@@ -13,12 +13,12 @@ description: |
 ---
 package main
 
-type P struct {
+type p struct {
 	v int
 }
 
-func mk() P {
-	return P{v: 1}
+func mk() p {
+	return p{v: 1}
 }
 
 func test() {

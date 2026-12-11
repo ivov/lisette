@@ -19,23 +19,23 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Data struct {
+type data struct {
 	n int
 }
 
-func inspect(value *Data) int {
+func inspect(value *data) int {
 	return value.n
 }
 
-func bump(value *Data) int {
+func bump(value *data) int {
 	value.n++
 	return value.n
 }
 
 func main() {
-	data := Data{n: 1}
-	v := inspect(&data)
-	v2 := data
-	triple := lisette.MakeTuple3[int, Data, int](v, v2, bump(&data))
+	data2 := data{n: 1}
+	v := inspect(&data2)
+	v2 := data2
+	triple := lisette.MakeTuple3[int, data, int](v, v2, bump(&data2))
 	fmt.Println(triple.First, triple.Second.n, triple.Third)
 }

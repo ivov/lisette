@@ -32,7 +32,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type User struct {
+type user struct {
 	name string
 }
 
@@ -45,18 +45,18 @@ func firstEven(xs []int) (int, bool) {
 	return 0, false
 }
 
-func named(users []User, wanted string) (User, bool) {
-	hit := lisette.MakeOptionNone[User]()
+func named(users []user, wanted string) (user, bool) {
+	hit := lisette.MakeOptionNone[user]()
 	for _, u := range users {
 		if u.name == wanted {
-			hit = lisette.MakeOptionSome[User](u)
+			hit = lisette.MakeOptionSome[user](u)
 			break
 		}
 	}
 	if hit.Tag == lisette.OptionSome {
 		return hit.SomeVal, true
 	}
-	return User{}, false
+	return user{}, false
 }
 
 func test() {
@@ -70,7 +70,7 @@ func test() {
 	if _, ok := firstEven([]int{1, 3}); ok {
 		panic("expected no hit")
 	}
-	if u, ok := named([]User{{name: "a"}}, "a"); ok {
+	if u, ok := named([]user{{name: "a"}}, "a"); ok {
 		if u.name != "a" {
 			panic("wrong user")
 		}

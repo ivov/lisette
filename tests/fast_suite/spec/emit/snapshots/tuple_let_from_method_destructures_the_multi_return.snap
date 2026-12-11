@@ -22,16 +22,16 @@ package main
 
 import "fmt"
 
-type Store struct {
+type store struct {
 	count int
 }
 
-func (s Store) split() (int, int) {
+func (s store) split() (int, int) {
 	return s.count / 2, s.count - s.count/2
 }
 
 func main() {
-	store := Store{count: 7}
+	store := store{count: 7}
 	left, right := store.split()
 	fmt.Println(left, right)
 }

@@ -11,8 +11,8 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Suffix = lisette.RangeFrom[int]
+type suffix = lisette.RangeFrom[int]
 
-func test(xs []int, r Suffix) []int {
+func test(xs []int, r suffix) []int {
 	return xs[r.Start:len(xs):len(xs)]
 }

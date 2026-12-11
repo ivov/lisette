@@ -80,28 +80,28 @@ func MakeShapeRect[T any](arg0, arg1 T) Shape[T] {
 	return Shape[T]{Tag: ShapeRect, W: arg0, H: arg1}
 }
 
-type Person struct {
+type person struct {
 	name string
 }
 
-func newPerson(name string) Person {
-	return Person{name: name}
+func newPerson(name string) person {
+	return person{name: name}
 }
 
-func (p Person) renamed(name string) Person {
+func (p person) renamed(name string) person {
 	return newPerson(name)
 }
 
-type Pair[T any] struct {
+type pair[T any] struct {
 	F0 T
 	F1 T
 }
 
-func pairBoth[T any](value T) Pair[T] {
-	return Pair[T]{F0: value, F1: value}
+func pairBoth[T any](value T) pair[T] {
+	return pair[T]{F0: value, F1: value}
 }
 
-func (p Pair[T]) first() T {
+func (p pair[T]) first() T {
 	return p.F0
 }
 

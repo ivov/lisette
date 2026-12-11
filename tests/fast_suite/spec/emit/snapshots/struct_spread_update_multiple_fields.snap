@@ -11,14 +11,14 @@ description: |
 ---
 package main
 
-type Config struct {
+type config struct {
 	host    string
 	port    int
 	timeout int
 }
 
-func test() Config {
-	defaultConfig := Config{host: "localhost", port: 8080, timeout: 30}
+func test() config {
+	defaultConfig := config{host: "localhost", port: 8080, timeout: 30}
 	defaultConfig.port = 9000
 	defaultConfig.timeout = 60
 	return defaultConfig

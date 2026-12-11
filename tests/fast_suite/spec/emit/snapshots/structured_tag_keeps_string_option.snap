@@ -10,6 +10,6 @@ description: |
 ---
 package main
 
-type Config struct {
+type config struct {
 	Count int `yaml:"count,string"`
 }

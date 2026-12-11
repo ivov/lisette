@@ -31,7 +31,7 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Get[T any] interface {
+type get[T any] interface {
 	get_() lisette.Option[T]
 }
 
@@ -53,7 +53,7 @@ func (s S) get_() lisette.Option[*X] {
 }
 
 func main() {
-	c := make(chan Get[*X], 1)
+	c := make(chan get[*X], 1)
 	select {
 	case c <- S{N: 3}:
 		fmt.Println("sent")

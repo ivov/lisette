@@ -15,23 +15,23 @@ description: |
 ---
 package main
 
-type Suite struct {
+type suite struct {
 	name string
 }
 
-type Pair struct {
+type pair struct {
 	a string
 	b string
 }
 
-func rename(s *Suite) string {
+func rename(s *suite) string {
 	s.name = "z"
 	return "b"
 }
 
 func run() string {
-	s := Suite{name: "a"}
+	s := suite{name: "a"}
 	field := s.name
-	p := Pair{a: field, b: rename(&s)}
+	p := pair{a: field, b: rename(&s)}
 	return p.a + p.b
 }

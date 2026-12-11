@@ -16,36 +16,36 @@ import (
 	"fmt"
 )
 
-type MessageTag uint8
+type messageTag uint8
 
 const (
-	MessageMove MessageTag = iota
-	MessageQuit
+	messageMove messageTag = iota
+	messageQuit
 )
 
-type Message struct {
-	Tag MessageTag
+type message struct {
+	Tag messageTag
 	X   int
 	Y   int
 }
 
-func (m Message) MarshalJSON() ([]byte, error) {
+func (m message) MarshalJSON() ([]byte, error) {
 	switch m.Tag {
-	case MessageMove:
+	case messageMove:
 		return json.Marshal(map[string]any{"Move": map[string]any{"x": m.X, "y": m.Y}})
-	case MessageQuit:
+	case messageQuit:
 		return json.Marshal("Quit")
 	default:
 		return nil, fmt.Errorf("unknown Message tag: %d", m.Tag)
 	}
 }
 
-func (m *Message) UnmarshalJSON(data []byte) error {
+func (m *message) UnmarshalJSON(data []byte) error {
 	var name string
 	if err := json.Unmarshal(data, &name); err == nil {
 		switch name {
 		case "Quit":
-			m.Tag = MessageQuit
+			m.Tag = messageQuit
 			return nil
 		default:
 			return fmt.Errorf("unknown Message variant: %s", name)
@@ -58,7 +58,7 @@ func (m *Message) UnmarshalJSON(data []byte) error {
 	for key, val := range obj {
 		switch key {
 		case "Move":
-			m.Tag = MessageMove
+			m.Tag = messageMove
 			var inner map[string]json.RawMessage
 			if err := json.Unmarshal(val, &inner); err != nil {
 				return err

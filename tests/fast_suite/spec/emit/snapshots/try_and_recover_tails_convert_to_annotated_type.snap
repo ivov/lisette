@@ -45,13 +45,13 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Named interface {
+type named interface {
 	name() string
 }
 
-type Cat struct{}
+type cat struct{}
 
-func (c Cat) name() string {
+func (c cat) name() string {
 	return "cat"
 }
 
@@ -73,12 +73,12 @@ func test() {
 		tup := lisette.MakeTuple2[int, int](1, 2)
 		return lisette.MakeResultOk[lisette.Tuple2[any, int], string](lisette.MakeTuple2[any, int](tup.First, tup.Second))
 	}()
-	n := func() lisette.Option[Named] {
+	n := func() lisette.Option[named] {
 		check2 := lisette.MakeOptionSome(1)
 		if check2.Tag != lisette.OptionSome {
-			return lisette.MakeOptionNone[Named]()
+			return lisette.MakeOptionNone[named]()
 		}
-		return lisette.MakeOptionSome[Named](Cat{})
+		return lisette.MakeOptionSome[named](cat{})
 	}()
 	u := lisette.RecoverBlock(func() any {
 		unit()

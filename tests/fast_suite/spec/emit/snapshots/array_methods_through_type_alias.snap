@@ -28,13 +28,13 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Addr = [4]byte
+type addr = [4]byte
 
-func build() Addr {
+func build() addr {
 	return [4]byte{1, 2, 3, 4}
 }
 
-func at(a Addr, i int) (byte, bool) {
+func at(a addr, i int) (byte, bool) {
 	v := lisette.SliceGet(a[:], i)
 	if v.Tag == lisette.OptionSome {
 		return v.SomeVal, true
@@ -42,10 +42,10 @@ func at(a Addr, i int) (byte, bool) {
 	return 0, false
 }
 
-func toSlice(a Addr) []byte {
+func toSlice(a addr) []byte {
 	return slices.Clone(a[:])
 }
 
-func size(a Addr) int {
+func size(a addr) int {
 	return len(a)
 }

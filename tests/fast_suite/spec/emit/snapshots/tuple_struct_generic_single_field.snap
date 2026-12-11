@@ -10,10 +10,10 @@ description: |
 ---
 package main
 
-type Wrapper[T any] struct {
+type wrapper[T any] struct {
 	F0 T
 }
 
-func test() Wrapper[int] {
-	return Wrapper[int]{F0: 42}
+func test() wrapper[int] {
+	return wrapper[int]{F0: 42}
 }

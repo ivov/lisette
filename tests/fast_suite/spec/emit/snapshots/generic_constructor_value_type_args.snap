@@ -12,23 +12,23 @@ description: |
 ---
 package main
 
-func MakeWrapW[T any](arg0 T) Wrap[T] {
-	return Wrap[T]{Tag: WrapW, W: arg0}
+func makeWrapW[T any](arg0 T) wrap[T] {
+	return wrap[T]{Tag: wrapW, W: arg0}
 }
 
-type WrapTag uint8
+type wrapTag uint8
 
 const (
-	WrapW WrapTag = iota
+	wrapW wrapTag = iota
 )
 
-type Wrap[T any] struct {
-	Tag WrapTag
+type wrap[T any] struct {
+	Tag wrapTag
 	W   T
 }
 
 func main() {
-	f := MakeWrapW[int]
+	f := makeWrapW[int]
 	w := f(1)
 	_ = w
 }

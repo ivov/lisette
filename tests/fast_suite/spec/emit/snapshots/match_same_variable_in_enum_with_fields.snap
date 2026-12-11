@@ -25,31 +25,31 @@ description: |
 ---
 package main
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventClick EventTag = iota
-	EventKeyPress
+	eventClick eventTag = iota
+	eventKeyPress
 )
 
-type Event struct {
-	Tag      EventTag
+type event struct {
+	Tag      eventTag
 	Click0   int
 	Click1   int
 	KeyPress string
 }
 
 func test() int {
-	e1 := Event{Tag: EventClick, Click0: 10, Click1: 20}
+	e1 := event{Tag: eventClick, Click0: 10, Click1: 20}
 	var sum1 int
-	if e1.Tag == EventClick {
+	if e1.Tag == eventClick {
 		sum1 = e1.Click0 + e1.Click1
 	} else {
 		sum1 = 0
 	}
-	e2 := Event{Tag: EventClick, Click0: 30, Click1: 40}
+	e2 := event{Tag: eventClick, Click0: 30, Click1: 40}
 	var sum2 int
-	if e2.Tag == EventClick {
+	if e2.Tag == eventClick {
 		sum2 = e2.Click0 + e2.Click1
 	} else {
 		sum2 = 0

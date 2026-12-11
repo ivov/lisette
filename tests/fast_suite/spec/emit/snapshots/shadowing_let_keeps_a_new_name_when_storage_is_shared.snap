@@ -38,36 +38,36 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 }
 
-func (p Point) get() int {
+func (p point) get() int {
 	return p.x
 }
 
-func (p *Point) grab() *Point {
+func (p *point) grab() *point {
 	return p
 }
 
 func byReference() int {
-	p := Point{x: 1}
+	p := point{x: 1}
 	r := &p
-	p2 := Point{x: 2}
+	p2 := point{x: 2}
 	return r.x*10 + p2.x
 }
 
 func byReceiver() int {
-	p := Point{x: 1}
+	p := point{x: 1}
 	r := p.grab()
-	p2 := Point{x: 2}
+	p2 := point{x: 2}
 	return r.x*10 + p2.x
 }
 
 func byMethodValue() int {
-	p := Point{x: 1}
+	p := point{x: 1}
 	f := p.get
-	p2 := Point{x: 2}
+	p2 := point{x: 2}
 	return f()*10 + p2.x
 }
 

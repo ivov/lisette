@@ -20,13 +20,13 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Res[T any] = lisette.Result[T, error]
+type res[T any] = lisette.Result[T, error]
 
 func make_(x int) (int, error) {
 	return x, nil
 }
 
-func apply(f func(int) Res[int]) (int, error) {
+func apply(f func(int) res[int]) (int, error) {
 	v := f(1)
 	if v.Tag == lisette.ResultOk {
 		return v.OkVal, nil
@@ -35,7 +35,7 @@ func apply(f func(int) Res[int]) (int, error) {
 }
 
 func main() {
-	apply(func(arg0 int) Res[int] {
+	apply(func(arg0 int) res[int] {
 		return lisette.ResultFromPair[int](make_(arg0))
 	})
 }

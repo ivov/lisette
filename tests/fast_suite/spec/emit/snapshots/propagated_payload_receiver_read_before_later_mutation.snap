@@ -31,18 +31,18 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type ETag uint8
+type eTag uint8
 
 const (
-	EV ETag = iota
+	eV eTag = iota
 )
 
-type E struct {
-	Tag ETag
+type e struct {
+	Tag eTag
 	V   int
 }
 
-func (e E) take(_ int) int {
+func (e e) take(_ int) int {
 	return e.V
 }
 
@@ -55,7 +55,7 @@ func test() (int, bool) {
 	if x.Tag != lisette.OptionSome {
 		return 0, false
 	}
-	callee := E{Tag: EV, V: x.SomeVal}.take
+	callee := e{Tag: eV, V: x.SomeVal}.take
 	return callee(change()), true
 }
 

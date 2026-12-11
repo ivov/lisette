@@ -11,12 +11,12 @@ description: |
 ---
 package main
 
-type UserId int
+type userId int
 
-type Box struct {
-	v UserId
+type box struct {
+	v userId
 }
 
-func test(i int) Box {
-	return Box{v: UserId(i)}
+func test(i int) box {
+	return box{v: userId(i)}
 }

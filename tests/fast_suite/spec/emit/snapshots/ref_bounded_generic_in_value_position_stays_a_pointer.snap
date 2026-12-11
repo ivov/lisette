@@ -30,30 +30,30 @@ description: |
 ---
 package main
 
-type Speaker interface {
+type speaker interface {
 	speak() string
 }
 
-type Person struct {
+type person struct {
 	name string
 }
 
-func (p Person) speak() string {
+func (p person) speak() string {
 	return p.name
 }
 
-func setSpeaker[T Speaker](slot *T, value T) string {
+func setSpeaker[T speaker](slot *T, value T) string {
 	*slot = value
 	return (*slot).speak()
 }
 
-func readSpeaker[T Speaker](slot *T) T {
+func readSpeaker[T speaker](slot *T) T {
 	(*slot).speak()
 	return *slot
 }
 
 func test() {
-	p := Person{name: "a"}
-	setSpeaker(&p, Person{name: "b"})
+	p := person{name: "a"}
+	setSpeaker(&p, person{name: "b"})
 	readSpeaker(&p)
 }

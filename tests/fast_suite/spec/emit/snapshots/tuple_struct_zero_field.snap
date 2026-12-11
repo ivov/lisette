@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Marker struct{}
+type marker struct{}
 
-func test() Marker {
-	return Marker{}
+func test() marker {
+	return marker{}
 }

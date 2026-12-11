@@ -4,13 +4,13 @@ source: tests/fast_suite/spec/build/mod.rs
 // === main.go ===
 package main
 
-type Resource struct{}
+type resource struct{}
 
-func (r Resource) Close() error {
+func (r resource) Close() error {
 	return nil
 }
 
 func main() {
-	r := Resource{}
+	r := resource{}
 	r.Close()
 }

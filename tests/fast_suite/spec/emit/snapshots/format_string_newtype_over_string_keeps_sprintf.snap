@@ -13,16 +13,16 @@ package main
 
 import "fmt"
 
-type Id string
+type id string
 
-func (i Id) String() string {
+func (i id) String() string {
 	return fmt.Sprintf("Id(%v)", string(i))
 }
 
-func (i Id) toString() string {
+func (i id) toString() string {
 	return i.String()
 }
 
-func show(id Id) string {
+func show(id id) string {
 	return fmt.Sprintf("id %v", id)
 }

@@ -14,16 +14,16 @@ description: |
 ---
 package main
 
-type Counter struct {
+type counter struct {
 	count int
 }
 
 // counterNewCounter builds a counter at zero.
-func counterNewCounter() Counter {
-	return Counter{count: 0}
+func counterNewCounter() counter {
+	return counter{count: 0}
 }
 
 // GetCount returns the count.
-func (c Counter) GetCount() int {
+func (c counter) GetCount() int {
 	return c.count
 }

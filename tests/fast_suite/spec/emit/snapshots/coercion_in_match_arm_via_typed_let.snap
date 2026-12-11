@@ -36,15 +36,15 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type A struct{}
+type a struct{}
 
-type B struct{}
+type b struct{}
 
-func (a A) Read_(_ []uint8) lisette.Partial[int, error] {
+func (a a) Read_(_ []uint8) lisette.Partial[int, error] {
 	return lisette.MakePartialOk[int, error](0)
 }
 
-func (a A) Read(arg0 []uint8) (int, error) {
+func (a a) Read(arg0 []uint8) (int, error) {
 	res := a.Read_(arg0)
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -55,11 +55,11 @@ func (a A) Read(arg0 []uint8) (int, error) {
 	return res.OkVal, res.ErrVal
 }
 
-func (b B) Read_(_ []uint8) lisette.Partial[int, error] {
+func (b b) Read_(_ []uint8) lisette.Partial[int, error] {
 	return lisette.MakePartialOk[int, error](0)
 }
 
-func (b B) Read(arg0 []uint8) (int, error) {
+func (b b) Read(arg0 []uint8) (int, error) {
 	res := b.Read_(arg0)
 	if res.Tag == lisette.PartialOk {
 		return res.OkVal, nil
@@ -74,9 +74,9 @@ func main() {
 	flag := true
 	var r io.Reader
 	if flag {
-		r = A{}
+		r = a{}
 	} else {
-		r = B{}
+		r = b{}
 	}
 	_ = r
 }

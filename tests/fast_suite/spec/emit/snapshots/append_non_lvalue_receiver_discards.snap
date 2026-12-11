@@ -14,12 +14,12 @@ package main
 
 import "slices"
 
-type Items struct {
+type items struct {
 	items []int
 }
 
-func get() Items {
-	return Items{items: []int{1}}
+func get() items {
+	return items{items: []int{1}}
 }
 
 func main() {

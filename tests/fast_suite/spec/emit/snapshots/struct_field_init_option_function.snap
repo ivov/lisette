@@ -18,7 +18,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Wrapper struct {
+type wrapper struct {
 	opt lisette.Option[int]
 }
 
@@ -30,5 +30,5 @@ func getOpt(b bool) (int, bool) {
 }
 
 func test() {
-	_ = Wrapper{opt: lisette.OptionFromCommaOk[int](getOpt(true))}
+	_ = wrapper{opt: lisette.OptionFromCommaOk[int](getOpt(true))}
 }

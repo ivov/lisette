@@ -27,12 +27,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 }
 
-func f() (*Point, error) {
-	return &Point{x: 1}, nil
+func f() (*point, error) {
+	return &point{x: 1}, nil
 }
 
 func g() (int, error) {

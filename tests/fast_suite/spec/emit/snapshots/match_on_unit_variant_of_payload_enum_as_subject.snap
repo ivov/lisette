@@ -14,24 +14,24 @@ description: |
 ---
 package main
 
-type ActionTag uint8
+type actionTag uint8
 
 const (
-	ActionCreate ActionTag = iota
-	ActionDelete
-	ActionOther
+	actionCreate actionTag = iota
+	actionDelete
+	actionOther
 )
 
-type Action struct {
-	Tag   ActionTag
+type action struct {
+	Tag   actionTag
 	Other string
 }
 
 func test() string {
-	switch (Action{Tag: ActionCreate}).Tag {
-	case ActionCreate:
+	switch (action{Tag: actionCreate}).Tag {
+	case actionCreate:
 		return "create"
-	case ActionDelete:
+	case actionDelete:
 		return "delete"
 	default:
 		return "other"

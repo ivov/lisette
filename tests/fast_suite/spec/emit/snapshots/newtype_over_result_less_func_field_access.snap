@@ -10,8 +10,8 @@ description: |
 ---
 package main
 
-type Cb func(int) struct{}
+type cb func(int) struct{}
 
-func test(cb Cb) {
+func test(cb cb) {
 	(func(int) struct{})(cb)(1)
 }

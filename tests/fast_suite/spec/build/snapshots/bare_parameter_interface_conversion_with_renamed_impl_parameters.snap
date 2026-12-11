@@ -6,15 +6,15 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Box[T any] interface {
+type box[T any] interface {
 	get_() T
 }
 
-type Bar[T any] struct {
+type bar[T any] struct {
 	value lisette.Option[T]
 }
 
-func (b Bar[Item]) get() (Item, bool) {
+func (b bar[Item]) get() (Item, bool) {
 	v := b.value
 	if v.Tag == lisette.OptionSome {
 		return v.SomeVal, true
@@ -23,12 +23,12 @@ func (b Bar[Item]) get() (Item, bool) {
 	return zero, false
 }
 
-func (b Bar[Item]) get_() lisette.Option[Item] {
+func (b bar[Item]) get_() lisette.Option[Item] {
 	return lisette.OptionFromCommaOk[Item](b.get())
 }
 
-func consume[T any](_ Box[lisette.Option[T]]) {}
+func consume[T any](_ box[lisette.Option[T]]) {}
 
 func main() {
-	consume(Bar[int]{value: lisette.MakeOptionSome(1)})
+	consume(bar[int]{value: lisette.MakeOptionSome(1)})
 }

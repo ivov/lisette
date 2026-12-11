@@ -12,13 +12,13 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
 func test() {
-	for (Point{x: 1, y: 2}).x > 0 {
+	for (point{x: 1, y: 2}).x > 0 {
 		break
 	}
 }

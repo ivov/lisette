@@ -17,14 +17,14 @@ description: |
 ---
 package main
 
-type Config struct {
+type config struct {
 	range_ int
 	name   string
 }
 
 func test() {
-	m := make(map[string]Config)
-	m["a"] = Config{range_: 10, name: "first"}
+	m := make(map[string]config)
+	m["a"] = config{range_: 10, name: "first"}
 	entry := m["a"]
 	entry.range_ = 20
 	m["a"] = entry

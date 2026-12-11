@@ -12,15 +12,15 @@ description: |
 ---
 package main
 
-type Tag uint8
+type tag uint8
 
 const (
-	TagA Tag = iota
-	TagB
-	TagC
+	tagA tag = iota
+	tagB
+	tagC
 )
 
 func test() bool {
-	u1 := TagA
-	return u1 == TagB
+	u1 := tagA
+	return u1 == tagB
 }

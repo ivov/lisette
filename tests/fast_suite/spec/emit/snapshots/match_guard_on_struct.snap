@@ -14,12 +14,12 @@ description: |
 ---
 package main
 
-type Point struct {
+type point struct {
 	x int
 	y int
 }
 
-func test(p Point) string {
+func test(p point) string {
 	{
 		if p.x == p.y {
 			return "diagonal"

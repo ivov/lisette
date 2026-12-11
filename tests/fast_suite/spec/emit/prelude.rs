@@ -1226,7 +1226,7 @@ fn test(a: IntSliceRef, b: Slice<int>) -> bool {
         "must not fall through to the undefined nominal helper: {go}"
     );
     assert!(
-        go.contains("func test(a IntSliceRef,"),
+        go.contains("func test(a intSliceRef,"),
         "the alias name must be preserved in the emitted signature, not flattened to the bare pointer: {go}"
     );
 }

@@ -24,23 +24,23 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type ItemTag uint8
+type itemTag uint8
 
 const (
-	ItemA ItemTag = iota
-	ItemB
-	ItemEmpty
+	itemA itemTag = iota
+	itemB
+	itemEmpty
 )
 
-type Item struct {
-	Tag ItemTag
+type item struct {
+	Tag itemTag
 	A   int
 	B   int
 }
 
-func value(ch chan int, x int) Item {
+func value(ch chan int, x int) item {
 	lisette.ChannelSend(ch, x)
-	return Item{Tag: ItemA, A: x}
+	return item{Tag: itemA, A: x}
 }
 
 func main() {
@@ -49,7 +49,7 @@ func main() {
 	f := func() int {
 		subject2 := value(ch, subject)
 		switch subject2.Tag {
-		case ItemA:
+		case itemA:
 			subject := subject2.A
 			read := func() int {
 				return subject
@@ -64,7 +64,7 @@ func main() {
 				return subject4.SomeVal
 			}
 			return read()
-		case ItemB:
+		case itemB:
 			subject := subject2.B
 			read := func() int {
 				return subject

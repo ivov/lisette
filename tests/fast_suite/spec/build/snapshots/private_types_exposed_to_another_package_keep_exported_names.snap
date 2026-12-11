@@ -1,0 +1,107 @@
+---
+source: tests/fast_suite/spec/build/mod.rs
+---
+// === lib/lib.go ===
+package lib
+
+import lisette "github.com/ivov/lisette/prelude"
+
+type Hidden struct {
+	n int
+}
+
+type Leaf struct {
+	N int
+}
+
+type Holder struct {
+	Leaf Leaf
+}
+
+type InTuple struct {
+	T int
+}
+
+type InFn struct {
+	F int
+}
+
+type Kind uint8
+
+const (
+	KindSmall Kind = iota
+	KindLarge
+)
+
+type internal struct {
+	n int
+}
+
+type shapeTag uint8
+
+const (
+	shapeDot shapeTag = iota
+	shapeLine
+)
+
+type shape struct {
+	Tag  shapeTag
+	Line int
+}
+
+type Api struct {
+	Pair lisette.Tuple2[InTuple, int]
+}
+
+func MakeHidden() Hidden {
+	return Hidden{n: 1}
+}
+
+func MakeHolder() Holder {
+	return Holder{Leaf: Leaf{N: 7}}
+}
+
+func MakeApi() Api {
+	return Api{Pair: lisette.MakeTuple2[InTuple, int](InTuple{T: 2}, 3)}
+}
+
+func Callback() func(InFn) int {
+	return func(x InFn) int {
+		return x.F * 2
+	}
+}
+
+func Kinds() []Kind {
+	return []Kind{KindSmall, KindLarge}
+}
+
+func Internal() int {
+	i := internal{n: 8}
+	subject := shape{Tag: shapeLine, Line: i.n}
+	if subject.Tag == shapeDot {
+		return 0
+	}
+	return subject.Line
+}
+
+
+// === main.go ===
+package main
+
+import (
+	"fmt"
+
+	lisette "github.com/ivov/lisette/prelude"
+	"github.com/user/myproject/lib"
+)
+
+func main() {
+	hiddens := []lib.Hidden{lib.MakeHidden(), lib.MakeHidden()}
+	leaves := []lib.Leaf{lib.MakeHolder().Leaf}
+	pairs := []lisette.Tuple2[lib.InTuple, int]{lib.MakeApi().Pair}
+	callbacks := []func(lib.InFn) int{lib.Callback()}
+	kinds := []lib.Kind{lib.Kinds()[0]}
+	arg := leaves[0].N
+	arg2 := pairs[0].First.T
+	fmt.Println(len(hiddens), arg, arg2, len(callbacks), len(kinds), lib.Internal())
+}

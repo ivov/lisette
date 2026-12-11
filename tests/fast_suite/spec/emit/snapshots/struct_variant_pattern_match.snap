@@ -16,21 +16,21 @@ description: |
 ---
 package main
 
-type MessageTag uint8
+type messageTag uint8
 
 const (
-	MessageMove MessageTag = iota
-	MessageQuit
+	messageMove messageTag = iota
+	messageQuit
 )
 
-type Message struct {
-	Tag MessageTag
+type message struct {
+	Tag messageTag
 	X   int
 	Y   int
 }
 
-func handle(m Message) int {
-	if m.Tag == MessageMove {
+func handle(m message) int {
+	if m.Tag == messageMove {
 		return m.X + m.Y
 	}
 	return 0

@@ -16,28 +16,28 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type EventTag uint8
+type eventTag uint8
 
 const (
-	EventKeyDown EventTag = iota
-	EventKeyUp
-	EventClick
+	eventKeyDown eventTag = iota
+	eventKeyUp
+	eventClick
 )
 
-type Event struct {
-	Tag     EventTag
+type event struct {
+	Tag     eventTag
 	KeyDown int
 	KeyUp   int
 }
 
-func key(e lisette.Option[Event]) int {
-	if e.Tag == lisette.OptionSome && e.SomeVal.Tag == EventKeyDown {
+func key(e lisette.Option[event]) int {
+	if e.Tag == lisette.OptionSome && e.SomeVal.Tag == eventKeyDown {
 		c := e.SomeVal.KeyDown
 		if c > 3 {
 			return c * 2
 		}
 	}
-	if e.Tag == lisette.OptionSome && e.SomeVal.Tag == EventKeyUp {
+	if e.Tag == lisette.OptionSome && e.SomeVal.Tag == eventKeyUp {
 		c := e.SomeVal.KeyUp
 		if c > 3 {
 			return c * 2

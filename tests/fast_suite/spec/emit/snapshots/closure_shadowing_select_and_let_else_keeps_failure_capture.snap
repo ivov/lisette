@@ -28,16 +28,16 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type ChoiceTag uint8
+type choiceTag uint8
 
 const (
-	ChoiceA ChoiceTag = iota
-	ChoiceB
-	ChoiceEmpty
+	choiceA choiceTag = iota
+	choiceB
+	choiceEmpty
 )
 
-type Choice struct {
-	Tag ChoiceTag
+type choice struct {
+	Tag choiceTag
 	A   int
 	B   int
 }
@@ -66,11 +66,11 @@ func main() {
 			}
 			break
 		}
-		subject := Choice{Tag: ChoiceEmpty}
+		subject := choice{Tag: choiceEmpty}
 		var x2 int
-		if subject.Tag == ChoiceA {
+		if subject.Tag == choiceA {
 			x2 = subject.A
-		} else if subject.Tag == ChoiceB {
+		} else if subject.Tag == choiceB {
 			x2 = subject.B
 		} else {
 			return selected + x

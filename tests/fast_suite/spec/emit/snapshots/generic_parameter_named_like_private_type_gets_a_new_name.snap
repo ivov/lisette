@@ -1,0 +1,34 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  struct Box {}
+  
+  fn is_box<box>(_marker: box) -> bool {
+    let value: Unknown = 7
+    assert_type<Box>(value).is_some()
+  }
+  
+  fn main() {
+    if is_box(1) {
+      panic("an int asserts as Box")
+    }
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+type box struct{}
+
+func isBox[box2 any](_ box2) bool {
+	var value any = 7
+	_, ok := lisette.Cast[box](value)
+	return ok
+}
+
+func main() {
+	if isBox(1) {
+		panic("an int asserts as Box")
+	}
+}

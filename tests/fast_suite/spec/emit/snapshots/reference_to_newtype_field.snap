@@ -17,10 +17,10 @@ package main
 
 import "fmt"
 
-type Wrap int
+type wrap int
 
 func main() {
-	w := Wrap(1)
+	w := wrap(1)
 	inner := int(w)
 	r := &inner
 	fmt.Println(*r)

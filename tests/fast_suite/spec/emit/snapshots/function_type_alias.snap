@@ -14,9 +14,9 @@ description: |
 ---
 package main
 
-type IntPredicate = func(int) bool
+type intPredicate = func(int) bool
 
-func apply(f IntPredicate, x int) bool {
+func apply(f intPredicate, x int) bool {
 	return f(x)
 }
 

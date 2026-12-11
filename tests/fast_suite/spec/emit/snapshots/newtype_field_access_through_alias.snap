@@ -28,17 +28,17 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Flag bool
+type flag bool
 
-type Ticket int
+type ticket int
 
-type FlagAlias = Flag
+type flagAlias = flag
 
-type TicketAlias = Ticket
+type ticketAlias = ticket
 
-type Deep = TicketAlias
+type Deep = ticketAlias
 
-func read(x FlagAlias) bool {
+func read(x flagAlias) bool {
 	return bool(x)
 }
 
@@ -47,8 +47,8 @@ func deep(t Deep) int {
 }
 
 func main() {
-	f := Flag(true)
-	t := Ticket(3)
-	o := lisette.MakeOptionSome(Flag(false))
-	fmt.Println(bool(f), int(t), read(f), deep(t), bool(o.UnwrapOr(Flag(true))))
+	f := flag(true)
+	t := ticket(3)
+	o := lisette.MakeOptionSome(flag(false))
+	fmt.Println(bool(f), int(t), read(f), deep(t), bool(o.UnwrapOr(flag(true))))
 }

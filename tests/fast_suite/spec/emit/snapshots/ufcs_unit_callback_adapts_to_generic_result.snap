@@ -19,16 +19,16 @@ description: |
 ---
 package main
 
-type Holder struct{}
+type holder struct{}
 
-func holderRun[U any](_ Holder, f func() U) U {
+func holderRun[U any](_ holder, f func() U) U {
 	return f()
 }
 
 func noop() {}
 
 func main() {
-	h := Holder{}
+	h := holder{}
 	holderRun(h, func() struct{} {
 		noop()
 		return struct{}{}

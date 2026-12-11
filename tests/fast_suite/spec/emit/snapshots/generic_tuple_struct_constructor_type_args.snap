@@ -12,12 +12,12 @@ description: |
 ---
 package main
 
-type Wrapper[T any] struct {
+type wrapper[T any] struct {
 	F0 T
 }
 
 func main() {
-	w := Wrapper[int]{F0: 1}
+	w := wrapper[int]{F0: 1}
 	z := w.F0 + 1
 	_ = z
 }

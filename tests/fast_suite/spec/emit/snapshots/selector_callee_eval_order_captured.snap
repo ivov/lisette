@@ -26,12 +26,12 @@ func f1(x int) int {
 	return x + 20
 }
 
-type Handler struct {
+type handler struct {
 	f func(int) int
 }
 
 func run() lisette.Result[int, string] {
-	hs := []Handler{{f: f0}, {f: f1}}
+	hs := []handler{{f: f0}, {f: f1}}
 	i := 0
 	get := func() lisette.Result[int, string] {
 		i = 1

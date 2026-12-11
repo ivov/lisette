@@ -22,12 +22,12 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type Cursor struct {
+type cursor struct {
 	next lisette.Option[int]
 }
 
 func main() {
-	cursor := Cursor{next: lisette.MakeOptionSome(3)}
+	cursor := cursor{next: lisette.MakeOptionSome(3)}
 	for {
 		if cursor.next.Tag == lisette.OptionSome {
 			n := cursor.next.SomeVal

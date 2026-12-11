@@ -23,18 +23,18 @@ description: |
 ---
 package main
 
-type U = struct{}
+type u = struct{}
 
-type Doer interface {
+type doer interface {
 	Run()
 }
 
-type A struct{}
+type a struct{}
 
-func (a A) Run() {}
+func (a a) Run() {}
 
 func test() {
-	var d Doer = A{}
+	var d doer = a{}
 	d.Run()
 	d.Run()
 }

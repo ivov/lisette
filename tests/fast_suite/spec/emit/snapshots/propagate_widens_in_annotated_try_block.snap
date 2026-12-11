@@ -42,30 +42,30 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type AError struct{}
+type aError struct{}
 
-func (a AError) Error() string {
+func (a aError) Error() string {
 	return "a failed"
 }
 
-type BError struct{}
+type bError struct{}
 
-func (b BError) Error() string {
+func (b bError) Error() string {
 	return "b failed"
 }
 
-func doA(ok bool) lisette.Result[int, AError] {
+func doA(ok bool) lisette.Result[int, aError] {
 	if ok {
-		return lisette.MakeResultOk[int, AError](1)
+		return lisette.MakeResultOk[int, aError](1)
 	}
-	return lisette.MakeResultErr[int, AError](AError{})
+	return lisette.MakeResultErr[int, aError](aError{})
 }
 
-func doB(ok bool) lisette.Result[int, BError] {
+func doB(ok bool) lisette.Result[int, bError] {
 	if ok {
-		return lisette.MakeResultOk[int, BError](2)
+		return lisette.MakeResultOk[int, bError](2)
 	}
-	return lisette.MakeResultErr[int, BError](BError{})
+	return lisette.MakeResultErr[int, bError](bError{})
 }
 
 func test() {

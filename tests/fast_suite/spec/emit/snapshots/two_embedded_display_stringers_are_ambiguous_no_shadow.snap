@@ -41,7 +41,7 @@ func (b B) toString() string {
 	return b.String()
 }
 
-type C struct {
+type c struct {
 	A
 	B
 }

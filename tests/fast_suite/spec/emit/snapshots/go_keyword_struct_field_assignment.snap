@@ -15,13 +15,13 @@ description: |
 ---
 package main
 
-type Config struct {
+type config struct {
 	range_   int
 	default_ string
 }
 
 func main() {
-	c := Config{range_: 10, default_: "hello"}
+	c := config{range_: 10, default_: "hello"}
 	c.range_ = 20
 	c.default_ = "world"
 }

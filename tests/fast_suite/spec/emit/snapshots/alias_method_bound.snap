@@ -19,9 +19,9 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Maybe[T any] = lisette.Option[T]
+type maybe[T any] = lisette.Option[T]
 
-type Outcome[T any] = lisette.Result[T, string]
+type outcome[T any] = lisette.Result[T, string]
 
 func main() {
 	o := lisette.MakeOptionNone[int]()

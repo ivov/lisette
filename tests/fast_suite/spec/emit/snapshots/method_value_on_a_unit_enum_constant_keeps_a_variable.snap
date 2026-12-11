@@ -23,33 +23,33 @@ description: |
 ---
 package main
 
-type Mode uint8
+type mode uint8
 
 const (
-	ModeFast Mode = iota
-	ModeSlow
+	modeFast mode = iota
+	modeSlow
 )
 
-type Color uint8
+type color uint8
 
 const (
-	ColorRed Color = iota
-	ColorGreen
+	colorRed color = iota
+	colorGreen
 )
 
-func (m *Mode) touch() int {
+func (m *mode) touch() int {
 	return 1
 }
 
-func (c *Color) isRed() bool {
-	return *c == ColorRed
+func (c *color) isRed() bool {
+	return *c == colorRed
 }
 
 func test() int {
-	color := ColorRed
+	color := colorRed
 	check := color.isRed
 	check()
-	ref := ModeFast
+	ref := modeFast
 	touch := ref.touch
 	return touch()
 }

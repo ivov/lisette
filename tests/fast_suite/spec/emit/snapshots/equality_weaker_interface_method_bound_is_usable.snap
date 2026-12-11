@@ -23,19 +23,19 @@ description: |
 ---
 package main
 
-type Parent interface {
+type parent interface {
 	p()
 }
 
-type Child interface {
-	Parent
+type child interface {
+	parent
 	c()
 }
 
-type Box[T Child] struct {
+type box[T child] struct {
 	value T
 }
 
-func (b Box[T]) equals(_ Box[T]) bool {
+func (b box[T]) equals(_ box[T]) bool {
 	return true
 }

@@ -15,12 +15,12 @@ description: |
 ---
 package main
 
-type Box struct {
+type box struct {
 	x int
 }
 
-func newBox(x int) Box {
-	return Box{x: x}
+func newBox(x int) box {
+	return box{x: x}
 }
 
 func main() {

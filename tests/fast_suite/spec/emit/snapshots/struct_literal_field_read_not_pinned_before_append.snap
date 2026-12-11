@@ -14,13 +14,13 @@ package main
 
 import "slices"
 
-type Suite struct {
+type suite struct {
 	name  string
 	cases []string
 }
 
-func (s Suite) withCase(name string) Suite {
-	return Suite{
+func (s suite) withCase(name string) suite {
+	return suite{
 		name:  s.name,
 		cases: append(slices.Clip(s.cases), name),
 	}

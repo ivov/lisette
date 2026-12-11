@@ -19,7 +19,7 @@ package main
 
 import "github.com/user/myproject/geometry"
 
-type P = geometry.Point
+type p = geometry.Point
 
 func main() {
 	area := geometry.Point.Area

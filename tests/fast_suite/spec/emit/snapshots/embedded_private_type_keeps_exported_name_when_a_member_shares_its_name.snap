@@ -1,0 +1,68 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  import "go:fmt"
+  
+  struct Base { n: int }
+  
+  impl Base {
+    fn inner(self) -> int { self.n }
+  }
+  
+  struct Inner { m: int }
+  
+  struct Outer { embed Base, embed Inner }
+  
+  struct Top { embed Outer }
+  
+  interface HasInner {
+    fn inner() -> int
+  }
+  
+  fn read(h: HasInner) -> int { h.inner() }
+  
+  fn main() {
+    let o = Outer { Base: Base { n: 1 }, Inner: Inner { m: 2 } }
+    let t = Top { Outer: o }
+    fmt.Println(o.inner(), o.Inner.m, read(o), t.inner(), read(t))
+  }
+---
+package main
+
+import "fmt"
+
+type Base struct {
+	n int
+}
+
+func (b Base) inner() int {
+	return b.n
+}
+
+type Inner struct {
+	m int
+}
+
+type Outer struct {
+	Base
+	Inner
+}
+
+type top struct {
+	Outer
+}
+
+type hasInner interface {
+	inner() int
+}
+
+func read(h hasInner) int {
+	return h.inner()
+}
+
+func main() {
+	o := Outer{Base: Base{n: 1}, Inner: Inner{m: 2}}
+	t := top{Outer: o}
+	fmt.Println(o.inner(), o.Inner.m, read(o), t.inner(), read(t))
+}

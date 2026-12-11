@@ -12,7 +12,7 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Maybe[T any] = lisette.Option[T]
+type maybe[T any] = lisette.Option[T]
 
 func test() (int, bool) {
 	return 42, true

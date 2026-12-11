@@ -15,7 +15,19 @@ mod walk;
 
 pub(crate) use lints::package_level::is_unused_item_lint;
 
+use rustc_hash::FxHashSet;
 use std::sync::Arc;
+use syntax::package_id::{is_go_import, is_internal_package_id};
+use syntax::types::Symbol;
+
+pub fn exposed_private_types(store: &Store) -> FxHashSet<Symbol> {
+    store
+        .packages()
+        .values()
+        .filter(|package| !is_go_import(&package.id) && !is_internal_package_id(&package.id))
+        .flat_map(|package| lints::package_level::exposed_private_types(package, store))
+        .collect()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LintMode {

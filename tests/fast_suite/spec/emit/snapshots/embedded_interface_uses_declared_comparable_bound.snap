@@ -14,12 +14,12 @@ description: |
 ---
 package main
 
-type A[K comparable] interface {
+type a[K comparable] interface {
 	get(map[K]int) int
 }
 
-type B[K comparable] interface {
-	A[K]
+type b[K comparable] interface {
+	a[K]
 }
 
 func main() {}

@@ -96,11 +96,11 @@ func evensTimesTen(xs []int) []int {
 	return result2
 }
 
-type Stack struct {
+type stack struct {
 	items []int
 }
 
-func (s *Stack) pop() (int, bool) {
+func (s *stack) pop() (int, bool) {
 	if len(s.items) == 0 {
 		return 0, false
 	}
@@ -121,7 +121,7 @@ func test() {
 	if len(out) != 2 || out[1] != 40 {
 		panic("even elements should be scaled")
 	}
-	st := Stack{items: []int{1, 2}}
+	st := stack{items: []int{1, 2}}
 	ret, ok := st.pop()
 	if !ok {
 		ret = 0

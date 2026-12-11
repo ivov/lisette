@@ -19,20 +19,20 @@ description: |
 ---
 package main
 
-type Wrapper[T any] struct {
+type wrapper[T any] struct {
 	value T
 }
 
-func (w Wrapper[T]) replace(v T) Wrapper[T] {
-	return Wrapper[T]{value: v}
+func (w wrapper[T]) replace(v T) wrapper[T] {
+	return wrapper[T]{value: v}
 }
 
-func wrapperWith[T any, U any](_ Wrapper[T], u U) U {
+func wrapperWith[T any, U any](_ wrapper[T], u U) U {
 	return u
 }
 
 func test() float32 {
-	w := Wrapper[float64]{value: 1}
+	w := wrapper[float64]{value: 1}
 	r := w.replace(2)
 	u := wrapperWith(w, float32(3))
 	_ = r

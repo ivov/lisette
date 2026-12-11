@@ -6,15 +6,15 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-type Box[T any] interface {
+type box[T any] interface {
 	get_() T
 }
 
-type Bar[T any] struct {
+type bar[T any] struct {
 	value lisette.Option[T]
 }
 
-func (b Bar[T]) get() (T, bool) {
+func (b bar[T]) get() (T, bool) {
 	v := b.value
 	if v.Tag == lisette.OptionSome {
 		return v.SomeVal, true
@@ -23,26 +23,26 @@ func (b Bar[T]) get() (T, bool) {
 	return zero, false
 }
 
-func (b Bar[T]) get_() lisette.Option[T] {
+func (b bar[T]) get_() lisette.Option[T] {
 	return lisette.OptionFromCommaOk[T](b.get())
 }
 
-func consume[T any](_ Box[lisette.Option[T]]) {}
+func consume[T any](_ box[lisette.Option[T]]) {}
 
-func genericCollision[_lisAdapter_Bar_Box_0 any](bar Bar[_lisAdapter_Bar_Box_0]) {
+func genericCollision[_lisAdapter_Bar_Box_0 any](bar bar[_lisAdapter_Bar_Box_0]) {
 	consume(bar)
 }
 
-func primeCache(bar Bar[int]) {
+func primeCache(bar bar[int]) {
 	consume(bar)
 }
 
-func cachedCollision(bar Bar[int]) {
+func cachedCollision(bar bar[int]) {
 	consume(bar)
 }
 
 func main() {
-	genericCollision(Bar[int]{value: lisette.MakeOptionSome(1)})
-	primeCache(Bar[int]{value: lisette.MakeOptionSome(2)})
-	cachedCollision(Bar[int]{value: lisette.MakeOptionSome(3)})
+	genericCollision(bar[int]{value: lisette.MakeOptionSome(1)})
+	primeCache(bar[int]{value: lisette.MakeOptionSome(2)})
+	cachedCollision(bar[int]{value: lisette.MakeOptionSome(3)})
 }

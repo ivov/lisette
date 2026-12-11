@@ -22,14 +22,14 @@ package main
 
 import "fmt"
 
-type Counter struct {
+type counter struct {
 	count int
 }
 
-func (c Counter) String() string {
+func (c counter) String() string {
 	return fmt.Sprint(c.count)
 }
 
-func makePair(c Counter) (fmt.Stringer, int) {
+func makePair(c counter) (fmt.Stringer, int) {
 	return c, c.count
 }
