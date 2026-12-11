@@ -184,7 +184,13 @@ impl ZeroWalk<'_> {
                     self.walk(element)
                 }
             }
-            TypeKind::Function(_) => Err(NoZero::leaf(NoZeroReason::NoZeroForType, ty)),
+            TypeKind::Function(_)
+            | TypeKind::Var { .. }
+            | TypeKind::Uninferred
+            | TypeKind::ReceiverPlaceholder
+            | TypeKind::Never
+            | TypeKind::Error(_)
+            | TypeKind::ImportNamespace(_) => Err(NoZero::leaf(NoZeroReason::NoZeroForType, ty)),
             TypeKind::Nominal { id, params, .. } => {
                 if id.as_str() == "prelude.Option" {
                     return Ok(());
@@ -193,12 +199,6 @@ impl ZeroWalk<'_> {
             }
             TypeKind::Parameter(name) if self.parameter_is_zeroable(name) => Ok(()),
             TypeKind::Parameter(_) => Err(NoZero::leaf(NoZeroReason::TypeParameterNotZeroable, ty)),
-            TypeKind::Var { .. }
-            | TypeKind::Uninferred
-            | TypeKind::ReceiverPlaceholder
-            | TypeKind::Never
-            | TypeKind::Error(_)
-            | TypeKind::ImportNamespace(_) => Err(NoZero::leaf(NoZeroReason::NoZeroForType, ty)),
         }
     }
 
@@ -271,7 +271,7 @@ impl ZeroWalk<'_> {
                     if struct_is_foreign && !f.visibility.is_public() && !is_go_struct {
                         return Err(NoZero::leaf(
                             NoZeroReason::PrivateField {
-                                struct_name: struct_name.clone(),
+                                struct_name,
                                 field: f.name.clone(),
                                 owning_package: EcoString::from(struct_package),
                             },

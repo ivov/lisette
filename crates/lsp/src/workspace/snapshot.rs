@@ -88,6 +88,7 @@ impl AnalysisSnapshot {
         analysis.emit_input.checked_bodies = Default::default();
         let mut sources = FxHashMap::default();
 
+        #[expect(clippy::iter_over_hash_type)]
         for (file_id, file) in &analysis.emit_input.files {
             let uri = if !external_test && file.package_id == ENTRY_PACKAGE_ID {
                 match Url::from_file_path(entry_dir.join(&file.name)) {
@@ -119,6 +120,7 @@ impl AnalysisSnapshot {
         }
 
         let mut file_ids_by_uri = FxHashMap::default();
+        #[expect(clippy::iter_over_hash_type)]
         for (file_id, source) in &sources {
             file_ids_by_uri
                 .entry(source.uri.clone())

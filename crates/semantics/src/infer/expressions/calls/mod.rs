@@ -10,7 +10,7 @@ use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 use crate::infer::rules::callee::{self, TypeConversion};
 use crate::infer::rules::names::uninferable_type_params;
 use crate::model::facts::obligations::{GenericCallObligation, SliceMakeObligation};
-use crate::task::{EnvResolve, TypeOwner};
+use crate::task::{EnvResolve, TaskState, TypeOwner};
 use crate::types::relate;
 use diagnostics::infer;
 use diagnostics::resolve;
@@ -58,7 +58,7 @@ enum CallObligationKind {
 
 impl InferCtx<'_> {
     fn check_call_arity(
-        &mut self,
+        &self,
         parameters: &[FunctionParameter],
         args: &[Expression],
         callee_expression: &Expression,
@@ -205,7 +205,7 @@ impl InferCtx<'_> {
         let store = self.store;
         let resolved_expected = expected_ty.resolve_in(&self.env);
         if !resolved_expected.is_variable()
-            && (self.is_enum_type(store, &return_ty.resolve_in(&self.env))
+            && (TaskState::is_enum_type(store, &return_ty.resolve_in(&self.env))
                 || !contains_unknown(&resolved_expected))
         {
             let peeled = resolved_expected;
@@ -370,7 +370,7 @@ impl InferCtx<'_> {
     }
 
     fn reject_self_type_arguments(
-        &mut self,
+        &self,
         callee: &Expression,
         type_args: &[Annotation],
         span: Span,
@@ -508,7 +508,7 @@ impl InferCtx<'_> {
         if let Some(operation) = self.select_call_operation(&site.callee, site.call_kind) {
             self.record_native_equality(&site.callee, &operation, &new_args);
             let callee_type_arguments =
-                self.call_type_arguments(&site.callee, &site.type_arguments, &declared_callee_ty);
+                Self::call_type_arguments(&site.callee, &site.type_arguments, &declared_callee_ty);
             self.record_callee(&site.callee, operation, callee_type_arguments);
         }
 
@@ -587,7 +587,7 @@ impl InferCtx<'_> {
         let span = site.span;
         let return_check_recorded = declared_callee_ty.is_generic()
             && site.type_args.is_empty()
-            && !self.is_enum_type(self.store, resolved_return);
+            && !TaskState::is_enum_type(self.store, resolved_return);
         if return_check_recorded {
             self.record_call_obligation(return_ty.clone(), span, CallObligationKind::GenericCall);
         }
@@ -861,7 +861,7 @@ impl InferCtx<'_> {
     }
 
     fn check_range_to_for_variadic(
-        &mut self,
+        &self,
         args: &[Expression],
         variadic: Option<&FunctionParameter>,
     ) {

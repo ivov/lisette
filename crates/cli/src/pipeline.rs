@@ -175,6 +175,12 @@ pub fn compile(
         disable_cache,
         recover_target: RecoverTarget::None,
     });
+    for failure in &analysis.cache_write_failures {
+        eprintln!(
+            "warning: failed to write cache for {}: {}",
+            failure.package_id, failure.error
+        );
+    }
     let failed = analysis.failed();
     let emit_result = (!failed).then(|| match mode {
         CompileMode::Check => {
@@ -208,6 +214,7 @@ pub fn compile(
     let mut user_file_count = 0;
     let files = mem::take(&mut analysis.emit_input.files);
     let mut spent_files = Vec::with_capacity(files.len());
+    #[expect(clippy::iter_over_hash_type)]
     for (file_id, mut file) in files {
         if !file.is_d_lis() {
             user_file_count += 1;
@@ -228,7 +235,7 @@ pub fn compile(
 
     let output = match emit_result {
         Some(Ok(output)) if mode.keeps_go_files() => output,
-        Some(Ok(_)) => Vec::new(),
+        Some(Ok(_)) | None => Vec::new(),
         Some(Err(emit_diagnostics)) => {
             let mut error_count = diagnostics.partition_point(LisetteDiagnostic::is_error);
             for diagnostic in emit_diagnostics {
@@ -241,7 +248,6 @@ pub fn compile(
             }
             Vec::new()
         }
-        None => Vec::new(),
     };
 
     let emit_stamps = mem::take(&mut analysis.emit_stamps);

@@ -321,7 +321,7 @@ impl Declarer<'_> {
         );
     }
 
-    fn put_tuple_struct_constructor_in_scope(&mut self, store: &mut Store, item: &Expression) {
+    fn put_tuple_struct_constructor_in_scope(&mut self, store: &Store, item: &Expression) {
         let Expression::Struct {
             name,
             fields: StructFields::Tuple(_),
@@ -341,7 +341,7 @@ impl Declarer<'_> {
 
         let scope = self.scopes.current_mut();
         scope.insert_value(qualified_name.to_string(), constructor_ty.clone());
-        scope.insert_value(name.to_string(), constructor_ty.clone());
+        scope.insert_value(name.to_string(), constructor_ty);
     }
 
     pub(crate) fn convert_function_signature(

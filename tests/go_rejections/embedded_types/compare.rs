@@ -102,7 +102,6 @@ pub fn compare(scenario: &Scenario, go: &GoAnswers, lisette: &LisetteAnswers) ->
 fn compare_selector(go: &GoAnswer, lisette: &Outcome) -> Verdict {
     match (go.resolves, go.ambiguous) {
         (true, _) if lisette.resolves() => Verdict::Match,
-        (true, _) => Verdict::Incomplete,
         (false, false) if lisette.resolves() => {
             Verdict::OverAccept(OverAcceptKind::ResolvesButGoRejects)
         }
@@ -111,16 +110,15 @@ fn compare_selector(go: &GoAnswer, lisette: &Outcome) -> Verdict {
             Verdict::OverAccept(OverAcceptKind::PickedOneWhereGoAmbiguous)
         }
         (false, true) if lisette.is_ambiguous() => Verdict::Match,
-        (false, true) => Verdict::Incomplete,
+        (true, _) | (false, true) => Verdict::Incomplete,
     }
 }
 
 fn compare_satisfies(go_satisfies: bool, lisette: &Outcome) -> Verdict {
     match (go_satisfies, lisette.resolves()) {
-        (true, true) => Verdict::Match,
         (true, false) => Verdict::Incomplete,
         (false, true) => Verdict::OverAccept(OverAcceptKind::SatisfiesButGoDenies),
-        (false, false) => Verdict::Match,
+        (true, true) | (false, false) => Verdict::Match,
     }
 }
 

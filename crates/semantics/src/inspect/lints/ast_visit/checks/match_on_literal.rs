@@ -16,8 +16,8 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
             literal: Literal::Slice(_),
             span,
             ..
-        } => Some(span),
-        Expression::Tuple { span, .. } => Some(span),
+        }
+        | Expression::Tuple { span, .. } => Some(span),
         _ => None,
     };
 

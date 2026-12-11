@@ -140,7 +140,7 @@ fn check_resolved_generic_obligations(state: &mut TaskState, store: &Store) {
 }
 
 fn check_parameter_bound(
-    state: &mut TaskState,
+    state: &TaskState,
     store: &Store,
     obligation: &GenericBoundObligation,
     parameter: &str,

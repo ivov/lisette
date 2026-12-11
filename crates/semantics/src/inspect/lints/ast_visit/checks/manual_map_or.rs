@@ -88,8 +88,8 @@ fn maps_binding(body: &Expression, binding: &str) -> bool {
 fn pattern_binds(pattern: &Pattern, name: &str) -> bool {
     match pattern {
         Pattern::Identifier { identifier, .. } => identifier.as_str() == name,
-        Pattern::AsBinding { name: bound, .. } => bound.as_str() == name,
-        Pattern::Slice {
+        Pattern::AsBinding { name: bound, .. }
+        | Pattern::Slice {
             rest: RestPattern::Bind { name: bound, .. },
             ..
         } => bound.as_str() == name,

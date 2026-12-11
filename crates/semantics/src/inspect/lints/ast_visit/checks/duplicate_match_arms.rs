@@ -87,8 +87,8 @@ fn disjoint_from_later(arm: &MatchArm, later_pattern: &Pattern) -> bool {
 
 fn is_singleton_pattern(pattern: &Pattern, store: &Store) -> bool {
     match pattern {
-        Pattern::Literal { .. } => true,
-        Pattern::EnumVariant {
+        Pattern::Literal { .. }
+        | Pattern::EnumVariant {
             resolution:
                 ConstructorPatternResolution::Const { .. }
                 | ConstructorPatternResolution::ConstValue { .. },
@@ -169,8 +169,8 @@ fn patterns_provably_disjoint(left: &Pattern, right: &Pattern) -> bool {
                 literal: right_literal,
                 ..
             },
-        ) => literals_provably_distinct(left_literal, right_literal),
-        (
+        )
+        | (
             Pattern::EnumVariant {
                 resolution:
                     ConstructorPatternResolution::ConstValue {
@@ -349,8 +349,8 @@ fn literals_provably_distinct(left: &Literal, right: &Literal) -> bool {
             Literal::String {
                 value: right_value, ..
             },
-        ) => left_value != right_value,
-        (Literal::Char(left_value), Literal::Char(right_value)) => left_value != right_value,
+        )
+        | (Literal::Char(left_value), Literal::Char(right_value)) => left_value != right_value,
         _ => false,
     }
 }

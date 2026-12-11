@@ -128,6 +128,7 @@ fn code_actions(source: &str) -> String {
             .edit
             .and_then(|edit| edit.changes)
             .expect("a code action should carry its edits");
+        #[expect(clippy::iter_over_hash_type)]
         for (uri, edits) in changes {
             assert_eq!(
                 uri.as_str(),

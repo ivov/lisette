@@ -63,7 +63,7 @@ impl Declarer<'_> {
     }
 
     pub(crate) fn check_map_key_comparable(
-        &mut self,
+        &self,
         store: &Store,
         key_ty: &Type,
         span: Span,
@@ -88,7 +88,7 @@ impl Declarer<'_> {
         self.check_missing_map_key_bounds(store, &resolved, span);
     }
 
-    fn check_missing_map_key_bounds(&mut self, store: &Store, key_ty: &Type, span: Span) {
+    fn check_missing_map_key_bounds(&self, store: &Store, key_ty: &Type, span: Span) {
         let mut missing = Vec::new();
         let resolved = key_ty.resolve_in(&self.env);
         let _ = never_comparable_reason(&self.env, store, &resolved, &mut |parameter| {
@@ -124,7 +124,7 @@ impl Declarer<'_> {
     }
 
     pub(crate) fn check_builtin_bound_argument(
-        &mut self,
+        &self,
         store: &Store,
         argument: &Type,
         required: BuiltinBound,
@@ -182,7 +182,7 @@ impl Declarer<'_> {
     }
 
     pub(crate) fn check_zeroable_argument(
-        &mut self,
+        &self,
         store: &Store,
         resolved: &Type,
         span: Span,

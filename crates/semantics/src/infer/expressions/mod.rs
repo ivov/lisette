@@ -277,13 +277,11 @@ impl InferCtx<'_> {
                 expected_ty,
             ),
 
-            Expression::Enum { .. } => expression,
+            Expression::Enum { .. } | Expression::VariableDeclaration { .. } => expression,
 
             Expression::Struct { .. } => self.copy_declared_struct(expression),
 
             Expression::TypeAlias { .. } => self.copy_declared_type_alias(expression),
-
-            Expression::VariableDeclaration { .. } => expression,
 
             Expression::ImplBlock {
                 annotation,
@@ -620,12 +618,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn check_task_or_defer_in_expression(
-        &mut self,
-        kind: &str,
-        span: Span,
-        is_subexpression: bool,
-    ) {
+    fn check_task_or_defer_in_expression(&self, kind: &str, span: Span, is_subexpression: bool) {
         if is_subexpression && !self.is_value_context() {
             self.sink
                 .push(infer::control_flow_in_expression(kind, span));

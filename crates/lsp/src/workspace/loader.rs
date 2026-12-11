@@ -234,6 +234,7 @@ impl AnalysisLoader {
         let Some(captured) = &self.captured else {
             return Ok(keys);
         };
+        #[expect(clippy::iter_over_hash_type)]
         for (directory, files) in captured.iter() {
             let Some(name) = files.keys().next() else {
                 continue;
@@ -388,6 +389,7 @@ impl Loader for AnalysisLoader {
                 .packages(external_test)
                 .get(overlay_package.as_str())
         {
+            #[expect(clippy::iter_over_hash_type)]
             for (filename, content) in overlays {
                 files.insert(
                     filename.clone(),

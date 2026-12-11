@@ -20,7 +20,7 @@ fn is_sync_lock_type(ty: &Type) -> bool {
 }
 
 impl InferCtx<'_> {
-    pub(crate) fn check_deferred_lock(&mut self, deferred: &Expression) {
+    pub(crate) fn check_deferred_lock(&self, deferred: &Expression) {
         let Expression::Call {
             expression: callee,
             args,
@@ -57,7 +57,7 @@ impl InferCtx<'_> {
         self.sink.push(infer::deferred_lock(*span, locked, unlock));
     }
 
-    pub(crate) fn check_defer_in_fallible_block(&mut self, span: Span) {
+    pub(crate) fn check_defer_in_fallible_block(&self, span: Span) {
         match self.scopes.lookup_fallible_block_kind() {
             Some(FallibleBlockKind::Try) => {
                 self.sink.push(infer::try_block_defer(span));
@@ -104,7 +104,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn check_return_in_block(&mut self, span: Span) {
+    pub(crate) fn check_return_in_block(&self, span: Span) {
         if self.scopes.lookup_try_block_context().is_some() {
             self.sink.push(infer::try_block_return(span));
         }

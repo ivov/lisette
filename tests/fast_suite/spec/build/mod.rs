@@ -7725,8 +7725,6 @@ fn main() {
 
 #[test]
 fn emit_returns_files_alphabetically_sorted_through_rayon_path() {
-    use crate::_harness::build::compile_project_files;
-
     let mut fs = MockFileSystem::new();
     fs.add_file("alpha", "alpha.lis", "pub fn entry() -> int { 1 }\n");
     fs.add_file("bravo", "bravo.lis", "pub fn entry() -> int { 2 }\n");

@@ -198,7 +198,7 @@ fn check_project(project_path: &Path, options: &CheckOptions) -> i32 {
     bindgen.warm(project_path, &locator);
     let locator = locator.with_bindgen(bindgen);
 
-    let go_module = manifest.project.name.clone();
+    let go_module = manifest.project.name;
     let ProjectLayout {
         kind,
         sources,
@@ -579,6 +579,7 @@ fn apply_result_fixes(result: &CompileResult, summary: &mut FixSummary) {
         by_file.entry(file_id).or_default().push(fix);
     }
 
+    #[expect(clippy::iter_over_hash_type)]
     for (file_id, fixes) in by_file {
         let Some(info) = result.sources.get(&file_id) else {
             continue;

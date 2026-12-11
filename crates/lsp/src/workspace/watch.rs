@@ -38,6 +38,7 @@ impl SharedState {
         }
         if reload_projects {
             self.projects.clear();
+            #[expect(clippy::iter_over_hash_type)]
             for (uri, document) in &workspace.documents {
                 self.projects
                     .update_overlay(uri, document.content().to_string());
@@ -54,6 +55,7 @@ impl SharedState {
             for previous in removed {
                 workspace.evict(&previous);
             }
+            #[expect(clippy::iter_over_hash_type)]
             for key in keys {
                 workspace.ensure(&key);
             }

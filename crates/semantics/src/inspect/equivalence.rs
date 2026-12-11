@@ -23,11 +23,11 @@ pub(super) fn is_repeatable(expression: &Expression) -> bool {
         Expression::Literal { .. } => expression.children().into_iter().all(is_repeatable),
         Expression::Unary {
             expression: inner, ..
-        } => is_repeatable(inner),
-        Expression::Binary { left, right, .. } => is_repeatable(left) && is_repeatable(right),
-        Expression::DotAccess {
+        }
+        | Expression::DotAccess {
             expression: inner, ..
         } => is_repeatable(inner),
+        Expression::Binary { left, right, .. } => is_repeatable(left) && is_repeatable(right),
         _ => false,
     }
 }

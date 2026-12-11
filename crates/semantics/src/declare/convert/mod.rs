@@ -1,5 +1,5 @@
 use crate::declare::Declarer;
-use crate::task::EnvResolve;
+use crate::task::{EnvResolve, TaskState};
 use crate::types::comparability::BuiltinBound;
 use diagnostics::infer;
 use diagnostics::resolve;
@@ -397,7 +397,8 @@ impl Declarer<'_> {
             ));
         };
 
-        if let Some((kind, help)) = self.classify_non_type_name(store, &qualified_name, type_name) {
+        if let Some((kind, help)) = Self::classify_non_type_name(store, &qualified_name, type_name)
+        {
             return Type::error(self.sink.report(resolve::value_in_type_position(
                 type_name,
                 kind,
@@ -437,7 +438,7 @@ impl Declarer<'_> {
     }
 
     fn reject_misplaced_var_args(
-        &mut self,
+        &self,
         var_args: VarArgsPosition,
         annotation_span: Span,
     ) -> Option<Type> {
@@ -469,7 +470,7 @@ impl Declarer<'_> {
             span,
             mode,
         } = conversion;
-        if let Some((qualified_name, _)) = self.resolve_type_from_prelude(store, type_name) {
+        if let Some((qualified_name, _)) = TaskState::resolve_type_from_prelude(store, type_name) {
             self.track_name_usage(store, &qualified_name, type_name, annotation_span);
         }
         if writable {
@@ -482,7 +483,7 @@ impl Declarer<'_> {
     }
 
     fn convert_self_annotation(
-        &mut self,
+        &self,
         store: &Store,
         conversion: ConstructorConversion<'_>,
     ) -> Type {
@@ -531,7 +532,7 @@ impl Declarer<'_> {
         )
     }
 
-    fn convert_type_param_annotation(&mut self, conversion: ConstructorConversion<'_>) -> Type {
+    fn convert_type_param_annotation(&self, conversion: ConstructorConversion<'_>) -> Type {
         let ConstructorConversion {
             annotation,
             type_name,
@@ -556,7 +557,7 @@ impl Declarer<'_> {
     }
 
     fn report_unresolved_type_name(
-        &mut self,
+        &self,
         store: &Store,
         type_name: &str,
         annotation_span: Span,
@@ -667,7 +668,7 @@ impl Declarer<'_> {
     }
 
     fn check_constructor_type(
-        &mut self,
+        &self,
         store: &Store,
         conversion: ConstructorConversion<'_>,
         qualified_name: &str,
@@ -700,7 +701,7 @@ impl Declarer<'_> {
     }
 
     fn apply_write_qualifier(
-        &mut self,
+        &self,
         store: &Store,
         qualified_name: &str,
         writable_ty: Type,
@@ -726,7 +727,7 @@ impl Declarer<'_> {
     }
 
     fn resolve_type_with_arity(
-        &mut self,
+        &self,
         store: &Store,
         type_name: &str,
         expected_arity: usize,
@@ -735,7 +736,7 @@ impl Declarer<'_> {
 
         if !type_name.contains('.')
             && is_reserved_prelude_generic(type_name)
-            && let Some((pname, pty)) = self.resolve_type_from_prelude(store, type_name)
+            && let Some((pname, pty)) = TaskState::resolve_type_from_prelude(store, type_name)
             && arity_of(&pty) == expected_arity
         {
             return Some((pname, pty));
@@ -746,7 +747,7 @@ impl Declarer<'_> {
                 return Some((qname, ty));
             }
             if !type_name.contains('.')
-                && let Some((pname, pty)) = self.resolve_type_from_prelude(store, type_name)
+                && let Some((pname, pty)) = TaskState::resolve_type_from_prelude(store, type_name)
                 && arity_of(&pty) == expected_arity
             {
                 return Some((pname, pty));
@@ -754,7 +755,7 @@ impl Declarer<'_> {
             return Some((qname, ty));
         }
 
-        self.resolve_type_from_prelude(store, type_name)
+        TaskState::resolve_type_from_prelude(store, type_name)
     }
 
     pub(crate) fn instantiate_from_annotations(

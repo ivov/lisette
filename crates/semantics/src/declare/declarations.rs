@@ -19,7 +19,6 @@ impl Declarer<'_> {
     }
 
     pub(super) fn collect_package_type_placeholders(
-        &self,
         store: &Store,
         package_id: &str,
     ) -> Vec<(Symbol, Definition)> {
@@ -28,16 +27,23 @@ impl Declarer<'_> {
             .expect("package must exist for declaration");
         let mut entries = Vec::new();
         for file in package.source_files() {
-            entries.extend(self.collect_type_placeholders(&file.items, false, package_id));
+            entries.extend(Self::collect_type_placeholders(
+                &file.items,
+                false,
+                package_id,
+            ));
         }
         for file in package.typedef_files() {
-            entries.extend(self.collect_type_placeholders(&file.items, true, package_id));
+            entries.extend(Self::collect_type_placeholders(
+                &file.items,
+                true,
+                package_id,
+            ));
         }
         entries
     }
 
     pub(super) fn insert_type_placeholders(
-        &mut self,
         store: &mut Store,
         package_id: &str,
         type_placeholders: Vec<(Symbol, Definition)>,
@@ -53,7 +59,6 @@ impl Declarer<'_> {
     }
 
     fn collect_type_placeholders(
-        &self,
         items: &[Expression],
         in_typedef_file: bool,
         package_id: &str,
@@ -68,22 +73,6 @@ impl Declarer<'_> {
                 _,
                 &[Attribute],
             ) = match item {
-                Expression::Enum {
-                    name,
-                    name_span,
-                    generics,
-                    visibility,
-                    attributes,
-                    ..
-                } => (name, name_span, generics, *visibility, attributes),
-                Expression::Struct {
-                    name,
-                    name_span,
-                    generics,
-                    visibility,
-                    attributes,
-                    ..
-                } => (name, name_span, generics, *visibility, attributes),
                 Expression::Interface {
                     name,
                     name_span,
@@ -91,7 +80,23 @@ impl Declarer<'_> {
                     visibility,
                     ..
                 } => (name, name_span, generics, *visibility, &[]),
-                Expression::TypeAlias {
+                Expression::Enum {
+                    name,
+                    name_span,
+                    generics,
+                    visibility,
+                    attributes,
+                    ..
+                }
+                | Expression::Struct {
+                    name,
+                    name_span,
+                    generics,
+                    visibility,
+                    attributes,
+                    ..
+                }
+                | Expression::TypeAlias {
                     name,
                     name_span,
                     generics,
@@ -173,7 +178,7 @@ impl Declarer<'_> {
         }
     }
 
-    fn reject_reserved_names(&mut self, store: &Store, items: &[Expression]) {
+    fn reject_reserved_names(&self, store: &Store, items: &[Expression]) {
         let in_typedef_file = self.in_typedef_file(store);
         for item in items {
             if !in_typedef_file {
@@ -203,7 +208,7 @@ impl Declarer<'_> {
         }
     }
 
-    fn reject_reserved_value_names(&mut self, item: &Expression) {
+    fn reject_reserved_value_names(&self, item: &Expression) {
         let mut check = |kind: &str, name: &str, span: Span| {
             if name == SELF_TYPE_NAME {
                 self.sink.push(resolve::self_name_is_reserved(kind, span));

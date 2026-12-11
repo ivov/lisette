@@ -425,8 +425,7 @@ fn declare_unparsed_packages(
         .into_iter()
         .map(|pending| {
             let package_id = pending.package_id().to_string();
-            let package =
-                Declarer::new(state).predeclare_package(store, &package_id, PackageSource::Lisette);
+            let package = Declarer::predeclare_package(store, &package_id, PackageSource::Lisette);
             match pending {
                 PendingPackage::Entry { .. } => {}
                 PendingPackage::Compiled(pending) => compiled_packages.push(pending.package),
@@ -517,7 +516,7 @@ impl PackageBatch {
 }
 
 fn reparse_cached_package(
-    state: &mut TaskState,
+    state: &TaskState,
     store: &mut Store,
     package_id: &str,
     recover_target: &RecoverTarget,
@@ -592,7 +591,7 @@ fn scanned_sources(files: &[ScannedFile]) -> impl Iterator<Item = (&str, &str)> 
 }
 
 fn parse_and_store_packages(
-    state: &mut TaskState,
+    state: &TaskState,
     store: &mut Store,
     unparsed: Vec<UnparsedPackage>,
     to_infer: &mut Vec<PendingPackage>,
@@ -617,11 +616,12 @@ fn parse_and_store_packages(
 }
 
 fn parse_and_store_uninferred_packages(
-    state: &mut TaskState,
+    state: &TaskState,
     store: &mut Store,
     packages: FxHashMap<String, Vec<ScannedFile>>,
     recover_target: &RecoverTarget,
 ) {
+    #[expect(clippy::iter_over_hash_type)]
     for (package_id, scanned) in packages {
         if scanned.is_empty() {
             continue;

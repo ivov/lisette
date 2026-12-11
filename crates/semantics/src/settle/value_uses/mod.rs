@@ -9,6 +9,7 @@ use crate::settle::value_uses::uninferred::{
 use diagnostics::infer;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::iter;
+use syntax::program::EqualityRecipe;
 
 use syntax::ast::{Expression, ExpressionId, Span};
 use syntax::package_id::is_go_import;
@@ -152,7 +153,6 @@ fn record_selected_equalities(
     obligations: Vec<EqualityObligation>,
     bodies: &mut CheckedBodiesBuilder,
 ) {
-    use syntax::program::EqualityRecipe;
     for obligation in obligations {
         let ty = match obligation.kind {
             EqualityUse::Collection(kind) => {
@@ -180,7 +180,7 @@ fn overlaps(left: &Span, right: &Span) -> bool {
         && right.byte_offset < left.byte_offset + left.byte_length.max(1)
 }
 
-fn report_uninferred_values(ctx: &mut InferCtx<'_>, uninferred: Vec<Uninferred>) {
+fn report_uninferred_values(ctx: &InferCtx<'_>, uninferred: Vec<Uninferred>) {
     let mut reported_variables = if uninferred.is_empty() {
         FxHashSet::default()
     } else {
@@ -201,7 +201,7 @@ fn report_uninferred_values(ctx: &mut InferCtx<'_>, uninferred: Vec<Uninferred>)
 }
 
 fn report_value_use_failures(
-    ctx: &mut InferCtx<'_>,
+    ctx: &InferCtx<'_>,
     mismatches: Vec<Mismatch>,
     failures: Vec<(Span, &'static str)>,
 ) {

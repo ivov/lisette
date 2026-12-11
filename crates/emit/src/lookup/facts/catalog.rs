@@ -33,6 +33,7 @@ pub(crate) struct GoSlotDescriptor {
 impl GoAbiCatalog {
     pub(crate) fn from_definitions(definitions: &FxHashMap<Symbol, Definition>) -> Self {
         let mut catalog = Self::default();
+        #[expect(clippy::iter_over_hash_type)]
         for (qualified_name, definition) in definitions {
             if !is_go_import(qualified_name) {
                 continue;

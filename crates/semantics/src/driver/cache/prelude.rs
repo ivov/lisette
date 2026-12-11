@@ -10,6 +10,7 @@ use crate::model::store::PRELUDE_FILE_ID;
 use crate::model::store::Store;
 use std::fs;
 use syntax::package_id::PRELUDE_PACKAGE_ID;
+use syntax::program::File;
 use syntax::types::Symbol;
 
 #[derive(Serialize, Deserialize)]
@@ -55,7 +56,6 @@ pub(crate) fn save_prelude_cache(store: &Store) {
 }
 
 pub(crate) fn declare_cached_prelude(store: &mut Store, cached: PreludeCache) {
-    use syntax::program::File;
     let mut file = File::new_cached(
         PRELUDE_PACKAGE_ID,
         "prelude.d.lis",
@@ -71,6 +71,8 @@ pub(crate) fn declare_cached_prelude(store: &mut Store, cached: PreludeCache) {
     let package = store
         .edit_package(PRELUDE_PACKAGE_ID)
         .expect("prelude package must be declared before loading cached definitions");
+
+    #[expect(clippy::iter_over_hash_type)]
     for (qualified_name, cached_definition) in cached.definitions {
         cached_definition.install_into(
             package.definitions,

@@ -502,9 +502,7 @@ impl InferResult {
     }
 
     fn get_expression_type_at(&self, index: usize) -> Option<Type> {
-        self.ast
-            .get(index)
-            .map(|expression| expression.get_type().clone())
+        self.ast.get(index).map(|expression| expression.get_type())
     }
 }
 

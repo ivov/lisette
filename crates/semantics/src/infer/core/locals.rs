@@ -8,9 +8,10 @@ use syntax::package_id::PRELUDE_PACKAGE_ID;
 use crate::infer::core::context::InferCtx;
 use crate::input::loader;
 use crate::model::facts::{BindingOrigin, BindingSite};
+use crate::task::TaskState;
 
 impl InferCtx<'_> {
-    pub(crate) fn check_binding_shadows_import(&mut self, name: &str, span: Span) {
+    pub(crate) fn check_binding_shadows_import(&self, name: &str, span: Span) {
         if name != PRELUDE_PACKAGE_ID
             && let Some(import_path) = self.imports.package_id(name)
         {
@@ -51,7 +52,7 @@ impl InferCtx<'_> {
 
         let qualified_name = self.qualify_name(identifier);
         let is_duplicate = self.scopes.is_local_const(identifier)
-            || self.is_const_name(store, qualified_name.as_str());
+            || TaskState::is_const_name(store, qualified_name.as_str());
         if is_duplicate {
             self.sink.push(infer::duplicate_definition(
                 "constant",
@@ -119,7 +120,7 @@ impl InferCtx<'_> {
     }
 
     pub(crate) fn check_definitions_shadow_imports(
-        &mut self,
+        &self,
         items: &[Expression],
         imports: &[FileImport],
     ) {
@@ -134,24 +135,24 @@ impl InferCtx<'_> {
 
         for item in items {
             let (definition_name, name_span) = match item {
-                Expression::Function {
-                    name, name_span, ..
-                } => (name.as_str(), *name_span),
-                Expression::Struct {
-                    name, name_span, ..
-                } => (name.as_str(), *name_span),
-                Expression::Enum {
-                    name, name_span, ..
-                } => (name.as_str(), *name_span),
-                Expression::TypeAlias {
-                    name, name_span, ..
-                } => (name.as_str(), *name_span),
                 Expression::Const {
                     identifier,
                     identifier_span,
                     ..
                 } => (identifier.as_str(), *identifier_span),
-                Expression::Interface {
+                Expression::Function {
+                    name, name_span, ..
+                }
+                | Expression::Struct {
+                    name, name_span, ..
+                }
+                | Expression::Enum {
+                    name, name_span, ..
+                }
+                | Expression::TypeAlias {
+                    name, name_span, ..
+                }
+                | Expression::Interface {
                     name, name_span, ..
                 } => (name.as_str(), *name_span),
                 _ => continue,

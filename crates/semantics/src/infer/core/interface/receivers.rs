@@ -21,7 +21,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn check_pointer_receivers(
-        &mut self,
+        &self,
         ty: &Type,
         interface_ty: &Type,
         span: &Span,
@@ -77,11 +77,7 @@ impl InferCtx<'_> {
         Err(vec![])
     }
 
-    fn reference_receiver_methods(
-        &mut self,
-        ty: &Type,
-        interface_ty: &Type,
-    ) -> Vec<(String, bool)> {
+    fn reference_receiver_methods(&self, ty: &Type, interface_ty: &Type) -> Vec<(String, bool)> {
         let store = self.store;
         let receiver = ty.resolve_in(&self.env);
         if let Some(witness) = self.facts.conformances().get(&receiver, interface_ty) {
@@ -126,11 +122,7 @@ impl InferCtx<'_> {
             .collect()
     }
 
-    pub(crate) fn interface_writes_through_receiver(
-        &mut self,
-        ty: &Type,
-        interface_ty: &Type,
-    ) -> bool {
+    pub(crate) fn interface_writes_through_receiver(&self, ty: &Type, interface_ty: &Type) -> bool {
         if !ty.is_ref() {
             return false;
         }

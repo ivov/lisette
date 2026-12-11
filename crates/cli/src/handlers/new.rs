@@ -6,6 +6,7 @@ use crate::cli_error;
 use crate::go_cli;
 use crate::output;
 use crate::reference;
+use owo_colors::OwoColorize;
 use std::process::Command;
 
 pub fn new_project(name: &str) -> i32 {
@@ -152,7 +153,6 @@ lis run
 
     eprintln!();
     if output::use_color() {
-        use owo_colors::OwoColorize;
         eprintln!("  ✓ Created {} project", project_name.bright_magenta());
         eprintln!(
             "    cd {} then {} to test it",

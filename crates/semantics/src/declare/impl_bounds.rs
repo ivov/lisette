@@ -51,7 +51,7 @@ impl Declarer<'_> {
     }
 
     pub(super) fn check_strengthened_impl_bounds(
-        &mut self,
+        &self,
         store: &Store,
         receiver_qualified: &Symbol,
         impl_generics: &[Generic],

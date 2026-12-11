@@ -1,7 +1,10 @@
 //! Every pairing must be accepted or rejected both with and without the alias.
 use crate::_harness::infer::for_each_expression;
 
+use crate::_harness::infer::infer;
 use crate::spec::infer::*;
+use syntax::ast::Expression;
+use syntax::types::TypeKind;
 
 const PRELUDE: &str = r#"
 interface Show { fn show() -> string }
@@ -147,9 +150,6 @@ fn integer_operators_reject_a_reference_to_an_integer() {
 
 #[test]
 fn reference_alias_array_elements_resolve_to_ref() {
-    use crate::_harness::infer::infer;
-    use syntax::ast::Expression;
-    use syntax::types::TypeKind;
     let result =
         infer("type IntRef = Ref<int>; fn refs(xs: Array<IntRef, 2>) -> Array<IntRef, 2> { xs }")
             .assert_no_errors();

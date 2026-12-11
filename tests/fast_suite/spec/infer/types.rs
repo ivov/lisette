@@ -1,6 +1,8 @@
+use crate::_harness::assert_completes_within;
 use crate::_harness::infer::checker_errors;
 use crate::_harness::infer::has_code;
 use crate::spec::infer::*;
+use std::time::Duration;
 
 #[test]
 fn simple_struct_instantiation() {
@@ -12507,8 +12509,6 @@ fn unused_alias_arguments_still_instantiate_nested_named_types() {
 
 #[test]
 fn long_alias_chains_do_not_recurse_on_the_checker_stack() {
-    use crate::_harness::assert_completes_within;
-    use std::time::Duration;
     assert_completes_within(Duration::from_secs(2), || {
         let mut source = (0..1999)
             .map(|i| format!("type A{i}<T> = A{}<T>\n", i + 1))

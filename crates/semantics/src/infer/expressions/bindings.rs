@@ -1,5 +1,6 @@
 use crate::infer::core::access::AccessOperation;
 use crate::infer::core::context::bindings::{BindingMutFacts, LetMutFacts, LetMutFix};
+use crate::model::store::Store;
 use crate::task::EnvResolve;
 use diagnostics::infer;
 use diagnostics::infer::NeverLetExit;
@@ -45,8 +46,9 @@ impl InferCtx<'_> {
                 .classify_const_init(left)
                 .or_else(|| self.classify_const_init(right)),
             Expression::Unary { expression, .. } => self.classify_const_init(expression),
-            Expression::StructCall { .. } => Some(ConstInitReject::Composite),
-            Expression::Tuple { .. } => Some(ConstInitReject::Composite),
+            Expression::StructCall { .. } | Expression::Tuple { .. } => {
+                Some(ConstInitReject::Composite)
+            }
             dot if self.is_package_const_access(dot) => None,
             _ => Some(ConstInitReject::NotSimple),
         }
@@ -234,7 +236,7 @@ impl InferCtx<'_> {
         } else {
             let resolved = ty.resolve_in(&self.env);
             demoted_from_writable = resolved.is_writable();
-            self.store.demoted_at_binding(&resolved)
+            Store::demoted_at_binding(&resolved)
         };
 
         if mutable

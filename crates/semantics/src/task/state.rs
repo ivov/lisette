@@ -193,7 +193,7 @@ pub(crate) struct TaskSeed {
 impl TaskSeed {
     pub(crate) fn spawn(&self) -> TaskState {
         TaskState::new(
-            self.binding_ids.clone(),
+            Arc::clone(&self.binding_ids),
             LocalSink::new(),
             self.project_kind,
             syntax::ENTRY_PACKAGE_ID,

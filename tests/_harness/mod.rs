@@ -27,6 +27,9 @@ pub use emit::{emit_with_go_typedefs, emit_with_sourcemap};
 pub use filesystem::MockFileSystem;
 pub use formatting::{snapshot_description, syntax_tree_snapshot};
 pub use infer::{InferResult, infer, infer_package, infer_with_go_typedefs};
+use std::process::{Command, Stdio};
+use std::time::Instant;
+use std::{fs, thread};
 use syntax::package_id::{PRELUDE_PACKAGE_ID, PRELUDE_PREFIX};
 use syntax::program::ValueKind;
 
@@ -101,10 +104,6 @@ fn register_test_builtins(store: &mut Store) {
 }
 
 pub fn assert_completes_within(timeout: Duration, check: impl FnOnce()) {
-    use std::process::{Command, Stdio};
-    use std::time::Instant;
-    use std::{env, fs, thread};
-
     let current_thread = thread::current();
     let name = current_thread.name().expect("test thread has a name");
     if env::var("LISETTE_SUBPROCESS_TEST").as_deref() == Ok(name) {

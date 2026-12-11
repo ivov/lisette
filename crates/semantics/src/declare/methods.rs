@@ -78,7 +78,7 @@ fn static_method_definition(method: Method, receiver_ty: &Type) -> Definition {
 
 impl Declarer<'_> {
     fn declare_instance_method(
-        &mut self,
+        &self,
         store: &mut Store,
         receiver: &ImplReceiver<'_>,
         fn_name: &str,
@@ -228,7 +228,7 @@ impl Declarer<'_> {
         }
     }
 
-    fn reject_writable_impl_target(&mut self, annotation: &Annotation) {
+    fn reject_writable_impl_target(&self, annotation: &Annotation) {
         if let Annotation::Constructor {
             writable: true,
             mut_span,
@@ -247,19 +247,19 @@ impl Declarer<'_> {
 
     fn resolve_impl_receiver(
         &mut self,
-        store: &mut Store,
+        store: &Store,
         annotation: &Annotation,
         generics: &mut [Generic],
         span: &Span,
     ) -> Option<ResolvedImplReceiver> {
         self.put_type_parameters_in_scope(generics);
-        self.convert_generic_bounds(&*store, generics, span);
+        self.convert_generic_bounds(store, generics, span);
         let impl_bounds = resolved_generic_bounds(generics);
 
-        self.recover_undeclared_impl_type_parameters(&*store, annotation);
+        self.recover_undeclared_impl_type_parameters(store, annotation);
         self.reject_writable_impl_target(annotation);
         let receiver_ty = self
-            .convert_receiver_to_type(&*store, annotation, span)
+            .convert_receiver_to_type(store, annotation, span)
             .shallow_demoted();
         if let Some(spelling) = receiver_ty.spelling() {
             self.sink.push(infer::impl_on_type_alias(
@@ -279,7 +279,7 @@ impl Declarer<'_> {
         };
 
         let package_id = self.cursor.package_id().to_string();
-        let in_typedef_file = self.in_typedef_file(&*store);
+        let in_typedef_file = self.in_typedef_file(store);
 
         if !in_typedef_file
             && let Some(type_package) = store.package_for_qualified_name(&receiver_qualified_name)
@@ -329,11 +329,11 @@ impl Declarer<'_> {
             Some(DefinitionBody::Value { .. }) | None => return None,
         }
 
-        if self.receiver_parameters_are_impl_generics(&receiver_ty, generics) {
+        if Self::receiver_parameters_are_impl_generics(&receiver_ty, generics) {
             let receiver_bounds =
-                self.put_receiver_type_bounds_in_scope(&*store, &receiver_qualified_name, generics);
+                self.put_receiver_type_bounds_in_scope(store, &receiver_qualified_name, generics);
             self.check_strengthened_impl_bounds(
-                &*store,
+                store,
                 &receiver_qualified_name,
                 generics,
                 &impl_bounds,
@@ -745,7 +745,6 @@ impl Declarer<'_> {
     }
 
     pub(crate) fn receiver_parameters_are_impl_generics(
-        &self,
         receiver_ty: &Type,
         generics: &[Generic],
     ) -> bool {

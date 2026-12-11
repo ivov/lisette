@@ -8,7 +8,7 @@ use syntax::program::ValueKind;
 
 impl Declarer<'_> {
     pub(super) fn derive_iterate_variants(
-        &mut self,
+        &self,
         store: &mut Store,
         context: &DerivedAttributeContext,
         candidate: &DerivedAttribute,

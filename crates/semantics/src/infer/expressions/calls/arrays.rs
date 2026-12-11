@@ -35,7 +35,7 @@ fn is_negative_integer_literal(expression: &Expression) -> bool {
 
 impl InferCtx<'_> {
     pub(super) fn check_negative_size_literal(
-        &mut self,
+        &self,
         call_kind: CallKind,
         callee_expression: &Expression,
         callee_path: Option<&str>,

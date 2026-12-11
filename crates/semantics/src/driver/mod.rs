@@ -17,7 +17,7 @@ use entry::{
 };
 use packages::{PackageInferenceInput, infer_all_packages};
 
-pub use analyze::{Analysis, analyze};
+pub use analyze::{Analysis, CacheWriteFailure, analyze};
 pub use entry::UnreachablePackage;
 
 use std::mem;

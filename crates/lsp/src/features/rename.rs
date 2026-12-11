@@ -102,6 +102,7 @@ fn apply_edits(
     } else {
         |text, name| text.rfind(name)
     };
+    #[expect(clippy::iter_over_hash_type)]
     for (uri, file_edits) in edits {
         let before = current_text(state, uri)?;
         let line_index = LineIndex::new(&before);
@@ -195,6 +196,7 @@ fn check_uses(
         })
     };
 
+    #[expect(clippy::iter_over_hash_type)]
     for &file_id in after.files().keys() {
         if after.source(file_id).is_none() {
             continue;
@@ -206,6 +208,7 @@ fn check_uses(
                 .or_default()
                 .push(usage.definition_span);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (usage_span, definition_spans) in targets {
             let Some(usage) = location(usage_span) else {
                 continue;
@@ -427,6 +430,7 @@ pub(crate) fn rename(
         return Ok(None);
     }
 
+    #[expect(clippy::iter_over_hash_type)]
     for file_edits in edits.values_mut() {
         file_edits.sort_by_key(|edit| {
             (

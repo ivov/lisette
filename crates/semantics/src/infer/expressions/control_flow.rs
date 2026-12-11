@@ -49,7 +49,7 @@ impl InferCtx<'_> {
         self.infer_return(expression, span)
     }
 
-    pub(super) fn check_jump_in_expression(&mut self, expression: &Expression) {
+    pub(super) fn check_jump_in_expression(&self, expression: &Expression) {
         let keyword = match expression {
             Expression::Return { .. } => "return",
             Expression::Break { .. } => "break",
@@ -180,7 +180,7 @@ impl InferCtx<'_> {
             .find_map(Self::find_propagate)
     }
 
-    fn check_zero_has_effect(&mut self, expression: &Expression, keyword: &str, span: Span) {
+    fn check_zero_has_effect(&self, expression: &Expression, keyword: &str, span: Span) {
         if let Expression::Call {
             expression: callee, ..
         } = expression.unwrap_parens()

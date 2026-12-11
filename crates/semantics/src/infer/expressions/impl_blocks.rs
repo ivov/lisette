@@ -147,7 +147,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn check_interface_parent(&mut self, parent_ty: &Type, span: Span) {
+    fn check_interface_parent(&self, parent_ty: &Type, span: Span) {
         if parent_ty.is_error() {
             return;
         }

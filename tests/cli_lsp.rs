@@ -1,3 +1,5 @@
+#![expect(clippy::print_stderr)]
+
 //! Exercise the real CLI setup, which the in-process LSP harness omits.
 #![cfg(unix)]
 

@@ -128,11 +128,13 @@ impl FactParts {
         self.selections.operations.extend(selections.operations);
         self.selections.equalities.extend(selections.equalities);
 
+        #[expect(clippy::iter_over_hash_type)]
         for (package_id, methods) in interface_satisfied_methods {
             let existing_methods = self
                 .interface_satisfied_methods
                 .entry(package_id)
                 .or_default();
+            #[expect(clippy::iter_over_hash_type)]
             for (method_name, satisfactions) in methods {
                 existing_methods
                     .entry(method_name)
@@ -141,6 +143,7 @@ impl FactParts {
             }
         }
 
+        #[expect(clippy::iter_over_hash_type)]
         for (package_id, names) in suggested_names {
             self.suggested_names
                 .entry(package_id)
@@ -175,7 +178,7 @@ impl Facts {
     }
 
     pub(crate) fn allocator(&self) -> Arc<BindingIdAllocator> {
-        self.allocator.clone()
+        Arc::clone(&self.allocator)
     }
 
     pub(crate) fn package_obligations(&self) -> &PackageObligations {

@@ -22,7 +22,6 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
 fn always_exits(expression: &Expression) -> bool {
     match expression {
         Expression::Break { .. } | Expression::Return { .. } => true,
-        Expression::Continue { .. } => false,
         Expression::Call { ty, .. } => ty.is_never(),
         Expression::Cast { expression, .. } => always_exits(expression),
         Expression::If {
@@ -45,13 +44,6 @@ fn always_exits(expression: &Expression) -> bool {
         Expression::Block { items, .. }
         | Expression::TryBlock { items, .. }
         | Expression::RecoverBlock { items, .. } => block_exits(items),
-        Expression::Loop { .. }
-        | Expression::While { .. }
-        | Expression::WhileLet { .. }
-        | Expression::For { .. }
-        | Expression::Function { .. }
-        | Expression::Lambda { .. }
-        | Expression::Task { .. } => false,
         _ => false,
     }
 }

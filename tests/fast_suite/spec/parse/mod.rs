@@ -10,6 +10,9 @@ mod unexpected_token;
 use crate::{assert_parse_error_snapshot, assert_parse_snapshot};
 use std::fmt;
 use std::fmt::Error;
+use std::fmt::Write;
+use syntax::lex::Lexer;
+use syntax::parse::Parser;
 
 const MAX_DEPTH: u32 = 64;
 
@@ -3063,10 +3066,6 @@ fn test() {
 
 #[test]
 fn compound_assignment_on_block_no_exponential_blowup() {
-    use std::fmt::Write;
-    use syntax::lex::Lexer;
-    use syntax::parse::Parser;
-
     let levels = 20;
     let mut input = String::from("fn test() {\n");
     for _ in 0..levels {

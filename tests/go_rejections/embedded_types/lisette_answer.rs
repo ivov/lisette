@@ -221,6 +221,7 @@ fn outcome(codes: Vec<String>) -> Outcome {
 mod tests {
     use super::*;
     use crate::embedded_types::fixtures;
+    use crate::embedded_types::scenario::*;
 
     fn selector_outcome(scenario: &Scenario) -> Outcome {
         match &lisette_answers(scenario).questions[0] {
@@ -290,7 +291,6 @@ mod tests {
 
     #[test]
     fn every_basic_type_is_a_valid_newtype() {
-        use crate::embedded_types::scenario::*;
         for basic in BasicType::ALL {
             let scenario = Scenario {
                 name: format!("newtype_{}", basic.lisette()),

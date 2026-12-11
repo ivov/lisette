@@ -8,12 +8,7 @@ use syntax::types::{SimpleKind, Type};
 use crate::infer::core::context::InferCtx;
 
 impl InferCtx<'_> {
-    pub(crate) fn check_float_literal_overflow(
-        &mut self,
-        value: f64,
-        target_ty: &Type,
-        span: Span,
-    ) {
+    pub(crate) fn check_float_literal_overflow(&self, value: f64, target_ty: &Type, span: Span) {
         let Some(kind @ (SimpleKind::Float32 | SimpleKind::Complex64)) =
             self.store.underlying_simple_kind(target_ty)
         else {
@@ -28,12 +23,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn check_pattern_literal_overflow(
-        &mut self,
-        literal: &Literal,
-        ty: &Type,
-        span: Span,
-    ) {
+    pub(crate) fn check_pattern_literal_overflow(&self, literal: &Literal, ty: &Type, span: Span) {
         if matches!(literal, Literal::Integer { text: Some(text), .. } if text.starts_with('-')) {
             return;
         }
@@ -58,7 +48,7 @@ impl InferCtx<'_> {
     }
 
     pub(crate) fn check_negative_literal_overflow(
-        &mut self,
+        &self,
         expression: &Expression,
         target_ty: &Type,
         span: Span,
@@ -71,7 +61,7 @@ impl InferCtx<'_> {
     }
 
     pub(crate) fn check_negative_magnitude_overflow(
-        &mut self,
+        &self,
         magnitude: u64,
         target_ty: &Type,
         span: Span,

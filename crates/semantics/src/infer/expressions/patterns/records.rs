@@ -126,7 +126,7 @@ impl<'a> InferCtx<'a> {
     }
 
     fn check_private_pattern_field(
-        &mut self,
+        &self,
         field: &StructFieldPattern,
         definition: &StructFieldDefinition,
         qualified_name: &str,

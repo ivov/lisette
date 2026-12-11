@@ -477,7 +477,7 @@ impl<'a> InferCtx<'a> {
                 .is_some_and(|methods| methods.contains_key(member))
     }
 
-    fn get_available_member_names(&mut self, ty: &Type) -> Vec<String> {
+    fn get_available_member_names(&self, ty: &Type) -> Vec<String> {
         let store = self.store;
         let deref_ty = ty.strip_refs();
         let mut names = Vec::new();
@@ -494,7 +494,7 @@ impl<'a> InferCtx<'a> {
         names
     }
 
-    fn compute_unwrap_hint(&mut self, ty: &Type, member: &str) -> Option<infer::UnwrapHint> {
+    fn compute_unwrap_hint(&self, ty: &Type, member: &str) -> Option<infer::UnwrapHint> {
         let wrapper = if ty.is_option() {
             infer::UnwrapWrapper::Option
         } else if ty.is_result() {
@@ -529,7 +529,7 @@ impl<'a> InferCtx<'a> {
         })
     }
 
-    fn has_member(&mut self, ty: &Type, member: &str) -> bool {
+    fn has_member(&self, ty: &Type, member: &str) -> bool {
         let store = self.store;
         let deref_ty = ty.strip_refs();
 

@@ -3,7 +3,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::dot_access::DotAccess;
 use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 use crate::input::loader;
-use crate::task::EnvResolve;
+use crate::task::{EnvResolve, TaskState};
 use crate::types::promotion::{self, MemberKind, SelectorResolution};
 use diagnostics::resolve;
 use syntax::ast::{Expression, StructKind, tuple_field_name};
@@ -283,9 +283,11 @@ impl InferCtx<'_> {
         };
         let member_type = self
             .type_named_as_base(definition)
-            .unwrap_or_else(|| self.definition_value_type(store, definition));
+            .unwrap_or_else(|| TaskState::definition_value_type(store, definition));
 
-        if let Some(definition_span) = self.get_definition_name_span(store, &resolved_definition) {
+        if let Some(definition_span) =
+            TaskState::get_definition_name_span(store, &resolved_definition)
+        {
             self.record_member_use(args, definition_span);
         }
 

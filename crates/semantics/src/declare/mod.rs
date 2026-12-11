@@ -240,7 +240,7 @@ impl<'a> Declarer<'a> {
     }
 
     fn define_package_item(
-        &mut self,
+        &self,
         store: &mut Store,
         item: PackageItem<'_>,
         qualified_name: Symbol,
@@ -271,18 +271,17 @@ impl<'a> Declarer<'a> {
         id: &str,
         source: PackageSource,
     ) -> DeclaredPackage {
-        let package = self.predeclare_package(store, id, source);
+        let package = Self::predeclare_package(store, id, source);
         self.declare_predeclared_package(store, package)
     }
 
     pub(super) fn predeclare_package(
-        &mut self,
         store: &mut Store,
         id: &str,
         source: PackageSource,
     ) -> PredeclaredPackage {
-        let type_placeholders = self.collect_package_type_placeholders(store, id);
-        self.insert_type_placeholders(store, id, type_placeholders);
+        let type_placeholders = Self::collect_package_type_placeholders(store, id);
+        Self::insert_type_placeholders(store, id, type_placeholders);
 
         let file_inputs: Vec<_> = store
             .get_package(id)

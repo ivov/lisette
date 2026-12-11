@@ -2,6 +2,7 @@ use crate::_harness::infer::checker_errors;
 use crate::_harness::infer::has_code;
 use crate::_harness::lint::apply_infer_fixes;
 use crate::spec::infer::*;
+use std::time::{Duration, Instant};
 use syntax::ast::BinaryOperator;
 use syntax::ast::Expression;
 
@@ -3770,7 +3771,6 @@ fn float32_constant_just_below_overflow_accepted() {
 #[test]
 #[ignore = "scaling benchmark; run alone with --ignored --nocapture"]
 fn struct_literal_check_scales_with_field_count() {
-    use std::time::{Duration, Instant};
     fn measure(count: usize) -> Duration {
         let fields: Vec<String> = (0..count).map(|i| format!("f{i}: int")).collect();
         let values: Vec<String> = (0..count).map(|i| format!("f{i}: {i}")).collect();

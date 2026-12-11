@@ -43,10 +43,8 @@ fn check_newtype_field_assignment(
             }
             check_newtype_field_assignment(expression, span, store, sink);
         }
-        Expression::IndexedAccess { expression, .. } => {
-            check_newtype_field_assignment(expression, span, store, sink);
-        }
-        Expression::Unary {
+        Expression::IndexedAccess { expression, .. }
+        | Expression::Unary {
             operator: UnaryOperator::Deref,
             expression,
             ..

@@ -80,7 +80,7 @@ pub(super) fn batch_scan_packages(
     grouped
 }
 
-fn read_folder(
+pub(crate) fn read_folder(
     loader: &dyn Loader,
     package_id: &str,
 ) -> Vec<(String, semantics_loader::FileContent)> {

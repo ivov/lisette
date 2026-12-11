@@ -49,8 +49,9 @@ fn is_faithful_imported_graph(store: &Store, ty: &Type, seen: &mut FxHashSet<Str
         DefinitionBody::Struct { generics, .. } if generics.is_empty() => {
             has_selector_surface(store, &target)
         }
-        DefinitionBody::Interface { .. } => has_selector_surface(store, &target),
-        DefinitionBody::TypeAlias { .. } => has_selector_surface(store, &target),
+        DefinitionBody::Interface { .. } | DefinitionBody::TypeAlias { .. } => {
+            has_selector_surface(store, &target)
+        }
         _ => false,
     }
 }
@@ -81,9 +82,9 @@ fn is_unsupported_local_target(store: &Store, ty: &Type) -> bool {
                 ..
             }
             | DefinitionBody::Interface { .. },
-        ) => false,
+        )
+        | None => false,
         Some(_) => true,
-        None => false,
     }
 }
 
@@ -125,7 +126,7 @@ pub(super) fn embed_field_visibility(store: &Store, field_ty: &Type) -> Visibili
 }
 
 impl Declarer<'_> {
-    pub(crate) fn check_package_embeds(&mut self, store: &Store, package_id: &str) {
+    pub(crate) fn check_package_embeds(&self, store: &Store, package_id: &str) {
         let Some(package) = store.get_package(package_id) else {
             return;
         };
@@ -145,7 +146,7 @@ impl Declarer<'_> {
         }
     }
 
-    fn check_embed_target(&mut self, store: &Store, ty: &Type, span: Span) {
+    fn check_embed_target(&self, store: &Store, ty: &Type, span: Span) {
         let display = ty.to_string();
         if ty.is_option() {
             self.sink.push(infer::embed_option_target(span));

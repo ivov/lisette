@@ -27,6 +27,8 @@ use syntax::program;
 mod imports;
 mod scan;
 
+pub(crate) use scan::read_folder;
+
 fn root_import_target(name: &str, importer: &str, kind: ProjectKind) -> Option<&'static str> {
     (name == syntax::ROOT_IMPORT
         && kind == ProjectKind::Library
@@ -68,7 +70,9 @@ pub struct DependencyGraph {
 impl DependencyGraph {
     pub fn reverse_dependency_closure(&self, package_id: &str) -> FxHashSet<PackageId> {
         let mut importers: FxHashMap<&str, Vec<&str>> = FxHashMap::default();
+        #[expect(clippy::iter_over_hash_type)]
         for (package, dependencies) in &self.edges {
+            #[expect(clippy::iter_over_hash_type)]
             for dependency in dependencies.keys() {
                 importers
                     .entry(dependency.as_str())
@@ -427,6 +431,7 @@ impl<'a> PackageGraphWalker<'a> {
 
         self.files.insert(package_id.clone(), package_files);
 
+        #[expect(clippy::iter_over_hash_type)]
         for (import, dependency) in &imports {
             if !self.walked.contains(import) {
                 to_walk.push(import.clone());

@@ -154,6 +154,7 @@ impl Store {
 
     pub(crate) fn take_package(&mut self, id: &str) -> Option<Arc<Package>> {
         let package = self.packages.remove(id)?;
+        #[expect(clippy::iter_over_hash_type)]
         for file_id in package.files.keys() {
             self.file_packages.remove(file_id);
         }
@@ -409,13 +410,13 @@ impl Store {
         type_queries::satisfies_ordered_constraint(ty, |id| self.get_definition(id))
     }
 
-    pub(crate) fn demoted_at_binding(&self, ty: &Type) -> Type {
-        ty.carry_spelling(self.demoted_structure_at_binding(ty), |argument| {
+    pub(crate) fn demoted_at_binding(ty: &Type) -> Type {
+        ty.carry_spelling(Self::demoted_structure_at_binding(ty), |argument| {
             argument.demoted()
         })
     }
 
-    fn demoted_structure_at_binding(&self, ty: &Type) -> Type {
+    fn demoted_structure_at_binding(ty: &Type) -> Type {
         match ty.kind() {
             TypeKind::Compound { kind, args, .. } if kind.carries_write_permission() => {
                 let args = if args.iter().any(|arg| arg.demotion_changes()) {

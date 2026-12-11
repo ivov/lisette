@@ -287,6 +287,7 @@ fn field_name(random: &mut Random) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::embedded_types::lisette_answer::declarations_register_cleanly;
 
     #[test]
     fn is_deterministic() {
@@ -316,7 +317,6 @@ mod tests {
 
     #[test]
     fn generated_scenarios_register_cleanly() {
-        use crate::embedded_types::lisette_answer::declarations_register_cleanly;
         for seed in 0..500 {
             declarations_register_cleanly(&generate(seed))
                 .unwrap_or_else(|codes| panic!("seed {seed} has declaration errors: {codes:?}"));

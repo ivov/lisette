@@ -1,3 +1,4 @@
+use rayon::prelude::*;
 use semantics::{EXTERNAL_TESTS_DIR, is_external_test_package, is_production_package_file};
 use std::fs;
 use std::fs::DirEntry;
@@ -107,7 +108,6 @@ impl LocalFileSystem {
     }
 
     fn collect_files(
-        &self,
         folder_path: &Path,
         fs_name: &str,
         base: &DisplayPathBase,
@@ -173,6 +173,7 @@ pub fn prune_orphan_go_files(
         produced_by_dir.entry(parent).or_default().insert(name);
     }
 
+    #[expect(clippy::iter_over_hash_type)]
     for (rel_parent, names) in &produced_by_dir {
         let dir = target_dir.join(rel_parent);
         let entries = match read_dir(&dir) {
@@ -199,6 +200,7 @@ pub fn prune_orphan_go_files(
     }
 
     let (live_dirs, ancestor_dirs) = live_package_dirs(live_packages);
+    #[expect(clippy::iter_over_hash_type)]
     for dir in emitted_package_dirs(emitted) {
         if live_dirs.contains(&dir) {
             continue;
@@ -285,6 +287,7 @@ fn live_package_dirs(live_packages: &[String]) -> (HashSet<String>, HashSet<Stri
             }
         }
     }
+    #[expect(clippy::iter_over_hash_type)]
     for dir in &live {
         ancestors.remove(dir);
     }
@@ -421,8 +424,6 @@ fn is_lis_path(path: &Path) -> bool {
 }
 
 pub fn collect_lis_filepaths_recursive(dir: &Path) -> Vec<PathBuf> {
-    use rayon::prelude::*;
-
     const PARALLEL_DIR_THRESHOLD: usize = 8;
 
     let Ok(entries) = read_dir(dir) else {
@@ -475,7 +476,7 @@ impl Loader for LocalFileSystem {
         if is_external_test_package(folder_name)
             && let Some((project_root, display_base)) = &self.project_root
         {
-            return self.collect_files(
+            return Self::collect_files(
                 &project_root.join(folder_name),
                 folder_name,
                 display_base,
@@ -496,7 +497,7 @@ impl Loader for LocalFileSystem {
             } else {
                 None
             };
-            let files = self.collect_files(&folder_path, fs_name, display_base, scanned);
+            let files = Self::collect_files(&folder_path, fs_name, display_base, scanned);
 
             if !files.is_empty() {
                 return files;
@@ -526,6 +527,7 @@ impl Loader for LocalFileSystem {
             }
         };
         let mut discovered = DiscoveredPackages::default();
+        #[expect(clippy::iter_over_hash_type)]
         for (dir, files) in sources {
             let Some(package_id) = dir.strip_prefix(root).ok().map(package_id_from_rel) else {
                 continue;

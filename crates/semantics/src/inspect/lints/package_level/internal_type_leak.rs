@@ -110,6 +110,7 @@ fn function_return_annotations<'files, 'names>(
     if pending.is_empty() {
         return annotations;
     }
+    #[expect(clippy::iter_over_hash_type)]
     for file in files.values() {
         for item in &file.items {
             if let Expression::Function {

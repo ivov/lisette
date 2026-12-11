@@ -12,6 +12,7 @@ use lisette::fs::relative_to_cwd;
 use lisette::pipeline::{
     CompileConfig, CompileEntry, CompileInput, CompileMode, CompileResult, CompileScope, compile,
 };
+use owo_colors::OwoColorize;
 use semantics::MemoryLoader;
 use std::env;
 use std::path;
@@ -564,7 +565,6 @@ fn report_written(what: &str, path: &Path, diagnostics_shown: bool) {
     }
     let path = shown(path);
     if output::use_color() {
-        use owo_colors::OwoColorize;
         eprintln!("  ✓ {} at {}", what, path.bright_magenta());
     } else {
         eprintln!("  ✓ {} at `{}`", what, path);

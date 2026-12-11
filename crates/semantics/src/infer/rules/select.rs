@@ -7,7 +7,7 @@ use syntax::ast::MatchArm;
 use syntax::ast::SelectArm;
 
 impl InferCtx<'_> {
-    pub(crate) fn check_select_match_arms(&mut self, match_arms: &[MatchArm], receive_span: Span) {
+    pub(crate) fn check_select_match_arms(&self, match_arms: &[MatchArm], receive_span: Span) {
         let (Some(first_arm), Some(last_arm)) = (match_arms.first(), match_arms.last()) else {
             self.sink
                 .push(infer::select_match_missing_arms(receive_span));
@@ -55,7 +55,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn check_select_arm_guard(&mut self, arm: &MatchArm) {
+    fn check_select_arm_guard(&self, arm: &MatchArm) {
         let Some(guard) = &arm.guard else {
             return;
         };
@@ -69,7 +69,7 @@ impl InferCtx<'_> {
             .push(infer::select_match_guard_not_allowed(full_span));
     }
 
-    fn select_arm_pattern<'arm>(&mut self, arm: &'arm MatchArm) -> &'arm Pattern {
+    fn select_arm_pattern<'arm>(&self, arm: &'arm MatchArm) -> &'arm Pattern {
         let Pattern::AsBinding {
             pattern: inner,
             span,
@@ -87,7 +87,7 @@ impl InferCtx<'_> {
     }
 
     fn record_select_arm(
-        &mut self,
+        &self,
         first: &mut Option<Span>,
         span: Span,
         duplicate: fn(Span) -> diagnostics::LisetteDiagnostic,
@@ -99,9 +99,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn check_multiple_select_receives(&mut self, arms: &[SelectArm]) {
-        use SelectArm;
-
+    pub(crate) fn check_multiple_select_receives(&self, arms: &[SelectArm]) {
         let mut first_receive_span: Option<Span> = None;
 
         for arm in arms {
@@ -133,9 +131,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn check_duplicate_select_defaults(&mut self, arms: &[SelectArm]) {
-        use SelectArm;
-
+    pub(crate) fn check_duplicate_select_defaults(&self, arms: &[SelectArm]) {
         let mut first_default_span: Option<Span> = None;
 
         for arm in arms {

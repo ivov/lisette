@@ -3,7 +3,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::core::position::Position;
 use crate::task::EnvResolve;
 use diagnostics::infer;
-use syntax::ast::{Expression, Literal, Span, UnaryOperator};
+use syntax::ast::{Expression, Literal, Span};
 use syntax::program::ConformanceWitness;
 use syntax::types::{CompoundKind, ErrorReported, Type, TypeKind};
 
@@ -32,10 +32,6 @@ pub(crate) fn into_reference_operand(expression: Expression) -> (Expression, Spa
 
 pub(super) fn contains_stored_reference_to(expression: &Expression, var_name: &str) -> bool {
     match expression {
-        Expression::Unary {
-            operator: UnaryOperator::Deref,
-            ..
-        } => false,
         Expression::StructCall {
             field_assignments, ..
         } => {

@@ -362,6 +362,7 @@ impl CheckedBodies {
         }
 
         let mut lines = Vec::new();
+        #[expect(clippy::iter_over_hash_type)]
         for file in self.files.values() {
             push(&mut lines, "use", &file.uses);
             push(&mut lines, "callee", &file.callees);
@@ -485,6 +486,7 @@ impl CheckedBodiesBuilder {
     }
 
     pub fn merge(&mut self, other: Self) {
+        #[expect(clippy::iter_over_hash_type)]
         for (file_id, file) in other.records.files {
             match self.records.files.entry(file_id) {
                 Entry::Vacant(entry) => {
@@ -511,33 +513,43 @@ impl CheckedBodiesBuilder {
             forwarded_failures,
             receiver_generics,
         } = other;
+        #[expect(clippy::iter_over_hash_type)]
         for (key, value_use) in uses {
             self.insert_use(key, value_use);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (key, callee) in callees {
             self.insert_callee(key, callee);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (expression, recipe) in equalities {
             self.insert_equality(expression, recipe);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (if_let, unit) in implicit_units {
             self.insert_implicit_unit(if_let, unit);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (literal, record) in struct_literals {
             self.insert_struct_literal(literal, record);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (key, selection) in field_selections {
             self.insert_field_selection(key, selection);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (for_loop, kind) in iterable_kinds {
             self.insert_iterable_kind(for_loop, kind);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (range, kind) in range_kinds {
             self.insert_range_kind(range, kind);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for operand in forwarded_failures {
             self.insert_forwarded_failure_id(operand);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (impl_block, generics) in receiver_generics {
             self.insert_receiver_generics(impl_block, generics);
         }

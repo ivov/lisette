@@ -39,6 +39,7 @@ pub(super) fn verify_frozen_program(
         sink,
     };
 
+    #[expect(clippy::iter_over_hash_type)]
     for package in store.packages().values() {
         for file in package.files.values().filter(|file| !file.is_d_lis()) {
             for item in &file.items {
@@ -59,6 +60,7 @@ pub(super) fn verify_frozen_program(
             ),
         );
     }
+    #[expect(clippy::iter_over_hash_type)]
     for operation in selections.operations.values() {
         if let CallOperation::BoundMethod { bound, .. } = operation
             && bound.has_variables()
@@ -66,6 +68,7 @@ pub(super) fn verify_frozen_program(
             report_internal_error(sink, None, "a selected bound method holds a type variable");
         }
     }
+    #[expect(clippy::iter_over_hash_type)]
     for recipe in selections.equalities.values() {
         verify_equality(recipe, sink);
     }

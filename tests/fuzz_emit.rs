@@ -1,3 +1,5 @@
+#![expect(clippy::print_stderr)]
+
 //! Splice fuzzer: a mutant that `lis check` accepts must emit without a panic and pass `go build` (`just test-fuzz`).
 
 #[expect(clippy::allow_attributes)]

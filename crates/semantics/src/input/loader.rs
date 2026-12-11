@@ -128,12 +128,10 @@ enum DiscoveredPackageContents {
 impl DiscoveredPackageContents {
     fn merge(self, other: Self) -> Self {
         match (self, other) {
-            (Self::Production, Self::Tests) | (Self::Tests, Self::Production) => {
-                Self::ProductionAndTests
-            }
-            (Self::ProductionAndTests, _) | (_, Self::ProductionAndTests) => {
-                Self::ProductionAndTests
-            }
+            (Self::Production, Self::Tests)
+            | (Self::Tests, Self::Production)
+            | (Self::ProductionAndTests, _)
+            | (_, Self::ProductionAndTests) => Self::ProductionAndTests,
             (Self::Production, Self::Production) | (Self::Tests, Self::Tests) => self,
         }
     }
@@ -241,6 +239,7 @@ impl Loader for MemoryLoader {
 
     fn discover_packages(&self) -> DiscoveredPackages {
         let mut discovered = DiscoveredPackages::default();
+        #[expect(clippy::iter_over_hash_type)]
         for (package_id, files) in &self.folders {
             let has_tests = files.keys().any(|name| is_test_file(name));
             if is_external_test_package(package_id) {

@@ -1,6 +1,7 @@
 use crate::cli_error;
 use crate::output::{format_backticks, use_color};
 use diagnostics::text::levenshtein_distance;
+use owo_colors::OwoColorize;
 use semantics::{GoPackageCache, try_load_go_stdlib_cache};
 use std::mem;
 use stdlib::{
@@ -199,7 +200,7 @@ fn enum_definition(name: &str, gen_str: &str, variants: &[EnumVariant]) -> Strin
             .iter()
             .map(|v| {
                 let fields_str = match &v.fields {
-                    VariantFields::Unit => String::new(),
+                    VariantFields::Unit | VariantFields::Struct(_) => String::new(),
                     VariantFields::Tuple(fields) => {
                         let inner: Vec<String> = fields
                             .iter()
@@ -207,7 +208,6 @@ fn enum_definition(name: &str, gen_str: &str, variants: &[EnumVariant]) -> Strin
                             .collect();
                         format!("({})", inner.join(", "))
                     }
-                    VariantFields::Struct(_) => String::new(),
                 };
                 format!("{}{}", v.name, fields_str)
             })
@@ -616,7 +616,6 @@ fn format_method_name(s: &str) -> String {
     if !use_color() {
         return s.to_string();
     }
-    use owo_colors::OwoColorize;
     let mut out = String::new();
     let mut buf = String::new();
     let mut chars = s.chars();
@@ -676,7 +675,6 @@ fn colorize_code(code: &str) -> String {
     if !use_color() {
         return code.to_string();
     }
-    use owo_colors::OwoColorize;
 
     let mut result = String::new();
     let chars: Vec<char> = code.chars().collect();
@@ -760,7 +758,6 @@ fn print_all(index: &PreludeIndex) {
         let padding = " ".repeat(arg_width - arg.len());
         let description = format_backticks(description, use_color());
         if use_color() {
-            use owo_colors::OwoColorize;
             println!(
                 "    {} {}{}{}",
                 "lis doc".bright_magenta(),
@@ -836,7 +833,6 @@ fn print_test_code(code: &str) {
         if stripped.trim().is_empty() {
             println!();
         } else if use_color() {
-            use owo_colors::OwoColorize;
             println!("      {}", stripped.dimmed().italic());
         } else {
             println!("      {stripped}");
@@ -1111,7 +1107,6 @@ fn print_go_stdlib_section(label_width: usize) {
 
 fn format_dim(s: &str) -> String {
     if use_color() {
-        use owo_colors::OwoColorize;
         s.dimmed().to_string()
     } else {
         s.to_string()
@@ -1120,7 +1115,6 @@ fn format_dim(s: &str) -> String {
 
 fn format_magenta(s: &str) -> String {
     if use_color() {
-        use owo_colors::OwoColorize;
         s.bright_magenta().to_string()
     } else {
         s.to_string()
@@ -1129,7 +1123,6 @@ fn format_magenta(s: &str) -> String {
 
 fn format_white(s: &str) -> String {
     if use_color() {
-        use owo_colors::OwoColorize;
         s.white().to_string()
     } else {
         s.to_string()
@@ -1138,7 +1131,6 @@ fn format_white(s: &str) -> String {
 
 fn format_bold(s: &str) -> String {
     if use_color() {
-        use owo_colors::OwoColorize;
         s.bold().to_string()
     } else {
         s.to_string()
@@ -1149,7 +1141,6 @@ fn format_doc_arg(arg: &str) -> String {
     if !use_color() {
         return arg.to_string();
     }
-    use owo_colors::OwoColorize;
     arg.split(' ')
         .map(|token| {
             if token.starts_with('-') {
@@ -1167,7 +1158,6 @@ fn print_example(example: &str) {
         if line.trim().is_empty() {
             println!();
         } else if use_color() {
-            use owo_colors::OwoColorize;
             println!("      {}", line.dimmed().italic());
         } else {
             println!("      {}", line);
@@ -1272,7 +1262,6 @@ fn suggest_method<'a>(query: &str, type_info: &'a TypeInfo) -> Option<&'a str> {
 fn print_go_package_header(package: &str) {
     println!();
     if use_color() {
-        use owo_colors::OwoColorize;
         println!(
             "  {} {}",
             "package".blue(),
@@ -1527,6 +1516,7 @@ fn doc_go_package(query: &str) -> i32 {
 }
 
 fn has_go_package_matches(package_cache: &GoPackageCache, query_lower: &str) -> bool {
+    #[expect(clippy::iter_over_hash_type)]
     for (def_name, def) in &package_cache.definitions {
         let body = &def.as_definition().body;
         if matches!(body, DefinitionBody::Value { .. })
@@ -1565,7 +1555,6 @@ fn format_search_line(qualifier: &str, func_name: &str, signature: &str) -> Stri
     let after_name = &without_fn[name_end..];
 
     if use_color() {
-        use owo_colors::OwoColorize;
         let colored_rest = colorize_code(after_name);
         if qualifier.is_empty() {
             format!("    {}{}", func_name.bright_magenta(), colored_rest)
@@ -2096,7 +2085,7 @@ pub struct File {
     }
 
     #[test]
-    fn test_prelude_exposes_the_handle_methods() {
+    fn prelude_exposes_the_handle_methods() {
         let index = build_test_prelude_index();
         let context = index
             .types

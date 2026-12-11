@@ -384,6 +384,7 @@ pub(super) fn build_cached_package(
         package.files.insert(file_id, file);
     }
 
+    #[expect(clippy::iter_over_hash_type)]
     for (qualified_name, cached_definition) in cached.definitions {
         cached_definition.install_into(
             &mut package.definitions,

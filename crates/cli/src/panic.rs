@@ -19,7 +19,7 @@ fn print_compiler_bug_message(info: &PanicHookInfo<'_>) {
         info.payload().downcast_ref::<String>(),
     ) {
         (Some(s), _) => (*s).to_string(),
-        (_, Some(s)) => s.to_string(),
+        (_, Some(s)) => s.clone(),
         (None, None) => "unknown error".into(),
     };
 
