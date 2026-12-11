@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797000157512,
+  "lastUpdate": 1797000662649,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -66794,6 +66794,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "diagnostics",
             "value": 10421,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7027,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3095,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2087,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11484,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "510a4ad9f3ee85a067e24faa0c1f9955c59a7010",
+          "message": "fix: reject field-only tag options on structs (#1836)",
+          "timestamp": "2026-12-11T15:50:38+01:00",
+          "tree_id": "54d034f4d8f1da3f802565e9ed591e36eb675628",
+          "url": "https://github.com/ivov/lisette/commit/510a4ad9f3ee85a067e24faa0c1f9955c59a7010"
+        },
+        "date": 1797000660583,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 178680,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58134,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49363,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20623,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15072,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10450,
             "unit": "lines"
           },
           {
