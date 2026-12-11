@@ -2,8 +2,8 @@ use crate::Planner;
 use crate::lookup::facts::definition_key::DeclaredName;
 use crate::lookup::facts::synthesized_methods::{StringFormat, StructShape, SynthesizedMethod};
 use crate::lowering::control_flow::propagation::plain_return;
-use crate::lowering::definitions::tags::{format_tag_string, interpret_field_attributes};
 use crate::lowering::definitions::top_items::item_documentation;
+use crate::lowering::expressions::literals::raw_string_literal;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::bodies::LoweredBlock;
 use crate::target::ir::declarations::GoDeclaration;
@@ -21,6 +21,7 @@ use crate::target::types::go_type::receiver_type;
 use syntax::ast::{Attribute, Generic, StructFieldDefinition, StructFields};
 use syntax::display_form::DisplayForm;
 use syntax::go_names::ENUM_STRINGER_METHOD;
+use syntax::struct_tags::field_tag;
 use syntax::types::Symbol;
 
 impl Planner<'_> {
@@ -394,12 +395,7 @@ impl PlannerQueries<'_, '_> {
         attributes: &[Attribute],
     ) -> (FieldDeclaration, StringerField) {
         let name = self.facts.declared_field_go_name(struct_id, field);
-        let tag = if field.is_embedded() {
-            None
-        } else {
-            let configs = interpret_field_attributes(field, attributes);
-            format_tag_string(&field.name, &configs, field.ty.is_option())
-        };
+        let tag = field_tag(field, attributes).map(|tag| raw_string_literal(&tag));
 
         let declaration = FieldDeclaration {
             documentation: item_documentation(&field.doc, &field.name, &name),
