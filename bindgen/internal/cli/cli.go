@@ -2,10 +2,11 @@ package cli
 
 import (
 	"context"
-	_ "embed"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"runtime/debug"
 	"strings"
 
@@ -25,12 +26,7 @@ type GeneratePkgResult struct {
 
 var lisVersion = "dev"
 
-//go:embed metadata/go-toolchain
-var goToolchainVersion string
-
 func init() {
-	goToolchainVersion = strings.TrimSpace(goToolchainVersion)
-
 	// When run via go run ...@vX.Y.Z, the module tag is authoritative.
 	if info, ok := debug.ReadBuildInfo(); ok {
 		if v := info.Main.Version; v != "" && v != "(devel)" {
@@ -87,7 +83,7 @@ func RunPkg(args []string, defaultCfgJSON, stdlibCfgJSON []byte) {
 		os.Exit(1)
 	}
 
-	result, err := GeneratePkg(pkgPath, lisVersion, goToolchainVersion, &cfg, target)
+	result, err := GeneratePkg(pkgPath, lisVersion, runningGoVersion(), &cfg, target)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bindgen: %v\n", err)
 		os.Exit(1)
@@ -141,7 +137,7 @@ func RunStd(args []string, defaultCfgJSON []byte) {
 
 	fmt.Fprintf(os.Stderr, "Generating stdlib bindings to %s...\n", *outDir)
 
-	result, err := GenerateStd(context.Background(), *outDir, effectiveVersion, goToolchainVersion, &cfg, targets)
+	result, err := GenerateStd(context.Background(), *outDir, effectiveVersion, runningGoVersion(), &cfg, targets)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bindgen: %v\n", err)
 		os.Exit(1)
@@ -149,6 +145,19 @@ func RunStd(args []string, defaultCfgJSON []byte) {
 
 	fmt.Fprintf(os.Stderr, "\nGenerated %d package outputs across %d targets in %.1fs\n",
 		result.Generated, len(targets), result.Duration.Seconds())
+}
+
+func runningGoVersion() string {
+	out, err := exec.Command("go", "env", "GOVERSION").Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
+			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exitErr.Stderr)))
+		}
+		fmt.Fprintf(os.Stderr, "bindgen: failed to read Go version: %v\n", err)
+		os.Exit(1)
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func resolveTargets(flagValue string) ([]Target, error) {
@@ -198,7 +207,7 @@ func ParseTargets(s string) ([]Target, error) {
 	return targets, nil
 }
 
-func generateFromPackage(pkg *packages.Package, displayPath, lisetteVersion, goToolchainVersion string, cfg *config.Config, nilness *convert.NilnessAnalysis, mutation *convert.MutationAnalysis, divergence *convert.DivergenceAnalysis) GeneratePkgResult {
+func generateFromPackage(pkg *packages.Package, displayPath, lisetteVersion, goVersion string, cfg *config.Config, nilness *convert.NilnessAnalysis, mutation *convert.MutationAnalysis, divergence *convert.DivergenceAnalysis) GeneratePkgResult {
 	converter := convert.NewConverter(pkg.PkgPath, pkg, cfg, nilness, mutation, divergence)
 	exports := extract.ExtractExports(pkg, converter.EmbedIsFaithful)
 	converted := converter.ConvertAll(exports)
@@ -211,7 +220,7 @@ func generateFromPackage(pkg *packages.Package, displayPath, lisetteVersion, goT
 	}
 
 	emitter := emit.NewEmitter(cfg, pkg.PkgPath, pkg.Name, converted.BitFlagSetTypeNames, closedDomainTypeNames)
-	emitter.EmitHeader(displayPath, pkg.Name, lisetteVersion, goToolchainVersion)
+	emitter.EmitHeader(displayPath, pkg.Name, lisetteVersion, goVersion)
 
 	emitter.EmitImports(converted.ExternalPkgs, converted.NeedsSelfQualification())
 
