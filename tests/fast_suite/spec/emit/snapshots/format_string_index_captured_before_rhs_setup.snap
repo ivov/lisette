@@ -12,14 +12,14 @@ description: |
 ---
 package main
 
-import "fmt"
+import "strconv"
 
 func main() {
 	m := make(map[string]int)
 	m["0"] = 100
 	i := 0
 	base := m
-	idx := fmt.Sprint(i)
+	idx := strconv.Itoa(i)
 	var tmp int
 	if true {
 		i++

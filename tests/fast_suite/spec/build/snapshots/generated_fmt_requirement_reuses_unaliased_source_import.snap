@@ -8,6 +8,6 @@ import "fmt"
 
 func main() {
 	fmt.Println("direct")
-	s := fmt.Sprint(1)
+	s := fmt.Sprint(1.5)
 	_ = s
 }

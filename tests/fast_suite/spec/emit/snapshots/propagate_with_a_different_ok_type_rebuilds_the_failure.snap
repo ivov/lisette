@@ -18,7 +18,7 @@ description: |
 package main
 
 import (
-	"fmt"
+	"strconv"
 
 	lisette "github.com/ivov/lisette/prelude"
 )
@@ -33,7 +33,7 @@ func label() lisette.Result[string, string] {
 		return lisette.MakeResultErr[string, string](check.ErrVal)
 	}
 	n := check.OkVal
-	return lisette.MakeResultOk[string, string](fmt.Sprint(n))
+	return lisette.MakeResultOk[string, string](strconv.Itoa(n))
 }
 
 func main() {

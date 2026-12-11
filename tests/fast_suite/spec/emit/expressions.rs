@@ -1212,6 +1212,28 @@ fn test() {
 }
 
 #[test]
+fn format_string_solo_int_uses_strconv() {
+    let input = r#"
+type Count = int
+
+fn test() {
+  let n = -42
+  let c: Count = 7
+  let small: int8 = 3
+  let wide: int64 = 9
+  let ratio = 2.5
+  if f"{n}" != "-42" { panic("int") }
+  if f"{c}" != "7" { panic("alias of int") }
+  if f"{small}" != "3" { panic("int8") }
+  if f"{wide}" != "9" { panic("int64") }
+  if f"{ratio}" != "2.5" { panic("float64") }
+  if f"n={n}" != "n=-42" { panic("int with text") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn format_string_rune_alias() {
     let input = r#"
 import "go:fmt"

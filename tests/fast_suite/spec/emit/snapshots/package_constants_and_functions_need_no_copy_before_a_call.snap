@@ -36,6 +36,7 @@ import (
 	"flag"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 )
 
@@ -46,7 +47,7 @@ func bump() int {
 }
 
 func run(f func(string) string, n int) string {
-	return f(fmt.Sprint(n))
+	return f(strconv.Itoa(n))
 }
 
 func call(f func() struct{}, n int) int {

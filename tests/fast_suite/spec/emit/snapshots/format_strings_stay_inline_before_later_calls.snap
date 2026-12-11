@@ -39,6 +39,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -62,7 +63,7 @@ func readThenBump(b *box) card {
 }
 
 func soloThenBump(b *box) card {
-	return card{a: fmt.Sprint(b.n), b: "", c: bump(b)}
+	return card{a: strconv.Itoa(b.n), b: "", c: bump(b)}
 }
 
 func durationThenBump(d time.Duration, b *box) card {
