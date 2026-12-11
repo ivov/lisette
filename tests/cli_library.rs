@@ -83,6 +83,32 @@ fn library_with_root_source_builds_importable_package() {
 }
 
 #[test]
+fn library_go_line_equals_bundled_stdlib_minor() {
+    if !go_available() {
+        eprintln!("skipping: `go` not found");
+        return;
+    }
+    let typedef = fs::read_to_string(repo().join("crates/stdlib/typedefs/fmt.d.lis")).unwrap();
+    let stdlib_go = typedef
+        .lines()
+        .find_map(|line| line.strip_prefix("// Go: "))
+        .expect("`// Go:` header in fmt typedef");
+    let stdlib_minor = stdlib_go.split('.').take(2).collect::<Vec<_>>().join(".");
+
+    let (_dir, project) = scaffold("github.com/acme/minor");
+    fs::write(project.join("src/minor.lis"), "pub fn f() -> int { 1 }\n").unwrap();
+    let build = lis(&project, &["build"]);
+    assert!(build.status.success(), "build failed: {}", combined(&build));
+
+    let go_mod = fs::read_to_string(project.join("target/go.mod")).unwrap();
+    let go_line = go_mod
+        .lines()
+        .find_map(|line| line.strip_prefix("go "))
+        .expect("`go` line in emitted go.mod");
+    assert_eq!(go_line, stdlib_minor, "emitted go.mod: {go_mod}");
+}
+
+#[test]
 fn library_with_only_subpackages_emits_no_root_go() {
     if !go_available() {
         eprintln!("skipping: `go` not found");
