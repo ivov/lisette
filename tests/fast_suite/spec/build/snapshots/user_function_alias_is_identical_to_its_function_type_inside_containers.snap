@@ -4,7 +4,10 @@ source: tests/fast_suite/spec/build/mod.rs
 // === main.go ===
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
 type handler = func(int) string
 
@@ -22,7 +25,7 @@ func lookup(routes map[string]func(int) string) int {
 
 func main() {
 	h := func(n int) string {
-		return fmt.Sprint(n)
+		return strconv.Itoa(n)
 	}
 	hs := []handler{h}
 	fs := []func(int) string{h}

@@ -29,7 +29,10 @@ description: |
 ---
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
 type intList struct {
 	items []int
@@ -42,7 +45,7 @@ func (i intList) display() string {
 			s += ", "
 		}
 		item := i.items[i2]
-		s += fmt.Sprint(item)
+		s += strconv.Itoa(item)
 	}
 	return s + "]"
 }

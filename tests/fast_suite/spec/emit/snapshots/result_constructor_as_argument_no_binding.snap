@@ -13,14 +13,14 @@ description: |
 package main
 
 import (
-	"fmt"
+	"strconv"
 
 	lisette "github.com/ivov/lisette/prelude"
 )
 
 func describe(r lisette.Result[int, string]) string {
 	if r.Tag == lisette.ResultOk {
-		return fmt.Sprint(r.OkVal)
+		return strconv.Itoa(r.OkVal)
 	}
 	return r.ErrVal
 }

@@ -1,0 +1,54 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  type Count = int
+  
+  fn test() {
+    let n = -42
+    let c: Count = 7
+    let small: int8 = 3
+    let wide: int64 = 9
+    let ratio = 2.5
+    if f"{n}" != "-42" { panic("int") }
+    if f"{c}" != "7" { panic("alias of int") }
+    if f"{small}" != "3" { panic("int8") }
+    if f"{wide}" != "9" { panic("int64") }
+    if f"{ratio}" != "2.5" { panic("float64") }
+    if f"n={n}" != "n=-42" { panic("int with text") }
+  }
+---
+package main
+
+import (
+	"fmt"
+	"strconv"
+)
+
+type count = int
+
+func test() {
+	n := -42
+	c := 7
+	var small int8 = 3
+	var wide int64 = 9
+	ratio := 2.5
+	if strconv.Itoa(n) != "-42" {
+		panic("int")
+	}
+	if strconv.Itoa(c) != "7" {
+		panic("alias of int")
+	}
+	if fmt.Sprint(small) != "3" {
+		panic("int8")
+	}
+	if fmt.Sprint(wide) != "9" {
+		panic("int64")
+	}
+	if fmt.Sprint(ratio) != "2.5" {
+		panic("float64")
+	}
+	if fmt.Sprintf("n=%d", n) != "n=-42" {
+		panic("int with text")
+	}
+}

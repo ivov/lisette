@@ -16,10 +16,7 @@ description: |
 ---
 package main
 
-import (
-	"fmt"
-	"strconv"
-)
+import "strconv"
 
 func parse(s string) (int, error) {
 	return strconv.Atoi(s)
@@ -27,7 +24,7 @@ func parse(s string) (int, error) {
 
 func process() (int, error) {
 	x := 42
-	x2, err := parse(fmt.Sprint(x))
+	x2, err := parse(strconv.Itoa(x))
 	if err != nil {
 		return 0, err
 	}

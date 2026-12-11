@@ -43,8 +43,8 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
+	"strconv"
 
 	lisette "github.com/ivov/lisette/prelude"
 )
@@ -59,7 +59,7 @@ type temp struct {
 }
 
 func (t temp) MarshalJSON() ([]byte, error) {
-	return []byte(fmt.Sprint(t.c)), nil
+	return []byte(strconv.Itoa(t.c)), nil
 }
 
 func (t temp) Write_(p []byte) lisette.Partial[int, error] {

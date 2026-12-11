@@ -20,14 +20,17 @@ description: |
 ---
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
 type counter struct {
 	count int
 }
 
 func (c counter) String() string {
-	return fmt.Sprint(c.count)
+	return strconv.Itoa(c.count)
 }
 
 func makePair(c counter) (fmt.Stringer, int) {

@@ -19,6 +19,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strconv"
 )
 
 func main() {
@@ -26,6 +27,6 @@ func main() {
 		if n > 1 {
 			break
 		}
-		fmt.Println(fmt.Sprint(n))
+		fmt.Println(strconv.Itoa(n))
 	}
 }

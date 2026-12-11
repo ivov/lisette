@@ -8850,6 +8850,32 @@ fn main() {
 }
 
 #[test]
+fn reserved_go_qualifier_rejects_type_named_strconv() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+struct strconv {
+  x: int,
+}
+
+fn main() {
+  let _ = strconv { x: 1 }
+}
+"#,
+    );
+
+    let codes = emit_diagnostic_codes(fs);
+    assert!(
+        codes
+            .iter()
+            .any(|code| code == "emit.reserved_go_qualifier"),
+        "type named strconv must be rejected; got: {codes:?}"
+    );
+}
+
+#[test]
 fn reserved_go_qualifier_rejects_type_parameter() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
@@ -8930,8 +8956,12 @@ fn generated_import_qualifier_locals_renamed() {
         ENTRY_PACKAGE_ID,
         "main.lis",
         r#"
-fn show(fmt: int) -> string {
+fn show(fmt: float64) -> string {
   f"{fmt}"
+}
+
+fn count(strconv: int) -> string {
+  f"{strconv}"
 }
 
 fn main() {
@@ -8939,7 +8969,8 @@ fn main() {
   let ok = "abc".contains("a")
   let _ = strings
   let _ = ok
-  let _ = show(2)
+  let _ = show(2.5)
+  let _ = count(3)
 }
 "#,
     );
@@ -9296,7 +9327,7 @@ import "go:fmt"
 
 fn main() {
   fmt.Println("direct")
-  let s = f"{1}"
+  let s = f"{1.5}"
   let _ = s
 }
 "#,

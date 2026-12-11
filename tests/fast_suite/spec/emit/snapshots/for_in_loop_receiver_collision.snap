@@ -28,7 +28,10 @@ description: |
 ---
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+)
 
 type intList struct {
 	items []int
@@ -40,7 +43,7 @@ func (i intList) display() string {
 		if s != "[" {
 			s += ", "
 		}
-		s += fmt.Sprint(i)
+		s += strconv.Itoa(i)
 	}
 	return s + "]"
 }

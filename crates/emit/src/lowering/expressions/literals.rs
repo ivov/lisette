@@ -17,7 +17,7 @@ use std::str::Chars;
 use syntax::ast::{Expression, FormatStringPart, Literal};
 use syntax::display_form::{DisplayForm, UNIT_DISPLAY};
 use syntax::program::Definition;
-use syntax::types::{Type, TypeKind};
+use syntax::types::{SimpleKind, Type, TypeKind};
 
 impl Planner<'_> {
     pub(super) fn plan_literal(&mut self, literal: &Literal, ty: &Type) -> ValuePlan {
@@ -238,12 +238,15 @@ fn sprint_value<'d>(
     }
 
     if !format_string_lowers_to_sprintf(parts, lookup) {
+        let (package, function) = match parts {
+            [FormatStringPart::Expression(solo)] if solo.get_type().is_simple(SimpleKind::Int) => {
+                (GeneratedPackage::Strconv, "Itoa")
+            }
+            _ => (GeneratedPackage::Fmt, "Sprint"),
+        };
         return ValuePlan::plain_call(
             setup,
-            GoExpression::call(
-                GoExpression::generated(GeneratedPackage::Fmt, "Sprint"),
-                args,
-            ),
+            GoExpression::call(GoExpression::generated(package, function), args),
         );
     }
     let mut arguments = vec![GoExpression::token(format!("\"{}\"", format_string))];
