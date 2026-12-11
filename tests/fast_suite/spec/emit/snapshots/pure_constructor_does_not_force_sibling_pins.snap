@@ -16,6 +16,6 @@ import lisette "github.com/ivov/lisette/prelude"
 type wrap int
 
 func run() int {
-	pair := lisette.MakeTuple2[wrap, wrap](wrap(9), wrap(8))
+	pair := lisette.Tuple2[wrap, wrap]{First: wrap(9), Second: wrap(8)}
 	return int(pair.First) + int(pair.Second)
 }

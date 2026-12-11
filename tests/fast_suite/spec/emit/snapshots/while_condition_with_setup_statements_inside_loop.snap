@@ -26,7 +26,7 @@ func test() {
 	i := 0
 	for {
 		v := i < 3
-		if !lisette.MakeTuple2[bool, int](v, bump(&i)).First {
+		if !(lisette.Tuple2[bool, int]{First: v, Second: bump(&i)}).First {
 			break
 		}
 		_ = i

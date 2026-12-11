@@ -31,26 +31,12 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-func split(data []byte, atEof bool) (lisette.Tuple2[int, []byte], error) {
-	ret, ret2, ret3 := bufio.ScanWords(data, atEof)
-	tup := lisette.MakeTuple2(ret, ret2)
-	var result lisette.Result[lisette.Tuple2[int, []byte], error]
-	if ret3 != nil {
-		result = lisette.MakeResultErr[lisette.Tuple2[int, []byte], error](ret3)
-	} else {
-		result = lisette.MakeResultOk[lisette.Tuple2[int, []byte], error](tup)
-	}
-	if result.Tag == lisette.ResultOk {
-		return result.OkVal, nil
-	}
-	return lisette.Tuple2[int, []byte]{}, result.ErrVal
+func split(data []byte, atEof bool) (int, []byte, error) {
+	return bufio.ScanWords(data, atEof)
 }
 
 func count(n int) (int, bool) {
-	var splitter bufio.SplitFunc = func(arg0 []byte, arg1 bool) (int, []byte, error) {
-		ret, ret2 := split(arg0, arg1)
-		return ret.First, ret.Second, ret2
-	}
+	var splitter bufio.SplitFunc = split
 	scanner := bufio.NewScanner(strings.NewReader("one two"))
 	scanner.Split(splitter)
 	total := n

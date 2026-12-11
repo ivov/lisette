@@ -27,6 +27,6 @@ func blank[T any]() box[T] {
 
 func pair[T any]() (T, int) {
 	var zero T
-	tup := lisette.MakeTuple2[T, int](zero, 0)
+	tup := lisette.Tuple2[T, int]{First: zero, Second: 0}
 	return tup.First, tup.Second
 }

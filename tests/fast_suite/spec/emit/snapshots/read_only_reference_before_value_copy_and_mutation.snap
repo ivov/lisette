@@ -36,6 +36,6 @@ func main() {
 	data2 := data{n: 1}
 	v := inspect(&data2)
 	v2 := data2
-	triple := lisette.MakeTuple3[int, data, int](v, v2, bump(&data2))
+	triple := lisette.Tuple3[int, data, int]{First: v, Second: v2, Third: bump(&data2)}
 	fmt.Println(triple.First, triple.Second.n, triple.Third)
 }

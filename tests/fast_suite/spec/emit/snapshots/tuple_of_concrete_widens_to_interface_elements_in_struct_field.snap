@@ -37,8 +37,8 @@ type holder struct {
 }
 
 func test() {
-	concrete := lisette.MakeTuple2[boom, int](boom{}, 1)
-	holder := holder{pair: lisette.MakeTuple2[error, int](concrete.First, concrete.Second)}
+	concrete := lisette.Tuple2[boom, int]{First: boom{}, Second: 1}
+	holder := holder{pair: lisette.Tuple2[error, int]{First: concrete.First, Second: concrete.Second}}
 	if holder.pair.First.Error() != "boom" {
 		panic("struct field lost its interface elements")
 	}

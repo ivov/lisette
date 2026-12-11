@@ -22,7 +22,7 @@ import (
 )
 
 func nested(n int) (lisette.Tuple2[int, int], int) {
-	return lisette.MakeTuple2[int, int](n, n), n
+	return lisette.Tuple2[int, int]{First: n, Second: n}, n
 }
 
 func main() {

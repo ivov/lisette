@@ -68,7 +68,7 @@ func shownPair(c counter) (fmt.Stringer, int) {
 func main() {
 	ret, ret2 := handlerPair()
 	option := lisette.OptionFromNilable[http.Handler](ret, lisette.IsNilInterface(ret))
-	tup := lisette.MakeTuple2(option, ret2)
+	tup := pair{First: option, Second: ret2}
 	handler := tup.First
 	n := tup.Second
 	shown, m := shownPair(counter{count: 2})

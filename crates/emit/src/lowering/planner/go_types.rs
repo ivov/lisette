@@ -65,7 +65,7 @@ impl ValueLayout {
                     .iter()
                     .map(|element| element.go_type(planner))
                     .collect();
-                GoType::prelude(&format!("Tuple{}", elements.len()), &types)
+                GoType::tuple(&types)
             }
             Self::Named {
                 named_type,
@@ -73,7 +73,7 @@ impl ValueLayout {
                 go_alias: true,
             } => planner
                 .leaf_go_type(named_type)
-                .compared_as(underlying.go_type(planner)),
+                .compared_as(underlying.go_type(planner).shape),
             Self::Plain(ty) | Self::Named { named_type: ty, .. } => planner.leaf_go_type(ty),
         }
     }

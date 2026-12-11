@@ -32,7 +32,7 @@ type event struct {
 }
 
 func test(e event, b bool) int {
-	subject := lisette.MakeTuple2[event, bool](e, b)
+	subject := lisette.Tuple2[event, bool]{First: e, Second: b}
 	if subject.First.Tag == eventClick {
 		if subject.Second == true {
 			return subject.First.Click0 + subject.First.Click1

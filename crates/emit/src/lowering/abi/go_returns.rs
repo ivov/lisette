@@ -476,16 +476,11 @@ impl Planner<'_> {
         if let Some(plan) = CallSite::of(expression).map(|site| self.queries().plan_call(site))
             && self.queries().kept_layout_tuple_arity(&plan, &return_ty) == Some(arity)
             && self.facts.same_type(&expression.get_type(), &return_ty)
-            && plan
-                .resolved
-                .abi
-                .function_layout(&self.facts)
-                .same_result_representation(&self.facts.function_layout(
-                    Vec::new(),
-                    &self.facts.value_layout(&return_ty, SlotOrigin::Lisette),
-                    CallableReturnAbi::Lowered(LoweredReturnAbi::Tuple { arity }),
-                    Some(&return_ty),
-                ))
+            && self.queries().call_returns_declared_slots(
+                &plan,
+                &return_ty,
+                &LoweredReturnAbi::Tuple { arity },
+            )
         {
             let (mut statements, call) = self
                 .plan_call_with_plan(plan, None, ExpressionContext::value())

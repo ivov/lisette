@@ -34,5 +34,5 @@ type point struct {
 type spot point
 
 func main() {
-	_ = lisette.MakeTuple4[count, label, names, spot](count(0), label(""), names([]string(nil)), spot(point{}))
+	_ = lisette.Tuple4[count, label, names, spot]{First: count(0), Second: label(""), Third: names([]string(nil)), Fourth: spot(point{})}
 }

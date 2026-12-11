@@ -20,25 +20,13 @@ description: |
 ---
 package main
 
-import (
-	"net"
-
-	lisette "github.com/ivov/lisette/prelude"
-)
+import "net"
 
 func main() {
-	ret, ret2, ret3 := net.SplitHostPort("localhost:8080")
-	tup := lisette.MakeTuple2(ret, ret2)
-	var result lisette.Result[lisette.Tuple2[string, string], error]
-	if ret3 != nil {
-		result = lisette.MakeResultErr[lisette.Tuple2[string, string], error](ret3)
+	if ret, ret3, e := net.SplitHostPort("localhost:8080"); e == nil {
+		_ = ret
+		_ = ret3
 	} else {
-		result = lisette.MakeResultOk[lisette.Tuple2[string, string], error](tup)
-	}
-	if result.Tag == lisette.ResultOk {
-		_ = result.OkVal.First
-		_ = result.OkVal.Second
-	} else {
-		_ = result.ErrVal
+		_ = e
 	}
 }

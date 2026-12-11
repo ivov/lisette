@@ -1,0 +1,116 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:example.com/cb"
+  
+  fn run() -> Result<int, error> {
+    let (f, n) = cb.Callback()?
+    let Some(call) = f else { return Ok(n) }
+    let a = call()?
+    Ok(a + n)
+  }
+  
+  fn matched() -> int {
+    match cb.Callback() {
+      Ok((Some(call), n)) => match call() {
+        Ok(a) => a + n,
+        Err(_) => -1,
+      },
+      Ok((None, n)) => n,
+      Err(_) => -1,
+    }
+  }
+  
+  fn main() {
+    let _ = run()
+    let _ = matched()
+  }
+---
+package main
+
+import (
+	"example.com/cb"
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func run() (int, error) {
+	ret, ret2, ret3 := cb.Callback()
+	var option lisette.Option[func() lisette.Result[int, error]]
+	if ret != nil {
+		cb2 := ret
+		var adapted func() lisette.Result[int, error]
+		if cb2 != nil {
+			adapted = func() lisette.Result[int, error] {
+				return lisette.ResultFromPair[int](cb2())
+			}
+		}
+		option = lisette.MakeOptionSome[func() lisette.Result[int, error]](adapted)
+	} else {
+		option = lisette.MakeOptionNone[func() lisette.Result[int, error]]()
+	}
+	tup := lisette.Tuple2[lisette.Option[func() lisette.Result[int, error]], int]{First: option, Second: ret2}
+	var result lisette.Result[lisette.Tuple2[lisette.Option[func() lisette.Result[int, error]], int], error]
+	if ret3 != nil {
+		result = lisette.MakeResultErr[lisette.Tuple2[lisette.Option[func() lisette.Result[int, error]], int], error](ret3)
+	} else {
+		result = lisette.MakeResultOk[lisette.Tuple2[lisette.Option[func() lisette.Result[int, error]], int], error](tup)
+	}
+	check := result
+	if check.Tag != lisette.ResultOk {
+		return 0, check.ErrVal
+	}
+	f := check.OkVal.First
+	n := check.OkVal.Second
+	if f.Tag != lisette.OptionSome {
+		return n, nil
+	}
+	call := f.SomeVal
+	check2 := call()
+	if check2.Tag != lisette.ResultOk {
+		return 0, check2.ErrVal
+	}
+	a := check2.OkVal
+	return a + n, nil
+}
+
+func matched() int {
+	ret, ret2, ret3 := cb.Callback()
+	var option lisette.Option[func() lisette.Result[int, error]]
+	if ret != nil {
+		cb2 := ret
+		var adapted func() lisette.Result[int, error]
+		if cb2 != nil {
+			adapted = func() lisette.Result[int, error] {
+				return lisette.ResultFromPair[int](cb2())
+			}
+		}
+		option = lisette.MakeOptionSome[func() lisette.Result[int, error]](adapted)
+	} else {
+		option = lisette.MakeOptionNone[func() lisette.Result[int, error]]()
+	}
+	tup := lisette.Tuple2[lisette.Option[func() lisette.Result[int, error]], int]{First: option, Second: ret2}
+	var result lisette.Result[lisette.Tuple2[lisette.Option[func() lisette.Result[int, error]], int], error]
+	if ret3 != nil {
+		result = lisette.MakeResultErr[lisette.Tuple2[lisette.Option[func() lisette.Result[int, error]], int], error](ret3)
+	} else {
+		result = lisette.MakeResultOk[lisette.Tuple2[lisette.Option[func() lisette.Result[int, error]], int], error](tup)
+	}
+	if result.Tag == lisette.ResultOk {
+		if result.OkVal.First.Tag == lisette.OptionSome {
+			n := result.OkVal.Second
+			subject := result.OkVal.First.SomeVal()
+			if subject.Tag == lisette.ResultOk {
+				return subject.OkVal + n
+			}
+			return -1
+		}
+		return result.OkVal.Second
+	}
+	return -1
+}
+
+func main() {
+	run()
+	matched()
+}

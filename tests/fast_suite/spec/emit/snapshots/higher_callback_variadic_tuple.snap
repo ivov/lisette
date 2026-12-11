@@ -26,11 +26,10 @@ func invoke(f func(int) lisette.Tuple2[int, int]) (int, int) {
 func main() {
 	f := first[lisette.Tuple2[int, int]]([]func(func(int) lisette.Tuple2[int, int]) lisette.Tuple2[int, int]{func(arg0 func(int) lisette.Tuple2[int, int]) lisette.Tuple2[int, int] {
 		ret, ret2 := invoke(arg0)
-		tup := lisette.MakeTuple2(ret, ret2)
-		return tup
+		return lisette.Tuple2[int, int]{First: ret, Second: ret2}
 	}}...)
 	tmp := f(func(x int) lisette.Tuple2[int, int] {
-		return lisette.MakeTuple2[int, int](x, x+1)
+		return lisette.Tuple2[int, int]{First: x, Second: x + 1}
 	})
 	a := tmp.First
 	b := tmp.Second

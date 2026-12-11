@@ -57,5 +57,5 @@ func show(p pair) {
 }
 
 func main() {
-	show(lisette.MakeTuple2[e, int](e{Tag: eB, B: 4}, 7))
+	show(lisette.Tuple2[e, int]{First: e{Tag: eB, B: 4}, Second: 7})
 }

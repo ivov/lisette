@@ -94,9 +94,12 @@ func main() {
 	if ret := option(lisette.MakeOptionNone[ast.Filter]()); ret != nil {
 		panic("none became some")
 	}
-	ret2, ret3 := pair(lisette.MakeTuple2[ast.Filter, lisette.Option[ast.Filter]](callback, lisette.MakeOptionSome[ast.Filter](callback)))
+	ret2, ret3 := pair(lisette.Tuple2[ast.Filter, lisette.Option[ast.Filter]]{
+		First:  callback,
+		Second: lisette.MakeOptionSome[ast.Filter](callback),
+	})
 	option2 := lisette.OptionFromNilable[doc.Filter](ret3, ret3 == nil)
-	converted := lisette.MakeTuple2(ret2, option2)
+	converted := lisette.Tuple2[doc.Filter, lisette.Option[doc.Filter]]{First: ret2, Second: option2}
 	if !converted.First("ok") {
 		panic("tuple callback changed")
 	}

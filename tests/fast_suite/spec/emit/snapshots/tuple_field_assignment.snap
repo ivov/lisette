@@ -13,7 +13,7 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func test() int {
-	pair := lisette.MakeTuple2[int, int](10, 20)
+	pair := lisette.Tuple2[int, int]{First: 10, Second: 20}
 	pair.First = 99
 	return pair.First
 }

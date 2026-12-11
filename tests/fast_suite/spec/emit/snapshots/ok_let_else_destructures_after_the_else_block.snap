@@ -23,28 +23,23 @@ description: |
 ---
 package main
 
-import (
-	"errors"
+import "errors"
 
-	lisette "github.com/ivov/lisette/prelude"
-)
-
-func pair(a string) (lisette.Tuple2[int, int], error) {
+func pair(a string) (int, int, error) {
 	if a == "" {
-		return lisette.Tuple2[int, int]{}, errors.New("empty")
+		return 0, 0, errors.New("empty")
 	}
-	return lisette.MakeTuple2[int, int](1, 2), nil
+	return 1, 2, nil
 }
 
 func total(a string) int {
 	x := 50
-	ret, err := pair(a)
+	ret, ret2, err := pair(a)
 	if err != nil {
 		return x
 	}
-	x2 := ret.First
-	y := ret.Second
-	return x2 + y
+	x2 := ret
+	return x2 + ret2
 }
 
 func test() {

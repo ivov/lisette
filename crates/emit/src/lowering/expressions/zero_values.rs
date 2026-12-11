@@ -132,8 +132,7 @@ impl Planner<'_> {
                     .iter()
                     .map(|element| self.lisette_zero(element.logical_type()))
                     .collect();
-                let callee = self.queries().make_tuple_callee(slots, parts.len());
-                GoExpression::pure_call(callee, parts)
+                GoExpression::tuple_literal(self.queries().tuple_go_type(slots), parts)
             }
             (
                 TypeKind::Array { .. },

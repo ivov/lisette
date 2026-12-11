@@ -180,7 +180,7 @@ func main() {
 	check(passed23)
 	ret, ret2 := pair(8)
 	option := lisette.OptionFromNilable[*int](ret2, ret2 == nil)
-	tup := lisette.MakeTuple2(ret, option)
+	tup := Pair{First: ret, Second: option}
 	n := tup.First
 	m := tup.Second
 	check(n == 8)

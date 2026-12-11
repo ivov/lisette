@@ -29,7 +29,7 @@ func side() {
 
 func test() int {
 	side()
-	t := lisette.MakeTuple2[struct{}, int](struct{}{}, 1)
+	t := lisette.Tuple2[struct{}, int]{First: struct{}{}, Second: 1}
 	return t.Second
 }
 

@@ -156,11 +156,13 @@ impl GoType {
         &self.requirements
     }
 
-    pub(crate) fn compared_as(self, target: GoType) -> Self {
-        let mut compared = self.clone();
-        compared.shape = target.shape;
-        compared.alias = Some(Box::new(self));
-        compared
+    pub(crate) fn compared_as(self, shape: Box<GoTypeShape>) -> Self {
+        Self {
+            shape,
+            requirements: self.requirements.clone(),
+            physical_kind: self.physical_kind,
+            alias: Some(Box::new(self)),
+        }
     }
 
     pub(crate) fn leading_name(&self) -> &str {
@@ -343,6 +345,16 @@ impl GoType {
             GoTypeShape::Struct(fields.clone()),
             fields.iter().map(|(_, ty)| ty),
         )
+    }
+
+    pub(crate) fn tuple(elements: &[GoType]) -> Self {
+        let fields = elements
+            .iter()
+            .enumerate()
+            .map(|(index, element)| (go_name::tuple_field(index).to_string(), element.clone()))
+            .collect();
+        Self::prelude(&format!("Tuple{}", elements.len()), elements)
+            .compared_as(Box::new(GoTypeShape::Struct(fields)))
     }
 
     pub(crate) fn prelude(name: &str, arguments: &[GoType]) -> Self {

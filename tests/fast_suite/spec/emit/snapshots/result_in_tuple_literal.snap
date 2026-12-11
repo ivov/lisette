@@ -22,5 +22,5 @@ func tryInt(x int) lisette.Result[int, string] {
 }
 
 func test() {
-	lisette.MakeTuple2[lisette.Result[int, string], lisette.Result[int, string]](tryInt(5), tryInt(10))
+	_ = lisette.Tuple2[lisette.Result[int, string], lisette.Result[int, string]]{First: tryInt(5), Second: tryInt(10)}
 }

@@ -62,7 +62,7 @@ func MakeHolder() Holder {
 }
 
 func MakeApi() Api {
-	return Api{Pair: lisette.MakeTuple2[InTuple, int](InTuple{T: 2}, 3)}
+	return Api{Pair: lisette.Tuple2[InTuple, int]{First: InTuple{T: 2}, Second: 3}}
 }
 
 func Callback() func(InFn) int {

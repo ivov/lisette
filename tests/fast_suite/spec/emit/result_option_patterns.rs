@@ -5635,6 +5635,279 @@ fn test() {
 }
 
 #[test]
+fn flat_tuple_payloads_wrap_nilable_option_slots() {
+    let input = r#"
+struct Data { n: int }
+
+fn pair() -> Result<(Option<Ref<Data>>, int), error> {
+  let x = Data { n: 7 }
+  Ok((Some(&x), 8))
+}
+
+fn absent() -> Result<(Option<Ref<Data>>, int), error> {
+  Ok((None, 2))
+}
+
+fn maybe() -> Option<(Option<Ref<Data>>, int)> {
+  let x = Data { n: 7 }
+  Some((Some(&x), 8))
+}
+
+fn sum() -> Result<int, error> {
+  let (a, b) = pair()?
+  let Some(x) = a else { return Ok(-1) }
+  Ok(x.n + b)
+}
+
+fn sum_option() -> Option<int> {
+  let (a, b) = maybe()?
+  let Some(x) = a else { return Some(-1) }
+  Some(x.n + b)
+}
+
+fn test() {
+  match sum() {
+    Ok(n) => if n != 15 { panic("a pair should add up") },
+    Err(_) => panic("a pair should succeed"),
+  }
+  match sum_option() {
+    Some(n) => if n != 15 { panic("an option pair should add up") },
+    None => panic("an option pair should be present"),
+  }
+  match absent() {
+    Ok((None, 2)) => {},
+    _ => panic("a nil slot should become None"),
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn flat_tuple_payloads_of_generic_callables_keep_tagged_option_slots() {
+    let input = r#"
+struct Data { n: int }
+
+struct Box<T> { value: T }
+
+interface Source<T> {
+  fn take() -> Result<(Option<T>, int), error>
+}
+
+impl<T> Box<T> {
+  fn pair(self) -> Result<(Option<T>, int), error> {
+    Ok((Some(self.value), 8))
+  }
+
+  fn take(self) -> Result<(Option<T>, int), error> {
+    Ok((Some(self.value), 8))
+  }
+
+  fn maybe(self) -> Option<(Option<T>, int)> {
+    Some((Some(self.value), 8))
+  }
+}
+
+fn pair<T>(value: T) -> Result<(Option<T>, int), error> {
+  Ok((Some(value), 8))
+}
+
+fn maybe<T>(value: T) -> Option<(Option<T>, int)> {
+  Some((Some(value), 8))
+}
+
+fn check(result: Result<(Option<Ref<Data>>, int), error>, label: string) {
+  match result {
+    Ok((Some(value), n)) => if value.n + n != 15 { panic(label) },
+    _ => panic(label),
+  }
+}
+
+fn through_source(source: Source<Ref<Data>>) -> Result<(Option<Ref<Data>>, int), error> {
+  source.take()
+}
+
+fn propagate(data: Ref<Data>) -> Result<int, error> {
+  let (value, n) = pair(data)?
+  let Some(v) = value else { return Ok(-1) }
+  Ok(v.n + n)
+}
+
+fn propagate_option(data: Ref<Data>) -> Option<int> {
+  let (value, n) = maybe(data)?
+  let Some(v) = value else { return Some(-1) }
+  Some(v.n + n)
+}
+
+fn test() {
+  let data = Data { n: 7 }
+  let boxed = Box { value: &data }
+  check(pair(&data), "free")
+  check(boxed.pair(), "method")
+  let f = pair
+  check(f(&data), "function value")
+  let g = boxed.pair
+  check(g(), "method value")
+  check(through_source(boxed), "interface")
+  match maybe(&data) {
+    Some((Some(value), n)) => if value.n + n != 15 { panic("option free") },
+    _ => panic("option free"),
+  }
+  match boxed.maybe() {
+    Some((Some(value), n)) => if value.n + n != 15 { panic("option method") },
+    _ => panic("option method"),
+  }
+  match propagate(&data) {
+    Ok(15) => {},
+    _ => panic("propagate"),
+  }
+  if propagate_option(&data) != Some(15) { panic("propagate option") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn flat_tuple_payload_tail_call_forwards_only_matching_slots() {
+    let input = r#"
+struct Data { n: int }
+
+struct Box<T> { value: T }
+
+impl<T> Box<T> {
+  fn pair(self) -> Result<(Option<T>, int), error> {
+    Ok((Some(self.value), 8))
+  }
+}
+
+fn generic<T>(value: T) -> Result<(Option<T>, int), error> {
+  Ok((Some(value), 8))
+}
+
+fn generic_option<T>(value: T) -> Option<(Option<T>, int)> {
+  Some((Some(value), 8))
+}
+
+fn concrete(value: Ref<Data>) -> Result<(Option<Ref<Data>>, int), error> {
+  generic(value)
+}
+
+fn concrete_option(value: Ref<Data>) -> Option<(Option<Ref<Data>>, int)> {
+  generic_option(value)
+}
+
+fn concrete_method(value: Ref<Data>) -> Result<(Option<Ref<Data>>, int), error> {
+  Box { value: value }.pair()
+}
+
+fn same(value: Ref<Data>) -> Result<(Option<Ref<Data>>, int), error> {
+  concrete(value)
+}
+
+fn test() {
+  let data = Data { n: 7 }
+  match concrete(&data) {
+    Ok((Some(value), n)) => if value.n + n != 15 { panic("free") },
+    _ => panic("free"),
+  }
+  match concrete_option(&data) {
+    Some((Some(value), n)) => if value.n + n != 15 { panic("option") },
+    _ => panic("option"),
+  }
+  match concrete_method(&data) {
+    Ok((Some(value), n)) => if value.n + n != 15 { panic("method") },
+    _ => panic("method"),
+  }
+  match same(&data) {
+    Ok((Some(value), n)) => if value.n + n != 15 { panic("same") },
+    _ => panic("same"),
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn flat_tuple_payloads_test_the_status_without_building_the_result() {
+    let input = r#"
+import "go:errors"
+import "go:strconv"
+
+fn pair(a: string, b: string) -> Result<(int, int), error> {
+  Ok((strconv.Atoi(a)?, strconv.Atoi(b)?))
+}
+
+fn nested() -> Result<(int, (string, bool)), error> {
+  Ok((1, ("s", true)))
+}
+
+fn find(n: int) -> Option<(int, string)> {
+  if n == 0 { return None }
+  Some((n, "found"))
+}
+
+fn statements() -> Result<int, error> {
+  pair("1", "1")?
+  let (_, _) = pair("1", "2")?
+  let (n, (s, flag)) = nested()?
+  if s != "s" || !flag { return Err(errors.New("nested")) }
+  let x = pair("3", "4")?.0 + 1
+  let whole = pair("5", "6")?
+  let (f, g) = pair("2", "2").map_err(|err| errors.New(f"ctx: {err}"))?
+  Ok(n + x + whole.0 + whole.1 + f + g)
+}
+
+fn options(n: int) -> Option<int> {
+  find(n)?
+  let (value, label) = find(n)?
+  if label != "found" { return None }
+  Some(value + find(n)?.0)
+}
+
+fn matched(a: string) -> int {
+  match pair(a, "1") {
+    Ok((x, y)) => x + y,
+    Err(_) => -1,
+  }
+}
+
+fn test() {
+  match statements() {
+    Ok(v) => if v != 1 + 4 + 11 + 4 { panic(f"statements {v}") },
+    Err(e) => panic(f"statements {e}"),
+  }
+  match pair("x", "1").map_err(|err| errors.New(f"ctx: {err}")) {
+    Ok(_) => panic("map_err ok"),
+    Err(e) => if !e.Error().starts_with("ctx: ") { panic("map_err message") },
+  }
+  if options(3) != Some(6) { panic("options") }
+  if options(0) != None { panic("options none") }
+  if matched("2") != 3 || matched("x") != -1 { panic("matched") }
+  if let Some((v, _)) = find(4) {
+    if v != 4 { panic("if let") }
+  } else {
+    panic("if let none")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn some_tuple_patterns_on_flat_options_test_the_flag() {
+    let input = r#"
+fn pair() -> Option<(int, int)> { Some((7, 8)) }
+
+fn test() {
+  if let Some((a, b)) = pair() { if a + b != 15 { panic("if let") } }
+  let Some((c, d)) = pair() else { panic("none") }
+  if c + d != 15 { panic("let else") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn some_tuple_payloads_from_lisette_functions_test_the_call_once() {
     let input = r#"
 fn split(s: string) -> Option<(string, int)> {

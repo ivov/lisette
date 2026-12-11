@@ -1,0 +1,30 @@
+---
+source: tests/fast_suite/spec/emit/expressions.rs
+description: |
+  
+  struct Box { value: Unknown }
+  
+  fn test() {
+    let x = 7
+    let value = Box { value: x }.value
+    let Some(n) = assert_type<int>(value) else { panic("type") }
+    if n != 7 { panic("value") }
+  }
+---
+package main
+
+type box struct {
+	value any
+}
+
+func test() {
+	x := 7
+	value := box{value: x}.value
+	n, ok := value.(int)
+	if !ok {
+		panic("type")
+	}
+	if n != 7 {
+		panic("value")
+	}
+}

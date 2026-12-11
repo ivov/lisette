@@ -3740,6 +3740,40 @@ fn main() {
 }
 
 #[test]
+fn go_function_with_flat_tuple_payload_adapts_each_slot() {
+    let input = r#"
+import "go:example.com/cb"
+
+fn run() -> Result<int, error> {
+  let (f, n) = cb.Callback()?
+  let Some(call) = f else { return Ok(n) }
+  let a = call()?
+  Ok(a + n)
+}
+
+fn matched() -> int {
+  match cb.Callback() {
+    Ok((Some(call), n)) => match call() {
+      Ok(a) => a + n,
+      Err(_) => -1,
+    },
+    Ok((None, n)) => n,
+    Err(_) => -1,
+  }
+}
+
+fn main() {
+  let _ = run()
+  let _ = matched()
+}
+"#;
+    let typedef = r#"
+pub fn Callback() -> Result<(Option<fn() -> Result<int, error>>, int), error>
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/cb", typedef)]);
+}
+
+#[test]
 fn closure_in_go_function_slot_bridges_pointer_option_slots() {
     let input = r#"
 import "go:example.com/cb"

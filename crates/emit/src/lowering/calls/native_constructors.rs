@@ -241,14 +241,9 @@ impl Planner<'_> {
         value_go_ty: &GoType,
     ) -> (GoExpression, GoExpression) {
         let coerced_key = key_conversion.apply(self, setup, key_operand);
-        let is_whole_literal =
-            value_conversion.is_identity() && value_operand.is_composite_literal();
-        let coerced_value = value_conversion.apply(self, setup, value_operand);
-        let coerced_value = if is_whole_literal {
-            coerced_value.elide_composite_type(value_go_ty)
-        } else {
-            coerced_value
-        };
+        let coerced_value = value_conversion
+            .apply(self, setup, value_operand)
+            .elide_composite_type(value_go_ty);
         (coerced_key, coerced_value)
     }
 }

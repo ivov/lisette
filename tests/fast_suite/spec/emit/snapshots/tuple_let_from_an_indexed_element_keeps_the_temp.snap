@@ -19,10 +19,7 @@ import (
 )
 
 func main() {
-	pairs := []lisette.Tuple2[int, int]{
-		lisette.MakeTuple2[int, int](1, 2),
-		lisette.MakeTuple2[int, int](3, 4),
-	}
+	pairs := []lisette.Tuple2[int, int]{{First: 1, Second: 2}, {First: 3, Second: 4}}
 	tmp := pairs[0]
 	a := tmp.First
 	b := tmp.Second

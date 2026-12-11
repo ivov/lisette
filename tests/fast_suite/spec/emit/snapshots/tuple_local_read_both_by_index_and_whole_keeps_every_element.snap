@@ -35,5 +35,5 @@ func total(p lisette.Tuple2[int, int]) int {
 
 func main() {
 	p0, p1 := pair(3)
-	fmt.Println(p0 + total(lisette.MakeTuple2(p0, p1)))
+	fmt.Println(p0 + total(lisette.Tuple2[int, int]{First: p0, Second: p1}))
 }

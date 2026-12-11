@@ -20,20 +20,12 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-func split(data []byte, _ bool) (lisette.Tuple2[int, []byte], error) {
-	return lisette.MakeTuple2[int, []byte](1, data), nil
+func split(data []byte, _ bool) (int, []byte, error) {
+	return 1, data, nil
 }
 
 func main() {
 	f := split
 	c := make(chan bufio.SplitFunc, 1)
-	cb := f
-	var adapted func([]byte, bool) (int, []byte, error)
-	if cb != nil {
-		adapted = func(arg0 []byte, arg1 bool) (int, []byte, error) {
-			ret, ret2 := cb(arg0, arg1)
-			return ret.First, ret.Second, ret2
-		}
-	}
-	lisette.ChannelSend(c, adapted)
+	lisette.ChannelSend(c, f)
 }

@@ -46,10 +46,10 @@ func describe(pair lisette.Tuple2[error, int]) string {
 }
 
 func test() {
-	concrete := lisette.MakeTuple2[boom, int](boom{}, 1)
+	concrete := lisette.Tuple2[boom, int]{First: boom{}, Second: 1}
 	var widened lisette.Tuple2[error, int]
 	for {
-		widened = lisette.MakeTuple2[error, int](concrete.First, concrete.Second)
+		widened = lisette.Tuple2[error, int]{First: concrete.First, Second: concrete.Second}
 		break
 	}
 	booms := [1]boom{{}}

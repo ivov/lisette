@@ -8,11 +8,9 @@ description: |
 ---
 package main
 
-import lisette "github.com/ivov/lisette/prelude"
-
-func pair(ok bool) (lisette.Tuple2[string, int], bool) {
+func pair(ok bool) (string, int, bool) {
 	if ok {
-		return lisette.MakeTuple2[string, int]("a", 1), true
+		return "a", 1, true
 	}
-	return lisette.Tuple2[string, int]{}, false
+	return "", 0, false
 }

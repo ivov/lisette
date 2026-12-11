@@ -40,7 +40,15 @@ impl SubjectRoot<'_> {
 
     fn resolve<'p>(&self, segments: &'p [PathSegment]) -> (GoExpression, &'p [PathSegment]) {
         match self {
-            Self::Var(var) => ((*var).clone(), segments),
+            Self::Var(var) => {
+                if let Some((PathSegment::TupleElement { index, .. }, rest)) =
+                    segments.split_first()
+                    && let Some(element) = var.slot_element(*index)
+                {
+                    return (element, rest);
+                }
+                ((*var).clone(), segments)
+            }
             Self::Elements(elements) => {
                 let Some(PathSegment::TupleElement { index, .. }) = segments.first() else {
                     unreachable!("a tuple-element subject only resolves tuple element paths")

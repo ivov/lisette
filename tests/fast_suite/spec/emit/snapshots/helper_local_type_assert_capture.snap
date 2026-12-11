@@ -42,7 +42,7 @@ func inspect(pair lisette.Tuple2[fmt.Stringer, int]) int {
 
 func main() {
 	var value fmt.Stringer = time.Duration(3)
-	if inspect(lisette.MakeTuple2[fmt.Stringer, int](value, 2)) != 12 {
+	if inspect(lisette.Tuple2[fmt.Stringer, int]{First: value, Second: 2}) != 12 {
 		panic("type assertion identity")
 	}
 }

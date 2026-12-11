@@ -33,8 +33,6 @@ import (
 	"bufio"
 	"fmt"
 	"strings"
-
-	lisette "github.com/ivov/lisette/prelude"
 )
 
 func main() {
@@ -49,20 +47,10 @@ func main() {
 	fmt.Println(count)
 	rebuilt := bufio.NewScanner(strings.NewReader("four five"))
 	rebuilt.Split(func(data []byte, atEof bool) (int, []byte, error) {
-		ret, ret2, ret3 := bufio.ScanWords(data, atEof)
-		tup := lisette.MakeTuple2(ret, ret2)
-		var result lisette.Result[lisette.Tuple2[int, []byte], error]
-		if ret3 != nil {
-			result = lisette.MakeResultErr[lisette.Tuple2[int, []byte], error](ret3)
-		} else {
-			result = lisette.MakeResultOk[lisette.Tuple2[int, []byte], error](tup)
+		advance, token, err := bufio.ScanWords(data, atEof)
+		if err != nil {
+			return 0, nil, err
 		}
-		check := result
-		if check.Tag != lisette.ResultOk {
-			return 0, nil, check.ErrVal
-		}
-		advance := check.OkVal.First
-		token := check.OkVal.Second
 		return advance, token, nil
 	})
 	words := 0

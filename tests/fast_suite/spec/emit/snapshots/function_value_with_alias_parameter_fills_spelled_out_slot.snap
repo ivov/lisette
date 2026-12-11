@@ -34,11 +34,10 @@ func first(f pairFn) int {
 func main() {
 	gs := []func(func(int) lisette.Tuple2[int, int]) lisette.Tuple2[int, int]{func(arg0 func(int) lisette.Tuple2[int, int]) lisette.Tuple2[int, int] {
 		ret, ret2 := invoke(arg0)
-		tup := lisette.MakeTuple2(ret, ret2)
-		return tup
+		return lisette.Tuple2[int, int]{First: ret, Second: ret2}
 	}}
 	tmp := gs[0](func(x int) lisette.Tuple2[int, int] {
-		return lisette.MakeTuple2[int, int](x, x+1)
+		return lisette.Tuple2[int, int]{First: x, Second: x + 1}
 	})
 	a := tmp.First
 	b := tmp.Second
@@ -47,7 +46,7 @@ func main() {
 	}
 	hs := []func(func(int) lisette.Tuple2[int, int]) int{first}
 	if hs[0](func(x int) lisette.Tuple2[int, int] {
-		return lisette.MakeTuple2[int, int](x, x)
+		return lisette.Tuple2[int, int]{First: x, Second: x}
 	}) != 4 {
 		panic("first")
 	}

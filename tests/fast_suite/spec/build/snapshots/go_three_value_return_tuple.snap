@@ -13,6 +13,6 @@ import (
 
 func main() {
 	ret, ret2, ret3 := strings.Cut("hello-world", "-")
-	result := lisette.MakeTuple3(ret, ret2, ret3)
+	result := lisette.Tuple3[string, string, bool]{First: ret, Second: ret2, Third: ret3}
 	fmt.Println(result)
 }

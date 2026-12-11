@@ -84,11 +84,11 @@ func returned() [1]error {
 }
 
 func test() (any, lisette.Option[int]) {
-	concrete := lisette.MakeTuple2[boom, int](boom{}, 1)
+	concrete := lisette.Tuple2[boom, int]{First: boom{}, Second: 1}
 	booms := [1]boom{{}}
 	var inBlock lisette.Tuple2[error, int]
 	for {
-		inBlock = lisette.MakeTuple2[error, int](concrete.First, concrete.Second)
+		inBlock = lisette.Tuple2[error, int]{First: concrete.First, Second: concrete.Second}
 		break
 	}
 	reassigned := [1]error{boom{}}
@@ -104,13 +104,13 @@ func test() (any, lisette.Option[int]) {
 	reassigned = tmp
 	var tmp2 lisette.Tuple2[error, int]
 	for {
-		tmp2 = lisette.MakeTuple2[error, int](concrete.First, concrete.Second)
+		tmp2 = lisette.Tuple2[error, int]{First: concrete.First, Second: concrete.Second}
 		break
 	}
-	element := lisette.MakeTuple2[lisette.Tuple2[error, int], int](tmp2, 2)
+	element := lisette.Tuple2[lisette.Tuple2[error, int], int]{First: tmp2, Second: 2}
 	var fromBlock lisette.Tuple2[error, int]
 	for {
-		fromBlock = lisette.MakeTuple2[error, int](concrete.First, concrete.Second)
+		fromBlock = lisette.Tuple2[error, int]{First: concrete.First, Second: concrete.Second}
 		break
 	}
 	var fromParen [1]error

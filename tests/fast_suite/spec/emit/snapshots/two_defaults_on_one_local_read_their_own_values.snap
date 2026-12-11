@@ -49,7 +49,7 @@ func test() {
 	if err != nil {
 		ret4 = 8
 	}
-	pair := lisette.MakeTuple2[int, int](ret3, ret4)
+	pair := lisette.Tuple2[int, int]{First: ret3, Second: ret4}
 	if pair.First != 7 || pair.Second != 8 {
 		panic("two defaults on a result read one payload")
 	}

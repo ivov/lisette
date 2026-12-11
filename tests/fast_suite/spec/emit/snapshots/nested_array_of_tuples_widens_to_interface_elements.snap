@@ -36,14 +36,11 @@ func first(rows [2]lisette.Tuple2[error, int]) string {
 }
 
 func test() {
-	concrete := [2]lisette.Tuple2[boom, int]{
-		lisette.MakeTuple2[boom, int](boom{}, 1),
-		lisette.MakeTuple2[boom, int](boom{}, 2),
-	}
+	concrete := [2]lisette.Tuple2[boom, int]{{First: boom{}, Second: 1}, {First: boom{}, Second: 2}}
 	var boxed [2]lisette.Tuple2[error, int]
 	for i := range concrete {
 		tup := concrete[i]
-		boxed[i] = lisette.MakeTuple2[error, int](tup.First, tup.Second)
+		boxed[i] = lisette.Tuple2[error, int]{First: tup.First, Second: tup.Second}
 	}
 	if first(boxed) != "boom" {
 		panic("nested container lost its interface elements")

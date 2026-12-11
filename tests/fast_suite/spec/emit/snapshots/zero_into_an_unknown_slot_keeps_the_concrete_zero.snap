@@ -26,5 +26,5 @@ func f() {
 	var s any = ""
 	var b any = false
 	var p any = point{}
-	_ = lisette.MakeTuple4[any, any, any, any](n, s, b, p)
+	_ = lisette.Tuple4[any, any, any, any]{First: n, Second: s, Third: b, Fourth: p}
 }

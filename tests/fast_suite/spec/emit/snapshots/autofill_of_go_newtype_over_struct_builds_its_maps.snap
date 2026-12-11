@@ -30,5 +30,5 @@ func main() {
 		s: lib.Settings{Tags: map[string]int{}},
 	}
 	x := lib.Settings{Tags: map[string]int{}}
-	_ = lisette.MakeTuple2[outer, lib.Settings](o, x)
+	_ = lisette.Tuple2[outer, lib.Settings]{First: o, Second: x}
 }

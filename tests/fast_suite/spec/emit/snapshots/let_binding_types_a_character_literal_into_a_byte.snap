@@ -24,6 +24,6 @@ func test() byte {
 	var b byte = 'a'
 	var i int = 'a'
 	r := 'a'
-	_ = lisette.MakeTuple2[int, rune](i, r)
+	_ = lisette.Tuple2[int, rune]{First: i, Second: r}
 	return takesByte(b)
 }

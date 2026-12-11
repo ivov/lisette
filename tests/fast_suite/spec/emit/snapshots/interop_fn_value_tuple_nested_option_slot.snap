@@ -47,8 +47,7 @@ func main() {
 		} else {
 			option = lisette.MakeOptionNone[[]lisette.Option[string]]()
 		}
-		tup := lisette.MakeTuple2(option, ret2)
-		return tup
+		return lisette.Tuple2[lisette.Option[[]lisette.Option[string]], int]{First: option, Second: ret2}
 	})
 	_ = n
 	if xs.Tag == lisette.OptionSome {

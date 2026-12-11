@@ -33,10 +33,7 @@ func letters() map[rune]int {
 }
 
 func weights() map[float64]int {
-	return lisette.MapFrom([]lisette.Tuple2[float64, int]{
-		lisette.MakeTuple2[float64, int](1, 1),
-		lisette.MakeTuple2[float64, int](2, 2),
-	})
+	return lisette.MapFrom([]lisette.Tuple2[float64, int]{{First: 1, Second: 1}, {First: 2, Second: 2}})
 }
 
 func test() {

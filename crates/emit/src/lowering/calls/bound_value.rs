@@ -16,6 +16,7 @@ use crate::target::ir::bodies::{
 use crate::target::ir::go_expression::{GoBinaryOperator, GoUnaryOperator};
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
+use crate::target::types::go_type::GoType;
 
 pub(in crate::lowering) fn opens_if(slot: &CommaOkValueSlot) -> bool {
     matches!(slot, CommaOkValueSlot::Arm(_) | CommaOkValueSlot::Unused)
@@ -89,13 +90,34 @@ pub(super) enum PairValue {
         name: GoIdentifier,
         nil_guard: Option<NilGuard>,
     },
+    Flat {
+        slots: Vec<GoIdentifier>,
+        tuple: GoType,
+        alias: Option<GoIdentifier>,
+    },
 }
 
 impl PairValue {
     pub(super) fn name(&self) -> Option<&GoIdentifier> {
         match self {
             Self::Named { name, .. } => Some(name),
+            Self::Flat { alias, .. } => alias.as_ref(),
             Self::Absent | Self::Discarded => None,
+        }
+    }
+
+    fn payload(&self) -> Option<GoExpression> {
+        match self {
+            Self::Flat {
+                slots,
+                tuple,
+                alias: None,
+            } if !slots.iter().all(GoIdentifier::is_blank) => {
+                Some(GoExpression::slot_tuple(tuple.clone(), slots))
+            }
+            Self::Named { .. } | Self::Flat { .. } | Self::Absent | Self::Discarded => {
+                self.name().cloned().map(GoExpression::identifier)
+            }
         }
     }
 
@@ -103,9 +125,25 @@ impl PairValue {
         let status = status.clone();
         match self {
             Self::Named { name, .. } => vec![name.clone(), status],
+            Self::Flat { slots, .. } => slots.iter().cloned().chain([status]).collect(),
             Self::Discarded => vec![GoIdentifier::blank(), status],
             Self::Absent => vec![status],
         }
+    }
+
+    fn alias_definition(&self) -> Option<Statement> {
+        let Self::Flat {
+            slots,
+            tuple,
+            alias: Some(alias),
+        } = self
+        else {
+            return None;
+        };
+        Some(define(
+            alias.clone(),
+            GoExpression::slot_tuple(tuple.clone(), slots),
+        ))
     }
 }
 
@@ -149,7 +187,10 @@ fn guarded_value(
             name,
             nil_guard: Some(guard),
         } if status_kind == PairStatusKind::Error => Some((name, *guard)),
-        PairValue::Named { .. } | PairValue::Absent | PairValue::Discarded => None,
+        PairValue::Named { .. }
+        | PairValue::Flat { .. }
+        | PairValue::Absent
+        | PairValue::Discarded => None,
     }
 }
 
@@ -169,7 +210,10 @@ impl LoweredPair {
                 };
                 GoExpression::binary(status, operator, nil_condition)
             }
-            PairValue::Absent | PairValue::Discarded | PairValue::Named { .. } => status,
+            PairValue::Absent
+            | PairValue::Discarded
+            | PairValue::Named { .. }
+            | PairValue::Flat { .. } => status,
         }
     }
 
@@ -230,6 +274,7 @@ impl BoundPair {
     ) -> Self {
         let initializer_call = place_call(opens_if, call, |call| {
             statements.push(define_many(value.binding(&status), call));
+            statements.extend(value.alias_definition());
         });
         Self {
             statements,
@@ -277,6 +322,10 @@ impl BoundPair {
         self.pair.value.name()
     }
 
+    pub(in crate::lowering) fn payload(&self) -> Option<GoExpression> {
+        self.pair.value.payload()
+    }
+
     pub(in crate::lowering) fn error_body(
         &self,
         build: impl FnOnce(&GoIdentifier) -> LoweredBlock,
@@ -293,7 +342,7 @@ impl BoundPair {
     pub(in crate::lowering) fn propagate(
         self,
         mut exit: impl FnMut(GoExpression) -> (Vec<Statement>, Vec<GoExpression>),
-    ) -> (Vec<Statement>, Option<GoIdentifier>) {
+    ) -> (Vec<Statement>, Option<GoExpression>) {
         let Self {
             mut statements,
             pair:
@@ -320,7 +369,7 @@ impl BoundPair {
             let check = guard.nil_condition(GoExpression::identifier(name.clone()));
             statements.push(tag_check_with_initializer(None, check, setup, values).into());
         }
-        (statements, value.name().cloned())
+        (statements, value.payload())
     }
 }
 
@@ -374,7 +423,8 @@ impl BoundValue {
     pub(in crate::lowering) fn payload(&self) -> Option<GoExpression> {
         match &self.source {
             BoundSource::Index { index, .. } => Some(index.element()),
-            BoundSource::Pair(_) | BoundSource::Nullable { .. } | BoundSource::Found { .. } => self
+            BoundSource::Pair(pair) => pair.value.payload(),
+            BoundSource::Nullable { .. } | BoundSource::Found { .. } => self
                 .payload_identifier()
                 .cloned()
                 .map(GoExpression::identifier),
@@ -394,23 +444,32 @@ impl BoundValue {
         &mut self,
         planner: &mut Planner<'_>,
     ) -> GoIdentifier {
-        if let BoundSource::Pair(pair) = &mut self.source
-            && pair.borrowed
-            && let Some(shared) = pair.value.name()
-        {
-            let copy = planner.fresh_declared("ret");
-            let shared = GoExpression::identifier(shared.clone());
-            self.statements.push(define(copy.clone(), shared));
+        let borrowed = match &self.source {
+            BoundSource::Pair(pair) if pair.borrowed => pair.value.name().cloned(),
+            BoundSource::Pair(_)
+            | BoundSource::Nullable { .. }
+            | BoundSource::Index { .. }
+            | BoundSource::Found { .. } => None,
+        };
+        let (hint, value) = match borrowed {
+            Some(shared) => ("ret", GoExpression::identifier(shared)),
+            None => {
+                if let Some(name) = self.payload_identifier() {
+                    return name.clone();
+                }
+                ("tup", self.payload().expect("a payload slot was requested"))
+            }
+        };
+        let copy = planner.fresh_declared(hint);
+        self.statements.push(define(copy.clone(), value));
+        if let BoundSource::Pair(pair) = &mut self.source {
             pair.value = PairValue::Named {
                 name: copy.clone(),
                 nil_guard: None,
             };
             pair.borrowed = false;
-            return copy;
         }
-        self.payload_identifier()
-            .expect("a payload slot was requested")
-            .clone()
+        copy
     }
 
     pub(in crate::lowering) fn binds_value(&self) -> bool {

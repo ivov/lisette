@@ -1,5 +1,4 @@
 use crate::lookup::state::bindings::BindingValue;
-use crate::lowering::calls::go_interop::build_tuple_literal;
 use crate::lowering::definitions::interface_adapter::tagged_counterpart_body;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
@@ -145,7 +144,8 @@ impl PlannerQueries<'_, '_> {
                 return self.rebuild_from_components(&components);
             }
             Some(BindingValue::TupleComponents(tuple)) => {
-                return build_tuple_literal(
+                return GoExpression::tuple_literal(
+                    self.go_type(ty),
                     tuple
                         .names
                         .iter()

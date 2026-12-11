@@ -65,7 +65,7 @@ func filteredLet() int {
 }
 
 func parameter(getItems2 int) int {
-	tmp := lisette.MakeTuple2[int, int](getItems2, 2)
+	tmp := lisette.Tuple2[int, int]{First: getItems2, Second: 2}
 	first := tmp.First
 	rest := tmp.Second
 	return first + rest + len(getItems())

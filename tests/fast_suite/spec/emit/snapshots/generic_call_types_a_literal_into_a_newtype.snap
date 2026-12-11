@@ -42,6 +42,6 @@ func test() flag {
 	ticket2 := ident(ticket(1))
 	weight2 := ident(weight(1.5))
 	letter2 := ident(letter('a'))
-	_ = lisette.MakeTuple4[label, ticket, weight, letter](label2, ticket2, weight2, letter2)
+	_ = lisette.Tuple4[label, ticket, weight, letter]{First: label2, Second: ticket2, Third: weight2, Fourth: letter2}
 	return ident(flag(true))
 }

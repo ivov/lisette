@@ -80,6 +80,23 @@ impl ReturnLayout {
         CallableReturnAbi::Lowered(lowered)
     }
 
+    pub(crate) fn flattened_payload_slots(&self) -> Option<&[ValueLayout]> {
+        match self {
+            Self::Result(PayloadSlots::Flattened(slots))
+            | Self::Partial(PayloadSlots::Flattened(slots))
+            | Self::CommaOk(PayloadSlots::Flattened(slots)) => Some(slots),
+            Self::Result(PayloadSlots::Packed(_))
+            | Self::Partial(PayloadSlots::Packed(_))
+            | Self::CommaOk(PayloadSlots::Packed(_))
+            | Self::Void
+            | Self::Value(_)
+            | Self::BareError
+            | Self::Nullable(_)
+            | Self::Sentinel { .. }
+            | Self::Tuple { .. } => None,
+        }
+    }
+
     pub(crate) fn slots(&self) -> &[ValueLayout] {
         match self {
             Self::Void | Self::BareError => &[],

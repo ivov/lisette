@@ -17,6 +17,6 @@ func doNothing() {}
 
 func main() {
 	doNothing()
-	t := lisette.MakeTuple2[int, struct{}](42, struct{}{})
+	t := lisette.Tuple2[int, struct{}]{First: 42, Second: struct{}{}}
 	_ = t.First
 }

@@ -71,7 +71,7 @@ func main() {
 	if doubled(3) != 6 {
 		panic("failed: doubled(3) == 6")
 	}
-	if pairSum(lisette.MakeTuple2[int, int](1, 2)) != 3 {
+	if pairSum(lisette.Tuple2[int, int]{First: 1, Second: 2}) != 3 {
 		panic("failed: pair_sum((1, 2)) == 3")
 	}
 	if chained(3, true) != 6 {

@@ -17,5 +17,5 @@ func f() {
 	var a [3]int
 	var b [2]string
 	var s []int
-	_ = lisette.MakeTuple3[[3]int, [2]string, []int](a, b, s)
+	_ = lisette.Tuple3[[3]int, [2]string, []int]{First: a, Second: b, Third: s}
 }

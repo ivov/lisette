@@ -26,7 +26,7 @@ func right() int {
 }
 
 func test() string {
-	subject := lisette.MakeTuple2[int, int](left(), right())
+	subject := lisette.Tuple2[int, int]{First: left(), Second: right()}
 	if subject.Second == 1 || subject.First == 2 {
 		return "hit"
 	}

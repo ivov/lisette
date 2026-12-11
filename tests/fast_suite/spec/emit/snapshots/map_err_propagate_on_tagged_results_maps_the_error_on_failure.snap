@@ -99,7 +99,7 @@ func failed(message string) string {
 
 func load(ok bool) lisette.Result[lisette.Tuple2[int, string], string] {
 	if ok {
-		return lisette.MakeResultOk[lisette.Tuple2[int, string], string](lisette.MakeTuple2[int, string](1, "one"))
+		return lisette.MakeResultOk[lisette.Tuple2[int, string], string](lisette.Tuple2[int, string]{First: 1, Second: "one"})
 	}
 	return lisette.MakeResultErr[lisette.Tuple2[int, string], string]("boom")
 }

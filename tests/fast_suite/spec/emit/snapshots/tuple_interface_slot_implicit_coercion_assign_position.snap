@@ -40,7 +40,10 @@ func (m model) Init() tea.Cmd {
 
 func (m model) Update(_ tea.Msg) (tea.Model, tea.Cmd) {
 	var result lisette.Tuple2[model, lisette.Option[func() tea.Msg]]
-	result = lisette.MakeTuple2[model, lisette.Option[func() tea.Msg]](m, lisette.MakeOptionSome(tea.Quit))
+	result = lisette.Tuple2[model, lisette.Option[func() tea.Msg]]{
+		First:  m,
+		Second: lisette.MakeOptionSome(tea.Quit),
+	}
 	var adapted lisette.Tuple2[tea.Model, lisette.Option[tea.Cmd]]
 	adapted.First = result.First
 	src := result.Second

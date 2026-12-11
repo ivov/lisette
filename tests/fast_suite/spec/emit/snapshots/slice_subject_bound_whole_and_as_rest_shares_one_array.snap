@@ -1,0 +1,35 @@
+---
+source: tests/fast_suite/spec/emit/patterns.rs
+description: |
+  
+  fn test() {
+    let a = 1
+    let b = 2
+    match [a, b] {
+      [_, .. as rest] as whole => {
+        let tail = &rest[0]
+        let item = &whole[1]
+        if tail != item { panic("lost sharing") }
+      },
+      _ => panic("pattern"),
+    }
+  }
+---
+package main
+
+func test() {
+	a := 1
+	b := 2
+	subject := []int{a, b}
+	if len(subject) >= 1 {
+		rest := subject[1:]
+		whole := subject
+		tail := &rest[0]
+		item := &whole[1]
+		if tail != item {
+			panic("lost sharing")
+		}
+	} else {
+		panic("pattern")
+	}
+}

@@ -273,10 +273,6 @@ pub(crate) fn enum_make_function(enum_id: &str, variant_name: &str, export: GoEx
     }
 }
 
-pub(crate) fn make_tuple_constructor(arity: usize) -> String {
-    format!("MakeTuple{arity}")
-}
-
 const PRELUDE_BUILTIN_NAMES: &[&str] = &["complex", "max", "min", "panic", "real"];
 
 pub(crate) fn is_prelude_go_builtin(qualified_name: &str) -> bool {

@@ -48,24 +48,22 @@ package main
 import (
 	"errors"
 	"strconv"
-
-	lisette "github.com/ivov/lisette/prelude"
 )
 
-func pair(a string) (lisette.Tuple2[int, int], error) {
+func pair(a string) (int, int, error) {
 	if a == "" {
-		return lisette.Tuple2[int, int]{}, errors.New("empty")
+		return 0, 0, errors.New("empty")
 	}
 	x, err := strconv.Atoi(a)
 	if err != nil {
-		return lisette.Tuple2[int, int]{}, err
+		return 0, 0, err
 	}
-	return lisette.MakeTuple2[int, int](x, x), nil
+	return x, x, nil
 }
 
 func sum(a string) int {
-	if ret, err := pair(a); err == nil {
-		return ret.First + ret.Second
+	if ret, ret3, err := pair(a); err == nil {
+		return ret + ret3
 	}
 	return -1
 }
@@ -85,8 +83,8 @@ func describe(s string) string {
 }
 
 func firstOrZero(a string) int {
-	if ret, err := pair(a); err == nil {
-		return ret.First
+	if ret, _, err := pair(a); err == nil {
+		return ret
 	}
 	return 0
 }

@@ -17,7 +17,7 @@ import lisette "github.com/ivov/lisette/prelude"
 
 func pair(ch chan int) (struct{}, lisette.Tuple2[int, struct{}]) {
 	lisette.ChannelSend(ch, 7)
-	return struct{}{}, lisette.MakeTuple2[int, struct{}](2, struct{}{})
+	return struct{}{}, lisette.Tuple2[int, struct{}]{First: 2, Second: struct{}{}}
 }
 
 func main() {

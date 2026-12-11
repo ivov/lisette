@@ -51,12 +51,12 @@ func main() {
 	calls := 0
 	f := func() lisette.Partial[lisette.Tuple2[int, int], error] {
 		calls++
-		return choose(lisette.MakeTuple2[int, int](3, 4), 0)
+		return choose(lisette.Tuple2[int, int]{First: 3, Second: 4}, 0)
 	}
 	if tag(invoke(f)) != 0 || calls != 1 {
 		panic("generic callback Err")
 	}
-	if tag(choose(lisette.MakeTuple2[int, int](3, 4), 1)) != 1 || tag(choose(lisette.MakeTuple2[int, int](3, 4), 2)) != 2 {
+	if tag(choose(lisette.Tuple2[int, int]{First: 3, Second: 4}, 1)) != 1 || tag(choose(lisette.Tuple2[int, int]{First: 3, Second: 4}, 2)) != 2 {
 		panic("generic Partial state")
 	}
 }

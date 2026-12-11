@@ -12,6 +12,7 @@ use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget, Unresolv
 use crate::lowering::calls::call_plan::CallPlan;
 use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::comma_ok::StatementSlot;
+use crate::lowering::calls::go_interop::LoweredCall;
 use crate::lowering::patterns::binding_declarations::pattern_has_bindings;
 use crate::lowering::patterns::sites::PatternSubject;
 use crate::lowering::planner::queries::PlannerQueries;
@@ -626,16 +627,55 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
         if let Some(block) = self.try_lower_channel_split(elements) {
             return Some(block);
         }
-        if elements.iter().all(|element| {
+        let names_only = elements.iter().all(|element| {
             matches!(
                 element,
                 Pattern::Identifier { .. } | Pattern::WildCard { .. }
             )
-        }) && let Some(plan) = self.multi_value_call_plan()
-        {
-            return Some(self.lower_multi_value_call(elements, plan));
+        });
+        if !names_only || !self.reads_slots_in_place() {
+            return None;
         }
-        None
+        if let Some((inner, lowered)) = self.flattened_propagate_call() {
+            return Some(self.lower_flattened_propagate_binding(elements, inner, lowered));
+        }
+        let plan = self.multi_value_call_plan()?;
+        Some(self.lower_multi_value_call(elements, plan))
+    }
+
+    fn flattened_propagate_call(&self) -> Option<(&'a Expression, LoweredCall<'a>)> {
+        let Expression::Propagate {
+            expression: inner, ..
+        } = self.value
+        else {
+            return None;
+        };
+        let lowered = self.planner.queries().lowered_call(inner)?;
+        let plain = !lowered.wraps_error()
+            && !lowered.changes_layout()
+            && lowered.shape.has_flattened_payload();
+        if !plain || !self.planner.queries().returns_fallible() {
+            return None;
+        }
+        Some((self.unconverted_propagated_value()?, lowered))
+    }
+
+    fn lower_flattened_propagate_binding(
+        &mut self,
+        elements: &[Pattern],
+        inner: &Expression,
+        lowered: LoweredCall<'_>,
+    ) -> LoweredBlock {
+        let planned = self.plan_multi_value_names(elements);
+        let (setup, call) = self
+            .planner
+            .plan_call_expression(lowered.site, None, ExpressionContext::value())
+            .into_parts();
+        let names = self.bind_multi_value_names(&planned);
+        let statements = self
+            .planner
+            .lower_flattened_propagate(inner, setup, call, names);
+        LoweredBlock { statements }
     }
 
     fn unconverted_propagated_value(&self) -> Option<&'a Expression> {
@@ -751,7 +791,7 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
         .then_some(slot_types)
     }
 
-    fn multi_value_call_plan(&self) -> Option<CallPlan<'e, 'a>> {
+    fn reads_slots_in_place(&self) -> bool {
         let value_ty = self.value.get_type();
         if self
             .planner
@@ -760,10 +800,9 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
             .iter()
             .any(|binding| binding.coercion.changes_layout())
         {
-            return None;
+            return false;
         }
-        let slots_read_in_place = self
-            .planner
+        self.planner
             .facts
             .lowered_tuple_slot_layouts(&value_ty)
             .iter()
@@ -775,10 +814,10 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
                         ..
                     }
                 )
-            });
-        if !slots_read_in_place {
-            return None;
-        }
+            })
+    }
+
+    fn multi_value_call_plan(&self) -> Option<CallPlan<'e, 'a>> {
         self.planner
             .queries()
             .tuple_call_plan(self.value)
@@ -834,27 +873,12 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
         elements: &[Pattern],
         plan: CallPlan<'e, 'a>,
     ) -> LoweredBlock {
-        let planned: Vec<Option<(&str, Option<BindingId>, GoIdentifier)>> = elements
-            .iter()
-            .map(|pattern| self.plan_multi_value_name(pattern))
-            .collect();
-
+        let planned = self.plan_multi_value_names(elements);
         let (mut statements, call) = self
             .planner
             .plan_call_with_plan(plan, None, ExpressionContext::value())
             .into_parts();
-
-        let go_vars: Vec<GoIdentifier> = planned
-            .iter()
-            .map(|binding| match binding {
-                Some((identifier, id, go_name)) => {
-                    self.planner
-                        .scope
-                        .bind_new_local(*identifier, id.as_slice(), go_name)
-                }
-                None => GoIdentifier::blank(),
-            })
-            .collect();
+        let go_vars = self.bind_multi_value_names(&planned);
 
         statements.push(if planned.iter().any(Option::is_some) {
             define_many(go_vars, call)
@@ -866,6 +890,33 @@ impl<'a, 'e> LetPlanner<'a, 'e> {
             .into()
         });
         LoweredBlock { statements }
+    }
+
+    fn plan_multi_value_names<'p>(
+        &mut self,
+        elements: &'p [Pattern],
+    ) -> Vec<Option<(&'p str, Option<BindingId>, GoIdentifier)>> {
+        elements
+            .iter()
+            .map(|pattern| self.plan_multi_value_name(pattern))
+            .collect()
+    }
+
+    fn bind_multi_value_names(
+        &mut self,
+        planned: &[Option<(&str, Option<BindingId>, GoIdentifier)>],
+    ) -> Vec<GoIdentifier> {
+        planned
+            .iter()
+            .map(|binding| match binding {
+                Some((identifier, id, go_name)) => {
+                    self.planner
+                        .scope
+                        .bind_new_local(*identifier, id.as_slice(), go_name)
+                }
+                None => GoIdentifier::blank(),
+            })
+            .collect()
     }
 
     fn plan_multi_value_name<'p>(

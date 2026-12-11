@@ -1,0 +1,278 @@
+---
+source: tests/fast_suite/spec/emit/result_option_patterns.rs
+description: |
+  
+  struct Data { n: int }
+  
+  struct Box<T> { value: T }
+  
+  interface Source<T> {
+    fn take() -> Result<(Option<T>, int), error>
+  }
+  
+  impl<T> Box<T> {
+    fn pair(self) -> Result<(Option<T>, int), error> {
+      Ok((Some(self.value), 8))
+    }
+  
+    fn take(self) -> Result<(Option<T>, int), error> {
+      Ok((Some(self.value), 8))
+    }
+  
+    fn maybe(self) -> Option<(Option<T>, int)> {
+      Some((Some(self.value), 8))
+    }
+  }
+  
+  fn pair<T>(value: T) -> Result<(Option<T>, int), error> {
+    Ok((Some(value), 8))
+  }
+  
+  fn maybe<T>(value: T) -> Option<(Option<T>, int)> {
+    Some((Some(value), 8))
+  }
+  
+  fn check(result: Result<(Option<Ref<Data>>, int), error>, label: string) {
+    match result {
+      Ok((Some(value), n)) => if value.n + n != 15 { panic(label) },
+      _ => panic(label),
+    }
+  }
+  
+  fn through_source(source: Source<Ref<Data>>) -> Result<(Option<Ref<Data>>, int), error> {
+    source.take()
+  }
+  
+  fn propagate(data: Ref<Data>) -> Result<int, error> {
+    let (value, n) = pair(data)?
+    let Some(v) = value else { return Ok(-1) }
+    Ok(v.n + n)
+  }
+  
+  fn propagate_option(data: Ref<Data>) -> Option<int> {
+    let (value, n) = maybe(data)?
+    let Some(v) = value else { return Some(-1) }
+    Some(v.n + n)
+  }
+  
+  fn test() {
+    let data = Data { n: 7 }
+    let boxed = Box { value: &data }
+    check(pair(&data), "free")
+    check(boxed.pair(), "method")
+    let f = pair
+    check(f(&data), "function value")
+    let g = boxed.pair
+    check(g(), "method value")
+    check(through_source(boxed), "interface")
+    match maybe(&data) {
+      Some((Some(value), n)) => if value.n + n != 15 { panic("option free") },
+      _ => panic("option free"),
+    }
+    match boxed.maybe() {
+      Some((Some(value), n)) => if value.n + n != 15 { panic("option method") },
+      _ => panic("option method"),
+    }
+    match propagate(&data) {
+      Ok(15) => {},
+      _ => panic("propagate"),
+    }
+    if propagate_option(&data) != Some(15) { panic("propagate option") }
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+type data struct {
+	n int
+}
+
+type box[T any] struct {
+	value T
+}
+
+type source[T any] interface {
+	take_() lisette.Result[lisette.Tuple2[lisette.Option[T], int], error]
+}
+
+func (b box[T]) pair() (lisette.Option[T], int, error) {
+	return lisette.MakeOptionSome(b.value), 8, nil
+}
+
+func (b box[T]) take() (lisette.Option[T], int, error) {
+	return lisette.MakeOptionSome(b.value), 8, nil
+}
+
+func (b box[T]) take_() lisette.Result[lisette.Tuple2[lisette.Option[T], int], error] {
+	ret, ret2, ret3 := b.take()
+	tup := lisette.Tuple2[lisette.Option[T], int]{First: ret, Second: ret2}
+	if ret3 != nil {
+		return lisette.MakeResultErr[lisette.Tuple2[lisette.Option[T], int], error](ret3)
+	}
+	return lisette.MakeResultOk[lisette.Tuple2[lisette.Option[T], int], error](tup)
+}
+
+func (b box[T]) maybe() (lisette.Option[T], int, bool) {
+	return lisette.MakeOptionSome(b.value), 8, true
+}
+
+func pair[T any](value T) (lisette.Option[T], int, error) {
+	return lisette.MakeOptionSome(value), 8, nil
+}
+
+func maybe[T any](value T) (lisette.Option[T], int, bool) {
+	return lisette.MakeOptionSome(value), 8, true
+}
+
+func check(result lisette.Result[lisette.Tuple2[lisette.Option[*data], int], error], label string) {
+	if result.Tag != lisette.ResultOk {
+		panic(label)
+	}
+	if result.OkVal.First.Tag != lisette.OptionSome {
+		panic(label)
+	}
+	if result.OkVal.First.SomeVal.n+result.OkVal.Second != 15 {
+		panic(label)
+	}
+}
+
+func throughSource(source source[*data]) (*data, int, error) {
+	v := source.take_()
+	if v.Tag == lisette.ResultOk {
+		tup := v.OkVal
+		opt := tup.First
+		var unwrap *data
+		if opt.Tag == lisette.OptionSome {
+			unwrap = opt.SomeVal
+		}
+		return unwrap, tup.Second, nil
+	}
+	return nil, 0, v.ErrVal
+}
+
+func propagate(data *data) (int, error) {
+	ret, ret2, err := pair(data)
+	if err != nil {
+		return 0, err
+	}
+	value := ret
+	n := ret2
+	if value.Tag != lisette.OptionSome {
+		return -1, nil
+	}
+	v := value.SomeVal
+	return v.n + n, nil
+}
+
+func propagateOption(data *data) (int, bool) {
+	ret, ret2, ok := maybe(data)
+	if !ok {
+		return 0, false
+	}
+	value := ret
+	n := ret2
+	if value.Tag != lisette.OptionSome {
+		return -1, true
+	}
+	v := value.SomeVal
+	return v.n + n, true
+}
+
+func test() {
+	data2 := data{n: 7}
+	boxed := box[*data]{value: &data2}
+	ret, ret2, ret3 := pair(&data2)
+	tup := lisette.Tuple2[lisette.Option[*data], int]{First: ret, Second: ret2}
+	var result lisette.Result[lisette.Tuple2[lisette.Option[*data], int], error]
+	if ret3 != nil {
+		result = lisette.MakeResultErr[lisette.Tuple2[lisette.Option[*data], int], error](ret3)
+	} else {
+		result = lisette.MakeResultOk[lisette.Tuple2[lisette.Option[*data], int], error](tup)
+	}
+	check(result, "free")
+	ret4, ret5, ret6 := boxed.pair()
+	tup2 := lisette.Tuple2[lisette.Option[*data], int]{First: ret4, Second: ret5}
+	var result2 lisette.Result[lisette.Tuple2[lisette.Option[*data], int], error]
+	if ret6 != nil {
+		result2 = lisette.MakeResultErr[lisette.Tuple2[lisette.Option[*data], int], error](ret6)
+	} else {
+		result2 = lisette.MakeResultOk[lisette.Tuple2[lisette.Option[*data], int], error](tup2)
+	}
+	check(result2, "method")
+	f := pair[*data]
+	ret7, ret8, ret9 := f(&data2)
+	tup3 := lisette.Tuple2[lisette.Option[*data], int]{First: ret7, Second: ret8}
+	var result3 lisette.Result[lisette.Tuple2[lisette.Option[*data], int], error]
+	if ret9 != nil {
+		result3 = lisette.MakeResultErr[lisette.Tuple2[lisette.Option[*data], int], error](ret9)
+	} else {
+		result3 = lisette.MakeResultOk[lisette.Tuple2[lisette.Option[*data], int], error](tup3)
+	}
+	check(result3, "function value")
+	g := boxed.pair
+	ret10, ret11, ret12 := g()
+	tup4 := lisette.Tuple2[lisette.Option[*data], int]{First: ret10, Second: ret11}
+	var result4 lisette.Result[lisette.Tuple2[lisette.Option[*data], int], error]
+	if ret12 != nil {
+		result4 = lisette.MakeResultErr[lisette.Tuple2[lisette.Option[*data], int], error](ret12)
+	} else {
+		result4 = lisette.MakeResultOk[lisette.Tuple2[lisette.Option[*data], int], error](tup4)
+	}
+	check(result4, "method value")
+	ret13, ret14, ret15 := throughSource(boxed)
+	option := lisette.OptionFromNilable[*data](ret13, ret13 == nil)
+	tup5 := lisette.Tuple2[lisette.Option[*data], int]{First: option, Second: ret14}
+	var result5 lisette.Result[lisette.Tuple2[lisette.Option[*data], int], error]
+	if ret15 != nil {
+		result5 = lisette.MakeResultErr[lisette.Tuple2[lisette.Option[*data], int], error](ret15)
+	} else {
+		result5 = lisette.MakeResultOk[lisette.Tuple2[lisette.Option[*data], int], error](tup5)
+	}
+	check(result5, "interface")
+	ret16, ret17, ret18 := maybe(&data2)
+	tup6 := lisette.Tuple2[lisette.Option[*data], int]{First: ret16, Second: ret17}
+	var option2 lisette.Option[lisette.Tuple2[lisette.Option[*data], int]]
+	if ret18 {
+		option2 = lisette.MakeOptionSome[lisette.Tuple2[lisette.Option[*data], int]](tup6)
+	} else {
+		option2 = lisette.MakeOptionNone[lisette.Tuple2[lisette.Option[*data], int]]()
+	}
+	if option2.Tag != lisette.OptionSome {
+		panic("option free")
+	}
+	if option2.SomeVal.First.Tag != lisette.OptionSome {
+		panic("option free")
+	}
+	if option2.SomeVal.First.SomeVal.n+option2.SomeVal.Second != 15 {
+		panic("option free")
+	}
+	ret19, ret20, ret21 := boxed.maybe()
+	tup7 := lisette.Tuple2[lisette.Option[*data], int]{First: ret19, Second: ret20}
+	var option3 lisette.Option[lisette.Tuple2[lisette.Option[*data], int]]
+	if ret21 {
+		option3 = lisette.MakeOptionSome[lisette.Tuple2[lisette.Option[*data], int]](tup7)
+	} else {
+		option3 = lisette.MakeOptionNone[lisette.Tuple2[lisette.Option[*data], int]]()
+	}
+	if option3.Tag != lisette.OptionSome {
+		panic("option method")
+	}
+	if option3.SomeVal.First.Tag != lisette.OptionSome {
+		panic("option method")
+	}
+	if option3.SomeVal.First.SomeVal.n+option3.SomeVal.Second != 15 {
+		panic("option method")
+	}
+	subject := lisette.ResultFromPair[int](propagate(&data2))
+	if subject.Tag != lisette.ResultOk {
+		panic("propagate")
+	}
+	if subject.OkVal == 15 {
+	} else {
+		panic("propagate")
+	}
+	if lisette.OptionFromCommaOk[int](propagateOption(&data2)) != lisette.MakeOptionSome(15) {
+		panic("propagate option")
+	}
+}

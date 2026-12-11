@@ -1,0 +1,150 @@
+---
+source: tests/fast_suite/spec/emit/result_option_patterns.rs
+description: |
+  
+  struct Data { n: int }
+  
+  fn pair() -> Result<(Option<Ref<Data>>, int), error> {
+    let x = Data { n: 7 }
+    Ok((Some(&x), 8))
+  }
+  
+  fn absent() -> Result<(Option<Ref<Data>>, int), error> {
+    Ok((None, 2))
+  }
+  
+  fn maybe() -> Option<(Option<Ref<Data>>, int)> {
+    let x = Data { n: 7 }
+    Some((Some(&x), 8))
+  }
+  
+  fn sum() -> Result<int, error> {
+    let (a, b) = pair()?
+    let Some(x) = a else { return Ok(-1) }
+    Ok(x.n + b)
+  }
+  
+  fn sum_option() -> Option<int> {
+    let (a, b) = maybe()?
+    let Some(x) = a else { return Some(-1) }
+    Some(x.n + b)
+  }
+  
+  fn test() {
+    match sum() {
+      Ok(n) => if n != 15 { panic("a pair should add up") },
+      Err(_) => panic("a pair should succeed"),
+    }
+    match sum_option() {
+      Some(n) => if n != 15 { panic("an option pair should add up") },
+      None => panic("an option pair should be present"),
+    }
+    match absent() {
+      Ok((None, 2)) => {},
+      _ => panic("a nil slot should become None"),
+    }
+  }
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+type data struct {
+	n int
+}
+
+func pair() (*data, int, error) {
+	x := data{n: 7}
+	return &x, 8, nil
+}
+
+func absent() (*data, int, error) {
+	return nil, 2, nil
+}
+
+func maybe() (*data, int, bool) {
+	x := data{n: 7}
+	return &x, 8, true
+}
+
+func sum() (int, error) {
+	ret, ret2, ret3 := pair()
+	option := lisette.OptionFromNilable[*data](ret, ret == nil)
+	tup := lisette.Tuple2[lisette.Option[*data], int]{First: option, Second: ret2}
+	var result lisette.Result[lisette.Tuple2[lisette.Option[*data], int], error]
+	if ret3 != nil {
+		result = lisette.MakeResultErr[lisette.Tuple2[lisette.Option[*data], int], error](ret3)
+	} else {
+		result = lisette.MakeResultOk[lisette.Tuple2[lisette.Option[*data], int], error](tup)
+	}
+	check := result
+	if check.Tag != lisette.ResultOk {
+		return 0, check.ErrVal
+	}
+	a := check.OkVal.First
+	b := check.OkVal.Second
+	if a.Tag != lisette.OptionSome {
+		return -1, nil
+	}
+	x := a.SomeVal
+	return x.n + b, nil
+}
+
+func sumOption() (int, bool) {
+	ret, ret2, ret3 := maybe()
+	option := lisette.OptionFromNilable[*data](ret, ret == nil)
+	tup := lisette.Tuple2[lisette.Option[*data], int]{First: option, Second: ret2}
+	var option2 lisette.Option[lisette.Tuple2[lisette.Option[*data], int]]
+	if ret3 {
+		option2 = lisette.MakeOptionSome[lisette.Tuple2[lisette.Option[*data], int]](tup)
+	} else {
+		option2 = lisette.MakeOptionNone[lisette.Tuple2[lisette.Option[*data], int]]()
+	}
+	check := option2
+	if check.Tag != lisette.OptionSome {
+		return 0, false
+	}
+	a := check.SomeVal.First
+	b := check.SomeVal.Second
+	if a.Tag != lisette.OptionSome {
+		return -1, true
+	}
+	x := a.SomeVal
+	return x.n + b, true
+}
+
+func test() {
+	n, err := sum()
+	if err != nil {
+		panic("a pair should succeed")
+	}
+	if n != 15 {
+		panic("a pair should add up")
+	}
+	if n, ok := sumOption(); ok {
+		if n != 15 {
+			panic("an option pair should add up")
+		}
+	} else {
+		panic("an option pair should be present")
+	}
+	ret, ret2, ret3 := absent()
+	option := lisette.OptionFromNilable[*data](ret, ret == nil)
+	tup := lisette.Tuple2[lisette.Option[*data], int]{First: option, Second: ret2}
+	var result lisette.Result[lisette.Tuple2[lisette.Option[*data], int], error]
+	if ret3 != nil {
+		result = lisette.MakeResultErr[lisette.Tuple2[lisette.Option[*data], int], error](ret3)
+	} else {
+		result = lisette.MakeResultOk[lisette.Tuple2[lisette.Option[*data], int], error](tup)
+	}
+	if result.Tag != lisette.ResultOk {
+		panic("a nil slot should become None")
+	}
+	if result.OkVal.First.Tag != lisette.OptionNone {
+		panic("a nil slot should become None")
+	}
+	if result.OkVal.Second == 2 {
+	} else {
+		panic("a nil slot should become None")
+	}
+}

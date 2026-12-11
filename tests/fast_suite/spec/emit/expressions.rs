@@ -1442,6 +1442,21 @@ fn main() {
 }
 
 #[test]
+fn field_read_on_struct_literal_keeps_the_field_type() {
+    let input = r#"
+struct Box { value: Unknown }
+
+fn test() {
+  let x = 7
+  let value = Box { value: x }.value
+  let Some(n) = assert_type<int>(value) else { panic("type") }
+  if n != 7 { panic("value") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn struct_literal_field_eval_order_captured() {
     let input = r#"
 struct Pair { a: int, b: int }
@@ -4950,7 +4965,7 @@ fn test() {
   let t = ((), 1)
   let k = 2
   let got = f"{u}|x{n}y|{r}|{e}|{o}|{t}|{()} {k}"
-  if got != "()|x()y|Ok(())|Err(())|Some(Some(()))|((), 1)|() 2" {
+  if got != "()|x()y|Ok(())|Err(())|Some(Some(()))|{{} 1}|() 2" {
     panic(got)
   }
   let mut log: Slice<string> = []

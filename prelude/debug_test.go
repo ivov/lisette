@@ -23,7 +23,6 @@ func TestUnitDisplaysAsParens(t *testing.T) {
 		{MakeResultOk[struct{}, string](struct{}{}).String(), "Ok(())"},
 		{MakeResultErr[int](struct{}{}).String(), "Err(())"},
 		{Partial[struct{}, struct{}]{Tag: PartialBoth}.String(), "Both((), ())"},
-		{MakeTuple2(struct{}{}, 1).String(), "((), 1)"},
 		{MakeOptionSome(MakeOptionSome(struct{}{})).String(), "Some(Some(()))"},
 		{MakeOptionSome(struct{}{}).DebugString(), "Some(())"},
 		{Debug([]struct{}{{}, {}}), "[(), ()]"},

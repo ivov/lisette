@@ -94,7 +94,7 @@ func boxed(b box[lisette.Result[int, error]]) (f[lisette.Result[int, error]], li
 func main() {
 	ret, ret2 := make_(0)
 	option := lisette.OptionFromNilable[f[lisette.Result[int, error]]](ret, ret == nil)
-	empty := lisette.MakeTuple2(option, ret2)
+	empty := alias[lisette.Result[int, error]]{First: option, Second: ret2}
 	none := empty.First
 	err := empty.Second
 	if none.Tag != lisette.OptionNone {
@@ -107,14 +107,14 @@ func main() {
 	check(text == "none")
 	ret3, ret4 := make_(1)
 	option2 := lisette.OptionFromNilable[f[lisette.Result[int, error]]](ret3, ret3 == nil)
-	pair := lisette.MakeTuple2(option2, ret4)
+	pair := alias[lisette.Result[int, error]]{First: option2, Second: ret4}
 	stored := box[lisette.Result[int, error]]{value: pair}
 	ret5, ret6 := boxed(stored)
 	option3 := lisette.OptionFromNilable[f[lisette.Result[int, error]]](ret5, ret5 == nil)
-	tup := lisette.MakeTuple2(option3, ret6)
+	tup := alias[lisette.Result[int, error]]{First: option3, Second: ret6}
 	ret7, ret8 := forward(tup)
 	option4 := lisette.OptionFromNilable[f[lisette.Result[int, error]]](ret7, ret7 == nil)
-	tup4 := lisette.MakeTuple2(option4, ret8)
+	tup4 := nested[lisette.Result[int, error]]{First: option4, Second: ret8}
 	o := tup4.First
 	r := tup4.Second
 	if o.Tag != lisette.OptionSome {

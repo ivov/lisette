@@ -38,5 +38,5 @@ func test(x lisette.Tuple2[int, int]) {
 }
 
 func main() {
-	test(lisette.MakeTuple2[int, int](0, 1))
+	test(lisette.Tuple2[int, int]{First: 0, Second: 1})
 }

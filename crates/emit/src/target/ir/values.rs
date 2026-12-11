@@ -7,7 +7,7 @@ use crate::target::ir::go_expression::{
     SourcePosition,
 };
 use crate::target::ir::local::GoIdentifier;
-use crate::target::names::go_name::GeneratedPackage;
+use crate::target::names::go_name::{self, GeneratedPackage};
 use crate::target::names::packages::PackageUse;
 use crate::target::types::enum_layout::EnumForm;
 use crate::target::types::go_type::GoType;
@@ -109,6 +109,7 @@ pub(crate) struct GoExpression {
     node: GoExpressionNode,
     constant: Option<ConstantKind>,
     position: SourcePosition,
+    slot_tuple: bool,
 }
 
 impl GoExpression {
@@ -116,6 +117,7 @@ impl GoExpression {
         Self {
             node,
             constant: None,
+            slot_tuple: false,
             position: SourcePosition::default(),
         }
     }
@@ -271,6 +273,23 @@ impl GoExpression {
         Self::new(node)
     }
 
+    pub(crate) fn tuple_literal(go_type: GoType, elements: Vec<GoExpression>) -> Self {
+        let fields = elements
+            .into_iter()
+            .enumerate()
+            .map(|(index, element)| (go_name::tuple_field(index).to_string(), element))
+            .collect();
+        Self::struct_literal(go_type, fields, CompositeLayout::ByWidth)
+    }
+
+    pub(crate) fn slot_tuple(go_type: GoType, slots: &[GoIdentifier]) -> Self {
+        let elements = slots.iter().cloned().map(Self::identifier).collect();
+        Self {
+            slot_tuple: true,
+            ..Self::tuple_literal(go_type, elements)
+        }
+    }
+
     pub(crate) fn unit() -> Self {
         Self::empty_composite(GoType::structure(Vec::new()))
     }
@@ -406,6 +425,9 @@ impl GoExpression {
     }
 
     pub(crate) fn selector(base: GoExpression, field: String) -> Self {
+        if let Some(element) = base.named_element(&field) {
+            return element;
+        }
         let node = GoExpressionNode::Selector {
             base: base.into_operand(),
             field,
@@ -415,12 +437,38 @@ impl GoExpression {
     }
 
     pub(crate) fn value_field(base: GoExpression, field: String) -> Self {
+        if let Some(element) = base.named_element(&field) {
+            return element;
+        }
         let node = GoExpressionNode::Selector {
             base: base.into_operand(),
             field,
             may_panic: false,
         };
         Self::new(node)
+    }
+
+    pub(crate) fn slot_element(&self, index: usize) -> Option<GoExpression> {
+        self.named_element(go_name::tuple_field(index))
+    }
+
+    pub(crate) fn is_slot_tuple(&self) -> bool {
+        self.slot_tuple
+    }
+
+    fn named_element(&self, field: &str) -> Option<GoExpression> {
+        let GoExpressionNode::CompositeLiteral { elements, .. } = &self.node else {
+            return None;
+        };
+        if !self.slot_tuple {
+            return None;
+        }
+        elements
+            .iter()
+            .find(
+                |element| matches!(&element.key, Some(CompositeKey::Field(name)) if name == field),
+            )
+            .map(|element| GoExpression::from_operand(element.value.clone()))
     }
 
     pub(crate) fn index(base: GoExpression, index: GoExpression) -> Self {

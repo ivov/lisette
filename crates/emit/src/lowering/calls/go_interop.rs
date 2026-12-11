@@ -2,6 +2,7 @@ use crate::lowering::abi::go_result_wrapping::WrapperOutcome;
 use crate::lowering::abi::go_result_wrapping::{GoResultForm, NilGuard, WrapperTarget};
 use crate::lowering::abi::layout_change::GoResultLayoutChange;
 use crate::lowering::calls::call_site::CallSite;
+use crate::lowering::calls::comma_ok::PairPayload;
 use crate::lowering::calls::wrap_err::{FusedCall, WrapChain};
 use crate::lowering::planner::queries::PlannerQueries;
 use syntax::program::GoOptionRepresentation;
@@ -17,8 +18,7 @@ use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::target::ir::bodies::{Statement, assign, define_many};
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
-use crate::target::names::go_name;
-use crate::target::names::go_name::GeneratedPackage;
+use crate::target::types::go_type::GoType;
 use crate::target::types::return_abi::{CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi};
 use syntax::ast::Expression;
 use syntax::program::SlotOrigin;
@@ -154,42 +154,38 @@ impl Planner<'_> {
         let mut statements = Vec::new();
         let temps = self.create_temp_vars("ret", arity);
         statements.push(define_many(temps.clone(), call));
-        let slot_tys = result_ty.tuple_or_type_arguments();
-        let slot_layouts = self.facts.lowered_tuple_slot_layouts(result_ty);
+        let tuple = self.tuple_from_returns(&mut statements, temps, result_ty, slot_layout_changes);
+        (statements, tuple)
+    }
+
+    pub(in crate::lowering) fn tuple_from_returns(
+        &mut self,
+        statements: &mut Vec<Statement>,
+        temps: Vec<GoIdentifier>,
+        tuple_ty: &Type,
+        slot_layout_changes: Option<&[LayoutChange]>,
+    ) -> GoExpression {
+        let declared;
+        let changes = match slot_layout_changes {
+            Some(changes) => changes,
+            None => {
+                declared = self.queries().slot_layout_changes(
+                    &self.facts.lowered_tuple_slot_layouts(tuple_ty),
+                    &self.facts.value_layout(tuple_ty, SlotOrigin::Lisette),
+                );
+                &declared
+            }
+        };
         let values: Vec<GoExpression> = temps
             .into_iter()
-            .enumerate()
-            .map(|(index, value)| {
-                let value = GoExpression::identifier(value);
-                if let Some(changes) = slot_layout_changes {
-                    return self.plan_layout_change(&mut statements, value, &changes[index]);
-                }
-                match slot_tys.get(index).filter(|_| {
-                    matches!(
-                        slot_layouts.get(index),
-                        Some(ValueLayout::Option {
-                            representation: GoOptionRepresentation::Nullable,
-                            ..
-                        })
-                    )
-                }) {
-                    Some(slot_ty) => {
-                        let layout = self.facts.value_layout(slot_ty, SlotOrigin::Lisette);
-                        let (wrapping, outcome) = self.lower_nil_check_option_wrap(
-                            value,
-                            &layout,
-                            WrapperTarget::FreshSlot,
-                        );
-                        statements.extend(wrapping);
-                        GoExpression::identifier(outcome.expect("FreshSlot produces a slot"))
-                    }
-                    None => value,
-                }
+            .zip(changes)
+            .map(|(value, change)| {
+                self.plan_layout_change(statements, GoExpression::identifier(value), change)
             })
             .collect();
 
-        let tuple = self.plan_tuple_from_vars(&mut statements, values);
-        (statements, tuple)
+        let go_type = self.queries().go_type(tuple_ty);
+        self.plan_tuple_from_vars(statements, go_type, values)
     }
 
     pub(in crate::lowering) fn try_lower_abi_wrapped_call_to(
@@ -251,21 +247,12 @@ impl Planner<'_> {
     pub(in crate::lowering) fn plan_tuple_from_vars(
         &mut self,
         statements: &mut Vec<Statement>,
+        go_type: GoType,
         values: Vec<GoExpression>,
     ) -> GoExpression {
-        let constructor = build_tuple_literal(values);
+        let constructor = GoExpression::tuple_literal(go_type, values);
         GoExpression::identifier(self.hoist_temp(statements, "tup", constructor))
     }
-}
-
-pub(in crate::lowering) fn build_tuple_literal(values: Vec<GoExpression>) -> GoExpression {
-    GoExpression::pure_call(
-        GoExpression::generated(
-            GeneratedPackage::Prelude,
-            go_name::make_tuple_constructor(values.len()),
-        ),
-        values,
-    )
 }
 
 #[derive(Debug, Clone)]
@@ -273,7 +260,6 @@ pub(in crate::lowering) struct LoweredCall<'a> {
     pub(in crate::lowering) site: CallSite<'a>,
     pub(super) wraps: WrapChain<'a>,
     pub(in crate::lowering) shape: LoweredReturnAbi,
-    pub(in crate::lowering) from_go: bool,
     pub(in crate::lowering) ok_ty: Type,
     pub(in crate::lowering) nil_guard: Option<NilGuard>,
     pub(in crate::lowering) change: Option<GoResultLayoutChange>,
@@ -295,27 +281,37 @@ impl<'a> LoweredCall<'a> {
         !self.wraps.is_empty()
     }
 
+    pub(in crate::lowering) fn pair_payload(&self) -> PairPayload {
+        if self.shape.has_flattened_payload() {
+            PairPayload::Flat(self.ok_ty.clone())
+        } else {
+            PairPayload::from(self.nil_guard)
+        }
+    }
+
     pub(in crate::lowering) fn into_fused_call(self) -> FusedCall<'a> {
         FusedCall {
+            payload: self.pair_payload(),
             site: self.site,
-            nil_guard: self.nil_guard,
             wraps: self.wraps,
         }
     }
 
     pub(in crate::lowering) fn raw_pair(&self) -> Option<RawPair> {
-        if self.shape.has_flattened_payload() {
-            return None;
-        }
         let has_value_slot = !matches!(self.shape, LoweredReturnAbi::BareError);
         if has_value_slot && self.ok_ty.is_unit() {
             return None;
         }
         let payload_layout_change = match &self.change {
-            Some(GoResultLayoutChange::Payload(changes)) if changes.error.is_identity() => changes
-                .value
-                .changes_layout()
-                .then(|| changes.value.clone()),
+            Some(GoResultLayoutChange::Payload(changes))
+                if changes.error.is_identity()
+                    && (changes.flattened().is_none() || changes.payload.is_identity()) =>
+            {
+                changes
+                    .packed()
+                    .filter(|change| change.changes_layout())
+                    .cloned()
+            }
             Some(GoResultLayoutChange::Payload(_)) => return None,
             _ => None,
         };
@@ -339,10 +335,6 @@ impl<'a> LoweredCall<'a> {
         self.change
             .as_ref()
             .is_some_and(|change| change.changes_layout())
-    }
-
-    pub(in crate::lowering) fn has_tuple_payload(&self) -> bool {
-        self.site.expression.get_type().ok_type().is_tuple()
     }
 }
 
@@ -400,11 +392,18 @@ impl PlannerQueries<'_, '_> {
             LoweredReturnAbi::BareError
             | LoweredReturnAbi::Result { .. }
             | LoweredReturnAbi::Partial { .. }
-            | LoweredReturnAbi::Option(OptionReturnAbi::CommaOk { .. }) => self
-                .payload_result_layout_change(
+            | LoweredReturnAbi::Option(OptionReturnAbi::CommaOk { .. }) => {
+                let layout = lowered
+                    .has_flattened_payload()
+                    .then(|| abi.function_layout(self.facts));
+                self.payload_result_layout_change(
                     &abi.return_layout,
                     &self.facts.value_layout(result_ty, SlotOrigin::Lisette),
-                ),
+                    layout
+                        .as_ref()
+                        .and_then(|layout| layout.returns.flattened_payload_slots()),
+                )
+            }
         }
     }
 
@@ -451,21 +450,10 @@ impl PlannerQueries<'_, '_> {
         result_ty: &Type,
     ) -> Vec<LayoutChange> {
         let layout = abi.function_layout(self.facts);
-        let source = layout.returns.slots();
-        let target = self.facts.value_layout(result_ty, SlotOrigin::Lisette);
-        let target = target
-            .tuple_elements()
-            .expect("a tuple result ABI has a tuple value layout");
-        assert_eq!(
-            source.len(),
-            target.len(),
-            "tuple result slot arity differs"
-        );
-        source
-            .iter()
-            .zip(target)
-            .map(|(source, target)| self.resolve_layout_change(source, target))
-            .collect()
+        self.slot_layout_changes(
+            layout.returns.slots(),
+            &self.facts.value_layout(result_ty, SlotOrigin::Lisette),
+        )
     }
 
     pub(in crate::lowering) fn call_result_keeps_layout(
@@ -475,6 +463,23 @@ impl PlannerQueries<'_, '_> {
     ) -> bool {
         self.go_result_layout_change(&plan.resolved.abi, ty)
             .is_none_or(|change| change.is_identity())
+    }
+
+    pub(in crate::lowering) fn call_returns_declared_slots(
+        &self,
+        plan: &CallPlan<'_, '_>,
+        return_ty: &Type,
+        shape: &LoweredReturnAbi,
+    ) -> bool {
+        plan.resolved
+            .abi
+            .function_layout(self.facts)
+            .same_result_representation(&self.facts.function_layout(
+                Vec::new(),
+                &self.facts.value_layout(return_ty, SlotOrigin::Lisette),
+                CallableReturnAbi::Lowered(shape.clone()),
+                Some(return_ty),
+            ))
     }
 
     pub(in crate::lowering) fn kept_layout_tuple_arity(
@@ -523,7 +528,6 @@ impl PlannerQueries<'_, '_> {
             site: plan.site,
             wraps,
             shape,
-            from_go: matches!(plan.resolved.origin, CallableOrigin::GoInterop),
             ok_ty,
             nil_guard,
             change,

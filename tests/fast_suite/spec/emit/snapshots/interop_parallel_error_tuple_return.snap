@@ -30,7 +30,7 @@ func main() {
 	ret, ret2 := migrate.Close()
 	option := lisette.OptionFromNilable[error](ret, lisette.IsNilInterface(ret))
 	option2 := lisette.OptionFromNilable[error](ret2, lisette.IsNilInterface(ret2))
-	tup := lisette.MakeTuple2(option, option2)
+	tup := lisette.Tuple2[lisette.Option[error], lisette.Option[error]]{First: option, Second: option2}
 	src := tup.First
 	db := tup.Second
 	if src.Tag == lisette.OptionSome {
