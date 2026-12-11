@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797023099252,
+  "lastUpdate": 1797024248287,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -67496,6 +67496,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "prelude",
             "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f5edbc94d5c6bcba479f95c5a93861341bf209ef",
+          "message": "feat!: idiomatic Go for tuples (#1845)",
+          "timestamp": "2026-12-11T22:23:45+01:00",
+          "tree_id": "63475dfb7a8fe78719e80095351087b733eace25",
+          "url": "https://github.com/ivov/lisette/commit/f5edbc94d5c6bcba479f95c5a93861341bf209ef"
+        },
+        "date": 1797024246501,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 179427,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58170,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 50065,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20635,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15076,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10457,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7027,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3095,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2087,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11495,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1011,
             "unit": "lines"
           }
         ]
