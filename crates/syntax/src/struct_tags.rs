@@ -2,7 +2,7 @@ use std::str::Chars;
 
 use crate::ast::{Attribute, AttributeArg, StructFieldDefinition};
 use crate::attributes::{is_serialization_key, struct_attribute_forces_field_export};
-use crate::casing::to_snake_case;
+use crate::casing::{to_lower_camel_case, to_snake_case};
 use crate::lex::push_char;
 
 struct TagConfig {
@@ -93,27 +93,74 @@ impl TagConfig {
     }
 }
 
-impl StructuredTag {
-    fn apply_common_arg(&mut self, arg: &AttributeArg) -> bool {
-        match arg {
-            AttributeArg::Flag(flag) => match flag.as_str() {
-                "snake_case" => self.case_transform = Some(CaseTransform::SnakeCase),
-                "camel_case" => self.case_transform = Some(CaseTransform::CamelCase),
-                "omitempty" => self.omitempty = Some(true),
-                "omitzero" => self.omitzero = Some(true),
-                _ => return false,
-            },
-            AttributeArg::NegatedFlag(flag) if flag == "omitempty" => {
-                self.omitempty = Some(false);
-            }
-            AttributeArg::NegatedFlag(flag) if flag == "omitzero" => {
-                self.omitzero = Some(false);
-            }
-            AttributeArg::NegatedFlag(_) | AttributeArg::String(_) | AttributeArg::Raw(_) => {
-                return false;
-            }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TagOption {
+    SnakeCase,
+    CamelCase,
+    OmitEmpty,
+    OmitZero,
+    Skip,
+    String,
+}
+
+impl TagOption {
+    pub const ALL: [TagOption; 6] = [
+        TagOption::SnakeCase,
+        TagOption::CamelCase,
+        TagOption::OmitEmpty,
+        TagOption::OmitZero,
+        TagOption::Skip,
+        TagOption::String,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            TagOption::SnakeCase => "snake_case",
+            TagOption::CamelCase => "camel_case",
+            TagOption::OmitEmpty => "omitempty",
+            TagOption::OmitZero => "omitzero",
+            TagOption::Skip => "skip",
+            TagOption::String => "string",
         }
-        true
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|option| option.name() == name)
+    }
+
+    pub fn is_negatable(self) -> bool {
+        matches!(self, TagOption::OmitEmpty | TagOption::OmitZero)
+    }
+
+    pub fn applies_to_struct(self) -> bool {
+        !matches!(self, TagOption::Skip | TagOption::String)
+    }
+
+    fn of_arg(arg: &AttributeArg) -> Option<(Self, bool)> {
+        match arg {
+            AttributeArg::Flag(flag) => Self::from_name(flag).map(|option| (option, true)),
+            AttributeArg::NegatedFlag(flag) => Self::from_name(flag)
+                .filter(|option| option.is_negatable())
+                .map(|option| (option, false)),
+            AttributeArg::String(_) | AttributeArg::Raw(_) => None,
+        }
+    }
+}
+
+pub fn tag_key(raw: &str) -> Option<&str> {
+    raw.split(':').next().filter(|key| !key.is_empty())
+}
+
+impl StructuredTag {
+    fn apply_option(&mut self, option: TagOption, enabled: bool) {
+        match option {
+            TagOption::SnakeCase => self.case_transform = Some(CaseTransform::SnakeCase),
+            TagOption::CamelCase => self.case_transform = Some(CaseTransform::CamelCase),
+            TagOption::OmitEmpty => self.omitempty = Some(enabled),
+            TagOption::OmitZero => self.omitzero = Some(enabled),
+            TagOption::Skip => self.skip = true,
+            TagOption::String => self.string_encoding = true,
+        }
     }
 }
 
@@ -173,8 +220,10 @@ fn interpret_struct_attribute(attribute: &Attribute) -> Option<TagConfig> {
     };
 
     let mut settings = StructuredTag::default();
-    for arg in args {
-        settings.apply_common_arg(arg);
+    for (option, enabled) in args.iter().filter_map(TagOption::of_arg) {
+        if option.applies_to_struct() {
+            settings.apply_option(option, enabled);
+        }
     }
     Some(TagConfig::structured(key.clone(), settings))
 }
@@ -213,19 +262,10 @@ fn interpret_field_attribute(
         let Some(settings) = config.settings_mut() else {
             continue;
         };
-        if settings.apply_common_arg(arg) {
-            continue;
-        }
-        match arg {
-            AttributeArg::Flag(flag) => match flag.as_str() {
-                "skip" => settings.skip = true,
-                "string" => settings.string_encoding = true,
-                _ => {}
-            },
-            AttributeArg::String(name) => {
-                settings.name_override = Some(name.clone());
-            }
-            AttributeArg::NegatedFlag(_) | AttributeArg::Raw(_) => {}
+        if let Some((option, enabled)) = TagOption::of_arg(arg) {
+            settings.apply_option(option, enabled);
+        } else if let AttributeArg::String(name) = arg {
+            settings.name_override = Some(name.clone());
         }
     }
 
@@ -241,13 +281,7 @@ fn interpret_tag_attribute(attribute: &Attribute) -> Option<TagConfig> {
 
     match first_arg {
         AttributeArg::Raw(raw) => {
-            let key = raw
-                .split(':')
-                .next()
-                .filter(|k| !k.is_empty())
-                .unwrap_or("tag")
-                .to_string();
-
+            let key = tag_key(raw).unwrap_or("tag").to_string();
             Some(TagConfig::raw(key, raw.clone()))
         }
 
@@ -255,20 +289,12 @@ fn interpret_tag_attribute(attribute: &Attribute) -> Option<TagConfig> {
             let mut settings = StructuredTag::default();
 
             for (i, arg) in attribute.args.iter().enumerate().skip(1) {
-                if settings.apply_common_arg(arg) {
-                    continue;
-                }
-                match arg {
-                    AttributeArg::String(name) if i == 1 => {
-                        settings.name_override = Some(name.clone());
-                    }
-                    AttributeArg::Flag(flag) if flag == "skip" => {
-                        settings.skip = true;
-                    }
-                    AttributeArg::Flag(_)
-                    | AttributeArg::NegatedFlag(_)
-                    | AttributeArg::String(_)
-                    | AttributeArg::Raw(_) => {}
+                if let Some((option, enabled)) = TagOption::of_arg(arg) {
+                    settings.apply_option(option, enabled);
+                } else if let AttributeArg::String(name) = arg
+                    && i == 1
+                {
+                    settings.name_override = Some(name.clone());
                 }
             }
 
@@ -415,27 +441,7 @@ fn format_single_tag(field_name: &str, config: &TagConfig, is_option: bool) -> S
 fn apply_case_transform(name: &str, transform: Option<CaseTransform>) -> String {
     match transform {
         Some(CaseTransform::SnakeCase) => to_snake_case(name),
-        Some(CaseTransform::CamelCase) => to_camel_case(name),
+        Some(CaseTransform::CamelCase) => to_lower_camel_case(name),
         None => name.to_string(),
     }
-}
-
-fn to_camel_case(s: &str) -> String {
-    let mut result = String::new();
-    let mut capitalize_next = false;
-
-    for (i, c) in s.chars().enumerate() {
-        if c == '_' {
-            capitalize_next = true;
-        } else if capitalize_next {
-            result.push(c.to_ascii_uppercase());
-            capitalize_next = false;
-        } else if i == 0 {
-            result.push(c.to_ascii_lowercase());
-        } else {
-            result.push(c);
-        }
-    }
-
-    result
 }

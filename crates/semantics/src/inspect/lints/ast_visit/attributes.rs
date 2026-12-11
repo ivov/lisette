@@ -5,6 +5,7 @@ use rustc_hash::FxHashSet;
 use syntax::ast::{Attribute, AttributeArg, Expression, StructFieldDefinition};
 use syntax::attributes;
 use syntax::attributes::is_serialization_key;
+use syntax::struct_tags::{TagOption, tag_key};
 
 pub(super) fn check_function_and_type_alias(expression: &Expression, state: &FileVisitState) {
     let attributes = match expression {
@@ -75,7 +76,7 @@ pub(super) fn check_struct(expression: &Expression, state: &FileVisitState) {
 
     for attribute in struct_attributes {
         check_unknown_attribute(attribute, sink);
-        check_unknown_tag_options(attribute, sink);
+        check_unknown_tag_options(attribute, true, sink);
         check_conflicting_case_transforms(attribute, sink);
     }
     check_misplaced_default(struct_attributes, sink);
@@ -124,7 +125,7 @@ fn check_field_attributes(
         let attribute_key = struct_tag_key(attribute);
 
         check_unknown_attribute(attribute, sink);
-        check_unknown_tag_options(attribute, sink);
+        check_unknown_tag_options(attribute, false, sink);
 
         if let Some(key) = attribute_key
             && is_serialization_key(key)
@@ -159,7 +160,7 @@ fn struct_tag_key(attribute: &Attribute) -> Option<&str> {
     if attribute.name == "tag" {
         match attribute.args.first() {
             Some(AttributeArg::String(key)) => Some(key),
-            Some(AttributeArg::Raw(raw)) => key_from_raw_tag(raw),
+            Some(AttributeArg::Raw(raw)) => tag_key(raw),
             _ => None,
         }
     } else {
@@ -167,22 +168,7 @@ fn struct_tag_key(attribute: &Attribute) -> Option<&str> {
     }
 }
 
-fn key_from_raw_tag(raw: &str) -> Option<&str> {
-    raw.split(':').next().filter(|k| !k.is_empty())
-}
-
-const KNOWN_TAG_OPTIONS: &[&str] = &[
-    "snake_case",
-    "camel_case",
-    "omitempty",
-    "omitzero",
-    "skip",
-    "string",
-];
-
-const NEGATABLE_TAG_OPTIONS: &[&str] = &["omitempty", "omitzero"];
-
-fn check_unknown_tag_options(attribute: &Attribute, sink: &LocalSink) {
+fn check_unknown_tag_options(attribute: &Attribute, on_struct: bool, sink: &LocalSink) {
     let is_serialization = is_serialization_key(&attribute.name);
     let is_structured_tag = attribute.name == "tag"
         && attribute
@@ -203,12 +189,20 @@ fn check_unknown_tag_options(attribute: &Attribute, sink: &LocalSink) {
         }
 
         match arg {
-            AttributeArg::Flag(flag) => {
-                if !KNOWN_TAG_OPTIONS.contains(&flag.as_str()) {
-                    sink.push(lint::unknown_tag_option(&attribute.span, flag));
+            AttributeArg::Flag(flag) => match TagOption::from_name(flag) {
+                None => sink.push(lint::unknown_tag_option(&attribute.span, flag)),
+                Some(option) if on_struct && !option.applies_to_struct() => {
+                    sink.push(diagnostics::attribute::tag_option_on_struct(
+                        &attribute.span,
+                        option,
+                        &field_attribute(attribute, flag),
+                    ));
                 }
-            }
-            AttributeArg::NegatedFlag(flag) if !NEGATABLE_TAG_OPTIONS.contains(&flag.as_str()) => {
+                Some(_) => {}
+            },
+            AttributeArg::NegatedFlag(flag)
+                if !TagOption::from_name(flag).is_some_and(TagOption::is_negatable) =>
+            {
                 sink.push(lint::unknown_tag_option(
                     &attribute.span,
                     &format!("!{}", flag),
@@ -219,15 +213,24 @@ fn check_unknown_tag_options(attribute: &Attribute, sink: &LocalSink) {
     }
 }
 
+fn field_attribute(attribute: &Attribute, option: &str) -> String {
+    match attribute.args.first() {
+        Some(AttributeArg::String(key)) if attribute.name == "tag" => {
+            format!("#[tag(\"{key}\", {option})]")
+        }
+        _ => format!("#[{}({option})]", attribute.name),
+    }
+}
+
 fn check_conflicting_case_transforms(attribute: &Attribute, sink: &LocalSink) {
     let mut has_snake_case = false;
     let mut has_camel_case = false;
 
     for arg in &attribute.args {
         if let AttributeArg::Flag(flag) = arg {
-            match flag.as_str() {
-                "snake_case" => has_snake_case = true,
-                "camel_case" => has_camel_case = true,
+            match TagOption::from_name(flag) {
+                Some(TagOption::SnakeCase) => has_snake_case = true,
+                Some(TagOption::CamelCase) => has_camel_case = true,
                 _ => {}
             }
         }
@@ -246,7 +249,7 @@ fn check_tag_with_alias(attribute: &Attribute, sink: &LocalSink) {
     }
 
     let key = match attribute.args.first() {
-        Some(AttributeArg::Raw(raw)) => key_from_raw_tag(raw),
+        Some(AttributeArg::Raw(raw)) => tag_key(raw),
         Some(AttributeArg::String(s)) => Some(s.as_str()),
         _ => None,
     };

@@ -1,0 +1,15 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  #[tag("yaml")]
+  struct Config {
+    #[tag("yaml", "count", string)]
+    count: int,
+  }
+---
+package main
+
+type Config struct {
+	Count int `yaml:"count,string"`
+}

@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ✕ Tag option on struct
+   ╭─[test.lis:2:1]
+ 1 │ 
+ 2 │ #[tag("yaml", string)]
+   · ───────────┬──────────
+   ·            ╰── `string` applies to one field
+ 3 │ pub struct Counted {
+   ╰────
+  help: `string` works only on number, bool and string fields. Put `#[tag("yaml", string)]` on each field that needs it · code: [attribute.tag_option_on_struct]

@@ -31180,3 +31180,27 @@ fn main() {
         &[("go:example.com/dom", typedef)]
     );
 }
+
+#[test]
+fn skip_on_struct_is_rejected() {
+    assert_lint_snapshot!(
+        r#"
+#[json(skip)]
+pub struct Hidden {
+  name: string,
+}
+"#
+    );
+}
+
+#[test]
+fn string_on_struct_is_rejected() {
+    assert_lint_snapshot!(
+        r#"
+#[tag("yaml", string)]
+pub struct Counted {
+  count: int,
+}
+"#
+    );
+}

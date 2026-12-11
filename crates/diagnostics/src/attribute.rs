@@ -1,5 +1,6 @@
 use crate::LisetteDiagnostic;
 use syntax::ast::Span;
+use syntax::struct_tags::TagOption;
 
 pub fn unknown_go_hint(attribute_span: &Span, hint: &str) -> LisetteDiagnostic {
     LisetteDiagnostic::error(format!("Unknown go hint `{}`", hint))
@@ -55,6 +56,26 @@ pub fn omitempty_drops_variant(
     diagnostic.help(format!(
         "`{variant}` is the zero value, and Go omits a zero value with `omitempty`. Remove `omitempty` to keep the field, or write `omitzero` to omit `{variant}` on purpose"
     ))
+}
+
+pub fn tag_option_on_struct(
+    span: &Span,
+    option: TagOption,
+    field_attribute: &str,
+) -> LisetteDiagnostic {
+    let help = if option == TagOption::Skip {
+        format!(
+            "`skip` on a struct leaves out every field. Put `{field_attribute}` on each field to leave out"
+        )
+    } else {
+        format!(
+            "`string` works only on number, bool and string fields. Put `{field_attribute}` on each field that needs it"
+        )
+    };
+    LisetteDiagnostic::error("Tag option on struct")
+        .attribute_code("tag_option_on_struct")
+        .label(span, format!("`{}` applies to one field", option.name()))
+        .help(help)
 }
 
 pub fn conflicting_case_transforms(span: &Span) -> LisetteDiagnostic {

@@ -116,6 +116,16 @@ pub fn screaming_snake_to_camel(text: &str) -> String {
     format!("{}{}", prefix, converted)
 }
 
+pub fn to_lower_camel_case(text: &str) -> String {
+    let (prefix, rest) = split_underscore_prefix(text);
+    let camel = snake_to_lower_camel(rest);
+    let mut chars = camel.chars();
+    match chars.next() {
+        Some(first) => format!("{prefix}{}{}", first.to_lowercase(), chars.as_str()),
+        None => prefix.to_string(),
+    }
+}
+
 pub fn snake_to_lower_camel(text: &str) -> String {
     let (prefix, rest) = split_underscore_prefix(text);
     let mut segments = rest.split('_');
