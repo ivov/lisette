@@ -61,6 +61,7 @@ pub fn test(path: Option<String>, go_flags: Vec<String>, selection: TestSelectio
 
         let scopes = selected.as_ref().map(|set| {
             let mut by_package: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            #[expect(clippy::iter_over_hash_type)]
             for (package, go_name) in set {
                 by_package
                     .entry(package.clone())

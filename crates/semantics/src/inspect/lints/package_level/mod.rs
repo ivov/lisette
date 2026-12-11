@@ -73,6 +73,7 @@ fn check_package_lints(
     sink: &LocalSink,
 ) {
     let result = package_lint_result(package, facts, store);
+    #[expect(clippy::iter_over_hash_type)]
     for file in package.files.values() {
         for import in file.imports() {
             if result.unused_import_spans.contains(&import.name_span) {
@@ -118,6 +119,7 @@ fn package_lint_result(package: &Package, facts: &FrozenFacts, store: &Store) ->
     }
 
     if let Some(methods) = facts.interface_satisfied_methods().get(&package.id) {
+        #[expect(clippy::iter_over_hash_type)]
         for (method_name, satisfactions) in methods {
             for impl_type_name in satisfactions.impl_type_names() {
                 graph.mark_as_root(declaring_method_id(
@@ -133,6 +135,7 @@ fn package_lint_result(package: &Package, facts: &FrozenFacts, store: &Store) ->
     mark_rejected_qualifiers_used(package, facts.rejected_qualifiers(), &mut graph);
 
     if let Some(names) = facts.suggested_names().get(&package.id) {
+        #[expect(clippy::iter_over_hash_type)]
         for name in names {
             graph.mark_as_root(PackageItemId::definition(name));
         }

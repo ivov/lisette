@@ -24,7 +24,7 @@ impl Nesting {
 }
 
 impl InferCtx<'_> {
-    pub(crate) fn check_never_operand(&mut self, inferred: &Expression) {
+    pub(crate) fn check_never_operand(&self, inferred: &Expression) {
         if let Expression::Call { span, .. } = inferred.unwrap_parens()
             && inferred.get_type().resolve_in(&self.env).is_never()
         {
@@ -32,7 +32,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn check_deferred_never(&mut self, deferred: &Expression) {
+    pub(crate) fn check_deferred_never(&self, deferred: &Expression) {
         if matches!(deferred.unwrap_parens(), Expression::Call { .. })
             && deferred.get_type().resolve_in(&self.env).is_never()
         {
@@ -41,7 +41,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(crate) fn check_assert_type_has_values(&mut self, return_ty: &Type, span: Span) {
+    pub(crate) fn check_assert_type_has_values(&self, return_ty: &Type, span: Span) {
         let resolved_return = return_ty.resolve_in(&self.env);
         let Some(asserted_ty) = resolved_return.inner() else {
             return;

@@ -98,7 +98,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn check_autofill_fields<'a>(
-        &mut self,
+        &self,
         owner_name: &str,
         fields: impl Iterator<Item = (&'a EcoString, &'a Type)>,
         matched_fields: &FxHashSet<EcoString>,

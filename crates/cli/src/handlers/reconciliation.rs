@@ -131,6 +131,7 @@ impl GraphResult {
     /// Invert `edges` into a `module → parents` map, excluding the added root.
     fn transitive_map(&self, added_module: &str) -> HashMap<String, Vec<String>> {
         let mut transitives: HashMap<String, BTreeSet<String>> = HashMap::new();
+        #[expect(clippy::iter_over_hash_type)]
         for (parent, node) in &self.modules {
             for child in &node.dependencies.ordered {
                 if child != added_module {

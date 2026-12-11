@@ -1,7 +1,9 @@
 use crate::_harness::infer::checker_errors;
 use crate::_harness::infer::for_each_expression;
 use crate::_harness::infer::has_code;
+use crate::_harness::infer::infer;
 use crate::spec::infer::*;
+use syntax::ast::Expression;
 
 #[test]
 fn integer_literal() {
@@ -1738,8 +1740,6 @@ fn local_constants_reject_use_before_initialization() {
 
 #[test]
 fn local_constants_have_resolved_binding_identities() {
-    use crate::_harness::infer::infer;
-    use syntax::ast::Expression;
     let result =
         infer("fn test() -> int { const LIMIT = 3; let f = || LIMIT; f() }").assert_no_errors();
 

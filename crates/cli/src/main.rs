@@ -1,3 +1,5 @@
+#![expect(clippy::print_stdout, clippy::print_stderr)]
+
 mod agents_md;
 mod command;
 mod go_cli;

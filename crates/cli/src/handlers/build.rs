@@ -21,6 +21,7 @@ use lisette::pipeline::{
     CompileConfig, CompileEntry, CompileInput, CompileMode, CompileScope, ProjectKind, Sources,
     TestIndex, compile,
 };
+use owo_colors::OwoColorize;
 use semantics::{
     EXTERNAL_TESTS_DIR, ExternalTestFileRejection, external_test_file_rejection,
     is_production_package_file,
@@ -131,7 +132,6 @@ pub fn build(
             let shown =
                 relative_to_cwd(&output_path).unwrap_or_else(|| output_path.display().to_string());
             if use_color() {
-                use owo_colors::OwoColorize;
                 eprintln!("  ✓ Binary at {}", shown.bright_magenta());
             } else {
                 eprintln!("  ✓ Binary at `{}`", shown);
@@ -151,7 +151,6 @@ fn build_library(project: &LockedProject, go_flags: &[String], target: stdlib::T
 
     let name = &prep.manifest.project.name;
     if use_color() {
-        use owo_colors::OwoColorize;
         eprintln!(
             "  ✓ Library {} at {}",
             name.bright_magenta(),
@@ -756,7 +755,6 @@ fn print_completion(label: &str, prep: &BuildPrep, counts: &render::Counts, star
     let project_name = go_module_name.rsplit('/').next().unwrap_or(go_module_name);
     let version = &prep.manifest.project.version;
     if use_color() {
-        use owo_colors::OwoColorize;
         eprintln!(
             "  ✓ {} {} v{} {}",
             label,

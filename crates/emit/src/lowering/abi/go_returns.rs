@@ -511,7 +511,6 @@ impl Planner<'_> {
     }
 
     fn lower_partial_tail(&mut self, expression: &Expression) -> Vec<Statement> {
-        use Expression;
         let return_ty = self.scope.current_return_ctx().expect_ty();
 
         if let Expression::Call {
@@ -574,7 +573,6 @@ impl Planner<'_> {
         adaptation: &Adaptation,
         slot_ty: &Type,
     ) -> ValuePlan {
-        use Expression;
         if let Adaptation::ImplicitSome { payload } = adaptation {
             let payload_ty = slot_ty.ok_type();
             let target = SlotTarget::Element {

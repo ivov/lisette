@@ -18,7 +18,9 @@ pub use driver::package_graph::{DependencyGraph, PackageGraphOptions, Roots, bui
 pub use driver::path::{DisplayPathBase, relative_to_cwd};
 pub use driver::prelude::{parse_and_declare_prelude, parse_and_declare_test_prelude};
 pub use driver::run::infer_package;
-pub use driver::{Analysis, GoPackageSources, UnreachablePackage, analyze, run_inference};
+pub use driver::{
+    Analysis, CacheWriteFailure, GoPackageSources, UnreachablePackage, analyze, run_inference,
+};
 pub use input::loader::{
     DiscoveredPackages, EXTERNAL_TESTS_DIR, ExternalTestFileRejection, FileContent, Files, Loader,
     MemoryLoader, ParseMode, external_test_file_rejection, is_external_test_package,

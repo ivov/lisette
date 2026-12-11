@@ -168,8 +168,7 @@ fn single_field_binding_name(pattern: &Pattern) -> Option<&str> {
 
 fn fallbacks_equivalent(outer: Option<&Expression>, inner: Option<&Expression>) -> bool {
     match (outer, inner) {
-        (None, None) => true,
-        (Some(Expression::Unit { .. }), Some(Expression::Unit { .. })) => true,
+        (None, None) | (Some(Expression::Unit { .. }), Some(Expression::Unit { .. })) => true,
         (Some(outer), Some(inner)) => match (outer, inner) {
             (Expression::Continue { .. }, Expression::Continue { .. }) => true,
             (Expression::Break { value: outer, .. }, Expression::Break { value: inner, .. }) => {

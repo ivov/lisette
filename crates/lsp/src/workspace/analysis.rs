@@ -56,6 +56,16 @@ fn entry_parse_errors(analysis: &Analysis) -> Vec<Diagnostic> {
         .collect()
 }
 
+#[expect(clippy::print_stderr)]
+fn log_cache_write_failures(analysis: &Analysis) {
+    for failure in &analysis.cache_write_failures {
+        eprintln!(
+            "warning: failed to write cache for {}: {}",
+            failure.package_id, failure.error
+        );
+    }
+}
+
 fn push_setup_errors(
     analysis: &mut Analysis,
     manifest_error: Option<String>,
@@ -319,6 +329,7 @@ impl SharedState {
             disable_cache: external_test,
             recover_target: recover_target(key),
         });
+        log_cache_write_failures(&analysis);
         if cancellation.is_cancelled() {
             return Err(Vec::new());
         }

@@ -6,8 +6,8 @@ use std::path::{self, Path, PathBuf};
 use std::process::{self, Command, Stdio};
 
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
-use std::collections::HashMap;
 
 include!(concat!(env!("OUT_DIR"), "/go_versions.rs"));
 
@@ -474,7 +474,7 @@ fn hash_go_code(content: &str) -> u64 {
     h
 }
 
-fn read_emit_manifest(dir: &Path) -> HashMap<String, StoredManifestEntry> {
+fn read_emit_manifest(dir: &Path) -> BTreeMap<String, StoredManifestEntry> {
     let Ok(content) = fs::read_to_string(emit_manifest_path(dir)) else {
         return Default::default();
     };

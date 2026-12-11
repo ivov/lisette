@@ -185,7 +185,7 @@ impl<'a> FreezeFolder<'a> {
         }
     }
 
-    fn freeze_own_types(&mut self, expression: &mut Expression) {
+    fn freeze_own_types(&self, expression: &mut Expression) {
         match expression {
             Expression::Identifier { ty, resolution, .. } => {
                 self.freeze_and_normalize_ref_aliases(ty);

@@ -1,5 +1,6 @@
 use crate::_harness::infer::checker_errors;
 use crate::spec::infer::*;
+use std::time::{Duration, Instant};
 
 #[test]
 fn channel_new_without_type_arg_errors() {
@@ -1277,7 +1278,6 @@ impl<T: Display> Owner<T> {
 #[test]
 #[ignore = "scaling benchmark; run alone with --ignored --nocapture"]
 fn speculation_scales_with_function_count() {
-    use std::time::{Duration, Instant};
     fn measure(count: usize, shape: &str) -> Duration {
         let mut source = String::from(
             "struct Box<T> { value: T }; fn id<T>(x: T) -> T { x }; struct C { values: mut Slice<int> }; struct TC(mut Slice<int>); fn mk() -> mut Slice<int> { [1] }\n",

@@ -1,3 +1,5 @@
+use std::fs;
+use std::path::Path;
 use syntax::ast::{ImportAlias, Span};
 use syntax::imports::FileImport;
 use syntax::package_id::go_import_default_name;
@@ -104,9 +106,6 @@ fn only_production_files_emit_go() {
 
 #[test]
 fn source_file_suffixes_are_checked_only_by_source_file_kind() {
-    use std::fs;
-    use std::path::Path;
-
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates");
     let patterns = [
         "ends_with(\".lis\")",

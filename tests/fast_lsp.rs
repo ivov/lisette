@@ -1,3 +1,5 @@
+#![expect(clippy::print_stderr)]
+
 #[expect(clippy::allow_attributes)]
 #[allow(dead_code, unused_imports)]
 mod _harness;
@@ -27,10 +29,14 @@ use lsp_harness::{
     TestClient, completion_items, completion_labels, cursor, cursors, definition_location,
     definition_target_text, doc_end, hover_content, inlay_hint_triples, symbol_names,
 };
+use serde_json::json;
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 pub(crate) const TEST_URI: &str = "file:///test.lis";
 
@@ -15006,17 +15012,14 @@ fn symbol_boundaries_distinguish_receivers_members_and_unicode_names() {
 
 #[test]
 fn cancellation_accepts_number_and_string_ids_while_a_build_is_running() {
-    use serde_json::json;
-    use std::sync::atomic::Ordering;
-    use std::time::Duration;
-
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let (source, line, character) = cursor("fn main() { let value = 1; let _ = ~value }");
     project_with(root, &[("src/main.lis", &source)]);
     let uri = uri_of(root, "src/main.lis");
     let (gate, entered, release) = lsp_harness::BuildGate::new();
-    let mut client = TestClient::with_bindgen_setup(Some(gate.clone()));
+    let mut client =
+        TestClient::with_bindgen_setup(Some(Arc::<lsp_harness::BuildGate>::clone(&gate)));
     client.initialize_with_root(root);
     client.open(&uri, &source);
     let params =
@@ -15054,9 +15057,6 @@ fn cancellation_accepts_number_and_string_ids_while_a_build_is_running() {
 
 #[test]
 fn edits_during_a_build_reject_older_results_and_keep_the_latest_text() {
-    use serde_json::json;
-    use std::time::Duration;
-
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let (source, line, character) = cursor("fn main() { let value = 1; let _ = ~value }");
@@ -15096,9 +15096,6 @@ fn edits_during_a_build_reject_older_results_and_keep_the_latest_text() {
 
 #[test]
 fn an_edit_after_a_build_finishes_but_before_it_installs_discards_that_build() {
-    use serde_json::json;
-    use std::time::Duration;
-
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let stale = "fn main() { let value: int = \"text\"; let _ = value }";
@@ -15125,9 +15122,6 @@ fn an_edit_after_a_build_finishes_but_before_it_installs_discards_that_build() {
 
 #[test]
 fn a_file_change_on_disk_after_a_build_finishes_but_before_it_installs_discards_that_build() {
-    use serde_json::json;
-    use std::time::Duration;
-
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let (source, line, character) = cursor("fn main() { let _ = ~helper() }");
@@ -15163,10 +15157,6 @@ fn a_file_change_on_disk_after_a_build_finishes_but_before_it_installs_discards_
 
 #[test]
 fn concurrent_sibling_requests_share_one_package_build() {
-    use serde_json::json;
-    use std::sync::atomic::Ordering;
-    use std::time::Duration;
-
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let (source, line, character) = cursor("fn main() { let _ = ~helper() }");
@@ -15178,7 +15168,8 @@ fn concurrent_sibling_requests_share_one_package_build() {
     let uri = uri_of(root, "src/main.lis");
     let helper_uri = uri_of(root, "src/helper.lis");
     let (gate, entered, release) = lsp_harness::BuildGate::new();
-    let mut client = TestClient::with_bindgen_setup(Some(gate.clone()));
+    let mut client =
+        TestClient::with_bindgen_setup(Some(Arc::<lsp_harness::BuildGate>::clone(&gate)));
     client.initialize_with_root(root);
     client.open(&uri, &source);
     client.open(&helper_uri, helper);
@@ -15206,9 +15197,6 @@ fn concurrent_sibling_requests_share_one_package_build() {
 
 #[test]
 fn shutdown_cancels_requests_and_joins_running_workers() {
-    use serde_json::json;
-    use std::time::Duration;
-
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let source = "fn main() { let value = 1; let _ = value }";
@@ -15272,9 +15260,6 @@ fn references_inside_extracted_typedefs_cover_only_the_member_name() {
 
 #[test]
 fn editing_an_unrelated_package_keeps_other_packages_analyzed() {
-    use std::sync::Arc;
-    use std::sync::atomic::Ordering;
-
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let files = [
@@ -15291,7 +15276,8 @@ fn editing_an_unrelated_package_keeps_other_packages_analyzed() {
     ];
     project_with(root, &files);
     let counter = Arc::new(lsp_harness::BuildCounter::default());
-    let mut client = TestClient::with_bindgen_setup(Some(counter.clone()));
+    let mut client =
+        TestClient::with_bindgen_setup(Some(Arc::<lsp_harness::BuildCounter>::clone(&counter)));
     client.initialize_with_root(root);
     for (file, source) in files {
         client.open(&uri_of(root, file), source);
@@ -15328,9 +15314,6 @@ fn editing_an_unrelated_package_keeps_other_packages_analyzed() {
 
 #[test]
 fn package_edits_and_unsaved_closes_refresh_transitive_dependents() {
-    use std::sync::Arc;
-    use std::sync::atomic::Ordering;
-
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let files = [
@@ -15347,7 +15330,8 @@ fn package_edits_and_unsaved_closes_refresh_transitive_dependents() {
     ];
     project_with(root, &files);
     let counter = Arc::new(lsp_harness::BuildCounter::default());
-    let mut client = TestClient::with_bindgen_setup(Some(counter.clone()));
+    let mut client =
+        TestClient::with_bindgen_setup(Some(Arc::<lsp_harness::BuildCounter>::clone(&counter)));
     client.initialize_with_root(root);
     for (file, source) in files {
         client.open(&uri_of(root, file), source);
@@ -15429,7 +15413,6 @@ fn editing_a_library_root_refreshes_external_test_diagnostics() {
 
 #[test]
 fn references_and_rename_include_closed_dependent_packages() {
-    use std::time::Duration;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let helper = "pub fn helper() -> int { 42 }";
@@ -15485,9 +15468,6 @@ fn references_and_rename_include_closed_dependent_packages() {
 
 #[test]
 fn reference_search_follows_indirect_dependents_without_analyzing_unrelated_packages() {
-    use std::sync::Arc;
-    use std::sync::atomic::Ordering;
-
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let (model, line, character) = cursor("pub struct Task { pub ~id: int }");
@@ -15510,7 +15490,8 @@ fn reference_search_follows_indirect_dependents_without_analyzing_unrelated_pack
         ],
     );
     let counter = Arc::new(lsp_harness::BuildCounter::default());
-    let mut client = TestClient::with_bindgen_setup(Some(counter.clone()));
+    let mut client =
+        TestClient::with_bindgen_setup(Some(Arc::<lsp_harness::BuildCounter>::clone(&counter)));
     client.initialize_with_root(root);
     let uri = uri_of(root, "src/models/model.lis");
     client.open(&uri, &model);
@@ -15657,10 +15638,6 @@ fn rename_refuses_an_incomplete_closed_dependent_but_not_one_with_unrelated_erro
 
 #[test]
 fn rename_rejects_sources_changed_during_a_closed_package_search() {
-    use serde_json::json;
-    use std::sync::atomic::Ordering;
-    use std::time::Duration;
-
     for change in ["disk", "buffer", "manifest"] {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
@@ -15677,7 +15654,8 @@ fn rename_rejects_sources_changed_during_a_closed_package_search() {
         );
         let (gate, entered, release) = lsp_harness::BuildGate::new();
         release.send(()).unwrap();
-        let mut client = TestClient::with_bindgen_setup(Some(gate.clone()));
+        let mut client =
+            TestClient::with_bindgen_setup(Some(Arc::<lsp_harness::BuildGate>::clone(&gate)));
         client.initialize_with_root(root);
         let uri = uri_of(root, "src/utils/utils.lis");
         client.open(&uri, helper);
@@ -16073,9 +16051,6 @@ fn definitions_in_a_cached_dependency_keep_their_locations() {
 
 #[test]
 fn reference_search_skips_packages_that_only_share_a_dependency() {
-    use std::sync::Arc;
-    use std::sync::atomic::Ordering;
-
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let (model, line, character) = cursor(
@@ -16097,7 +16072,8 @@ fn reference_search_skips_packages_that_only_share_a_dependency() {
         ],
     );
     let counter = Arc::new(lsp_harness::BuildCounter::default());
-    let mut client = TestClient::with_bindgen_setup(Some(counter.clone()));
+    let mut client =
+        TestClient::with_bindgen_setup(Some(Arc::<lsp_harness::BuildCounter>::clone(&counter)));
     client.initialize_with_root(root);
     let uri = uri_of(root, "src/models/model.lis");
     client.open(&uri, &model);

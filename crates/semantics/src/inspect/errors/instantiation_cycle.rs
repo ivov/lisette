@@ -153,6 +153,7 @@ impl<'a> Graph<'a> {
     fn insert_functions(&mut self) -> Vec<(&'a Expression, ParameterVertices, Span)> {
         let store = self.store;
         let mut bodies = Vec::new();
+        #[expect(clippy::iter_over_hash_type)]
         for package in store.packages().values() {
             for item in package.source_files().flat_map(|file| &file.items) {
                 match item {

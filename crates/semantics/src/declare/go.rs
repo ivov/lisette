@@ -132,7 +132,7 @@ impl Declarer<'_> {
     }
 
     fn report_missing_go_dependency(
-        &mut self,
+        &self,
         result: &deps::TypedefLocatorResult,
         site: &GoImportSite<'_>,
         user_import: Option<Span>,

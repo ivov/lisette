@@ -1,3 +1,5 @@
+#![expect(clippy::print_stderr)]
+
 //! Compares `lis check` with Go's type checker, one family of Go rules per test.
 
 #[expect(clippy::allow_attributes)]

@@ -157,6 +157,7 @@ fn deps_types_have_one_inherent_impl_block_per_file_in_their_own_rank() {
             }
         }
     }
+    #[expect(clippy::iter_over_hash_type)]
     for ((path, header), count) in blocks {
         if count > 1 {
             failures.push(format!("{path}: {count} blocks open with `{header}`"));

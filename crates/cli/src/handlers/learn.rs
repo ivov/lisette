@@ -6,6 +6,7 @@ use crate::cli_error;
 use crate::go_cli;
 use crate::output;
 use crate::reference;
+use owo_colors::OwoColorize;
 use std::process::Command;
 
 const MAIN: &str = include_str!("learn/main.lis");
@@ -113,7 +114,6 @@ pub fn learn() -> i32 {
 
     eprintln!();
     if output::use_color() {
-        use owo_colors::OwoColorize;
         eprintln!("  ✓ Created {} project", "learn-lisette".bright_magenta());
         eprintln!(
             "    cd {} and open in your editor to get started",

@@ -7,6 +7,7 @@ use crate::infer::expressions::primitives::references::contains_stored_reference
 use crate::infer::rules::never::Nesting;
 use crate::task::EnvResolve;
 use diagnostics::infer;
+use diagnostics::infer::MutationHint;
 use diagnostics::resolve;
 use syntax::ast::{BinaryOperator, Expression, Span};
 use syntax::types::Type;
@@ -186,7 +187,6 @@ impl InferCtx<'_> {
         rhs_is_ref: bool,
         writing_callee: Option<&str>,
     ) {
-        use diagnostics::infer::MutationHint;
         let store = self.store;
         let binding_id = self.scopes.lookup_binding_id(var_name);
         if let Some(id) = binding_id

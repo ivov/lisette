@@ -66,9 +66,11 @@ impl ValueUseObligations {
         for obligation in other.uses {
             let _ = self.add_use(obligation);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (owner, values) in other.suppliers {
             self.suppliers.entry(owner).or_default().extend(values);
         }
+        #[expect(clippy::iter_over_hash_type)]
         for (key, callee) in other.callees {
             self.add_callee(key, callee);
         }
@@ -94,6 +96,7 @@ impl ValueUseObligations {
                 witness.visit_types_mut(&mut visitor);
             }
         }
+        #[expect(clippy::iter_over_hash_type)]
         for obligation in self.callees.values_mut() {
             let callee = &mut obligation.selected;
             callee.type_arguments.types_mut().for_each(&mut visitor);

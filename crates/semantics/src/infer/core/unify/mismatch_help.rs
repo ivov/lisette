@@ -321,7 +321,7 @@ fn arity_mismatch_diagnostic(expected: &Type, actual: &Type, span: &Span) -> Lis
 
 impl InferCtx<'_> {
     pub(super) fn unification_diagnostic(
-        &mut self,
+        &self,
         expected_ty: &Type,
         actual_ty: &Type,
         span: &Span,

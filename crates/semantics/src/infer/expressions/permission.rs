@@ -321,7 +321,7 @@ impl InferCtx<'_> {
         if let Some(element) = self.element_write_declaration(target) {
             return Some(WriteContext::Element(element));
         }
-        let hop = self.write_base(target)?;
+        let hop = Self::write_base(target)?;
         self.value_write_context(hop)
             .or_else(|| self.binding_write_context(target))
             .or_else(|| self.parameter_write_context(target))
@@ -374,7 +374,7 @@ impl InferCtx<'_> {
                 let (binding_id, _) = self.binding_for_place(expression)?;
                 let inference = self.binding_mut_facts.get(&binding_id)?.as_loop_element()?;
                 Some(WriteContext::LoopCopy {
-                    binding: name.to_string(),
+                    binding: name,
                     collection: inference.collection.clone(),
                 })
             }
@@ -391,29 +391,29 @@ impl InferCtx<'_> {
             .and_then(|binding| binding.as_loop_element())
         {
             return Some(WriteContext::LoopElement {
-                binding: name.to_string(),
+                binding: name.clone(),
                 collection: inference.collection.clone(),
             });
         }
         let kind = self.facts.binding(binding_id).map(|binding| binding.kind)?;
         let declared = self.scopes.binding_type(binding_id)?;
         if kind.is_param() && !declared.clone().is_writable() {
-            return Some(WriteContext::Parameter(name.to_string()));
+            return Some(WriteContext::Parameter(name.clone()));
         }
         let inference = self.binding_mut_facts.get(&binding_id)?.as_let()?;
         match inference.source.as_ref()? {
             ValueSource::Place { name: source, ty } => {
                 let source_writable = ty.resolve_in(&self.env).is_writable();
                 if inference.annotated && source_writable {
-                    return Some(WriteContext::ReadOnlyAnnotation(name.to_string()));
+                    return Some(WriteContext::ReadOnlyAnnotation(name.clone()));
                 }
                 Some(WriteContext::AliasOf {
-                    binding: name.to_string(),
+                    binding: name.clone(),
                     source: source.clone(),
                 })
             }
             ValueSource::Call { .. } if inference.annotated => {
-                Some(WriteContext::ReadOnlyAnnotation(name.to_string()))
+                Some(WriteContext::ReadOnlyAnnotation(name.clone()))
             }
             ValueSource::Call { callee, span } => Some(WriteContext::CallResult {
                 callee: callee.clone()?,
@@ -447,21 +447,21 @@ impl InferCtx<'_> {
         })
     }
 
-    fn write_base<'e>(&self, target: &'e Expression) -> Option<&'e Expression> {
+    fn write_base(target: &Expression) -> Option<&Expression> {
         match target.unwrap_parens() {
-            Expression::IndexedAccess { expression, .. } => Some(expression.unwrap_parens()),
-            Expression::Unary {
+            Expression::IndexedAccess { expression, .. }
+            | Expression::Unary {
                 operator: UnaryOperator::Deref,
                 expression,
                 ..
-            } => Some(expression.unwrap_parens()),
-            Expression::DotAccess { expression, .. } => Some(expression.unwrap_parens()),
+            }
+            | Expression::DotAccess { expression, .. } => Some(expression.unwrap_parens()),
             _ => None,
         }
     }
 
     fn read_only_write_key(&self, target: &Expression) -> Option<(BindingId, aliasing::PlaceKey)> {
-        let owner = self.write_base(target)?;
+        let owner = Self::write_base(target)?;
         let (binding_id, _) = self.binding_for_place(owner)?;
         Some((binding_id, self.place_key(owner)?))
     }
@@ -534,8 +534,8 @@ impl InferCtx<'_> {
         })
     }
 
-    fn write_base_place(&self, target: &Expression) -> String {
-        self.write_base(target)
+    fn write_base_place(target: &Expression) -> String {
+        Self::write_base(target)
             .map(aliasing::render_place)
             .unwrap_or_default()
     }
@@ -622,7 +622,7 @@ impl InferCtx<'_> {
             let (root_type, required_type) = self.root_write_types(target, governing);
             self.sink.push(infer::write_through_read_only(
                 &aliasing::render_place(target),
-                &self.write_base_place(target),
+                &Self::write_base_place(target),
                 infer::WriteTypes {
                     governing: &governing.to_string(),
                     root: &root_type,

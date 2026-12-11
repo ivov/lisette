@@ -1,6 +1,8 @@
+use crate::_harness::assert_completes_within;
 use crate::_harness::infer::checker_errors;
 use crate::_harness::infer::has_code;
 use crate::_harness::{infer, infer_with_go_typedefs};
+use std::time::Duration;
 
 #[test]
 fn direct_alias_write_refused() {
@@ -3042,8 +3044,6 @@ fn writable_arguments_inspect_nested_instances_of_the_same_generic() {
 
 #[test]
 fn writable_arguments_stop_growing_recursive_storage() {
-    use crate::_harness::assert_completes_within;
-    use std::time::Duration;
     assert_completes_within(Duration::from_secs(5), || {
         for payload in ["(T, T)", "W<T>"] {
             let source = format!(

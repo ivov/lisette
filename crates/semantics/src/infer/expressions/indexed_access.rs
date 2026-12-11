@@ -48,12 +48,7 @@ impl CollectionKind {
 }
 
 impl InferCtx<'_> {
-    fn check_slice_index_type(
-        &mut self,
-        kind: CollectionKind,
-        index_ty: &Type,
-        span: Span,
-    ) -> bool {
+    fn check_slice_index_type(&self, kind: CollectionKind, index_ty: &Type, span: Span) -> bool {
         if kind != CollectionKind::Slice || index_ty.is_variable() || index_ty.is_error() {
             return true;
         }
@@ -144,7 +139,7 @@ impl InferCtx<'_> {
         )
     }
 
-    fn build_indexed_access(&mut self, operands: IndexedOperands, ty: Type) -> Expression {
+    fn build_indexed_access(&self, operands: IndexedOperands, ty: Type) -> Expression {
         Expression::IndexedAccess {
             id: self.fresh_expression_id(),
             expression: operands.collection.into(),

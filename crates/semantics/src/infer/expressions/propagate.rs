@@ -436,7 +436,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn check_failure_propagation_in_subexpression(
-        &mut self,
+        &self,
         inner: &Expression,
         span: Span,
     ) {

@@ -187,7 +187,16 @@ impl InferCtx<'_> {
             _ if ty.is_unknown() => {
                 self.sink.push(infer::cannot_match_on_unknown(*span));
             }
-            TypeKind::Nominal { .. } => {}
+            TypeKind::Nominal { .. }
+            | TypeKind::Parameter(_)
+            | TypeKind::Tuple(_)
+            | TypeKind::Array { .. }
+            | TypeKind::Never
+            | TypeKind::Error(_)
+            | TypeKind::ImportNamespace(_)
+            | TypeKind::ReceiverPlaceholder
+            | TypeKind::Simple(_)
+            | TypeKind::Compound { .. } => {}
             TypeKind::Function(_) => {
                 self.sink.push(infer::cannot_match_on_functions(*span));
             }
@@ -197,13 +206,6 @@ impl InferCtx<'_> {
                     .report(infer::cannot_match_on_unconstrained_type(*span));
                 self.unify(ty, &Type::error(reported), span);
             }
-            TypeKind::Parameter(_) => {}
-            TypeKind::Tuple(_) => {}
-            TypeKind::Array { .. } => {}
-            TypeKind::Never | TypeKind::Error(_) => {}
-            TypeKind::ImportNamespace(_) => {}
-            TypeKind::ReceiverPlaceholder => {}
-            TypeKind::Simple(_) | TypeKind::Compound { .. } => {}
         }
     }
 

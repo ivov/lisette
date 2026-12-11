@@ -26,10 +26,9 @@ pub(super) fn check(expression: &Expression, state: &FileVisitState) {
             check_sub_expression(left, sink);
             check_sub_expression(right, sink);
         }
-        Expression::Unary { expression, .. } | Expression::Reference { expression, .. } => {
-            check_sub_expression(expression, sink);
-        }
-        Expression::Cast { expression, .. } => {
+        Expression::Unary { expression, .. }
+        | Expression::Reference { expression, .. }
+        | Expression::Cast { expression, .. } => {
             check_sub_expression(expression, sink);
         }
         Expression::If { condition, .. } | Expression::While { condition, .. } => {

@@ -9,10 +9,14 @@ use semantics::topological_sort;
 use semantics::{DependencyGraph, PackageGraphOptions, Roots, build_package_graph};
 
 use crate::_harness::filesystem::MockFileSystem;
+use semantics::MemoryLoader;
+use semantics::analyze;
+use semantics::{AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+use syntax::ENTRY_PACKAGE_ID;
 use syntax::ast::Span;
 use syntax::ast::StructFields;
 use syntax::package_id::strip_go_prefix;
@@ -52,7 +56,7 @@ fn graph_options<'a>(
         scope,
         locator,
         include_tests: true,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
     }
 }
 
@@ -303,10 +307,6 @@ fn graph_cycle_carries_the_span_of_every_hop() {
 
 /// Every way an importer can name something in a package the cycle dropped.
 fn analyze_importer_of_cycle(entry_source: &str) -> semantics::Analysis {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
-
     let tmp = tempfile::tempdir().unwrap();
 
     let mut fs = MemoryLoader::new();
@@ -338,11 +338,11 @@ fn analyze_importer_of_cycle(entry_source: &str) -> semantics::Analysis {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &deps::TypedefLocator::default(),
         go_module: "",
         disable_cache: true,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     })
 }
 
@@ -455,10 +455,6 @@ fn cycle_keeps_the_unrelated_errors_of_an_importer() {
 /// An unregistered `go:` package would reach the shared stdlib cache empty.
 #[test]
 fn cycle_keeps_unregistered_go_modules_out_of_the_store() {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
-
     let tmp = tempfile::tempdir().unwrap();
 
     let mut fs = MemoryLoader::new();
@@ -485,11 +481,11 @@ fn cycle_keeps_unregistered_go_modules_out_of_the_store() {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &deps::TypedefLocator::default(),
         go_module: "",
         disable_cache: true,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     assert!(
@@ -578,10 +574,6 @@ fn zero_primary_roots_begins_with_additional() {
 
 #[test]
 fn check_analyzes_orphan_and_surfaces_its_error() {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
-
     let tmp = tempfile::tempdir().unwrap();
 
     let mut fs = MemoryLoader::new();
@@ -604,11 +596,11 @@ fn check_analyzes_orphan_and_surfaces_its_error() {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &deps::TypedefLocator::default(),
         go_module: "",
         disable_cache: true,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     assert!(
@@ -628,10 +620,6 @@ fn check_analyzes_orphan_and_surfaces_its_error() {
 
 #[test]
 fn unreachable_package_lists_its_unreachable_importers() {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
-
     let tmp = tempfile::tempdir().unwrap();
 
     let mut fs = MemoryLoader::new();
@@ -653,11 +641,11 @@ fn unreachable_package_lists_its_unreachable_importers() {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &deps::TypedefLocator::default(),
         go_module: "",
         disable_cache: true,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     let importers: Vec<(&str, &[String])> = output
@@ -673,10 +661,6 @@ fn unreachable_package_lists_its_unreachable_importers() {
 
 #[test]
 fn typedef_file_in_project_package_is_rejected() {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
-
     let tmp = tempfile::tempdir().unwrap();
 
     let mut fs = MemoryLoader::new();
@@ -695,11 +679,11 @@ fn typedef_file_in_project_package_is_rejected() {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &deps::TypedefLocator::default(),
         go_module: "",
         disable_cache: true,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     assert_eq!(
@@ -710,11 +694,6 @@ fn typedef_file_in_project_package_is_rejected() {
 
 #[test]
 fn typedef_file_next_to_entry_file_is_rejected() {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
-    use syntax::ENTRY_PACKAGE_ID;
-
     let tmp = tempfile::tempdir().unwrap();
 
     let mut fs = MemoryLoader::new();
@@ -732,11 +711,11 @@ fn typedef_file_next_to_entry_file_is_rejected() {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &deps::TypedefLocator::default(),
         go_module: "",
         disable_cache: true,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     assert_eq!(
@@ -1013,22 +992,22 @@ fn script_go_dependency_of_declared_module_is_undeclared() {
     let fs = MockFileSystem::new();
     let source = "import \"go:example.com/lib\"\n\nfn main() {\n  let _ = lib.Make()\n}\n";
 
-    let output = semantics::analyze(semantics::AnalyzeInput {
+    let output = analyze(AnalyzeInput {
         cancellation: Default::default(),
         load_siblings: false,
         scope: SCRIPT_SCOPE,
         loader: &fs,
-        entry: Some(semantics::EntryFile::new(
+        entry: Some(EntryFile::new(
             source.to_string(),
             "main.lis".to_string(),
             "main.lis".to_string(),
         )),
-        compile_phase: semantics::CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        compile_phase: CompilePhase::Check,
+        project_kind: ProjectKind::Binary,
         locator: &remote_locator("example.com/lib", Some(tmp.path())),
         go_module: "",
         disable_cache: true,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     assert!(
@@ -1043,8 +1022,6 @@ fn script_go_dependency_of_declared_module_is_undeclared() {
 
 #[test]
 fn graph_declared_dep_missing_typedef() {
-    use BTreeMap;
-
     let mut fs = MockFileSystem::new();
     fs.add_file("main", "main.lis", r#"import "go:github.com/gorilla/mux""#);
 
@@ -1087,8 +1064,6 @@ fn graph_declared_dep_missing_typedef() {
 
 #[test]
 fn graph_subpackage_missing_typedef_points_at_add() {
-    use BTreeMap;
-
     let mut fs = MockFileSystem::new();
     fs.add_file("main", "main.lis", r#"import "go:k8s.io/api/core/v1""#);
 
@@ -1247,8 +1222,6 @@ fn store_package_for_qualified_name_nested_subpackage() {
 
 #[test]
 fn resolver_root_vs_subpackage_typedef_lookup() {
-    use BTreeMap;
-
     let tmp = tempfile::tempdir().unwrap();
     let project_root = tmp.path();
 
@@ -1293,10 +1266,6 @@ fn resolver_root_vs_subpackage_typedef_lookup() {
 
 #[test]
 fn typedef_import_error_leads_with_user_import() {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
-
     let tmp = tempfile::tempdir().unwrap();
     let project_root = tmp.path();
     let cache_dir = host_module_cache_dir(project_root, "github.com/gorilla/mux@v1.8.0");
@@ -1335,11 +1304,11 @@ fn typedef_import_error_leads_with_user_import() {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &resolver,
         go_module: "",
         disable_cache: false,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     let errors = result.errors();
@@ -1363,10 +1332,6 @@ fn typedef_import_error_leads_with_user_import() {
 
 #[test]
 fn failed_import_with_unknown_package_name_reports_only_the_import() {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
-
     let resolver = deps::TypedefLocator::new(BTreeMap::new(), None, stdlib::Target::host());
     let source = "import \"go:gopkg.in/yaml.v3\"\n\nfn main() {\n    let _ = yaml.Marshal(1)\n}\n\nfn take(node: yaml.Node) {}\n";
     let no_loader = MemoryLoader::new();
@@ -1381,11 +1346,11 @@ fn failed_import_with_unknown_package_name_reports_only_the_import() {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &resolver,
         go_module: "",
         disable_cache: false,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     let codes: Vec<_> = result
@@ -1401,10 +1366,6 @@ fn failed_import_with_unknown_package_name_reports_only_the_import() {
 /// qualified name, which broke on `go:github.com/gorilla/mux.Router`.
 #[test]
 fn third_party_go_struct_impl_methods_registered() {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
-
     let tmp = tempfile::tempdir().unwrap();
     let project_root = tmp.path();
     let cache_dir = host_module_cache_dir(project_root, "github.com/gorilla/mux@v1.8.0");
@@ -1451,11 +1412,11 @@ fn main() {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &resolver,
         go_module: "",
         disable_cache: false,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     let impl_errors: Vec<_> = result
@@ -1492,10 +1453,6 @@ fn main() {
 /// the resolver on subsequent runs.
 #[test]
 fn stdlib_cache_save_load_excludes_third_party() {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalysisScope, AnalyzeInput, CompilePhase, EntryFile};
-
     let tmp = tempfile::tempdir().unwrap();
     let project_root = tmp.path();
     let cache_dir = host_module_cache_dir(project_root, "github.com/gorilla/mux@v1.8.0");
@@ -1538,11 +1495,11 @@ fn main() {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &resolver,
         go_module: "",
         disable_cache: false,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     assert!(
@@ -1562,11 +1519,11 @@ fn main() {
             "main.lis".to_string(),
         )),
         compile_phase: CompilePhase::Check,
-        project_kind: semantics::ProjectKind::Binary,
+        project_kind: ProjectKind::Binary,
         locator: &resolver,
         go_module: "",
         disable_cache: false,
-        recover_target: semantics::RecoverTarget::None,
+        recover_target: RecoverTarget::None,
     });
 
     assert!(
@@ -1578,10 +1535,6 @@ fn main() {
 
 #[test]
 fn analysis_retains_transitive_dependencies_on_package_cache_hits() {
-    use semantics::MemoryLoader;
-    use semantics::analyze;
-    use semantics::{AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
-
     let root = tempfile::tempdir().unwrap();
     let locator = deps::TypedefLocator::default();
     let mut loader = MemoryLoader::new();
@@ -1696,9 +1649,6 @@ fn referenced_go_import_needs_its_typedef_whatever_the_file_order() {
 
 #[test]
 fn go_package_referenced_by_any_importer_is_declared() {
-    use semantics::analyze;
-    use semantics::{AnalyzeInput, CompilePhase, EntryFile, ProjectKind, RecoverTarget};
-
     for (entry, helper) in [
         (
             "import _ \"go:strings\"\nimport \"helper\"\n\nfn main() {\n  let _ = helper.shout(\"a\")\n}\n",

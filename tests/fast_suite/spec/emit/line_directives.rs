@@ -1,6 +1,9 @@
+use crate::_harness::MockFileSystem;
+use crate::_harness::build::compile_project_files;
 use crate::_harness::emit;
 use crate::_harness::emit_with_sourcemap;
 use crate::_harness::go::formatted_go;
+use syntax::ENTRY_PACKAGE_ID;
 
 #[test]
 fn emits_line_directive_for_function_definition() {
@@ -68,10 +71,6 @@ fn line_directive_includes_column() {
 
 #[test]
 fn package_file_line_directive_uses_relative_path_not_doubled() {
-    use crate::_harness::MockFileSystem;
-    use crate::_harness::build::compile_project_files;
-    use syntax::ENTRY_PACKAGE_ID;
-
     let mut fs = MockFileSystem::new();
     fs.add_file(
         ENTRY_PACKAGE_ID,

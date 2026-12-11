@@ -31,7 +31,6 @@ impl Declarer<'_> {
     }
 
     pub(super) fn classify_non_type_name(
-        &self,
         store: &Store,
         qualified_name: &str,
         type_name: &str,

@@ -161,7 +161,6 @@ impl TaskState {
     }
 
     pub(crate) fn resolve_in_imported_package<'m>(
-        &self,
         store: &Store,
         package: &'m Package,
         simple_name: &str,
@@ -277,7 +276,7 @@ impl TaskState {
             && let Some(package_id) = self.imports.package_id(prefix)
             && let Some(imported_package) = store.get_package(package_id)
             && let Some((qualified_name, _)) =
-                self.resolve_in_imported_package(store, imported_package, simple_name)
+                TaskState::resolve_in_imported_package(store, imported_package, simple_name)
         {
             return Some(qualified_name.into());
         }
@@ -326,15 +325,11 @@ impl TaskState {
         })
     }
 
-    pub(crate) fn get_definition_name_span(
-        &self,
-        store: &Store,
-        qualified_name: &str,
-    ) -> Option<Span> {
+    pub(crate) fn get_definition_name_span(store: &Store, qualified_name: &str) -> Option<Span> {
         store.get_definition(qualified_name)?.name_span
     }
 
-    pub(crate) fn is_const_name(&self, store: &Store, qualified_name: &str) -> bool {
+    pub(crate) fn is_const_name(store: &Store, qualified_name: &str) -> bool {
         if is_go_import(qualified_name) {
             return false;
         }
@@ -346,7 +341,7 @@ impl TaskState {
             return self.scopes.is_local_const(var_name);
         }
         self.lookup_qualified_name(store, var_name)
-            .is_some_and(|qname| self.is_const_name(store, &qname))
+            .is_some_and(|qname| TaskState::is_const_name(store, &qname))
     }
 
     pub(crate) fn track_name_usage(
@@ -356,7 +351,7 @@ impl TaskState {
         written: &str,
         span: Span,
     ) {
-        if let Some(definition_span) = self.get_definition_name_span(store, qualified_name) {
+        if let Some(definition_span) = TaskState::get_definition_name_span(store, qualified_name) {
             self.record_name_use(store, written, span, definition_span);
         }
     }
@@ -385,7 +380,7 @@ impl TaskState {
             let prefix = &written[..prefix_end];
             let target = self.imports.statement_span(prefix).or_else(|| {
                 let qualified = self.lookup_qualified_name(store, prefix)?;
-                self.get_definition_name_span(store, &qualified)
+                TaskState::get_definition_name_span(store, &qualified)
             });
             if let Some(target) = target {
                 self.facts.add_usage(*qualifier, target);
@@ -393,11 +388,7 @@ impl TaskState {
         }
     }
 
-    pub(crate) fn definition_value_type(
-        &self,
-        store: &Store,
-        definition: &Definition,
-    ) -> TypeScheme {
+    pub(crate) fn definition_value_type(store: &Store, definition: &Definition) -> TypeScheme {
         if let Some(constructor_ty) = definition.constructor_type() {
             return constructor_ty;
         }
@@ -420,7 +411,7 @@ impl TaskState {
 
         if let Some(qualified_name) = self.self_qualified_name(value_name) {
             let definition = store.get_definition(&qualified_name)?;
-            return Some(self.definition_value_type(store, definition));
+            return Some(TaskState::definition_value_type(store, definition));
         }
 
         if let Some(package_id) = self.imports.namespace(value_name) {
@@ -433,9 +424,9 @@ impl TaskState {
             && let Some(package_id) = self.imports.package_id(prefix)
             && let Some(imported_package) = store.get_package(package_id)
             && let Some((_, definition)) =
-                self.resolve_in_imported_package(store, imported_package, rest)
+                TaskState::resolve_in_imported_package(store, imported_package, rest)
         {
-            return Some(self.definition_value_type(store, definition));
+            return Some(TaskState::definition_value_type(store, definition));
         }
 
         let in_test_file = self.current_file_is_test(store);
@@ -445,9 +436,10 @@ impl TaskState {
         if let Some(definition) = package.definitions.get(qualified_name.as_str())
             && self.is_definition_visible_here(store, definition, &package.id, in_test_file)
         {
-            return Some(self.definition_value_type(store, definition));
+            return Some(TaskState::definition_value_type(store, definition));
         }
 
+        #[expect(clippy::iter_over_hash_type)]
         for imported_package_id in &self.imports.unprefixed_imports {
             let Some(imported_package) = store.get_package(imported_package_id) else {
                 continue;
@@ -456,7 +448,7 @@ impl TaskState {
             if let Some(definition) = imported_package.definitions.get(qualified_name.as_str())
                 && !store.is_test_definition(definition)
             {
-                return Some(self.definition_value_type(store, definition));
+                return Some(TaskState::definition_value_type(store, definition));
             }
             if let Some((owner, method)) = value_name.rsplit_once('.')
                 && let Some(method) =
@@ -469,7 +461,7 @@ impl TaskState {
         None
     }
 
-    pub(crate) fn is_enum_type(&self, store: &Store, ty: &Type) -> bool {
+    pub(crate) fn is_enum_type(store: &Store, ty: &Type) -> bool {
         let TypeKind::Nominal { id, .. } = ty.kind() else {
             return false;
         };
@@ -495,7 +487,6 @@ impl TaskState {
     }
 
     pub(crate) fn resolve_type_from_prelude(
-        &self,
         store: &Store,
         type_name: &str,
     ) -> Option<(String, TypeScheme)> {

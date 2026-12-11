@@ -1,4 +1,7 @@
+use crate::_harness::build::compile_check;
+use crate::_harness::filesystem::MockFileSystem;
 use crate::spec::infer::*;
+use syntax::ENTRY_PACKAGE_ID;
 use syntax::ast::{Expression, IdentifierResolution};
 use syntax::types::SubstitutionMap;
 
@@ -1744,9 +1747,6 @@ fn private_function_not_accessible_via_bare_name() {
 
 #[test]
 fn compile_private_function_not_accessible_via_bare_name() {
-    use crate::_harness::build::compile_check;
-    use syntax::ENTRY_PACKAGE_ID;
-
     let mut fs = MockFileSystem::new();
 
     fs.add_file(
@@ -2132,7 +2132,6 @@ fn cross_package_turbofish_on_static_method() {
 
 #[test]
 fn private_static_method_not_accessible_cross_package() {
-    use crate::_harness::filesystem::MockFileSystem;
     let mut fs = MockFileSystem::new();
 
     fs.add_file(

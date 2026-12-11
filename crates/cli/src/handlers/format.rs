@@ -9,6 +9,7 @@ use rayon::prelude::*;
 
 use crate::cli_error;
 use crate::output;
+use owo_colors::OwoColorize;
 use std::path::PathBuf;
 
 enum Outcome {
@@ -122,7 +123,6 @@ pub fn format(path: Option<String>, check: bool) -> i32 {
         let render_path = |file: &Path| -> String {
             let s = file.display().to_string();
             if colored {
-                use owo_colors::OwoColorize;
                 format!("{}", s.bright_magenta())
             } else {
                 format!("`{}`", s)

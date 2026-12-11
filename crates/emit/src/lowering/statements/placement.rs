@@ -30,6 +30,7 @@ use crate::target::ir::prelude::{ConstructorCall, ConstructorKind, Fallible};
 use crate::target::ir::values::Stability;
 use crate::target::ir::values::{CaptureBoundary, GoExpression};
 use crate::target::types::go_type::GoType;
+use syntax::ast::SelectArm;
 use syntax::ast::{Expression, IfLetAlternative};
 use syntax::program::CallOperation;
 use syntax::program::SlotOrigin;
@@ -384,7 +385,6 @@ pub(in crate::lowering) fn expression_contains_binding(
     expression: &Expression,
     name: &str,
 ) -> bool {
-    use syntax::ast::SelectArm;
     match expression {
         Expression::IfLet {
             pattern,

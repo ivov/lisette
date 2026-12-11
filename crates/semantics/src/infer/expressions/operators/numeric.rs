@@ -40,7 +40,7 @@ fn is_plain_primitive_of_backing(defined_ty: &Type, other: &Type, store: &Store)
 
 impl InferCtx<'_> {
     pub(super) fn check_numeric_operand(
-        &mut self,
+        &self,
         operator: &BinaryOperator,
         ty: &Type,
         span: &Span,
@@ -65,7 +65,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn check_integer_operand(
-        &mut self,
+        &self,
         operator: &BinaryOperator,
         ty: &Type,
         span: &Span,
@@ -85,7 +85,7 @@ impl InferCtx<'_> {
         true
     }
 
-    pub(super) fn check_orderable_operand(&mut self, ty: &Type, span: &Span) {
+    pub(super) fn check_orderable_operand(&self, ty: &Type, span: &Span) {
         let resolved_ty = ty.resolve_in(&self.env);
 
         if resolved_ty.is_error() {
@@ -105,12 +105,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn report_named_type_mismatch(
-        &mut self,
-        left: &Type,
-        right: &Type,
-        span: Span,
-    ) -> bool {
+    pub(super) fn report_named_type_mismatch(&self, left: &Type, right: &Type, span: Span) -> bool {
         let store = self.store;
         if relate::identical(store, left, right) {
             return false;
@@ -140,7 +135,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn try_operation_with_named_numeric(
-        &mut self,
+        &self,
         operator: &BinaryOperator,
         left_ty: &Type,
         right_ty: &Type,

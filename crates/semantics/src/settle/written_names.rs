@@ -28,6 +28,7 @@ pub(super) fn unrecorded_names(store: &Store, usages: &UsageFacts) -> Vec<Unreco
         recorded: usages.into_iter().map(|usage| usage.usage_span).collect(),
         unrecorded: Vec::new(),
     };
+    #[expect(clippy::iter_over_hash_type)]
     for package in store.packages().values() {
         for file in package.files.values().filter(|file| !file.is_d_lis()) {
             for item in &file.items {

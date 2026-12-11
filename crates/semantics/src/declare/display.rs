@@ -7,7 +7,7 @@ use crate::task::state::{DerivedAttribute, DerivedAttributeContext, DerivedAttri
 
 impl Declarer<'_> {
     pub(super) fn derive_display(
-        &mut self,
+        &self,
         store: &mut Store,
         context: &DerivedAttributeContext,
         candidate: &DerivedAttribute,
@@ -53,7 +53,7 @@ impl Declarer<'_> {
     }
 
     fn synthesize_to_string(
-        &mut self,
+        &self,
         store: &mut Store,
         package_id: &str,
         attribute_span: &Span,

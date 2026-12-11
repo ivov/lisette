@@ -65,7 +65,6 @@ pub(crate) fn get_package_prefix(source: &str, offset: usize) -> Option<(&str, u
 }
 
 pub(crate) fn definition_to_completion_kind(definition: &Definition) -> CompletionItemKind {
-    use syntax::program::DefinitionBody;
     match &definition.body {
         DefinitionBody::Struct { .. } => CompletionItemKind::STRUCT,
         DefinitionBody::Enum { .. } => CompletionItemKind::ENUM,
@@ -95,8 +94,6 @@ pub(crate) fn type_name(ty: &Type) -> Option<String> {
 }
 
 fn element_type_name(ty: &Type) -> Option<String> {
-    use syntax::types::CompoundKind;
-
     if let TypeKind::Array { element, .. } = ty.kind() {
         return type_name(element);
     }
@@ -210,6 +207,7 @@ pub(crate) fn get_type_completions(
 
     let same_package = id_is_in_package(method_id, current_package);
     let method_prefix = format!("{method_id}.");
+    #[expect(clippy::iter_over_hash_type)]
     for (qname, definition) in snapshot.definitions().iter() {
         if let Some(method_name) = qname.strip_prefix(method_prefix.as_str())
             && !method_name.contains('.')
@@ -281,6 +279,7 @@ pub(crate) fn imported_package_completions(
     })?;
 
     let mut items = Vec::new();
+    #[expect(clippy::iter_over_hash_type)]
     for (qname, definition) in snapshot.definitions().iter() {
         if let Some(rest) = qname.strip_prefix(imp.name.as_str())
             && let Some(name) = rest.strip_prefix('.')
@@ -405,6 +404,7 @@ pub(crate) fn general_completions(
 
     for package in [file.package_id.as_str(), PRELUDE_PACKAGE_ID] {
         let package_prefix = format!("{package}.");
+        #[expect(clippy::iter_over_hash_type)]
         for (qname, definition) in snapshot.definitions().iter() {
             if let Some(name) = qname.strip_prefix(&package_prefix)
                 && !name.contains('.')

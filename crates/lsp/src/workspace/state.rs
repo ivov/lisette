@@ -103,6 +103,7 @@ impl Workspace {
     }
 
     pub(crate) fn cancel_diagnostics(&mut self) {
+        #[expect(clippy::iter_over_hash_type)]
         for analysis in self.analyses.values_mut() {
             if let Some(token) = analysis.pending_diagnostics.take() {
                 token.cancel();
@@ -147,6 +148,7 @@ impl Workspace {
     pub(crate) fn invalidate_all(&mut self) {
         self.advance_generation();
         self.prepare_dependencies = false;
+        #[expect(clippy::iter_over_hash_type)]
         for analysis in self.analyses.values_mut() {
             analysis.current = None;
         }
@@ -176,6 +178,7 @@ impl Workspace {
     ) -> bool {
         let changed = changed.filter(|key| matches!(key, AnalysisKey::Package { .. }));
         let mut dropped = false;
+        #[expect(clippy::iter_over_hash_type)]
         for (key, analysis) in &mut self.analyses {
             let keep = analysis
                 .current

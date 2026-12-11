@@ -393,7 +393,7 @@ impl InferCtx<'_> {
     }
 
     fn report_go_struct_without_zero(
-        &mut self,
+        &self,
         target: &ResolvedStruct,
         spread: &StructSpread,
         struct_call_ty: &Type,
@@ -413,7 +413,7 @@ impl InferCtx<'_> {
     }
 
     fn check_struct_autofill_fields(
-        &mut self,
+        &self,
         target: &ResolvedStruct,
         struct_name: &str,
         matched_fields: &FxHashSet<EcoString>,
@@ -435,7 +435,7 @@ impl InferCtx<'_> {
     }
 
     fn report_private_spread_field(
-        &mut self,
+        &self,
         target: &ResolvedStruct,
         struct_name: &str,
         matched_fields: &FxHashSet<EcoString>,

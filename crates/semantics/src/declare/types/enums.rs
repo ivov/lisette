@@ -64,7 +64,7 @@ impl Declarer<'_> {
                 name,
                 name_span: *name_span,
             },
-            qualified_name.clone(),
+            qualified_name,
             Definition {
                 visibility,
                 ty: enum_ty,
@@ -172,7 +172,7 @@ impl Declarer<'_> {
         }
     }
 
-    fn check_enum_field_slot_type_conflicts(&mut self, name: &str, variants: &[EnumVariant]) {
+    fn check_enum_field_slot_type_conflicts(&self, name: &str, variants: &[EnumVariant]) {
         if self.cursor.package_id() == PRELUDE_PACKAGE_ID {
             return;
         }
@@ -236,11 +236,7 @@ impl Declarer<'_> {
         }
     }
 
-    fn resolve_default_variant(
-        &mut self,
-        store: &Store,
-        variants: &[EnumVariant],
-    ) -> Option<usize> {
+    fn resolve_default_variant(&self, store: &Store, variants: &[EnumVariant]) -> Option<usize> {
         let in_typedef_file = self.in_typedef_file(store);
         let mut marked: Option<(usize, Span)> = None;
         for (index, variant) in variants.iter().enumerate() {
@@ -345,7 +341,7 @@ impl Declarer<'_> {
 
         let scope = self.scopes.current_mut();
 
-        scope.insert_value(qualified_name.clone(), enum_variant_constructor_ty.clone());
+        scope.insert_value(qualified_name, enum_variant_constructor_ty.clone());
 
         scope.insert_value_if_absent(variant.name.to_string(), enum_variant_constructor_ty);
     }

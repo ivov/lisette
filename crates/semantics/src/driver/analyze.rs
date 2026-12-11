@@ -29,17 +29,24 @@ use crate::settle::freeze::RetainedFacts;
 use crate::driver::cache::CompiledPackage;
 use crate::inspect;
 use crate::model::store::Store;
+use std::io;
 use std::mem;
 
 pub struct Analysis {
     pub emit_input: EmitInput,
     pub emit_stamps: Vec<EmitStamp>,
     pub unreachable_packages: Vec<UnreachablePackage>,
+    pub cache_write_failures: Vec<CacheWriteFailure>,
     dependencies: Option<DependencyGraph>,
     bindings: DenseMap<BindingId, BindingFact>,
     usages: UsageIndex,
     errors: Vec<LisetteDiagnostic>,
     lints: Vec<LisetteDiagnostic>,
+}
+
+pub struct CacheWriteFailure {
+    pub package_id: String,
+    pub error: io::Error,
 }
 
 #[derive(Clone, Copy)]
@@ -164,21 +171,19 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
 
     let emit_stamps = emit_stamps(&compiled_packages, &reused_packages);
 
-    if let Some(ref cache_root) = cache_root
-        && !cancellation.is_cancelled()
-        && !all_diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.is_error())
-    {
-        save_package_caches(
+    let writes_caches =
+        !cancellation.is_cancelled() && !all_diagnostics.iter().any(LisetteDiagnostic::is_error);
+    let cache_write_failures = match cache_root {
+        Some(ref cache_root) if writes_caches => save_package_caches(
             &compiled_packages,
             &store,
             cache_root,
             target,
             &all_diagnostics,
             &interface_satisfactions,
-        );
-    }
+        ),
+        _ => Vec::new(),
+    };
     if !reports_unused_items {
         all_diagnostics.retain(|diagnostic| !inspect::is_unused_item_lint(diagnostic));
     }
@@ -216,6 +221,7 @@ pub fn analyze(input: AnalyzeInput) -> Analysis {
         },
         emit_stamps,
         unreachable_packages,
+        cache_write_failures,
         bindings,
         usages,
         errors,
@@ -286,11 +292,9 @@ fn save_package_caches(
     target: Target,
     all_diagnostics: &[LisetteDiagnostic],
     interface_satisfactions: &FxHashMap<String, CachedInterfaceSatisfactions>,
-) {
+) -> Vec<CacheWriteFailure> {
     let save = |compiled: &CompiledPackage| {
-        let Some(package) = store.get_package(&compiled.package_id) else {
-            return;
-        };
+        let package = store.get_package(&compiled.package_id)?;
         let file_ids: FxHashSet<u32> = package.file_ids().collect();
 
         let package_lints: Vec<_> = all_diagnostics
@@ -300,29 +304,33 @@ fn save_package_caches(
                     && diagnostic.file_id().is_none_or(|id| file_ids.contains(&id))
             })
             .collect();
-        if package_lints
+        if !package_lints
             .iter()
             .all(|diagnostic| is_cacheable_lint(diagnostic))
-            && let Err(error) = save_package_cache(
-                compiled,
-                store,
-                cache_root,
-                target,
-                &package_lints,
-                interface_satisfactions
-                    .get(&compiled.package_id)
-                    .cloned()
-                    .unwrap_or_default(),
-            )
         {
-            eprintln!(
-                "warning: failed to write cache for {}: {error}",
-                compiled.package_id
-            );
+            return None;
         }
+        save_package_cache(
+            compiled,
+            store,
+            cache_root,
+            target,
+            &package_lints,
+            interface_satisfactions
+                .get(&compiled.package_id)
+                .cloned()
+                .unwrap_or_default(),
+        )
+        .err()
+        .map(|error| CacheWriteFailure {
+            package_id: compiled.package_id.clone(),
+            error,
+        })
     };
 
-    map_above_threshold(compiled_packages.len(), compiled_packages, save)
+    let failures: Vec<Option<CacheWriteFailure>> =
+        map_above_threshold(compiled_packages.len(), compiled_packages, save);
+    failures.into_iter().flatten().collect()
 }
 
 fn emit_stamps(compiled: &[CompiledPackage], reused: &[CompiledPackage]) -> Vec<EmitStamp> {
@@ -361,6 +369,7 @@ fn take_files_and_definitions(
 ) -> (FxHashMap<u32, File>, FxHashMap<Symbol, Definition>) {
     let mut files = FxHashMap::default();
     let mut definitions = FxHashMap::default();
+    #[expect(clippy::iter_over_hash_type)]
     for (_, package) in store.take_packages() {
         let package = Arc::try_unwrap(package).unwrap_or_else(|shared| (*shared).clone());
         let is_internal = is_internal_package_id(&package.id);

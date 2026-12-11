@@ -11,6 +11,7 @@ use syntax::types::{
     FunctionParameter, RangeKind, SubstitutionMap, Symbol, Type, TypeKind, TypeList, TypeScheme,
     parameter_grants_write,
 };
+use syntax::types::{build_substitution_map, substitute};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::obligations::is_instance_method_access;
@@ -198,7 +199,6 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn call_type_arguments(
-        &self,
         callee: &Expression,
         explicit: &CallTypeArguments,
         declared: &TypeScheme,
@@ -381,7 +381,6 @@ impl InferCtx<'_> {
     }
 
     fn type_shares_storage(&self, ty: &Type, on_path: &mut CycleWalk<(Symbol, TypeList)>) -> bool {
-        use syntax::types::{build_substitution_map, substitute};
         match ty.clone().into_kind() {
             TypeKind::Compound { .. }
             | TypeKind::Function(_)

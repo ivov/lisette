@@ -108,15 +108,14 @@ impl InferCtx<'_> {
             _ => None,
         };
         match (type_set(source), type_set(target)) {
-            (Some(_), Some(_)) => false,
             (Some(sources), None) => sources.iter().all(|source| self.converts(source, target)),
             (None, Some(targets)) => targets.iter().all(|target| self.converts(source, target)),
-            (None, None) => false,
+            (Some(_), Some(_)) | (None, None) => false,
         }
     }
 
     pub(crate) fn check_redundant_cast(
-        &mut self,
+        &self,
         raw_source_ty: &Type,
         raw_target_ty: &Type,
         span: Span,
@@ -132,7 +131,7 @@ impl InferCtx<'_> {
     }
 
     pub(crate) fn check_redundant_literal_cast(
-        &mut self,
+        &self,
         expression: &Expression,
         target_ty: &Type,
         expected_ty: &Type,
@@ -348,8 +347,8 @@ fn same_struct_fields(store: &Store, left: &Type, right: &Type) -> bool {
 
 fn unwrap_parens_and_negation(expression: &Expression) -> &Expression {
     match expression {
-        Expression::Paren { expression, .. } => unwrap_parens_and_negation(expression),
-        Expression::Unary {
+        Expression::Paren { expression, .. }
+        | Expression::Unary {
             operator: UnaryOperator::Negative,
             expression,
             ..

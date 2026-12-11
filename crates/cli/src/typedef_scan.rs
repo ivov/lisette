@@ -5,6 +5,7 @@ use syntax::ast::{Expression, ImportAlias};
 use syntax::parse::Parser;
 
 use lisette::fs::collect_lis_filepaths_recursive;
+use rayon::prelude::*;
 use semantics::EXTERNAL_TESTS_DIR;
 use std::fs;
 use std::io::Error;
@@ -70,8 +71,6 @@ fn ensure_readable_dir(dir: &Path) -> Result<(), SourceScanError> {
 
 /// Collect every third-party `go:` import across `<dir>/**/*.lis`.
 pub(crate) fn scan_source_imports(dir: &Path) -> Result<ScannedImports, SourceScanError> {
-    use rayon::prelude::*;
-
     if !dir.is_dir() {
         return Ok(ScannedImports {
             imports: Vec::new(),

@@ -47,7 +47,7 @@ fn test(value: bool, guard: bool, body: bool) -> int {
 }
 
 #[test]
-fn test_exhaustive_enum_all_variants() {
+fn exhaustive_enum_all_variants() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   match opt {
@@ -60,7 +60,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_non_exhaustive_enum() {
+fn non_exhaustive_enum() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   match opt {
@@ -72,7 +72,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_non_exhaustive_bool() {
+fn non_exhaustive_bool() {
     let input = r#"
 match true {
   true => 1,
@@ -82,7 +82,7 @@ match true {
 }
 
 #[test]
-fn test_nested_enum_exhaustiveness() {
+fn nested_enum_exhaustiveness() {
     let input = r#"
 fn test(opt: Option<Option<int>>) -> int {
   match opt {
@@ -95,7 +95,7 @@ fn test(opt: Option<Option<int>>) -> int {
 }
 
 #[test]
-fn test_non_exhaustive_reports_gap_under_matched_constructor() {
+fn non_exhaustive_reports_gap_under_matched_constructor() {
     let input = r#"
 fn test(v: Option<(int, string)>) -> string {
   match v {
@@ -109,7 +109,7 @@ fn test(v: Option<(int, string)>) -> string {
 }
 
 #[test]
-fn test_non_exhaustive_reports_gaps_under_every_matched_constructor() {
+fn non_exhaustive_reports_gaps_under_every_matched_constructor() {
     let input = r#"
 enum Color {
   Red,
@@ -131,7 +131,7 @@ fn test(a: Color, b: Color) -> int {
 }
 
 #[test]
-fn test_exhaustive_with_wildcard() {
+fn exhaustive_with_wildcard() {
     let input = r#"
 enum Color {
   Red,
@@ -150,7 +150,7 @@ fn test(c: Color) -> int {
 }
 
 #[test]
-fn test_wildcard_in_nested_pattern() {
+fn wildcard_in_nested_pattern() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   match opt {
@@ -163,7 +163,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_single_variant_enum() {
+fn single_variant_enum() {
     let input = r#"
 enum Single {
   OnlyOne,
@@ -179,7 +179,7 @@ fn test(s: Single) -> int {
 }
 
 #[test]
-fn test_non_exhaustive_string() {
+fn non_exhaustive_string() {
     let input = r#"
 match "hello" {
   "hello" => 1,
@@ -189,7 +189,7 @@ match "hello" {
 }
 
 #[test]
-fn test_non_exhaustive_char() {
+fn non_exhaustive_char() {
     let input = r#"
 match 'a' {
   'a' => 1,
@@ -199,7 +199,7 @@ match 'a' {
 }
 
 #[test]
-fn test_match_in_closure() {
+fn match_in_closure() {
     let input = r#"
 fn test() {
   let f = |opt: Option<int>| {
@@ -214,7 +214,7 @@ fn test() {
 }
 
 #[test]
-fn test_match_in_loop() {
+fn match_in_loop() {
     let input = r#"
 fn test() {
   loop {
@@ -230,7 +230,7 @@ fn test() {
 }
 
 #[test]
-fn test_match_in_while() {
+fn match_in_while() {
     let input = r#"
 fn test() {
   while true {
@@ -246,7 +246,7 @@ fn test() {
 }
 
 #[test]
-fn test_match_in_for() {
+fn match_in_for() {
     let input = r#"
 fn test() {
   let xs = [1, 2, 3];
@@ -263,7 +263,7 @@ fn test() {
 }
 
 #[test]
-fn test_match_in_return() {
+fn match_in_return() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   return match opt {
@@ -276,7 +276,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_match_in_tuple() {
+fn match_in_tuple() {
     let input = r#"
 fn test(opt: Option<int>) {
   let x = match opt {
@@ -290,7 +290,7 @@ fn test(opt: Option<int>) {
 }
 
 #[test]
-fn test_match_in_binary_expression() {
+fn match_in_binary_expression() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   let x = match opt {
@@ -304,7 +304,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_match_in_unary_expression() {
+fn match_in_unary_expression() {
     let input = r#"
 fn test(opt: Option<bool>) -> bool {
   let val = match opt {
@@ -318,7 +318,7 @@ fn test(opt: Option<bool>) -> bool {
 }
 
 #[test]
-fn test_redundant_pattern() {
+fn redundant_pattern() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   match opt {
@@ -332,7 +332,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_reports_every_redundant_arm() {
+fn reports_every_redundant_arm() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   match opt {
@@ -347,7 +347,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_redundant_wildcard() {
+fn redundant_wildcard() {
     let input = r#"
 match true {
   true => 1,
@@ -359,7 +359,7 @@ match true {
 }
 
 #[test]
-fn test_redundant_after_wildcard() {
+fn redundant_after_wildcard() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   match opt {
@@ -372,7 +372,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_exhaustive_slice_empty_and_rest() {
+fn exhaustive_slice_empty_and_rest() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -385,7 +385,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_exhaustive_slice_with_wildcard() {
+fn exhaustive_slice_with_wildcard() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -398,7 +398,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_non_exhaustive_slice_missing_empty() {
+fn non_exhaustive_slice_missing_empty() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -410,7 +410,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_non_exhaustive_slice_fixed_length_only() {
+fn non_exhaustive_slice_fixed_length_only() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -422,7 +422,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_redundant_slice_pattern() {
+fn redundant_slice_pattern() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -436,7 +436,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_redundant_slice_after_wildcard() {
+fn redundant_slice_after_wildcard() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -449,7 +449,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_exhaustive_slice_wildcard_only() {
+fn exhaustive_slice_wildcard_only() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -461,7 +461,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_exhaustive_slice_multiple_fixed_with_rest() {
+fn exhaustive_slice_multiple_fixed_with_rest() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -475,7 +475,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_non_exhaustive_slice_gaps_in_fixed() {
+fn non_exhaustive_slice_gaps_in_fixed() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -488,7 +488,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_redundant_slice_duplicate_empty() {
+fn redundant_slice_duplicate_empty() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -502,7 +502,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_redundant_slice_fixed_after_same_length() {
+fn redundant_slice_fixed_after_same_length() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -516,7 +516,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_redundant_slice_fixed_after_rest() {
+fn redundant_slice_fixed_after_rest() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -530,7 +530,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_exhaustive_slice_rest_only() {
+fn exhaustive_slice_rest_only() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -542,7 +542,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_redundant_slice_after_rest_only() {
+fn redundant_slice_after_rest_only() {
     let input = r#"
 fn test(items: Slice<int>) -> int {
   match items {
@@ -555,7 +555,7 @@ fn test(items: Slice<int>) -> int {
 }
 
 #[test]
-fn test_exhaustive_slice_nested_enum() {
+fn exhaustive_slice_nested_enum() {
     let input = r#"
 fn test(items: Slice<Option<int>>) -> int {
   match items {
@@ -569,7 +569,7 @@ fn test(items: Slice<Option<int>>) -> int {
 }
 
 #[test]
-fn test_non_exhaustive_slice_nested_enum_missing_variant() {
+fn non_exhaustive_slice_nested_enum_missing_variant() {
     let input = r#"
 fn test(items: Slice<Option<int>>) -> int {
   match items {
@@ -582,7 +582,7 @@ fn test(items: Slice<Option<int>>) -> int {
 }
 
 #[test]
-fn test_exhaustive_slice_nested_enum_with_wildcard_element() {
+fn exhaustive_slice_nested_enum_with_wildcard_element() {
     let input = r#"
 fn test(items: Slice<Option<int>>) -> int {
   match items {
@@ -595,7 +595,7 @@ fn test(items: Slice<Option<int>>) -> int {
 }
 
 #[test]
-fn test_redundant_slice_nested_enum_covered_by_wildcard() {
+fn redundant_slice_nested_enum_covered_by_wildcard() {
     let input = r#"
 fn test(items: Slice<Option<int>>) -> int {
   match items {
@@ -609,7 +609,7 @@ fn test(items: Slice<Option<int>>) -> int {
 }
 
 #[test]
-fn test_exhaustive_nested_slice() {
+fn exhaustive_nested_slice() {
     let input = r#"
 fn test(items: Slice<Slice<int>>) -> int {
   match items {
@@ -623,7 +623,7 @@ fn test(items: Slice<Slice<int>>) -> int {
 }
 
 #[test]
-fn test_non_exhaustive_nested_slice_missing_inner_empty() {
+fn non_exhaustive_nested_slice_missing_inner_empty() {
     let input = r#"
 fn test(items: Slice<Slice<int>>) -> int {
   match items {
@@ -636,7 +636,7 @@ fn test(items: Slice<Slice<int>>) -> int {
 }
 
 #[test]
-fn test_non_exhaustive_nested_slice_missing_inner_nonempty() {
+fn non_exhaustive_nested_slice_missing_inner_nonempty() {
     let input = r#"
 fn test(items: Slice<Slice<int>>) -> int {
   match items {
@@ -649,7 +649,7 @@ fn test(items: Slice<Slice<int>>) -> int {
 }
 
 #[test]
-fn test_enum_variant_with_bindings_not_wildcard() {
+fn enum_variant_with_bindings_not_wildcard() {
     let input = r#"
 enum Pair<A, B> {
   Both(A, B),
@@ -668,7 +668,7 @@ fn test() -> int {
 }
 
 #[test]
-fn test_mixed_qualified_unqualified_exhaustive() {
+fn mixed_qualified_unqualified_exhaustive() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   match opt {
@@ -681,7 +681,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_mixed_qualified_unqualified_redundant() {
+fn mixed_qualified_unqualified_redundant() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   match opt {
@@ -695,7 +695,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_mixed_qualified_unqualified_non_exhaustive() {
+fn mixed_qualified_unqualified_non_exhaustive() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   match opt {
@@ -707,7 +707,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_result_never_err_exhaustive() {
+fn result_never_err_exhaustive() {
     let input = r#"
 enum Void {}
 
@@ -721,7 +721,7 @@ fn test(r: Result<int, Void>) -> int {
 }
 
 #[test]
-fn test_result_never_ok_exhaustive() {
+fn result_never_ok_exhaustive() {
     let input = r#"
 enum Void {}
 
@@ -735,7 +735,7 @@ fn test(r: Result<Void, string>) -> string {
 }
 
 #[test]
-fn test_result_never_both_exhaustive() {
+fn result_never_both_exhaustive() {
     let input = r#"
 enum Void {}
 
@@ -749,7 +749,7 @@ fn test(r: Result<Void, Void>) -> int {
 }
 
 #[test]
-fn test_option_never_exhaustive() {
+fn option_never_exhaustive() {
     let input = r#"
 enum Void {}
 
@@ -763,7 +763,7 @@ fn test(o: Option<Void>) -> int {
 }
 
 #[test]
-fn test_either_never_left_exhaustive() {
+fn either_never_left_exhaustive() {
     let input = r#"
 enum Either<L, R> {
   Left(L),
@@ -782,7 +782,7 @@ fn test(e: Either<Void, int>) -> int {
 }
 
 #[test]
-fn test_alias_of_never_payload_exhaustive() {
+fn alias_of_never_payload_exhaustive() {
     let input = r#"
 enum Void {}
 
@@ -803,7 +803,7 @@ fn test(e: E) -> int {
 }
 
 #[test]
-fn test_custom_enum_with_never_field() {
+fn custom_enum_with_never_field() {
     let input = r#"
 enum Command<E> {
   Run(string),
@@ -824,7 +824,7 @@ fn test(cmd: Command<Void>) -> string {
 }
 
 #[test]
-fn test_nested_never_in_struct() {
+fn nested_never_in_struct() {
     let input = r#"
 enum Void {}
 
@@ -842,7 +842,7 @@ fn test(o: Option<Wrapper<Never>>) -> int {
 }
 
 #[test]
-fn test_recursive_list_with_never() {
+fn recursive_list_with_never() {
     let input = r#"
 enum List<T> {
   Cons(T, List<T>),
@@ -861,7 +861,7 @@ fn test(list: List<Void>) -> int {
 }
 
 #[test]
-fn test_inhabited_still_requires_all_arms() {
+fn inhabited_still_requires_all_arms() {
     let input = r#"
 fn test(r: Result<int, string>) -> int {
   match r {
@@ -873,7 +873,7 @@ fn test(r: Result<int, string>) -> int {
 }
 
 #[test]
-fn test_baseless_recursive_enum_uninhabited() {
+fn baseless_recursive_enum_uninhabited() {
     let input = r#"
 enum Infinite {
   Loop(Infinite),
@@ -889,7 +889,7 @@ fn test(i: Infinite) -> int {
 }
 
 #[test]
-fn test_mutually_recursive_with_base_inhabited() {
+fn mutually_recursive_with_base_inhabited() {
     let input = r#"
 enum A {
   ToB(B),
@@ -911,7 +911,7 @@ fn test(a: A) -> int {
 }
 
 #[test]
-fn test_unreachable_arm_with_never() {
+fn unreachable_arm_with_never() {
     let input = r#"
 enum Void {}
 
@@ -926,7 +926,7 @@ fn test(r: Result<int, Void>) -> int {
 }
 
 #[test]
-fn test_struct_with_nested_slice_non_exhaustive() {
+fn struct_with_nested_slice_non_exhaustive() {
     let input = r#"
 struct Container { items: Slice<int> }
 
@@ -940,7 +940,7 @@ fn test(c: Container) -> int {
 }
 
 #[test]
-fn test_struct_with_nested_slice_exhaustive() {
+fn struct_with_nested_slice_exhaustive() {
     let input = r#"
 struct Container { items: Slice<int> }
 
@@ -955,7 +955,7 @@ fn test(c: Container) -> int {
 }
 
 #[test]
-fn test_generic_enum_different_instantiations_in_tuple() {
+fn generic_enum_different_instantiations_in_tuple() {
     let input = r#"
 enum Void {}
 
@@ -974,7 +974,7 @@ fn test(pair: (MyResult<int, Void>, MyResult<int, string>)) -> int {
 }
 
 #[test]
-fn test_generic_enum_different_instantiations_exhaustive() {
+fn generic_enum_different_instantiations_exhaustive() {
     let input = r#"
 enum Void {}
 
@@ -994,7 +994,7 @@ fn test(pair: (MyResult<int, Void>, MyResult<int, string>)) -> int {
 }
 
 #[test]
-fn test_struct_with_uninhabited_field_exhaustive_with_rest() {
+fn struct_with_uninhabited_field_exhaustive_with_rest() {
     let input = r#"
 struct Uninhabited {
   n: Never,
@@ -1011,7 +1011,7 @@ fn test(s: Uninhabited) -> int {
 }
 
 #[test]
-fn test_struct_with_uninhabited_field_no_redundancy_check() {
+fn struct_with_uninhabited_field_no_redundancy_check() {
     let input = r#"
 struct Uninhabited {
   n: Never,
@@ -1029,7 +1029,7 @@ fn test(s: Uninhabited) -> int {
 }
 
 #[test]
-fn test_empty_match_on_never_exhaustive() {
+fn empty_match_on_never_exhaustive() {
     let input = r#"
 fn test(n: Never) -> int {
   match n {}
@@ -1041,7 +1041,7 @@ fn main() {}
 }
 
 #[test]
-fn test_guarded_only_on_never_is_exhaustive() {
+fn guarded_only_on_never_is_exhaustive() {
     let input = r#"
 enum Void {}
 
@@ -1055,7 +1055,7 @@ fn test(n: Never) {
 }
 
 #[test]
-fn test_tuple_with_never_first_element_exhaustive_with_single_arm() {
+fn tuple_with_never_first_element_exhaustive_with_single_arm() {
     let input = r#"
 fn test(t: (Never, bool)) -> int {
   match t {
@@ -1069,7 +1069,7 @@ fn main() {}
 }
 
 #[test]
-fn test_tuple_with_never_second_element_exhaustive() {
+fn tuple_with_never_second_element_exhaustive() {
     let input = r#"
 fn test(t: (bool, Never)) -> int {
   match t {
@@ -1083,7 +1083,7 @@ fn main() {}
 }
 
 #[test]
-fn test_tuple_with_uninhabited_enum_exhaustive() {
+fn tuple_with_uninhabited_enum_exhaustive() {
     let input = r#"
 enum Empty {}
 
@@ -1097,7 +1097,7 @@ fn test(t: (Empty, int)) -> int {
 }
 
 #[test]
-fn test_empty_match_on_inhabited_type_non_exhaustive() {
+fn empty_match_on_inhabited_type_non_exhaustive() {
     let input = r#"
 fn test(x: int) -> int {
   match x {}
@@ -1109,7 +1109,7 @@ fn main() {}
 }
 
 #[test]
-fn test_empty_match_on_bool_non_exhaustive() {
+fn empty_match_on_bool_non_exhaustive() {
     let input = r#"
 fn test(b: bool) {
   match b {}
@@ -1121,7 +1121,7 @@ fn main() {}
 }
 
 #[test]
-fn test_guarded_arm_does_not_count_for_exhaustiveness() {
+fn guarded_arm_does_not_count_for_exhaustiveness() {
     let input = r#"
 fn test(opt: Option<int>) -> string {
   match opt {
@@ -1134,7 +1134,7 @@ fn test(opt: Option<int>) -> string {
 }
 
 #[test]
-fn test_guarded_arm_with_unguarded_fallback_exhaustive() {
+fn guarded_arm_with_unguarded_fallback_exhaustive() {
     let input = r#"
 fn test(opt: Option<int>) -> string {
   match opt {
@@ -1148,7 +1148,7 @@ fn test(opt: Option<int>) -> string {
 }
 
 #[test]
-fn test_guarded_arm_not_redundant_after_same_pattern() {
+fn guarded_arm_not_redundant_after_same_pattern() {
     let input = r#"
 fn test(opt: Option<int>) -> string {
   match opt {
@@ -1162,7 +1162,7 @@ fn test(opt: Option<int>) -> string {
 }
 
 #[test]
-fn test_guarded_arm_can_be_redundant() {
+fn guarded_arm_can_be_redundant() {
     let input = r#"
 fn test(opt: Option<int>) -> string {
   match opt {
@@ -1176,7 +1176,7 @@ fn test(opt: Option<int>) -> string {
 }
 
 #[test]
-fn test_multiple_guarded_arms_same_pattern() {
+fn multiple_guarded_arms_same_pattern() {
     let input = r#"
 fn test(opt: Option<int>) -> string {
   match opt {
@@ -1191,7 +1191,7 @@ fn test(opt: Option<int>) -> string {
 }
 
 #[test]
-fn test_guarded_wildcard_not_exhaustive() {
+fn guarded_wildcard_not_exhaustive() {
     let input = r#"
 match 42 {
   x if x > 0 => "positive",
@@ -1201,7 +1201,7 @@ match 42 {
 }
 
 #[test]
-fn test_guarded_wildcard_with_unguarded_exhaustive() {
+fn guarded_wildcard_with_unguarded_exhaustive() {
     let input = r#"
 match 42 {
   x if x > 0 => "positive",
@@ -1212,7 +1212,7 @@ match 42 {
 }
 
 #[test]
-fn test_slice_of_never_empty_only_exhaustive() {
+fn slice_of_never_empty_only_exhaustive() {
     let input = r#"
 enum Void {}
 
@@ -1226,7 +1226,7 @@ fn test(items: Slice<Void>) -> int {
 }
 
 #[test]
-fn test_nested_slices_uninhabited_element_no_nonempty_required() {
+fn nested_slices_uninhabited_element_no_nonempty_required() {
     let input = r#"
 enum Void {}
 
@@ -1241,7 +1241,7 @@ fn test(xs: Slice<int>, ys: Slice<Void>) -> int {
 }
 
 #[test]
-fn test_array_of_never_field_no_redundancy_check() {
+fn array_of_never_field_no_redundancy_check() {
     let input = r#"
 struct Uninhabited {
   n: Array<Never, 1>,
@@ -1259,7 +1259,7 @@ fn test(s: Uninhabited) -> int {
 }
 
 #[test]
-fn test_zero_length_array_of_never_is_inhabited() {
+fn zero_length_array_of_never_is_inhabited() {
     let input = r#"
 fn test(arr: Array<Never, 0>) -> int {
   match arr {
@@ -1271,7 +1271,7 @@ fn test(arr: Array<Never, 0>) -> int {
 }
 
 #[test]
-fn test_array_of_never_nonempty_subject_is_uninhabited() {
+fn array_of_never_nonempty_subject_is_uninhabited() {
     let input = r#"
 fn test(arr: Array<Never, 1>) -> int {
   match arr {
@@ -1283,7 +1283,7 @@ fn test(arr: Array<Never, 1>) -> int {
 }
 
 #[test]
-fn test_guard_if_true_not_exhaustive() {
+fn guard_if_true_not_exhaustive() {
     let input = r#"
 match 42 {
   _ if true => "ok",
@@ -1293,7 +1293,7 @@ match 42 {
 }
 
 #[test]
-fn test_guard_if_true_does_not_make_later_arm_redundant() {
+fn guard_if_true_does_not_make_later_arm_redundant() {
     let input = r#"
 fn test(opt: Option<int>) -> int {
   match opt {
@@ -1307,7 +1307,7 @@ fn test(opt: Option<int>) -> int {
 }
 
 #[test]
-fn test_guard_if_true_catch_all_does_not_make_wildcard_redundant() {
+fn guard_if_true_catch_all_does_not_make_wildcard_redundant() {
     let input = r#"
 match 1 {
   _ if true => 0,
@@ -1318,7 +1318,7 @@ match 1 {
 }
 
 #[test]
-fn test_guard_with_fallback_is_exhaustive() {
+fn guard_with_fallback_is_exhaustive() {
     let input = r#"
 match 42 {
   x if x > 0 => "positive",
@@ -1329,7 +1329,7 @@ match 42 {
 }
 
 #[test]
-fn test_or_pattern_exhaustive_enum() {
+fn or_pattern_exhaustive_enum() {
     let input = r#"
 enum Color { Red, Green, Blue }
 
@@ -1344,7 +1344,7 @@ fn test(c: Color) -> string {
 }
 
 #[test]
-fn test_or_pattern_non_exhaustive_enum() {
+fn or_pattern_non_exhaustive_enum() {
     let input = r#"
 enum Color { Red, Green, Blue }
 
@@ -1358,7 +1358,7 @@ fn test(c: Color) -> string {
 }
 
 #[test]
-fn test_or_pattern_exhaustive_with_wildcard() {
+fn or_pattern_exhaustive_with_wildcard() {
     let input = r#"
 fn test(x: int) -> string {
   match x {
@@ -1371,7 +1371,7 @@ fn test(x: int) -> string {
 }
 
 #[test]
-fn test_or_pattern_non_exhaustive_literals() {
+fn or_pattern_non_exhaustive_literals() {
     let input = r#"
 fn test(x: int) -> string {
   match x {
@@ -1383,7 +1383,7 @@ fn test(x: int) -> string {
 }
 
 #[test]
-fn test_or_pattern_redundant() {
+fn or_pattern_redundant() {
     let input = r#"
 enum Color { Red, Green, Blue }
 
@@ -1399,7 +1399,7 @@ fn test(c: Color) -> string {
 }
 
 #[test]
-fn test_or_pattern_redundant_after_wildcard() {
+fn or_pattern_redundant_after_wildcard() {
     let input = r#"
 fn test(x: int) -> string {
   match x {
@@ -1412,7 +1412,7 @@ fn test(x: int) -> string {
 }
 
 #[test]
-fn test_or_pattern_all_alternatives_redundant() {
+fn or_pattern_all_alternatives_redundant() {
     let input = r#"
 enum Color { Red, Green, Blue }
 
@@ -1429,7 +1429,7 @@ fn test(c: Color) -> string {
 }
 
 #[test]
-fn test_or_pattern_exhaustive_bool() {
+fn or_pattern_exhaustive_bool() {
     let input = r#"
 fn test(a: bool, b: bool) -> string {
   match (a, b) {
@@ -1442,7 +1442,7 @@ fn test(a: bool, b: bool) -> string {
 }
 
 #[test]
-fn test_or_pattern_exhaustive_option() {
+fn or_pattern_exhaustive_option() {
     let input = r#"
 fn test(res: Result<int, int>) -> int {
   match res {
@@ -1454,7 +1454,7 @@ fn test(res: Result<int, int>) -> int {
 }
 
 #[test]
-fn test_or_pattern_with_guard_not_exhaustive() {
+fn or_pattern_with_guard_not_exhaustive() {
     let input = r#"
 fn test(x: int) -> string {
   match x {
@@ -1466,7 +1466,7 @@ fn test(x: int) -> string {
 }
 
 #[test]
-fn test_or_pattern_with_guard_and_fallback() {
+fn or_pattern_with_guard_and_fallback() {
     let input = r#"
 fn test(x: int) -> string {
   match x {
@@ -1479,7 +1479,7 @@ fn test(x: int) -> string {
 }
 
 #[test]
-fn test_struct_variant_exhaustive_all_variants() {
+fn struct_variant_exhaustive_all_variants() {
     let input = r#"
 enum Event {
   Click { x: int, y: int },
@@ -1499,7 +1499,7 @@ fn test(e: Event) -> int {
 }
 
 #[test]
-fn test_struct_variant_non_exhaustive_missing_variant() {
+fn struct_variant_non_exhaustive_missing_variant() {
     let input = r#"
 enum Event {
   Click { x: int, y: int },
@@ -1518,7 +1518,7 @@ fn test(e: Event) -> int {
 }
 
 #[test]
-fn test_struct_variant_exhaustive_with_wildcard() {
+fn struct_variant_exhaustive_with_wildcard() {
     let input = r#"
 enum Event {
   Click { x: int, y: int },
@@ -1537,7 +1537,7 @@ fn test(e: Event) -> int {
 }
 
 #[test]
-fn test_struct_variant_exhaustive_with_partial_fields() {
+fn struct_variant_exhaustive_with_partial_fields() {
     let input = r#"
 enum Event {
   Click { x: int, y: int },
@@ -1555,7 +1555,7 @@ fn test(e: Event) -> int {
 }
 
 #[test]
-fn test_struct_variant_redundant_pattern() {
+fn struct_variant_redundant_pattern() {
     let input = r#"
 enum Event {
   Click { x: int, y: int },
@@ -1574,7 +1574,7 @@ fn test(e: Event) -> int {
 }
 
 #[test]
-fn test_struct_variant_mixed_tuple_and_struct() {
+fn struct_variant_mixed_tuple_and_struct() {
     let input = r#"
 enum Shape {
   Circle(int),
@@ -1592,7 +1592,7 @@ fn test(s: Shape) -> int {
 }
 
 #[test]
-fn test_struct_variant_mixed_non_exhaustive() {
+fn struct_variant_mixed_non_exhaustive() {
     let input = r#"
 enum Shape {
   Circle(int),
@@ -1609,7 +1609,7 @@ fn test(s: Shape) -> int {
 }
 
 #[test]
-fn test_struct_variant_nested_in_option() {
+fn struct_variant_nested_in_option() {
     let input = r#"
 enum Event {
   Click { x: int, y: int },
@@ -1628,7 +1628,7 @@ fn test(opt: Option<Event>) -> int {
 }
 
 #[test]
-fn test_struct_variant_nested_non_exhaustive() {
+fn struct_variant_nested_non_exhaustive() {
     let input = r#"
 enum Event {
   Click { x: int, y: int },
@@ -1646,7 +1646,7 @@ fn test(opt: Option<Event>) -> int {
 }
 
 #[test]
-fn test_struct_variant_generic() {
+fn struct_variant_generic() {
     let input = r#"
 enum Container<T> {
   Empty,
@@ -1666,7 +1666,7 @@ fn test(c: Container<int>) -> int {
 }
 
 #[test]
-fn test_struct_variant_generic_non_exhaustive() {
+fn struct_variant_generic_non_exhaustive() {
     let input = r#"
 enum Container<T> {
   Empty,
@@ -1685,7 +1685,7 @@ fn test(c: Container<int>) -> int {
 }
 
 #[test]
-fn test_struct_variant_with_never_field_exhaustive() {
+fn struct_variant_with_never_field_exhaustive() {
     let input = r#"
 enum Void {}
 
@@ -1704,7 +1704,7 @@ fn test(m: MaybeNever) -> int {
 }
 
 #[test]
-fn test_struct_variant_field_reorder_exhaustive() {
+fn struct_variant_field_reorder_exhaustive() {
     let input = r#"
 enum Event {
   Click { x: int, y: int },
@@ -1722,7 +1722,7 @@ fn test(e: Event) -> int {
 }
 
 #[test]
-fn test_partial_exhaustive_all_variants() {
+fn partial_exhaustive_all_variants() {
     let input = r#"
 fn test(p: Partial<int, string>) -> int {
   match p {
@@ -1736,7 +1736,7 @@ fn test(p: Partial<int, string>) -> int {
 }
 
 #[test]
-fn test_partial_non_exhaustive_missing_both() {
+fn partial_non_exhaustive_missing_both() {
     let input = r#"
 fn test(p: Partial<int, string>) -> int {
   match p {
@@ -1749,7 +1749,7 @@ fn test(p: Partial<int, string>) -> int {
 }
 
 #[test]
-fn test_partial_non_exhaustive_missing_err() {
+fn partial_non_exhaustive_missing_err() {
     let input = r#"
 fn test(p: Partial<int, string>) -> int {
   match p {
@@ -1762,7 +1762,7 @@ fn test(p: Partial<int, string>) -> int {
 }
 
 #[test]
-fn test_partial_exhaustive_with_wildcard() {
+fn partial_exhaustive_with_wildcard() {
     let input = r#"
 fn test(p: Partial<int, string>) -> int {
   match p {
@@ -1775,7 +1775,7 @@ fn test(p: Partial<int, string>) -> int {
 }
 
 #[test]
-fn test_struct_arm_against_interface_wildcard_not_redundant() {
+fn struct_arm_against_interface_wildcard_not_redundant() {
     let input = r#"
 interface Event {}
 struct ClickEvent { x: int, y: int }
@@ -1791,7 +1791,7 @@ fn handle(event: Event) -> int {
 }
 
 #[test]
-fn test_multiple_struct_arms_against_interface_wildcard_not_redundant() {
+fn multiple_struct_arms_against_interface_wildcard_not_redundant() {
     let input = r#"
 interface Event {}
 struct ClickEvent { x: int, y: int }
@@ -1809,7 +1809,7 @@ fn handle(event: Event) -> int {
 }
 
 #[test]
-fn test_struct_arm_against_interface_without_wildcard_is_non_exhaustive() {
+fn struct_arm_against_interface_without_wildcard_is_non_exhaustive() {
     let input = r#"
 interface Event {}
 struct ClickEvent { x: int, y: int }
@@ -1824,7 +1824,7 @@ fn handle(event: Event) -> int {
 }
 
 #[test]
-fn test_struct_arm_against_type_alias_to_interface_wildcard_not_redundant() {
+fn struct_arm_against_type_alias_to_interface_wildcard_not_redundant() {
     let input = r#"
 interface Event {}
 type Msg = Event
@@ -1841,7 +1841,7 @@ fn handle(msg: Msg) -> int {
 }
 
 #[test]
-fn test_struct_arm_against_chained_type_alias_to_interface_wildcard_not_redundant() {
+fn struct_arm_against_chained_type_alias_to_interface_wildcard_not_redundant() {
     let input = r#"
 interface Event {}
 type Msg = Event
@@ -1859,7 +1859,7 @@ fn handle(msg: OuterMsg) -> int {
 }
 
 #[test]
-fn test_bare_struct_name_arm_against_interface_wildcard_not_redundant() {
+fn bare_struct_name_arm_against_interface_wildcard_not_redundant() {
     let input = r#"
 interface Event {}
 struct ClickEvent { x: int, y: int }
@@ -1877,7 +1877,7 @@ fn handle(e: Event) -> int {
 }
 
 #[test]
-fn test_struct_arm_against_type_alias_to_interface_without_wildcard_is_non_exhaustive() {
+fn struct_arm_against_type_alias_to_interface_without_wildcard_is_non_exhaustive() {
     let input = r#"
 interface Event {}
 type Msg = Event
@@ -1893,7 +1893,7 @@ fn handle(msg: Msg) -> int {
 }
 
 #[test]
-fn test_redundant_string_pattern_raw_vs_escaped() {
+fn redundant_string_pattern_raw_vs_escaped() {
     let input = r#"
 fn classify(s: string) -> int {
   match s {
@@ -1907,7 +1907,7 @@ fn classify(s: string) -> int {
 }
 
 #[test]
-fn test_redundant_string_pattern_unicode_escape_vs_literal() {
+fn redundant_string_pattern_unicode_escape_vs_literal() {
     let input = r#"
 fn classify(s: string) -> int {
   match s {
@@ -1921,7 +1921,7 @@ fn classify(s: string) -> int {
 }
 
 #[test]
-fn test_redundant_string_pattern_hex_escape_vs_literal() {
+fn redundant_string_pattern_hex_escape_vs_literal() {
     let input = r#"
 fn classify(s: string) -> int {
   match s {
@@ -1935,7 +1935,7 @@ fn classify(s: string) -> int {
 }
 
 #[test]
-fn test_redundant_string_pattern_octal_escape_vs_literal() {
+fn redundant_string_pattern_octal_escape_vs_literal() {
     let input = r#"
 fn classify(s: string) -> int {
   match s {
@@ -1949,7 +1949,7 @@ fn classify(s: string) -> int {
 }
 
 #[test]
-fn test_redundant_integer_pattern_decimal_vs_hex() {
+fn redundant_integer_pattern_decimal_vs_hex() {
     let input = r#"
 fn classify(x: int) -> int {
   match x {
@@ -1963,7 +1963,7 @@ fn classify(x: int) -> int {
 }
 
 #[test]
-fn test_redundant_negative_integer_pattern_decimal_vs_hex() {
+fn redundant_negative_integer_pattern_decimal_vs_hex() {
     let input = r#"
 fn classify(x: int) -> int {
   match x {
@@ -1977,7 +1977,7 @@ fn classify(x: int) -> int {
 }
 
 #[test]
-fn test_distinct_integer_spellings_are_not_redundant() {
+fn distinct_integer_spellings_are_not_redundant() {
     let input = r#"
 fn classify(x: int) -> int {
   match x {
@@ -1992,7 +1992,7 @@ fn classify(x: int) -> int {
 }
 
 #[test]
-fn test_redundant_rune_pattern_char_vs_integer() {
+fn redundant_rune_pattern_char_vs_integer() {
     let input = r#"
 fn classify(r: rune) -> int {
   match r {
@@ -2006,7 +2006,7 @@ fn classify(r: rune) -> int {
 }
 
 #[test]
-fn test_redundant_char_pattern_hex_escape_vs_plain() {
+fn redundant_char_pattern_hex_escape_vs_plain() {
     let input = r#"
 fn classify(r: rune) -> int {
   match r {
@@ -2029,7 +2029,7 @@ pub const High: Level = 3
 "#;
 
 #[test]
-fn test_redundant_closed_domain_pattern_const_vs_hex() {
+fn redundant_closed_domain_pattern_const_vs_hex() {
     let input = r#"
 import "go:example.com/levels"
 
@@ -2046,7 +2046,7 @@ fn classify(l: levels.Level) -> int {
 }
 
 #[test]
-fn test_closed_domain_duplicate_spelling_still_non_exhaustive() {
+fn closed_domain_duplicate_spelling_still_non_exhaustive() {
     let input = r#"
 import "go:example.com/levels"
 
@@ -2063,7 +2063,7 @@ fn classify(l: levels.Level) -> int {
 }
 
 #[test]
-fn test_tuple_struct_refutable_field_non_exhaustive() {
+fn tuple_struct_refutable_field_non_exhaustive() {
     let input = r#"
 struct MP(int, string)
 
@@ -2077,7 +2077,7 @@ fn test(p: MP) -> int {
 }
 
 #[test]
-fn test_tuple_struct_refutable_field_arm_reachable() {
+fn tuple_struct_refutable_field_arm_reachable() {
     let input = r#"
 struct MP(int, string)
 
@@ -2092,7 +2092,7 @@ fn test(p: MP) -> int {
 }
 
 #[test]
-fn test_tuple_struct_refutable_field_exhaustive_with_wildcard() {
+fn tuple_struct_refutable_field_exhaustive_with_wildcard() {
     let input = r#"
 struct MP(int, string)
 
@@ -2107,7 +2107,7 @@ fn test(p: MP) -> int {
 }
 
 #[test]
-fn test_newtype_refutable_field_non_exhaustive() {
+fn newtype_refutable_field_non_exhaustive() {
     let input = r#"
 struct N(int)
 
@@ -2121,7 +2121,7 @@ fn test(n: N) -> int {
 }
 
 #[test]
-fn test_newtype_refutable_field_arm_reachable() {
+fn newtype_refutable_field_arm_reachable() {
     let input = r#"
 struct N(int)
 
@@ -2136,7 +2136,7 @@ fn test(n: N) -> int {
 }
 
 #[test]
-fn test_generic_struct_interface_field_keeps_catchall_reachable() {
+fn generic_struct_interface_field_keeps_catchall_reachable() {
     let input = r#"
 import "go:example.com/events"
 
@@ -2157,7 +2157,7 @@ pub struct Token(string)
 }
 
 #[test]
-fn test_generic_struct_variant_interface_field_keeps_catchall_reachable() {
+fn generic_struct_variant_interface_field_keeps_catchall_reachable() {
     let input = r#"
 import "go:example.com/events"
 
@@ -2180,7 +2180,7 @@ pub struct Token(string)
 }
 
 #[test]
-fn test_slice_of_interface_element_keeps_catchall_reachable() {
+fn slice_of_interface_element_keeps_catchall_reachable() {
     let input = r#"
 import "go:example.com/events"
 
@@ -2294,7 +2294,7 @@ fn test(s: Shape<Option<bool>>) -> int {{
 }
 
 #[test]
-fn test_redundant_string_pattern_newline_spellings() {
+fn redundant_string_pattern_newline_spellings() {
     let input = r#"
 fn classify(s: string) -> int {
   match s {
@@ -2308,7 +2308,7 @@ fn classify(s: string) -> int {
 }
 
 #[test]
-fn test_redundant_string_pattern_capital_unicode_escape_vs_literal() {
+fn redundant_string_pattern_capital_unicode_escape_vs_literal() {
     let input = r#"
 fn classify(s: string) -> int {
   match s {
@@ -2322,7 +2322,7 @@ fn classify(s: string) -> int {
 }
 
 #[test]
-fn test_escaped_backslash_is_not_a_capital_unicode_escape() {
+fn escaped_backslash_is_not_a_capital_unicode_escape() {
     let input = r#"
 fn classify(s: string) -> int {
   match s {
@@ -2336,7 +2336,7 @@ fn classify(s: string) -> int {
 }
 
 #[test]
-fn test_redundant_string_pattern_newline_hex_and_octal_spellings() {
+fn redundant_string_pattern_newline_hex_and_octal_spellings() {
     let input = r#"
 fn classify(s: string) -> int {
   match s {
@@ -2351,7 +2351,7 @@ fn classify(s: string) -> int {
 }
 
 #[test]
-fn test_distinct_string_patterns_are_not_redundant() {
+fn distinct_string_patterns_are_not_redundant() {
     let input = r#"
 fn classify(s: string) -> int {
   match s {
@@ -2367,7 +2367,7 @@ fn classify(s: string) -> int {
 }
 
 #[test]
-fn test_redundant_string_pattern_multibyte_unicode_escape_vs_literal() {
+fn redundant_string_pattern_multibyte_unicode_escape_vs_literal() {
     let input = r#"
 fn classify(s: string) -> int {
   match s {
@@ -2381,7 +2381,7 @@ fn classify(s: string) -> int {
 }
 
 #[test]
-fn test_redundant_integer_pattern_binary_vs_octal() {
+fn redundant_integer_pattern_binary_vs_octal() {
     let input = r#"
 fn classify(x: int) -> int {
   match x {
@@ -2395,7 +2395,7 @@ fn classify(x: int) -> int {
 }
 
 #[test]
-fn test_redundant_rune_pattern_integer_vs_char() {
+fn redundant_rune_pattern_integer_vs_char() {
     let input = r#"
 fn classify(r: rune) -> int {
   match r {
@@ -2409,7 +2409,7 @@ fn classify(r: rune) -> int {
 }
 
 #[test]
-fn test_distinct_rune_patterns_are_not_redundant() {
+fn distinct_rune_patterns_are_not_redundant() {
     let input = r#"
 fn by_code(r: rune) -> int {
   match r {
@@ -2431,7 +2431,7 @@ fn by_char(r: rune) -> int {
 }
 
 #[test]
-fn test_redundant_char_pattern_newline_spellings() {
+fn redundant_char_pattern_newline_spellings() {
     let input = r#"
 fn classify(r: rune) -> int {
   match r {
@@ -2446,7 +2446,7 @@ fn classify(r: rune) -> int {
 }
 
 #[test]
-fn test_integer_and_string_patterns_are_not_redundant() {
+fn integer_and_string_patterns_are_not_redundant() {
     let input = r#"
 fn classify(x: int) -> int {
   match x {

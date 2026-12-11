@@ -174,7 +174,7 @@ impl InferCtx<'_> {
     }
 
     fn check_or_pattern_binding_types(
-        &mut self,
+        &self,
         alt_bindings: &[(String, Span)],
         first_binding_types: &FxHashMap<String, Type>,
     ) {

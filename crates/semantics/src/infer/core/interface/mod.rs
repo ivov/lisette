@@ -245,7 +245,7 @@ impl InferCtx<'_> {
     }
 
     fn report_interface_not_implemented(
-        &mut self,
+        &self,
         ty: &Type,
         interface_qualified_id: &Symbol,
         violations: &[InterfaceViolation],

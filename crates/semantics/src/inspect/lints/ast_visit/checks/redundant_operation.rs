@@ -68,15 +68,6 @@ fn simplification_of(
     }
 
     let (non_literal_side, outcome) = match operator {
-        Addition => {
-            if is_zero_literal(right) {
-                (Side::Left, Outcome::Identity)
-            } else if is_zero_literal(left) {
-                (Side::Right, Outcome::Identity)
-            } else {
-                return None;
-            }
-        }
         Subtraction => {
             if is_zero_literal(right) {
                 (Side::Left, Outcome::Identity)
@@ -111,7 +102,7 @@ fn simplification_of(
                 return None;
             }
         }
-        BitwiseOr | BitwiseXor => {
+        Addition | BitwiseOr | BitwiseXor => {
             if is_zero_literal(right) {
                 (Side::Left, Outcome::Identity)
             } else if is_zero_literal(left) {

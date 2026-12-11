@@ -150,7 +150,7 @@ impl InferCtx<'_> {
         }
     }
 
-    fn check_negation(&mut self, operand: &Expression, resolved: &Type, span: Span) {
+    fn check_negation(&self, operand: &Expression, resolved: &Type, span: Span) {
         if !resolved.is_numeric() && self.store.underlying_numeric_type(resolved).is_none() {
             if !resolved.is_error() {
                 self.sink

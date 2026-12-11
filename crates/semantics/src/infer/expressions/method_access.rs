@@ -469,9 +469,9 @@ impl InferCtx<'_> {
         };
 
         match store.get_definition(&lookup_id).map(|d| &d.body) {
-            Some(DefinitionBody::Struct { generics, .. }) => generics.len(),
-            Some(DefinitionBody::TypeAlias { generics, .. }) => generics.len(),
-            Some(DefinitionBody::Enum { generics, .. }) => generics.len(),
+            Some(DefinitionBody::Struct { generics, .. })
+            | Some(DefinitionBody::TypeAlias { generics, .. })
+            | Some(DefinitionBody::Enum { generics, .. }) => generics.len(),
             _ => 0,
         }
     }

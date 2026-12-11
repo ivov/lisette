@@ -56,6 +56,7 @@ impl<'a> GlobalEmitData<'a> {
 
 fn enum_layouts(definitions: &FxHashMap<Symbol, Definition>) -> FxHashMap<Symbol, EnumLayout> {
     let mut layouts = FxHashMap::default();
+    #[expect(clippy::iter_over_hash_type)]
     for (key, definition) in definitions {
         if !matches!(definition.body, DefinitionBody::Enum { .. }) || is_prelude_symbol(key) {
             continue;

@@ -3,6 +3,7 @@ use diagnostics::infer;
 use std::mem;
 
 use crate::infer::core::context::{InferCtx, LoopContext};
+use crate::model::store::Store;
 use crate::task::EnvResolve;
 use syntax::ast::{Binding, BindingId, BindingKind, Expression, Pattern, Span};
 use syntax::program::ValueUseKey;
@@ -169,7 +170,7 @@ impl InferCtx<'_> {
         } else {
             let resolved = element_ty.resolve_in(&self.env);
             demoted_from_writable = resolved.is_writable();
-            self.store.demoted_at_binding(&resolved)
+            Store::demoted_at_binding(&resolved)
         };
 
         if mutable && binding_element_ty.resolve_in(&self.env).is_writable() {
@@ -188,9 +189,7 @@ impl InferCtx<'_> {
                 .get_identifier()
                 .and_then(|name| this.scopes.lookup_binding_id(&name));
             if let Some(binding_id) = element_binding_id {
-                let collection = this
-                    .place_root_name(new_iterable.unwrap_parens())
-                    .map(|root| root.to_string());
+                let collection = this.place_root_name(new_iterable.unwrap_parens());
                 this.binding_mut_facts.insert(
                     binding_id,
                     BindingMutFacts::LoopElement(LoopElementMutFacts {
@@ -211,8 +210,7 @@ impl InferCtx<'_> {
 
             if requires_tuple_destructuring && element_ty.is_tuple() {
                 match &new_binding.pattern {
-                    Pattern::Tuple { .. } => (),
-                    Pattern::WildCard { .. } => (),
+                    Pattern::Tuple { .. } | Pattern::WildCard { .. } => (),
                     _ => {
                         this.sink.push(infer::tuple_literal_required_in_loop(span));
                     }
@@ -290,7 +288,7 @@ impl InferCtx<'_> {
     }
 
     fn classify_iterable(
-        &mut self,
+        &self,
         iter_seq: Option<IterSeqKind>,
         resolved_iterable_ty: &Type,
         has_iterable_error: bool,
@@ -461,7 +459,7 @@ impl InferCtx<'_> {
         }
     }
 
-    pub(super) fn infer_continue(&mut self, span: Span, is_subexpression: bool) -> Expression {
+    pub(super) fn infer_continue(&self, span: Span, is_subexpression: bool) -> Expression {
         if is_subexpression {
             self.sink
                 .push(infer::control_flow_in_expression("continue", span));

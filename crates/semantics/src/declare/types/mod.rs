@@ -76,7 +76,7 @@ impl Declarer<'_> {
                 name,
                 name_span: *name_span,
             },
-            qualified_name.clone(),
+            qualified_name,
             Definition {
                 visibility,
                 ty: struct_ty,
@@ -92,7 +92,7 @@ impl Declarer<'_> {
         );
     }
 
-    pub(super) fn check_package_recursive_types(&mut self, store: &Store, package_id: &str) {
+    pub(super) fn check_package_recursive_types(&self, store: &Store, package_id: &str) {
         if is_go_import(package_id) {
             return;
         }

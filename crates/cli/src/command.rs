@@ -903,7 +903,7 @@ mod tests {
     }
 
     #[test]
-    fn test_failed_flag_parses() {
+    fn failed_flag_parses() {
         let Ok(Command::Test { selection, .. }) = parse(&["lis", "test", "--failed"]) else {
             panic!("expected Test command");
         };
@@ -911,7 +911,7 @@ mod tests {
     }
 
     #[test]
-    fn test_failed_and_filter_conflict() {
+    fn failed_and_filter_conflict() {
         assert!(parse(&["lis", "test", "--failed", "-f", "parse"]).is_err());
     }
 
@@ -1260,7 +1260,7 @@ mod tests {
     }
 
     #[test]
-    fn test_rejects_json_flag_in_go_flags() {
+    fn rejects_json_flag_in_go_flags() {
         assert!(matches!(
             parse(&["lis", "test", "--go-flags", "-json=false"]),
             Err(ParseError::UnexpectedArgument { .. })
@@ -1272,7 +1272,7 @@ mod tests {
     }
 
     #[test]
-    fn test_accepts_other_go_flags() {
+    fn accepts_other_go_flags() {
         let Ok(Command::Test { go_flags, .. }) =
             parse(&["lis", "test", "--go-flags", "-failfast -tags run"])
         else {
@@ -1282,7 +1282,7 @@ mod tests {
     }
 
     #[test]
-    fn test_rejects_selection_flags_in_go_flags() {
+    fn rejects_selection_flags_in_go_flags() {
         for flag in ["-run", "-skip", "-list"] {
             assert!(
                 matches!(
@@ -1295,7 +1295,7 @@ mod tests {
     }
 
     #[test]
-    fn test_rejects_empty_filter() {
+    fn rejects_empty_filter() {
         for args in [
             vec!["lis", "test", "-f", ""],
             vec!["lis", "test", "--filter="],

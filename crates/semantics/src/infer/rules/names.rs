@@ -10,7 +10,7 @@ use crate::infer::core::context::InferCtx;
 
 impl InferCtx<'_> {
     pub(crate) fn check_value_reference(
-        &mut self,
+        &self,
         definition: Option<&Definition>,
         ty: &TypeScheme,
         name: &str,
@@ -32,7 +32,7 @@ impl InferCtx<'_> {
     }
 
     pub(crate) fn check_type_member_reference(
-        &mut self,
+        &self,
         declared: &TypeScheme,
         instantiation: &SubstitutionMap,
         (qualifier, member): (&Expression, &str),

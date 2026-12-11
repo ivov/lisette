@@ -33,7 +33,9 @@ impl InterfaceSatisfactions {
     }
 
     pub(super) fn merge(&mut self, other: Self) {
+        #[expect(clippy::iter_over_hash_type)]
         for (impl_type_name, writers) in other.impl_types {
+            #[expect(clippy::iter_over_hash_type)]
             for (writer_package_id, matches_by_source_name) in writers {
                 self.record(
                     impl_type_name.clone(),
@@ -59,9 +61,13 @@ pub(crate) fn satisfactions_by_writer(
     methods_by_package: &InterfaceSatisfiedMethods,
 ) -> FxHashMap<String, Vec<InterfaceSatisfaction>> {
     let mut by_writer: FxHashMap<String, Vec<InterfaceSatisfaction>> = FxHashMap::default();
+    #[expect(clippy::iter_over_hash_type)]
     for (package_id, methods) in methods_by_package {
+        #[expect(clippy::iter_over_hash_type)]
         for (method_name, satisfactions) in methods {
+            #[expect(clippy::iter_over_hash_type)]
             for (impl_type_name, writers) in &satisfactions.impl_types {
+                #[expect(clippy::iter_over_hash_type)]
                 for (writer_package_id, matches_by_source_name) in writers {
                     by_writer
                         .entry(writer_package_id.clone())
@@ -76,6 +82,7 @@ pub(crate) fn satisfactions_by_writer(
             }
         }
     }
+    #[expect(clippy::iter_over_hash_type)]
     for satisfactions in by_writer.values_mut() {
         satisfactions.sort();
     }

@@ -114,12 +114,7 @@ impl InferCtx<'_> {
         .is_none()
     }
 
-    pub(super) fn check_comparable(
-        &mut self,
-        ty: &Type,
-        span: &Span,
-        operands_match: bool,
-    ) -> bool {
+    pub(super) fn check_comparable(&self, ty: &Type, span: &Span, operands_match: bool) -> bool {
         let store = self.store;
         let resolved = ty.resolve_in(&self.env);
         if resolved.is_error() {
@@ -233,7 +228,7 @@ impl InferCtx<'_> {
         })
     }
 
-    pub(super) fn check_container_equatable(&mut self, receiver_ty: &Type, span: Span) {
+    pub(super) fn check_container_equatable(&self, receiver_ty: &Type, span: Span) {
         if !receiver_ty.is_slice() && !receiver_ty.is_map() {
             return;
         }
@@ -262,7 +257,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn check_native_equality_by_type_path(
-        &mut self,
+        &self,
         callee: &Expression,
         args: &[Expression],
     ) {

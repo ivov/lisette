@@ -42,6 +42,7 @@ impl UsageFacts {
     pub(super) fn merge(&mut self, other: Self) {
         self.method_links.extend(other.method_links);
         self.written_owners.extend(other.written_owners);
+        #[expect(clippy::iter_over_hash_type)]
         for (file, mut incoming) in other.files {
             match self.files.entry(file) {
                 hash_map::Entry::Vacant(entry) => {

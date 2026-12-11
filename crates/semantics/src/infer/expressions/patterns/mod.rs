@@ -6,7 +6,7 @@ use syntax::ast::{
 use syntax::program::DefinitionBody;
 use syntax::types::{CompoundKind, ErrorReported, Symbol, Type, TypeKind, unqualified_name};
 
-use crate::task::EnvResolve;
+use crate::task::{EnvResolve, TaskState};
 
 use crate::infer::core::context::InferCtx;
 use crate::model::facts::{BindingOrigin, BindingSite};
@@ -428,7 +428,7 @@ impl InferCtx<'_> {
             }
         }
 
-        if let Some(definition_span) = self.get_definition_name_span(store, &qualified) {
+        if let Some(definition_span) = TaskState::get_definition_name_span(store, &qualified) {
             self.record_name_use(store, identifier, span, definition_span);
         }
 

@@ -235,7 +235,7 @@ impl InferCtx<'_> {
     }
 
     fn report_specialized_impl(
-        &mut self,
+        &self,
         check: &mut ConformanceTraversal<'_>,
         resolved_receiver: &Type,
         requirement: &InterfaceRequirement,
@@ -334,7 +334,7 @@ impl InferCtx<'_> {
         check.methods.push(CheckedMethod {
             required_interface: interface_qualified_id.clone(),
             required_name: requirement.name.clone(),
-            selected_owner: owner.clone(),
+            selected_owner: owner,
             selected_name: impl_method_name.clone(),
             selected_requirement,
             signature: symbol_method.clone(),

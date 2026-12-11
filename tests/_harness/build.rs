@@ -7,6 +7,7 @@ use syntax::ENTRY_PACKAGE_ID;
 
 use super::filesystem::MockFileSystem;
 use std::collections::BTreeMap;
+use std::fmt::Write;
 use std::path::PathBuf;
 
 fn compile_with(
@@ -199,8 +200,6 @@ pub fn try_compile_project_files_with_tests(
 pub fn compile_project(fs: MockFileSystem, go_module: &str) -> String {
     let mut files = compile_project_files(fs, go_module, false);
     files.sort_by(|a, b| a.name.cmp(&b.name));
-
-    use std::fmt::Write;
 
     let mut output = String::new();
     for file in files {

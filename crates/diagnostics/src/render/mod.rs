@@ -1,3 +1,5 @@
+#![expect(clippy::print_stderr)]
+
 use std::borrow::Cow;
 use std::time::Duration;
 

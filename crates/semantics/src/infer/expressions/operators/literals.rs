@@ -90,8 +90,8 @@ fn literal_kind(expression: &Expression) -> LiteralKind {
             literal: Literal::Boolean(_),
             ..
         } => LiteralKind::Boolean,
-        Expression::Paren { expression, .. } => literal_kind(expression),
-        Expression::Unary {
+        Expression::Paren { expression, .. }
+        | Expression::Unary {
             operator: Negative | BitwiseNot | Not,
             expression,
             ..
@@ -214,13 +214,13 @@ pub(super) fn shifts_integer_literal(expression: &Expression) -> bool {
 impl InferCtx<'_> {
     pub(crate) fn adapts_as_constant(&self, expression: &Expression, expected_ty: &Type) -> bool {
         let is_operation = match expression {
-            Expression::Binary { .. } => true,
             Expression::Unary {
                 operator: Negative,
                 expression: operand,
                 ..
             } => !is_numeric_literal(operand),
-            Expression::Unary {
+            Expression::Binary { .. }
+            | Expression::Unary {
                 operator: BitwiseNot,
                 ..
             } => true,
@@ -281,7 +281,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn literal_arithmetic_target(
-        &mut self,
+        &self,
         operator: BinaryOperator,
         left_operand: &Expression,
         right_operand: &Expression,

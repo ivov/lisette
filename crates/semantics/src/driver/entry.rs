@@ -1,3 +1,4 @@
+use crate::driver::package_graph::read_folder;
 use crate::driver::*;
 use crate::input::loader::{PackageFileAction, package_file_action};
 use diagnostics::resolve;
@@ -68,7 +69,7 @@ pub(super) fn load_sibling_files(
     include_tests: bool,
     mode: ParseMode,
 ) {
-    for (filename, content) in loader.scan_folder(ENTRY_PACKAGE_ID) {
+    for (filename, content) in read_folder(loader, ENTRY_PACKAGE_ID) {
         if Some(filename.as_str()) == entry_filename {
             continue;
         }

@@ -1,3 +1,5 @@
+#![expect(clippy::print_stderr)]
+
 #[expect(clippy::allow_attributes)]
 #[allow(dead_code, unused_imports)]
 mod _harness;

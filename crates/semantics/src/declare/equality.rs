@@ -41,7 +41,7 @@ enum EqualsMethodKind {
 
 impl Declarer<'_> {
     fn derive_equality(
-        &mut self,
+        &self,
         store: &mut Store,
         context: &DerivedAttributeContext,
         candidate: &DerivedAttribute,
@@ -144,7 +144,7 @@ impl Declarer<'_> {
                 }
             }
         }
-        self.build_equality_index(store);
+        Self::build_equality_index(store);
         self.check_derived_equality(store, &derivations);
     }
 
@@ -223,7 +223,7 @@ impl Declarer<'_> {
         });
     }
 
-    fn build_equality_index(&mut self, store: &mut Store) {
+    fn build_equality_index(store: &mut Store) {
         let ids: Vec<Symbol> = store
             .packages()
             .values()

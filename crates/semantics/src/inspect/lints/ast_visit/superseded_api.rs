@@ -8,6 +8,7 @@ use crate::model::store::Store;
 
 pub(super) fn successors_by_span(store: &Store) -> FxHashMap<Span, String> {
     let mut index = FxHashMap::default();
+    #[expect(clippy::iter_over_hash_type)]
     for package in store.packages().values() {
         for definition in package.definitions.values() {
             if let (Some(name_span), Some(successor)) =

@@ -17,6 +17,7 @@ pub(super) struct AllowIndex {
 impl Extend<AllowIndex> for AllowIndex {
     fn extend<T: IntoIterator<Item = AllowIndex>>(&mut self, iter: T) {
         for index in iter {
+            #[expect(clippy::iter_over_hash_type)]
             for (file_id, mut allows) in index.by_file {
                 self.by_file.entry(file_id).or_default().append(&mut allows);
             }

@@ -2,7 +2,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::patterns::is_bare_constructor_name;
 use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 use crate::model::store::Store;
-use crate::task::EnvResolve;
+use crate::task::{EnvResolve, TaskState};
 use diagnostics::infer;
 use diagnostics::resolve;
 use std::sync::Arc;
@@ -98,11 +98,10 @@ impl InferCtx<'_> {
             return self.reject_pattern(span);
         };
         let variant_qualified = id.with_segment(unqualified_name(&identifier));
-        let definition_span = self
-            .get_definition_name_span(store, &variant_qualified)
+        let definition_span = TaskState::get_definition_name_span(store, &variant_qualified)
             .or_else(|| {
                 let written = self.lookup_qualified_name(store, &identifier)?;
-                self.get_definition_name_span(store, &written)
+                TaskState::get_definition_name_span(store, &written)
             });
         if let Some(definition_span) = definition_span {
             self.record_name_use(store, &identifier, span, definition_span);
@@ -555,7 +554,9 @@ impl InferCtx<'_> {
         );
 
         let variant_qualified = id.with_segment(variant_name);
-        if let Some(definition_span) = self.get_definition_name_span(store, &variant_qualified) {
+        if let Some(definition_span) =
+            TaskState::get_definition_name_span(store, &variant_qualified)
+        {
             self.record_name_use(store, identifier, *span, definition_span);
         }
         let resolution = RecordPatternResolution::EnumVariant {

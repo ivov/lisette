@@ -9,6 +9,7 @@ use syntax::program::File;
 use crate::features::traversal::expression_ancestors;
 use crate::protocol::position::cursor_offset;
 use crate::protocol::position::offset_in_span;
+use crate::protocol::{DocumentSymbol, SymbolKind};
 use crate::workspace::snapshot::{AnalysisSnapshot, SnapshotPosition};
 
 enum OccurrenceKind {
@@ -196,8 +197,6 @@ pub(crate) fn document_symbol(
     state: &SharedState,
     params: DocumentSymbolParams,
 ) -> RpcResult<Option<DocumentSymbolResponse>> {
-    use crate::protocol::{DocumentSymbol, SymbolKind};
-
     let uri = &params.text_document.uri;
 
     let Some(snapshot) = state.get_snapshot(uri) else {
@@ -213,8 +212,6 @@ pub(crate) fn document_symbol(
         expression: &Expression,
         line_index: &LineIndex,
     ) -> Option<DocumentSymbol> {
-        use Expression;
-
         let (name, name_span, span, kind, detail) = match expression {
             Expression::Function {
                 name,

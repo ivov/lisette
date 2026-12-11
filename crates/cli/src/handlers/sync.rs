@@ -234,7 +234,7 @@ fn prewarm(project: &MutationProject, imports: &[String]) -> Result<(PrewarmOutc
         typedef_cache_dir.clone(),
         target,
     ));
-    let locator = locator.with_bindgen(runner.clone());
+    let locator = locator.with_bindgen(Arc::<WorkspaceBindgen>::clone(&runner));
     let warmed = runner.warm(project_root, &locator);
     let outcome = prewarm_typedef_cache(imports, &locator);
     Ok((outcome, warmed || runner.progress_emitted()))

@@ -175,8 +175,6 @@ fn normalize_value_pattern(
     cache: &mut InhabitanceCache,
 ) -> NormalizedPattern {
     match pattern {
-        Pattern::Identifier { .. } | Pattern::WildCard { .. } | Pattern::Unit { .. } => Wildcard,
-
         Pattern::AsBinding { pattern, .. } => normalize_value_pattern(pattern, unions, ctx, cache),
 
         Pattern::Literal { literal, .. } => {
@@ -213,7 +211,10 @@ fn normalize_value_pattern(
             ..
         } => normalize_array(prefix, element_type, *length, unions, ctx, cache),
 
-        Pattern::Slice {
+        Pattern::Identifier { .. }
+        | Pattern::WildCard { .. }
+        | Pattern::Unit { .. }
+        | Pattern::Slice {
             resolution: SequencePatternResolution::Unresolved,
             ..
         } => Wildcard,

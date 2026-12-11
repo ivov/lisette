@@ -50,8 +50,10 @@ impl InhabitanceCache {
 pub(crate) fn is_inhabited(ty: &Type, store: &Store, cache: &mut InhabitanceCache) -> bool {
     match ty.kind() {
         TypeKind::Never => return false,
-        TypeKind::Function(_) => return true,
-        TypeKind::Var { .. } | TypeKind::Uninferred | TypeKind::Parameter(_) => return true,
+        TypeKind::Function(_)
+        | TypeKind::Var { .. }
+        | TypeKind::Uninferred
+        | TypeKind::Parameter(_) => return true,
         _ => {}
     }
 

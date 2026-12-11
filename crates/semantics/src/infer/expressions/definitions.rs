@@ -28,7 +28,7 @@ impl InferCtx<'_> {
         }) = self.store.get_definition(&qualified_name)
         {
             *name_span = definition_name_span.expect("struct definition has a name span");
-            *generics = definition_generics.clone();
+            generics.clone_from(definition_generics);
             *fields = definition_fields.clone();
         }
         expression
@@ -57,7 +57,7 @@ impl InferCtx<'_> {
             ..
         }) = self.store.get_definition(&qualified_name)
         {
-            *generics = definition_generics.clone();
+            generics.clone_from(definition_generics);
             *annotation = alias.annotation().clone();
             *ty = definition_ty.body.clone();
         }

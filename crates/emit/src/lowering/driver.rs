@@ -18,6 +18,7 @@ use crate::output::render::output_file::OutputCollector;
 use crate::target::ir::declarations::{DeclarationKind, GoDeclaration};
 use crate::target::types::go_type::is_prelude_type;
 use diagnostics::LisetteDiagnostic;
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::mem;
 use std::path::PathBuf;
@@ -98,7 +99,6 @@ impl<'a> Planner<'a> {
             if work.len() < PARALLEL_THRESHOLD {
                 work.iter().map(emit_one).collect()
             } else {
-                use rayon::prelude::*;
                 work.par_iter().map(emit_one).collect()
             };
 
@@ -212,7 +212,6 @@ impl<'a> Planner<'a> {
 }
 
 fn strip_emitted_wrappers(analysis: &mut EmitInput, lowering: &Lowering) {
-    use rayon::prelude::*;
     let cached_packages = &analysis.cached_packages;
     analysis.files.par_iter_mut().for_each(|(_, file)| {
         if !is_emitted(file, cached_packages) || !lowering.lowers_file(file.id) {
@@ -250,6 +249,7 @@ fn source_line_indexes(
 
 fn package_work(analysis: &EmitInput) -> Vec<(&str, Vec<&File>)> {
     let mut files_by_package: FxHashMap<&str, Vec<&File>> = FxHashMap::default();
+    #[expect(clippy::iter_over_hash_type)]
     for file in analysis.files.values() {
         if is_emitted(file, &analysis.cached_packages) {
             files_by_package
@@ -258,6 +258,7 @@ fn package_work(analysis: &EmitInput) -> Vec<(&str, Vec<&File>)> {
                 .push(file);
         }
     }
+    #[expect(clippy::iter_over_hash_type)]
     for files in files_by_package.values_mut() {
         files.sort_unstable_by_key(|file| file.id);
     }
@@ -324,7 +325,6 @@ fn lower_files<'a>(
         );
     }
 
-    use rayon::prelude::*;
     let mut parts: Vec<(LoweredFiles, AdapterRegistry)> = file_plans
         .par_iter()
         .zip(generated_collisions)

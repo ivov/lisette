@@ -43,10 +43,7 @@ fn select_arm_type(arm: &SelectArm) -> Option<Type> {
 }
 
 impl InferCtx<'_> {
-    pub(crate) fn check_select_exhaustiveness(
-        &mut self,
-        checks: Vec<SelectExhaustivenessObligation>,
-    ) {
+    pub(crate) fn check_select_exhaustiveness(&self, checks: Vec<SelectExhaustivenessObligation>) {
         for check in checks {
             let resolved = check.result_ty.resolve_in(&self.env);
             if !resolved.is_unit() && !resolved.is_variable() {
@@ -226,11 +223,8 @@ impl InferCtx<'_> {
             }
         }
 
-        let new_binding = self.infer_pattern(
-            *binding,
-            element_ty.clone(),
-            BindingKind::Let { mutable: false },
-        );
+        let new_binding =
+            self.infer_pattern(*binding, element_ty, BindingKind::Let { mutable: false });
 
         let new_body = self.infer_root_expression(*body, position);
 
@@ -398,7 +392,7 @@ impl InferCtx<'_> {
         )
     }
 
-    fn check_complex_select_expression(&mut self, expression: &Expression) {
+    fn check_complex_select_expression(&self, expression: &Expression) {
         let Some(operation) = channel_operation(expression) else {
             return;
         };

@@ -53,6 +53,7 @@ impl Declarer<'_> {
         let context_shadowed = package_shadows_test_context(store, package_id);
         let discard = LocalSink::new();
         let mut records: Vec<TestFunction> = Vec::new();
+        #[expect(clippy::iter_over_hash_type)]
         for file in package.files.values() {
             if !file.is_test() {
                 continue;

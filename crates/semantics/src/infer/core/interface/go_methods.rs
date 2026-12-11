@@ -14,7 +14,7 @@ use syntax::types::{Type, unqualified_name};
 
 impl InferCtx<'_> {
     pub(super) fn check_go_method_forms(
-        &mut self,
+        &self,
         witness: &ConformanceWitness,
         interface_use: InterfaceUse,
         span: &Span,
@@ -53,7 +53,7 @@ impl InferCtx<'_> {
             None if is_go_import(&checked.selected_owner) => tagged,
             None if target_is_go => {
                 interface_use == InterfaceUse::Bound
-                    && self.type_parameter_blocks_go_form(
+                    && Self::type_parameter_blocks_go_form(
                         &checked.declared_signature.body,
                         requirement,
                     )
@@ -90,7 +90,7 @@ impl InferCtx<'_> {
     }
 
     fn push_unsupported_bound_argument(
-        &mut self,
+        &self,
         receiver: &Type,
         requirement: &InterfaceRequirement,
         interface_use: InterfaceUse,
@@ -107,11 +107,7 @@ impl InferCtx<'_> {
         ));
     }
 
-    fn type_parameter_blocks_go_form(
-        &self,
-        declared: &Type,
-        requirement: &InterfaceRequirement,
-    ) -> bool {
+    fn type_parameter_blocks_go_form(declared: &Type, requirement: &InterfaceRequirement) -> bool {
         let (Some(declared), Some(go)) = (
             declared.as_function_type(),
             requirement.ty.as_function_type(),
@@ -135,7 +131,7 @@ impl InferCtx<'_> {
     }
 
     pub(super) fn check_comma_ok_abi(
-        &mut self,
+        &self,
         check: &ConformanceTraversal<'_>,
         interface_qualified_id: &str,
         method_name: &str,

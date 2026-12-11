@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use deps::GoDependency;
 use deps::TypedefLocator;
 use semantics::MemoryLoader;
 use semantics::{Analysis, analyze, write_emit_stamps};
@@ -8,6 +9,7 @@ use semantics::{
     AnalysisScope, AnalyzeInput, Cancellation, CompilePhase, EntryFile, ProjectKind, RecoverTarget,
 };
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 fn analyze_project(
     root: &Path,
@@ -486,10 +488,6 @@ fn diagnostic_cache_preserves_internal_test_warnings_and_test_discovery() {
 
 #[test]
 fn third_party_typedefs_give_the_same_dependency_warnings_warm_and_cold() {
-    use deps::GoDependency;
-    use std::collections::BTreeMap;
-    use std::fs;
-
     let root = tempfile::tempdir().unwrap();
     let mut loader = MemoryLoader::new();
     loader.add_file("dependency", "value.lis", WARNING);
@@ -888,9 +886,6 @@ fn source_changes_invalidate_a_cache_written_in_another_mode() {
 
 #[test]
 fn go_dependency_version_changes_invalidate_cached_importers() {
-    use deps::GoDependency;
-    use std::collections::BTreeMap;
-
     let root = tempfile::tempdir().unwrap();
     let mut loader = MemoryLoader::new();
     loader.add_file(

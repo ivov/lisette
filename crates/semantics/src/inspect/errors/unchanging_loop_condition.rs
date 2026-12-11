@@ -43,16 +43,15 @@ fn is_built_from_unmutated_bindings(
             }
             _ => false,
         },
-        Expression::Identifier { .. } => false,
         Expression::Literal { .. } => expression
             .children()
             .into_iter()
             .all(|child| is_built_from_unmutated_bindings(child, bindings, references_binding)),
         Expression::Unary {
-            operator: UnaryOperator::Deref,
+            operator,
+            expression,
             ..
-        } => false,
-        Expression::Unary { expression, .. } => {
+        } if *operator != UnaryOperator::Deref => {
             is_built_from_unmutated_bindings(expression, bindings, references_binding)
         }
         Expression::Binary { left, right, .. } => {
