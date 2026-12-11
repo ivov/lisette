@@ -408,11 +408,7 @@ impl Planner<'_> {
             statements.extend(element_setup);
             arguments.push(coerced);
         }
-        GoExpression::pure_call(
-            self.queries()
-                .make_tuple_callee(slot_types, slot_types.len()),
-            arguments,
-        )
+        GoExpression::tuple_literal(self.queries().tuple_go_type(slot_types), arguments)
     }
 }
 

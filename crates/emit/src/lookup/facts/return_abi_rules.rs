@@ -1,37 +1,38 @@
 use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::target::types::return_abi::{
-    CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi, PayloadLayout, go_payload_layout,
+    CallableReturnAbi, LoweredReturnAbi, OptionReturnAbi, go_payload_layout,
 };
 use syntax::program::interface_method_is_tagged;
 use syntax::program::{GoHint, GoReturnForm, Method, SlotOrigin};
 use syntax::types::Type;
 
-fn direct_return_abi(form: GoReturnForm, partial: Option<PayloadLayout>) -> CallableReturnAbi {
-    let lowered = match (form, partial) {
-        (GoReturnForm::BareError, _) => LoweredReturnAbi::BareError,
-        (GoReturnForm::Result, _) => LoweredReturnAbi::Result {
-            payload: PayloadLayout::Packed,
-        },
-        (GoReturnForm::NullableOption, _) => LoweredReturnAbi::Option(OptionReturnAbi::Nullable),
-        (GoReturnForm::CommaOkOption, _) => LoweredReturnAbi::Option(OptionReturnAbi::CommaOk {
-            payload: PayloadLayout::Packed,
-        }),
-        (GoReturnForm::Tuple(arity), _) => LoweredReturnAbi::Tuple { arity },
-        (GoReturnForm::Partial, Some(payload)) => LoweredReturnAbi::Partial { payload },
-        (GoReturnForm::Void, _) => return CallableReturnAbi::Void,
-        (GoReturnForm::Partial, None) | (GoReturnForm::Value, _) => {
-            return CallableReturnAbi::Value;
+fn direct_return_abi(
+    form: GoReturnForm,
+    return_ty: &Type,
+    allows_partial: bool,
+) -> CallableReturnAbi {
+    let payload = || go_payload_layout(&return_ty.ok_type());
+    let lowered = match form {
+        GoReturnForm::BareError => LoweredReturnAbi::BareError,
+        GoReturnForm::Result => LoweredReturnAbi::Result { payload: payload() },
+        GoReturnForm::NullableOption => LoweredReturnAbi::Option(OptionReturnAbi::Nullable),
+        GoReturnForm::CommaOkOption => {
+            LoweredReturnAbi::Option(OptionReturnAbi::CommaOk { payload: payload() })
         }
+        GoReturnForm::Tuple(arity) => LoweredReturnAbi::Tuple { arity },
+        GoReturnForm::Partial if allows_partial => LoweredReturnAbi::Partial { payload: payload() },
+        GoReturnForm::Void => return CallableReturnAbi::Void,
+        GoReturnForm::Partial | GoReturnForm::Value => return CallableReturnAbi::Value,
     };
     CallableReturnAbi::Lowered(lowered)
 }
 
 pub(crate) fn function_return_abi(facts: &EmitFacts<'_>, return_ty: &Type) -> CallableReturnAbi {
-    direct_return_abi(facts.go_return_form(return_ty), None)
+    direct_return_abi(facts.go_return_form(return_ty), return_ty, false)
 }
 
 pub(crate) fn method_return_abi(facts: &EmitFacts<'_>, return_ty: &Type) -> CallableReturnAbi {
-    direct_return_abi(facts.go_return_form(return_ty), Some(PayloadLayout::Packed))
+    direct_return_abi(facts.go_return_form(return_ty), return_ty, true)
 }
 
 pub(crate) fn slot_return_abi(
@@ -45,14 +46,7 @@ pub(crate) fn slot_return_abi(
     if !origin.declared_by_go() {
         return CallableReturnAbi::Value;
     }
-    match direct_return_abi(facts.go_return_form(return_ty), Some(PayloadLayout::Packed)) {
-        CallableReturnAbi::Lowered(abi) if abi.payload().is_some() => {
-            CallableReturnAbi::Lowered(abi.with_payload(go_payload_layout(&return_ty.ok_type())))
-        }
-        abi @ (CallableReturnAbi::Lowered(_)
-        | CallableReturnAbi::Void
-        | CallableReturnAbi::Value) => abi,
-    }
+    method_return_abi(facts, return_ty)
 }
 
 pub(crate) fn interface_method_return_abi(
@@ -73,7 +67,7 @@ pub(crate) fn interface_method_return_abi(
         && method.go_hints.contains(&GoHint::CommaOk)
     {
         return CallableReturnAbi::Lowered(LoweredReturnAbi::Option(OptionReturnAbi::CommaOk {
-            payload: PayloadLayout::Packed,
+            payload: go_payload_layout(&return_ty.ok_type()),
         }));
     }
     abi

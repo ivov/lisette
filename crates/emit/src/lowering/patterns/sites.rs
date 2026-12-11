@@ -1,4 +1,3 @@
-use crate::lowering::abi::fallible_producer::ResultFusePlan;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::bodies::effect_statement;
 use std::borrow::Cow;
@@ -246,8 +245,13 @@ impl Planner<'_> {
             return None;
         }
         let Some(field) = ok_pattern_field(pattern) else {
-            return self
-                .try_lower_fused_result_let_else_destructure(fuse, pattern, scrutinee, else_block);
+            return self.try_lower_fused_let_else_destructure(
+                pattern,
+                PreludeVariant::Ok,
+                scrutinee,
+                else_block,
+                |planner, slot| fuse.bind(planner, slot, None).into_value(),
+            );
         };
 
         let binding = self.declare_fused_binding(field);
@@ -259,21 +263,22 @@ impl Planner<'_> {
         Some(self.finish_fused_let_else(bound, binding, else_block))
     }
 
-    fn try_lower_fused_result_let_else_destructure(
+    fn try_lower_fused_let_else_destructure(
         &mut self,
-        fuse: ResultFusePlan<'_>,
         pattern: &Pattern,
+        variant: PreludeVariant,
         scrutinee: &Expression,
         else_block: &Expression,
+        bind: impl FnOnce(&mut Self, CommaOkValueSlot) -> BoundValue,
     ) -> Option<Vec<Statement>> {
-        let (PreludeVariant::Ok, [payload]) = prelude_variant(pattern)? else {
+        let (found, [payload]) = prelude_variant(pattern)? else {
             return None;
         };
-        if has_binding_or_pattern(payload) {
+        if found != variant || has_binding_or_pattern(payload) {
             return None;
         }
-        let payload_ty = scrutinee.get_type().ok_type();
-        let info = self.collect_pattern_info(payload, &payload_ty);
+        let payload_ty = &scrutinee.get_type().ok_type();
+        let info = self.collect_pattern_info(payload, payload_ty);
         if !info.is_irrefutable() {
             return None;
         }
@@ -286,14 +291,14 @@ impl Planner<'_> {
         } else {
             CommaOkValueSlot::Discarded
         };
-        let bound = fuse.bind(self, slot, None).into_value();
-        let value = bound.payload_identifier().cloned();
+        let bound = bind(self, slot);
+        let value = bound.payload();
         let mut statements = self.finish_fused_let_else(bound, None, else_block);
         if let Some(value) = value.filter(|_| binds) {
             statements.extend(self.lower_irrefutable_pattern_site(
-                PatternSubject::for_identifier(value),
+                PatternSubject::Existing { var: value },
                 payload,
-                &payload_ty,
+                payload_ty,
             ));
         }
         Some(statements)
@@ -306,7 +311,15 @@ impl Planner<'_> {
         else_block: &Expression,
     ) -> Option<Vec<Statement>> {
         let fuse = self.queries().option_fuse_plan(scrutinee)?;
-        let field = some_pattern_field(pattern)?;
+        let Some(field) = some_pattern_field(pattern) else {
+            return self.try_lower_fused_let_else_destructure(
+                pattern,
+                PreludeVariant::Some,
+                scrutinee,
+                else_block,
+                |planner, slot| fuse.bind(planner, slot),
+            );
+        };
 
         let binding = self.declare_fused_binding(field);
         let slot = match &binding {
@@ -709,6 +722,9 @@ impl PlannerQueries<'_, '_> {
             return false;
         };
         if expression.is_literal() && !expression.is_composite_literal() {
+            return true;
+        }
+        if guards == SubjectGuards::Absent && expression.is_slot_tuple() {
             return true;
         }
         match expression.node() {

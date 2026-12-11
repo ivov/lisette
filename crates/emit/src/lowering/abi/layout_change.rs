@@ -1112,7 +1112,8 @@ impl Planner<'_> {
         if target_flat {
             changed
         } else {
-            vec![self.plan_tuple_from_vars(statements, changed)]
+            let go_type = target[0].go_type(&self.queries());
+            vec![self.plan_tuple_from_vars(statements, go_type, changed)]
         }
     }
 }
@@ -1139,8 +1140,39 @@ pub(in crate::lowering) enum GoResultLayoutChange {
 
 #[derive(Debug, Clone)]
 pub(in crate::lowering) struct PayloadLayoutChanges {
-    pub(in crate::lowering) value: LayoutChange,
+    pub(in crate::lowering) payload: PayloadChange,
     pub(in crate::lowering) error: LayoutChange,
+}
+
+#[derive(Debug, Clone)]
+pub(in crate::lowering) enum PayloadChange {
+    Packed(LayoutChange),
+    Flattened(Vec<LayoutChange>),
+}
+
+impl PayloadLayoutChanges {
+    pub(in crate::lowering) fn packed(&self) -> Option<&LayoutChange> {
+        match &self.payload {
+            PayloadChange::Packed(change) => Some(change),
+            PayloadChange::Flattened(_) => None,
+        }
+    }
+
+    pub(in crate::lowering) fn flattened(&self) -> Option<&[LayoutChange]> {
+        match &self.payload {
+            PayloadChange::Packed(_) => None,
+            PayloadChange::Flattened(changes) => Some(changes),
+        }
+    }
+}
+
+impl PayloadChange {
+    pub(in crate::lowering) fn is_identity(&self) -> bool {
+        match self {
+            Self::Packed(change) => change.is_identity(),
+            Self::Flattened(changes) => changes.iter().all(LayoutChange::is_identity),
+        }
+    }
 }
 
 impl GoResultLayoutChange {
@@ -1148,7 +1180,7 @@ impl GoResultLayoutChange {
         match self {
             Self::Tuple(changes) => changes.iter().all(LayoutChange::is_identity),
             Self::Whole(change) => change.is_identity(),
-            Self::Payload(changes) => changes.value.is_identity() && changes.error.is_identity(),
+            Self::Payload(changes) => changes.payload.is_identity() && changes.error.is_identity(),
         }
     }
 
@@ -1204,15 +1236,29 @@ impl PlannerQueries<'_, '_> {
         else {
             return None;
         };
+        Some(GoResultLayoutChange::Tuple(
+            self.slot_layout_changes(source_slots, target),
+        ))
+    }
+
+    pub(in crate::lowering) fn slot_layout_changes(
+        &self,
+        source_slots: &[ValueLayout],
+        target: &ValueLayout,
+    ) -> Vec<LayoutChange> {
         let target_slots = target
             .tuple_elements()
-            .expect("a tagged tuple result has tuple element layouts");
-        let changes = source_slots
+            .expect("a tuple returned as slots has tuple element layouts");
+        assert_eq!(
+            source_slots.len(),
+            target_slots.len(),
+            "tuple result slot arity differs"
+        );
+        source_slots
             .iter()
             .zip(target_slots)
             .map(|(source, target)| self.resolve_layout_change(source, target))
-            .collect();
-        Some(GoResultLayoutChange::Tuple(changes))
+            .collect()
     }
 
     fn fallible_payload_layout_change(
@@ -1232,19 +1278,31 @@ impl PlannerQueries<'_, '_> {
         {
             return None;
         }
-        self.payload_result_layout_change(&source.result_layout, &target.result_layout)
+        self.payload_result_layout_change(
+            &source.result_layout,
+            &target.result_layout,
+            source.returns.flattened_payload_slots(),
+        )
     }
 
     pub(in crate::lowering) fn payload_result_layout_change(
         &self,
         source: &ValueLayout,
         target: &ValueLayout,
+        flattened_slots: Option<&[ValueLayout]>,
     ) -> Option<GoResultLayoutChange> {
         let (Some(source_payload), Some(target_payload)) = (source.payload(), target.payload())
         else {
             panic!("internal error: a payload result {source:?} into {target:?} has no payload");
         };
-        let value = self.resolve_layout_change(source_payload, target_payload);
+        let payload = match flattened_slots {
+            Some(slots) => {
+                PayloadChange::Flattened(self.slot_layout_changes(slots, target_payload))
+            }
+            None => {
+                PayloadChange::Packed(self.resolve_layout_change(source_payload, target_payload))
+            }
+        };
         let error = match (source.underlying(), target.underlying()) {
             (
                 ValueLayout::Fallible { error: source, .. },
@@ -1256,7 +1314,7 @@ impl PlannerQueries<'_, '_> {
             }
         };
 
-        let change = GoResultLayoutChange::Payload(PayloadLayoutChanges { value, error });
-        change.changes_layout().then_some(change)
+        let change = GoResultLayoutChange::Payload(PayloadLayoutChanges { payload, error });
+        (flattened_slots.is_some() || change.changes_layout()).then_some(change)
     }
 }

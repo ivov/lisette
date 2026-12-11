@@ -14,14 +14,21 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-func maybePair(n int) (lisette.Tuple2[int, int], bool) {
+func maybePair(n int) (int, int, bool) {
 	if n > 0 {
-		return lisette.MakeTuple2[int, int](n, n+1), true
+		return n, n + 1, true
 	}
-	return lisette.Tuple2[int, int]{}, false
+	return 0, 0, false
 }
 
 func main() {
-	r := lisette.OptionFromCommaOk[lisette.Tuple2[int, int]](maybePair(5))
+	ret, ret2, ret3 := maybePair(5)
+	tup := lisette.Tuple2[int, int]{First: ret, Second: ret2}
+	var r lisette.Option[lisette.Tuple2[int, int]]
+	if ret3 {
+		r = lisette.MakeOptionSome[lisette.Tuple2[int, int]](tup)
+	} else {
+		r = lisette.MakeOptionNone[lisette.Tuple2[int, int]]()
+	}
 	_ = r
 }

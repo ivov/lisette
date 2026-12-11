@@ -30,7 +30,7 @@ type store[T any] struct {
 }
 
 func storeGet[T any, U any](self store[T], i int) (U, bool) {
-	_ = lisette.MakeTuple2[[]T, int](self.items, i)
+	_ = lisette.Tuple2[[]T, int]{First: self.items, Second: i}
 	var zero U
 	return zero, false
 }

@@ -24,6 +24,6 @@ func run() int {
 		return v
 	}
 	v2 := box(x)
-	r := lisette.MakeTuple2[box, int](v2, bump(5))
+	r := lisette.Tuple2[box, int]{First: v2, Second: bump(5)}
 	return int(r.First) + r.Second
 }

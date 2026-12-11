@@ -33,7 +33,7 @@ fn ends_in_function_without_result(go_type: &GoType) -> bool {
     }
 }
 
-fn printed(go_type: &GoType) -> &GoType {
+pub(crate) fn printed(go_type: &GoType) -> &GoType {
     match &go_type.alias {
         Some(alias) => printed(alias),
         None => go_type,

@@ -1839,6 +1839,25 @@ fn test(b: bool) -> string {
 }
 
 #[test]
+fn slice_subject_bound_whole_and_as_rest_shares_one_array() {
+    let input = r#"
+fn test() {
+  let a = 1
+  let b = 2
+  match [a, b] {
+    [_, .. as rest] as whole => {
+      let tail = &rest[0]
+      let item = &whole[1]
+      if tail != item { panic("lost sharing") }
+    },
+    _ => panic("pattern"),
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn tuple_subject_bound_whole_keeps_its_tuple() {
     let input = r#"
 fn test(a: int, b: int) -> int {

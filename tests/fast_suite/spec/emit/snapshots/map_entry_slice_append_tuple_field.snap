@@ -20,8 +20,11 @@ import (
 
 func main() {
 	m := make(map[string]lisette.Tuple2[[]int, int])
-	m["a"] = lisette.MakeTuple2[[]int, int]([]int{1}, 2)
-	entry := lisette.MakeTuple2[[]int, int](slices.Clone(m["a"].First), m["a"].Second)
+	m["a"] = lisette.Tuple2[[]int, int]{First: []int{1}, Second: 2}
+	entry := lisette.Tuple2[[]int, int]{
+		First:  slices.Clone(m["a"].First),
+		Second: m["a"].Second,
+	}
 	entry.First = append(entry.First, 3)
 	m["a"] = entry
 }

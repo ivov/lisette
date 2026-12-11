@@ -32,7 +32,7 @@ use crate::target::ir::bodies::{
 };
 use crate::target::ir::go_expression::{CompositeLayout, FunctionLiteralLayout};
 use crate::target::ir::values::{CaptureBoundary, GoExpression, OperandForm};
-use crate::target::names::go_name::GeneratedPackage;
+use crate::target::types::go_type::GoType;
 use crate::target::types::return_abi::CallableReturnAbi;
 use syntax::ast::{Expression, IdentifierResolution, Span, UnaryOperator};
 use syntax::program::CallOperation;
@@ -335,10 +335,11 @@ impl Planner<'_> {
         let mut setup = sequenced.setup;
         let element_expressions = self.apply_conversions(&mut setup, sequenced.values, conversions);
 
-        let callee = self
-            .queries()
-            .make_tuple_callee(&slot_types, element_expressions.len());
-        ValuePlan::computed(setup, GoExpression::pure_call(callee, element_expressions))
+        let go_type = self.queries().tuple_go_type(&slot_types);
+        ValuePlan::computed(
+            setup,
+            GoExpression::tuple_literal(go_type, element_expressions),
+        )
     }
 
     pub(in crate::lowering) fn plan_cast(
@@ -913,19 +914,9 @@ impl PlannerQueries<'_, '_> {
         }
     }
 
-    pub(in crate::lowering) fn make_tuple_callee(
-        &self,
-        slot_types: &[Type],
-        arity: usize,
-    ) -> GoExpression {
-        let callee = GoExpression::generated(
-            GeneratedPackage::Prelude,
-            go_name::make_tuple_constructor(arity),
-        );
-        if slot_types.len() != arity {
-            return callee;
-        }
-        GoExpression::instantiation(callee, self.format_type_args(slot_types))
+    pub(in crate::lowering) fn tuple_go_type(&self, slot_types: &[Type]) -> GoType {
+        let elements: Vec<GoType> = slot_types.iter().map(|ty| self.go_type(ty)).collect();
+        GoType::tuple(&elements)
     }
 
     pub(in crate::lowering) fn tail_tuple_return_slots(

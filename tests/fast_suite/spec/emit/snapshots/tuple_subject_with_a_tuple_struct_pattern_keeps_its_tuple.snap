@@ -27,7 +27,7 @@ func makePair() pair {
 }
 
 func test(b bool) string {
-	if lisette.MakeTuple2[pair, bool](makePair(), b).Second == true {
+	if (lisette.Tuple2[pair, bool]{First: makePair(), Second: b}).Second == true {
 		return "yes"
 	}
 	return "no"

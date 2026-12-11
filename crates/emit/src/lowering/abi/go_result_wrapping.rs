@@ -3,7 +3,6 @@ use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::value_layout::{FallibleLayout, ResultProducer, ValueLayout};
 use crate::lowering::abi::coercion_plan::LayoutChange;
 use crate::lowering::abi::layout_change::PayloadLayoutChanges;
-use crate::lowering::calls::go_interop::build_tuple_literal;
 use syntax::program::GoOptionRepresentation;
 
 use crate::lowering::control_flow::propagation::plain_return;
@@ -222,6 +221,22 @@ struct PairBranches<'a> {
     changes: Option<&'a PayloadLayoutChanges>,
 }
 
+#[derive(Clone, Copy)]
+struct ReturnedPayload<'c> {
+    layout: PayloadLayout,
+    slot_changes: Option<&'c [LayoutChange]>,
+}
+
+fn returned_payload(
+    layout: PayloadLayout,
+    changes: Option<&PayloadLayoutChanges>,
+) -> ReturnedPayload<'_> {
+    ReturnedPayload {
+        layout,
+        slot_changes: changes.and_then(PayloadLayoutChanges::flattened),
+    }
+}
+
 struct CommaOkReturns {
     condition: GoExpression,
     value: GoExpression,
@@ -273,9 +288,9 @@ impl Planner<'_> {
         statements: &mut Vec<Statement>,
         call: GoExpression,
         payload: &ValueLayout,
-        layout: PayloadLayout,
+        returned: ReturnedPayload<'_>,
     ) -> (GoIdentifier, GoExpression) {
-        if layout.is_flattened()
+        if returned.layout.is_flattened()
             && let Some(elements) = payload.tuple_elements()
         {
             let payload_vars = self.create_temp_vars("ret", elements.len());
@@ -283,12 +298,11 @@ impl Planner<'_> {
             let mut all_vars = payload_vars.clone();
             all_vars.push(error_variable.clone());
             statements.push(define_many(all_vars, call));
-            let tuple = self.plan_tuple_from_vars(
+            let tuple = self.tuple_from_returns(
                 statements,
-                payload_vars
-                    .into_iter()
-                    .map(GoExpression::identifier)
-                    .collect(),
+                payload_vars,
+                payload.logical_type(),
+                returned.slot_changes,
             );
 
             (error_variable, tuple)
@@ -336,9 +350,10 @@ impl Planner<'_> {
         let ok_ty_str = payload.go_type(&self.queries());
         let err_ty_str = error.go_type(&self.queries());
 
+        let returned = returned_payload(layout, changes);
         let mut statements = Vec::new();
         let (error_variable, payload_variable) =
-            self.push_go_returns(&mut statements, call, payload, layout);
+            self.push_go_returns(&mut statements, call, payload, returned);
         let nil_check = self
             .queries()
             .partial_ok_nil_check(ok_ty, payload_variable.clone());
@@ -364,7 +379,7 @@ impl Planner<'_> {
         pair: PairBranches<'_>,
         nil_check: Option<GoExpression>,
     ) -> Statement {
-        let payload_layout_change = pair.changes.map(|changes| &changes.value);
+        let payload_layout_change = pair.changes.and_then(PayloadLayoutChanges::packed);
         let error_layout_change = pair.changes.map(|changes| &changes.error);
         let both_body = self.changed_leaf_block(
             &pair.sink,
@@ -427,9 +442,10 @@ impl Planner<'_> {
             error,
         } = parts;
 
+        let returned = returned_payload(encoding, changes);
         let mut statements = Vec::new();
         let (error_variable, ok_value) =
-            self.push_go_returns(&mut statements, call, payload, encoding);
+            self.push_go_returns(&mut statements, call, payload, returned);
 
         let result_ty_str = layout.underlying().go_type(&self.queries());
         let type_params = GoType::type_arguments(&[
@@ -462,7 +478,7 @@ impl Planner<'_> {
             pair.type_params.clone(),
             vec![(
                 pair.payload.clone(),
-                pair.changes.map(|changes| &changes.value),
+                pair.changes.and_then(PayloadLayoutChanges::packed),
             )],
         );
 
@@ -642,11 +658,13 @@ impl Planner<'_> {
         let option_ty = option_layout.underlying().logical_type();
         let inner_ty_str = payload.go_type(&self.queries());
 
+        let returned = returned_payload(layout, payload_changes);
         let mut statements = Vec::new();
-        let returns = self.push_comma_ok_returns(&mut statements, call, option_ty, payload, layout);
+        let returns =
+            self.push_comma_ok_returns(&mut statements, call, option_ty, payload, returned);
         let (mut payload_setup, value_expression) = self.plan_optional_payload_layout_change(
             returns.value,
-            payload_changes.map(|changes| &changes.value),
+            payload_changes.and_then(PayloadLayoutChanges::packed),
         );
 
         let option_ty_str = option_layout.underlying().go_type(&self.queries());
@@ -682,12 +700,12 @@ impl Planner<'_> {
         call: GoExpression,
         option_ty: &Type,
         payload: &ValueLayout,
-        layout: PayloadLayout,
+        returned: ReturnedPayload<'_>,
     ) -> CommaOkReturns {
         let flattened_arity = payload
             .logical_type()
             .tuple_arity()
-            .filter(|_| layout.is_flattened());
+            .filter(|_| returned.layout.is_flattened());
         let value_vars = self.create_temp_vars("ret", flattened_arity.unwrap_or(1));
         let status = self.fresh_declared("ret");
 
@@ -697,11 +715,11 @@ impl Planner<'_> {
 
         let first = GoExpression::identifier(value_vars[0].clone());
         let value = if flattened_arity.is_some() {
-            build_tuple_literal(
-                value_vars
-                    .into_iter()
-                    .map(GoExpression::identifier)
-                    .collect(),
+            self.tuple_from_returns(
+                statements,
+                value_vars,
+                payload.logical_type(),
+                returned.slot_changes,
             )
         } else {
             first.clone()
@@ -734,19 +752,6 @@ impl Planner<'_> {
         let (wrap, outcome) = self.simple_wrapper(target, "option", value);
         statements.extend(wrap);
         (statements, outcome)
-    }
-
-    pub(in crate::lowering) fn lower_nil_check_option_wrap(
-        &mut self,
-        raw_value: GoExpression,
-        layout: &ValueLayout,
-        target: WrapperTarget<'_>,
-    ) -> (Vec<Statement>, WrapperOutcome) {
-        let payload = layout.payload().expect("Option has a payload layout");
-        let value = self
-            .queries()
-            .option_from_nilable(raw_value, layout.logical_type(), payload);
-        self.simple_wrapper(target, "option", value)
     }
 }
 

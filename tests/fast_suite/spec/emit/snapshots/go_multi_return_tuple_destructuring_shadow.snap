@@ -21,5 +21,5 @@ import (
 
 func main() {
 	x, y := math.Modf(1.25)
-	_ = lisette.MakeTuple2[float64, float64](x, y)
+	_ = lisette.Tuple2[float64, float64]{First: x, Second: y}
 }

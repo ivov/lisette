@@ -35,7 +35,7 @@ func main() {
 	for {
 		var r rune
 		ret, ret2, ret3 := reader.ReadRune()
-		tup := lisette.MakeTuple2(ret, ret2)
+		tup := lisette.Tuple2[rune, int]{First: ret, Second: ret2}
 		var result lisette.Result[lisette.Tuple2[rune, int], error]
 		if ret3 != nil {
 			result = lisette.MakeResultErr[lisette.Tuple2[rune, int], error](ret3)

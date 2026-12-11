@@ -44,18 +44,15 @@ func first(rows rows) string {
 }
 
 func test() {
-	tup := lisette.MakeTuple2[boom, int](boom{}, 1)
-	pair := lisette.MakeTuple2[error, int](tup.First, tup.Second)
-	concrete := [2]lisette.Tuple2[boom, int]{
-		lisette.MakeTuple2[boom, int](boom{}, 1),
-		lisette.MakeTuple2[boom, int](boom{}, 2),
-	}
+	tup := lisette.Tuple2[boom, int]{First: boom{}, Second: 1}
+	pair := lisette.Tuple2[error, int]{First: tup.First, Second: tup.Second}
+	concrete := [2]lisette.Tuple2[boom, int]{{First: boom{}, Second: 1}, {First: boom{}, Second: 2}}
 	cond := pair.First.Error() != "boom"
 	if !cond {
 		var boxed rows
 		for i := range concrete {
 			tup2 := concrete[i]
-			boxed[i] = lisette.MakeTuple2[error, int](tup2.First, tup2.Second)
+			boxed[i] = lisette.Tuple2[error, int]{First: tup2.First, Second: tup2.Second}
 		}
 		cond = first(boxed) != "boom"
 	}

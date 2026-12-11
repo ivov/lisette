@@ -54,9 +54,9 @@ func readThenMutate() int {
 }
 
 func tupleThenMutate() int {
-	t := lisette.MakeTuple2[int, int](1, 2)
+	t := lisette.Tuple2[int, int]{First: 1, Second: 2}
 	bump := func() int {
-		t = lisette.MakeTuple2[int, int](10, 20)
+		t = lisette.Tuple2[int, int]{First: 10, Second: 20}
 		return 0
 	}
 	{

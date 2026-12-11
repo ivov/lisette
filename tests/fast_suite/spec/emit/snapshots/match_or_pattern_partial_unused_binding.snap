@@ -45,7 +45,7 @@ func eval(e e) int {
 func test() {
 	if eval(e{
 		Tag: eB,
-		B:   lisette.MakeTuple2[int, int](4, 9),
+		B:   lisette.Tuple2[int, int]{First: 4, Second: 9},
 	}) != 4 {
 		panic("bad")
 	}

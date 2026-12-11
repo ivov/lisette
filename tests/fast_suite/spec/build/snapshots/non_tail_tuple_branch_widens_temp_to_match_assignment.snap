@@ -47,11 +47,11 @@ func (r reader2) Read(arg0 []uint8) (int, error) {
 func pick(flag bool) (io.Reader, int) {
 	var result lisette.Tuple2[io.Reader, int]
 	if flag {
-		tup := lisette.MakeTuple2[reader1, int](reader1{}, 1)
-		result = lisette.MakeTuple2[io.Reader, int](tup.First, tup.Second)
+		tup := lisette.Tuple2[reader1, int]{First: reader1{}, Second: 1}
+		result = lisette.Tuple2[io.Reader, int]{First: tup.First, Second: tup.Second}
 	} else {
-		tup2 := lisette.MakeTuple2[reader2, int](reader2{}, 2)
-		result = lisette.MakeTuple2[io.Reader, int](tup2.First, tup2.Second)
+		tup2 := lisette.Tuple2[reader2, int]{First: reader2{}, Second: 2}
+		result = lisette.Tuple2[io.Reader, int]{First: tup2.First, Second: tup2.Second}
 	}
 	tup3 := result
 	return tup3.First, tup3.Second

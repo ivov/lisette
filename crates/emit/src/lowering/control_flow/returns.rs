@@ -501,8 +501,14 @@ impl PlannerQueries<'_, '_> {
         enclosing_shape: &LoweredReturnAbi,
     ) -> bool {
         let plan = self.plan_call(site);
-        plan.resolved.abi.result.lowered() == Some(enclosing_shape)
-            && self.call_result_keeps_layout(&plan, &site.expression.get_type())
+        if plan.resolved.abi.result.lowered() != Some(enclosing_shape) {
+            return false;
+        }
+        if !enclosing_shape.has_flattened_payload() {
+            return self.call_result_keeps_layout(&plan, &site.expression.get_type());
+        }
+        let return_ty = self.scope.current_return_ctx().expect_ty();
+        self.call_returns_declared_slots(&plan, &return_ty, enclosing_shape)
     }
 
     pub(in crate::lowering) fn return_fallible(&self) -> Option<Fallible> {

@@ -30,8 +30,8 @@ func (s s) get_() lisette.Option[int] {
 }
 
 func main() {
-	tup := lisette.MakeTuple2[s, int](s{}, 1)
-	subject := lisette.MakeTuple2[i[lisette.Option[int]], int](tup.First, tup.Second)
+	tup := lisette.Tuple2[s, int]{First: s{}, Second: 1}
+	subject := lisette.Tuple2[i[lisette.Option[int]], int]{First: tup.First, Second: tup.Second}
 	i := subject.First
 	i.get_()
 }

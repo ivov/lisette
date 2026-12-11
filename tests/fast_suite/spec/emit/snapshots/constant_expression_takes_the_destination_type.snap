@@ -38,6 +38,6 @@ func test() int8 {
 	e := lisette.MakeOptionSome(int8(2 * 3))
 	var n int8 = 1
 	n += 1 + 1
-	_ = lisette.MakeTuple5[int8, uint64, int8, int8, lisette.Option[int8]](a, b, c, d, e)
+	_ = lisette.Tuple5[int8, uint64, int8, int8, lisette.Option[int8]]{First: a, Second: b, Third: c, Fourth: d, Fifth: e}
 	return takes(n + (1 + 1))
 }

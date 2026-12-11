@@ -1,9 +1,7 @@
 # Case ids of the conversions family where Lisette and Go disagree, one per line, with an optional `#` note.
 # The test fails when a listed case passes, so remove each id that a fix closes.
 # A note that starts with `by design:` marks a difference that Lisette keeps on purpose. It is not open work: do not fix it.
-argument/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
 argument/Option<int>/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
-cast/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
 cast/AI/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/AI/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/AI/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
@@ -77,5 +75,4 @@ cast/uintptr/E # by design: a unit enum is a Go integer, but Lisette has no nume
 cast/uintptr/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/uintptr/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/uintptr/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
-let/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
 let/Option<int>/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have

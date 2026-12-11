@@ -69,15 +69,22 @@ func parse(text string) string {
 	return "other"
 }
 
-func pair(text string) (lisette.Tuple2[int, string], bool) {
+func pair(text string) (int, string, bool) {
 	if text == "a" {
-		return lisette.MakeTuple2[int, string](1, text), true
+		return 1, text, true
 	}
-	return lisette.Tuple2[int, string]{}, false
+	return 0, "", false
 }
 
 func nested(text string) int {
-	found := lisette.OptionFromCommaOk[lisette.Tuple2[int, string]](pair(text))
+	ret, ret2, ret3 := pair(text)
+	tup := lisette.Tuple2[int, string]{First: ret, Second: ret2}
+	var found lisette.Option[lisette.Tuple2[int, string]]
+	if ret3 {
+		found = lisette.MakeOptionSome[lisette.Tuple2[int, string]](tup)
+	} else {
+		found = lisette.MakeOptionNone[lisette.Tuple2[int, string]]()
+	}
 	if found.Tag == lisette.OptionSome {
 		if found.SomeVal.Second == "a" {
 			return found.SomeVal.First

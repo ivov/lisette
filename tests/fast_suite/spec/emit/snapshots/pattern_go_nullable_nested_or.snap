@@ -27,7 +27,7 @@ func main() {
 	child := debug.Module{Path: "child"}
 	h := debug.Module{Replace: &child}
 	var out string
-	subject := lisette.MakeTuple2[debug.Module, int](h, 7)
+	subject := lisette.Tuple2[debug.Module, int]{First: h, Second: 7}
 	if subject.First.Replace != nil && subject.Second == 0 {
 		out = subject.First.Replace.Path
 	} else if subject.First.Replace != nil && subject.Second == 7 {

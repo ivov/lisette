@@ -25,6 +25,6 @@ func work() (int, error) {
 
 func test() int {
 	r := lisette.ResultFromPair[int](work())
-	t := lisette.MakeTuple2[lisette.Result[int, error], int](scaled(r, 1), 0)
+	t := lisette.Tuple2[lisette.Result[int, error], int]{First: scaled(r, 1), Second: 0}
 	return t.Second
 }

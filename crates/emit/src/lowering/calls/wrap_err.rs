@@ -1,8 +1,7 @@
 use crate::Planner;
-use crate::lowering::abi::go_result_wrapping::NilGuard;
 use crate::lowering::calls::bound_value::BoundPair;
 use crate::lowering::calls::call_site::CallSite;
-use crate::lowering::calls::comma_ok::{CommaOkValueSlot, PairKind};
+use crate::lowering::calls::comma_ok::{CommaOkValueSlot, PairKind, PairPayload};
 use crate::lowering::expressions::literals::convert_escape_sequences;
 use crate::lowering::expressions::literals::{PercentSigns, sprintf_pieces};
 use crate::lowering::planner::queries::PlannerQueries;
@@ -30,13 +29,13 @@ impl WrapChain<'_> {
 
 pub(in crate::lowering) struct FusedCall<'a> {
     pub(super) site: CallSite<'a>,
-    pub(super) nil_guard: Option<NilGuard>,
+    pub(super) payload: PairPayload,
     pub(super) wraps: WrapChain<'a>,
 }
 
 impl<'a> FusedCall<'a> {
     pub(in crate::lowering) fn into_plain_site(self) -> Option<CallSite<'a>> {
-        (self.wraps.is_empty() && self.nil_guard.is_none()).then_some(self.site)
+        (self.wraps.is_empty() && self.payload.is_plain()).then_some(self.site)
     }
 
     pub(in crate::lowering) fn wraps_error(&self) -> bool {
@@ -54,7 +53,7 @@ impl Planner<'_> {
     ) -> BoundPair {
         let FusedCall {
             site,
-            nil_guard,
+            payload,
             wraps,
         } = call;
         let (setup, call) = self
@@ -78,7 +77,7 @@ impl Planner<'_> {
         };
 
         let kind = if carries_value {
-            PairKind::Result { nil_guard }
+            PairKind::Result(payload)
         } else {
             PairKind::BareError
         };

@@ -64,7 +64,7 @@ func tupleValue() ([]lisette.Option[int], int) {
 			wrapped[i] = lisette.MakeOptionNone[int]()
 		}
 	}
-	tup := lisette.MakeTuple2(wrapped, ret2)
+	tup := lisette.Tuple2[[]lisette.Option[int], int]{First: wrapped, Second: ret2}
 	values := tup.First
 	count := tup.Second
 	return values, count
@@ -80,7 +80,7 @@ func tupleReturn() ([]lisette.Option[int], int) {
 			wrapped[i] = lisette.MakeOptionNone[int]()
 		}
 	}
-	tup := lisette.MakeTuple2(wrapped, ret2)
+	tup := lisette.Tuple2[[]lisette.Option[int], int]{First: wrapped, Second: ret2}
 	return tup.First, tup.Second
 }
 

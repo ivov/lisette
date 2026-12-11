@@ -20,7 +20,7 @@ func source() int {
 }
 
 func test(b bool) string {
-	subject := lisette.MakeTuple2[int, bool](source(), b)
+	subject := lisette.Tuple2[int, bool]{First: source(), Second: b}
 	if subject.Second == true {
 		return "yes"
 	}

@@ -18,18 +18,16 @@ description: |
 ---
 package main
 
-import lisette "github.com/ivov/lisette/prelude"
-
-func hash(text string) (lisette.Tuple2[string, int], error) {
-	return lisette.MakeTuple2[string, int](text, len(text)), nil
+func hash(text string) (string, int, error) {
+	return text, len(text), nil
 }
 
 func run(text string) (int, error) {
-	ret, err := hash(text)
+	hex, n, err := hash(text)
 	if err != nil {
 		return 0, err
 	}
-	n := ret.Second
+	_ = hex
 	return n, nil
 }
 

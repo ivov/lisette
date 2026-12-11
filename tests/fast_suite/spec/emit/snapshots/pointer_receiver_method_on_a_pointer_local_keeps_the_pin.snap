@@ -41,5 +41,5 @@ func main() {
 	}
 	callee := p.add
 	callee(swap())
-	_ = lisette.MakeTuple2[counter, counter](a, b)
+	_ = lisette.Tuple2[counter, counter]{First: a, Second: b}
 }

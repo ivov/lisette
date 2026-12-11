@@ -30,14 +30,12 @@ import (
 	"errors"
 	"net"
 	"net/http"
-
-	lisette "github.com/ivov/lisette/prelude"
 )
 
 type conn struct{}
 
-func (c conn) Hijack() (lisette.Tuple2[net.Conn, *bufio.ReadWriter], error) {
-	return lisette.Tuple2[net.Conn, *bufio.ReadWriter]{}, errors.New("no")
+func (c conn) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return nil, nil, errors.New("no")
 }
 
 func take(h http.Hijacker) {
@@ -45,18 +43,5 @@ func take(h http.Hijacker) {
 }
 
 func main() {
-	take(connHijackerAdapter{inner: conn{}})
-}
-
-type connHijackerAdapter struct {
-	inner conn
-}
-
-func (a connHijackerAdapter) LisetteAdapterInner() lisette.AdapterInner {
-	return lisette.WrapAdapterInner(a.inner)
-}
-
-func (a connHijackerAdapter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	ret, ret2 := a.inner.Hijack()
-	return ret.First, ret.Second, ret2
+	take(conn{})
 }

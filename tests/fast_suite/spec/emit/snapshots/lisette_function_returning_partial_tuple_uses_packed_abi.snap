@@ -28,7 +28,7 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func pair[A any, B any](a A, b B) lisette.Partial[lisette.Tuple2[A, B], error] {
-	return lisette.MakePartialOk[lisette.Tuple2[A, B], error](lisette.MakeTuple2[A, B](a, b))
+	return lisette.MakePartialOk[lisette.Tuple2[A, B], error](lisette.Tuple2[A, B]{First: a, Second: b})
 }
 
 func test() {

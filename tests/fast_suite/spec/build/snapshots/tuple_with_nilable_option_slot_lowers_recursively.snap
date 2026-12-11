@@ -17,7 +17,7 @@ func produce() (int, cmd) {
 func consume() int {
 	ret, ret2 := produce()
 	option := lisette.OptionFromNilable[cmd](ret2, ret2 == nil)
-	tup := lisette.MakeTuple2(ret, option)
+	tup := lisette.Tuple2[int, lisette.Option[cmd]]{First: ret, Second: option}
 	n := tup.First
 	c := tup.Second
 	if c.Tag == lisette.OptionSome {

@@ -13,7 +13,7 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func test(a, b int) int {
-	subject := lisette.MakeTuple2[int, int](a, b)
+	subject := lisette.Tuple2[int, int]{First: a, Second: b}
 	{
 		pair := subject
 		return pair.First + pair.Second

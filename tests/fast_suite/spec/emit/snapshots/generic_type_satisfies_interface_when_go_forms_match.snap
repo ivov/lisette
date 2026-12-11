@@ -92,7 +92,7 @@ func viaBound[B interface {
 		ret2 = 0
 	}
 	ret3, ret4 := b.pair()
-	tup := lisette.MakeTuple2(ret3, ret4)
+	tup := lisette.Tuple2[int, string]{First: ret3, Second: ret4}
 	return ret + ret2 + tup.First + b.plain()
 }
 
@@ -113,7 +113,7 @@ func main() {
 		ret2 = 0
 	}
 	ret3, ret4 := p.pair()
-	tup := lisette.MakeTuple2(ret3, ret4)
+	tup := lisette.Tuple2[int, string]{First: ret3, Second: ret4}
 	fmt.Println(arg, ret+ret2+tup.First+q.plain())
 	_, ok2 := lisette.Cast[box[int]](u)
 	fmt.Println(ok2)

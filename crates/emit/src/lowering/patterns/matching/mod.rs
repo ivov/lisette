@@ -203,26 +203,14 @@ impl Planner<'_> {
         if !matches!(fuse, OptionFusePlan::CommaOk { .. }) {
             return None;
         }
-        let mut some_arms = Vec::new();
-        let mut none_body = None;
-        for arm in arms {
-            match prelude_variant(&arm.pattern)? {
-                (PreludeVariant::Some, [payload]) => {
-                    let mut inner_arm = arm.clone();
-                    inner_arm.pattern = payload.clone();
-                    some_arms.push(inner_arm);
-                }
-                (PreludeVariant::None, []) if none_body.is_none() => {
-                    none_body = Some(arm.expression.as_ref());
-                }
-                _ => return None,
-            }
-        }
-        if some_arms.is_empty() {
-            return None;
-        }
-        let none_body = none_body?;
         let payload_ty = subject.get_type().ok_type();
+        let (some_arms, none_arm, _) = self.split_nested_pair_arms(
+            arms,
+            &payload_ty,
+            PreludeVariant::Some,
+            PreludeVariant::None,
+        )?;
+        let none_body = none_arm.expression.as_ref();
         let bound: BoundValue = fuse.bind(self, CommaOkValueSlot::Temp);
         let value = bound.payload()?;
         let then_body =

@@ -67,5 +67,5 @@ func main() {
 	x := f(b)
 	g := b.Get_
 	y := g()
-	_ = lisette.MakeTuple2[lisette.Option[int], lisette.Option[int]](x, y)
+	_ = lisette.Tuple2[lisette.Option[int], lisette.Option[int]]{First: x, Second: y}
 }

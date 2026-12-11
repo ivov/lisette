@@ -35,7 +35,7 @@ func main() {
 			wrapped[i] = lisette.MakeOptionNone[string]()
 		}
 	}
-	tup := lisette.MakeTuple2(wrapped, ret2)
+	tup := lisette.Tuple2[[]lisette.Option[string], int]{First: wrapped, Second: ret2}
 	xs := tup.First
 	n := tup.Second
 	fmt.Println(n)

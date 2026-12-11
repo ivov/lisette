@@ -45,12 +45,12 @@ func apply[T any](f func() T) T {
 
 func main() {
 	pair := apply(func() lisette.Tuple2[box[lisette.Option[*thing]], int] {
-		return lisette.MakeTuple2[box[lisette.Option[*thing]], int](bar{}, 2)
+		return lisette.Tuple2[box[lisette.Option[*thing]], int]{First: bar{}, Second: 2}
 	})
 	if pair.First.get_().IsSome() {
 		panic("expected None")
 	}
-	tup := lisette.MakeTuple2[bar, int](bar{}, 3)
-	s := []lisette.Tuple2[box[lisette.Option[*thing]], int]{lisette.MakeTuple2[box[lisette.Option[*thing]], int](tup.First, tup.Second)}
+	tup := lisette.Tuple2[bar, int]{First: bar{}, Second: 3}
+	s := []lisette.Tuple2[box[lisette.Option[*thing]], int]{{First: tup.First, Second: tup.Second}}
 	_ = s
 }

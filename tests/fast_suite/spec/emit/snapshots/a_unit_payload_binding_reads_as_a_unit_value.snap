@@ -61,9 +61,9 @@ func test() {
 	}
 	var pair lisette.Tuple2[struct{}, int]
 	if lisette.MakeOptionSome(struct{}{}).Tag == lisette.OptionSome {
-		pair = lisette.MakeTuple2[struct{}, int](struct{}{}, 1)
+		pair = lisette.Tuple2[struct{}, int]{First: struct{}{}, Second: 1}
 	} else {
-		pair = lisette.MakeTuple2[struct{}, int](struct{}{}, 0)
+		pair = lisette.Tuple2[struct{}, int]{First: struct{}{}, Second: 0}
 	}
 	if pair.Second != 1 {
 		panic("the unit payload lost its arm")

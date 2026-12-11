@@ -36,8 +36,8 @@ func describe(pair lisette.Tuple2[error, int]) string {
 }
 
 func test() {
-	tup := lisette.MakeTuple2[boom, int](boom{}, 1)
-	widened := lisette.MakeTuple2[error, int](tup.First, tup.Second)
+	tup := lisette.Tuple2[boom, int]{First: boom{}, Second: 1}
+	widened := lisette.Tuple2[error, int]{First: tup.First, Second: tup.Second}
 	if describe(widened) != "boom" {
 		panic("annotated tuple binding lost its interface elements")
 	}

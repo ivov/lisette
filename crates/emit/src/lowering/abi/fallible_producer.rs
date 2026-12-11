@@ -365,9 +365,6 @@ impl<'p> PlannerQueries<'_, 'p> {
         if !lowered.is_result() || lowered.changes_layout() {
             return None;
         }
-        if lowered.from_go && lowered.has_tuple_payload() {
-            return None;
-        }
         let shape = lowered.shape.clone();
         Some(ResultFusePlan {
             shape,

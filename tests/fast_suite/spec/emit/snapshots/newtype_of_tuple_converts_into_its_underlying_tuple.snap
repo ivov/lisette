@@ -32,12 +32,12 @@ func un(p p) (int, int) {
 }
 
 func main() {
-	p := p(lisette.MakeTuple2[int, int](1, 2))
+	p := p(lisette.Tuple2[int, int]{First: 1, Second: 2})
 	ts := []lisette.Tuple2[int, int]{}
 	ts = append(ts, lisette.Tuple2[int, int](p))
 	t := lisette.Tuple2[int, int](p)
 	arg := ts
 	ret, ret2 := un(p)
-	tup := lisette.MakeTuple2(ret, ret2)
+	tup := lisette.Tuple2[int, int]{First: ret, Second: ret2}
 	fmt.Println(arg, t, tup)
 }

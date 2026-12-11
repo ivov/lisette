@@ -30,7 +30,7 @@ func bump(n int) bool {
 func test(start, b int) string {
 	a := start
 	a++
-	subject := lisette.MakeTuple2[int, int](a, b)
+	subject := lisette.Tuple2[int, int]{First: a, Second: b}
 	if subject.First == 1 {
 		if bump(a) {
 			return "first"

@@ -26,35 +26,18 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-func splitWords(data []byte, atEof bool) (lisette.Tuple2[int, []byte], error) {
-	ret, ret2, ret3 := bufio.ScanWords(data, atEof)
-	tup := lisette.MakeTuple2(ret, ret2)
-	var result lisette.Result[lisette.Tuple2[int, []byte], error]
-	if ret3 != nil {
-		result = lisette.MakeResultErr[lisette.Tuple2[int, []byte], error](ret3)
-	} else {
-		result = lisette.MakeResultOk[lisette.Tuple2[int, []byte], error](tup)
-	}
-	if result.Tag == lisette.ResultOk {
-		return result.OkVal, nil
-	}
-	return lisette.Tuple2[int, []byte]{}, result.ErrVal
+func splitWords(data []byte, atEof bool) (int, []byte, error) {
+	return bufio.ScanWords(data, atEof)
 }
 
 func main() {
 	splits := []bufio.SplitFunc{}
-	splits = append(splits, func(arg0 []byte, arg1 bool) (int, []byte, error) {
-		ret, ret2 := splitWords(arg0, arg1)
-		return ret.First, ret.Second, ret2
-	})
+	splits = append(splits, splitWords)
 	splits = append(splits, func(data []byte, atEof bool) (int, []byte, error) {
 		return bufio.ScanWords(data, atEof)
 	})
 	c := make(chan bufio.SplitFunc, 2)
-	lisette.ChannelSend(c, func(arg0 []byte, arg1 bool) (int, []byte, error) {
-		ret3, ret4 := splitWords(arg0, arg1)
-		return ret3.First, ret3.Second, ret4
-	})
+	lisette.ChannelSend(c, splitWords)
 	lisette.ChannelSend(c, func(data []byte, atEof bool) (int, []byte, error) {
 		return bufio.ScanWords(data, atEof)
 	})

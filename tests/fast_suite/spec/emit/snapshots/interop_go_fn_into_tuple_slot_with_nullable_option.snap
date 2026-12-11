@@ -31,7 +31,6 @@ func main() {
 	apply(func(arg0 []byte) lisette.Tuple2[lisette.Option[*pem.Block], []byte] {
 		ret, ret2 := pem.Decode(arg0)
 		option := lisette.OptionFromNilable[*pem.Block](ret, ret == nil)
-		tup := lisette.MakeTuple2(option, ret2)
-		return tup
+		return lisette.Tuple2[lisette.Option[*pem.Block], []byte]{First: option, Second: ret2}
 	}, []byte{})
 }

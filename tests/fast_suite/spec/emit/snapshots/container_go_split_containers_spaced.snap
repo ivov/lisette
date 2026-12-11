@@ -40,14 +40,17 @@ func main() {
 	s := []bufio.SplitFunc{bufio.ScanWords}
 	a := [1]bufio.SplitFunc{bufio.ScanWords}
 	m := map[string]bufio.SplitFunc{"f": bufio.ScanWords}
-	tup2 := lisette.MakeTuple2[func([]byte, bool) lisette.Result[lisette.Tuple2[int, []byte], error], int](func(arg0 []byte, arg1 bool) lisette.Result[lisette.Tuple2[int, []byte], error] {
-		ret, ret2, ret3 := bufio.ScanWords(arg0, arg1)
-		tup := lisette.MakeTuple2(ret, ret2)
-		if ret3 != nil {
-			return lisette.MakeResultErr[lisette.Tuple2[int, []byte], error](ret3)
-		}
-		return lisette.MakeResultOk[lisette.Tuple2[int, []byte], error](tup)
-	}, 1)
+	tup2 := lisette.Tuple2[func([]byte, bool) lisette.Result[lisette.Tuple2[int, []byte], error], int]{
+		First: func(arg0 []byte, arg1 bool) lisette.Result[lisette.Tuple2[int, []byte], error] {
+			ret, ret2, ret3 := bufio.ScanWords(arg0, arg1)
+			tup := lisette.Tuple2[int, []byte]{First: ret, Second: ret2}
+			if ret3 != nil {
+				return lisette.MakeResultErr[lisette.Tuple2[int, []byte], error](ret3)
+			}
+			return lisette.MakeResultOk[lisette.Tuple2[int, []byte], error](tup)
+		},
+		Second: 1,
+	}
 	cb := tup2.First
 	var adapted func([]byte, bool) (int, []byte, error)
 	if cb != nil {
@@ -60,26 +63,19 @@ func main() {
 			return 0, nil, res.ErrVal
 		}
 	}
-	t := lisette.MakeTuple2[bufio.SplitFunc, int](adapted, tup2.Second)
+	t := lisette.Tuple2[bufio.SplitFunc, int]{First: adapted, Second: tup2.Second}
 	p := pair{F0: bufio.ScanWords, F1: 1}
 	mf, ok := m["f"]
 	if !ok {
 		panic("map")
 	}
 	for _, f := range []bufio.SplitFunc{s[0], a[0], mf, t.First, p.F0} {
-		ret4, ret5, ret6 := f([]byte{65, 32}, true)
-		tup4 := lisette.MakeTuple2(ret4, ret5)
-		var result lisette.Result[lisette.Tuple2[int, []byte], error]
-		if ret6 != nil {
-			result = lisette.MakeResultErr[lisette.Tuple2[int, []byte], error](ret6)
-		} else {
-			result = lisette.MakeResultOk[lisette.Tuple2[int, []byte], error](tup4)
-		}
-		if result.Tag != lisette.ResultOk {
+		ret4, ret5, err := f([]byte{65, 32}, true)
+		if err != nil {
 			panic("split")
 		}
-		n := result.OkVal.First
-		token := result.OkVal.Second
+		n := ret4
+		token := ret5
 		if n != 2 || len(token) != 1 || token[0] != 65 {
 			panic("split result")
 		}

@@ -18,10 +18,37 @@ use syntax::ast::Expression;
 use syntax::program::CallOperation;
 use syntax::program::NativeOperation;
 use syntax::resolution::NativeTypeKind;
+use syntax::types::Type;
+
+#[derive(Clone)]
+pub(in crate::lowering) enum PairPayload {
+    Plain,
+    Guarded(NilGuard),
+    Flat(Type),
+}
+
+impl PairPayload {
+    fn nil_guard(&self) -> Option<NilGuard> {
+        match self {
+            Self::Guarded(nil_guard) => Some(*nil_guard),
+            Self::Plain | Self::Flat(_) => None,
+        }
+    }
+
+    pub(in crate::lowering) fn is_plain(&self) -> bool {
+        matches!(self, Self::Plain)
+    }
+}
+
+impl From<Option<NilGuard>> for PairPayload {
+    fn from(nil_guard: Option<NilGuard>) -> Self {
+        nil_guard.map_or(Self::Plain, Self::Guarded)
+    }
+}
 
 pub(in crate::lowering) enum CommaOkSource<'a> {
     LoweredCall {
-        nil_guard: Option<NilGuard>,
+        payload: PairPayload,
     },
     MapIndex {
         receiver: &'a Expression,
@@ -33,15 +60,16 @@ pub(in crate::lowering) enum CommaOkSource<'a> {
 }
 
 impl<'a> CommaOkSource<'a> {
-    fn nil_guard(&self) -> Option<NilGuard> {
+    fn payload(&self) -> PairPayload {
         match self {
-            Self::LoweredCall { nil_guard } | Self::TypeAssert { nil_guard, .. } => *nil_guard,
-            Self::MapIndex { .. } => None,
+            Self::LoweredCall { payload } => payload.clone(),
+            Self::TypeAssert { nil_guard, .. } => PairPayload::from(*nil_guard),
+            Self::MapIndex { .. } => PairPayload::Plain,
         }
     }
 
     pub(in crate::lowering) fn plain(self) -> Option<PlainCommaOk<'a>> {
-        self.nil_guard().is_none().then_some(PlainCommaOk(self))
+        self.payload().is_plain().then_some(PlainCommaOk(self))
     }
 
     pub(in crate::lowering) fn map_index_receiver(&self) -> Option<&'a Expression> {
@@ -69,8 +97,8 @@ pub(in crate::lowering) enum PairPlacement {
 }
 
 pub(in crate::lowering) enum PairKind {
-    CommaOk { nil_guard: Option<NilGuard> },
-    Result { nil_guard: Option<NilGuard> },
+    CommaOk(PairPayload),
+    Result(PairPayload),
     BareError,
 }
 
@@ -83,8 +111,8 @@ pub(in crate::lowering) enum PlainPairKind {
 impl From<PlainPairKind> for PairKind {
     fn from(kind: PlainPairKind) -> Self {
         match kind {
-            PlainPairKind::CommaOk => PairKind::CommaOk { nil_guard: None },
-            PlainPairKind::Result => PairKind::Result { nil_guard: None },
+            PlainPairKind::CommaOk => PairKind::CommaOk(PairPayload::Plain),
+            PlainPairKind::Result => PairKind::Result(PairPayload::Plain),
         }
     }
 }
@@ -175,9 +203,7 @@ impl Planner<'_> {
             statements,
             pair,
             slot,
-            PairKind::CommaOk {
-                nil_guard: source.nil_guard(),
-            },
+            PairKind::CommaOk(source.payload()),
             None,
         )
         .into_value()
@@ -206,7 +232,12 @@ impl Planner<'_> {
         };
         let value = match kind {
             PairKind::BareError => PairValue::Absent,
-            PairKind::CommaOk { nil_guard } | PairKind::Result { nil_guard } => {
+            PairKind::CommaOk(PairPayload::Flat(tuple_ty))
+            | PairKind::Result(PairPayload::Flat(tuple_ty)) => {
+                self.flat_pair_value(slot, &tuple_ty)
+            }
+            PairKind::CommaOk(payload) | PairKind::Result(payload) => {
+                let nil_guard = payload.nil_guard();
                 let name = match slot {
                     CommaOkValueSlot::Named(name) | CommaOkValueSlot::Arm(name) => Some(name),
                     CommaOkValueSlot::Temp => Some(self.fresh_declared("ret")),
@@ -232,6 +263,24 @@ impl Planner<'_> {
         (value, status, status_kind)
     }
 
+    fn flat_pair_value(&mut self, slot: CommaOkValueSlot, tuple_ty: &Type) -> PairValue {
+        let arity = tuple_ty.tuple_arity().expect("a flat payload is a tuple");
+        let (slots, alias) = match slot {
+            CommaOkValueSlot::Unused | CommaOkValueSlot::Discarded => {
+                (vec![GoIdentifier::blank(); arity], None)
+            }
+            CommaOkValueSlot::Temp | CommaOkValueSlot::Arm(_) => {
+                (self.create_temp_vars("ret", arity), None)
+            }
+            CommaOkValueSlot::Named(name) => (self.create_temp_vars("ret", arity), Some(name)),
+        };
+        PairValue::Flat {
+            slots,
+            tuple: self.queries().go_type(tuple_ty),
+            alias,
+        }
+    }
+
     pub(in crate::lowering) fn bind_pair(
         &mut self,
         statements: Vec<Statement>,
@@ -248,6 +297,23 @@ impl Planner<'_> {
         };
         let (value, status, status_kind) = self.pair_names(slot, kind, status_hint, placement);
         BoundPair::place(statements, value, status, status_kind, expression, opens_if)
+    }
+
+    pub(in crate::lowering) fn bind_flat_pair(
+        &mut self,
+        statements: Vec<Statement>,
+        expression: GoExpression,
+        slots: Vec<GoIdentifier>,
+        tuple_ty: &Type,
+        status_kind: PairStatusKind,
+    ) -> BoundPair {
+        let status = self.pair_status(None, status_kind, PairPlacement::Statement);
+        let value = PairValue::Flat {
+            slots,
+            tuple: self.queries().go_type(tuple_ty),
+            alias: None,
+        };
+        BoundPair::place(statements, value, status, status_kind, expression, false)
     }
 
     pub(in crate::lowering) fn bind_plain_pair(
@@ -387,7 +453,7 @@ impl PlannerQueries<'_, '_> {
                     return None;
                 }
                 Some(CommaOkSource::LoweredCall {
-                    nil_guard: pair.value.and_then(|slot| slot.nil_guard),
+                    payload: lowered.pair_payload(),
                 })
             }
         }

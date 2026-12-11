@@ -34,11 +34,11 @@ func id[T any](f T) T {
 
 func main() {
 	f := func(x int) lisette.Tuple2[int, int] {
-		return lisette.MakeTuple2[int, int](x, x+1)
+		return lisette.Tuple2[int, int]{First: x, Second: x + 1}
 	}
 	r := id(&f)
 	*r = func(x int) lisette.Tuple2[int, int] {
-		return lisette.MakeTuple2[int, int](x+2, x+3)
+		return lisette.Tuple2[int, int]{First: x + 2, Second: x + 3}
 	}
 	p := f(4)
 	check(p.First == 6 && p.Second == 7)

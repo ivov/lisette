@@ -26,7 +26,7 @@ func pair[T any](x T) (T, T) {
 func main() {
 	x := 3
 	ret, ret2 := pair(lisette.MakeOptionSome(&x))
-	tup := lisette.MakeTuple2(ret, ret2)
+	tup := Pair[lisette.Option[*int]]{First: ret, Second: ret2}
 	if !(tup.First.Tag == lisette.OptionSome && tup.Second.Tag == lisette.OptionSome) {
 		panic("generic tuple alias")
 	}
@@ -34,8 +34,7 @@ func main() {
 	second := tup.Second.SomeVal
 	subject := lisette.OptionMap(lisette.MakeOptionSome(lisette.MakeOptionSome(&x)), func(arg0 lisette.Option[*int]) Pair[lisette.Option[*int]] {
 		ret3, ret4 := pair[lisette.Option[*int]](arg0)
-		tup2 := lisette.MakeTuple2(ret3, ret4)
-		return tup2
+		return Pair[lisette.Option[*int]]{First: ret3, Second: ret4}
 	})
 	if !(subject.Tag == lisette.OptionSome && subject.SomeVal.First.Tag == lisette.OptionSome && subject.SomeVal.Second.Tag == lisette.OptionSome) {
 		panic("generic alias callback")
@@ -44,7 +43,7 @@ func main() {
 	fourth := subject.SomeVal.Second.SomeVal
 	stored := pair[lisette.Option[*int]]
 	ret5, ret6 := stored(lisette.MakeOptionSome(&x))
-	tup3 := lisette.MakeTuple2(ret5, ret6)
+	tup3 := Pair[lisette.Option[*int]]{First: ret5, Second: ret6}
 	if !(tup3.First.Tag == lisette.OptionSome && tup3.Second.Tag == lisette.OptionSome) {
 		panic("generic stored alias")
 	}

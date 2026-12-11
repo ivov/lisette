@@ -50,7 +50,6 @@ func test() {
 		} else {
 			option2 = lisette.MakeOptionNone[func() struct{}]()
 		}
-		tup := lisette.MakeTuple2(option, option2)
-		return tup
+		return lisette.Tuple2[lisette.Option[func() lisette.Option[int]], lisette.Option[func() struct{}]]{First: option, Second: option2}
 	})
 }

@@ -28,9 +28,9 @@ func pair(n int) (int, int) {
 
 func main() {
 	ret, ret2 := pair(3)
-	p := lisette.MakeTuple2(ret, ret2)
+	p := lisette.Tuple2[int, int]{First: ret, Second: ret2}
 	ret3, ret4 := pair(4)
-	tup := lisette.MakeTuple2(ret3, ret4)
+	tup := lisette.Tuple2[int, int]{First: ret3, Second: ret4}
 	p = tup
 	fmt.Println(p.First)
 }

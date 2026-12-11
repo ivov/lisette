@@ -36,8 +36,7 @@ func main() {
 	calls := 0
 	f := give(func(arg0 int, arg1 func(int) int) lisette.Tuple2[int, bool] {
 		ret, ret2 := sort.Find(arg0, arg1)
-		tup := lisette.MakeTuple2(ret, ret2)
-		return tup
+		return lisette.Tuple2[int, bool]{First: ret, Second: ret2}
 	})
 	tmp := f(5, func(i int) int {
 		calls++

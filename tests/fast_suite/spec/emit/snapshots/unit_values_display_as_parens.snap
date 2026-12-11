@@ -24,7 +24,7 @@ description: |
     let t = ((), 1)
     let k = 2
     let got = f"{u}|x{n}y|{r}|{e}|{o}|{t}|{()} {k}"
-    if got != "()|x()y|Ok(())|Err(())|Some(Some(()))|((), 1)|() 2" {
+    if got != "()|x()y|Ok(())|Err(())|Some(Some(()))|{{} 1}|() 2" {
       panic(got)
     }
     let mut log: Slice<string> = []
@@ -57,10 +57,10 @@ func test() {
 	r := lisette.MakeResultOk[struct{}, string](struct{}{})
 	e := lisette.MakeResultErr[int, struct{}](struct{}{})
 	o := lisette.MakeOptionSome(lisette.MakeOptionSome(struct{}{}))
-	t := lisette.MakeTuple2[struct{}, int](struct{}{}, 1)
+	t := lisette.Tuple2[struct{}, int]{First: struct{}{}, Second: 1}
 	k := 2
 	got := fmt.Sprintf("()|x()y|%v|%v|%v|%v|() %d", r, e, o, t, k)
-	if got != "()|x()y|Ok(())|Err(())|Some(Some(()))|((), 1)|() 2" {
+	if got != "()|x()y|Ok(())|Err(())|Some(Some(()))|{{} 1}|() 2" {
 		panic(got)
 	}
 	log := []string{}

@@ -134,10 +134,11 @@ impl<'p> Planner<'p> {
 
         let unit = self.unit_value(None, None);
         let then_body = destination.is_none().then(|| {
-            let ok_binding = if carries_payload {
-                ArmBinding::alias_at(ok_name, bound.payload_identifier())
-            } else {
-                ArmBinding::copy_at(ok_name, Some(&unit))
+            let payload = carries_payload.then(|| bound.payload()).flatten();
+            let ok_binding = match (carries_payload, bound.payload_identifier()) {
+                (false, _) => ArmBinding::copy_at(ok_name, Some(&unit)),
+                (true, Some(name)) => ArmBinding::alias_at(ok_name, Some(name)),
+                (true, None) => ArmBinding::copy_at(ok_name, payload.as_ref()),
             };
             self.lower_fused_arm(&[ok_binding], &ok.arm.expression, place)
         });
@@ -207,12 +208,17 @@ impl<'p> Planner<'p> {
             return None;
         }
         let payload_ty = subject.get_type().ok_type();
-        let (ok_arms, err_arm, err_payload) = self.split_nested_result_arms(arms, &payload_ty)?;
+        let (ok_arms, err_arm, err_payload) = self.split_nested_pair_arms(
+            arms,
+            &payload_ty,
+            PreludeVariant::Ok,
+            PreludeVariant::Err,
+        )?;
         let err_name = err_payload.and_then(field_binding).flatten();
         let value_name = self.fresh_local("ret");
         let bound = self.bind_fused_result(fuse, CommaOkValueSlot::Arm(value_name), err_name);
 
-        let value = GoExpression::identifier(bound.payload_identifier()?.clone());
+        let value = bound.payload()?;
         let then_body =
             self.lower_match_tree(&ok_arms, MatchSubject::Var(value), payload_ty, place);
         let then_body = finish_nested_pair_arm(then_body);
@@ -225,45 +231,53 @@ impl<'p> Planner<'p> {
         ))
     }
 
-    fn split_nested_result_arms<'m>(
+    pub(super) fn split_nested_pair_arms<'m>(
         &self,
         arms: &'m [MatchArm],
         payload_ty: &Type,
+        success: PreludeVariant,
+        failure: PreludeVariant,
     ) -> Option<(Vec<MatchArm>, &'m MatchArm, Option<&'m Pattern>)> {
-        let mut ok_arms = Vec::new();
-        let mut err_arm: Option<(&MatchArm, Option<&Pattern>)> = None;
+        let mut success_arms = Vec::new();
+        let mut failure_arm: Option<(&MatchArm, Option<&Pattern>)> = None;
         for arm in arms {
             match (prelude_variant(&arm.pattern), &arm.pattern) {
-                (Some((PreludeVariant::Ok, [payload])), _) => {
+                (Some((variant, [payload])), _) if variant == success => {
                     let mut inner_arm = arm.clone();
                     inner_arm.pattern = payload.clone();
-                    ok_arms.push(inner_arm);
+                    success_arms.push(inner_arm);
                 }
-                (Some((PreludeVariant::Err, [payload])), _)
-                    if err_arm.is_none() && field_binding(payload).is_some() =>
+                (Some((variant, payloads)), _)
+                    if variant == failure
+                        && failure_arm.is_none()
+                        && payloads
+                            .iter()
+                            .all(|payload| field_binding(payload).is_some()) =>
                 {
-                    err_arm = Some((arm, Some(payload)));
+                    failure_arm = Some((arm, payloads.first()));
                 }
                 (_, Pattern::WildCard { .. })
-                    if err_arm.is_none()
-                        && ok_arms.iter().any(|ok_arm| {
-                            if has_binding_or_pattern(&ok_arm.pattern) {
-                                return false;
-                            }
-                            let info = self.collect_pattern_info(&ok_arm.pattern, payload_ty);
-                            info.is_irrefutable()
-                        }) =>
+                    if failure_arm.is_none() && self.covers_payload(&success_arms, payload_ty) =>
                 {
-                    err_arm = Some((arm, None));
+                    failure_arm = Some((arm, None));
                 }
                 _ => return None,
             }
         }
-        let (err_arm, err_payload) = err_arm?;
-        if ok_arms.is_empty() {
+        let (failure_arm, failure_payload) = failure_arm?;
+        if success_arms.is_empty() {
             return None;
         }
-        Some((ok_arms, err_arm, err_payload))
+        Some((success_arms, failure_arm, failure_payload))
+    }
+
+    fn covers_payload(&self, arms: &[MatchArm], payload_ty: &Type) -> bool {
+        arms.iter().any(|arm| {
+            !has_binding_or_pattern(&arm.pattern)
+                && self
+                    .collect_pattern_info(&arm.pattern, payload_ty)
+                    .is_irrefutable()
+        })
     }
 
     fn lower_fused_err_arm(
@@ -575,10 +589,9 @@ impl<'p> Planner<'p> {
         let bound: BoundValue = fuse.bind(self, slot);
 
         let element = bound.payload();
-        let some_binding = if bound.binds_value() {
-            ArmBinding::alias_at(arms.some_binding, bound.payload_identifier())
-        } else {
-            ArmBinding::copy_at(arms.some_binding, element.as_ref())
+        let some_binding = match bound.payload_identifier() {
+            Some(name) => ArmBinding::alias_at(arms.some_binding, Some(name)),
+            None => ArmBinding::copy_at(arms.some_binding, element.as_ref()),
         };
         let then_body = self.lower_fused_arm(&[some_binding], arms.some_body, place);
         let else_body = bound.failure_body(|| self.lower_fused_arm(&[], arms.none_body, place));

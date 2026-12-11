@@ -24,7 +24,7 @@ func makeBox() box {
 }
 
 func test(b bool) string {
-	if lisette.MakeTuple2[box, bool](makeBox(), b).Second == true {
+	if (lisette.Tuple2[box, bool]{First: makeBox(), Second: b}).Second == true {
 		return "yes"
 	}
 	return "no"

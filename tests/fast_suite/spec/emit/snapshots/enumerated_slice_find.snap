@@ -10,13 +10,14 @@ package main
 
 import lisette "github.com/ivov/lisette/prelude"
 
-func test(s []int) (lisette.Tuple2[int, int], bool) {
+func test(s []int) (int, int, bool) {
 	v2 := lisette.EnumeratedSliceFind(s, func(arg lisette.Tuple2[int, int]) bool {
 		v := arg.Second
 		return v > 10
 	})
 	if v2.Tag == lisette.OptionSome {
-		return v2.SomeVal, true
+		tup := v2.SomeVal
+		return tup.First, tup.Second, true
 	}
-	return lisette.Tuple2[int, int]{}, false
+	return 0, 0, false
 }

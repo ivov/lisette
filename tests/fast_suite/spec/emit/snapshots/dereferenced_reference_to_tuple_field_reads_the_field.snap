@@ -21,10 +21,13 @@ func useF(f func(int) struct{}) {
 
 func main() {
 	n := 0
-	p := lisette.MakeTuple2[func(int) struct{}, int](func(x int) struct{} {
-		n += x
-		return struct{}{}
-	}, 7)
+	p := lisette.Tuple2[func(int) struct{}, int]{
+		First: func(x int) struct{} {
+			n += x
+			return struct{}{}
+		},
+		Second: 7,
+	}
 	f := p.First
 	useF(f)
 }

@@ -5,6 +5,7 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::lookup::facts::inline_uses::is_inline_candidate;
 use crate::lookup::facts::value_layout::{FallibleLayout, ValueLayout};
 use crate::lookup::state::bindings::InlineExpression;
+use crate::lookup::state::scope::PairStatusKind;
 use crate::lowering::abi::coercion_plan::CoercionPlan;
 use crate::lowering::abi::fallible_producer::GuardedPayload;
 use crate::lowering::abi::fallible_producer::{OptionFusePlan, ResultFusePlan};
@@ -116,6 +117,25 @@ impl Planner<'_> {
         name: &GoIdentifier,
     ) -> Vec<Statement> {
         self.plan_propagate_to(inner, PropagateTarget::Bind(name)).0
+    }
+
+    pub(in crate::lowering) fn lower_flattened_propagate(
+        &mut self,
+        inner: &Expression,
+        setup: Vec<Statement>,
+        call: GoExpression,
+        names: Vec<GoIdentifier>,
+    ) -> Vec<Statement> {
+        let fallible = Fallible::from_type(&inner.get_type())
+            .expect("a propagated call returns a Result or an Option");
+        let kind = if fallible.is_result() {
+            PairStatusKind::Error
+        } else {
+            PairStatusKind::Ok
+        };
+        let pair = self.bind_flat_pair(setup, call, names, &inner.get_type().ok_type(), kind);
+        pair.propagate(|error| self.propagate_failure_values(inner, &fallible, error))
+            .0
     }
 
     fn plan_propagate_to(
@@ -286,12 +306,14 @@ impl Planner<'_> {
         ) = self.queries().fused_propagate_call(expression)?;
 
         let want_value = !matches!(target, PropagateTarget::Discard);
-        let named = if value.is_some() && payload_layout_change.is_none() {
+        let flat = lowered.shape.has_flattened_payload();
+        let named = if value.is_some() && payload_layout_change.is_none() && !flat {
             self.declare_propagate_target(target)
         } else {
             None
         };
         let slot = match value {
+            Some(_) if flat && want_value => CommaOkValueSlot::Temp,
             Some(slot) if want_value || slot.nil_guard.is_some() => {
                 let name = named.cloned().unwrap_or_else(|| self.fresh_declared("ret"));
                 CommaOkValueSlot::Named(name)
@@ -304,10 +326,10 @@ impl Planner<'_> {
             pair.propagate(|error| self.propagate_failure_values(expression, fallible, error));
 
         let ok_value = match (ok_name, &payload_layout_change) {
-            (Some(ok_name), Some(change)) if want_value => {
-                self.plan_layout_change(&mut statements, GoExpression::identifier(ok_name), change)
+            (Some(ok_value), Some(change)) if want_value => {
+                self.plan_layout_change(&mut statements, ok_value, change)
             }
-            (Some(ok_name), _) => GoExpression::identifier(ok_name),
+            (Some(ok_value), _) => ok_value,
             (None, _) => GoExpression::unit(),
         };
         let value = self.propagated_value(&mut statements, target, named, Some(ok_value));
@@ -781,7 +803,7 @@ impl PlannerQueries<'_, '_> {
         .then_some(inner)
     }
 
-    fn returns_fallible(&self) -> bool {
+    pub(in crate::lowering) fn returns_fallible(&self) -> bool {
         self.scope.current_return_ctx().lowered_shape().is_some()
             || self.return_fallible().is_some()
     }

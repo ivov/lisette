@@ -38,7 +38,7 @@ type config struct {
 }
 
 func load() lisette.Result[lisette.Tuple2[config, string], string] {
-	return lisette.MakeResultOk[lisette.Tuple2[config, string], string](lisette.MakeTuple2[config, string](config{url: "u"}, "default"))
+	return lisette.MakeResultOk[lisette.Tuple2[config, string], string](lisette.Tuple2[config, string]{First: config{url: "u"}, Second: "default"})
 }
 
 func find(name string) lisette.Result[lisette.Option[int], string] {

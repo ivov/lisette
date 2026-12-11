@@ -40,7 +40,10 @@ func second() (int, bool) {
 }
 
 func pick() int {
-	subject := lisette.MakeTuple2[lisette.Option[int], lisette.Option[int]](lisette.OptionFromCommaOk[int](first()), lisette.OptionFromCommaOk[int](second()))
+	subject := lisette.Tuple2[lisette.Option[int], lisette.Option[int]]{
+		First:  lisette.OptionFromCommaOk[int](first()),
+		Second: lisette.OptionFromCommaOk[int](second()),
+	}
 	if subject.First.Tag == lisette.OptionSome {
 		return subject.First.SomeVal
 	} else if subject.Second.Tag == lisette.OptionSome {

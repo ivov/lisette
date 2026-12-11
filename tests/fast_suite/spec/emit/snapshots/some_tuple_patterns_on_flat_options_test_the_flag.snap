@@ -1,0 +1,34 @@
+---
+source: tests/fast_suite/spec/emit/result_option_patterns.rs
+description: |
+  
+  fn pair() -> Option<(int, int)> { Some((7, 8)) }
+  
+  fn test() {
+    if let Some((a, b)) = pair() { if a + b != 15 { panic("if let") } }
+    let Some((c, d)) = pair() else { panic("none") }
+    if c + d != 15 { panic("let else") }
+  }
+---
+package main
+
+func pair() (int, int, bool) {
+	return 7, 8, true
+}
+
+func test() {
+	ret, ret2, ok := pair()
+	if ok {
+		if ret+ret2 != 15 {
+			panic("if let")
+		}
+	}
+	ret3, ret4, ok2 := pair()
+	if !ok2 {
+		panic("none")
+	}
+	c := ret3
+	if c+ret4 != 15 {
+		panic("let else")
+	}
+}

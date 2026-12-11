@@ -85,6 +85,6 @@ func dogPair() (dog, int) {
 
 func namedPair() (named, int) {
 	ret, ret2 := dogPair()
-	tup := lisette.MakeTuple2(ret, ret2)
+	tup := lisette.Tuple2[dog, int]{First: ret, Second: ret2}
 	return tup.First, tup.Second
 }

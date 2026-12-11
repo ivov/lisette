@@ -1,5 +1,5 @@
 use crate::output::render::bodies::render_lowered_block;
-use crate::output::render::types::go_type_text;
+use crate::output::render::types::{go_type_text, printed};
 use crate::output::render::writer::GoWriter;
 use crate::target::ir::bodies::{LoweredBlock, for_each_statements_mut};
 use crate::target::ir::declarations::{
@@ -231,7 +231,7 @@ fn write_constants(output: &mut GoWriter, constants: &[ConstantDeclaration]) {
 }
 
 fn write_underlying(output: &mut GoWriter, underlying: &GoType) {
-    if let GoTypeShape::Struct(fields) = underlying.shape.as_ref()
+    if let GoTypeShape::Struct(fields) = printed(underlying).shape.as_ref()
         && !fields.is_empty()
     {
         output.push_str("struct {\n");

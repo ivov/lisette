@@ -97,16 +97,8 @@ impl Planner<'_> {
 
         let mut wrapped = Vec::with_capacity(sequenced.values.len());
         for (conversion, value) in conversions.into_iter().zip(sequenced.values) {
-            let is_whole_literal = conversion.is_identity() && value.is_composite_literal();
             let coerced = conversion.apply(self, &mut setup, value);
-            wrapped.push((
-                None,
-                if is_whole_literal {
-                    coerced.elide_composite_type(&element_ty)
-                } else {
-                    coerced
-                },
-            ));
+            wrapped.push((None, coerced.elide_composite_type(&element_ty)));
         }
 
         let value = GoExpression::composite(Some(go_type), wrapped, CompositeLayout::ByWidth)

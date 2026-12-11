@@ -19,5 +19,5 @@ func f() {
 	var x float64
 	var s string
 	var b bool
-	_ = lisette.MakeTuple4[int, float64, string, bool](n, x, s, b)
+	_ = lisette.Tuple4[int, float64, string, bool]{First: n, Second: x, Third: s, Fourth: b}
 }

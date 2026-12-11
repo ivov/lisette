@@ -33,5 +33,8 @@ func maybeString(s string) (string, bool) {
 }
 
 func test() {
-	lisette.MakeTuple2[lisette.Option[int], lisette.Option[string]](lisette.OptionFromCommaOk[int](maybeInt(5)), lisette.OptionFromCommaOk[string](maybeString("hello")))
+	_ = lisette.Tuple2[lisette.Option[int], lisette.Option[string]]{
+		First:  lisette.OptionFromCommaOk[int](maybeInt(5)),
+		Second: lisette.OptionFromCommaOk[string](maybeString("hello")),
+	}
 }

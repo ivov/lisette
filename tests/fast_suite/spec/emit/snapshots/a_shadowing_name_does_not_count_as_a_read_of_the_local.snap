@@ -44,7 +44,7 @@ func pair() (int, string) {
 func innerBlock() string {
 	_, s1 := pair()
 	{
-		s := lisette.MakeTuple2[int, string](9, "z")
+		s := lisette.Tuple2[int, string]{First: 9, Second: "z"}
 		if s.First != 9 {
 			panic("the inner tuple should be read")
 		}

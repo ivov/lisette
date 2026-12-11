@@ -18,6 +18,6 @@ func takesUnit(_ struct{}) int {
 }
 
 func f() int {
-	t := lisette.MakeTuple2[struct{}, int](struct{}{}, 2)
+	t := lisette.Tuple2[struct{}, int]{First: struct{}{}, Second: 2}
 	return takesUnit(struct{}{}) + t.Second
 }

@@ -36,8 +36,8 @@ func describe(pair lisette.Tuple2[error, int]) string {
 }
 
 func test() {
-	concrete := lisette.MakeTuple2[boom, int](boom{}, 1)
-	if describe(lisette.MakeTuple2[error, int](concrete.First, concrete.Second)) != "boom" {
+	concrete := lisette.Tuple2[boom, int]{First: boom{}, Second: 1}
+	if describe(lisette.Tuple2[error, int]{First: concrete.First, Second: concrete.Second}) != "boom" {
 		panic("tuple argument lost its interface elements")
 	}
 }
