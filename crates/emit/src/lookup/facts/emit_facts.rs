@@ -14,7 +14,7 @@ use syntax::type_queries;
 use crate::target::ir::values::Stability;
 use ecow::EcoString;
 use syntax::ast::{BindingId, Expression, Span};
-use syntax::imports::ImportKey;
+use syntax::imports::{ImportKey, unaliased_binding_name};
 use syntax::package_id::PackageId;
 use syntax::program::{AliasKind, Definition, DefinitionBody, EmitInput, Method};
 use syntax::resolution::NativeTypeKind;
@@ -574,6 +574,29 @@ impl<'a> EmitFacts<'a> {
             return self.shared.go_module.to_string();
         }
         go_name::package_go_path(self.shared.go_module, package)
+    }
+
+    pub(crate) fn unaliased_qualifier(&self, package: &str) -> String {
+        let name = unaliased_binding_name(package, self.go_package_names());
+        go_name::rendered_qualifier(&self.go_import_path(package), name.to_string())
+    }
+
+    pub(crate) fn is_unaliased_qualifier(&self, name: &str) -> bool {
+        self.shared
+            .globals
+            .unaliased_qualifiers(|| {
+                let packages: FxHashSet<&str> = self
+                    .input
+                    .definitions
+                    .keys()
+                    .filter_map(|id| self.package_for_qualified_name(id))
+                    .collect();
+                packages
+                    .into_iter()
+                    .map(|package| self.unaliased_qualifier(package))
+                    .collect()
+            })
+            .contains(name)
     }
 
     pub(crate) fn go_package_names(&self) -> &'a FxHashMap<String, String> {

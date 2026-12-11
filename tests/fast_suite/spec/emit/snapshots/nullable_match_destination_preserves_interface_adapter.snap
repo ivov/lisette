@@ -65,21 +65,21 @@ func main() {
 	if found == nil {
 		return
 	}
-	opt = _lisAdapter_Bar_Opt_0{inner: found}
+	opt = barOptAdapter{inner: found}
 	if thing, ok := opt.find(); ok && thing != nil {
 		_ = thing
 	}
 }
 
-type _lisAdapter_Bar_Opt_0 struct {
+type barOptAdapter struct {
 	inner *bar
 }
 
-func (a _lisAdapter_Bar_Opt_0) LisetteAdapterInner() lisette.AdapterInner {
+func (a barOptAdapter) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_Bar_Opt_0) find() (*thing, bool) {
+func (a barOptAdapter) find() (*thing, bool) {
 	raw := a.inner.find()
 	option := lisette.OptionFromNilable[*thing](raw, raw == nil)
 	if option.Tag == lisette.OptionSome {

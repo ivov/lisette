@@ -45,27 +45,27 @@ func (c *counter) Visit(node maybeNode) ast.Visitor {
 	} else {
 		c.ends++
 	}
-	return _lisAdapter_Counter_Visitor_0{inner: c}
+	return counterVisitorAdapter{inner: c}
 }
 
 func main() {
 	counter := counter{nodes: 0, ends: 0}
-	arg := _lisAdapter_Counter_Visitor_0{inner: &counter}
+	arg := counterVisitorAdapter{inner: &counter}
 	ast.Walk(arg, ast.NewIdent("x"))
 	if counter.nodes != 1 || counter.ends != 1 {
 		panic("visitor did not see the end of the children")
 	}
 }
 
-type _lisAdapter_Counter_Visitor_0 struct {
+type counterVisitorAdapter struct {
 	inner *counter
 }
 
-func (a _lisAdapter_Counter_Visitor_0) LisetteAdapterInner() lisette.AdapterInner {
+func (a counterVisitorAdapter) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_Counter_Visitor_0) Visit(arg0 ast.Node) ast.Visitor {
+func (a counterVisitorAdapter) Visit(arg0 ast.Node) ast.Visitor {
 	option := lisette.OptionFromNilable[ast.Node](arg0, lisette.IsNilInterface(arg0))
 	return a.inner.Visit(option)
 }

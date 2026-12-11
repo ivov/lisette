@@ -1,0 +1,57 @@
+---
+source: tests/fast_suite/spec/build/mod.rs
+---
+// === factory/factory.go ===
+package factory
+
+import "github.com/user/myproject/itemCacheAdapter"
+
+type Cache interface {
+	Get() (*itemCacheAdapter.Raw, bool)
+}
+
+type Item struct{}
+
+func (i Item) Get() *itemCacheAdapter.Raw {
+	return nil
+}
+
+
+// === itemCacheAdapter/raw.go ===
+package itemCacheAdapter
+
+type Raw struct{}
+
+
+// === main.go ===
+package main
+
+import (
+	lisette "github.com/ivov/lisette/prelude"
+	"github.com/user/myproject/factory"
+	"github.com/user/myproject/itemCacheAdapter"
+)
+
+func main() {
+	var c factory.Cache = itemCacheAdapter2{inner: factory.Item{}}
+	if ret, ok := c.Get(); ok && ret != nil {
+		panic("unexpected")
+	}
+}
+
+type itemCacheAdapter2 struct {
+	inner factory.Item
+}
+
+func (a itemCacheAdapter2) LisetteAdapterInner() lisette.AdapterInner {
+	return lisette.WrapAdapterInner(a.inner)
+}
+
+func (a itemCacheAdapter2) Get() (*itemCacheAdapter.Raw, bool) {
+	raw := a.inner.Get()
+	option := lisette.OptionFromNilable[*itemCacheAdapter.Raw](raw, raw == nil)
+	if option.Tag == lisette.OptionSome {
+		return option.SomeVal, true
+	}
+	return nil, false
+}

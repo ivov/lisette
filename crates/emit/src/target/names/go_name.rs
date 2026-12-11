@@ -57,19 +57,13 @@ pub(crate) fn enum_tag_type(enum_id: &str, export: GoExport) -> String {
 
 const GO_STDLIB_PKG: &str = "lisette";
 
-pub(crate) const ADAPTER_TYPE_PREFIX: &str = "_lisAdapter_";
-
 pub(crate) const ADAPTER_INNER_METHOD: &str = "LisetteAdapterInner";
 
 const TEST_HANDLE_PREFIX: &str = "_lisTest_";
 
 pub(crate) const TEST_CTX_PARAM: &str = "_lisTest_ctx";
 
-const RESERVED_GO_PREFIXES: &[&str] = &[
-    ADAPTER_TYPE_PREFIX,
-    ADAPTER_INNER_METHOD,
-    TEST_HANDLE_PREFIX,
-];
+const RESERVED_GO_PREFIXES: &[&str] = &[ADAPTER_INNER_METHOD, TEST_HANDLE_PREFIX];
 
 pub(crate) fn reserved_prefix_of(go: &str) -> Option<&'static str> {
     RESERVED_GO_PREFIXES
@@ -145,6 +139,15 @@ pub(crate) fn associated_function_go_name(
     }
 }
 
+pub(crate) fn adapter_type_name(concrete_id: &str, interface_id: &str) -> String {
+    let interface_path = strip_go_prefix(interface_id).unwrap_or(interface_id);
+    format!(
+        "{}{}Adapter",
+        type_name_stem(concrete_id, GoExport::Unexported),
+        snake_to_camel(unqualified_name(interface_path))
+    )
+}
+
 fn lowercase_first_word(type_name: &str) -> String {
     let chars: Vec<char> = type_name.chars().collect();
     let run = chars.iter().take_while(|c| c.is_uppercase()).count();
@@ -203,6 +206,14 @@ pub(crate) fn is_plain_identifier(value: &str) -> bool {
         _ => return false,
     }
     chars.all(|c| c.is_alphanumeric() || c == '_')
+}
+
+pub(crate) fn rendered_qualifier(path: &str, name: String) -> String {
+    if name == go_package_name(path) {
+        sanitize_package_name(&name).into_owned()
+    } else {
+        name
+    }
 }
 
 pub(crate) fn sanitize_package_name(name: &str) -> Cow<'_, str> {

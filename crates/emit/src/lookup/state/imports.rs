@@ -184,15 +184,7 @@ fn source_import_qualifier(
     }
     let alias = import.effective_alias(go_package_names)?;
     let path = strip_go_prefix(&import.name).unwrap_or(&import.name);
-    Some(rendered_qualifier(path, alias))
-}
-
-pub(crate) fn rendered_qualifier(path: &str, name: String) -> String {
-    if name == go_name::go_package_name(path) {
-        go_name::sanitize_package_name(&name).into_owned()
-    } else {
-        name
-    }
+    Some(go_name::rendered_qualifier(path, alias))
 }
 
 fn import_group(path: &str, go_module: &str) -> ImportGroup {

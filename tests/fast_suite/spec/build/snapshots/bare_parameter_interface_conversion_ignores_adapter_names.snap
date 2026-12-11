@@ -29,7 +29,7 @@ func (b bar[T]) get_() lisette.Option[T] {
 
 func consume[T any](_ box[lisette.Option[T]]) {}
 
-func genericCollision[_lisAdapter_Bar_Box_0 any](bar bar[_lisAdapter_Bar_Box_0]) {
+func genericCollision[barBoxAdapter any](bar bar[barBoxAdapter]) {
 	consume(bar)
 }
 

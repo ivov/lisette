@@ -31,22 +31,22 @@ func useExtended(_ ExtendedCache) {}
 
 func main() {
 	c := myCache{}
-	useExtended(_lisAdapter_MyCache_ExtendedCache_0{inner: c})
+	useExtended(myCacheExtendedCacheAdapter{inner: c})
 }
 
-type _lisAdapter_MyCache_ExtendedCache_0 struct {
+type myCacheExtendedCacheAdapter struct {
 	inner myCache
 }
 
-func (a _lisAdapter_MyCache_ExtendedCache_0) LisetteAdapterInner() lisette.AdapterInner {
+func (a myCacheExtendedCacheAdapter) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_MyCache_ExtendedCache_0) Touch() {
+func (a myCacheExtendedCacheAdapter) Touch() {
 	a.inner.Touch()
 }
 
-func (a _lisAdapter_MyCache_ExtendedCache_0) Get(arg0 string) (*Entry, bool) {
+func (a myCacheExtendedCacheAdapter) Get(arg0 string) (*Entry, bool) {
 	raw := a.inner.Get(arg0)
 	option := lisette.OptionFromNilable[*Entry](raw, raw == nil)
 	if option.Tag == lisette.OptionSome {

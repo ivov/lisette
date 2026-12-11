@@ -351,6 +351,60 @@ fn main() {
 }
 
 #[test]
+fn adapter_names_avoid_user_names() {
+    let input = r#"
+struct Raw { n: int }
+
+interface Cache {
+  #[go(comma_ok)]
+  fn get() -> Option<Ref<Raw>>
+}
+
+struct Item { raw: Ref<Raw> }
+
+impl Item {
+  fn get(self) -> Option<Ref<Raw>> { Some(self.raw) }
+}
+
+struct ItemCacheAdapter { n: int }
+
+fn first() -> int {
+  let c: Cache = Item { raw: &Raw { n: 1 } }
+  match c.get() {
+    Some(raw) => raw.n,
+    None => 0,
+  }
+}
+
+fn second() -> int {
+  let item_cache_adapter4 = ItemCacheAdapter { n: 2 }
+  let c: Cache = Item { raw: &Raw { n: item_cache_adapter4.n } }
+  match c.get() {
+    Some(raw) => raw.n,
+    None => 0,
+  }
+}
+
+fn third<itemCacheAdapter, itemCacheAdapter3>(x: itemCacheAdapter, y: itemCacheAdapter3) -> int {
+  let _ = x
+  let _ = y
+  let c: Cache = Item { raw: &Raw { n: 3 } }
+  match c.get() {
+    Some(raw) => raw.n,
+    None => 0,
+  }
+}
+
+fn test() {
+  if first() != 1 { panic("first") }
+  if second() != 2 { panic("second") }
+  if third(0, 0) != 3 { panic("third") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn adapter_local_respelling_avoids_generic_parameters() {
     let input = r#"
 struct A {}

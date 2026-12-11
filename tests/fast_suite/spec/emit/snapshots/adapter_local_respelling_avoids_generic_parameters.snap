@@ -76,12 +76,12 @@ func (s shelf[T]) get() *raw {
 }
 
 func cache[a2 any](x a2) {
-	var c Cache = _lisAdapter_Item_Cache_0[a2]{inner: item[a2]{value: x}}
+	var c Cache = itemCacheAdapter[a2]{inner: item[a2]{value: x}}
 	c.get()
 }
 
 func store[raw2 any](x raw2) {
-	var s Store = _lisAdapter_Shelf_Store_1[raw2]{inner: shelf[raw2]{value: x}}
+	var s Store = shelfStoreAdapter[raw2]{inner: shelf[raw2]{value: x}}
 	s.get()
 }
 
@@ -90,15 +90,15 @@ func main() {
 	store(7)
 }
 
-type _lisAdapter_Item_Cache_0[a2 any] struct {
+type itemCacheAdapter[a2 any] struct {
 	inner item[a2]
 }
 
-func (a _lisAdapter_Item_Cache_0[a2]) LisetteAdapterInner() lisette.AdapterInner {
+func (a itemCacheAdapter[a2]) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a3 _lisAdapter_Item_Cache_0[a2]) get() (*a, bool) {
+func (a3 itemCacheAdapter[a2]) get() (*a, bool) {
 	raw := a3.inner.get()
 	option := lisette.OptionFromNilable[*a](raw, raw == nil)
 	if option.Tag == lisette.OptionSome {
@@ -107,15 +107,15 @@ func (a3 _lisAdapter_Item_Cache_0[a2]) get() (*a, bool) {
 	return nil, false
 }
 
-type _lisAdapter_Shelf_Store_1[raw2 any] struct {
+type shelfStoreAdapter[raw2 any] struct {
 	inner shelf[raw2]
 }
 
-func (a _lisAdapter_Shelf_Store_1[raw2]) LisetteAdapterInner() lisette.AdapterInner {
+func (a shelfStoreAdapter[raw2]) LisetteAdapterInner() lisette.AdapterInner {
 	return lisette.WrapAdapterInner(a.inner)
 }
 
-func (a _lisAdapter_Shelf_Store_1[raw2]) get() (*raw, bool) {
+func (a shelfStoreAdapter[raw2]) get() (*raw, bool) {
 	raw3 := a.inner.get()
 	option := lisette.OptionFromNilable[*raw](raw3, raw3 == nil)
 	if option.Tag == lisette.OptionSome {

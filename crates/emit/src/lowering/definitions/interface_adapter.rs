@@ -27,13 +27,13 @@ use crate::target::types::return_abi::CallableReturnAbi;
 use ecow::EcoString;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Binding, Expression, FunctionDefinitionView};
-use syntax::package_id::{is_go_import, is_prelude_symbol, strip_go_prefix};
+use syntax::package_id::{is_go_import, is_prelude_symbol};
 use syntax::program::SlotOrigin;
 use syntax::program::requirement_uses_tagged_counterpart;
 use syntax::program::{CallOperation, CheckedMethod, ConformanceWitness, InterfaceConversion};
 use syntax::program::{CheckedCallee, InterfaceRequirement, interface_requirements};
 use syntax::resolution::{CalleeName, DotAccessResolution, MethodName};
-use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
+use syntax::types::{Symbol, Type, TypeKind};
 
 #[derive(Debug, Clone)]
 pub(in crate::lowering) struct AdapterPlan {
@@ -128,23 +128,18 @@ impl Planner<'_> {
     pub(in crate::lowering) fn ensure_adapter_type(&mut self, plan: AdapterPlan) -> GoType {
         let key = (plan.concrete_ty.clone(), plan.interface_ty.clone());
         let cacheable = plan.generic_context.is_empty();
-        if cacheable
-            && let Some(name) = self.adapter_registry.lookup(&key)
-            && !self.scope.is_go_name_declared(name)
-        {
+        if cacheable && let Some(name) = self.adapter_registry.lookup(&key) {
             return GoType::named(name, &[], None);
         }
 
-        let scope = &self.scope;
-        let base_name = self
-            .adapter_registry
-            .register(cacheable.then_some(key), |index| {
-                let mut name = plan.type_name(index);
-                while scope.is_go_name_declared(&name) {
-                    name.push('_');
-                }
-                name
-            });
+        let type_name = go_name::adapter_type_name(&plan.concrete_id, &plan.interface_id);
+        let base_name = self.names.fresh_package_name(&type_name, |candidate| {
+            self.adapter_registry.declares_name(candidate)
+                || self.names.is_generic_name(candidate)
+                || self.facts.is_unaliased_qualifier(candidate)
+        });
+        self.adapter_registry
+            .register(cacheable.then_some(key), base_name.clone());
 
         let generic_parameters = self.queries().plan_generics(&plan.generic_context);
         let receiver_type = GoType::named(
@@ -533,21 +528,6 @@ fn adapter_method_line(
                 .as_ref()
                 .and_then(|span| facts.source_position(span))
         })
-}
-
-impl AdapterPlan {
-    fn type_name(&self, index: usize) -> String {
-        let concrete_name = unqualified_name(&self.concrete_id);
-        let go_path = strip_go_prefix(&self.interface_id).unwrap_or(self.interface_id.as_str());
-        let iface_name = unqualified_name(go_path);
-        format!(
-            "{}{}_{}_{}",
-            go_name::ADAPTER_TYPE_PREFIX,
-            concrete_name,
-            iface_name,
-            index
-        )
-    }
 }
 
 impl PlannerQueries<'_, '_> {

@@ -7500,7 +7500,50 @@ fn main() {
 }
 
 #[test]
-fn bare_parameter_interface_conversion_ignores_adapter_prefixed_names() {
+fn adapter_names_avoid_package_qualifiers() {
+    let mut fs = MockFileSystem::new();
+    fs.add_file(
+        "itemCacheAdapter",
+        "raw.lis",
+        r#"
+pub struct Raw {}
+"#,
+    );
+    fs.add_file(
+        "factory",
+        "factory.lis",
+        r#"
+import "itemCacheAdapter"
+
+pub interface Cache {
+  #[go(comma_ok)]
+  fn get() -> Option<Ref<itemCacheAdapter.Raw>>
+}
+
+pub struct Item {}
+
+impl Item {
+  pub fn get(self) -> Option<Ref<itemCacheAdapter.Raw>> { None }
+}
+"#,
+    );
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+import "factory"
+
+fn main() {
+  let c: factory.Cache = factory.Item {}
+  if c.get().is_some() { panic("unexpected") }
+}
+"#,
+    );
+    assert_build_snapshot!(fs, "github.com/user/myproject");
+}
+
+#[test]
+fn bare_parameter_interface_conversion_ignores_adapter_names() {
     let mut fs = MockFileSystem::new();
 
     fs.add_file(
@@ -7523,7 +7566,7 @@ impl<T> Bar<T> {
 
 fn consume<T>(_box: Box<Option<T>>) {}
 
-fn generic_collision<_lisAdapter_Bar_Box_0>(bar: Bar<_lisAdapter_Bar_Box_0>) {
+fn generic_collision<barBoxAdapter>(bar: Bar<barBoxAdapter>) {
   consume(bar)
 }
 
@@ -7532,9 +7575,9 @@ fn prime_cache(bar: Bar<int>) {
 }
 
 fn cached_collision(bar: Bar<int>) {
-  let _lisAdapter_Bar_Box_1 = 1
+  let barBoxAdapter = 1
   consume(bar)
-  let _ = _lisAdapter_Bar_Box_1
+  let _ = barBoxAdapter
 }
 
 fn main() {
@@ -8203,31 +8246,6 @@ fn main() {
 }
 
 #[test]
-fn reserved_go_prefix_rejects_adapter_namespace() {
-    let mut fs = MockFileSystem::new();
-    fs.add_file(
-        ENTRY_PACKAGE_ID,
-        "main.lis",
-        r#"
-struct _lisAdapter_Foo {
-  x: int,
-}
-
-fn main() {
-  let f = _lisAdapter_Foo { x: 1 }
-  let _ = f.x
-}
-"#,
-    );
-
-    let codes = emit_diagnostic_codes(fs);
-    assert!(
-        codes.iter().any(|code| code == "emit.reserved_go_prefix"),
-        "the _lisAdapter_ prefix is reserved; got: {codes:?}"
-    );
-}
-
-#[test]
 fn reserved_go_prefix_rejects_test_handle_namespace() {
     let mut fs = MockFileSystem::new();
     fs.add_file(
@@ -8289,7 +8307,7 @@ fn reserved_go_prefix_rejects_import_alias() {
     fs.add_file(
         ENTRY_PACKAGE_ID,
         "main.lis",
-        "import _lisAdapter_fmt \"go:fmt\"\n\nfn main() {\n  _lisAdapter_fmt.Println(\"x\")\n}",
+        "import _lisTest_fmt \"go:fmt\"\n\nfn main() {\n  _lisTest_fmt.Println(\"x\")\n}",
     );
 
     let codes = emit_diagnostic_codes(fs);
@@ -8305,12 +8323,12 @@ fn reserved_go_prefix_skips_import_unused_in_its_own_file() {
     fs.add_file(
         ENTRY_PACKAGE_ID,
         "main.lis",
-        "import _lisAdapter_fmt \"go:fmt\"\n\nfn main() {\n  _lisAdapter_fmt.Println(\"x\")\n}",
+        "import _lisTest_fmt \"go:fmt\"\n\nfn main() {\n  _lisTest_fmt.Println(\"x\")\n}",
     );
     fs.add_file(
         ENTRY_PACKAGE_ID,
         "helper.lis",
-        "import _lisAdapter_fmt \"go:fmt\"\n\nfn helper() -> int {\n  1\n}",
+        "import _lisTest_fmt \"go:fmt\"\n\nfn helper() -> int {\n  1\n}",
     );
 
     let codes = emit_diagnostic_codes(fs);
