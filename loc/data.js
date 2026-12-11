@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797003442656,
+  "lastUpdate": 1797009698717,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -66932,6 +66932,90 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/ivov/lisette/commit/4cc16528d6fb2156f45ba846d941770f43b55dea"
         },
         "date": 1797003440740,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 179054,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58170,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49693,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20624,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15072,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10457,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7027,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3095,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2087,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11484,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5261e45e5c0daa22f46152c1a03792b3342a36eb",
+          "message": "fix!: raise Go version of Lisette libraries to 1.26 (#1838)",
+          "timestamp": "2026-12-11T18:21:14+01:00",
+          "tree_id": "b1a26a004c802bb3cc7956adedb9fb5add64f14a",
+          "url": "https://github.com/ivov/lisette/commit/5261e45e5c0daa22f46152c1a03792b3342a36eb"
+        },
+        "date": 1797009696698,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
