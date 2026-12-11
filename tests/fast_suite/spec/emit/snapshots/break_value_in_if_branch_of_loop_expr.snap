@@ -14,13 +14,10 @@ package main
 func test() {
 	var tmp int
 	for {
-		var tmp2 int
 		if true {
 			tmp = 1
 			break
 		}
-		tmp2 = 1
-		_ = tmp2
 	}
 	_ = tmp
 }

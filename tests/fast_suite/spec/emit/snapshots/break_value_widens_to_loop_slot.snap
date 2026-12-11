@@ -122,7 +122,6 @@ func test() (any, lisette.Option[int]) {
 		fromParen = boxed2
 		break
 	}
-	var payload lisette.Option[[1]error]
 	var tmp3 lisette.Option[[1]error]
 	for {
 		var boxed3 [1]error
@@ -132,19 +131,18 @@ func test() (any, lisette.Option[int]) {
 		tmp3 = lisette.MakeOptionSome[[1]error](boxed3)
 		break
 	}
-	payload = tmp3
+	payload := tmp3
 	var callback any
 	for {
 		callback = unit
 		break
 	}
-	var fallible lisette.Option[int]
 	var tmp4 lisette.Option[int]
 	for {
 		tmp4 = lisette.MakeOptionSome[int](1)
 		break
 	}
-	fallible = tmp4
+	fallible := tmp4
 	_ = inBlock
 	_ = reassigned
 	_ = element

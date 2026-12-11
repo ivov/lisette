@@ -19,12 +19,9 @@ package main
 func test() {
 	i := 0
 	for i < 100 {
-		var v int
 		if i >= 5 {
 			break
 		}
-		v = i
-		_ = v
 		i++
 	}
 }

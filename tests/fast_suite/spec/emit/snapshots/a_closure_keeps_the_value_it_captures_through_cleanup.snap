@@ -83,11 +83,10 @@ func temp(a int) int {
 }
 
 func earlyExit(opt lisette.Option[int]) int {
-	var n int
 	if opt.Tag == lisette.OptionNone {
 		return 0
 	}
-	n = opt.SomeVal
+	n := opt.SomeVal
 	g := func() int {
 		return n + 1
 	}

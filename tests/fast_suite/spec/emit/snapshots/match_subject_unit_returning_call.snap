@@ -16,8 +16,5 @@ package main
 func noop() {}
 
 func main() {
-	var x int
 	noop()
-	x = 1
-	_ = x
 }

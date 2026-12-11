@@ -42,6 +42,22 @@ fn unwraps_terminal_else(plan: &IfPlan) -> bool {
     }
 }
 
+pub(crate) fn unwrapped_early_exit(plan: &IfPlan) -> Option<(IfPlan, LoweredBlock)> {
+    let flips = flips_to_early_exit(plan);
+    if !flips && !unwraps_terminal_else(plan) {
+        return None;
+    }
+    let mut plan = plan.clone();
+    if flips {
+        flip_branches(&mut plan);
+    }
+    if !unwraps_terminal_else(&plan) {
+        return None;
+    }
+    let body = take_terminal_else(&mut plan);
+    Some((plan, body))
+}
+
 fn declares_no_names(body: &LoweredBlock) -> bool {
     body.statements.iter().all(|statement| {
         !matches!(
