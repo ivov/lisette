@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797017511884,
+  "lastUpdate": 1797022058079,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -67288,6 +67288,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "syntax",
             "value": 20624,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15076,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10457,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7027,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3095,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2087,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11495,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1036,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7eca7b85f2554196d4d749a0d9b102f0aa0d9d0d",
+          "message": "fix: reject constant shift counts that do not fit `uint` (#1843)",
+          "timestamp": "2026-12-11T21:47:10+01:00",
+          "tree_id": "51343dfabd161ad3eff6983037b5b505b4921142",
+          "url": "https://github.com/ivov/lisette/commit/7eca7b85f2554196d4d749a0d9b102f0aa0d9d0d"
+        },
+        "date": 1797022056108,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 179133,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58170,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 49746,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20635,
             "unit": "lines"
           },
           {
