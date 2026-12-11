@@ -33,7 +33,7 @@ pub fn go_command(target: Target) -> Command {
 
 pub fn toolchain_failure() -> Option<GoCliError> {
     match go_status() {
-        GoStatus::Ready => None,
+        GoStatus::Ready | GoStatus::Unknown => None,
         GoStatus::Absent => Some(GoCliError {
             message: "Go is not installed: `go` is not in PATH".to_string(),
             hint: "Install Go from https://go.dev/dl/".to_string(),
@@ -105,6 +105,7 @@ pub fn project_go_directive(project_root: &Path) -> String {
 enum GoStatus {
     Ready,
     Absent,
+    Unknown,
     Outdated { found: String, required: String },
 }
 
@@ -113,6 +114,10 @@ fn go_status() -> GoStatus {
         Ok(o) => o,
         Err(_) => return GoStatus::Absent,
     };
+
+    if !output.status.success() {
+        return GoStatus::Unknown;
+    }
 
     let version_string = String::from_utf8_lossy(&output.stdout);
 

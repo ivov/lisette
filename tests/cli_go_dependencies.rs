@@ -2422,3 +2422,21 @@ fn sync_promotes_a_nested_module_next_to_its_parent() {
     assert!(synced.status.success(), "{}", combined(&synced));
     assert_eq!(go_dependencies(&project), NESTED_DEPENDENCIES);
 }
+
+#[test]
+fn bindgen_reports_an_unavailable_toolchain_as_its_go_error() {
+    if !go_and_bindgen_available() {
+        return;
+    }
+    let (_dir, project) = scaffold("", MAIN);
+
+    let output = lis_with_env(
+        &project,
+        &["bindgen", "lisette.test/root"],
+        &[("GOTOOLCHAIN", "go1.99.0")],
+    );
+    let text = combined(&output);
+    assert!(!output.status.success(), "{text}");
+    assert!(text.contains("toolchain not available"), "{text}");
+    assert!(!text.contains("Go is not installed"), "{text}");
+}
