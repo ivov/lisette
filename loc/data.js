@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797024248287,
+  "lastUpdate": 1797026998189,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -67565,6 +67565,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "deps",
             "value": 2087,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11495,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1011,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eaa60cd74973ad5be6f5542beb1c6c4e01cc2d0a",
+          "message": "chore: share clippy lints across workspace (#1846)",
+          "timestamp": "2026-12-11T23:09:30+01:00",
+          "tree_id": "e8d309fd88359a1a0221cc454a65cb6e0c677e6e",
+          "url": "https://github.com/ivov/lisette/commit/eaa60cd74973ad5be6f5542beb1c6c4e01cc2d0a"
+        },
+        "date": 1797026995301,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 179372,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58134,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 50056,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20637,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15077,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10448,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7043,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3085,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2077,
             "unit": "lines"
           },
           {
