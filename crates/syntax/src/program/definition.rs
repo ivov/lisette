@@ -218,15 +218,20 @@ impl DefinitionBody {
     }
 
     pub fn zero_variant(&self) -> Option<&EnumVariant> {
+        let Self::Enum { variants, .. } = self else {
+            return None;
+        };
+        variants.get(self.zero_variant_index()?)
+    }
+
+    pub fn zero_variant_index(&self) -> Option<usize> {
         let Self::Enum {
-            variants,
-            default_variant,
-            ..
+            default_variant, ..
         } = self
         else {
             return None;
         };
-        variants.get(default_variant.unwrap_or(0))
+        Some(default_variant.unwrap_or(0))
     }
 
     pub fn is_integer_enum(&self) -> bool {
