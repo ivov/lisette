@@ -24,16 +24,12 @@ description: |
 ---
 package main
 
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorBlue
 )
-
-type Color struct {
-	Tag ColorTag
-}
 
 func (c Color) String() string {
 	return "custom display"
@@ -44,6 +40,6 @@ func (c Color) GoString() string {
 }
 
 func main() {
-	c := Color{Tag: ColorRed}
+	c := ColorRed
 	_ = c
 }

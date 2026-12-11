@@ -13,18 +13,14 @@ description: |
 ---
 package main
 
-type OnlyTag uint8
+type Only uint8
 
 const (
-	OnlySingle OnlyTag = iota
+	OnlySingle Only = iota
 )
 
-type Only struct {
-	Tag OnlyTag
-}
-
 func test(o Only, b bool) string {
-	if o.Tag == OnlySingle {
+	if o == OnlySingle {
 		if b == true {
 			return "yes"
 		}

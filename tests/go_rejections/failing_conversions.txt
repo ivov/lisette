@@ -5,43 +5,75 @@ argument/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `Str
 argument/Option<int>/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
 cast/(int,int)/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
 cast/AI/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/AI/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/AI/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/AI/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/AI/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/E/AI # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/AS # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/N # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/NF # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/NS # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/T:Ordered # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/byte # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/float32 # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/float64 # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/int # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/int64 # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/int8 # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/rune # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/string # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/time.Duration # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/uint # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/uint8 # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/E/uintptr # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/N/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/N/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/N/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/N/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/N/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/NF/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/Option<int>/fmt.Stringer # not a rule gap: the prelude Go type has a `String()` method that the Lisette type does not have
 cast/byte/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/byte/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/byte/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/byte/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/byte/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/float32/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
+cast/float64/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/int/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/int/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/int/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/int/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/int64/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int64/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/int64/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/int64/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/int64/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/int8/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/int8/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/int8/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/int8/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/int8/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/rune/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/time.Duration/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/time.Duration/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/time.Duration/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/time.Duration/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/time.Duration/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/uint/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uint/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/uint/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/uint/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/uint/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/uint8/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uint8/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/uint8/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/uint8/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/uint8/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/uintptr/AS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
+cast/uintptr/E # by design: a unit enum is a Go integer, but Lisette has no numeric conversion for enum values
 cast/uintptr/NS # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)
 cast/uintptr/T:Ordered # by design: `T: Ordered` can be `string`, and Lisette rejects an integer type other than `rune` to a string
 cast/uintptr/string # by design: Lisette rejects an integer type other than `rune` to a string, because Go `string(65)` gives "A", not "65" (`go vet` stringintconv)

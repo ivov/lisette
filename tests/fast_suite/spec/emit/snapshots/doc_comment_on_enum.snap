@@ -7,15 +7,11 @@ description: |
 ---
 package main
 
-type StatusTag uint8
+// Represents the status of a task.
+type Status uint8
 
 const (
-	StatusPending StatusTag = iota
+	StatusPending Status = iota
 	StatusRunning
 	StatusComplete
 )
-
-// Represents the status of a task.
-type Status struct {
-	Tag StatusTag
-}

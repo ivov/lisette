@@ -6,16 +6,12 @@ package main
 
 import "github.com/user/myproject/utils"
 
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorGreen
 )
-
-type Color struct {
-	Tag ColorTag
-}
 
 func main() {
 	x := utils.Add(1, 2)

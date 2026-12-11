@@ -14,15 +14,11 @@ description: |
 ---
 package main
 
-type StatusTag uint8
+type Status uint8
 
 const (
-	StatusReady StatusTag = iota
+	StatusReady Status = iota
 )
-
-type Status struct {
-	Tag StatusTag
-}
 
 func (s Status) MarshalJSON() ([]byte, error) {
 	return []byte{}, nil

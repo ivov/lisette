@@ -216,6 +216,26 @@ impl DefinitionBody {
             Self::Value { .. } => None,
         }
     }
+
+    pub fn zero_variant(&self) -> Option<&EnumVariant> {
+        let Self::Enum {
+            variants,
+            default_variant,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        variants.get(default_variant.unwrap_or(0))
+    }
+
+    pub fn is_integer_enum(&self) -> bool {
+        matches!(
+            self,
+            Self::Enum { generics, variants, .. }
+                if generics.is_empty() && variants.iter().all(|variant| variant.fields.is_empty())
+        )
+    }
 }
 
 impl Definition {

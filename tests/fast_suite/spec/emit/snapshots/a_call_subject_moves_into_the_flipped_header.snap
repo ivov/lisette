@@ -26,27 +26,23 @@ description: |
 ---
 package main
 
-type ChoiceTag uint8
+type Choice uint8
 
 const (
-	ChoiceA ChoiceTag = iota
+	ChoiceA Choice = iota
 	ChoiceB
 )
 
-type Choice struct {
-	Tag ChoiceTag
-}
-
 func choice(first bool) Choice {
 	if first {
-		return Choice{Tag: ChoiceA}
+		return ChoiceA
 	}
-	return Choice{Tag: ChoiceB}
+	return ChoiceB
 }
 
 func choose(first bool) int {
 	total := 0
-	if choice(first).Tag == ChoiceB {
+	if choice(first) == ChoiceB {
 		return 0
 	}
 	total = 1

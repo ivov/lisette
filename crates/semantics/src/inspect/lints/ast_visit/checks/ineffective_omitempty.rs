@@ -1,9 +1,11 @@
+use diagnostics::attribute;
 use diagnostics::lint;
 use diagnostics::lint::NeverEmptyType;
 use syntax::ast::{Attribute, AttributeArg, Expression, Span, StructFieldDefinition, StructFields};
 use syntax::attributes::struct_attribute_forces_field_export;
 use syntax::program::DefinitionBody;
-use syntax::types::{SimpleKind, Type, TypeKind};
+use syntax::struct_tags::{field_tag, go_tag_value};
+use syntax::types::{SimpleKind, Type, TypeKind, unqualified_name};
 
 use crate::inspect::walk::FileVisitState;
 
@@ -20,10 +22,26 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let StructFields::Record(fields) = fields else {
         return;
     };
+    if attributes.is_empty() && fields.iter().all(|field| field.attributes().is_empty()) {
+        return;
+    }
     let struct_tag = struct_json_tag(attributes);
 
     for field in fields.iter().filter(|field| !field.is_embedded()) {
-        let Some(source) = omitempty_source(field, struct_tag.as_ref()) else {
+        let source = omitempty_source(field, struct_tag.as_ref());
+        if let Some(variant) = integer_enum_zero_variant(state, &field.ty) {
+            if json_drops_zero_value(field, attributes) {
+                let (span, set_by) = source.map_or_else(
+                    || (raw_attribute_span(field), None),
+                    |source| (source.span, source.set_by),
+                );
+                state
+                    .sink
+                    .push(attribute::omitempty_drops_variant(span, set_by, &variant));
+            }
+            continue;
+        }
+        let Some(source) = source else {
             continue;
         };
         let Some(never_empty) = never_empty_type(state, &field.ty, source.omitzero) else {
@@ -200,4 +218,39 @@ fn never_empty_type(
         },
         _ => None,
     }
+}
+
+fn json_drops_zero_value(field: &StructFieldDefinition, struct_attributes: &[Attribute]) -> bool {
+    let Some(value) =
+        field_tag(field, struct_attributes).and_then(|tag| go_tag_value(&tag, JSON_KEY))
+    else {
+        return false;
+    };
+    let has = |option: &[u8]| {
+        value
+            .split(|byte| *byte == b',')
+            .skip(1)
+            .any(|candidate| candidate == option)
+    };
+    has(b"omitempty") && !has(b"omitzero")
+}
+
+fn raw_attribute_span(field: &StructFieldDefinition) -> &Span {
+    field
+        .attributes()
+        .iter()
+        .find(|attribute| attribute.args.iter().any(is_raw))
+        .map_or(&field.name_span, |attribute| &attribute.span)
+}
+
+fn integer_enum_zero_variant(state: &FileVisitState, ty: &Type) -> Option<String> {
+    let TypeKind::Nominal { id, .. } = state.store.underlying_type(ty).into_kind() else {
+        return None;
+    };
+    let body = &state.store.get_definition(id.as_str())?.body;
+    if !body.is_integer_enum() {
+        return None;
+    }
+    let variant = body.zero_variant()?;
+    Some(format!("{}.{}", unqualified_name(&id), variant.name))
 }

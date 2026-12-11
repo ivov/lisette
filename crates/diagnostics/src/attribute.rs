@@ -40,6 +40,23 @@ pub fn duplicate_tag(span: &Span, key: &str, first_span: &Span) -> LisetteDiagno
         ))
 }
 
+pub fn omitempty_drops_variant(
+    span: &Span,
+    set_by: Option<&Span>,
+    variant: &str,
+) -> LisetteDiagnostic {
+    let diagnostic = LisetteDiagnostic::error("`omitempty` drops a variant")
+        .attribute_code("omitempty_drops_variant")
+        .label(span, format!("drops `{variant}` from the JSON output"));
+    let diagnostic = match set_by {
+        Some(set_by) => diagnostic.label(set_by, "`omitempty` set here"),
+        None => diagnostic,
+    };
+    diagnostic.help(format!(
+        "`{variant}` is the zero value, and Go omits a zero value with `omitempty`. Remove `omitempty` to keep the field, or write `omitzero` to omit `{variant}` on purpose"
+    ))
+}
+
 pub fn conflicting_case_transforms(span: &Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Conflicting case transforms")
         .attribute_code("conflicting_case_transforms")

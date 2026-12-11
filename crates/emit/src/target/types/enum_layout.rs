@@ -3,13 +3,20 @@ use syntax::ast::{EnumVariant, Generic, VariantFields};
 use syntax::containment::enum_payload_pointer_wrapped;
 use syntax::display_form::DisplayForm;
 use syntax::go_names;
-use syntax::program::Definition;
+use syntax::program::{Definition, DefinitionBody};
 use syntax::types::{Symbol, Type};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EnumForm {
+    Struct,
+    Integer,
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct EnumLayout {
     pub(crate) enum_id: Symbol,
     pub(crate) enum_name: String,
+    pub(crate) form: EnumForm,
     pub(crate) variants: Vec<VariantLayout>,
     pub(crate) generics: Vec<Generic>,
     pub(crate) default_variant: Option<usize>,
@@ -73,11 +80,23 @@ impl FieldLayout {
 impl EnumLayout {
     pub(crate) fn new<'d>(
         enum_id: &Symbol,
-        generics: &[Generic],
-        variants: &[EnumVariant],
-        default_variant: Option<usize>,
+        body: &DefinitionBody,
         definition: impl Fn(&str) -> Option<&'d Definition> + Copy,
     ) -> Self {
+        let DefinitionBody::Enum {
+            generics,
+            variants,
+            default_variant,
+            ..
+        } = body
+        else {
+            panic!("internal error: `{enum_id}` is not an enum");
+        };
+        let form = if body.is_integer_enum() {
+            EnumForm::Integer
+        } else {
+            EnumForm::Struct
+        };
         let enum_name = go_name::unqualified_name(enum_id).to_string();
 
         let slots = go_names::enum_field_slots(&enum_name, variants);
@@ -97,9 +116,10 @@ impl EnumLayout {
         Self {
             enum_id: enum_id.clone(),
             enum_name,
+            form,
             variants,
-            generics: generics.to_vec(),
-            default_variant,
+            generics: generics.clone(),
+            default_variant: *default_variant,
         }
     }
 

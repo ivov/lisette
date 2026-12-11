@@ -227,23 +227,16 @@ fn analyze(node: &GoExpressionNode, temp: &GoIdentifier) -> Analysis {
     }
     let temp_id = temp.id().expect("a resolved local has an ID");
     let identity_read = match node {
-        GoExpressionNode::AddressOf(operand) | GoExpressionNode::Slice { base: operand, .. } => {
-            operand.mentions_local(temp_id)
-        }
-        GoExpressionNode::Call { callee, .. } => {
-            if let GoExpressionNode::Selector { base, .. } = callee.as_ref() {
-                base.mentions_local(temp_id)
-            } else {
-                false
-            }
-        }
+        GoExpressionNode::AddressOf(operand)
+        | GoExpressionNode::Slice { base: operand, .. }
+        | GoExpressionNode::Selector { base: operand, .. } => operand.mentions_local(temp_id),
         GoExpressionNode::Identifier(_)
         | GoExpressionNode::Qualified { .. }
         | GoExpressionNode::Literal(_)
         | GoExpressionNode::Type(_)
         | GoExpressionNode::CompositeLiteral { .. }
         | GoExpressionNode::Instantiation { .. }
-        | GoExpressionNode::Selector { .. }
+        | GoExpressionNode::Call { .. }
         | GoExpressionNode::Index { .. }
         | GoExpressionNode::TypeAssertion { .. }
         | GoExpressionNode::Unary { .. }

@@ -14,16 +14,12 @@ description: |
 ---
 package main
 
-type ColourTag uint8
+type Colour uint8
 
 const (
-	ColourRed   ColourTag = 1
-	ColourGreen ColourTag = 0
+	ColourRed   Colour = 1
+	ColourGreen Colour = 0
 )
-
-type Colour struct {
-	Tag ColourTag
-}
 
 func swatch() [3]Colour {
 	return [3]Colour{}

@@ -7,18 +7,14 @@ description: |
 ---
 package main
 
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorGreen
 	ColorBlue
 )
 
-type Color struct {
-	Tag ColorTag
-}
-
 func (c Color) equals(other Color) bool {
-	return c.Tag == other.Tag
+	return c == other
 }

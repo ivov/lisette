@@ -7,14 +7,10 @@ description: |
 ---
 package main
 
-type capTag uint8
+// cap_ is a size class.
+type cap_ uint8
 
 const (
-	capSmall capTag = iota
+	capSmall cap_ = iota
 	capLarge
 )
-
-// cap_ is a size class.
-type cap_ struct {
-	Tag capTag
-}

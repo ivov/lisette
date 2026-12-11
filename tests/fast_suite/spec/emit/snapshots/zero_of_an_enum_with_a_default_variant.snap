@@ -10,18 +10,14 @@ description: |
 ---
 package main
 
-type StatusTag uint8
+type Status uint8
 
 const (
-	StatusActive  StatusTag = 1
-	StatusPaused  StatusTag = 2
-	StatusStopped StatusTag = 0
+	StatusActive  Status = 1
+	StatusPaused  Status = 2
+	StatusStopped Status = 0
 )
 
-type Status struct {
-	Tag StatusTag
-}
-
 func f() Status {
-	return Status{}
+	return StatusStopped
 }

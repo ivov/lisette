@@ -10,15 +10,11 @@ import (
 	lisette "github.com/ivov/lisette/prelude"
 )
 
-type CacheKindTag uint8
+type CacheKind uint8
 
 const (
-	CacheKindMem CacheKindTag = iota
+	CacheKindMem CacheKind = iota
 )
-
-type CacheKind struct {
-	Tag CacheKindTag
-}
 
 func (c CacheKind) Get(_ string) *tls.ClientSessionState {
 	return nil
@@ -29,7 +25,7 @@ func (c CacheKind) Put(_ string, _ *tls.ClientSessionState) {}
 func useCache(_ tls.ClientSessionCache) {}
 
 func main() {
-	useCache(_lisAdapter_CacheKind_ClientSessionCache_0{inner: CacheKind{Tag: CacheKindMem}})
+	useCache(_lisAdapter_CacheKind_ClientSessionCache_0{inner: CacheKindMem})
 }
 
 type _lisAdapter_CacheKind_ClientSessionCache_0 struct {

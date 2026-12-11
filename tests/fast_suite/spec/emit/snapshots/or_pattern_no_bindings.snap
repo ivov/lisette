@@ -13,21 +13,17 @@ description: |
 ---
 package main
 
-type StatusTag uint8
+type Status uint8
 
 const (
-	StatusPending StatusTag = iota
+	StatusPending Status = iota
 	StatusRunning
 	StatusComplete
 	StatusFailed
 )
 
-type Status struct {
-	Tag StatusTag
-}
-
 func test(s Status) string {
-	if s.Tag == StatusPending || s.Tag == StatusRunning {
+	if s == StatusPending || s == StatusRunning {
 		return "in progress"
 	}
 	return "finished"

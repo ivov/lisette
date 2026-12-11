@@ -26,7 +26,7 @@ use crate::lookup::facts::context::LineIndex;
 use crate::lookup::facts::context::SharedEmitContext;
 use crate::target::ir::prelude::is_prelude_container_type;
 use crate::target::names::go_name;
-use crate::target::types::enum_layout::EnumLayout;
+use crate::target::types::enum_layout::{EnumForm, EnumLayout};
 use syntax::types::TypeKind;
 
 #[derive(Clone)]
@@ -551,6 +551,14 @@ impl<'a> EmitFacts<'a> {
             .enum_layouts()
             .get(enum_id)
             .unwrap_or_else(|| panic!("internal error: `{enum_id}` has no enum layout"))
+    }
+
+    pub(crate) fn enum_form(&self, enum_id: &str) -> EnumForm {
+        self.shared
+            .globals
+            .enum_layouts()
+            .get(enum_id)
+            .map_or(EnumForm::Struct, |layout| layout.form)
     }
 
     pub(crate) fn variant_enum_id<'e>(&self, symbol: &'e str) -> Option<&'e str>

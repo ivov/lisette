@@ -76,7 +76,8 @@ func (p Pair[T]) boxed() (Pair[T], bool) {
 }
 
 func (p Pair[T]) local() T {
-	return p.first
+	copy := p
+	return copy.first
 }
 
 func run() {

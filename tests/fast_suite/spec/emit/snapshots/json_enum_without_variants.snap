@@ -12,16 +12,12 @@ import (
 	"fmt"
 )
 
-type NothingTag uint8
-
-type Nothing struct {
-	Tag NothingTag
-}
+type Nothing uint8
 
 func (n Nothing) MarshalJSON() ([]byte, error) {
-	switch n.Tag {
+	switch n {
 	default:
-		return nil, fmt.Errorf("unknown Nothing tag: %d", n.Tag)
+		return nil, fmt.Errorf("unknown Nothing tag: %d", n)
 	}
 }
 

@@ -15,6 +15,7 @@ use crate::target::ir::values::{ConstantKind, GoExpression};
 use crate::target::names::go_name;
 use crate::target::names::go_name::GeneratedPackage;
 use crate::target::names::go_name::GoExport;
+use crate::target::types::enum_layout::EnumForm;
 use crate::target::types::go_type::GoType;
 use syntax::package_id::is_go_import;
 use syntax::program::GoOptionRepresentation;
@@ -177,9 +178,8 @@ impl Planner<'_> {
             }
             NominalZero::GoImported => self.queries().go_imported_zero(ty, id),
             NominalZero::Struct(fields) => self.lisette_struct_zero(ty, fields),
-            NominalZero::LisetteEnum | NominalZero::Opaque => {
-                GoExpression::empty_composite(self.queries().go_type(ty))
-            }
+            NominalZero::LisetteEnum => self.enum_zero(id, self.queries().go_type(ty)),
+            NominalZero::Opaque => GoExpression::empty_composite(self.queries().go_type(ty)),
         }
     }
 
@@ -273,6 +273,16 @@ impl Planner<'_> {
         )
     }
 
+    fn enum_zero(&self, id: &Symbol, go_ty: GoType) -> GoExpression {
+        if self.facts.enum_form(id) == EnumForm::Struct {
+            return GoExpression::empty_composite(go_ty);
+        }
+        match self.facts.definition(id).body.zero_variant() {
+            Some(variant) => self.queries().resolve_variant(&variant.name, id),
+            None => GoExpression::conversion(go_ty, GoExpression::integer(0)),
+        }
+    }
+
     pub(in crate::lowering) fn go_zero(&self, ty: &Type) -> GoExpression {
         self.go_zero_of_layout(&self.facts.value_layout(ty, SlotOrigin::Lisette))
     }
@@ -352,9 +362,15 @@ impl Planner<'_> {
             }
             ValueLayout::Plain(plain)
                 if let TypeKind::Nominal { id, .. } = plain.kind()
+                    && matches!(self.facts.definition(id).body, DefinitionBody::Enum { .. }) =>
+            {
+                self.enum_zero(id, go_ty)
+            }
+            ValueLayout::Plain(plain)
+                if let TypeKind::Nominal { id, .. } = plain.kind()
                     && matches!(
                         self.facts.definition(id).body,
-                        DefinitionBody::Struct { .. } | DefinitionBody::Enum { .. }
+                        DefinitionBody::Struct { .. }
                     ) =>
             {
                 GoExpression::empty_composite(go_ty)

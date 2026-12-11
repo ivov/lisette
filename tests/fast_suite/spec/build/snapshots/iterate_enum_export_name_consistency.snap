@@ -4,39 +4,27 @@ source: tests/fast_suite/spec/build/mod.rs
 // === main.go ===
 package main
 
-func MakePublicPhaseBuild() PublicPhase {
-	return PublicPhase{Tag: PublicPhaseBuild}
-}
-
-type PublicPhaseTag uint8
+type PublicPhase uint8
 
 const (
-	PublicPhaseBuild PublicPhaseTag = iota
+	PublicPhaseBuild PublicPhase = iota
 )
-
-type PublicPhase struct {
-	Tag PublicPhaseTag
-}
 
 func PublicPhaseVariants() []PublicPhase {
 	return []PublicPhase{
-		{Tag: PublicPhaseBuild},
+		PublicPhaseBuild,
 	}
 }
 
-type LocalPhaseTag uint8
+type LocalPhase uint8
 
 const (
-	LocalPhaseCheck LocalPhaseTag = iota
+	LocalPhaseCheck LocalPhase = iota
 )
-
-type LocalPhase struct {
-	Tag LocalPhaseTag
-}
 
 func localPhaseVariants() []LocalPhase {
 	return []LocalPhase{
-		{Tag: LocalPhaseCheck},
+		LocalPhaseCheck,
 	}
 }
 

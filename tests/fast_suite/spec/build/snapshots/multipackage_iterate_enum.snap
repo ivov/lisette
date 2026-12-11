@@ -18,34 +18,18 @@ func main() {
 // === phases/mod.go ===
 package phases
 
-func MakeBuildPhaseValidate() BuildPhase {
-	return BuildPhase{Tag: BuildPhaseValidate}
-}
-
-func MakeBuildPhaseParse() BuildPhase {
-	return BuildPhase{Tag: BuildPhaseParse}
-}
-
-func MakeBuildPhaseCodegen() BuildPhase {
-	return BuildPhase{Tag: BuildPhaseCodegen}
-}
-
-type BuildPhaseTag uint8
+type BuildPhase uint8
 
 const (
-	BuildPhaseValidate BuildPhaseTag = iota
+	BuildPhaseValidate BuildPhase = iota
 	BuildPhaseParse
 	BuildPhaseCodegen
 )
 
-type BuildPhase struct {
-	Tag BuildPhaseTag
-}
-
 func BuildPhaseVariants() []BuildPhase {
 	return []BuildPhase{
-		{Tag: BuildPhaseValidate},
-		{Tag: BuildPhaseParse},
-		{Tag: BuildPhaseCodegen},
+		BuildPhaseValidate,
+		BuildPhaseParse,
+		BuildPhaseCodegen,
 	}
 }

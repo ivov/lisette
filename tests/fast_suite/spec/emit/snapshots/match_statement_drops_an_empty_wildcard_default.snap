@@ -34,20 +34,16 @@ package main
 
 import "fmt"
 
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorGreen
 	ColorBlue
 )
 
-type Color struct {
-	Tag ColorTag
-}
-
 func describe(color Color) {
-	switch color.Tag {
+	switch color {
 	case ColorRed:
 		fmt.Println("red")
 	case ColorGreen:

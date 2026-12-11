@@ -1,0 +1,16 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ✕ `omitempty` drops a variant
+    ╭─[test.lis:7:1]
+  6 │ 
+  7 │ #[json(omitempty)]
+    · ─────────┬────────
+    ·          ╰── `omitempty` set here
+  8 │ pub struct Palette {
+  9 │   pub colour: Colour,
+    ·       ───┬──
+    ·          ╰── drops `Colour.Red` from the JSON output
+ 10 │ }
+    ╰────
+  help: `Colour.Red` is the zero value, and Go omits a zero value with `omitempty`. Remove `omitempty` to keep the field, or write `omitzero` to omit `Colour.Red` on purpose · code: [attribute.omitempty_drops_variant]

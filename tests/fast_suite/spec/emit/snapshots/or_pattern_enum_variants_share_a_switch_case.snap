@@ -14,22 +14,18 @@ description: |
 ---
 package main
 
-type ShapeTag uint8
+type Shape uint8
 
 const (
-	ShapeCircle ShapeTag = iota
+	ShapeCircle Shape = iota
 	ShapeSquare
 	ShapeTriangle
 	ShapeLine
 	ShapePoint
 )
 
-type Shape struct {
-	Tag ShapeTag
-}
-
 func sides(s Shape) int {
-	switch s.Tag {
+	switch s {
 	case ShapeCircle, ShapePoint:
 		return 0
 	case ShapeSquare, ShapeTriangle:

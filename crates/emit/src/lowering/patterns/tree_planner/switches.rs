@@ -602,7 +602,7 @@ fn switch_branch_condition(
 
 fn render_switch_expression(rendered_path: GoExpression, kind: &PatternSwitchKind) -> GoExpression {
     match kind {
-        PatternSwitchKind::EnumTag => GoExpression::enum_tag(rendered_path),
+        PatternSwitchKind::EnumTag(form) => GoExpression::enum_tag(rendered_path, *form),
         PatternSwitchKind::Value => rendered_path,
     }
 }

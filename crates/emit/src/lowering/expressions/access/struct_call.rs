@@ -97,6 +97,7 @@ impl Planner<'_> {
                 match &ctx.enum_ctx {
                     Some(enum_ctx) => GoExpression::enum_variant(
                         ctx.go_type.clone(),
+                        self.facts.enum_form(&enum_ctx.enum_id),
                         enum_ctx.tag_constant.clone(),
                         field_pairs,
                         ctx.layout,

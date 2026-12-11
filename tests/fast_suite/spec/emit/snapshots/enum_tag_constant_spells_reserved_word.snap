@@ -23,22 +23,18 @@ package main
 
 import "fmt"
 
-type maTag uint8
+type ma uint8
 
 const (
-	make_ maTag = iota
+	make_ ma = iota
 	maother
 )
 
-type ma struct {
-	Tag maTag
-}
-
 func main() {
-	m := ma{Tag: make_}
+	m := make_
 	counts := make(map[string]int)
 	counts["a"] = 1
-	if m.Tag == make_ {
+	if m == make_ {
 		fmt.Println(len(counts))
 	} else {
 		fmt.Println("other")

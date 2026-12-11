@@ -14771,6 +14771,25 @@ fn ineffective_omitempty_on_enum_field() {
         r#"
 pub enum Colour {
   Red,
+  Custom(int),
+}
+
+#[json]
+pub struct Palette {
+  #[json(omitempty)]
+  pub colour: Colour,
+}
+"#
+    );
+}
+
+#[test]
+fn omitempty_on_unit_enum_field_drops_the_zero_variant() {
+    assert_lint_snapshot!(
+        r#"
+pub enum Colour {
+  Red,
+  #[default]
   Green,
 }
 
@@ -14781,6 +14800,132 @@ pub struct Palette {
 }
 "#
     );
+}
+
+#[test]
+fn struct_omitempty_on_unit_enum_field_drops_the_zero_variant() {
+    assert_lint_snapshot!(
+        r#"
+pub enum Colour {
+  Red,
+  Green,
+}
+
+#[json(omitempty)]
+pub struct Palette {
+  pub colour: Colour,
+}
+"#
+    );
+}
+
+fn omitempty_drops_variant_count(source: &str) -> usize {
+    lint(source)
+        .iter()
+        .filter(|diagnostic| diagnostic.code_str() == Some("attribute.omitempty_drops_variant"))
+        .count()
+}
+
+#[test]
+fn omitempty_on_unit_enum_through_newtypes_and_alias_drops_the_zero_variant() {
+    let count = omitempty_drops_variant_count(
+        r#"
+pub enum Colour {
+  Red,
+  Green,
+}
+
+pub struct Paint(Colour)
+
+pub struct Coat(Paint)
+
+pub type Shade = Colour
+
+#[json]
+pub struct Palette {
+  #[json(omitempty)]
+  pub paint: Paint,
+  #[json(omitempty)]
+  pub coat: Coat,
+  #[json(omitempty)]
+  pub shade: Shade,
+}
+"#,
+    );
+    assert_eq!(count, 3);
+}
+
+#[test]
+fn raw_json_omitempty_on_unit_enum_field_drops_the_zero_variant() {
+    let count = omitempty_drops_variant_count(
+        r#"
+pub enum Colour {
+  Red,
+  Green,
+}
+
+#[json]
+pub struct Palette {
+  #[tag(`json:"a,omitempty"`)]
+  pub a: Colour,
+  #[json(`json:"b,omitempty"`)]
+  pub b: Colour,
+  #[tag("json", "c", omitempty)]
+  pub c: Colour,
+  #[tag(`json:"e,\u006fmitempty"`)]
+  pub e: Colour,
+  #[tag(`json:"f,omitempty,\xff"`)]
+  pub f: Colour,
+}
+
+#[json(omitempty)]
+#[xml]
+pub struct Layered {
+  #[tag(`xml:"a" json:"a"`)]
+  pub a: Colour,
+  #[xml(`xml:"b" json:"b,omitempty"`)]
+  pub b: Colour,
+}
+
+#[xml]
+pub struct Plain {
+  #[tag(`xml:"d" json:"d,omitempty"`)]
+  pub d: Colour,
+}
+"#,
+    );
+    assert_eq!(count, 8);
+}
+
+#[test]
+fn omitzero_or_cancelled_omitempty_on_unit_enum_field_is_allowed() {
+    let count = omitempty_drops_variant_count(
+        r#"
+pub enum Colour {
+  Red,
+  Green,
+}
+
+#[json(omitempty)]
+pub struct Palette {
+  #[json(omitempty, omitzero)]
+  pub a: Colour,
+  #[tag(`json:"b,omitempty,omitzero"`)]
+  pub b: Colour,
+  #[json(omitzero)]
+  pub c: Colour,
+  #[json(!omitempty)]
+  pub d: Colour,
+  #[tag(`json:"e,omitempty,\u006fmitzero"`)]
+  pub e: Colour,
+  #[tag(`json:"f,omitempty,\1"`)]
+  pub f: Colour,
+  #[tag(`json:"g,omitempty,\x+1"`)]
+  pub g: Colour,
+}
+"#,
+    );
+    assert_eq!(count, 0);
 }
 
 #[test]

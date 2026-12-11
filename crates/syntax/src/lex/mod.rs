@@ -1587,7 +1587,7 @@ pub fn string_bytes(text: &str, raw: bool) -> Option<Cow<'_, [u8]>> {
     Some(Cow::Owned(decoded))
 }
 
-fn push_char(decoded: &mut Vec<u8>, character: char) {
+pub(crate) fn push_char(decoded: &mut Vec<u8>, character: char) {
     let mut buffer = [0u8; 4];
     decoded.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
 }

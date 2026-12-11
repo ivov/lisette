@@ -15,30 +15,14 @@ func main() {
 // === shapes/mod.go ===
 package shapes
 
-func MakeColorRed() Color {
-	return Color{Tag: ColorRed}
-}
-
-func MakeColorGreen() Color {
-	return Color{Tag: ColorGreen}
-}
-
-func MakeColorBlue() Color {
-	return Color{Tag: ColorBlue}
-}
-
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorGreen
 	ColorBlue
 )
 
-type Color struct {
-	Tag ColorTag
-}
-
 func ColorDefault() Color {
-	return Color{Tag: ColorRed}
+	return ColorRed
 }

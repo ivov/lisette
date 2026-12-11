@@ -12,19 +12,15 @@ description: |
 ---
 package main
 
-type ShadeTag uint8
+type Shade uint8
 
 const (
-	ShadeLight ShadeTag = iota
+	ShadeLight Shade = iota
 	ShadeDark
 )
 
-type Shade struct {
-	Tag ShadeTag
-}
-
 func Light() Shade {
-	return Shade{Tag: ShadeDark}
+	return ShadeDark
 }
 
 func test() Shade {

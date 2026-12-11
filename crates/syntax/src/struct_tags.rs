@@ -1,6 +1,9 @@
+use std::str::Chars;
+
 use crate::ast::{Attribute, AttributeArg, StructFieldDefinition};
 use crate::attributes::{is_serialization_key, struct_attribute_forces_field_export};
 use crate::casing::to_snake_case;
+use crate::lex::push_char;
 
 struct TagConfig {
     key: String,
@@ -293,6 +296,77 @@ pub fn field_tag(field: &StructFieldDefinition, struct_attributes: &[Attribute])
         .collect();
 
     Some(parts.join(" "))
+}
+
+pub fn go_tag_value(tag: &str, key: &str) -> Option<Vec<u8>> {
+    let mut rest = tag;
+    loop {
+        rest = rest.trim_start_matches(' ');
+        let name_end = rest
+            .bytes()
+            .position(|byte| byte <= b' ' || byte == b':' || byte == b'"' || byte == 0x7f)
+            .unwrap_or(rest.len());
+        let quoted = rest[name_end..].strip_prefix(':')?;
+        if name_end == 0 || !quoted.starts_with('"') {
+            return None;
+        }
+        let bytes = quoted.as_bytes();
+        let mut index = 1;
+        while index < bytes.len() && bytes[index] != b'"' {
+            if bytes[index] == b'\\' {
+                index += 1;
+            }
+            index += 1;
+        }
+        if index >= bytes.len() {
+            return None;
+        }
+        if &rest[..name_end] == key {
+            return go_unquote(&quoted[1..index]);
+        }
+        rest = &quoted[index + 1..];
+    }
+}
+
+fn go_unquote(body: &str) -> Option<Vec<u8>> {
+    if body.contains('\n') {
+        return None;
+    }
+    let mut decoded = Vec::with_capacity(body.len());
+    let mut chars = body.chars();
+    while let Some(character) = chars.next() {
+        if character != '\\' {
+            push_char(&mut decoded, character);
+            continue;
+        }
+        let escaped = chars.next()?;
+        match escaped {
+            'a' => decoded.push(0x07),
+            'b' => decoded.push(0x08),
+            'f' => decoded.push(0x0c),
+            'n' => decoded.push(b'\n'),
+            'r' => decoded.push(b'\r'),
+            't' => decoded.push(b'\t'),
+            'v' => decoded.push(0x0b),
+            '\\' => decoded.push(b'\\'),
+            '"' => decoded.push(b'"'),
+            'x' => decoded.push(u8::try_from(digits(&mut chars, 2, 16)?).ok()?),
+            'u' => push_char(&mut decoded, char::from_u32(digits(&mut chars, 4, 16)?)?),
+            'U' => push_char(&mut decoded, char::from_u32(digits(&mut chars, 8, 16)?)?),
+            '0'..='7' => {
+                let value = escaped.to_digit(8)? * 64 + digits(&mut chars, 2, 8)?;
+                decoded.push(u8::try_from(value).ok()?);
+            }
+            _ => return None,
+        }
+    }
+    Some(decoded)
+}
+
+fn digits(chars: &mut Chars<'_>, count: usize, radix: u32) -> Option<u32> {
+    (0..count).try_fold(0, |value, _| {
+        Some(value * radix + chars.next()?.to_digit(radix)?)
+    })
 }
 
 fn format_single_tag(field_name: &str, config: &TagConfig, is_option: bool) -> String {

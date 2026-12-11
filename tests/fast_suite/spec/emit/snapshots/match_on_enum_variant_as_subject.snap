@@ -14,20 +14,16 @@ description: |
 ---
 package main
 
-type DirTag uint8
+type Dir uint8
 
 const (
-	DirNorth DirTag = iota
+	DirNorth Dir = iota
 	DirSouth
 	DirEast
 )
 
-type Dir struct {
-	Tag DirTag
-}
-
 func test() string {
-	switch (Dir{Tag: DirNorth}).Tag {
+	switch DirNorth {
 	case DirNorth:
 		return "north"
 	case DirSouth:

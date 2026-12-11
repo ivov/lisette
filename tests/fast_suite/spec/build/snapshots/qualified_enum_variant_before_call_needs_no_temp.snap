@@ -4,24 +4,12 @@ source: tests/fast_suite/spec/build/mod.rs
 // === lib/access.go ===
 package lib
 
-func MakeAccessRead() Access {
-	return Access{Tag: AccessRead}
-}
-
-func MakeAccessWrite() Access {
-	return Access{Tag: AccessWrite}
-}
-
-type AccessTag uint8
+type Access uint8
 
 const (
-	AccessRead AccessTag = iota
+	AccessRead Access = iota
 	AccessWrite
 )
-
-type Access struct {
-	Tag AccessTag
-}
 
 
 // === main.go ===
@@ -33,16 +21,12 @@ import (
 	"github.com/user/myproject/lib"
 )
 
-type LevelTag uint8
+type Level uint8
 
 const (
-	LevelLow LevelTag = iota
+	LevelLow Level = iota
 	LevelHigh
 )
-
-type Level struct {
-	Tag LevelTag
-}
 
 type Command struct {
 	access lib.Access
@@ -55,10 +39,6 @@ func label() string {
 }
 
 func main() {
-	c := Command{
-		access: lib.Access{Tag: lib.AccessRead},
-		level:  Level{Tag: LevelLow},
-		name:   label(),
-	}
+	c := Command{access: lib.AccessRead, level: LevelLow, name: label()}
 	fmt.Println(c)
 }

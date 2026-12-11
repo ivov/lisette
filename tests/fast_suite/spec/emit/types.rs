@@ -1,3 +1,4 @@
+use crate::_harness::emit::emit;
 use crate::assert_emit_snapshot;
 use crate::assert_emit_snapshot_with_go_typedefs;
 
@@ -1386,6 +1387,119 @@ fn simple_enum() {
 enum Color { Red, Green, Blue }
 "#;
     assert_emit_snapshot!(input);
+}
+
+#[test]
+fn generic_unit_enum_keeps_the_struct_form() {
+    let input = r#"
+enum Marker<T> { Only, Other }
+
+fn test() -> Marker<int> {
+  Marker.Only
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn address_of_an_empty_record_variant_of_a_unit_enum_uses_a_temp() {
+    let input = r#"
+enum Mode { Fast {}, Slow {} }
+
+impl Mode {
+  fn touch(self: Ref<Mode>) -> int { 1 }
+}
+
+fn test() -> int {
+  let mode = &Mode.Fast {}
+  let _ = mode
+  (Mode.Slow {}).touch()
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn pointer_receiver_on_a_unit_enum_constant_uses_a_temp() {
+    let input = r#"
+enum Color { Red, Green }
+enum Mode { Fast {}, Slow {} }
+
+impl Color {
+  fn is_red(self: Ref<Color>) -> bool { self.* == Color.Red }
+  fn pick<T>(self: Ref<Color>, a: T, _b: T) -> T { a }
+}
+
+impl Mode {
+  fn pick<T>(self: Ref<Mode>, a: T, _b: T) -> T { a }
+}
+
+fn test() -> int {
+  let c = Color.Green
+  let _ = c.is_red()
+  let _ = Color.Red.is_red()
+  let _ = Color.Red.pick(1, 2)
+  (Mode.Fast {}).pick(1, 2)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn method_value_on_a_unit_enum_constant_keeps_a_variable() {
+    let input = r#"
+enum Mode { Fast {}, Slow {} }
+enum Color { Red, Green }
+
+impl Mode {
+  fn touch(self: Ref<Mode>) -> int { 1 }
+}
+
+impl Color {
+  fn is_red(self: Ref<Color>) -> bool { self.* == Color.Red }
+}
+
+fn test() -> int {
+  let color = Color.Red
+  let check = color.is_red
+  let _ = check()
+  let touch = (Mode.Fast {}).touch
+  touch()
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn method_value_on_a_copy_binds_the_copy() {
+    let input = r#"
+enum Mode { Fast, Slow }
+
+impl Mode {
+  fn is_fast(self: Ref<Mode>) -> bool { self.* == Mode.Fast }
+}
+
+fn test() -> bool {
+  let mut original = Mode.Fast
+  let copied = original
+  let f = copied.is_fast
+  original = Mode.Slow
+  let _ = original
+  f()
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn unit_enum_with_257_variants_is_a_uint16() {
+    let variants: Vec<String> = (0..257).map(|index| format!("V{index}")).collect();
+    let input = format!("enum Many {{ {} }}\n", variants.join(", "));
+    let go_code = emit(&input).go_code();
+    assert!(
+        go_code.contains("type Many uint16") && go_code.contains("ManyV0 Many = iota"),
+        "an enum with more than 256 unit variants is a `uint16`, got:\n{go_code}"
+    );
 }
 
 #[test]

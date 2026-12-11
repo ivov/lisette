@@ -20,20 +20,16 @@ description: |
 ---
 package main
 
-type ColorTag uint8
+type Color uint8
 
 const (
-	ColorRed ColorTag = iota
+	ColorRed Color = iota
 	ColorGreen
 	ColorBlue
 )
 
-type Color struct {
-	Tag ColorTag
-}
-
 func (c Color) name() string {
-	switch c.Tag {
+	switch c {
 	case ColorRed:
 		return "red"
 	case ColorGreen:
@@ -44,5 +40,5 @@ func (c Color) name() string {
 }
 
 func test() string {
-	return Color{Tag: ColorRed}.name()
+	return ColorRed.name()
 }

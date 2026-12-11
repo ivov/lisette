@@ -16,7 +16,7 @@ use crate::target::names::generics::generic_bounds;
 use crate::target::names::go_name::{self, GoExport};
 use crate::target::names::receiver::ReceiverGenerics;
 use crate::target::names::receiver::{synthesized_local_name, synthesized_receiver_name};
-use crate::target::types::enum_layout::{EnumLayout, FieldLayout};
+use crate::target::types::enum_layout::{EnumForm, EnumLayout, FieldLayout};
 use crate::target::types::go_type::GoType;
 use crate::target::types::go_type::receiver_type;
 use syntax::ast::{Attribute, Generic};
@@ -126,7 +126,7 @@ impl Planner<'_> {
             });
         }
 
-        let statements = lower_enum_equals_body(&receiver, &other, cases);
+        let statements = lower_enum_equals_body(&receiver, &other, layout.form, cases);
         let declaration = GoDeclaration::function(
             Some(GoParameter::new(receiver, receiver_type.clone())),
             go_method,
@@ -227,6 +227,7 @@ impl Planner<'_> {
             LoweredBlock {
                 statements: vec![plain_return(GoExpression::enum_variant(
                     result,
+                    layout.form,
                     GoExpression::external_name(variant.tag_constant.clone()),
                     payload,
                     CompositeLayout::Inline { padded: true },
@@ -239,10 +240,11 @@ impl Planner<'_> {
 fn lower_enum_equals_body(
     receiver: &GoIdentifier,
     other: &GoIdentifier,
+    form: EnumForm,
     cases: Vec<SwitchCasePlan>,
 ) -> Vec<Statement> {
-    let left = GoExpression::enum_tag(GoExpression::identifier(receiver.clone()));
-    let right = GoExpression::enum_tag(GoExpression::identifier(other.clone()));
+    let left = GoExpression::enum_tag(GoExpression::identifier(receiver.clone()), form);
+    let right = GoExpression::enum_tag(GoExpression::identifier(other.clone()), form);
     if cases.is_empty() {
         vec![plain_return(GoExpression::binary(
             left,

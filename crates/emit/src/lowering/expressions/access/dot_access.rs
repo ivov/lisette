@@ -293,10 +293,12 @@ impl Planner<'_> {
                 return base;
             }
             match expression {
-                Expression::Call { .. } => {
+                Expression::StructCall { .. } if base.is_composite_literal() => {
+                    GoExpression::address_of(base)
+                }
+                _ if self.queries().is_go_unaddressable(expression) => {
                     GoExpression::identifier(self.hoist_temp(setup, "ref", base))
                 }
-                Expression::StructCall { .. } => GoExpression::address_of(base),
                 _ => base,
             }
         })

@@ -1,0 +1,55 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  enum Mode { Fast {}, Slow {} }
+  enum Color { Red, Green }
+  
+  impl Mode {
+    fn touch(self: Ref<Mode>) -> int { 1 }
+  }
+  
+  impl Color {
+    fn is_red(self: Ref<Color>) -> bool { self.* == Color.Red }
+  }
+  
+  fn test() -> int {
+    let color = Color.Red
+    let check = color.is_red
+    let _ = check()
+    let touch = (Mode.Fast {}).touch
+    touch()
+  }
+---
+package main
+
+type Mode uint8
+
+const (
+	ModeFast Mode = iota
+	ModeSlow
+)
+
+type Color uint8
+
+const (
+	ColorRed Color = iota
+	ColorGreen
+)
+
+func (m *Mode) touch() int {
+	return 1
+}
+
+func (c *Color) isRed() bool {
+	return *c == ColorRed
+}
+
+func test() int {
+	color := ColorRed
+	check := color.isRed
+	check()
+	ref := ModeFast
+	touch := ref.touch
+	return touch()
+}
