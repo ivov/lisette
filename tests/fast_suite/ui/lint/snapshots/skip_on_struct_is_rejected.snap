@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/lint/mod.rs
+---
+  ✕ Tag option on struct
+   ╭─[test.lis:2:1]
+ 1 │ 
+ 2 │ #[json(skip)]
+   · ──────┬──────
+   ·       ╰── `skip` applies to one field
+ 3 │ pub struct Hidden {
+   ╰────
+  help: `skip` on a struct leaves out every field. Put `#[json(skip)]` on each field to leave out · code: [attribute.tag_option_on_struct]

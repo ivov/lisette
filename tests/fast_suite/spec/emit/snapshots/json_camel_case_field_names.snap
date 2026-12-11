@@ -1,0 +1,18 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  #[json(camel_case)]
+  struct Record {
+    _id: string,
+    user_name: string,
+    UserId: string,
+  }
+---
+package main
+
+type Record struct {
+	Id       string `json:"_id"`
+	UserName string `json:"userName"`
+	UserId   string `json:"userId"`
+}

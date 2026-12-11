@@ -60,7 +60,7 @@ struct Config {
 | `camel_case` | Convert field name to camelCase        |
 | `string`     | Encode numbers as strings              |
 
-Struct-level options apply to all fields. A field-level option overrides them, and an explicit name overrides both:
+Struct-level options apply to all fields. `skip` and `string` apply only to a field. A field-level option overrides struct-level options, and an explicit name overrides both:
 
 ```lisette
 #[json(camel_case)]

@@ -1,6 +1,7 @@
 use crate::text::find_similar_name;
 use crate::{Lint, LisetteDiagnostic};
 use syntax::ast::Span;
+use syntax::struct_tags::TagOption;
 
 pub fn internal_type_leak(
     span: Option<&Span>,
@@ -68,8 +69,16 @@ pub fn unknown_tag_option(span: &Span, option: &str) -> LisetteDiagnostic {
         .lint(Lint::unknown_tag_option)
         .label(span, "not recognized")
         .help(format!(
-            "`{}` is not a recognized tag option. Known options: `snake_case`, `camel_case`, `omitempty`, `!omitempty`, `omitzero`, `!omitzero`, `skip`, `string`",
-            option
+            "`{option}` is not a recognized tag option. Known options: {}",
+            TagOption::ALL
+                .into_iter()
+                .flat_map(|known| {
+                    let negated = known.is_negatable().then(|| format!("`!{}`", known.name()));
+                    [Some(format!("`{}`", known.name())), negated]
+                })
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(", ")
         ))
 }
 

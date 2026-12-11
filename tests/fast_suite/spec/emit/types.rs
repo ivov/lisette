@@ -8498,3 +8498,28 @@ fn main() {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn structured_tag_keeps_string_option() {
+    let input = r#"
+#[tag("yaml")]
+struct Config {
+  #[tag("yaml", "count", string)]
+  count: int,
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn json_camel_case_field_names() {
+    let input = r#"
+#[json(camel_case)]
+struct Record {
+  _id: string,
+  user_name: string,
+  UserId: string,
+}
+"#;
+    assert_emit_snapshot!(input);
+}
