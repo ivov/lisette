@@ -2,6 +2,74 @@
 
 Lisette is under active development. Any version before 1.0.0 may include breaking changes.
 
+## [0.14.0](https://github.com/ivov/lisette/compare/lisette-v0.13.2...lisette-v0.14.0) - 2026-12-12
+
+### Features
+
+- feat!: idiomatic Go for ranges [#1848](https://github.com/ivov/lisette/pull/1848) [`42c96f9`](https://github.com/ivov/lisette/commit/42c96f925fad81eb36676afc4959d2d22cb101df)
+- feat!: idiomatic Go for tuples [#1845](https://github.com/ivov/lisette/pull/1845) [`f5edbc9`](https://github.com/ivov/lisette/commit/f5edbc94d5c6bcba479f95c5a93861341bf209ef)
+- feat: idiomatic Go for adapter type names [#1844](https://github.com/ivov/lisette/pull/1844) [`50ec527`](https://github.com/ivov/lisette/commit/50ec527c565e22c2feedc7c01674fd553a4c8891)
+- feat: idiomatic Go for `let` with early exits [#1841](https://github.com/ivov/lisette/pull/1841) [`231aa76`](https://github.com/ivov/lisette/commit/231aa769a55d74ecd7c5074ca13827cd08d39d1b)
+- feat: idiomatic Go for `int` interpolation [#1840](https://github.com/ivov/lisette/pull/1840) [`32c5d96`](https://github.com/ivov/lisette/commit/32c5d9666a4c25ef29ec686abc7c381e9bc04d5a)
+- feat!: idiomatic Go for private type names [#1837](https://github.com/ivov/lisette/pull/1837) [`4cc1652`](https://github.com/ivov/lisette/commit/4cc16528d6fb2156f45ba846d941770f43b55dea)
+- feat!: idiomatic Go for enums without payloads [#1834](https://github.com/ivov/lisette/pull/1834) [`1e09510`](https://github.com/ivov/lisette/commit/1e09510f78aa3b8953710b1405d535691e59083f)
+- feat!: idiomatic Go for constructors of private enums [#1831](https://github.com/ivov/lisette/pull/1831) [`73f10af`](https://github.com/ivov/lisette/commit/73f10af38d9e4530eaae0aa33c39425dae64dee9)
+- feat!: `Self` in value positions [#1826](https://github.com/ivov/lisette/pull/1826) [`16a1622`](https://github.com/ivov/lisette/commit/16a16225be93bc3d9d2a4202f04a19bc8d763ab7)
+- feat!: `as` for rest pattern capture [#1811](https://github.com/ivov/lisette/pull/1811) [`0359482`](https://github.com/ivov/lisette/commit/0359482ea6500ac14737dd88793e29696367e181)
+- feat: idiomatic Go for function values [#1797](https://github.com/ivov/lisette/pull/1797) [`4dfdde1`](https://github.com/ivov/lisette/commit/4dfdde1e54c78be9e68d73e1edf1545d4bbf0b3e)
+
+### Fixes
+
+- fix!: derive `mut` for stored and variadic Go params [#1849](https://github.com/ivov/lisette/pull/1849) [`f989c25`](https://github.com/ivov/lisette/commit/f989c25b35dace519604ffc58fea35d31aa67b10)
+- fix: disambiguate promoted field access on name collision [#1847](https://github.com/ivov/lisette/pull/1847) [`85f1cd1`](https://github.com/ivov/lisette/commit/85f1cd1629870264931e0aa0be609ebdf039b118)
+- fix: reject constant shift counts that do not fit `uint` [#1843](https://github.com/ivov/lisette/pull/1843) [`7eca7b8`](https://github.com/ivov/lisette/commit/7eca7b85f2554196d4d749a0d9b102f0aa0d9d0d)
+- fix: write local Go version in third-party typedef headers [#1839](https://github.com/ivov/lisette/pull/1839) [`1994dc4`](https://github.com/ivov/lisette/commit/1994dc40689c0d0658e86241fbba223e0a01d6bf)
+- fix!: raise Go version of Lisette libraries to 1.26 [#1838](https://github.com/ivov/lisette/pull/1838) [`5261e45`](https://github.com/ivov/lisette/commit/5261e45e5c0daa22f46152c1a03792b3342a36eb)
+- fix: reject field-only tag options on structs [#1836](https://github.com/ivov/lisette/pull/1836) [`510a4ad`](https://github.com/ivov/lisette/commit/510a4ad9f3ee85a067e24faa0c1f9955c59a7010)
+- fix: support rune literals in integer expressions [#1830](https://github.com/ivov/lisette/pull/1830) [`2d2e67b`](https://github.com/ivov/lisette/commit/2d2e67b2d220835c782c5e82f2a178ffa229d298)
+- fix: generate valid bindings for Go function types with methods [#1824](https://github.com/ivov/lisette/pull/1824) [`df3b8ba`](https://github.com/ivov/lisette/commit/df3b8ba2533e10055880300aefd44863ab262835)
+- fix: access inner value of Go named types [#1823](https://github.com/ivov/lisette/pull/1823) [`46ceeb6`](https://github.com/ivov/lisette/commit/46ceeb6508bccc9944a2f9217d17e61c973c7778)
+- fix: prevent crash on block that never finishes inside tuple [#1816](https://github.com/ivov/lisette/pull/1816) [`58e8819`](https://github.com/ivov/lisette/commit/58e881978f51b567cb5f46e1b998dd071bd70554)
+- fix: skip fixes that delete comments in `lis check --fix` [#1810](https://github.com/ivov/lisette/pull/1810) [`9616171`](https://github.com/ivov/lisette/commit/9616171718b73c715b6ae3acc14ba8631d751960)
+- fix: convert between named Go function types [#1809](https://github.com/ivov/lisette/pull/1809) [`265d5fa`](https://github.com/ivov/lisette/commit/265d5fa8e8903483c4adc120a2c578215ddc101d)
+- fix: restore method call form for qualified interface calls [#1808](https://github.com/ivov/lisette/pull/1808) [`cf04145`](https://github.com/ivov/lisette/commit/cf0414545b12d21e39dfcc25b0a60c1b45fbb2c6)
+- fix: accept Go typedefs with `Unknown` type arguments [#1803](https://github.com/ivov/lisette/pull/1803) [`73405b6`](https://github.com/ivov/lisette/commit/73405b6395a36a3f3cad16a87d4aa20c2a56ba02)
+- fix: handle variadic and aliased Go function values in locals [#1799](https://github.com/ivov/lisette/pull/1799) [`1bbdeea`](https://github.com/ivov/lisette/commit/1bbdeea5244c1c8149dec53020f074d50c553e7f)
+- fix: handle `(&x).*` inside parens and struct fields [#1794](https://github.com/ivov/lisette/pull/1794) [`4248aae`](https://github.com/ivov/lisette/commit/4248aae3d68a91f71988cd952d52d92f879b0157)
+- fix: reject types as values inside blocks and f-strings [#1793](https://github.com/ivov/lisette/pull/1793) [`b42b416`](https://github.com/ivov/lisette/commit/b42b4169e4b31eae790c7890264c33b02ad16562)
+- fix: convert closures sent via channel as Go functions [#1792](https://github.com/ivov/lisette/pull/1792) [`acb4cb8`](https://github.com/ivov/lisette/commit/acb4cb850922d51ea361daaaadf448ba323959fd)
+- fix: reject `const` declaration as block result [#1791](https://github.com/ivov/lisette/pull/1791) [`0c3e039`](https://github.com/ivov/lisette/commit/0c3e039e4b4ef22da7038a4928fbfb60de6cb00a)
+- fix: check public fields and methods for leaked private types [#1790](https://github.com/ivov/lisette/pull/1790) [`50b2ed4`](https://github.com/ivov/lisette/commit/50b2ed4b0464c26b29db96ed63870b3581ff9d34)
+- fix: apply multi-pass fixes in one `lis check --fix` run [#1785](https://github.com/ivov/lisette/pull/1785) [`b8807cd`](https://github.com/ivov/lisette/commit/b8807cd30f55f441045b6926b4c95b3069c18296)
+
+### Internals
+
+- chore: share clippy lints across workspace [#1846](https://github.com/ivov/lisette/pull/1846) [`eaa60cd`](https://github.com/ivov/lisette/commit/eaa60cd74973ad5be6f5542beb1c6c4e01cc2d0a)
+- refactor: consolidate enum declarations in emit [#1835](https://github.com/ivov/lisette/pull/1835) [`f50b7ea`](https://github.com/ivov/lisette/commit/f50b7ea227597a03f57992880efc111f43f3ea65)
+- refactor: move struct tag assembly from emit to syntax [#1833](https://github.com/ivov/lisette/pull/1833) [`cf084fb`](https://github.com/ivov/lisette/commit/cf084fb4190073969aa2ab6e3b7b9c6ca84247ce)
+- refactor: polish diagnostics [#1832](https://github.com/ivov/lisette/pull/1832) [`1a2c1ac`](https://github.com/ivov/lisette/commit/1a2c1acc28241cb0beaa96002b20347f30da74a0)
+- refactor: tidy up LSP crate [#1829](https://github.com/ivov/lisette/pull/1829) [`f564864`](https://github.com/ivov/lisette/commit/f564864ce534993b3d270a20c8746fb6f0c9ac1c)
+- refactor: share underlying type of newtypes across crates [#1827](https://github.com/ivov/lisette/pull/1827) [`d9c141b`](https://github.com/ivov/lisette/commit/d9c141b1c7dbfc83d06373f850625843754e9e02)
+- refactor: centralize Go form of newtypes in emit [#1825](https://github.com/ivov/lisette/pull/1825) [`9c30667`](https://github.com/ivov/lisette/commit/9c30667d8f8c34ab444cbb9027fec852ad909169)
+- refactor: tidy up format crate [#1820](https://github.com/ivov/lisette/pull/1820) [`77a2a66`](https://github.com/ivov/lisette/commit/77a2a66c028d7e248e2de85cfbb4744c57744193)
+- refactor: treat aliases uniformly in value positions [#1819](https://github.com/ivov/lisette/pull/1819) [`0e65d79`](https://github.com/ivov/lisette/commit/0e65d797cd04b3a787bce602c2a8f1c06f64c7f9)
+- refactor: tidy up deps crate [#1818](https://github.com/ivov/lisette/pull/1818) [`192102b`](https://github.com/ivov/lisette/commit/192102b046dcd2a2201c9d078db47cb943976726)
+- refactor: enforce structure in syntax crate [#1817](https://github.com/ivov/lisette/pull/1817) [`4fe1819`](https://github.com/ivov/lisette/commit/4fe18192c0d23e3d874364698de7a15eca215a50)
+- refactor: tighten emit crate boundaries [#1814](https://github.com/ivov/lisette/pull/1814) [`9c6019d`](https://github.com/ivov/lisette/commit/9c6019db20a4cc8aeeac89c63ebff42f83c50876)
+- perf: stop re-resolving settled facts per file [#1813](https://github.com/ivov/lisette/pull/1813) [`bd6116c`](https://github.com/ivov/lisette/commit/bd6116ca6b8b43cd0397e31a5360313dc473b99d)
+- refactor: move adapter unwrapping for casts into emit [#1812](https://github.com/ivov/lisette/pull/1812) [`13420cf`](https://github.com/ivov/lisette/commit/13420cfe3ac59edae5f3cd084fc76cd85307ecd3)
+- refactor: centralize slicing, inlining and block tails in emit [#1807](https://github.com/ivov/lisette/pull/1807) [`45b39ec`](https://github.com/ivov/lisette/commit/45b39ecdcb7d32624cf1d879ef788ac698fef4e1)
+- ci: group nightly metamorphic findings by cause [#1806](https://github.com/ivov/lisette/pull/1806) [`a4e0c0b`](https://github.com/ivov/lisette/commit/a4e0c0b0cfc6bd6b0a8dd589c88d6c595aebe6f9)
+- refactor: centralize Go form of function values in emit [#1804](https://github.com/ivov/lisette/pull/1804) [`3b9f45a`](https://github.com/ivov/lisette/commit/3b9f45a836b7dd606a19bf0e718af5cff15b2919)
+- refactor: resolve type paths once during inference [#1802](https://github.com/ivov/lisette/pull/1802) [`d554acf`](https://github.com/ivov/lisette/commit/d554acf811dd6acd208d3887bd5ed770c653f348)
+- chore: upgrade `serde_json` to 1.0.157 [#1800](https://github.com/ivov/lisette/pull/1800) [`5a494fc`](https://github.com/ivov/lisette/commit/5a494fc2ae8232ad52cff167a55a3c714654dca8)
+- ci: speed up PR checks [#1796](https://github.com/ivov/lisette/pull/1796) [`c02bf10`](https://github.com/ivov/lisette/commit/c02bf10d598f311e6129fb79c8e5b06c25a8013f)
+- refactor: derive static method and enum tag names from owning type [#1795](https://github.com/ivov/lisette/pull/1795) [`5e36a8c`](https://github.com/ivov/lisette/commit/5e36a8c1825750eb24be6ea041bcd654cb118ce0)
+- refactor: centralize Go spelling of user-defined types [#1789](https://github.com/ivov/lisette/pull/1789) [`19ed7d5`](https://github.com/ivov/lisette/commit/19ed7d5364252199a7a7f800237edb92ac195d6f)
+- refactor: enforce structure in diagnostics crate [#1788](https://github.com/ivov/lisette/pull/1788) [`453d4c1`](https://github.com/ivov/lisette/commit/453d4c18bb4f93021e252639a8a614b3bc26cafc)
+- ci: allow version bumps in satellite lock files [#1782](https://github.com/ivov/lisette/pull/1782) [`0ff6f58`](https://github.com/ivov/lisette/commit/0ff6f588acb7fb2262d6b2f946b9433d794f05fc)
+
+
 ## [0.13.2](https://github.com/ivov/lisette/compare/lisette-v0.13.1...lisette-v0.13.2) - 2026-12-05
 
 ### Features
