@@ -163,6 +163,74 @@ func FreshBuilder(s []int) []int { out := []int{}; for _, v := range s { out = a
 	assertMutates(t, mutatedParams(t, analysis, pkg, "FreshBuilder"))
 }
 
+func TestMutationMarksInputsStoredInResults(t *testing.T) {
+	analysis, pkg := analyzeSource(t, `
+type T struct{ X int }
+type R struct{ P *T }
+type Hidden struct{ p *T }
+type Recursive []Recursive
+type Tree struct {
+	Children Recursive
+	P        *T
+}
+
+func newR() *R           { return &R{} }
+func set(r *R, p *T)     { r.P = p }
+func setHidden(h *Hidden, p *T) { h.p = p }
+
+func Fresh(p *T) *R      { r := &R{}; r.P = p; return r }
+func FromCallee(p *T) *R { r := newR(); r.P = p; return r }
+func ViaHelper(p *T) *R  { r := &R{}; set(r, p); return r }
+func ViaChannel(p *T) *R {
+	ch := make(chan *R, 1)
+	go func() { ch <- &R{P: p} }()
+	return <-ch
+}
+func Copied(p *T) *R          { return &R{P: &T{X: p.X}} }
+func PrivateOnly(p *T) *Hidden { h := &Hidden{}; setHidden(h, p); return h }
+func Grow(p *T) *Tree          { return &Tree{P: p} }
+`)
+	assertMutates(t, mutatedParams(t, analysis, pkg, "Fresh"), "p")
+	assertMutates(t, mutatedParams(t, analysis, pkg, "FromCallee"), "p")
+	assertMutates(t, mutatedParams(t, analysis, pkg, "ViaHelper"), "p")
+	assertMutates(t, mutatedParams(t, analysis, pkg, "ViaChannel"), "p")
+	assertMutates(t, mutatedParams(t, analysis, pkg, "Copied"))
+	assertMutates(t, mutatedParams(t, analysis, pkg, "PrivateOnly"))
+	assertMutates(t, mutatedParams(t, analysis, pkg, "Grow"), "p")
+}
+
+func TestMutationKeepsPinnedReadOnlyInputsStoredInResults(t *testing.T) {
+	analysis, pkg := analyzeSourceWithConfig(t, &config.Config{Overrides: config.Overrides{Types: config.TypeOverrides{
+		NonMutatingParam: map[string]map[string][]string{"probe": {"Hold": {"p"}}},
+	}}}, `
+type T struct{ X int }
+type R struct{ P *T }
+
+func Hold(p *T) *R { return &R{P: p} }
+
+func (t *T) Log() { _ = Hold(t) }
+`)
+	assertMutates(t, mutatedParams(t, analysis, pkg, "Hold"))
+	assertReceiverMutates(t, receiverMutations(t, analysis, pkg, "T"), "Log", false)
+}
+
+func TestMutationFollowsPinnedVariadicWritesIntoArguments(t *testing.T) {
+	analysis, pkg := analyzeSourceWithConfig(t, &config.Config{Overrides: config.Overrides{Types: config.TypeOverrides{
+		MutatesParam: map[string]map[string][]string{"probe": {"scan": {"a"}}},
+	}}}, `
+func scan(a ...any) {}
+
+func ScanInt(p *int)        { scan(p) }
+func ScanAny(v any)         { scan(v) }
+func ScanAll(args ...any)   { scan(args...) }
+func ScanCopy(p *int)       { x := *p; scan(x) }
+`)
+	assertMutates(t, mutatedParams(t, analysis, pkg, "ScanInt"), "p")
+	assertMutates(t, mutatedParams(t, analysis, pkg, "ScanAny"), "v")
+	assertMutates(t, mutatedParams(t, analysis, pkg, "ScanAll"), "args")
+	assertMutates(t, mutatedParams(t, analysis, pkg, "ScanCopy"))
+}
+
 // The shapes `slices.Clone` and `slices.Grow` use to force a fresh allocation.
 func TestMutationSkipsReallocatingAppend(t *testing.T) {
 	analysis, pkg := analyzeSource(t, `
@@ -444,6 +512,19 @@ func (v Values) Get(key string) string { return v[key][0] }
 	mutates := receiverMutations(t, analysis, pkg, "Values")
 	assertReceiverMutates(t, mutates, "Set", true)
 	assertReceiverMutates(t, mutates, "Get", false)
+}
+
+func TestMutationTreatsPoolAccessLikeLocking(t *testing.T) {
+	analysis, pkg := analyzeSourceWithConfig(t, &config.Config{Overrides: config.Overrides{Types: config.TypeOverrides{
+		MutatesReceiver: map[string][]string{"sync": {"Pool.Get", "Pool.Put"}},
+	}}}, `
+import "sync"
+
+type Logger struct{ pool sync.Pool }
+
+func (l *Logger) Log() { l.pool.Put(l.pool.Get()) }
+`)
+	assertReceiverMutates(t, receiverMutations(t, analysis, pkg, "Logger"), "Log", false)
 }
 
 func TestMutationSeesSortInterfaceDelegation(t *testing.T) {

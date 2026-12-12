@@ -4093,7 +4093,7 @@ fn main() {
   let picked = Option.and_then(Some(3), file)
   let mut files = Map.new<string, mut Slice<Option<mut Ref<multipart.FileHeader>>>>()
   files["key"] = [picked, None]
-  let form = multipart.Form { Value: None, File: Some(files) }
+  let form = multipart.Form { Value: None, File: Some(files.clone()) }
   let Some(fields) = form.File else { panic("missing files") }
   let Some(roundtrip) = fields.get("key") else { panic("missing slice") }
   if roundtrip.length() != 2 || roundtrip[1].is_some() { panic("collection shape") }

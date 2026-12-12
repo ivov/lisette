@@ -512,6 +512,10 @@ impl Facts {
         self.parts.selections.operations.insert(callee, operation);
     }
 
+    pub(crate) fn call_operation(&self, call: &Expression) -> Option<&CallOperation> {
+        self.parts.selections.call_operation(call)
+    }
+
     pub(crate) fn add_lambdas_in_go_function_slots(
         &mut self,
         lambdas: impl IntoIterator<Item = ExpressionId>,

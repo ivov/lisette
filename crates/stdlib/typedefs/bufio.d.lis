@@ -6,7 +6,10 @@
 import "go:io"
 
 /// NewReadWriter allocates a new [ReadWriter] that dispatches to r and w.
-pub fn NewReadWriter(r: Ref<Reader>, w: Ref<Writer>) -> mut Ref<ReadWriter>
+pub fn NewReadWriter(
+  r: mut Ref<Reader>,
+  w: mut Ref<Writer>,
+) -> mut Ref<ReadWriter>
 
 /// NewReader returns a new [Reader] whose buffer has the default size.
 pub fn NewReader(rd: io.Reader) -> mut Ref<Reader>

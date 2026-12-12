@@ -7,9 +7,9 @@ use syntax::package_id::is_go_import;
 use syntax::program::{
     Adaptation, ConformanceWitness, InterfaceConversion, interface_requirements,
 };
-use syntax::types::{Symbol, Type, TypeKind};
+use syntax::types::{CompoundKind, Symbol, Type, TypeKind};
 
-fn go_function_type_name<'t>(store: &'t Store, ty: &'t Type) -> Option<&'t Symbol> {
+pub(super) fn go_function_type_name<'t>(store: &'t Store, ty: &'t Type) -> Option<&'t Symbol> {
     if !ty.is_function() {
         return None;
     }
@@ -19,10 +19,61 @@ fn go_function_type_name<'t>(store: &'t Store, ty: &'t Type) -> Option<&'t Symbo
         .find(|alias| is_go_import(alias))
 }
 
+fn writable_container_adapter(store: &Store, source: &Type, slot: &Type) -> Option<(Type, Type)> {
+    if source.is_option() && slot.is_option() {
+        return writable_container_adapter(store, &source.ok_type(), &slot.ok_type());
+    }
+    match slot.as_compound() {
+        Some((
+            CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map,
+            slot_arguments,
+        )) if slot.is_writable() => {
+            let (_, source_arguments) = source.as_compound()?;
+            source_arguments
+                .iter()
+                .zip(slot_arguments)
+                .find_map(|(source, slot)| element_adapter(store, source, slot))
+        }
+        _ => None,
+    }
+}
+
+fn element_adapter(store: &Store, source: &Type, slot: &Type) -> Option<(Type, Type)> {
+    if source.is_function() && slot.is_function() {
+        return (go_function_type_name(store, source) != go_function_type_name(store, slot))
+            .then(|| (source.clone(), slot.clone()));
+    }
+    if let (Some((_, source_element)), Some((_, slot_element))) =
+        (source.array_parts(), slot.array_parts())
+    {
+        return element_adapter(store, source_element, slot_element);
+    }
+    if let (Some(source_elements), Some(slot_elements)) =
+        (source.tuple_elements(), slot.tuple_elements())
+    {
+        return source_elements
+            .iter()
+            .zip(slot_elements)
+            .find_map(|(source, slot)| element_adapter(store, source, slot));
+    }
+    match (source.as_compound(), slot.as_compound()) {
+        (Some((source_kind, source_arguments)), Some((slot_kind, slot_arguments)))
+            if source_kind == slot_kind && source_kind != CompoundKind::Ref =>
+        {
+            source_arguments
+                .iter()
+                .zip(slot_arguments)
+                .find_map(|(source, slot)| element_adapter(store, source, slot))
+        }
+        _ => None,
+    }
+}
+
 pub(super) struct Mismatch {
     pub(super) source: Type,
     pub(super) slot: Type,
     pub(super) span: Span,
+    pub(super) copied_into: Option<Type>,
 }
 
 impl Findings<'_> {
@@ -36,6 +87,18 @@ impl Findings<'_> {
     ) -> Adaptation {
         if written_source.is_never() {
             return Adaptation::Identity;
+        }
+        if self.error_depth == 0
+            && !is_cast
+            && let Some((source, slot)) =
+                writable_container_adapter(self.store, written_source, written_slot)
+        {
+            self.mismatches.push(Mismatch {
+                source,
+                slot,
+                span,
+                copied_into: Some(written_slot.clone()),
+            });
         }
         if written_source == written_slot && !has_unhinted_variable_or_uninferred(written_source) {
             if let (Some(source), Some(slot)) = (
@@ -108,7 +171,12 @@ impl Findings<'_> {
             Relation::Mismatch { .. } if is_cast => Adaptation::Identity,
             Relation::Mismatch { source, slot } => {
                 if self.error_depth == 0 {
-                    self.mismatches.push(Mismatch { source, slot, span });
+                    self.mismatches.push(Mismatch {
+                        source,
+                        slot,
+                        span,
+                        copied_into: None,
+                    });
                 }
                 Adaptation::Identity
             }

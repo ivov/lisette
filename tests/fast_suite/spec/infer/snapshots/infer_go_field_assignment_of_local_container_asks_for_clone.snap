@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/spec/infer/write_permission.rs
+---
+  ✕ Copy into a Go field
+   ╭─[test.lis:5:16]
+ 4 │   let mut files = [lib.Open()]
+ 5 │   attr.Files = files
+   ·                ──┬──
+   ·                  ╰── `attr.Files` gets a copy of this value
+ 6 │   files[0] = None
+   ╰────
+  help: Pass `files.clone()`. `attr.Files` stores `None` elements as Go `nil`, so it holds a converted copy, and later writes to `files` do not reach it · code: [infer.go_container_copy]

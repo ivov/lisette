@@ -5,8 +5,7 @@ description: |
   import "go:example.com/nested"
   
   fn main() {
-    let values: Option<Slice<Option<int>>> = Some([Some(1), None])
-    let container = nested.Container { Values: values }
+    let container = nested.Container { Values: Some([Some(1), None]) }
     let roundtrip = container.Values
     let _ = roundtrip
   }
@@ -19,21 +18,17 @@ import (
 )
 
 func main() {
-	values := lisette.MakeOptionSome([]lisette.Option[int]{lisette.MakeOptionSome(1), lisette.MakeOptionNone[int]()})
-	var ptr *[]*int
-	if values.Tag == lisette.OptionSome {
-		src := values.SomeVal
-		unwrapped := make([]*int, len(src))
-		for i, v := range src {
-			if v.Tag == lisette.OptionSome {
-				unwrapped[i] = &v.SomeVal
-			} else {
-				unwrapped[i] = nil
-			}
+	src := []lisette.Option[int]{lisette.MakeOptionSome(1), lisette.MakeOptionNone[int]()}
+	unwrapped := make([]*int, len(src))
+	for i, v := range src {
+		if v.Tag == lisette.OptionSome {
+			unwrapped[i] = &v.SomeVal
+		} else {
+			unwrapped[i] = nil
 		}
-		ptr = &unwrapped
 	}
-	container := nested.Container{Values: ptr}
+	var ptr []*int = unwrapped
+	container := nested.Container{Values: &ptr}
 	raw := container.Values
 	var option lisette.Option[[]lisette.Option[int]]
 	if raw != nil {

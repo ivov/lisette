@@ -8,7 +8,7 @@ description: |
     let mut values = Map.new<Option<int>, string>()
     values[Some(1)] = "one"
     values[None] = "none"
-    let container = maps.Container { Values: values }
+    let container = maps.Container { Values: values.clone() }
     let roundtrip = container.Values
     let _ = roundtrip
   }

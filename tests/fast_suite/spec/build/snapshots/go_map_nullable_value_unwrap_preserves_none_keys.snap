@@ -23,8 +23,9 @@ func main() {
 	objects := make(map[string]lisette.Option[*ast.Object])
 	objects["present"] = lisette.MakeOptionSome(&obj)
 	objects["absent"] = lisette.MakeOptionNone[*ast.Object]()
-	unwrapped := make(map[string]*ast.Object, len(objects))
-	for i, v := range objects {
+	src := lisette.MapClone(objects)
+	unwrapped := make(map[string]*ast.Object, len(src))
+	for i, v := range src {
 		if v.Tag == lisette.OptionSome {
 			unwrapped[i] = v.SomeVal
 		} else {

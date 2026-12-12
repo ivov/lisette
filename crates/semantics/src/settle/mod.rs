@@ -1,5 +1,6 @@
 pub(super) mod constant_values;
 pub(super) mod freeze;
+pub(super) mod go_container_copies;
 pub(super) mod map_reads;
 pub(super) mod post_inference_bounds;
 pub(super) mod sibling_aliasing;

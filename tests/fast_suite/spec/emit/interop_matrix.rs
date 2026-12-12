@@ -1878,7 +1878,7 @@ fn main() {
     ..,
   }
   let urls: Slice<Option<Ref<url.URL>>> = [Some(&u)]
-  cert.URIs = urls
+  cert.URIs = urls.clone()
   let _ = cert
 }
 "#;
@@ -1906,7 +1906,7 @@ fn scope() -> ast.Scope {
   objects["absent"] = None
   ast.Scope {
     Outer: None,
-    Objects: Some(objects),
+    Objects: Some(objects.clone()),
   }
 }
 "#;
@@ -1929,7 +1929,7 @@ fn certificate() -> x509.Certificate {
   }
   let urls: URLs = [Some(&u), None]
   x509.Certificate {
-    URIs: urls,
+    URIs: urls.clone(),
     PublicKey: 0,
     ..,
   }
@@ -2009,6 +2009,60 @@ fn main() {
 }
 
 #[test]
+fn interop_clone_into_converting_go_field_copies_once() {
+    let input = r#"
+import "go:os"
+
+fn main() {
+  let mut files = [Some(os.Stdin), None]
+  let mut attr = os.ProcAttr { Dir: "", Env: [], Files: files.clone(), Sys: None }
+  attr.Files = files.clone()
+  files[0] = None
+  if attr.Files[0].is_none() { panic("field shares the local") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn interop_go_field_to_go_field_shares_the_go_slice() {
+    let input = r#"
+import "go:os"
+
+fn main() {
+  let mut source = os.ProcAttr { Dir: "", Env: [], Files: [Some(os.Stdin)], Sys: None }
+  let copy = os.ProcAttr { Dir: "", Env: [], Files: source.Files, Sys: None }
+  if copy.Files[0].is_none() { panic("literal lost the field") }
+  let mut target = os.ProcAttr { Dir: "", Env: [], Files: [], Sys: None }
+  target.Files = source.Files
+  target.Files[0] = None
+  if source.Files[0].is_some() { panic("go field to go field copied the slice") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn interop_clone_into_lisette_field_keeps_the_copy() {
+    let input = r#"
+struct Holder {
+  items: mut Slice<Option<int>>,
+}
+
+fn main() {
+  let mut values = [Some(1)]
+  let mut holder = Holder { items: [] }
+  holder.items = values.clone()
+  let literal = Holder { items: values.clone() }
+  values[0] = None
+  if holder.items[0].is_none() { panic("assignment dropped the clone") }
+  if literal.items[0].is_none() { panic("literal dropped the clone") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn interop_map_with_pointer_option_keys_bridges_go_field_round_trip() {
     let input = r#"
 import "go:example.com/maps"
@@ -2017,7 +2071,7 @@ fn main() {
   let mut values = Map.new<Option<int>, string>()
   values[Some(1)] = "one"
   values[None] = "none"
-  let container = maps.Container { Values: values }
+  let container = maps.Container { Values: values.clone() }
   let roundtrip = container.Values
   let _ = roundtrip
 }
@@ -2036,8 +2090,7 @@ fn interop_nested_option_collection_bridges_go_field_round_trip() {
 import "go:example.com/nested"
 
 fn main() {
-  let values: Option<Slice<Option<int>>> = Some([Some(1), None])
-  let container = nested.Container { Values: values }
+  let container = nested.Container { Values: Some([Some(1), None]) }
   let roundtrip = container.Values
   let _ = roundtrip
 }

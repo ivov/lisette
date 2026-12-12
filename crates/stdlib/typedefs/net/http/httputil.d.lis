@@ -194,7 +194,7 @@ impl ClientConn {
   /// Do is convenience method that writes a request and reads a response.
   fn Do(
     self: mut Ref<ClientConn>,
-    req: Ref<http.Request>,
+    req: mut Ref<http.Request>,
   ) -> Result<mut Ref<http.Response>, error>
 
   /// Hijack detaches the [ClientConn] and returns the underlying connection as well
@@ -213,7 +213,7 @@ impl ClientConn {
   /// concurrently with [ClientConn.Write], but not with another Read.
   fn Read(
     self: mut Ref<ClientConn>,
-    req: Ref<http.Request>,
+    req: mut Ref<http.Request>,
   ) -> Result<mut Ref<http.Response>, error>
 
   /// Write writes a request. An [ErrPersistEOF] error is returned if the connection

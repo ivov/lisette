@@ -2,6 +2,7 @@ use crate::_harness::assert_completes_within;
 use crate::_harness::infer::checker_errors;
 use crate::_harness::infer::has_code;
 use crate::_harness::{infer, infer_with_go_typedefs};
+use crate::assert_infer_error_snapshot;
 use std::time::Duration;
 
 #[test]
@@ -2857,6 +2858,282 @@ fn reset(attr: mut Ref<lib.Attr>) {
         .assert_error_contains("Write to `attr.Chains[0][i]` directly");
 }
 
+const GO_CONTAINER_COPY_TYPEDEF: &str = r#"
+pub type File
+
+pub struct Attr {
+  pub Files: mut Slice<Option<mut Ref<File>>>,
+  pub Chains: mut Slice<mut Slice<Option<mut Ref<File>>>>,
+  pub ByName: Option<mut Map<string, Option<mut Ref<File>>>>,
+  pub Grouped: mut Slice<Option<mut Slice<Option<mut Ref<File>>>>>,
+  pub Names: mut Slice<string>,
+}
+
+pub var Shared: mut Slice<Option<mut Ref<File>>>
+
+pub fn Open() -> Option<mut Ref<File>>
+"#;
+
+fn assert_go_container_copy_refused(body: &str, needle: &str) {
+    let input = format!(
+        "import \"go:example.com/lib\"\n\nfn keep(files: mut Slice<Option<mut Ref<lib.File>>>) -> mut Slice<Option<mut Ref<lib.File>>> {{\n  files\n}}\n\nfn reset(attr: mut Ref<lib.Attr>, other: mut Ref<lib.Attr>, flag: bool) {{\n{body}\n}}\n"
+    );
+    infer_with_go_typedefs(&input, &[("go:example.com/lib", GO_CONTAINER_COPY_TYPEDEF)])
+        .assert_error_contains(needle)
+        .assert_infer_code_once("go_container_copy");
+}
+
+fn assert_go_container_copy_accepted(body: &str) {
+    let input = format!(
+        "import \"go:example.com/lib\"\n\nfn reset(attr: mut Ref<lib.Attr>, other: mut Ref<lib.Attr>, flag: bool) {{\n{body}\n}}\n"
+    );
+    infer_with_go_typedefs(&input, &[("go:example.com/lib", GO_CONTAINER_COPY_TYPEDEF)])
+        .assert_no_errors();
+}
+
+#[test]
+fn infer_go_field_assignment_of_local_container_asks_for_clone() {
+    let input = r#"import "go:example.com/lib"
+
+fn reset(attr: mut Ref<lib.Attr>) {
+  let mut files = [lib.Open()]
+  attr.Files = files
+  files[0] = None
+}
+"#;
+    assert_infer_error_snapshot!(input, &[("go:example.com/lib", GO_CONTAINER_COPY_TYPEDEF)]);
+}
+
+#[test]
+fn go_field_assignment_of_local_container_refused() {
+    assert_go_container_copy_refused(
+        "  let mut files = [lib.Open()]\n  attr.Files = files",
+        "Pass `files.clone()`",
+    );
+}
+
+#[test]
+fn go_field_assignment_of_branch_local_refused() {
+    assert_go_container_copy_refused(
+        "  let mut files = [lib.Open()]\n  attr.Files = if flag { files } else { [None] }",
+        "Pass `files.clone()`",
+    );
+}
+
+#[test]
+fn go_field_assignment_of_lisette_call_result_refused() {
+    assert_go_container_copy_refused(
+        "  let mut files = [lib.Open()]\n  attr.Files = keep(files)",
+        "Pass a `.clone()` of the value",
+    );
+}
+
+#[test]
+fn go_struct_literal_field_of_local_container_refused() {
+    assert_go_container_copy_refused(
+        "  let mut files = [lib.Open()]\n  let built = lib.Attr { Files: files, Chains: [], ByName: None, Grouped: [], Names: [] }\n  let _ = built",
+        "`Files` stores `None` elements as Go `nil`",
+    );
+}
+
+#[test]
+fn go_option_map_field_of_wrapped_local_refused() {
+    assert_go_container_copy_refused(
+        "  let mut names = Map.new<string, Option<mut Ref<lib.File>>>()\n  attr.ByName = Some(names)",
+        "Pass `names.clone()`",
+    );
+}
+
+#[test]
+fn go_nested_field_literal_of_local_refused() {
+    assert_go_container_copy_refused(
+        "  let mut chain = [lib.Open()]\n  attr.Chains = [chain]",
+        "Pass `chain.clone()`",
+    );
+}
+
+#[test]
+fn go_nested_field_filter_refused() {
+    assert_go_container_copy_refused(
+        "  let mut chains = [[lib.Open()]]\n  attr.Chains = chains.filter(|chain| chain.length() > 0)",
+        "Pass a `.clone()` of the value",
+    );
+}
+
+#[test]
+fn go_field_under_option_layer_clone_refused() {
+    assert_go_container_copy_refused(
+        "  let mut groups = [Some([lib.Open()])]\n  attr.Grouped = groups.clone()",
+        "Build the value with a new literal",
+    );
+}
+
+#[test]
+fn go_package_variable_assignment_of_local_refused() {
+    let input = r#"import "go:example.com/lib"
+
+fn reset() {
+  let mut files = [lib.Open()]
+  lib.Shared = files
+}
+"#;
+    infer_with_go_typedefs(input, &[("go:example.com/lib", GO_CONTAINER_COPY_TYPEDEF)])
+        .assert_infer_code_once("go_container_copy")
+        .assert_error_contains("Copy into a Go variable");
+}
+
+#[test]
+fn go_field_assignment_of_new_storage_accepted() {
+    assert_go_container_copy_accepted(
+        r#"  let mut files = [lib.Open()]
+  attr.Files = [lib.Open(), None]
+  attr.Files = files.clone()
+  attr.Files = files.filter(|file| file.is_some())
+  attr.Files = files.map(|file| file)
+  attr.Files = Slice.new()
+  attr.Files = { files.clone() }
+  attr.Files = if flag { [None] } else { files.clone() }
+  attr.Files = other.Files
+  attr.Files[0] = files[0]
+  attr.ByName = Some(Map.new())
+  attr.ByName = None
+  attr.Chains = [files.clone(), [None]]
+  attr.Chains = other.Chains.clone()
+  attr.Grouped = [Some([None])]
+  files[0] = None"#,
+    );
+}
+
+#[test]
+fn go_field_without_conversion_accepts_shared_container() {
+    assert_go_container_copy_accepted(
+        "  let mut names = [\"a\"]\n  attr.Names = names\n  names[0] = \"b\"",
+    );
+}
+
+#[test]
+fn infer_writable_container_of_adapted_elements_is_refused() {
+    let input = r#"import "go:context"
+
+fn reset(fns: mut Slice<fn() -> ()>) {
+  fns[0] = || {}
+}
+
+fn main() {
+  let (_c, cancel) = context.WithCancel(context.Background())
+  let mut cancel_fns: mut Slice<context.CancelFunc> = [cancel]
+  reset(cancel_fns)
+  cancel_fns[0]()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_writable_container_copy_in_constructor_names_no_receiver() {
+    let input = r#"import "go:context"
+
+fn reset(fns: Option<mut Slice<fn() -> ()>>) {
+  if let Some(fns) = fns { fns[0] = || {} }
+}
+
+fn main() {
+  let (_c, cancel) = context.WithCancel(context.Background())
+  let mut cancel_fns: mut Slice<context.CancelFunc> = [cancel]
+  let optional: Option<mut Slice<fn() -> ()>> = Some(cancel_fns)
+  reset(optional)
+  cancel_fns[0]()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_writable_container_copy_outside_a_call_names_no_receiver() {
+    let input = r#"import "go:context"
+
+fn main() {
+  let (_c, cancel) = context.WithCancel(context.Background())
+  let mut cancel_fns: mut Slice<context.CancelFunc> = [cancel]
+  let mut fns: mut Slice<fn() -> ()> = cancel_fns
+  fns[0] = || {}
+  cancel_fns[0]()
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_write_through_read_only_go_result_suggests_receiver_method() {
+    let input = r#"import "go:bytes"
+
+fn clear_first(buf: mut Ref<bytes.Buffer>) {
+  buf.Bytes()[0] = 0
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_write_through_bound_read_only_go_result_suggests_receiver_method() {
+    let input = r#"import "go:bytes"
+
+fn clear_first(buf: mut Ref<bytes.Buffer>) {
+  let data = buf.Bytes()
+  data[0] = 0
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn optional_writable_container_of_adapted_elements_refused() {
+    infer(
+        r#"import "go:context"
+
+fn set(fs: Option<mut Slice<fn() -> ()>>) {
+  if let Some(fs) = fs {
+    fs[0] = || {}
+  }
+}
+
+fn main() {
+  let (_c, cancel) = context.WithCancel(context.Background())
+  let mut fs: mut Slice<context.CancelFunc> = [cancel]
+  let optional = Some(fs)
+  set(optional)
+  fs[0]()
+}
+"#,
+    )
+    .assert_infer_code_once("writable_container_copy");
+}
+
+#[test]
+fn read_only_container_of_adapted_elements_accepted() {
+    let input = r#"import "go:context"
+
+fn count(fs: Slice<fn() -> ()>) -> int {
+  fs.length()
+}
+
+fn set(fs: mut Slice<fn() -> ()>) {
+  fs[0] = || {}
+}
+
+fn main() {
+  let (_c, cancel) = context.WithCancel(context.Background())
+  let gs: Slice<context.CancelFunc> = [cancel]
+  let _ = count(gs)
+  let mut fs: mut Slice<fn() -> ()> = [cancel]
+  set(fs)
+  set([cancel])
+  fs[0]()
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
 #[test]
 fn go_scan_into_read_only_variable_refused() {
     infer(
@@ -3074,4 +3351,74 @@ fn f(r: mut Rows<mut Slice<int>>) {
 }"#,
     )
     .assert_no_errors();
+}
+
+#[test]
+fn go_slice_view_of_read_only_stack_record_refused() {
+    infer(
+        r#"import "go:runtime"
+fn clobber(r: Ref<runtime.StackRecord>) {
+  let mut s = r.Stack()
+  s[0] = 7
+}"#,
+    )
+    .assert_infer_code_once("write_through_read_only");
+}
+
+#[test]
+fn go_list_move_through_read_only_list_refused() {
+    infer(
+        r#"import "go:container/list"
+fn reorder(ro: Ref<list.List>, e: mut Ref<list.Element>) {
+  ro.MoveToFront(e)
+}"#,
+    )
+    .assert_infer_code_once("needs_writable");
+}
+
+#[test]
+fn go_textproto_read_through_read_only_reader_refused() {
+    infer(
+        r#"import "go:net/textproto"
+fn first(r: Ref<textproto.Reader>) -> string {
+  r.ReadLine().unwrap_or("")
+}"#,
+    )
+    .assert_infer_code_once("needs_writable");
+}
+
+#[test]
+fn go_round_trip_of_read_only_request_refused() {
+    infer(
+        r#"import "go:net/http"
+fn send(request: Ref<http.Request>) {
+  let _ = http.DefaultTransport.RoundTrip(request)
+}"#,
+    )
+    .assert_infer_code_once("needs_writable");
+}
+
+#[test]
+fn go_checker_of_read_only_info_refused() {
+    infer(
+        r#"import "go:go/token"
+import "go:go/types"
+fn run(info: Ref<types.Info>) {
+  let mut fset = token.NewFileSet()
+  let pkg = types.NewPackage("a", "a")
+  let _ = types.NewChecker(None, fset, pkg, Some(info))
+}"#,
+    )
+    .assert_infer_code_once("needs_writable");
+}
+
+#[test]
+fn go_written_variadic_from_read_only_spread_refused() {
+    infer(
+        r#"import "go:text/template"
+fn escape(args: Slice<Unknown>) -> string {
+  template.HTMLEscaper(args...)
+}"#,
+    )
+    .assert_infer_code_once("needs_writable");
 }

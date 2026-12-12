@@ -411,7 +411,6 @@
           "digest.Write": ["p"]
         },
         "net/http/httputil": {
-          "ClientConn.Do": ["req"],
           "ClientConn.Write": ["req"]
         },
         "testing/slogtest": {
@@ -437,6 +436,12 @@
         },
         "compress/lzw": {
           "Reader.Read": ["b"]
+        },
+        "container/list": {
+          "List.InsertAfter": ["mark"],
+          "List.InsertBefore": ["mark"],
+          "List.MoveAfter": ["mark"],
+          "List.MoveBefore": ["mark"]
         },
         "crypto/cipher": {
           "AEAD.Open": ["dst"],
@@ -545,6 +550,9 @@
           "Sscanf": ["a"],
           "Sscanln": ["a"]
         },
+        "go/types": {
+          "NewSignatureType": ["recvTypeParams", "typeParams"]
+        },
         "hash": {
           "Cloner.Sum": ["b"],
           "Hash.Sum": ["b"],
@@ -630,8 +638,11 @@
           "UnixConn.ReadMsgUnix": ["b", "oob"]
         },
         "net/http": {
+          "ClientConn.RoundTrip": ["req"],
           "File.Read": ["p"],
-          "Handler.ServeHTTP": ["request"]
+          "Handler.ServeHTTP": ["request"],
+          "ReadRequest": ["b"],
+          "ReadResponse": ["r"]
         },
         "net/http/httptrace": {
           "WithClientTrace": ["trace"]
@@ -764,7 +775,9 @@
         }
       },
       "mutates_receiver": {
+        "container/list": ["List.MoveAfter", "List.MoveBefore", "List.MoveToBack", "List.MoveToFront"],
         "mime/multipart": ["Part.Close", "Part.Read"],
+        "net/textproto": ["Reader.ReadCodeLine", "Reader.ReadDotLines", "Reader.ReadLine", "Reader.ReadLineBytes", "Reader.ReadResponse"],
         "sync": [
           "Cond.Broadcast",
           "Cond.Signal",
@@ -881,7 +894,11 @@
           "Rat.GobEncode": []
         },
         "net": {
-          "Interfaces": []
+          "Interfaces": [],
+          "LookupMX": [],
+          "LookupSRV": [],
+          "Resolver.LookupMX": [],
+          "Resolver.LookupSRV": []
         },
         "net/http/httptest": {
           "ResponseRecorder.Header": ["0:recv"]
@@ -893,6 +910,10 @@
         },
         "regexp/syntax": {
           "Regexp.CapNames": []
+        },
+        "runtime": {
+          "MemProfileRecord.Stack": ["0:recv"],
+          "StackRecord.Stack": ["0:recv"]
         },
         "syscall": {
           "StringToUTF16": [],

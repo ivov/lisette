@@ -45,7 +45,7 @@ pub fn HTMLEscapeString(s: string) -> string
 
 /// HTMLEscaper returns the escaped HTML equivalent of the textual
 /// representation of its arguments.
-pub fn HTMLEscaper(args: VarArgs<Unknown>) -> string
+pub fn HTMLEscaper(args: mut VarArgs<Unknown>) -> string
 
 /// IsTrue reports whether the value is 'true', in the sense of not the zero of its type,
 /// and whether the value has a meaningful truth value. This is the definition of
@@ -60,7 +60,7 @@ pub fn JSEscapeString(s: string) -> string
 
 /// JSEscaper returns the escaped JavaScript equivalent of the textual
 /// representation of its arguments.
-pub fn JSEscaper(args: VarArgs<Unknown>) -> string
+pub fn JSEscaper(args: mut VarArgs<Unknown>) -> string
 
 /// Must is a helper that wraps a call to a function returning ([*Template], error)
 /// and panics if the error is non-nil. It is intended for use in variable initializations
@@ -107,7 +107,7 @@ pub fn ParseGlob(pattern: string) -> Result<mut Ref<Template>, error>
 
 /// URLQueryEscaper returns the escaped value of the textual representation of
 /// its arguments in a form suitable for embedding in a URL query.
-pub fn URLQueryEscaper(args: VarArgs<Unknown>) -> string
+pub fn URLQueryEscaper(args: mut VarArgs<Unknown>) -> string
 
 /// CSS encapsulates known safe content that matches any of:
 ///   1. The CSS3 stylesheet production, such as `p { color: purple }`.
@@ -227,7 +227,7 @@ impl Template {
   fn AddParseTree(
     self: Ref<Template>,
     name: string,
-    tree: Ref<parse.Tree>,
+    tree: mut Ref<parse.Tree>,
   ) -> Result<mut Ref<Template>, error>
 
   /// Clone returns a duplicate of the template, including all associated

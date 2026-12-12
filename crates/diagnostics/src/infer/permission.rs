@@ -1,5 +1,6 @@
 use crate::LisetteDiagnostic;
 use syntax::ast::{BindingKind, Span};
+use syntax::types::{CompoundKind, Type};
 
 const NEEDS_WRITABLE: &str = "needs_writable";
 
@@ -194,6 +195,18 @@ pub fn aliased_writable_argument(
 }
 
 #[derive(Debug, Clone)]
+pub struct Callee {
+    pub path: String,
+    pub go: Option<GoCallee>,
+}
+
+#[derive(Debug, Clone)]
+pub struct GoCallee {
+    pub result: Type,
+    pub receiver_type: Option<String>,
+}
+
+#[derive(Debug, Clone)]
 pub enum WriteContext {
     Element(ElementDeclaration),
     Parameter(String),
@@ -212,7 +225,7 @@ pub enum WriteContext {
     },
     ReadOnlyAnnotation(String),
     CallResult {
-        callee: String,
+        callee: Callee,
         binding_source_span: Option<Span>,
     },
     GoFieldCopy {
@@ -222,7 +235,7 @@ pub enum WriteContext {
     ReadOnlyOwner {
         owner: String,
         field: String,
-        origin: Option<String>,
+        origin: Option<Callee>,
     },
     ImmutableBinding(String),
 }
@@ -255,6 +268,13 @@ const WRITABLE_AT_CREATION: &str =
     "Make the value writable where it is created, or pass a `.clone()`";
 
 pub fn needs_writable_help(expected: &str, actual: &str, context: Option<WriteContext>) -> String {
+    if let Some(WriteContext::CallResult {
+        callee: Callee { path, go: Some(go) },
+        ..
+    }) = &context
+    {
+        return go_result_help(path, go);
+    }
     let remedy = needs_writable_remedy(expected, actual, context);
     format!("{remedy}. `{expected}` permits writes, `{actual}` does not")
 }
@@ -277,9 +297,14 @@ fn needs_writable_remedy(expected: &str, actual: &str, context: Option<WriteCont
         Some(WriteContext::ReadOnlyAnnotation(binding)) => {
             format!("Declare `{binding}` as `{expected}`. It is declared as `{actual}`")
         }
-        Some(WriteContext::CallResult { callee, .. }) => {
-            format!("Declare the return type of `{callee}` as `{expected}`. It returns `{actual}`")
-        }
+        Some(WriteContext::CallResult {
+            callee: Callee { path, go: Some(go) },
+            ..
+        }) => go_result_help(&path, &go),
+        Some(WriteContext::CallResult { callee, .. }) => format!(
+            "Declare the return type of `{}` as `{expected}`. It returns `{actual}`",
+            callee.path
+        ),
         Some(WriteContext::GoFieldCopy { place, index }) => go_field_copy_help(&place, index),
         Some(WriteContext::LoopElement {
             binding,
@@ -310,6 +335,18 @@ fn needs_writable_remedy(expected: &str, actual: &str, context: Option<WriteCont
 
 pub fn needs_writable_argument_help(actual: &str, requirement: &str) -> String {
     format!("{WRITABLE_AT_CREATION}. {requirement}, and `{actual}` does not permit writes")
+}
+
+fn go_result_help(path: &str, go: &GoCallee) -> String {
+    let (receiver, name) = path.rsplit_once('.').unwrap_or(("", path));
+    let result = value_noun(&go.result);
+    match &go.receiver_type {
+        Some(receiver_type) => format!(
+            "`{name}` returns a read-only {result} into `{receiver}`. \
+             To change `{receiver}`, call a method that takes `{receiver_type}`"
+        ),
+        None => format!("`{name}` returns a read-only {result} into its arguments"),
+    }
 }
 
 fn go_field_copy_help(place: &str, index: &str) -> String {
@@ -424,8 +461,10 @@ fn write_context_help(context: Option<WriteContext>, types: &WriteTypes<'_>) -> 
             origin,
         }) => {
             let action = match origin {
+                Some(Callee { path, go: Some(go) }) => go_result_help(&path, &go),
                 Some(callee) => format!(
-                    "Declare the return type of `{callee}` with `mut`, because `{owner}` comes from it"
+                    "Declare the return type of `{}` with `mut`, because `{owner}` comes from it",
+                    callee.path
                 ),
                 None => format!("Make `{owner}` writable where it is created"),
             };
@@ -435,9 +474,14 @@ fn write_context_help(context: Option<WriteContext>, types: &WriteTypes<'_>) -> 
             )
         }
         Some(WriteContext::GoFieldCopy { place, index }) => go_field_copy_help(&place, index),
+        Some(WriteContext::CallResult {
+            callee: Callee { path, go: Some(go) },
+            ..
+        }) => go_result_help(&path, &go),
         Some(WriteContext::CallResult { callee, .. }) => format!(
-            "Declare the return type of `{callee}` as `{required_type}`, or bind the \
-             result and write to a `.clone()`. It returns `{root_type}`"
+            "Declare the return type of `{}` as `{required_type}`, or bind the \
+             result and write to a `.clone()`. It returns `{root_type}`",
+            callee.path
         ),
         _ => format!(
             "Make it `mut {governing_type}` where it is created, \
@@ -630,4 +674,78 @@ pub fn reference_aliases_sibling(
              operand to a variable first",
             reference_name, read_name
         ))
+}
+
+pub fn go_container_copy(
+    slot_noun: &str,
+    slot: &str,
+    value: Option<&str>,
+    clone_suffices: bool,
+    span: Span,
+) -> LisetteDiagnostic {
+    let fix = match (clone_suffices, value) {
+        (true, Some(value)) => format!("Pass `{value}.clone()`"),
+        (true, None) => "Pass a `.clone()` of the value".to_string(),
+        (false, _) => "Build the value with a new literal, because `.clone()` does not copy \
+                       the containers inside an `Option`"
+            .to_string(),
+    };
+    let writer = value.map_or("the original value".to_string(), |value| {
+        format!("`{value}`")
+    });
+    LisetteDiagnostic::error(format!("Copy into a Go {slot_noun}"))
+        .infer_code("go_container_copy")
+        .label(&span, format!("`{slot}` gets a copy of this value"))
+        .help(format!(
+            "{fix}. `{slot}` stores `None` elements as Go `nil`, so it holds a converted \
+             copy, and later writes to {writer} do not reach it"
+        ))
+}
+
+pub fn writable_container_copy(
+    source_element: (&str, &str),
+    slot_element: (&str, &str),
+    slot: &Type,
+    receiver: Option<&str>,
+    span: Span,
+) -> LisetteDiagnostic {
+    let (source_side, source_element) = source_element;
+    let (slot_side, slot_element) = slot_element;
+    let container = value_noun(slot);
+    let (label, receives) = match receiver {
+        Some(receiver) => (
+            format!("`{receiver}` expects `{slot_element}` elements"),
+            format!("`{receiver}` receives a new {container} of wrappers, and its writes"),
+        ),
+        None => (
+            format!("expected `{slot_element}` elements"),
+            format!(
+                "this value is copied to a new {container} of wrappers, and writes to the new {container}"
+            ),
+        ),
+    };
+    LisetteDiagnostic::error("Writes would be lost")
+        .infer_code("writable_container_copy")
+        .label(&span, label)
+        .help(format!(
+            "Create the original {container} with `{slot_element}` elements. Each {source_side} \
+             `{source_element}` must be wrapped to work as a {slot_side} `{slot_element}`, so \
+             {receives} do not reach the original {container}"
+        ))
+}
+
+fn value_noun(ty: &Type) -> &'static str {
+    let mut ty = ty;
+    while ty.is_option_or_result() {
+        let Some(inner) = ty.get_type_params().and_then(<[Type]>::first) else {
+            break;
+        };
+        ty = inner;
+    }
+    match ty.as_compound() {
+        Some((CompoundKind::Ref, _)) => "pointer",
+        Some((CompoundKind::Slice | CompoundKind::EnumeratedSlice, _)) => "slice",
+        Some((CompoundKind::Map, _)) => "map",
+        _ => "value",
+    }
 }

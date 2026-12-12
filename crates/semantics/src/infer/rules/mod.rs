@@ -8,3 +8,4 @@ pub(super) mod places;
 mod select;
 
 pub(super) use control_flow::LoopExit;
+pub(crate) use places::converted_go_field;

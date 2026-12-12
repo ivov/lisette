@@ -4,7 +4,7 @@ use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSourc
 use crate::task::EnvResolve;
 use syntax::ast::{Annotation, CallTypeArguments, Expression, Span};
 use syntax::program::CallOperation;
-use syntax::resolution::{DotAccessResolution, NativeTypeKind};
+use syntax::resolution::DotAccessResolution;
 use syntax::types::{FunctionParameter, SubstitutionMap, Type};
 
 pub(super) struct MissingConstructorCall {
@@ -71,22 +71,15 @@ impl InferCtx<'_> {
         callee: &Expression,
         args: &[Expression],
     ) -> Option<Type> {
-        let container = |kind: NativeTypeKind| {
-            matches!(
-                kind,
-                NativeTypeKind::Slice | NativeTypeKind::Map | NativeTypeKind::EnumeratedSlice
-            )
-        };
-
         let receiver = match (call_kind, callee.unwrap_parens()) {
             (
                 CallKind::NativeMethod(kind),
                 Expression::DotAccess {
                     expression, member, ..
                 },
-            ) if member == "clone" && container(kind) => expression.as_ref(),
+            ) if member == "clone" && kind.is_container() => expression.as_ref(),
             (CallKind::NativeMethodIdentifier(kind), Expression::DotAccess { member, .. })
-                if member == "clone" && container(kind) =>
+                if member == "clone" && kind.is_container() =>
             {
                 args.first()?
             }

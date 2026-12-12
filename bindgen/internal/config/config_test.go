@@ -244,3 +244,28 @@ func TestInheritStdlibContractsAddsNilableParams(t *testing.T) {
 		t.Errorf("go/ast Visitor.Visit: expected inherited pin, got %v", got)
 	}
 }
+
+func TestInheritStdlibContractsAddsWritePins(t *testing.T) {
+	cfg := Config{}
+	stdlib := []byte(`{"overrides": {"types": {
+		"mutates_param": {"fmt": {"Sscan": ["a"]}},
+		"non_mutating_param": {"net/http/httputil": {"ClientConn.Write": ["req"]}},
+		"mutates_receiver": {"sync": ["Mutex.Lock"]},
+		"non_mutating_receiver": {"go/token": ["FileSet.File"]}
+	}}}`)
+	if err := cfg.InheritStdlibContracts(stdlib); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.MutatingParams("fmt", "Sscan"); len(got) != 1 || got[0] != "a" {
+		t.Errorf("fmt.Sscan: expected inherited pin, got %v", got)
+	}
+	if got := cfg.NonMutatingParams("net/http/httputil", "ClientConn.Write"); len(got) != 1 || got[0] != "req" {
+		t.Errorf("httputil.ClientConn.Write: expected inherited pin, got %v", got)
+	}
+	if !cfg.MutatesReceiver("sync", "Mutex.Lock") {
+		t.Error("sync.Mutex.Lock: expected inherited pin")
+	}
+	if !cfg.NonMutatingReceiver("go/token", "FileSet.File") {
+		t.Error("go/token.FileSet.File: expected inherited pin")
+	}
+}

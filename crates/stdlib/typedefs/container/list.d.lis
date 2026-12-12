@@ -42,7 +42,7 @@ impl List {
   fn InsertAfter(
     self: mut Ref<List>,
     v: Unknown,
-    mark: Ref<Element>,
+    mark: mut Ref<Element>,
   ) -> Option<mut Ref<Element>>
 
   /// InsertBefore inserts a new element e with value v immediately before mark and returns e.
@@ -51,7 +51,7 @@ impl List {
   fn InsertBefore(
     self: mut Ref<List>,
     v: Unknown,
-    mark: Ref<Element>,
+    mark: mut Ref<Element>,
   ) -> Option<mut Ref<Element>>
 
   /// Len returns the number of elements of list l.
@@ -61,22 +61,26 @@ impl List {
   /// MoveAfter moves element e to its new position after mark.
   /// If e or mark is not an element of l, or e == mark, the list is not modified.
   /// The element and mark must not be nil.
-  fn MoveAfter(self: Ref<List>, e: mut Ref<Element>, mark: Ref<Element>)
+  fn MoveAfter(self: mut Ref<List>, e: mut Ref<Element>, mark: mut Ref<Element>)
 
   /// MoveBefore moves element e to its new position before mark.
   /// If e or mark is not an element of l, or e == mark, the list is not modified.
   /// The element and mark must not be nil.
-  fn MoveBefore(self: Ref<List>, e: mut Ref<Element>, mark: Ref<Element>)
+  fn MoveBefore(
+    self: mut Ref<List>,
+    e: mut Ref<Element>,
+    mark: mut Ref<Element>,
+  )
 
   /// MoveToBack moves element e to the back of list l.
   /// If e is not an element of l, the list is not modified.
   /// The element must not be nil.
-  fn MoveToBack(self: Ref<List>, e: mut Ref<Element>)
+  fn MoveToBack(self: mut Ref<List>, e: mut Ref<Element>)
 
   /// MoveToFront moves element e to the front of list l.
   /// If e is not an element of l, the list is not modified.
   /// The element must not be nil.
-  fn MoveToFront(self: Ref<List>, e: mut Ref<Element>)
+  fn MoveToFront(self: mut Ref<List>, e: mut Ref<Element>)
 
   /// PushBack inserts a new element e with value v at the back of list l and returns e.
   fn PushBack(self: mut Ref<List>, v: Unknown) -> mut Ref<Element>

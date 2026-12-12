@@ -12,6 +12,7 @@ use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 use crate::Planner;
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
+use crate::lowering::statements::assignments::GoStorageValue;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::target::ir::bodies::{Statement, assign};
@@ -221,11 +222,12 @@ impl Planner<'_> {
         kept: &KeptField<'_>,
         ctx: &StructCallContext<'_>,
     ) -> (ValuePlan, SlotConversion) {
-        let value = &kept.assignment.value;
-        if let Some(layout) = &kept.layout
-            && let Some(literal) = self.try_plan_option_literal_into_layout(value, layout)
-        {
-            return (literal, SlotConversion::identity());
+        let mut value = kept.assignment.value.as_ref();
+        if let Some(layout) = &kept.layout {
+            match self.go_storage_value(value, &kept.field_ty, layout) {
+                GoStorageValue::Planned(plan) => return (*plan, SlotConversion::identity()),
+                GoStorageValue::Value(storage) => value = storage,
+            }
         }
         let declared = &ctx.checked.literal_field(&kept.assignment.name).declared_ty;
         let (function_target, _) = self.facts.function_slot(&kept.field_ty, Some(declared));

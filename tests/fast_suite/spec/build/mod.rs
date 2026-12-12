@@ -2480,7 +2480,7 @@ fn main() {
   objects["absent"] = None
   let scope = ast.Scope {
     Outer: None,
-    Objects: Some(objects),
+    Objects: Some(objects.clone()),
   }
   fmt.Print(scope.Objects)
 }

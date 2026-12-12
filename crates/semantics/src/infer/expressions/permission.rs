@@ -1,9 +1,13 @@
 use crate::infer::core::aliasing;
 use diagnostics::infer;
-use diagnostics::infer::{ReadOnlyComponent, ReadOnlyComponentKind, WriteContext};
+use diagnostics::infer::{
+    Callee, GoCallee, ReadOnlyComponent, ReadOnlyComponentKind, WriteContext,
+};
 use syntax::ast::{
     BindingId, Expression, Literal, Span, StructFieldDefinition, UnaryOperator, tuple_field_name,
 };
+use syntax::package_id::is_go_import;
+use syntax::resolution::{DotAccessResolution, resolved_definition_name};
 use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::infer::core::access::Writability;
@@ -366,7 +370,7 @@ impl InferCtx<'_> {
             }
             identifier @ Expression::Identifier { .. } => self.binding_write_context(identifier),
             call @ Expression::Call { .. } => Some(WriteContext::CallResult {
-                callee: rendered_callee_path(call)?,
+                callee: self.callee(call)?,
                 binding_source_span: None,
             }),
             Expression::Reference { expression, .. } => {
@@ -656,7 +660,7 @@ impl InferCtx<'_> {
         (root_type.to_string(), required.to_string())
     }
 
-    fn owner_source_callee(&self, owner: &Expression) -> Option<String> {
+    fn owner_source_callee(&self, owner: &Expression) -> Option<Callee> {
         let (binding_id, _) = self.binding_for_place(owner)?;
         match self
             .binding_mut_facts
@@ -670,13 +674,51 @@ impl InferCtx<'_> {
         }
     }
 
+    fn callee(&self, call: &Expression) -> Option<Callee> {
+        let Expression::Call { expression, .. } = call else {
+            return None;
+        };
+        let callee = expression.unwrap_parens();
+        let path = aliasing::render_place(callee);
+        let is_path = !path.is_empty()
+            && path.split('.').all(|segment| {
+                !segment.is_empty() && segment.chars().all(|c| c.is_alphanumeric() || c == '_')
+            });
+        is_path.then(|| Callee {
+            path,
+            go: self.go_callee(call, callee),
+        })
+    }
+
+    fn go_callee(&self, call: &Expression, callee: &Expression) -> Option<GoCallee> {
+        let result = call.get_type().resolve_in(&self.env);
+        let Expression::DotAccess {
+            expression: receiver,
+            resolution: DotAccessResolution::InstanceMethod { .. },
+            ..
+        } = callee
+        else {
+            return is_go_import(resolved_definition_name(callee)?).then_some(GoCallee {
+                result,
+                receiver_type: None,
+            });
+        };
+        let receiver_ty = receiver.get_type().resolve_in(&self.env).strip_refs();
+        is_go_import(receiver_ty.get_qualified_id()?).then(|| GoCallee {
+            result,
+            receiver_type: Some(
+                Type::qualified_compound(CompoundKind::Ref, vec![receiver_ty], true).to_string(),
+            ),
+        })
+    }
+
     pub(super) fn value_source(&self, value: &Expression, name: &str) -> Option<ValueSource> {
         if let Some(copy) = self.go_field_copy(value) {
             return Some(ValueSource::GoFieldCopy(copy));
         }
         match value.unwrap_parens() {
             call @ Expression::Call { .. } => Some(ValueSource::Call {
-                callee: rendered_callee_path(call),
+                callee: self.callee(call),
                 span: call.get_span(),
             }),
             place => self
@@ -715,16 +757,4 @@ fn element_place(name: &str, container: &Expression, element_base: &Expression) 
         Some(index) => format!("{name}{index}"),
         None => element,
     }
-}
-
-fn rendered_callee_path(call: &Expression) -> Option<String> {
-    let Expression::Call { expression, .. } = call else {
-        return None;
-    };
-    let callee = aliasing::render_place(expression.unwrap_parens());
-    let is_path = !callee.is_empty()
-        && callee.split('.').all(|segment| {
-            !segment.is_empty() && segment.chars().all(|c| c.is_alphanumeric() || c == '_')
-        });
-    is_path.then_some(callee)
 }

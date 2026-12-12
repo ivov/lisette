@@ -411,9 +411,14 @@ func (c *Converter) resultPermissionOf(obj types.Object, results *types.Tuple, i
 		if depth == DepthNone {
 			continue
 		}
-		// A variadic source has no `mut` spelling, so it never proves writability.
-		if i >= params.Len() || (sig.Variadic() && i == params.Len()-1) {
+		if i >= params.Len() {
 			permission = min(permission, permissionFor(depth))
+			continue
+		}
+		if sig.Variadic() && i == params.Len()-1 {
+			if !variadicSliceWritten(mutation, nonMutParams, i, names[i]) {
+				permission = min(permission, permissionFor(depth))
+			}
 			continue
 		}
 		source := params.At(i)

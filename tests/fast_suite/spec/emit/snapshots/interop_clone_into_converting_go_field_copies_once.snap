@@ -1,0 +1,55 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:os"
+  
+  fn main() {
+    let mut files = [Some(os.Stdin), None]
+    let mut attr = os.ProcAttr { Dir: "", Env: [], Files: files.clone(), Sys: None }
+    attr.Files = files.clone()
+    files[0] = None
+    if attr.Files[0].is_none() { panic("field shares the local") }
+  }
+---
+package main
+
+import (
+	"os"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func main() {
+	files := []lisette.Option[*os.File]{
+		lisette.MakeOptionSome(os.Stdin),
+		lisette.MakeOptionNone[*os.File](),
+	}
+	unwrapped := make([]*os.File, len(files))
+	for i, v := range files {
+		if v.Tag == lisette.OptionSome {
+			unwrapped[i] = v.SomeVal
+		}
+	}
+	attr := os.ProcAttr{Dir: "", Env: []string{}, Files: unwrapped, Sys: nil}
+	unwrapped2 := make([]*os.File, len(files))
+	for i2, v2 := range files {
+		if v2.Tag == lisette.OptionSome {
+			unwrapped2[i2] = v2.SomeVal
+		}
+	}
+	attr.Files = unwrapped2
+	files[0] = lisette.MakeOptionNone[*os.File]()
+	raw := attr.Files
+	wrapped := make([]lisette.Option[*os.File], len(raw))
+	for i3, v3 := range raw {
+		if v3 != nil {
+			wrapped[i3] = lisette.MakeOptionSome[*os.File](v3)
+		} else {
+			wrapped[i3] = lisette.MakeOptionNone[*os.File]()
+		}
+	}
+	if wrapped[0].IsNone() {
+		panic("field shares the local")
+	}
+}

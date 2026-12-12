@@ -405,6 +405,10 @@ pub const ARRAY_CONSTRUCTORS: [NativeConstructor; 2] = [
 ];
 
 impl NativeTypeKind {
+    pub fn is_container(self) -> bool {
+        matches!(self, Self::Slice | Self::EnumeratedSlice | Self::Map)
+    }
+
     pub fn from_type(ty: &Type) -> Option<Self> {
         Some(match ty.strip_refs().kind() {
             TypeKind::Compound { kind, .. } => match kind {

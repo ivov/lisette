@@ -1,10 +1,11 @@
 use crate::Planner;
 use crate::lookup::facts::emit_facts::EmitFacts;
-use crate::lookup::facts::queries::is_order_sensitive;
 use crate::lookup::facts::queries::native_kind;
+use crate::lookup::facts::queries::{is_clone_container, is_order_sensitive};
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lookup::state::bindings::BindingValue;
 use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
+use crate::lowering::calls::split_native_receiver;
 use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
 use crate::lowering::expressions::access::place::Place;
 use crate::lowering::expressions::operand_order::LaterOperands;
@@ -19,8 +20,12 @@ use crate::target::names::go_name::MemberSpelling;
 use syntax::EcoString;
 use syntax::ast::Literal;
 use syntax::ast::{BinaryOperator, Expression, IdentifierResolution, UnaryOperator};
-use syntax::program::SlotOrigin;
+use syntax::program::{
+    CallOperation, Definition, SlotOrigin, go_boundary_converts_container,
+    go_boundary_copies_storage,
+};
 use syntax::resolution::NativeTypeKind;
+use syntax::types::Type;
 
 #[derive(Clone, Copy)]
 pub(in crate::lowering) struct PlaceOrdering<'a> {
@@ -97,16 +102,20 @@ impl Planner<'_> {
             .go_place_layout(target)
             .or_else(|| self.queries().go_physical_expression_layout(target));
 
-        let literal_slot = go_field_slot
-            .as_ref()
-            .and_then(|layout| self.try_plan_option_literal_into_layout(value, layout));
+        let target_ty = target.get_type();
+        let (value, prepared) = match &go_field_slot {
+            Some(layout) => match self.go_storage_value(value, &target_ty, layout) {
+                GoStorageValue::Planned(plan) => (value, Some(*plan)),
+                GoStorageValue::Value(value) => (value, None),
+            },
+            None => (value, None),
+        };
         let origin = if go_field_slot.is_some() {
             SlotOrigin::Lisette
         } else {
             self.facts
-                .function_type_origin(&target.get_type(), SlotOrigin::Lisette)
+                .function_type_origin(&target_ty, SlotOrigin::Lisette)
         };
-        let target_ty = target.get_type();
         let function_target = match &go_field_slot {
             Some(layout) => layout.clone(),
             None => self.facts.value_layout(&target_ty, origin),
@@ -114,8 +123,8 @@ impl Planner<'_> {
         let value_context = ExpressionContext::value()
             .with_function_slot(&function_target, origin)
             .with_assigned_place(target);
-        let (right_hand_side, conversion) = match literal_slot {
-            Some(literal) => (literal, SlotConversion::identity()),
+        let (right_hand_side, conversion) = match prepared {
+            Some(plan) => (plan, SlotConversion::identity()),
             None => {
                 let slot = SlotTarget::go_or_layout(go_field_slot.as_ref(), &target_ty);
                 self.plan_into_slot_deferred(value, value_context, slot)
@@ -135,6 +144,45 @@ impl Planner<'_> {
                 value,
             }),
         )
+    }
+
+    pub(in crate::lowering) fn go_storage_value<'e>(
+        &mut self,
+        value: &'e Expression,
+        slot_ty: &Type,
+        slot: &ValueLayout,
+    ) -> GoStorageValue<'e> {
+        let lookup = self.facts.type_query_lookup();
+        let value = 'storage: {
+            if !go_boundary_copies_storage(slot_ty, SlotOrigin::GoField, lookup)
+                || slot.same_representation(&self.facts.value_layout(slot_ty, SlotOrigin::Lisette))
+            {
+                break 'storage value;
+            }
+            let unwrapped = value.unwrap_parens();
+            if is_lvalue_chain(&self.facts, unwrapped)
+                && self
+                    .queries()
+                    .go_place_layout(unwrapped)
+                    .is_some_and(|source| source.same_representation(slot))
+            {
+                let mut setup = Vec::new();
+                let place = self.plan_place(&mut setup, unwrapped, PlaceOrdering::alone());
+                return GoStorageValue::Planned(Box::new(ValuePlan::computed(setup, place)));
+            }
+            if let Some(receiver) = self.queries().clone_receiver(unwrapped)
+                && is_lvalue_chain(&self.facts, receiver)
+                && self.queries().go_place_layout(receiver).is_none()
+                && clone_layers_convert(&receiver.get_type(), lookup)
+            {
+                break 'storage receiver;
+            }
+            value
+        };
+        match self.try_plan_option_literal_into_layout(value, slot) {
+            Some(literal) => GoStorageValue::Planned(Box::new(literal)),
+            None => GoStorageValue::Value(value),
+        }
     }
 
     fn lower_target_operands(&mut self, target: &Expression) -> Vec<Statement> {
@@ -507,7 +555,49 @@ pub(in crate::lowering) fn is_lvalue_chain(facts: &EmitFacts<'_>, expression: &E
     }
 }
 
+pub(in crate::lowering) enum GoStorageValue<'e> {
+    Planned(Box<ValuePlan>),
+    Value(&'e Expression),
+}
+
+fn clone_layers_convert<'a>(
+    ty: &Type,
+    lookup: impl Copy + Fn(&str) -> Option<&'a Definition>,
+) -> bool {
+    let ty = ty.without_spelling();
+    let Some((_, arguments)) = ty.as_compound().filter(|_| is_clone_container(&ty)) else {
+        return false;
+    };
+    go_boundary_converts_container(&ty, SlotOrigin::GoField, lookup)
+        && arguments.iter().all(|argument| {
+            !is_clone_container(&argument.without_spelling())
+                || clone_layers_convert(argument, lookup)
+        })
+}
+
 impl PlannerQueries<'_, '_> {
+    fn clone_receiver<'e>(&self, value: &'e Expression) -> Option<&'e Expression> {
+        let Expression::Call {
+            expression: callee,
+            args,
+            spread: None,
+            ..
+        } = value
+        else {
+            return None;
+        };
+        let Some(CallOperation::Native { kind, method }) = self.facts.call_operation(value) else {
+            return None;
+        };
+        if method != "clone" || !kind.is_container() {
+            return None;
+        }
+        match split_native_receiver(callee, args)? {
+            (receiver, []) => Some(receiver),
+            _ => None,
+        }
+    }
+
     fn go_place_layout(&self, target: &Expression) -> Option<ValueLayout> {
         match Place::of(self.facts, target) {
             Place::Field(site) => self.facts.field_slot_layout(

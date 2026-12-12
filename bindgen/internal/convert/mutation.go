@@ -13,18 +13,26 @@ import (
 	"strings"
 
 	"github.com/ivov/lisette/bindgen/internal/config"
+	"github.com/ivov/lisette/bindgen/internal/extract"
 	"golang.org/x/tools/go/packages"
 	"golang.org/x/tools/go/ssa"
 )
 
 // FunctionMutation is indexed by Go signature parameter; a receiver is reported separately in ReceiverMutates.
 type FunctionMutation struct {
-	Params          []bool
+	Params          []reachMode
 	ReceiverMutates bool
 }
 
 func (m FunctionMutation) Mutates(index int) bool {
-	return index < len(m.Params) && m.Params[index]
+	return m.mode(index) != 0
+}
+
+func (m FunctionMutation) mode(index int) reachMode {
+	if index < len(m.Params) {
+		return m.Params[index]
+	}
+	return 0
 }
 
 // ViewDepth says whether shared storage is the result itself or sits inside it.
@@ -569,13 +577,13 @@ func selfInstantiated(named *types.Named) types.Type {
 func (a *MutationAnalysis) mergeWrittenParams(method *types.Func, written FunctionMutation, readOnly []bool) bool {
 	facts, ok := a.verdicts[method]
 	if !ok {
-		facts = FunctionMutation{Params: make([]bool, method.Type().(*types.Signature).Params().Len())}
+		facts = FunctionMutation{Params: make([]reachMode, method.Type().(*types.Signature).Params().Len())}
 	}
 	changed := false
 	for index := range facts.Params {
 		curated := index < len(readOnly) && readOnly[index]
-		if !facts.Params[index] && written.Mutates(index) && !curated {
-			facts.Params[index] = true
+		if mode := written.mode(index); facts.Params[index]&mode != mode && !curated {
+			facts.Params[index] |= mode
 			changed = true
 		}
 	}
@@ -619,7 +627,7 @@ func (a *MutationAnalysis) record(fn *types.Func) {
 		return
 	}
 	paramCount := sig.Params().Len()
-	facts := FunctionMutation{Params: make([]bool, paramCount)}
+	facts := FunctionMutation{Params: make([]reachMode, paramCount)}
 
 	ssaFn := a.program.FuncValue(fn)
 	if ssaFn == nil || functionBody(ssaFn) == nil {
@@ -642,13 +650,56 @@ func (a *MutationAnalysis) record(fn *types.Func) {
 			facts.ReceiverMutates = true
 		}
 	}
-	for index := range written {
+	for index, mode := range written {
 		if signatureIndex := index - offset; signatureIndex >= 0 && signatureIndex < paramCount {
-			facts.Params[signatureIndex] = true
+			facts.Params[signatureIndex] |= mode
 		}
 	}
+	views := recordedViews(summary, sig)
+	markStoredInputs(&facts, views, sig, summary.readOnly, offset)
 	a.verdicts[fn] = facts
-	a.views[fn] = recordedViews(summary, sig)
+	a.views[fn] = views
+}
+
+func markStoredInputs(facts *FunctionMutation, views FunctionViews, sig *types.Signature, readOnly map[int]bool, offset int) {
+	for index, view := range views.Results {
+		result, isPointer := sig.Results().At(index).Type().Underlying().(*types.Pointer)
+		if !isPointer {
+			continue
+		}
+		for paramIndex := range facts.Params {
+			if facts.Params[paramIndex] != 0 || readOnly[paramIndex+offset] || !view.Opaque && view.Param(paramIndex) != DepthElement {
+				continue
+			}
+			param := sig.Params().At(paramIndex).Type()
+			if _, isPointer := param.Underlying().(*types.Pointer); isPointer &&
+				exportedFieldHolds(result.Elem(), param, nil) && carriesWritePermission(param) {
+				facts.Params[paramIndex] = reachDirect
+			}
+		}
+	}
+}
+
+func exportedFieldHolds(t, target types.Type, seen map[types.Type]bool) bool {
+	if seen[t] {
+		return false
+	}
+	seen = markSeen(seen, t)
+	switch underlying := t.Underlying().(type) {
+	case *types.Pointer, *types.Slice, *types.Array, *types.Map:
+		return holdsTarget(underlying.(interface{ Elem() types.Type }).Elem(), target, seen)
+	case *types.Struct:
+		for field := range underlying.Fields() {
+			if field.Exported() && holdsTarget(field.Type(), target, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func holdsTarget(t, target types.Type, seen map[types.Type]bool) bool {
+	return types.Identical(t, target) || exportedFieldHolds(t, target, seen)
 }
 
 func recordedViews(summary *mutationSummary, sig *types.Signature) FunctionViews {
@@ -720,26 +771,30 @@ func (a *MutationAnalysis) applyPins(fn *ssa.Function, summary *mutationSummary)
 	obj = obj.Origin()
 	sig := obj.Type().(*types.Signature)
 	pkg, key := obj.Pkg().Path(), qualifiedFunctionName(obj)
-	pin := func(index int, readOnly, written bool) {
+	pin := func(index int, readOnly, written bool, mode reachMode) {
 		if readOnly {
 			if summary.readOnly == nil {
 				summary.readOnly = map[int]bool{}
 			}
 			summary.readOnly[index] = true
 		} else if written {
-			summary.params[index] |= reachDirect
+			summary.params[index] |= mode
 		}
 	}
 	// a bound method value captures its receiver
 	offset := 0
 	if sig.Recv() != nil && len(fn.FreeVars) == 0 {
 		offset = 1
-		pin(0, a.cfg.NonMutatingReceiver(pkg, key), a.cfg.MutatesReceiver(pkg, key))
+		pin(0, a.cfg.NonMutatingReceiver(pkg, key), a.cfg.MutatesReceiver(pkg, key), reachDirect)
 	}
 	mutating := a.cfg.MutatingParams(pkg, key)
 	nonMutating := a.cfg.NonMutatingParams(pkg, key)
 	for index, name := range paramNames(sig) {
-		pin(index+offset, slices.Contains(nonMutating, name), slices.Contains(mutating, name))
+		mode := reachDirect
+		if sig.Variadic() && index == sig.Params().Len()-1 {
+			mode = reachThroughLoad
+		}
+		pin(index+offset, slices.Contains(nonMutating, name), slices.Contains(mutating, name), mode)
 	}
 }
 
@@ -851,7 +906,7 @@ func (a *MutationAnalysis) recordCallWrites(fn *ssa.Function, common *ssa.CallCo
 		a.recordCallbackCall(fn, common, summary)
 		return
 	}
-	if isLockCall(callee) {
+	if isSynchronizationCall(callee) {
 		return
 	}
 	inner := a.summarize(callee)
@@ -890,7 +945,7 @@ func (a *MutationAnalysis) invokeWrites(common *ssa.CallCommon) []bool {
 	return written
 }
 
-func isLockCall(callee *ssa.Function) bool {
+func isSynchronizationCall(callee *ssa.Function) bool {
 	obj, ok := callee.Object().(*types.Func)
 	if !ok || obj.Pkg() == nil {
 		return false
@@ -903,7 +958,8 @@ func isLockCall(callee *ssa.Function) bool {
 	switch qualifiedFunctionName(obj) {
 	case "Mutex.Lock", "Mutex.TryLock", "Mutex.Unlock",
 		"RWMutex.Lock", "RWMutex.TryLock", "RWMutex.Unlock",
-		"RWMutex.RLock", "RWMutex.TryRLock", "RWMutex.RUnlock":
+		"RWMutex.RLock", "RWMutex.TryRLock", "RWMutex.RUnlock",
+		"Pool.Get", "Pool.Put":
 		return true
 	}
 	return false
@@ -1060,6 +1116,7 @@ func (a *MutationAnalysis) markSources(fn *ssa.Function, value ssa.Value, source
 			}
 		case *ssa.Call:
 			a.resumeResultWalk(fn, tuple, typed.Index, sources, level, pending, seen)
+			a.descendPointerContents(fn, typed, sources, level, pending, seen)
 		default:
 			sources.markOpaque()
 		}
@@ -1140,6 +1197,7 @@ func (a *MutationAnalysis) markSources(fn *ssa.Function, value ssa.Value, source
 			return
 		}
 		a.resumeResultWalk(fn, typed, 0, sources, level, pending, seen)
+		a.descendPointerContents(fn, typed, sources, level, pending, seen)
 	case *ssa.Const:
 		// nil, so fresh
 	case *ssa.MultiConvert:
@@ -1364,6 +1422,17 @@ func (a *MutationAnalysis) descendContents(fn *ssa.Function, root ssa.Value, sou
 	if sharesGlobal {
 		sources.markShared()
 	}
+	for _, stored := range values {
+		a.markValueSources(fn, stored.value, sources, inside, remaining, seen)
+	}
+}
+
+func (a *MutationAnalysis) descendPointerContents(fn *ssa.Function, result ssa.Value, sources *aliasSources, level viewLevel, pending int, seen map[sourceVisit]bool) {
+	if _, isPointer := result.Type().Underlying().(*types.Pointer); !isPointer {
+		return
+	}
+	inside, remaining := insertLevel(level, pending)
+	values, _, _ := a.containedValues(result)
 	for _, stored := range values {
 		a.markValueSources(fn, stored.value, sources, inside, remaining, seen)
 	}
@@ -1986,7 +2055,7 @@ func spreadCarriesStorage(t types.Type) bool {
 	return recordableSource(sliceType.Elem())
 }
 
-// containerBearing reports whether this type can expose a writable container.
+// containerBearing reports whether this type can expose a writable container or a public struct behind a pointer.
 func containerBearing(t types.Type) bool {
 	return exposesContainer(t, true, nil)
 }
@@ -2016,7 +2085,7 @@ func exposesContainer(t types.Type, funcsBear bool, seen map[types.Type]bool) bo
 	case *types.Signature:
 		return funcsBear
 	case *types.Pointer:
-		return exposesContainer(underlying.Elem(), funcsBear, markSeen(seen, visited))
+		return pointsToPublicStruct(underlying.Elem()) || exposesContainer(underlying.Elem(), funcsBear, markSeen(seen, visited))
 	case *types.Array:
 		return exposesContainer(underlying.Elem(), funcsBear, markSeen(seen, visited))
 	case *types.Struct:
@@ -2027,6 +2096,23 @@ func exposesContainer(t types.Type, funcsBear bool, seen map[types.Type]bool) bo
 			}
 		}
 		return false
+	}
+	return false
+}
+
+func pointsToPublicStruct(t types.Type) bool {
+	named, ok := types.Unalias(t).(*types.Named)
+	if !ok || !named.Obj().Exported() || named.Obj().Pkg() == nil || extract.IsInternalPackagePath(named.Obj().Pkg().Path()) {
+		return false
+	}
+	fields, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+	for field := range fields.Fields() {
+		if field.Exported() {
+			return true
+		}
 	}
 	return false
 }
@@ -2200,7 +2286,9 @@ func markRootsSeen(fn *ssa.Function, value ssa.Value, summary *mutationSummary, 
 			descend(typed.X, throughLoad)
 		}
 	case *ssa.MakeInterface:
-		descend(typed.X, throughLoad)
+		if holdsReferences(typed.X.Type(), map[types.Type]bool{}) {
+			descend(typed.X, throughLoad)
+		}
 	case *ssa.ChangeInterface:
 		descend(typed.X, throughLoad)
 	case *ssa.TypeAssert:
@@ -2246,6 +2334,9 @@ func markRootsSeen(fn *ssa.Function, value ssa.Value, summary *mutationSummary, 
 			return
 		}
 		for _, stored := range storesInto(typed) {
+			descend(stored, false)
+		}
+		for _, stored := range elementStoresInto(typed) {
 			descend(stored, false)
 		}
 	case *ssa.Call:
@@ -2390,14 +2481,28 @@ func isVariableSlot(address ssa.Value) bool {
 	return false
 }
 
-func storesInto(alloc *ssa.Alloc) []ssa.Value {
+func elementStoresInto(alloc *ssa.Alloc) []ssa.Value {
 	referrers := alloc.Referrers()
 	if referrers == nil {
 		return nil
 	}
 	var out []ssa.Value
 	for _, ref := range *referrers {
-		if store, ok := ref.(*ssa.Store); ok && store.Addr == alloc {
+		if element, ok := ref.(*ssa.IndexAddr); ok && element.X == alloc {
+			out = append(out, storesInto(element)...)
+		}
+	}
+	return out
+}
+
+func storesInto(address ssa.Value) []ssa.Value {
+	referrers := address.Referrers()
+	if referrers == nil {
+		return nil
+	}
+	var out []ssa.Value
+	for _, ref := range *referrers {
+		if store, ok := ref.(*ssa.Store); ok && store.Addr == address {
 			out = append(out, store.Val)
 		}
 	}
