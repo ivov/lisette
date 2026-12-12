@@ -1059,6 +1059,7 @@ pub struct Range<T> {
 ///   }
 pub struct RangeInclusive<T> {
   pub start: T,
+  #[go("EndInclusive")]
   pub end: T,
 }
 
@@ -1091,6 +1092,7 @@ pub struct RangeTo<T> {
 ///   // !callout-right `["a", "b", "c"]`
 ///   let first_three = letters[..=2]
 pub struct RangeToInclusive<T> {
+  #[go("EndInclusive")]
   pub end: T,
 }
 

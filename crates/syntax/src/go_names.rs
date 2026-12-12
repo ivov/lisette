@@ -129,7 +129,9 @@ pub fn struct_field_go_name(
     field: &StructFieldDefinition,
     struct_forces_export: bool,
 ) -> Cow<'_, str> {
-    if struct_field_is_exported(field, struct_forces_export) {
+    if let Some(name) = attributes::declared_go_name(field.attributes()) {
+        Cow::Borrowed(name)
+    } else if struct_field_is_exported(field, struct_forces_export) {
         Cow::Owned(escape_keyword(&snake_to_camel(&field.name)).into_owned())
     } else if field.is_embedded() {
         embedded_field_go_name(field)

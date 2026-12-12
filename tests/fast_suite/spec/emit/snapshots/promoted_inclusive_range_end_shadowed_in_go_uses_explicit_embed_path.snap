@@ -1,0 +1,86 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  pub interface Bounds {
+    fn end_inclusive() -> int
+  }
+  
+  struct Outer {
+    embed RangeInclusive<int>,
+    pub end_inclusive: int,
+  }
+  
+  struct Methods { embed RangeInclusive<int> }
+  
+  impl Methods {
+    fn end_inclusive(self) -> int {
+      9
+    }
+  }
+  
+  fn consume(b: Bounds) -> int {
+    b.end_inclusive()
+  }
+  
+  fn test() {
+    let mut x = Outer { RangeInclusive: 1..=2, end_inclusive: 9 }
+    if x.end != 2 {
+      panic(f"outer: {x.end}")
+    }
+    x.end = 3
+    if x.end_inclusive != 9 || x.end != 3 {
+      panic("outer write")
+    }
+    let m = Methods { RangeInclusive: 1..=2 }
+    if consume(m) != 9 || m.end != 2 {
+      panic("methods")
+    }
+  }
+---
+package main
+
+import (
+	"fmt"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+type Bounds interface {
+	EndInclusive() int
+}
+
+type outer struct {
+	lisette.RangeInclusive[int]
+	EndInclusive int
+}
+
+type methods struct {
+	lisette.RangeInclusive[int]
+}
+
+func (m methods) EndInclusive() int {
+	return 9
+}
+
+func consume(b Bounds) int {
+	return b.EndInclusive()
+}
+
+func test() {
+	x := outer{
+		RangeInclusive: lisette.RangeInclusive[int]{Start: 1, EndInclusive: 2},
+		EndInclusive:   9,
+	}
+	if x.RangeInclusive.EndInclusive != 2 {
+		panic(fmt.Sprintf("outer: %d", x.RangeInclusive.EndInclusive))
+	}
+	x.RangeInclusive.EndInclusive = 3
+	if x.EndInclusive != 9 || x.RangeInclusive.EndInclusive != 3 {
+		panic("outer write")
+	}
+	m := methods{RangeInclusive: lisette.RangeInclusive[int]{Start: 1, EndInclusive: 2}}
+	if consume(m) != 9 || m.RangeInclusive.EndInclusive != 2 {
+		panic("methods")
+	}
+}

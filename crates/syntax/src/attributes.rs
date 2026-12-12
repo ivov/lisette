@@ -162,6 +162,23 @@ pub fn has_test_attribute(attributes: &[Attribute]) -> bool {
     test_attribute(attributes).is_some()
 }
 
+pub fn declared_go_name(attributes: &[Attribute]) -> Option<&str> {
+    attributes
+        .iter()
+        .filter(|a| a.name == "go")
+        .filter(|a| {
+            !a.args
+                .iter()
+                .any(|arg| matches!(arg, AttributeArg::Flag(_)))
+        })
+        .find_map(|a| {
+            a.args.iter().find_map(|arg| match arg {
+                AttributeArg::String(name) => Some(name.as_str()),
+                _ => None,
+            })
+        })
+}
+
 pub fn unsupported_go_symbol(item: &Expression) -> Option<(&EcoString, &str)> {
     let (Expression::VariableDeclaration {
         name, attributes, ..

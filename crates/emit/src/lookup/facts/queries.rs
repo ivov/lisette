@@ -6,6 +6,7 @@ use crate::target::names::source_name::SourceName;
 use crate::target::types::enum_layout::VariantLayout;
 use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Literal, Pattern, RestPattern, StructFieldDefinition, StructFields};
+use syntax::attributes;
 use syntax::go_names;
 use syntax::package_id::{is_go_import, is_prelude_symbol};
 use syntax::program::{Definition, DefinitionBody, constructor_fields};
@@ -240,7 +241,16 @@ impl<'a> EmitFacts<'a> {
         }
         let canonical_ty = expression_ty.receiver_shape();
         match resolution {
-            DotAccessResolution::StructField { is_exported, .. } => {
+            DotAccessResolution::StructField {
+                is_exported,
+                declaring_type,
+            } => {
+                if let Some(name) = declaring_type
+                    .as_ref()
+                    .and_then(|owner| self.field_go_attribute(owner.as_str(), member))
+                {
+                    return name;
+                }
                 let export = if *is_exported {
                     GoExport::Exported
                 } else {
@@ -355,6 +365,11 @@ impl<'a> EmitFacts<'a> {
             .find(|field| field.name == name)
     }
 
+    fn field_go_attribute(&self, type_id: &str, name: &str) -> Option<String> {
+        let field = self.struct_field(type_id, name)?;
+        attributes::declared_go_name(field.attributes()).map(str::to_string)
+    }
+
     pub(crate) fn promoted_field_access(
         &self,
         base: GoExpression,
@@ -437,6 +452,12 @@ impl<'a> EmitFacts<'a> {
         field: &str,
         semantic_export: GoExport,
     ) -> String {
+        if let Some(name) = self
+            .resolve_nominal(ty)
+            .and_then(|resolved| self.field_go_attribute(resolved.id.as_str(), field))
+        {
+            return name;
+        }
         let export = if semantic_export == GoExport::Unexported
             && self.struct_field_is_exported(ty, field)
         {

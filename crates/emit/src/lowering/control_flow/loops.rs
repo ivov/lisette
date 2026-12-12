@@ -20,7 +20,7 @@ use crate::target::ir::go_expression::GoLiteral;
 use crate::target::ir::go_expression::{GoBinaryOperator, GoUnaryOperator};
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::{CaptureBoundary, ConstantKind, GoExpression};
-use crate::target::names::go_name;
+use crate::target::names::go_name::{GoExport, RANGE_END_FIELD, RANGE_START_FIELD};
 use syntax::ast::{Binding, Expression, Literal, Pattern};
 use syntax::program::CallOperation;
 use syntax::resolution::NativeTypeKind;
@@ -53,8 +53,8 @@ impl Planner<'_> {
         let statements = self.with_loop(None, |this| {
             let (prologue, header, lowered_body) = match shape {
                 ForShape::Range(range) => this.lower_range_for(binding, range, body),
-                ForShape::StoredRange(range_end) => {
-                    this.lower_stored_range_for(binding, iterable, range_end, body)
+                ForShape::StoredRange(range) => {
+                    this.lower_stored_range_for(binding, iterable, range, body)
                 }
                 ForShape::StringView(StringViewKind::Runes, receiver) => {
                     this.lower_runes_for(binding, receiver, body)
@@ -95,7 +95,7 @@ impl Planner<'_> {
         &mut self,
         binding: &Binding,
         iterable: &Expression,
-        range_end: StoredRangeEnd,
+        range: RangeKind,
         body: &Expression,
     ) -> (Vec<Statement>, LoopHeader, LoweredBlock) {
         self.with_scope(|this| {
@@ -117,24 +117,28 @@ impl Planner<'_> {
             };
 
             let loop_var = this.bind_loop_pattern(&binding.pattern, Some("i"));
-            let bound = |field: &str| GoExpression::selector(range_var.clone(), field.to_string());
-            let compare = |operator: GoBinaryOperator| {
+            let bound = |field: &str| {
+                let go_field =
+                    this.facts
+                        .struct_field_go_name(&iterable_ty, field, GoExport::Exported);
+                GoExpression::selector(range_var.clone(), go_field)
+            };
+            let operator = match range {
+                RangeKind::Range => Some(GoBinaryOperator::LessThan),
+                RangeKind::RangeInclusive => Some(GoBinaryOperator::LessThanOrEqual),
+                RangeKind::RangeFrom | RangeKind::RangeTo | RangeKind::RangeToInclusive => None,
+            };
+            let condition = operator.map(|operator| {
                 GoExpression::binary(
                     GoExpression::identifier(loop_var.clone()),
                     operator,
-                    bound(go_name::RANGE_END_FIELD),
+                    bound(RANGE_END_FIELD),
                 )
-            };
-
-            let condition = match range_end {
-                StoredRangeEnd::Exclusive => Some(compare(GoBinaryOperator::LessThan)),
-                StoredRangeEnd::Inclusive => Some(compare(GoBinaryOperator::LessThanOrEqual)),
-                StoredRangeEnd::Open => None,
-            };
+            });
 
             let header = LoopHeader::Counted {
                 variable: loop_var,
-                start: bound(go_name::RANGE_START_FIELD),
+                start: bound(RANGE_START_FIELD),
                 condition,
             };
             let lowered_body = this.lower_block_as_body(body);
@@ -603,7 +607,7 @@ impl Planner<'_> {
 
 enum ForShape<'a> {
     Range(LiteralRange<'a>),
-    StoredRange(StoredRangeEnd),
+    StoredRange(RangeKind),
     StringView(StringViewKind, &'a Expression),
     MapTuple {
         first: &'a Pattern,
@@ -613,24 +617,6 @@ enum ForShape<'a> {
         yields: RangeYield,
         simple_pattern: bool,
     },
-}
-
-#[derive(Clone, Copy)]
-enum StoredRangeEnd {
-    Exclusive,
-    Inclusive,
-    Open,
-}
-
-impl StoredRangeEnd {
-    fn of(range: RangeKind) -> Option<Self> {
-        match range {
-            RangeKind::Range => Some(Self::Exclusive),
-            RangeKind::RangeInclusive => Some(Self::Inclusive),
-            RangeKind::RangeFrom => Some(Self::Open),
-            RangeKind::RangeTo | RangeKind::RangeToInclusive => None,
-        }
-    }
 }
 
 struct RangeBounds {
@@ -662,9 +648,9 @@ fn classify_for<'a>(
         return ForShape::Range(range);
     }
     if let IterableKind::Range(range) = kind
-        && let Some(range_end) = StoredRangeEnd::of(range)
+        && range.has_start()
     {
-        return ForShape::StoredRange(range_end);
+        return ForShape::StoredRange(range);
     }
     if let Some((kind, receiver)) = recognize_string_view_loop(facts, binding, iterable) {
         return ForShape::StringView(kind, receiver);
