@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797026998189,
+  "lastUpdate": 1797079024689,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -67619,6 +67619,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "emit",
             "value": 50056,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20637,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15077,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10448,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7043,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3085,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2077,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11495,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1011,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "85f1cd1629870264931e0aa0be609ebdf039b118",
+          "message": "fix: disambiguate promoted field access on name collision (#1847)",
+          "timestamp": "2026-12-12T13:36:37+01:00",
+          "tree_id": "8305b0fe0458197d26654a97d008941297b0deee",
+          "url": "https://github.com/ivov/lisette/commit/85f1cd1629870264931e0aa0be609ebdf039b118"
+        },
+        "date": 1797079020117,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 179450,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58134,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 50134,
             "unit": "lines"
           },
           {
