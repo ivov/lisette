@@ -4,6 +4,7 @@ use crate::target::ir::values::GoExpression;
 use crate::target::names::go_name::{GoExport, MemberSpelling};
 use crate::target::names::source_name::SourceName;
 use crate::target::types::enum_layout::VariantLayout;
+use rustc_hash::FxHashSet;
 use syntax::ast::{Expression, Literal, Pattern, RestPattern, StructFieldDefinition, StructFields};
 use syntax::go_names;
 use syntax::package_id::{is_go_import, is_prelude_symbol};
@@ -105,12 +106,8 @@ impl<'a> EmitFacts<'a> {
         field_name: &str,
     ) -> Option<&StructFieldDefinition> {
         let resolved = self.resolve_nominal(struct_ty)?;
-        let DefinitionBody::Struct { fields, .. } = &resolved.definition.body else {
-            return None;
-        };
-        fields
-            .iter()
-            .find(|f| f.name == field_name && f.is_embedded())
+        self.struct_field(resolved.id.as_str(), field_name)
+            .filter(|field| field.is_embedded())
     }
 
     pub(crate) fn field_access(
@@ -349,6 +346,89 @@ impl<'a> EmitFacts<'a> {
 
     fn struct_field_is_exported(&self, ty: &Type, field: &str) -> bool {
         self.field_is_public(ty, field) || type_uses_exported_members(ty)
+    }
+
+    fn struct_field(&self, type_id: &str, name: &str) -> Option<&'a StructFieldDefinition> {
+        self.find_definition(type_id)?
+            .fields()?
+            .iter()
+            .find(|field| field.name == name)
+    }
+
+    pub(crate) fn promoted_field_access(
+        &self,
+        base: GoExpression,
+        ty: &Type,
+        resolution: &DotAccessResolution,
+        field: String,
+    ) -> GoExpression {
+        let path = self.promotion_path(ty, resolution);
+        if path.is_empty() {
+            return self.field_access(base, ty, field);
+        }
+        path.into_iter()
+            .chain([field])
+            .fold(base, GoExpression::selector)
+    }
+
+    fn promotion_path(&self, ty: &Type, resolution: &DotAccessResolution) -> Vec<String> {
+        let Some(declaring) = resolution.declaring_type() else {
+            return Vec::new();
+        };
+        let Some(root) = self.resolve_nominal(ty).map(|resolved| resolved.id) else {
+            return Vec::new();
+        };
+        let mut visited: FxHashSet<Symbol> = FxHashSet::from_iter([root.clone()]);
+        let mut level: Vec<(Symbol, Vec<(String, bool)>)> = vec![(root, Vec::new())];
+        while !level.is_empty() {
+            if let Some(index) = level.iter().position(|(id, _)| id == declaring) {
+                return level
+                    .swap_remove(index)
+                    .1
+                    .into_iter()
+                    .take_while(|(_, accessible)| *accessible)
+                    .map(|(segment, _)| segment)
+                    .collect();
+            }
+            level = level
+                .iter()
+                .flat_map(|(id, path)| self.embed_steps(id, path))
+                .filter(|(target, _)| visited.insert(target.clone()))
+                .collect();
+        }
+        Vec::new()
+    }
+
+    fn embed_steps(
+        &self,
+        id: &Symbol,
+        path: &[(String, bool)],
+    ) -> Vec<(Symbol, Vec<(String, bool)>)> {
+        let Some(fields) = self
+            .find_definition(id.as_str())
+            .and_then(Definition::fields)
+        else {
+            return Vec::new();
+        };
+        fields
+            .iter()
+            .filter(|field| field.is_embedded())
+            .filter_map(|embed| {
+                let target = self.resolve_nominal(&embed.ty)?;
+                let segment = if is_go_import(id.as_str()) {
+                    embed.name.to_string()
+                } else {
+                    self.declared_field_go_name(id, embed)
+                };
+                let accessible = segment.starts_with(char::is_uppercase)
+                    || self
+                        .package_for_qualified_name(id.as_str())
+                        .is_some_and(|package| self.is_current_package(package));
+                let mut step = path.to_vec();
+                step.push((segment, accessible));
+                Some((target.id, step))
+            })
+            .collect()
     }
 
     pub(crate) fn struct_field_go_name(

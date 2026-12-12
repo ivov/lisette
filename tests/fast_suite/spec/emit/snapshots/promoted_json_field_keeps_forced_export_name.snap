@@ -33,8 +33,8 @@ type outer struct {
 
 func main() {
 	o := outer{Base: Base{Value: 1, OtherName: "a"}}
-	o.Value = 2
-	o.OtherName = "b"
-	_ = o.Value
-	_ = o.OtherName
+	o.Base.Value = 2
+	o.Base.OtherName = "b"
+	_ = o.Base.Value
+	_ = o.Base.OtherName
 }

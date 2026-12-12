@@ -1,0 +1,29 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  struct Leaf { pub value: int }
+  struct Node { embed Ref<Node>, embed Leaf }
+  
+  fn read(n: Node) -> int {
+    n.value
+  }
+  
+  fn test() {}
+---
+package main
+
+type Leaf struct {
+	Value int
+}
+
+type Node struct {
+	*Node
+	Leaf
+}
+
+func read(n Node) int {
+	return n.Leaf.Value
+}
+
+func test() {}

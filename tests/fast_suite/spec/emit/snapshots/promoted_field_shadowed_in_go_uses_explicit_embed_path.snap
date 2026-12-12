@@ -1,0 +1,115 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  struct Inner { pub inner: int }
+  struct Named { embed Inner }
+  
+  struct DigitInner { pub x1: int }
+  struct Digits { embed DigitInner, pub _1: int }
+  
+  struct SharpInner { pub s_seta: int }
+  struct Sharp { embed SharpInner, pub ßeta: int }
+  
+  struct PrivateInner { _1_foo: int }
+  struct Private { embed PrivateInner }
+  
+  impl Private {
+    fn _1__foo(self) -> int {
+      9
+    }
+  }
+  
+  fn test() {
+    let mut named = Named { Inner: Inner { inner: 4 } }
+    if named.inner != 4 {
+      panic(f"named: {named.inner}")
+    }
+    named.inner = 5
+    if named.Inner.inner != 5 {
+      panic("named write")
+    }
+    let d = Digits { DigitInner: DigitInner { x1: 4 }, _1: 9 }
+    if d.x1 != 4 {
+      panic(f"digits: {d.x1}")
+    }
+    let s = Sharp { SharpInner: SharpInner { s_seta: 4 }, ßeta: 9 }
+    if s.s_seta != 4 {
+      panic(f"sharp: {s.s_seta}")
+    }
+    let p = Private { PrivateInner: PrivateInner { _1_foo: 4 } }
+    if p._1_foo != 4 || p._1__foo() != 9 {
+      panic("private")
+    }
+  }
+---
+package main
+
+import "fmt"
+
+type Inner struct {
+	Inner int
+}
+
+type named struct {
+	Inner
+}
+
+type DigitInner struct {
+	X1 int
+}
+
+type digits struct {
+	DigitInner
+	X1 int
+}
+
+type SharpInner struct {
+	SSeta int
+}
+
+type sharp struct {
+	SharpInner
+	SSeta int
+}
+
+type PrivateInner struct {
+	_1Foo int
+}
+
+type private struct {
+	PrivateInner
+}
+
+func (p private) _1Foo() int {
+	return 9
+}
+
+func test() {
+	named := named{Inner: Inner{Inner: 4}}
+	if named.Inner.Inner != 4 {
+		panic(fmt.Sprintf("named: %d", named.Inner.Inner))
+	}
+	named.Inner.Inner = 5
+	if named.Inner.Inner != 5 {
+		panic("named write")
+	}
+	d := digits{
+		DigitInner: DigitInner{X1: 4},
+		X1:         9,
+	}
+	if d.DigitInner.X1 != 4 {
+		panic(fmt.Sprintf("digits: %d", d.DigitInner.X1))
+	}
+	s := sharp{
+		SharpInner: SharpInner{SSeta: 4},
+		SSeta:      9,
+	}
+	if s.SharpInner.SSeta != 4 {
+		panic(fmt.Sprintf("sharp: %d", s.SharpInner.SSeta))
+	}
+	p := private{PrivateInner: PrivateInner{_1Foo: 4}}
+	if p.PrivateInner._1Foo != 4 || p._1Foo() != 9 {
+		panic("private")
+	}
+}

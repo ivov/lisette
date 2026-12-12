@@ -61,7 +61,7 @@ func main() {
 		o.S = &b
 		return 0
 	}
-	callee := e{Tag: eV, V: &o.n}.take
+	callee := e{Tag: eV, V: &o.S.n}.take
 	result := callee(change())
 	if result != 1 {
 		panic("wrong order")

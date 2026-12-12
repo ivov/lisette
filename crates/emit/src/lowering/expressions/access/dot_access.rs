@@ -154,7 +154,8 @@ impl Planner<'_> {
         match package {
             Some(package) => GoExpression::qualified(package, field),
             None if site.resolution.is_field_read() => {
-                self.facts.field_access(base, expression_ty, field)
+                self.facts
+                    .promoted_field_access(base, expression_ty, site.resolution, field)
             }
             None => GoExpression::selector(base, field),
         }

@@ -13,5 +13,5 @@ package main
 import "example.com/promoted"
 
 func clear_(client *promoted.Client) {
-	client.Group = nil
+	client.API.Group = nil
 }

@@ -23,7 +23,7 @@ import (
 )
 
 func handler(client *promoted.Client) (promoted.Handler, error) {
-	raw := client.Handler
+	raw := client.API.Handler
 	option := lisette.OptionFromNilable[promoted.Handler](raw, raw == nil)
 	v := lisette.OptionOkOrElse(option, func() error {
 		return errors.New("handler is unavailable")
@@ -36,7 +36,7 @@ func handler(client *promoted.Client) (promoted.Handler, error) {
 }
 
 func group(client *promoted.Client) (*promoted.Group, error) {
-	raw := client.Group
+	raw := client.API.Group
 	option := lisette.OptionFromNilable[*promoted.Group](raw, raw == nil)
 	v := lisette.OptionOkOrElse(option, func() error {
 		return errors.New("group is unavailable")

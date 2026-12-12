@@ -71,7 +71,7 @@ func main() {
 	items := []outer{}
 	err := json.Unmarshal([]byte("[{\"X\":7}]"), &items)
 	check(err == nil, "decoding through an embedded Ref to a private type fails")
-	check(items[0].X == 7, "decoding through an embedded Ref to a private type drops the field")
+	check(items[0].Hidden.X == 7, "decoding through an embedded Ref to a private type drops the field")
 	text, err2 := json.Marshal(holder{Value: inner{N: 7}})
 	if err2 != nil {
 		text = []byte{}
