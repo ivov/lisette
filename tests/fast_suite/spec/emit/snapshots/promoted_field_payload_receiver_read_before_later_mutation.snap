@@ -61,7 +61,7 @@ func bump(s *S) int {
 func main() {
 	s := S{n: 1}
 	o := outer{S: &s}
-	callee := e{Tag: eV, V: o.n}.take
+	callee := e{Tag: eV, V: o.S.n}.take
 	result := callee(bump(&s))
 	if result != 1 {
 		panic("wrong order")

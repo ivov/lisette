@@ -41,7 +41,7 @@ import (
 )
 
 func root(t *template.Template) (*parse.ListNode, error) {
-	raw := t.Root
+	raw := t.Tree.Root
 	option := lisette.OptionFromNilable[*parse.ListNode](raw, raw == nil)
 	v := lisette.OptionOkOrElse(option, func() error {
 		return errors.New("root is unavailable")
@@ -60,7 +60,7 @@ func main() {
 		} else {
 			fmt.Println("error", e)
 		}
-		parsed.Root = nil
+		parsed.Tree.Root = nil
 		if _, e := root(parsed); e == nil {
 			fmt.Println("root is available")
 		} else {

@@ -1,0 +1,37 @@
+---
+source: tests/fast_suite/spec/build/mod.rs
+---
+// === main.go ===
+package main
+
+import "github.com/user/myproject/support"
+
+type wrapper struct {
+	support.Outer
+}
+
+func main() {
+	w := wrapper{Outer: support.Make()}
+	left := w.Outer.Value
+	_ = left + support.Read(w.Outer)
+}
+
+
+// === support/lib.go ===
+package support
+
+type inner struct {
+	Value int
+}
+
+type Outer struct {
+	inner
+}
+
+func Make() Outer {
+	return Outer{inner: inner{Value: 4}}
+}
+
+func Read(x Outer) int {
+	return x.inner.Value
+}

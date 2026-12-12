@@ -80,14 +80,14 @@ func bump(s *S) int {
 
 func main() {
 	s := S{n: 1}
-	arg := e{Tag: eV, V: outer(&s).n}
+	arg := e{Tag: eV, V: outer(&s).S.n}
 	v := first(arg, bump(&s))
 	t := S{n: 1}
-	arg2 := outer(&t).n
+	arg2 := outer(&t).S.n
 	w := second(arg2, bump(&t))
 	u := S{n: 1}
 	o := Outer{S: &u}
-	arg3 := e{Tag: eV, V: o.n}
+	arg3 := e{Tag: eV, V: o.S.n}
 	x := first(arg3, bump(&u))
 	if v != 1 || w != 1 || x != 1 {
 		panic(fmt.Sprintf("got %d %d %d", v, w, x))

@@ -19,7 +19,7 @@ import (
 )
 
 func group(client *promoted.Client) (*promoted.Group, error) {
-	raw := client.Group
+	raw := client.Base.API.Group
 	option := lisette.OptionFromNilable[*promoted.Group](raw, raw == nil)
 	v := lisette.OptionOkOrElse(option, func() error {
 		return errors.New("group is unavailable")

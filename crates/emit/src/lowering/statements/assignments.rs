@@ -310,7 +310,8 @@ impl Planner<'_> {
             MemberSpelling::Plain,
         );
 
-        self.facts.field_access(base_value, &expression_ty, field)
+        self.facts
+            .promoted_field_access(base_value, &expression_ty, resolution, field)
     }
 
     fn plan_indexed_place(

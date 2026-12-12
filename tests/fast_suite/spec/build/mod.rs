@@ -552,6 +552,45 @@ fn main() {
 }
 
 #[test]
+fn promoted_field_through_private_embed_of_another_package() {
+    let mut fs = MockFileSystem::new();
+
+    fs.add_file(
+        "support",
+        "lib.lis",
+        r#"
+struct inner { pub value: int }
+pub struct Outer { embed inner }
+
+pub fn make() -> Outer {
+  Outer { inner: inner { value: 4 } }
+}
+
+pub fn read(x: Outer) -> int {
+  x.value
+}
+"#,
+    );
+
+    fs.add_file(
+        ENTRY_PACKAGE_ID,
+        "main.lis",
+        r#"
+import "support"
+
+struct Wrapper { embed support.Outer }
+
+fn main() {
+  let w = Wrapper { Outer: support.make() }
+  let _ = w.value + support.read(w.Outer)
+}
+"#,
+    );
+
+    assert_build_snapshot!(fs, "github.com/user/myproject");
+}
+
+#[test]
 fn display_cross_package_satisfies_local_interface() {
     let mut fs = MockFileSystem::new();
 

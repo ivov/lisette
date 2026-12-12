@@ -8433,6 +8433,68 @@ fn main() {
 }
 
 #[test]
+fn promoted_field_shadowed_in_go_uses_explicit_embed_path() {
+    let input = r#"
+struct Inner { pub inner: int }
+struct Named { embed Inner }
+
+struct DigitInner { pub x1: int }
+struct Digits { embed DigitInner, pub _1: int }
+
+struct SharpInner { pub s_seta: int }
+struct Sharp { embed SharpInner, pub ßeta: int }
+
+struct PrivateInner { _1_foo: int }
+struct Private { embed PrivateInner }
+
+impl Private {
+  fn _1__foo(self) -> int {
+    9
+  }
+}
+
+fn test() {
+  let mut named = Named { Inner: Inner { inner: 4 } }
+  if named.inner != 4 {
+    panic(f"named: {named.inner}")
+  }
+  named.inner = 5
+  if named.Inner.inner != 5 {
+    panic("named write")
+  }
+  let d = Digits { DigitInner: DigitInner { x1: 4 }, _1: 9 }
+  if d.x1 != 4 {
+    panic(f"digits: {d.x1}")
+  }
+  let s = Sharp { SharpInner: SharpInner { s_seta: 4 }, ßeta: 9 }
+  if s.s_seta != 4 {
+    panic(f"sharp: {s.s_seta}")
+  }
+  let p = Private { PrivateInner: PrivateInner { _1_foo: 4 } }
+  if p._1_foo != 4 || p._1__foo() != 9 {
+    panic("private")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn promoted_field_through_recursive_embedding() {
+    let input = r#"
+struct Leaf { pub value: int }
+struct Node { embed Ref<Node>, embed Leaf }
+
+fn read(n: Node) -> int {
+  n.value
+}
+
+fn test() {}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn array_to_slice_through_alias_of_reference_views_the_array() {
     let input = r#"
 import "go:fmt"
