@@ -7805,6 +7805,91 @@ fn main() {
 }
 
 #[test]
+fn cast_from_inclusive_to_exclusive_range_rejected() {
+    infer(
+        r#"
+fn main() {
+  let _ = (1..=4) as Range<int>
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_from_inclusive_range_reference_to_exclusive_range_reference_rejected() {
+    infer(
+        r#"
+fn main() {
+  let r = 1..=4
+  let _ = &r as Ref<Range<int>>
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_from_inclusive_range_to_struct_with_same_field_names_rejected() {
+    infer(
+        r#"
+struct Bounds { pub start: int, pub end: int }
+
+fn main() {
+  let _ = (1..=4) as Bounds
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_between_serialized_and_plain_struct_with_private_fields_rejected() {
+    infer(
+        r#"
+#[json]
+struct A { x: int }
+struct B { x: int }
+
+fn main() {
+  let _ = A { x: 1 } as B
+}
+"#,
+    )
+    .assert_infer_code("invalid_conversion");
+}
+
+#[test]
+fn cast_between_serialized_and_plain_tuple_struct_accepted() {
+    infer(
+        r#"
+#[json]
+struct A(int, int)
+struct B(int, int)
+
+fn main() {
+  let _ = A(1, 4) as B
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn cast_from_exclusive_range_to_struct_with_same_field_names_accepted() {
+    infer(
+        r#"
+struct Bounds { pub start: int, pub end: int }
+
+fn main() {
+  let _ = (1..4) as Bounds
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
 fn cast_from_slice_to_array_with_same_element_type_accepted() {
     infer(
         r#"

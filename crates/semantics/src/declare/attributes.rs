@@ -12,23 +12,6 @@ pub(super) fn extract_go_hints(attributes: &[Attribute]) -> Vec<GoHint> {
         .collect()
 }
 
-pub(super) fn extract_go_name(attributes: &[Attribute]) -> Option<String> {
-    attributes
-        .iter()
-        .filter(|a| a.name == "go")
-        .filter(|a| {
-            !a.args
-                .iter()
-                .any(|arg| matches!(arg, AttributeArg::Flag(_)))
-        })
-        .find_map(|a| {
-            a.args.iter().find_map(|arg| match arg {
-                AttributeArg::String(name) => Some(name.clone()),
-                _ => None,
-            })
-        })
-}
-
 pub(super) fn extract_go_type_param_recipe(attributes: &[Attribute]) -> Option<Vec<GoTypeRecipe>> {
     extract_go_flag_string(attributes, "collapsed_type_params")
         .and_then(|recipe| GoTypeRecipe::parse_list(&recipe))

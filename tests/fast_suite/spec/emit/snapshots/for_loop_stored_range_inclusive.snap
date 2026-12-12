@@ -16,9 +16,9 @@ package main
 import lisette "github.com/ivov/lisette/prelude"
 
 func test() int {
-	r := lisette.RangeInclusive[int]{Start: 0, End: 5}
+	r := lisette.RangeInclusive[int]{Start: 0, EndInclusive: 5}
 	sum := 0
-	for i := r.Start; i <= r.End; i++ {
+	for i := r.Start; i <= r.EndInclusive; i++ {
 		sum += i
 	}
 	return sum

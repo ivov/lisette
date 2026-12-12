@@ -802,6 +802,7 @@ impl Planner<'_> {
         let IndexedForm::StoredRange(range_kind) = self.facts.indexed_form(range) else {
             panic!("internal error: a substring argument has no stored range type")
         };
+        let range_ty = range.get_type();
         let receiver_operand = self.plan_operand(receiver_expression, ExpressionContext::value());
         let range_operand = self.plan_or_capture(range, "range");
         let SequencedArray {
@@ -809,7 +810,7 @@ impl Planner<'_> {
             values: [receiver, range],
             ..
         } = self.sequence_value_array([receiver_operand, range_operand], capture_boundary, "arg");
-        let (start, end) = range_var_bounds(&range, range_kind);
+        let (start, end) = range_var_bounds(&self.facts, &range, &range_ty, range_kind);
         SubstringOperands {
             setup,
             receiver,

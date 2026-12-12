@@ -5,6 +5,7 @@ use syntax::ast::{
     Expression, Literal, Span, StructFieldDefinition, StructFieldKind, StructFields, StructKind,
     UnaryOperator, Visibility,
 };
+use syntax::go_names;
 use syntax::program::DefinitionBody;
 use syntax::type_queries;
 use syntax::types::{self, CompoundKind, SimpleKind, SubstitutionMap, Type, TypeKind};
@@ -297,7 +298,7 @@ fn slice_to_array(store: &Store, source: &Type, target: &Type) -> bool {
 }
 
 fn same_struct_fields(store: &Store, left: &Type, right: &Type) -> bool {
-    let fields = |ty: &Type| -> Option<(&StructFields, SubstitutionMap, Option<String>)> {
+    let fields = |ty: &Type| -> Option<(&StructFields, SubstitutionMap, Option<String>, bool)> {
         let TypeKind::Nominal { id, params, .. } = ty.kind() else {
             return None;
         };
@@ -317,10 +318,12 @@ fn same_struct_fields(store: &Store, left: &Type, right: &Type) -> bool {
             .map(|(generic, param)| (generic.name.clone(), param.clone()))
             .collect();
         let module = id.rsplit_once('.').map(|(module, _)| module.to_string());
-        Some((fields, substitutions, module))
+        Some((fields, substitutions, module, definition.is_serialized()))
     };
-    let (Some((left_fields, left_map, left_module)), Some((right_fields, right_map, right_module))) =
-        (fields(left), fields(right))
+    let (
+        Some((left_fields, left_map, left_module, left_serialized)),
+        Some((right_fields, right_map, right_module, right_serialized)),
+    ) = (fields(left), fields(right))
     else {
         return false;
     };
@@ -333,6 +336,9 @@ fn same_struct_fields(store: &Store, left: &Type, right: &Type) -> bool {
             .zip(right_fields.iter())
             .all(|(left, right)| {
                 left.name == right.name
+                    && (tuple
+                        || go_names::struct_field_go_name(left, left_serialized)
+                            == go_names::struct_field_go_name(right, right_serialized))
                     && exported(left) == exported(right)
                     && (exported(left) || left_module == right_module)
                     && matches!(left.kind, StructFieldKind::Embedded)

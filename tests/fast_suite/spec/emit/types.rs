@@ -8433,6 +8433,146 @@ fn main() {
 }
 
 #[test]
+fn inclusive_range_ends_use_their_own_go_field() {
+    let input = r#"
+import "go:encoding/json"
+import "go:fmt"
+
+pub struct Window {
+  pub span: Range<int>,
+  pub last: RangeInclusive<int>,
+  pub from: RangeFrom<int>,
+  pub upto: RangeTo<int>,
+  pub through: RangeToInclusive<int>,
+}
+
+struct Labeled {
+  embed RangeInclusive<int>,
+  pub label: string,
+}
+
+fn same<T>(r: RangeInclusive<T>) -> RangeInclusive<T> {
+  r
+}
+
+fn end_of(r: Ref<RangeInclusive<int>>) -> int {
+  r.end
+}
+
+fn test() {
+  let w = Window { span: 1..3, last: 1..=3, from: 2.., upto: ..4, through: ..=4 }
+  if w.last.end + w.through.end + w.span.end + w.upto.end != 14 {
+    panic("ends")
+  }
+  let xs = [10, 20, 30, 40, 50]
+  let last = w.last
+  let got = fmt.Sprint(xs[last], xs[w.through], xs[w.span], xs[w.upto], xs[w.from])
+  if got != "[20 30 40] [10 20 30 40 50] [20 30] [10 20 30 40] [30 40 50]" {
+    panic(got)
+  }
+  let mut total = 0
+  for i in last {
+    total += i
+  }
+  if total != 6 {
+    panic("loop")
+  }
+  let r = same(5..=9)
+  if end_of(&r) != 9 {
+    panic("generic")
+  }
+  let list = [1..=2, 3..=4]
+  if list[1].end != 4 {
+    panic("slice")
+  }
+  let RangeInclusive { start, end } = r
+  if start + end != 14 {
+    panic("pattern")
+  }
+  let mut m = 1..=2
+  m.end = 6
+  if m.end != 6 {
+    panic("write")
+  }
+  let labeled = Labeled { RangeInclusive: 2..=5, label: "x" }
+  if labeled.end != 5 {
+    panic("embed")
+  }
+  let Ok(bytes) = json.Marshal(w) else {
+    panic("json")
+  }
+  let text = bytes as string
+  if text != "{\"Span\":{\"Start\":1,\"End\":3},\"Last\":{\"Start\":1,\"EndInclusive\":3},\"From\":{\"Start\":2},\"Upto\":{\"End\":4},\"Through\":{\"EndInclusive\":4}}" {
+    panic(text)
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn promoted_field_uses_nearest_declaration_go_name() {
+    let input = r#"
+struct Near { pub end: int }
+struct Deep { embed RangeInclusive<int> }
+struct Outer { embed Near, embed Deep }
+
+fn test() {
+  let x = Outer {
+    Near: Near { end: 9 },
+    Deep: Deep { RangeInclusive: 1..=2 },
+  }
+  if x.end != 9 {
+    panic(f"wrong end: {x.end}")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn promoted_inclusive_range_end_shadowed_in_go_uses_explicit_embed_path() {
+    let input = r#"
+pub interface Bounds {
+  fn end_inclusive() -> int
+}
+
+struct Outer {
+  embed RangeInclusive<int>,
+  pub end_inclusive: int,
+}
+
+struct Methods { embed RangeInclusive<int> }
+
+impl Methods {
+  fn end_inclusive(self) -> int {
+    9
+  }
+}
+
+fn consume(b: Bounds) -> int {
+  b.end_inclusive()
+}
+
+fn test() {
+  let mut x = Outer { RangeInclusive: 1..=2, end_inclusive: 9 }
+  if x.end != 2 {
+    panic(f"outer: {x.end}")
+  }
+  x.end = 3
+  if x.end_inclusive != 9 || x.end != 3 {
+    panic("outer write")
+  }
+  let m = Methods { RangeInclusive: 1..=2 }
+  if consume(m) != 9 || m.end != 2 {
+    panic("methods")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn promoted_field_shadowed_in_go_uses_explicit_embed_path() {
     let input = r#"
 struct Inner { pub inner: int }

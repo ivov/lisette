@@ -1,9 +1,9 @@
-use crate::lookup::facts::emit_facts::{IndexedForm, LiteralRange};
+use crate::lookup::facts::emit_facts::{EmitFacts, IndexedForm, LiteralRange};
 use crate::lookup::facts::queries::is_native_shape;
-use crate::target::names::go_name;
+use crate::target::names::go_name::{GoExport, RANGE_END_FIELD, RANGE_START_FIELD};
 use syntax::ast::Expression;
 use syntax::resolution::NativeTypeKind;
-use syntax::types::RangeKind;
+use syntax::types::{RangeKind, Type};
 
 use crate::Planner;
 use crate::lookup::facts::queries::is_order_sensitive;
@@ -73,7 +73,14 @@ impl Planner<'_> {
                 "base",
             );
             let [base, range] = sequenced.values;
-            let value = range_var_slice(base, &range, range_kind, needs_cap);
+            let value = range_var_slice(
+                &self.facts,
+                base,
+                &range,
+                &index.get_type(),
+                range_kind,
+                needs_cap,
+            );
             return ValuePlan::computed(sequenced.setup, value);
         }
 
@@ -261,11 +268,17 @@ struct SliceSource<'e> {
 }
 
 pub(in crate::lowering) fn range_var_bounds(
+    facts: &EmitFacts<'_>,
     range: &GoExpression,
+    range_ty: &Type,
     range_kind: RangeKind,
 ) -> (Option<GoExpression>, Option<GoExpression>) {
-    let start = || GoExpression::selector(range.clone(), go_name::RANGE_START_FIELD.to_string());
-    let end = || GoExpression::selector(range.clone(), go_name::RANGE_END_FIELD.to_string());
+    let field = |name: &str| {
+        let go_field = facts.struct_field_go_name(range_ty, name, GoExport::Exported);
+        GoExpression::selector(range.clone(), go_field)
+    };
+    let start = || field(RANGE_START_FIELD);
+    let end = || field(RANGE_END_FIELD);
     let end_inclusive =
         || GoExpression::binary(end(), GoBinaryOperator::Addition, GoExpression::integer(1));
     match range_kind {
@@ -278,12 +291,14 @@ pub(in crate::lowering) fn range_var_bounds(
 }
 
 fn range_var_slice(
+    facts: &EmitFacts<'_>,
     base: GoExpression,
     range: &GoExpression,
+    range_ty: &Type,
     range_kind: RangeKind,
     needs_cap: bool,
 ) -> GoExpression {
-    let (start, end) = range_var_bounds(range, range_kind);
+    let (start, end) = range_var_bounds(facts, range, range_ty, range_kind);
     if !needs_cap {
         return GoExpression::slice(base, start.as_ref(), end.as_ref(), None);
     }

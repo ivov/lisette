@@ -29,9 +29,9 @@ type tail = lisette.RangeFrom[int]
 
 func main() {
 	items := []int{1, 2, 3, 4, 5}
-	s := lisette.RangeInclusive[int]{Start: 1, End: 3}
+	s := lisette.RangeInclusive[int]{Start: 1, EndInclusive: 3}
 	t := lisette.RangeFrom[int]{Start: 2}
 	word := "hello"
-	arg := items[s.Start : s.End+1 : s.End+1]
-	fmt.Println(arg, items[t.Start:len(items):len(items)], lisette.Substring(word, s.Start, s.End+1), lisette.SubstringFrom(word, t.Start))
+	arg := items[s.Start : s.EndInclusive+1 : s.EndInclusive+1]
+	fmt.Println(arg, items[t.Start:len(items):len(items)], lisette.Substring(word, s.Start, s.EndInclusive+1), lisette.SubstringFrom(word, t.Start))
 }

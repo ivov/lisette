@@ -192,7 +192,7 @@ impl Declarer<'_> {
                     kind: ValueKind::Runtime,
                     allowed_lints: extract_attribute_flags(attributes, "allow"),
                     go_hints: extract_go_hints(attributes),
-                    go_name: extract_go_name(attributes),
+                    go_name: attributes::declared_go_name(attributes).map(str::to_string),
                     go_type_param_recipe: extract_go_type_param_recipe(attributes),
                     go_type_terms: extract_go_type_terms(attributes),
                     superseded_by: extract_go_superseded_by(attributes),

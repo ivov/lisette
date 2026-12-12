@@ -28,9 +28,9 @@ pub(crate) enum MemberSpelling {
     TaggedCounterpart,
 }
 
-pub(crate) const RANGE_START_FIELD: &str = "Start";
+pub(crate) const RANGE_START_FIELD: &str = "start";
 
-pub(crate) const RANGE_END_FIELD: &str = "End";
+pub(crate) const RANGE_END_FIELD: &str = "end";
 
 pub(crate) fn tuple_struct_field(index: usize) -> String {
     format!("F{index}")

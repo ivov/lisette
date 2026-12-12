@@ -1,0 +1,48 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: |
+  
+  struct Near { pub end: int }
+  struct Deep { embed RangeInclusive<int> }
+  struct Outer { embed Near, embed Deep }
+  
+  fn test() {
+    let x = Outer {
+      Near: Near { end: 9 },
+      Deep: Deep { RangeInclusive: 1..=2 },
+    }
+    if x.end != 9 {
+      panic(f"wrong end: {x.end}")
+    }
+  }
+---
+package main
+
+import (
+	"fmt"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+type Near struct {
+	End int
+}
+
+type Deep struct {
+	lisette.RangeInclusive[int]
+}
+
+type outer struct {
+	Near
+	Deep
+}
+
+func test() {
+	x := outer{
+		Near: Near{End: 9},
+		Deep: Deep{RangeInclusive: lisette.RangeInclusive[int]{Start: 1, EndInclusive: 2}},
+	}
+	if x.Near.End != 9 {
+		panic(fmt.Sprintf("wrong end: %d", x.Near.End))
+	}
+}

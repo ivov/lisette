@@ -10,7 +10,7 @@ use crate::lowering::expressions::tuple_literal::TupleLiteral;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::statements::asserts::test_log_call;
 use crate::target::ir::bodies::AsyncKind;
-use crate::target::names::go_name;
+use crate::target::names::go_name::{GoExport, RANGE_END_FIELD, RANGE_START_FIELD};
 use crate::target::types::enum_layout::EnumForm;
 use crate::target::types::go_type::returns_go_void;
 use syntax::program::NativeOperation;
@@ -481,11 +481,8 @@ impl Planner<'_> {
 
         let bounds: Vec<(&str, &Expression)> = start
             .iter()
-            .map(|bound| (go_name::RANGE_START_FIELD, bound.as_ref()))
-            .chain(
-                end.iter()
-                    .map(|bound| (go_name::RANGE_END_FIELD, bound.as_ref())),
-            )
+            .map(|bound| (RANGE_START_FIELD, bound.as_ref()))
+            .chain(end.iter().map(|bound| (RANGE_END_FIELD, bound.as_ref())))
             .collect();
         if bounds.is_empty() {
             return ValuePlan::computed(Vec::new(), self.unit_value(None, None));
@@ -499,7 +496,12 @@ impl Planner<'_> {
         let fields: Vec<(String, GoExpression)> = bounds
             .iter()
             .zip(sequenced.values)
-            .map(|((field, _), value)| (field.to_string(), value))
+            .map(|((field, _), value)| {
+                let go_field = self
+                    .facts
+                    .struct_field_go_name(ty, field, GoExport::Exported);
+                (go_field, value)
+            })
             .collect();
 
         let value = GoExpression::struct_literal(type_string, fields, CompositeLayout::ByWidth)
