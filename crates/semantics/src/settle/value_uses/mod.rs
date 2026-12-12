@@ -1,8 +1,9 @@
+use crate::infer::core::aliasing::render_place;
 use crate::model::facts::obligations::{
     CalleeObligation, EqualityObligation, EqualityUse, ValueSourceKind, ValueUseMode,
     ValueUseObligation, ValueUseObligations,
 };
-use crate::settle::value_uses::adaptation::Mismatch;
+use crate::settle::value_uses::adaptation::{Mismatch, go_function_type_name};
 use crate::settle::value_uses::uninferred::{
     Uninferred, UninferredKind, has_unhinted_variable_or_uninferred,
 };
@@ -14,7 +15,8 @@ use syntax::program::EqualityRecipe;
 use syntax::ast::{Expression, ExpressionId, Span};
 use syntax::package_id::is_go_import;
 use syntax::program::{Adaptation, CheckedBodiesBuilder, CheckedValueUse, ValueUseKey};
-use syntax::resolution::ReceiverCoercion;
+use syntax::program::{Definition, DefinitionBody};
+use syntax::resolution::{ReceiverCoercion, prelude_constructor, resolved_definition_name};
 use syntax::types::{CompoundKind, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
@@ -131,7 +133,7 @@ pub(crate) fn check_value_uses(ctx: &mut InferCtx<'_>, items: &[Expression], fil
         }
     }
     report_uninferred_values(ctx, uninferred);
-    report_value_use_failures(ctx, mismatches, failures);
+    report_value_use_failures(ctx, items, mismatches, failures);
 }
 
 fn settled_uses(
@@ -202,12 +204,27 @@ fn report_uninferred_values(ctx: &InferCtx<'_>, uninferred: Vec<Uninferred>) {
 
 fn report_value_use_failures(
     ctx: &InferCtx<'_>,
+    items: &[Expression],
     mismatches: Vec<Mismatch>,
     failures: Vec<(Span, &'static str)>,
 ) {
     for mismatch in mismatches {
         let expected = mismatch.slot.to_string();
         let found = mismatch.source.to_string();
+        if let Some(copied_into) = &mismatch.copied_into {
+            let receiver = items
+                .iter()
+                .find_map(|item| copy_site(ctx.store, item, mismatch.span))
+                .flatten();
+            ctx.sink.push(infer::writable_container_copy(
+                (function_side(ctx.store, &mismatch.source), &found),
+                (function_side(ctx.store, &mismatch.slot), &expected),
+                copied_into,
+                receiver.as_deref(),
+                mismatch.span,
+            ));
+            continue;
+        }
         ctx.sink
             .push(match (mismatch.source.kind(), mismatch.slot.kind()) {
                 (TypeKind::Function(source), TypeKind::Function(slot))
@@ -221,6 +238,67 @@ fn report_value_use_failures(
     for (span, reason) in failures {
         ctx.sink.push(infer::unchecked_value_use(reason, span));
     }
+}
+
+fn function_side(store: &Store, ty: &Type) -> &'static str {
+    if go_function_type_name(store, ty).is_some() {
+        "Go"
+    } else {
+        "Lisette"
+    }
+}
+
+fn copy_site(store: &Store, expression: &Expression, span: Span) -> Option<Option<String>> {
+    if let Expression::Call {
+        expression: callee,
+        args,
+        ..
+    } = expression
+        && args.iter().any(|argument| argument.get_span() == span)
+    {
+        return Some(callee_name(store, callee.unwrap_parens()));
+    }
+    if expression.get_span() == span {
+        return Some(None);
+    }
+    let mut found = None;
+    expression.for_each_child(|child| {
+        if found.is_none() {
+            found = copy_site(store, child, span);
+        }
+    });
+    found
+}
+
+fn callee_name(store: &Store, callee: &Expression) -> Option<String> {
+    if !matches!(
+        callee,
+        Expression::Identifier { .. } | Expression::DotAccess { .. }
+    ) || constructs_value(store, callee)
+    {
+        return None;
+    }
+    Some(render_place(callee))
+}
+
+fn constructs_value(store: &Store, callee: &Expression) -> bool {
+    let Some(name) = resolved_definition_name(callee) else {
+        return false;
+    };
+    if let Some(Definition {
+        body: DefinitionBody::Struct { .. },
+        ..
+    }) = store.get_definition(name)
+    {
+        return true;
+    }
+    prelude_constructor(callee).is_some_and(|(owner, member)| {
+        matches!(
+            store.get_definition(owner),
+            Some(Definition { body: DefinitionBody::Enum { variants, .. }, .. })
+                if variants.contains_name(member)
+        )
+    })
 }
 
 #[derive(Default)]

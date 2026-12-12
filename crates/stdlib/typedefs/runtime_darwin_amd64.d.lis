@@ -890,7 +890,7 @@ impl MemProfileRecord {
 
   /// Stack returns the stack trace associated with the record,
   /// a prefix of r.Stack0.
-  fn Stack(self: Ref<MemProfileRecord>) -> mut Slice<uintptr>
+  fn Stack(self: Ref<MemProfileRecord>) -> Slice<uintptr>
 }
 
 impl PanicNilError {
@@ -921,7 +921,7 @@ impl Pinner {
 impl StackRecord {
   /// Stack returns the stack trace associated with the record,
   /// a prefix of r.Stack0.
-  fn Stack(self: Ref<StackRecord>) -> mut Slice<uintptr>
+  fn Stack(self: Ref<StackRecord>) -> Slice<uintptr>
 }
 
 impl TypeAssertionError {

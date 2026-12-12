@@ -116,7 +116,7 @@ func LoadConfig(configPath string, defaultData []byte) (Config, error) {
 	return cfg, nil
 }
 
-// InheritStdlibContracts adds the stdlib interface pins to a third-party config.
+// InheritStdlibContracts adds the stdlib interface and write pins to a third-party config.
 func (c *Config) InheritStdlibContracts(data []byte) error {
 	var other Config
 	if err := json.Unmarshal(data, &other); err != nil {
@@ -124,6 +124,10 @@ func (c *Config) InheritStdlibContracts(data []byte) error {
 	}
 	inheritPackages(&c.Overrides.Types.BoolAsPresence, other.Overrides.Types.BoolAsPresence)
 	inheritPackages(&c.Overrides.Types.NilableParam, other.Overrides.Types.NilableParam)
+	inheritPackages(&c.Overrides.Types.MutatesParam, other.Overrides.Types.MutatesParam)
+	inheritPackages(&c.Overrides.Types.NonMutatingParam, other.Overrides.Types.NonMutatingParam)
+	inheritPackages(&c.Overrides.Types.MutatesReceiver, other.Overrides.Types.MutatesReceiver)
+	inheritPackages(&c.Overrides.Types.NonMutatingReceiver, other.Overrides.Types.NonMutatingReceiver)
 	return nil
 }
 

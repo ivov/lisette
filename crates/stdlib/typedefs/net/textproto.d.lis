@@ -28,10 +28,10 @@ pub fn NewConn(conn: io.ReadWriteCloser) -> mut Ref<Conn>
 /// To avoid denial of service attacks, the provided [bufio.Reader]
 /// should be reading from an [io.LimitReader] or similar Reader to bound
 /// the size of responses.
-pub fn NewReader(r: Ref<bufio.Reader>) -> mut Ref<Reader>
+pub fn NewReader(r: mut Ref<bufio.Reader>) -> mut Ref<Reader>
 
 /// NewWriter returns a new [Writer] writing to w.
-pub fn NewWriter(w: Ref<bufio.Writer>) -> mut Ref<Writer>
+pub fn NewWriter(w: mut Ref<bufio.Writer>) -> mut Ref<Writer>
 
 /// TrimBytes returns b without leading and trailing ASCII space.
 pub fn TrimBytes(b: Slice<byte>) -> Slice<byte>
@@ -237,7 +237,7 @@ impl Reader {
   /// 
   /// An expectCode <= 0 disables the check of the status code.
   fn ReadCodeLine(
-    self: Ref<Reader>,
+    self: mut Ref<Reader>,
     expectCode: int,
   ) -> Result<(int, string), error>
 
@@ -276,14 +276,14 @@ impl Reader {
   /// containing the decoded lines, with the final \r\n or \n elided from each.
   /// 
   /// See the documentation for the [Reader.DotReader] method for details about dot-encoding.
-  fn ReadDotLines(self: Ref<Reader>) -> Result<mut Slice<string>, error>
+  fn ReadDotLines(self: mut Ref<Reader>) -> Result<mut Slice<string>, error>
 
   /// ReadLine reads a single line from r,
   /// eliding the final \n or \r\n from the returned string.
-  fn ReadLine(self: Ref<Reader>) -> Result<string, error>
+  fn ReadLine(self: mut Ref<Reader>) -> Result<string, error>
 
   /// ReadLineBytes is like [Reader.ReadLine] but returns a []byte instead of a string.
-  fn ReadLineBytes(self: Ref<Reader>) -> Result<Slice<byte>, error>
+  fn ReadLineBytes(self: mut Ref<Reader>) -> Result<mut Slice<byte>, error>
 
   /// ReadMIMEHeader reads a MIME-style header from r.
   /// The header is a sequence of possibly continued Key: Value lines
@@ -333,7 +333,7 @@ impl Reader {
   /// 
   /// An expectCode <= 0 disables the check of the status code.
   fn ReadResponse(
-    self: Ref<Reader>,
+    self: mut Ref<Reader>,
     expectCode: int,
   ) -> Result<(int, string), error>
 }

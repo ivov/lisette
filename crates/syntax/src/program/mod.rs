@@ -24,7 +24,7 @@ mod go_interop;
 pub use go_interop::{
     GoHint, GoInteropContract, GoOptionRepresentation, GoReturnContract, GoReturnForm,
     GoTypeRecipe, GoTypeTerm, GoTypeTerms, SlotOrigin, go_boundary_converts_container,
-    go_option_representation, go_return_contract, go_return_form,
+    go_boundary_copies_storage, go_option_representation, go_return_contract, go_return_form,
 };
 
 mod conformance;

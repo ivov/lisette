@@ -1,10 +1,11 @@
+use diagnostics::infer::Callee;
 use syntax::ast::Span;
 use syntax::types::Type;
 
 #[derive(Clone)]
 pub(crate) enum ValueSource {
     Place { name: String, ty: Type },
-    Call { callee: Option<String>, span: Span },
+    Call { callee: Option<Callee>, span: Span },
     GoFieldCopy(diagnostics::infer::WriteContext),
 }
 

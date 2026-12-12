@@ -159,11 +159,11 @@ pub fn NewPackage(
   fset: Ref<token.FileSet>,
   files: Map<string, Ref<File>>,
   importer: Option<Importer>,
-  universe: Option<Ref<Scope>>,
+  universe: Option<mut Ref<Scope>>,
 ) -> Result<mut Ref<Package>, error>
 
 /// NewScope creates a new scope nested in the outer scope.
-pub fn NewScope(outer: Ref<Scope>) -> mut Ref<Scope>
+pub fn NewScope(outer: mut Ref<Scope>) -> mut Ref<Scope>
 
 /// NotNilFilter is a [FieldFilter] that returns true for field values
 /// that are not nil; it returns false otherwise.

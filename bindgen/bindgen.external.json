@@ -180,6 +180,84 @@
           "Entry.String"
         ]
       },
+      "non_mutating_param": {
+        "github.com/fatih/color": {
+          "BlackString": [
+            "a"
+          ],
+          "BlueString": [
+            "a"
+          ],
+          "CyanString": [
+            "a"
+          ],
+          "GreenString": [
+            "a"
+          ],
+          "HiBlackString": [
+            "a"
+          ],
+          "HiBlueString": [
+            "a"
+          ],
+          "HiCyanString": [
+            "a"
+          ],
+          "HiGreenString": [
+            "a"
+          ],
+          "HiMagentaString": [
+            "a"
+          ],
+          "HiRedString": [
+            "a"
+          ],
+          "HiWhiteString": [
+            "a"
+          ],
+          "HiYellowString": [
+            "a"
+          ],
+          "MagentaString": [
+            "a"
+          ],
+          "RedString": [
+            "a"
+          ],
+          "WhiteString": [
+            "a"
+          ],
+          "YellowString": [
+            "a"
+          ]
+        },
+        "go.uber.org/zap": {
+          "Logger.DPanic": [
+            "fields"
+          ],
+          "Logger.Debug": [
+            "fields"
+          ],
+          "Logger.Error": [
+            "fields"
+          ],
+          "Logger.Fatal": [
+            "fields"
+          ],
+          "Logger.Info": [
+            "fields"
+          ],
+          "Logger.Log": [
+            "fields"
+          ],
+          "Logger.Panic": [
+            "fields"
+          ],
+          "Logger.Warn": [
+            "fields"
+          ]
+        }
+      },
       "nilable_error": {
         "github.com/gin-gonic/gin": [
           "GetError"

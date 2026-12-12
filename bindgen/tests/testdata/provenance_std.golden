@@ -143,11 +143,11 @@ container/list.List.PushFront (opaque r0): r0<-recv r0<-v
 container/list.List.Remove: r0<-e
 container/list.New (opaque r0): 
 container/ring.New (opaque r0): 
-container/ring.Ring.Link: r0<-recv
+container/ring.Ring.Link: r0<-[s] r0<-recv
 container/ring.Ring.Move (opaque r0): r0<-recv
 container/ring.Ring.Next: r0<-recv
 container/ring.Ring.Prev: r0<-recv
-container/ring.Ring.Unlink: r0<-recv
+container/ring.Ring.Unlink (opaque r0): r0<-recv
 context.AfterFunc (opaque r0) (shared r0): r0<-ctx
 context.WithCancel (opaque r0 r1) (shared r1): r0<-parent r1<-parent
 context.WithCancelCause (opaque r0 r1) (shared r1): r0<-parent r1<-parent
@@ -326,7 +326,7 @@ crypto/x509.SystemCertPool (opaque r0) (shared r0 r1):
 crypto/x509.SystemRootsError.Unwrap: r0<-recv
 crypto/x509/pkix.Name.ToRDNSequence (shared r0): r0<-[recv]
 database/sql.ColumnType.ScanType: r0<-recv
-database/sql.Conn.BeginTx (opaque r0) (shared r0 r1): r0<-ctx r0<-recv
+database/sql.Conn.BeginTx (opaque r0) (shared r0 r1): r0<-ctx r0<-opts r0<-recv
 database/sql.Conn.Close (shared r0): 
 database/sql.Conn.ExecContext (opaque r0) (shared r1): r0<-args r0<-ctx r0<-recv
 database/sql.Conn.PingContext (shared r0): 
@@ -335,7 +335,7 @@ database/sql.Conn.QueryContext (opaque r0) (shared r1): r0<-args r0<-ctx r0<-rec
 database/sql.Conn.QueryRowContext (opaque r0) (shared r0): r0<-args r0<-ctx r0<-recv
 database/sql.Conn.Raw (shared r0): 
 database/sql.DB.Begin (opaque r0 r1) (shared r0 r1): r0<-recv r1<-recv
-database/sql.DB.BeginTx (opaque r0 r1) (shared r0 r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
+database/sql.DB.BeginTx (opaque r0 r1) (shared r0 r1): r0<-ctx r0<-opts r0<-recv r1<-ctx r1<-opts r1<-recv
 database/sql.DB.Conn (opaque r0 r1) (shared r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
 database/sql.DB.Exec (opaque r0 r1) (shared r1): r0<-args r0<-recv r1<-args r1<-recv
 database/sql.DB.ExecContext (opaque r0 r1) (shared r1): r0<-args r0<-ctx r0<-recv r1<-args r1<-ctx r1<-recv
@@ -387,8 +387,10 @@ database/sql.Tx.QueryRowContext (opaque r0) (shared r0): r0<-args r0<-ctx r0<-re
 database/sql.Tx.Rollback (shared r0): 
 database/sql.Tx.Stmt (opaque r0) (shared r0): r0<-recv r0<-stmt
 database/sql.Tx.StmtContext (opaque r0) (shared r0): r0<-ctx r0<-recv r0<-stmt
-debug/buildinfo.Read (shared r1): 
-debug/buildinfo.ReadFile (shared r1): 
+debug/buildinfo.Read (opaque r0) (shared r1): r0<-r
+debug/buildinfo.ReadFile (opaque r0) (shared r1): 
+debug/dwarf.BasicType.Basic: r0<-recv
+debug/dwarf.CommonType.Common: r0<-recv
 debug/dwarf.Data.AddTypes (opaque r0): r0<-recv r0<-types
 debug/dwarf.Data.LineReader (opaque r0 r1): r0<-cu r0<-recv r1<-cu r1<-recv
 debug/dwarf.Data.Ranges (opaque r1): r1<-e r1<-recv
@@ -399,6 +401,7 @@ debug/dwarf.Entry.Val: r0<-recv
 debug/dwarf.LineReader.Files: r0<-recv
 debug/dwarf.LineReader.Next (shared r0): r0<-recv
 debug/dwarf.LineReader.SeekPC (shared r0): r0<-recv
+debug/dwarf.LineReader.Tell: r0<-[recv]
 debug/dwarf.New (opaque r0 r1): r0<-abbrev r0<-aranges r0<-frame r0<-info r0<-line r0<-pubnames r0<-ranges r0<-str r1<-abbrev r1<-aranges r1<-frame r1<-info r1<-line r1<-pubnames r1<-ranges r1<-str
 debug/dwarf.Reader.ByteOrder: r0<-recv
 debug/dwarf.Reader.Next (opaque r0): r0<-recv r1<-recv
@@ -561,7 +564,7 @@ go/ast.CommentMap.Comments (opaque r0): r0<-recv
 go/ast.CommentMap.Filter: r0<-[recv]
 go/ast.CommentMap.Update: r0<-new
 go/ast.Fprint (opaque r0): r0<-fset r0<-w r0<-x
-go/ast.MergePackageFiles (opaque r0): r0<-pkg
+go/ast.MergePackageFiles (opaque r0) (shared r0): r0<-pkg
 go/ast.NewCommentMap (opaque r0): r0<-comments r0<-fset r0<-node
 go/ast.NewPackage (opaque r1): r0<-[files] r0<-[universe] r1<-files r1<-fset r1<-universe
 go/ast.NewScope: r0<-[outer]
@@ -575,7 +578,7 @@ go/build.Context.ImportDir (opaque r0 r1) (shared r1): r0<-recv r1<-recv
 go/build.Context.MatchFile (opaque r1) (shared r1): r1<-recv
 go/build.Import (opaque r0 r1) (shared r1): 
 go/build.ImportDir (opaque r0 r1) (shared r1): 
-go/build/constraint.Parse (shared r1): 
+go/build/constraint.Parse (opaque r1) (shared r1): 
 go/build/constraint.PlusBuildLines (shared r1): 
 go/constant.BinaryOp (opaque r0) (shared r0): r0<-x_ r0<-y_
 go/constant.Denom (opaque r0): r0<-x
@@ -600,10 +603,10 @@ go/doc.Package.Markdown (opaque r0): r0<-recv
 go/doc.Package.Parser: r0<-[recv]
 go/doc.Package.Text (opaque r0): r0<-recv
 go/doc/comment.Parser.Parse (opaque r0): r0<-recv
-go/doc/comment.Printer.Comment (opaque r0): r0<-d
-go/doc/comment.Printer.HTML (opaque r0): r0<-d
-go/doc/comment.Printer.Markdown (opaque r0): r0<-d
-go/doc/comment.Printer.Text (opaque r0): r0<-d
+go/doc/comment.Printer.Comment (opaque r0): r0<-d r0<-recv
+go/doc/comment.Printer.HTML (opaque r0): r0<-d r0<-recv
+go/doc/comment.Printer.Markdown (opaque r0): r0<-d r0<-recv
+go/doc/comment.Printer.Text (opaque r0): r0<-d r0<-recv
 go/format.Node (opaque r0) (shared r0): r0<-dst r0<-fset r0<-node
 go/format.Source (opaque r1) (shared r1): r0<-src r1<-src
 go/importer.Default (opaque r0) (shared r0): 
@@ -613,7 +616,7 @@ go/parser.ParseDir (opaque r0) (shared r1): r0<-fset
 go/parser.ParseExpr (opaque r0) (shared r1): 
 go/parser.ParseExprFrom (opaque r0) (shared r1): r0<-fset r0<-src
 go/parser.ParseFile (opaque r0) (shared r1): r0<-fset r0<-src
-go/printer.Config.Fprint (opaque r0): r0<-fset r0<-node r0<-output
+go/printer.Config.Fprint (opaque r0): r0<-fset r0<-node r0<-output r0<-recv
 go/printer.Fprint (opaque r0): r0<-fset r0<-node r0<-output
 go/scanner.ErrorList.Err: r0<-recv
 go/token.File.Lines: r0<-recv
@@ -674,8 +677,8 @@ go/types.NewChecker: r0<-[conf] r0<-[fset] r0<-[info] r0<-[pkg]
 go/types.NewConst: r0<-[pkg] r0<-[typ] r0<-[val]
 go/types.NewField: r0<-[pkg] r0<-[typ]
 go/types.NewFunc: r0<-[pkg] r0<-[sig]
-go/types.NewInterface (shared r0): 
-go/types.NewInterfaceType (shared r0): 
+go/types.NewInterface (shared r0): r0<-[embeddeds] r0<-[methods]
+go/types.NewInterfaceType (shared r0): r0<-[embeddeds] r0<-[methods]
 go/types.NewLabel: r0<-[pkg]
 go/types.NewMap: r0<-[elem] r0<-[key]
 go/types.NewMethodSet (opaque r0) (shared r0): r0<-T
@@ -718,6 +721,7 @@ go/types.Signature.RecvTypeParams: r0<-recv
 go/types.Signature.Results: r0<-recv
 go/types.Signature.TypeParams: r0<-recv
 go/types.Signature.Underlying: r0<-recv
+go/types.SizesFor (shared r0): 
 go/types.Slice.Elem: r0<-recv
 go/types.Slice.Underlying: r0<-recv
 go/types.Struct.Field: r0<-recv
@@ -731,7 +735,7 @@ go/types.TypeList.At: r0<-recv
 go/types.TypeList.Types: r0<-[recv]
 go/types.TypeParam.Constraint: r0<-recv
 go/types.TypeParam.Obj: r0<-recv
-go/types.TypeParam.Underlying (shared r0): 
+go/types.TypeParam.Underlying (shared r0): r0<-[recv]
 go/types.TypeParamList.At: r0<-recv
 go/types.TypeParamList.TypeParams: r0<-[recv]
 go/types.Unalias (opaque r0): r0<-t
@@ -803,7 +807,7 @@ image/gif.Encode (opaque r0) (shared r0): r0<-m r0<-o r0<-w
 image/gif.EncodeAll (opaque r0): r0<-g r0<-w
 image/jpeg.Decode (opaque r0) (shared r1): r0<-r
 image/jpeg.DecodeConfig (shared r0 r1): 
-image/jpeg.Encode (opaque r0): r0<-m r0<-w
+image/jpeg.Encode (opaque r0): r0<-m r0<-o r0<-w
 image/png.Decode (opaque r0 r1) (shared r1): r0<-r r1<-r
 image/png.DecodeConfig (opaque r0 r1) (shared r0 r1): r0<-r r1<-r
 image/png.Encode (opaque r0): r0<-m r0<-w
@@ -1019,13 +1023,13 @@ net.DialIP (shared r1): r1<-[laddr] r1<-[raddr]
 net.DialTCP (shared r1): r1<-[laddr] r1<-[raddr]
 net.DialTimeout (opaque r0 r1) (shared r1): 
 net.DialUDP (shared r1): r1<-[laddr] r1<-[raddr]
-net.DialUnix (shared r1): 
+net.DialUnix (shared r1): r1<-[laddr] r1<-[raddr]
 net.Dialer.Dial (opaque r0 r1) (shared r1): r0<-recv r1<-recv
 net.Dialer.DialContext (opaque r0 r1) (shared r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
 net.Dialer.DialIP (shared r1): 
 net.Dialer.DialTCP (shared r1): 
 net.Dialer.DialUDP (shared r1): 
-net.Dialer.DialUnix (shared r1): 
+net.Dialer.DialUnix (shared r1): r1<-[laddr] r1<-[raddr]
 net.FileConn (shared r1): 
 net.FileListener (shared r1): 
 net.FilePacketConn (shared r1): 
@@ -1047,22 +1051,22 @@ net.InterfaceByIndex (opaque r0) (shared r1):
 net.InterfaceByName (opaque r0) (shared r1): 
 net.Interfaces (shared r1): 
 net.Listen (opaque r1) (shared r1): 
-net.ListenConfig.Listen (opaque r1) (shared r1): r1<-ctx
-net.ListenConfig.ListenPacket (opaque r1) (shared r1): r1<-ctx
+net.ListenConfig.Listen (opaque r1) (shared r1): r1<-ctx r1<-recv
+net.ListenConfig.ListenPacket (opaque r1) (shared r1): r1<-ctx r1<-recv
 net.ListenIP (shared r1): r1<-[laddr]
 net.ListenMulticastUDP (shared r1): r1<-[gaddr]
 net.ListenPacket (opaque r1) (shared r1): 
 net.ListenTCP (shared r1): r1<-[laddr]
 net.ListenUDP (shared r1): r1<-[laddr]
-net.ListenUnix (shared r1): 
-net.ListenUnixgram (shared r1): 
+net.ListenUnix (shared r1): r1<-[laddr]
+net.ListenUnixgram (shared r1): r1<-[laddr]
 net.LookupAddr (opaque r1) (shared r1): 
 net.LookupCNAME (opaque r1) (shared r1): 
 net.LookupHost (opaque r1) (shared r1): 
 net.LookupIP (opaque r0 r1) (shared r1): 
-net.LookupMX (opaque r1) (shared r1): 
+net.LookupMX (shared r1): 
 net.LookupNS (opaque r1) (shared r1): 
-net.LookupSRV (opaque r2) (shared r2): 
+net.LookupSRV (shared r2): 
 net.LookupTXT (opaque r1) (shared r1): 
 net.OpError.Unwrap: r0<-recv
 net.ResolveIPAddr (opaque r1) (shared r1): 
@@ -1073,10 +1077,10 @@ net.Resolver.LookupCNAME (opaque r1) (shared r1): r1<-ctx r1<-recv
 net.Resolver.LookupHost (opaque r1) (shared r1): r1<-ctx r1<-recv
 net.Resolver.LookupIP (opaque r1) (shared r1): r1<-ctx r1<-recv
 net.Resolver.LookupIPAddr (opaque r0 r1) (shared r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
-net.Resolver.LookupMX (opaque r1) (shared r1): r1<-ctx r1<-recv
+net.Resolver.LookupMX (shared r1): 
 net.Resolver.LookupNS (opaque r1) (shared r1): r1<-ctx r1<-recv
 net.Resolver.LookupNetIP (opaque r1) (shared r1): r1<-ctx r1<-recv
-net.Resolver.LookupSRV (opaque r2) (shared r2): r2<-ctx r2<-recv
+net.Resolver.LookupSRV (shared r2): 
 net.Resolver.LookupTXT (opaque r1) (shared r1): r1<-ctx r1<-recv
 net.TCPConn.CloseRead (shared r0): r0<-[recv]
 net.TCPConn.CloseWrite (shared r0): r0<-[recv]
@@ -1112,9 +1116,9 @@ net.UnixConn.ReadFrom (shared r2): r2<-[recv]
 net.UnixConn.ReadFromUnix (shared r2): r2<-[recv]
 net.UnixConn.ReadMsgUnix (shared r4): r4<-[recv]
 net.UnixConn.SyscallConn: r0<-[recv]
-net.UnixConn.WriteMsgUnix (shared r2): r2<-[recv]
+net.UnixConn.WriteMsgUnix (shared r2): r2<-[addr] r2<-[recv]
 net.UnixConn.WriteTo (shared r1): r1<-[addr] r1<-[recv]
-net.UnixConn.WriteToUnix (shared r1): r1<-[recv]
+net.UnixConn.WriteToUnix (shared r1): r1<-[addr] r1<-[recv]
 net.UnixListener.Accept (shared r1): r1<-[recv]
 net.UnixListener.AcceptUnix (shared r1): r1<-[recv]
 net.UnixListener.Addr: r0<-recv
@@ -1134,19 +1138,19 @@ net.conn.SetWriteBuffer (shared r0): r0<-[recv]
 net.conn.SetWriteDeadline (shared r0): r0<-[recv]
 net.conn.Write (shared r1): r1<-[recv]
 net/http.AllowQuerySemicolons (opaque r0): r0<-h
-net/http.Client.Do (shared r1): r1<-[recv]
-net/http.Client.Get (shared r1): r1<-[recv]
-net/http.Client.Head (shared r1): r1<-[recv]
-net/http.Client.Post (shared r1): r1<-[recv]
-net/http.Client.PostForm (shared r1): r1<-[recv]
+net/http.Client.Do (opaque r0) (shared r0 r1): r0<-recv r0<-req r1<-[recv]
+net/http.Client.Get (opaque r0) (shared r0 r1): r0<-recv r1<-[recv]
+net/http.Client.Head (opaque r0) (shared r0 r1): r0<-recv r1<-[recv]
+net/http.Client.Post (opaque r0) (shared r0 r1): r0<-body r0<-recv r1<-[recv]
+net/http.Client.PostForm (opaque r0) (shared r0 r1): r0<-data r0<-recv r1<-[recv]
 net/http.CrossOriginProtection.Check (shared r0): 
 net/http.CrossOriginProtection.Handler (opaque r0): r0<-h r0<-recv
 net/http.Dir.Open (opaque r0) (shared r1): 
 net/http.FS: r0<-[fsys]
 net/http.FileServer: r0<-[root]
 net/http.FileServerFS: r0<-[root]
-net/http.Get (shared r1): 
-net/http.Head (shared r1): 
+net/http.Get (opaque r0) (shared r0 r1): 
+net/http.Head (opaque r0) (shared r0 r1): 
 net/http.Header.Values: r0<-recv
 net/http.ListenAndServe (opaque r0) (shared r0): r0<-handler
 net/http.ListenAndServeTLS (opaque r0) (shared r0): r0<-handler
@@ -1154,30 +1158,36 @@ net/http.MaxBytesHandler (opaque r0): r0<-h
 net/http.MaxBytesReader: r0<-[r] r0<-[w]
 net/http.NewFileTransport: r0<-[fs]
 net/http.NewFileTransportFS: r0<-[fsys]
-net/http.NewRequest: r0<-[body]
-net/http.NewRequestWithContext: r0<-[body] r0<-[ctx]
+net/http.NewRequest (opaque r0): r0<-body
+net/http.NewRequestWithContext (opaque r0): r0<-body r0<-ctx
 net/http.NewResponseController: r0<-[rw]
 net/http.NotFoundHandler (opaque r0): 
 net/http.ParseCookie (shared r1): 
 net/http.ParseSetCookie (opaque r0) (shared r0 r1): 
 net/http.ParseTime (opaque r0) (shared r0): 
-net/http.Post (shared r1): 
-net/http.PostForm (shared r1): 
+net/http.Post (opaque r0) (shared r0 r1): r0<-body
+net/http.PostForm (opaque r0) (shared r0 r1): r0<-data
+net/http.ProxyURL: r0<-[fixedURL]
 net/http.ReadRequest (opaque r0 r1) (shared r1): r0<-b r1<-b
 net/http.ReadResponse (opaque r0 r1) (shared r1): r0<-r r0<-req r1<-r r1<-req
 net/http.Request.Clone (opaque r0): r0<-ctx r0<-recv
 net/http.Request.Context: r0<-recv
 net/http.Request.Cookie (shared r1): 
 net/http.Request.FormFile (opaque r0 r1 r2) (shared r2): r0<-recv r1<-recv r2<-recv
-net/http.Request.MultipartReader (opaque r0): r0<-recv
+net/http.Request.MultipartReader (opaque r0) (shared r1): r0<-recv
 net/http.Request.ParseForm (shared r0): 
 net/http.Request.ParseMultipartForm (opaque r0) (shared r0): r0<-recv
 net/http.Request.WithContext: r0<-[ctx] r0<-[recv]
 net/http.Request.Write (opaque r0) (shared r0): r0<-recv r0<-w
 net/http.Request.WriteProxy (opaque r0) (shared r0): r0<-recv r0<-w
 net/http.Response.Cookies (opaque r0) (shared r0): r0<-recv
-net/http.Response.Location (shared r1): 
+net/http.Response.Location (opaque r0) (shared r1): r0<-recv
 net/http.Response.Write (opaque r0) (shared r0): r0<-recv r0<-w
+net/http.ResponseController.EnableFullDuplex (shared r0): 
+net/http.ResponseController.Flush (shared r0): 
+net/http.ResponseController.Hijack (shared r2): 
+net/http.ResponseController.SetReadDeadline (shared r0): 
+net/http.ResponseController.SetWriteDeadline (shared r0): 
 net/http.Serve (opaque r0) (shared r0): r0<-handler r0<-l
 net/http.ServeMux.Handler (opaque r0): r0<-r r0<-recv
 net/http.ServeTLS (opaque r0) (shared r0): r0<-handler r0<-l
@@ -1190,7 +1200,7 @@ net/http.TimeoutHandler: r0<-[h]
 net/http.Transport.Clone (opaque r0): r0<-recv
 net/http.Transport.NewClientConn (opaque r0 r1) (shared r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
 net/http.Transport.RoundTrip (opaque r0 r1) (shared r1): r0<-recv r0<-req r1<-recv r1<-req
-net/http/cgi.Request (opaque r0): 
+net/http/cgi.Request (opaque r0) (shared r0): 
 net/http/cgi.RequestFromMap (opaque r0): r0<-params
 net/http/cgi.Serve (opaque r0) (shared r0): r0<-handler
 net/http/cookiejar.New: r0<-[o]
@@ -1206,7 +1216,7 @@ net/http/httptest.ResponseRecorder.Write (shared r1):
 net/http/httptest.ResponseRecorder.WriteString (shared r1): 
 net/http/httptest.Server.Certificate: r0<-recv
 net/http/httptest.Server.Client: r0<-recv
-net/http/httptrace.WithClientTrace: r0<-[ctx]
+net/http/httptrace.WithClientTrace: r0<-[ctx] r0<-[trace]
 net/http/httputil.ClientConn.Do (opaque r0 r1) (shared r1): r0<-recv r0<-req r1<-recv r1<-req
 net/http/httputil.ClientConn.Hijack: r0<-recv r1<-recv
 net/http/httputil.ClientConn.Read (opaque r0 r1) (shared r1): r0<-recv r0<-req r1<-recv r1<-req
@@ -1219,6 +1229,7 @@ net/http/httputil.NewChunkedWriter: r0<-[w]
 net/http/httputil.NewClientConn (opaque r0) (shared r0): r0<-c r0<-r
 net/http/httputil.NewProxyClientConn (opaque r0) (shared r0): r0<-c r0<-r
 net/http/httputil.NewServerConn (opaque r0): r0<-c r0<-r
+net/http/httputil.NewSingleHostReverseProxy: r0<-[target]
 net/http/httputil.ServerConn.Hijack: r0<-recv r1<-recv
 net/http/httputil.ServerConn.Read (opaque r0 r1) (shared r1): r0<-recv r1<-recv
 net/http/httputil.ServerConn.Write (opaque r0) (shared r0): r0<-recv r0<-req r0<-resp
@@ -1284,9 +1295,14 @@ net/textproto.TrimBytes: r0<-b
 net/textproto.Writer.DotWriter: r0<-recv
 net/textproto.Writer.PrintfLine (shared r0): r0<-recv
 net/url.Error.Unwrap: r0<-recv
+net/url.Parse (opaque r0): 
 net/url.ParseQuery (opaque r0): 
+net/url.ParseRequestURI (opaque r0): 
 net/url.URL.AppendBinary: r0<-b
-net/url.URL.Query (opaque r0): 
+net/url.URL.JoinPath (opaque r0): r0<-elem r0<-recv
+net/url.URL.Parse (opaque r0): r0<-recv
+net/url.URL.Query (opaque r0): r0<-recv
+net/url.URL.ResolveReference (opaque r0): r0<-recv r0<-ref
 os.Chdir (shared r0): 
 os.Chtimes (shared r0): 
 os.Create (opaque r0) (shared r1): 
@@ -1313,6 +1329,7 @@ os.File.Write (shared r1):
 os.File.WriteAt (shared r1): 
 os.File.WriteString (shared r1): 
 os.File.WriteTo (shared r1): 
+os.FindProcess (opaque r0): 
 os.Getgroups (shared r1): 
 os.Getwd (shared r1): 
 os.Hostname (shared r1): 
@@ -1328,6 +1345,7 @@ os.Pipe (opaque r0 r1) (shared r2):
 os.Process.Kill (shared r0): 
 os.Process.Signal (shared r0): 
 os.Process.WithHandle (shared r0): 
+os.ProcessState.SysUsage: r0<-recv
 os.ReadDir (opaque r0) (shared r1): 
 os.ReadFile (shared r1): 
 os.RemoveAll (shared r0): 
@@ -1373,7 +1391,7 @@ os/user.Lookup (opaque r1) (shared r1):
 os/user.LookupGroup (opaque r1) (shared r1): 
 os/user.LookupGroupId (opaque r1) (shared r1): 
 os/user.LookupId (opaque r1) (shared r1): 
-os/user.User.GroupIds (opaque r1) (shared r1): 
+os/user.User.GroupIds (opaque r1) (shared r1): r1<-recv
 path.Match (shared r1): 
 path/filepath.Abs (shared r1): 
 path/filepath.Glob (shared r1): 
@@ -1409,10 +1427,14 @@ regexp/syntax.Parse (opaque r0):
 regexp/syntax.Regexp.Simplify (opaque r0): r0<-recv
 runtime.CallersFrames: r0<-[callers]
 runtime.Frames.Next: r0<-[recv]
+runtime.MemProfileRecord.Stack: r0<-recv
+runtime.StackRecord.Stack: r0<-recv
 runtime/coverage.WriteCounters (opaque r0) (shared r0): r0<-w
 runtime/coverage.WriteCountersDir (opaque r0) (shared r0): 
 runtime/coverage.WriteMeta (opaque r0) (shared r0): r0<-w
 runtime/coverage.WriteMetaDir (opaque r0) (shared r0): 
+runtime/debug.ParseBuildInfo (opaque r0): 
+runtime/debug.ReadBuildInfo (opaque r0): 
 runtime/debug.SetCrashOutput (shared r0): 
 runtime/metrics.All (shared r0): 
 runtime/pprof.Lookup (shared r0): 
@@ -1473,7 +1495,7 @@ sync.NewCond: r0<-[l]
 sync.OnceFunc (opaque r0): 
 sync.OnceValue (opaque r0): 
 sync.OnceValues (opaque r0): 
-sync.Pool.Get (opaque r0): 
+sync.Pool.Get (opaque r0): r0<-recv
 sync/atomic.Value.Load (opaque r0): r0<-recv
 sync/atomic.Value.Swap (opaque r0): r0<-new r0<-recv
 syscall.Accept (shared r2): 
@@ -1524,14 +1546,14 @@ syscall.Getpriority (shared r1):
 syscall.Getrlimit (shared r0): 
 syscall.Getrusage (shared r0): 
 syscall.Getsockname (shared r1): 
-syscall.GetsockoptICMPv6Filter (shared r1): 
-syscall.GetsockoptIPMreq (shared r1): 
-syscall.GetsockoptIPMreqn (shared r1): 
-syscall.GetsockoptIPv6MTUInfo (shared r1): 
-syscall.GetsockoptIPv6Mreq (shared r1): 
+syscall.GetsockoptICMPv6Filter (opaque r0) (shared r1): 
+syscall.GetsockoptIPMreq (opaque r0) (shared r1): 
+syscall.GetsockoptIPMreqn (opaque r0) (shared r1): 
+syscall.GetsockoptIPv6MTUInfo (opaque r0) (shared r1): 
+syscall.GetsockoptIPv6Mreq (opaque r0) (shared r1): 
 syscall.GetsockoptInet4Addr (shared r1): 
 syscall.GetsockoptInt (shared r1): 
-syscall.GetsockoptUcred (shared r1): 
+syscall.GetsockoptUcred (opaque r0) (shared r1): 
 syscall.Getwd (shared r1): 
 syscall.Getxattr (shared r1): 
 syscall.InotifyAddWatch (shared r1): 
@@ -1650,7 +1672,7 @@ syscall.Tgkill (shared r0):
 syscall.Times (shared r1): 
 syscall.Truncate (shared r0): 
 syscall.Uname (shared r0): 
-syscall.UnixCredentials (opaque r0): 
+syscall.UnixCredentials (opaque r0): r0<-ucred
 syscall.UnixRights (opaque r0): r0<-fds
 syscall.Unlink (shared r0): 
 syscall.Unlinkat (shared r0): 
@@ -1693,8 +1715,8 @@ text/template.New (opaque r0):
 text/template.ParseFS (opaque r0 r1) (shared r1): r0<-fsys r0<-patterns r1<-fsys r1<-patterns
 text/template.ParseFiles (opaque r0 r1): r0<-filenames r1<-filenames
 text/template.ParseGlob (opaque r0 r1) (shared r1): 
-text/template.Template.AddParseTree: r0<-recv
-text/template.Template.Clone: r0<-[recv]
+text/template.Template.AddParseTree: r0<-[tree] r0<-recv
+text/template.Template.Clone (opaque r0): r0<-recv
 text/template.Template.Delims: r0<-recv
 text/template.Template.Execute (opaque r0): r0<-data r0<-recv r0<-wr
 text/template.Template.ExecuteTemplate (opaque r0): r0<-data r0<-recv r0<-wr
@@ -1736,10 +1758,12 @@ text/template/parse.Tree.Copy: r0<-[recv]
 text/template/parse.Tree.Parse (opaque r1): r0<-recv r1<-funcs r1<-recv r1<-treeSet
 text/template/parse.VariableNode.Copy: r0<-[recv]
 text/template/parse.WithNode.Copy: r0<-[recv]
+time.AfterFunc (opaque r0): 
 time.Date (opaque r0) (shared r0): r0<-loc
 time.FixedZone (shared r0): 
 time.LoadLocation (shared r0 r1): 
 time.LoadLocationFromTZData (shared r1): 
+time.NewTimer (opaque r0): 
 time.Now (shared r0): 
 time.Parse (opaque r0) (shared r0): 
 time.ParseInLocation (opaque r0) (shared r0): r0<-loc

@@ -214,14 +214,12 @@ func (c *Converter) convertParams(sig *types.Signature, obj types.Object, lookup
 			}
 			typeStr = writable.LisetteType
 		}
-		if isVariadicTail && slices.Contains(mutParams, name) && !slices.Contains(nonMutParams, name) {
-			elem := writableParamType(param.Type().(*types.Slice).Elem(), false, c, substitutions)
-			if elem.SkipReason != nil {
-				return nil, elem.SkipReason
+		if isVariadicTail {
+			rendered, skip := c.variadicType(typeStr, param.Type(), mutation, mutParams, nonMutParams, i, name, substitutions)
+			if skip != nil {
+				return nil, skip
 			}
-			typeStr = varArgsOf(elem.LisetteType)
-		} else if isVariadicTail {
-			typeStr = sliceToVarArgs(typeStr)
+			typeStr = rendered
 		}
 		if override, ok := paramOverrides[i]; ok {
 			typeStr = override
@@ -1504,6 +1502,26 @@ func describeConstraint(constraint *types.Interface) string {
 	}
 
 	return "complex"
+}
+
+func variadicSliceWritten(mutation FunctionMutation, nonMutParams []string, index int, name string) bool {
+	return mutation.mode(index)&reachDirect != 0 && !slices.Contains(nonMutParams, name)
+}
+
+func (c *Converter) variadicType(rendered string, t types.Type, mutation FunctionMutation, mutParams, nonMutParams []string, index int, name string, substitutions map[string]string) (string, *SkipReason) {
+	if !slices.Contains(nonMutParams, name) && (slices.Contains(mutParams, name) || mutation.mode(index)&reachThroughLoad != 0) {
+		elem := writableParamType(t.(*types.Slice).Elem(), false, c, substitutions)
+		if elem.SkipReason != nil {
+			return "", elem.SkipReason
+		}
+		rendered = varArgsOf(elem.LisetteType)
+	} else {
+		rendered = sliceToVarArgs(rendered)
+	}
+	if variadicSliceWritten(mutation, nonMutParams, index, name) {
+		rendered = "mut " + rendered
+	}
+	return rendered, nil
 }
 
 // isMutableParam lets an explicit read-only contract override all write signals.

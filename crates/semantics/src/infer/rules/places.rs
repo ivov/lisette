@@ -405,7 +405,11 @@ fn converts_at_go_boundary(store: &Store, declared: &Type) -> bool {
     go_boundary_converts_container(declared, SlotOrigin::GoField, |id| store.get_definition(id))
 }
 
-fn converted_go_field<'a>(store: &'a Store, owner: &str, field: &str) -> Option<&'a Type> {
+pub(crate) fn converted_go_field<'a>(
+    store: &'a Store,
+    owner: &str,
+    field: &str,
+) -> Option<&'a Type> {
     if !is_go_import(owner) {
         return None;
     }

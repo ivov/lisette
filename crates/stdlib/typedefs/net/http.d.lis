@@ -406,7 +406,7 @@ pub fn ProxyURL(
 /// specialized applications; most code should use the [Server] to read
 /// requests and handle them via the [Handler] interface. ReadRequest
 /// only supports HTTP/1.x requests. For HTTP/2, use golang.org/x/net/http2.
-pub fn ReadRequest(b: Ref<bufio.Reader>) -> Result<mut Ref<Request>, error>
+pub fn ReadRequest(b: mut Ref<bufio.Reader>) -> Result<mut Ref<Request>, error>
 
 /// ReadResponse reads and returns an HTTP response from r.
 /// The req parameter optionally specifies the [Request] that corresponds
@@ -415,8 +415,8 @@ pub fn ReadRequest(b: Ref<bufio.Reader>) -> Result<mut Ref<Request>, error>
 /// After that call, clients can inspect resp.Trailer to find key/value
 /// pairs included in the response trailer.
 pub fn ReadResponse(
-  r: Ref<bufio.Reader>,
-  req: Option<Ref<Request>>,
+  r: mut Ref<bufio.Reader>,
+  req: Option<mut Ref<Request>>,
 ) -> Result<mut Ref<Response>, error>
 
 /// Redirect replies to the request with a redirect to url,
@@ -943,7 +943,7 @@ pub interface ResponseWriter {
 /// A RoundTripper must be safe for concurrent use by multiple
 /// goroutines.
 pub interface RoundTripper {
-  fn RoundTrip(request: Ref<Request>) -> Result<mut Ref<Response>, error>
+  fn RoundTrip(request: mut Ref<Request>) -> Result<mut Ref<Response>, error>
 }
 
 /// ServeMux is an HTTP request multiplexer.
@@ -1757,7 +1757,7 @@ impl ClientConn {
   /// before sending the request.
   fn RoundTrip(
     self: mut Ref<ClientConn>,
-    req: Ref<Request>,
+    req: mut Ref<Request>,
   ) -> Result<mut Ref<Response>, error>
 
   /// SetStateHook arranges for f to be called when the state of the connection changes.
@@ -2452,6 +2452,6 @@ impl Transport {
   /// by RoundTrip are unspecified.
   fn RoundTrip(
     self: mut Ref<Transport>,
-    req: Ref<Request>,
+    req: mut Ref<Request>,
   ) -> Result<mut Ref<Response>, error>
 }

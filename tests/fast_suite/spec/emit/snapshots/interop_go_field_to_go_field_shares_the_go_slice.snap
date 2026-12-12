@@ -1,0 +1,69 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  import "go:os"
+  
+  fn main() {
+    let mut source = os.ProcAttr { Dir: "", Env: [], Files: [Some(os.Stdin)], Sys: None }
+    let copy = os.ProcAttr { Dir: "", Env: [], Files: source.Files, Sys: None }
+    if copy.Files[0].is_none() { panic("literal lost the field") }
+    let mut target = os.ProcAttr { Dir: "", Env: [], Files: [], Sys: None }
+    target.Files = source.Files
+    target.Files[0] = None
+    if source.Files[0].is_some() { panic("go field to go field copied the slice") }
+  }
+---
+package main
+
+import (
+	"os"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func main() {
+	src := []lisette.Option[*os.File]{lisette.MakeOptionSome(os.Stdin)}
+	unwrapped := make([]*os.File, len(src))
+	for i, v := range src {
+		if v.Tag == lisette.OptionSome {
+			unwrapped[i] = v.SomeVal
+		}
+	}
+	source := os.ProcAttr{Dir: "", Env: []string{}, Files: unwrapped, Sys: nil}
+	copy := os.ProcAttr{Dir: "", Env: []string{}, Files: source.Files, Sys: nil}
+	raw := copy.Files
+	wrapped := make([]lisette.Option[*os.File], len(raw))
+	for i2, v2 := range raw {
+		if v2 != nil {
+			wrapped[i2] = lisette.MakeOptionSome[*os.File](v2)
+		} else {
+			wrapped[i2] = lisette.MakeOptionNone[*os.File]()
+		}
+	}
+	if wrapped[0].IsNone() {
+		panic("literal lost the field")
+	}
+	src2 := []lisette.Option[*os.File]{}
+	unwrapped2 := make([]*os.File, len(src2))
+	for i3, v3 := range src2 {
+		if v3.Tag == lisette.OptionSome {
+			unwrapped2[i3] = v3.SomeVal
+		}
+	}
+	target := os.ProcAttr{Dir: "", Env: []string{}, Files: unwrapped2, Sys: nil}
+	target.Files = source.Files
+	target.Files[0] = nil
+	raw2 := source.Files
+	wrapped2 := make([]lisette.Option[*os.File], len(raw2))
+	for i4, v4 := range raw2 {
+		if v4 != nil {
+			wrapped2[i4] = lisette.MakeOptionSome[*os.File](v4)
+		} else {
+			wrapped2[i4] = lisette.MakeOptionNone[*os.File]()
+		}
+	}
+	if wrapped2[0].IsSome() {
+		panic("go field to go field copied the slice")
+	}
+}

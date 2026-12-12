@@ -384,7 +384,7 @@ pub fn NewChecker(
   conf: Option<mut Ref<Config>>,
   fset: Ref<token.FileSet>,
   pkg: Ref<Package>,
-  info: Option<Ref<Info>>,
+  info: Option<mut Ref<Info>>,
 ) -> mut Ref<Checker>
 
 /// NewConst returns a new constant with value val.
@@ -530,8 +530,8 @@ pub fn NewSignature(
 /// non-empty, recv must be non-nil.
 pub fn NewSignatureType(
   recv: Option<Ref<Var>>,
-  recvTypeParams: Slice<Ref<TypeParam>>,
-  typeParams: Slice<Ref<TypeParam>>,
+  recvTypeParams: mut Slice<mut Ref<TypeParam>>,
+  typeParams: mut Slice<mut Ref<TypeParam>>,
   params: Option<Ref<Tuple>>,
   results: Option<Ref<Tuple>>,
   variadic: bool,

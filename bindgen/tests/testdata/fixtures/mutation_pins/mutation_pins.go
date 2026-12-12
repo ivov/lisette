@@ -28,7 +28,7 @@ func FillAll(buf []byte) { Fill(buf) }
 // A pinned variadic out-parameter.
 func Scan(a ...any) {}
 
-// A pointer in a pinned variadic tail is not followed yet.
+// A pointer in a pinned variadic tail is written through.
 func ScanOne(p *int) { Scan(p) }
 
 func Peek(buf []byte) { buf[0] = 0 }

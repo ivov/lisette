@@ -24,8 +24,8 @@ pub fn PeekAll(buf: Slice<byte>)
 /// A pinned variadic out-parameter.
 pub fn Scan(a: VarArgs<mut Unknown>)
 
-/// A pointer in a pinned variadic tail is not followed yet.
-pub fn ScanOne(p: Ref<int>)
+/// A pointer in a pinned variadic tail is written through.
+pub fn ScanOne(p: mut Ref<int>)
 
 pub fn ZQuery(c: Ref<Memo>, n: int, out: mut Slice<int>) -> int
 

@@ -956,7 +956,7 @@ impl LineReader {
   ) -> Result<(), error>
 
   /// Tell returns the current position in the line table.
-  fn Tell(self: Ref<LineReader>) -> mut LineReaderPos
+  fn Tell(self: Ref<LineReader>) -> LineReaderPos
 }
 
 impl PtrType {

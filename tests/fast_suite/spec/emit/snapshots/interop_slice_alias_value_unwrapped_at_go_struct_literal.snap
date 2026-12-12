@@ -15,7 +15,7 @@ description: |
     }
     let urls: URLs = [Some(&u), None]
     x509.Certificate {
-      URIs: urls,
+      URIs: urls.clone(),
       PublicKey: 0,
       ..,
     }

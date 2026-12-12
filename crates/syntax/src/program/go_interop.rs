@@ -267,6 +267,32 @@ pub fn go_boundary_converts_container<'a>(
     converts(ty, origin, &lookup)
 }
 
+pub fn go_boundary_copies_storage<'a>(
+    ty: &Type,
+    origin: SlotOrigin,
+    lookup: impl Fn(&str) -> Option<&'a Definition>,
+) -> bool {
+    fn copies<'a>(
+        ty: &Type,
+        origin: SlotOrigin,
+        lookup: &impl Fn(&str) -> Option<&'a Definition>,
+    ) -> bool {
+        let mut ty = ty.without_spelling();
+        while ty.is_option() {
+            ty = ty.ok_type().without_spelling();
+        }
+        match ty.kind() {
+            TypeKind::Compound {
+                kind: CompoundKind::Slice | CompoundKind::EnumeratedSlice | CompoundKind::Map,
+                ..
+            } => go_boundary_converts_container(&ty, origin, lookup),
+            TypeKind::Array { element, .. } => copies(element, origin, lookup),
+            _ => false,
+        }
+    }
+    copies(ty, origin, &lookup)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GoTypeRecipe {

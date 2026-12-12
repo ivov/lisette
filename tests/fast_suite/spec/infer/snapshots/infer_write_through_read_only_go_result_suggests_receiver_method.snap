@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/spec/infer/write_permission.rs
+---
+  ✕ Cannot write to `buf.Bytes()[0]`
+   ╭─[test.lis:4:3]
+ 3 │ fn clear_first(buf: mut Ref<bytes.Buffer>) {
+ 4 │   buf.Bytes()[0] = 0
+   ·   ─────────┬────────
+   ·            ╰── `buf.Bytes()` is read-only
+ 5 │ }
+   ╰────
+  help: `Bytes` returns a read-only slice into `buf`. To change `buf`, call a method that takes `mut Ref<bytes.Buffer>` · code: [infer.write_through_read_only]

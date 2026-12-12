@@ -1,0 +1,43 @@
+---
+source: tests/fast_suite/spec/emit/interop_matrix.rs
+description: |
+  
+  struct Holder {
+    items: mut Slice<Option<int>>,
+  }
+  
+  fn main() {
+    let mut values = [Some(1)]
+    let mut holder = Holder { items: [] }
+    holder.items = values.clone()
+    let literal = Holder { items: values.clone() }
+    values[0] = None
+    if holder.items[0].is_none() { panic("assignment dropped the clone") }
+    if literal.items[0].is_none() { panic("literal dropped the clone") }
+  }
+---
+package main
+
+import (
+	"slices"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+type holder struct {
+	items []lisette.Option[int]
+}
+
+func main() {
+	values := []lisette.Option[int]{lisette.MakeOptionSome(1)}
+	holder2 := holder{items: []lisette.Option[int]{}}
+	holder2.items = slices.Clone(values)
+	literal := holder{items: slices.Clone(values)}
+	values[0] = lisette.MakeOptionNone[int]()
+	if holder2.items[0].IsNone() {
+		panic("assignment dropped the clone")
+	}
+	if literal.items[0].IsNone() {
+		panic("literal dropped the clone")
+	}
+}

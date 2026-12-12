@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/spec/infer/write_permission.rs
+---
+  ✕ Writes would be lost
+    ╭─[test.lis:10:9]
+  9 │   let mut cancel_fns: mut Slice<context.CancelFunc> = [cancel]
+ 10 │   reset(cancel_fns)
+    ·         ─────┬────
+    ·              ╰── `reset` expects `fn () -> ()` elements
+ 11 │   cancel_fns[0]()
+    ╰────
+  help: Create the original slice with `fn () -> ()` elements. Each Go `context.CancelFunc` must be wrapped to work as a Lisette `fn () -> ()`, so `reset` receives a new slice of wrappers, and its writes do not reach the original slice · code: [infer.writable_container_copy]

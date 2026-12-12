@@ -13,7 +13,7 @@ description: |
     let picked = Option.and_then(Some(3), file)
     let mut files = Map.new<string, mut Slice<Option<mut Ref<multipart.FileHeader>>>>()
     files["key"] = [picked, None]
-    let form = multipart.Form { Value: None, File: Some(files) }
+    let form = multipart.Form { Value: None, File: Some(files.clone()) }
     let Some(fields) = form.File else { panic("missing files") }
     let Some(roundtrip) = fields.get("key") else { panic("missing slice") }
     if roundtrip.length() != 2 || roundtrip[1].is_some() { panic("collection shape") }
@@ -25,6 +25,7 @@ package main
 
 import (
 	"mime/multipart"
+	"slices"
 
 	lisette "github.com/ivov/lisette/prelude"
 )
@@ -44,8 +45,11 @@ func main() {
 		picked,
 		lisette.MakeOptionNone[*multipart.FileHeader](),
 	}
-	unwrapped := make(map[string][]*multipart.FileHeader, len(files))
-	for i, v := range files {
+	src := lisette.MapCloneFunc(files, func(e []lisette.Option[*multipart.FileHeader]) []lisette.Option[*multipart.FileHeader] {
+		return slices.Clone(e)
+	})
+	unwrapped := make(map[string][]*multipart.FileHeader, len(src))
+	for i, v := range src {
 		unwrapped2 := make([]*multipart.FileHeader, len(v))
 		for i2, v2 := range v {
 			if v2.Tag == lisette.OptionSome {
