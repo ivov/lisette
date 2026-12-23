@@ -53,7 +53,8 @@ impl InferCtx<'_> {
         if self.access(&new_target).map_field {
             self.sink.push(infer::map_field_chain_assignment(span));
         }
-        if let Some(kind) = self.access(&new_target).assignment_error {
+        let assignment_error = self.access(&new_target).assignment_error;
+        if let Some(kind) = assignment_error {
             self.sink
                 .push(infer::non_addressable_assignment(kind, span));
         }
@@ -106,8 +107,10 @@ impl InferCtx<'_> {
             }
         }
 
-        let rhs_is_ref = value_ty.resolve_in(&self.env).is_ref();
-        self.check_place_writable(&new_target, span, rhs_is_ref);
+        if assignment_error.is_none() {
+            let rhs_is_ref = value_ty.resolve_in(&self.env).is_ref();
+            self.check_place_writable(&new_target, span, rhs_is_ref);
+        }
 
         if value_ty.is_variable() {
             self.unify(&target_ty, &value_ty, &span);

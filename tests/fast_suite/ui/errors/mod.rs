@@ -18935,3 +18935,33 @@ fn main() {
 "#;
     assert_infer_error_snapshot!(input);
 }
+
+#[test]
+fn infer_method_assignment_target() {
+    let input = r#"
+struct Handler { label: string }
+
+impl Handler {
+  fn describe(self) -> string { self.label }
+}
+
+fn main() {
+  let mut h = Handler { label: "h" }
+  h.describe = || "x"
+  let _ = h
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}
+
+#[test]
+fn infer_function_assignment_target() {
+    let input = r#"
+fn answer() -> int { 42 }
+
+fn main() {
+  answer = || 0
+}
+"#;
+    assert_infer_error_snapshot!(input);
+}

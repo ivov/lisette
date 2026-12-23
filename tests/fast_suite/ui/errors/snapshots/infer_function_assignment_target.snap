@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/ui/errors/mod.rs
+---
+  ✕ Cannot assign to non-addressable expression
+   ╭─[test.lis:5:3]
+ 4 │ fn main() {
+ 5 │   answer = || 0
+   ·   ──────┬──────
+   ·         ╰── cannot assign to function
+ 6 │ }
+   ╰────
+  help: A declared function cannot be replaced. To swap behavior at runtime, store a function in a field or variable and assign to that · code: [infer.non_addressable_assignment]

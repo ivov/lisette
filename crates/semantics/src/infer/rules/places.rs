@@ -96,6 +96,12 @@ impl InferCtx<'_> {
                 }
             },
             restriction: self.is_const_var(self.store, value).then_some("constant"),
+            assignment_error: match resolution {
+                IdentifierResolution::Definition { name, .. } => {
+                    self.definition_assignment_error(name.as_str())
+                }
+                _ => None,
+            },
             ..ResolvedAccess::default()
         }
     }
@@ -176,13 +182,16 @@ impl InferCtx<'_> {
                 base.borrow_error
             },
             restriction,
-            assignment_error: restriction.or_else(|| {
-                if matches!(owner.unwrap_parens(), Expression::Call { .. }) && owner_ty.is_ref() {
-                    None
-                } else {
-                    base.assignment_error
-                }
-            }),
+            assignment_error: restriction
+                .or(self.member_assignment_error(resolution))
+                .or_else(|| {
+                    if matches!(owner.unwrap_parens(), Expression::Call { .. }) && owner_ty.is_ref()
+                    {
+                        None
+                    } else {
+                        base.assignment_error
+                    }
+                }),
             converted_slot,
             converted_type: declared.and_then(|ty| {
                 self.owner_value_type(owner)
@@ -191,6 +200,44 @@ impl InferCtx<'_> {
             through_reference: owner_ty.is_ref() || base.through_reference,
             map_field: base.map_element || base.map_field,
             ..ResolvedAccess::default()
+        }
+    }
+
+    fn member_assignment_error(&self, resolution: &DotAccessResolution) -> Option<&'static str> {
+        match resolution {
+            DotAccessResolution::PackageMember {
+                definition: Some(id),
+                ..
+            } => self.value_assignment_error(id),
+            DotAccessResolution::InstanceMethod { .. }
+            | DotAccessResolution::InstanceMethodValue { .. }
+            | DotAccessResolution::StaticMethod { .. } => Some("method"),
+            DotAccessResolution::EnumVariant { .. } => Some("enum variant"),
+            _ => None,
+        }
+    }
+
+    fn definition_assignment_error(&self, name: &str) -> Option<&'static str> {
+        match &self.store.get_definition(name)?.body {
+            DefinitionBody::Value { .. } => self.value_assignment_error(name),
+            DefinitionBody::Struct { .. }
+            | DefinitionBody::Enum { .. }
+            | DefinitionBody::TypeAlias { .. }
+            | DefinitionBody::Interface { .. } => Some("type"),
+        }
+    }
+
+    fn value_assignment_error(&self, name: &str) -> Option<&'static str> {
+        match &self.store.get_definition(name)?.body {
+            DefinitionBody::Value {
+                kind: ValueKind::Runtime,
+                ..
+            } if self.store.is_variant_constructor(name) => Some("enum variant"),
+            DefinitionBody::Value {
+                kind: ValueKind::Runtime,
+                ..
+            } => Some("function"),
+            _ => None,
         }
     }
 
