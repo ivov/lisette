@@ -1494,6 +1494,48 @@ fn main() {
 }
 
 #[test]
+fn explicit_type_argument_on_method_through_writable_reference() {
+    let input = r#"
+struct Counter { n: int }
+
+impl Counter {
+  fn put<T>(self: mut Ref<Counter>, v: T) -> T {
+    self.n += 1
+    v
+  }
+}
+
+fn main() {
+  let mut c = Counter { n: 0 }
+  let r: mut Ref<Counter> = &c
+  let _ = r.put<int>(1)
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn explicit_type_argument_on_method_through_read_only_reference() {
+    let input = r#"
+struct Counter { n: int }
+
+impl Counter {
+  fn put<T>(self: mut Ref<Counter>, v: T) -> T {
+    self.n += 1
+    v
+  }
+}
+
+fn main() {
+  let mut c = Counter { n: 0 }
+  let r = &c
+  let _ = r.put<int>(1)
+}
+"#;
+    infer(input).assert_infer_code("needs_writable");
+}
+
+#[test]
 fn cannot_take_address_of_read_only_go_variable() {
     let input = r#"
 import "go:example.com/order"

@@ -1,0 +1,39 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  struct Counter { n: int }
+  
+  impl Counter {
+    fn put<T>(self: mut Ref<Counter>, v: T) -> T {
+      self.n += 1
+      v
+    }
+  }
+  
+  fn main() {
+    let mut c = Counter { n: 0 }
+    let r: mut Ref<Counter> = &c
+    let v = r.put<string>("x")
+    if v != "x" || c.n != 1 { panic("explicit type argument through reference") }
+  }
+---
+package main
+
+type counter struct {
+	n int
+}
+
+func counterPut[T any](self *counter, v T) T {
+	self.n++
+	return v
+}
+
+func main() {
+	c := counter{n: 0}
+	r := &c
+	v := counterPut[string](r, "x")
+	if v != "x" || c.n != 1 {
+		panic("explicit type argument through reference")
+	}
+}
