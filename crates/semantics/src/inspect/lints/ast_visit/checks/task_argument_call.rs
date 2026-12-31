@@ -7,8 +7,6 @@ use syntax::ast::Expression;
 use syntax::program::{CallOperation, Definition};
 use syntax::resolution::resolved_definition_name;
 
-use super::helpers::is_variant_constructor;
-
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Task {
         expression: operand,
@@ -75,6 +73,6 @@ fn constructs_value(callee: &Expression, operation: &CallOperation, store: &Stor
         store
             .get_definition(qualified)
             .is_some_and(Definition::is_type_definition)
-            || is_variant_constructor(qualified, store)
+            || store.is_variant_constructor(qualified)
     })
 }

@@ -40,6 +40,12 @@ pub fn non_addressable_assignment(expression_kind: &str, span: Span) -> LisetteD
          Indexing yields a copy of the element"
     } else if expression_kind == "sub-slice expression" {
         "A sub-slice is a new slice value. Assign to its elements instead, for example `xs[1..][0] = v`"
+    } else if expression_kind == "method" || expression_kind == "function" {
+        "A declared function cannot be replaced. To swap behavior at runtime, store a function in a field or variable and assign to that"
+    } else if expression_kind == "enum variant" {
+        "An enum variant is fixed. Assign the variant to a variable or field instead"
+    } else if expression_kind == "type" {
+        "A type is not a value. Assign to a variable or field instead"
     } else {
         "Assign the value to a variable first, then modify it"
     };
