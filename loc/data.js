@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797083141287,
+  "lastUpdate": 1798761194397,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -67886,6 +67886,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "diagnostics",
             "value": 10559,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7043,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3085,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2077,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11619,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1011,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c78d5bee300d79cb14c7231bd2e300cb134dd882",
+          "message": "fix: reject declarations as assignment targets (#1854)",
+          "timestamp": "2026-12-31T20:52:49-03:00",
+          "tree_id": "21d9166a7c13a8b19d91a22820303f22dc733b0c",
+          "url": "https://github.com/ivov/lisette/commit/c78d5bee300d79cb14c7231bd2e300cb134dd882"
+        },
+        "date": 1798761191569,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 180282,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58568,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 50245,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20683,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15077,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10565,
             "unit": "lines"
           },
           {
