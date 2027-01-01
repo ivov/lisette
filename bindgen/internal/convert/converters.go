@@ -1238,20 +1238,20 @@ func embeddedStructField(field *types.Var, c *Converter) StructField {
 		return StructField{Name: field.Name(), SkipReason: elem.SkipReason}
 	}
 	_, isStruct := target.Underlying().(*types.Struct)
-	throughArguments := writesOnlyThroughTypeArguments(target)
 	bare := elem.LisetteType
 	// Keep the alias spelling as the embed target (h.Alias, not its RHS h.Base).
 	if isStruct {
-		if alias, ok := target.(*types.Alias); ok {
-			bare = aliasEmbedTarget(alias, c)
-		} else if throughArguments {
-			bare = WritableFieldType(target, c).LisetteType
+		alias, ok := target.(*types.Alias)
+		if !ok {
+			writable := writableRecursive(field.Type(), make(map[types.Type]bool), c, nil, false)
+			return StructField{Name: field.Name(), Type: writable.LisetteType, IsEmbedded: true}
 		}
+		bare = aliasEmbedTarget(alias, c)
 	}
 	ref := bare
 	if isPointer {
 		ref = "mut " + refOf(ref)
-	} else if carriesWritePermission(target) && (!isStruct || !throughArguments) {
+	} else if carriesWritePermission(target) && !embedsReadOnlyAlias(target) {
 		if isStruct {
 			ref = "mut " + ref
 		} else {
