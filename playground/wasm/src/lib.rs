@@ -140,7 +140,7 @@ fn run_pipeline(
         "main",
         lisette_emit::EmitOptions {
             sourcemap: false,
-            sourcemap_base: None,
+            source_paths: None,
             emit_tests: false,
         },
     ) {
