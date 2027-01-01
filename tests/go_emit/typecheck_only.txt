@@ -39,6 +39,7 @@ ufcs_call_return_only_type_args             # intentional: explicit panic in tes
 specialized_impl_return_only_type_args      # intentional: explicit panic in test body
 partial_impl_repeated_return_only_type_args # intentional: explicit panic in test body
 partial_impl_primitive_receiver_return_only_type_args  # intentional: explicit panic in test body
+task_of_never_call_runs_in_goroutine_with_arguments_evaluated_first  # intentional: goroutine panics
 
 # --- eval-order (panic is the assertion mechanism) ---
 index_access_eval_order_captured            # eval-order: out-of-range index proves capture
