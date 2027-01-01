@@ -6,7 +6,7 @@ use syntax::ast::{
     Literal, MatchArm, Pattern, Span, StructCallResolution, UnaryOperator,
 };
 use syntax::lex::{Lexer, TokenKind};
-use syntax::package_id::{PRELUDE_PACKAGE_ID, is_go_import};
+use syntax::package_id::is_go_import;
 use syntax::program::DefinitionBody;
 use syntax::resolution::{prelude_variant, prelude_variant_pattern};
 use syntax::types::{SimpleKind, Type, TypeKind};
@@ -529,17 +529,4 @@ pub(super) fn binding_identifier(expression: &Expression) -> Option<BindingIdent
         name: value.as_str(),
         ty,
     })
-}
-
-pub(super) fn is_variant_constructor(qualified: &str, store: &Store) -> bool {
-    let Some((prefix, variant)) = qualified.rsplit_once('.') else {
-        return false;
-    };
-    if store.variant_of(prefix, variant).is_some() {
-        return true;
-    }
-    prefix == PRELUDE_PACKAGE_ID
-        && ["prelude.Option", "prelude.Result", "prelude.Partial"]
-            .iter()
-            .any(|enum_name| store.variant_of(enum_name, variant).is_some())
 }

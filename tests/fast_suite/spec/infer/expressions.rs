@@ -1536,6 +1536,157 @@ fn main() {
 }
 
 #[test]
+fn cannot_assign_to_method() {
+    let input = r#"
+struct Handler { label: string }
+
+impl Handler {
+  fn describe(self) -> string { self.label }
+}
+
+fn main() {
+  let mut h = Handler { label: "h" }
+  h.describe = || "x"
+  let _ = h
+}
+"#;
+    infer(input)
+        .assert_infer_code("non_addressable_assignment")
+        .assert_error_count(1);
+}
+
+#[test]
+fn cannot_assign_to_method_through_writable_receiver() {
+    let input = r#"
+struct Handler { label: string }
+
+impl Handler {
+  fn reset(self: mut Ref<Handler>) {
+    self.describe = |e: string| e
+  }
+
+  fn describe(self, e: string) -> string { f"{self.label}: {e}" }
+}
+
+fn main() {
+  let mut h = Handler { label: "h" }
+  h.reset()
+}
+"#;
+    infer(input)
+        .assert_infer_code("non_addressable_assignment")
+        .assert_error_count(1);
+}
+
+#[test]
+fn cannot_assign_to_static_method() {
+    let input = r#"
+struct Point { x: int }
+
+impl Point {
+  fn origin() -> Point { Point { x: 0 } }
+}
+
+fn main() {
+  Point.origin = || Point { x: 1 }
+}
+"#;
+    infer(input)
+        .assert_infer_code("non_addressable_assignment")
+        .assert_error_count(1);
+}
+
+#[test]
+fn cannot_assign_to_function() {
+    let input = r#"
+fn answer() -> int { 42 }
+
+fn main() {
+  answer = || 0
+}
+"#;
+    infer(input)
+        .assert_infer_code("non_addressable_assignment")
+        .assert_error_count(1);
+}
+
+#[test]
+fn cannot_assign_to_enum_variant() {
+    let input = r#"
+enum Color { Red, Blue }
+
+fn main() {
+  Color.Red = Color.Blue
+}
+"#;
+    infer(input)
+        .assert_infer_code("non_addressable_assignment")
+        .assert_error_count(1);
+}
+
+#[test]
+fn cannot_assign_to_go_package_function() {
+    let input = r#"
+import "go:example.com/order"
+
+fn main() {
+  order.Parse = order.Parse
+}
+"#;
+    let typedef = r#"
+pub fn Parse(s: string) -> int
+"#;
+    infer_with_go_typedefs(input, &[("go:example.com/order", typedef)])
+        .assert_infer_code("non_addressable_assignment")
+        .assert_error_count(1);
+}
+
+#[test]
+fn cannot_assign_to_prelude_variant() {
+    let input = r#"
+fn main() {
+  None = Some(1)
+}
+"#;
+    infer(input)
+        .assert_infer_code("non_addressable_assignment")
+        .assert_error_contains("enum variant")
+        .assert_error_count(1);
+}
+
+#[test]
+fn cannot_assign_to_type() {
+    let input = r#"
+struct Point { x: int }
+
+fn main() {
+  Point = Point { x: 1 }
+}
+"#;
+    infer(input)
+        .assert_infer_code("non_addressable_assignment")
+        .assert_error_contains("cannot assign to type")
+        .assert_error_count(1);
+}
+
+#[test]
+fn cannot_assign_to_go_package_type() {
+    let input = r#"
+import "go:example.com/order"
+
+fn main() {
+  order.Item = order.Item { id: 1 }
+}
+"#;
+    let typedef = r#"
+pub struct Item { pub id: int }
+"#;
+    infer_with_go_typedefs(input, &[("go:example.com/order", typedef)])
+        .assert_infer_code("record_struct_value")
+        .assert_error_count(1);
+}
+
+#[test]
 fn cannot_take_address_of_read_only_go_variable() {
     let input = r#"
 import "go:example.com/order"

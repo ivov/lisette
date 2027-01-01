@@ -291,6 +291,19 @@ impl Store {
         self.variants_of(enum_qualified)?.by_name(variant_name)
     }
 
+    pub(crate) fn is_variant_constructor(&self, qualified: &str) -> bool {
+        let Some((prefix, variant)) = qualified.rsplit_once('.') else {
+            return false;
+        };
+        if self.variant_of(prefix, variant).is_some() {
+            return true;
+        }
+        prefix == PRELUDE_PACKAGE_ID
+            && ["prelude.Option", "prelude.Result", "prelude.Partial"]
+                .iter()
+                .any(|enum_name| self.variant_of(enum_name, variant).is_some())
+    }
+
     pub(crate) fn fields_of(&self, qualified_name: &str) -> Option<&[StructFieldDefinition]> {
         self.get_definition(qualified_name)?.fields()
     }

@@ -6,7 +6,7 @@ use syntax::ast::Expression;
 use syntax::program::CallOperation;
 use syntax::resolution::resolved_definition_name;
 
-use super::helpers::{contains_jump_or_defer, is_variant_constructor};
+use super::helpers::contains_jump_or_defer;
 
 pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Call {
@@ -109,7 +109,7 @@ fn is_value_constructor(
             | CallOperation::BoundMethod { .. }
             | CallOperation::Unavailable,
         ) => resolved_definition_name(callee)
-            .is_some_and(|qualified| is_variant_constructor(qualified, store)),
+            .is_some_and(|qualified| store.is_variant_constructor(qualified)),
         _ => false,
     }
 }
