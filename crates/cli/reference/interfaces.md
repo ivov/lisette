@@ -36,7 +36,7 @@ An interface can embed other interfaces, composing their methods into one:
 
 ```lisette
 interface Reader {
-  fn read(buf: Slice<byte>) -> Result<int, error>
+  fn read(buf: mut Slice<byte>) -> Result<int, error>
 }
 
 interface Writer {

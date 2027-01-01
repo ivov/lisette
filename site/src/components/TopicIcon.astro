@@ -1,0 +1,7 @@
+---
+const { name, size } = Astro.props;
+const icons = import.meta.glob("../icons/*.svg", { eager: true, import: "default" });
+const Svg = icons[`../icons/${name}.svg`];
+---
+
+<Svg width={size} height={size} aria-hidden="true" />

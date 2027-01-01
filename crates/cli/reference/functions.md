@@ -90,7 +90,7 @@ sort(scores)
 sort(prices)
 ```
 
-Parameters are read-only. To change one, copy it into a `let mut` binding with the same name.
+To reassign a parameter, first copy it into a `let mut` binding with the same name.
 
 ```lisette
 fn digits(n: int) -> int {

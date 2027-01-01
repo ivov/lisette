@@ -4,6 +4,7 @@ import sitemap from "@astrojs/sitemap";
 import starlight from "@astrojs/starlight";
 import catppuccin from "@catppuccin/starlight";
 import starlightSidebarTopics from "starlight-sidebar-topics";
+import { fileIcon } from "./src/plugins/file-icon.mjs";
 import { releaseAnchors } from "./src/plugins/release-anchors.mjs";
 import { seeIcon } from "./src/plugins/see-icon.mjs";
 
@@ -11,7 +12,7 @@ export default defineConfig({
   site: "https://lisette.run",
   trailingSlash: "always",
   // `/docs` and `/quickstart` are redirected by `worker.js`, not here, so a crawler gets a real 301 rather than a meta refresh. Nothing may be built at those paths: Cloudflare serves a matching asset before the Worker runs, so a stub would win.
-  markdown: { rehypePlugins: [releaseAnchors, seeIcon] },
+  markdown: { rehypePlugins: [releaseAnchors, seeIcon, fileIcon] },
   integrations: [
     starlight({
       title: "Lisette",
@@ -80,7 +81,7 @@ export default defineConfig({
           },
           {
             label: "Language Reference",
-            icon: "open-book",
+            icon: "book",
             link: "/docs/lexemes/",
             items: [
               {
@@ -117,7 +118,7 @@ export default defineConfig({
           },
           {
             label: "Prelude",
-            icon: "star",
+            icon: "cube",
             link: "/docs/prelude/",
             items: [
               { slug: "docs/prelude", label: "Overview" },
@@ -155,7 +156,7 @@ export default defineConfig({
           },
           {
             label: "Projects & Tooling",
-            icon: "setting",
+            icon: "wrench",
             link: "/docs/packages/",
             items: [
               {
@@ -181,7 +182,7 @@ export default defineConfig({
           },
           {
             label: "Changelog",
-            icon: "list-format",
+            icon: "clock",
             link: "/docs/changelog/",
             // The topic needs an item to claim the page. `custom.css` drops the resulting lone link by this attribute.
             items: [{ slug: "docs/changelog", attrs: { "data-sole-entry": "" } }],
