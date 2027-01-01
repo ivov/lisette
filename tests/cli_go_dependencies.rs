@@ -1362,6 +1362,87 @@ fn scaffold_with_local_module(main: &str, module: &[(&str, &str)]) -> (tempfile:
 }
 
 #[test]
+fn a_trimpath_binary_holds_no_path_to_a_local_module() {
+    if !go_and_bindgen_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/plat\"\n\nfn main() {\n  fmt.Println(plat.Name())\n}\n";
+    let module: &[(&str, &str)] = &[
+        ("plat/go.mod", "module lisette.test/plat\n\ngo 1.21\n"),
+        (
+            "plat/plat.go",
+            "package plat\n\nfunc Name() string { return \"plat\" }\n",
+        ),
+    ];
+    let (dir, project) = scaffold_with_local_module(main, module);
+
+    let built = lis(
+        &project,
+        &["build", "--sourcemap", "--go-flags", "-trimpath"],
+    );
+
+    assert!(built.status.success(), "{}", combined(&built));
+    let binary = fs::read(project.join("target/.lisette/bin/app")).unwrap();
+    let folder = dir.path().file_name().unwrap().as_encoded_bytes();
+    assert!(
+        !binary.windows(folder.len()).any(|window| window == folder),
+        "the binary must not name its project folder"
+    );
+}
+
+#[test]
+fn a_trimpath_panic_in_a_lisette_library_is_not_shown_in_a_file_of_the_project() {
+    if !go_and_bindgen_available() {
+        return;
+    }
+    let main = "import \"dep/src\"\n\nfn main() {\n  let _ = src.unrelated()\n}\n";
+    let (dir, project) = scaffold("", main);
+    fs::write(
+        project.join("lisette.toml"),
+        "[project]\nname = \"lisette.test/app\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let library = dir.path().join("library");
+    fs::create_dir_all(library.join("src")).unwrap();
+    fs::write(
+        library.join("lisette.toml"),
+        "[project]\nname = \"lisette.test/app/src/dep\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        library.join("src/helper.lis"),
+        "pub fn explode(n: int) {\n  if n > 1 {\n    panic(\"library panic\")\n  }\n}\n",
+    )
+    .unwrap();
+    let flags = ["--go-flags", "-trimpath"];
+    let built = lis(&library, &["build", "--sourcemap", flags[0], flags[1]]);
+    assert!(built.status.success(), "{}", combined(&built));
+    fs::create_dir_all(project.join("src/dep/src")).unwrap();
+    for unrelated in ["src/helper.lis", "src/dep/src/helper.lis"] {
+        fs::write(
+            project.join(unrelated),
+            "pub fn unrelated() -> int {\n  let x = 1\n  let _ = x\n  x\n}\n",
+        )
+        .unwrap();
+    }
+    let added = lis(&project, &["add", "--path", "../library/target"]);
+    assert!(added.status.success(), "{}", combined(&added));
+    fs::write(
+        project.join("src/main.test.lis"),
+        "import \"go:lisette.test/app/src/dep\"\n\n#[test]\nfn explodes() {\n  dep.Explode(5)\n}\n",
+    )
+    .unwrap();
+
+    let test = lis(&project, &["test", flags[0], flags[1]]);
+
+    let out = combined(&test);
+    assert!(
+        out.contains("library panic") && !out.contains("helper.lis:3"),
+        "{out}"
+    );
+}
+
+#[test]
 fn check_reports_one_error_for_a_go_package_that_cannot_be_type_checked() {
     if !go_and_bindgen_available() {
         return;

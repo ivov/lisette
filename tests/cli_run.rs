@@ -3654,6 +3654,28 @@ fn a_sourcemapped_script_panic_names_the_script_file() {
 }
 
 #[test]
+fn a_trimpath_script_trace_does_not_name_its_folder() {
+    if !go_available() {
+        return;
+    }
+    let parent = tempfile::tempdir().expect("create temp dir");
+    let dir = parent.path().canonicalize().unwrap();
+    let source = "fn main() {\n  let xs = [1]\n  let i = 3\n  let _ = xs[i]\n}\n";
+    fs::write(dir.join("crash.lis"), source).unwrap();
+
+    let crash = lis_in(
+        &dir,
+        &["run", "--sourcemap", "--go-flags", "-trimpath", "crash.lis"],
+    );
+    let trace = String::from_utf8_lossy(&crash.stderr);
+    assert!(
+        trace.contains("__lisette__/lis-script@/crash.lis:4")
+            && !trace.contains(dir.to_str().unwrap()),
+        "{trace}"
+    );
+}
+
+#[test]
 fn a_separator_after_a_script_reaches_the_program() {
     if !go_available() {
         return;

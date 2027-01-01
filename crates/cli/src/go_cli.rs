@@ -2,7 +2,7 @@ use std::env;
 use std::fs;
 use std::io;
 use std::io::{BufRead, BufReader};
-use std::path::{self, Path, PathBuf};
+use std::path::{self, Component, Path, PathBuf};
 use std::process::{self, Command, Stdio};
 
 use serde::Deserialize;
@@ -230,10 +230,14 @@ pub fn go_mod_content(
                     deps::ReplacementSource::Local { path } => {
                         let local_dir =
                             resolve_local_module_dir(locator.project_root(), module_path, path)?;
+                        let replacement = locator
+                            .project_root()
+                            .and_then(|root| relative_replacement(root, path, &local_dir))
+                            .unwrap_or_else(|| local_dir.display().to_string());
                         replace_lines.push(format!(
                             "replace {} => {}",
                             module_path,
-                            go_mod_quote(&local_dir.display().to_string())
+                            go_mod_quote(&replacement)
                         ));
                     }
                 }
@@ -325,6 +329,26 @@ fn resolve_local_module_dir(
         ));
     }
     Ok(dir)
+}
+
+fn relative_replacement(
+    project_root: &Path,
+    declared_path: &str,
+    module_dir: &Path,
+) -> Option<String> {
+    let mut resolved = project_root.join("target").canonicalize().ok()?;
+    resolved.pop();
+    for component in Path::new(declared_path).components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            Component::Normal(segment) => resolved.push(segment),
+            Component::Prefix(_) | Component::RootDir => return None,
+        }
+    }
+    (resolved.canonicalize().ok()? == module_dir).then(|| format!("../{declared_path}"))
 }
 
 /// Unquoted paths with spaces fail `go.mod` parsing.
@@ -674,6 +698,25 @@ fn is_windows_reserved_name(stem: &str) -> bool {
 
 pub fn is_go_output_flag(token: &str) -> bool {
     matches!(token, "-o" | "--o") || token.starts_with("-o=") || token.starts_with("--o=")
+}
+
+pub fn trims_paths(go_flags: &[String]) -> bool {
+    go_flags
+        .iter()
+        .filter_map(|token| {
+            let flag = token
+                .strip_prefix("--")
+                .or_else(|| token.strip_prefix('-'))?;
+            match flag.split_once('=') {
+                Some(("trimpath", value)) => {
+                    Some(matches!(value, "1" | "t" | "T" | "true" | "TRUE" | "True"))
+                }
+                None if flag == "trimpath" => Some(true),
+                _ => None,
+            }
+        })
+        .next_back()
+        .unwrap_or(false)
 }
 
 pub fn is_go_json_flag(token: &str) -> bool {
@@ -1167,9 +1210,84 @@ mod tests {
             "{}",
             content
         );
-        let canonical = module_dir.canonicalize().unwrap();
-        let expected = format!("replace example.com/me/foo => \"{}\"", canonical.display());
-        assert!(content.contains(&expected), "{}", content);
+        assert!(
+            content.contains("replace example.com/me/foo => \"../foo\""),
+            "{}",
+            content
+        );
+    }
+
+    #[test]
+    fn relative_replacement_names_the_module_as_go_resolves_it() {
+        let parent = tempfile::tempdir().unwrap();
+        let project = parent.path().join("project");
+        fs::create_dir_all(project.join("target")).unwrap();
+        fs::create_dir_all(project.join("libs/foo")).unwrap();
+        fs::create_dir_all(parent.path().join("shared")).unwrap();
+
+        for (declared, expected) in [
+            ("libs/foo", "../libs/foo"),
+            ("./libs/../libs/foo", ".././libs/../libs/foo"),
+            ("../shared", "../../shared"),
+            (".", "../."),
+        ] {
+            let module_dir = project.join(declared).canonicalize().unwrap();
+            assert_eq!(
+                relative_replacement(&project, declared, &module_dir).as_deref(),
+                Some(expected),
+                "{declared}"
+            );
+        }
+        let absolute = parent.path().join("shared").canonicalize().unwrap();
+        assert_eq!(
+            relative_replacement(&project, absolute.to_str().unwrap(), &absolute),
+            None
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relative_replacement_rejects_a_path_that_go_resolves_to_another_module() {
+        use std::os::unix::fs::symlink;
+
+        let parent = tempfile::tempdir().unwrap();
+        let project = parent.path().join("project");
+        for dir in [
+            "project/target",
+            "project/foo",
+            "external/child",
+            "external/foo",
+            "relocated/foo",
+            "disk/target",
+        ] {
+            fs::create_dir_all(parent.path().join(dir)).unwrap();
+        }
+        symlink("../external/child", project.join("link")).unwrap();
+        let relocated = parent.path().join("relocated");
+        symlink("../disk/target", relocated.join("target")).unwrap();
+
+        let external = parent.path().join("external/foo").canonicalize().unwrap();
+        assert_eq!(
+            relative_replacement(&project, "link/../foo", &external),
+            None
+        );
+        let internal = relocated.join("foo").canonicalize().unwrap();
+        assert_eq!(relative_replacement(&relocated, "foo", &internal), None);
+    }
+
+    #[test]
+    fn trims_paths_reads_the_last_trimpath_flag() {
+        for (tokens, expected) in [
+            (&["-trimpath"][..], true),
+            (&["--trimpath"], true),
+            (&["-trimpath=true"], true),
+            (&["-trimpath=false"], false),
+            (&["-trimpath", "-trimpath=0"], false),
+            (&["-v", "-gcflags=-trimpath"], false),
+            (&[], false),
+        ] {
+            assert_eq!(trims_paths(&flags(tokens)), expected, "{tokens:?}");
+        }
     }
 
     #[test]

@@ -217,7 +217,7 @@ fn emit_and_write(
         "main",
         EmitOptions {
             sourcemap: false,
-            sourcemap_base: None,
+            source_paths: None,
             emit_tests: false,
         },
     )

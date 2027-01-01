@@ -14,6 +14,7 @@ use crate::output::{format_elapsed, print_warning, use_color};
 use crate::reference;
 use crate::workspace::WorkspaceBindgen;
 use diagnostics::render::{self, Filter};
+use emit::SourcePaths;
 use lisette::fs::collect_lis_filepaths_recursive;
 use lisette::fs::{LocalFileSystem, prune_orphan_go_files, prune_stale_root_go, relative_to_cwd};
 use lisette::pipeline::CompileResult;
@@ -55,7 +56,7 @@ pub fn emit(
                 return 1;
             }
             with_locked_project(&root, build_target, |prep| {
-                match build_locked(prep, BuildPurpose::Emit { sourcemap }) {
+                match build_locked(prep, BuildPurpose::Emit { sourcemap }, &[]) {
                     Ok(_) => 0,
                     Err(code) => code,
                 }
@@ -111,7 +112,7 @@ pub fn build(
             output::print_preview_notice("Library projects", true);
         }
 
-        if let Err(code) = build_locked(prep, BuildPurpose::Emit { sourcemap }) {
+        if let Err(code) = build_locked(prep, BuildPurpose::Emit { sourcemap }, &go_flags) {
             return code;
         }
 
@@ -378,7 +379,7 @@ impl BuildPurpose {
 pub(super) struct BuildArtifacts {
     pub test_index: TestIndex,
     pub sources: Sources,
-    pub sourcemap_base: Option<PathBuf>,
+    pub source_paths: Option<SourcePaths>,
 }
 
 fn remove_stale_test_outputs(
@@ -401,6 +402,7 @@ fn remove_stale_test_outputs(
 pub(super) fn build_locked(
     project: &LockedProject,
     purpose: BuildPurpose,
+    go_flags: &[String],
 ) -> Result<BuildArtifacts, i32> {
     let prep = &project.prep;
     let mode = purpose.compile_mode();
@@ -414,7 +416,7 @@ pub(super) fn build_locked(
     let entry = EntryPoint::resolve(prep)?;
     warn_ignored_go_sources(&prep.project_path);
 
-    let result = compile_project(prep, mode, &entry, &locator);
+    let result = compile_project(prep, mode, &entry, &locator, go_flags);
     let counts = render_diagnostics(&result);
     if counts.errors > 0 {
         return Err(1);
@@ -436,7 +438,7 @@ pub(super) fn build_locked(
     Ok(BuildArtifacts {
         test_index: result.test_index,
         sources: result.sources,
-        sourcemap_base: result.sourcemap_base,
+        source_paths: result.source_paths,
     })
 }
 
@@ -580,6 +582,7 @@ fn compile_project(
     mode: CompileMode,
     entry: &EntryPoint,
     locator: &deps::TypedefLocator,
+    go_flags: &[String],
 ) -> CompileResult {
     let go_module_name = &prep.manifest.project.name;
     let library_package_name = match prep.kind {
@@ -592,6 +595,7 @@ fn compile_project(
         entry_package_name: library_package_name.as_deref().unwrap_or("main"),
         scope: CompileScope::Project(prep.project_path.clone()),
         locator,
+        trimmed_source_root: go_cli::trims_paths(go_flags).then_some(prep.project_path.as_path()),
     };
 
     let src_dir = prep.project_path.join("src");

@@ -20,7 +20,7 @@ pub fn test(path: Option<String>, go_flags: Vec<String>, selection: TestSelectio
     let target = path.unwrap_or_else(|| ".".to_string());
     let root = project_root_for(Path::new(&target));
     with_locked_project(&root, stdlib::Target::host(), |prep| {
-        let outcome = match build_locked(prep, BuildPurpose::Test) {
+        let outcome = match build_locked(prep, BuildPurpose::Test, &go_flags) {
             Ok(outcome) => outcome,
             Err(code) => return code,
         };
@@ -89,7 +89,7 @@ pub fn test(path: Option<String>, go_flags: Vec<String>, selection: TestSelectio
             }
         };
 
-        let run = match go_cli::run_tests(
+        let mut run = match go_cli::run_tests(
             &build_dir,
             stdlib::Target::host(),
             &go_flags,
@@ -102,14 +102,24 @@ pub fn test(path: Option<String>, go_flags: Vec<String>, selection: TestSelectio
             }
         };
 
+        if let Some(source_paths) = &outcome.source_paths {
+            for output in run
+                .events
+                .iter_mut()
+                .filter_map(|event| event.output.as_mut())
+            {
+                *output = source_paths.restore(output);
+            }
+        }
+
         let mut report = build_report_filtered(
             &outcome.test_index,
             &run.events,
             go_module,
             selected.as_ref(),
         );
-        if let Some(base) = &outcome.sourcemap_base {
-            report.anchor_panics_at_frames(&outcome.sources, base);
+        if let Some(source_paths) = &outcome.source_paths {
+            report.anchor_panics_at_frames(&outcome.sources, source_paths);
         }
         print!(
             "{}",

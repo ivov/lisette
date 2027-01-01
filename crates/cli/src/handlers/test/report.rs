@@ -1,6 +1,5 @@
 use semantics::is_external_test_package;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
 use std::time::Duration;
 
 use owo_colors::OwoColorize;
@@ -12,6 +11,7 @@ use syntax::program::TestFunction;
 use crate::go_cli::{GoTestAction, GoTestEvent};
 use crate::output::{format_backticks, format_elapsed};
 use diagnostics::LisetteDiagnostic;
+use emit::SourcePaths;
 use lisette::pipeline::{Sources, TestIndex};
 use std::iter;
 use std::mem;
@@ -235,13 +235,13 @@ struct PanicFrame {
 }
 
 impl FailureRecord {
-    fn anchor_at_frame(&mut self, sources: &Sources, sourcemap_base: &Path) {
+    fn anchor_at_frame(&mut self, sources: &Sources, source_paths: &SourcePaths) {
         let Some(frame) = self.frame.take() else {
             return;
         };
-        let mut matches = sources.iter().filter(|(_, info)| {
-            sourcemap_base.join(&info.filename).display().to_string() == frame.path
-        });
+        let mut matches = sources
+            .iter()
+            .filter(|(_, info)| source_paths.is_named_by(&frame.path, &info.filename));
         let (Some((file, info)), None) = (matches.next(), matches.next()) else {
             return;
         };
@@ -305,16 +305,16 @@ impl TestRow {
         self.outcome.skip_reason()
     }
 
-    fn anchor_panics_at_frames(&mut self, sources: &Sources, sourcemap_base: &Path) {
+    fn anchor_panics_at_frames(&mut self, sources: &Sources, source_paths: &SourcePaths) {
         if let TestOutcome::Failed {
             failure: Some(record),
             ..
         } = &mut self.outcome
         {
-            record.anchor_at_frame(sources, sourcemap_base);
+            record.anchor_at_frame(sources, source_paths);
         }
         for child in &mut self.children {
-            child.anchor_panics_at_frames(sources, sourcemap_base);
+            child.anchor_panics_at_frames(sources, source_paths);
         }
     }
 
@@ -356,9 +356,9 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn anchor_panics_at_frames(&mut self, sources: &Sources, sourcemap_base: &Path) {
+    pub fn anchor_panics_at_frames(&mut self, sources: &Sources, source_paths: &SourcePaths) {
         for row in &mut self.rows {
-            row.anchor_panics_at_frames(sources, sourcemap_base);
+            row.anchor_panics_at_frames(sources, source_paths);
         }
     }
 }
@@ -1476,6 +1476,7 @@ fn dim(text: &str, color: bool) -> String {
 mod tests {
     use super::*;
     use lisette::pipeline::SourceInfo;
+    use std::path::PathBuf;
     use syntax::ast::Span;
     use syntax::program::TestFunction;
 
@@ -2818,7 +2819,7 @@ mod tests {
             event("fail", "demo", Some("TestBoom"), None),
         ];
         let mut report = build_report(&index, &events, "demo");
-        report.anchor_panics_at_frames(sources, Path::new("/root"));
+        report.anchor_panics_at_frames(sources, &SourcePaths::absolute("/root".into()));
         render(
             &report,
             sources,
@@ -2829,7 +2830,7 @@ mod tests {
     }
 
     fn frame_path(filename: &str) -> String {
-        Path::new("/root").join(filename).display().to_string()
+        PathBuf::from("/root").join(filename).display().to_string()
     }
 
     #[test]
