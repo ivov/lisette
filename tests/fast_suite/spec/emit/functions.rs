@@ -6106,3 +6106,25 @@ pub struct Callback(fn() -> Result<int, error>)
 "#;
     assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/callback", typedef)]);
 }
+
+#[test]
+fn explicit_type_argument_on_method_through_writable_reference() {
+    let input = r#"
+struct Counter { n: int }
+
+impl Counter {
+  fn put<T>(self: mut Ref<Counter>, v: T) -> T {
+    self.n += 1
+    v
+  }
+}
+
+fn main() {
+  let mut c = Counter { n: 0 }
+  let r: mut Ref<Counter> = &c
+  let v = r.put<string>("x")
+  if v != "x" || c.n != 1 { panic("explicit type argument through reference") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
