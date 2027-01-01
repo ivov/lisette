@@ -64,7 +64,7 @@ impl Declarer<'_> {
                 .methods()
                 .and_then(|methods| methods.get("to_string"))
         {
-            if definition.is_ufcs_method("to_string") {
+            if definition.is_ufcs_method(qualified.as_str(), "to_string") {
                 self.sink
                     .push(diagnostics::attribute::display_specialized_to_string(
                         attribute_span,

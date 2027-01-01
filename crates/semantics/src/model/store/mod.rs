@@ -566,7 +566,7 @@ impl Store {
 
     pub(crate) fn is_ufcs_method(&self, qualified_type: &str, method: &str) -> bool {
         self.get_definition(qualified_type)
-            .is_some_and(|definition| definition.is_ufcs_method(method))
+            .is_some_and(|definition| definition.is_ufcs_method(qualified_type, method))
     }
 
     pub(crate) fn is_interpolatable(&self, ty: &Type) -> bool {
@@ -612,7 +612,7 @@ impl Store {
             methods
                 .get(*name)
                 .is_some_and(|method| method.ty.body.is_stringer_signature(|ty| ty.clone()))
-                && !definition.is_ufcs_method(name)
+                && !definition.is_ufcs_method(qualified_name, name)
         })
     }
 

@@ -519,7 +519,9 @@ impl<'a> EmitFacts<'a> {
 
     pub(crate) fn emits_go_method(&self, qualified_type: &Symbol, method: &str) -> bool {
         self.method(qualified_type, method).is_some()
-            && !self.definition(qualified_type).is_ufcs_method(method)
+            && !self
+                .definition(qualified_type)
+                .is_ufcs_method(qualified_type, method)
     }
 
     pub(crate) fn synthesized_field_equalities(&self, id: &str) -> &'a [EqualityRecipe] {

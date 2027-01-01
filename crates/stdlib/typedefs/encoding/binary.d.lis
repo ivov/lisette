@@ -67,6 +67,7 @@ pub fn PutVarint(buf: mut Slice<byte>, x: int64) -> int
 /// The error is [io.EOF] only if no bytes were read.
 /// If an [io.EOF] happens after reading some but not all the bytes,
 /// Read returns [io.ErrUnexpectedEOF].
+#[go(collapsed_type_params, "")]
 pub fn Read<T>(
   r: io.Reader,
   order: ByteOrder,

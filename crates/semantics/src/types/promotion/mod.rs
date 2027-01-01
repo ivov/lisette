@@ -88,7 +88,7 @@ pub(crate) fn unpromoted_method_path(
             let Some(definition) = lookup(id) else {
                 continue;
             };
-            if !path.is_empty() && definition.is_ufcs_method(name) {
+            if !path.is_empty() && definition.is_ufcs_method(id, name) {
                 return Some((path, ty));
             }
             if definition.is_interface() {
@@ -363,7 +363,7 @@ where
     let method_claims = definition.methods().is_some_and(|methods| {
         methods
             .iter()
-            .any(|(key, method)| !definition.is_ufcs_method(key) && claims(key, method))
+            .any(|(key, method)| !definition.is_ufcs_method(id, key) && claims(key, method))
     });
     if method_claims {
         return true;
@@ -419,7 +419,7 @@ where
         });
     }
 
-    if !lookup(id).is_some_and(|d| d.is_ufcs_method(name))
+    if !lookup(id).is_some_and(|d| d.is_ufcs_method(id, name))
         && let Some(method) = lookup(id)
             .and_then(Definition::methods)
             .and_then(|m| m.get(name))

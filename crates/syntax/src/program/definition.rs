@@ -430,7 +430,10 @@ impl Definition {
         matches!(self.body, DefinitionBody::Interface { .. })
     }
 
-    pub fn is_ufcs_method(&self, method: &str) -> bool {
+    pub fn is_ufcs_method(&self, qualified_type: &str, method: &str) -> bool {
+        if is_go_import(qualified_type) {
+            return false;
+        }
         let (methods, base_generics_count) = match &self.body {
             DefinitionBody::Struct {
                 methods, generics, ..

@@ -1,0 +1,23 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:encoding/json"
+  
+  fn main() {
+    let mut n = 0
+    let _ = json.Unmarshal<int>("5" as Slice<byte>, &n)
+    if n != 5 { panic("explicit type argument") }
+  }
+---
+package main
+
+import "encoding/json"
+
+func main() {
+	n := 0
+	json.Unmarshal([]byte("5"), &n)
+	if n != 5 {
+		panic("explicit type argument")
+	}
+}

@@ -405,8 +405,8 @@ func (e *Emitter) emitFunction(result convert.ConvertResult) {
 	if result.CommaOk {
 		e.buf.WriteString("#[go(comma_ok)]\n")
 	}
-	if result.CollapsedTypeParamRecipe != "" {
-		fmt.Fprintf(&e.buf, "#[go(collapsed_type_params, %q)]\n", result.CollapsedTypeParamRecipe)
+	if result.CollapsedTypeParamRecipe != nil {
+		fmt.Fprintf(&e.buf, "#[go(collapsed_type_params, %q)]\n", strings.Join(result.CollapsedTypeParamRecipe, ", "))
 	}
 	if terms := result.TypeParams.TermsAttribute(); terms != "" {
 		fmt.Fprintf(&e.buf, "#[go(type_terms, %q)]\n", terms)

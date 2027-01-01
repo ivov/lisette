@@ -6108,6 +6108,105 @@ pub struct Callback(fn() -> Result<int, error>)
 }
 
 #[test]
+fn reflection_decoder_as_value_takes_no_go_type_arguments() {
+    let input = r#"
+import "go:encoding/json"
+
+struct Codec { decode: fn(Slice<byte>, mut Ref<int>) -> Result<(), error> }
+
+fn decoder() -> fn(Slice<byte>, mut Ref<int>) -> Result<(), error> {
+  json.Unmarshal
+}
+
+fn apply(decode: fn(Slice<byte>, mut Ref<int>) -> Result<(), error>, data: string) -> int {
+  let mut n = 0
+  let _ = decode(data as Slice<byte>, &n)
+  n
+}
+
+fn main() {
+  let bound = json.Unmarshal
+  let codec = Codec { decode: json.Unmarshal }
+  if apply(bound, "1") != 1 { panic("let binding") }
+  if apply(json.Unmarshal, "2") != 2 { panic("argument") }
+  if apply(codec.decode, "3") != 3 { panic("struct field") }
+  if apply(decoder(), "4") != 4 { panic("return value") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn reflection_decoder_call_with_explicit_type_argument_takes_no_go_type_arguments() {
+    let input = r#"
+import "go:encoding/json"
+
+fn main() {
+  let mut n = 0
+  let _ = json.Unmarshal<int>("5" as Slice<byte>, &n)
+  if n != 5 { panic("explicit type argument") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn go_method_with_lifted_type_parameter_as_method_expression() {
+    let input = r#"
+import "go:encoding/json"
+import "go:strings"
+
+fn main() {
+  let mut d = json.NewDecoder(strings.NewReader("6"))
+  let mut n = 0
+  let decode = json.Decoder.Decode
+  let _ = decode(d, &n)
+  if n != 6 { panic("method expression") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn go_method_with_lifted_type_parameter_called_by_type_path_with_explicit_type_argument() {
+    let input = r#"
+import "go:encoding/json"
+import "go:strings"
+
+fn main() {
+  let mut d = json.NewDecoder(strings.NewReader("11"))
+  let mut n = 0
+  let _ = json.Decoder.Decode<int>(d, &n)
+  if n != 11 { panic("explicit method expression") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn reflection_decoder_with_go_type_parameter_as_value_keeps_only_go_type_arguments() {
+    let input = r#"
+import "go:example.com/decode"
+
+pub fn keyed() -> fn(string, mut Ref<int>) -> Result<(), error> {
+  decode.DecodeKeyed
+}
+
+pub fn each() -> fn(Slice<string>, mut Ref<int>) -> Result<(), error> {
+  decode.DecodeEach
+}
+"#;
+    let typedef = r#"
+#[go(collapsed_type_params, "K")]
+pub fn DecodeKeyed<K: Comparable, T>(key: K, v: mut Ref<T>) -> Result<(), error>
+
+#[go(collapsed_type_params, "Slice<E>, E")]
+pub fn DecodeEach<E, T>(items: Slice<E>, v: mut Ref<T>) -> Result<(), error>
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/decode", typedef)]);
+}
+
+#[test]
 fn explicit_type_argument_on_method_through_writable_reference() {
     let input = r#"
 struct Counter { n: int }

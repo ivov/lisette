@@ -1,0 +1,40 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:example.com/decode"
+  
+  pub fn keyed() -> fn(string, mut Ref<int>) -> Result<(), error> {
+    decode.DecodeKeyed
+  }
+  
+  pub fn each() -> fn(Slice<string>, mut Ref<int>) -> Result<(), error> {
+    decode.DecodeEach
+  }
+---
+package main
+
+import (
+	"example.com/decode"
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func Keyed() func(string, *int) lisette.Result[struct{}, error] {
+	return func(arg0 string, arg1 *int) lisette.Result[struct{}, error] {
+		ret := decode.DecodeKeyed[string](arg0, arg1)
+		if ret != nil {
+			return lisette.MakeResultErr[struct{}, error](ret)
+		}
+		return lisette.MakeResultOk[struct{}, error](struct{}{})
+	}
+}
+
+func Each() func([]string, *int) lisette.Result[struct{}, error] {
+	return func(arg0 []string, arg1 *int) lisette.Result[struct{}, error] {
+		ret := decode.DecodeEach[[]string, string](arg0, arg1)
+		if ret != nil {
+			return lisette.MakeResultErr[struct{}, error](ret)
+		}
+		return lisette.MakeResultOk[struct{}, error](struct{}{})
+	}
+}
