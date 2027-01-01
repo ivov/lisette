@@ -1388,6 +1388,27 @@ fn check_reports_one_error_for_a_go_package_that_cannot_be_type_checked() {
 }
 
 #[test]
+fn run_writes_through_the_type_argument_of_a_go_generic_struct() {
+    if !go_and_bindgen_available() {
+        return;
+    }
+    let main = "import \"go:fmt\"\nimport \"go:lisette.test/plat\"\n\nfn main() {\n  let mut cell = plat.Cell { Name: \"a\", Value: plat.Buffer { Data: [\"old\"] } }\n  plat.Mutate(&cell)\n  let mut holder = plat.Holder { Value: cell }\n  fmt.Println(holder.Value.Value.Data[0])\n  holder.Value.Value.Data[0] = \"lisette\"\n  fmt.Println(holder.Value.Value.Data[0])\n}\n";
+    let module: &[(&str, &str)] = &[
+        ("plat/go.mod", "module lisette.test/plat\n\ngo 1.21\n"),
+        (
+            "plat/plat.go",
+            "package plat\n\ntype Buffer struct{ Data []string }\n\ntype Cell[T any] struct {\n\tName  string\n\tValue T\n}\n\ntype Holder struct{ Value Cell[Buffer] }\n\ntype List []Cell[Buffer]\n\nfunc Mutate(cell *Cell[Buffer]) { cell.Value.Data[0] = \"go\" }\n",
+        ),
+    ];
+    let (_dir, project) = scaffold_with_local_module(main, module);
+
+    let run = lis(&project, &["run"]);
+    let output = combined(&run);
+    assert!(run.status.success(), "{output}");
+    assert!(output.contains("go\nlisette\n"), "{output}");
+}
+
+#[test]
 fn check_reports_an_unloadable_package_that_a_typedef_imports() {
     if !go_and_bindgen_available() {
         return;

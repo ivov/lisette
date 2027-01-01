@@ -123,3 +123,64 @@ func Mutate(s ScalarPointers, w ScalarWrapper, m Mixed) {
 	*w.Value.Num = 1
 	m.Node.Text = "y"
 }
+
+type Cell[T any] struct {
+	Name  string
+	Value T
+}
+
+type Tagged[T any] struct {
+	Value T
+	Tags  []string
+}
+
+type Sealed[T any] struct{ value T }
+
+type Quad[T any] [4]T
+
+type Buffer struct{ Data []string }
+
+type CellAlias = Cell[Buffer]
+
+type CellList []Cell[Buffer]
+
+type GenericHolder struct {
+	Writable Cell[Buffer]
+	ReadOnly Cell[string]
+	Nested   Cell[Cell[Buffer]]
+	Pointer  *Cell[Buffer]
+	ByName   map[string]Cell[Buffer]
+	Tagged   Tagged[string]
+	Sealed   Sealed[[]string]
+	Quad     Quad[Buffer]
+}
+
+type GenericHolderWrapper struct{ Value GenericHolder }
+
+type EmbedsCell struct{ Cell[Buffer] }
+
+type EmbedsCellPointer struct{ *Cell[Buffer] }
+
+type EmbedsCellAlias struct{ CellAlias }
+
+type EmbedsCellWrapper struct {
+	ByValue   EmbedsCell
+	ByPointer EmbedsCellPointer
+	ByAlias   EmbedsCellAlias
+}
+
+func MutateCells(cells []Cell[Buffer]) {
+	cells[0].Value.Data[0] = "x"
+}
+
+func MutateCell(cell *Cell[Buffer]) {
+	cell.Value.Data[0] = "x"
+}
+
+func NewCell() *Cell[Buffer] {
+	return &Cell[Buffer]{}
+}
+
+func ReadCell(cell *Cell[Buffer]) string {
+	return cell.Value.Data[0]
+}
