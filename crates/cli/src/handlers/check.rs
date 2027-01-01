@@ -417,6 +417,7 @@ fn compile_entry(
         entry_package_name: "main",
         scope,
         locator,
+        trimmed_source_root: None,
     };
     compile(input, config, loader)
 }

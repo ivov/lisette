@@ -142,7 +142,7 @@ pub fn compile_go_test(
     };
     let options = EmitOptions {
         sourcemap: false,
-        sourcemap_base: None,
+        source_paths: None,
         emit_tests: false,
     };
     let mut emitted_files = Planner::emit(&mut input, GO_MODULE, "main", options)
@@ -510,7 +510,7 @@ pub fn emit_program(
     }
     let options = EmitOptions {
         sourcemap: false,
-        sourcemap_base: None,
+        source_paths: None,
         emit_tests: false,
     };
     match Planner::emit(&mut analysis.emit_input, go_module, "main", options) {

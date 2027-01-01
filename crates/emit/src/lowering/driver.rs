@@ -12,6 +12,7 @@ use crate::lookup::state::imports::generated_qualifier_collisions;
 use crate::lowering::abi::slot_conversion::check_applied_conversions;
 use crate::lowering::planner::Planner;
 use crate::lowering::planner::package::{FilePlan, PackagePlan, build_package_plan};
+use crate::lowering::source_paths::SourcePaths;
 use crate::output::render::declarations::render_declaration;
 use crate::output::render::layouts::resolve_composite_layouts;
 use crate::output::render::output_file::OutputCollector;
@@ -21,7 +22,6 @@ use diagnostics::LisetteDiagnostic;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::mem;
-use std::path::PathBuf;
 use std::slice;
 use syntax::ast::Expression;
 use syntax::program::{EmitInput, File};
@@ -29,7 +29,7 @@ use syntax::program::{EmitInput, File};
 #[derive(Clone, Debug)]
 pub struct EmitOptions {
     pub sourcemap: bool,
-    pub sourcemap_base: Option<PathBuf>,
+    pub source_paths: Option<SourcePaths>,
     pub emit_tests: bool,
 }
 
@@ -57,7 +57,7 @@ impl<'a> Planner<'a> {
         let files = analysis.files_with_unspellable_types.clone();
         let options = EmitOptions {
             sourcemap: false,
-            sourcemap_base: None,
+            source_paths: None,
             emit_tests: false,
         };
         Self::lower(
@@ -237,8 +237,8 @@ fn source_line_indexes(
             .iter()
             .filter(|(_, file)| !file.is_d_lis())
             .map(|(file_id, file)| {
-                let path = match &options.sourcemap_base {
-                    Some(base) => base.join(&file.display_path).display().to_string(),
+                let path = match &options.source_paths {
+                    Some(paths) => paths.directive_path(&file.display_path),
                     None => file.display_path.clone(),
                 };
                 (*file_id, LineIndex::from_source(path, &file.source))

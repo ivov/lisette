@@ -29,6 +29,7 @@ pub(super) struct ScriptBuild {
 pub(super) fn prepare(
     file: &Path,
     sourcemap: bool,
+    go_flags: &[String],
     inside_project: bool,
     heading: &str,
     target: stdlib::Target,
@@ -43,7 +44,7 @@ pub(super) fn prepare(
     }
 
     let (mut result, diagnostics_shown) =
-        compile_file(file, &source, sourcemap, inside_project, &locator)?;
+        compile_file(file, &source, sourcemap, go_flags, inside_project, &locator)?;
 
     for file in &mut result.output {
         if let Some(staged) = stage_name(&file.name) {
@@ -114,7 +115,7 @@ pub(super) fn emit(
         return 1;
     }
     let Ok((result, diagnostics_shown)) =
-        compile_file(file, &source, sourcemap, inside_project, &locator)
+        compile_file(file, &source, sourcemap, &[], inside_project, &locator)
     else {
         return 1;
     };
@@ -196,7 +197,7 @@ pub(super) fn build(
         Err(code) => return code,
     };
 
-    let build = match prepare(file, sourcemap, inside_project, heading, target) {
+    let build = match prepare(file, sourcemap, go_flags, inside_project, heading, target) {
         Ok(build) => build,
         Err(code) => return code,
     };
@@ -270,6 +271,7 @@ fn compile_file(
     file: &Path,
     source: &str,
     sourcemap: bool,
+    go_flags: &[String],
     inside_project: bool,
     locator: &deps::TypedefLocator,
 ) -> Result<(CompileResult, bool), i32> {
@@ -281,6 +283,15 @@ fn compile_file(
         .unwrap_or("main.lis")
         .to_string();
     let entry_display = relative_to_cwd(file).unwrap_or_else(|| file.display().to_string());
+
+    let script_dir = go_cli::trims_paths(go_flags)
+        .then(|| {
+            path::absolute(&entry_display)
+                .ok()?
+                .parent()
+                .map(Path::to_path_buf)
+        })
+        .flatten();
 
     let result = compile(
         CompileInput::Binary(CompileEntry {
@@ -294,6 +305,7 @@ fn compile_file(
             entry_package_name: "main",
             scope: CompileScope::Script { inside_project },
             locator,
+            trimmed_source_root: script_dir.as_deref(),
         },
         &MemoryLoader::new(),
     );

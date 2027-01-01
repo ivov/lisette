@@ -158,7 +158,7 @@ fn plan_inner(
     };
     let options = EmitOptions {
         sourcemap,
-        sourcemap_base: None,
+        source_paths: None,
         emit_tests: false,
     };
     Planner::emit(&mut input, "myproject", "main", options)

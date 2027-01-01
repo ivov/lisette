@@ -6,6 +6,8 @@ mod _harness;
 
 use _harness::go::go_available;
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -152,6 +154,99 @@ fn a_panic_in_a_helper_is_reported_at_the_panic_line() {
     assert!(
         out.contains("proj/src/main.lis:3:5]") && out.contains("panic(\"helper panic\")"),
         "the panic must be anchored at the `panic` call, not at the test header: {out}"
+    );
+}
+
+fn scaffold_with_same_named_panics() -> (tempfile::TempDir, PathBuf) {
+    let (dir, project) = scaffold("trimmed");
+    fs::write(project.join("src/main.lis"), "fn main() {}\n").unwrap();
+    for (package, blank_lines) in [("leaf", ""), ("other", "\n\n")] {
+        let package_dir = project.join("src").join(package);
+        fs::create_dir_all(&package_dir).unwrap();
+        fs::write(
+            package_dir.join("boom.lis"),
+            format!("{blank_lines}pub fn boom(n: int) {{\n  if n > 1 {{\n    panic(\"{package} panic\")\n  }}\n}}\n"),
+        )
+        .unwrap();
+        fs::write(
+            package_dir.join("boom.test.lis"),
+            format!("#[test]\nfn {package}_panics() {{\n  boom(5)\n}}\n"),
+        )
+        .unwrap();
+    }
+    (dir, project)
+}
+
+#[test]
+fn a_trimpath_test_run_writes_the_same_go_in_every_folder() {
+    if !go_available() {
+        eprintln!("skipping: `go` not found");
+        return;
+    }
+    let runs = [(); 2].map(|()| {
+        let (dir, project) = scaffold_with_same_named_panics();
+        let test = lis(&project, &["test", "--go-flags", "-trimpath"]);
+        let out = combined(&test);
+        assert!(
+            out.contains("src/leaf/boom.lis:3:5]") && out.contains("src/other/boom.lis:5:5]"),
+            "each panic must name its own file: {out}"
+        );
+        let go = ["leaf/boom.go", "leaf/boom_test.go", "other/boom.go"]
+            .map(|name| fs::read_to_string(project.join("target").join(name)).unwrap());
+        let folder = dir.path().file_name().unwrap().to_str().unwrap();
+        assert!(!go.iter().any(|source| source.contains(folder)), "{go:?}");
+        go
+    });
+    assert_eq!(runs[0], runs[1]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_trimpath_test_run_finds_panics_in_a_symlinked_source_folder() {
+    if !go_available() {
+        eprintln!("skipping: `go` not found");
+        return;
+    }
+    let (dir, project) = scaffold_with_same_named_panics();
+    fs::rename(project.join("src"), dir.path().join("shared")).unwrap();
+    symlink("../shared", project.join("src")).unwrap();
+
+    let test = lis(&project, &["test", "--go-flags", "-trimpath"]);
+
+    let out = combined(&test);
+    assert!(
+        out.contains("leaf/boom.lis:3:5]") && out.contains("other/boom.lis:5:5]"),
+        "each panic must name its own file: {out}"
+    );
+}
+
+#[test]
+fn a_go_compiler_error_in_a_trimpath_test_run_names_the_source_file() {
+    if !go_available() {
+        eprintln!("skipping: `go` not found");
+        return;
+    }
+    let (_dir, project) = scaffold("trimmederror");
+    fs::write(
+        project.join("src/main.lis"),
+        "fn same<T>(x: T) -> T {\n  x\n}\n\nfn main() {\n  let _ = same(1)\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("src/main.test.lis"),
+        "#[test]\nfn keeps() {\n  assert same(1) == 1\n}\n",
+    )
+    .unwrap();
+
+    let test = lis(
+        &project,
+        &["test", "--go-flags", "-trimpath -gcflags=-lang=go1.17"],
+    );
+    let out = combined(&test);
+    let source = project.canonicalize().unwrap().join("src/main.lis");
+    assert!(
+        out.contains(&format!("{}:1:", source.display())),
+        "the Go error must name the real file: {out}"
     );
 }
 

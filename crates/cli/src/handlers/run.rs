@@ -123,9 +123,11 @@ fn run_project(
 
     let heading = "Failed to run project";
 
-    if let Err(code) =
-        super::build::build_locked(&project, super::build::BuildPurpose::Run { sourcemap })
-    {
+    if let Err(code) = super::build::build_locked(
+        &project,
+        super::build::BuildPurpose::Run { sourcemap },
+        go_flags,
+    ) {
         return code;
     }
 
@@ -148,6 +150,7 @@ fn run_script(
     let build = match super::script::prepare(
         Path::new(file),
         sourcemap,
+        go_flags,
         inside_project,
         heading,
         stdlib::Target::host(),

@@ -1,14 +1,14 @@
 use diagnostics::resolve;
 use std::env;
 use std::mem;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::thread;
 
 use rustc_hash::FxHashMap;
 
 use deps::TypedefLocator;
 use diagnostics::LisetteDiagnostic;
-use emit::{EmitOptions, OutputFile, Planner};
+use emit::{EmitOptions, OutputFile, Planner, SourcePaths};
 
 use semantics::analyze;
 use semantics::{AnalyzeInput, EntryFile, RecoverTarget};
@@ -36,6 +36,7 @@ pub struct CompileConfig<'a> {
     pub entry_package_name: &'a str,
     pub scope: CompileScope,
     pub locator: &'a TypedefLocator,
+    pub trimmed_source_root: Option<&'a Path>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,21 +59,23 @@ impl CompileMode {
         }
     }
 
-    fn emit_options(self) -> EmitOptions {
+    fn emit_options(self, trimmed_source_root: Option<&Path>, go_module: &str) -> EmitOptions {
         match self {
             Self::Check => EmitOptions {
                 sourcemap: false,
-                sourcemap_base: None,
+                source_paths: None,
                 emit_tests: false,
             },
             Self::Emit { sourcemap } => EmitOptions {
                 sourcemap,
-                sourcemap_base: sourcemap.then(|| env::current_dir().ok()).flatten(),
+                source_paths: sourcemap
+                    .then(|| source_paths(trimmed_source_root, go_module))
+                    .flatten(),
                 emit_tests: false,
             },
             Self::Test => EmitOptions {
                 sourcemap: true,
-                sourcemap_base: env::current_dir().ok(),
+                source_paths: source_paths(trimmed_source_root, go_module),
                 emit_tests: true,
             },
         }
@@ -89,6 +92,18 @@ impl CompileMode {
     fn disables_cache(self) -> bool {
         matches!(self, Self::Emit { sourcemap: true } | Self::Test)
     }
+}
+
+fn source_paths(trimmed_source_root: Option<&Path>, go_module: &str) -> Option<SourcePaths> {
+    let working_dir = env::current_dir().ok()?;
+    let Some(root) = trimmed_source_root else {
+        return Some(SourcePaths::absolute(working_dir));
+    };
+    Some(SourcePaths::trimmed(
+        working_dir.canonicalize().ok()?,
+        root.canonicalize().ok()?,
+        go_module,
+    ))
 }
 
 pub struct CompileEntry<'a> {
@@ -111,7 +126,7 @@ pub struct CompileResult {
     pub live_packages: Vec<String>,
     pub emit_stamps: Vec<EmitStamp>,
     pub test_index: TestIndex,
-    pub sourcemap_base: Option<PathBuf>,
+    pub source_paths: Option<SourcePaths>,
 }
 
 impl CompileResult {
@@ -140,6 +155,7 @@ pub fn compile(
         entry_package_name,
         scope,
         locator,
+        trimmed_source_root,
     } = config;
     let (entry_file, project_kind) = match input {
         CompileInput::Binary(entry) => (
@@ -154,13 +170,13 @@ pub fn compile(
     };
 
     let disable_cache = mode.disables_cache();
-    let emit_options = mode.emit_options();
+    let emit_options = mode.emit_options(trimmed_source_root, go_module);
     let project_root = match &scope {
         CompileScope::Project(root) if !disable_cache => Some(root.clone()),
         _ => None,
     };
     let emit_tests = emit_options.emit_tests;
-    let sourcemap_base = emit_options.sourcemap_base.clone();
+    let source_paths = emit_options.source_paths.clone();
 
     let mut analysis = analyze(AnalyzeInput {
         cancellation: Default::default(),
@@ -261,7 +277,7 @@ pub fn compile(
         live_packages,
         emit_stamps,
         test_index,
-        sourcemap_base,
+        source_paths,
     }
 }
 
@@ -314,6 +330,7 @@ mod tests {
             entry_package_name: "main",
             scope: CompileScope::Project(project_dir.to_path_buf()),
             locator: &locator,
+            trimmed_source_root: None,
         };
         let working_dir = src_main
             .parent()
@@ -368,6 +385,7 @@ mod tests {
             entry_package_name,
             scope: CompileScope::Project(root.to_path_buf()),
             locator: &locator,
+            trimmed_source_root: None,
         };
         let fs_loader =
             LocalFileSystem::new(source_path.parent().unwrap().to_str().unwrap(), Some(root));
