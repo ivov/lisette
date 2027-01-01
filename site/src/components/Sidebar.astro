@@ -4,10 +4,82 @@
  * draws it as a band above 50rem, and `custom.css` hides this copy there.
  */
 import Default from "@astrojs/starlight/components/Sidebar.astro";
-import Topics from "starlight-sidebar-topics/components/Sidebar.astro";
+import TopicIcon from "./TopicIcon.astro";
+
+const { topics } = Astro.locals.starlightSidebarTopics;
 ---
 
 <div class="topics-in-sidebar">
-  <Topics />
+  <ul>
+    {
+      topics.map((topic) => (
+        <li>
+          <a href={topic.link} class:list={[{ current: topic.isCurrent }]}>
+            <span class="icon">
+              <TopicIcon name={topic.icon} size="1em" />
+            </span>
+            {topic.label}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
 </div>
 <Default><slot /></Default>
+
+<style>
+  ul {
+    list-style: none;
+    padding: 0;
+  }
+
+  ul::after {
+    content: "";
+    display: block;
+    margin-top: 1rem;
+    border-top: 1px solid var(--sl-color-hairline-light);
+  }
+
+  li {
+    overflow-wrap: anywhere;
+  }
+
+  li + li {
+    margin-top: 0.25rem;
+  }
+
+  a {
+    align-items: center;
+    color: var(--sl-color-white);
+    display: flex;
+    font-size: var(--sl-text-base);
+    font-weight: 600;
+    gap: 0.5rem;
+    line-height: 1.5;
+    padding: 0.3em 0.5rem;
+    text-decoration: none;
+  }
+
+  a:is(.current, :hover, :focus-visible) {
+    color: var(--sl-color-accent-high);
+  }
+
+  :global([data-theme="light"]) a.current {
+    color: var(--sl-color-accent);
+  }
+
+  .icon {
+    align-items: center;
+    border: 1px solid var(--sl-color-gray-4);
+    border-radius: 0.25rem;
+    display: flex;
+    justify-content: center;
+    padding: 0.25rem;
+  }
+
+  a:is(.current, :hover, :focus-visible) .icon {
+    background-color: var(--sl-color-text-accent);
+    border-color: var(--sl-color-text-accent);
+    color: var(--sl-color-text-invert);
+  }
+</style>

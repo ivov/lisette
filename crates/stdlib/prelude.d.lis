@@ -551,7 +551,7 @@ impl<T> Slice<T> {
   ///   let scores = Slice.new<int>()
   fn new() -> mut Slice<T>
 
-  /// Creates a `Slice` of `length` elements, each set to its zero value, if any.
+  /// Creates a `Slice` of `length` elements, each set to its zero value.
   /// The `Slice` starts with no spare capacity.
   ///
   /// Example:

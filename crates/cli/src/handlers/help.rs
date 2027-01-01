@@ -73,7 +73,7 @@ Arguments:
         "build" | "b" => print_help(
             "`lis build` {[path]} {[--flags]:b}
 
-Compile a project to a binary at the `target/.lisette/bin/` dir.
+Compile a project to a binary at `target/.lisette/bin/`, or a library to Go code at `target/`.
 
 Arguments:
     {path:g} {(optional):d}                     Path to project dir or file (default: current dir)

@@ -4,7 +4,7 @@
  * Starlight's fixed header, so `custom.css` grows `--sl-nav-height` to make room.
  */
 import Default from "@astrojs/starlight/components/Header.astro";
-import { Icon } from "@astrojs/starlight/components";
+import TopicIcon from "./TopicIcon.astro";
 
 const { topics } = Astro.locals.starlightSidebarTopics;
 ---
@@ -25,7 +25,7 @@ const { topics } = Astro.locals.starlightSidebarTopics;
               aria-current={topic.isCurrent ? "true" : undefined}
               class:list={[{ current: topic.isCurrent }]}
             >
-              {topic.icon && <Icon name={topic.icon} size="0.875em" />}
+              <TopicIcon name={topic.icon} size="1.125rem" />
               {topic.label}
             </a>
           </li>

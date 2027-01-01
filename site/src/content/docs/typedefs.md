@@ -6,12 +6,12 @@ description: "How Lisette reads Go packages, and where its signatures differ fro
 A type definition is a `.d.lis` file that describes a Go package in Lisette syntax.
 
 ```go file="strconv.go"
-// !callout[/Atoi/] Go function signature
+// !callout[/Atoi/] Go signature
 func Atoi(s string) (int, error)
 ```
 
 ```lisette file="strconv.d.lis"
-// !callout[/Atoi/] Lisette equivalent
+// !callout[/Atoi/] equivalent Lis signature
 pub fn Atoi(s: string) -> Result<int, error>
 ```
 

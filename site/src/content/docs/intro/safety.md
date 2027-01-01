@@ -166,17 +166,17 @@ In Lisette, every field must be initialized.
 [2m  help: [0m[2mInitialize all fields, or add [0m[95m..[39m[2m to autofill the rest[0m[2m · code: [0m[2m[infer.missing_struct_fields][0m
 ```
 
-A map lookup blurs similarly.
+In Go, a missing map key reads as a zero value.
 
 ```go file="scores.go"
 scores := map[string]int{"alice": 0}
-// !callout-right `0`, and alice is `0`
+// !callout-right `0`, and `"alice"` is `0`
 scores["alice"]
-// !callout-right `0`, and bob is missing
+// !callout-right `0`, and `"bob"` is missing
 scores["bob"]
 ```
 
-In Lisette, `Map.get` separates absence from default value.
+In Lisette, `Map.get` returns `None` for a missing key.
 
 ```lisette file="scores.lis"
 // !callout-right `Some(0)`
@@ -307,11 +307,11 @@ fn get_request_id(ctx: context.Context) -> Option<string> {
 
 ### Panicking conversions
 
-Go converts a slice to a fixed-size array without a length check, and panics when the slice is too short.
+Go panics when you convert a slice to a longer array.
 
 ```go file="addr.go"
 func addr(b []byte) [4]byte {
-    // !callout-error-right panic: cannot convert slice with length 2 to array with length 4
+    // !callout-error[/\[4\]byte\(b\)/] panic: cannot convert slice with length 2 to array with length 4
     return [4]byte(b)
 }
 ```

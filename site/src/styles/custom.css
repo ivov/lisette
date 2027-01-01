@@ -351,7 +351,16 @@ starlight-file-tree .directory > details > summary:hover ~ ul {
 }
 
 starlight-file-tree .directory > details > summary {
+  width: fit-content;
   list-style: none;
+}
+
+starlight-file-tree .directory > details > summary .tree-entry {
+  max-width: 100%;
+}
+
+starlight-file-tree .directory > details > summary .comment {
+  pointer-events: none;
 }
 
 starlight-file-tree .file {
@@ -377,12 +386,21 @@ starlight-file-tree .directory > details > summary .tree-icon {
   fill: currentColor;
 }
 
-/* Starlight has no `.lis` icon, so this matches the generic document glyph by the start of its path data. */
 starlight-file-tree .tree-icon:has(path[d^="M1.082"]) path {
   fill: transparent;
 }
 
 starlight-file-tree .tree-icon:has(path[d^="M1.082"]) {
+  background: var(--sl-color-gray-3);
+  mask: url("./icons/file.svg") center / contain no-repeat;
+}
+
+starlight-file-tree li[data-file-icon="go"] .tree-icon {
+  mask-image: url("./icons/go.svg");
+}
+
+starlight-file-tree li[data-file-icon="lis"] .tree-icon {
+  mask: none;
   /* 84% of the closest side is a diameter of `r="42"` in the source's 100-unit viewBox. */
   background: radial-gradient(circle closest-side at 50% 50%, #b294f0 0 84%, transparent 84%);
 }
