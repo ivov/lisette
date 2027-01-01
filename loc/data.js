@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798762287529,
+  "lastUpdate": 1798839345015,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -68163,6 +68163,90 @@ window.BENCHMARK_DATA = {
           {
             "name": "bindgen",
             "value": 11619,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1011,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ab431caf0378d206b3b1292e4cfc8086b2561de5",
+          "message": "fix: stop emitting type args for reflection decoders (#1857)",
+          "timestamp": "2027-01-01T18:35:21-03:00",
+          "tree_id": "82113494f7c61562d5372db4cdef608d01c04a65",
+          "url": "https://github.com/ivov/lisette/commit/ab431caf0378d206b3b1292e4cfc8086b2561de5"
+        },
+        "date": 1798839342416,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 180289,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58564,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 50247,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20689,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15077,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10565,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7043,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3085,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2077,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11622,
             "unit": "lines"
           },
           {
