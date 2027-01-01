@@ -115,11 +115,14 @@ func (c *Converter) convertFunction(result *ConvertResult, symbolExport extract.
 	}
 	result.TypeParams = typeParams
 	if len(substitutions) > 0 {
-		result.CollapsedTypeParamRecipe = strings.Join(recipe, ", ")
+		result.CollapsedTypeParamRecipe = recipe
 	}
 	c.applySupersededBy(result, result.Name)
 
 	liftedSpecs, paramOverrides := c.liftReflectionDecodeParams(signature, result.Name, result.TypeParams)
+	if len(liftedSpecs) > len(result.TypeParams) && result.CollapsedTypeParamRecipe == nil {
+		result.CollapsedTypeParamRecipe = append([]string{}, recipe...)
+	}
 	result.TypeParams = liftedSpecs
 
 	params, skip := c.convertParams(signature, symbolExport.Obj, result.Name, result.Name, paramOverrides, true, substitutions)

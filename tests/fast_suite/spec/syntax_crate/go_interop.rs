@@ -72,8 +72,8 @@ fn nested_recipes_are_checked_at_registration_boundary() {
     assert!(
         matches!(&recipe[0], GoTypeRecipe::Map(_, value) if matches!(value.as_ref(), GoTypeRecipe::Slice(_)))
     );
+    assert_eq!(GoTypeRecipe::parse_list(""), Some(Vec::new()));
     for invalid in [
-        "",
         "Map<K>",
         "Slice<T>>",
         "Array<T, -1>",

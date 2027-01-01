@@ -1,0 +1,94 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:encoding/json"
+  
+  struct Codec { decode: fn(Slice<byte>, mut Ref<int>) -> Result<(), error> }
+  
+  fn decoder() -> fn(Slice<byte>, mut Ref<int>) -> Result<(), error> {
+    json.Unmarshal
+  }
+  
+  fn apply(decode: fn(Slice<byte>, mut Ref<int>) -> Result<(), error>, data: string) -> int {
+    let mut n = 0
+    let _ = decode(data as Slice<byte>, &n)
+    n
+  }
+  
+  fn main() {
+    let bound = json.Unmarshal
+    let codec = Codec { decode: json.Unmarshal }
+    if apply(bound, "1") != 1 { panic("let binding") }
+    if apply(json.Unmarshal, "2") != 2 { panic("argument") }
+    if apply(codec.decode, "3") != 3 { panic("struct field") }
+    if apply(decoder(), "4") != 4 { panic("return value") }
+  }
+---
+package main
+
+import (
+	"encoding/json"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+type codec struct {
+	decode func([]byte, *int) lisette.Result[struct{}, error]
+}
+
+func decoder() func([]byte, *int) lisette.Result[struct{}, error] {
+	return func(arg0 []byte, arg1 *int) lisette.Result[struct{}, error] {
+		ret := json.Unmarshal(arg0, arg1)
+		if ret != nil {
+			return lisette.MakeResultErr[struct{}, error](ret)
+		}
+		return lisette.MakeResultOk[struct{}, error](struct{}{})
+	}
+}
+
+func apply(decode func([]byte, *int) lisette.Result[struct{}, error], data string) int {
+	n := 0
+	decode([]byte(data), &n)
+	return n
+}
+
+func main() {
+	bound := json.Unmarshal
+	codec := codec{decode: func(arg0 []byte, arg1 *int) lisette.Result[struct{}, error] {
+		ret := json.Unmarshal(arg0, arg1)
+		if ret != nil {
+			return lisette.MakeResultErr[struct{}, error](ret)
+		}
+		return lisette.MakeResultOk[struct{}, error](struct{}{})
+	}}
+	cb := bound
+	var adapted func([]byte, *int) lisette.Result[struct{}, error]
+	if cb != nil {
+		adapted = func(arg0 []byte, arg1 *int) lisette.Result[struct{}, error] {
+			ret2 := cb(arg0, arg1)
+			if ret2 != nil {
+				return lisette.MakeResultErr[struct{}, error](ret2)
+			}
+			return lisette.MakeResultOk[struct{}, error](struct{}{})
+		}
+	}
+	if apply(adapted, "1") != 1 {
+		panic("let binding")
+	}
+	if apply(func(arg0 []byte, arg1 *int) lisette.Result[struct{}, error] {
+		ret3 := json.Unmarshal(arg0, arg1)
+		if ret3 != nil {
+			return lisette.MakeResultErr[struct{}, error](ret3)
+		}
+		return lisette.MakeResultOk[struct{}, error](struct{}{})
+	}, "2") != 2 {
+		panic("argument")
+	}
+	if apply(codec.decode, "3") != 3 {
+		panic("struct field")
+	}
+	if apply(decoder(), "4") != 4 {
+		panic("return value")
+	}
+}

@@ -204,6 +204,7 @@ pub fn NewTokenDecoder(t: TokenReader) -> mut Ref<Decoder>
 /// A missing element or empty attribute value will be unmarshaled as a zero value.
 /// If the field is a slice, a zero value will be appended to the field. Otherwise, the
 /// field will be set to its zero value.
+#[go(collapsed_type_params, "")]
 pub fn Unmarshal<T>(data: Slice<byte>, v: mut Ref<T>) -> Result<(), error>
 
 /// An Attr represents an attribute in an XML element (Name=Value).

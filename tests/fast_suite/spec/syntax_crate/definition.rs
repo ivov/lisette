@@ -92,7 +92,7 @@ fn definition(method_ty: TypeScheme) -> Definition {
 fn full_generic_receiver_is_a_selector_method() {
     let definition = definition(method(&["T"], receiver(vec![Type::parameter("T".into())])));
 
-    assert!(!definition.is_ufcs_method("map"));
+    assert!(!definition.is_ufcs_method("m.Box", "map"));
 }
 
 #[test]
@@ -102,14 +102,24 @@ fn extra_method_generic_requires_ufcs() {
         receiver(vec![Type::parameter("T".into())]),
     ));
 
-    assert!(definition.is_ufcs_method("map"));
+    assert!(definition.is_ufcs_method("m.Box", "map"));
 }
 
 #[test]
 fn specialized_receiver_requires_ufcs() {
     let definition = definition(method(&["T"], receiver(vec![Type::int()])));
 
-    assert!(definition.is_ufcs_method("map"));
+    assert!(definition.is_ufcs_method("m.Box", "map"));
+}
+
+#[test]
+fn go_type_method_never_requires_ufcs() {
+    let definition = definition(method(
+        &["T", "U"],
+        receiver(vec![Type::parameter("T".into())]),
+    ));
+
+    assert!(!definition.is_ufcs_method("go:example.com/m.Box", "map"));
 }
 
 fn nominal(id: &str) -> Type {

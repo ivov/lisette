@@ -33,3 +33,7 @@ func DecodeWithErr(v interface{}, err error) error { return err }
 
 // Param typed as `any` (alias for `interface{}`) must also be lifted.
 func DecodeAny(v any) error { return nil }
+
+func DecodeKeyed[K comparable](key K, v any) error { return nil }
+
+func DecodeEach[S ~[]E, E any](items S, v any) error { return nil }

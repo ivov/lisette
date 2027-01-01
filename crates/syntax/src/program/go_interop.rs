@@ -304,6 +304,9 @@ pub enum GoTypeRecipe {
 
 impl GoTypeRecipe {
     pub fn parse_list(input: &str) -> Option<Vec<Self>> {
+        if input.trim().is_empty() {
+            return Some(Vec::new());
+        }
         let mut depth = 0u32;
         let mut start = 0;
         let mut entries = Vec::new();

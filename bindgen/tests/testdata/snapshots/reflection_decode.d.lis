@@ -4,12 +4,21 @@
 // Lisette: 0.0.0
 
 /// Param typed as `any` (alias for `interface{}`) must also be lifted.
+#[go(collapsed_type_params, "")]
 pub fn DecodeAny<T>(v: mut Ref<T>) -> Result<(), error>
 
 /// Multiple interface{} params: each lifts to its own T_n.
+#[go(collapsed_type_params, "")]
 pub fn DecodeBoth<T, T2>(src: mut Ref<T>, dst: mut Ref<T2>) -> Result<(), error>
 
+#[go(collapsed_type_params, "Slice<E>, E")]
+pub fn DecodeEach<E, T>(items: Slice<E>, v: mut Ref<T>) -> Result<(), error>
+
+#[go(collapsed_type_params, "K")]
+pub fn DecodeKeyed<K: Comparable, T>(key: K, v: mut Ref<T>) -> Result<(), error>
+
 /// `error` interface must NOT be lifted, even when whitelisted.
+#[go(collapsed_type_params, "")]
 pub fn DecodeWithErr<T>(v: mut Ref<T>, err: error) -> Result<(), error>
 
 /// Non-whitelisted free function with `interface{}` — stays `Unknown`.
@@ -19,9 +28,11 @@ pub fn Log(v: Unknown)
 pub fn ScanRow(dest: VarArgs<Unknown>) -> Result<(), error>
 
 /// Pointer-out shape: json.Unmarshal-like.
+#[go(collapsed_type_params, "")]
 pub fn Unmarshal<T>(data: Slice<byte>, v: mut Ref<T>) -> Result<(), error>
 
 /// Key + pointer-out shape: viper.UnmarshalKey-like.
+#[go(collapsed_type_params, "")]
 pub fn UnmarshalKey<T>(key: string, v: mut Ref<T>) -> Result<(), error>
 
 /// Method on a pointer receiver, plus a non-whitelisted method that should

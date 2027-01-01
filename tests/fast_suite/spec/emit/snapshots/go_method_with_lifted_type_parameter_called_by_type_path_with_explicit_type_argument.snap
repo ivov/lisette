@@ -1,0 +1,29 @@
+---
+source: tests/fast_suite/spec/emit/functions.rs
+description: |
+  
+  import "go:encoding/json"
+  import "go:strings"
+  
+  fn main() {
+    let mut d = json.NewDecoder(strings.NewReader("11"))
+    let mut n = 0
+    let _ = json.Decoder.Decode<int>(d, &n)
+    if n != 11 { panic("explicit method expression") }
+  }
+---
+package main
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+func main() {
+	d := json.NewDecoder(strings.NewReader("11"))
+	n := 0
+	d.Decode(&n)
+	if n != 11 {
+		panic("explicit method expression")
+	}
+}
