@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798761194397,
+  "lastUpdate": 1798761984972,
   "repoUrl": "https://github.com/ivov/lisette",
   "entries": {
     "production-loc": [
@@ -67940,6 +67940,90 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/ivov/lisette/commit/c78d5bee300d79cb14c7231bd2e300cb134dd882"
         },
         "date": 1798761191569,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "total",
+            "value": 180282,
+            "unit": "lines"
+          },
+          {
+            "name": "semantics",
+            "value": 58568,
+            "unit": "lines"
+          },
+          {
+            "name": "emit",
+            "value": 50245,
+            "unit": "lines"
+          },
+          {
+            "name": "syntax",
+            "value": 20683,
+            "unit": "lines"
+          },
+          {
+            "name": "cli",
+            "value": 15077,
+            "unit": "lines"
+          },
+          {
+            "name": "diagnostics",
+            "value": 10565,
+            "unit": "lines"
+          },
+          {
+            "name": "lsp",
+            "value": 7043,
+            "unit": "lines"
+          },
+          {
+            "name": "format",
+            "value": 3085,
+            "unit": "lines"
+          },
+          {
+            "name": "deps",
+            "value": 2077,
+            "unit": "lines"
+          },
+          {
+            "name": "stdlib",
+            "value": 309,
+            "unit": "lines"
+          },
+          {
+            "name": "bindgen",
+            "value": 11619,
+            "unit": "lines"
+          },
+          {
+            "name": "prelude",
+            "value": 1011,
+            "unit": "lines"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "ivov.src@gmail.com",
+            "name": "Iván Ovejero",
+            "username": "ivov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "64b7f99c5fcaa4f2dfa17cb7b040069e973c5015",
+          "message": "test: mark task panic snapshot as typecheck-only (#1856)",
+          "timestamp": "2026-12-31T21:05:40-03:00",
+          "tree_id": "bb7ceb16b94d730f434341988f5268c87254f72d",
+          "url": "https://github.com/ivov/lisette/commit/64b7f99c5fcaa4f2dfa17cb7b040069e973c5015"
+        },
+        "date": 1798761982131,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
