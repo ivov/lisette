@@ -777,23 +777,39 @@ func writableCapability(t types.Type, seen map[types.Type]bool, nilable bool) bo
 }
 
 func structFieldsCarryWrite(fields *types.Struct, seen map[types.Type]bool) bool {
-	emitted := false
+	emitted, writable := structFieldsRendering(fields, seen)
+	return writable || (!emitted && goStorageWritable(fields))
+}
+
+func structFieldsRendering(fields *types.Struct, seen map[types.Type]bool) (emitted, writable bool) {
 	for field := range fields.Fields() {
 		if field.Embedded() {
-			shown, writable := embedRendering(field, seen)
+			shown, embedWritable := embedRendering(field, seen)
 			emitted = emitted || shown
-			if writable {
-				return true
+			if embedWritable {
+				return emitted, true
 			}
 		} else if field.Exported() && fieldTypeRenders(field.Type(), make(map[types.Type]bool)) {
 			emitted = true
 			if writableCapability(field.Type(), seen, true) {
-				return true
+				return emitted, true
 			}
 		}
 	}
-	// no emitted field renders as an opaque type, whose mut the checker accepts
-	return !emitted && goStorageWritable(fields)
+	return emitted, false
+}
+
+func writesOnlyThroughTypeArguments(t types.Type) bool {
+	named, ok := types.Unalias(t).(*types.Named)
+	if !ok || named.TypeArgs().Len() == 0 || carriesWritePermission(named.Origin()) {
+		return false
+	}
+	fields, ok := named.Origin().Underlying().(*types.Struct)
+	if !ok {
+		return true
+	}
+	emitted, _ := structFieldsRendering(fields, make(map[types.Type]bool))
+	return emitted
 }
 
 func goStorageWritable(t types.Type) bool {
@@ -836,7 +852,13 @@ func embedRendering(field *types.Var, seen map[types.Type]bool) (emitted, writab
 	if isGenericAlias(target) || !fieldTypeRenders(target, make(map[types.Type]bool)) {
 		return false, false
 	}
-	return true, pointer || writableCapability(target, seen, true)
+	return true, pointer || (!embedsReadOnlyAlias(target) && writableCapability(target, seen, true))
+}
+
+func embedsReadOnlyAlias(target types.Type) bool {
+	_, isAlias := target.(*types.Alias)
+	_, isStruct := target.Underlying().(*types.Struct)
+	return isAlias && isStruct && writesOnlyThroughTypeArguments(target)
 }
 
 func unexportedEmbedFields(named *types.Named) (*types.Struct, bool) {
@@ -1219,14 +1241,17 @@ func embeddedStructField(field *types.Var, c *Converter) StructField {
 	bare := elem.LisetteType
 	// Keep the alias spelling as the embed target (h.Alias, not its RHS h.Base).
 	if isStruct {
-		if alias, ok := target.(*types.Alias); ok {
-			bare = aliasEmbedTarget(alias, c)
+		alias, ok := target.(*types.Alias)
+		if !ok {
+			writable := writableRecursive(field.Type(), make(map[types.Type]bool), c, nil, false)
+			return StructField{Name: field.Name(), Type: writable.LisetteType, IsEmbedded: true}
 		}
+		bare = aliasEmbedTarget(alias, c)
 	}
 	ref := bare
 	if isPointer {
 		ref = "mut " + refOf(ref)
-	} else if carriesWritePermission(target) {
+	} else if carriesWritePermission(target) && !embedsReadOnlyAlias(target) {
 		if isStruct {
 			ref = "mut " + ref
 		} else {

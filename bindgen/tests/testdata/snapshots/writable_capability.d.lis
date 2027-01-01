@@ -5,6 +5,14 @@
 
 pub fn Mutate(s: ScalarPointers, w: ScalarWrapper, m: Mixed)
 
+pub fn MutateCell(cell: mut Ref<Cell<mut Buffer>>)
+
+pub fn MutateCells(cells: mut Slice<Cell<mut Buffer>>)
+
+pub fn NewCell() -> mut Ref<Cell<mut Buffer>>
+
+pub fn ReadCell(cell: Ref<Cell<Buffer>>) -> string
+
 pub struct ArrayOfScalarPointers {
   pub Nums: Array<Option<int>, 3>,
 }
@@ -17,7 +25,38 @@ pub struct ArrayWrapper {
   pub Arr: mut PtrArray,
 }
 
+pub struct Buffer {
+  pub Data: mut Slice<string>,
+}
+
+pub struct Cell<T> {
+  pub Name: string,
+  pub Value: T,
+}
+
+pub type CellAlias = Cell<Buffer>
+
+pub struct CellList(mut Slice<Cell<mut Buffer>>)
+
 pub struct Celsius(float64)
+
+pub struct EmbedsCell {
+  embed Cell<mut Buffer>,
+}
+
+pub struct EmbedsCellAlias {
+  embed CellAlias,
+}
+
+pub struct EmbedsCellPointer {
+  embed mut Ref<Cell<mut Buffer>>,
+}
+
+pub struct EmbedsCellWrapper {
+  pub ByValue: mut EmbedsCell,
+  pub ByPointer: mut EmbedsCellPointer,
+  pub ByAlias: EmbedsCellAlias,
+}
 
 pub struct EmbedsPointer {
   embed mut Ref<state>,
@@ -30,6 +69,21 @@ pub struct EmbedsValue {
 pub struct EmbedsWrapper {
   pub A: mut EmbedsPointer,
   pub B: mut EmbedsValue,
+}
+
+pub struct GenericHolder {
+  pub Writable: Cell<mut Buffer>,
+  pub ReadOnly: Cell<string>,
+  pub Nested: Cell<Cell<mut Buffer>>,
+  pub Pointer: Option<mut Ref<Cell<mut Buffer>>>,
+  pub ByName: Option<mut Map<string, Cell<mut Buffer>>>,
+  pub Tagged: mut Tagged<string>,
+  pub Sealed: mut Sealed<Slice<string>>,
+  pub Quad: Quad<mut Buffer>,
+}
+
+pub struct GenericHolderWrapper {
+  pub Value: mut GenericHolder,
 }
 
 /// An unexported struct that implements an exported interface renders as that interface.
@@ -126,6 +180,8 @@ pub struct PoolWrapper {
 /// A newtype renders its underlying type in non-nilable form.
 pub struct PtrArray(Array<mut Ref<Scalars>, 2>)
 
+pub struct Quad<T>(Array<T, 4>)
+
 /// Pointer-to-scalar fields render as Option<T>, which carries no write permission.
 pub struct ScalarPointers {
   pub Text: Option<string>,
@@ -140,6 +196,14 @@ pub struct ScalarWrapper {
 pub struct Scalars {
   pub Text: string,
   pub Flag: bool,
+}
+
+#[go(comparable_if, "T")]
+pub type Sealed<T>
+
+pub struct Tagged<T> {
+  pub Value: T,
+  pub Tags: mut Slice<string>,
 }
 
 /// An unexported embed renders opaque too, with or without the pointer.

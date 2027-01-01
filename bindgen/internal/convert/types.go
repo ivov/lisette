@@ -170,7 +170,7 @@ func toLisetteRecursive(t types.Type, seen map[types.Type]bool, conv *Converter,
 		return TypeResult{LisetteType: "Unknown"}
 
 	case *types.Named:
-		return namedToLisette(t, seen, conv, substitutions)
+		return namedToLisette(t, seen, conv, substitutions, false)
 
 	case *types.TypeParam:
 		name := t.Obj().Name()
@@ -305,7 +305,7 @@ func signatureToLisette(signature *types.Signature, seen map[types.Type]bool, co
 	return TypeResult{LisetteType: fmt.Sprintf("fn(%s) -> %s", strings.Join(params, ", "), returnType)}
 }
 
-func namedToLisette(t *types.Named, seen map[types.Type]bool, conv *Converter, substitutions map[string]string) TypeResult {
+func namedToLisette(t *types.Named, seen map[types.Type]bool, conv *Converter, substitutions map[string]string, writableArguments bool) TypeResult {
 	obj := t.Obj()
 	pkg := obj.Pkg()
 
@@ -360,7 +360,12 @@ func namedToLisette(t *types.Named, seen map[types.Type]bool, conv *Converter, s
 	if typeArgs != nil && typeArgs.Len() > 0 {
 		var args []string
 		for arg := range typeArgs.Types() {
-			result := toLisetteRecursive(arg, seen, conv, substitutions)
+			var result TypeResult
+			if writableArguments {
+				result = writableRecursive(arg, seen, conv, substitutions, false)
+			} else {
+				result = toLisetteRecursive(arg, seen, conv, substitutions)
+			}
 			if result.SkipReason != nil {
 				return result
 			}
@@ -472,7 +477,7 @@ func writableRecursive(t types.Type, seen map[types.Type]bool, conv *Converter, 
 			return toLisetteNilableRecursive(t, seen, conv, substitutions)
 		}
 		var elem TypeResult
-		if _, isNamed := types.Unalias(u.Elem()).(*types.Named); isNamed {
+		if _, isNamed := types.Unalias(u.Elem()).(*types.Named); isNamed && !writesOnlyThroughTypeArguments(u.Elem()) {
 			elem = writableBase(u.Elem(), seen, conv, substitutions, false)
 		} else {
 			elem = writableRecursive(u.Elem(), seen, conv, substitutions, false)
@@ -517,6 +522,9 @@ func writableRecursive(t types.Type, seen map[types.Type]bool, conv *Converter, 
 
 	case *types.Named:
 		if carriesWritePermission(u) {
+			if writesOnlyThroughTypeArguments(u) {
+				return namedToLisette(u, seen, conv, substitutions, true)
+			}
 			// Option goes outside `mut`: Option<mut url.Values>.
 			wrapNil := nilable && isNamedMap(u)
 			rendered := writableBase(t, seen, conv, substitutions, nilable && !wrapNil)
@@ -582,12 +590,12 @@ func toLisetteNilableRecursive(t types.Type, seen map[types.Type]bool, conv *Con
 		switch u := t.Underlying().(type) {
 		case *types.Interface:
 			if !u.Empty() && !isErrorInterface(u) {
-				return wrapOption(namedToLisette(t, seen, conv, substitutions))
+				return wrapOption(namedToLisette(t, seen, conv, substitutions, false))
 			}
 		case *types.Signature, *types.Map:
-			return wrapOption(namedToLisette(t, seen, conv, substitutions))
+			return wrapOption(namedToLisette(t, seen, conv, substitutions, false))
 		}
-		return namedToLisette(t, seen, conv, substitutions)
+		return namedToLisette(t, seen, conv, substitutions, false)
 
 	case *types.Slice:
 		elem := toLisetteNilableRecursive(t.Elem(), seen, conv, substitutions)
